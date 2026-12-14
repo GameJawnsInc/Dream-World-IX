@@ -470,6 +470,6 @@ def mirror(mod_folder: str, *, src_disc: int = 1, dst_disc: int = 4, lod: str = 
         if risk:
             log(f"  !! WARNING: a refused cell borders a mirrored one at {risk[:8]}{' ...' if len(risk) > 8 else ''}: "
                 f"if one edit covers both, disc {dst_disc} shows a step along that border")
-    log(f"mirrored {len(out['mirrored'])} file(s), pinned {len(out['pinned'])} free-ride "
+    log(f"{'would mirror' if dry_run else 'mirrored'} {len(out['mirrored'])} file(s), pinned {len(out['pinned'])} free-ride "
         f"part(s), skipped {len(out['skipped'])} cell(s) -> Disc{dst_disc}")
     return out

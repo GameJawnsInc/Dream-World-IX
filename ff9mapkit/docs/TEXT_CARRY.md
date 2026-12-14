@@ -7,6 +7,10 @@
 > grafted window's TXID to it, so the forked interactions show the REAL words. It is the FAITHFUL path; the
 > existing `import --dialogue` (editable `[[npc]]` stubs you re-author) is the re-author path. Every number below
 > is from a 676-field census against the real bytes; every primitive is verified against the real code.
+>
+> **In the Workspace:** Fields ▸ Import ▸ **Re-authorable** ▸ **Real dialogue, verbatim (per language)** is this
+> carry (`--carry-text`), ticked by default there; **Dialogue as editable [[npc]] stubs** is `--dialogue`. On the
+> command line both are opt-in.
 
 ---
 

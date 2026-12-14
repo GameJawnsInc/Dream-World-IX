@@ -44,7 +44,7 @@ command lines here are the expert route, and the only route for the verbs withou
 
 ## Player capabilities
 - **Vehicle / control mode:** `gEventGlobal[190]` = `ff9.w_moveCHRControl_No`; `ff9.w_movementChange()` re-reads
-  it (in the non-Bee scene) and applies the movement profile from `w_moveCHRControl[]` (ff9.cs:~1467). Modes:
+  it (in the non-Bee scene) and applies the movement profile from `ff9.w_moveCHRControl[]` (the static table in `ff9.cs`). Modes:
   0 foot · 1–5 chocobo (terrain variants) · 6 gold-flying · 7 Blue Narciss (boat) · 8 Hilda Garde III · 9
   Invincible. Boarding is event-driven (swaps the controlled actor). The debug-menu **vehicle swap** does the null-safe
   *profile* swap (`[190]` + `w_movementChange`): terrain access / flight / speed / camera change, but Zidane keeps
@@ -102,11 +102,11 @@ command lines here are the expert route, and the only route for the verbs withou
 ## The 13 world states (dispatchers) + the exit cascade
 
 The overworld is not one script — it is **13 event-script dispatchers `EVT_WORLD_WORLD00..12` = `EventDB[9000..9012]`**
-(`FF9DBAll.Events.cs:1834-1846`). Exactly one is loaded as the world's per-frame brain, keyed by `ff.wldMapNo`.
+(registered in `FF9DBAll.Events.cs`). Exactly one is loaded as the world's per-frame brain, keyed by `ff.wldMapNo`.
 
 **How the game picks one — the shared "exit cascade" (settled, byte-verified):** `WorldMap()` opcode `0xB6` →
 `EventEngine.SetNextMap(arg)` → `ff9InitStateWorldMap(arg)` sets `ff.wldMapNo = arg` and loads `EventDB[arg]`
-(`ff9.cs:9132-9150`) — **the opcode argument IS the wldMapNo.** But no field hardcodes a single target: all **79
+(`ff9.ff9InitStateWorldMap`) — **the opcode argument IS the wldMapNo.** But no field hardcodes a single target: all **79
 world-exit fields carry a byte-IDENTICAL cascade** (verified identical in field 300 Ice Cavern e2/tag2 and field
 2800 Dragon Gate e21/tag2) that emits **all 13** targets and selects by **`(ScenarioCounter band) × (Map.Byte[2]
 region key)`** — a chain of `opDC(0)` SC gates, each with a `opD8(2)` switch on the per-visit region/coast key.
@@ -136,7 +136,7 @@ only `WorldDisc1`/`WorldDisc4` prefabs exist) but the **same `.eb` dispatcher fa
 
 **Roles:** free-roam area-switch states (9000/02/03/05/07/08/09/10/11) each have the full entry-1/tag-1 dispatcher
 (vehicle switch → base-2 AREA switch, ~59 cases → `Field()`) + a big entry-0 entrance-func table; the 4 cutscene
-states (9001/04/06/12, named verbatim in `eventWorldMaps`, `ff9.cs:10344`) have no AREA switch and warp to a fixed
+states (9001/04/06/12, named verbatim in `ff9.eventWorldMaps`) have no AREA switch and warp to a fixed
 field. **A custom entrance must be added to the WORLDxx actually loaded at that beat** (`world-entrance` targets it).
 
 **Region-key selection — RESOLVED 2026-07-02.** Within an SC band the state is picked by a **global region key
@@ -153,45 +153,56 @@ sequence — all four are live. Disc-2/3 band → {9003 (bulk), 9005, 9004:key53
 each small key names is a further nicety; the state map itself is settled.)*
 
 **The "13" ARE the complete LIVE set — RESOLVED 2026-07-02.** EventDB also registers `9100=WORLDTS`, `9101=WORLDSV`,
-`234=PAGE_1`, `286/598=WORLD_LND00/WM_LND00`, `287/599=WORLD_TRE00/WM_TRE00` (`FF9DBAll.Events.cs:1831-1850`) — but
+`234=PAGE_1`, `286/598=WORLD_LND00/WM_LND00`, `287/599=WORLD_TRE00/WM_TRE00` (`FF9DBAll.Events.cs`) — but
 `9100/9101` ship an `.eb` **only under `jp/`** (both 21760 B, full dispatchers, near-copies of a big WORLDxx) and are
 **never invoked** by any field's exit cascade *or* any engine C# path (the only `9100/9101` refs are an unrelated SC
 compare + animation ids) → **vestigial dev leftovers** (TS = title-screen, SV = save experiments). The LND/TRE/PAGE
-ids have **no `.eb` asset at all** → dead name registrations. So custom overworld authoring targets exactly the 13
-(9000–9012); nothing else is reachable.
+ids have **no `.eb` asset at all** → dead name registrations. So on stock Memoria the reachable worlds are exactly
+the 13 (9000–9012); authoring the game's own overworld targets those.
+
+**A kit world beyond the 13: the blank world (9013–9099, custom engine only).** The custom engine bundle boots a world
+id in the band 9013–9099 on a synthetic disc of 480 open-sea cells, and reads that world's per-cell overrides from a
+namespace of its own, `FF9_Data/WorldMap/Disc9`, so nothing written there touches the game's world. A mod folder
+makes one exist with two things, which `ff9mapkit world-blank --mod-folder <mod>` writes (default id **9013**, name
+`WORLD13`; `--remove` takes them back): a `WorldScene 9013 WORLD13` line in its `DictionaryPatch.txt` (read at
+launch, so the first time needs a relaunch), and the world's dispatcher, a byte copy of the game's `WORLD11` in every
+language. In the Workspace it is the World tab's folder box entry **Start a blank world in <folder>…**. Land comes
+from the world verbs with `--target-disc 9`, and a field enters it with `[[gateway]] to = "worldmap", world = 9013,
+arrive = [x, z]` ([FORMAT](FORMAT.md)); a `world-landmark --disc 9` is the way back out. Recipes:
+[OVERWORLD_RECIPES](OVERWORLD_RECIPES.md), "A blank world of your own".
 
 ## Minimap / place-names — four distinct subsystems
 
 "Place name" conflates four independent layers. Keeping them apart is the point:
 
 **1. Minimap MARKERS (the town/dungeon dots).** `ff9.w_naviLocationPos` = a **hardcoded C# `navipos[2,64]`**
-(`struct { Int16 vx,vy; Int32 tx,ty; }`, `ff9.cs:10608`; built by literals `ff9.cs:421-1318`). Indexed
-`[w_naviMapno, locationId]` — `w_naviMapno = (w_frameScenePtr>=5990) ? 1 : 0` (`ff9.cs:8678`; **dim0 = disc 1**
+(`struct ff9.navipos { Int16 vx,vy; Int32 tx,ty; }`, filled from literals in `ff9`'s static initializer). Indexed
+`[w_naviMapno, locationId]` — `w_naviMapno = (w_frameScenePtr>=5990) ? 1 : 0` (set in `w_worldSystemConstructor`; **dim0 = disc 1**
 (`<5990`, the Mist Continent, 26 markers), **dim1 = disc 2+** (`>=5990`, the expanded/Outer/Forgotten world +
 disc-4 — one shared coord layout, NOT a separate disc-4/Terra map)). `vx/vy` = **baked minimap pixels**; `tx/ty` = **world coords** (fixed-point, used *only*
-for airship autopilot). Render: `WorldHUD.cs:785-816` loops 0..63, spawns a `LocationPointer` at `vx/vy`
+for airship autopilot). Render: `WorldHUD.DisplayFullmap` loops 0..63, spawns a `LocationPointer` at `vx/vy`
 directly (markers do NOT use the live `w_naviGetPos` projection — that's the moving player/vehicle BLIP, a
-separate pipeline, `ff9.cs:6939`). **Visibility gate = save flags:** `w_naviLocationAvailable` (`ff9.cs:6957`)
+separate pipeline, `ff9.w_naviGetPos`). **Visibility gate = save flags:** `ff9.w_naviLocationAvailable`
 draws marker `n` iff `(vx|vy)!=0` AND unlock-bit `n` is set — the 64 bits are `gEventGlobal` bytes 92/94/96/98
-(`keventNaviLocF0..F3`, `FF9Define.cs:183`) = **bits 736-799**. Disc-4 force-ORs `0x7C0`/`0xC000` into word 92
-(`ff9.cs:6925`). Marker NAME = the world field's own text table 0: `FF9TextTool.GetTableText(0u)[locId+1]`
-(`WorldHUD.cs:826`; special-case `63→49` Chocobo's Paradise).
+(`keventNaviLocF0..F3`, `FF9Define.cs`) = **bits 736-799**. Disc-4 force-ORs `0x7C0`/`0xC000` into word 92
+(`ff9.w_naviSystemConstructor`). Marker NAME = the world field's own text table 0: `FF9TextTool.GetTableText(0u)[locId+1]`
+(`WorldHUD.DisplayFullmap`; special-case `63→49` Chocobo's Paradise).
 
 **2. In-menu location NAME (the header on approach / in the menu).** `FF9TextTool.WorldLocationText(GetSysvar(192))`
-(`UIManager.cs:544`, `MainMenuUI.cs:499`; also tile-area-keyed at `ff9.cs:3750`), from a `worldLocationText`
-dict loaded from embedded `/ETC/worldloc.mes`. **`SetWorldLocationText` (`FF9TextTool.cs:791`) does NOT go
+(`UIManager.MenuOpenEvent`, `MainMenuUI.DisplayGeneralInfo`; also tile-area-keyed in `ff9.w_worldLocationName`), from a `worldLocationText`
+dict loaded from embedded `/ETC/worldloc.mes`. **`FF9TextTool.SetWorldLocationText` does NOT go
 through `TextPatcher.PatchDatabaseString`** (unlike item/ability text) → **the kit's `TextPatch.txt >DATABASE`
 cannot reach these**; the only no-DLL override is the legacy Memoria `[Import] Text=true` →
 `StreamingAssets/Text/<LANG>/ETC/WorldLocations` (a single dir, NOT FolderNames-stacked).
 
-**3. Continent-title BANNER (the big "Mist Continent" card).** `w_naviTitle` (set in `w_worldSystemConstructor`,
-`ff9.cs:8682-8697`) = a **hardcoded scenePtr switch** — only `2400/5990/9605/9890 → 0/1/2/3`. Render =
-a pre-rendered **language-keyed sprite** (`FF9UIDataTool.LoadWorldTitle`, `WorldHUD.cs:883`); rect/fade timing
+**3. Continent-title BANNER (the big "Mist Continent" card).** `w_naviTitle` (set in `w_worldSystemConstructor`)
+= a **hardcoded scenePtr switch** — only `2400/5990/9605/9890 → 0/1/2/3`. Render =
+a pre-rendered **language-keyed sprite** (`FF9UIDataTool.LoadWorldTitle`, from `WorldHUD.SetContinentTitleSprite`); rect/fade timing
 tunable via `WorldConfiguration` `Title` tokens (FolderNames-stacked), but the TRIGGER is hardcoded.
 
-**4. Player/vehicle BLIP.** live `w_naviGetPos(x,z)` world→normalized projection (`ff9.cs:6939`).
+**4. Player/vehicle BLIP.** live `ff9.w_naviGetPos(x,z)` world→normalized projection.
 
-**⚠ don't confuse:** `w_worldLocX/Z/SENum` (`ff9.cs:1446`) is a **3-entry** proximity/SE table (Cleyra / Wind
+**⚠ don't confuse:** `ff9.w_worldLocX/Z/SENum` is a **3-entry** proximity/SE table (Cleyra / Wind
 Shrine / Earth Shrine), NOT the 64-marker table. And the field-entry place-name banner is the *separate*,
 already-solved `FieldLocationName`/s33/`[field] location` seam.
 
@@ -223,11 +234,11 @@ emblem. The CLI prints each site: pixels repainted, how far the chart sat from t
 **Authoring seams (no-DLL vs. rebuild):**
 | Capability | Seam | DLL? | Diff |
 |---|---|---|---|
-| **Reveal/hide an existing marker via a flag** | `gEventGlobal` bits 736-799 (kit already names them, `flags.py:81`) | **no** | **low ★ cleanest win** |
+| **Reveal/hide an existing marker via a flag** | `gEventGlobal` bits 736-799 (kit already names them: `flags.py`, region `worldmap_unlocks`) | **no** | **low ★ cleanest win** |
 | **Rename an existing marker's map label** | world field `.mes` table 0 (`GetTableText(0)[locId+1]`) | **no** | med |
 | Rename the in-menu approach name | legacy `[Import] Text` → `ETC/WorldLocations` only (not the kit's TextPatch) | no* | high |
 | Add / move a marker at custom coords | `w_naviLocationPos` is a compiled array — no data hook | **yes** | high |
-| Fire the continent banner for a custom scenePtr | hardcoded `ff9.cs:8683` switch | **yes** | high |
+| Fire the continent banner for a custom scenePtr | hardcoded `w_naviTitle` switch in `w_worldSystemConstructor` | **yes** | high |
 
 **★ Built + IN-GAME PROVEN (2026-07-02) — `[startup] reveal_markers`.** Proof: revealed Lindblum (locId 24,
 bit 760) — flag read 1 after entering the field, and the overworld marker changed from **"?" to "Lindblum."**
@@ -248,7 +259,7 @@ slots, and disc-4 force-unlocks a few regardless.
 
 **★ Built (2026-07-02) — `world-rename-markers` (rename a marker's label).** The other minimap no-DLL win.
 `GetTableText(0u)[locId+1]` reads world text **block 68** (shared by all WORLD00..12) txid-0, newline-split after
-its `[TBLE=…]` tag — and `ParseTextSplitTags` **ignores the TBLE offset numbers** (`DialogBoxSymbols.cs:35-38`), so
+its `[TBLE=…]` tag — and `DialogBoxSymbols.ParseTextSplitTags` **ignores the TBLE offset numbers**, so
 renaming is a pure splice of the `locId+1`-th line (no offset math). `ff9mapkit world-rename-markers <cfg.toml>
 --mod-folder <mod>` rewrites txid-0 and shadows it per-language into `FF9_Data/embeddedasset/text/<lang>/field/68.mes`
 (`navimap.deploy_marker_renames`):
@@ -277,7 +288,7 @@ Kit's `worldmap_unlocks` band is 736-**823** (lumps in adjacent discovery bits e
 
 ## Overworld weather / environment — `Environment.txt` (no DLL)
 
-`WorldConfiguration.PatchWorldEnvironment` (`WorldConfiguration.cs:93`) reads a per-mod-folder
+`WorldConfiguration.PatchWorldEnvironment` reads a per-mod-folder
 `StreamingAssets/Data/World/Environment.txt` (FolderNames-stacked) that overrides the overworld's **mist / rain /
 weather-light / world-effects / place alternate-forms** (+ the continent-banner rect). Line grammar
 `^(Place|Effect|Mist|Disc4|Rain|Light|Title)\s+(.*)$`; each `[Condition=<expr>]` is **NCalc** (`using NCalc`), so
@@ -323,7 +334,7 @@ shipped `Environment.txt` header tells modders to write `Clean`, but the parser 
 does nothing, and the verb flags one in any stacked folder.
 
 **What a place switches: 26 cells, two block forms (terrain study defect 19).** Each of the 9 places swaps a fixed
-set of cells to their form-2 meshes once per world load (`ff9.w_worldChangeBlockSet`, ff9.cs:9153-9208; `world-forms`
+set of cells to their form-2 meshes once per world load (`ff9.w_worldChangeBlockSet`; `world-forms`
 lists the cells and the default conditions). Seven are gated on disc 1; Mognet Central and Chocobo's Paradise switch
 on a story flag on every disc. On those cells `Terrain`, `Object`, `VolcanoCrater1`, `VolcanoLava1` (and `Sea3-5` at
 the Water Shrine cell (3,9)) are form-1 parts, and `Terrain2`, `Object2` and the other `*2` parts are form 2; water
@@ -378,22 +389,22 @@ its tiles' bits cleared the prompt never shows.
 ## Debug-menu overworld teleport — the `SmoothFrameUpdater_World` reverter
 `SetActorPosition`/`SetPosition` moved the player; it held ~2 render frames, then snapped back to the **exact**
 prior position on the first logical tick. **Root cause: `Memoria.SmoothFrameUpdater_World`** — Memoria's own
-60fps world frame-interpolation smoother (active when render fps > the 20fps logical tick; `SmoothFrameUpdater_World.cs:45`),
+60fps world frame-interpolation smoother (active when render fps > the 20fps logical tick; `SmoothFrameUpdater_World.Enabled`),
 which keeps its **own** committed position store per `WMActor` (`_smoothUpdatePosPrevious`/`_smoothUpdatePosActual`,
 captured each tick in `RegisterState()`). Two of its methods write the actor transform **DIRECTLY**, bypassing every
 `WMActor.pos`/`pos0`/`pos1`/`pos2`/`SetPosition` property:
 
-- `ResetState()` (`SmoothFrameUpdater_World.cs:191`) — `wmActor.transform.position = wmActor._smoothUpdatePosActual;`,
+- `ResetState()` — `wmActor.transform.position = wmActor._smoothUpdatePosActual;`,
   an **unconditional** snap to the cached pos, run at the **START of every logical tick BEFORE movement**
-  (`HonoBehaviorSystem.cs:111`, inside the `MainLoopUpdateCount` loop). **This is the reverter.**
-- `Apply()` (`cs:145`) — a per-render-frame `Vector3.Lerp(prev, actual, t)`, **guarded** by `frameMove.sqrMagnitude < 100f`
-  (`cs:144`) so a *big* teleport delta is **skipped** → the player visibly holds ~2 render frames, then the next
+  (`HonoBehaviorSystem.Update`, inside the `MainLoopUpdateCount` loop). **This is the reverter.**
+- `Apply()` — a per-render-frame `Vector3.Lerp(prev, actual, t)`, **guarded** by `frameMove.sqrMagnitude < 100f`
+  so a *big* teleport delta is **skipped** → the player visibly holds ~2 render frames, then the next
   tick's `ResetState` snaps him back. This accounts for every observed symptom.
 
 Because both writes hit `transform.position` directly (not the `pos` property), stack-trace probes on the
 `WMActor.pos*` **property setters** never fire for the player — a result easily misread as a
 "non-C# native driver." It is plain Memoria C#. **Animation is ruled out as the reverter**:
-`UpdateAnimationViaScript` samples `originalActor.go`, which `addGameObjectToWMActor` (`WMWorld.cs:224`) parents
+`UpdateAnimationViaScript` samples `originalActor.go`, which `WMWorld.addGameObjectToWMActor` parents
 **under** the `_WM` transform — so animation only moves the model's *local* pose inside the parent; it cannot
 re-assert the parent's world position.
 
@@ -401,7 +412,8 @@ re-assert the parent's world position.
 clears every actor's `_smoothUpdateRegistered` flag, so `ResetState` (guarded `!_smoothUpdateRegistered`) and `Apply`
 (guarded `_skipCount > 0`) pass the actor over until the next `RegisterState` re-seeds prev+actual from the **new**
 transform. The engine does exactly this whenever it repositions the world control actor —
-`EventEngine.DoEventCode.cs:1009` (the `CC`/`DefinePlayerCharacter` opcode) and `SceneDirector.cs:124` (scene change).
+`EventEngine.DoEventCode` (the `CC`/`DefinePlayerCharacter` opcode) and `SceneDirector` (scene change): both set
+`SmoothFrameUpdater_World.Skip = 1`.
 `Ff9mkDebugMenu.WorldTeleport` now does, in order: `EventEngine.SetActorPosition` (writes `po.pos[]` + `lastx/y/z` +
 the wmActor transform) → `w_movementChrInitSlice` (re-ground Y) → `w_movementAutoPilotOFF` → **`SmoothFrameUpdater_World.Skip = 2`**
 (the game uses 1; 2 gives margin because the debug-menu write lands from OnGUI at an arbitrary phase vs the tick). The movement
@@ -410,6 +422,13 @@ re-derived from `pos0/1/2` each tick) and `w_movementSetheight` rewrites only Y,
 Engine patch: `memoria-patches/s22-debug-menu-f6.patch`. Proven in-game.
 
 ## Authoring a new overworld entrance
+
+> **Start with `world-landmark`.** In the Workspace it is **Maps ▸ World** → **Edit the map** → **Add a landmark**: click
+> the ground, pick the field it enters, type a name. From the command line, `ff9mapkit world-landmark --mod-folder
+> <mod> --at WX,WZ --enters FIELD [--name NAME] [--building OBJ] --dry-run` takes a world point, the field and the
+> name, and picks the lanes below for you (the route, a free nameplate case, the host area, the render-only building
+> stamp). Recipes: [OVERWORLD_RECIPES](OVERWORLD_RECIPES.md), "An enterable place". This section is how the
+> entrance works underneath, and `world-entrance` is the expert verb with every option exposed.
 
 Proven in-game. First authored overworld connectivity: a plain road cell (35,25, east of Dali) → custom `!` prompt → Confirm →
 entered the journey's forked Ice Cavern (**map 7000**, via the `s28 ForkSiblingField` redirect of the dispatcher's
@@ -468,13 +487,23 @@ What it does, generalizing + hardening the manual recipe:
   faithful **"!" confirm-to-enter** entrance instead of auto-warp: the tile raises the `FICON` "!" bubble and warps
   only when you press **Confirm** while standing on it (a `B_KEYON(Confirm)` gate byte-copied from the real dispatcher
   main loop — stock FF9 town entry is confirm-gated, NOT walk-on). Default = auto-warp the instant you step on the tile.
-  **`--nameplate`** (with `--action-prompt`) additionally summons the **native entrance HUD** — the location nameplate +
-  the "Enter with [X]" dialog. Window 6 is a *shared, main-loop-managed HUD slot* (the standing gil/time overlays reuse
-  it), so a bypass trigger can't paint it; instead the trigger runs the real dispatcher handshake verbatim (`Byte[39] =
-  1` + `RunScriptAsync(6,1,11)` → func-0xB sets the pending flag `Byte[38]` + location id `Byte[24]`; the main loop shows
-  `WindowAsync(6,4,2)` + `WindowAsync(7,16,40)`; the idle loop auto-hides). Case **1** is the only value UNMAPPED in every
-  dispatcher's AREA switch, so the native confirm→AREA-switch is a no-op (bare default) and the warp stays on our own
-  Confirm gate → `Field(<custom>)` — no double-warp.
+  A nameless `world-landmark` is exactly this.
+- **The approach nameplate (a custom place's name + "Enter with [X]").** `--nameplate-name NAME` (with
+  `--field-direct`) gives the entrance the game's own approach nameplate under a custom name, sets the place's
+  explored bit and warps `Field(<custom>)`. NAME goes into world text block 68; it reads "?" until the first visit, as
+  a stock town's does. RELAUNCH to apply. `--nameplate-case N` picks the case, in one of two lanes:
+  - **the virgin band, 61-155 except 91-93** (the vehicle HUD's; the top is `entrance.VIRGIN_CASE_MAX`): past the stock
+    name table and AREA switch, so no stock byte is touched; block 68 is extended to reach it. Cases 65-155 need
+    the extended nameplate band spliced into func-0xB, which a deploy past 64 runs for you
+    (`--extend-nameplate-band` deploys it alone). The robust lane, and the one `world-landmark` uses: it gives a
+    named place the lowest free case, or the one its name already holds.
+  - **the surgery lane, 2-60** (default 53): repoints a DEAD stock AREA-switch case and refuses a live one. Switch-dead
+    is not enough: case 52 is the quicksand's hardcoded `Battle(0,144)` branch and 43/54-59 carry real labels, so
+    **53 is the only clean slot**.
+
+  **Superseded:** `--nameplate` (with `--action-prompt`) self-summoned the nameplate from the trigger (it ran the
+  dispatcher handshake with the unmapped case 1, then held the warp on its own Confirm gate). It is too timing-fragile
+  and a recorded dead end; `--nameplate-name` refuses to combine with it. Do not use it for a new entrance.
 - **Trigger func.** Clones WORLD00's `0x9895` body and **patches its single `Byte[39]=<case>` literal** (`D5 27 7D <lo>
   <hi>`, unique in the 29 B body) to the chosen case — so ONE proven template routes to any reachable field. Re-disassembled
   to confirm `Byte[39]==case` + `RunScriptAsync(6,1,11)` before use.
@@ -514,7 +543,7 @@ What it does, generalizing + hardening the manual recipe:
   (`RegisterBareObjectOverride`) never walkmeshes the override. But on a block whose EFFECTIVE prefab already exposes an
   Object component — every real town block, and every reclaimed cell whose `Donor.txt` donor has one (the
   `world-island` default donor (0,0) DOES) — the override takes `RegisterBlockComponent(form1: true)` →
-  `AddWalkMeshForm1` (WMWorld.cs:775-814) and registers BEFORE Terrain, so it wins the first-mesh ground query. There a
+  `AddWalkMeshForm1` and registers BEFORE Terrain, so it wins the first-mesh ground query. There a
   plain topo-59 building becomes INVISIBLE COLLISION and SHADOWS any event tiles under its footprint. Fix:
   **`--building-idall 4078`** (the `WMPhysics` skip id: walk queries pass through to Terrain; sky-cast placement paths
   set `IgnoreExceptions` and still hit it, so keep arrivals off the footprint) with the terrain hull carrying collision
@@ -529,7 +558,7 @@ What it does, generalizing + hardening the manual recipe:
   trap with a point-in-triangle walkability map: if the spot reads walkable it's not a
   topograph trap (look at the placement / a spawn inside the footprint).
 - **⚠ Walkability / escape.** A live soft-lock escapes via **~ → Go → Teleport on the map**. On-foot walkability is
-  `w_movementCheckTopographID(limit, id)` (ff9.cs:5769) with on-foot `limit = {0x0010667F, 0xD8FF3CFF}` — **topo 10/36
+  `ff9.w_movementCheckTopographID(limit, id)` with on-foot `limit = {0x0010667F, 0xD8FF3CFF}` — **topo 10/36
   walkable, 49/59 blocked** (a building's topo-59 is the wall). `world-entrance` also LINTS the cell
   (`_cell_openness_note`) and warns on mostly-blocked (river/cliff) cells; an open, all-walkable cell is roomier but the
   solid base is what prevents the box.
@@ -538,15 +567,15 @@ What it does, generalizing + hardening the manual recipe:
 prompt fired, warped to the forked Ice Cavern.
 
 ### The building layer (the town/dungeon model) — s34-overridable
-Each block loads TWO baked meshes (WMWorldPrefabMaker.cs:37,102): **"Terrain"** (ground + walkmesh + IDALL) and
-**"Object"** (the buildings/towns/trees). `WMWorld.RegisterBlockComponent` (WMWorld.cs:728) runs the `s34` override
+Each block loads TWO baked meshes (`WMWorldPrefabMaker.LoadModelAsset`): **"Terrain"** (ground + walkmesh + IDALL) and
+**"Object"** (the buildings/towns/trees). `WMWorld.RegisterBlockComponent` runs the `s34` override
 for BOTH, interpolating `transform.name` — so a `.ff9mesh` at `…Block[X][Y] Object.ff9mesh` overrides the building mesh
 with **no engine change**. ~63 of ~260 blocks carry an Object mesh (`extract.list_object_blocks`). Kit:
 `extract.read_block(part="object")`, `mesh.deploy_override(…, part="Object")`, `mesh.place_building(dst, src, translate)`
 (append a copied structure — flat/unindexed mesh concat + index offset; UV/tangent carry over → the shared object atlas).
 ★ Copied Alexandria's castle onto the cell-(35,25) entrance → it rendered + warped. **Polish gotchas:** the Object mesh
 is added to the WALKMESH (form-1), so a raw copy is 3D collision you snag on → give the building tiles an *impassable*
-topograph (`w_movementCheckTopographID`, ff9.cs:5769, a bit outside the on-foot `limit` mask) so you're blocked at the
+topograph (`w_movementCheckTopographID`, a bit outside the on-foot `limit` mask) so you're blocked at the
 perimeter; and a flat-based building on sloped terrain buries/floats → seat it on a `flatten_region` pad. A block with
 NO stock Object mesh needs a small `s34` tweak (fire the Object override when `prefab.ObjectForm1==null`). **★ GOTCHA
 (in-game 2026-07-02): an Object `.ff9mesh` override REPLACES the whole block's Object mesh — so deploying just your
@@ -565,13 +594,13 @@ the follow-up (needs a spatial re-derive or a Blender face-attribute sidecar).
 
 ## `world-terrain` — author walkable new land by reshaping stock terrain
 
-`ff9mapkit world-terrain --mod-folder <mod> --radius R (--at X,Z | --ridge X0,Z0,X1,Z1) (--raise H | --lower H |
+`ff9mapkit world-terrain --mod-folder <mod> --radius R (--at X,Z | --ridge X0 Z0 X1 Z1) (--raise H | --lower H |
 --flatten)` authors walkable terrain — a hill/crater/plateau or a ridge/valley (`world/terrain.py` → `deform_radial` /
 `deform_ridge` / `flatten_region`). **The load-bearing lesson: RESHAPE the stock terrain verts; do NOT overlay a new
 mesh.** Why (ground-follow RE): the player's Y is a **down-raycast from `player.y + rayStartOffsetY` (2.34375)** for
-`rayDistance` (2.8) (`ff9.cs` `w_nwpHit`, ~7221 post-s39 — 2026-07-18: the patch stack shifts lines, prefer
-`grep w_nwpHit` over a hard line number), and the walkmesh only accepts **up-facing** triangles (`Dot(up, normal)
-> 0.1`, `WMPhysics.cs:22`), and a per-frame **triangle cache** re-hits the player's current tri first (`WMBlock.cs:145`).
+`rayDistance` (2.8) (`ff9.w_nwpHit`: the patch stack shifts lines, so this page names symbols, never line
+numbers; `grep` for the name), and the walkmesh only accepts **up-facing** triangles (`Dot(up, normal)
+> 0.1`, `WMPhysics.Raycast`), and a per-frame **triangle cache** re-hits the player's current tri first (`WMBlock.Raycast`).
 Net effect: a mesh *overlaid on top of* intact ground is **non-walkable** — the stock surface underneath keeps winning
 the raycast (so an overlay is decoration/props, not ground you climb). Displacing the existing verts leaves a **single
 walkmesh surface** → walkable. Three more facts baked into `world-terrain` (each a real bug hit + fixed): build in the
@@ -626,7 +655,7 @@ of all r16 edits).
 position record, height included (`MoveInstantXZY(Global.Int24[64], Int16[67], Int24[69])`). The record holds either
 a constant a field exit wrote (56 stock exits, 43 door arrivals: `entrance.door_arrivals`) or wherever he stood when
 he walked onto the entrance tile. The stored height does not decide where he stands, though. `w_frameMainRoutine`
-then loads every block and casts every actor down from the sky (`w_movementChrInitSlice`, `ff9.cs:3700-3705`), so he
+then loads every block and casts every actor down from the sky (`w_movementChrInitSlice`, from `w_frameMainRoutine`), so he
 lands on whatever ground is there now. In game (terrain study in-game round 3), Burmecia's landing lowered 3u, raised
 1u and raised 4u (3.6u above its stored height, past the walk ray's reach) each put him at rest on the new ground,
 and he walked. So raising or lowering the ground under an entrance is safe.
@@ -644,8 +673,8 @@ Dali's block `--lift 4` tears 96 welds, the town plate's among them.
 ## `world-reclaim` — reclaim ocean cells as walkable land
 
 The overworld is a **fixed 24×20 = 480-block grid where every ocean cell already exists as a real `WMBlock`** — it
-just short-circuits to one shared `SeaBlockPrefab` (`WMWorld.cs:495` initial load + `:1250` streaming reload in the
-current patched tree — 2026-07-18 correction: pre-s34 this sat ~1137; the once-cited `:1180` was never right). So "new
+just short-circuits to one shared `SeaBlockPrefab` (in `WMWorld`'s block loader, `LoadBlock`, on the initial load and
+the streaming reload alike). So "new
 continent" is **make designated ocean cells load land**, not mint a new world. `ff9mapkit world-reclaim --mod-folder
 <mod> --cells "x,y;x,y"` (or a range `x0-x1,y0-y1`) synthesizes a fresh flat, textured, **walkable** terrain override
 per sea cell (`world/terrain.py` `reclaim` → `mesh.flat_block_mesh` + `palette.apply_palette_uvs` → a loose
@@ -661,7 +690,7 @@ open sea. The verb prints the area and why. Sea parts keep area 0, like the stoc
 
 **Why it needs an engine change (the make-or-break, RE'd over the WM source):** `block.IsSea` is read in EXACTLY two
 places, both pure prefab-routing to `SeaBlockPrefab` — there is **NO** downstream movement / collision / encounter /
-camera gate on it (walkability is 100% the mesh's `tangent.x` topograph, `WMBlock.Raycast@210`; `w_worldSeaBlockPtr` /
+camera gate on it (walkability is 100% the mesh's `tangent.x` topograph, `WMBlock.Raycast`; `w_worldSeaBlockPtr` /
 `HasSea` are dead code). But a sea cell short-circuits to `SeaBlockPrefab` — which carries only **Sea** forms, **no
 `TerrainForm1`** (verified offline: block `[12][0]` has only `sea4`/`sea6` meshes) — *before* the s34 override hook can
 fire. So on stock/current Memoria, dropping a Terrain override on an ocean cell is a **no-op**.
@@ -678,7 +707,7 @@ or a reclaimed cell renders on first load then reverts to ocean after streaming 
 **Authoring facts (reuse the reshape stack):** the flat plane is built in **LOCAL** block space (x[0,64] z[-64,0],
 Y=`height` default 0 = sea/coast level — real land bottoms out at Y=0), **fresh verts per triangle** (flat/unindexed),
 **up-wound** so the *geometric* normal `Cross(v1-v0, v2-v0)` is +Y (the walkmesh up-facing filter uses that, NOT the
-stored vertex normal — `WMBlock.cs:70` / `WMPhysics.cs:22`), `tangent.x = encode_id(topograph)` with **topograph 0 =
+stored vertex normal — `WMBlock.AddWalkMesh` / `WMPhysics.Raycast`), `tangent.x = encode_id(topograph)` with **topograph 0 =
 walkable plains** (the on-foot mask `0x0010667F/0xD8FF3CFF` admits 0/10/17/36…; **49/58/59 are BLOCKED** — 59 is the
 building-footprint wall, NOT walkable, so do not use it for ground), and palette-stamped terrain-atlas UVs so it
 textures like stock land. **Reachability:** a lone reclaimed cell is an ISLAND (the surrounding stock sea stays
@@ -768,9 +797,24 @@ perturbs an existing clean carry.
 `ff9mapkit world-fuse <layout.toml> [--dry-run] [--allow-overwrite]` composes several `world-transplant` placements
 into ONE archipelago/continent: every placement gates clean on its own, target rects must not overlap, and every
 SHARED border certifies row-by-row per the fuse law (each 4u row prefab or pure open water on both sides — LAND never
-knits; the WATER knits). A layout is a toml of `[[placement]]` tables (`cell`, `donor`, `size`; optional `rot`,
-`shift`, `land_margin`, `strips`, `grow_cut`, `grow_cut_z`). The shipped
+knits; the WATER knits). The classic layout is a toml of `[[placement]]` tables (`cell`, `donor`, `size`; optional
+`rot`, `shift`, `land_margin`, `strips`, `grow_cut`, `grow_cut_z`). The shipped
 [`examples/continent-v1/`](../examples/continent-v1/) is the in-game-proven four-island reference.
+
+**A layout composes more than placements.** One toml carries one table per world verb, and `world-fuse` runs each
+row through that verb's own entry point and gates, in a fixed three-tier order (`fuse.COMPOSE_TIERS`; inside a tier,
+rows with `step = N` first in step order, then table and document order):
+
+1. **base land** — `[[placement]]` (fused as one step), `[[island]]`, `[[river]]`, `[[sink]]`, `[[morph]]`,
+   `[[transplant]]`, `[[prefab]]`;
+2. **relief on the deployed land** — `[[mountain]]`, `[[forest]]`, `[[hill]]`, `[[terrain]]`, and the story-form
+   rows `[[building2]]` / `[[entrance2]]`;
+3. **navigation stamps on the deployed water** — `[[coastnav]]`, `[[rim_retile]]`.
+
+Each row's keys are checked strictly (an unknown key is refused). It writes `world_manifest.json` beside the deploys:
+per file, its md5 and the row that produced it. A later compose refuses when a file the manifest records has changed
+on disk (a hand edit, another session) unless `--allow-overwrite`. A World tab recipe is a layout of this kind
+(its `step` keys record the order the edits were made in).
 
 **The shore tweaks (the island-B pattern).** A placement can prepare its own shore and mint a NEW beach on it —
 FF9's real coast holds no more real-scale virgin windows (the map is full), so minted beaches belong on KIT-BUILT
@@ -922,10 +966,15 @@ makes the tiles paint right, but only **island-class** families (grass, desert, 
 whole-landmass fills whose coast reads native — **caveat (2026-07-18 map-wide re-census):** canyon is
 cls-island for TRANSLATION only; its wall is `wall_coastal=False` (0 open-sea canyon walls map-wide,
 1 borderline face wholly below datum = an interior gorge, per `family_wall_envelope.py`), so a coastal
-canyon ISLAND is refused by the shipped guard (`build_landmass` island.py:249, `GroundRetile.for_donor`
-transplant.py:537) — a canyon fill is island-class in the atlas only, not at the coast. The others are
-stock vocabularies with a narrower role,
-and a filled island of them reads off-language (the CLI notes this and mints anyway): **scrub** is a
+canyon ISLAND is refused — a canyon fill is island-class in the atlas only, not at the coast.
+
+**THE WALL-CONTEXT LAW (fail-closed).** A minted island's rim is a sea cliff, so its ground's wall band must be
+one stock puts on the open sea (`GROUNDS[..]["wall_coastal"] is True`). Only **grass, desert and snow** pass:
+`world-island --ground` mints a whole island only in those three, and refuses **scrub, brush, dunes and canyon**
+with the reason. The same law guards the other chokepoint, a ground-retile carry of a donor with sea cliffs. The
+guards are the wall-context check in `build_landmass` (`world/island.py`) and in `GroundRetile.for_donor`
+(`world/transplant.py`). Use the refused families as interior ground behind a lawful coast. Why each is
+off-language at the coast: **scrub** is a
 *transition* set — stock lays it only as narrow seam strips between solid grass and dirt fields, with
 free grass-style placement (the macro-tile parity hypothesis measured false, ~chance), so a scrub
 field shows raw tiling mismatches; **brush** is a *slope* set — stock paints it on ~30°-median
@@ -1059,7 +1108,10 @@ plugs wear the rock collar's own affine UV chart, gated against the atlas rock b
   straddles a block border (a census MISS). The footprint grows S², so mint a bigger island. In game: Uaho at
   ×1.25, ×1.5 and ×1.5 scaled whole, 57/57, owner-passed. Terrain study lane `studies/terrain-malleability/mountainspread/`.
 * **THE HOME-GROUND WARNING** — every massif donor stands on ONE ground family at home (its rim's feet): Uaho,
-  comp20 and the horseshoe on grass, the crag and the desert peak (`--donor 19,3`) on desert. The donor catalog
+  comp20 and the horseshoe on grass, the crag, the desert peak (`--donor 19,3`) and the desert scrub crag
+  (`--donor 14-15,3`, its walled scrub canopy carried as the alcove floor) on desert, the snow ridge
+  (`--donor 8-10,0-1`, which needs a big two-lobe snow island) on snow. `ff9mapkit world-donors --class massif` lists
+  the qualified donors and how to seat each; the donor catalog
   (`world/data/donors.toml`, `home_ground`) records it; `world-mountain` and `world-fuse`'s `[[mountain]]` warn
   when `--ground` differs (a lawful carry whose foot meets a ground it never meets in stock: no gate can see
   that). Carry a desert massif onto `world-island --ground desert` with `--ground desert`. In game: the desert
@@ -1083,7 +1135,7 @@ plugs wear the rock collar's own affine UV chart, gated against the atlas rock b
 Acceptance was proven by IDENTITY (`studies/overworld-topography/mountain_productize_check.py`): the pristine bench
 mint → module carve reproduces the deployed, playtested Uaho bench **byte-for-byte**; the go-forward fresh-mint path
 differs only by the mint's own concave-dent fix, far outside the carve. `world-mirror` now runs automatically
-after deploying (see THE TWO DISC TREES above).
+after deploying (see `world-mirror` above).
 
 **THE ENSEMBLE CARRY.** A water-bearing massif's extra blob ring is a river/falls MOUTH owned by the UNION of
 the donor's `Object`/`Falls`/`River`/`RiverJoint` parts — Uaho's object-only aperture law is the small-mountain
@@ -1107,14 +1159,15 @@ per POSITION and tapers only at the span's outer borders; the crack gate, probes
 
 ## Overworld texturing — the model + the learned UV palette
 
-**The atlas is global + shared, not per-block.** The overworld's terrain uses ONE **1024×1024** atlas
-(`WMConstants.cs:83-85`) bound to the single static `WMWorldPrefabMaker.TerrainMaterial`; `LoadMesh` gives *every*
-block's Terrain mesh that same material (`WMWorldPrefabMaker.cs:193`). Buildings/props use a paired global **Object**
+**The atlas is global + shared, not per-block.** The overworld's terrain uses ONE atlas, **1024×1024** in the game's
+own bundle (`WMConstants.TerrainAtlasWidth`/`TerrainAtlasHeight`), bound to the single static `WMWorldPrefabMaker.TerrainMaterial`; `LoadMesh` gives *every*
+block's Terrain mesh that same material. Buildings/props use a paired global **Object**
 atlas (`ObjectMaterial`). A block's mesh selects *which tile* it draws purely by its **per-vertex UVs** (normalized
-0–1; `pixel = uv × 1024`). Beyond those two there are ~9 special materials (Beach/River/Stream/Falls/Sea1-6/Volcano),
+0–1, so any atlas size renders; `pixel = uv × size`). Beyond those two there are ~9 special materials (Beach/River/Stream/Falls/Sea1-6/Volcano),
 some **animated** by `WMRenderTextureBank` (frame-swap or `_Offset` scroll) — those are hardcoded per-material in C#.
 The static atlas textures load through `WMBlock.LoadMaterialsFromDisc` → `AssetManager.SearchAssetOnDisc`, which checks
-**mod paths first** (`WMBlock.cs:290-297`) — so an atlas PNG in the mod folder wins (Moguri's HD-reskin hook).
+**mod paths first** — so an atlas PNG in the mod folder wins (Moguri's HD-reskin hook). On a Moguri stack the
+atlases the game renders are Moguri's HD ones: terrain **2048×4096** (not square) and object **4096×4096**.
 
 **Topograph does not select the texture — but it *correlates* with it.** Texture is chosen only by UV; the
 per-triangle `topograph` (`tangent.x` IDALL) drives walkability/encounters. Empirically, though, real faces of the
@@ -1134,17 +1187,23 @@ buckets (topo 49 spans many tiles), so the robust unit is "a real donor face's U
   (probed: 0/2604 terrain and 0/1219 object palette tiles are transparent — real faces carry real UVs; the white
   box in testing was the *no-palette* `[0,0]` default, which is a transparent atlas corner, not a palette pick). So
   the picker below is for choosing *which* real tile (a wall vs a road vs bark), not for avoiding white.
-- **The atlas + tile PICKER (★ built).** `world/atlas.py` extracts the two shared **1024×1024 RGBA** atlases
-  (`res(1_24)_terrain`/`_objects`, p0data3; `WMBlock.cs:312-315`) — resolving the object-atlas dimension (also 1024²).
-  `world-atlas-extract` dumps the PNG; `world-atlas-catalog` renders a contact sheet (each topograph's real donor
+- **The atlas + tile PICKER (★ built).** `world/atlas.py` reads the two shared RGBA atlases
+  (`res(1_24)_terrain`/`_objects`, p0data3; `WMBlock.ObjectNameToPaths`), both **1024×1024** in the bundle.
+  `world-atlas-extract` dumps the PNG the ENGINE renders, resolved across the `FolderNames` stack the way
+  `SearchAssetOnDisc` does: on a Moguri stack that is the HD terrain 2048×4096 / object 4096×4096; with no loose
+  override, or with `--source bundle`, it is the vanilla 1024². It prints the size and where it came from; `world-atlas-catalog` renders a contact sheet (each topograph's real donor
   tiles as labeled `TOPO:VARIANT` thumbnails); `world-mesh-build --tile TOPO:VARIANT` forces the picked tile on all
   new faces (e.g. `--tile 52:0` = a castle wall). Blank tiles (should any exist) are detected by **alpha** (the
   transparent-white `[0,0]` corner) via `atlas.tile_is_blank`/`filter_blank` (opt-in `build_palette(skip_blank=True)`).
-  UV→pixel is `(u·1024, (1-v)·1024)` (Unity V is bottom-up).
+  UV→pixel is `(u·W, (1-v)·H)` for a W×H atlas (Unity V is bottom-up).
 - **T2 — HD atlas reskin (★ deploy built, no DLL; repaint is the art task).** `world-atlas-extract` → repaint the PNG
   (same UV layout) → `world-atlas-reskin` deploys it to `<mod>/StreamingAssets/assets/resources/worldmap/textures/
-  res(1_24)_<terrain|objects>.png` (the `SearchAssetOnDisc` mod path, `AssetManager.cs:804`, checked before the
+  res(1_24)_<terrain|objects>.png` (the `AssetManager.SearchAssetOnDisc` mod path, checked before the
   embedded asset). Replace the *pixels*, keep the *tile positions*, and all existing geometry reskins for free.
+  `world-atlas-reskin` copies the PNG as given and checks no size: its help names the vanilla 1024×1024, but
+  UVs are normalized, so any size works as long as every tile keeps its fractional position. Repaint the atlas you
+  extracted, at its own size (the HD one on a Moguri stack, or `--source bundle` for vanilla), and keep the target
+  folder above any other folder that ships an atlas (MoguriMain included), or that folder's wins. RELAUNCH to apply.
 - **T3 — genuinely new atlas content (★ pipeline built 2026-07-02, no DLL).** FF9's atlases have ample UNUSED
   (fully-transparent) space — **124 free 32px cells in terrain, 373 in object** — so a *new* appearance goes into a
   free region of the EXISTING atlas (no new material needed). `world-atlas-add-tile <tile.png>` finds a free gap
@@ -1153,12 +1212,13 @@ buckets (topo 49 spans many tiles), so the robust unit is "a real donor face's U
   `world-mesh-build --tile-uv Umin,Vmin,Umax,Vmax` stamps that region on custom geometry (`palette.stamp_uv_rect`).
   ★ Proven the pipeline end-to-end offline with a magenta test tile (rendered on a box, forest/bridge kept via
   `--keep-block`); the *art* (a nice tile) is a manual step, the plumbing is done. (A genuinely SEPARATE atlas — vs a
-  free-region add — would need a new material entry in the code-hardcoded `ObjectNameToPaths`, `WMBlock.cs:310`; the
+  free-region add — would need a new material entry in the code-hardcoded `WMBlock.ObjectNameToPaths`; the
   free-region route avoids that entirely.)
 
 Open: the atlas tile-grid pitch is inferred (~5-6%/tri), not read from a constant; the palette is disc-1-derived
-(per-disc rebuild if the mapping differs). (Resolved: object atlas = 1024² like terrain; atlas lives in p0data3 as
-`res(1_24)_*`; the extract/catalog/reskin tools are built.)
+(per-disc rebuild if the mapping differs). (Resolved: in the bundle the object atlas is 1024² like terrain; a loose HD override is larger, and the kit
+reads whichever the engine renders; atlas lives in p0data3 as `res(1_24)_*`; the extract/catalog/reskin tools are
+built.)
 
 ## Overworld encounters + the world-pack binary
 
@@ -1169,41 +1229,41 @@ terrain) and a **live per-frame trigger** whose *rate* the world `.eb` itself po
 ### The world-pack container (`discmr.img`)
 
 All native overworld tables live inside one asset per disc — `w_fileImagename[0]` =
-**`WorldMap/wmap/disc1/discmr.img`** (disc-4 twin `…/disc4/discmr.img`, `ff9.cs:353-367`). It is a **two-layer
+**`WorldMap/wmap/disc1/discmr.img`** (disc-4 twin `…/disc4/discmr.img`). It is a **two-layer
 container**:
 
 1. **Sector TOC** — the first 2048-byte sector is a table of `w_fileImageSectorInfo[]` `{start, length}` records
-   (each in 2048-byte disc sectors), read at `ff9.cs:3626`.
+   (each in 2048-byte disc sectors), read by `w_fileSystemConstructor`.
 2. **The pack** — section **index 1** (`w_fileImageSectorInfo[1]`) is read into the fixed **92160-byte**
-   `w_memorySPSData` buffer (`ff9.cs:8676`). This buffer is itself a **pointer-table pack**: `w_framePackExtractPosition(data, no)`
-   (`ff9.cs:4267`) reads `count = ReadInt32(@0)`, then returns `ReadInt32(@ 4 + no*4)` = the absolute byte offset of
+   `w_memorySPSData` buffer (in `w_worldSystemConstructor`). This buffer is itself a **pointer-table pack**: `w_framePackExtractPosition(data, no)`
+   reads `count = ReadInt32(@0)`, then returns `ReadInt32(@ 4 + no*4)` = the absolute byte offset of
    sub-table `no`. `w_framePackGetPtr_*(data, no)` seeks there and deserializes.
 
-Sub-table indices (`kWorldPack*`, `ff9.cs:9591+`; liveness per the 2026-07-19 full-pack decode,
+Sub-table indices (the `ff9.kWorldPack*` constants; liveness per the 2026-07-19 full-pack decode,
 `studies/overworld-topography/discmr_subtables.py`): **3 = EncountTable**, **4 = EncountSpecial**,
 **41–52 = twelve LIVE per-`WorldEffect` effect-area tables** (one each for FireShrine/SandPit/SandStorm/
 AlexandriaWaterfall/Memoria/Windmill/WaterShrine/WindShrine + 4 Unknowns — variable-length, sentinel-terminated
-(`no == -1`) lists of 64-byte `s_effectData` ambient-SPS spawn records, `ff9.cs:8782+`), **6 = AnimationTable**
+(`no == -1`) lists of 64-byte `s_effectData` ambient-SPS spawn records, `w_framePackGetPtr_s_effectDataList`), **6 = AnimationTable**
 (live for exactly 2 fields: `texturePixelAnime[0]/[1].speed` = the beach1/beach2 foam-scroll cadence; the rest
 parses and is never read). Dead or dark: 0 EffectAreaBin / 1 ChocoboPal / 2 PaletVolcano / 7 SpsData have no
 reader at all; 5 ColorTable(weather) is commented-out dead code superseded by `Data/World/WeatherColors.csv`;
 8–40 (minus 37) are 32 unlabeled sub-tables with no format oracle; 53–65 ("the named world SPS effects") are NOT
 pack-extracted — they are Unity scene-asset name lookups that merely share the `kWorldPack*` naming; **66 =
-ModelSea** (`sNWBBlockHeader`) is loaded (`ff9.cs:8778`) but its only consumer (`w_nwpInitialize`/`w_nwpMakePages`)
+ModelSea** (`sNWBBlockHeader`) is loaded into `w_worldSeaBlockPtr` (in `w_worldSystemConstructor`) but its only consumer (`w_nwpInitialize`/`w_nwpMakePages`)
 is empty commented-out code with zero call sites — the rendered sea is `SeaBlockPrefab`, so ModelSea cannot
 ground-truth `world-water` (the real-block byte survey remains the ground truth). Every LIVE table is
 byte-identical disc1 vs disc4; only dead tables 2 and 5 differ. Codec caveat: `offs[count]` is an over-read into
 sub-table 0's payload — generic readers must clip to indices `0..count-1`.
 
-**Load path is mod-overridable.** `FF9Pc_SeekReadB` reads via **`AssetManager.LoadBytes(fileName)`** (`ff9.cs:2476`)
+**Load path is mod-overridable.** `FF9Pc_SeekReadB` reads via **`AssetManager.LoadBytes(fileName)`**
 — the same FolderNames-stacked path every other mod asset uses. So a mod folder that ships a replacement
 `WorldMap/wmap/disc1/discmr.img` is honored. (Caveat: it's whole-file replacement of a two-layer binary, so it
 needs a kit codec — see feasibility.)
 
 ### The 355-record encounter table (`EncountData`)
 
-`w_frameBattleScenePtr` = pack sub-table 3, an array of **355** `EncountData` (`ff9.cs:8698`;
-`WMBinarayReaderExtension.cs:82-94`). **Packed record = 10 bytes** — the reader is sequential, no alignment padding:
+`w_frameBattleScenePtr` = pack sub-table 3, an array of **355** `EncountData` (loaded in `w_worldSystemConstructor`;
+`WMBinarayReaderExtension.ReadEncountData`). **Packed record = 10 bytes** — the reader is sequential, no alignment padding:
 
 ```
 UInt16 scene[4];   // 8 B — battle-scene ids (scene[3] = the special/friendly variant, see below)
@@ -1214,14 +1274,14 @@ Byte   pad;        // 1 B — hasFog = (pad & 1); (pad >> 1) = reserved
 (355 × 10 = 3550 B. Two other plausible strides — 6 and 12 — are wrong: 6 is a miscount, 12 is the C# managed
 `sizeof` with struct alignment. The **binary stride is 10**.)
 
-**Record selection — `w_worldGetBattleScenePtr()` (`ff9.cs:9234`):** it is keyed by **zone × topograph × fog**, not
+**Record selection — `ff9.w_worldGetBattleScenePtr()`:** it is keyed by **zone × topograph × fog**, not
 a flat area lookup:
 1. `zoneId = w_worldArea2Zone(area)` (`w_worldAreaZone[]` LUT); the table is sliced per zone by the CSR array
-   `w_worldZoneInfo[zoneId .. zoneId+1]` (a `Byte[26]`, built at load from `w_worldZoneFigure[zone]*2`, `ff9.cs:8666-8675`).
-2. Within the slice, pick the record whose **`(pattern>>2) == m_GetIDTopograph(actor)` AND `(pad&1) == w_frameFog`**
-   (`ff9.cs:9248`). So the *same* terrain gives a different monster set with mist up vs down.
+   `w_worldZoneInfo[zoneId .. zoneId+1]` (a `Byte[26]`, built at load from `w_worldZoneFigure[zone]*2` in `w_worldSystemConstructor`).
+2. Within the slice, pick the record whose **`(pattern>>2) == m_GetIDTopograph(actor)` AND `(pad&1) == w_frameFog`**.
+   So the *same* terrain gives a different monster set with mist up vs down.
 3. **Disc-4 alternate band:** if `w_frameDisc==4 && i<100`, it returns `w_frameBattleScenePtr[i + 254]` instead
-   (`ff9.cs:9250-9255`) — the disc-4 monster re-table lives +254 records up in the same array.
+   — the disc-4 monster re-table lives +254 records up in the same array.
 
 ### The per-frame trigger — TWO separate paths
 
@@ -1236,27 +1296,27 @@ a flat area lookup:
 
 This is what fires normal overworld battles. Nothing in it looks at topograph 36–38.
 
-- **The roll** — `EventEngine.ProcessEncount` (`EventEngine.ProcessEvents.cs:490`):
+- **The roll** — `EventEngine.ProcessEncount` (`EventEngine.ProcessEvents.cs`):
   `_encountBase += encratio; if (random8() < _encountBase >> 3) …`, guarded by `usercontrol != 0` and
-  `_encountTimer > Configuration.Battle.EncounterInterval`. Its call site (`ProcessEvents.cs:283`) additionally
+  `_encountTimer > Configuration.Battle.EncounterInterval`. Its call site (`EventEngine.ProcessEvents`) additionally
   requires `hasMoved`, the control object, `_moveKey`, and `encratio > 0`.
-- **`_moveKey` on the world map** — at `gMode == 3` it IS `ff9.w_frameEncountEnable` (`ProcessEvents.cs:68`).
-  That flag is cleared every frame by `w_movementUpdate` (`ff9.cs:5153`) and re-armed by `w_movementControl`
-  (`ff9.cs:5535`) when the vehicle's `encount` flag is set, the player moved, **topograph ≠ 52**, and no title
+- **`_moveKey` on the world map** — at `gMode == 3` it IS `ff9.w_frameEncountEnable` (`EventEngine.ProcessEvents`).
+  That flag is cleared every frame by `w_movementUpdate` and re-armed by `w_movementControl`
+  when the vehicle's `encount` flag is set, the player moved, **topograph ≠ 52**, and no title
   banner. **`≠ 52` is the only terrain clause on this whole path.**
 - **The rate** — the `ENCRATE` opcode **`0x57`** (`SetRandomBattleFrequency`) → `_context.encratio`
-  (`DoEventCode.cs:994`). Each free-roam dispatcher carries a **per-ZONE ladder**: a 26-case switch on GET-sysvar
-  **207** (= `w_worldArea2Zone(m_GetIDArea(...))`, `ff9.cs:4258`) that assigns a frequency, then one
-  `SetRandomBattleFrequency`. In `WORLD00` the values run 11–32 (zone 0 → 12, zone 2 → 11, zone 21 → 32 …).
+  (`EventEngine.DoEventCode`). Each free-roam dispatcher carries a **per-ZONE ladder**: a 25-case switch (one per zone, `ZONE_COUNT`) on GET-sysvar
+  **207** (= `w_worldArea2Zone(m_GetIDArea(...))`, in `ff9.w_frameGetParameter`) that assigns a frequency, then one
+  `SetRandomBattleFrequency`. In `WORLD00` the values run 11–32 (zone 0 → 12, zone 2 → 11, zone 23 → 32 …).
   **This is the real encounter-rate lever** — authored by `world-encounter-frequency` (below).
-- **The monsters** — `SelectScene` (`EventEngine.cs:190`) → `w_worldGetBattleScenePtr` (`ff9.cs:9234`), the
+- **The monsters** — `EventEngine.SelectScene` → `ff9.w_worldGetBattleScenePtr`, the
   zone × topograph × fog table above, resolved off the walked tile's AREA bits. A table hole = no encounter,
   which is how kit land authors a safe road — note that hole is **our `s60` patch**; stock fell back to the zone
   slice's last record.
 
 #### Path B — `case 205` = the RAGTIME MOUSE (script-polled)
 
-GET-sysvar **case 205** (`ff9.cs:4243-4258`) is polled by the world `.eb` — it lives in the dispatchers, not a
+GET-sysvar **case 205** (`ff9.w_frameGetParameter`) is polled by the world `.eb` — it lives in the dispatchers, not a
 native loop. It returns 1 only when **all** hold:
 
 - `w_frameEncountEnable` and `w_moveCHRControl_Move` (position changed this frame),
@@ -1276,24 +1336,26 @@ if (sysvar 205)
 ```
 
 `Battle` is `ENCOUNT` `0x2A` → `SetBattleScene(id)` with `isRandomEncounter = false`: a **fixed** scene, not a
-table roll. So `w_frameEventBattleProb` — whose only engine reader is `ff9.cs:4254` — sets how often the Ragtime
-Mouse turns up in forest, and nothing else. It is a `UInt16` (`ff9.cs:10258`) written by the world `.eb` via
-SET-sysvar **case 26** (`ff9.cs:3930`).
+table roll. So `w_frameEventBattleProb` — whose only engine reader is that case 205 — sets how often the Ragtime
+Mouse turns up in forest, and nothing else. It is a `UInt16` written by the world `.eb` via
+SET-sysvar **case 26** (`ff9.w_frameSetParameter`).
 
 #### The other topograph 36–38 tests (not encounters)
 
-`ff9.cs:6193` is the forest dust SPS effect; `EventCollision.cs:333/338/343` are `IsChocoboFlyingOverForest` /
+`ff9.w_movementHumanOperation` spawns the forest dust SPS (`MOVE_FOREST`) and `ff9.w_cameraUpdate` adjusts the
+field of view there; `EventCollision` holds `IsChocoboFlyingOverForest` /
 `IsChocoboWalkingOrFlyingInForestArea` / `IsChocoboWalkingInForestArea` — Chocobo Hot & Cold. None gate a battle.
 
 ### Special / friendly encounters (`sworldEncountSpecial`)
 
-Pack sub-table 4 = **9** records of `{ UInt16 area[12] }` (24 B each, 216 B; `ff9.cs:11321`,
-`WMBinarayReaderExtension.cs:144`). A non-zero `area[j] = N` is a **1-based index** into the 355-table
+Pack sub-table 4 = **9** records of `{ UInt16 area[12] }` (24 B each, 216 B; `ff9.sworldEncountSpecial`,
+`WMBinarayReaderExtension.ReadWorldEncountSpecial`). A non-zero `area[j] = N` is a **1-based index** into the 355-table
 (`w_frameBattleScenePtr[N-1]`); unused slots are **`0xFFFF`** (65535, `worldpack.SPECIAL_EMPTY`) in both real
 disc trees — 2026-07-18 correction: NOT `0` (the earlier "`0` = empty slot" was wrong). At world init a bitmask
 from **event-globals 194 & 198** selects
-which of the 9 records are active (`ff9.cs:8892`); each active record's target rows get `scene[3]` overwritten with
-their own `scene[2]` (`ff9.cs:8900`), and every active `scene[3]` is added to `w_friendlyBattles` (`ff9.cs:8706`).
+which of the 9 records are active (`ff9.w_worldMapConstructor`); each active record's target rows get `scene[3]`
+overwritten with their own `scene[2]`. `w_worldSystemConstructor` collects the `scene[3]` of every row the 9 records
+name into `w_friendlyBattles`.
 When `SettingsState.IsFriendlyBattleOnly`, `SelectScene()` filters encounters to that set. **The 9 records are the
 9 FRIENDLY-MONSTER sidequest creatures** (user-confirmed, 2026-07-02): `0` Mu · `1` Ghost · `2` Ladybug · `3` Yeti
 · `4` Nymph · `5` Jabberwock · `6` Feather Circle · `7` Garuda · `8` Yan — each record's `area[12]` = the overworld
@@ -1303,12 +1365,12 @@ areas match. (Still open: exactly when 194/198 flip along the quest.)
 
 ### Battle handoff
 
-Trigger → `ff9worldInternalBattleEncountStart()` (`WMScriptDirector.cs:154`, sets the state attrs) →
+Trigger → `ff9worldInternalBattleEncountStart()` (from `WMScriptDirector.HonoUpdate20FPS`, sets the state attrs) →
 `SelectScene()` picks a `scene[]` slot → the id lands in `FF9StateWorldMap.nextMapNo` (an `Int16` that here holds
 a **battle-scene id**, not a map no) → BGM via `FF9SndMetaData.GetMusicForBattle(BtlBgmMapperForWorldMap, wldMapNo,
-nextMapNo)` (`WMScriptDirector.cs:208`; the mapper is a `(worldMapNo → (battleSceneId → songId))` dict loaded from
+nextMapNo)` (the mapper is a `(worldMapNo → (battleSceneId → songId))` dict loaded from
 `EmbeddedAsset/Manifest/Sounds/WldBtlEncountBgmMetaData.txt`) → `SceneDirector.Replace("BattleMap", SwirlInBlack)`
-(`WMScriptDirector.cs:222`).
+(all in `WMScriptDirector.HonoUpdate20FPS`).
 
 ### No-DLL feasibility (what this unlocks)
 
@@ -1396,13 +1458,13 @@ mis-patched — a dispatcher another tool has restructured is refused, not guess
 **★ Confirmed in-game 2026-07-02:** setting **all 355 records** to one scene (`[[set]] all = true`) made every
 overworld battle the identical fight (scene 359 = Mist-Continent Pythons/Goblins on the forest BG), everywhere on
 the map — so the `discmr.img` override *loads* and the codec is byte-correct. **Targeting lesson (the thing that
-can fool a first test):** record SELECTION is **zone-slice-primary** — `w_worldGetBattleScenePtr` (`ff9.cs:9234`)
+can fool a first test):** record SELECTION is **zone-slice-primary** — `w_worldGetBattleScenePtr`
 scans only the current *area*'s slice of the table (`w_worldZoneInfo[zone..zone+1]`), matches `topograph` + `fog`
 within it, and **falls back to the slice's last record** when nothing matches. So a `topograph=`-only edit can miss
 the record that actually fires (its zone had no topograph match → the fallback record, a different topograph, fired).
 Use `all = true` for a uniform overworld, target a specific record `index`, or — the proper surgical lever — scope
 by **`area`/`zone`** (below). Also note the operative encounter TRIGGER is the
-EventEngine step-accumulator `ProcessEncount` (`EventEngine.ProcessEvents.cs:490`: `_encountBase += encratio` →
+EventEngine step-accumulator `ProcessEncount` (`EventEngine.ProcessEvents.cs`: `_encountBase += encratio` →
 `random8() < _encountBase>>3` → `SelectScene`→`w_worldGetBattleScenePtr`), **not** the `case 205` topograph-36–38
 gate — that gate is a separate world-`.eb` sysvar path whose only consumer is the Ragtime Mouse (see
 "The per-frame trigger — TWO separate paths" above). `w_frameEventBattleProb` moves the Mouse, not the rate.
@@ -1416,19 +1478,19 @@ config: `[[set]]` matches by `index` or `topograph` (+ optional `fog`) and sets 
 `scene0..3`) / `pattern` / `pad`; `[remap]` swaps a battle-scene id for another across every slot (e.g. "replace
 formation 358 with 999 everywhere"). Deploy writes a **whole-file** `discmr.img` override at
 `<mod>/StreamingAssets/assets/resources/worldmap/wmap/disc{N}/discmr.img.bytes` (the `AssetManager` bundle-branch
-path, `AssetManager.cs:593` → `Assets/Resources/…​.bytes`, case-insensitive; the same convention the `.eb` overrides
+path, `AssetManager.LoadBytes` → `Assets/Resources/…​.bytes`, case-insensitive; the same convention the `.eb` overrides
 use). Disc 1 and disc 4 have separate tables (disc 4 also backs the `i+254` alternate band); edit both to fully
 re-table. RELAUNCH to apply (it's a bundled asset, not menu-reloadable).
 
 **The zone/area layout (the selection key — ★ IN-GAME PROVEN 2026-07-02).** A zone-0-only edit (`[[set]] area = 0`)
 changed *only* the Alexandria/Mist start (menu `area` 0/1 → uniform scene 359) while every other region kept its normal
 encounters — confirming area → zone → table-slice end-to-end. The 355 records are laid
-out **zone-by-zone**. Two hardcoded engine LUTs (baked into `world/worldpack.py`): `w_worldAreaZone` (`ff9.cs:1348`)
+out **zone-by-zone**. Two hardcoded engine LUTs (baked into `world/worldpack.py`): `ff9.w_worldAreaZone`
 maps each overworld **area** (0–63, the 6-bit `m_GetIDArea` tile field the debug-menu Go tab (overworld) prints) → one of **25 zones**;
-`w_worldZoneFigure` (`ff9.cs:1415`) gives each zone its count of topograph entries (×2 fog twins = its record count).
+`ff9.w_worldZoneFigure` gives each zone its count of topograph entries (×2 fog twins = its record count).
 The CSR `zone_info[z] = 2·Σ figure[0..z-1]` places zone `z` at records `[zone_info[z], zone_info[z+1])`. The disc-1
 zones sum to exactly **254 records (0–253)** — which is precisely why the disc-4 alternate offset is `+254`
-(`ff9.cs:9095`): records 254–354 are the disc-4 band. So the authoring flow is: stand where you want to change
+(in `w_worldGetBattleScenePtr`): records 254–354 are the disc-4 band. So the authoring flow is: stand where you want to change
 encounters → read `area` off ~ → `[[set]] area = N` (or `zone = Z`), optionally `+ topograph/fog` to narrow within
 the slice. `world-encounters --zones` prints the whole `zone → areas → record-slice → topographs` map. Example: zone 0
 (areas 0,1 = the Alexandria/Mist start) = records 0–5, topographs {0,13,37} — record 4 (topo 37) is scene 359, the
@@ -1439,9 +1501,10 @@ grass encounter proven above.
 - ~~Confirm the 10-byte stride against real bytes~~ → **confirmed** (`world/worldpack.py` parses both discs, span
   off[3]→off[4] = 3552 = 355×10 + 2 pad; round-trip identity holds).
 - ~~Whether the kit needs an `.img` codec~~ → **built** (`world/worldpack.py`).
-- The exact `m_GetIDArea` mask (reported `(IDALL & 0x3F00)>>8`).
+- ~~The exact `m_GetIDArea` mask~~ → **confirmed**: `ff9.m_GetIDArea` returns `(IDALL & 0x3F00) >> 8`.
 - The 9 special records are the **Friendly-Monster** creatures (resolved above). Still: when **event-globals
   194 & 198** flip along the sidequest.
 - The airship **encount = 22/23** in a Boolean-parsed CSV column — rate? mask?
-- **In-game**: confirm the `discmr.img` mod-override path takes (the codec is byte-proven offline; the override
-  path is derived from `AssetManager` source, not yet in-game verified) — and that disc 1 vs disc 4 both need editing.
+- ~~**In-game**: confirm the `discmr.img` mod-override path takes~~ → **confirmed in game** (the all-355-records
+  test under `world-encounters` above: every overworld battle became the same fight). Still open: an in-game check
+  on disc 4, whose own table also backs the `i+254` alternates; until then, edit both discs.

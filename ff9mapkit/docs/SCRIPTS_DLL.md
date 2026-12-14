@@ -12,8 +12,11 @@
 > works both in *and* out of combat (§2). Proven: Iviv's "Lifewell" healed in battle *and* healed an ally from the
 > field menu (the same ability, one DLL). And **custom status behaviours** — an ability's `status = [{template/
 > body}]` mints a `[StatusScript]` for a new `CustomStatusN` ailment (revive-on-death, auto-attack, …) plus its
-> `StatusData` row — are built too (offline + real-engine-compile proven, awaiting in-game; §2). Global battle
-> overloads remain a scoped follow-on.
+> `StatusData` row — are built too (offline + real-engine-compile proven, awaiting in-game; §2).
+>
+> **The Overload channel (§12):** the same DLL also carries global battle hooks — battle telemetry and the
+> `[difficulty]`, `[rebalance]`, `[deathrules]` and `[lowhp]` blocks — all compiled into the one mod DLL beside any
+> scripted abilities.
 >
 > Provenance: this doc is analysis + author-facing recipes only — **zero Square-Enix bytes**. The stock-donor
 > formula/field templates live in `ff9mapkit/battle/scriptsource.py` (kit source: battle templates cloned from the
@@ -49,10 +52,11 @@ per-mod, and blast-contained (a broken formula degrades only that mod's custom a
 
 ## 2. The author surface — one line
 
-A scripted formula rides on a **custom active ability** (a new `Actions.csv` row in the 192–223 band, cloned
+A scripted formula rides on a **custom active ability** (a new `Actions.csv` row in the 192–383 band, cloned
 from a stock donor and retuned) inside a `[[playable]]` character's command pool — the same
 [playable-character ability kit](tutorials/15-playable-character.md) machinery that gives a character its own spells. You add one key,
-`script`, to the inline ability table:
+`script`, to the inline ability table. (TOML keeps an inline table `{ … }` on one line, so each ability is one
+line, however long.)
 
 ```toml
 [[playable]]
@@ -67,8 +71,7 @@ menu_from = "vivi"      # clone Vivi's command menu as the starting point
 name = "Spark"          # a unique minted battle command
 abilities = [
   # a custom active ability whose FORMULA is minted C# -> a real drain spell:
-  { name = "Soul Leech", from = "Fire", power = 40, element = ["Dark"], mp = 12,
-    script = { template = "drain_hp" } },
+  { name = "Soul Leech", from = "Fire", power = 40, element = ["Dark"], mp = 12, script = { template = "drain_hp" } },
 ]
 ```
 
@@ -87,6 +90,10 @@ behaviour no `Actions.csv` edit can produce. ★ In-game proven.
 A **scalar** `script` stays an ordinary `Actions.csv` override (it re-points the row at a formula the engine
 already has); only a **table** `script` mints new C#.
 
+**Where you write it:** `script`, `[difficulty]`, `[rebalance]`, `[deathrules]` and `[lowhp]` are authored in
+`field.toml` by hand; the Workspace has no form for them, and a Workspace save keeps them (its Playable form edits
+only a character's flat keys and leaves the ability kit as written).
+
 ### Also out of combat: paired field effects (P7)
 
 A battle formula only runs *in* combat. A curative/support ability usually needs to work from the **field menu**
@@ -99,8 +106,7 @@ of combat:
 name = "Spark"
 abilities = [
   # heals in battle (white_wind formula) AND out of combat (field_white_wind):
-  { name = "Lifewell", from = "Cure", targets = "SingleAlly",
-    script = { template = "white_wind", field = { template = "field_white_wind" } } },
+  { name = "Lifewell", from = "Cure", targets = "SingleAlly", script = { template = "white_wind", field = { template = "field_white_wind" } } },
 ]
 ```
 
@@ -141,8 +147,7 @@ status names:
 ```toml
 abilities = [
   # a buff that grants a one-shot revive-on-death (Vanish = a positive-status-applying donor):
-  { name = "Guardian", from = "Vanish",
-    status = [{ name = "Rebirth", template = "auto_life" }] },
+  { name = "Guardian", from = "Vanish", status = [{ name = "Rebirth", template = "auto_life" }] },
 ]
 ```
 
@@ -227,10 +232,12 @@ When no template fits, write the C# `Perform()` **body** directly:
 
 ```toml
 abilities = [
-  { name = "Quarter", from = "Fire", targets = "SingleEnemy",
-    script = { body = "_v.Target.Flags |= CalcFlag.HpAlteration; _v.Target.HpDamage = _v.Target.MaximumHp / 4;" } },
+  { name = "Quarter", from = "Fire", targets = "SingleEnemy", script = { body = "_v.Target.Flags |= CalcFlag.HpAlteration; _v.Target.HpDamage = (Int32)(_v.Target.MaximumHp / 4);" } },
 ]
 ```
+
+(The `(Int32)` cast is needed: on Memoria v2026.11.09 `MaximumHp` is unsigned and `HpDamage` is an `Int32`, so the
+uncast line fails to compile with `CS0266`.)
 
 The kit wraps your body in the exact class shell the engine expects (namespace `Memoria.Scripts.Battle`,
 `[BattleScript(Id)]`, `IBattleScript`, a `BattleCalculator _v` field) and compiles it. Your body is the method
@@ -260,7 +267,7 @@ The four templates in `scriptsource.py` are the best worked examples of these ve
 field.toml  script = {template/body}          (author)
    │
    ▼  content/playable.parse_all               (deterministic)
-   ├─ mint a custom ABILITY id (192–223)  ── Actions.csv new row (clone `from`, retune)
+   ├─ mint a custom ABILITY id (192–383)  ── Actions.csv new row (clone `from`, retune)
    └─ allocate a SCRIPT id (256–511)      ── the two number-spaces are DECOUPLED
    │
    ▼  build._emit_battle_data                  repoint the Actions.csv row's scriptId cell -> the 256-band id
@@ -269,14 +276,15 @@ field.toml  script = {template/body}          (author)
    └─ scriptcompile.compile_scripts (csc)     -> Scripts/Memoria.Scripts.<Mod>.dll
    │
    ▼  in-game (engine)
-   ScriptsLoader loads Memoria.Scripts.<Mod>.dll IN ADDITION to the base   (per FolderNames, ScriptsLoader.cs:283-311)
+   ScriptsLoader loads Memoria.Scripts.<Mod>.dll IN ADDITION to the base   (per FolderNames, ScriptsLoader.Initialize)
    cast Soul Leech -> Actions scriptId 256 -> BattleExtendedScripts[256] -> YourScript.Perform()
 ```
 
-**Two number-spaces stay decoupled.** The **ability id** stays in the 192–223 pool (`BattleAbilityId` math); the
-**scriptId** is independent, 256+. The engine packs its base scripts 0–109 into a 256-slot array, so **id ≥ 256
-lands in the unbounded `BattleExtendedScripts` dict** (`ScriptsLoader.cs:215-224`) — the safe custom band. The
-kit uses 256–511.
+**Two number-spaces stay decoupled.** The **ability id** stays in the 192–383 pool (`BattleAbilityId` math;
+`battle/actiondelta.py` `_CUSTOM_ACTION_MIN`/`_CUSTOM_ACTION_MAX`); the **scriptId** is independent, 256+. The
+engine packs its base scripts 0–109 into a 256-slot array, so **id ≥ 256 lands in the unbounded
+`BattleExtendedScripts` dict** (`ScriptsLoader.ProcessBattleScript` stores it, `ScriptsLoader.GetBattleScript` looks
+it up) — the safe custom band. The kit uses 256–511.
 
 **The DLL is discovered per mod folder.** `ScriptsLoader` walks `AssetManager.FolderHighToLow` and, for a
 `FolderNames` entry, loads `Scripts/Memoria.Scripts.{folder}.dll` from `<mod>/StreamingAssets/` **in addition to**
@@ -308,14 +316,15 @@ not when a build dies half-way:
 
 ```
 $ ff9mapkit lint my.field.toml
-  ERROR  scripted custom ability (Soul Leech) needs a C# compiler (csc) to build its `script = {...}` battle
-         formula into Memoria.Scripts.<Mod>.dll, but none was found -- the build would fail at compile time.
-         Install Visual Studio Build Tools (Roslyn csc) or point $FF9_CSC at a csc.exe ...
+lint: my.field.toml  [custom scene]
+  ERROR  scripted custom ability (Soul Leech) needs a C# compiler (csc) to build the mod scripts DLL (Memoria.Scripts.<Mod>.dll), but none was found -- the build would fail at compile time. Install Visual Studio Build Tools (Roslyn csc) or point $FF9_CSC at a csc.exe (the always-present .NET Framework csc at C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe works too).
   1 error(s), 0 warning(s)
 ```
 
-The gate fires only when the channel is actually used (no scripted ability → no requirement; a *scalar*
-data-only `script` needs no compiler). The FF9 install is **not** required at lint (you can author on a machine
+The gate fires only when the channel is actually used (no scripted ability and no Overload block → no
+requirement; a *scalar* data-only `script` needs no compiler). The message names every consumer it found, so a
+field with `[difficulty]`, `[rebalance]`, `[deathrules]` or `[lowhp]` lists those too (§12 compiles them into the
+same DLL). The FF9 install is **not** required at lint (you can author on a machine
 without the game) — but building the DLL is compiled **against the installed engine** (§7), so the actual build
 needs both the compiler and the install.
 
@@ -331,7 +340,8 @@ explicit Unity `mscorlib` avoid a double-`mscorlib` conflict.
 - **Version-coupling.** The mod DLL is *code* bound to the installed `Assembly-CSharp` types, so it is valid only
   against the engine it was compiled against — **more coupled than any other kit pillar** (every other channel is
   data). A stale DLL is **not** caught at load; it throws `MissingMemberException` at *cast*, logged as
-  "incompatible with the current version of Memoria" naming the mod (`SBattleCalculator.cs`). **RULE: always
+  "incompatible with the current version of Memoria" naming the mod (the `MissingMemberException` branch in
+  `SBattleCalculator`). **RULE: always
   build/deploy against the local install's `Managed` dir** (never a checked-in `Assembly-CSharp`) — the same
   discipline as an engine rebuild's version-match. Blast radius is contained: additive + per-mod, so a broken DLL
   degrades only that mod's custom formulas.
@@ -344,7 +354,8 @@ explicit Unity `mscorlib` avoid a double-`mscorlib` conflict.
   when it can't read a version, and it won't false-alarm across identical released engine bundles (they share a
   FileVersion) — it fires on a real engine swap/update.
 
-- **RELAUNCH required.** A scripts DLL loads **once at the title screen** (`TitleUI.cs` → `Assembly.LoadFile`).
+- **RELAUNCH required.** A scripts DLL loads **once at the title screen** (`TitleUI.Awake` →
+  `ScriptsLoader.InitializeAsync` → `Assembly.LoadFile`).
   **~ → Reload does NOT re-load it** (like an engine-DLL or CSV-startup change). Deploy prints a relaunch note;
   close FF9 fully and relaunch after deploying a scripted ability.
 
@@ -407,7 +418,9 @@ Scripted formulas are the **last** lever, not the first — they carry the versi
 ## 12. The Overload channel — engine hooks, one hub per mod
 
 The same mod DLL can implement Memoria's **`IOverload*` interfaces** — engine choke points where a registered
-class *replaces* an inline engine default (`ScriptsLoader` registers by interface, no attribute needed).
+class *replaces* an inline engine default (`ScriptsLoader.ProcessType` registers by interface, no attribute needed).
+Like the formulas, these blocks are written in `field.toml` by hand: the Workspace has no form for them, and a
+Workspace save keeps them.
 The engine keeps **one implementer per interface per DLL** (a last-wins dictionary, type order unspecified),
 so the kit emits exactly one **hub** class (`Scripts/Sources/Overload/0000_OverloadHub.cs`, regenerated on
 every compile — never edit it) and builds features as plain static classes the hub calls in a fixed order:
@@ -416,8 +429,8 @@ the stats you actually fight). Where a hook displaces an engine default (backsta
 damage-modifier stack, the reflect multiplier), the default is **transcribed verbatim** into the hub —
 gameplay is unchanged unless a feature changes it on purpose. Hooks whose **return value** the engine acts
 on (like `OnGameOver`, where `true` cancels the game over) are **single-owner**: exactly one feature supplies
-the verdict, and that feature transcribes whatever part of the displaced default it keeps. Four features
-exist today:
+the verdict, and that feature transcribes whatever part of the displaced default it keeps. Five features
+exist today, and all five compile into the one mod DLL (with any scripted abilities beside them):
 
 ### Battle telemetry (dev tool — `ff9mapkit battle-telemetry`)
 
@@ -446,6 +459,10 @@ A journey/field author's "hard mode": one table in `field.toml` scales every **e
 battle init (a hook with **no engine default** — nothing vanilla is displaced). Players are never touched.
 
 ```toml
+[[flag]]              # the gate's story bit: define each flag name once per field
+name  = "hard_mode"
+index = 8800          # any free bit in the safe band (>= 8712)
+
 [difficulty]
 enemy_hp = 1.5        # x max+current HP of every enemy
 enemy_attack = 1.25   # x Strength (physical)
@@ -468,6 +485,10 @@ Where `[difficulty]` scales enemy *stats* (which feed the formula), `[rebalance]
 multiplier — and the only way to scale what the **party** deals.
 
 ```toml
+[[flag]]              # skip this if [difficulty] already defined hard_mode in the same field
+name  = "hard_mode"
+index = 8800
+
 [rebalance]
 player_damage = 1.5   # x HP damage dealt BY players (party hits harder)
 enemy_damage = 0.75   # x HP damage dealt by enemies (softer incoming hits)
@@ -493,6 +514,10 @@ Owns the **party-wipe verdict** (`OnGameOver` — a returning, single-owner hook
 down, the feature decides whether the game over proceeds or is canceled.
 
 ```toml
+[[flag]]                    # the gate's story bit (safe band, >= 8712)
+name  = "mercy_mode"
+index = 8801
+
 [deathrules]
 second_wind = true          # cancel the wipe ONCE per battle: the party is revived
 chance = 60                 # OPTIONAL percent chance the second wind fires (whole 1-100; default 100)
@@ -539,8 +564,10 @@ revives and flees but cannot warp).
 **Outposts — "the last camp visited".** Mark any field with **`[field] outpost = true`** and a wipe warps
 to *the last outpost-marked field the player entered* instead of the fixed `warp_to` (which demotes to the
 fallback for a wipe before any outpost is reached). Registration is an unconditional every-entry write of
-the field's own id into a kit-reserved save-backed var (`gEventGlobal` bytes 1060–1061, documented for
-modders who'd rather register on save or at an inn via an `[[event]]` write); the wipe warp reads it back
+the field's own id into a kit-reserved save-backed var (`gEventGlobal` bytes 1074–1075, `battle/deathrules.py`
+`OUTPOST_BYTE`, documented for modders who'd rather register on save or at an inn via an `[[event]]` write;
+older builds used bytes 1060–1061, which sit inside the Mognet read-lock band, so never write those); the wipe
+warp reads it back
 through the engine's computed-`Field()` lane (an expression-argument warp — the same mechanism real fields
 use for computed destinations). Outpost registration works on verbatim forks too (it rides the `[startup]`
 injection path).
@@ -553,6 +580,10 @@ where the HP number turns yellow and the engine's `LowHP` status applies (the st
 abilities and AI key on).
 
 ```toml
+[[flag]]              # skip this if another block already defined hard_mode in the same field
+name  = "hard_mode"
+index = 8800
+
 [lowhp]
 threshold = "1/3"     # the LowHP fraction of max HP (vanilla 1/6): "N/D" string (exact, denominator
                       # <= 100) or a number in (0, 1) (snapped to <= 1/100 granularity)
@@ -578,7 +609,10 @@ a hand-dropped `.cs` that collides with the hub (a clear compile-time error inst
 - [tutorials/15-playable-character.md](tutorials/15-playable-character.md) — a new playable character (the
   `[[playable]]` block a scripted ability rides on) with its own model, animset, command, and ability kit.
 
-**Key refs:** `ScriptsLoader.cs:215-311,343-365`, `SBattleCalculator.cs:63,109-131,200,323`, `btl_sys.cs:87`,
-`TitleUI.cs:1528` · `ff9mapkit/battle/scriptsource.py`, `scriptcompile.py`, `overload.py` (the hub),
-`telemetry.py`, `difficulty.py`, `rebalance.py`, `deathrules.py`, `content/playable.py`, `build.py`
+**Key refs (Memoria, by symbol):** `ScriptsLoader` (`InitializeAsync` / `Initialize`, `ProcessType`,
+`ProcessBattleScript`, `GetBattleScript`, `GetOverloadedMethod`), `SBattleCalculator` (the
+`IOverloadOnBattleScriptStartScript` / `IOverloadOnBattleScriptEndScript` hooks and the `MissingMemberException`
+branch), `btl_sys` (`IOverloadOnGameOverScript`), `btl_para` (`IOverloadUnitCheckPointScript`), `TitleUI.Awake` ·
+`ff9mapkit/battle/scriptsource.py`, `scriptcompile.py`, `overload.py` (the hub),
+`telemetry.py`, `difficulty.py`, `rebalance.py`, `deathrules.py`, `lowhp.py`, `actiondelta.py`, `content/playable.py`, `build.py`
 (`_emit_scripts`).

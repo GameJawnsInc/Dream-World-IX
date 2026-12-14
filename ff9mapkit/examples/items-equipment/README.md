@@ -2,7 +2,8 @@
 
 One `field.toml` that exercises **every** item/equipment lever the kit ships, each a pure **data patch on
 stock Memoria — no engine DLL**. This is the recreatable record of the `items_equipment` lane's in-game
-proofs (each block below was verified in real gameplay; see `git log` + memory `project-ff9-items-equipment`).
+proofs (each block below was verified in real gameplay). Every block is documented in
+[`docs/FORMAT.md`](../../docs/FORMAT.md) (§ `[[weapon]]` / `[[armor]]` / `[[item]]` / `[[equip_bonus]]` and § `[[item_text]]`).
 
 ## What each block tunes — and the channel it ships through
 
@@ -22,11 +23,18 @@ vehicle, and it hosts the synthesis shop you walk into).
 
 ## Run it
 
+**In the Workspace:** **Field ▸ Open Field…** and pick `items_equipment.field.toml`. A bundled example opens
+read-only, so copy it to a folder of your own first (the banner says so; the Cutscene tab's **Copy to a
+folder of mine…** button makes the copy and opens it), then **Deploy (F9)** into the test slot 4003.
+
+**From the command line** (from the kit root, `ff9mapkit/`):
+
 ```sh
 ff9mapkit lint examples/items-equipment/items_equipment.field.toml
 
-# Build + deploy reversibly into the test slot (writes the CSV/TextPatch deltas + a revert script):
-py tools/deploy_field.py examples/items-equipment/items_equipment.field.toml --id 4003
+# Build + deploy reversibly into the test slot (writes the CSV/TextPatch deltas + a revert script).
+# Without --apply it is a dry run that prints the plan:
+ff9mapkit deploy examples/items-equipment/items_equipment.field.toml --id 4003 --apply
 
 # Item CSVs + TextPatch.txt load ONCE at engine startup (not field load) -> RELAUNCH to apply (~ Reload won't).
 ```
@@ -45,10 +53,9 @@ py tools/deploy_field.py examples/items-equipment/items_equipment.field.toml --i
 
 ## Revert (back to vanilla item data + text)
 
-```sh
-py tools/scroll_out/revert_deploy_4003.py    # restores the base Weapons/Armors/Items/Stats/ItemEffects/
-                                             # Synthesis CSVs, removes TextPatch.txt, drops field 4003
-```
+The deploy prints the path of its undo script, `revert_deploy_4003.py` — run it with `py <that path>`. It
+restores the base Weapons/Armors/Items/Stats/ItemEffects/Synthesis CSVs, removes `TextPatch.txt`, and drops
+field 4003.
 
 The deploy writes into the mod folder (default `FF9CustomMap`); nothing here ships Square-Enix bytes — the
 base CSV rows are read **live** from your install at build time and only the changed rows are emitted, and the

@@ -22,8 +22,8 @@ project's part:
   directives plus the literal bytes the patch changes. A copy directive references your file by
   `(offset, length)`; it does **not** contain the game's bytes. This is exactly how an IPS/BPS/xdelta
   ROM‑hack patch works, and why patches are legally distributable while ROMs are not. (For reference,
-  the blank‑field patches are ~70–110 bytes of kit edits over a 956‑byte field; the region patch is
-  ~5 bytes.) Verified: `provision.patch_game_runs` asserts no insert run ever duplicates a
+  the blank‑field patches carry 3–39 literal bytes of kit edits per language over a 956‑byte field;
+  the region patch carries 5.) Verified: `provision.patch_game_runs` asserts no insert run ever duplicates a
   run already present in the source field — so a patch can't smuggle game bytes in disguise.
 - a **manifest** (`data/provenance/manifest.json`) — names the base fields to read and records the
   SHA‑256 of every regenerated blob, so extraction self‑verifies it produced exactly the right bytes
@@ -33,6 +33,14 @@ project's part:
   shipping the bytes.
 
 ## One‑time setup
+
+In the Workspace: open the gear (**Settings**) menu ▸ **Setup & health…** and press **Run setup**. It
+finds your install, remembers it and regenerates the base assets from it (a minute or two, once);
+**Re-check** then shows **Base templates: extracted**. To regenerate them later, the **Import** tab
+has a **Regenerate base templates** button. The Windows installer sets up the Workspace and its
+asset reader for you.
+
+The same from a terminal (the expert path):
 
 ```powershell
 pip install "ff9mapkit[assets]"     # the assets extra = UnityPy (reads FF9's p0data assetbundles); in a clone: pip install -e ".[assets]"
@@ -55,13 +63,13 @@ public tables, i.e. the same data Memoria already publishes, *not* extracted fro
 
 | module | maps | Memoria source table | regenerate |
 |---|---|---|---|
-| `_fieldtable.py` | field background folder → event‑script name (`import` / `list-fields`) | `EventEngineUtils` | `python -m ff9mapkit._regen_fieldtable` |
-| `_animdb.py` | the 8 playable characters' anim id → name (cutscene gestures) | `FF9DBAll.AnimationDB` | `python -m ff9mapkit._regen_animdb` |
-| `_animdb_all.py` | **all** anim ids → names (Info Hub model→animation join) | `FF9DBAll.AnimationDB` | `python -m ff9mapkit._regen_animdb_all` |
-| `_modeldb.py` | actor/field model id → `GEO_…` name (Info Hub `models`) | `FF9BattleDB.GEO` | `python -m ff9mapkit._regen_modeldb` |
-| `_modelalias.py` | model name → donor‑prefab name (the engine's rename chain: which prefab a battle form / alt outfit actually loads) | `ModelFactory` (upscaleTable, revertUpscaleTable, GetNameFromFF9DBALL, GetGEOID, GetRenameModelPath) | `python -m ff9mapkit._regen_modelalias` |
-| `_scenedb.py` | battle‑scene name → encounter id (Info Hub `scenes`); scene → battle background (the Fork-a-battle card pickers) | `FF9BattleDB.SceneData`, `FF9BattleDB.MapModel` | `python -m ff9mapkit._regen_scenedb` |
-| `_itemdb.py` | item id → name | `RegularItem` (Memoria enum) | — |
+| `_fieldtable.py` | field background folder → event‑script name (`import` / `list-fields`) | `EventEngineUtils` | `python -m ff9mapkit._regen_fieldtable --memoria <Memoria checkout>` |
+| `_animdb.py` | the 8 playable characters' anim id → name (cutscene gestures) | `FF9DBAll.AnimationDB` | `python -m ff9mapkit._regen_animdb --memoria <Memoria checkout>` |
+| `_animdb_all.py` | **all** anim ids → names (Info Hub model→animation join) | `FF9DBAll.AnimationDB` | `python -m ff9mapkit._regen_animdb_all --memoria <Memoria checkout>` |
+| `_modeldb.py` | actor/field model id → `GEO_…` name (Info Hub `models`) | `FF9BattleDB.GEO` | `python -m ff9mapkit._regen_modeldb --memoria <Memoria checkout>` |
+| `_modelalias.py` | model name → donor‑prefab name (the engine's rename chain: which prefab a battle form / alt outfit actually loads) | `ModelFactory` (upscaleTable, revertUpscaleTable, GetNameFromFF9DBALL, GetGEOID, GetRenameModelPath) | `python -m ff9mapkit._regen_modelalias --memoria <Memoria checkout>` |
+| `_scenedb.py` | battle‑scene name → encounter id (Info Hub `scenes`); scene → battle background (the Fork-a-battle card pickers) | `FF9BattleDB.SceneData`, `FF9BattleDB.MapModel` | `python -m ff9mapkit._regen_scenedb --memoria <Memoria checkout>` |
+| `_itemdb.py` | item id → name | `RegularItem` (Memoria enum) | — (by hand) |
 | `summons/view/look.py` `PLAY_PARAM` | special‑effect id → its `playParam` bits (sub order, colour intensity, add order, threshold: the render settings a summon cast's props are drawn under) | `SFX.playParam` (the SFX static constructor, `Global/SFX/SFX.cs`) | — (by hand; the stamp sits on the line above the table) |
 
 Two kit modules are **ports of Memoria code** (the owner's ruling, R5c decision 1: "Port with MIT notice"):
@@ -72,7 +80,10 @@ exactly what the engine's reader would. Each module header names its sources and
 (© 2017 Albeoris), and the notice ships with the package as `LICENSES/Memoria.txt` (pyproject's `license-files`).
 `tests/test_provenance_tripwire.py` holds every module that calls itself a Memoria port to that.
 
-Each generated table's second line is a stamp, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one (a table inside a module, `look.PLAY_PARAM`, carries it on the line above the table: `_regen_stamp.INLINE`); `Memoria@unknown` means a table has not been regenerated since the stamps were introduced.
+`<Memoria checkout>` is the path to a local clone of the Memoria source; every generator in the table requires it
+(`--memoria`) and transcribes the table from that checkout's source.
+
+Each generated table carries a stamp on the line right after its module docstring, `# generated-from: <source> by <generator>` -- `Memoria@<git revision>` for a table transcribed from the Memoria source, so a regeneration's `git diff` names exactly which Memoria revision moved it (`install` / `examples` for the tables harvested from your install or from the bundled examples). `tests/test_generated_tables.py` checks every table carries one (a table inside a module, `look.PLAY_PARAM`, carries it on the line above the table: `_regen_stamp.INLINE`); `Memoria@unknown` on a generated table means it has not been regenerated since the stamps were introduced, and five in the table above still say so (`_fieldtable.py`, `_animdb.py`, `_animdb_all.py`, `_modeldb.py`, `_modelalias.py`; outside the table, `_fieldtext.py` too). `Memoria@unknown by hand` marks a table transcribed by hand with no generator (`_itemdb.py` and two `eb/` tables).
 
 These hold only labels (`GEO_MAIN_F0_VIV`, `ANH_MAIN_F0_VIV_WALK`, `BSC_AC_E031`, …) and numeric ids —
 no model geometry, animation binary, enemy roster, or stats (those live in your install's `p0data`).
@@ -235,8 +246,9 @@ re-capture. Neither holds game bytes:
   turned back into its function. The JSON also records each source `.eb` file's SHA‑1, Memoria's
   open‑source EVT script names, and the ids of the rows it refuses or waives with a kit‑written reason.
   The shared selftest vectors are kit‑authored byte strings.
-- **Where they come from:** `py -m ff9mapkit.guest_traversal --write` re-derives both from **your**
-  install, read‑only. It reads `StreamingAssets/p0data*.bin` through UnityPy and never writes into the
+- **Where they come from:** `py -m ff9mapkit.guest_traversal --write` re-derives the JSON from
+  **your** install, read‑only, and rewrites the engine's `.cs` too only when given its path with
+  `--cs <path to NetSyncGuestLocalTable.cs>`. It reads `StreamingAssets/p0data*.bin` through UnityPy and never writes into the
   install. `--check` (the default) re-derives the table in memory and diffs it against the committed
   copy. The install‑gated pin `tests/test_guest_traversal_install.py` runs the same comparison.
 
@@ -244,5 +256,7 @@ re-capture. Neither holds game bytes:
 
 `python -m ff9mapkit.data._regen_provenance` (run against a **vanilla** install) re‑authors the
 patches + manifest and verifies they reproduce the current assets byte‑for‑byte. The wheel
-`package-data` is deliberately restricted to `data/provenance/*` so a build can never bundle FF9
-bytes, even on a machine where `extract-templates` has been run.
+`package-data` is a deliberate list of provenance-clean, kit-authored files (the provenance patches
+and manifest, the curated catalogs, the guest-traversal table and the like; see `pyproject.toml`),
+never a glob over `data/`, so a build can never bundle FF9 bytes, even on a machine where
+`extract-templates` has been run.

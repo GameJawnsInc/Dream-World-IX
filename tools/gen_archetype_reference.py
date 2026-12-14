@@ -301,6 +301,16 @@ def main():
         L.append(f"| `{pnames[0]}` | {', '.join(f'`{a}`' for a in pnames[1:]) or '--'} "
                  f"| `{C.model(mid).name}` | {where(mid)} |")
     L.append("")
+    # composites: one name placing several models together (the save point's moogle + book) -- accepted by
+    # `[[prop]] prop =` and listed in the Info Hub, so the reference names them too
+    L.append("### Composite props\n")
+    L.append("One name that places several models together, each part in its stock pose. "
+             "`[[prop]] prop = \"save_point\"` works like any prop name.\n")
+    L.append("| Composite | Parts |")
+    L.append("|---|---|")
+    for nm, parts in PPA.PROP_COMPOSITES.items():
+        L.append(f"| `{nm}` | {', '.join(f'`{p[0]}`' for p in parts)} |")
+    L.append("")
 
     # creatures (bestiary)
     L.append("## Creatures (bestiary)\n")

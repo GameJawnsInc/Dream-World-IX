@@ -12,6 +12,32 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Fixed — what walking the front page, the remaining references and every example turned up
+- **The Home checklist's last step tells you to relaunch.** It said to deploy and then press ~ → Reload
+  field, but a new id only registers at launch: you'd land in the wrong room or on a black screen. It
+  now says deploy, relaunch once, warp to your id, then Reload field for each change.
+- **`import <name>` of a room the game reuses at several story beats finishes the job.** It warned which
+  field the name meant, then refused half-way through a `--verbatim` import, leaving the script files and
+  no field.toml. It now imports the field it warned about.
+- **`fork-report --explain --lang fr` gives each person their own lines.** It read the English script
+  against the French text, so NPCs spoke each other's dialogue.
+- **Lint and build say what is wrong:** a field.toml with an inline table `{ ... }` broken across lines
+  says it must stay on one line; a `[[mint]]` whose `.fbx` isn't there yet is a lint error, not a build
+  traceback; a campaign member that fails names its file and points at `fetch-assets`; a cutscene or
+  event once-flag below the custom band (8712+) gets an advisory; a field's build notes print once, not
+  once per language.
+- **`ff9mapkit new C:\rooms\arch` makes the room inside that folder**, named `arch`; it used to name the
+  field after the whole path.
+- fork-report's Arrival line no longer promises per-door rows an import can't write; the Workspace no
+  longer saves over the shipped stolen-ember campaign; files a verbatim fork reads out of the game are
+  never committed; the overworld island, landmark and mirror messages match what happens (and a dry run
+  says "would").
+- SHOWCASE's cutscene flag moved into the custom band. ARCHETYPES lists the composite props.
+- The README, the docs site's landing and "What can I do" pages, TECHNICAL, ENGINE, SCRIPTS_DLL,
+  PROVENANCE, the fork pages (FORK_FIDELITY, FORK_REPORT, FORK_IDGATE_MAP, OBJECT_CARRY, PLAYER_GRAFT,
+  TEXT_CARRY), OVERWORLD_ENGINE, OVERWORLD_RECIPES, TEST_HARNESS and every example README: commands that
+  failed now run, snippets parse and build, and claims match the code.
+
 ### Fixed — what running the reference pages' examples turned up
 - **`deploy-campaign` deploys into the campaign's own folder.** With no `--mod-folder` it took the
   shared `FF9CustomMap` and ignored the manifest's `mod_folder`, so the command `build-all` prints as its

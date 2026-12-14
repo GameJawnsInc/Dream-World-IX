@@ -21,9 +21,13 @@
 # regenerate them against your own install (authored tomls are untouched; extract-templates also
 # runs this in a repo checkout):  py -m ff9mapkit fetch-assets examples/stolen-ember/campaign.toml
 #
-# Build/deploy:  py -m ff9mapkit build-all examples/stolen-ember/campaign.toml
-#                py tools/deploy_campaign.py examples/stolen-ember/campaign.toml
-# Test:          relaunch (new folder+ids) -> ~ -> Warp to field -> 30100
+# Check/build/deploy (from the repo root; see README.md, or Campaign > Open Campaign... in the Workspace):
+#                ff9mapkit lint-campaign   examples/stolen-ember/campaign.toml
+#                ff9mapkit fetch-assets    examples/stolen-ember/campaign.toml
+#                ff9mapkit build-all       examples/stolen-ember/campaign.toml
+#                ff9mapkit deploy-campaign examples/stolen-ember/campaign.toml --apply   # dry run without --apply
+#                (deploy-campaign also points New Game at HEARTH; --no-warp skips that)
+# Test:          relaunch (new folder+ids) -> New Game, or ~ -> Warp to field -> 30100
 
 [campaign]
 name            = "The Stolen Ember"

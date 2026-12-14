@@ -233,6 +233,35 @@ class SceneFileError(tomllib.TOMLDecodeError):
                 setattr(self, attr, getattr(err, attr))
 
 
+class FieldTomlError(tomllib.TOMLDecodeError):
+    """A field.toml that does not parse, its message carrying a plain-words hint where one is known. Still a
+    ``TOMLDecodeError`` (so a ``ValueError``), so every existing handler catches it the same way."""
+
+    def __init__(self, err, hint: str):
+        ValueError.__init__(self, f"{err} -- {hint}")
+        for attr in ("msg", "doc", "pos", "lineno", "colno"):
+            if hasattr(err, attr):
+                setattr(self, attr, getattr(err, attr))
+
+
+def _toml_hint(text: str, err) -> str | None:
+    """Why a parse error happened, when the bare message hides it. The common one: an inline table ``{ ... }``
+    broken across lines -- TOML 1.0 forbids that, and tomllib reports "Invalid initial character for a key
+    part" at the line where the ``{`` opened, which reads as if that line's key were wrong."""
+    import re
+    ln = getattr(err, "lineno", None)
+    if not ln:
+        return None
+    lines = text.splitlines()
+    if not 1 <= ln <= len(lines):
+        return None
+    line = re.sub(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', "", lines[ln - 1].split("#", 1)[0])  # drop strings + comment
+    if line.count("{") > line.count("}"):
+        return ("an inline table { ... } must stay on one line in TOML; join it onto one line, or use a "
+                "[[table]] block for a long one")
+    return None
+
+
 def _find_scene(field_path: Path, base: dict):
     """The scene overlay for a field.toml: explicit ``[scene] file`` wins, else a sibling
     ``<stem>.scene.toml`` (``<x>.field.toml`` -> ``<x>.scene.toml``). Returns the parsed dict or None."""
@@ -370,8 +399,14 @@ class FieldProject:
     @classmethod
     def load(cls, toml_path, *, flag_names: dict | None = None) -> "FieldProject":
         p = Path(toml_path)
-        with p.open("rb") as fh:
-            base = tomllib.load(fh)
+        data = p.read_bytes()
+        try:
+            base = tomllib.loads(data.decode("utf-8"))
+        except tomllib.TOMLDecodeError as e:
+            hint = _toml_hint(data.decode("utf-8", "replace"), e)
+            if hint is None:
+                raise
+            raise FieldTomlError(e, hint) from e
         scene = _find_scene(p, base)
         raw = _merge_scene(base, scene) if scene is not None else base
         if _load_instrument is not None:
@@ -3702,6 +3737,14 @@ def validate(project: FieldProject) -> list[str]:
             if man["id"] in mint_ids:
                 problems.append(f"[[mint]] #{i}: id {man['id']} is declared twice in this field")
             mint_ids.append(man["id"])
+            if man["source"] is None and man.get("fbx") and project.toml_path is not None:
+                # the build reads this file; lint said "OK" and the build then died on a FileNotFoundError
+                # traceback (boletta, before its generator script has run)
+                fp = Path(man["fbx"])
+                fp = fp if fp.is_absolute() else Path(project.toml_path).parent / fp
+                if not fp.is_file():
+                    problems.append(f"[[mint]] #{i}: fbx not found: {fp} -- put the model there first (or run "
+                                    f"the script that generates it)")
         except Exception as e:
             problems.append(f"[[mint]] #{i}: {e}")
     return problems
@@ -4289,13 +4332,21 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
             return v[0] if v else None
         return v
 
-    def _write(idx, who):
+    def _write(idx, who, own=False):
         try:
             idx = int(idx)
         except (TypeError, ValueError):
             return
         if idx in sanctioned:
             return                            # this field's own declared lever flag
+        if own and idx < _flags.FIRST_SAFE_FLAG and not _flags.is_reserved(idx):
+            # a field's OWN once-flag (a cutscene's or event's "has this run" bit) below the safe band is
+            # probably a real story flag the game writes too -- SHOWCASE shipped `flag = 8100` and lint said
+            # nothing. Writing a real story bit on purpose stays a plain set_flag, which this leaves alone.
+            out.append(f"{who} keeps its once-flag at {idx}, below the custom band -- that bit may be a real "
+                       f"story flag the game sets too, so the {who} could be skipped or re-fire. Use a named "
+                       f"[[flag]] or an index >= {_flags.FIRST_SAFE_FLAG}. (advisory)")
+            return
         if _flags.is_reserved(idx):
             r = _flags.bit_region(idx)
             if r.name == "siege_request_flags" and raw.get("siege"):
@@ -4323,7 +4374,7 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
         if "set_flag" in ev:
             _write(_flag_index(ev["set_flag"]), who)
         if "flag" in ev and ev.get("once", True):
-            _write(ev["flag"], who)
+            _write(ev["flag"], who, own=True)
         gf, _gs = _gate_of(ev)
         if gf is not None:
             _read(gf, who)
@@ -4365,7 +4416,7 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
             if "set_flag" in s:
                 _write(_flag_index(s["set_flag"]), f"cutscene step #{j}")
         if "flag" in cs and cs.get("once", True):
-            _write(cs["flag"], "cutscene")
+            _write(cs["flag"], "cutscene", own=True)
         for i, p in enumerate(cs.get("set_flags", []) or []):   # end-of-scene story advance (#13 director)
             if isinstance(p, dict) and "flag" in p:
                 _write(p["flag"], f"cutscene set_flags #{i}")
@@ -12289,7 +12340,15 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
     """Write one field's assets into the mod ``layout``. Returns its registration info."""
     problems = validate(project)
     if problems:
-        raise BuildError("invalid field project:\n  - " + "\n  - ".join(problems))
+        # name the field: in a campaign build-all the bare words never said WHICH member failed. A borrowed
+        # camera/walkmesh that isn't there yet is the fresh-clone case -- the member's assets come from the
+        # install, fetched by `fetch-assets` (the stolen-ember first run printed only "camera.bgx not found").
+        where = f" {project.toml_path.name}" if project.toml_path is not None else ""
+        hint = ""
+        if any("borrow scene not found" in p or "reference not found" in p for p in problems):
+            hint = ("\n  (a fork's camera and walkmesh are read from your install: for a campaign run "
+                    "`ff9mapkit fetch-assets <campaign.toml>` first; for one field, `ff9mapkit extract-field <id>`)")
+        raise BuildError(f"invalid field project{where}:\n  - " + "\n  - ".join(problems) + hint)
 
     fbg = project.fbg
     layout.ensure_dirs(fbg, langs=langs)
@@ -12656,6 +12715,9 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
     # [[battle_bgm]]: extra scene-keyed battle songs (a verbatim fork's carried scripted/boss battles -- the
     # custom fldMapNo loses the engine's (field, scene) lookup, so the build reproduces each via Music:).
     bgm_pairs = resolve_battle_bgm(project.raw.get("battle_bgm", []))
+    # the script is compiled once per language, and each pass appends the same [behavior] notes: the siege
+    # example printed its one warning 7 times. Keep each distinct line once, in order.
+    warnings = list(dict.fromkeys(warnings))
     return FieldResult(dict_line=dict_line, battle=battle, battle_bgm=bgm_pairs, fbg=fbg, warnings=warnings,
                        name=project.name, text_block=project.text_block, mes_parts=mes_parts,
                        register_text_block=project.register_text_block, location_line=location_line,

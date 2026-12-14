@@ -4,15 +4,21 @@ A **World Hub** is a playable field that lets the player pick which **journey** 
 in. A *journey* = a complete playable arc (one or more chained campaign slices). The hub's only job is
 **select → (optionally seed) → warp**; it's decoupled from journey internals — it needs only
 `{id, name, entry field id, optional seed}` per row. It is **NOT** a custom worldmap (no engine fork — just a
-field + a dialogue-choice menu + warps). See the deep notes in memory `project-ff9-world-hub`.
+field + a dialogue-choice menu + warps). The schema is [`docs/JOURNEYS.md`](../../docs/JOURNEYS.md); the
+walkthrough is [tutorial 05](../../docs/tutorials/05-journey.md).
+
+**Open it in the Workspace:** **Journey ▸ Open Journey…** and pick `journeys.toml` to see the hub and its
+rows. A bundled example is read-only, so copy this folder somewhere of your own first; to deploy the hub
+itself, open your copy's `hub.field.toml` with **Field ▸ Open Field…** and press **Deploy (F9)**. The
+command line below is the expert path.
 
 The hub is one field; its journeys warp into **real verbatim forks of actual FF9 fields** (real logic + lines):
 
-| What | Id / folder | Role |
+| What | Id / mod folder | Role |
 |---|---|---|
 | `hub.field.toml` | 4500 / `FF9CustomMap-ow` | The hub. Walk as a Moogle, talk to Stiltzkin → a journey menu. |
-| **Dali** (journey 1) | 4100 / `FF9CustomMap-sf` | A **verbatim** (native) fork — the *real* Dali story, real lines, real party-setup (story_flags' `DALI_CAPSTONE` chain, source field 359). The faithful flagship; the hub seeds `scenario = 2600` ("Waking up in Dali") before warping. |
-| **Treno** (journey 2) | 4501 / `FF9CustomMap-ow` | A **verbatim** (native) single-field fork of the **Treno Pub** (source field 1900, `TR_BAR`) — a clean, beat-agnostic field with 3 real NPCs + 17 real lines. Forked into `journey_treno/` and deployed to the 4501 slot; the hub seeds `scenario = 7550` ("Treno"). One door is a *live seam* back into the real game. |
+| **Dali** (journey 1) | 4100 / `FF9CustomMap-ow` | A **verbatim** fork of Dali's entrance (source field 359) — the real story, real lines. **Not shipped:** you fork it yourself (*Setup*, below). The hub seeds `scenario = 2600` ("Waking up in Dali") before warping. |
+| **Treno** (journey 2) | 4501 / `FF9CustomMap-ow` | A **verbatim** single-field fork of the **Treno Pub** (source field 1900, `TR_BAR`) — a clean, beat-agnostic field with 3 real NPCs + 17 real lines. You fork it into `journey_treno/`; the hub seeds `scenario = 7550` ("Treno"). One door is a *live seam* back into the real game. |
 
 `journeys.toml` is the **generator input** — `ff9mapkit gen-hub journeys.toml` emits the `hub.field.toml`
 above (see *Generate the hub* below). The hub stays **thin**: per journey it knows only `{id, name, entry id,
@@ -31,16 +37,14 @@ optional seed}`; HOW a journey plays internally is the fork's own business.
 ## How it works
 
 - **Moogle PC** — `[player] model = 220` re-skins the field avatar to the iconic Moogle (`GEO_NPC_F0_MOG`,
-  the save moogle — **not** 199, which is a bat-winged variant). The new `[player] model=` option; movement
-  clips auto-resolved via the Info Hub model→animation join. Control ≠ party — the party menu is unchanged;
-  the Moogle is just who you *walk* as.
-- **The menu** — a normal `[[npc]]` (Stiltzkin) + `[[choice]]`. Each option has `warp = <entry id>` (the new
+  the save moogle — **not** 199, which is a bat-winged variant). Movement clips are auto-resolved via the
+  Info Hub model→animation join. Control ≠ party — the party menu is unchanged; the Moogle is just who you
+  *walk* as.
+- **The menu** — a normal `[[npc]]` (Stiltzkin) + `[[choice]]`. Each option has `warp = <entry id>` (the
   choice **warp action**) and optionally `set_scenario`. Picking a row plays the transition sound and
   `Field()`s into that journey — grounded in real FF9 talk-handler warps (the Dali innkeeper, the airship).
-- **One-way** — to switch journeys, start a New Game, which lands you back on the hub. Point the field-70
-  New-Game override at the hub: `tools/retarget_newgame_warp.py 4500` (a required target arg — the live
-  install currently targets 4600, Mognet Central). The override preserves the opening's fade, so it's
-  seamless, no FMV.
+- **One-way** — to switch journeys, start a New Game, which lands you back on the hub once New Game points
+  at it (`ff9mapkit newgame 4500`, below). The override keeps the opening's FMV and fade.
 - **Camera on entry** — `[camera] entry_settle = N` adds a black hold on entry so Memoria's smooth-camera
   follower (`CameraStabilizer`) eases the camera to the player *behind* the fade, and you see it already at
   rest (the generator emits 45; set `0` to drop it). You only need it for the **debug-menu (~) warp** (an instant,
@@ -50,46 +54,67 @@ optional seed}`; HOW a journey plays internally is the fork's own business.
 
 ## Setup (provenance: you supply the game bytes)
 
-The hub BG-borrows a real FF9 room, so it needs that room's **camera**, extracted from *your* install (the
-repo ships zero game data — `*.bgx` is gitignored here). Extract the hub camera:
+Work on a **copy** of this folder (a bundled example is a build oracle — never edit it in place). The
+commands below assume you copied it to `my_hub/` and run them from the kit root (`ff9mapkit/`) of a repo
+checkout, or anywhere with an installed `ff9mapkit`.
+
+**1. The borrowed cameras.** The hub and the stub fields BG-borrow real FF9 rooms, so each needs that room's
+camera, extracted from *your* install (the repo ships zero game data — `*.bgx` is gitignored here). Pull
+all three rooms into the kit's extract cache, then copy each `camera.bgx` beside the tomls under the name
+they expect:
 
 ```bash
-# from the kit root (ff9mapkit/)
-py -m ff9mapkit extract-field 950   # -> .ff9mapkit-cache/fields/950/camera.bgx
-# (or copy it next to hub.field.toml as camera_hub.bgx — see `gen-hub --extract-camera` below)
+ff9mapkit extract-field 950 1463 908   # Gargan Roo (hub), Black Mage Village (journey_one), Treno gate (journey_two, hub_lobby)
+# each line prints where its camera landed, e.g. .ff9mapkit-cache/fields/950/camera.bgx
+#   copy fields/950/camera.bgx  -> my_hub/camera_hub.bgx
+#   copy fields/1463/camera.bgx -> my_hub/camera_j1.bgx
+#   copy fields/908/camera.bgx  -> my_hub/camera_j2.bgx
 ```
 
-The **Treno** journey is a verbatim fork you generate from your install (the repo ships zero game bytes —
-`journey_treno/` is gitignored). Regenerate it once:
+(The cache is the repo's `ff9mapkit/.ff9mapkit-cache/` in a checkout, a per-user folder for an installed kit,
+or `$FF9MAPKIT_DATA` when set. For the hub alone, `gen-hub --extract-camera` does this for you — *Generate
+the hub*, below.)
+
+**2. The Treno journey** is a verbatim fork you generate from your install (`journey_treno/` is gitignored).
+The name `tr_bar` matches two fields (900 and 1900), so fork by id:
 
 ```bash
-# from the kit root (ff9mapkit/) — ships the Treno Pub's real .eb + .mes + native scene
-py -m ff9mapkit import fbg_n20_trno_map417_tr_bar_0 --verbatim --out examples/world_hub/journey_treno \
-    --name JOURNEY_TRENO --id 4501
-# then set text_block = 22 in the emitted JOURNEY_TRENO.field.toml (1073 is shadowed by FF9CustomMap)
+ff9mapkit import 1900 --verbatim --out my_hub/journey_treno --name JOURNEY_TRENO --id 4501
 ```
 
-The **Dali** journey points at story_flags' `DALI_CAPSTONE` chain, already deployed in `FF9CustomMap-sf`. To
-fork your own multi-screen journey, see *Scaffold → real hub* below.
+The fork keeps its donor's own text block (the emitted toml's `text_block`), which is where its 17 real
+lines live — leave it as emitted.
+
+**3. The Dali journey** is not shipped. Fork Dali's entrance the same way, at the id the hub's Dali row
+warps to:
+
+```bash
+ff9mapkit import 359 --verbatim --out my_hub/journey_dali --name JOURNEY_DALI --id 4100
+```
+
+Or point the `dali` row's `entry` (in `journeys.toml`) at a journey of your own and regenerate the hub.
+Until something is registered at 4100, picking Dali black-screens. Pick ids your install does not already
+register (see the black-screen entry in [`docs/TROUBLESHOOTING.md`](../../docs/TROUBLESHOOTING.md#black-screen-on-a-custom-field)).
 
 ## Deploy + playtest the loop
 
-Deploy the **Treno fork** and the **hub** (Dali is already deployed in `FF9CustomMap-sf`). Run **from the kit
-root** (`ff9mapkit/`) so `py -m ff9mapkit` picks up *this* checkout, not an editable install pointing at
-another worktree — `deploy_field.py` lives one level up at the repo root, hence `../tools/`:
+Deploy the forks and the hub into the folder the table names. Each `deploy` is a dry run until you add
+`--apply`; `--name` keeps each field's own identity instead of a `TEST<id>` slot name:
 
 ```bash
-# from the kit root (ff9mapkit/)
-py ../tools/deploy_field.py examples/world_hub/journey_treno/JOURNEY_TRENO.field.toml --id 4501
-py ../tools/deploy_field.py examples/world_hub/hub.field.toml --id 4500
+ff9mapkit deploy my_hub/journey_dali/JOURNEY_DALI.field.toml   --id 4100 --name JOURNEY_DALI  --mod-folder FF9CustomMap-ow --apply
+ff9mapkit deploy my_hub/journey_treno/JOURNEY_TRENO.field.toml --id 4501 --name JOURNEY_TRENO --mod-folder FF9CustomMap-ow --apply
+ff9mapkit deploy my_hub/hub.field.toml                          --id 4500 --name WORLD_HUB     --mod-folder FF9CustomMap-ow --apply
+ff9mapkit newgame 4500        # optional: New Game lands on the hub (field-70 override; --dry-run to preview)
 ```
 
-> Deploying several fields into one folder churns the `DictionaryPatch` — each `deploy_field --id N` first
-> reverts N's prior deploy (a stale folder snapshot), which can drop a sibling's line (the *assets* survive).
-> After deploying both, verify the `DictionaryPatch` lists **both** 4500 and 4501; if not, add the missing
-> `FieldScene` line by hand (the assets are already on disk). See memory `project-ff9-text-block-shadow`.
+Each `deploy --id` merges into the folder by id: the lines it owns are replaced and every other field keeps
+its registration, and it prints the path of its own undo script (`revert_deploy_<id>.py`). The New Game
+override is **single-owner** — whatever you point it at last wins. In the Workspace: open each field, then
+**Play ▸ Build & Deploy** (**F9**); its **New Game entry** section has **Point New Game here**.
 
-Then in-game (relaunch once if the ids are brand-new, else **~ → Reload field**):
+Then **relaunch once** (new ids and a new folder only register on a fresh launch; if `FF9CustomMap-ow` does
+not appear, add it to `Memoria.ini [Mod] FolderNames` and `Priorities`). In-game:
 
 1. **New Game** (lands on the hub), or **~ → Warp → 4500**.
 2. You're a Moogle. Walk to **Stiltzkin** and talk.
@@ -106,51 +131,47 @@ the hub field — the **"hardcoded MVP → generator"** step. The hub stays *thi
 `{id, name, entry field id, optional seed}`.
 
 ```bash
-# from the kit root (ff9mapkit/)
-py -m ff9mapkit gen-hub examples/world_hub/journeys.toml --out examples/world_hub/hub.field.toml
+ff9mapkit gen-hub my_hub/journeys.toml --out my_hub/hub.field.toml
 ```
 
 That reads [`journeys.toml`](journeys.toml) (a `[hub]` table + one `[[journey]]` row per destination) and
-writes a `hub.field.toml` **logically identical** to the hand-authored one above (same Moogle PC, narrator,
-and warp menu) — then build/deploy it exactly as in the previous section. Add or reorder journeys by editing
-`journeys.toml` and regenerating; the emitted `hub.field.toml` is a build artifact (don't hand-edit it). The
-generator validates the registry offline (id band, duplicate journey ids, the `text_block` 1073 shadow trap,
-and a long-menu warning) before emitting.
+writes the hub field. **Regenerate before you deploy:** the shipped `hub.field.toml` is an older output of
+the generator, kept byte-stable as a test fixture. It has the same field, Moogle PC, narrator and warp menu,
+but today's `gen-hub` also hides the borrowed room's area-title card (`hide_area_title`,
+`area_title_overlays`) and pops the menu fully drawn (`[[choice]] instant = true`). Add or reorder journeys
+by editing `journeys.toml` and regenerating; the emitted `hub.field.toml` is a build artifact (don't
+hand-edit it). The generator validates the registry offline (id band, duplicate journey ids, the
+`text_block` 1073 shadow trap, and a long-menu warning) before emitting.
 
-### Let the generator fetch the camera for you
+### Let the generator fetch the hub's camera
 
-The BG-borrow camera still has to come from *your* install, but you don't have to extract it by hand. Set
-`[hub] borrow_field = 950` in `journeys.toml` (the real field this room *is*) and add `--extract-camera`:
-
-```bash
-py -m ff9mapkit gen-hub examples/world_hub/journeys.toml --extract-camera --out examples/world_hub/hub.field.toml
-```
-
-That pulls field 950's camera into a **shared, gitignored workspace cache** (`.ff9mapkit-cache/fields/950/`,
-override with `$FF9MAPKIT_DATA`) and points the emitted `[camera] borrow` at that one copy — so `gen-hub`
-then build/deploy "just works", no manual step, and a second hub borrowing the same room reuses the cache.
-You can also pre-warm the cache for any field(s) directly:
+Set `[hub] borrow_field = 950` in `journeys.toml` (the real field this room *is* — already set here) and add
+`--extract-camera`:
 
 ```bash
-py -m ff9mapkit extract-field 950          # -> .ff9mapkit-cache/fields/950/{camera.bgx, walkmesh.bgi}
+ff9mapkit gen-hub my_hub/journeys.toml --extract-camera --out my_hub/hub.field.toml
 ```
+
+That pulls field 950's camera into the extract cache (the same one `extract-field` fills) and points the
+emitted `[camera] borrow` at that one copy, instead of `camera_hub.bgx` — so `gen-hub` then build/deploy
+just works for the hub, and a second hub borrowing the same room reuses the cache. The stub fields still
+need their `camera_j1.bgx` / `camera_j2.bgx` from *Setup* step 1.
 
 ## Scaffold → real hub (all three steps now done)
 
-- **(a) New Game lands on the hub** — point the field-70 override at the hub with
-  `tools/retarget_newgame_warp.py 4500` (a required target arg; the live install currently targets 4600),
-  seamless (no opening FMV). ✓
-- **(b) Real journey destinations** — the journeys warp into real forked slices already deployed in stacked
-  folders (Dali 4100 verbatim, Treno 4501 verbatim), not trivial stubs. The hub seeds each journey's
-  beat with `set_scenario`; the slice's own `[startup]`/`[party]`/verbatim party-setup does the rest. ✓
+- **(a) New Game lands on the hub** — `ff9mapkit newgame 4500` (or **Point New Game here** in the Workspace),
+  seamless after the opening FMV. ✓
+- **(b) Real journey destinations** — the journeys warp into real verbatim forks (Dali 4100, Treno 4501),
+  not trivial stubs. The hub seeds each journey's beat with `set_scenario`; the fork's own
+  `[startup]`/`[party]`/verbatim party-setup does the rest. ✓
 - **(c) The `[[journey]]` block + generator** — `ff9mapkit gen-hub journeys.toml` (see above). ✓
 
-**The cross-folder contract:** the hub (`FF9CustomMap-ow`) `Field()`-warps into ids registered by *other*
-mod folders (Dali's 4100 is in `FF9CustomMap-sf`). That works because all folders are stacked in
-`Memoria.ini`'s `FolderNames` and field ids are globally distinct (EventDB is global). So adding a real
-journey is just: deploy its chain into *some* stacked folder, then point a `[[journey]] entry` at its entry
-id — no change to the hub's own build. To add your own: `ff9mapkit import-chain <seed> --out … --verbatim`
-→ `build-all` into a folder → add an `[[journey]]` row → regenerate + redeploy the hub.
+**The cross-folder contract:** the hub `Field()`-warps into ids that may be registered by *other* mod
+folders. That works because all folders are stacked in `Memoria.ini`'s `FolderNames` and field ids are
+globally distinct (EventDB is global). So adding a real journey is just: deploy its chain into *some* stacked
+folder, then point a `[[journey]] entry` at its entry id — no change to the hub's own build. To add your
+own: `ff9mapkit import-chain <seed> --out … --verbatim` → `build-all` → `deploy-campaign` → add a
+`[[journey]]` row → regenerate + redeploy the hub.
 
 ## Placement
 

@@ -19,7 +19,7 @@ feature *doing something* (the player on the walkmesh, the NPC mid-line, the cam
 - [ ] `scrolling.gif` — a larger-than-screen room where the camera pans to follow the player
 - [ ] `occlusion.png` — the player walking behind a near foreground layer that draws over them
 - [ ] `blender-authoring.png` — the Blender add-on: posed FF9 camera, walkmesh on the floor guide, placed markers
-- [ ] `form-editor.png` — `ff9mapkit edit`: dialogue / events / cutscene steps authored in forms
+- [ ] `form-editor.png` — the Workspace's Fields ▸ Editor: dialogue / events / cutscene steps authored in forms
 
 The Workspace-GUI screenshots in the manual are generated automatically (`docsite/shots.py`) and
 are not part of this list — this gallery is for in-game captures, which need a human at the game.

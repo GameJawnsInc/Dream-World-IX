@@ -13,7 +13,19 @@ make_creature_anims.py  her 2-second idle bob, authored from curves -> a minted 
 boletta.field.toml      a minimal field that mints her GEO id (6300) and places her as an [[npc]]
 ```
 
-Run order is in the toml's header comment. The full walkthrough — including the two calibration
+Run order is in the toml's header comment: generate her with `make_creature.py` **first**. `ff9mapkit lint`
+passes without it, but **build and deploy fail** (`[[mint]] #0: fbx not found: …creature/6300.fbx`) until
+that script has written `creature/6300.fbx`. Deploy at her own id:
+`ff9mapkit deploy ff9mapkit/examples/boletta/boletta.field.toml --id 4004 --apply` (from a repo checkout's root;
+without `--apply` it is a dry run).
+
+**In the Workspace:** after `make_creature.py` has run, **Field ▸ Open Field…** and pick
+`boletta.field.toml`. A bundled example opens read-only, so copy it to a folder of your own first (the
+banner says so; the Cutscene tab's **Copy to a folder of mine…** button makes the copy and opens it — the
+copy carries the generated `creature/` folder with it), then in **Play ▸ Build & Deploy** pick **Deploy at
+its own id** and press **Build / Deploy** (F9).
+
+The full walkthrough — including the two calibration
 lessons (triangle winding, texture-V orientation) and the deploy-revert caveat — is tutorial
 [12-creature-from-scratch](../../docs/tutorials/12-creature-from-scratch.md).
 

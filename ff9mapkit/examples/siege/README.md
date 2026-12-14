@@ -7,11 +7,19 @@ arrive in timed waves and fight whatever blocks them.
 ```
 ff9mapkit lint  examples/siege/siege.field.toml
 ff9mapkit build examples/siege/siege.field.toml --out dist --mod-name Siege
+ff9mapkit deploy examples/siege/siege.field.toml --id 4810 --apply     # a dry run without --apply
 ```
+
+(From the kit root, `ff9mapkit/`.)
+
+**In the Workspace:** **Field ▸ Open Field…** and pick `siege.field.toml`. A bundled example opens
+read-only, so copy it to a folder of your own first (the banner says so; the Cutscene tab's **Copy to a
+folder of mine…** button makes the copy and opens it), then in **Play ▸ Build & Deploy** pick **Deploy at its own id**
+and press **Build / Deploy** (F9).
 
 It is an ordinary **novel field** — placeholder art in `art/` (repaint it), a plain quad
 walkmesh, and it runs on **stock Memoria**: no donor field, no engine patches. Reaching it
-in-game is up to you (a gateway from another field, or the debug menu's warp).
+in-game is up to you (a gateway from another field, or the debug menu's **~ → Warp to field → 4810**).
 
 ## What the one block generates
 

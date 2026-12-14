@@ -3,11 +3,19 @@
 > **Status: SHIPPED + in-game proven.** This began as a design doc; the implementation lives in
 > `content/object.py` (`carry_bytes` / `remap_entry_refs(..., player_tag_remap=)` /
 > `graft_objects(..., player_tag_remap=, out_slot_map=)`) + `eventscan.scan_objects_verbatim`, wired in
-> `build.py::compose_verbatim_eb`. Carry is reached through `ff9mapkit import` flags `--graft-player-funcs`
-> (player-tag ≥ 2 interactions fire — docs/PLAYER_GRAFT.md), `--carry-text` (verbatim real-words dialogue —
-> docs/TEXT_CARRY.md), and `--save-moogle` (verbatim save point — docs/SAVEPOINT.md). §4–§6 below preserve the
+> `build.py::compose_verbatim_eb`. **A plain `import` already carries the field's objects so they render**
+> (verbatim `[[object]]` blocks + `.objectN.bin` sidecars — a plain import of 2803 writes 6, and one of field 407
+> (map122), which auto-switches to `--native`, carries 4; an object whose interactions call a donor player
+> function comes over init-only). The `import` flags add the rest: `--graft-player-funcs` (player-tag ≥ 2
+> interactions fire — docs/PLAYER_GRAFT.md), `--carry-text` (verbatim real-words dialogue — docs/TEXT_CARRY.md),
+> and `--save-moogle` (verbatim save point — docs/SAVEPOINT.md). §4–§6 below preserve the
 > original design rationale (algorithm, file surface, phasing) — read them as the as-built design narrative,
 > not as pending work; where a §5 symbol name differs from the shipped one it is corrected inline.
+>
+> **In the Workspace:** Fields ▸ Import ▸ **Re-authorable**, under "Carry from the real field" — **NPCs & props
+> faithfully** (`--graft-player-funcs`), **Real dialogue, verbatim (per language)** (`--carry-text`), **Save point —
+> hidden Moogle + flourish** (`--save-moogle`), **Dialogue as editable [[npc]] stubs** (`--dialogue`). The first two
+> are ticked by default in the Workspace; on the command line every one is opt-in.
 
 > Adversarially verified against real FF9 bytes and the Memoria engine source. This is the design that replaces the
 > lossy player-clone object emit for IMPORTED fields. The authored `[[npc]]`/`[[prop]]` path is untouched.
@@ -21,7 +29,7 @@ Faithful object carry replaces the lossy player-clone synthesis (`content/npc.py
 remap only the entry's explicit slot/uid references — a same-length 1-byte in-place patch. This is the direct
 generalization of `content/ladder.py::inject_ladder`'s proven `sequences` graft (append a helper entry at a free
 slot + remap its `STARTSEQ` arg) from one helper function to a whole object entry plus its instancing. It renders
-exactly like the source field because the engine selects an entry's bytecode by slot (`Obj.cs:50`
+exactly like the source field because the engine selects an entry's bytecode by slot (the `Obj` constructor,
 `ebData = allObjsEBData[sid]`) and `GetIP` is entry-local, so a verbatim entry survives a slot move untouched
 except for explicit references (independently re-derived: a 7212-byte moogle entry grafted to a blank field
 round-trips byte-identical with all 313 internal jumps intact). **The headline census number that scopes v1: of
@@ -65,7 +73,7 @@ into a **field-specific player function tag** the fork's player lacks. So:
 - **Arg-instanced rows** grafted once + N `InitObject` calls (the box-row pattern).
 
 **Player-tag ≥ 2 interactions — CARRIED (shipped via `--graft-player-funcs`):**
-- An object that `RunScript`s a **player tag ≥ 2** (e.g. field-122 cask tag-2 → player tag 24; boxes → player
+- An object that `RunScript`s a **player tag ≥ 2** (e.g. field 407 (map122) cask tag-2 → player tag 24; boxes → player
   tags 11/12) is NO LONGER a hard refuse. The player-function graft splices the donor's missing player tags into
   the fork's player and remaps the calls (`remap_entry_refs(..., player_tag_remap=)` + `build.py`'s
   `remap_player_func_siblings`), so the interaction fires. See docs/PLAYER_GRAFT.md. **Init-only carry (§4) is the
@@ -110,17 +118,18 @@ once), **705** (the Gizamaluke moogle's `MoveCamera` helper → stays refused, n
 The complete, verified set of reference-bearing opcodes and expression tokens the remap pass must inspect.
 **Every listed ref arg is a 1-byte immediate, so every patch is same-length** (length-preserving, like the ladder
 STARTSEQ patch). Arg widths confirmed against `eb/_optables.py`; uid resolution confirmed against
-`EventEngine.cs:899` `GetObjUID` and `DoEventCode.cs` handlers.
+`EventEngine.DoEventCode.cs`'s `GetObj1()` (= `GetObjByUID(getv1(), GetObjectModIndex(gExec))`, with
+`GetObjByUID` in `EventEngine.cs`) and the per-opcode handlers.
 
 **Remap value rules** (computed per object: `uid_old = arg2==0 ? S_old : arg2`; `uid_new = arg2==0 ? S_new : arg2`):
 - **250 (player) / 255 (self) / 251–254 (party)** → **KEEP verbatim** (slot-independent engine specials).
-- **donor player ENTRY INDEX** (e.g. 23 in field 122) → **rewrite to 250** (the slot-independent `controlUID`
+- **donor player ENTRY INDEX** (e.g. 23 in field 407 (map122)) → **rewrite to 250** (the slot-independent `controlUID`
   alias — 250 dynamically resolves to whoever holds control).
 - **a CARRIED sibling** → rewrite to that sibling's `uid_new`/`S_new`.
 - **an UNcarried sibling** → **REFUSE** the standalone graft (or carry the closure in v1.5).
 - **a computed (expression) uid** → **cannot statically remap → REFUSE**.
 
-**Immediate-arg opcodes (uid resolved via `GetObj1=GetObjUID(getv1())`):**
+**Immediate-arg opcodes (uid resolved via `GetObj1()` = `GetObjByUID(getv1(), …)`):**
 
 | Hex | Name | Ref arg(s) | Space |
 |----|------|-----------|-------|
@@ -170,7 +179,7 @@ objects contain one):**
 ## 4. THE GRAFT ALGORITHM
 
 **Critical policy decision (per all four adversarial verdicts): graft the Init-defining behavior, not blindly the
-whole multi-func entry.** The field-122 cask is a **384-byte, 5-function entry** (tags 0,1,2,30,29) whose
+whole multi-func entry.** The field 407 (map122) cask is a **384-byte, 5-function entry** (tags 0,1,2,30,29) whose
 tag-2/30 interactive funcs `RunScript` the player and self by field-specific tags. v1's faithful render needs
 **tag 0 (model/pose/placement/flags) + tag 1 (loop)** carried verbatim; the interactive tags must be **dropped or
 stubbed** if they reference a player tag the fork lacks. So the carry policy is per-object:
@@ -182,9 +191,9 @@ stubbed** if they reference a player tag the fork lacks. So the carry policy is 
   all live in Init); only loses the field-specific puzzle interaction (which can't port anyway).
 
 **Position-source classes** (`scan_objects` already classifies these): (a) self-positioning via the object's OWN
-Init D9 consts — **the common case, field 122 cask is this**, no Main_Init D9 needed; (b) self-positioning via
+Init D9 consts — **the common case, field 407 (map122) cask is this**, no Main_Init D9 needed; (b) self-positioning via
 literal `MoveInstantXZY` immediate; (c) Main_Init-D9-positioned (the classic "moogle" pattern — rare, NOT present
-in field 122). For (a)/(b) the position rides along inside the verbatim entry; only (c) needs a Main_Init D9
+in field 407 (map122)). For (a)/(b) the position rides along inside the verbatim entry; only (c) needs a Main_Init D9
 splice immediately before the `InitObject`.
 
 ```
@@ -259,8 +268,9 @@ remap_refs_in_place(data, slot, remap_uid, remap_slot, self_old, self_new):
 **`ff9mapkit/ff9mapkit/eventscan.py`** — `scan_objects_verbatim(eb_bytes, *, fork_player_tags=…, graft_player_funcs=False, carry_text=False, graft_seq_helpers=False, graft_savepoint=False) -> list`:
 - Reuses the existing `scan_objects` Main_Init walk + skip rules (player/`GEO_MAIN`/hidden) and `_entry_bytes`.
 - **Add the player-entry-index guard** (`if e.index == _player_entry_index(eb): continue`) — `scan_jumps` already
-  does exactly this at line 349; closes the 15-field player-false-positive bug (`scan_objects` line 463 only skips
-  `DefinePlayerCharacter`-in-own-Init).
+  does exactly this with `eventscan._player_entry_index`; closes the 15-field player-false-positive bug
+  (`scan_objects` only skips `DefinePlayerCharacter`-in-own-Init). As built, `scan_objects_verbatim` goes further and
+  skips every `DefinePlayerCharacter` entry via `resolve_player_entries` (182 fields define more than one).
 - Returns per object: `donor_idx`, **verbatim entry bytes**, `instances` (InitObject args), `needs_d9` `{idx:val}`
   (empty for class a/b), `donor_player_entry`, a **classified ref map** (each ref's op/arg/old-value/class ∈
   {self,player,party,sibling,uncarried,expr}), and a **graft_safety flag** (`clean` | `init_only` | `refuse`).
@@ -270,7 +280,7 @@ remap_refs_in_place(data, slot, remap_uid, remap_slot, self_old, self_new):
 **`ff9mapkit/ff9mapkit/extract.py`** — `_imported_content_toml`:
 - Emit an **`[[object]]`** block + `<name>.objectI.bin` sidecar (verbatim entry slice, **gitignored as
   SE-derived** like `.jump.bin`/`.climb.bin`), gated on `out_dir is not None` (mirrors the ladder/jump sidecar
-  emit at `extract.py:310,333`). TOML carries `bin`, `instances`, `needs_d9` (only if class c),
+  emit — the `.ladderN.climb.bin` / `.jumpN.bin` writes in the same function). TOML carries `bin`, `instances`, `needs_d9` (only if class c),
   `donor_player_entry`, `carry_tags`, `kind`. Keep the CLI summary key **`"objects"`** stable.
 
 **`ff9mapkit/ff9mapkit/build.py`** — in `compose_verbatim_eb` (the consume; no-op without `[[object]]`):
@@ -292,7 +302,7 @@ instance-uid collision and on talkable-carry (missing `.mes` text). Gated entire
 suffice; optionally factor `_arg_byte_offset` here). **`.gitignore`** — add `*.object*.bin`.
 
 **UNTOUCHED (the additive guarantee):** `content/npc.py`, `content/prop.py`, `prop_archetypes.py`,
-`archetypes.py`, `_held_poses.py`, the `build.py` `[[npc]]`/`[[prop]]` loops (1104–1187). Authored single-field
+`archetypes.py`, `_held_poses.py`, the `build.py` `[[npc]]`/`[[prop]]` loops. Authored single-field
 builds stay byte-identical (the new branch is a no-op when `[[object]]` is absent; `first_free_slot` returns the
 same value).
 
@@ -302,44 +312,54 @@ same value).
 > **`test_build.py::test_build_reproduces_hut_int_eb_byte_exact`** (SHA-256 pin on the whole authored pipeline —
 > flips if slot allocation or any shared primitive changes); the suite is otherwise the live regression baseline
 > (see the test suite, not a pinned count).
+>
+> The "Add:" test names below are the ORIGINAL PLAN. Where a planned test landed under another name, the real
+> name follows it in brackets; the tests live in `tests/test_eventscan.py` (`test_scan_objects_verbatim_*`),
+> `tests/test_object_graft.py` and `tests/test_player_graft.py`.
 
 **Phase 1 — `scan_objects_verbatim` + the player-entry guard.**
 - Gate (must stay green): `test_eventscan.py` (incl. `test_scan_objects_skips_script_hidden_save_machinery`),
   `test_eb.py` round-trips.
 - Add: a test that `scan_objects_verbatim` returns verbatim entry bytes + a correct classified ref map for the
-  field-122 cask (install-gated) and a kit-injected prop (pure); a test that the player-entry-index guard drops
-  the 15-field false-positive (pick one, e.g. field 1663).
+  field 407 (map122) cask (install-gated) and a kit-injected prop (pure); a test that the player-entry-index guard drops
+  the 15-field false-positive (pick one, e.g. field 1663). [Landed: `test_scan_objects_verbatim_field122_cask_is_render_faithful`,
+  `test_scan_objects_verbatim_roundtrips_injected_prop_verbatim`; `test_object_graft.py::test_multi_pc_secondary_entry_normalized_to_250`.]
 - In-game playtest: none yet (offline scan only).
 
 **Phase 2 — `content/object.py` graft + remap, no build wiring.**
 - Gate: `test_ladder.py`, `test_jump.py` (the graft precedents — `graft_objects` reuses their primitives),
-  `test_eb.py` append/grow identity (`test_grow_entry_table_is_a_noop`,
-  `test_append_entry_autogrows_past_template_ceiling`).
+  `test_eb.py` append/grow identity (`test_grow_entry_table_preserves_entries`, which also asserts the no-op,
+  and `test_append_entry_autogrows_past_template_ceiling`).
 - Add (`tests/test_object_graft.py`, pure): verbatim-bytes equality except the documented remap patch; grafted-eb
   round-trips + every entry disassembles; `scan_objects_verbatim` reads back the grafted object identically;
   sibling-uid remap lands on the new slot while 250/255 stay; arg-instanced row grafted once + N InitObjects;
-  table grows past 10.
+  table grows past 10. [Landed: `test_carry_bytes_whole_entry_is_identity`, `test_graft_clean_prop_roundtrips_verbatim`,
+  `test_remap_value_rules`, `test_remap_entry_refs_rewrites_self_and_player_by_index`,
+  `test_graft_grows_entry_table_past_the_template_ceiling`, among others in that file.]
 - In-game playtest: none yet.
 
 **Phase 3 — build wiring (`[[object]]` consume) + lint.**
 - Gate: **`test_build_reproduces_hut_int_eb_byte_exact`** (the authored golden — proves additivity),
-  `test_build.py:535` flag-band identity, `test_content.py` NPC/prop byte oracles.
+  the `test_build.py` flag-band tests (`test_flag_alloc_*`), `test_content.py` NPC/prop byte oracles.
 - Add: `test_authored_path_unchanged_by_graft_module_import` (importing `object.py` + the new branch leaves
   `inject_npc`/`inject_prop` output identical); the dangling-ref lint error fires on a cask that RunScripts player
-  tag 24.
+  tag 24. [The first did not land as a separate test (the hut golden carries the additivity proof); the second
+  landed as `test_player_graft.py::test_lint_flags_dangling_carried_player_tag`.]
 - In-game playtest: none yet (build is offline).
 
 **Phase 4 — extract emit (`[[object]]` + sidecar) — THE ONE EMIT-SHAPE CHANGE.**
-- **Update:** `test_eventscan.py::test_imported_content_toml_is_valid_and_complete` (lines 109–123). Keep the
-  summary `"objects": 1` (stable CLI contract). Change the call to pass **`out_dir=tmp_path`** (objects need a
+- **Update:** `test_eventscan.py::test_imported_content_toml_is_valid_and_complete`. Keep the
+  summary key `"objects"` (stable CLI contract; the planned count was 1, the test now pins 2). Change the call to pass **`out_dir=tmp_path`** (objects need a
   sidecar dir, gated like ladders/jumps), then assert `(tmp_path/"field.object0.bin").exists()` and the parsed
   TOML has a length-1 `[[object]]` list with the carried `slot`/`instances`. (No committed import-text golden
   exists — verified by grep — so nothing else regenerates.)
-- Add: `test_imported_content_emits_object_sidecar` (the inverse of the emit change).
+- Add: `test_imported_content_emits_object_sidecar` (the inverse of the emit change). [Not a separate test: the
+  sidecar assert lives in `test_imported_content_toml_is_valid_and_complete`.]
 - In-game playtest: none yet.
 
 **Phase 5 — THE CLOSING IN-GAME PLAYTEST (the only thing offline tests can't prove).**
-- Add (install-gated): `test_field122_cask_grafts_upright_at_expected_pos` — graft the field-122 cask, assert
+- Add (install-gated): `test_field122_cask_grafts_upright_at_expected_pos` [landed as
+  `test_object_graft.py::test_graft_field122_cask_renders_faithfully_not_a_player_clone`] — graft the field 407 (map122) cask, assert
   `scan_objects_verbatim` of the result reports `model == "GEO_ACC_F0_CSK"`, `pose == 1904`, **`(x,z) == (-250,
   -571)`** (measured), and the grafted Init bytes (`SetModel`/`SetStandAnimation(1904)`/
   `MoveInstantXZY(-250,-2,-571)`/`SetObjectLogicalSize(1,50,50)`/`SetObjectFlags(37)`) match the source verbatim
@@ -355,7 +375,7 @@ same value).
 **Needs an in-game check (cannot self-verify):**
 1. **The cask renders upright at (-250,-571).** Offline proves the bytes are verbatim + correctly placed; only a
    playtest proves the visual. This is the Phase-5 commit gate.
-2. **Arg-instancing yields 3 distinct box positions.** The field-122 box switch reads a **Map/Instance-scoped
+2. **Arg-instancing yields 3 distinct box positions.** The field 407 (map122) box switch reads a **Map/Instance-scoped
    var** (`opD1(45)`, src Map), NOT the uid as the cross-ref finding claimed (verdict correction). Grafting one
    entry + 3 `InitObject(slot, 128/129/130)` *should* reproduce 3 positions if the switch keys on the instance var
    the engine seeds per `InitObject` — but this is **asserted, not demonstrated**. If positions collapse, the row
@@ -370,7 +390,7 @@ same value).
   forever* on a callee that never completes → frozen field. As shipped this is resolved two ways: the
   player-function graft (`--graft-player-funcs`) carries the missing tag so the callee completes, and the
   Init-only carry policy (§4) + the lint refuse-rule catch any player-tag-≥2 reference that can't be grafted. **It
-  fires on the driving field-122 cask+boxes**, so this logic is load-bearing on the very first import.
+  fires on the driving field 407 (map122) cask+boxes**, so this logic is load-bearing on the very first import.
 - **Mis-patched arg offset** → corrupts the wrong byte → garbage object or crash. Mitigation: decoder-derived
   `_arg_byte_offset` + assert width==1; covered by the remap round-trip test.
 - **Un-remapped expression-uid** (the 0x78 token or B_ANGLEA) → object placed at (0,0) or follows the wrong
@@ -386,12 +406,14 @@ same value).
 (`logic-map 300` + disasm): entry 5 is a **type-2 object** (`GEO_ACC_F0_MGP`, a moogle accessory prop) whose Init
 is exactly the cited prop recipe — the byte citation was right, only the noun was off. The field's type-1 regions
 are entries 1–2; the shown talkable save moogle is **entry 3** (`GEO_NPC_F0_MOG`); entry 9 is the player
-(`GEO_MAIN_F0_ZDN`). The hidden-in-cask cluster is field 122 (map122; real field id 407) entries 5–10. prop.py
+(`GEO_MAIN_F0_ZDN`). The hidden-in-cask cluster is field 407 (map122) entries 5–10. prop.py
 now says so.
 
 ---
 
-**Engine ground truth:** `Memoria/Assembly-CSharp/Global/Objects/Obj.cs:18,50`,
-`.../Event/Engine/EventEngine.cs:899`, `.../EventEngine.DoEventCode.cs:119,143,3428`, `.../Global/EBin.cs:1207,1664`.
-**Verified facts:** blank-fork player = entry 1, tags **[0,1]** only; field-122 cask = slot 10, 384B, tags
+**Engine ground truth** (Memoria v2026.11.09, `Assembly-CSharp/`): `Global/Objects/Obj.cs` (the uid-band comment and the
+constructor's `ebData = allObjsEBData[sid]`), `Global/Event/Engine/EventEngine.cs` `GetObjByUID`,
+`.../EventEngine.DoEventCode.cs` `GetObj1()` + the per-opcode handlers, `Global/EBin.cs` (the expression evaluator's
+`B_OBJSPECA` / `B_PTR` cases).
+**Verified facts:** blank-fork player = entry 1, tags **[0,1]** only; field 407 (map122) cask = slot 10, 384B, tags
 [0,1,2,30,29], (-250,-571), pose 1904.

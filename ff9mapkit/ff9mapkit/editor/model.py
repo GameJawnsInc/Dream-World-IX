@@ -408,6 +408,10 @@ def protected_reason(path) -> "str | None":
         return "that path is inside the installed ff9mapkit package"
     if _within(p, pkg.parent / "examples"):            # bundled examples in a source checkout
         return "that is a bundled example -- edit a copy, or scaffold one with `ff9mapkit new`"
+    # the repo root's own examples/ (the stolen-ember campaign) -- only in a source checkout, which the kit's
+    # pyproject.toml beside the package marks; an installed kit has no repo root above it to guard
+    if (pkg.parent / "pyproject.toml").is_file() and _within(p, pkg.parent.parent / "examples"):
+        return "that is a bundled example -- edit a copy, or scaffold one with `ff9mapkit new`"
     return None
 
 

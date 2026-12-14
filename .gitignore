@@ -163,6 +163,15 @@ _scratch_ate/
 # Player-function graft sidecars (`ff9mapkit import --graft-player-funcs` writes <name>.playerfuncN.bin = a
 # real donor player gesture function's bytes, grafted onto the fork player). SE-derived -- never commit.
 *.playerfunc*.bin
+# The rest of what `ff9mapkit import` writes beside a fork's field.toml, all read out of the game: a verbatim
+# fork's whole per-language .eb + its .mes, gateway-entry bytes, and the scene/config/walkmesh/SPS binaries.
+*.verbatim_eb*.bin
+*.verbatim_mes.json
+*.gateway*.bin
+mapconfig.bytes
+scene.bgs.bytes
+spt.tcb.bytes
+walkmesh.bgi
 
 # Dialogue read out of the game (`ff9mapkit dialogue-import --out FILE.dialogue.json`): a VIEW of real FF9
 # text -- SE-derived, regenerable from the install. Use the `.dialogue.json` suffix so it's never committed;

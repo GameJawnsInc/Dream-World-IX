@@ -81,8 +81,8 @@ letterboxing, after-battle and off-mesh fixes — and those need the bundled fid
 reclaim, coasts, islands, water, entrances) requires the `s34` mesh-override patch, and the
 experimental **co-op** requires the netsync patch suite. The shipped engine bundle
 (`dwix-custom-memoria-*.zip` — the installer's *engine patches* option, or the Workspace's
-**Setup & health ▸ Install engine patches…**) contains all of
-these plus the **debug menu** (`s22`) — an in-game
+gear menu ▸ **Setup & health… ▸ Install engine patches…**) contains all of
+these plus the **debug menu** (`s22`, on the `~` key since `s43`) — an in-game
 warp/cheat/flag tool available in fields, battles, and on the overworld, opened with the
 **`~` tilde/backquote key** (earlier bundles used F6; it moved because stock Memoria binds F6 to
 its LvMax cheat).

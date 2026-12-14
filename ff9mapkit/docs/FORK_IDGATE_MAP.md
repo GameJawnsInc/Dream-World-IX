@@ -4,6 +4,23 @@
 > of a real field loses any behavior the engine hardcodes on that field's id (`fldMapNo == N`,
 > id-keyed tables, name checks). The fork→donor-id remap engine patch restores them.
 
+> ⚠ **Read this as a historical census, not the current state.** It was taken against the OLD Memoria base
+> `6b8bb2d5`; the kit's engine is now on Memoria v2026.11.09 (`c716e1fa`). Two consequences:
+>
+> - **The line numbers have moved.** In `EventEngine.cs` the shift is tens of lines and not uniform (the 2200
+>   Gulug gate `:657` is now `:688`; the 2161 autosave gate `:646` now sits near `:565` in restructured code), and
+>   `VoicePlayer.cs:251` is now `:275`. Search for the field id beside `EffectiveFieldId` rather than trusting a
+>   line number.
+> - **Many rows are no longer lost.** The fork-gate patches restored them after this census was taken: `s24`
+>   (the disc-1 gates, e.g. 105 / 2504 / 2605 and 100), `s29` (the other SOFTLOCKs, e.g. 2507, 3009/3010),
+>   `s30` (every `EventEngine.DoEventCode.cs` gate), `s33` (the smooth-cam exclusion, mesh-combine, battle-BGM
+>   fallback, place name) and `s65` (73 sites on campaign-member donors, e.g. 2161, Lindblum Main Street 552 and
+>   the Lindblum compulsory ATEs 552/554/565). Rows checked against the patched engine are marked
+>   **[restored by sNN]**; an unmarked row may still be restored, so check `memoria-patches/README.md`.
+>
+> **For the current truth on a field, run `ff9mapkit fork-report <id>` and read its "Lost on mint" line.** It
+> marks each engine behavior as reproduced (by the fork-gate engine or the kit) or lost.
+
 **280 gates found · 265 lost on a custom-id fork** — SOFTLOCK 12 · FUNCTIONAL 142 · COSMETIC 111.
 
 > ⚠ **CENSUS BLIND SPOT (s30, 2026-06-22):** the sweep grepped the literal `fldMapNo == N`, so it MISSED
@@ -78,18 +95,18 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 
 | field id(s) | site | behavior | notes |
 |---|---|---|---|
-| 3009 | `Dialog.cs:820` | In AutoHide coroutine, on the Epilogue Stage field calls DialogManager.ForceControlByEvent(false) and yield-breaks (skips the timed auto-close wait), handing control back to the event. | Real fldMapNo == gate (field 3009 = Epilogue: Stage). A custom-id fork of 3009 falls through to the normal timed AutoHide instead of returning control to the ev |
-| 3010 | `Dialog.cs:826` | Same as 3009: ForceControlByEvent(false) + yield-break in AutoHide for the Epilogue Stage field 3010. | Real fldMapNo == gate (field 3010 = Epilogue: Stage). Fork loses the event-control handoff in AutoHide; same break as 3009. |
-| 100 | `DialogManager.cs:214` | In Close(), on Alexandria/Main Street when Map-byte-31 var == 3 (Puck hits Vivi), immediately calls dialog.AfterHidden() to force-finish the dialog instead of waiting for the close animation. | Real fldMapNo == gate (field 100 = Alexandria/Main Street, intro). A custom-id fork loses the immediate AfterHidden() flush during the Puck-hits-Vivi scripted b |
-| 2200 | `EventEngine.cs:657` | Hotfix: clears the whole party (sets 4 slots to NONE) right after obtaining the Gulug Stone, even if AllCharactersAvailable=2. | Palace/Dungeon. This is a script-correctness hotfix; the comment notes the script normally adds characters back. A fork at a custom id misses it, so with AllCha |
-| 2207 | `EventEngine.cs:667` | Hotfix: forces the party to be exactly Oeilvert's team (Zidane + up to 3 of Garnet/Amarant/Quina/Freya/Vivi/Steiner/Eiko chosen by VARL_GenBool_3536..3542) when bringing the Gulug Stone back. | Palace/Hall. Comment says it prevents another soft-lock later. A fork loses the forced-team correction => possible soft-lock / wrong party in the following cuts |
-| 2301 | `EventEngine.cs:687` | Hotfix: ensures at least one normal character (forces Zidane+Steiner) for the Esto Gaza Priest cutscene if the party has none of Garnet/Steiner/Freya/Quina/Amarant. | Esto Gaza/Altar. Guards a cutscene that needs a normal actor present. A fork loses it => the cutscene can run with an unsupported party and soft-lock. Scenario  |
-| 2362 | `EventEngine.cs:700` | Hotfix: forces a normal team (Zidane/Vivi/Steiner/Garnet) for the cutscene at the bottom of Gulug when Zidane or Vivi is missing or Eiko/non-standard members are present. | Gulug/Path. Cutscene party-shape guard. A fork loses it => possible soft-lock with wrong party. Scenario+flag gated. |
-| 768 | `EventEngine.updateModelsToBeAdded.cs:80` | After the Beatrix battle in Burmecia/Palace, repositions and re-poses 7 actors (Brahne, Kuja, Zidane, Vivi, Freya, Quina, Beatrix) to fixed coordinates/animations (fix #664). | Burmecia/Palace post-battle reinit. A fork at a custom id loses the actor repositioning => the after-battle cutscene actors are in wrong spots/poses, and the sc |
-| 2504,105,2605 | `FieldMapActorController.cs:923` | UpdateActiveTri: early-returns to EXEMPT the actor from per-frame walkmesh tri-snapping | THE canonical case. 2504 sid14 = I.Castle/Small Room Chest_TerranA (Fork chest); 105 sid4 = Alexandria/Alley Dante (ladder-climbing signmaker); 2605 sid11 = Ter |
-| 2507 | `FieldMap.cs:102` | Starts DelayedActiveTri coroutine that disables NPC char-collision and specific walkmesh triangles after 0.5s (ladders+stairs room) | Also gated again at line 139 inside the coroutine. Disables tris 174/175/177/178 and de-activates non-player actor collision. A fork loses both → the ladder/sta |
-| 1656 | `FieldMap.cs:1495` | Binds the player controller to obj uid 8 (selects Zidane) when none is set, before a scroll-release | Also see 1972 (SceneService3DScroll CrutchForEvaMap on 1656). This 'crutch' picks the controllable actor for a scripted scroll where playerController is null. A |
-| 2512 | `FieldMap.cs:1966` | Binds player controller to obj uid 2 when null, so 3D scroll can track the player | Same 'crutch' pattern as 1656. Fork loses → playerController null during this Ipsen cutscene scroll → camera/scroll has nothing to follow → beat can stall. Soft |
+| 3009 | `Dialog.cs:820` | In AutoHide coroutine, on the Epilogue Stage field calls DialogManager.ForceControlByEvent(false) and yield-breaks (skips the timed auto-close wait), handing control back to the event. | Real fldMapNo == gate (field 3009 = Epilogue: Stage). A custom-id fork of 3009 falls through to the normal timed AutoHide instead of returning control to the ev **[restored by s29]** |
+| 3010 | `Dialog.cs:826` | Same as 3009: ForceControlByEvent(false) + yield-break in AutoHide for the Epilogue Stage field 3010. | Real fldMapNo == gate (field 3010 = Epilogue: Stage). Fork loses the event-control handoff in AutoHide; same break as 3009. **[restored by s29]** |
+| 100 | `DialogManager.cs:214` | In Close(), on Alexandria/Main Street when Map-byte-31 var == 3 (Puck hits Vivi), immediately calls dialog.AfterHidden() to force-finish the dialog instead of waiting for the close animation. | Real fldMapNo == gate (field 100 = Alexandria/Main Street, intro). A custom-id fork loses the immediate AfterHidden() flush during the Puck-hits-Vivi scripted b **[restored by s24]** |
+| 2200 | `EventEngine.cs:657` | Hotfix: clears the whole party (sets 4 slots to NONE) right after obtaining the Gulug Stone, even if AllCharactersAvailable=2. | Palace/Dungeon. This is a script-correctness hotfix; the comment notes the script normally adds characters back. A fork at a custom id misses it, so with AllCha **[restored by s29]** |
+| 2207 | `EventEngine.cs:667` | Hotfix: forces the party to be exactly Oeilvert's team (Zidane + up to 3 of Garnet/Amarant/Quina/Freya/Vivi/Steiner/Eiko chosen by VARL_GenBool_3536..3542) when bringing the Gulug Stone back. | Palace/Hall. Comment says it prevents another soft-lock later. A fork loses the forced-team correction => possible soft-lock / wrong party in the following cuts **[restored by s29]** |
+| 2301 | `EventEngine.cs:687` | Hotfix: ensures at least one normal character (forces Zidane+Steiner) for the Esto Gaza Priest cutscene if the party has none of Garnet/Steiner/Freya/Quina/Amarant. | Esto Gaza/Altar. Guards a cutscene that needs a normal actor present. A fork loses it => the cutscene can run with an unsupported party and soft-lock. Scenario  **[restored by s29]** |
+| 2362 | `EventEngine.cs:700` | Hotfix: forces a normal team (Zidane/Vivi/Steiner/Garnet) for the cutscene at the bottom of Gulug when Zidane or Vivi is missing or Eiko/non-standard members are present. | Gulug/Path. Cutscene party-shape guard. A fork loses it => possible soft-lock with wrong party. Scenario+flag gated. **[restored by s29]** |
+| 768 | `EventEngine.updateModelsToBeAdded.cs:80` | After the Beatrix battle in Burmecia/Palace, repositions and re-poses 7 actors (Brahne, Kuja, Zidane, Vivi, Freya, Quina, Beatrix) to fixed coordinates/animations (fix #664). | Burmecia/Palace post-battle reinit. A fork at a custom id loses the actor repositioning => the after-battle cutscene actors are in wrong spots/poses, and the sc **[restored by s29]** |
+| 2504,105,2605 | `FieldMapActorController.cs:923` | UpdateActiveTri: early-returns to EXEMPT the actor from per-frame walkmesh tri-snapping | THE canonical case. 2504 sid14 = I.Castle/Small Room Chest_TerranA (Fork chest); 105 sid4 = Alexandria/Alley Dante (ladder-climbing signmaker); 2605 sid11 = Ter **[restored by s24]** |
+| 2507 | `FieldMap.cs:102` | Starts DelayedActiveTri coroutine that disables NPC char-collision and specific walkmesh triangles after 0.5s (ladders+stairs room) | Also gated again at line 139 inside the coroutine. Disables tris 174/175/177/178 and de-activates non-player actor collision. A fork loses both → the ladder/sta **[restored by s29]** |
+| 1656 | `FieldMap.cs:1495` | Binds the player controller to obj uid 8 (selects Zidane) when none is set, before a scroll-release | Also see 1972 (SceneService3DScroll CrutchForEvaMap on 1656). This 'crutch' picks the controllable actor for a scripted scroll where playerController is null. A **[restored by s29]** |
+| 2512 | `FieldMap.cs:1966` | Binds player controller to obj uid 2 when null, so 3D scroll can track the player | Same 'crutch' pattern as 1656. Fork loses → playerController null during this Ipsen cutscene scroll → camera/scroll has nothing to follow → beat can stall. Soft **[restored by s29]** |
 
 ## By field id (playtest lookup: forking field N? check here)
 
@@ -338,9 +355,9 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 |---|---|---|
 | 2954 | `Actor.cs:24` | Chocobo's Paradise: sets the Gold Chocobo actor's turn rate (omega) to 96 instead of the default 16. |
 | 1656 | `Actor.cs:26` | Iifa Tree/Eidolon Mound: sets Vivi actor's turn rate (omega) to 48 instead of default 16. |
-| 1505,2605,2653,2259,153,1806,1214,1823,1752,2922,2923,2924,2925,2926,1751,1753,2252,2714 | `BGSCENE_DEF.cs:925` | Selects the combined-mesh background build path (CreateSceneCombined) instead of per-sprite CreateScene, for fields with depth-sor |
-| 552 | `BGSCENE_DEF.cs:1721` | Overrides per-overlay canCombine handling for Lindblum Main Street overlay 17 |
-| 552 | `BGSCENE_DEF.cs:1733` | Marks sprites 202,203,214,215 of overlay 17 as separate (non-combined) sprites on Lindblum Main Street |
+| 1505,2605,2653,2259,153,1806,1214,1823,1752,2922,2923,2924,2925,2926,1751,1753,2252,2714 | `BGSCENE_DEF.cs:925` | Selects the combined-mesh background build path (CreateSceneCombined) instead of per-sprite CreateScene, for fields with depth-sor **[restored by s33]** |
+| 552 | `BGSCENE_DEF.cs:1721` | Overrides per-overlay canCombine handling for Lindblum Main Street overlay 17 **[restored by s65]** |
+| 552 | `BGSCENE_DEF.cs:1733` | Marks sprites 202,203,214,215 of overlay 17 as separate (non-combined) sprites on Lindblum Main Street **[restored by s65]** |
 | 2714 | `BGSCENE_DEF.cs:1837` | Forces depth=400 on 5 specific maze sprites so they render in front correctly |
 | —(table) | `Dialog.cs:489` | Marks textId 154/155 (or 149/150 IT, 134/135 default) as an 'overlay' dialog (moved off-screen, purple-digit number-entry UI) for  |
 | —(table) | `Dialog.cs:505` | Marks textId 204-206 (US/UK) or 205-207 as overlay dialogs for Treno Auction House bidding number-entry. |
@@ -367,7 +384,7 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 1757 | `EventEngine.cs:643` | Suppresses entry autosave on Iifa Tree/Outer Seal (return after Soulcage). |
 | 2752 | `EventEngine.cs:644` | Suppresses entry autosave on Invincible/Bridge (Assault of the Silver Dragons). |
 | 3001 | `EventEngine.cs:645` | Suppresses entry autosave on Ending/AC. |
-| 2161 | `EventEngine.cs:646` | Suppresses entry autosave on L. Castle/Guest Room (Zidane awakes after Mount Gulug). |
+| 2161 | `EventEngine.cs:646` | Suppresses entry autosave on L. Castle/Guest Room (Zidane awakes after Mount Gulug). **[restored by s65]** |
 | 2919 | `EventEngine.GetSysvar.cs:71` | GetSysvar code 20 (the in-script countdown timer read) returns 0 on Crystal World 2919 so the Excalibur II time limit never expire |
 | 2950,2951,2952,2953,2954,2955 | `EventEngine.ProcessAnime.cs:48` | On the Chocobo Hot & Cold maps, when a child actor's parent (Choco) changes idle/walk/run state, force-SetAnim the child to the ma |
 | 2950,2951,2952,2954,2955 | `EventEngine.ProcessAnime.cs:73` | For one specific parented actor per Chocobo H&C map (the named sid), drive its animFrame independently (increment + modulo frameN) |
@@ -392,7 +409,7 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 2802 | `EventCollision.cs:371` | On field 2802, a quad with sid 24 is exempted from push collision. |
 | 2914 | `EventCollision.cs:373` | On field 2914, a quad with sid 13 is exempted from push collision. |
 | 2108 | `EventCollision.cs:401` | On field 2108, a quad with sid 7 is made non-talkable (CheckQuadTalk returns false). |
-| 2504 | `EventCollision.cs:403` | On field 2504, a quad with sid 9 is made non-talkable. |
+| 2504 | `EventCollision.cs:403` | On field 2504, a quad with sid 9 is made non-talkable. **[restored by s65]** |
 | —(table) | `EventCollision.cs:449` | Looks up a talkable-quad partner object in QuadTalkableData using a key built from (fldMapNo, quad.uid); if absent, IsQuadTalkable |
 | 2108 | `EventCollision.cs:458` | On field 2108, a registered talkable quad is only talkable when the player faces within a specific direction window (dir 91-159),  |
 | 2109 | `EventCollision.cs:463` | On field 2109, talkable-quad facing window is dir 160-222. |
@@ -451,13 +468,13 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 1315 | `FieldMapActorController.cs:352` | UpdateMovement (NPC branch): forces CopyLastPos for Lindblum_Soldier NPC (Lindblum/Town Walls) |
 | 3010 | `FieldMapActorController.cs:413` | PlayAnimationViaEventScript: early-returns (skips re-playing the anim) for the Sword actor (Ending/TH) |
 | 2950,2951,2952,2954,2955 | `FieldMapActorController.cs:448` | LateUpdate: calls PretendChocoboOffset to ride the Chocobo (positions rider over chocobo bone) |
-| 2207 | `FieldMapActorController.cs:799` | CheckCollFallback: early-returns to skip the soft-lock collision fallback (Palace/Hall, Zidane summoned past stairs) |
+| 2207 | `FieldMapActorController.cs:799` | CheckCollFallback: early-returns to skip the soft-lock collision fallback (Palace/Hall, Zidane summoned past stairs) **[restored by s29]** |
 | 2952 | `FieldMapActorController.cs:1047` | CalculateOriginalVertices: adds per-floor (curPos-orgPos) offset to walkmesh vertices (Chocobo's Air Garden) |
 | 1752 | `FieldMapActorController.cs:1235` | ServiceForces: overrides wall-rejection factor (0.4/0.6 instead of 1.05) on specific tris (Iifa Tree/Inner Roots 2nd area) |
 | 406 | `FieldMapActorController.cs:1240` | ServiceForces: overrides wall-rejection factor to 0.4 on specific tris (Dali/Underground room under the well) |
-| 2712,2504,1056,2955,1807,1106 | `FieldMapActorController.cs:1348` | GetActiveTriIdxAtPos (foundTris.Count==1 case): applies a 432f height-difference gate before accepting the triangle, else result=- |
+| 2712,2504,1056,2955,1807,1106 | `FieldMapActorController.cs:1348` | GetActiveTriIdxAtPos (foundTris.Count==1 case): applies a 432f height-difference gate before accepting the triangle, else result=- **[restored by s65]** |
 | 2356 | `FieldMap.cs:112` | Disables walkmesh triangles 78,79,80 (the wall the Red Dragon bursts through) |
-| 2161 | `FieldMap.cs:119` | Disables walkmesh triangle 69 |
+| 2161 | `FieldMap.cs:119` | Disables walkmesh triangle 69 **[restored by s65]** |
 | 1508 | `FieldMap.cs:580` | RestoreAttachModel — re-attaches a model part to an actor on this inn field |
 | 931 | `FieldMap.cs:649` | For 931 the entire widescreen X-clamp/scroll-margin logic is SKIPPED (boat scene scrolls freely) |
 | 1205,1652,2552,154,1215,1807,1055 | `FieldMap.cs:666` | Custom X-threshold camera clamp (with per-field threshmargin tweaks for 1652 cam0 and 1055) |
@@ -465,8 +482,8 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | —(table) | `FieldMap.cs:1449` | Overrides a specific overlay's Z-depth (curZ) per (field,cam,overlay) to fix lights/props sorting in front of/behind characters |
 | 813 | `FieldMap.cs:1503` | Reassigns the camera-follow controller from Dagger (uid 8) to Mary (uid 2) for this scroll |
 | 1656 | `FieldMap.cs:1972` | Reads event var 7385; when 1, nulls playerController and applies a fixed extraOffset (-16,-8) for camera framing |
-| 51,575,767,931,1655,1754,2200,3000,3001,3002,3003,3004,3005,3006,3007,3008,3009,3010,3011,3012 | `FieldMap.cs:2532` | Excludes the field from smooth-camera interpolation (SmoothCamActive=false) — these fields glitch with smoothing |
-| 100 | `fldfmv.cs:112` | In FMV service state 5, allows the field FMV to begin playing even when the PLAY attr bit was not set, specifically for field 100. |
+| 51,575,767,931,1655,1754,2200,3000,3001,3002,3003,3004,3005,3006,3007,3008,3009,3010,3011,3012 | `FieldMap.cs:2532` | Excludes the field from smooth-camera interpolation (SmoothCamActive=false) — these fields glitch with smoothing **[restored by s33]** |
+| 100 | `fldfmv.cs:112` | In FMV service state 5, allows the field FMV to begin playing even when the PLAY attr bit was not set, specifically for field 100. **[restored by s24]** |
 | 1663 | `HonoluluFieldMain.cs:301` | Iifa Tree/Tree Trunk: force-closes all dialog boxes before the Mistodons battle swirl (a scripted-cutscene-to-battle hotfix). |
 | 2752 | `MBG.cs:339` | MBG.UpdateCamera: applies the movie-background per-frame camera offset/RT to the field camera for ALL MBG fields EXCEPT 2752 (whic |
 | 2933 | `MBG.cs:356` | MBG.UpdateCamera: advances the MBG playback frame counter (num++) for all MBG fields except 2933 (Crystal World mbg 1), which adva |
@@ -477,7 +494,7 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 155,1216,1808 | `SPSEffect.cs:244` | Alexandria Castle/Library (3 versions): applies a z-depth offset of 700 to SPS_0008 (fixes draw-order/occlusion). |
 | 2929 | `SPSEffect.cs:254` | last/cw mbg a: enables 'useScreenPositionHack' for the teleportation SPS shown after the Necron battle (special screen-space proje |
 | 2207 | `UIKeyTrigger.cs:484` | Palace/Hall: blocks opening the party-switch menu (plays the deny SFX and returns) when Zidane returns with the Gulug Stone -- pre |
-| 3009,3010 | `VoicePlayer.cs:251` | In AfterSoundFinished_Dismiss: for a timed dialog (EndMode>0) it returns early to let the timer close it, EXCEPT on Epilogue Stage |
+| 3009,3010 | `VoicePlayer.cs:251` | In AfterSoundFinished_Dismiss: for a timed dialog (EndMode>0) it returns early to let the timer close it, EXCEPT on Epilogue Stage **[restored by s29]** |
 
 ## COSMETIC — visual/audio only (lowest priority; narrow-map letterbox lives here)
 
@@ -516,7 +533,7 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 253,204 | `EMinigame.cs:543` | MappingATEID: maps these fields' compulsory ATE to seen-index 5. |
 | 262 | `EMinigame.cs:545` | MappingATEID: maps field 262's compulsory ATE to seen-index 6. |
 | 306 | `EMinigame.cs:550` | MappingATEID: maps field 306's compulsory ATE to seen-index 7. |
-| 554,552,565 | `EMinigame.cs:562` | MappingATEID: maps fields 554/552/565 compulsory ATEs to seen-indices 14/16/18 respectively. |
+| 554,552,565 | `EMinigame.cs:562` | MappingATEID: maps fields 554/552/565 compulsory ATEs to seen-indices 14/16/18 respectively. **[restored by s65]** |
 | 1307 | `EMinigame.cs:590` | MappingATEID: maps field 1307 ATE to seen-index 33. |
 | 1353 | `EMinigame.cs:595` | MappingATEID: maps field 1353 compulsory ATE to seen-index 34. |
 | 956 | `EMinigame.cs:625` | MappingATEID: maps field 956 compulsory ATE to seen-index 57. |
