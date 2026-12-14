@@ -29,6 +29,10 @@ dialogue = "Do you see the spur, there, past the Mist? I have watched it every e
 name  = "ondine_asked"
 index = 10545            # the second of the README's story flags
 
+[[flag]]
+name  = "drip_ready"
+index = 10417            # the Rain Hall's (hg_rainhall.field.toml): set here, cleared by its scene
+
 [[npc]]                  # Steiner is drawn only for the scene; after it he walks behind Freya (hidden)
 name = "Steiner"
 preset = "steiner"
@@ -52,7 +56,7 @@ pos = [-40, -860]
 actors = ["Ondine", "Steiner", "player"]
 once = false
 requires_flag_clear = "ondine_asked"
-set_flags = [{ flag = "ondine_asked", value = 1 }]
+set_flags = [{ flag = "ondine_asked", value = 1 }, { flag = "drip_ready", value = 1 }]   # drip_ready: the Rain Hall's scene may play
 steps = [
   { camera = "Ondine", frames = 40 },                    # she is at the far arch, above the first view
   { actor = "Ondine", say = "You come to us with an Alexandrian. The whole cloister is on alert.", speaker = "Mother Ondine" },

@@ -333,6 +333,7 @@ _DOES = {
     "face_player": ("turns to face the player", "Turn to face the player"),
     "hide": ("vanishes from view", "Vanish from view"),
     "show": ("comes back into view", "Come back into view"),
+    "stand": ("holds the pose", "Hold the pose"),
     "wait": ("waits", "Wait"),
     "shake": ("The screen shakes for", "The screen shakes for"),
     "sound": ("Play the sound effect", "Play the sound effect"),

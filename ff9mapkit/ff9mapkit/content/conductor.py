@@ -235,7 +235,7 @@ def group_parallel(steps):
 # the step kinds that run as a pre-generated TAG on the actor's own entry (RunScriptSync'd into it, so the
 # op executes in the actor's context -- base Walk/MoveInstant/TurnTowardObject act on the EXECUTING object,
 # and SetObjectFlags (hide / show) writes the EXECUTING entry's own object only: `this.gCur.flags`).
-TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show")
+TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show", "stand")
 VISIBILITY_STEP_KINDS = ("hide", "show")
 
 # hide / show -- SetObjectFlags (0x93) writes flags = (flags & ~63) | (arg & 63) on the executing object
@@ -321,7 +321,8 @@ def _emit_sequential_step(i, s, uid_by_name, txids, ti, say_flags, tag_calls):
             if i not in tag_calls:
                 raise ValueError(f"conductor step {s!r}: {kind} needs a pre-generated actor tag (tag_calls)")
             t_uid, t_tag = tag_calls[i]
-            return opcodes.run_script_sync(WALK_LEVEL, t_uid, t_tag), ti   # run the actor's tag, block
+            hold = opcodes.wait(_cutscene.ANIM_HOLD) if kind == "stand" and s.get("via") is not None else b""
+            return opcodes.run_script_sync(WALK_LEVEL, t_uid, t_tag) + hold, ti   # run the actor's tag, block
     raise ValueError(f"unknown conductor step: {s!r}")
 
 
@@ -483,6 +484,20 @@ def face_player_tag_body(speed: int = 16) -> bytes:
     """The body of a per-actor FACE-PLAYER tag: ``TurnTowardObject(250)`` in the actor's own context (the
     250 sentinel resolves to the control character) + a RETURN."""
     return _cutscene.actor_face(PLAYER_UID, speed) + opcodes.RETURN
+
+
+def stand_tag_body(anim: int, via: int | None = None) -> bytes:
+    """A ``stand`` step's tag: ``SetStandAnimation(anim)`` (0x33) on the actor itself -- the clip it idles in from
+    now on, so a pose HOLDS (kneeling, sitting) where an ``animation`` step plays once and falls back to the idle.
+    ``via`` is the clip that takes it there, played first in the SAME function, so the actor never shows its old
+    idle or the held pose early: stock's own two shapes, counted in the 817 field scripts for kneeling --
+    down, ``RunAnimation(Hiza_1) WaitAnimation SetStandAnimation(Hiza_2)`` (285); up, ``SetStandAnimation(Idle)
+    RunAnimation(Hiza_3) WaitAnimation`` (376). The engine's op only writes ``actor.idle`` (the clip a finished
+    animation falls back to), so with both ops in one tick no ``WaitAnimation`` is needed between them (it hangs
+    on a player clone); the conductor waits the usual animation hold after the tag. The pose lasts until another
+    ``stand`` step (``stand = "idle"``) or the room loads again. Both ops write the EXECUTING object only."""
+    run = opcodes.run_animation(int(via)) if via is not None else b""
+    return run + opcodes.set_stand_animation(int(anim)) + opcodes.RETURN
 
 
 def visibility_tag_body(show: bool) -> bytes:

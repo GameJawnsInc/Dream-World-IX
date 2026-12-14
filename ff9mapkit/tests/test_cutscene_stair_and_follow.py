@@ -74,3 +74,19 @@ def test_a_walk_is_judged_against_where_the_scene_has_put_the_others():
     w = []
     build._check_walk_leg(p, mesh, 0, *leg, "w", w, at={"v": None, "player": None})
     assert w == []
+
+
+def test_a_held_pose_is_the_clip_then_the_stand_animation_in_one_function():
+    """``stand`` (+ ``via``): stock's kneel, RunAnimation(Hiza_1) ... SetStandAnimation(Hiza_2), and its getting up,
+    SetStandAnimation(Idle) RunAnimation(Hiza_3): the played clip and the idle it falls back to, set in one tick
+    in the actor's own function (Highgale's Rain Hall, 31702: a plain animation step left Freya standing)."""
+    assert conductor.stand_tag_body(7) == opcodes.set_stand_animation(7) + opcodes.RETURN
+    assert conductor.stand_tag_body(7, 5) == (opcodes.run_animation(5) + opcodes.set_stand_animation(7)
+                                              + opcodes.RETURN)
+    assert "stand" in conductor.TAG_STEP_KINDS
+    from ff9mapkit.content import cutscene
+    step = {"actor": "w", "stand": 7, "via": 5}
+    body, _ = conductor._emit_sequential_step(0, step, {"w": 5}, [], 0, 128, {0: (5, 20)})
+    assert body == opcodes.run_script_sync(conductor.WALK_LEVEL, 5, 20) + opcodes.wait(cutscene.ANIM_HOLD)
+    body, _ = conductor._emit_sequential_step(0, {"actor": "w", "stand": 7}, {"w": 5}, [], 0, 128, {0: (5, 20)})
+    assert body == opcodes.run_script_sync(conductor.WALK_LEVEL, 5, 20)

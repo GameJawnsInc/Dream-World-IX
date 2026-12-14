@@ -3631,7 +3631,7 @@ def validate(project: FieldProject) -> list[str]:
         else:
             steps = cs.get("steps")                        # narration: say / wait / set_flag only
             global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show")
+            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand")
             if not isinstance(steps, list) or not steps:
                 problems.append(f"{lbl} needs a non-empty steps = [ {{say=...}}, {{wait=...}}, ... ] list")
             else:
@@ -8828,6 +8828,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
             return _conductor.teleport_tag_body(pt[0], pt[1])
         if "hide" in s or "show" in s:                    # SetObjectFlags writes the EXECUTING object only
             return _conductor.visibility_tag_body("show" in s)
+        if "stand" in s:                                  # SetStandAnimation writes the EXECUTING object only
+            return _conductor.stand_tag_body(int(s["stand"]), s.get("via"))
         return _conductor.face_player_tag_body()           # face_player
 
     for i, s in enumerate(steps):
@@ -11074,7 +11076,7 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
     sole = cast[0] if len(cast) == 1 else None
     cast_words = ", ".join(cast)
     global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show")
+    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show", "stand")
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
     move_reg = _position_registry(project)
     steps = cs.get("steps")
@@ -11109,8 +11111,8 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
         if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
             problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
                             f"(got {act} = {s.get(act)!r})")
-        if act == "animation":
-            a = s.get("animation")
+        for _clip in (("animation",) if act == "animation" else ("stand", "via") if act == "stand" else ()):
+            a = s.get(_clip)
             if isinstance(a, str) and not a.strip().isdigit():
                 try:                                       # the SAME resolver the build runs, so a name
                     _resolve_actor_animation(project, who,  # that lints clean cannot die mid-build
@@ -11267,7 +11269,7 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list, project
 PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn", "camera")
 
 _ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn",
-                     "hide", "show")                                                    # need an actor
+                     "hide", "show", "stand")                                           # need an actor
 _MOVE_STEP_KINDS = ("walk", "path", "teleport", "face_player")                          # tag-called kinds
 
 
@@ -11297,10 +11299,11 @@ def _resolve_conductor_steps(steps, project, cast=(), walkmesh=None, beat=None):
         out = [({**s, "actor": cast[0]} if (any(k in s for k in _ACTOR_STEP_KINDS) and "actor" not in s)
                 else s) for s in out]
     for i, s in enumerate(out):                            # animation names -> ids (per-step actor model)
-        a = s.get("animation")
-        if a is not None and not isinstance(a, bool) and not isinstance(a, int) and not str(a).strip().isdigit():
-            who = s.get("actor")
-            out[i] = {**s, "animation": _resolve_actor_animation(project, who, npc_by_name.get(who), a)}
+        for key in ("animation", "stand", "via"):          # (a `stand` pose and its `via` are clips of the same catalog)
+            a = s.get(key)
+            if a is not None and not isinstance(a, bool) and not isinstance(a, int) and not str(a).strip().isdigit():
+                who = s.get("actor")
+                s = out[i] = {**s, key: _resolve_actor_animation(project, who, npc_by_name.get(who), a)}
     # per-actor movement resolution + autoroute (the proven single-actor pipeline, applied per cast member)
     for name in dict.fromkeys(s.get("actor") for s in out if s.get("actor")):
         actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
