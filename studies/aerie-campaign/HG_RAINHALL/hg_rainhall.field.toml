@@ -34,6 +34,57 @@ name = "Child"
 preset = "burmecian_child"
 dialogue = "Don't step in it! That's my puddle.\nGrandfather says if it gets big enough, it'll remember how to rain."
 
+[[flag]]
+name  = "drip_talk"
+index = 10416            # SCRIPT.md, Flags: this room's first bit
+
+[[flag]]                 # "ondine_asked is set and drip_talk is clear" as ONE flag, because a scene and an NPC
+name  = "drip_ready"     # each take one gate: the Bell Loft's scene sets it, this room's scene clears it
+index = 10417
+
+[[npc]]                  # Steiner is drawn only for the scene; after it he walks behind Freya (hidden)
+name = "Steiner"
+preset = "steiner"
+pos = [230, -1120]       # standing in the puddle at the front, clear of the camera's view of the Elder
+face = 100               # north-west, toward the drip
+requires_flag = "drip_ready"
+dialogue = "..."
+
+[[marker]]               # beside the Elder at the basin's rim, in the drip
+name = "freya_drip"
+pos = [-395, -360]
+
+# S04 "In the drip" (story.toml). Plays on entry once the Bell Loft's scene has played; sets `drip_talk`.
+[[cutscene]]
+actors = ["Elder", "Steiner", "player"]
+once = false
+requires_flag = "drip_ready"
+set_flags = [{ flag = "drip_talk", value = 1 }, { flag = "drip_ready", value = 0 }]
+steps = [
+  { actor = "Elder", say = "Sit, sit. There's room in the drip for one more.", speaker = "Elder" },
+  { actor = "player", path = [[-560, -560], "freya_drip"] },   # in from the passage (the checks walk her from here)
+  { actor = "player", turn = 128 },                      # to the basin, as he sits
+  { actor = "player", stand = "hiza_2", via = "hiza_1" },   # kneels, and stays down
+  { actor = "Elder", say = "Is it true? About our home?", speaker = "Elder" },
+  { actor = "player", say = "The rain never ceased for a single day. Even while the city burned.", speaker = "[FRYA]" },
+  { wait = 45 },
+  { actor = "Elder", say = "...Then why have I been afraid to go and see it?", speaker = "Elder" },
+  { actor = "player", say = "It won't be the city we left. But we mustn't let fear deter us.", speaker = "[FRYA]" },
+  { actor = "Steiner", say = "Lady Freya...", speaker = "[STNR]" },
+  { actor = "player", stand = "idle", via = "hiza_3" },  # up again, before she turns
+  { actor = "player", turn = 228 },                      # round to him
+  { actor = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing.", speaker = "[STNR]" },
+  { actor = "player", say = "I know.", speaker = "[FRYA]" },
+  { actor = "player", say = "I know your intentions well, Steiner. We will deliver your pardon.", speaker = "[FRYA]" },
+  { actor = "player", say = "It must be that the deserters residing on the spur want nothing but to help the Burmecians they've scourged.", speaker = "[FRYA]" },
+  { actor = "Elder", turn = 237 },                       # to Steiner
+  { actor = "Elder", say = "Young man. You're standing in my granddaughter's puddle.", speaker = "Elder" },
+  { actor = "Steiner", animation = "look_surprised_1" },
+  { actor = "Steiner", say = "Wh... I... I beg your pardon!", speaker = "[STNR]" },
+  { actor = "Elder", turn = 128 },
+  { actor = "Steiner", walk = "@player", into = true, with_prev = true },
+]
+
 [[event]]
 name = "rain_basin"
 trigger = "action"

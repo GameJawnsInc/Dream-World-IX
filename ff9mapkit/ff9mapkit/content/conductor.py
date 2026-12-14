@@ -235,7 +235,7 @@ def group_parallel(steps):
 # the step kinds that run as a pre-generated TAG on the actor's own entry (RunScriptSync'd into it, so the
 # op executes in the actor's context -- base Walk/MoveInstant/TurnTowardObject act on the EXECUTING object,
 # and SetObjectFlags (hide / show) writes the EXECUTING entry's own object only: `this.gCur.flags`).
-TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show")
+TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show", "stand")
 VISIBILITY_STEP_KINDS = ("hide", "show")
 
 # hide / show -- SetObjectFlags (0x93) writes flags = (flags & ~63) | (arg & 63) on the executing object
@@ -321,7 +321,8 @@ def _emit_sequential_step(i, s, uid_by_name, txids, ti, say_flags, tag_calls):
             if i not in tag_calls:
                 raise ValueError(f"conductor step {s!r}: {kind} needs a pre-generated actor tag (tag_calls)")
             t_uid, t_tag = tag_calls[i]
-            return opcodes.run_script_sync(WALK_LEVEL, t_uid, t_tag), ti   # run the actor's tag, block
+            hold = opcodes.wait(_cutscene.ANIM_HOLD) if kind == "stand" and s.get("via") is not None else b""
+            return opcodes.run_script_sync(WALK_LEVEL, t_uid, t_tag) + hold, ti   # run the actor's tag, block
     raise ValueError(f"unknown conductor step: {s!r}")
 
 
@@ -335,7 +336,7 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
     until its async walk RETURNs (the engine's only async barrier). Only ``walk`` / ``path`` / ``turn`` /
     ``animation`` may be parallel members (``say`` / ``wait`` / ``set_flag`` / ``teleport`` / ``face_player``
     are sequential -- enforced by validation)."""
-    fan, drains, max_hold = [], [], 0
+    fan, drains, max_hold, chain = [], [], 0, []
     for i, s in group:
         name = s.get("actor")
         uid = _uid_for(name, uid_by_name) if name else None
@@ -354,6 +355,8 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
                 raise ValueError(f"conductor parallel step {s!r}: turn needs actor = \"<name>\"")
             fan.append(opcodes.timed_turn_ex(uid, int(s["turn"]), _cutscene.TURN_SPEED))  # fire only;
             max_hold = max(max_hold, _cutscene.TURN_HOLD)                   # hold -> the join Wait
+        elif "camera" in s and s.get("_cam_chain"):    # a following camera: one timed linear pan per leg of
+            chain = s["_cam_chain"]                        # the walk beside it, emitted after every fork
         elif "camera" in s:                            # the pan fires; its frames are the join Wait
             fan.append(_cutscene.camera_op(s))
             max_hold = max(max_hold, int(s.get("frames", _cutscene.CAMERA_DEFAULT_FRAMES)))
@@ -365,6 +368,9 @@ def _emit_parallel_group(group, uid_by_name, tag_calls, join_tags) -> bytes:
         else:
             raise ValueError(f"conductor parallel step {s!r}: only walk/path/turn/animation/camera may run with_prev")
     out = b"".join(fan)
+    for cx, cy, n in chain:
+        out += opcodes.move_camera(cx, cy, n, 0) + opcodes.wait(n)
+    max_hold = max(0, max_hold - sum(n for _, _, n in chain))
     if max_hold:
         out += opcodes.wait(max_hold)                  # anims play during this; walks run async alongside
     for w_uid, jt in drains:
@@ -461,6 +467,23 @@ def walk_into_tag_body(target_uid: int, speed: int | None = None) -> bytes:
             + opcodes.encode(0x93, HIDDEN_FLAGS) + opcodes.RETURN)
 
 
+def walk_out_tag_body(own_uid: int, lead_uid: int, x: int, z: int, speed: int | None = None) -> bytes:
+    """A walk OUT of a live object (``walk = <point>, out_of = "player"``): the reverse of
+    :func:`walk_into_tag_body`, and stock's way of having a party member step out of the leader in the middle of
+    a room. In one function, as stock writes it: the actor is put on the leader's LIVE spot
+    (``MoveInstantXZY( GetEntryPosX(250), GetEntryPosZ(250), GetEntryPosY(250) )``, 265 times before a
+    ``SetObjectFlags( 7 )`` in the 817 field scripts; here ``MoveInstantEx`` with the same two reads, which
+    grounds the actor on the floor itself), shown under flags 7 (drawn, passing through everyone), walked to the
+    point, and given the ordinary flags 5 (solid, talkable) when it arrives. The actor should start out of view
+    (``[[npc]] hidden = true``), or it stands at its own spot until this step."""
+    from ..eb import exprasm
+    lx = exprasm.assemble(f"obj(uid={int(lead_uid)}).f[0] B_EXPR_END")
+    lz = exprasm.assemble(f"obj(uid={int(lead_uid)}).f[2] B_EXPR_END")
+    return (opcodes.move_instant_ex(int(own_uid), lx, lz) + opcodes.set_pathing(1)
+            + opcodes.encode(0x93, THROUGH_FLAGS) + _cutscene.actor_walk(int(x), int(z), speed)
+            + opcodes.encode(0x93, SHOWN_FLAGS) + opcodes.RETURN)
+
+
 def path_tag_body(legs, speed: int | None = None) -> bytes:
     """The body of a per-actor PATH tag: several straight walk legs in order (each self-blocks until
     arrival, exactly like :func:`walk_tag_body`) + a RETURN. Used for an authored ``path`` step AND for an
@@ -478,6 +501,20 @@ def face_player_tag_body(speed: int = 16) -> bytes:
     """The body of a per-actor FACE-PLAYER tag: ``TurnTowardObject(250)`` in the actor's own context (the
     250 sentinel resolves to the control character) + a RETURN."""
     return _cutscene.actor_face(PLAYER_UID, speed) + opcodes.RETURN
+
+
+def stand_tag_body(anim: int, via: int | None = None) -> bytes:
+    """A ``stand`` step's tag: ``SetStandAnimation(anim)`` (0x33) on the actor itself -- the clip it idles in from
+    now on, so a pose HOLDS (kneeling, sitting) where an ``animation`` step plays once and falls back to the idle.
+    ``via`` is the clip that takes it there, played first in the SAME function, so the actor never shows its old
+    idle or the held pose early: stock's own two shapes, counted in the 817 field scripts for kneeling --
+    down, ``RunAnimation(Hiza_1) WaitAnimation SetStandAnimation(Hiza_2)`` (285); up, ``SetStandAnimation(Idle)
+    RunAnimation(Hiza_3) WaitAnimation`` (376). The engine's op only writes ``actor.idle`` (the clip a finished
+    animation falls back to), so with both ops in one tick no ``WaitAnimation`` is needed between them (it hangs
+    on a player clone); the conductor waits the usual animation hold after the tag. The pose lasts until another
+    ``stand`` step (``stand = "idle"``) or the room loads again. Both ops write the EXECUTING object only."""
+    run = opcodes.run_animation(int(via)) if via is not None else b""
+    return run + opcodes.set_stand_animation(int(anim)) + opcodes.RETURN
 
 
 def visibility_tag_body(show: bool) -> bytes:

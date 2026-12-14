@@ -3284,6 +3284,7 @@ Actor steps (each needs its `actor` tag — omitted only with a cast of ONE, whe
 | `animation` | a gesture **by name** (`"glad"`, `"angry"`, `"yawn"`, …) resolved against that actor's preset model, **or** a raw numeric id. Played, then held ~40 frames (no hang on a looping clip). See *Character gestures* below. |
 | `turn` | angle (`0`=south, `64`=west, `128`=north, `192`=east) — an **animated** turn (the actor plays its turn clip, stock speed), then held ~24 frames so the next beat starts facing-settled. Softlock-safe: the hold is a fixed wait, never a blocking `WaitTurn`. |
 | `face_player` | `true` — turn to face the player. |
+| `stand` | a clip **by name** (or id) the actor **holds** from now on: its idle becomes that clip (`SetStandAnimation`, stock's way to keep a character kneeling or sitting). An `animation` plays once and falls back to the idle; add `via` = the clip that takes the actor into the pose, played first: `{ actor = "player", stand = "hiza_2", via = "hiza_1" }` kneels and stays down, `{ actor = "player", stand = "idle", via = "hiza_3" }` gets up again (stock's own two sequences). Without `via` the pose changes at once. Give the player its idle back before the scene ends. |
 | `hide` | `true` — the actor **vanishes**: not drawn, walked through by everyone, no talk prompt (`SetObjectFlags(14)`, stock's despawn idiom — the most common argument in the game's field scripts). Instant. Works on `"player"` too. The actor stays hidden until a `show` step or the room loads again. Stock's "a companion falls in behind the leader": walk the companion to `"@player"`, then `hide`. |
 | `show` | `true` — the actor **comes back into view**: drawn, solid and talkable again (`SetObjectFlags(5)`, the engine's own actor default, which every kit NPC and the player carry, and stock's own "show" argument). Instant. |
 
@@ -3294,6 +3295,24 @@ idiom, in one function as stock writes it (`SetObjectFlags(7)`, the walk, `SetOb
 step follows it and it may run `with_prev`. The actor stays hidden until a `show` step or the room loads again.
 A walk that clears a standing character's box by under 40 units is warned about (the game's walker drifts off
 the straight line the build judges).
+
+**Keeping the camera with a walker: `follow = true`.** The field camera follows only the player, so a plain
+`camera` step beside a long walk glides straight to where the walker will end while he goes somewhere else on the
+way. `{ camera = "Corvin", follow = true, with_prev = true }` beside Corvin's `walk` or `path` keeps the view with
+him: the build emits one timed, linear pan per leg of his route (stock's own way), each lasting the leg's length
+over his walk speed (30 a tick unless the walk gives `speed`). The camera holds on him at the end; a
+`camera = "player"` step brings it home. Not for a walk to a character (`"@player"`) or `into` one.
+
+**A walk must go by a stair's ends.** A leg is refused with a warning when it crosses an edge the floor does not
+join: the side of a stair or ramp, a ledge. There is floor on both sides of such an edge, but the game's walker
+stops against it. Put several legs in ONE `path` step to keep the walker moving; each new step is a short pause.
+
+**A party member stepping out of the leader: `out_of`.** The reverse of `into`, for a scene that starts in the
+middle of a room (a zone or a press), where the other party member cannot already be standing about. Give his
+`[[npc]]` row `hidden = true` (he starts out of view and stops nobody), and in the scene
+`{ actor = "Steiner", walk = "steiner_mark", out_of = "player" }`: he appears on the player's own spot, wherever
+she stands, walks out to the point passing through everyone, and is solid and talkable when he arrives. Stock's
+own sequence, in one function. Send him back with `walk = "@player", into = true`.
 
 `hide` / `show` are sequential (never `with_prev`). A hidden NPC still stands in the room's NPC list: on a later
 visit it is back in view at its `pos` unless its row is gated off (`requires_flag_clear` on the scene's flag), and

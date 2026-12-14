@@ -28,6 +28,25 @@ location = "Highgale Heights/Offering Shrine"
 [player]
 model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
 
+[[flag]]
+name  = "shrine_seen"
+index = 10448            # SCRIPT.md, Flags: this room's first bit
+
+# S06 "The grain and the wheel" (story.toml). First entry; sets `shrine_seen`. Narration with speaker lines: no
+# cast, so Steiner is heard and not seen. The view goes to what each line is about.
+[[cutscene]]
+once = false
+requires_flag_clear = "shrine_seen"
+set_flags = [{ flag = "shrine_seen", value = 1 }]
+steps = [
+  { camera = [-550, 60], frames = 40 },                  # the offerings under the shrine's roof
+  { say = "These are the supplies Ondine spoke of. Fresh. A few days old at most.", speaker = "[FRYA]" },
+  { camera = [150, -1070], frames = 50 },                # the cut bridge at the prow
+  { say = "And the bridge... cut clean through.", speaker = "[STNR]" },
+  { say = "But not the two big cables. The bridge may be gone but these cables are still here.", speaker = "[FRYA]" },
+  { camera = "player", frames = 40 },
+]
+
 [[event]]
 name = "offerings"
 trigger = "action"

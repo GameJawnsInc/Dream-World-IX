@@ -24,12 +24,55 @@ title = "The Gale Walk, the Watch Steps"
 location = "Highgale Heights/Watch Steps"
 
 [player]
-model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
+model = "GEO_MAIN_F0_STN"        # Steiner leads from here on (story.toml S10: he is the player as they come in); the return trip, when Freya leads again, is the later-state rooms'
 
 [[npc]]
 name = "Sentry"
 preset = "alexandria_soldier"
 dialogue = "Halt! Who goes-- You came the long way? Past Big Hen's cliffs?\nNobody's come round that way since we came down. Stay where I can see you. Please."
+
+[[flag]]
+name  = "lead_steiner"
+index = 10472            # SCRIPT.md, Flags: this room's first bit
+
+[[npc]]                  # Freya walks behind Steiner, out of view; the scene has her step out of him
+name = "Freya"
+preset = "freya"
+hidden = true
+pos = [-400, -860]       # at the bridge's far anchor post (she is not here until the scene)
+face = 32
+dialogue = "..."
+
+[[marker]]               # where Steiner joins her, a few steps short of the post
+name = "steiner_post"
+pos = [-200, -700]
+
+# S10 "Cut from this side" (story.toml). First entry; sets `lead_steiner`. Steiner is the player from this room
+# on. The sentry on the top landing is out of earshot and takes no part.
+[[cutscene]]
+actors = ["Freya", "player"]
+once = false
+requires_flag_clear = "lead_steiner"
+set_flags = [{ flag = "lead_steiner", value = 1 }]
+steps = [
+  { actor = "player", path = [[-590, 1100]] },           # a few steps in off the long way round
+  { actor = "Freya", walk = "bridge_end", out_of = "player" },   # past him, straight to the anchor post
+  { camera = "Freya", follow = true, with_prev = true },
+  { actor = "Freya", turn = 32 },                        # down at the post
+  { camera = "player", frames = 30 },
+  { actor = "player", path = ["steiner_post"] },
+  { actor = "player", turn = 37 },
+  { actor = "Freya", say = "Look at the axe marks. They're on this side of the post.", speaker = "[FRYA]" },
+  { actor = "player", animation = "look_far_1" },
+  { actor = "player", say = "Then the bridge was cut from here. By the people here.", speaker = "[STNR]" },
+  { actor = "Freya", turn = 165 },                       # round to him
+  { actor = "Freya", say = "Not by Corvin. Not by the Burmecians at all.", speaker = "[FRYA]" },
+  { actor = "Freya", say = "Somebody on this side wanted to make very sure nobody could cross. Including themselves.", speaker = "[FRYA]" },
+  { actor = "player", say = "Freya. From here, I'll go first.", speaker = "[STNR]" },
+  { actor = "Freya", animation = "yes" },
+  { actor = "Freya", say = "Lead on, Captain.", speaker = "[FRYA]" },
+  { actor = "Freya", walk = "@player", into = true },
+]
 
 [[event]]
 name = "anchor"

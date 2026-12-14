@@ -25,6 +25,53 @@ location = "Highgale Heights/Roost"
 [player]
 model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the path
 
+[[flag]]
+name  = "roost_seen"
+index = 10464            # SCRIPT.md, Flags: this room's first bit
+
+[[npc]]                  # Steiner walks behind Freya, out of view; the scene has him step out of her
+name = "Steiner"
+preset = "steiner"
+hidden = true
+pos = [-1000, 100]       # below the red nest (he is not here until the scene)
+face = 128
+dialogue = "..."
+
+[[marker]]               # below the red nest on its knuckle of rock
+name = "steiner_nest"
+pos = [-1000, 100]
+
+[[marker]]               # where Freya comes up behind him
+name = "freya_nest"
+pos = [-1300, -200]
+
+# S08 "Red cloth" (story.toml). First entry; sets `roost_seen`. Wired WITHOUT the Stormroc: the scene ends on
+# Freya's call and gives control back (the fight, HG_STORMROC, and the wake it gates are not built yet).
+[[cutscene]]
+actors = ["Steiner", "player"]
+once = false
+requires_flag_clear = "roost_seen"
+set_flags = [{ flag = "roost_seen", value = 1 }]
+steps = [
+  { actor = "player", path = [[-1650, -1250]] },         # a few steps out of the Windpipe's mouth
+  { actor = "Steiner", walk = "steiner_nest", out_of = "player" },   # past her, to the red nest
+  { camera = "Steiner", follow = true, with_prev = true },
+  { actor = "Steiner", turn = 128 },
+  { actor = "Steiner", say = "Freya. That cloth in the nest is an Alexandrian tabard.", speaker = "[STNR]" },
+  { camera = "player", frames = 30 },
+  { actor = "player", path = ["freya_nest"] },
+  { actor = "player", turn = 141 },                      # up at the nest
+  { camera = [950, 220], frames = 60 },                  # the great nest on its pillar, across the bowl
+  { actor = "player", say = "And that one's a Burmecian banner. And that's the rim of the pulley's basket.", speaker = "[FRYA]" },
+  { camera = "player", frames = 45 },
+  { actor = "player", say = "She has taken from both of them.", speaker = "[FRYA]" },
+  { actor = "Steiner", say = "Then they have both lost people here. To the same bird.", speaker = "[STNR]" },
+  { actor = "player", turn = 192 },                      # round to the bowl
+  { actor = "player", animation = "kamae_1" },
+  { actor = "player", say = "Steiner! Your sword!", speaker = "[FRYA]" },
+  { actor = "Steiner", walk = "@player", into = true },
+]
+
 [[event]]
 name = "red_nest"
 trigger = "action"

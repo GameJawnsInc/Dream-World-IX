@@ -89,7 +89,7 @@ P.arrival(4, (GALE_X, -1830), L.FACE["north"])           # up the stair from the
 
 # ---- people (Mobell the save moogle is a [[savepoint]], placed by the marker "save" and SAVE_ZONE below)
 P.npc("Child", (750, -1700), L.FACE["west"])             # the lower court: playing at Dragon Knight jumps
-P.npc("Mother", (250, -1050), L.FACE["south"])           # the middle court, watching the child below
+P.npc("Mother", (250, -1280), L.FACE["south"])           # the middle court, near its lip, watching the child below
 P.npc("Shopkeeper", (1775, -1030), L.FACE["south"])      # in front of the stall
 P.npc("Corvin", (-1250, 650), L.FACE["west"])            # the high ledges, beside the empty spear rack
 P.npc("Trainee", (-1450, 330), L.FACE["west"])           # a young knight, facing the jump posts (east of the

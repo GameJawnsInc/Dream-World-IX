@@ -23,7 +23,71 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 [[npc]]
 name = "Ondine"
 preset = "sand_oracle"           # stand-in: Mother Ondine, the Abbess, in a priestess's robes
-dialogue = "Freya. Come and stand by me a moment.[PAGE]Do you see the spur, there, past the Mist? I have watched it every evening since we came up.\nSmoke in the mornings. Lights at night. They watch us too, I think."
+dialogue = "Do you see the spur, there, past the Mist? I have watched it every evening since we came up.\nSmoke in the mornings. Lights at night. They watch us too, I think."
+
+[[flag]]
+name  = "ondine_asked"
+index = 10545            # the second of the README's story flags
+
+[[flag]]
+name  = "drip_ready"
+index = 10417            # the Rain Hall's (hg_rainhall.field.toml): set here, cleared by its scene
+
+[[npc]]                  # Steiner is drawn only for the scene; after it he walks behind Freya (hidden)
+name = "Steiner"
+preset = "steiner"
+pos = [90, -1350]        # by the stair head, a step into the loft, clear of Freya's way to the arch
+face = 128               # north, toward Ondine
+requires_flag_clear = "ondine_asked"
+dialogue = "..."
+
+[[marker]]               # beside Ondine, in the middle back arch
+name = "freya_arch"
+pos = [140, -50]
+
+[[marker]]               # where Steiner stops: in the loft, well short of the two of them (in view from the arch)
+name = "steiner_back"
+pos = [-40, -860]
+
+# S03 "The Abbess" (story.toml). First entry; sets `ondine_asked`. The script also asks for `corvin_met` set; a
+# scene takes one gate, and the only way up here is through the Cloister, whose scene sets it on entry.
+# Ondine's gestures are the stand-in model's own: `kochiradesu` (this way), `look_left` / `look_right`.
+[[cutscene]]
+actors = ["Ondine", "Steiner", "player"]
+once = false
+requires_flag_clear = "ondine_asked"
+set_flags = [{ flag = "ondine_asked", value = 1 }, { flag = "drip_ready", value = 1 }]   # drip_ready: the Rain Hall's scene may play
+steps = [
+  { camera = "Ondine", frames = 40 },                    # she is at the far arch, above the first view
+  { actor = "Ondine", say = "You come to us with an Alexandrian. The whole cloister is on alert.", speaker = "Mother Ondine" },
+  { actor = "Ondine", turn = 0 },                        # round from the arch, to the room
+  { actor = "Ondine", animation = "kochiradesu" },
+  { actor = "Ondine", say = "Freya. Come and stand by me a moment.", speaker = "Mother Ondine" },
+  { camera = "player", frames = 30 },
+  { actor = "player", path = [[330, -1500], "freya_arch"] },   # from the stair head (the checks walk her from here, not the spawn)
+  { actor = "Steiner", walk = "steiner_back", with_prev = true },   # a few steps in, and no further
+  { actor = "Ondine", turn = 64, with_prev = true },     # to where Freya will stand
+  { actor = "player", turn = 192 },
+  { actor = "player", say = "Burmecia is being rebuilt. You can all come down.", speaker = "[FRYA]" },
+  { actor = "Ondine", say = "I believe you, child. That isn't the trouble.", speaker = "Mother Ondine" },
+  { actor = "Ondine", say = "Every few nights there is grain at the shrine on the path, and lamp oil.", speaker = "Mother Ondine" },
+  { actor = "Ondine", say = "The wind is rumored to leave it, though I'm old enough to know the wind isn't that generous.", speaker = "Mother Ondine" },
+  { actor = "Ondine", say = "Past the shrine the bridge is cut. Past the bridge the spur is watching us.", speaker = "Mother Ondine" },
+  { actor = "Ondine", say = "Corvin would strike first. I would rather know what they want.", speaker = "Mother Ondine" },
+  { actor = "Steiner", say = "Madam, if I may. The soldiers at the spur may well be...", speaker = "[STNR]" },
+  { actor = "player", turn = 0 },                        # to him
+  { actor = "player", animation = "no" },
+  { actor = "player", say = "May be anything. We'll go and see.", speaker = "[FRYA]" },
+  { actor = "Ondine", animation = "look_left" },         # from one to the other
+  { actor = "Ondine", animation = "look_right" },
+  { actor = "Ondine", say = "The Alexandrian knows something.", speaker = "Mother Ondine" },
+  { actor = "player", turn = 192 },
+  { actor = "player", say = "He hopes something, Mother. So do I.", speaker = "[FRYA]" },
+  { actor = "Ondine", say = "Then go across and find out what they want.", speaker = "Mother Ondine" },
+  { actor = "Ondine", say = "Take the long way, round the Roost. Beware the Wind's Mother, a formidable beast.", speaker = "Mother Ondine" },
+  { actor = "Ondine", turn = 128 },                      # back to the arch
+  { actor = "Steiner", walk = "@player", into = true, with_prev = true },
+]
 
 [[event]]
 name = "bell"
