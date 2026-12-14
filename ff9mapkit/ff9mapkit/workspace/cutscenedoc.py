@@ -606,6 +606,7 @@ VALUE_LABEL = {
     "wait_signal": "Until what number:", "walk": "To where:", "path": "Through where:",
     "teleport": "To where:", "animation": "Which animation:", "turn": "To face:",
     "shake": "For how long (frames):", "sound": "Which sound (number):",
+    "stand": "Which animation to hold:", "battle": "Which battle (number):",
     "flash": "Lights up over (frames):", "camera": "To look at:",
 }
 PLACE_STEPS = ("walk", "teleport", "path")       # the kinds whose value is a place (or places)

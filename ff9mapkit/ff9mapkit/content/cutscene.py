@@ -177,7 +177,10 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
 # finished MoveCamera HOLDS the camera (studies/photo-mode), so the shake ends with ReleaseCamera, which glides back
 # to the player's follow point -- the view before the shake, since the scene holds the player -- and cancels any
 # drift; then follow resumes. Only Y moves: the engine clamps a MoveCamera's X under widescreen, never its Y.
-EFFECT_STEP_KINDS = ("shake", "sound", "flash", "camera")
+EFFECT_STEP_KINDS = ("shake", "sound", "flash", "camera", "battle")
+#: Ticks a scene waits after its ``battle`` step's fight returns, before its next step: the after-battle handler
+#: (entry-0 tag 10) has resumed the room's objects and begun its fade-in by then.
+BATTLE_RETURN_WAIT = 20
 SHAKE_MAX_FRAMES = 240
 SHAKE_PERIOD = 3                 # frames per bounce (stock: 2-4)
 SHAKE_DEFAULT_STRENGTH = 2       # px each side of the view centre (stock field 11: +-2)
@@ -288,6 +291,11 @@ def effect_step(s: dict) -> bytes:
     """The bytes of a ``shake``, ``sound``, ``flash`` or ``camera`` step (both flavors call this one place)."""
     if "camera" in s:
         return camera_op(s) + opcodes.wait(int(s.get("frames", CAMERA_DEFAULT_FRAMES)))
+    if "battle" in s:
+        # Battle(0, scene): the bare op stock's own scripted fights use (the engine owns the swirl). The engine
+        # advances the script past the op before it leaves for the battle scene, so the scene RESUMES here when
+        # the fight is over -- still holding control, its cast where they stood. A lost fight never returns.
+        return opcodes.encode(0x2A, 0, int(s["battle"])) + opcodes.wait(BATTLE_RETURN_WAIT)
     if "shake" in s:
         return shake(s["shake"], s.get("strength", SHAKE_DEFAULT_STRENGTH))
     if "flash" in s:

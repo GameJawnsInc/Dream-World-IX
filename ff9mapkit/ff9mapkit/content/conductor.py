@@ -235,7 +235,10 @@ def group_parallel(steps):
 # the step kinds that run as a pre-generated TAG on the actor's own entry (RunScriptSync'd into it, so the
 # op executes in the actor's context -- base Walk/MoveInstant/TurnTowardObject act on the EXECUTING object,
 # and SetObjectFlags (hide / show) writes the EXECUTING entry's own object only: `this.gCur.flags`).
-TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show", "stand")
+TAG_STEP_KINDS = ("walk", "path", "teleport", "face_player", "hide", "show", "stand", "draw", "sheathe")
+#: draw / sheathe: show or hide what the actor HOLDS (``[[npc]] holds``). The tag is the held prop's own (its
+#: flags are its own to write); stock's held sword is shown with flags 7 (Sword_Init, field 554's Steiner).
+HELD_STEP_KINDS = ("draw", "sheathe")
 VISIBILITY_STEP_KINDS = ("hide", "show")
 
 # hide / show -- SetObjectFlags (0x93) writes flags = (flags & ~63) | (arg & 63) on the executing object

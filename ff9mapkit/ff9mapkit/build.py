@@ -3616,6 +3616,11 @@ def validate(project: FieldProject) -> list[str]:
                                  or not (0 <= rs <= _startup.SCENARIO_MAX)):
             problems.append(f"{lbl} requires_scenario must be 0..{_startup.SCENARIO_MAX} or an area "
                             f"name (got {rs!r})")
+        if cs.get("after_battle") not in (None, True, False):
+            problems.append(f"{lbl} after_battle takes true or false (got {cs.get('after_battle')!r})")
+        elif cs.get("after_battle") and not _starts_battles(project.raw):
+            problems.append(f"{lbl} after_battle = true, but nothing in this room starts a battle (an [encounter] "
+                            f"or a [behavior] battle action): the scene would only ever play on entry")
         if cs.get("requires_flag") is not None and cs.get("requires_flag_clear") is not None:
             problems.append(f"{lbl} set requires_flag OR requires_flag_clear, not both (stack a second "
                             "condition on requires_scenario instead)")
@@ -3679,7 +3684,8 @@ def validate(project: FieldProject) -> list[str]:
         else:
             steps = cs.get("steps")                        # narration: say / wait / set_flag only
             global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand")
+            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand",
+                          "draw", "sheathe")
             if not isinstance(steps, list) or not steps:
                 problems.append(f"{lbl} needs a non-empty steps = [ {{say=...}}, {{wait=...}}, ... ] list")
             else:
@@ -7737,10 +7743,17 @@ def _starts_battles(raw: dict) -> bool:
     ``[behavior]`` ``battle`` action -- i.e. exactly when :func:`build_script` installs the after-battle
     handler. The mod-level ``[deathrules] on_defeat`` coverage lint reads the same predicate, so "this field
     needs the wipe-warp check" and "this field got a tag-10" cannot disagree."""
-    return _encounter_armed(raw) or _behaviortoml.fires_battle(raw)
+    return _encounter_armed(raw) or _behaviortoml.fires_battle(raw) or _scene_fires_battle(raw)
 
 
-def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"") -> bytes:
+def _scene_fires_battle(raw: dict) -> bool:
+    """A ``[[cutscene]]`` with a ``battle`` step starts a fight too, and needs the after-battle handler."""
+    return any(isinstance(s, dict) and "battle" in s
+               for cs in _cutscene.blocks(raw.get("cutscene")) for s in (cs.get("steps") or []))
+
+
+def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"",
+                          rearm: bytes = b"") -> bytes:
     """Install a synthesized field's after-battle handler -- the entry-0 tag-10 Main_Reinit. After ANY battle
     the engine runs tag-10 (not Main_Init), and ``EnterBattleEnd`` keeps every object suspended until tag-10
     returns at level 0. ONE installer for every battle source (an ``[encounter]``'s random battles, a
@@ -7753,8 +7766,13 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mecha
         registrations (a player tag-11 copy of the Init's rows) and the walkmesh's triangle mask, so footsteps
         are heard and door strips hold after a fight (content.reinit);
       * an ``[encounter]`` story-flag switch's rate for the flag as it stands at the return, before control
-        comes back (:func:`_encounter_rate_gate`)."""
+        comes back (:func:`_encounter_rate_gate`);
+      * ``rearm``: an ``InitCode`` for every ``[[cutscene]] after_battle = true``. A scene's director is armed in
+        Main_Init, which a battle's return does not run, so a scene whose gate the fight itself opens (the
+        battle's ``after`` table) would wait for the next visit. Armed again here it checks its gate as on any
+        load and, open, plays as the room comes back (Highgale's Roost, 31708: the scene after the Stormroc)."""
     eb, footsteps = _reinit.add_footstep_restore(eb)
+    footsteps += bytes(rearm)
     # [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2) (704 / 302 both wait before
     # their tile ops; the scene was just rebuilt)
     if mechanisms:
@@ -8848,7 +8866,8 @@ def _inject_verbatim_npcs(project: FieldProject, eb: bytes, npc_txids: dict, *, 
     return eb, npc_slots
 
 
-def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots, *, tag_state=None):
+def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots, *, tag_state=None,
+                             held_slots=None):
     """Shared by the synth + verbatim conductor wiring: add the per-actor choreography tags a cast scene's
     TAG-KIND beats need (walk / path / teleport / face_player -- ops that must EXECUTE in the actor's own
     context; the conductor ``RunScript``s into each). A ``walk`` gets :func:`conductor.walk_tag_body` (a
@@ -8912,6 +8931,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
             return _conductor.visibility_tag_body("show" in s)
         if "stand" in s:                                  # SetStandAnimation writes the EXECUTING object only
             return _conductor.stand_tag_body(int(s["stand"]), s.get("via"))
+        if "draw" in s or "sheathe" in s:                 # runs in the HELD PROP's context (see below)
+            return opcodes.encode(0x93, 7 if "draw" in s else 14) + opcodes.RETURN
         return _conductor.face_player_tag_body()           # face_player
 
     for i, s in enumerate(steps):
@@ -8919,6 +8940,9 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
             continue
         actor = s.get("actor")
         entry_idx, uid = _tag_target(actor)
+        if "draw" in s or "sheathe" in s:                  # the tag goes on what the actor holds, not on the actor
+            entry_idx = uid = (held_slots or {})[actor][0]
+            actor = ("held", actor)
         t = next_tag.get(actor, _conductor.WALK_TAG_BASE)
         next_tag[actor] = t + 1
         eb = _eb_edit.add_function(eb, entry_idx, t, _body(s))
@@ -9501,6 +9525,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # block consumes its own SLICE. Auto once-flags are per-block (the cutscene auto band +k / MAP 80+k; campaign k>0 needs an
     # explicit flag). Validate enforces the dispatch rule (pairwise-distinct gates).
     cs_blocks = _cutscene.blocks(project.raw.get("cutscene"))
+    _after_battle_rearm = b""                             # InitCodes for [[cutscene]] after_battle (Main_Reinit)
     _cs_slices, _cs_off = [], 0
     for _b in cs_blocks:
         _n_say = len(_cutscene.text_steps(_b.get("steps")))
@@ -9533,6 +9558,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # NPCs (cloned from the player object) first, so their cloned positions are independent.
     gated_npc_slots = {}     # flag index -> [npc entry slots] (for live reveal when an event flips it)
     npc_slots = {}           # npc name -> entry slot (so a [[prop]] can attach_to it)
+    held_slots = {}          # npc name -> [held prop entry slots] (a scene's draw / sheathe steps)
+    _held_reattach = b""     # AttachObject for every held prop, run again after a battle (stock's Main_Reinit)
     _pooled_bh = _behaviortoml.pooled_npcs(project.raw)   # pooled behavior units: seat DORMANT
     _stock_shadows = _casts_stock_shadows(project, warnings)
     for i, n in enumerate(project.raw.get("npc", [])):
@@ -9554,7 +9581,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             holds_specs.append((pmid, hbone, hpose))
             if holder_pose is None and hcpose:
                 holder_pose = hcpose
-        if holder_pose and not n.get("anims") and isinstance(kwargs.get("anims"), dict):
+        if holder_pose and not n.get("anims") and not n.get("sheathed") and isinstance(kwargs.get("anims"), dict):
             kwargs["anims"] = {**kwargs["anims"], "stand": holder_pose}   # pose the holder to hold
         gf, gs = _gate_of(n)
         smin, smax = _scenario_window_of(n)
@@ -9620,7 +9647,13 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         for pmid, hbone, hpose in holds_specs:
             hslot = EbScript.from_bytes(eb).first_free_slot()
             eb = _prop.inject_prop(eb, int(pos[0]), int(pos[1]), model=pmid, pose=hpose,
-                                   slot=hslot, attach_to=slot, bone=hbone, mcf=not _stock_shadows)
+                                   slot=hslot, attach_to=slot, bone=hbone, mcf=not _stock_shadows,
+                                   hidden=bool(n.get("sheathed")))
+            if n.get("name") is not None:
+                held_slots.setdefault(n["name"], []).append(hslot)
+            # the return from a battle rebuilds the room's objects and loses every attachment: stock attaches
+            # again in Main_Reinit (field 554: AttachObject(2, 15, 16), the same call as the sword's Init)
+            _held_reattach += opcodes.encode(0x4C, hslot, slot, hbone)
 
     # props (static set-dressing: SetModel + a fixed pose + EnableHeadFocus(0) -- a non-character object
     # that does NOT turn to face the player, the real FF9 prop recipe). Same gating as an NPC.
@@ -9958,8 +9991,10 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                                # campaign: pack into this member's flag block
         cs_ate_mode, cs_say_flags = _cs_ate(cs)
         eb, tag_calls, join_tags = _gen_conductor_step_tags(project, eb, c_steps, npc_slots,
-                                                            tag_state=_cs_tag_state)
+                                                            tag_state=_cs_tag_state, held_slots=held_slots)
         _, cs_gate, cs_end = _cutscene_story_bits(cs)          # the director gate + story advance (#13)
+        if cs.get("after_battle"):                             # armed again on the return from a battle
+            _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
         eb = _conductor.inject_conductor(
             eb, c_steps, npc_slots, _cs_slices[_k],
             once_flag=(c_fidx if cs.get("once", True) else None), flag_class=c_fclass,
@@ -9986,6 +10021,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                           say_flags=cs_say_flags)]
         then_warp = int(cs["then_warp"]) if cs.get("then_warp") else None
         _, cs_gate, cs_end = _cutscene_story_bits(cs)      # the director gate + story advance (#13)
+        if cs.get("after_battle"):                         # armed again on the return from a battle
+            _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
         eb = _cutscene.inject_cutscene(eb, steps, once_flag=cs_once_flag, ate_mode=cs_ate_mode,
                                        then_warp=then_warp, gate=cs_gate, end_writes=cs_end,
                                        owns_control=bool(cs.get("owns_control", True)),
@@ -10654,7 +10691,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # compiled tree that disagrees.
     if _starts_battles(project.raw):
         eb = _install_after_battle(eb, project, cam_restore,
-                                   b"".join(_mechanism.replay_block(m) for m in _mechs))
+                                   b"".join(_mechanism.replay_block(m) for m in _mechs),
+                                   rearm=_held_reattach + _after_battle_rearm)
 
     # [behavior] -- compile the field's behavior trees (content.behavior) and install them
     # LAST: each unit's tag-1 standby becomes its duty walk, dispatch/nudge bodies are added
@@ -11161,7 +11199,8 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
     sole = cast[0] if len(cast) == 1 else None
     cast_words = ", ".join(cast)
     global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show", "stand")
+    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show", "stand",
+                  "draw", "sheathe")
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
     move_reg = _position_registry(project)
     steps = cs.get("steps")
@@ -11196,6 +11235,14 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
         if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
             problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
                             f"(got {act} = {s.get(act)!r})")
+        if act in _conductor.HELD_STEP_KINDS:              # draw / sheathe: what the actor holds
+            _h = (npc_by_name.get(who) or {}).get("holds")
+            if s.get(act) is not True:
+                problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true")
+            elif _h is None or (isinstance(_h, list) and len(_h) != 1):
+                problems.append(f"{lbl} step {k}: {act} shows or hides what {who!r} holds, so {who!r} must be an "
+                                f"[[npc]] with holds = one prop (holds = \"sword\"); add sheathed = true to "
+                                f"have it start out of sight. The player holds nothing a scene can draw")
         for _clip in (("animation",) if act == "animation" else ("stand", "via") if act == "stand" else ()):
             a = s.get(_clip)
             if isinstance(a, str) and not a.strip().isdigit():
@@ -11298,6 +11345,11 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list, project
     only on a shake, ``back`` and ``color`` only on a flash, ``frames`` and ``height`` only on a camera."""
     def _int(v):
         return isinstance(v, int) and not isinstance(v, bool)
+    if act == "battle":
+        v = s.get("battle")
+        if not _int(v) or not 1 <= v <= 32767:
+            problems.append(f"{where}: battle = a battle scene's id (1-32767; a forked scene's own id, or a stock "
+                            f"one from `ff9mapkit scenes`), got {v!r}")
     for sub in ("frames", "height"):
         if sub in s and act != "camera":
             problems.append(f"{where}: {sub} belongs to a camera step, not {act}")
@@ -11364,7 +11416,7 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list, project
 PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn", "camera")
 
 _ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn",
-                     "hide", "show", "stand")                                           # need an actor
+                     "hide", "show", "stand", "draw", "sheathe")                        # need an actor
 _MOVE_STEP_KINDS = ("walk", "path", "teleport", "face_player")                          # tag-called kinds
 
 
