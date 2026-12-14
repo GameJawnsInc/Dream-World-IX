@@ -11469,7 +11469,7 @@ def _object_reach(project: FieldProject, name) -> float:
     return _crowding.reach("npc", row) if row is not None else _crowding.PLAYER_REACH
 
 
-def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
+def _walk_obstacles(project: FieldProject, exclude_actor, beat=None, at=None) -> list:
     """The live objects a walk by ``exclude_actor`` must keep clear of, ``[(label, (x, z), reach)]``: the
     player at the spawn -- unless the player IS the walker (its own start never blocks it) --, every other
     NPC that can coexist with a scene firing at ``beat`` (:func:`_npc_coexists_at_beat`), and every SOLID
@@ -11478,14 +11478,25 @@ def _walk_obstacles(project: FieldProject, exclude_actor, beat=None) -> list:
     here (fail-safe: a detour round a chest that is not there costs nothing; a walk into one stalls the
     scene). The walker is stopped closer than its reach PLUS the object's (:func:`_object_reach`); the judge
     (:func:`_object_collisions`, :func:`_segment_hits_object`), the planner (:func:`_obstacle_points`) and the
-    Workspace's cutscene drag guide all read this one list."""
+    Workspace's cutscene drag guide all read this one list.
+
+    ``at`` (the walk checks, :func:`_validate_cutscene_movement`): where the scene has PUT its cast by the moment
+    of this walk, ``{name: (x, z)}``, ``"player"`` for the player; ``None`` for one it has hidden, who stops
+    nobody. Without it everyone counts at the room's own spot, and a walker told to stop on another's line
+    goes unseen (Highgale's Bell Loft, 31703: Steiner walked to a mark on Freya's way to the arch)."""
     out = []
+    at = at or {}
     sp = project.raw.get("player", {}).get("spawn")
     if sp and exclude_actor not in ("player", "spawn"):
-        out.append(("the player's spawn", (sp[0], sp[1]), _crowding.PLAYER_REACH))
+        if "player" not in at:
+            out.append(("the player's spawn", (sp[0], sp[1]), _crowding.PLAYER_REACH))
+        elif at["player"] is not None:
+            out.append(("the player", tuple(at["player"]), _crowding.PLAYER_REACH))
     for n in project.raw.get("npc", []):
         if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            out.append((f"NPC {n['name']!r}", (n["pos"][0], n["pos"][1]), _crowding.reach("npc", n)))
+            xz = at.get(n["name"], (n["pos"][0], n["pos"][1]))
+            if xz is not None:
+                out.append((f"NPC {n['name']!r}", (xz[0], xz[1]), _crowding.reach("npc", n)))
     for s in _crowding.standers(project.raw):            # solid props and chests stop a walker too
         if s.key.split(":")[0] in ("prop", "chest"):
             out.append((s.label, s.xz, s.reach))
@@ -11573,13 +11584,13 @@ def _segment_leaves_floor(wmesh, a, b) -> bool:
     return False
 
 
-def _object_collisions(project: FieldProject, point, exclude_actor, beat=None):
+def _object_collisions(project: FieldProject, point, exclude_actor, beat=None, at=None):
     """Labels of OTHER live objects (the player, NPCs, solid props, chests) whose collision box ``point``
     lands inside -- a walk there presses into the box and stalls. The box is the walker's reach plus the object's
     (:func:`_walk_obstacles`). ``beat``: the scene's exact firing ScenarioCounter -- an NPC whose
     rotating-cast window excludes it is never on the field with the scene and doesn't count."""
     walker = _object_reach(project, exclude_actor)
-    return [label for label, p, r in _walk_obstacles(project, exclude_actor, beat)
+    return [label for label, p, r in _walk_obstacles(project, exclude_actor, beat, at)
             if ((point[0] - p[0]) ** 2 + (point[1] - p[1]) ** 2) ** 0.5 < walker + r]
 
 
@@ -11592,13 +11603,13 @@ def _point_segment_dist(p, a, b) -> float:
     return ((p[0] - cx) ** 2 + (p[1] - cz) ** 2) ** 0.5
 
 
-def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None):
+def _segment_hits_object(project: FieldProject, a, b, exclude_actor, beat=None, at=None):
     """The first OTHER object whose collision box the straight path ``a``->``b`` passes THROUGH (exact
     point-to-segment distance < the collision box). A walk that grazes a standing character is blocked
     there and stalls -- even if both endpoints are clear. Returns the object label or None.
     ``beat``: see :func:`_object_collisions` -- a window-excluded NPC never coexists and can't block."""
     walker = _object_reach(project, exclude_actor)
-    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat, at):
         if _point_segment_dist(p, a, b) < walker + r:
             return label
     return None
@@ -11614,13 +11625,13 @@ WALK_GRAZE_MARGIN = 40.0
 _GRAZE_ROUNDING = 4.0
 
 
-def _segment_grazes_object(project: FieldProject, a, b, exclude_actor, beat=None):
+def _segment_grazes_object(project: FieldProject, a, b, exclude_actor, beat=None, at=None):
     """``(label, clearance)`` of the OTHER object the straight path ``a``->``b`` passes closest to, when it
     clears that object's collision box by less than :data:`WALK_GRAZE_MARGIN`; else None. Only asked once
     :func:`_segment_hits_object` and :func:`_object_collisions` have passed the leg."""
     walker = _object_reach(project, exclude_actor)
     best = None
-    for label, p, r in _walk_obstacles(project, exclude_actor, beat):
+    for label, p, r in _walk_obstacles(project, exclude_actor, beat, at):
         clear = _point_segment_dist(p, a, b) - (walker + r)
         if 0.0 <= clear < WALK_GRAZE_MARGIN and (best is None or clear < best[1]):
             best = (label, clear)
@@ -11682,7 +11693,7 @@ def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
     return out
 
 
-def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl="[cutscene]") -> None:
+def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl="[cutscene]", at=None) -> None:
     """One straight walk leg ``frm``->``tgt``: warn if it would stall (target off the floor / inside a
     character's box, or the path crosses a wall / through a character). Shared by ``walk`` + ``path``.
     ``beat`` = the scene's firing ScenarioCounter (window-excluded NPCs can't block). ``lbl`` names the
@@ -11692,8 +11703,8 @@ def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl
         warnings.append(f"{lbl} step {k}: walk target {tgt} is off the walkmesh -- the actor "
                         f"can't reach it and the scene will stall. Aim at a floor point / marker.")
         return
-    hits = _object_collisions(project, tgt, actor, beat)
-    blocker = _segment_hits_object(project, frm, tgt, actor, beat)
+    hits = _object_collisions(project, tgt, actor, beat, at)
+    blocker = _segment_hits_object(project, frm, tgt, actor, beat, at)
     if hits:
         warnings.append(f"{lbl} step {k}: walk target {tgt} is inside {hits[0]}'s collision box -- "
                         f"the actor presses into it and the scene stalls. Walk to @<that object> "
@@ -11714,7 +11725,7 @@ def _check_walk_leg(project, wmesh, k, frm, tgt, actor, warnings, beat=None, lbl
                         f"stops against the edge and the scene stalls. Go by the stair's ends: route via a "
                         f"marker / a path.")
     else:
-        graze = _segment_grazes_object(project, frm, tgt, actor, beat)
+        graze = _segment_grazes_object(project, frm, tgt, actor, beat, at)
         if graze:
             warnings.append(f"{lbl} step {k}: the walk from {frm} to {tgt} clears {graze[0]}'s collision "
                             f"box by only {graze[1]:.0f} units -- the game's walker drifts off the straight "
@@ -11739,31 +11750,53 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
                                              beat=beat)
         except ValueError:
             continue     # an unresolved name/animation -- validate() already reports it
+        # Everyone counts where the scene has put them by the moment of each walk: the cast's spots chain through
+        # the steps; whoever walks in the SAME moment (with_prev) counts where that walk ends; one the scene has
+        # hidden (hide, or a walk INTO a character) stops nobody.
+        here = {}
         for name in cast:
             actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
-            if not actor_npc or not actor_npc.get("pos"):
-                continue
-            # judge each leg on the walkmesh as THIS actor may walk it -- the router's own view (_autoroute_steps):
-            # an NPC-closed strip is a wall to an NPC, even under the conductor's 127 mask
-            leg_mesh = wmesh if name == "player" else _pathfind.npc_view(wmesh)
-            pos = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
-            for k, s in enumerate(steps):
-                if s.get("actor") != name:
+            if actor_npc and actor_npc.get("pos"):
+                here[name] = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
+
+        def _end(s):
+            if "teleport" in s:
+                return (int(s["teleport"][0]), int(s["teleport"][1]))
+            if "walk" in s:
+                return (int(s["walk"][0]), int(s["walk"][1]))
+            if s.get("path"):
+                return (int(s["path"][-1][0]), int(s["path"][-1][1]))
+            return None
+
+        for group in _conductor.group_parallel(steps):
+            ends = {s["actor"]: _end(s) for _, s in group if s.get("actor") in here and _end(s) is not None}
+            for k, s in group:
+                name = s.get("actor")
+                if name not in here or here[name] is None:
                     continue
-                if "teleport" in s:
-                    pos = (int(s["teleport"][0]), int(s["teleport"][1]))
-                elif "walk" in s:
-                    tgt = (int(s["walk"][0]), int(s["walk"][1]))
-                    if s.get("follow"):                    # an engine follow ends ON CONTACT with its target
-                        pos = tgt                          # -- the target can't stall it; nothing to warn
-                        continue
-                    _check_walk_leg(project, leg_mesh, k, pos, tgt, name, warnings, beat, lbl)
-                    pos = tgt
+                at = {**here, **{n: e for n, e in ends.items() if n != name and here.get(n) is not None}}
+                # judge each leg on the walkmesh as THIS actor may walk it -- the router's own view
+                # (_autoroute_steps): an NPC-closed strip is a wall to an NPC, even under the conductor's 127 mask
+                leg_mesh = wmesh if name == "player" else _pathfind.npc_view(wmesh)
+                pos = here[name]
+                if "walk" in s and not s.get("follow"):   # an engine follow ends ON CONTACT with its target
+                    _check_walk_leg(project, leg_mesh, k, pos, _end(s), name, warnings, beat, lbl, at)
                 elif "path" in s:
                     for wp in s["path"]:
                         tgt = (int(wp[0]), int(wp[1]))
-                        _check_walk_leg(project, leg_mesh, k, pos, tgt, name, warnings, beat, lbl)
+                        _check_walk_leg(project, leg_mesh, k, pos, tgt, name, warnings, beat, lbl, at)
                         pos = tgt
+            for _, s in group:
+                name = s.get("actor")
+                if name not in here:
+                    continue
+                if s.get("hide") or s.get("through"):
+                    here[name] = None
+                elif s.get("show") and here[name] is None:
+                    actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
+                    here[name] = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))   # last known is lost: its spot
+                elif _end(s) is not None and here[name] is not None:
+                    here[name] = _end(s)
 
 
 def _wrap_width(project: FieldProject):

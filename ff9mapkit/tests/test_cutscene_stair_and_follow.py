@@ -54,3 +54,23 @@ def test_a_following_camera_is_one_linear_pan_per_leg_after_the_fork():
     pans = b"".join(opcodes.move_camera(x, y, n, 0) + opcodes.wait(n) for x, y, n in chain)   # type 0 = linear
     assert body == fork + pans + opcodes.run_script_sync(conductor.WALK_LEVEL, 5, 21)
 
+
+
+def test_a_walk_is_judged_against_where_the_scene_has_put_the_others():
+    """Highgale's Bell Loft (31703): Steiner was sent to a mark on Freya's line in the same moment, and the check
+    judged him at his own spot. ``at`` carries where the scene has put each actor; None is one it has hidden."""
+    p = build.FieldProject({"player": {"spawn": [0, -1500]},
+                            "npc": [{"name": "w", "pos": [-1000, -1000], "preset": "vivi"},
+                                    {"name": "v", "pos": [900, 900], "preset": "vivi"}]}, ".")
+    mesh, leg = _mesh(joined=True), ((-600, 0), (600, 0))
+    w = []
+    build._check_walk_leg(p, mesh, 0, *leg, "w", w)
+    assert w == []                                           # v stands far off the line
+    build._check_walk_leg(p, mesh, 0, *leg, "w", w, at={"v": (0, 30)})
+    assert len(w) == 1 and "passes through NPC 'v'" in w[0]  # ... until the scene walks him onto it
+    w = []
+    build._check_walk_leg(p, mesh, 0, *leg, "w", w, at={"v": None, "player": (0, 30)})
+    assert len(w) == 1 and "the player" in w[0]              # the player where the scene put her; v hidden
+    w = []
+    build._check_walk_leg(p, mesh, 0, *leg, "w", w, at={"v": None, "player": None})
+    assert w == []
