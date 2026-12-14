@@ -133,7 +133,7 @@ def test_every_highgale_line_converts_back_to_itself():
     for _k, _b, _p, _i, ln in storyfile.all_lines(s):
         assert ed.convert_line(ln, ed.line_kind(ln)) == ln, ln
         n += 1
-    assert n >= 300
+    assert n >= 200, "calibration: the real script has its acts' lines (the owner rewrites it; this is a floor)"
 
 
 # --------------------------------------------------------------------------- headers
@@ -254,7 +254,9 @@ def test_highgale_edits_round_trip_through_its_own_file(tmp_path):
     read back from disk, the same story."""
     s, probs = storyfile.load(HIGHGALE)
     assert probs == []
-    ed.replace_line(s, "scene", "S05", 0, 2, ed.make_line("say", who="Steiner", text="A Knight of Pluto does not lean!"))
+    last = len(ed.find_beat(s, "scene", "S05")["part"][0]["lines"]) - 1     # the owner rewrites the script: its LAST line
+    assert last >= 0
+    ed.replace_line(s, "scene", "S05", 0, last, ed.make_line("say", who="Steiner", text="A Knight of Pluto does not lean!"))
     ed.insert_line(s, "talk", "B9", None, 2, ed.make_line("say", who="Steiner", text="Then run!"))
     assert ed.move_beat(s, "scene", "S07", -1)
     ed.set_beat(s, "scene", "S13", "note", "the centre of the story (edited)")

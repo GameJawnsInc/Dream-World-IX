@@ -652,6 +652,23 @@ class BgiWalkmesh:
                 best = d
         return best
 
+    def distance_to_mesh(self, x, z):
+        """XZ distance from (x, z) to the walkable floor: ``0.0`` when the point is on it, else the distance
+        to the nearest collision wall of ANY floor (from outside, the nearest floor point is always on a
+        boundary edge). ``None`` for a mesh with no walls. Unlike a bounding-box test this sees an L- or
+        U-shaped room: a point in the box's empty corner is still far from the floor."""
+        if self.point_on_walkmesh(x, z) is not None:
+            return 0.0
+        best = None
+        for segs in self._wall_segs().values():
+            for (ax, az, dx, dz, l2) in segs:
+                t = 0.0 if l2 == 0 else min(1.0, max(0.0, ((x - ax) * dx + (z - az) * dz) / l2))
+                cx, cz = ax + t * dx, az + t * dz
+                d = ((x - cx) ** 2 + (z - cz) ** 2) ** 0.5
+                if best is None or d < best:
+                    best = d
+        return best
+
     def degenerate_tris(self):
         """Triangle indices with ~zero XZ area -- collinear/vertical verts make a DEAD ZONE in the
         engine's IsInQuad fan test (the player can't stand there). Almost always an editing mistake."""

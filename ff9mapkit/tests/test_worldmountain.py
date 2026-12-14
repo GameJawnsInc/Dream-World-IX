@@ -462,7 +462,8 @@ def test_the_mountain_button_opens_its_card_and_one_card_is_open_at_a_time(app, 
                                                                    "Reshape the ground", "Change with the story",
                                                                    "Add a landmark",
                                                                    "Shape a coast", "Carry a coast", "Move the river",
-                                                                   "Sink an island", "Save the draft as a prefab…"]
+                                                                   "Sink an island", "Save the draft as a prefab…",
+                                                                   "", "Redraw world map"]
     doc.tool_actions["forest"].trigger()
     doc.tool_actions["mountain"].trigger()
     assert not doc._mountain.isHidden() and doc._forest.isHidden()
