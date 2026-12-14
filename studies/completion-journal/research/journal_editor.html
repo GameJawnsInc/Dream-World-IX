@@ -327,9 +327,14 @@ function ladder() {
 function bannerAt(rungs, v) { let r = null; for (const g of rungs) { if (g[0] <= v) r = g; else break; } return r; }
 
 // ------------------------------------------------------------------ loading + saving
+const HOW_TO_RUN = `This page is served by the editor script, and it is not running.<br><br>
+  In <code>C:\\gd\\Dream-World-IX</code> run<br><br><code>py studies\\completion-journal\\research\\journal_editor.py</code><br><br>
+  and it opens the editor at <code>http://127.0.0.1:8765/</code>. Opening this HTML file by itself cannot load anything.`;
 async function load(keepEdits) {
-  const r = await fetch("/api/state");
-  const st = await r.json();
+  if (location.protocol === "file:" || TOKEN === "__EDITOR_" + "TOKEN__") { $("#main").innerHTML = `<div id="loading">${HOW_TO_RUN}</div>`; return; }
+  let r, st;
+  try { r = await fetch("/api/state"); st = await r.json(); }
+  catch (e) { $("#main").innerHTML = `<div id="loading">Could not reach the editor script (was it stopped?).<br><br>${HOW_TO_RUN}</div>`; return; }
   if (!r.ok) { $("#main").innerHTML = `<div id="loading">${esc(st.error || "could not load")}</div>`; return; }
   S.state = st;
   S.byId = Object.fromEntries(st.sections.map((s) => [s.id, s]));
@@ -354,9 +359,15 @@ async function save() {
   const n = countEdits();
   if (!n) return;
   $("#saveBtn").disabled = true; $("#status").textContent = "saving ...";
-  const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json", "X-Editor-Token": TOKEN },
-                                       body: JSON.stringify({ sha: S.state.sha, changes: payload() }) });
-  const res = await r.json();
+  let r, res;
+  try {
+    r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json", "X-Editor-Token": TOKEN },
+                                   body: JSON.stringify({ sha: S.state.sha, changes: payload() }) });
+    res = await r.json();
+  } catch (e) {
+    toast("Could not reach the editor script, so nothing was saved. Your edits are kept in this browser: start the script again, reload this page, and save.", true, 15000);
+    changed(); return;
+  }
   if (r.status === 409) {
     if (confirm("The catalog changed on disk since this page loaded it.\n\nReload it now? Your unsaved edits are kept and re-applied on top.")) await load(true);
     changed(); return;
