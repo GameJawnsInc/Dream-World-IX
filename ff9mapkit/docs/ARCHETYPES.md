@@ -152,7 +152,7 @@ The named characters (the `SUB` models) -- place a specific story figure; same m
 
 ## Props (set dressing)
 
-Static set pieces placed with `[[prop]] prop = "chest"` (or `model = "GEO_ACC_F0_..."` + `pose`). NOT characters -- no head-tracking; each holds its canonical pose (baked from shipping fields). 117 names.
+Static set pieces placed with `[[prop]] prop = "chest"` (or `model = "GEO_ACC_F0_..."` + `pose`). NOT characters -- no head-tracking; each holds its canonical pose (baked from shipping fields). 118 names.
 
 | Prop | Aliases | Model | Appears in |
 |---|---|---|---|
@@ -165,7 +165,7 @@ Static set pieces placed with `[[prop]] prop = "chest"` (or `model = "GEO_ACC_F0
 | `cactus` | -- | `GEO_ACC_F0_GAS` | Fossil Roo/Nest -- 18 fields |
 | `save_the_queen` | -- | `GEO_ACC_F0_STQ` | Cleyra/Cathedral; A. Castle/Staircase; Alexandria/Main Street -- 9 fields |
 | `sword` | -- | `GEO_ACC_F0_SWD` | Prima Vista/Interior; A. Castle/Public Seats; Alexandria/Main Street -- 9 fields |
-| `cask` | `barrel` | `GEO_ACC_F0_CSK` | Dali/Storage Area; Lindblum/Theater; Brahnes Fleet/Event -- 6 fields |
+| `cask` | `barrel`, `crate` | `GEO_ACC_F0_CSK` | Dali/Storage Area; Lindblum/Theater; Brahnes Fleet/Event -- 6 fields |
 | `great_leaf` | -- | `GEO_ACC_F0_ELE` | Iifa Tree/Hollow Roots; Iifa Tree/Inner Roots; Iifa Tree/Leaves -- 6 fields |
 | `fish` | `orange_fish` | `GEO_ACC_F0_FS1` | Mdn. Sari/Resting Room; Mdn. Sari/Kitchen; Memoria/Birth -- 5 fields |
 | `hand_bell` | -- | `GEO_ACC_F0_HDB` | Gizamaluke/Cavern; Gizamaluke/Bell Room; Burmecia/Suburb -- 4 fields |
@@ -239,6 +239,15 @@ Static set pieces placed with `[[prop]] prop = "chest"` (or `model = "GEO_ACC_F0
 | `dagger_doll` | -- | `GEO_ACC_F0_DGR` | Prima Vista/Storage; Ending/TH -- 2 fields |
 | `brahne_doll` | -- | `GEO_ACC_F0_DBR` | Ending/TH -- 1 field |
 | `vial` | -- | `GEO_ACC_F0_BIN` | Prima Vista/Hallway; Prima Vista/Cabin; Prima Vista/Storage -- 4 fields |
+
+### Composite props
+
+One name that places several models together, each part in its stock pose. `[[prop]] prop = "save_point"` works like any prop name.
+
+| Composite | Parts |
+|---|---|
+| `save_point` | `GEO_NPC_F0_MOG`, `GEO_ACC_F0_MGR` |
+| `scale_set` | `GEO_ACC_F0_TNB`, `GEO_ACC_F0_WT1`, `GEO_ACC_F0_WT2`, `GEO_ACC_F0_WT3`, `GEO_ACC_F0_WT0` |
 
 ## Creatures (bestiary)
 

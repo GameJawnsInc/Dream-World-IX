@@ -4,8 +4,8 @@
 
     py tools/play.py --smoke                     # is the harness alive end to end?
     py tools/play.py --smoke --field 30810       # ... and can it warp to a slot and photograph it
-    py tools/play.py scenarios/chest.py          # run a scenario file
-    py tools/play.py scenarios/chest.py --attach # drive the game that is already running
+    py tools/play.py studies/test-harness/scenarios/walk_check.py --field 30801   # run a scenario file
+    py tools/play.py studies/test-harness/scenarios/walk_check.py --attach        # drive the game already running
     py tools/play.py --smoke --field 30602 --instance C:\\gd\\ff9-inst\\guest   # drive an instance ROOT's FF9
 
 A scenario file is plain Python exposing ``run(g)``, where ``g`` is a

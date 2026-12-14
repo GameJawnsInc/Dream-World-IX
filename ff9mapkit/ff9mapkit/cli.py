@@ -1583,6 +1583,16 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as e:
         print(f"failed to load: {e}", file=sys.stderr)
         return 2
+    # a campaign or journey manifest is not a field: lint_all crashed on it ("'list' object has no attribute
+    # 'get'" -- its [[field]] is a list of members). Send it to the verb that reads it.
+    if "campaign" in proj.raw and isinstance(proj.raw.get("field"), list):
+        print(f"{args.field} is a campaign manifest -- check it with `ff9mapkit lint-campaign {args.field}`",
+              file=sys.stderr)
+        return 2
+    if "journey" in proj.raw or "journeys" in proj.raw:
+        print(f"{args.field} is a journeys manifest -- check it with `ff9mapkit lint-journey {args.field}`",
+              file=sys.stderr)
+        return 2
     rep = lint_all(proj)
     print(f"lint: {args.field}  [{rep.source}]")
     for p in rep.errors:
@@ -1605,6 +1615,13 @@ def _cmd_lint(args: argparse.Namespace) -> int:
 
 def _cmd_new(args: argparse.Namespace) -> int:
     from .pack import new_project, suggest_base
+    # `new C:/rooms/arch` (or `new rooms/arch`) means "a room named arch in that folder". Passed through whole,
+    # the path became the field NAME: the toml landed beside the folder and [field] name read FBG_N11_C:/...
+    from pathlib import Path
+    np = Path(args.name)
+    if np.name != args.name:
+        args.dest = str(np.parent if np.is_absolute() else Path(args.dest) / np.parent)
+        args.name = np.name
     try:
         proj = new_project(args.name, args.dest, field_id=args.id, area=args.area, pitch=args.pitch)
     except ValueError as e:      # an unframeable camera -- new_project refuses rather than guess a quad
@@ -1975,6 +1992,13 @@ def _cmd_import(args: argparse.Namespace) -> int:
             try:
                 _shared_folder, _ = extract.resolve_field(args.field, args.game)
                 extract.warn_shared_fbg(_shared_folder)
+                # ...and then import THAT field by its id, so every later step (the verbatim .eb per language,
+                # the dialogue read) picks the same one. Left as a name, the verbatim path re-resolved it, hit
+                # the ambiguity half-way, and refused after writing the .eb files -- with no field.toml.
+                _rec = extract.FBG_TO_EVT.get(str(_shared_folder).strip().lower())
+                if _rec and len(extract.fbg_siblings(_shared_folder)) > 1:
+                    print(f"importing field {_rec[0]} (the one the name resolves to)", file=sys.stderr)
+                    args.field = str(_rec[0])
             except (RuntimeError, FileNotFoundError, ValueError, OSError):
                 pass           # unresolvable here -> the normal dispatch below surfaces the real error
         gpf = getattr(args, "graft_player_funcs", False)
@@ -6253,7 +6277,8 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
         print(f"note: in stock FF9, '{args.ground}' is a {gcls.upper()} vocabulary "
               f"(scrub = grass<->dirt seam strips; brush = ~30-deg hillsides; dunes = "
               f"coast-less interior fill) -- a whole island of it reads off-language "
-              f"(the 2026-07-15 ground-sampler playtest). Minting anyway.")
+              f"(the 2026-07-15 ground-sampler playtest); the coast gate refuses a ground that has "
+              f"no coastal wall.")
     beach = None
     if getattr(args, "beach", None):
         # the FALSIFIED-lane banner (audit rec 13): the verdict must live at the call site,
@@ -6338,8 +6363,9 @@ def _cmd_world_island(args: argparse.Namespace) -> int:
     for g in summary["report"].get("texgates", []):
         if g.get("warn"):
             print(f"  !! WARNING {g['gate']}: {g.get('detail') or 'see the report'} -- THE TEXTURE + "
-                  f"SEA GATES (studies/overworld-topography's Rung-F UV/relief arc). The mint is "
-                  f"deployed; review it in-game before building on it.")
+                  f"SEA GATES (studies/overworld-topography's Rung-F UV/relief arc). "
+                  + ("Deploying it would need an in-game review before building on it." if args.dry_run
+                     else "The mint is deployed; review it in-game before building on it."))
     cn = summary.get("coastnav")
     if cn:
         names = {53: "beach", 54: "cliff-front", 55: "standoff-belt", 56: "keel"}
@@ -9796,7 +9822,7 @@ def _cmd_fork_report(args: argparse.Namespace) -> int:
                                         ("--lang", None if getattr(args, "explain", False)
                                          else getattr(args, "lang", None))) if v]
     if needs_trace and not trace:                   # an option that would silently do nothing is refused
-        print(f"fork-report: {', '.join(needs_trace)} read story traces -- give the stock side's runs with "
+        print(f"fork-report: {', '.join(needs_trace)} {'reads' if len(needs_trace) == 1 else 'read'} story traces -- give the stock side's runs with "
               f"--trace", file=sys.stderr)
         return 2
     if trace and getattr(args, "explain", False):
@@ -11665,7 +11691,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     war = sub.add_parser("world-atlas-reskin",
                          help="deploy a repainted atlas PNG as a no-DLL HD reskin (T2): same UV layout, new pixels")
-    war.add_argument("png", help="the repainted atlas PNG (1024x1024, same tile layout)")
+    war.add_argument("png", help="the repainted atlas PNG (the size you extracted it at -- 1024x1024 vanilla, larger under an HD stack -- same tile layout)")
     war.add_argument("--part", choices=["terrain", "object"], default="terrain")
     war.add_argument("--mod-folder", required=True, help="the FolderNames mod folder to deploy into")
     war.set_defaults(func=_cmd_world_atlas_reskin)
@@ -12683,7 +12709,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "(default 53 -> the \"???\" placeholder slot; the tool verifies + refuses a live case). "
                           "!! Switch-dead is NOT enough: case 52 is the quicksand's hardcoded main-loop "
                           "Battle(0,144) branch (the only such case; census 2026-07-26) and 43/54-59 carry real "
-                          "labels -- 53 is the ONLY clean surgery slot. 61-64: the VIRGIN band -- past the stock "
+                          "labels -- 53 is the ONLY clean surgery slot. 61-155 (not 91-93, the vehicle HUD's): the VIRGIN band -- past the stock "
                           "table and switch entirely, no stock bytes touched (the trigger self-summons the plate, "
                           "block-68 is extended); the robust lane for additional named entrances")
     # optional building (folds world-mesh-build in)

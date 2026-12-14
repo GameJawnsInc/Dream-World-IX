@@ -38,12 +38,17 @@ py -m ff9mapkit world-minimap --mod-folder FF9CustomMap-world
 
 Validate first (`--dry-run`), deploy, then refresh the big map. (In the Workspace these are
 **Maps ▸ World**'s **Deploy a world layout…**, which checks before it writes, and **Edit the map** →
-**Redraw world map**.) A desert (or any
-second ground) on a carried mass is the one-command ground-retile carry:
+**Redraw world map**.) To carry a real coast onto open ocean in another ground family, add `--ground`
+to an ordinary `world-transplant`: the target cell, the donor block, and the family. This one carries the
+proven beach island (7,17) onto cell (3,18) as desert:
 
 ```bash
-py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --ground desert
+py -m ff9mapkit world-transplant --mod-folder FF9CustomMap-world --cell 3,18 --donor 7,17 --ground desert --dry-run
 ```
+
+Drop `--dry-run` to deploy. A donor with a beach retiles only to a ground with a measured sand family, which
+today means desert: `--ground snow` on (7,17) is refused (`'snow' has no measured sand family`). A family whose
+cliff wall stock never puts on the open sea (scrub, brush, dunes, canyon) is refused on a donor with sea cliffs.
 
 ## A real river on a new island
 
@@ -71,8 +76,17 @@ run deploys exactly those audited bytes through the same ledgered, backed-up wri
 as every other world verb, then mirrors them to disc 4. It refuses rather than
 overwrite, and names the gate: `T0`/`T1` (the placement), `B1` (a target cell is
 not open ocean, or a stacked folder already overrides it), `W1` (the water seam),
-and the geometry gates `J1`-`J4` and `G1`-`G6`. To place it somewhere else, deploy
-again at a new `--at`.
+and the geometry gates `J1`-`J4` and `G1`-`G6`. Deploying again at a new `--at` does not move
+the river: it makes a second one. To move it, give the placement it is at now with `--move-from`:
+
+```bash
+py -m ff9mapkit world-river --mod-folder FF9CustomMap-world --at DX,DZ --move-from 512,128 --dry-run
+```
+
+Every gate judges the new placement as if the old river were gone, so the two may overlap. Only when every gate
+is green is the old river taken out (parked and ledgered, as `--remove` does) and the new one deployed; a refused
+move changes nothing. Drop `--dry-run` to do it. In the Workspace this is **Edit the map → Move the river**: click
+where it goes, and the card runs the same check.
 
 To take a river back out, or to redeploy it at the same spot, remove it first with
 the placement the deploy printed:
@@ -152,10 +166,12 @@ says so as soon as you place it, and **New shape** only rolls shapes that pass.
 `world-landmark` places an entrance from three plain facts: where it stands, the field it enters, and its name.
 
 ```bash
-py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --at 400,-464 --enters 6500 --name "Waystation" --dry-run
+py -m ff9mapkit world-landmark --mod-folder FF9CustomMap-world --at 976,-976 --enters 6500 --name "Waystation" --dry-run
 ```
 
-The dry run prints the whole plan in words. Run it again without `--dry-run` to place it, then relaunch the game:
+The dry run prints the whole plan in words. Pick an open, walkable spot: where much of the cell is river or cliff
+the plan ends in `!! POOR SPOT` with the blocked share, because the party can be trapped there. `976,-976` plans
+clean; `400,-464` reads 39% blocked. Run it again without `--dry-run` to place it, then relaunch the game:
 world scripts and names are read at launch.
 
 - **A custom field** (one you deployed) gets the game's own approach nameplate, "Waystation" and "Enter with [X]",
@@ -196,6 +212,26 @@ carries the map's shape, not the world's scripts). Click a cell that already hol
 **Remove it**.
 
 `world-entrance` remains for the cases this verb does not cover, with every option exposed.
+
+## A blank world of your own
+
+A blank world is a third overworld that starts as open sea, for land you make yourself. It runs only on the custom
+engine bundle. In the Workspace, open **Maps ▸ World**, open the folder box and pick **Start a blank world in
+<folder>…**; it asks first, then registers the world. From the command line:
+
+```bash
+py -m ff9mapkit world-blank --mod-folder FF9CustomMap-world --dry-run
+```
+
+Drop `--dry-run` to write it. That registers world **9013** in the folder: a `WorldScene 9013 WORLD13` line in its
+`DictionaryPatch.txt`, and the world's script, a copy of the game's own WORLD11 dispatcher, in every language.
+`--id` picks another id in 9013-9099 (world ids are global across mod folders, so one another folder registers is
+refused) and `--name` its script's name. Relaunch the game once so it reads the new line. `--status` says what a
+folder holds, and `--remove` takes the registration and the script copies back; the world's land stays.
+
+Its land lives apart from the game's own world, under the folder's `FF9_Data/WorldMap/Disc9`; every world verb
+writes there with `--target-disc 9` (below). A field enters it with `[[gateway]] to = "worldmap", world = 9013,
+arrive = [x, z]`: with no arrival point the party lands at WORLD11's default spot, which here is open sea.
 
 ### The way out of a blank world
 
@@ -256,11 +292,16 @@ steps into the blank world.
 
 ## Interior relief on a deployed island
 
+In the Workspace, open **Maps ▸ World** → **Edit the map** and pick **Add mountain**, **Add forest** or **Add a
+hill**: click the island, drag the ghost to a spot it passes, and Accept. From the command line, give a point on the
+island and let the verb scan round it for a lawful spot:
+
 ```bash
-py -m ff9mapkit world-mountain --mod-folder FF9CustomMap-world --target-disc 9
+py -m ff9mapkit world-mountain --mod-folder FF9CustomMap-world --near WX,WZ --dry-run
 ```
 
-`world-forest` / `world-hill` follow the same shape. All three carve the DEPLOYED
+`--center WX,WZ` places it exactly instead, with no scan. `world-forest` / `world-hill` take the same `--near` /
+`--center`. Leave `--target-disc` out here: `--target-disc 9` is for a blank world (above). All three carve the DEPLOYED
 island (they read the override tree), gate on the placement census, and refuse
 rather than deploy a stranding. An island across the world's seam (between columns
 23 and 0) reads whole, so a carve can stand on the seam. The printed centre is
@@ -336,10 +377,12 @@ default: the read moves to the deployed override only when the discs differ).
 ## See what you deployed without launching the game
 
 ```bash
-py -m ff9mapkit world-render --around 396,-478
+py -m ff9mapkit world-render --around 396,-478 --disc 1 --stock
 ```
 
-Engine-faithful offline stills (UNLIT, NEAREST, alpha-0=white) from derived
+`--disc 1` reads the game's own world: without it the verb reads disc 9, a blank world. `--stock` fills in the
+stock land and sea round your overrides; leave it out to see only the files you deployed. The stills go to
+`out/world_render` under the current folder (`--out DIR` to choose). Engine-faithful offline stills (UNLIT, NEAREST, alpha-0=white) from derived
 cameras: one top-down, four ~60° close views, four low waterline grazes, one
 overview. A clean render is a regression harness, not an oracle — the blind-spot
 ledger prints with every run.

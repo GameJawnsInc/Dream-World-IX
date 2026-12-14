@@ -366,6 +366,7 @@ class ForkReport:
     controlled_name: str = ""                            # its character name
     control_confidence: str = "none"                     # 'high' | 'low' | 'none' (binder ambiguity)
     swap_gesture_count: int = 0                           # scripted player GESTURES that would glitch on a --swap-player
+    arrival_rows: int = 0                                 # of those, the ones tied to a door -> [[player.arrival]] rows
     arrival_spots: int = 0                                # distinct per-ENTRANCE player spawn points (#9); >1 = a synth
     #   fork collapses them to one [player] spawn (loses per-door arrival) -- --verbatim ships the real table
     cam_pitch: float | None = None                       # camera downward pitch (deg); None = not read (.eb-only / no install)
@@ -688,6 +689,7 @@ def analyze_eb(eb_bytes, *, field_id: int = 0, fbg_name: str = "", event_name: s
     # synth fork re-authors a single [player] spawn -> collapses the table; --verbatim ships the real Init.
     try:
         rep.arrival_spots = _eventscan.scan_player_arrivals(eb)["distinct"]
+        rep.arrival_rows = len(_eventscan.scan_arrival_table(eb)["table"])
     except Exception:                                    # a preview must never crash on an odd field
         rep.arrival_spots = 0
     # swap-friendliness: how a `--swap-player` fares -- the scripted gestures on the entr(ies) the swap targets
@@ -982,7 +984,13 @@ def format_report(rep: ForkReport) -> str:
         swap = ("swap-clean" if rep.swap_gesture_count == 0
                 else f"swap: {rep.swap_gesture_count} gesture(s) glitch")
         lines.append(f"  Player        : {pc}  ({swap})")
-    if rep.arrival_spots > 1:
+    if rep.arrival_spots > 1 and rep.arrival_rows == 0:
+        # the spots exist but no door can be tied to them (the script picks them some other way), so the
+        # importer has nothing to write -- say so, rather than promise rows that never appear
+        lines.append(f"  Arrival       : {rep.arrival_spots} spawn points the script picks without naming a door -- "
+                     f"--verbatim keeps them; a non-verbatim import writes one [player] spawn (add "
+                     f"[[player.arrival]] rows by hand for the doors you need)")
+    elif rep.arrival_spots > 1:
         lines.append(f"  Arrival       : {rep.arrival_spots} per-door spawn points (#9) -- --verbatim ships the real "
                      f"table byte-true; a fresh non-verbatim import emits it as [[player.arrival]] rows (an OLDER "
                      f"synth fork collapsed every door to one [player] spawn -- re-import, or add the rows by hand)")
@@ -1443,7 +1451,9 @@ def explain(field_id: int, *, game=None, bundle=None, lang: str = "us") -> Expla
     """The id->bytes loader over :func:`explain_eb` -- resolves the field's ``.mes`` (install needed for
     real dialogue text; degrades to ``<line N>`` placeholders without it). Read-only."""
     from .extract import EventBundle, ID_TO_FBG, ID_TO_EVT       # lazy: UnityPy only when used
-    b = bundle or EventBundle(game)
+    # the bytecode differs per language (text ids included), so the .eb must be the SAME language as the .mes:
+    # a US .eb read against the French .mes gave each NPC another NPC's lines
+    b = bundle or EventBundle(game, lang=lang)
     data = b.eb_for_id(field_id)
     entries = None
     try:

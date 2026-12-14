@@ -336,7 +336,8 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
         else:
             kwargs["prompt"] = True
             words.append(f"enters custom field {enters} (registered by {reg[enters]}): a \"!\" over the party on "
-                         "its tiles, Confirm to enter. Give it a --name for a nameplate.")
+                         "its tiles, Confirm to enter." + ("" if _world_of(disc) == EN.BLANK_DISC
+                                                          else " Give it a --name for a nameplate."))
 
     # ---- the trigger tiles ----
     centre, radius, moved = trigger_for((x, z))

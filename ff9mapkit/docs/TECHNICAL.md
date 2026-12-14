@@ -67,7 +67,8 @@ an in-engine probe (a temporary debug block logging the GTE result for a grid of
 map turned out to be **exact, scale-1**:
 
 ```
-canvasX = rawProj.x + range.w/2 ;  canvasY = range.h/2 − rawProj.y
+canvasX = rawProj.x + centerOffset.x + range.w/2 ;  canvasY = range.h/2 + centerOffset.y − rawProj.y
+(centerOffset is [0,0] on every kit-authored camera)
 ```
 
 reproduced to **0.0005 px**. An earlier hand-fit (`sx≈0.926, sy≈0.889`) had silently been absorbing
@@ -90,9 +91,10 @@ walkmesh in true world coordinates *is* the painted floor.
 ## 5. The event script (`.eb`) — byte-exact authoring without Hades Workshop
 
 The field event binary is PSX-style bytecode. The format was reverse-engineered and is now a
-lossless codec (`EbScript.from_bytes(x).to_bytes() == x` for every shipped/authored script):
+lossless codec (`EbScript.from_bytes(x).to_bytes() == x` for every shipped/authored script; Memoria
+v2026.11.09's version-3 container is read only with `memoria=True`):
 
-- header + 84-byte PSX name → entry table at `0x80` (10 slots × 8 bytes);
+- header + 84-byte PSX name → entry table at `0x80` (entryCount × 8 bytes; entryCount is byte 3);
 - each entry: `type, funcCount, (tag, fpos)×funcCount, code` — with the one subtlety that
   `funcBasePos = entryStart + 2` (fpos is measured from *before* the func table);
 - opcodes decoded from tables **baked from Memoria source** (no runtime dependency), including the

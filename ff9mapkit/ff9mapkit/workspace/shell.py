@@ -3379,8 +3379,9 @@ class Workspace(QMainWindow):
             ("Fork your first field from the game", "Turn any real FF9 screen into an editable project — "
              "starting from one that already works is the fastest way to learn.", forked, "Go to Import",
              lambda: self.tabs.setCurrentWidget(self.import_field)),
-            ("Deploy your fork and play it", "Press Deploy (F9) to put it in the game, then in-game press "
-             "~ → Reload field to walk it.", prefs.has_deployed(), "Go to Build",
+            ("Deploy your fork and play it", "Press Deploy (F9), relaunch the game once (a new id registers "
+             "at launch), then press ~ → Warp to field → your id. After that, ~ → Reload field shows each "
+             "change.", prefs.has_deployed(), "Go to Build",
              lambda: self.tabs.setCurrentWidget(self.build_deploy)),
         ]
 

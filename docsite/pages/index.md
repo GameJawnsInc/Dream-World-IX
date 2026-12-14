@@ -16,8 +16,8 @@ command-line reference.
 | Build a field from scratch, with original art | [Tutorial 03 — an original-art field](ff9mapkit/docs/tutorials/03-original-art-field.md) |
 | Chain fields into a campaign or journey | [S7 — Package a campaign](ff9mapkit/docs/tutorials/s7-package-a-campaign.md) · [Tutorial 07 — fork FF9 in the Workspace](ff9mapkit/docs/tutorials/07-gui-journey.md) |
 | Write dialogue and cutscenes | [Tutorial 08](ff9mapkit/docs/tutorials/08-dialogue-cutscene.md) |
-| Add custom music or SFX | [S5 §2 — Field music](ff9mapkit/docs/tutorials/s5-cutscene-and-music.md#2-field-music) |
-| Add custom 3D models, or a from-scratch creature | [Tutorial 10](ff9mapkit/docs/tutorials/10-custom-model.md) · [Tutorial 12](ff9mapkit/docs/tutorials/12-creature-from-scratch.md) |
+| Add custom music or SFX | **Assets ▸ Sounds** (*Replace with my audio…* / *Add as a new track…*) · [S5 §2 — Field music](ff9mapkit/docs/tutorials/s5-cutscene-and-music.md#2-field-music) |
+| Add custom 3D models, or a from-scratch creature | [Tutorial 10](ff9mapkit/docs/tutorials/10-custom-model.md) · [Tutorial 12](ff9mapkit/docs/tutorials/12-creature-from-scratch.md) (command line, source checkout) |
 | Model a scene or walkmesh in Blender | [The Blender add-on](ff9mapkit/blender/README.md) |
 | Add a new playable character | [Tutorial 15 — a new playable character](ff9mapkit/docs/tutorials/15-playable-character.md) |
 | Fork or retexture a 3D battle background | [Tutorial 09](ff9mapkit/docs/tutorials/09-battle-background.md) |

@@ -50,6 +50,23 @@ noise-filtered (the static chest-opened dispatch block and the byte-23 handshake
 labeled: run `fork-report` on a **predecessor** field to see which `[startup]` flags a downstream fork should
 seed (a `--verbatim` fork RUNS these; a synth fork drops them); and the `import` recipe.
 
+Each of these lines appears only when it applies:
+
+- **Arrival** — the field places the player at more than one spot, one per entrance (FORK_FIDELITY #9). A
+  `--verbatim` fork ships the real table; a non-verbatim import writes `[[player.arrival]]` rows for the
+  entrances it can attribute, and a single `[player] spawn` otherwise.
+- **Camera** — a close / medium / wide feel from the field camera's FOV and pitch (needs the install).
+- **Entry settle** — a scrolling camera: a synth fork may show the camera easing onto the spawn on warp-in, so
+  keep the `[camera] entry_settle = "auto"` line the import writes (a `--verbatim` fork doesn't need it).
+- **Area title** — the field shows an area-title card: donor identity, kept on `--verbatim`, auto-hidden on a
+  synth or BG-borrow fork.
+- **Lost on mint** — engine behaviors keyed on the real field id (walkmesh hotfixes, narrow-map letterbox,
+  Chocobo dig HUD, intro FMV, ATE achievement, per-actor tweaks), each marked when the fork-gate engine or the kit
+  reproduces it; the rest need a fork in place. See [FORK_FIDELITY](FORK_FIDELITY.md) ("The carry decision").
+- **Roster by beat** — when the cast varies by story beat: which carried NPCs the field spawns at each
+  ScenarioCounter beat (a director marked `*`), so you can pick the `[startup] scenario` whose cast you want
+  (approximate; confirm in-game).
+
 ## The verdict
 
 - **CLEAN static-roster** — a native fork renders the cast faithfully (the simple NPCs stay interactive;
@@ -59,21 +76,44 @@ seed (a `--verbatim` fork RUNS these; a synth fork drops them); and the `import`
 
 ## Example
 
+`ff9mapkit fork-report 354` (abridged: the Arrival line, the Story writes line, eight of the twelve Roster-by-beat
+rows, the three advisory notes under the verdict and the tail of each long line are cut, marked `...`):
+
 ```
 fork-report: fbg_n06_vgdl_map103_dl_shp_0  (field 354, EVT_DALI_V_DL_SHP)
 
-  Roster        : 5 carried object(s) (4 NPC, 1 prop) - 1 director(s), 1 multi-instance  -> STORY-EVENT
-  Interactions  : 3 fully interactive, 1 render-only, 1 stub  (faithful carry = --graft-player-funcs --carry-text)
-  Story gating  : 0 gated door(s); ScenarioCounter gates at 2600 (Dali) ... 11090 (Pandemonium)
+  Player        : 2 PCs: Zidane, Garnet  [MULTI-PC; likely Zidane party-leader]  (swap: 26 gesture(s) glitch)
+  Camera        : close (FOV 15.4 deg, pitch 34.3 deg)
+  Lost on mint  : engine behavior(s) keyed on the real field id a fork loses on a custom id (fork IN-PLACE to keep, unless noted reproduced):
+      - narrow-map letterbox: real width 320 < widescreen -- reproduced by the engine fork-donor remap on a fork that records its donor ...
+      - ATE achievement: this location (fldLocNo 47) has an ATE-seen trophy (EMinigame.MappingATEID), keyed on fldLocNo alone ...
+  Roster        : 5 carried object(s) (4 NPC, 1 prop) - 1 director(s)  -> STORY-EVENT
+  Interactions  : 4 fully interactive, 0 render-only, 1 stub  (faithful carry = --graft-player-funcs --carry-text)
+  Dialogue      : 4 NPC(s) speak 19 line(s) -- --carry-text (or --verbatim) ships them; else they render WRONG text (lint #5)
+  Story gating  : 0 gated door(s); ScenarioCounter gates at 2600 (Dali), 2610 (Dali), ... 11090 (Pandemonium)
   Home beat     : suggested [startup] scenario = 2600 "Dali" (the earliest gate -- adjust to the beat you're forking)
+  Roster by beat: which carried NPCs/actors the director spawns at each beat (set [startup] scenario to one):
+           0  ?                   : NPC_F0_DAC, NPC_F0_DAF*  <- scenario-zero baseline
+        2600  Dali                : NPC_F0_DAC, NPC_F0_DAF*
+        ...
+        6990  Iifa Tree           : NPC_F0_DAF*, NPC_F0_DAW
+       11090  Pandemonium         : NPC_F2_HUF, NPC_F1_HUM
+      (approximate -- a guide, confirm in-game: flag-gated content is assumed present; compound/looping ScenarioCounter logic is run once)
+      (* = a director; its OWN model may further vary by beat inside its loop -- not traced)
+  Party need    : gates scene(s) on Zidane in the party -- a fork boots with your CURRENT save party, ...
   Items         : opens shop(s) #0  (--verbatim carries these; a plain/synthesize fork DROPS them; shop stock = base ShopItems.csv)
 
-  Verdict: a STORY-EVENT field -- a fork is a high-fidelity diorama, not a faithful slice (rotating cast / cutscene actors)
+  Verdict: a STORY-EVENT field -- a fork is a high-fidelity diorama, not a faithful slice (rotating cast / cutscene actors); 4 of 4 NPC(s) keep their interactions. Recommended: --verbatim (carries story-gated cast/logic, party-gated scenes, item/shop grants...) + a [startup] beat (else it boots scenario-zero) + a [party] seed for the beat's cast (it gates scenes on party membership).
+
+  Suggested authoring:
+    ff9mapkit import fbg_n06_vgdl_map103_dl_shp_0 --native --graft-player-funcs --carry-text
+    [startup]
+    scenario = 2600   # Dali
 ```
 
 The real Dali Weapon Shop gates content across 11 story beats (Dali → Pandemonium) and carries a cutscene
-director — exactly the "rotating shop" that forks into a stacked-NPC mess. Daguerreo 2F, by contrast, reports
-a CLEAN static-roster.
+director — exactly the "rotating shop" that forks into a stacked-NPC mess; the Roster-by-beat rows show the cast
+the director spawns at each beat. Daguerreo 2F, by contrast, reports a CLEAN static-roster.
 
 ## `--explain` — decode the cast's interactions into readable English
 

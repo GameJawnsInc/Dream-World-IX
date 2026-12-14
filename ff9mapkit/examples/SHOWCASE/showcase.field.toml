@@ -48,7 +48,7 @@ song = 9                   # Vivi's Theme (Disc 1)
 # --- a control-locked narration cutscene on first entry (once) ---
 [cutscene]
 once = true
-flag = 8100
+flag = 8714                # its once-flag: custom story flags live at 8712 and up
 steps = [
     { say = "This whole room — NPCs, dialogue, the chest, the battles — was authored in a text file." },
     { wait = 15 },

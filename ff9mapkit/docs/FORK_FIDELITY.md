@@ -17,10 +17,10 @@ Fork fidelity is **strong on the "physical" layer and partial-to-absent on the "
 - **Object/NPC carry — ~75% and advancing.** Verbatim `.eb`-entry graft + player-func graft + per-language
   text carry; the **verbatim save-moogle carry is COMPLETE** (P1–P6.1, on master — director graft + the
   spawn-pose fix that resolved both timing bugs). The deferred graft items below are unblocked.
-- **Narrative state — the weak axis.** A fork boots with a **zero `gEventGlobal`**, no ScenarioCounter, no
-  flag presets, and a single heuristic spawn regardless of which door you entered. (A field's **entry
-  cutscene** is NOT a separate problem — it runs from the field's own `.eb`, so a **verbatim** fork carries
-  it; see the `NarrowMapList` correction below.)
+- **Narrative state — the weak axis.** A fork boots with a **zero `gEventGlobal`** and no ScenarioCounter
+  unless you add a `[startup]` preset. (Per-door arrival is no longer part of this gap where the import can
+  attribute the donor's arrival table — see #9. A field's **entry cutscene** is NOT a separate problem — it
+  runs from the field's own `.eb`, so a **verbatim** fork carries it; see #10.)
 
 **Current state: a high-fidelity diorama of a field, not yet a faithful slice of the playthrough** — *via the
 declarative carry.* You can fork a story room and walk around it faithfully; the declarative rebuild can't yet
@@ -65,16 +65,22 @@ camera + control direction; working ladders/jumps; the field's random encounters
 clean after-battle return; carried NPCs/props that render byte-identically, speak their real per-language
 lines, and respond to push/talk. **You don't get:** the field plays in its **scenario-zero state** — every
 story-gated NPC/door/event defaults to the not-yet-happened branch (hidden areas may be exposed, story NPCs
-absent); you **spawn at one fixed point** no matter which gateway you arrived through; any field-entry
-**cutscene won't auto-fire** from the C# table (re-author it declaratively with `[[on_entry]]` — a gated,
-once field-load beat); exit gateways warp correctly but **don't advance the ScenarioCounter** unless you add
-a `[[gateway]]` `set_scenario`/`set_flags`.
+absent); you arrive at the donor's **per-door spot** only where the import could attribute its arrival
+table (it writes `[[player.arrival]]` rows), and otherwise at the one fixed `[player] spawn` (field 354's
+table has an unattributed case, so its import writes no rows); a field-entry **cutscene** is the field's own
+`.eb` logic, so a re-synthesized fork drops it (fork **Verbatim** to keep it, or re-author it with
+`[[on_entry]]` — a gated, once field-load beat; see #10); exit gateways warp correctly but **don't advance the
+ScenarioCounter** unless you add a `[[gateway]]` `set_scenario`/`set_flags`.
 
-Note: on the command line faithful carry is **opt-in** (the three flags above); a plain `import` is BG-borrow
-with no object/text/func carry. For the most faithful single field pick **Verbatim** on the Import tab (CLI
-`import --verbatim`); for a connected region, **Browse FF9 regions…** with **Verbatim** ticked (CLI
-`import-chain --verbatim`) (each member runs its real logic + speaks, doors wired to siblings — the scenario-zero
-caveats above are then governed by each donor's real story gating, presettable per-member with `[startup]`).
+Note: on the command line the extra carry is **opt-in** (the three flags above). A plain `import` already
+carries the field's objects so they render (verbatim `[[object]]` entries; any that call a donor player
+function come over init-only), but without the flags their push/talk interactions, their real text and the
+save point stay behind: `--graft-player-funcs` adds the interactions, `--carry-text` the dialogue,
+`--save-moogle` the save point. For the most faithful single field pick **Verbatim** on the Import tab (CLI
+`import --verbatim`); for a connected region, open **More ways to import ▸ Browse FF9 regions…** with
+**Verbatim** ticked (CLI `import-chain --verbatim`) (each member runs its real logic + speaks, doors wired to
+siblings — the scenario-zero caveats above are then governed by each donor's real story gating, presettable
+per-member with `[startup]`).
 
 ## Solved (faithful today)
 
@@ -123,14 +129,14 @@ so the graft-tagged items (#9, #11, #12) are workable too (no longer deferred). 
 | 3 | ~~Scenario-counter doesn't advance on exit → chaining forks never progresses the story~~ | major | medium | no | **LANDED** — `[[gateway]]` `set_scenario` / `set_flags` on walk-out. |
 | 4 | ~~**BG-borrow black-screens area<10** (Alexandria area1, Cargo Ship area0)~~ | **blocker** | easy | no | **LANDED** — `import` auto-routes area<10 to `--native` (in-game proven). |
 | 5 | ~~Talkable-stub / dangling-player-tag **softlock / wrong-text on a plain (no-flag) import**~~ | major | medium | no | **LANDED** — build-blocking dangling-tag error + un-carried-text lint warn. |
-| 6 | Battle-scene BGM metadata not wired (minted scene plays silent) | major | medium | no | OPEN — extract donor scene's battle song id → emit `BtlEncountBgmMetaData.txt` at build (battle/ + BattlePatch; no field graft). |
+| 6 | ~~Battle-scene BGM lost on a fork (the `(fldMapNo, scene)` song lookup misses a custom id)~~ | major | medium | no | **CLOSED + IN-GAME PROVEN** — random-encounter prefill + scripted-battle `[[battle_bgm]]` carry, both via scene-keyed BattlePatch `Music:` lines (see "Battle BGM (#6)" below). |
 | 7 | ~~Large scrolling field unverified in real gameplay (math implemented + unit-tested only)~~ | minor | easy | no | **VERIFIED IN-GAME** — wide Alexandria Main St (3000) scrolls 1:1. |
 | 8 | BG-borrow `.bgx` tile seams (bilinear path; edge-bleed exists only on the editable path) | major | medium | no | OPEN (mitigated) — steer faithful forks to `--native` (seam-free); optionally port edge-bleed into the `.bgx` writer. |
 | 9 | ~~Per-door spawn arrival — one spawn regardless of entrance~~ | major | hard | was yes | **LANDED + IN-GAME PROVEN** — Arrival diagnostic + real-arrival default spawn (see below). |
 | 10 | Field-entry cutscene on a fork | major | **mostly SOLVED** | no | **Premise corrected, covered both ways** — `--verbatim` carries the real cutscene; `[[on_entry]]` re-authors one (see below). |
 | 11 | Non-tag-3 / choice/menu window carry — carried NPCs' choice prompts + event windows still point at donor TXIDs | major | medium | partly | OPEN (mostly covered + lint-warned) — residual = 2 niche fields' `[[gateway_carry]]` windows (352, 552); use `--verbatim`. |
 | 12 | Non-Zidane player donors (~8%, Garnet/Steiner rig clip-id mismatch) | major | hard | **yes** | OPEN — clip-id remap table per donor rig, or carry the donor party-member as the fork player. **Defer** (player.py). |
-| 13 | Per-fork battle-background override (scene_id maps to BBG globally) | major | hard | no | OPEN (low priority) — only when minting a scene that reuses vanilla gameplay but a custom BBG; battle-pillar enhancement. |
+| 13 | Per-fork battle-background override (scene_id maps to BBG globally) | major | hard | no | OPEN (low priority) — only when minting a scene that reuses vanilla gameplay but a custom BBG; battle-pillar enhancement. (Not to be confused with **#13b**, the story-event director/roster tail, which LANDED — see "The next step".) |
 | 14 | ~~Make a forked field's render-only NPCs interactive (talk-handler graft closure)~~ | major | — | **was yes** | **CLOSED — PROVEN INFEASIBLE** — `--verbatim` is the answer; `fork-report --explain` reads the quest (see below). |
 | 15 | BG-borrow / `--editable` / non-verbatim `--native` imports lose the donor's **ambient sound** (F-IMPORT) — the synthesized `Main_Init` takes `Int16[9]`/`Int16[11]` from the blank (65535, none), so the room is silent where stock plays its ambient | minor | medium | no | OPEN — carry the donor's ambient ids and its start into the synthesized `Main_Init`; `--verbatim` keeps it today. The report/clear tail itself is restored in every synthesized build (`content/ambient.py`). |
 
@@ -177,7 +183,8 @@ flagging fields with >1 spawn point, and `extract_field` defaults the synth `[pl
 arrival (Dali fork moved `(83,209)`→ real entrance `(439,-122)`). The old caveat — "a synth fork can't reconstruct the
 per-DOOR table" — no longer holds: `eventscan.scan_arrival_table` now ATTRIBUTES each placement to its entrance (the
 switch case values / if-chain conds), every non-verbatim import emits the donor's table as **`[[player.arrival]]`**
-rows, and the build compiles them back into a real `D8:2` dispatch (in-game proven on the ARRTEST self-loop; the donor's
+rows (one per entrance it can attribute; where none attribute — field 354's case has no parseable run — it writes
+no rows and the fork lands every door on the single `[player] spawn`), and the build compiles them back into a real `D8:2` dispatch (in-game proven on the ARRTEST self-loop; the donor's
 exits carry their `D8:2` writes through the retarget, so the numbers stay in sync). `--verbatim` remains the byte-true
 form; the known residual is `y` (a donor block that also sets `D9(2)` re-emits x/z-only — `studies/field-entry`).
 
@@ -199,13 +206,15 @@ tag-3 is the field's quest logic, inseparable from its text/economy/geometry. `-
 `set_scenario`/`set_flags`), #4 (auto-`--native` for area<10 — a plain `import` of an early-game field
 now works, in-game proven), #5 (softlock + un-carried-text lint), #9 (per-door arrival: the Arrival diagnostic +
 a real-arrival default spawn, in-game proven), **#10** (premise corrected — entry cutscenes are `.eb`-borne,
-carried by a verbatim fork; `[[on_entry]]` re-authors a gated entry beat for a synthesize fork), #13 (the
+carried by a verbatim fork; `[[on_entry]]` re-authors a gated entry beat for a synthesize fork), **#13b** (the
 story-event director/roster tail — roster-by-beat analyzer, synth director-skip, stacked-pair dedup, walkable
-spawn), and #14 closed as proven-infeasible (`--verbatim` is the answer; `fork-report --explain` reads the quest).
+spawn; the director note in `fork-report` still says "gap #13"; table row #13 is the separate battle-background
+item), #6 (battle BGM, closed + in-game proven — see below), and #14 closed as proven-infeasible (`--verbatim` is the answer; `fork-report --explain` reads the quest).
 Plus the verbatim save-moogle carry (P1–P6.1) and the verbatim `.eb`+`.mes` fork (`import --verbatim`).
 
 **The small/orthogonal narrative-state backlog is now CLEAR.** What remains is bigger or belongs to another pillar:
-- **#6 / #13(battle-bg)** — battle-pillar items (BGM metadata / per-fork BBG).
+- **#13 (battle-bg)** — a battle-pillar item (per-fork BBG on a reused vanilla scene; minting a fresh scene
+  already sidesteps it). #6 (battle BGM) is closed.
 - **#8** — BG-borrow `.bgx` tile seams: already mitigated (faithful forks use `--native`, seam-free); porting
   edge-bleed into the `.bgx` writer is a low-priority cosmetic.
 - **#11** — gateway-entry window carry+remap: only 2 niche fields; now lint-warned (use `--verbatim`).
@@ -237,7 +246,7 @@ fork misses, adds, pre-empts or clobbers in that field.
 > achievement**, per-actor tweaks — each noted reproduced (by the fork-gate engine for a fork that records its donor,
 > or by the kit) vs fork-in-place; only the unreproduced ones reach the verdict). Backed by `idgated.py` (+ the baked
 > `_narrowmap_data.py` widths) and `walkmesh_hotfixes.py`. **v2 (kit 0.10.0):** the **ATE achievement** is per-field —
-> the *ATE80* trophy is keyed on `fldLocNo`, and `fldLocNo == eventIDToMESID[fldMapNo]` (`HonoluluFieldMain.cs:19`),
+> the *ATE80* trophy is keyed on `fldLocNo`, and `fldLocNo == eventIDToMESID[fldMapNo]` (`HonoluluFieldMain.cs`),
 > i.e. the field's registered MES id, which a fork inherits with its donor's text block; `idgated` resolves it from
 > the baked `EVENT_ID_TO_MES` and flags the one raw inner compare (field 956). And the
 > **Verdict** line now SYNTHESIZES across every axis: the recommended fork MODE (`--verbatim` when the field has
@@ -308,14 +317,18 @@ Pick the fork's PURPOSE first; the mode and the carry/drop list follow.
    (narrow-map masking, Chocobo live-HUD, ATE trophy) — otherwise accept those as lost on the mint.
 2. **Reuse-the-room ("new purpose") → plain `import` (BG-borrow) or the hub generator.** Carry no donor-identity by
    default: **suppress** the area-title (`hide_area_title`), author your own `[[npc]]`/`[[choice]]` dialogue and
-   `[player] model=`, emit no donor `[encounter]`/`[music]`, let the synth director-skip drop warp-directors. Author
-   the new graph (your `[[gateway]]`, retargeted exits, a synth `Menu(4,0)` save point). **Add `entry_settle =
-   "auto"`** (a thin synthesized Main_Init reveals immediately — the black-hold is the *faithful* answer, the same
-   convergence-behind-black the real game uses; `"auto"` computes the frames from the spawn's warp-in delta). Single-owner discipline: the HUB owns field-70; per-journey items via scripted
+   `[player] model=`, emit no donor `[encounter]`/`[music]`, let the synth director-skip drop warp-directors (a plain
+   import still writes the donor's `[[object]]` blocks — delete the ones the new room shouldn't have). Author
+   the new graph (your `[[gateway]]`, retargeted exits, a synth `Menu(4,0)` save point). **Keep the
+   `[camera] entry_settle = "auto"` line the import already wrote** (every non-verbatim import writes it: a thin
+   synthesized Main_Init reveals immediately, and the black-hold is the *faithful* answer, the same
+   convergence-behind-black the real game uses; `"auto"` computes the frames from the spawn's warp-in delta).
+   Replace it with a frame count to tune the hold, or delete the line to drop it. Single-owner discipline: the HUB owns field-70; per-journey items via scripted
    `give_item`, not the global CSVs; accept `Leveling.csv` as a global default.
 3. **Faithful diorama, re-synthesized logic → `import --native --graft-player-funcs --carry-text`.** Room contents
    without its story machine. **Fall back to `--verbatim`** when the field has a moving platform/lift (no synth
-   tile-motion injector), a non-Zidane player (synth refuses the anim-bearing rig), or per-door arrival that matters.
+   tile-motion injector), a non-Zidane player (synth refuses the anim-bearing rig), or per-door arrival that matters
+   and the import wrote no `[[player.arrival]]` rows for it.
 
 ### IMPOSSIBLE on stock Memoria — the genuine engine residuals
 
@@ -328,24 +341,23 @@ blocked is in [`ENGINE.md`](ENGINE.md). The rows below mark what stays genuinely
 
 | # | Residual | Why engine-blocked | Stock band-aid |
 |---|----------|--------------------|----------------|
-| 1 | **Entry-camera ease elimination** | `SmoothCamDelay`/`SmoothCamActive` engine internals; player binds AFTER the snap window; `SmoothCamExcludeMaps` is a hardcoded real-id set (`FieldMap.cs:2532`); no `.eb` op re-arms it. **Universal across all synth modes** — verbatim only *hides* it behind a long real entry sequence. | `entry_settle` black-hold (faithful, not a kludge) + source-side `WARP_FADE`. Runtime `CameraStabilizer` is per-user (`Memoria.ini`) → a baked `Wait` can't adapt; offline default-stabilizer estimator is UNBUILT-not-impossible. |
+| 1 | **Entry-camera ease elimination** | `SmoothCamDelay`/`SmoothCamActive` engine internals; player binds AFTER the snap window; no `.eb` op re-arms it. (`SmoothCamExcludeMaps`, the hardcoded real-id set in `FieldMap.cs`, is NOT the residual: `s33` looks it up through `EffectiveFieldId`, so a fork that records its donor inherits the donor's exclusion. Only the ease itself remains.) **Universal across all synth modes** — verbatim only *hides* it behind a long real entry sequence. | `entry_settle` black-hold (faithful, not a kludge) + source-side `WARP_FADE`. Runtime `CameraStabilizer` is per-user (`Memoria.ini`) → a baked `Wait` can't adapt; offline default-stabilizer estimator is UNBUILT-not-impossible. |
 | 2 | **ATE seen-state + ATE80 trophy** on a custom id | `EMinigame.MappingATEID` keys on `fldLocNo` (= the registered mes id), and every kit import keeps the donor's text block, so the location key carries. Its inner `fldMapNo` compares are wrapped by `s65` except field 956's. Left: Gargant-956's compulsory ATE, and a NOVEL field (own text block, no row). Source-derived; not yet observed in-game. `AteCheck` lives on `AchievementState`, not `gEventGlobal`. | Fork 956 in-place on the real id. |
 | 3 | **Narrow-camera letterbox** (`NarrowMapList.RestrictedCams`) on a mint | The map width itself is restored (`s23` looks `MapWidth`/`ConditionalForceNarrow` up by the donor id, `s65` wraps FieldMap's widescreen setup). But `RestrictedCams` holds one camera of 24 fields narrower than the field, and `PSXCameraAspect.LateUpdate` reads it on the raw `fldMapNo`; no patch touches that file. | Fork in-place. |
 | 4 | ~~Chocobo live dig-HUD~~ **restored by `s24`** | `EventHUD.CheckUIMiniGameForMobile` reads a `fldMapNo` alias `s24` routes through `EffectiveFieldId`, so a donor-recorded fork of 2950–2952 gets it. The instruction popup keys on text zone 945, which a fork keeps. (On PC the MinigameHUD prefab is mobile-only; the state still keeps player control on during the dig.) | — |
 | 5 | **Field-70 FMV + ~10 per-actor tweaks** on a mint | Field-70's gates (`LoadFieldMap`, `BG_init`, `BGI_DEF`, the actor updates) stay on the raw id. `FieldMapActor.cs` has `fldMapNo`-keyed per-actor tweaks; `s65` wraps 661/2102/2107/3002, the other 10 stay raw. *Generalizes:* any raw-`fldMapNo`-gated engine behavior is lost on a mint. The census is baked (`fieldmapactor_tweaks.py`) and surfaced by `fork-report`'s "Lost on mint" (NOT reproducible by the kit -- reporting only). | Retarget the stock field-70 override rather than mint FMV behavior. |
-
-`tests/test_idgated.py` and `tests/test_fieldmapactor_tweaks.py` read `memoria-patches/` and fail when a patch wraps or
-unwraps a gate these rows (and `idgated.py`) rely on.
 | 6 | **A brand-NEW FMV slot** (beyond FMV000–060) + paired audio | `MBG.MBGDiscTable` is a fixed `static readonly` jagged array `MBG.Seek` indexes directly — no `.eb` reach; `.akb` audio is name-keyed (doubly blocked). | Reuse/repoint an existing slot (proven by hand on FMV000; not yet a kit command); the `.bytes` layer is open. |
 | 7 | **Per-fork BBG/tuning on a REUSED vanilla scene** | scene→BBG resolves `Info.BattleBackground ?? MapModel[...]`; `BattleBackground` is the `[PatchableField]` override point but still **per-scene-id global**, no per-field dimension; `raw16`/`raw17` are per-scene-id whole-file. | **Unnecessary**: MINT a fresh scene (`battle-import --fork-scene`) → its own BBG + tuning on stock. |
 | 8 | ~~A brand-NEW custom playable member~~ **solved DLL-free by `[[playable]]`** ([tutorial 15](tutorials/15-playable-character.md)) (13th+ in menu/battle/save) | `CharacterId` is a fixed 0–11 compile-time enum; fixed-layout save (`PLAYER[9]`); `SetupPartyUID` can't bind a no-event-id member. What the kit does instead: `[[playable]]` allocates the character through the CSVs, with zero engine changes. | See [FORMAT.md `[[playable]]`](FORMAT.md#playable--a-brand-new-custom-playable-character) for its known limits. |
+
+`tests/test_idgated.py` and `tests/test_fieldmapactor_tweaks.py` read `memoria-patches/` and fail when a patch wraps or
+unwraps a gate these rows (and `idgated.py`) rely on.
 
 **One** residual is **not engine-fixable at all** (no DLL helps): **cross-rig gesture remap** — 0/15 of a Vivi
 cutscene's clips have a Steiner equivalent in the global `AnimationDB`, and a DLL can't invent artist-authored
 clips. The faithful answer is `--verbatim` with the original rig. *(An earlier draft also listed "from-scratch
 perspective arcs/pop-out" here — that was WRONG and is corrected in "The governing principle" above: those arcs are
-world-space + engine-projected, ladders already generate from two endpoints, and jumps/pop-out are an unbuilt
-generator rather than an impossibility.)*
+world-space + engine-projected, and ladders, jumps and the save-Moogle pop-out all generate from scratch today.)*
 
 ### SHOULD-NOT — donor identity to DROP on a reuse (flips to BROUGHT-IN under verbatim)
 
@@ -365,9 +377,9 @@ under BG-borrow/repurpose. Most are already handled; the gaps are flagged.
   **Engine name-keyed gates — investigated + closed (no fix needed for English).** The s32 census
   flagged two name-keyed engine gates for the area title; a follow-up engine read RESOLVED them as a non-issue:
   `FieldMap.SetFieldMapAtlasName` (the `atlas_<lang>` rename) has **zero runtime callers** (dead code — the runtime
-  atlas load is a flat `Load("atlas")`, `BGSCENE_DEF.cs:839`), so the feared "fork loads a localized atlas it doesn't
+  atlas load is a flat `"atlas"` load in `BGSCENE_DEF.LoadAtlasAndEBG`), so the feared "fork loads a localized atlas it doesn't
   ship" path does not exist; the title lettering is in the base `atlas.png` (exactly why the 30006 A/B above renders
-  it). `FieldMapLocalizeAreaTitle.GetInfo` runtime use is only `LoadLocalizationInfo` (`BGSCENE_DEF.cs:886`), which
+  it). `FieldMapLocalizeAreaTitle.GetInfo` runtime use is only `BGSCENE_DEF.LoadLocalizationInfo`, which
   **returns early for US/English** and otherwise loads a `_<lang>.bgs` title-*geometry* sidecar from the field's own
   folder. So the ONLY residual gap is **non-English localized title geometry on a native/editable fork** (it shows the
   English title to JP/FR/… players); closing it needs the kit to ship the donor's 7 `_<lang>.bgs` sidecars per fork +
@@ -403,16 +415,17 @@ under BG-borrow/repurpose. Most are already handled; the gaps are flagged.
   (`lint_manifest` warns → scripted `give_item`), per-fork character GROWTH (`Leveling.csv` is whole-file
   highest-wins, single-owner — the *curve* is authorable on stock; making it differ *per-fork* is the same
   single-owner-global limit as items, so accept the global default).
-- **Per-door D8:2 arrival table** — NOTE: this is really an **UNBUILT fidelity gap, not donor-identity-to-drop**.
-  Carrying it would be *more* faithful; synth collapses to one spawn only because multi-branch player-Init authoring
-  (decode + entrance-write + SWITCHEX-emit — all primitives the kit already has) isn't wired. `--verbatim` carries it.
+- **Per-door D8:2 arrival table** — NOTE: this is a **fidelity item, not donor-identity-to-drop**, and it is now
+  BUILT (#9): a non-verbatim import writes the donor's attributed table as `[[player.arrival]]` rows and the build
+  compiles them back into a `D8:2` dispatch. Where the import can't attribute the table (e.g. field 354) it writes
+  no rows and the fork falls back to one `[player] spawn`. `--verbatim` carries it byte-true.
 
 ### Audit corrections & doc-refresh items
 
 **`[startup]`/`[party]`/`[[on_entry]]` on a 0x06-jump-table donor WORKS.**
 
-A prepend (`rel_off==0`) is exempt from the jump-table refusal (`eb/edit.py:227`, the check only fires on
-a *mid-function* insert; docstring cites field 206).
+A prepend (`rel_off==0`) is exempt from the jump-table refusal (`eb/edit.py` `insert_in_function` — the check
+only fires on a *mid-function* insert; its docstring explains why a prepend is always safe).
 
 FIXED (kit 0.9.99): the `_field_load_inject` docstring + BuildError message + `content/party.py`'s
 `inject_party` docstring no longer claim prepending fails on a jump-table donor or cite "field 100" —
@@ -433,7 +446,7 @@ The scripted-battle carry, CLOSED (kit 0.9.101): the SPECIAL battle themes (e.g.
 ~30 *scripted*-battle fields (a `Battle(0x2A)` op, scene at `imm(1)`, NO `SetRandomBattles`) — a
 `--verbatim` fork carries the `Battle` op, and without the carry the boss theme was lost on the custom
 `fldMapNo`. `eventscan.scan_battle_scenes` decodes the donor's `Battle(0x2A)`/`BattleEx(0x8C)` scenes
-(scene = `btlId & 0x7FFF`, engine `DoEventCode.cs:962`); `import --verbatim` looks each up in the BGM map
+(scene = `btlId & 0x7FFF`, engine `EventEngine.DoEventCode.cs` `ENCOUNT` case → `SetBattleScene`); `import --verbatim` looks each up in the BGM map
 and auto-emits `[[battle_bgm]] scene=N song=M` for the NON-zero (boss/special) songs; the build emits a
 scene-keyed `Music:` line per pair (deduped — `BtlBgmPatcherMapper` is scene-keyed + mod-global). Song 0
 is skipped (= the build default + would override the scene globally for nothing), so random encounters
@@ -511,4 +524,6 @@ isolation is what proves it.)
 
 `WorldConfiguration.cs` `UsePlaceAlternateForm` is a pure `gEventGlobal` byte read (NOT id-gated), so
 `[startup] flags=[{flag=815}]` reproduces it; only the achievement-WRITE paths
-(`DigUpKupo fldMapNo==1421`, ATE80) are id-blocked.
+(`DigUpKupo fldMapNo==1421`, ATE80) are id-blocked. `lint` warns on that preset ("writes story flag 815, inside
+FF9's reserved 'mognet_central_discovered' region"). Expect the warning here: the preset deliberately writes the
+real engine bit, which is the point. Don't move it to a safe-band flag, or the world map never reads it.

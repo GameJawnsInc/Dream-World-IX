@@ -2,7 +2,7 @@
 
 Every card below is one thing the toolkit can put in your mod: what it gives you, the couple of
 steps that try it in the Workspace, and where to go deeper. (A few deep features are still set by
-adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven except the summon transplant, which is
+adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven except the summon transplant and co-op, which are
 marked experimental. Browse the whole list, or
 press **Shuffle** for a random card — again for another.
 
@@ -22,7 +22,8 @@ The exhaustive capability inventory, subsystem by subsystem, is
 floor, and camera carried faithfully, running under your own field id.
 
 **Try it:** Workspace → **Fields ▸ Import** → **Suggest a test room…** → **Import field**, then
-**Deploy** (**F9**) and warp to it in-game (`~` → Warp to field).
+**Deploy** (**F9**), relaunch the game once (a new id registers at launch), and warp to it in-game
+(`~` → Warp to field).
 
 **Go deeper:** [S1 — Fork and deploy a field](ff9mapkit/docs/tutorials/s1-fork-and-deploy.md).
 
@@ -51,7 +52,7 @@ one back.
 **You get:** save-persistent story state — a chest opens once and stays open across saves, and
 NPCs, doors, or events can appear or unlock because of it.
 
-**Try it:** Editor → **Chest** (position, reward, opened-flag) → gate an NPC's
+**Try it:** Editor → **Chests** → **Add Chest** (position, reward, opened-flag) → gate an NPC's
 **Appears when flag set** on the same flag.
 
 **Go deeper:** [S4 — Story flags](ff9mapkit/docs/tutorials/s4-story-flags.md).
@@ -162,7 +163,7 @@ tab, **Edited .glb:** + **Import model**.
 **You get:** an original mesh, rig, and animation set on a freshly minted model id, placed in a
 field as an NPC — built from procedural Python or Blender, no donor model.
 
-**Try it:** run tutorial 12's worked script — it builds one end to end.
+**Try it:** *command line, source checkout* — run tutorial 12's worked script; it builds one end to end.
 
 **Go deeper:** [Tutorial 12 — Create a creature from scratch](ff9mapkit/docs/tutorials/12-creature-from-scratch.md).
 
@@ -194,7 +195,7 @@ camera — your model cast as an eidolon.
 **You get:** whole new islands and continents on FF9's overworld — real coastline pieces fused
 into an archipelago, walkable, drawn on the in-game map, iterated with a one-second reload.
 
-**Try it:** deploy the shipped archipelago layout and teleport to it, then grow it in **Maps ▸ World**
+**Try it:** deploy the archipelago layout (download `continent_v1.toml` from the repo — see Tutorial 16) and teleport to it, then grow it in **Maps ▸ World**
 → **Edit the map** (**Add an island**, **Add mountain**, **Add forest**, …).
 
 **Go deeper:** [Tutorial 16 — A custom continent](ff9mapkit/docs/tutorials/16-custom-continent.md).
@@ -205,7 +206,7 @@ into an archipelago, walkable, drawn on the in-game map, iterated with a one-sec
 Blender and fight in the result, on the stock engine.
 
 **Try it:** **Battles ▸ Battle** → **Fork a battle…** → edit the map in Blender → **Play ▸ Build &
-Deploy** → **Deploy battle map**, fight.
+Deploy** → **Build / Deploy** under *Deploy battle map*, fight.
 
 **Go deeper:** [Tutorial 09 — Custom battle background](ff9mapkit/docs/tutorials/09-battle-background.md).
 
@@ -256,7 +257,8 @@ floor → **Generate field project…** — the kit solves the camera.
 **You get:** a connected slice of real FF9 — a town, a dungeon, a story arc — imported as one
 campaign, every room and door intact.
 
-**Try it:** **Fields ▸ Import** → **Browse FF9 regions…** → pick a place → **Fork region**.
+**Try it:** **Fields ▸ Import** → open **More ways to import** → **Browse FF9 regions…** → pick a place →
+**Use selected** → **Fork region**.
 
 **Go deeper:** [Tutorial 07 — Fork FF9 in the Workspace](ff9mapkit/docs/tutorials/07-gui-journey.md) ·
 [Tutorial 04](ff9mapkit/docs/tutorials/04-campaign.md) (the command-line route).
@@ -266,8 +268,9 @@ campaign, every room and door intact.
 **You get:** the real digging minigame — timer, prize pool, "Kweh!" — running in a forest fork
 of your own, with prizes you choose.
 
-**Try it:** fork a chocobo forest verbatim (**Fields ▸ Import**), then add a `[chocobo]` block with
-your prize table to its `field.toml`.
+**Try it:** fork a chocobo forest verbatim (**Fields ▸ Import**), then open its **Chocobo Hot & Cold —
+prizes & timer** node in the Editor's script tree and set the 35 prize slots and the timer (it writes a
+`[chocobo]` block).
 
 **Go deeper:** [the `[chocobo]` reference](ff9mapkit/docs/FORMAT.md#chocobo-optional--chocobo-hot--cold-prize-pool--timer) ·
 [FEATURES.md §Fields](ff9mapkit/docs/FEATURES.md#fields).

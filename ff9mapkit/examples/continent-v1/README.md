@@ -12,18 +12,49 @@ meadows read right).
 
 ## Deploy
 
+**In the Workspace:** open the **Maps ▸ World** tab. While the folder holds no world yet, its empty state
+offers **Deploy a world layout…** — pick `continent_v1.toml` (once a world is there, the 3D view's recipe
+bar **Open…** routes a layout file to the same deploy). It runs the dry run first (every gate below),
+deploys into `FF9CustomMap-world` only after it passes and you confirm, and asks before overwriting cells
+that already hold overrides. The command line is the expert path (from the kit root, `ff9mapkit/`):
+
 ```
-py -m ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world --dry-run   # validate first
-py -m ff9mapkit world-fuse continent_v1.toml --mod-folder FF9CustomMap-world             # deploy
+py -m ff9mapkit world-fuse examples/continent-v1/continent_v1.toml --mod-folder FF9CustomMap-world --dry-run  # validate first
+py -m ff9mapkit world-fuse examples/continent-v1/continent_v1.toml --mod-folder FF9CustomMap-world             # deploy
 py -m ff9mapkit world-island --mod-folder FF9CustomMap-world --center 344,-1152 --radius 46 --lobes 3 --seed 55   # island E
 py -m ff9mapkit world-minimap --mod-folder FF9CustomMap-world                            # refresh the big map
 ```
 
+**The `existing-overrides` gate.** `world-fuse` refuses — writing nothing — when any target cell already
+has override files in that folder; the dry run prints `GATE existing-overrides: FAIL  N file(s) already
+deployed at target cells`. That is the normal answer the *second* time you deploy this layout, and also
+what protects an unrelated island someone else put there. To deploy over them anyway, add
+`--allow-overwrite`:
+
+```
+py -m ff9mapkit world-fuse examples/continent-v1/continent_v1.toml --mod-folder FF9CustomMap-world --allow-overwrite
+```
+
+⚠ `--allow-overwrite` **replaces whatever owns those cells** — this layout's earlier deploy, or another
+layout, island or coast edit that shares a cell. Run the dry run first and read which files it names.
+`world-island` and `world-transplant` carry the same gate and flag.
+
 Apply without relaunching: `~ → Go → "Reload overworld on a state"` (or exit to any field
 and return) — the world-scene rebuild re-reads every loose override from disk
 (playtest-proven 2026-08-04). Requires the custom engine bundle (the WorldMeshOverride
-patch + `Donor.txt` donor-divert support). To remove, delete the deployed `Block[*]` files under
-`<mod>\FF9_Data\WorldMap\Disc1\` rows 12–19.
+patch + `Donor.txt` donor-divert support).
+
+**To remove it**, delete what the deploys wrote under `<game>\FF9CustomMap-world\FF9_Data\WorldMap\`:
+
+- the `Block[x][y] …` files (the `.ff9mesh` overrides and their `Block[x][y] Donor.txt` sidecars) for this
+  continent's cells in `Disc1\0_1\r12` … `r19` — columns 0–6, see *The islands* below. Only those cells:
+  the same rows can hold other deploys;
+- their **Disc 4 copies** at the same paths under `Disc4\` — every world deploy mirrors itself to disc 4
+  (the late-game world) unless it was run with `--skip-mirror`;
+- `world_manifest.json`, if the folder has one and nothing else was composed into it (a compose layout and
+  the World tab's recipes record what they wrote there; this all-`[[placement]]` layout does not).
+
+Then reload the overworld as above.
 
 > **Why a dedicated mod folder?** Campaign/journey deploys wholesale-replace their target
 > folder — keeping the overworld in its own stacked `FolderNames` entry (here
@@ -53,8 +84,8 @@ F lowland (75.5,−1074.5) / terrace bowl (130.5,−1077.5).
   prefab ocean and the block grid loads them untouched.
 - **The shore tweaks are declarative and reproducible**: coordinates are donor-world
   coordinates, each verb's block derives from them, the mint composes on the bank
-  automatically, and tweaked placements rebuild fresh for the gate pass and the deploy pass
-  — re-running the layout over an existing deploy changes zero bytes. Delete the two
+  automatically, and tweaked placements rebuild fresh for the gate pass and the deploy pass,
+  so re-running the layout (with `--allow-overwrite`) rebuilds the same island. Delete the two
   sub-tables to get the original all-verbatim island B.
 - The layout ships **no overworld entrance** (`world-entrance`) — the continent is a
   standalone explorable pocket reached by boat/airship. Wiring a door to a field is a

@@ -2,14 +2,15 @@
 
 The hard-won lesson: **a re-used `.blend` can carry a camera posed by an older add-on version**,
 which silently mis-scales. So always start a scrolling room from a **new** `.blend` and **Pose the
-camera fresh**. This checklist is the known-good path (add-on **v0.9.12**).
+camera fresh**. This checklist is the known-good path (add-on **v0.9.37**, the version this kit ships).
 
 ## 0. One-time
+From the repo root:
 ```
-py ff9mapkit/blender/build_addon.py          # -> dist/ff9mapkit_blender-0.9.12.zip
-py -m pip install -e ff9mapkit               # so `py -m ff9mapkit build ...` works anywhere
+py ff9mapkit/blender/build_addon.py          # -> ff9mapkit/blender/dist/ff9mapkit_blender-0.9.37.zip
+py -m pip install -e ff9mapkit               # so `ff9mapkit build ...` works anywhere
 ```
-In Blender: **Edit ▸ Preferences ▸ Get Extensions ▸ ▾ ▸ Install from Disk…** → pick the 0.9.12 zip →
+In Blender: **Edit ▸ Preferences ▸ Get Extensions ▸ ▾ ▸ Install from Disk…** → pick that zip →
 make sure **FF9 Map Kit** is enabled. (If an older version was installed, remove it first.)
 
 ## 1. New file
@@ -39,8 +40,16 @@ make sure **FF9 Map Kit** is enabled. (If an older version was installed, remove
 
 ## 5. Content (optional) + Export
 - **Content:** drop NPC / Gateway / Spawn markers; set their props.
-- **Export Field** (in **Object Mode**). Note the "Export to" folder shown at the bottom.
-- Send me the folder path → I run `py -m ff9mapkit build … ` + deploy to field 4003.
+- **Export Field** (in **Object Mode**). Note the "Export to" folder shown at the bottom: it holds the
+  exported `<name>.field.toml` (your logic) and `<name>.scene.toml` (the placement).
+
+## 6. Build + deploy
+- **In the Workspace:** **Field ▸ Open Field…** → the exported `<name>.field.toml`, then **Play ▸ Build &
+  Deploy** → the test slot 4003 → **Build / Deploy** (F9). The build merges the sibling `scene.toml` by
+  itself.
+- **From a terminal:** `ff9mapkit deploy <export folder>/<name>.field.toml --id 4003 --apply` (a dry run
+  without `--apply`).
+- In game: **~ → Warp to field → 4003** (relaunch first if 4003 was never registered on your install).
 
 ## What we're confirming in-game (the two values that matter)
 1. **Walkmesh fills the floor** — you can walk to the painted floor edges (validates the

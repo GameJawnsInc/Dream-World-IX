@@ -51,7 +51,7 @@ controls; each ends with its command-line equivalents for experts. A few deep to
 | 10 | [Edit a character model](10-custom-model.md) | Round-trip a model through Blender (mesh + textures) in Assets ▸ Models | Blender 4.2+ |
 | 11 | [Transplant a model onto a summon](11-summon-transplant.md) | *Command line.* Wear a stock summon's real bones/camera with your own model (Blender round-trip) | Blender 4.2+; hybrid lane needs the custom engine bundle |
 | 12 | [Create a creature from scratch](12-creature-from-scratch.md) | *Command line.* An original mesh + rig + animset on a minted id, placed as an NPC | UnityPy |
-| 13 | [Edit an animation](../ANIMATION_EDITING.md) | Keyframe-edit a real animation clip in Blender | Blender 4.2+ |
+| 13 | [Edit an animation](../ANIMATION_EDITING.md) | *Command line* (Assets ▸ Models has the same buttons: **Dump editable clips…**, **Export .glb…**, **Import model**). Keyframe-edit a real animation clip in Blender | Blender 4.2+ |
 | 14 | [Recolour and reframe a stock summon](14-summon-reskin-rescore.md) | Edit a stock summon's palette in place in Battles ▸ Summons; its camera and texture pages from the command line | none — stock Memoria |
 | 15 | [A new playable character](15-playable-character.md) | Recruit a genuinely new party member (Editor ▸ Playables) — own name, stats, model, command menu; zero DLL | |
 | 16 | [A custom continent on the overworld](16-custom-continent.md) | Deploy the proven four-island archipelago, walk it, grow it in Maps ▸ World | the engine bundle |

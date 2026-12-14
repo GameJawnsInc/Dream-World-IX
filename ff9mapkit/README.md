@@ -74,8 +74,8 @@ at [C1](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/doc
   `.eb` format, import frame).
 - [`docs/GLOSSARY.md`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/GLOSSARY.md) — terms used across the docs.
 - [`docs/TROUBLESHOOTING.md`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/TROUBLESHOOTING.md) · [`docs/KNOWN_ISSUES.md`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/KNOWN_ISSUES.md)
-- [`docs/gallery/`](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/docs/gallery) — screenshots/GIFs.
-- [`examples/vivi-hut/`](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/examples/vivi-hut) — a complete worked example.
+- [`docs/gallery/`](https://github.com/GameJawnsInc/Dream-World-IX/tree/master/ff9mapkit/docs/gallery) — the planned in-game captures list.
+- [`examples/`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/examples/README.md) — the worked examples (start with `SHOWCASE/`; they come with the source repo, not the pip install).
 - [`blender/`](https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/blender/README.md) — the Blender add-on (camera, walkmesh, markers, model
   round-trip; Blender 4.2+/5.x).
 
@@ -86,9 +86,11 @@ The package is organized by domain: `eb` (event-script codec + content injectors
 plus `battle/`, `world/`, `models/`, `content/`, deploy/journey orchestration, and the
 `editor/`+`workspace/` front-ends.
 
-Correctness is proven offline by a golden-master test suite (~4,400 tests): every codec
+Correctness is proven offline by a golden-master test suite: every codec
 round-trips real install assets byte-for-byte (regenerated locally via `extract-templates` — the
 repo ships none), and compiling the bundled examples reproduces in-game-verified output exactly.
+
+From a source checkout's `ff9mapkit/` folder (a full run takes hours; run the test files for the area you changed):
 
 ```powershell
 pip install -e ".[dev]"

@@ -15,6 +15,28 @@ playtest, and "it built" was routinely mistaken for "it works".
 
 ---
 
+## What you need
+
+The harness is a **developer tool**: it lives in the repo, not in an installed `ff9mapkit`.
+
+- **A repo checkout.** The driver is `tools/harness/` + `tools/play.py`, and the scenarios and suites are
+  under `studies/test-harness/`. `tools/play.py` puts `tools/` on `sys.path` itself; a script of your own
+  that does `from harness import Session` must add the repo's `tools/` folder to `sys.path` first. The
+  driver also imports `ff9mapkit`, so run from the checkout (or with the kit installed).
+- **Windows and an FF9 install** that the harness may launch and close. It refuses to start while another
+  FF9 is running unless you pass `--attach`.
+- **The Dream World IX custom engine with the harness agent, `s83`.** Some verbs need later patches too:
+  `g.no_encounters()` needs `s94`, `g.world_reload()` needs `s170`, and `g.storytrace()` needs `s88`. An
+  engine without one of them refuses that verb with a message. Which patches a given engine build carries
+  is in [`memoria-patches/README.md`](../../memoria-patches/README.md); the run's `env.json` records the hash
+  of the `Assembly-CSharp.dll` it actually drove.
+- **For suites: `[Control] SoftReset = 1` in your `Memoria.ini`.** The recovery ladder between scenarios
+  uses the soft reset, and Memoria's own default is 0 (see [the isolation contract](#the-isolation-contract)).
+- **The bench fields a scenario warps to**, deployed and registered. A suite checks this before it launches
+  ([the bench preflight](#before-the-launch-the-bench-preflight)).
+
+---
+
 ## The two halves
 
 | Half | Where | What it does |
@@ -67,8 +89,9 @@ file carries the owner's pid).
 ### It does not touch your save
 
 ⚠ **It used to.** Measured on 2026-08-31: an ordinary `newgame(); warp()` — the opening every scenario
-shares — rewrote both live save containers, because `EventEngine` autosaves on ordinary field entry and
-`DisableAutoSave` is 0 on this install. Manual slots survived; the autosave did not.
+shares — rewrote both live save containers, because `EventEngine` autosaves on ordinary field entry
+whenever `[SaveFile] DisableAutoSave` is 0 (it was on the install measured; check your `Memoria.ini`).
+Manual slots survived; the autosave did not.
 
 Two defences now:
 
@@ -85,8 +108,8 @@ Two defences now:
 
 One launch, many scenarios. The overhead a harness pays is almost all fixed -- a cold boot, the title
 settle, the New Game cutscene -- and paying it once instead of ten times is most of what makes the
-harness usable day to day. Measured on the core suite: **ten scenarios in 264s, against 519s run
-one at a time.**
+harness usable day to day. Measured on the core suite when it held ten scenarios: **264s in one
+launch, against 519s run one at a time.** (It holds sixteen now; the saving grows with it.)
 
 ```bash
 py tools/play.py --suite studies/test-harness/suites/core.toml
@@ -152,8 +175,9 @@ Two more things worth knowing:
 - **All six buttons must report `IsInputDown` on the same frame**, which is why they go in one
   request — every step of a request drains in a single pass, so their Down edges coincide. Six
   separate presses would never overlap and the reset would simply never fire.
-- It is gated on `[Control] SoftReset` in `Memoria.ini` (1 on this install; the **engine** default is
-  0), so `soft_reset()` asserts the title actually arrived and raises naming that setting otherwise.
+- It is gated on `[Control] SoftReset` in `Memoria.ini` — check yours: the **engine** default is 0, and a
+  suite needs 1 — so `soft_reset()` asserts the title actually arrived and raises naming that setting
+  otherwise.
 
 ### Verdicts, and the two that exist to stop the suite lying
 
@@ -550,10 +574,11 @@ py tools/play.py --smoke --field 30810
 Same, but warps to a slot first.
 
 ```bash
-py tools/play.py scenarios/chest.py
+py tools/play.py studies/test-harness/scenarios/walk_check.py --field 30801
 ```
 
-A scenario is plain Python exposing `run(g)`:
+Runs one scenario file — here the core suite's walk test, against the bench field it expects. A scenario
+is plain Python exposing `run(g)`, or `run(g, field)` to receive `--field`. A minimal one:
 
 ```python
 def run(g):
@@ -571,6 +596,18 @@ asserts nothing is reported as having proved nothing, rather than passing.
 Artifacts land in `.harness-runs/<stamp>-<label>/`: `report.json`, `events.jsonl`, `story.jsonl` (when traced),
 `state-final.json`, **both** exception logs (`Memoria.log` and Unity's `output_log.txt` — see
 [Engine exceptions live in two logs](#engine-exceptions-live-in-two-logs)), and every `shots/*.png`.
+
+### Options
+
+| Option | Does |
+|---|---|
+| `--field N` | The field `--smoke` warps to; passed to a scenario's `run(g, field)` when it takes one. |
+| `--label NAME` | Names the run's artifact directory (`.harness-runs/<stamp>-<label>/`). Default: the scenario's name. |
+| `--game PATH` | The FF9 install to drive. Default: auto-detected, as the kit finds it. |
+| `--timeout SECONDS` | How long to wait for the engine's agent to come up after the launch (default 240). |
+| `--instance ROOT` | Drive the FF9 of a second **instance root** on this machine (`tools/harness/instance.py`, a copy junctioned to the install) instead of the install itself: only a game running from that root blocks the start or is attached to, and the root is claimed and refreshed before the launch. Two paired games: `tools/harness/duo.py`. |
+| `--attach` / `--keep-open` | See *Process safety*, below. |
+| `--suite FILE` / `--allow-missing-benches` | See [Running a suite](#running-a-suite). |
 
 ### Process safety
 
