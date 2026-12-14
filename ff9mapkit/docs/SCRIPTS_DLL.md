@@ -348,7 +348,7 @@ explicit Unity `mscorlib` avoid a double-`mscorlib` conflict.
 
 - **Drift is caught offline (before the game throws).** Each build **stamps** the DLL with the engine's
   FileVersion (a `<dll>.buildinfo.json` sidecar, carried into the mod on deploy). The deploy step and the kit's
-  **health check** (the Workspace's **Setup & Health** dialog, from the ⚙ menu or Ctrl-K) compare that stamp against the *currently-installed*
+  **health check** (the Workspace's **Settings** ▸ **Setup & health…** dialog, or Ctrl-K) compare that stamp against the *currently-installed*
   engine and **warn** on a mismatch — so if you update Memoria after deploying, you're told to rebuild *before*
   the game hits `MissingMemberException` in battle. It's best-effort/advisory (the Windows FileVersion): quiet
   when it can't read a version, and it won't false-alarm across identical released engine bundles (they share a

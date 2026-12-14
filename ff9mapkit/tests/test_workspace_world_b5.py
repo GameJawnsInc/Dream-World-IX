@@ -58,26 +58,32 @@ def _empty_soup():
 
 
 # ---------------------------------------------------------------- worlddoc: the free site's command on a blank world
-def test_a_blank_world_s_free_site_command_targets_the_blank_world(app, tmp_path):
-    """On a blank world every block is open sea, so the strip offered "Copy world-island command" -- without
-    ``--target-disc 9 --all-sea-target``, which minted the island into the game's own Disc1."""
-    from PySide6.QtWidgets import QApplication
+def test_a_blank_world_s_free_site_opens_the_island_card_for_the_blank_world(app, tmp_path):
+    """On a blank world every block is open sea, so the strip offers a free site. It offered "Copy world-island command"
+    (a terminal a newcomer never opens; its first cut, without ``--target-disc 9 --all-sea-target``, minted the island
+    into the game's own Disc1). Now Add an island here opens Edit the map ▸ Add an island with its island on that
+    block's centre, the card editing the blank world it was opened on."""
     from ff9mapkit.editor.theme import pick_palette
+    from ff9mapkit.workspace import worldscan
     from ff9mapkit.workspace.worlddoc import WorldDoc
+    from ff9mapkit.workspace.worldisland import IslandTool
     game = _install(tmp_path)
     _land(game, WORLD, 1)
     BW.make(game, WORLD)
-    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda: game, drafts_root=tmp_path / "drafts")
+    run = Scripted()
+    run.hold = True                                              # the card's check: recorded, never answered
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda: game, drafts_root=tmp_path / "drafts",
+                   island_runner=run)
     doc.refresh(sync=True, folder=(game / WORLD, 9))
     assert doc._disc == 9
     doc.canvas.select((2, 2))
     assert doc.sel_chip.text() == "free site" and not doc.site_btn.isHidden()
-    doc._copy_site_cmd()
-    cmd = QApplication.clipboard().text()
-    assert cmd == (f"ff9mapkit world-island --mod-folder {WORLD} --cell 2,2 --target-disc 9 "
-                   "--all-sea-target")
-    a = cli.build_parser().parse_args(cmd.split()[1:])          # the args are world-island's own
-    assert a.target_disc == 9 and a.all_sea_target
+    assert doc.site_btn.text() == "Add an island here" and "terminal" not in doc.site_btn.toolTip()
+    tool = doc._add_island_here(sync=True)
+    assert isinstance(tool, IslandTool) and tool is doc._island and not tool.isHidden() and doc._mode3d
+    assert tool.disc() == 9, "the card edits the blank world, never the game's own Disc1"
+    assert tool.center == pytest.approx(worldscan.block_center(2, 2))
+    assert tool.blank_args() == ["--target-disc", "9", "--all-sea-target"]    # its writes go to the blank world
 
 
 # ---------------------------------------------------------------- worlddoc: a sky pick after a land pick

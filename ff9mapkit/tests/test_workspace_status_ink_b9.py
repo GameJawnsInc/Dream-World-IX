@@ -382,7 +382,7 @@ def test_the_tuning_dialogs_warnings_clear_the_text_floor(app, mode):
     dlg.show()
     _pump(app)
     labels = dlg.findChildren(QLabel)
-    warns = [w for w in labels if "BARE single-field" in w.text() or "must be a list of tables" in w.text()]
+    warns = [w for w in labels if "BARE single-field" in w.text() or "isn't written as a list of entries" in w.text()]
     assert len(warns) == 2, f"premise: the bare-journey and the malformed-block warnings {[w.text() for w in labels]}"
     assert [w.text()[:1] for w in labels if "⚠" in w.text()] == [], "a '⚠' paints as a colour emoji natively"
     for lab in warns:

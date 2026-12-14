@@ -48,21 +48,21 @@ A typical pass:
 
 1. **New Scene** — creates an FF9-posed camera and a flat `FF9_Walkmesh` plane on **z = 0**
    (FF9's floor is y=0, which maps to Blender's z=0). Press **Home** to frame it.
-2. **Pose the camera** (*Camera* box) — set Pitch / Distance / FOV and hit *Pose Camera*, or just
+2. **Pose the camera** (*Camera* box) — set Pitch / Distance / FOV and hit *Pose Camera from Pitch/FOV*, or just
    move/aim the camera freely. The panel shows the derived **FF9 pitch + FOV** live, and warns
    (advisory) if the pitch leaves the validated range — see below. For a **larger-than-screen
    scrolling room**, tick **Scrolling room** and set **Canvas W/H** (e.g. `768 × 448` = 2× wide);
    the FOV stays measured at the 384 screen, so the painting just gets wider — see *Scrolling rooms*
    below.
-3. **Get a paint guide** (*Walkmesh* box) — two complementary aids for the current camera:
-   - *Compute Paint Guide* reports where the floor edges + your walkmesh land on the painted canvas,
+3. **Get a paint guide** — two complementary aids for the current camera:
+   - *Compute Paint Guide* (*Walkmesh* box) reports where the floor edges + your walkmesh land on the painted canvas,
      writes `guide.txt`, and draws a reference floor grid **plus vertical height guides** (poles at
      the floor edges + a ceiling box) in the viewport — so you can model/paint walls in perspective.
-   - *Export Paint Template* writes a transparent `paint_template.png` (floor outline + perspective
+   - *Export Paint Template* (*Background Art* box) writes a transparent `paint_template.png` (floor outline + perspective
      grid + height guides) to trace over — paint your room on layers *under* it. It sizes to the
      **full painting** (so a scrolling room gets a wide template), and a multi-camera field gets one
      template per camera (`paint_template_cam00.png`, …).
-     - Tick **Export as layers** to instead write each guide as its own transparent PNG —
+     - Tick **Export as layers (+ content)** to instead write each guide as its own transparent PNG —
        `paint_template_grid.png` / `_outline.png` / `_height.png` — plus a `paint_template.manifest.json`
        listing them with a suggested opacity, so you can toggle each guide independently in your paint
        app. (CLI equivalent: `ff9mapkit guide --template --template-layers --png out/paint_template.png`.)
@@ -71,7 +71,7 @@ A typical pass:
    layer with a small `z` so it draws *over* the player (occlusion). Save PNGs (RGBA) — see the
    notes below.
 5. **Load the art to model against** (*Background Art* box) — *Add Layer* loads a painted PNG as a
-   camera background image and records it in the field's `[[layers]]`; *Clear* removes them. Smaller
+   camera background image and records it in the field's `[[layers]]`; the trash-can button next to it (*Clear Background Layers*) removes them. Smaller
    `z` previews in **front** (occlusion check), larger behind. View through the FF9 camera
    (*View ▸ Cameras ▸ Active Camera*, or Numpad 0) so the backdrop lines up with the frame.
 6. **Model the walkmesh** — edit `FF9_Walkmesh` (stay on z=0 for a flat floor) into the walkable
@@ -109,7 +109,8 @@ A typical pass:
      `<name>.field.toml` (open it in the Workspace's Editor → **Choices**), attached to an NPC by name. Place the NPC here in
      Blender; the scaffolded field.toml includes a commented `[[choice]]` example. Choices live only in
      the field.toml — re-exporting from Blender (which rewrites only the scene.toml) keeps them.
-8. **Export Field** (*Export* box) — set the field `id` / `name` / `area` / `text_block` and the
+8. **Export Field** (*Export* box) — set the field `id` / `name` / `area` (leave *Text Block* at 0: the room
+   then gets its own text, while a real FF9 block would overwrite that place's dialogue) and the
    *Export to* folder, then *Export Field* writes `camera.bgx`, `walkmesh.obj`, the painted PNGs, and
    **two TOMLs** (Godot-style — placement vs. script):
    - `<name>.scene.toml` — the **spatial** layer (camera, walkmesh, layers, spawn, and each marker's
@@ -122,7 +123,7 @@ A typical pass:
      (the Workspace's Editor, or a text editor).
 8b. **Multi-camera (optional)** — for a field that cuts between camera angles as you walk (FF9
    streets/plazas). In the **Camera** box, **Add Camera** drops another FF9 camera (set its own
-   *Yaw/Pitch/FOV* + *Pose*; select a camera to edit it). Give each camera its own painted
+   *Yaw/Pitch/FOV* + *Pose Camera from Pitch/FOV*; select a camera to edit it). Give each camera its own painted
    background via **Add Layer**, then set that layer's **cam** index in the layer row. In **Content**,
    **Cam Zone** drops a blue zone — set `ff9_to_camera` (which camera to switch to) and place it over
    that camera's area; **zones must not overlap**. Export emits a `[[camera]]` array (camera 0 =

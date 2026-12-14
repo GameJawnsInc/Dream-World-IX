@@ -24,6 +24,13 @@ from PySide6.QtWidgets import (
 from . import widgets
 
 
+def _documents_home() -> Path:
+    """``Documents\\Dream World IX`` -- where an installed kit's forks land (matches shell._projects_home)."""
+    from PySide6.QtCore import QStandardPaths
+    docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(docs or Path.home() / "Documents") / "Dream World IX"
+
+
 class ImportDoc(QWidget):
     """Fork-from-game + read/inspect, as a Workspace document. ``run`` = ``shell.run_job`` (streams a CLI
     job to the Output panel + posts a verdict); ``problems`` = ``shell._show_problems`` (unused here -- the
@@ -54,9 +61,10 @@ class ImportDoc(QWidget):
             thumbs.ready.connect(self._on_thumb_ready)
         self.kit = Path(kit_root)                      # `-m ff9mapkit` cwd (this worktree's package)
         # Default output base: the repo parent for a checkout; an installed copy's package dir is inside a
-        # venv, so write forked projects to a discoverable user folder instead (not buried in site-packages).
+        # venv, so write forked projects to Documents\Dream World IX -- the same folder the New dialogs use
+        # (shell._projects_home) and the tutorials name -- not buried in site-packages.
         self.proj_base = (self.kit.parent if (self.kit / "pyproject.toml").is_file()
-                          else Path.home() / "Dream World IX")
+                          else _documents_home())
         self._run = run
         self._on_forked = on_forked                    # called with the output DIR on a clean fork -> shell opens it
         self._place_ctx = place_ctx                    # shell callback: {donor field id -> open member name}
@@ -77,7 +85,7 @@ class ImportDoc(QWidget):
         # the screen's most prominent object was whatever card happened to be first.
         crown, _ = widgets.nameplate(
             "", "Import",
-            "Bring content in from your real FF9 install (needs UnityPy). The usual start is to fork a "
+            "Bring content in from your real FF9 install. The usual start is to fork a "
             "single real field — everything else lives under “More ways to import”.")
         root.addWidget(crown)
         # Phase 6: FOREGROUND the simple-fork path; tuck the four other jobs (region / catalog+archive /
@@ -109,8 +117,8 @@ class ImportDoc(QWidget):
     def _fork_box(self):
         box = widgets.section("Fork a real field")
         v = box.content_layout
-        lbl = widgets.caption("ONE screen — an id, or an FBG-name substring (e.g. 100, grgr, alxt_map016). For a whole "
-                              "connected AREA (many screens wired together), use Fork a region below. "
+        lbl = widgets.caption("ONE screen — a field number or part of its file name (e.g. 100, grgr). For a whole "
+                              "connected AREA (many screens wired together), open More ways to import ▸ Fork a region. "
                               "Find… picks one from a searchable list; Preview shows what a fork will/won't reproduce.")
         v.addWidget(lbl)
         row = QHBoxLayout()
@@ -175,7 +183,7 @@ class ImportDoc(QWidget):
         self.mode_verbatim.setChecked(True)
         mv.addWidget(self.mode_verbatim)
         mv.addWidget(self.mode_authorable)
-        mhint = widgets.caption("Ships the field's real script + dialogue whole — original logic, story gating, doors and rotating cast, every NPC and prop carried. It boots at scenario zero; use Preview fidelity for the starting beat, then add a [startup] block in the editor. (Scene and carry options live in Re-authorable mode.)")
+        mhint = widgets.caption("Ships the field's real script + dialogue whole — original logic, story gating, doors and rotating cast, every NPC and prop carried. It starts at the beginning of the story; use Preview fidelity to see which moments it has, then set the moment it starts at with Startup beat in the field's tree. (Scene and carry options live in Re-authorable mode.)")
         mv.addWidget(mhint)
         self.mode_verbatim.toggled.connect(self._sync_mode)
         v.addWidget(mode)
@@ -530,7 +538,7 @@ class ImportDoc(QWidget):
         lay.addLayout(selrow)
         foot = widgets.caption("Each region forks just its OWN story-state visit (the revisits of a place are separate "
                                "regions). Check 'Whole zone' on the Fork box to fork all visits instead. A region's "
-                               "starting beat isn't applied here — add a [startup] beat in the editor after forking.")
+                               "starting beat isn't applied here — after forking, select Startup beat in each field's tree to set it.")
         lay.addWidget(foot)
         bb = QDialogButtonBox()
         bb.addButton("Use selected", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -1191,8 +1199,8 @@ class ImportDoc(QWidget):
             self.rp_proj.setText(str(Path(out).resolve()))
         self._kit(args, subject=f"Import {field}", forked=str(Path(out).resolve()),
                   ok_next=f"Forked ({mode}{swapped}) to {out} as field {fid} — it opens automatically here; Build & Deploy is "
-                          "pre-aimed at it" + ("; then add a [startup] beat (Editor tab → the field's Field form) "
-                             "so it boots the right story state instead of scenario zero." if verbatim else "."))
+                          "pre-aimed at it" + ("; then select Startup beat in the tree to choose the story moment it "
+                             "starts at (otherwise it starts at the beginning of the story)." if verbatim else "."))
 
     def on_view_dialogue(self):
         field = self.dlg_field.text().strip()

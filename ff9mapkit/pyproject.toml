@@ -80,8 +80,9 @@ ff9mapkit = "ff9mapkit.cli:main"
 [project.gui-scripts]
 # Console-less launcher for the PySide6 Workspace (the apps/ff9_workspace.pyw target). gui-scripts (not
 # scripts) means pip/uv generate a pythonw-based .exe with no console window -- ideal for a desktop
-# shortcut. Needs the `gui` extra (PySide6); without it the launcher prints a friendly install hint.
-ff9mapkit-workspace = "ff9mapkit.workspace.shell:main"
+# shortcut. Needs the `gui` extra (PySide6); without it the launcher shows a message box saying how to add it
+# (workspace/launch.py -- shell imports Qt at the top, so it can't say so itself).
+ff9mapkit-workspace = "ff9mapkit.workspace.launch:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

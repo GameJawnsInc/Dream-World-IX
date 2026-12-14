@@ -78,7 +78,9 @@ class FF9MKProps(bpy.types.PropertyGroup):
     field_id: bpy.props.IntProperty(name="Field ID", default=4003, min=4000)
     field_name: bpy.props.StringProperty(name="Name", default="MY_ROOM")
     area: bpy.props.IntProperty(name="Area", default=11, min=10)
-    text_block: bpy.props.IntProperty(name="Text Block", default=1073)
+    text_block: bpy.props.IntProperty(
+        name="Text Block", default=0, min=0,
+        description="0 = the field's own id (recommended). A real FF9 block would overwrite that place's dialogue")
     # set by "Import FF9 Field": the REAL field's mapid. When non-empty the field is BG-borrow
     # (engine renders that field's art/walkmesh/camera) and Export emits a borrow field.toml.
     borrow_bg: bpy.props.StringProperty(name="Borrow BG", default="")
@@ -1511,7 +1513,7 @@ class FF9MK_OT_import_field(bpy.types.Operator):
         p.field_id = int(field.get("id", 4003))
         p.field_name = field.get("name", "FORK")
         p.area = int(field.get("area", 11))
-        p.text_block = int(field.get("text_block", 1073))
+        p.text_block = int(field.get("text_block", 0))
         p.borrow_bg = field.get("borrow_bg", "")
         p.scroll_enabled = scrolling
         if scrolling:

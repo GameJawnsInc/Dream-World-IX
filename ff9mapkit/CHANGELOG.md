@@ -12,6 +12,41 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Fixed — what installing the kit, reading every screen and making a newcomer's mistakes turned up
+- **A story flag number past the end of the save is refused.** `set_flag = [70000, 1]` passed lint, Check,
+  build and deploy, and the script encoder masked it to flag 4464, a real story flag; 16384-65535 pointed
+  past the save's flag array. Build now refuses any flag of 16384 or more, and the encoder never masks.
+- **The Workspace's Check runs every check `ff9mapkit lint` runs.** It ran only two of them, so a flag in a
+  reserved band, a real text block, an NPC off the floor or a misspelled key came back "no problems".
+- **The installer says what really happened to the engine patches.** Its Finished page claimed them
+  whenever the box was ticked; it now reads `setup`'s result. `setup` refuses to put the patches over a
+  Memoria older than v2026.11.09 (the engine would misread its tables) and no longer tells a stock Memoria
+  that forked fields will work.
+- **New rooms and forks start in Documents\Dream World IX on an installed kit**, not inside the kit's own
+  environment, where an upgrade would delete them.
+- **Check for updates shows the right command for your install:** pip's for a pip install, uv's for the
+  installer's.
+- **The Workspace launcher says when PySide6 is missing** instead of closing with nothing on screen.
+- **Releases attach the Blender add-on zip again** (only 1.0.0b2 ever had one).
+- **The Blender add-on no longer writes `text_block = 1073` into new rooms**, which put their dialogue
+  over the Black Mage Village's; its example flags are in the custom band, and its panel points at the
+  Workspace's Models tab.
+- **Every command's `--help` says what the command does**; a root `--mod-folder` reaches the world
+  commands that require their own; `--deploy NAME` means the mod folder of that name in the game; a
+  missing input file is one line, not a traceback; build refusals are one `error:` line with the reason,
+  so the Workspace's Problems list shows why; a door to a field id above 32767 and a song given by name
+  are refused with what to do instead.
+- **Workspace wording:** the Home checklist says to pick *Deploy at its own id*; the post-deploy line
+  names where the deploy went; "ready" never shows over a form error; the World tab gets a *Re-mirror to
+  disc 4* button and *Add an island here*; the Screenplay tab can create a starter story file; the
+  Behavior tab can't be edited on a file it can't save; flag, battle, co-op, trace and model labels lose
+  engine jargon and patch numbers; the flag picker's box shows its whole hint; digits in names read as
+  digits.
+- README "What can I make?", FEATURES (now with a *Where* column for every row), RELEASE, the installer
+  README, DISCLAIMER, SECURITY, CONTRIBUTING, FORKING_FF9, the bug-report template, TROUBLESHOOTING,
+  ENGINE, SCRIPTS_DLL, PROVENANCE, the Blender README and tutorials 01, 07, 08, 15, C1 and S4 match the
+  kit as installed.
+
 ### Fixed — what walking the front page, the remaining references and every example turned up
 - **The Home checklist's last step tells you to relaunch.** It said to deploy and then press ~ → Reload
   field, but a new id only registers at launch: you'd land in the wrong room or on a black screen. It

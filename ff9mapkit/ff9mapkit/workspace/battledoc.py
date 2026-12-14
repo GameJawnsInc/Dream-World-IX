@@ -249,7 +249,7 @@ class BattleDoc(QWidget):
         lv.addWidget(self.nodes, 1)
         self.del_btn = QPushButton("Remove selected")
         self.del_btn.setToolTip("Remove the selected enemy slot / AI phase / patch / party-mod row "
-                                "(the [battlemap] and [scene] tables can't be removed; applied on Save)")
+                                "(Map and Formation can't be removed; applied on Save)")
         self.del_btn.clicked.connect(self._delete_selected)
         self.del_btn.setEnabled(False)
         lv.addWidget(self.del_btn)
@@ -435,8 +435,8 @@ class BattleDoc(QWidget):
         self._touched = False
         bm = data.get("battlemap", {})
         is_mint = bm.get("scene_id") is not None and bool(bm.get("scene_name"))
-        mode = (f"minted scene {bm.get('scene_id')} — [scene] tuning applies" if is_mint
-                else "MAP-ONLY override — [scene] tuning (stats/camera/flags) needs a Fork scene to apply")
+        mode = (f"a battle of its own (scene {bm.get('scene_id')}) — Formation edits apply" if is_mint
+                else "replaces the map only — Formation edits (stats, camera, flags) need a Fork scene to apply")
         self.path_lbl.setText(f"{self.path}    ·    {mode}")
         widgets.set_state(self.path_lbl, "" if is_mint else "warn")   # a map-only override reads cautionary
         self._ctx = None
@@ -498,9 +498,9 @@ class BattleDoc(QWidget):
         self.nodes.blockSignals(True)
         self.nodes.clear()
         self._nodes = []
-        self.nodes.addItem("Map  ·  [battlemap]")
+        self.nodes.addItem("Map")                         # ([battlemap]: the toml key stays off the face)
         self._nodes.append((_MAP, None))
-        self.nodes.addItem("Formation  ·  [scene]")
+        self.nodes.addItem("Formation")                   # ([scene])
         self._nodes.append((_SCENE, None))
         for i, e in enumerate(self._enemies()):
             self.nodes.addItem(f"Enemy slot {e.get('slot', i)}")
@@ -1687,16 +1687,29 @@ class BattleDoc(QWidget):
         dlg = QDialog(self)
         dlg.setWindowTitle("Fork a battle background")
         form = QFormLayout(dlg)
+        # Short placeholders, the explanation in a caption under each field: the long ones were cut mid-word at 100%
+        # and 150% ("BBG_B013 (Browse… to pick from yo…").
+        def captioned(row, text):                   # the field's row, its caption under it (one cell: an empty-
+            box = QWidget()                         # label row of its own opened a gap above a wrapped caption)
+            bv = QVBoxLayout(box)
+            bv.setContentsMargins(0, 0, 0, 0)
+            bv.setSpacing(4)
+            bv.addWidget(row)
+            bv.addWidget(widgets.caption(text))     # (THE HINT: its wrapped height is measured, never clipped)
+            return box
         bbg = QLineEdit()
-        bbg.setPlaceholderText("BBG_B013  (Browse… to pick from your install)")
-        form.addRow("Background (BBG)", self._browse_row(
+        bbg.setPlaceholderText("e.g. BBG_B013")
+        form.addRow("Background (BBG)", captioned(self._browse_row(
             bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b),
-            lambda: self._pick_cards("bbg", bbg)))
+            lambda: self._pick_cards("bbg", bbg)),
+            "The battle background to copy. Browse… lists the ones in your install."))
         donor = QLineEdit()
-        donor.setPlaceholderText("optional — e.g. EF_R007 (mints a brand-new, separately-triggerable scene)")
-        form.addRow("Fork scene", self._browse_row(
+        donor.setPlaceholderText("optional — e.g. EF_R007")
+        form.addRow("Fork scene", captioned(self._browse_row(
             donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b),
-            lambda: self._pick_cards("scene", donor, bbg)))
+            lambda: self._pick_cards("scene", donor, bbg)),
+            "Optional. Copy a battle scene too and you get a new battle of your own, started separately; leave "
+            "it empty and your copy replaces that background in the game."))
         if self.battle_cards is not None:
             form.addRow("Preview", self._fork_preview(bbg, donor))
         outrow = QWidget()
@@ -1708,9 +1721,8 @@ class BattleDoc(QWidget):
         oh.addWidget(out, 1)
         oh.addWidget(browse)
         form.addRow("Write to", outrow)
-        hint = QLabel("Forks the real BBG's geometry into an editable battle.toml (needs UnityPy + your FF9 "
-                      "install). A bare BBG OVERRIDES that real map; add a Fork scene to mint a new one. The "
-                      "result opens here when it's done.")
+        hint = QLabel("Copies the real background's geometry into an editable battle.toml (needs UnityPy and your "
+                      "FF9 install). The result opens here when it's done.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         form.addRow(hint)
@@ -1725,6 +1737,6 @@ class BattleDoc(QWidget):
             return
         b, o, d = got
         if not b or not o:
-            QMessageBox.warning(self, "Fork battle", "Enter a BBG name and an output folder.")
+            QMessageBox.warning(self, "Fork battle", "Enter a background name and an output folder.")
             return
         self._run_fork(b, o, d)

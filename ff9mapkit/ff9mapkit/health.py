@@ -76,14 +76,18 @@ def netsync_generation(game) -> dict:
     have = [g for g in NETSYNC_GENERATIONS if g[1] in blob]
     newest = have[-1][0] if have else ""
     current = newest == NETSYNC_GENERATIONS[-1][0]
+    # The words name FEATURES and the Workspace's own controls, never a patch number (a player can't tell s37 from
+    # s145); ``generation`` keeps the number for code. The top row is the newest SHIPPED generation, so its line
+    # says what the engine has rather than "up to date" (a built-but-unshipped row may be newer).
+    how = "Settings ▸ Setup & health… ▸ Install engine patches…"
     if not have:
-        summary = "co-op engine MISSING — install the Dream World IX engine bundle first"
+        summary = f"co-op engine not installed — install the Dream World IX engine ({how})"
     elif current:
-        summary = f"co-op engine {newest} — up to date ({NETSYNC_GENERATIONS[-1][2]})"
+        summary = f"co-op engine installed — has {NETSYNC_GENERATIONS[-1][2]}"
     else:
         nxt = NETSYNC_GENERATIONS[[g[0] for g in NETSYNC_GENERATIONS].index(newest) + 1]
-        summary = (f"co-op engine {newest} — older than the current bundle; "
-                   f"{nxt[2]} needs {nxt[0]} or newer")
+        summary = (f"your engine patches are older than this kit's — update them ({how}) for "
+                   f"{nxt[2]}")
     names = {g[0] for g in have}
     return {"netsync": bool(have), "s37": "s37" in names, "s40": "s40" in names,
             "current": current, "generation": newest, "summary": summary,

@@ -237,11 +237,11 @@ class FF9MK_PT_panel(bpy.types.Panel):
         # a .glb + hands you the model-import command).
         box = layout.box()
         box.label(text="3D Model", icon="ARMATURE_DATA")
-        box.label(text="Make a .glb:  ff9mapkit model-gltf <geo> --out model.glb", icon="CONSOLE")
+        box.label(text="Make a .glb: Workspace > Assets > Models > Export .glb...", icon="INFO")
         row = box.row(align=True)
         row.operator("ff9mk.import_model", icon="IMPORT", text="Import Model")
         row.operator("ff9mk.export_model", icon="EXPORT", text="Export Model")
-        box.label(text="Export writes a .glb + copies the `model-import` command to run.", icon="INFO")
+        box.label(text="Then Assets > Models > Edited .glb + Import model (or the copied command).", icon="INFO")
 
         # A stock SUMMON CAST, view only: the kit captures it through the user's own effect plugin (outside
         # Blender) and writes a .glb + .view.json; Import Cast sets the scene up from the sidecar first.

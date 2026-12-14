@@ -29,9 +29,9 @@ import math
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
+    QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QFontMetricsF, QGuiApplication, QPainter, QPen,
 )
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFrame, QGraphicsEllipseItem, QGraphicsRectItem,
@@ -43,6 +43,9 @@ from PySide6.QtWidgets import (
 from .. import crowding
 from ..editor.theme import derive
 from . import behaviorscan, behaviorsim, icons, style, widgets
+
+# The behavior guide on the web (the repo's docs/BEHAVIOR.md): an installed kit carries no docs/ folder.
+BEHAVIOR_GUIDE_URL = "https://github.com/GameJawnsInc/Dream-World-IX/blob/master/ff9mapkit/docs/BEHAVIOR.md"
 
 _WORLD = 0.12                                     # world units -> scene px at zoom 1
 _ZOOM_MIN, _ZOOM_MAX = 0.05, 6.0
@@ -1972,6 +1975,9 @@ class BehaviorDoc(QWidget):
         self._view = None                          # what the projections RENDER: the open dict,
         self._readonly = False                     # or a [siege] field's desugared copy (read-only
         #                                            -- the [siege] block owns the behavior table)
+        self._protected = False                    # the open FILE cannot be saved (a bundled example):
+        #                                            every edit door is off, guide's too (_locked)
+        self._open_url = lambda u: QDesktopServices.openUrl(QUrl(u))   # seam: tests never launch a browser
         self._member = None
         self._path = None
         self._dirty = False
@@ -2038,24 +2044,35 @@ class BehaviorDoc(QWidget):
     def _build_guide(self, state):
         glyph = icons.Glyph("script", self.pal["muted"], 46)
         if state == "nobehavior":
-            return widgets.empty_state(
-                "", "This field has no [behavior] block",
-                teach="Behavior gives named [[npc]]s compiled AI — patrols, chases, alarms, "
-                      "combat — as priority branches you author by hand or stamp from an "
-                      "archetype (docs/BEHAVIOR.md). The OTHER route is one [siege] block: "
-                      "a whole tower-defense minigame whose army is GENERATED at build — "
-                      "this tab then renders that army read-only, and the Editor form's "
-                      "[siege] section is its editing surface. One field, one route: "
-                      "[siege] owns the behavior table (examples/siege is the shipped one).",
+            page = widgets.empty_state(
+                "", "This field's NPCs have no behavior yet",
+                teach="Behavior gives the field's named NPCs their own AI — patrols, chases, "
+                      "alarms, combat — as priority branches you add by hand or stamp from a "
+                      "ready-made archetype. The other route is a siege minigame: a whole "
+                      "tower-defense battle whose army is generated when the field builds. "
+                      "This tab then shows that army without editing it; its settings live in "
+                      "the field's field.toml. A field takes one route or the other — the "
+                      "Behavior guide describes both.",
                 actions=[("Add a behavior unit…", self._add_unit),
                          ("Stamp an archetype…", self._stamp_archetype),
-                         ("Generate a [siege] minigame…", self._stamp_siege)],
+                         ("Generate a siege minigame…", self._stamp_siege),
+                         ("Behavior guide", self._open_guide)],
                 icon_pixmap=glyph)
+            if self._protected:                    # a file that cannot save offers no edit door
+                for b in page.findChildren(QPushButton):
+                    if b.text() != "Behavior guide":
+                        b.setEnabled(False)
+                        b.setToolTip(self.ro_banner.text())
+            return page
         return widgets.empty_state(                # "nofield" -- the front door
-            "", "Behavior renders a field's [behavior] block",
+            "", "Behavior: the AI of a field's NPCs",
             teach="Open a campaign or a loose field and select a field in the tree — its "
-                  "behavior units, ladders, and stage geometry render here, read-only.",
+                  "NPCs' behavior units, their priority ladders and the stage they move on "
+                  "show here, where you can add, stamp and edit them.",
             icon_pixmap=glyph)
+
+    def _open_guide(self):
+        self._open_url(BEHAVIOR_GUIDE_URL)
 
     def _show_guide(self, state):
         self._guide_state = state
@@ -2395,6 +2412,7 @@ class BehaviorDoc(QWidget):
         self._render(refit=not same_field)
 
     def _show_readonly(self, reason):
+        self._protected = bool(reason)
         text = widgets.protected_words(reason) if reason else ""
         self.ro_banner.setText(text)
         self.ro_banner.setAccessibleName(text)
@@ -2410,24 +2428,30 @@ class BehaviorDoc(QWidget):
                 return False
             (self._view, self._owner), self._readonly = gen, True
         owner = getattr(self, "_owner", "siege") if self._readonly else "siege"
-        why_off = (f"This [{owner}] field's behavior is GENERATED, so the tab renders it "
-                   f"read-only. Edit the [{owner}] block in the Editor form — or delete it "
-                   "there (or Ctrl+Z a fresh stamp) to author [behavior] by hand.")
+        why_off = (self.ro_banner.text() if self._protected else
+                   f"This field's behavior is GENERATED from its {owner} minigame, so the tab "
+                   f"shows it without editing it. Change the [{owner}] block in the field's "
+                   "field.toml — or delete it (or Ctrl+Z a fresh stamp) to add behavior by hand.")
+        locked = self._locked()
         for b in (self.add_unit_btn, self.archetype_btn, self.add_branch_btn,
                   self.remove_unit_btn, self.edit_btn):
-            b.setEnabled(not self._readonly)
+            b.setEnabled(not locked)
             # a disabled button must SAY WHY (Qt shows tooltips on disabled widgets);
             # the live tooltip is stashed once and restored when editing returns
-            if self._readonly:
+            if locked:
                 if b.property("livetip") is None:
                     b.setProperty("livetip", b.toolTip())
                 b.setToolTip(why_off)
             elif b.property("livetip") is not None:
                 b.setToolTip(b.property("livetip"))
-        if self._readonly and self.edit_btn.isChecked():
+        if locked and self.edit_btn.isChecked():
             self.edit_btn.setChecked(False)        # stage edit writes; a view has no writes
-        self.ladder.actions = {} if self._readonly else self._ladder_actions
+        self.ladder.actions = {} if locked else self._ladder_actions
         return True
+
+    def _locked(self):
+        """No edit door opens: a generated [siege] view, or a file Save will not write."""
+        return self._readonly or self._protected
 
     def _render(self, *, refit=False):
         raw = self._view if self._view is not None else self._raw
@@ -2437,14 +2461,14 @@ class BehaviorDoc(QWidget):
             self._selected_unit = names[0] if names else None
         self.head_title.setText(self._member or "Behavior")
         self.head_sum.setText(behaviorscan.summary(raw) + (
-            f"  ·  generated from [{getattr(self, '_owner', 'siege')}] — read-only (edit the "
-            f"[{getattr(self, '_owner', 'siege')}] block in the Editor form)" if self._readonly else ""))
+            f"  ·  generated from its {getattr(self, '_owner', 'siege')} minigame — shown, not edited "
+            f"here (change the [{getattr(self, '_owner', 'siege')}] block in field.toml)" if self._readonly else ""))
         self._fill_cast(cast)
         if refit:
             self._fit_rail()                       # the rail asks for its own longest row
         self._fill_ladder(cast)
         handles = (behaviorscan.stage_handles(raw) if self.edit_btn.isChecked()
-                   and not self._readonly else None)
+                   and not self._locked() else None)
         self.canvas.set_guides(post_guides(raw, handles, Path(self._path).parent if self._path else None))
         self.canvas.set_model(behaviorscan.stage_model(raw), self._selected_unit, refit=refit,
                               handles=handles)
@@ -2743,7 +2767,7 @@ class BehaviorDoc(QWidget):
                 "in the Editor tab's NPCs group, then come back and stamp.")
 
     def _add_unit(self):
-        if self._raw is None or self._readonly:
+        if self._raw is None or self._locked():
             return
         names = behaviorscan.npc_candidates(self._raw)
         if not names:
@@ -2761,8 +2785,8 @@ class BehaviorDoc(QWidget):
 
     def _stamp_siege(self):
         """The [siege] authoring half: write the skeleton, render its read-only view the
-        same tick (the Editor form's [siege] section is the editing surface from here)."""
-        if self._raw is None or self._readonly:
+        same tick (its settings are edited in the field.toml from here)."""
+        if self._raw is None or self._locked():
             return
         try:
             label = behaviorscan.stamp_siege(self._raw)
@@ -2792,7 +2816,7 @@ class BehaviorDoc(QWidget):
         return widgets.exec_and_free(dlg, dlg.picked)    # parented to the doc: freed once it answers
 
     def _stamp_archetype(self):
-        if self._raw is None or self._readonly:
+        if self._raw is None or self._locked():
             return
         if not behaviorscan.npc_candidates(self._raw):
             self.problems_lbl.setText(self._no_free_npcs_msg())

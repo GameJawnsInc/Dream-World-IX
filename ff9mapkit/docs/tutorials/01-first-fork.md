@@ -26,8 +26,11 @@ in a source checkout or a `pip install`; the installer's copy lives in its own e
 ff9mapkit list-fields glgv          # filter by zone code: iccv, grgr, alxt, trno, vgdl, ...
 ```
 
-Zone codes are FBG-folder substrings; `ff9mapkit find-field treno` resolves friendly place names
-to fields when the code isn't known.
+Zone codes are FBG-folder substrings. `ff9mapkit find-field` matches a field id or part of a
+field's file or script name (`ff9mapkit find-field treno`, `grgr`). Friendly place names
+(`"ice cavern"`) work only from a source checkout, which carries the name table the installed kit
+leaves out. In the Workspace, **Fields ▸ Import** ▸ **Cards…** shows every real field's background
+art, so you can pick a room you recognize by sight.
 
 Optionally preview what a fork will and won't reproduce before committing to a donor:
 

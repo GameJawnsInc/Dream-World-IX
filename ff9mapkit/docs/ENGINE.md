@@ -149,7 +149,7 @@ flags (`[[playable]] available_when`) need it (`s172`, with `s171`), and so does
 custom-models, battle-background, or audio pillars. Three ways to get it:
 
 1. **Windows installer or the Workspace (easiest).** The installer's "engine patches" task
-   installs the bundled `dwix-custom-memoria-<version>.zip`; afterwards, the Workspace's gear menu ▸
+   installs the bundled `dwix-custom-memoria-<version>.zip`; afterwards, the Workspace's **Settings** ▸
    **Setup & health…** ▸ **Install engine patches…** installs a downloaded bundle zip (from a
    terminal: `ff9mapkit setup --install-engine <that-zip>`). All three back up what they replace
    automatically before overwriting, to `<FF9>\dwix-engine-backups\<timestamp>\`: the three managed

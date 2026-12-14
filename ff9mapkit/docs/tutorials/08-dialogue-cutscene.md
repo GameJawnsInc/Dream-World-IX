@@ -30,7 +30,7 @@ label = "Zone (x z; x z; ...)"
 widget = "form:choice.zone"
 
 [[tutorial.ui]]
-label = "gEventGlobal bit"
+label = "Flag number"
 widget = "form:flag.index"
 
 [[tutorial.ui]]
@@ -68,7 +68,7 @@ items, charge gil, and set story flags.
    starts ([S2](s2-add-an-npc.md) covers the NPC form). A new NPC has no position, and the build
    refuses one without it.
 2. **A story flag.** Select **Flags** → **Add Flag** and name it `bought_potion`. Its
-   **gEventGlobal bit** is filled in for you from the safe author band.
+   **Flag number** is filled in for you from the safe author band.
 3. **The choice.** Select **Choices** → **Add Choice**. In its form, set **NPC** to `Merchant`
    (it must match the NPC's **Name**) and **Prompt** to `Buy a Potion for 100 gil?`.
 

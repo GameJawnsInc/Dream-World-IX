@@ -115,7 +115,7 @@ class AnimPickerDialog(clipplayer.ClipPlayer, QDialog):
             text = f"No model resolved for this {label} — nothing to preview."
         else:
             src = {"archetype": "from its archetype", "preset": "from its preset",
-                   "model": "from its model =", "player": "from [player] model =",
+                   "model": "from its Model setting", "player": "from Player & entry's Walk-as model",
                    "player-default": "the stock player avatar (Zidane)"}.get(
                        getattr(self.block, "source", ""), "")
             text = f"Clips {self.model.name} can play" + (f"  ·  {src}" if src else "")

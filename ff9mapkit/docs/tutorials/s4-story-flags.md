@@ -29,7 +29,7 @@ label = "Name"
 widget = "form:flag.name"
 
 [[tutorial.ui]]
-label = "gEventGlobal bit"
+label = "Flag number"
 widget = "form:flag.index"
 
 [[tutorial.ui]]
@@ -73,7 +73,7 @@ animation, and FF9's centered *"Received …!"* box:
 - **Opened-flag** — the save bit that records the loot. The Workspace has already filled in a
   free number (8712 in a room with no flags yet). To read it from another entry, give it a name:
   add a **Flag** entry with **Name** `chest_potion`, and put the name here in place of the number.
-  The new entry's **gEventGlobal bit** offers the next free number (8713), since 8712 already
+  The new entry's **Flag number** offers the next free number (8713), since 8712 already
   belongs to the chest; either works, as long as the chest and the NPC both use the name.
 
 ## 2. Gate an NPC on the flag

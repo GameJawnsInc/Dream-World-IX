@@ -215,13 +215,14 @@ def list_fields(pattern=None, game=None):
 
 def _repo_root() -> Path:
     """Repo root (…/ff9mapkit/ff9mapkit/extract.py -> repo) -- to locate the user-local reference data
-    (the HW manifest + the import-all archive). Both are gitignored, so callers degrade if absent."""
+    (the HW manifest + the import-all archive). Neither ships in an installed kit (the manifest is tracked in
+    the repo; the archive is gitignored), so callers degrade if absent."""
     return Path(__file__).resolve().parents[2]
 
 
 def _manifest_field_names() -> dict:
-    """{field_id: friendly name} from the (gitignored, user-local) HW `reference/field-manifest.tsv`, or
-    {} if it isn't present. col2 = id, col3 = name (e.g. 'Memoria/Outside')."""
+    """{field_id: friendly name} from the repo's `reference/field-manifest.tsv` (a source checkout only -- not
+    package data), or {} if it isn't present. col2 = id, col3 = name (e.g. 'Memoria/Outside')."""
     p = _repo_root() / "reference" / "field-manifest.tsv"
     names: dict = {}
     if p.exists():

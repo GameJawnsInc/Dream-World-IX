@@ -157,7 +157,11 @@ def _push_var(var_class, idx: int) -> bytes:
     c = _cls(var_class)
     if 0 <= idx <= 0xFF:
         return bytes([c, idx])
-    return bytes([c | 0x20]) + struct.pack("<H", idx & 0xFFFF)
+    if not 0 <= idx <= 0xFFFF:
+        # Masking would encode a DIFFERENT variable (70000 & 0xFFFF = 4464, a real story flag), the silent
+        # save-corrupter eb/opcodes.py already refuses for immediates. Refuse it here too.
+        raise ValueError(f"variable index {idx} does not fit the script's 2-byte index (0-65535)")
+    return bytes([c | 0x20]) + struct.pack("<H", idx)
 
 
 # --- expression statements (opcode 0x05 + token stream) ---

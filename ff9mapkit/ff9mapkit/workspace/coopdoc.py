@@ -69,10 +69,10 @@ GUEST_TERMS = (
     "On the early world maps of disc 1 you walk your own copy on foot beside the host, but going into "
     "places, vehicles and travel from the full map stay theirs: you rejoin them at their next stop. On the "
     "other world maps, or while the host rides, the host drives and you wait for their next stop. While you "
-    "are paired there is no saving. When both builds have it (s168 or newer), the main menu opens on the "
-    "host's party, view only: you can look but not change anything, and it closes by itself when the host "
-    "moves on. With an older build on either side there is no main menu. When the session ends your game "
-    "reloads your own autosave, untouched."
+    "are paired there is no saving. When both builds have it (this kit's latest engine patches), the main "
+    "menu opens on the host's party, view only: you can look but not change anything, and it closes by itself "
+    "when the host moves on. With an older build on either side there is no main menu. When the session "
+    "ends your game reloads your own autosave, untouched."
 )
 
 START_LABEL = {True: "Start hosting", False: "Join game"}

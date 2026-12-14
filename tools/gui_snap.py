@@ -908,6 +908,18 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
     def judged(ct):
         ct._timer.stop()
         ct._check()
+
+    def landed(what, done):
+        """Wait out the recipe bar's worker until ``done()`` (GUI audit :441 moved an edit's lift, its put-back and its
+        cancel off the window's thread): grabbed or carried on before it, the snap showed a half-way state and the
+        next card was refused while the bar still held the draft."""
+        import time as _time
+        for _ in range(400):
+            if done():
+                return
+            _settle(1)
+            _time.sleep(0.01)
+        raise AssertionError(f"world:3d-coast-minted: {what} never landed -- snap void")
     try:
         fresh_draft(1)
         doc.set_view_mode("3d", sync=True)
@@ -942,12 +954,25 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
         _grab(ctx, "world-3d-coast-minted-middle", win)
         ct.close_tool()
         bar = doc._recipe
+
+        class Fuse:                                      # (the bar's world-fuse: composed, no bytes -- the edit's lift
+            def start(self, argv, cwd, done):            # and its Cancel's put-back ran a REAL job here, left running:
+                done(0, "")                              # the bar held the draft and the next card never opened)
+
+            def kill(self):
+                pass
+
+            def busy(self):
+                return False
+        bar._runner = Fuse()
         bar.select(0)
         bar.edit()
+        landed("the edit's lift", lambda: not bar._steps.busy() and doc._coast is not None and doc._coast.editing())
         judged(doc._coast)
         frame(mx, mz - 12.0, 120.0, yaw=0.0, pitch=50.0)
         _grab(ctx, "world-3d-coast-minted-edit", win)
         doc._coast.close_tool()                          # (cancels the edit: the draft as it was)
+        landed("the edit's cancel", lambda: not bar.holding())
         # the review of the card: a stretch clicked on another's headland, that one Removed (the later one keeps its
         # place along the coast, said); its Accept (the card back, its line saying the write landed); and an island
         # whose stretch the handles cannot say (refused at the click)
@@ -958,17 +983,6 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
         stacked = {**base, "coast_edits": [list(a), list(b)]}
         fresh_draft(1, stacked)
         doc._recipe.refresh()
-
-        class Fuse:                                      # (the bar's put-back of the forest: composed, no bytes)
-            def start(self, argv, cwd, done):
-                done(0, "")
-
-            def kill(self):
-                pass
-
-            def busy(self):
-                return False
-        doc._recipe._runner = Fuse()
         ct = doc.open_coast(sync=True)
         (ma, mza), _mb = CE.placed_points(stacked)
         ct.place(ma, mza, 3.2)
@@ -977,6 +991,7 @@ def _snap_world_coast_minted(ctx: _Ctx, win) -> None:
         frame(ma, mza - 10.0, 150.0, yaw=10.0, pitch=52.0)
         _grab(ctx, "world-3d-coast-minted-carried", win)
         ct.accept_btn.click()
+        landed("the Accept's write", lambda: not doc._recipe.holding() and not doc._recipe._steps.busy())
         _settle(6)
         _grab(ctx, "world-3d-coast-minted-written", win)
         odd = {**base, "coast_edits": [[*e1[:2], 30.5, 4.0]]}
@@ -4482,8 +4497,8 @@ def _screenplay_campaign(state: str) -> Path:
             a = 'requires = ["hilde_confessed"]\nrequires_clear = ["peace_signal"]'
             assert a in text, "screenplay:problems: S14's gate moved -- snap void"
             text = text.replace(a, a.replace('["hilde_confessed"]', '["hilde_confesed"]'), 1)
-            c = '{who = "Sentry", say = "Then you can go back down on them."}'
-            assert c in text, "screenplay:problems: S01's Sentry line moved -- snap void"
+            c = '{who = "Sentry", say = '                # (S01's first plain Sentry line, whatever he says: the
+            assert c in text, "screenplay:problems: S01's Sentry line moved -- snap void"   # act-1 rewrite moved it)
             text = text.replace(c, c.replace('"Sentry"', '"Lotte"'), 1)
         (root / "story.toml").write_text(text, encoding="utf-8")
     if state == "review":                              # a review under way: three verdicts and two notes
@@ -4985,6 +5000,15 @@ INSPECTOR_ROWS = {"npc": "npc:0", "problem": "npc:1", "list": "npc", "flag": "fl
                   "crowded": "npc:3"}
 
 
+def _open_insp_card(win) -> None:
+    """Open the Editor's card beside the room, the way the author does (one drag of its edge), when it starts shut
+    (direction B): grabbed shut, the card's scroll area is 0 px wide and the snap "grabbed nothing"."""
+    sp = win._central_split
+    if sp.sizes()[2] == 0:
+        sp.moveSplitter(sp.width() - 300, 2)
+        _settle(6)
+
+
 def _snap_inspector_doors(ctx: _Ctx) -> None:
     """``insp:doors`` -- a two-field campaign, built in scratch: GLADE (the entry) has two doors into
     TRAIL, one whose entrance TRAIL has an arrival row for and one it does not, and TRAIL has an
@@ -5020,6 +5044,7 @@ def _snap_inspector_doors(ctx: _Ctx) -> None:
     assert win.open_campaign(root / "campaign.toml"), "insp:doors: the scratch campaign must open -- snap void"
     win._goto_row("TRAIL", "player")
     _settle(8)
+    _open_insp_card(win)
     body = win.insp_body.text()
     assert "DOORS THAT ARRIVE HERE" in body, "insp:doors: the Player card lists no doors -- snap void"
     print(f"      {body.count('goto:obj:GLADE:gateway:')} door link(s); "
@@ -5055,6 +5080,7 @@ def _snap_inspector_unreachable(ctx: _Ctx) -> None:
             "insp:unreachable: the scratch campaign must open -- snap void"
         win.tree.setCurrentItem(win._member_items["TRAIL"])
         _settle(8)
+        _open_insp_card(win)
         body = win.insp_body.text()
         assert "unreachable from the entry" in body, "insp:unreachable: TRAIL's card does not say so -- snap void"
         ink = win._derived("error_text")
@@ -5559,7 +5585,9 @@ def _fork_battle_reading(dlg) -> None:
 # cursor in the box at fault (scrolled into view when the body scrolls). These pin that state through the
 # real opener: type into the rows a form labels, press the dialog's real OK (the snap's exec patch still
 # rejects, so nothing is made). New Journey's bad box is its LOWEST, so a short screen shows the scroll.
-REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Area (≥10)", "abc")]),
+# (A label is matched whole, else by its words before " (": the dialog's range note moved from "Area (≥10)" to
+# "Area (10–99)" and the snap went void on the note, not the box.)
+REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Area", "abc")]),
                    "new-journey-refused": ("new-journey", [("Hub name", "My Hub"), ("Scenario", "soon")]),
                    # a refusal that WRAPS: the dialog grows to give it every line and OK / Cancel keep
                    # their height (it was cut to ~1.5 lines with the button labels clipped)
@@ -5595,10 +5623,16 @@ def _press_ok_with(fills):
                 if li is not None and fi is not None and isinstance(li.widget(), QLabel) \
                         and isinstance(fi.widget(), QLineEdit):
                     boxes[li.widget().text()] = fi.widget()
+        def stem(text):
+            return text.split(" (", 1)[0].rstrip(":").strip()
         for label, text in fills:
-            if label not in boxes:
-                raise KeyError(f"no {label!r} box in {dlg.windowTitle()!r} -- snap void")
-            boxes[label].setText(text)
+            box = boxes.get(label)
+            if box is None:
+                same = [w for t, w in boxes.items() if stem(t) == stem(label)]
+                if len(same) != 1:
+                    raise KeyError(f"no {label!r} box in {dlg.windowTitle()!r} (has {sorted(boxes)}) -- snap void")
+                box = same[0]
+            box.setText(text)
         dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
     return prepare
 
@@ -5694,6 +5728,13 @@ def all_surfaces() -> list[str]:
 
 
 def main() -> None:
+    # A cp1252 console (a plain Windows terminal) raised UnicodeEncodeError on the first "—" or "▸" a surface printed
+    # and lost the run: say every character, replacing what the console cannot show.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):     # (a stream that is not a TextIOWrapper: left as it is)
+            pass
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("surfaces", nargs="*", help="home:<state> | tab:<name> | dlg:<name> | all")
     ap.add_argument("--theme", default="mist", help="palette key (dark/light/mist/nord/...)")

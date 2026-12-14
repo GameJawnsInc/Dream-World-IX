@@ -245,10 +245,32 @@ def test_construction_and_feed_touch_no_files(doc, monkeypatch):
 def test_no_field_and_no_behavior_show_teaching_guides(doc):
     doc.show_none()
     assert doc._stack.currentWidget() is doc._guide_page
-    assert any("[behavior]" in t for t in _labels(doc._guide_page))
+    assert any("AI of a field's NPCs" in t for t in _labels(doc._guide_page))
     doc.show_field("PLAIN", {"field": {"name": "PLAIN"}}, None)
     assert doc._stack.currentWidget() is doc._guide_page
-    assert any("no [behavior] block" in t for t in _labels(doc._guide_page))
+    assert any("have no behavior yet" in t for t in _labels(doc._guide_page))
+    # the front door no longer calls an editable tab "read-only"; the guide links the web guide, not a repo path
+    texts = " ".join(_labels(doc._guide_page))
+    assert "docs/BEHAVIOR.md" not in texts and "examples/siege" not in texts
+
+
+def test_a_protected_field_offers_no_edit_door(doc):
+    """A bundled example (Save refuses it) shows the read-only banner, so the guide's Add / Stamp / Generate
+    doors are off too -- with the banner's sentence as the reason -- and the content page's edit buttons."""
+    doc.show_field("PLAIN", {"field": {"name": "PLAIN"}}, None, readonly_reason="that is a bundled example")
+    assert not doc.ro_banner.isHidden()
+    btns = {b.text(): b for b in doc._guide_page.findChildren(QPushButton)}
+    for label in ("Add a behavior unit…", "Stamp an archetype…", "Generate a siege minigame…"):
+        assert not btns[label].isEnabled(), label
+        assert btns[label].toolTip() == doc.ro_banner.text()
+    assert btns["Behavior guide"].isEnabled()              # reading the guide is not an edit
+    doc._add_unit()                                         # and the guard holds behind the button
+    assert "behavior" not in doc._raw
+    doc.show_field("BGLADE", demo_raw(), None, readonly_reason="that is a bundled example")
+    assert doc._stack.currentWidget() is doc._content
+    assert not doc.add_unit_btn.isEnabled() and not doc.archetype_btn.isEnabled()
+    doc.show_field("BGLADE", demo_raw(), None)               # writable again: the doors come back
+    assert doc.add_unit_btn.isEnabled()
 
 
 # --------------------------------------------------------------------------- the projections
@@ -679,7 +701,7 @@ def test_siege_stamp_flow_lands_in_the_read_only_view(edoc):
     edoc._stamp_siege()                            # the guide's third action
     assert "siege" in raw and "behavior" not in raw
     assert edoc._stack.currentWidget() is edoc._content
-    assert edoc._readonly and "read-only" in edoc.head_sum.fullText()
+    assert edoc._readonly and "shown, not edited here" in edoc.head_sum.fullText()
     assert edoc._edits == [("BARE", "generate [siege] minigame")]
     edoc._stamp_siege()                            # a second stamp: the read-only guard
     assert len(edoc._edits) == 1                   # refuses silently (the door only exists
@@ -699,7 +721,7 @@ def test_a_siege_field_renders_its_generated_behavior_read_only(edoc):
     edoc.show_field("REDOUBT", raw, None)
     assert edoc._stack.currentWidget() is edoc._content      # NOT the no-behavior guide
     assert edoc._readonly and edoc._view is not raw
-    assert "read-only" in edoc.head_sum.fullText()   # the label elides; content = fullText
+    assert "shown, not edited here" in edoc.head_sum.fullText()   # the label elides; content = fullText
     assert not edoc.add_unit_btn.isEnabled() and not edoc.edit_btn.isEnabled()
     rows = _ladder_rows(edoc.ladder)
     assert rows and not any(w for r in rows for w in r.findChildren(QPushButton))

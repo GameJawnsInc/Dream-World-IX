@@ -5,9 +5,9 @@ title: "[bug] "
 labels: bug
 ---
 
-> Dream World IX is a fan-made authoring toolkit and ships **no** Final Fantasy IX game data.
-> Please do not paste FF9 game bytes (decompiled scripts, `.eb`/`.mes`/`.bgx`/`.bgi` contents)
-> into an issue — describe the problem instead. See [PROVENANCE](../../ff9mapkit/docs/PROVENANCE.md).
+> Dream World IX is a fan-made authoring toolkit. Its published package contains no Final Fantasy IX
+> game data. Please do not paste FF9 game bytes (decompiled scripts, `.eb`/`.mes`/`.bgx`/`.bgi`
+> contents) into an issue; describe the problem instead. See [PROVENANCE](../../ff9mapkit/docs/PROVENANCE.md).
 
 ### What happened
 
@@ -17,18 +17,22 @@ A clear description of the bug.
 
 What you thought should happen instead.
 
-### Exact command
+### What you did
 
-The exact command you ran (copy/paste, including flags):
+In the Workspace: the tab you were on, the buttons you clicked, and the dialog choices, in order.
+
+If you used the command line, the exact command (copy/paste, including flags):
 
 ```
-py -m ff9mapkit ...
+ff9mapkit ...
 ```
 
-### `doctor` output
+### Setup & health
 
-The output of `py -m ff9mapkit doctor` (it reports the kit version, the resolved game install,
-the mod root, and whether templates are extracted):
+In the Workspace, open **Settings** (the sliders icon) ▸ **Setup & health…** and attach a screenshot.
+It shows your game install, the templates, and the Memoria engine.
+
+If you use the command line, paste the output of `ff9mapkit doctor` instead:
 
 ```
 (paste here)
@@ -37,14 +41,14 @@ the mod root, and whether templates are extracted):
 ### Field
 
 - **Field id** (the `--id`, or the real field you forked):
-- **Novel or forked?** novel (from-scratch / BG-borrow) **or** forked — and if forked, which mode
-  (`--editable` / `--native` / `--verbatim`).
+- **Novel or forked?** novel (from-scratch / BG-borrow) **or** forked. If forked, which mode
+  (`--editable` / `--native` / `--verbatim`), if you know it.
 
 ### Environment
 
 - **OS:** (e.g. Windows 11)
-- **Python version:** (`py --version`)
-- **ff9mapkit version:** (from `doctor`, or `py -m ff9mapkit --version`)
+- **Dream World IX version:** Workspace: **Settings** ▸ **About Dream World IX**. Command line:
+  `ff9mapkit --version`.
 
 ### Screen capture (for in-game / visual bugs)
 

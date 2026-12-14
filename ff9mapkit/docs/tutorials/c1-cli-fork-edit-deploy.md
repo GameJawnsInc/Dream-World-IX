@@ -34,8 +34,11 @@ It must report the game install found and `templates : extracted`.
 ff9mapkit list-fields glgv          # filter by zone code: iccv, grgr, alxt, trno, vgdl, ...
 ```
 
-Zone codes are FBG-folder substrings; `ff9mapkit find-field treno` resolves friendly place names
-when the code isn't known. To see what a fork will and won't reproduce before committing:
+Zone codes are FBG-folder substrings. `ff9mapkit find-field` matches a field id or part of a
+field's file or script name (`ff9mapkit find-field treno`, `grgr`). Friendly place names
+(`"ice cavern"`) work only from a source checkout, which carries the name table the installed kit
+leaves out; the Workspace's **Fields ▸ Import** ▸ **Cards…** shows every real field's background
+art instead. To see what a fork will and won't reproduce before committing:
 
 ```powershell
 ff9mapkit fork-report glgv_map792_gv_rm1_0 --explain

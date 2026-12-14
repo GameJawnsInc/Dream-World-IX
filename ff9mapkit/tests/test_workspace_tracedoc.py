@@ -2198,7 +2198,7 @@ def test_a_cut_out_entry_leads_with_what_the_author_must_know(app, tmp_path, mon
     monkeypatch.setattr(doc, "_ask_cutout", lambda: None)
     doc.fg_btn.setChecked(True)
     doc._on_contact(230.0, 320.0)
-    assert doc.fg_box.itemText(0) == "fg0 · needs its PNG"
+    assert doc.fg_box.itemText(0) == "fg0 · no PNG attached"
     snip = tmp_path / "pillar_snip.png"
     Image.new("RGBA", (40, 180), (68, 60, 82, 255)).save(snip)
     monkeypatch.setattr(doc, "_ask_cutout", lambda: str(snip))
@@ -2670,9 +2670,9 @@ def test_a_traced_door_over_the_projects_own_is_judged_by_the_overlap_law(app, t
     assert len(mine) == 1 and "overlaps" in (mine[0]["warn"] or ""), mine
     assert all(r["warn"] is None for r in ctx)          # judged for overlap, nothing else
     doc._refresh()
-    assert "1 with law warnings" in doc.status.text(), doc.status.text()
+    assert "1 zone with a problem" in doc.status.text(), doc.status.text()
     zones = doc.ins_zones.text()                        # the trace's row, never the project's too
-    assert "· 1 with law warnings" in zones and "2 with law" not in zones, zones
+    assert "· 1 with a problem" in zones and "2 with a problem" not in zones, zones
     assert doc.ins_zones.property("state") == "warn"
 
 

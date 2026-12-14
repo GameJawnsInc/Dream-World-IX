@@ -1304,6 +1304,34 @@ def _validate_verbatim_retarget(project: FieldProject, problems: list) -> None:
             return                                        # one report per table; every language agrees
 
 
+# The save keeps 2048 bytes of story flags (gEventGlobal), so a flag is a number 0-16383. A larger one used to
+# pass lint, Check, build and deploy: above 65535 the script encoder masked it to a REAL story flag (70000 ->
+# 4464), and 16384-65535 addresses past the end of the save's flag array.
+SAVE_FLAG_COUNT = 2048 * 8
+
+
+def _validate_flag_capacity(project: FieldProject, problems: list) -> None:
+    seen = set()
+    try:
+        values = list(_flags._iter_flag_refs(project.raw))
+        try:
+            values += list(_flags.collect_flag_defs(project.raw).values())
+        except ValueError:                                # a malformed [[flag]] table -- reported by validate
+            pass
+    except Exception:                                     # noqa: BLE001 -- never crash validate
+        return
+    for v in values:
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, str) and v.strip().isdigit():
+            v = int(v.strip())
+        if isinstance(v, int) and v >= SAVE_FLAG_COUNT and v not in seen:
+            seen.add(v)
+            problems.append(f"story flag {v} is past the end of the save, which holds flags 0-"
+                            f"{SAVE_FLAG_COUNT - 1}; your own flags go from {_flags.FIRST_SAFE_FLAG} to "
+                            f"{_flags.SAFE_CUSTOM_END - 1}. Use a named [[flag]] or a number in that range.")
+
+
 def _validate_music(project: FieldProject, problems: list) -> None:
     """OFFLINE check: a [music] song on a VERBATIM fork REPLACES the donor's field BGM in place (at build via
     music.replace_field_music). Surface the no-replaceable-BGM case (a silent / expression-scored donor) in
@@ -1311,6 +1339,18 @@ def _validate_music(project: FieldProject, problems: list) -> None:
     (a fresh play, always valid), so there is nothing to pre-check there."""
     mus = project.raw.get("music") or {}
     song = mus.get("song")
+    if song is not None:
+        num = song if isinstance(song, int) and not isinstance(song, bool) else None
+        if num is None and isinstance(song, str) and song.strip().isdigit():
+            num = int(song.strip())
+        if num is None:
+            problems.append(f"[music] song = {song!r} -- give the song's NUMBER, not its name. Find it on "
+                            f"Assets > Sounds in the Workspace (or `ff9mapkit music-list`).")
+            return
+        if not 0 <= num <= 0xFFFF:
+            problems.append(f"[music] song = {num} is not a song number (they run from 0 up; see Assets > Sounds "
+                            f"or `ff9mapkit music-list`).")
+            return
     custom = song is None and mus.get("file")            # a custom track takes the same route: it replaces the
     if (song is None and not custom) or "verbatim_eb" not in project.raw:   # donor's own BGM, so it fails the
         return                                            # same way (lint said OK, then the build refused it)
@@ -1550,6 +1590,7 @@ def validate(project: FieldProject) -> list[str]:
     _validate_mechanisms(project, problems)
     _validate_folklore(project, problems)
     _validate_summon(project, problems)
+    _validate_flag_capacity(project, problems)
     story_names = _story_names(project)
     # the [[flag]] table's own errors, reported DIRECTLY: _story_names degrades to {} on a bad
     # table (so name resolution can report unknowns), which left a table nobody references
@@ -1589,11 +1630,9 @@ def validate(project: FieldProject) -> list[str]:
                                 "this is a deliberate in-place edit of that real field, record the fork "
                                 f"([field] source_field = {_fid} / [verbatim_eb] donor = {_fid}).")
             elif _pack.WORLD_ID_LO <= _fid <= _pack.WORLD_ID_HI:
-                problems.append(f"[field] id {_fid} lands in the engine-reserved world-map hole "
-                                f"{_pack.WORLD_ID_LO}-{_pack.WORLD_ID_HI} (EventDB[{_pack.WORLD_ID_LO}.."
-                                f"{_pack.WORLD_ID_HI}] = the world-state dispatchers EVT_WORLD_WORLD00..12) -- "
-                                "a FieldScene there clobbers the world scripts: every field->overworld "
-                                "transition in that world state black-screens. Pick an id clear of the hole.")
+                problems.append(f"[field] id {_fid} is in the world-map hole: {_pack.WORLD_ID_LO}–"
+                                f"{_pack.WORLD_ID_HI} are used by the world map (a field there breaks walking "
+                                "out onto it); pick another id.")
         except (TypeError, ValueError):
             problems.append(f"[field] id must be an integer (got {f['id']!r})")
     if "area" in f and int(f["area"]) < 10:
@@ -1777,6 +1816,10 @@ def validate(project: FieldProject) -> list[str]:
                             f"never resolves, so walking into this door BLACK-SCREEN softlocks the "
                             f"game (in-game 2026-07-29). Set the real destination id "
                             f"(reference/field-manifest.tsv names the stock fields).")
+        elif isinstance(gw["to"], int) and gw["to"] > 32767:
+            problems.append(f"[[gateway]] to = {gw['to']} is above 32767, the highest field number the game "
+                            f"can load -- no field has that id, so the door would black-screen. Set the real "
+                            f"destination id.")
         if str(gw.get("to")).strip().lower() == "worldmap":
             rk = gw.get("region_key", 62)
             if not isinstance(rk, int) or isinstance(rk, bool) or not (1 <= rk <= 255):

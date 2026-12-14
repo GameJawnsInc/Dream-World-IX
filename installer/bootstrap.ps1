@@ -150,6 +150,11 @@ if (-not (Test-Path (Join-Path $bin "ff9mapkit.exe"))) {
 # instructions if Memoria isn't installed yet, so this stays a simple pass-through.
 $ff9 = Join-Path $bin "ff9mapkit.exe"
 $engineRequested = ($EngineZip -ne "") -and (Test-Path $EngineZip)
+# setup writes its engine outcome here (one word: applied / already / old-memoria / no-memoria / failed /
+# not-requested / no-game) so this script and the installer's Finished page say what really happened.
+$resultFile = Join-Path $PSScriptRoot "setup-result.txt"
+Remove-Item -LiteralPath $resultFile -ErrorAction SilentlyContinue
+$env:FF9MAPKIT_SETUP_RESULT = $resultFile
 Write-Host ""
 Write-Host "Running first-time setup (detecting your FINAL FANTASY IX install)..."
 if ($engineRequested) {
@@ -159,20 +164,36 @@ if ($engineRequested) {
   & $ff9 setup
 }
 $setupRc = $LASTEXITCODE
+$engineResult = ""
+if (Test-Path -LiteralPath $resultFile) { $engineResult = (Get-Content -LiteralPath $resultFile -TotalCount 1).Trim() }
+$addPatches = "in the Workspace: Settings > Setup & health... > Install engine patches..."
 
 Write-Host ""
 Write-Host "===================================================================="
 Write-Host " Dream World IX installed."
 Write-Host "   GUI:  $bin\ff9mapkit-workspace.exe   (Start Menu shortcut created)"
 Write-Host "   CLI:  ff9mapkit   (open a NEW terminal so PATH refreshes)"
-if ($setupRc -eq 0) {
+if ($engineResult -eq "old-memoria") {
   Write-Host ""
-  if ($engineRequested) {
-    Write-Host " Engine patches: see the setup output above for whether they were applied."
-    Write-Host " (A later Memoria update / re-patch reverts them -- just re-run setup --install-engine.)"
+  Write-Host " Engine patches NOT installed: your Memoria is older than the version they are built on."
+  Write-Host " Update Memoria (https://github.com/Albeoris/Memoria/releases), then add them"
+  Write-Host "   $addPatches"
+} elseif ($engineResult -eq "failed") {
+  Write-Host ""
+  Write-Host " Engine patches NOT installed: the install failed (see the setup output above)."
+  Write-Host " Your game is unchanged. Try again $addPatches"
+} elseif ($setupRc -eq 0) {
+  Write-Host ""
+  if ($engineResult -eq "applied" -or $engineResult -eq "already") {
+    Write-Host " Engine patches: installed. A later Memoria update or re-patch reverts them; add them again"
+    Write-Host "   $addPatches"
+  } elseif ($engineResult -eq "no-memoria") {
+    Write-Host " Engine patches NOT installed: Memoria isn't in your FF9 folder yet."
+    Write-Host " Install Memoria (https://github.com/Albeoris/Memoria), then add them"
+    Write-Host "   $addPatches"
   } else {
-    Write-Host " You're set up. To play FORKED real fields, install the engine bundle (optional):"
-    Write-Host "     ff9mapkit setup --install-engine <dwix-custom-memoria.zip>"
+    Write-Host " You're set up. To play FORKED real fields, add the engine patches (optional)"
+    Write-Host "   $addPatches"
   }
 } else {
   Write-Host ""

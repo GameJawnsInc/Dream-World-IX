@@ -249,6 +249,12 @@ _REWRITES = (
      "The story flag (a saved on/off switch) you're setting sits in a range the game reserves for its "
      "moogle-mail system and its own bookkeeping, so writing there could corrupt the save.",
      "Use a flag number of 8712 or higher — the safe custom range for your own flags."),
+    # lint_flag_bands' own wording ("inside FF9's reserved '<name>' region (...) -- writing here corrupts real
+    # save/engine state") never contained the bare phrase above, so its plain-language help was unreachable
+    ("corrupts real save",
+     "The story flag (a saved on/off switch) you're setting sits in a range the game reserves for its "
+     "own bookkeeping, so writing there could corrupt the save.",
+     "Use a flag number of 8712 or higher — the safe custom range for your own flags."),
     ("field id must be a number",
      "The 'Field id' box needs a plain number — the id to give your new forked field — and what you typed "
      "isn't one.",

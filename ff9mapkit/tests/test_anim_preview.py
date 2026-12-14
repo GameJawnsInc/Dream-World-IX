@@ -11,7 +11,7 @@ Three mechanisms, each fenced against the no-op:
     frames", and a frameReady for a clip the strip did not arm paints NOTHING (the identity fence
     lives at the slot, because a queued emit can outrun any counter);
   * the CLIP LIST -- ``catalog.clip_inventory`` rows carry the id they fill in and mark cross-form
-    clips, and the one "Copy anims= snippet" button writes a TOML inline table.
+    clips, and the one "Copy movement clips" button writes a TOML inline table.
 
 Headless (offscreen); EVERY cache read is pinned to a scratch ``FF9MAPKIT_DATA`` (it moves BOTH the
 cache dir and the templates dir) and the doc tests use a service double, so nothing here can reach

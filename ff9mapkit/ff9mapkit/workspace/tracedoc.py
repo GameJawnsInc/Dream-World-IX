@@ -585,7 +585,7 @@ class TraceDoc(QWidget):
         say(self.ins_zones,
             [f"Zones: {len(self._regions)}",
              f"{plural(rg_untargeted, 'door')} without a target" if rg_untargeted else "",
-             f"{warned} with law warnings" if warned else "",
+             f"{warned} with a problem (point at a zone to read it)" if warned else "",
              f"{rg_bad} hidden above the horizon" if rg_bad else "",
              f"plus {len(self._context)} of the project's own" if self._context else "",
              f"{ctx_hidden} of those cannot be drawn at this pitch" if ctx_hidden else ""],
@@ -857,7 +857,8 @@ class TraceDoc(QWidget):
                         warns.append(f"{rg_untargeted} door{'' if rg_untargeted == 1 else 's'} "
                                      f"without a target (right-click → Set gateway target)")
                     if warned:
-                        warns.append(f"{warned} with law warnings")
+                        warns.append(f"{warned} zone{'' if warned == 1 else 's'} with a problem "
+                                     f"(point at one to read it)")
                     if rg_bad:
                         warns.append(f"{rg_bad} zone{'' if rg_bad == 1 else 's'} above the "
                                      f"horizon, hidden — slide the pitch back to see "
@@ -911,7 +912,7 @@ class TraceDoc(QWidget):
                 parts.append("invalid contact")
             if f.get("kind") == "snip":
                 parts.append("snip")
-            parts.append(Path(f["image"]).name if f.get("image") else "needs its PNG")
+            parts.append(Path(f["image"]).name if f.get("image") else "no PNG attached")
             self.fg_box.addItem(" · ".join(parts))
             self.fg_box.setItemData(i, f"contact ({cx:g},{cy:g}) · "
                                        + (f"z {z}" if err is None else err),
@@ -1580,7 +1581,7 @@ class TraceDoc(QWidget):
         except _image_errors() as e:                   # nothing changed: no Undo step for it,
             self._history.pop()                        # and what Redo could put back still can
             self._stamped, self._future = stamped, future
-            self._refresh(f"Could not read {Path(path).name} ({e}) — fg{i} still needs its PNG.",
+            self._refresh(f"Could not read {Path(path).name} ({e}) — fg{i} still has no PNG attached.",
                           "error")
             return
         self._refresh_cutouts()

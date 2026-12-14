@@ -139,7 +139,9 @@ def test_scan_renders_cells_summary_and_crumb(app, tmp_path):
     assert len(_cells_in_scene(doc.canvas)) == 3
     s = doc.summary_lbl.text()
     assert "3 blocks" in s and "2 landmasses" in s
-    assert "1 stale" in s, "the stale mirror is named in the summary, not hidden in a tooltip"
+    assert "out of date for 1 block" in s, "the stale mirror is named in the summary, not hidden in a tooltip"
+    assert "Re-mirror to disc 4" in s and "world-mirror" not in s, "the summary names the tab's control, not a verb"
+    assert doc.mirror_btn.isVisibleTo(doc._atlas_page), "...and the control is there to press"
     assert doc.crumb_label() == "World — FF9CustomMap-world"
     assert doc.folder_box.count() == 2 and doc.folder_box.currentText() == "FF9CustomMap-world"
     assert doc.folder_box.itemText(1) == "Start a blank world in FF9CustomMap-world…"     # (rung C31)
@@ -165,11 +167,69 @@ def test_the_stale_mirror_wears_warn_in_the_details(app, tmp_path):
     doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda explicit=None: game)
     doc.refresh(sync=True)
     doc.canvas.select((4, 17))
-    assert "stale" in doc.sel_chip.text() and "world-mirror" in doc.sel_chip.text()
+    assert doc.sel_chip.text() == "disc 4 copy out of date"
     assert doc.sel_chip.property("kind") == "warn" and doc.sel_chip.isVisibleTo(doc)
     doc.canvas.select((3, 17))
     assert "current" in doc.sel_chip.text()
     assert doc.sel_chip.property("kind") == "good"           # the warn kind is LEFT, not latched
+
+
+class _MirrorRun:
+    """A job runner for Re-mirror to disc 4: records each argv; ``fix`` makes the stale cell current (what the real
+    world-mirror writes) before answering ``(code, text)``. ``hold`` records but never answers (a running job)."""
+
+    def __init__(self, code=0, text="mirrored 1 file(s)", fix=None, hold=False):
+        self.argvs, self.code, self.text, self.fix, self.hold, self.pending = [], code, text, fix, hold, None
+
+    def start(self, argv, cwd, done):
+        self.argvs.append([str(a) for a in argv])
+        if self.hold:
+            self.pending = done
+            return
+        if self.code == 0 and self.fix is not None:
+            self.fix()
+        done(self.code, self.text)
+
+    def kill(self):
+        pass
+
+
+def test_re_mirror_to_disc_4_runs_world_mirror_on_the_shown_folder_then_rescans(app, tmp_path):
+    """The stale-mirror warning names a control the tab HAS: Re-mirror to disc 4 runs world-mirror on the shown folder
+    (through a job runner, like Redraw world map), the folder box, Rescan, the 3D view and the Edit the map menu wait
+    while it writes, and the scan after it finds the mirror current and hides the button again."""
+    game = _fake_game(tmp_path)
+    mod = game / "FF9CustomMap-world"
+    d1, d4 = (mod / "FF9_Data" / "WorldMap" / f"Disc{d}" / "0_1" / "r17" / "Block[4][17] Terrain.ff9mesh" for d in (1, 4))
+    assert d1.is_file() and d4.is_file(), "premise: the fake game's stale cell"
+    run = _MirrorRun(hold=True)
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda explicit=None: game, drafts_root=tmp_path / "drafts",
+                   mirror_runner=run)
+    doc.refresh(sync=True)
+    assert doc.mirror_btn.isVisibleTo(doc._atlas_page) and doc.mirror_btn.isEnabled()
+    doc.remirror(sync=True)                                  # (the button's own call, its scan on this thread)
+    assert run.argvs[0][3:] == ["--game", str(game), "world-mirror", "--mod-folder", "FF9CustomMap-world"]
+    assert not any(w.isEnabled() for w in (doc.mirror_btn, doc.rescan_btn, doc.folder_box, doc.view3d_btn,
+                                           doc.tools_btn)), "everything that would touch the folder waits"
+    doc.mirror_btn.click()
+    assert len(run.argvs) == 1, "no second run while one writes"
+    d4.write_bytes(d1.read_bytes())                          # what world-mirror writes
+    run.pending(0, "mirrored 1 file(s)")
+    assert doc.summary_lbl.text().startswith("Re-mirrored FF9CustomMap-world to disc 4")
+    assert "disc 4 copy current" in doc.summary_lbl.text()
+    assert doc.mirror_btn.isHidden() and doc.rescan_btn.isEnabled() and doc.view3d_btn.isEnabled()
+
+
+def test_a_failed_re_mirror_says_so_and_frees_the_tab(app, tmp_path):
+    game = _fake_game(tmp_path)
+    run = _MirrorRun(code=2, text="Disc1 tree missing")
+    doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda explicit=None: game, drafts_root=tmp_path / "drafts",
+                   mirror_runner=run)
+    doc.refresh(sync=True)
+    doc.remirror()
+    assert doc.summary_lbl.text() == "Not re-mirrored: Disc1 tree missing"
+    assert doc.summary_lbl.property("state") == "error"
+    assert doc.mirror_btn.isEnabled() and doc.rescan_btn.isEnabled() and not doc._mirror_running
 
 
 def test_the_water_carry_names_its_arming_stub(app, tmp_path):
@@ -210,10 +270,10 @@ def test_arrow_keys_walk_the_grid_one_block_at_a_time(app, tmp_path):
     assert doc._selected == (0, 19), "the map edge clamps"
 
 
-def test_an_empty_ocean_block_is_a_free_site_with_a_paste_ready_command(app, tmp_path):
+def test_an_empty_ocean_block_is_a_free_site_with_add_an_island_here(app, tmp_path):
     """The siting ENHANCEMENT: a clean open-ocean block (stock says nothing, the folder says nothing)
-    earns the free-site chip + a runnable world-island command; the selection ring draws even though
-    no census cell exists there."""
+    earns the free-site chip + Add an island here (Edit the map ▸ Add an island, on that block -- it was a
+    paste-ready world-island command); the selection ring draws even though no census cell exists there."""
     game = _fake_game(tmp_path)
     _seed_stock(game, {(12, 12): "L", (13, 12): "~"})
     doc = WorldDoc(pick_palette("dark"), game_path_fn=lambda explicit=None: game)
@@ -231,9 +291,8 @@ def test_an_empty_ocean_block_is_a_free_site_with_a_paste_ready_command(app, tmp
     assert doc.copy_btn.isEnabled()
     assert [it for it in doc.canvas.scene().items() if it.data(0) == "sel"], \
         "an empty block's selection draws its own ring"
-    doc._copy_site_cmd()
-    assert QApplication.clipboard().text() == \
-        "ff9mapkit world-island --mod-folder FF9CustomMap-world --cell 2,2"
+    assert doc.site_btn.text() == "Add an island here"
+    assert "world-island" not in doc.sel_parts.text() and "an island can go here" in doc.sel_parts.text()
     doc._copy_coords()                                       # centre coords work for ANY block
     assert QApplication.clipboard().text() == "160 -160"
 

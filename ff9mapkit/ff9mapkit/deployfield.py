@@ -186,6 +186,10 @@ def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, 
                     KIT=str(kit if kit is not None else DEFAULT_KIT), checkout=checkout)
         except DeployAbort:
             report.update(ok=False, rc=2)
+        except B.BuildError as e:                  # the build refused the field: say why, as one error: line
+            from .cli import error_line            # (the Workspace's Problems row), never a traceback
+            print(error_line(e), file=sys.stderr)
+            report.update(ok=False, rc=2)
     return report
 
 

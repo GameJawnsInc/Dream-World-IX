@@ -47,6 +47,10 @@ _ZOOM_MIN, _ZOOM_MAX = 0.3, 4.0                   # a 24x20 chart never needs th
 _GRID_ALPHA = 90                                  # the graticule: present, sub-informational (70 was
 #                                                   invisible on the light palette -- snap-measured)
 _KIND_ALPHA = {"land": 165, "water": 120, "stub": 90}
+# A block's disc-4 copy, in words (worldscan's Cell.mirror: "" is no Disc4 tree at all). The game reads discs 1-3's
+# world from one tree and disc 4's from a copy of its own, so land missing there is land a disc-4 game never shows.
+_MIRROR_WORDS = {"stale": "disc 4 copy out of date", "missing": "missing from the disc 4 copy",
+                 "": "no disc 4 copy of the world map"}
 CARD_VIEW_FLOOR = 32                              # the 3D view's floor while a carry card is open (px)
 STEP_MARK_H = 14.0                                # the picked step's pin on the 3D view (world units; rung C9)
 #: The keys that name the selected block's landmass on the atlas (the double-click's keyboard path; F2 is the rename
@@ -259,7 +263,7 @@ class AtlasCanvas(QGraphicsView):
         if reals:
             bits.append(" · ".join(reals) + (f" · {blanks} blanked" if blanks else ""))
         if c.mirror and c.mirror != "current":
-            bits.append(f"Warning: Disc4 mirror {c.mirror} — rerun world-mirror")   # a tooltip: a word
+            bits.append(f"Warning: {_MIRROR_WORDS.get(c.mirror, c.mirror)} — Re-mirror to disc 4 updates it")
         bits.append("Click for details. Double-click (or F2) to name this landmass.")
         return "\n".join(bits)
 
@@ -499,7 +503,7 @@ class WorldDoc(QWidget):
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
                  terrain_seams=None, landmark_runner=None, landmark_seams=None, story_runner=None,
                  story_seams=None, blank_runner=None, blank_ask=None, layout_runner=None, layout_ask=None,
-                 layout_open=None, layout_tell=None, minimap_runner=None):
+                 layout_open=None, layout_tell=None, minimap_runner=None, mirror_runner=None):
         super().__init__()
         self.pal = pal
         self.on_setup = on_setup
@@ -579,6 +583,8 @@ class WorldDoc(QWidget):
         self._scan_note = None                     # words the next landed scan puts before its summary (a deploy's)
         self._minimap_runner = minimap_runner
         self._minimap_running = False
+        self._mirror_runner = mirror_runner        # Re-mirror to disc 4 (world-mirror): its runner, a test's seam
+        self._mirror_running = False
         self._point_done.connect(self._finish_point)
         self._busy = False
         self._next_folder = None                   # a folder picked while a scan ran: scanned when that one lands
@@ -686,8 +692,7 @@ class WorldDoc(QWidget):
                                        actions=[("Rescan", self.refresh)], icon_pixmap=glyph)
         return widgets.empty_state(                # "scan" -- the front door
             "", "See your custom overworld at a glance",
-            teach="Scanning reads the deployed Block[x][y] overrides from your game's mod folders "
-                  "(islands, mountains, water carries, donors, the Disc4 mirror). It only reads — "
+            teach="Shows the islands and terrain your mods add to the world map. It only reads — "
                   "nothing is written.",
             actions=[("Scan install", self.refresh)], icon_pixmap=glyph)
 
@@ -716,6 +721,17 @@ class WorldDoc(QWidget):
         self.rescan_btn.setToolTip("Re-read the deployed overrides from disk (read-only).")
         self.rescan_btn.clicked.connect(self._rescan)
         head.addWidget(self.rescan_btn)
+        # Re-mirror to disc 4 (world-mirror): disc 4 reads the world from a copy of its own, and land written outside
+        # the tab's own flows (a command, an older kit) can be missing or out of date there. Shown only when the scan
+        # says so; the summary beside it names it.
+        self.mirror_btn = QPushButton("Re-mirror to disc 4")
+        self.mirror_btn.setProperty("role", "quiet")
+        self.mirror_btn.setToolTip("Copy this folder's world map changes into the game's disc 4 copy of the world "
+                                   "map, so a disc 4 game shows them too (the kit's world-mirror). Relaunch the game "
+                                   "to see it.")
+        self.mirror_btn.clicked.connect(lambda: self.remirror())
+        self.mirror_btn.hide()
+        head.addWidget(self.mirror_btn)
         self.summary_lbl = widgets.role_label("", "caption")
         self.summary_lbl.setAccessibleName("Scan summary")
         # WRAPS, never clips or elides: the stale-mirror note at the summary's end is a warning that must
@@ -912,15 +928,15 @@ class WorldDoc(QWidget):
         self.open_btn.setEnabled(False)
         brow.addWidget(self.open_btn)
         # The siting ENHANCEMENT: on a clean open-ocean block (stock says no geometry, this folder
-        # says no overrides) the strip offers a paste-ready world-island command for exactly that
-        # block. Quiet tier, and it REPLACES the folder button (an empty block never has a folder)
+        # says no overrides) the strip offers Edit the map ▸ Add an island, its shape put on exactly that
+        # block (it was a paste-ready world-island command: a terminal a newcomer never opens). Quiet tier, and it REPLACES the folder button (an empty block never has a folder)
         # rather than stacking under it -- a strip that grows on selection shrinks the canvas out
         # from under its own fit (snap-caught: scrollbars + a clipped bottom row).
-        self.site_btn = QPushButton("Copy world-island command")
+        self.site_btn = QPushButton("Add an island here")
         self.site_btn.setProperty("role", "quiet")
-        self.site_btn.setToolTip("Copy a ready-to-run world-island command targeting this open-ocean "
-                                 "block (paste into a terminal at the kit root).")
-        self.site_btn.clicked.connect(self._copy_site_cmd)
+        self.site_btn.setToolTip("Open Edit the map ▸ Add an island in the 3D view, its island placed on this "
+                                 "open-ocean block: shape it there, and Accept writes it to a draft.")
+        self.site_btn.clicked.connect(self._add_island_here)
         self.site_btn.hide()
         brow.addWidget(self.site_btn)
         # The 3D pick's second-slot button (the same one-slot swap): move the running game's party to the
@@ -972,7 +988,7 @@ class WorldDoc(QWidget):
             self._legend_lay.addWidget(dot(self.canvas._kind_fill(kind), self.pal["border"]))
             self._legend_lay.addWidget(cap(label))
         self._legend_lay.addWidget(dot(None, self.pal["warn"], 2))
-        self._legend_lay.addWidget(cap("mirror stale"))
+        self._legend_lay.addWidget(cap("disc 4 copy out of date"))
         self._legend_lay.addWidget(cap("▪ buildings · ◦ donor cell"))
         self._legend_lay.addStretch(1)
 
@@ -1145,6 +1161,7 @@ class WorldDoc(QWidget):
         self.canvas.set_census(census, stock)
         self._sync_world_tools()
         n = len(census.cells)
+        self.mirror_btn.setVisible(census.disc == 1 and n > 0 and (not census.has_disc4 or bool(census.stale_cells)))
         blank_warn = "warn" if census.disc != 1 and self._blank_trouble() else ""
         if n == 0 and census.disc != 1:
             self._say_summary(f"{self._blank_words()}: open sea. Add an island in the 3D view.", blank_warn)
@@ -1157,11 +1174,12 @@ class WorldDoc(QWidget):
                 mirror = None                      # (rung C33: "its land under Disc9" wrapped the summary to five
                 #                                    lines at 150% and clipped a relief card's verdict to one)
             elif not census.has_disc4:
-                mirror, mirror_warn = "no Disc4 tree — run world-mirror", "warn"
+                mirror, mirror_warn = "no disc 4 copy of the world map: Re-mirror to disc 4 adds it", "warn"
             elif stale:
-                mirror, mirror_warn = f"Disc4 mirror: {stale} stale — rerun world-mirror", "warn"
+                mirror, mirror_warn = (f"the disc 4 copy of the world map is out of date for {stale} "
+                                       f"block{'s' if stale != 1 else ''}: Re-mirror to disc 4 updates it"), "warn"
             else:
-                mirror = "Disc4 mirror current"
+                mirror = "disc 4 copy current"
             bits = [f"{n} blocks", f"{census.landmasses} landmass{'es' if census.landmasses != 1 else ''}",
                     _fmt_bytes(census.total_bytes)] + ([mirror] if mirror else [])
             if census.strays:
@@ -1595,13 +1613,17 @@ class WorldDoc(QWidget):
         self.folder_box.setEnabled(not held and not writes and not blank)
         self.folder_box.setToolTip(why or ("Waits for the blank world being started." if blank else
                                            "Which mod folder's worldmap tree the atlas shows."))
-        self.rescan_btn.setEnabled(not held and not writes and not self._busy)
+        mirroring = getattr(self, "_mirror_running", False)    # Re-mirror to disc 4 writes the folder: all wait
+        self.folder_box.setEnabled(self.folder_box.isEnabled() and not mirroring)
+        self.rescan_btn.setEnabled(not held and not writes and not self._busy and not mirroring)
         self.rescan_btn.setToolTip(why or "Re-read the deployed overrides from disk (read-only).")
-        self.view3d_btn.setEnabled(not writes)       # (the chart closes the cards)
+        self.view3d_btn.setEnabled(not writes and not mirroring)       # (the chart closes the cards)
         aside = self._aside()                      # another Workspace's edit holds the draft: no card writes it (an
         #                                            Accept's step began by aborting that edit's pending one) -- GUI
         #                                            audit :100; the folder stays free, this tab holds nothing
-        self.tools_btn.setEnabled(not held and not writes and not aside)   # no card opens but the edit's own
+        self.tools_btn.setEnabled(not held and not writes and not aside and not mirroring)   # no card opens but the
+        #                                                                                       edit's own
+        self.mirror_btn.setEnabled(not held and not writes and not aside and not self._busy and not mirroring)
         self.minimap_act.setEnabled(not getattr(self, "_minimap_running", False))   # (held/writes: the whole menu waits)
         if held or aside:                          # ...and a card open when the bar began holding is put away: its
             for tool in self._carry_tools():       # Accept or Discard wrote the draft under a put-back or a recipe
@@ -1970,12 +1992,10 @@ class WorldDoc(QWidget):
             reals.insert(0, "Terrain (arming stub)")
         self.sel_parts.setText((" · ".join(reals) if reals else "no readable parts") +
                                (f" · {blanks} blanked" if blanks else ""))
-        if not c.mirror:
-            self._set_chip("no Disc4 tree — run world-mirror", "warn")
-        elif c.mirror == "current":
-            self._set_chip("Disc4 current" + (f" (+{c.pins} pins)" if c.pins else ""), "good")
-        else:
-            self._set_chip(f"Disc4 {c.mirror} — rerun world-mirror", "warn")
+        if c.mirror == "current":
+            self._set_chip("disc 4 copy current", "good")
+        else:                                      # (the summary's Re-mirror to disc 4 says what to do)
+            self._set_chip(_MIRROR_WORDS.get(c.mirror, c.mirror), "warn")
         self.copy_btn.setEnabled(True)
         self.open_btn.setEnabled(c.dirpath is not None)
 
@@ -1989,7 +2009,7 @@ class WorldDoc(QWidget):
 
     def _select_empty(self, key):
         """The strip for an UNDEPLOYED block: its stock geography, its centre, and -- only when the
-        verdict is certain clean ocean -- the free-site call + the paste-ready world-island command."""
+        verdict is certain clean ocean -- the free-site call + Add an island here."""
         bx, by = key
         cx, cz = worldscan.block_center(bx, by)
         self.sel_facts.setText(f"centre x {cx:g}, z {cz:g} · nothing deployed here")
@@ -2017,7 +2037,7 @@ class WorldDoc(QWidget):
         else:
             self.sel_title.setText(f"Block[{bx}][{by}] — open ocean")
             self.sel_parts.setText("No stock geometry and no overrides in this folder: "
-                                   "world-island can build here.")
+                                   "an island can go here.")
             self._set_chip("free site", "good")
             self._swap_site(True)
             self.site_btn.setEnabled(True)
@@ -2058,19 +2078,20 @@ class WorldDoc(QWidget):
             return
         self.canvas.select(key)                    # redraw (plates) + refresh the strip's title
 
-    def _copy_site_cmd(self):
+    def _add_island_here(self, *, sync=False):
+        """The free-site strip's Add an island here: Edit the map ▸ Add an island (the 3D view, then the card), its
+        island put on the selected open-ocean block's centre -- what a click on that block in the 3D view does with
+        the card open. The card judges it and writes only a draft, as from the menu. None when no card opened (the
+        draft held, a card writing: :meth:`_open_carry` says no)."""
         if self._selected is None or self._census is None:
-            return
-        bx, by = self._selected
-        # The installed command's own name: an installer copy is a uv tool, and `py -m ff9mapkit` finds no package
-        # there (the island cards' Copy command already said `ff9mapkit`).
-        cmd = f"ff9mapkit world-island --mod-folder {self._census.root.name} --cell {bx},{by}"
-        if self._disc != 1:                        # a blank world: the island goes into ITS namespace, judged as the
-            from .worldisland import IslandTool    # all-sea world it is (the island card's own BLANK_ARGS), never Disc1
-            cmd += "".join(f" {str(a).format(disc=self._disc)}" for a in IslandTool.BLANK_ARGS)
-        QApplication.clipboard().setText(cmd)
-        self.site_btn.setText("Copied ✓")
-        QTimer.singleShot(1400, lambda: self.site_btn.setText("Copy world-island command"))
+            return None
+        key = self._selected
+        tool = self.open_island(sync=sync)
+        if tool is None:
+            return None
+        cx, cz = worldscan.block_center(*key)
+        tool.place(cx, cz)
+        return tool
 
     def _copy_coords(self):
         if self._point is not None:                # the 3D pick: the canonical pair, as the debug menu copies it
@@ -2348,6 +2369,44 @@ class WorldDoc(QWidget):
                 self._say_summary(f"The world map was not redrawn: {self._tail(text, 1) or f'exit {code}'}", "error")
         self._say_summary(f"Redrawing the in-game world map from {name}…")
         runner.start([sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-minimap", "--mod-folder",
+                      name], kit_cwd(), done)
+
+    def remirror(self, *, sync=False):
+        """Re-mirror to disc 4: ``world-mirror`` copies the shown folder's world map overrides into its disc 4 tree
+        (disc 4 reads the world from a copy of its own), then the tab scans again. It writes the folder, so it waits
+        for anything else writing it -- the recipe bar's hold, a card's write, a scan -- and while it runs the folder
+        box, Rescan, the 3D view and the Edit the map menu wait for it. An open card is put away first: its Promote
+        writes the same folder. Not on a blank world (its own tree is never mirrored). ``sync=True``: the scan after
+        it lands before this returns (the test/snap lane)."""
+        import sys
+        from .worldforest import JobRunner, kit_cwd
+        if self._mirror_running or self._census is None or self._busy or self._disc != 1:
+            return
+        if self._held() or self._aside() or self._chain_writes() or self._cards_write():
+            self._say_summary("Not re-mirrored: wait for the edit or the card that is writing this folder, then "
+                              "Re-mirror to disc 4 again.", "warn")
+            return
+        for tool in self._carry_tools():
+            if not tool.isHidden():
+                tool.close_tool()
+        name = Path(self._census.root).name
+        runner = self._mirror_runner or JobRunner()
+        self._mirror_job = runner                  # (kept: a QProcess runner must outlive this call)
+        self._mirror_running = True
+        self._sync_locks()
+
+        def done(code, text):
+            self._mirror_running = False
+            self._sync_locks()                     # what waited for it is free again (the scan below takes Rescan)
+            if code == 0:
+                self._scan_note = f"Re-mirrored {name} to disc 4: relaunch the game to see it there. ·"
+                if self._view3d is not None:       # (Rescan's own: the 3D view re-reads the cells it drew)
+                    self._view3d.forget_cells()
+                self.refresh(sync=sync)
+            else:
+                self._say_summary(f"Not re-mirrored: {self._tail(text, 1) or f'exit {code}'}", "error")
+        self._say_summary(f"Re-mirroring {name} to disc 4…")
+        runner.start([sys.executable, "-m", "ff9mapkit", "--game", str(self._game), "world-mirror", "--mod-folder",
                       name], kit_cwd(), done)
 
     def _card_reload(self, x, z, **kw):

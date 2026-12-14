@@ -187,8 +187,10 @@ BATTLE_ACTION_SPEC = [
 # [[status]] -> StatusData.csv (retune an ailment).
 STATUS_SPEC = [
     Field("status", "Status", STR, "name (e.g. Poison) or a 0-32 id"),
-    Field("tick", "Per-tick effect", OPTINT, "OprCount: the per-tick magnitude 0-255"),
-    Field("duration", "Duration", OPTINT, "ContiCount: 0 = until cured (0-65535)"),
+    # (StatusData.csv's columns: tick is OprCount, duration is ContiCount -- the help is on screen, so it says what
+    # the number does, not the column's name)
+    Field("tick", "Per-tick effect", OPTINT, "how strong each tick is, 0-255"),
+    Field("duration", "Duration", OPTINT, "how long it lasts, 0-65535; 0 = until cured"),
     Field("clear_on_apply", "Clears on apply", STRLIST, "statuses applying this one CLEARS, e.g. Sleep"),
     Field("immunity_provided", "Grants immunity to", STRLIST, "statuses this one blocks while active"),
 ]

@@ -9,7 +9,7 @@ music and saves) and mixes them in one mod. Some of what it's for:
 
 **Build new places**
 - Paint a background over a 3D camera with perspective guidelines, or trace one from any image
-- Map the 3D space in Blender, with ladders, jumps, and moving platforms
+- Map the 3D space in Blender, then add ladders, jumps and moving platforms
 - New islands and continents on the world map, faithful to the game's own coastlines, mountains, forests and rivers
 - Towns and landmarks with nameplates
 - An ocean-only blank world map template to create your own map from scratch
@@ -24,7 +24,7 @@ music and saves) and mixes them in one mod. Some of what it's for:
 **Create your own storylines**
 - Dialogue, choices, cutscenes with several actors, Active Time Events
 - Story flags that change who appears, which doors open and what each scene says
-- A screenplay written as data, read and reviewed in the Workspace for easy scaffolding
+- A screenplay written as data, read and reviewed in the Workspace, and checked before you build
 - Point New Game at your opening room and share the whole campaign as one zip
 - Several campaigns joined into a journey, picked from a hub at New Game
 
@@ -33,7 +33,7 @@ music and saves) and mixes them in one mod. Some of what it's for:
 - Levers and switches, moving props, particle effects
 - Save points with the real moogle menu and Mognet letters
 - Shops and synthesis
-- Travelling vehicle cutscenes on the world map
+- Ferrymen who sail the party to a port on the world map
 
 **New characters and creatures**
 - A new playable party member: name, stats, abilities, commands, battle model
@@ -56,11 +56,12 @@ music and saves) and mixes them in one mod. Some of what it's for:
 **And the tools around it**
 - The Workspace: a visual editor, with checks that catch problems before you launch the game
 - A Blender add-on for cameras, floors, models and battle maps
-- A save editor for gil, items, stats and story progress, and an in-game journal that tracks 100% completion
-- Every sound in the game, browsable and replaceable
+- A save editor for gil, items, stats and story progress, and an in-game journal that tracks 100% completion (a preview)
+- Every sound in the game, browsable; music and sound effects replaceable
 
-Some of these need the custom engine patches the installer offers: forked rooms, world-map land, the blank
-world, the journal (off until you turn it on) and co-op. The full list, with what each needs:
+Some of these need the custom engine patches the installer offers: forked rooms, world-map land and
+landmarks, the blank world, the journal (off until you turn it on), co-op, a new party member who waits on
+the bench, and bone-mapped eidolons. The full list, with what each needs:
 **[FEATURES.md](ff9mapkit/docs/FEATURES.md)**.
 
 ---
@@ -113,7 +114,7 @@ letterboxing, after-battle and off-mesh fixes — and those need the bundled fid
 reclaim, coasts, islands, water, entrances) requires the `s34` mesh-override patch, and the
 experimental **co-op** requires the netsync patch suite. The shipped engine bundle
 (`dwix-custom-memoria-*.zip` — the installer's *engine patches* option, or the Workspace's
-gear menu ▸ **Setup & health… ▸ Install engine patches…**) contains all of
+**Settings** ▸ **Setup & health… ▸ Install engine patches…**) contains all of
 these plus the **debug menu** (`s22`, on the `~` key since `s43`) — an in-game
 warp/cheat/flag tool available in fields, battles, and on the overworld, opened with the
 **`~` tilde/backquote key** (earlier bundles used F6; it moved because stock Memoria binds F6 to

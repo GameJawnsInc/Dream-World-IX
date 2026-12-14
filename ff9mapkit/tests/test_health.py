@@ -2,6 +2,7 @@
 Qt-free (health.py is importable headless); the dialog itself gets one offscreen construction test."""
 
 import os
+import re
 
 import pytest
 
@@ -90,19 +91,22 @@ def test_netsync_generation_boundaries(tmp_path):
     game = _write_engine(tmp_path / "none", b"MZ stock")
     gen = health.netsync_generation(game)
     assert (gen["netsync"], gen["s37"], gen["current"], gen["level"]) == (False, False, False, "warn")
-    assert "MISSING" in gen["summary"]
+    assert "not installed" in gen["summary"] and "Install engine patches" in gen["summary"]
     for n in range(1, len(gens) + 1):
         have = gens[:n]
         game = _write_engine(tmp_path / have[-1][0], b"MZ " + b" ".join(g[1] for g in have))
         gen = health.netsync_generation(game)
         names = {g[0] for g in have}
-        assert gen["generation"] == have[-1][0] and have[-1][0] in gen["summary"]
+        assert gen["generation"] == have[-1][0]
+        # the words a player reads name features and the Workspace's controls, never a patch number
+        assert not re.search(r"\bs\d+\b", gen["summary"]), gen["summary"]
         assert (gen["netsync"], gen["s37"], gen["s40"]) == (True, "s37" in names, "s40" in names)
         if n == len(gens):
-            assert gen["current"] and gen["level"] == "ok" and "up to date" in gen["summary"]
+            assert gen["current"] and gen["level"] == "ok" and gens[-1][2] in gen["summary"]
+            assert "up to date" not in gen["summary"]       # the newest SHIPPED row, not the newest built
         else:
             assert not gen["current"] and gen["level"] == "warn"
-            assert gens[n][0] in gen["summary"] and gens[n][2] in gen["summary"]
+            assert gens[n][2] in gen["summary"] and "Install engine patches" in gen["summary"]
     # a None install (no game) never raises and reads as no netsync
     assert health.netsync_generation(None)["level"] == "warn"
 

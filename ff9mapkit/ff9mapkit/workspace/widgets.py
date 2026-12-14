@@ -1215,7 +1215,7 @@ def caption(text="", *, parent=None, width=None):
 # Import's fork-id box not at all -- so it is written once, as the caption `id_field` stamps beneath every
 # id input. (The numbers are pack's, spelled out rather than interpolated because the string is a design
 # choice reviewed in the strings pass, not a derived value.)
-BAND_HINT = "Custom band 4000–32767 (real ids are locked)."
+BAND_HINT = "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
 
 
 def id_field(form, label, *, value="", placeholder="auto (suggested)"):
@@ -1256,6 +1256,14 @@ class NameLabel(QLabel):
         super().__init__(parent)
         self._full = text
         self.setProperty("role", "name")
+        # LINING FIGURES. The crown's serif (Sitka Display, else Georgia -- style.py's role="name") draws
+        # old-style numerals by default, so a "0" sits at x-height and "prop0" read "propo". OpenType 'lnum'
+        # asks for cap-height figures; measured, the feature set on the widget's font SURVIVES the QSS
+        # font-family/font-size (both faces: the "0" rose to the "H"'s cap line).
+        # A FRESH QFont: only the feature is marked set, so family / size still inherit (the dial still reaches it).
+        f = QFont()
+        f.setFeature(QFont.Tag("lnum"), 1)
+        self.setFont(f)
         self.setText(text)
         self.setAccessibleName(text)
         self.setToolTip(text)

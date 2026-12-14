@@ -161,7 +161,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         lv.addLayout(grow)
         frow = QHBoxLayout()
         self.field_only = QCheckBox("Field-placeable only")
-        self.field_only.setToolTip("Keep the field-form (F*) models — the ones an [[npc]] can wear.")
+        self.field_only.setToolTip("Keep the field-form (F*) models — the ones an NPC can wear.")
         self.field_only.toggled.connect(self._refill)
         frow.addWidget(self.field_only)
         self.no_geo = QCheckBox("Hide no-geometry")
@@ -252,12 +252,15 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.copy_name_btn = QPushButton("Copy name")
         self.copy_name_btn.clicked.connect(self._copy_name)
         copy_row.addWidget(self.copy_name_btn)
-        self.copy_snip_btn = QPushButton("Copy [[npc]] snippet")
+        self.copy_snip_btn = QPushButton("Copy as NPC")
+        self.copy_snip_btn.setToolTip("Copies a ready NPC wearing this model, as field.toml text to paste "
+                                      "into a field file.")
         self.copy_snip_btn.clicked.connect(self._copy_snippet)
         copy_row.addWidget(self.copy_snip_btn)
-        self.copy_anims_btn = QPushButton("Copy anims= snippet")
-        self.copy_anims_btn.setToolTip("The five movement slots this model resolves to, as a TOML "
-                                       "inline table to paste into an [[npc]] block.")
+        self.copy_anims_btn = QPushButton("Copy movement clips")
+        self.copy_anims_btn.setToolTip("Copies the five movement clips this model resolves to (stand, walk, "
+                                       "run, the two turns) as one field.toml line, anims = { … }, to "
+                                       "paste under an NPC so it keeps exactly these.")
         self.copy_anims_btn.clicked.connect(self._copy_anims)
         copy_row.addWidget(self.copy_anims_btn)
         copy_row.addStretch(1)
@@ -483,7 +486,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mint.addWidget(self.mdl_mint_id)
         self.mdl_mint_btn = QPushButton("Mint from model")
         self.mdl_mint_btn.setToolTip("Re-export the selected model to a brand-new id + register it in "
-                                     "DictionaryPatch.txt (3DModel line). Place it with [[npc]] model = <id>.")
+                                     "DictionaryPatch.txt (3DModel line). Place it by setting an NPC's Model to <id>.")
         self.mdl_mint_btn.clicked.connect(self.on_model_mint)
         mint.addWidget(self.mdl_mint_btn)
         mint.addStretch(1)
@@ -1141,8 +1144,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             nxt = ("Override deployed. Mesh edits: ~ → Reload field on a field using the model; edited "
                    "animations: ~ → Reload + animations (else a relaunch).")
         else:
-            nxt = (f"Edited mesh deployed on minted id {onto}; the original is untouched. Place it with "
-                   f"[[npc]] model = {onto}. RELAUNCH if the id was minted since the game started.")
+            nxt = (f"Edited mesh deployed on minted id {onto}; the original is untouched. Place it by "
+                   f"setting an NPC's Model to {onto}. RELAUNCH if the id was minted since the game started.")
         self._kit(args, subject="Import model", ok_next=nxt)
 
     def _import_target_id(self, mod):
@@ -1195,8 +1198,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         # importing the edited .glb onto it (the mint box itself steps off the id once it is taken).
         self._kit(["model-mint", token, "--id", mid, "--deploy", mod], subject="Mint model",
                   ok_next=f"Minted id {mid} + registered it in DictionaryPatch.txt. To put an edited mesh on "
-                          f"it, Import model onto id {mid}. RELAUNCH FF9, then place it with "
-                          f"[[npc]] model = {mid} (its animations came along from the source).",
+                          f"it, Import model onto id {mid}. RELAUNCH FF9, then place it by setting an "
+                          f"NPC's Model to {mid} (its animations came along from the source).",
                   then=lambda: self.mdl_import_id.setText(mid))
 
     def on_model_textures(self):

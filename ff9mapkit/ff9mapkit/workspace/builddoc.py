@@ -130,7 +130,7 @@ class BuildDoc(QWidget):
         # (forms_qt._GUIDED, which the shell keeps synced to prefs), NOT prefs.guided() -- so a standalone
         # BuildDoc in a test never inherits the developer's prefs file (THE DISEASE).
         from . import forms_qt
-        adv = widgets.disclosure("Advanced — battle deploy · New Game entry (single-owner)",
+        adv = widgets.disclosure("Advanced — battle deploy · where New Game starts (one mod at a time)",
                                  expanded=not forms_qt._GUIDED)
         adv.content_layout.addWidget(self._battle_box())
         adv.content_layout.addWidget(self._newgame_box())
@@ -309,7 +309,7 @@ class BuildDoc(QWidget):
                        "per campaign.", jv)
         self.cb_single_folder.toggled.connect(self._update_journey_hint)   # the hint describes the layout
         # New-Game landing: meaningful only for the one-shot deploy (single-owner) -> disabled otherwise
-        self.ng_group = widgets.section("New Game landing (one-shot deploy — single-owner)")
+        self.ng_group = widgets.section("New Game landing (one-shot deploy — one mod at a time)")
         ngv = self.ng_group.content_layout
         self.ngg = QButtonGroup(self)
         self.rb_ng_none = QRadioButton("Don't wire New Game — reach the hub via ~ → Warp")
@@ -1012,9 +1012,9 @@ class BuildDoc(QWidget):
 
     def _check_field(self, field):
         try:
-            from ..build import FieldProject, lint_logic, validate
-            p = FieldProject.load(field)
-            self._verdict(validate(p), lint_logic(p), subject=f"Check {Path(field).name}",
+            from ..build import FieldProject, lint_all     # every offline check, as `ff9mapkit lint` runs them
+            rep = lint_all(FieldProject.load(field))
+            self._verdict(list(rep.errors), list(rep.warnings), subject=f"Check {Path(field).name}",
                           clean=f"{Path(field).name} — no problems")
         except Exception as e:                         # noqa: BLE001
             self._verdict([f"{type(e).__name__}: {e}"], [], subject="Check", clean="")
@@ -1238,7 +1238,7 @@ class BuildDoc(QWidget):
         wire = self.wire_newgame.isChecked()
         route = ("It also wires New Game to enter the chain (experimental)." if wire
                  else "Reach each screen in-game via ~ → Warp." if self.has_tools
-                 else "Reach the chain via New Game (if wired) or a [[gateway]] from an early field.")
+                 else "Reach the chain via New Game (if wired) or a door from an early field.")
         # A wholesale campaign deploy REPLACES the mod folder, which WIPES the field-70 New-Game override.
         # When one is live, name the casualty in a 3-button dialog and offer to re-wire it after the deploy;
         # with none live there is nothing to warn about, so keep the plain reversible confirm.
@@ -1302,9 +1302,10 @@ class BuildDoc(QWidget):
         single = self.cb_single_folder.isChecked()
         name = (self.manifest.hub.get("name") if self.manifest and self.manifest.hub else None) or Path(path).stem
         njourneys = len(self.manifest.journeys) if self.manifest else "?"
-        route = {"hub": "New Game will land on the hub MENU (single-owner — replaces the current New-Game target).",
-                 "entry": "New Game will land STRAIGHT in the opening field, no menu (single-owner — replaces the "
-                          "current target; keeps the real opening FMV).",
+        route = {"hub": "New Game will land on the hub MENU (only one mod can own New Game: this replaces the "
+                        "current target).",
+                 "entry": "New Game will land STRAIGHT in the opening field, no menu (only one mod can own New "
+                          "Game: this replaces the current target; keeps the real opening FMV).",
                  "none": "New Game is not wired to this journey — but a wholesale deploy replaces the mod "
                          "folder(s), so an existing custom New-Game entry living in one is wiped back to "
                          "stock. Reach the hub via ~ → Warp; re-wire New Game afterward if you had one."}[mode]
@@ -1359,7 +1360,7 @@ class BuildDoc(QWidget):
         if self._confirm("Point New Game here",
                          f"Point New Game straight at field {fid}?\n\nThis CREATES the field-70 override from "
                          "stock (the opening FMV is preserved) and REPLACES the current New-Game landing "
-                         "(single-owner), skipping any World Hub. Works even on a clean install / a fresh fork. "
+                         "(only one mod can own it), skipping any World Hub. Works even on a clean install / a fresh fork. "
                          "The field must already be deployed/registered; relaunch the game to test."):
             # repo -> the dev tool; installed -> ff9mapkit newgame (same from-stock override, revert to cache)
             if self.has_tools:

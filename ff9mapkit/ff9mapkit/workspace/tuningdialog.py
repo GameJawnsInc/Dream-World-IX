@@ -86,8 +86,8 @@ class TuningDialog(QDialog):
             outer.addWidget(warn)
         if self._malformed:
             names = ", ".join(bf.PLAYER_LABEL.get(k, k) for k in self._malformed)
-            warn2 = widgets.notice(f"[[journey.tuning.<block>]] must be a list of tables — {names} isn't, so "
-                                   f"it's left as-is and NOT editable here. Fix its shape by hand, then reopen.",
+            warn2 = widgets.notice(f"{names} in this journey's file isn't written as a list of entries, so it's "
+                                   "left as-is and can't be edited here. Fix it in the file by hand, then reopen.",
                                    kind="warn")
             outer.addWidget(warn2)
 

@@ -76,7 +76,7 @@ def test_check_custom_id_speaks_the_hand_copied_band_voice():
     for in_hole in (pack.WORLD_ID_LO, 9005, pack.WORLD_ID_HI):
         with pytest.raises(ValueError) as hole:
             pack.check_custom_id(in_hole)
-        assert "world-map hole" in str(hole.value) and "EVT_WORLD_WORLD" in str(hole.value)
+        assert "world-map hole" in str(hole.value) and "used by the world map" in str(hole.value)
     assert pack.check_custom_id(pack.WORLD_ID_LO - 1) == 8999   # the edges stay usable
     assert pack.check_custom_id(pack.WORLD_ID_HI + 1) == 9013
 

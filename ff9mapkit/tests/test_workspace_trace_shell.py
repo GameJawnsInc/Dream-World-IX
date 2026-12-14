@@ -551,6 +551,7 @@ def test_upgrade_asks_about_the_trace_once_and_starts_nothing_on_no(win, tmp_pat
     monkeypatch.setattr(win, "_confirm", lambda title, text: asked.append(title) or answer)
     monkeypatch.setattr(win.world_doc, "shutdown", lambda: None)
     monkeypatch.setattr(shutil, "which", lambda name: f"C:/bin/{name}.exe")
+    monkeypatch.setattr(shell.update_check, "is_uv_tool", lambda prefix=None: True)
     monkeypatch.setattr(shell.QMessageBox, "question",
                         lambda *a, **k: shell.QMessageBox.StandardButton.Yes)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))

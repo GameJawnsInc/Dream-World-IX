@@ -142,8 +142,8 @@ class RecipeBar(QWidget):
         lay.addWidget(self.redo_btn)
         self.save_btn = QPushButton("Save…")              # (the row's title says what: a recipe)
         self.save_btn.setProperty("role", "quiet")
-        self.save_btn.setToolTip("Save the recipe: the draft's edits as a TOML world-fuse composes (ff9mapkit "
-                                 "world-fuse <recipe> --mod-folder <folder> makes the same bytes).")
+        self.save_btn.setToolTip("Save the recipe: the draft's edits as a file that Open… rebuilds, step by step, "
+                                 "into a fresh draft (the kit's world-fuse command makes the same bytes).")
         self.save_btn.clicked.connect(self.save)
         lay.addWidget(self.save_btn)
         self.open_btn = QPushButton("Open…")
@@ -194,7 +194,7 @@ class RecipeBar(QWidget):
         steps, cur, prom = h["steps"], h["cursor"], h["promoted"]
         busy = self._busy()
         if not steps:
-            text = "No edits yet: each Accept adds a row, and Save writes them as a recipe for world-fuse."
+            text = "No edits yet: each Accept adds a row, and Save… keeps them as a recipe that Open… rebuilds."
         else:
             text = f"{cur} step{'s' if cur != 1 else ''}"
             if cur:

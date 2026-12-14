@@ -1182,3 +1182,38 @@ def test_a_failed_build_two_hubs_shared_warns_once(app, pal, failing_build, monk
     assert warned[0][1] == "Couldn't build the battle index"
     assert first.build_btn.isEnabled() and again.build_btn.isEnabled(), "a button stayed stuck on Building"
     again.close()
+
+
+# ======================================================================== on-screen words (GUI-first walk)
+def test_the_picker_count_line_names_kinds_in_words_not_keys(app, pal):
+    """The count line said "3 matches in realfield": a catalog KEY. It names the kind as the app does."""
+    dlg = CatalogPicker(None, ["realfield"], "", None, pal, entries=_ROOMS, want_id=True)
+    assert dlg.info.text() == "3 matches in FF9 fields", dlg.info.text()
+    assert "realfield" not in dlg.info.text()
+    assert forms_qt._kind_many("encounter") == "encounters"          # falls back to the Info Hub's own name
+    assert forms_qt._kind_one("scene") == "battle scene" and forms_qt._kind_one("sps_template") == "SPS template"
+
+
+def test_a_catalog_rows_browse_drops_under_its_box_when_the_column_is_narrow(app, pal):
+    """The Gateway form's flag box was squeezed to ~50px beside Browse… ("a f…"). Its row now puts Browse… under
+    the box when the column cannot hold the box's placeholder AND the button -- without raising the form's floor
+    (a width floor on the box was tried: at 150% it gave the inspector a horizontal scrollbar)."""
+    w, _g = forms_qt.build_form(forms.GATEWAY_SPEC, {"name": "door", "to": 4005}, pal,
+                                pick=lambda catalog, current: None)
+    rows = w.findChildren(forms_qt._PickRow)
+    assert len(rows) == 2, "both flag fields are catalog rows"
+    row = rows[0]
+    box = row._e
+    assert box.placeholderText() and box.floor_width() > box.minimumSizeHint().width()
+    floor = box.floor_width() + row._gap() + row._b.sizeHint().width()
+    assert row.side_by_side(floor) and not row.side_by_side(floor - 1)
+    assert row.heightForWidth(floor - 1) > row.heightForWidth(floor), "stacked takes a second line"
+    old = box.minimumSizeHint().width() + row._gap() + row._b.minimumSizeHint().width()
+    assert row.minimumSizeHint().width() == old, "the form's floor did not move"
+    row.resize(floor - 1, row.heightForWidth(floor - 1))
+    row._place()                                  # (a hidden widget's resizeEvent waits for its show)
+    assert row._b.geometry().top() > row._e.geometry().bottom(), "Browse… sits under the box"
+    assert row._e.width() == row.width(), "the box takes the whole column"
+    row.resize(floor + 40, row.heightForWidth(floor + 40))
+    row._place()
+    assert row._b.geometry().left() > row._e.geometry().right(), "Browse… sits beside the box"

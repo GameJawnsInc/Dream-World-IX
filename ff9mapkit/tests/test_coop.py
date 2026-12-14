@@ -1093,14 +1093,19 @@ def _menu_surfaces() -> tuple:
 def test_the_guests_main_menu_words_say_view_only_behind_the_caps_condition():
     """From s168 a following guest's Menu press opens the stock main menu over a VIEW-ONLY copy of the host's party -- but only when BOTH
     builds speak caps b3 (S168-DESIGN.md decisions 2 and 36): against an older partner the guest still has no main menu, s121 exactly.
-    Every surface that tells a guest what following means says so behind that condition ("when both builds have it", naming s168), says
+    Every surface that tells a guest what following means says so behind that condition ("when both builds have it"; the tutorial names the engine bundle, the card the latest engine patches), says
     view only and that nothing changes, keeps "no saving", and none keeps s121's blanket "no main menu and no saving" or claims the guest
     can change the party."""
     for name, text in _menu_surfaces():
         flat = " ".join(text.split())
         low = flat.lower()
         assert "when both builds have it" in low, (name, flat)
-        assert "s168" in flat and "view only" in low, (name, flat)
+        # the condition in a player's words: the tutorial names the engine bundle, the Workspace card this kit's
+        # latest engine patches -- and the card no patch number (a player can't read one)
+        assert ("engine bundle" in low if name == "tutorial 17" else "latest engine patches" in low), (name, flat)
+        if name == "GUEST_TERMS":
+            assert not re.search(r"\bs\d+\b", flat), (name, flat)
+        assert "view only" in low, (name, flat)
         assert "host's party" in low, (name, flat)
         assert re.search(r"no main menu", low) and re.search(r"older build on either side", low), (name, flat)  # the fallback, named
         assert not re.search(r"no main menu and no saving", low), (name, flat)                                 # s121's blanket, gone

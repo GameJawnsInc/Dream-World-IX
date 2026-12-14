@@ -1,160 +1,130 @@
 # Releasing Dream World IX
 
-Maintainer runbook for cutting a public release of **Dream World IX** (the `ff9mapkit` toolkit).
-Nothing here is automated — each step is deliberate. Current target: **`1.0.0b2`**. The first-publish
-steps (create the public repo, push `master`, flip to public — steps 1–2, 5–6 below) are **one-time and
-already done** for `1.0.0b1`; a subsequent release is just tag + engine bundle + (optional) PyPI.
+Maintainer runbook for cutting a public release of **Dream World IX** (the `ff9mapkit` toolkit). Each
+release is `v1.0.0bN`, an annotated tag on `master`.
 
-> **HEAD is already provenance-clean** — only the kit's own hut demo quad is tracked. The work below
-> is about git **history** (which still holds Square-Enix-derived blobs) and the mechanics of going public.
+**Most of it is automated.** Pushing a `v*` tag runs
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which:
 
----
+1. builds the wheel + sdist, runs `twine check`, and smoke-installs the wheel in a clean venv;
+2. runs the test suite on a bare Ubuntu runner (no FF9 install, no PySide6);
+3. checks that the tag equals the `ff9mapkit/pyproject.toml` version, and refuses a mismatch;
+4. generates `THIRD-PARTY-NOTICES.txt` on Windows;
+5. creates a **draft** GitHub Release with the wheel, sdist and notices attached;
+6. publishes to **PyPI** through Trusted Publishing, when the repository variable `PUBLISH_TO_PYPI` is
+   `'true'`. The `pypi` environment has a required reviewer, so this job waits for an
+   **Approve and deploy** click on the Actions run.
 
-## 0. Two hard gates (both must clear before *any* public push)
+The release and PyPI jobs run only if the build, test and version-check jobs pass. A manual run from the
+Actions tab builds and tests but never publishes.
 
-1. **Dali faithful-opening playtest is clean in-game.** Includes resolving (or documenting) the disc-1
-   ATE SELECT-menu duplication. This is a human gate — it cannot be verified from code.
-2. **The git-history SE-byte scrub has run** (§1) and the verify-grep (§2) returns only hut blobs.
+> ⚠ **PyPI is irreversible.** A version published to PyPI can never be uploaded again, even after you
+> delete it. Treat the tag push as the point of no return, and the PyPI approval click as the last
+> chance to stop. If CI fails after the tag is pushed, nothing was published: fix the problem on
+> `master` and cut the **next** beta number. Don't move a pushed tag.
 
-Until both are done: no push, no remote, no public flip.
-
----
-
-## 1. Archive the original, then clone it for the scrub (Pattern 3)
-
-The current `FFIX` repo stays **private and untouched** as the full-history archive (it holds the
-SE-derived bytes). The scrub runs on a throwaway **clone**, which becomes the public repo — so the
-destructive rewrite never touches your only copy.
-
-`git filter-repo` preserves the commit history (messages, authors, dates, branch graph) and only
-**rewrites the commit SHAs** to drop the excised blob contents — your build log stays intact.
-
-Install once: `pip install git-filter-repo`.
-
-```bash
-# (recommended) an extra off-machine snapshot of the original -- keep PRIVATE:
-git bundle create ../dwix-archive.bundle --all       # restore: git clone ../dwix-archive.bundle
-
-# make an independent clone of master OUTSIDE the original repo, and scrub THAT:
-cd ..
-git clone --no-local -b master FFIX-editor_gui Dream-World-IX
-cd Dream-World-IX
-git remote remove origin                             # detach from the private archive
-
-# scrub the clone:
-git filter-repo --force --invert-paths \
-  --path backups \
-  --path mod \
-  --path reference/bgx-samples \
-  --path reference/test2 \
-  --path-glob 'reference/field-*.txt' \
-  --path tools/room02_out \
-  --path tools/room03_out \
-  --path ff9mapkit/ff9mapkit/data/blank_field \
-  --path-regex '.*evt_alex1_at_street_a\.eb\.bytes$' \
-  --path ff9mapkit/tests/fixtures/alex100-us.eb.bytes \
-  --path-glob 'ff9mapkit/tests/fixtures/clean-*.eb.bytes' \
-  --path ff9mapkit/tests/fixtures/editor_multifloor.bgi.bytes \
-  --path ff9mapkit/tests/fixtures/grgr.bgx
-```
-
-**Wholesale-removed** (purely SE-derived or regenerable scratch): `backups/`, `mod/`,
-`reference/bgx-samples/`, `reference/test2/` (817 decompiled real-field scripts), `reference/field-*.txt`
-(decompiled fields, e.g. the Alexandria weapon shop), `tools/room02_out/`, `tools/room03_out/`,
-`ff9mapkit/ff9mapkit/data/blank_field/` (the real-field-derived blank template — regenerated from the
-user's install by `extract-templates`).
-
-**Surgically-removed from otherwise-kept dirs** (these dirs also hold the kit's own hut demo, which
-**stays**): the real Alexandria street fork `evt_alex1_at_street_a.eb.bytes` inside `release/`, and the
-real-field test fixtures `alex100-us.eb.bytes` / `clean-*.eb.bytes` / `editor_multifloor.bgi.bytes` /
-`grgr.bgx` inside `ff9mapkit/tests/fixtures/`.
-
-**Kept (kit-authored, safe to ship):** the hut quad — `release/FF9CustomMap/**/{EVT_HUT_EXT,EVT_HUT_INT}`,
-`FBG_N11_HUT_*`, the custom `1073.mes`, `ff9mapkit/tests/fixtures/hut_*`, `tools/hut_out/**HUT**`.
-
-> `filter-repo` removes the `origin` remote by default (a safety feature) — you re-add it in §3.
+**What CI does not do:** the Windows installer, the engine bundle, the Blender add-on zip, and the
+release text. You build those and attach them to the draft (steps 4–7).
 
 ---
 
-## 2. Verify the scrub (must pass before going further)
+## 1. Bump the versions
 
-```bash
-# game-byte blobs ever added — expect ONLY hut quad + the custom 1073.mes:
-git log --all --diff-filter=A --name-only --pretty=format: \
-  -- '*.eb.bytes' '*.bgx' '*.bgi.bytes' '*.mes' '*.bgs' | sort -u
+The kit's version lives in three files, kept in lockstep:
 
-# the wholesale-removed trees — expect NOTHING:
-git log --all --oneline -- backups mod reference/test2 reference/bgx-samples \
-  tools/room02_out tools/room03_out ff9mapkit/ff9mapkit/data/blank_field
-```
+| File | Field |
+|---|---|
+| `ff9mapkit/pyproject.toml` | `[project] version` (CI checks the tag against this) |
+| `ff9mapkit/ff9mapkit/__init__.py` | `__version__` |
+| `installer/ff9mapkit.iss` | `#define MyAppVersion` |
 
-If anything SE-derived still appears, add it to the `filter-repo` path set and re-run from the bundle.
-Treat this as **verify-and-iterate**, not one-shot-trust. (Claude can run this verify pass and report.)
+The **Blender add-on** has its own version (`0.9.x`). If the add-on changed since the last release, bump
+`VERSION` in `ff9mapkit/blender/build_addon.py`, its single source. The build script writes that number into
+`blender_manifest.toml` and `bl_info` in `__init__.py`, so don't edit those two by hand.
 
----
+## 2. Write the release text
 
-## 3. Publish sequence (only after §0–§2 are green) — run from inside the scrubbed `Dream-World-IX/` clone
+- `release-notes/RELEASE_NOTES_<ver>.md`: follow the previous file's structure. Keep it concise and
+  fact-check every claim against the code.
+- `ff9mapkit/CHANGELOG.md`: turn `[Unreleased]` into a `[<ver>]` section, and backfill anything the notes
+  mention that has no entry yet.
 
-1. On GitHub, create a **new, empty, private** repo `GameJawnsInc/Dream-World-IX` (private for now;
-   you flip it public in step 6). Leave the original `FFIX` repo **private** as the permanent archive.
-2. Point the clone at it and push master (the pyproject/CHANGELOG slug already matches this URL):
-   ```bash
-   git remote add origin https://github.com/GameJawnsInc/Dream-World-IX.git
-   git push -u origin master
-   ```
-   (Only `master` goes public — a clean public repo. The archive keeps every branch.)
-3. Tag the beta and push it:
-   ```bash
-   git tag -a v1.0.0b2 -m "Dream World IX 1.0.0b2 — verbatim-fork spatial authoring + engine s23–s33"
-   git push origin v1.0.0b2
-   ```
-4. **Build + attach the custom-engine bundle.** Forked fields need it, and
-   [`ENGINE.md`](ff9mapkit/docs/ENGINE.md) tells users to download it from Releases — so the asset MUST
-   exist when the repo goes public, or every fork's install path dead-ends.
-   > ⚠ **STALE SINCE 2026-12-02: the engine base moved to Memoria v2026.11.09.** The recipe below is the OLD
-   > base's (`6b8bb2d5`, the `s45`/`s91` gates, `DWIXNoDeploy`). None of those gates exist on the new base, the
-   > whole solution builds only through `studies/memoria-rebase/full_build.py`, and a three-DLL bundle built on
-   > the new base fits only a game on Memoria v2026.11.09. Rework this step before the next release:
-   > `studies/memoria-rebase/PLAN.md` (gaps 10 and 11).
-   - Build the engine from the live stack: **everything in `memoria-patches/` EXCEPT
-     `s12`/`s18`/`s21`/`s35`/`s59`/`s63`/`s67`** (dead or retired) — and `s71` IS included despite
-     its "throwaway" wording (`s73` depends on it). The authoritative apply order is the
-     **STACK HEALTH** table in `memoria-patches/README.md`. Apply with `patch -p1 -F0 --binary`
-     (plain text mode corrupts CRLF files); note TWO distinct patches are both numbered `s48` —
-     disambiguate by filename — and the stored `s48` patch is LF while the tree is CRLF, so
-     normalize it on replay. Build from a PROOF worktree of the pinned Memoria base `6b8bb2d5`,
-     never the live dev clone, with the auto-deploy gated off. The stack itself does the gating:
-     s45 conditions `Assembly-CSharp.csproj`'s `AfterBuild` on `DWIXNoDeploy`, and s91 does the
-     same for `Memoria.Prime` and `UnityEngine.UI`. Those two are built first as ProjectReferences,
-     and each deploys over the LIVE install unless gated. So do not hand-edit a condition, and
-     never use `DWIXNoDeploy=1`: the stack's condition is `!= 'true'`.
-     Restore packages first (`-t:Restore`, since a fresh tree needs it), then compile
-     `Assembly-CSharp` with `py tools/build_memoria.py --no-deploy --clone <proof-dir>`. It
-     refuses if any Deploy in the build is ungated, and it fails loudly if a live engine file
-     changes anyway (see ENGINE.md "Build from source").
-   - Assemble `dwix-custom-memoria-1.0.0b2.zip` = the three managed DLLs (`Assembly-CSharp.dll` + the
-     matched `Memoria.Prime.dll` / `UnityEngine.UI.dll`) + an `INSTALL.txt` + MIT/Albeoris attribution.
-     (A pre-built bundle exists at `dwix-custom-memoria-1.0.0b2.zip` outside the repo — rebuild only if
-     the patch set or the Memoria base changed. The b1 bundle was s23/s24/s29; b2 adds s30–s33.)
-   - **Verify the zip ships zero game bytes**, then create the GitHub Release for `v1.0.0b2` and upload it
-     as a Release asset. Keep the asset filename in lockstep with ENGINE.md's download instruction.
-   - **(Convenience) also attach the Blender add-on zip.** Build it with `ff9mapkit/blender/build_addon.py`
-     and upload `ff9mapkit_blender-<version>.zip` alongside the engine bundle, so users can install the
-     add-on without cloning + building (blender/README.md offers both the Releases download and the build).
-5. Sanity-check the GitHub repo (README renders, no stray branches, no game bytes in the tree).
-6. Flip the repository to **public**.
-7. (Optional) Publish to PyPI: run `python -m twine check dist/*` first (the metadata + README-render
-   gate), then `python -m build && twine upload dist/*` (version `1.0.0b2`).
+## 3. Check before you tag
+
+- `cd ff9mapkit && py -m build && py -m twine check dist/*` must both pass (`dist/` is gitignored).
+- **Bare-box risks.** The CI runner has no FF9 install and no PySide6, so a test that needs either one
+  without a guard fails only there, and only at tag time. Before tagging, run a `--collect-only` pass with a
+  small pytest plugin that blocks `PySide6` imports. If you can, also run the suite once on Linux (a
+  `python:3.12` container, as a non-root user).
+- Read the nightly gate's ledger (`.test-gate/latest.json` in the main repo). Don't tag a red `master`.
+- The provenance tripwire (`ff9mapkit/tests/test_provenance_tripwire.py`) must pass. See
+  [`ff9mapkit/docs/PROVENANCE.md`](ff9mapkit/docs/PROVENANCE.md).
+
+## 4. Build the engine bundle (`dwix-custom-memoria-<ver>.zip`)
+
+Forked fields, custom overworld content, bench flags and co-op need it. [`ENGINE.md`](ff9mapkit/docs/ENGINE.md)
+sends users to the Releases page for it. If the engine changed since the last release, rebuild it. If not,
+you can reuse the previous bundle, but fingerprint it first (below).
+
+- **Build from a proof worktree, never the live dev clone.** The shared clone (`C:\gd\FFIX\Memoria`) can hold
+  another session's uncaptured work. Add a detached worktree of the clone at the pinned base
+  (`memoria-patches/BASE_COMMIT`, Memoria v2026.11.09). Apply the live patch set in
+  `tools/memoria_stack_replay.py`'s order with `git apply --binary`. The authoritative per-patch status is
+  [`memoria-patches/README.md`](memoria-patches/README.md).
+- **Compile** with `py tools/build_memoria.py --no-deploy --clone <proof-dir> --dwix-version <ver>`. Without
+  `--dwix-version`, the stamp reads `dev`, and so does every user's launcher badge. `--no-deploy` copies
+  nothing, and it fails loudly if a live engine file changes anyway.
+- **Build the launcher alone**: `Memoria.Launcher` with `-p:CI=true -p:BuildProjectReferences=false`. It ships
+  in the zip as `FF9_Launcher.exe`. A plain `Memoria.sln` build copies the whole output tree over the game.
+- **Assemble the zip**: the three managed DLLs (`Assembly-CSharp.dll`, `Memoria.Prime.dll`,
+  `UnityEngine.UI.dll`), `FF9_Launcher.exe`, `INSTALL.txt`, `LICENSE-Memoria.txt`, Memoria's
+  `THIRD-PARTY-NOTICES.md` and `Licenses/7-Zip/*`. **Refresh `INSTALL.txt`** (the version line and the patch
+  range) every time. A copied `INSTALL.txt` describes the wrong engine.
+- **Fingerprint it.** `ff9mapkit.memoria.read_engine_stamp(<bundle Assembly-CSharp.dll>)` must name this
+  version and the last patch you meant to ship. Never zip the DLL the game is running; it can carry
+  unreleased work. Check that the zip holds **no game bytes**.
+
+## 5. Build the installer (`DreamWorldIX-Setup.exe`)
+
+1. Copy the engine bundle in as **`installer\dwix-engine.zip`** (gitignored). Without it, the installer's
+   "Install the Memoria engine patches" option does nothing. A stale copy ships the old engine to every
+   installer user.
+2. *(Optional)* Generate `installer\THIRD-PARTY-NOTICES.txt` (see [`installer/README.md`](installer/README.md)).
+3. Compile: `& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\ff9mapkit.iss`. The output is
+   `installer\Output\DreamWorldIX-Setup.exe`.
+
+## 6. Build the Blender add-on zip (`ff9mapkit_blender-<addon-ver>.zip`)
+
+`py ff9mapkit/blender/build_addon.py` writes `ff9mapkit/blender/dist/ff9mapkit_blender-<addon-ver>.zip`. It
+also re-syncs the vendored scene modules and the version. The [add-on README](ff9mapkit/blender/README.md)
+tells users to download this zip from Releases. **Attach it to every release**, even when the add-on
+version didn't change, so the latest release always carries one.
+
+## 7. Tag, push, publish
+
+1. Commit the bump: `git commit -m "chore(release): bump to <ver> — <summary>"`.
+2. Tag: `git tag -a v<ver> -m "Dream World IX <ver> — <summary>"`. A tag that never left your machine can
+   still be deleted and redone.
+3. Push: `git push origin master --follow-tags`. CI starts. The test job is long.
+4. If CI is green, **approve the PyPI job**, then check it landed: `pip index versions ff9mapkit --pre`.
+   Without `--pre`, a beta doesn't show.
+5. Open the **draft** release and attach **`DreamWorldIX-Setup.exe`**, **`dwix-custom-memoria-<ver>.zip`** and
+   **`ff9mapkit_blender-<addon-ver>.zip`**. CI already attached the wheel, sdist and notices.
+6. Replace the generated body with the notes. CI fills it with only a compare link:
+   `gh release edit v<ver> --repo GameJawnsInc/Dream-World-IX --notes-file release-notes/RELEASE_NOTES_<ver>.md`.
+   Then **Publish**.
+7. Housekeeping: update the "Latest release" line and the version line in the root `CLAUDE.md`.
 
 ---
 
 ## Notes
 
-- **Version form.** `pyproject.toml` carries the PEP 440 string `1.0.0b1`; the CHANGELOG header, git tag,
-  and URLs all use the same. Bump it there + add a dated CHANGELOG section for each subsequent release.
-- **Engine honesty.** The shipped engine is the live `memoria-patches/` stack; the authoritative
-  per-patch status (live vs dead, verified vs unverified) is the STACK HEALTH table in
-  `memoria-patches/README.md`, with the user-facing summary in `ff9mapkit/docs/ENGINE.md` — keep
-  both accurate as zones are verified.
-- **Scratch hygiene.** `tworoom/treno_plat/` (SE-derived fork scratch) is gitignored; never `git add -A`
-  it in before the scrub.
+- **Asset names are load-bearing.** README, SETUP, ENGINE.md and the add-on README name
+  `DreamWorldIX-Setup.exe`, `dwix-custom-memoria-*.zip` and `ff9mapkit_blender-*.zip`. If you rename one,
+  update them all.
+- **Engine honesty.** The shipped engine is the live `memoria-patches/` stack. Keep its README's per-patch
+  status and the user-facing summary in [`ff9mapkit/docs/ENGINE.md`](ff9mapkit/docs/ENGINE.md) accurate.
+- **History (one-time, done).** Before the first public push (`1.0.0b1`), the repo was cloned from the
+  private archive and the clone's history was scrubbed of Square-Enix-derived blobs with `git filter-repo`.
+  The scrubbed clone became the public repo and the original stays private. That doesn't need repeating:
+  the provenance tripwire now keeps new game bytes out of the repo.

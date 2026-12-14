@@ -132,7 +132,26 @@ def test_run_upgrade_without_uv_shows_manual_command(app, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: popen.append(a))
     w._run_upgrade()
     assert info and not popen
-    assert any(shell.update_check.UPGRADE_COMMAND in str(a) for a in info)
+    assert any(shell.update_check.upgrade_command() in str(a) for a in info)
+
+
+def test_upgrade_command_matches_the_install(tmp_path):
+    # a uv tool env (the installer's) carries uv-receipt.toml; a plain pip install gets pip's command
+    assert shell.update_check.upgrade_command(tmp_path) == shell.update_check.PIP_UPGRADE_COMMAND
+    (tmp_path / "uv-receipt.toml").write_text("", encoding="utf-8")
+    assert shell.update_check.upgrade_command(tmp_path) == shell.update_check.UPGRADE_COMMAND
+
+
+def test_run_upgrade_on_a_pip_install_shows_pip_command(app, monkeypatch):
+    w = _win(app)
+    monkeypatch.setattr(shutil, "which", lambda _n: "C:/bin/uv.exe")      # uv exists, but this copy isn't its tool
+    monkeypatch.setattr(shell.update_check, "is_uv_tool", lambda prefix=None: False)
+    info, popen = [], []
+    _spy_information(monkeypatch, info)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: popen.append(a))
+    w._run_upgrade()
+    assert info and not popen
+    assert any("pip install" in str(a) for a in info)
 
 
 def test_run_upgrade_non_windows_shows_manual_command(app, monkeypatch):
