@@ -209,6 +209,9 @@ research/dominance_census.json
 research/understand_layer.json
 # completion-journal Q2 censuses: derived from the user's install, regenerable by the scripts beside them
 studies/completion-journal/research/*.json
+# completion-journal authoring worksheets (research/worksheets.py): they QUOTE the game's dialogue so the
+# writer can see each story step -- a local map, never committed (the script refuses to write unless ignored)
+studies/completion-journal/worksheets/
 research/understand_candidate.md
 # per-bit lore pass: gen_flag_lore.py's machine-form output (regenerable; carries the same short
 # dialogue excerpts as the tracked FLAG_LORE.md digest -- see ff9mapkit/docs/PROVENANCE.md).
