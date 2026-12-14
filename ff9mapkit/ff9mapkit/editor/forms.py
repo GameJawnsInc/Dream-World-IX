@@ -515,6 +515,7 @@ STEP_KIND = {
     "walk": POINT, "path": PATH, "teleport": POINT,              # actor only (movement)
     "animation": ANIM, "turn": INT, "face_player": BOOL,        # actor only (anim/facing)
     "hide": BOOL, "show": BOOL,                                 # actor only (seen or not)
+    "draw": BOOL, "sheathe": BOOL,                              # actor only (what it holds)
     "stand": ANIM,                                              # actor only (a held pose)
     "battle": INT,                                              # any cutscene (a fight mid-scene)
     "shake": INT, "sound": INT, "flash": INT,                   # any cutscene (screen and sound)
@@ -533,6 +534,7 @@ STEP_LABEL = {
     "face_player": "Turn to face the player",
     "hide": "Vanish from view", "show": "Come back into view",
     "stand": "Hold a pose", "battle": "Start a battle",
+    "draw": "Draw what is held", "sheathe": "Put away what is held",
     "shake": "Shake the screen", "sound": "Play a sound effect", "flash": "Flash the screen",
     "camera": "Move the camera",
 }
@@ -540,7 +542,7 @@ STEP_LABEL = {
 # keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
 STEP_GROUPS = (
     ("Talk", ("say", "open")),
-    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation", "stand", "hide", "show")),
+    ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation", "stand", "hide", "show", "draw", "sheathe")),
     ("Timing and story", ("wait", "set_flag", "battle")),
     ("Camera, screen and sound", ("camera", "shake", "flash", "sound")),
     ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
@@ -573,6 +575,9 @@ STEP_HELP = {
     "show": "Nothing to fill in. Comes back into view: drawn, solid and can be talked to again.",
     "stand": "The animation to hold from now on (hiza_2 stays kneeling), or idle to stand normally again. "
              "In the file, via = the animation that leads into it.",
+    "draw": "Nothing to fill in. Shows what this person holds (holds = \"sword\" on the NPC; sheathed = true "
+            "there has it start out of sight).",
+    "sheathe": "Nothing to fill in. Puts what this person holds out of sight again.",
     "battle": "The number of a battle scene. The fight starts here, and when it is won the scene goes on with "
               "its next step, everyone where they stood. A lost fight ends the game as usual.",
     "shake": "How many frames the screen shakes (30 ≈ 1 second). The scene waits until it stops. "
@@ -586,7 +591,7 @@ STEP_HELP = {
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal", "shake", "sound", "flash", "camera", "battle")
-ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand")
+ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand", "draw", "sheathe")
 # The kinds that carry an authored LINE, so they consume a text id and deserve the dialogue box +
 # the on-screen wrap preview. Mirrors ``content.cutscene.TEXT_STEP_KINDS`` (which the build's txid
 # counter reads) and is fenced against it -- a text kind the GUI treats as a plain value would put

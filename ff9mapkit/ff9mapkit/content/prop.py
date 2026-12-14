@@ -54,7 +54,7 @@ def inject_prop(data, x: int, z: int, *, model: int, pose: int, face: int | None
                 spawn_wait_n: int = 2, spawn_wait_occurrence: int = 0,
                 gate_flag: int | None = None, gate_require_set: bool = True,
                 reserve_party_band: bool = False, collision: bool = True, shadow=None,
-                mcf: bool = False) -> bytes:
+                mcf: bool = False, hidden: bool = False) -> bytes:
     """Place a prop ``model`` at world (x, z), held at ``pose`` (an animation id), head-tracking OFF.
 
     ``shadow`` is the stock blob shadow (:mod:`ff9mapkit.content.shadow`) as a RESOLVED value -- the build
@@ -83,7 +83,9 @@ def inject_prop(data, x: int, z: int, *, model: int, pose: int, face: int | None
         if slot is None:
             slot = EbScript.from_bytes(data).first_free_slot()  # the prop's uid == its slot (= attachedUid)
         tail = opcodes.encode(ATTACH_OBJECT, slot, int(attach_to), int(bone))
-        tail += opcodes.encode(SET_OBJECT_FLAGS, HELD_FLAGS)    # show + collide (like the shipping cup)
+        # show + collide (like the shipping cup); ``hidden`` = a SHEATHED weapon: attached, not drawn, until a
+        # scene's `draw` step shows it (flags 14, the stock despawn idiom)
+        tail += opcodes.encode(SET_OBJECT_FLAGS, 14 if hidden else HELD_FLAGS)
     else:                                                       # STATIC: just kill head-tracking
         tail = prop_init_tail(face)
         if not collision:                                       # walk-through marker/scenery: show-only

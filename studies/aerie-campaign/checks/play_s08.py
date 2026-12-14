@@ -43,6 +43,10 @@ def run(g):
         _scene.page(g, marker, f"s08-{i:02d}", report)
         if i == len(LINES) - 1:                              # before her call: where the two stand
             report["before_call"] = {"steiner": steiner(g), "player": [g.state.player_x, g.state.player_z]}
+    for n in (10, 14, 14):                                   # his sword comes out between her call and the fight
+        g.wait_frames(n)
+        if not g.state.in_battle:
+            g.shot(f"s08-drawn-{n}")
     g.wait_for(lambda s: s.in_battle and s.battle_epoch != epoch, timeout=60.0, what="the Stormroc's fight")
     st = g.state
     report["fight"] = {"scene": st.battle.get("scene"), "shot": str(g.shot("s08-fight"))}

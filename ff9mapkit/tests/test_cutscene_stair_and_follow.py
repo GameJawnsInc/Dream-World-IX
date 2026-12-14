@@ -133,3 +133,12 @@ def test_a_battle_step_is_the_bare_op_and_brings_the_after_battle_handler():
     problems = []
     build._effect_step_problems({"battle": 93}, "battle", "step 0", problems)
     assert problems == []
+
+
+def test_a_sheathed_sword_is_attached_hidden_and_drawn_by_the_scene():
+    """``[[npc]] holds`` + ``sheathed = true`` and the ``draw`` / ``sheathe`` steps (Highgale's Roost: Steiner draws
+    for the Stormroc). Stock's field sword is its own object on the hand bone (field 554), shown with flags 7."""
+    from ff9mapkit.content import conductor, prop
+    assert set(conductor.HELD_STEP_KINDS) <= set(conductor.TAG_STEP_KINDS)
+    import inspect
+    assert "hidden" in inspect.signature(prop.inject_prop).parameters

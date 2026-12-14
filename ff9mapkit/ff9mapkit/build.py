@@ -3684,7 +3684,8 @@ def validate(project: FieldProject) -> list[str]:
         else:
             steps = cs.get("steps")                        # narration: say / wait / set_flag only
             global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand")
+            actor_keys = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand",
+                          "draw", "sheathe")
             if not isinstance(steps, list) or not steps:
                 problems.append(f"{lbl} needs a non-empty steps = [ {{say=...}}, {{wait=...}}, ... ] list")
             else:
@@ -8865,7 +8866,8 @@ def _inject_verbatim_npcs(project: FieldProject, eb: bytes, npc_txids: dict, *, 
     return eb, npc_slots
 
 
-def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots, *, tag_state=None):
+def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots, *, tag_state=None,
+                             held_slots=None):
     """Shared by the synth + verbatim conductor wiring: add the per-actor choreography tags a cast scene's
     TAG-KIND beats need (walk / path / teleport / face_player -- ops that must EXECUTE in the actor's own
     context; the conductor ``RunScript``s into each). A ``walk`` gets :func:`conductor.walk_tag_body` (a
@@ -8929,6 +8931,8 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
             return _conductor.visibility_tag_body("show" in s)
         if "stand" in s:                                  # SetStandAnimation writes the EXECUTING object only
             return _conductor.stand_tag_body(int(s["stand"]), s.get("via"))
+        if "draw" in s or "sheathe" in s:                 # runs in the HELD PROP's context (see below)
+            return opcodes.encode(0x93, 7 if "draw" in s else 14) + opcodes.RETURN
         return _conductor.face_player_tag_body()           # face_player
 
     for i, s in enumerate(steps):
@@ -8936,6 +8940,9 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
             continue
         actor = s.get("actor")
         entry_idx, uid = _tag_target(actor)
+        if "draw" in s or "sheathe" in s:                  # the tag goes on what the actor holds, not on the actor
+            entry_idx = uid = (held_slots or {})[actor][0]
+            actor = ("held", actor)
         t = next_tag.get(actor, _conductor.WALK_TAG_BASE)
         next_tag[actor] = t + 1
         eb = _eb_edit.add_function(eb, entry_idx, t, _body(s))
@@ -9551,6 +9558,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # NPCs (cloned from the player object) first, so their cloned positions are independent.
     gated_npc_slots = {}     # flag index -> [npc entry slots] (for live reveal when an event flips it)
     npc_slots = {}           # npc name -> entry slot (so a [[prop]] can attach_to it)
+    held_slots = {}          # npc name -> [held prop entry slots] (a scene's draw / sheathe steps)
+    _held_reattach = b""     # AttachObject for every held prop, run again after a battle (stock's Main_Reinit)
     _pooled_bh = _behaviortoml.pooled_npcs(project.raw)   # pooled behavior units: seat DORMANT
     _stock_shadows = _casts_stock_shadows(project, warnings)
     for i, n in enumerate(project.raw.get("npc", [])):
@@ -9572,7 +9581,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             holds_specs.append((pmid, hbone, hpose))
             if holder_pose is None and hcpose:
                 holder_pose = hcpose
-        if holder_pose and not n.get("anims") and isinstance(kwargs.get("anims"), dict):
+        if holder_pose and not n.get("anims") and not n.get("sheathed") and isinstance(kwargs.get("anims"), dict):
             kwargs["anims"] = {**kwargs["anims"], "stand": holder_pose}   # pose the holder to hold
         gf, gs = _gate_of(n)
         smin, smax = _scenario_window_of(n)
@@ -9638,7 +9647,13 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         for pmid, hbone, hpose in holds_specs:
             hslot = EbScript.from_bytes(eb).first_free_slot()
             eb = _prop.inject_prop(eb, int(pos[0]), int(pos[1]), model=pmid, pose=hpose,
-                                   slot=hslot, attach_to=slot, bone=hbone, mcf=not _stock_shadows)
+                                   slot=hslot, attach_to=slot, bone=hbone, mcf=not _stock_shadows,
+                                   hidden=bool(n.get("sheathed")))
+            if n.get("name") is not None:
+                held_slots.setdefault(n["name"], []).append(hslot)
+            # the return from a battle rebuilds the room's objects and loses every attachment: stock attaches
+            # again in Main_Reinit (field 554: AttachObject(2, 15, 16), the same call as the sword's Init)
+            _held_reattach += opcodes.encode(0x4C, hslot, slot, hbone)
 
     # props (static set-dressing: SetModel + a fixed pose + EnableHeadFocus(0) -- a non-character object
     # that does NOT turn to face the player, the real FF9 prop recipe). Same gating as an NPC.
@@ -9976,7 +9991,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                                # campaign: pack into this member's flag block
         cs_ate_mode, cs_say_flags = _cs_ate(cs)
         eb, tag_calls, join_tags = _gen_conductor_step_tags(project, eb, c_steps, npc_slots,
-                                                            tag_state=_cs_tag_state)
+                                                            tag_state=_cs_tag_state, held_slots=held_slots)
         _, cs_gate, cs_end = _cutscene_story_bits(cs)          # the director gate + story advance (#13)
         if cs.get("after_battle"):                             # armed again on the return from a battle
             _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
@@ -10677,7 +10692,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     if _starts_battles(project.raw):
         eb = _install_after_battle(eb, project, cam_restore,
                                    b"".join(_mechanism.replay_block(m) for m in _mechs),
-                                   rearm=_after_battle_rearm)
+                                   rearm=_held_reattach + _after_battle_rearm)
 
     # [behavior] -- compile the field's behavior trees (content.behavior) and install them
     # LAST: each unit's tag-1 standby becomes its duty walk, dispatch/nudge bodies are added
@@ -11184,7 +11199,8 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
     sole = cast[0] if len(cast) == 1 else None
     cast_words = ", ".join(cast)
     global_keys = ("say", "wait", "set_flag") + _cutscene.WINDOW_STEP_KINDS + _cutscene.EFFECT_STEP_KINDS
-    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show", "stand")
+    actor_keys = ("walk", "path", "teleport", "face_player", "animation", "turn", "hide", "show", "stand",
+                  "draw", "sheathe")
     npc_by_name = {n.get("name"): n for n in project.raw.get("npc", [])}
     move_reg = _position_registry(project)
     steps = cs.get("steps")
@@ -11219,6 +11235,14 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
         if act in _conductor.VISIBILITY_STEP_KINDS and s.get(act) is not True:
             problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true "
                             f"(got {act} = {s.get(act)!r})")
+        if act in _conductor.HELD_STEP_KINDS:              # draw / sheathe: what the actor holds
+            _h = (npc_by_name.get(who) or {}).get("holds")
+            if s.get(act) is not True:
+                problems.append(f"{lbl} step {k}: {act} takes no value -- write {act} = true")
+            elif _h is None or (isinstance(_h, list) and len(_h) != 1):
+                problems.append(f"{lbl} step {k}: {act} shows or hides what {who!r} holds, so {who!r} must be an "
+                                f"[[npc]] with holds = one prop (holds = \"sword\"); add sheathed = true to "
+                                f"have it start out of sight. The player holds nothing a scene can draw")
         for _clip in (("animation",) if act == "animation" else ("stand", "via") if act == "stand" else ()):
             a = s.get(_clip)
             if isinstance(a, str) and not a.strip().isdigit():
@@ -11392,7 +11416,7 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list, project
 PARALLEL_STEP_KINDS = ("walk", "path", "animation", "turn", "camera")
 
 _ACTOR_STEP_KINDS = ("walk", "path", "teleport", "face_player", "animation", "turn",
-                     "hide", "show", "stand")                                           # need an actor
+                     "hide", "show", "stand", "draw", "sheathe")                        # need an actor
 _MOVE_STEP_KINDS = ("walk", "path", "teleport", "face_player")                          # tag-called kinds
 
 

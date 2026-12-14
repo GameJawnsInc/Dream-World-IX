@@ -36,6 +36,8 @@ hidden = true
 pos = [-1000, 100]       # below the red nest (he is not here until the scene)
 face = 128
 dialogue = "..."
+holds = "sword"          # his sword is its own object on his hand (stock's way: field 554), out of
+sheathed = true          # sight until the scene draws it
 
 [[marker]]               # below the red nest on its knuckle of rock
 name = "steiner_nest"
@@ -73,10 +75,12 @@ steps = [
   { actor = "player", stand = "kamae_2", via = "kamae_1" },   # into her battle stance, and she holds it
   { actor = "player", say = "Steiner! Your sword!", speaker = "[FRYA]" },
   { actor = "Steiner", turn = 192 },
+  { actor = "Steiner", draw = true },
   { actor = "Steiner", stand = "kamae_swd_2", via = "kamae_swd_1" },   # sword out: both stay on the field, in
   { battle = 31720 },                                    # their stances, until the fight takes the screen (stock's way)
   # ---- S09: the room comes back, the two where they stood
   { actor = "Steiner", stand = "idle", via = "kamae_swd_3" },   # out of their stances
+  { actor = "Steiner", sheathe = true },
   { actor = "player", stand = "idle", via = "kamae_3" },
   { actor = "Steiner", animation = "power" },
   { actor = "Steiner", say = "Ha! HA! Let the bird remember the name of Adelbert Steiner!", speaker = "[STNR]" },

@@ -3,6 +3,8 @@
     py studies/aerie-campaign/artpass/art.py render --room roost [--spp 160] [--res 100] [--cloud 1] [--fill 1]
     py studies/aerie-campaign/artpass/art.py dry    --room roost --scale 4 --npz        (no Blender: the composition)
     py studies/aerie-campaign/artpass/art.py window --room roost --walk 14              (what the game shows from where)
+    blender -b --factory-startup -P artpass/roost.py -- --battle 1      (battle_arena.py: the scene SAVED for the
+                                                                         Stormroc's battle map, out/stormroc_battle/)
 
 Same camera (out/roost/cam.json: "ext_wide", pitch 28, 768 x 448, the game shows 398 x 224 of it), same ground plan
 (plans/roost.py: the Hen's floor at 0, the mouth's passage, the shelf climbing east to the landing at 350, both doors,
@@ -72,6 +74,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
+BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
 ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -870,7 +873,8 @@ def main():
     build_nests()
     build_great()
     build_bones()
-    build_mist()
+    if not BATTLE:                  # the arena draws its own sky and Mist all round (battle_arena.py)
+        build_mist()
     paint_lime()
     MATS = K.materials()
     deep = K.lerp(K.col("mist"), K.col("mist_deep") * GORGE_ADJ, ARGS["gorge"])
@@ -890,6 +894,18 @@ def main():
         # the pillar's bay behind the banners lies in the nest's own shadow: lit by the sky alone it was a black hole
         # beside the red banner. The open sky over it, as one soft light
         S.area("BaySky", (1250.0, 760.0, 1700.0), 700.0, colour=(0.8, 0.88, 1.0), power=1500.0 * ARGS["bay"], aim=(0.0, 0.15, -1.0))
+    if BATTLE:
+        import bpy
+        S.build_meshes()
+        out = S.room.out.parent / "stormroc_battle"
+        out.mkdir(parents=True, exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene_battle.blend"))
+        faces = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
+        print(f"battle scene: {len(bpy.data.objects)} objects, {faces} faces -> {out / 'scene_battle.blend'}")
+        for o in bpy.data.objects:
+            if o.type == "MESH":
+                print(f"  {o.name}: {len(o.data.polygons)} faces, uv {[u.name for u in o.data.uv_layers]}, mats {[m.name for m in o.data.materials]}")
+        return
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
     S.render()
 

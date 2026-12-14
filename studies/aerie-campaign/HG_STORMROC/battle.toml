@@ -6,7 +6,8 @@
 # White Wind is the Griffin's own counter, untouched: once, the first time she is hit under an eighth of the
 # HP she started with (the script reads that at the start of the fight, so it follows the new HP), 14 MP.
 #
-# The map is a STAND-IN for now (BBG_B320 = the geometry of BBG_B013, forked); her own arena is the next step.
+# The map is her own: BBG_B320, built from the Roost's art scene by artpass/stormroc_arena.py (which forks the
+# scene, bakes the map and builds this file; run it instead of the three steps below).
 #
 # The forked scene is the user's own game data and is never committed. Make it again, then build and deploy:
 #   ff9mapkit battle-import BBG_B013 --fork-scene FR_R005 --ship-as BBG_B320 --id 31720 --name HG_STORMROC \
@@ -26,6 +27,9 @@ scene_id = 31720          # campaign.toml's ids: the rooms 31700-31713, the two 
 scene_name = "HG_STORMROC"
 
 [scene]
+# (The opening sweep is the Griffin's own and starts over the arena's open side. `camera_yaw` 90 and 180 were tried
+# in the game and the sweep's first second still looked out over the Mist; turning it needs the opening authored
+# anew with `camera_keyframes`.)
 monster_count = 1
 ap = 10
 
