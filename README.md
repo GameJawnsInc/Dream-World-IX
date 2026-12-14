@@ -2,34 +2,66 @@
 
 **A modding toolkit for building *Final Fantasy IX* content (built on [Memoria engine](https://github.com/Albeoris/Memoria)).**
 
-What can I change?
+## What can I make?
 
-- Maps and their scripts
-  - Draw 2D backgrounds over 3D floors
-  - make your own campaign
-  - add to/subtract from/edit the original game
-  - control story flags, progression
-  - define cutscene or NPC behavior
-- Models, cameras
-  - edit in Blender or the Dream World IX GUI
-  - edit existing models or add new ones from scratch
-- Battles, rewards
-  - create new or modify existing encounters
-  - support for different enemy AI
-  - create new 3D backgrounds from scratch or reuse/edit existing maps
-- World Map
-  - Create your own landmasses
-  - Create new towns
-  - Create new vehicles
-- 2 Player
-  - experimental, still in development
-  - play with a friend on their campaign
-  - create your own co-op maps
-- Game Modes
-  - Make a roguelike
-  - Make a Tower Defense ('Fort Condor' template included)
+Dream World IX edits nearly every layer of FF9 (rooms, story, battles, characters, models, the world map,
+music and saves) and mixes them in one mod. Some of what it's for:
 
-And more!
+**Build new places**
+- Paint a background over a 3D camera with perspective guidelines, or trace one from any image
+- Map the 3D space in Blender, with ladders, jumps, and moving platforms
+- New islands and continents on the world map, faithful to the game's own coastlines, mountains, forests and rivers
+- Towns and landmarks with nameplates
+- An ocean-only blank world map template to create your own map from scratch
+- Battle arenas: new 3D backgrounds, or edits of the existing ones
+
+**Remix the original game**
+- Fork any of its ~674 screens, or a whole town or dungeon at once, with art, doors, people and story logic intact
+- Edit a forked room's game script
+- Recolour, reframe and retime the stock summons; rescore any room or battle
+- Re-stock the shops, re-balance the fights, retexture the world map
+
+**Create your own storylines**
+- Dialogue, choices, cutscenes with several actors, Active Time Events
+- Story flags that change who appears, which doors open and what each scene says
+- A screenplay written as data, read and reviewed in the Workspace for easy scaffolding
+- Point New Game at your opening room and share the whole campaign as one zip
+- Several campaigns joined into a journey, picked from a hub at New Game
+
+**Create active and lively scenes**
+- NPCs with custom behavior trees: patrols, chases, daily routines
+- Levers and switches, moving props, particle effects
+- Save points with the real moogle menu and Mognet letters
+- Shops and synthesis
+- Travelling vehicle cutscenes on the world map
+
+**New characters and creatures**
+- A new playable party member: name, stats, abilities, commands, battle model
+- Any model, texture or animation edited in Blender, or a creature built from scratch
+- Bone-map your own models onto the stock eidolons (experimental)
+
+**Change how it plays**
+- Enemies, stats, AI, rewards and battle music
+- New ability formulas and statuses, difficulty settings, game-over rules
+- A fight simulator that plays a battle a thousand times, to balance it before you play it
+- Items, weapons, armour, starting inventory, and which monsters roam the world map and how often
+
+**New ways to play**
+- A tower-defence siege in the style of Fort Condor (`ff9mapkit/examples/siege/` in this repo)
+- A life sim: needs, moods, a job and a household
+- Roguelike building blocks: seeded dice rolls, data that survives saving, second-wind and back-to-camp death rules
+- The Chocobo Hot & Cold dig with your own prizes and timer
+- Co-op with a friend: a friend plays as a party member, in battles and in the world (experimental)
+
+**And the tools around it**
+- The Workspace: a visual editor, with checks that catch problems before you launch the game
+- A Blender add-on for cameras, floors, models and battle maps
+- A save editor for gil, items, stats and story progress, and an in-game journal that tracks 100% completion
+- Every sound in the game, browsable and replaceable
+
+Some of these need the custom engine patches the installer offers: forked rooms, world-map land, the blank
+world, the journal (off until you turn it on) and co-op. The full list, with what each needs:
+**[FEATURES.md](ff9mapkit/docs/FEATURES.md)**.
 
 ---
 
