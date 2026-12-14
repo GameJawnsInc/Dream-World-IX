@@ -815,6 +815,20 @@ def test_cli_journal_lint_returns_2_on_a_bad_row(monkeypatch, capsys):
     assert "not in PROVENANCE" in capsys.readouterr().out
 
 
+def test_cli_journal_lint_returns_2_on_a_bad_catalog_string(monkeypatch, capsys):
+    """The walkthrough catalog is hand-written, and the authoring worksheets send the writer to
+    `journal lint` to check it -- so an over-budget objective must turn the gate red."""
+    from dataclasses import replace
+    from ff9mapkit import cli, journalcatalog as JC
+    sections, entries, deferred = JC.load_catalog()
+    long = replace(sections[0], objective="Walk all the way across the very long rope bridge")
+    monkeypatch.setattr(JC, "load_catalog",
+                        lambda path=None: ((long,) + tuple(sections[1:]), entries, deferred))
+    assert cli.main(["journal", "lint", "--offline"]) == 2
+    out = capsys.readouterr().out
+    assert "journal catalog:" in out and "LAW 6" in out
+
+
 def test_cli_journal_report_needs_a_save(capsys):
     from ff9mapkit import cli
     assert cli.main(["journal", "report"]) == 2

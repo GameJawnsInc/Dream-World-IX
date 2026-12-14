@@ -9537,9 +9537,17 @@ def _cmd_journal(args: argparse.Namespace) -> int:
             pbad = JF.lint_pages(check_live_install=not args.offline)
             for msg in pbad:
                 print(f"journal page layout: {msg}")
-            print(f"{len(J.ROWS)} row(s) + {len(JF.PAGES)} page(s) checked, "
-                  f"{len(bad) + len(pbad)} violation(s)")
-            return 2 if (bad or pbad) else 0
+            # The walkthrough catalog (data/journal_catalog.toml) is what a writer edits by hand --
+            # its laws (text budgets, measured beats, one predicate per entry) belong in the same
+            # gate, so the command the authoring worksheets point to checks the strings just written.
+            from . import journalcatalog as JC
+            sections, entries, deferred = JC.load_catalog()
+            cbad = JC.lint_catalog(sections, entries, deferred)
+            for msg in cbad:
+                print(f"journal catalog: {msg}")
+            print(f"{len(J.ROWS)} row(s) + {len(JF.PAGES)} page(s) + {len(sections)} section(s) and "
+                  f"{len(entries)} entry row(s) checked, {len(bad) + len(pbad) + len(cbad)} violation(s)")
+            return 2 if (bad or pbad or cbad) else 0
         specs = J.rows_json()
         if args.json:
             print(_json.dumps(specs, indent=2))
@@ -13378,7 +13386,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="read a save's 100%%-completion state (report / A->B diff / the row catalog)")
     jr.add_argument("action", choices=["report", "diff", "rows", "lint", "pages", "eb"],
                     help="report: one save ; diff: A->B ; rows: the row catalog (no save, no install) ; "
-                         "lint: the row-schema + page-layout gate (exit 2 on a violation) ; "
+                         "lint: the row-schema + page-layout + walkthrough-catalog gate (exit 2 on a "
+                         "violation) ; "
                          "pages: the in-game dashboard layout, every width measured ; "
                          "eb: the emitted .eb, disassembled")
     jr.add_argument("save", nargs="?", default=None,

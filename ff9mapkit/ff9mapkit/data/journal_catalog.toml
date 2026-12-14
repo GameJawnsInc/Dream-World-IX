@@ -103,14 +103,27 @@ sc = { enter = 3750, leave = 3800 }
 id = "d1.burmecia"
 disc = 1
 title = "Burmecia"
-sc = { enter = 3800, leave = 4445 }
+sc = { enter = 3800, leave = 4150 }   # leave = the first value written on disc 2 (below). Disc 1
+                                      # ends in the palace: field 768 (SC 3900) warps to field 70,
+                                      # whose ChangeDisc(0x4320) starts disc 2 at field 800 (Bohden
+                                      # Gate); no script writes a value from 3901 to 4149
 
 # ---------------------------------------------------------------- disc 2
+[[section]]
+id = "d2.summit-station"
+disc = 2
+title = "Summit Station"
+sc = { enter = 4150, leave = 4400 }   # census: 4150-4230 Summit Sta./Rest Stop (809, 810, 812),
+                                      # 4390 S. Gate/Treno Gate (807). Disc 2 opens at Bohden Gate
+                                      # with the counter still at 3900, so its first rooms read as
+                                      # Burmecia until 4150 -- no earlier signal exists
+
 [[section]]
 id = "d2.treno"
 disc = 2
 title = "Treno"
-sc = { enter = 4445, leave = 4500 }
+sc = { enter = 4400, leave = 4500 }   # census: 4400 is written at Treno/Gate (908) on arrival; the
+                                      # anchor table's 4445 (Treno/Dock) comes later in the same visit
 
 [[section]]
 id = "d2.gargan-roo"

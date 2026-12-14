@@ -12,6 +12,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   starts New Game in it. Before, the entry was only ever written into your own installed folder.
 - Every build clears an old entry from `dist/` first, and a `--no-warp` campaign deploy never installs one.
 
+### Changed — the journal's walkthrough outline and its lint
+- **`journal lint` checks the walkthrough catalog too** (`data/journal_catalog.toml`): text budgets,
+  beats, one predicate per entry. Before, those rules ran only in the test suite and at build, so a
+  writer had no command that checked the strings they had just written.
+- **Burmecia is split at the disc change.** Disc 1 ends in Burmecia's palace and disc 2 opens at the
+  South Gate, so the outline gains a disc-2 **Summit Station** section (story counter 4150-4400), and
+  **Treno** now starts on arrival (4400, was 4445). The in-game Journal lists the new section after
+  the next deploy and a game restart (the menu reads its outline once per session).
+
 ### Fixed — what installing the kit, reading every screen and making a newcomer's mistakes turned up
 - **A story flag number past the end of the save is refused.** `set_flag = [70000, 1]` passed lint, Check,
   build and deploy, and the script encoder masked it to flag 4464, a real story flag; 16384-65535 pointed

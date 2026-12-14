@@ -1535,11 +1535,29 @@ earliest wins (30 of 30).
 **The 25 unplaced rewards** have no section in the outline: the North/South Gate arch rooms
 (850-856) and disc-4 Alexandria (2404, 2450-2458). Neither place sets a story value.
 
-**One outline finding for the owner:** the `d1.burmecia` window (3800-4445) also holds the South Gate
-and Summit Station steps (4150-4230) and the arrival in Treno (4390-4442), so its worksheet carries 25
-steps across three places. The 18 rewards in Treno rooms first open in that window and are placed
-there; each row names `d2.treno` and/or `d3.treno-tournament` as its other visits. Whether to split
-the section is the owner's call.
+**One outline finding, acted on (owner: "Split it"):** the `d1.burmecia` window was 3800-4445 and
+also held the South Gate and Summit Station steps (4150-4230) and the arrival in Treno (4390-4442):
+25 steps across three places. The game's own disc change puts the cut in the right place. Only three
+fields call `ChangeDisc` (0xAC; the operand is `disc << 14 | field`, `EventEngine.DoEventCode.cs`):
+field 70 into disc 2 at field 800 (Bohden Gate), 1800 into disc 3 at 1812, 2750 into disc 4 at 3052.
+Field 70 is reached from Burmecia's palace (768, which writes 3900), and no script writes a value from
+3901 to 4149. So the outline is now:
+
+| Section | Disc | Counter | Steps | Rewards |
+|---|---|---|---|---|
+| `d1.burmecia` | 1 | 3800-4150 | 9 | 12 |
+| `d2.summit-station` (new) | 2 | 4150-4400 | 10 | 1 |
+| `d2.treno` | 2 | 4400-4500 (was 4445) | 11 | 18 |
+
+Both new boundaries are measured write values (4150 at Summit Station 812, 4400 at Treno/Gate 908),
+never invented. **One honest limit:** disc 2 opens at Bohden Gate with the counter still at 3900, so
+the NOW banner reads Burmecia there until the counter reaches 4150; no earlier signal exists.
+
+`journal lint` now also runs the catalog lint (`lint_catalog`); before, the budgets and beat rules ran
+only in the test suite and at build, so the worksheets' "`journal lint` measures them" was untrue
+until this change. The bench file and the ladder pin (51 rows, index 0-50) follow the new outline.
+The in-game Journal shows the new section after the next deploy and a game restart (`JournalRegistry`
+loads `JournalPatch.txt` once per session). Not yet seen in the game.
 
 **Gates** (`--prove-gates` breaks each once; disabling G1 makes the prover fail, checked):
 G1 every story value in exactly one main section · G2 every atlas reward shown exactly once ·
