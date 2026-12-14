@@ -1,0 +1,91 @@
+# HG_STORMROC (battle scene 31720) -- the Stormroc's fight on the Roost (HG_ROOST, 31708).
+#
+# The numbers are BALANCE.md's, as agreed (sections 5, 6 and 7): a fork of the stock Griffin's battle
+# (FR_R005, scene 93), level 24, 8,500 HP, speed 24, strength and magic 13; Tail 32, Aero 32, Aera 42;
+# 5,500 XP, 3,000 gil, 10 AP; no running away. Her turn is written by hand below (the tail change of section 7).
+# White Wind is the Griffin's own counter, untouched: once, the first time she is hit under an eighth of the
+# HP she started with (the script reads that at the start of the fight, so it follows the new HP), 14 MP.
+#
+# The map is a STAND-IN for now (BBG_B320 = the geometry of BBG_B013, forked); her own arena is the next step.
+#
+# The forked scene is the user's own game data and is never committed. Make it again, then build and deploy:
+#   ff9mapkit battle-import BBG_B013 --fork-scene FR_R005 --ship-as BBG_B320 --id 31720 --name HG_STORMROC \
+#       --out studies/aerie-campaign/out/stormroc_battle/project
+#   copy this file over out/stormroc_battle/project/battle.toml
+#   py tools/deploy_battle.py studies/aerie-campaign/out/stormroc_battle/project/battle.toml
+# A new BattleScene id and every BattlePatch line need a game relaunch.
+#
+# The win path's check (checks/play_s09.py with HG_WEAK=1) needs a copy she cannot win: in the project's copy of
+# this file set hp = 60, level = 1, speed = 1, strength = 1, magic = 1 and the three attack powers to 1, deploy,
+# run it, then copy this file back and deploy again.
+
+[battlemap]
+bbg = "BBG_B320"
+fbx = "BBG_B320.fbx"
+scene_id = 31720          # campaign.toml's ids: the rooms 31700-31713, the two boss fights 31720-31721
+scene_name = "HG_STORMROC"
+
+[scene]
+monster_count = 1
+ap = 10
+
+[[scene.enemy]]
+slot = 0
+type = 0
+ai_entry = 1
+hp = 8500
+level = 24
+speed = 24
+strength = 13
+magic = 13
+exp = 5500
+gil = 3000
+
+[[scene.text]]               # the fork is the Griffin's scene: entry 0 of its text is the enemy's name
+index = 0
+text = "Stormroc"
+
+[[battle_patch]]
+scene = 31720
+can_escape = false
+
+[[battle_patch.attack]]      # Tail
+index = 0
+power = 32
+[[battle_patch.attack]]      # Aero
+index = 1
+power = 32
+[[battle_patch.attack]]      # Aera
+index = 2
+power = 42
+
+# Her turn (tag 5), replacing the Griffin's generic picker. One target, a party member at random: no attack
+# of hers hits both. Over half her HP: Tail 2, Aero 1, Aera 1. Under half: Tail and Aera evenly.
+# (She has 602 MP and Aera costs 14: she cannot run dry in a fight of this length, so no MP check.)
+[[scene.ai_function]]
+entry = 1
+tag = 5
+replace = true
+source = """
+SET({Instance.Int24[24] B_SYSVAR[0] const(4) B_REM B_LET B_EXPR_END})
+SET({B_SYSLIST[0] B_SYSLIST[2] B_SELECT B_LET B_COUNT B_EXPR_END})
+SET({B_SYSLIST[1] B_MEMBER(36) B_PICK const(2) B_MULT B_SYSLIST[1] B_MEMBER(35) B_PICK B_LT B_EXPR_END})
+JMP_IFNOT(L_full)
+SET({Instance.Int24[24] const(1) B_AND B_EXPR_END})
+JMP_IFNOT(L_tail)
+JMP(L_aera)
+L_full:
+SET({Instance.Int24[24] const(2) B_LT B_EXPR_END})
+JMP_IF(L_tail)
+SET({Instance.Int24[24] const(2) B_EQ B_EXPR_END})
+JMP_IF(L_aero)
+L_aera:
+Attack(2)
+RET()
+L_aero:
+Attack(1)
+RET()
+L_tail:
+Attack(0)
+RET()
+"""

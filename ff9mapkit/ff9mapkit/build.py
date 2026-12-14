@@ -3616,6 +3616,11 @@ def validate(project: FieldProject) -> list[str]:
                                  or not (0 <= rs <= _startup.SCENARIO_MAX)):
             problems.append(f"{lbl} requires_scenario must be 0..{_startup.SCENARIO_MAX} or an area "
                             f"name (got {rs!r})")
+        if cs.get("after_battle") not in (None, True, False):
+            problems.append(f"{lbl} after_battle takes true or false (got {cs.get('after_battle')!r})")
+        elif cs.get("after_battle") and not _starts_battles(project.raw):
+            problems.append(f"{lbl} after_battle = true, but nothing in this room starts a battle (an [encounter] "
+                            f"or a [behavior] battle action): the scene would only ever play on entry")
         if cs.get("requires_flag") is not None and cs.get("requires_flag_clear") is not None:
             problems.append(f"{lbl} set requires_flag OR requires_flag_clear, not both (stack a second "
                             "condition on requires_scenario instead)")
@@ -7737,10 +7742,17 @@ def _starts_battles(raw: dict) -> bool:
     ``[behavior]`` ``battle`` action -- i.e. exactly when :func:`build_script` installs the after-battle
     handler. The mod-level ``[deathrules] on_defeat`` coverage lint reads the same predicate, so "this field
     needs the wipe-warp check" and "this field got a tag-10" cannot disagree."""
-    return _encounter_armed(raw) or _behaviortoml.fires_battle(raw)
+    return _encounter_armed(raw) or _behaviortoml.fires_battle(raw) or _scene_fires_battle(raw)
 
 
-def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"") -> bytes:
+def _scene_fires_battle(raw: dict) -> bool:
+    """A ``[[cutscene]]`` with a ``battle`` step starts a fight too, and needs the after-battle handler."""
+    return any(isinstance(s, dict) and "battle" in s
+               for cs in _cutscene.blocks(raw.get("cutscene")) for s in (cs.get("steps") or []))
+
+
+def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"",
+                          rearm: bytes = b"") -> bytes:
     """Install a synthesized field's after-battle handler -- the entry-0 tag-10 Main_Reinit. After ANY battle
     the engine runs tag-10 (not Main_Init), and ``EnterBattleEnd`` keeps every object suspended until tag-10
     returns at level 0. ONE installer for every battle source (an ``[encounter]``'s random battles, a
@@ -7753,8 +7765,13 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mecha
         registrations (a player tag-11 copy of the Init's rows) and the walkmesh's triangle mask, so footsteps
         are heard and door strips hold after a fight (content.reinit);
       * an ``[encounter]`` story-flag switch's rate for the flag as it stands at the return, before control
-        comes back (:func:`_encounter_rate_gate`)."""
+        comes back (:func:`_encounter_rate_gate`);
+      * ``rearm``: an ``InitCode`` for every ``[[cutscene]] after_battle = true``. A scene's director is armed in
+        Main_Init, which a battle's return does not run, so a scene whose gate the fight itself opens (the
+        battle's ``after`` table) would wait for the next visit. Armed again here it checks its gate as on any
+        load and, open, plays as the room comes back (Highgale's Roost, 31708: the scene after the Stormroc)."""
     eb, footsteps = _reinit.add_footstep_restore(eb)
+    footsteps += bytes(rearm)
     # [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2) (704 / 302 both wait before
     # their tile ops; the scene was just rebuilt)
     if mechanisms:
@@ -9501,6 +9518,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # block consumes its own SLICE. Auto once-flags are per-block (the cutscene auto band +k / MAP 80+k; campaign k>0 needs an
     # explicit flag). Validate enforces the dispatch rule (pairwise-distinct gates).
     cs_blocks = _cutscene.blocks(project.raw.get("cutscene"))
+    _after_battle_rearm = b""                             # InitCodes for [[cutscene]] after_battle (Main_Reinit)
     _cs_slices, _cs_off = [], 0
     for _b in cs_blocks:
         _n_say = len(_cutscene.text_steps(_b.get("steps")))
@@ -9960,6 +9978,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         eb, tag_calls, join_tags = _gen_conductor_step_tags(project, eb, c_steps, npc_slots,
                                                             tag_state=_cs_tag_state)
         _, cs_gate, cs_end = _cutscene_story_bits(cs)          # the director gate + story advance (#13)
+        if cs.get("after_battle"):                             # armed again on the return from a battle
+            _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
         eb = _conductor.inject_conductor(
             eb, c_steps, npc_slots, _cs_slices[_k],
             once_flag=(c_fidx if cs.get("once", True) else None), flag_class=c_fclass,
@@ -9986,6 +10006,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                           say_flags=cs_say_flags)]
         then_warp = int(cs["then_warp"]) if cs.get("then_warp") else None
         _, cs_gate, cs_end = _cutscene_story_bits(cs)      # the director gate + story advance (#13)
+        if cs.get("after_battle"):                         # armed again on the return from a battle
+            _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
         eb = _cutscene.inject_cutscene(eb, steps, once_flag=cs_once_flag, ate_mode=cs_ate_mode,
                                        then_warp=then_warp, gate=cs_gate, end_writes=cs_end,
                                        owns_control=bool(cs.get("owns_control", True)),
@@ -10654,7 +10676,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # compiled tree that disagrees.
     if _starts_battles(project.raw):
         eb = _install_after_battle(eb, project, cam_restore,
-                                   b"".join(_mechanism.replay_block(m) for m in _mechs))
+                                   b"".join(_mechanism.replay_block(m) for m in _mechs),
+                                   rearm=_after_battle_rearm)
 
     # [behavior] -- compile the field's behavior trees (content.behavior) and install them
     # LAST: each unit's tag-1 standby becomes its duty walk, dispatch/nudge bodies are added
@@ -11298,6 +11321,11 @@ def _effect_step_problems(s: dict, act: str, where: str, problems: list, project
     only on a shake, ``back`` and ``color`` only on a flash, ``frames`` and ``height`` only on a camera."""
     def _int(v):
         return isinstance(v, int) and not isinstance(v, bool)
+    if act == "battle":
+        v = s.get("battle")
+        if not _int(v) or not 1 <= v <= 32767:
+            problems.append(f"{where}: battle = a battle scene's id (1-32767; a forked scene's own id, or a stock "
+                            f"one from `ff9mapkit scenes`), got {v!r}")
     for sub in ("frames", "height"):
         if sub in s and act != "camera":
             problems.append(f"{where}: {sub} belongs to a camera step, not {act}")

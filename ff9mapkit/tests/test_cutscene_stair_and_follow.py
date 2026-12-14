@@ -115,3 +115,21 @@ def test_an_npc_that_starts_hidden_stops_nobody():
     p.raw["npc"][1].pop("hidden")
     build._check_walk_leg(p, _mesh(joined=True), 0, (-600, 0), (600, 0), "w", w)
     assert len(w) == 1 and "NPC 'v'" in w[0]
+
+
+def test_a_battle_step_is_the_bare_op_and_brings_the_after_battle_handler():
+    """``{ battle = <scene id> }`` in a scene (Highgale's Roost, 31708: the talk before the Stormroc, her fight and the
+    talk after it are one scene, played in the game). The engine advances past the op before it leaves, so the
+    scene resumes after it; the room needs the after-battle handler, which this step alone must bring."""
+    from ff9mapkit.content import cutscene
+    assert cutscene.effect_step({"battle": 31720}) == (opcodes.encode(0x2A, 0, 31720)
+                                                       + opcodes.wait(cutscene.BATTLE_RETURN_WAIT))
+    assert build._starts_battles({"cutscene": [{"steps": [{"say": "a"}, {"battle": 93}]}]})
+    assert not build._starts_battles({"cutscene": [{"steps": [{"say": "a"}]}]})
+    for bad in (0, 40000, "93", True):
+        problems = []
+        build._effect_step_problems({"battle": bad}, "battle", "step 0", problems)
+        assert problems, bad
+    problems = []
+    build._effect_step_problems({"battle": 93}, "battle", "step 0", problems)
+    assert problems == []

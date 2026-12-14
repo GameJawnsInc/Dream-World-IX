@@ -45,13 +45,16 @@ pos = [-1000, 100]
 name = "freya_nest"
 pos = [-1300, -200]
 
-# S08 "Red cloth" (story.toml). First entry; sets `roost_seen`. Wired WITHOUT the Stormroc: the scene ends on
-# Freya's call and gives control back (the fight, HG_STORMROC, and the wake it gates are not built yet).
+# S08 "Red cloth", the Stormroc's fight (HG_STORMROC, 31720) and S09 "The flock scatters" (story.toml), as ONE
+# scene on first entry: the two take their stances and stay on the field, the fight takes the screen, and when it is
+# won the scene goes on where they stood. The fight cannot be fled, and a lost one is a Game Over, so the steps
+# after it are a win's. Sets `roost_seen`, `stormroc_down` and `flock_gone` together at its end: nothing can be
+# saved in between, and a load after a loss finds all three clear and plays it again.
 [[cutscene]]
 actors = ["Steiner", "player"]
 once = false
 requires_flag_clear = "roost_seen"
-set_flags = [{ flag = "roost_seen", value = 1 }]
+set_flags = [{ flag = "roost_seen", value = 1 }, { flag = "stormroc_down", value = 1 }, { flag = "flock_gone", value = 1 }]
 steps = [
   { actor = "player", path = [[-1650, -1250]] },         # a few steps out of the Windpipe's mouth
   { actor = "Steiner", walk = "steiner_nest", out_of = "player" },   # past her, to the red nest
@@ -67,10 +70,33 @@ steps = [
   { actor = "player", say = "She has taken from both of them.", speaker = "[FRYA]" },
   { actor = "Steiner", say = "Then they have both lost people here. To the same bird.", speaker = "[STNR]" },
   { actor = "player", turn = 192 },                      # round to the bowl
-  { actor = "player", animation = "kamae_1" },
+  { actor = "player", stand = "kamae_2", via = "kamae_1" },   # into her battle stance, and she holds it
   { actor = "player", say = "Steiner! Your sword!", speaker = "[FRYA]" },
+  { actor = "Steiner", turn = 192 },
+  { actor = "Steiner", stand = "kamae_swd_2", via = "kamae_swd_1" },   # sword out: both stay on the field, in
+  { battle = 31720 },                                    # their stances, until the fight takes the screen (stock's way)
+  # ---- S09: the room comes back, the two where they stood
+  { actor = "Steiner", stand = "idle", via = "kamae_swd_3" },   # out of their stances
+  { actor = "player", stand = "idle", via = "kamae_3" },
+  { actor = "Steiner", animation = "power" },
+  { actor = "Steiner", say = "Ha! HA! Let the bird remember the name of Adelbert Steiner!", speaker = "[STNR]" },
+  { actor = "player", turn = 160 },                      # to him
+  { actor = "player", say = "She'll remember... and nest somewhere else now.", speaker = "[FRYA]" },
+  { actor = "player", say = "That's one less reason for either side to stay hidden.", speaker = "[FRYA]" },
   { actor = "Steiner", walk = "@player", into = true },
 ]
+
+[[flag]]
+name  = "stormroc_down"
+index = 10547            # the fourth of the README's story flags
+
+[[flag]]
+name  = "flock_gone"
+index = 10465            # SCRIPT.md, Flags: this room's second bit
+
+[[battle_bgm]]           # the boss theme for her fight
+scene = 31720
+song = 35
 
 [[event]]
 name = "red_nest"

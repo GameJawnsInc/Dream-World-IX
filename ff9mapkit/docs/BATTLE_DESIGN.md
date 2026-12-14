@@ -160,6 +160,21 @@ implemented — the raw16 `flags` key targets the per-enemy MON Flags @48, a sep
 | Instant special | fire a raw17 seq without an ATB turn | eb | `AttackSpecial 0xE5` | No | **done (authorable)** (`cmdasm` emits `AttackSpecial(…)` from any `ai_function`/`ai_insert`; not separately in-game-proven) |
 | Forced / scripted battle | start a specific scene on a trigger | eb | `Battle 0x2A` / `BattleEx 0x8C` | No | **absent** (AI-eb scope) — scripted/forced battles are a FIELD-eb concern (`[encounter]`, a proven field pillar), misfiled here |
 
+### (b°) A fork's names — `[[scene.text]]`
+
+A forked scene carries the donor's text verbatim, so a boss built on the Griffin's scene is called "Griffin".
+`[[scene.text]]` renames an entry of the scene's `.mes` in every language: `index` (the enemy types' names come
+first, then the attacks in the attack table's order, then the scene's messages; the forked `scene/mes/us.mes`
+shows them) and `text` (one string for all languages, or a table by language). The entry's window width is the
+donor's scaled by the two texts' measured widths. `battle/scenetext.py`; text loads with the scene, so a first
+deploy of the scene id needs the usual relaunch.
+
+```toml
+[[scene.text]]
+index = 0
+text = "Stormroc"
+```
+
 ### (b′) The fight ledger — `[scene.ledger]`: a battle writes a field's persistent table
 
 The one lever above that runs the OTHER way. An enemy's AI can record how the fight went — who fell, to

@@ -339,6 +339,7 @@ _DOES = {
     "sound": ("Play the sound effect", "Play the sound effect"),
     "flash": ("The screen flashes, lighting up over", "The screen flashes, lighting up over"),
     "camera": ("The camera moves to", "The camera moves to"),
+    "battle": ("A battle starts:", "A battle starts:"),
     "set_flag": ("Set flag", "Set flag"),
     "close": ("Close window", "Close window"),
     "wait_window": ("Wait for window", "Wait for window"),

@@ -71,7 +71,7 @@ MAX_EB = 0xFFFF
 KNOWN_SCENE_KEYS = frozenset({
     "ai_function", "ai_insert", "ai_patch", "ai_phase", "ap", "camera", "camera_keyframes", "camera_pitch",
     "camera_yaw", "camera_zoom", "enemy", "flags", "monster_count", "pattern", "seq_insert", "seq_patch",
-    "seq_replace", "ledger"})
+    "seq_replace", "ledger", "text"})
 
 R_BIND = ("init runs before the engine binds this enemy's battle data (StartEvents runs Init; InitEnemyData "
           "assigns its battle id later), so a member read here finds no unit and returns 0")

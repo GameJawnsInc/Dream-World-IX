@@ -31,6 +31,7 @@ from . import camera_codec as _camera_codec
 from . import camera_data as _camera_data
 from . import event_data as _event_data
 from . import fbx as _fbx
+from . import scenetext as _scenetext
 from . import skinmint as _skinmint
 from . import scene_codec as _scene_codec
 from . import scene_data as _scene_data
@@ -372,6 +373,10 @@ def validate_battle(project: BattleProject) -> list[str]:
             if final is not None and (ai_patches or ai_funcs or ai_phases or ai_inserts or has_ledger):
                 from . import ailint as _ailint
                 problems += [f"[[scene.ai]] lint: {i}" for i in _ailint.lint_ai(final, atk_count=atk)]
+            if sc.get("text") is not None:
+                _mes = sd / "mes" / "us.mes"
+                problems += _scenetext.validate(sc["text"], len(_scenetext.entries(_mes.read_bytes()))
+                                                if _mes.is_file() else None)
             seq_patches, seq_replaces, seq_inserts = sc.get("seq_patch"), sc.get("seq_replace"), sc.get("seq_insert")
             raw17_f = sd / "btlseq.raw17.bytes"
             if (seq_patches or seq_replaces or seq_inserts) and raw17_f.is_file():
@@ -581,7 +586,14 @@ def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> 
             eb_dst.write_bytes(eb)
             mes_dst = layout.battle_text_dir(lang) / f"{sid}.mes"
             mes_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(sd / "mes" / f"{lang}.mes", mes_dst)
+            if scene_cfg and scene_cfg.get("text"):           # [[scene.text]]: the fork's names made its own
+                try:
+                    mes_dst.write_bytes(_scenetext.apply((sd / "mes" / f"{lang}.mes").read_bytes(),
+                                                         scene_cfg["text"], lang))
+                except _scenetext.SceneTextError as ex:
+                    raise BattleBuildError(f"[[scene.text]] ({lang}): {ex}")
+            else:
+                shutil.copyfile(sd / "mes" / f"{lang}.mes", mes_dst)
             written += [eb_dst, mes_dst]
         if _bbg_number(bbg) > _REAL_BBG_MAX:     # a wholly new map -> author its static INB
             inb = _author_inb(bbg, tuple(bm.get("char_tint", (128, 128, 128))), int(bm.get("shadow", 32)))

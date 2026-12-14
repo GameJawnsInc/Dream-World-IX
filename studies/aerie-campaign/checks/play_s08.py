@@ -1,11 +1,11 @@
-"""S08 "Red cloth" (story.toml), played in the game in the Roost (31708), without the Stormroc fight.
+"""S08 "Red cloth" (story.toml), played in the game in the Roost (31708), up to the start of the Stormroc's fight.
 
     py tools/deploy_field.py studies/aerie-campaign/HG_ROOST/hg_roost.field.toml --id 31708 --name HG_ROOST
     py tools/play.py studies/aerie-campaign/checks/play_s08.py
 
 A New Game, a warp in from the Windpipe (entrance 1), the five lines in order. At his first line Steiner must
-stand in view below the red nest; after the last, control is back with Steiner hidden on Freya's spot, and a
-second visit plays no scene (`roost_seen`). Writes out/play_s08.json.
+stand in view below the red nest, and he must still be on the field for Freya's call; the scene must end in the
+fight (battle 31720) by itself. The fight and what follows are checks/play_s09.py's. Writes out/play_s08.json.
 """
 import json
 import sys
@@ -38,23 +38,19 @@ def run(g):
     report["line1"] = {"steiner": s1, "shot": str(g.shot("s08-line1"))}
     g.check(s1 is not None and s1["flags"] == 5 and abs(s1["x"] + 1000) < 30 and abs(s1["z"] - 100) < 30,
             "at his first line Steiner stands in view below the red nest", f"{s1}")
+    epoch = g.state.battle_epoch
     for i, marker in enumerate(LINES, 1):
         _scene.page(g, marker, f"s08-{i:02d}", report)
-    g.wait_control(timeout=60.0)
-    g.wait_frames(30)
-    s2, st = steiner(g), g.state
-    report["after"] = {"steiner": s2, "player": [st.player_x, st.player_z], "shot": str(g.shot("s08-after"))}
-    g.check(True, "every line of the scene opened in order and control came back", f"{len(LINES)} lines")
-    g.check(s2 is not None and s2["flags"] == 14 and abs(s2["x"] - st.player_x) < 5 and abs(s2["z"] - st.player_z) < 5,
-            "after the scene Steiner is hidden on Freya's own spot", f"{s2} / {st.player_x}, {st.player_z}")
-
-    g.send(f"warp {ROOM} 1 -1")
-    g.wait_frames(240)
-    g.wait_control(timeout=30.0)
-    st, s3 = g.state, steiner(g)
-    report["revisit"] = {"dialog_open": st.dialog_open, "steiner": s3, "shot": str(g.shot("s08-revisit"))}
-    g.check(not st.dialog_open and s3 is not None and s3["flags"] == 14,
-            "a second visit plays no scene and Steiner stays out of view", f"{st.text!r} {s3}")
+        if i == len(LINES) - 1:                              # before her call: where the two stand
+            report["before_call"] = {"steiner": steiner(g), "player": [g.state.player_x, g.state.player_z]}
+    g.wait_for(lambda s: s.in_battle and s.battle_epoch != epoch, timeout=60.0, what="the Stormroc's fight")
+    st = g.state
+    report["fight"] = {"scene": st.battle.get("scene"), "shot": str(g.shot("s08-fight"))}
+    g.check(True, "every line of the scene opened in order", f"{len(LINES)} lines")
+    g.check(st.battle.get("scene") == 31720, "the scene ends in the Stormroc's fight, with no walk in between",
+            f"scene {st.battle.get('scene')}")
+    s2 = report["before_call"]["steiner"]
+    g.check(s2 is not None and s2["flags"] == 5, "Steiner is still on the field for Freya's call (he does not fold into her)", f"{s2}")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
