@@ -17,6 +17,9 @@ from source would also bring every other kit change since its deploy.
 section (story steps with their scenes, rewards, rooms, paste-ready TOML) to write the strings from.
 Record: "Authoring worksheets", in section 7.
 
+**Journal editor (2026-12-14):** `research/journal_editor.py` serves the same data as a local browser
+page and saves the strings straight into the catalog. Record: "The journal editor", in section 7.
+
 **Kit change since (Memoria v2026.11.09, 2026-12-03):** the engine base moved, and it gave scripts three
 counters. `party.battles`, `party.escapes` and `party.kills_by_category` now have an in-game expression
 and a line on the Party page; `party.thefts` and `party.kills_total` still have none and say why; the
@@ -1563,6 +1566,42 @@ loads `JournalPatch.txt` once per session). Not yet seen in the game.
 G1 every story value in exactly one main section · G2 every atlas reward shown exactly once ·
 G3 authored rows shown in their own section · G4 authored beat enters are measured values in their
 section · G5 the output folder is gitignored.
+
+### ★ The journal editor — write the strings in a browser page, saved into the catalog (built 2026-12-14)
+
+The owner asked for something to edit the strings in "instead of shuffling through md files". Run
+`py studies/completion-journal/research/journal_editor.py`; it opens `http://127.0.0.1:8765/`.
+
+- **One page per section.** The section title and objective, then three tabs. *Story steps*: every
+  measured story step with the scene around it (the worksheet's before/after/while lines) and a
+  banner-line box beside it; a beat can only be written on a measured step, so G4 holds by
+  construction, and each step shows what the NOW banner reads there as you type. *Rewards*: each
+  atlas reward placed in the section, with its detail and title boxes, the missable window, "In
+  catalog" to add a seeded row (or remove one), and a deferral with its reason. *Rooms*: the room
+  table and a copy button for `dialogue-import`. A "Rewards no section reaches" page lets an unplaced
+  reward be added to a section by hand.
+- **Budgets live.** Each box measures with the kit's own glyph table (checked equal to
+  `content.text.measure` to 1e-9 on tags, digits, curly quotes and wide letters).
+- **A save** refuses if the file changed on disk (reload keeps the edits); edits only the lines that
+  change (`catalog_text.py` -- comments, alignment and CRLF survive; an untouched catalog renders byte
+  for byte); re-reads the result with `journalcatalog.load_catalog` and writes nothing unless it is
+  exactly the old catalog plus the edits (`catalog_text.verify`, proven able to fail); keeps the
+  previous file in `editor-backups/` (gitignored, last 30); regenerates the bench field in a fresh
+  interpreter (`journalfield` reads the ladder at import); then shows the lint, with each LAW 2
+  complaint also on its reward card. Nothing is committed.
+- **Game text stays local.** The install read (about 30 s) is cached in `research/editor_reference.json`
+  (gitignored, checked before writing); the page ships no game text. The server binds 127.0.0.1 and a
+  save needs the per-run token, so another page cannot write through it.
+- **Two kit tests stopped pinning prose.** The ladder test pinned 51 rungs and "Kidnap Princess
+  Garnet"; the patch test pinned the same objective. Both now read the catalog -- adding a beat or
+  rewording an objective is the editor's normal work -- while still checking the one-ladder law.
+
+Checked: 12 writer tests (`research/test_catalog_text.py`); in the browser, two real saves into a
+worktree copy (objective, a beat, two added rows, a missable window, a deferral; then a row removed,
+an unplaced reward added, a beat on another section) re-read exactly, the 234 journal tests passed on
+the first saved catalog and on the restored one (the second removed a prima-vista row, which
+`test_prima_vista_is_fully_authored` refuses by design, and the lint flagged the uncovered bit), and the stale-file refusal reloaded with the edits kept.
+Not yet used by the owner.
 
 ### 7.2 The other open questions, in the order they gate work
 

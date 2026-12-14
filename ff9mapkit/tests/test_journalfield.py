@@ -1080,15 +1080,22 @@ def test_next_objective_offline_and_eb_compute_the_same_bucket():
     assert it lands inside the rows the table renders."""
     from ff9mapkit import journalcatalog as JC
     enters, rows = JC.main_story_ladder()
-    assert len(enters) == len(rows) == 51           # 45 sections + the 6 opening BEATS (census SC
-    #                                                 writes 1150/1154/1400/1500/1900/2005); 45 since
-    #                                                 Burmecia split at the disc change (Summit Station)
-    assert rows[0] == "Kidnap Princess Garnet"
-    assert enters[1] == 1150 and rows[1] == "Follow the boy"    # the beats fold into ONE ladder
+    # Counted from the catalog, not pinned: the journal editor (studies/completion-journal/research/
+    # journal_editor.py) adds beats and rewrites objectives as its normal work, and the law here is
+    # that the three consumers agree, not how many rungs there are today.
+    sections, _e, _d = JC.load_catalog()
+    mains = sorted((s for s in sections if not s.side), key=lambda s: s.sc_enter)
+    assert len(enters) == len(rows) == len(mains) + sum(len(s.beats) for s in mains)
+    assert len(rows) > len(mains)                   # the shipped catalog does carry beats
+    assert rows[0] == (mains[0].objective or mains[0].title)
+    with_beats = next(s for s in mains if s.beats)  # the beats fold into ONE ladder
+    first_beat = with_beats.beats[0]
+    i = enters.index(first_beat[0])
+    assert rows[i] == first_beat[1] and enters[i - 1] < first_beat[0]
     assert enters == tuple(sorted(enters))          # a ladder must be ascending
     spec = J.row_spec("story.next_objective")
     lo, hi = J.eb_bounds(spec.eb)
-    assert (lo, hi) == (0, 50)                      # every index names a real row -- no blank line
+    assert (lo, hi) == (0, len(rows) - 1)           # every index names a real row -- no blank line
     # the offline bucket at each enter boundary and just below it
     for i, t in enumerate(enters):
         assert sum(1 for x in enters[1:] if t >= x) == i

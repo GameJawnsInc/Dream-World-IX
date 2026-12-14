@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal walkthrough editor</title>
+<!-- Served by journal_editor.py. This file ships NO game text: every quoted line comes from the
+     local server, which reads it from the user's own install. -->
+<style>
+:root {
+  --bg: #f4f4f1; --panel: #ffffff; --panel2: #fafaf8; --ink: #1c1e21; --muted: #676c73;
+  --faint: #9a9ea4; --line: #e2e2dd; --accent: #2c5bc9; --accent-ink: #ffffff; --accent-soft: #e8eefb;
+  --ok: #2d7a4c; --near: #b26f12; --bad: #c0392b; --bad-soft: #fbeceb; --dirty: #d97706;
+  --quote: #3f4650; --chip: #eef0f3; --sel: #e6ecf9; --shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141618; --panel: #1c1f22; --panel2: #191c1f; --ink: #e6e6e3; --muted: #9ca1a8;
+    --faint: #6f747b; --line: #2b2f34; --accent: #7ea3ff; --accent-ink: #0b1020; --accent-soft: #1f2a44;
+    --ok: #5cc08a; --near: #e0a548; --bad: #ff7b6e; --bad-soft: #3a1f1d; --dirty: #f0a030;
+    --quote: #c3c8cf; --chip: #262a2f; --sel: #222c40; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button:hover { border-color: var(--faint); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.primary:disabled { opacity: .45; cursor: default; }
+button.link { border: none; background: none; color: var(--accent); padding: 0 2px; }
+button.small { padding: 2px 8px; font-size: 12.5px; }
+input[type=text], input[type=number], select, textarea {
+  font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; width: 100%;
+}
+input[type=number] { width: 90px; }
+select { width: auto; }
+input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input.dirty { border-color: var(--dirty); box-shadow: inset 3px 0 0 var(--dirty); }
+
+header { height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header .brand { font-weight: 650; letter-spacing: .1px; }
+header .path { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+header .spacer { flex: 1; }
+header .status { color: var(--muted); font-size: 13px; }
+#lintBtn.ok { color: var(--ok); }
+#lintBtn.bad { color: var(--bad); border-color: var(--bad); }
+
+#layout { display: flex; height: calc(100% - 50px); }
+nav { width: 290px; flex: none; border-right: 1px solid var(--line); background: var(--panel2); display: flex; flex-direction: column; }
+nav .filter { padding: 10px; border-bottom: 1px solid var(--line); }
+#secList { overflow-y: auto; flex: 1; padding: 4px 0 12px; }
+nav .group { font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); padding: 12px 14px 4px; font-weight: 600; }
+nav a.sec { display: block; padding: 6px 14px 6px 16px; color: inherit; text-decoration: none; border-left: 3px solid transparent; }
+nav a.sec:hover { background: var(--chip); }
+nav a.sec.cur { background: var(--sel); border-left-color: var(--accent); }
+nav a.sec .t { display: flex; align-items: center; gap: 6px; }
+nav a.sec .t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav a.sec .s { font-size: 12px; color: var(--muted); }
+nav a.sec .s b { font-weight: 600; color: var(--ink); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dirty); flex: none; }
+.pip { width: 7px; height: 7px; border-radius: 50%; flex: none; border: 1.5px solid var(--faint); }
+.pip.on { background: var(--ok); border-color: var(--ok); }
+nav .foot { border-top: 1px solid var(--line); padding: 8px 12px; font-size: 11.5px; color: var(--muted); }
+
+main { flex: 1; overflow-y: auto; padding: 22px 28px 80px; }
+.wrap { max-width: 1240px; margin: 0 auto; }
+.crumb { color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+.crumb code { color: var(--ink); }
+h1 { font-size: 22px; margin: 0 0 14px; font-weight: 650; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; box-shadow: var(--shadow); }
+.fieldbox label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .4px; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 4px 0 0; }
+.meter { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter .bar { flex: 1; height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; max-width: 220px; }
+.meter .bar i { display: block; height: 100%; background: var(--ok); }
+.meter.near .bar i { background: var(--near); } .meter.near span { color: var(--near); }
+.meter.over .bar i { background: var(--bad); } .meter.over span { color: var(--bad); font-weight: 600; }
+
+.tabs { display: flex; gap: 2px; margin: 22px 0 12px; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; color: var(--muted); font-weight: 550; }
+.tabs button.cur { color: var(--ink); border-bottom-color: var(--accent); }
+.tabs .n { font-size: 11.5px; background: var(--chip); border-radius: 9px; padding: 1px 7px; margin-left: 5px; color: var(--muted); }
+.toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+.toolbar label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.card.warn { border-color: var(--near); }
+.cardhead { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sc { font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: 15px; }
+.rooms { color: var(--muted); font-size: 13px; flex: 1; }
+.badge { font-size: 11.5px; padding: 2px 8px; border-radius: 9px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+.badge.beat { background: var(--accent-soft); color: var(--accent); }
+.badge.start { background: transparent; border: 1px solid var(--line); }
+.badge.bad { background: var(--bad-soft); color: var(--bad); }
+.stepgrid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.scene { padding: 10px 16px 12px; border-right: 1px solid var(--line); min-width: 0; }
+.write { padding: 12px 16px; background: var(--panel2); border-radius: 0 0 10px 0; }
+.write label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.banner { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.banner b { color: var(--ink); font-weight: 600; }
+.grp { margin: 6px 0 10px; }
+.where { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.where .mono { font-size: 11.5px; }
+.ln { color: var(--quote); padding: 1px 0 1px 10px; border-left: 2px solid var(--line); margin: 2px 0; }
+.ln.after { border-left-color: var(--accent); }
+.writemark { font-size: 11.5px; color: var(--accent); margin: 5px 0; display: flex; align-items: center; gap: 8px; }
+.writemark::before, .writemark::after { content: ""; height: 1px; background: var(--accent); opacity: .35; flex: 1; }
+.writemark::before { max-width: 10px; }
+.noline { font-size: 12.5px; color: var(--faint); }
+.while { font-size: 13px; color: var(--quote); margin: 3px 0; }
+.while .span { font-size: 11px; background: var(--chip); color: var(--muted); border-radius: 8px; padding: 1px 7px; margin-right: 6px; white-space: nowrap; }
+.while .rm { color: var(--muted); }
+.noscene .scene { display: none; }
+.noscene .stepgrid { grid-template-columns: 1fr; }
+
+.rew .cardhead { align-items: center; }
+.rew .lbl { font-weight: 600; }
+.rew .meta { color: var(--muted); font-size: 12.5px; }
+.rew.off { opacity: .62; }
+.rew.removed .rbody { opacity: .4; }
+.rbody { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; padding: 12px 16px; }
+.rbody .full { grid-column: 1 / -1; }
+.rbody label.k { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toggle { display: flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.note { font-size: 12.5px; color: var(--near); }
+.note.bad { color: var(--bad); }
+
+table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel2); }
+tr:last-child td { border-bottom: none; }
+.empty { color: var(--muted); padding: 18px 2px; }
+
+aside#drawer { width: 420px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px 16px; }
+aside#drawer h2 { font-size: 15px; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; }
+aside#drawer li { margin: 0 0 8px; font-size: 13px; }
+aside#drawer ul { padding-left: 18px; }
+#toast { position: fixed; right: 18px; bottom: 18px; max-width: 520px; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; box-shadow: 0 6px 24px rgba(0,0,0,.25); display: none; white-space: pre-wrap; }
+#toast.bad { background: var(--bad); color: #fff; }
+#loading { padding: 60px; color: var(--muted); font-size: 15px; }
+@media (max-width: 1100px) { .stepgrid { grid-template-columns: 1fr; } .scene { border-right: none; border-bottom: 1px solid var(--line); } .fields, .rbody { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Journal walkthrough editor</div>
+  <div class="path mono" id="path"></div>
+  <div class="spacer"></div>
+  <span class="status" id="status"></span>
+  <button id="lintBtn" title="The catalog lint, run on the saved file">Lint</button>
+  <button id="saveBtn" class="primary" disabled title="Save (Ctrl+S)">Save</button>
+</header>
+<div id="layout">
+  <nav>
+    <div class="filter"><input type="text" id="filter" placeholder="Filter sections"></div>
+    <div id="secList"></div>
+    <div class="foot" id="foot"></div>
+  </nav>
+  <main id="main"><div id="loading">Loading the catalog and the game reference ...</div></main>
+  <aside id="drawer" hidden></aside>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const TOKEN = "__EDITOR_TOKEN__";
+const S = { state: null, byId: {}, latchToId: {}, cur: null, tab: "steps", showScene: true,
+            edits: blankEdits(), expanded: {} };
+const $ = (sel) => document.querySelector(sel);
+const DISC = { 1: "Disc 1", 2: "Disc 2", 3: "Disc 3", 4: "Disc 4", 0: "Side content" };
+const WHILE_SHOWN = 3;
+
+function blankEdits() { return { sections: {}, entries: {}, add: {}, remove: {}, defer: {}, undefer: {} }; }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function tidyText(s) { return String(s ?? "").replace(/[\t\r\n]/g, " ").trim(); }
+function storeKey() { return "journal-editor-edits:" + (S.state ? S.state.catalog_path : ""); }
+
+// ------------------------------------------------------------------ measuring (content/text.py)
+function measure(text) {
+  const M = S.state.measure, tags = new Set(M.name_tags);
+  const glyphs = (t) => { let w = 0; for (const c of t) w += (c in M.glyphs) ? M.glyphs[c] : M.default; return w; };
+  const tagW = (tag) => {
+    const code = tag.slice(1, -1).split("=")[0].trim().toUpperCase();
+    if (tags.has(code)) return 6.0;
+    if (["TEXT", "NUMB", "ITEM", "ICON"].includes(code)) return 4.0;
+    if (["DBTN", "CBTN", "KCBT", "JCBT"].includes(code)) return 2.0;
+    return 0.0;
+  };
+  let total = 0, i = 0; const re = /\[[^\]]*\]/g; let m;
+  while ((m = re.exec(text))) { total += glyphs(text.slice(i, m.index)) + tagW(m[0]); i = re.lastIndex; }
+  return total + glyphs(text.slice(i));
+}
+function meterHtml(text, budget) {
+  const w = measure(tidyText(text)), b = budget ?? S.state.measure.budget;
+  const over = w > b + 1e-9;
+  const cls = over ? "over" : (w > b - 3 ? "near" : "");
+  const pct = Math.min(100, (w / b) * 100);
+  return `<div class="meter ${cls}"><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div><span>${w.toFixed(1)} / ${b}</span>${over ? "<span>over budget</span>" : ""}</div>`;
+}
+
+// ------------------------------------------------------------------ effective values (base + edits)
+function baseBeats(s) { const m = {}; for (const [e, o] of s.beats) m[e] = o; return m; }
+function effBeats(s) { const e = S.edits.sections[s.id]; return (e && e.beats) ? e.beats : baseBeats(s); }
+function secVal(s, key) { const e = S.edits.sections[s.id]; return (e && key in e) ? e[key] : s[key]; }
+function sameMap(a, b) {
+  const ka = Object.keys(a).filter((k) => tidyText(a[k])), kb = Object.keys(b).filter((k) => tidyText(b[k]));
+  return ka.length === kb.length && ka.every((k) => tidyText(a[k]) === tidyText(b[k] ?? ""));
+}
+function sameVal(a, b) {
+  if (a && typeof a === "object" || b && typeof b === "object") return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return tidyText(a) === tidyText(b);
+}
+function setSec(s, key, val) {
+  const e = (S.edits.sections[s.id] ||= {});
+  if (sameVal(val, s[key])) delete e[key]; else e[key] = val;
+  changed();
+}
+function setBeat(s, enter, text) {
+  const e = (S.edits.sections[s.id] ||= {});
+  const m = { ...effBeats(s) };
+  if (tidyText(text)) m[enter] = text; else delete m[enter];
+  if (sameMap(m, baseBeats(s))) delete e.beats; else e.beats = m;
+  changed();
+}
+function rowIdOf(bit) { return S.latchToId[bit]; }
+function entVal(id, key) { const e = S.edits.entries[id]; return (e && key in e) ? e[key] : S.state.entries[id][key]; }
+function setEnt(id, key, val) {
+  const e = (S.edits.entries[id] ||= {});
+  if (sameVal(val, S.state.entries[id][key])) delete e[key]; else e[key] = val;
+  changed();
+}
+// a reward's row: an existing catalog row, or a pending add
+function rewVal(bit, key) {
+  const id = rowIdOf(bit);
+  if (id) return entVal(id, key);
+  const a = S.edits.add[bit];
+  return a ? a[key] : (key === "missable" ? null : "");
+}
+function setRew(bit, key, val, sectionId) {
+  const id = rowIdOf(bit);
+  if (id) return setEnt(id, key, val);
+  const a = S.edits.add[bit] || { bit: +bit, section: sectionId, title: "", detail: "", missable: null, explicit: false };
+  a[key] = val;
+  if (!a.explicit && !tidyText(a.title) && !tidyText(a.detail) && !a.missable) delete S.edits.add[bit];
+  else S.edits.add[bit] = a;
+  changed();
+}
+
+function countEdits() {
+  let n = 0;
+  for (const [sid, e] of Object.entries(S.edits.sections)) {
+    n += ("title" in e) + ("objective" in e);
+    if (e.beats) {
+      const base = baseBeats(S.byId[sid]), keys = new Set([...Object.keys(base), ...Object.keys(e.beats)]);
+      for (const k of keys) if (tidyText(base[k] ?? "") !== tidyText(e.beats[k] ?? "")) n++;
+    }
+  }
+  for (const [id, e] of Object.entries(S.edits.entries)) if (!S.edits.remove[id]) n += Object.keys(e).length;
+  return n + Object.keys(S.edits.add).length + Object.keys(S.edits.remove).length
+           + Object.keys(S.edits.defer).length + Object.keys(S.edits.undefer).length;
+}
+function sectionDirty(s) {
+  const e = S.edits.sections[s.id];
+  if (e && Object.keys(e).length) return true;
+  if (s.rows.some((id) => S.edits.remove[id] || Object.keys(S.edits.entries[id] || {}).length)) return true;
+  return Object.values(S.edits.add).some((a) => a.section === s.id)
+      || s.rewards.some((b) => S.edits.defer[b] !== undefined || S.edits.undefer[b]);
+}
+// drop edits that now equal the saved catalog, or point at rows that no longer exist
+function normalize() {
+  const E = S.edits;
+  for (const [sid, e] of Object.entries(E.sections)) {
+    const s = S.byId[sid];
+    if (!s) { delete E.sections[sid]; continue; }
+    for (const k of ["title", "objective"]) if (k in e && sameVal(e[k], s[k])) delete e[k];
+    if (e.beats && sameMap(e.beats, baseBeats(s))) delete e.beats;
+    if (!Object.keys(e).length) delete E.sections[sid];
+  }
+  for (const [id, e] of Object.entries(E.entries)) {
+    const b = S.state.entries[id];
+    if (!b) { delete E.entries[id]; continue; }
+    for (const k of Object.keys(e)) if (sameVal(e[k], b[k])) delete e[k];
+    if (!Object.keys(e).length) delete E.entries[id];
+  }
+  for (const bit of Object.keys(E.add)) if (rowIdOf(bit)) delete E.add[bit];
+  for (const id of Object.keys(E.remove)) if (!S.state.entries[id]) delete E.remove[id];
+  for (const [bit, why] of Object.entries(E.defer)) if (S.state.deferred[bit] === tidyText(why)) delete E.defer[bit];
+  for (const bit of Object.keys(E.undefer)) if (!(bit in S.state.deferred)) delete E.undefer[bit];
+}
+function changed() {
+  const n = countEdits();
+  $("#saveBtn").disabled = n === 0;
+  $("#saveBtn").textContent = n ? `Save ${n} change${n === 1 ? "" : "s"}` : "Save";
+  $("#status").textContent = n ? "unsaved" : "";
+  try { localStorage.setItem(storeKey(), JSON.stringify(S.edits)); } catch (e) { /* private mode */ }
+  renderSide();
+}
+function payload() {
+  const c = { sections: {}, entries: {}, add: [], remove: Object.keys(S.edits.remove), defer: [], undefer: [] };
+  for (const [sid, e] of Object.entries(S.edits.sections)) {
+    const o = {};
+    if ("title" in e) o.title = e.title;
+    if ("objective" in e) o.objective = e.objective;
+    if (e.beats) o.beats = e.beats;
+    if (Object.keys(o).length) c.sections[sid] = o;
+  }
+  for (const [id, e] of Object.entries(S.edits.entries)) if (!S.edits.remove[id] && Object.keys(e).length) c.entries[id] = e;
+  for (const a of Object.values(S.edits.add)) c.add.push({ bit: a.bit, section: a.section, title: a.title, detail: a.detail, missable: a.missable });
+  for (const [bit, why] of Object.entries(S.edits.defer)) c.defer.push({ bit: +bit, why });
+  c.undefer = Object.keys(S.edits.undefer).map(Number);
+  return c;
+}
+
+// ------------------------------------------------------------------ the story ladder (banner preview)
+function ladder() {
+  const rungs = [];
+  for (const s of S.state.sections) {
+    if (s.side) continue;
+    rungs.push([s.enter, tidyText(secVal(s, "objective")) || tidyText(secVal(s, "title")), s.enter]);
+    for (const [e, o] of Object.entries(effBeats(s))) if (tidyText(o)) rungs.push([+e, tidyText(o), +e]);
+  }
+  return rungs.sort((a, b) => a[0] - b[0]);
+}
+function bannerAt(rungs, v) { let r = null; for (const g of rungs) { if (g[0] <= v) r = g; else break; } return r; }
+
+// ------------------------------------------------------------------ loading + saving
+async function load(keepEdits) {
+  const r = await fetch("/api/state");
+  const st = await r.json();
+  if (!r.ok) { $("#main").innerHTML = `<div id="loading">${esc(st.error || "could not load")}</div>`; return; }
+  S.state = st;
+  S.byId = Object.fromEntries(st.sections.map((s) => [s.id, s]));
+  S.latchToId = {};
+  for (const e of Object.values(st.entries)) if (e.latch !== null && e.latch !== undefined) S.latchToId[e.latch] = e.id;
+  $("#path").textContent = st.catalog_path;
+  $("#foot").innerHTML = `Game data read ${esc(st.reference_stamp.replace("T", " "))}. To re-read the install, restart the editor with <code>--rescan</code>.` + (st.battles_note ? `<br>${esc(st.battles_note)}` : "");
+  if (!keepEdits) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storeKey()) || "null");
+      if (saved) { S.edits = Object.assign(blankEdits(), saved); }
+    } catch (e) { /* ignore */ }
+  }
+  normalize();
+  const restored = countEdits();
+  renderLint();
+  changed();
+  route(true);
+  if (!keepEdits && restored) toast(`Restored ${restored} unsaved change${restored === 1 ? "" : "s"} from your last visit.`);
+}
+async function save() {
+  const n = countEdits();
+  if (!n) return;
+  $("#saveBtn").disabled = true; $("#status").textContent = "saving ...";
+  const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json", "X-Editor-Token": TOKEN },
+                                       body: JSON.stringify({ sha: S.state.sha, changes: payload() }) });
+  const res = await r.json();
+  if (r.status === 409) {
+    if (confirm("The catalog changed on disk since this page loaded it.\n\nReload it now? Your unsaved edits are kept and re-applied on top.")) await load(true);
+    changed(); return;
+  }
+  if (!r.ok) {
+    toast((res.error || "Save failed") + (res.problems && res.problems.length ? "\n\n" + res.problems.slice(0, 6).join("\n") : ""), true, 12000);
+    changed(); return;
+  }
+  S.edits = blankEdits();
+  try { localStorage.removeItem(storeKey()); } catch (e) { /* ignore */ }
+  const st = res.state;
+  S.state = null;
+  await applyState(st);
+  const lintN = st.lint.length;
+  toast(`Saved ${n} change${n === 1 ? "" : "s"} to the catalog. Bench field: ${res.bench}. Lint: ${lintN ? lintN + " problem" + (lintN === 1 ? "" : "s") : "clean"}.`, lintN > 0);
+}
+async function applyState(st) {
+  S.state = st;
+  S.byId = Object.fromEntries(st.sections.map((s) => [s.id, s]));
+  S.latchToId = {};
+  for (const e of Object.values(st.entries)) if (e.latch !== null && e.latch !== undefined) S.latchToId[e.latch] = e.id;
+  normalize(); renderLint(); changed(); renderMain(true);
+}
+
+// ------------------------------------------------------------------ sidebar
+function sectionStats(s) {
+  const steps = s.steps.length, beats = Object.entries(effBeats(s)).filter(([e, o]) => tidyText(o) && +e !== s.enter).length;
+  const written = s.rewards.filter((b) => tidyText(rewVal(b, "detail")) && !S.edits.remove[rowIdOf(b)]).length;
+  return { steps, beats, rewards: s.rewards.length, written, objective: !!tidyText(secVal(s, "objective")) };
+}
+function renderSide() {
+  if (!S.state) return;
+  const q = $("#filter").value.trim().toLowerCase();
+  let html = "", lastDisc = null;
+  const order = [...S.state.sections].sort((a, b) => (a.side - b.side));
+  for (const s of order) {
+    const title = tidyText(secVal(s, "title"));
+    if (q && !(title.toLowerCase().includes(q) || s.id.includes(q))) continue;
+    const disc = s.side ? 0 : s.disc;
+    if (disc !== lastDisc) { html += `<div class="group">${DISC[disc]}</div>`; lastDisc = disc; }
+    const st = sectionStats(s);
+    const bits = [];
+    if (!s.side) bits.push(`<b>${st.beats}</b>/${Math.max(0, st.steps - (s.steps.some((x) => x.value === s.enter) ? 1 : 0))} beats`);
+    if (st.rewards) bits.push(`<b>${st.written}</b>/${st.rewards} rewards`);
+    const pip = s.side ? "" : `<span class="pip ${st.objective ? "on" : ""}" title="${st.objective ? "objective written" : "no objective yet (the banner shows the title)"}"></span>`;
+    html += `<a class="sec ${S.cur === s.id ? "cur" : ""}" href="#${esc(s.id)}"><div class="t">${pip}<span>${esc(title)}</span>${sectionDirty(s) ? '<span class="dot" title="unsaved changes"></span>' : ""}</div><div class="s">${bits.join(" · ") || "&nbsp;"}</div></a>`;
+  }
+  if (S.state.unplaced.length && (!q || "unplaced rewards".includes(q))) {
+    const pend = S.state.unplaced.filter((b) => S.edits.add[b]).length;
+    html += `<div class="group">Not placed</div><a class="sec ${S.cur === "unplaced" ? "cur" : ""}" href="#unplaced"><div class="t"><span>Rewards no section reaches</span>${pend ? '<span class="dot"></span>' : ""}</div><div class="s"><b>${S.state.unplaced.length}</b> rewards</div></a>`;
+  }
+  const list = $("#secList"), top = list.scrollTop;
+  list.innerHTML = html; list.scrollTop = top;
+}
+
+// ------------------------------------------------------------------ main view
+function route(force) {
+  const id = decodeURIComponent(location.hash.slice(1));
+  const next = id === "unplaced" || S.byId[id] ? id : S.state.sections[0].id;
+  if (next !== S.cur) { S.cur = next; renderMain(false); renderSide(); }
+  else if (force) renderMain(true);
+}
+function renderMain(keepScroll) {
+  const main = $("#main"), top = main.scrollTop;
+  if (S.cur === "unplaced") main.innerHTML = `<div class="wrap">${unplacedHtml()}</div>`;
+  else {
+    const s = S.byId[S.cur];
+    if (s.side && S.tab === "steps") S.tab = "rewards";
+    main.innerHTML = `<div class="wrap">${sectionHtml(s)}</div>`;
+  }
+  main.scrollTop = keepScroll ? top : 0;
+}
+function sectionHtml(s) {
+  const title = secVal(s, "title"), obj = secVal(s, "objective");
+  const extraRows = s.rows.filter((id) => { const e = S.state.entries[id]; return e.latch === null || e.latch === undefined || !s.rewards.includes(e.latch); });
+  const tabs = [];
+  if (!s.side) tabs.push(["steps", "Story steps", s.steps.length]);
+  tabs.push(["rewards", "Rewards", s.rewards.length]);
+  if (extraRows.length) tabs.push(["rows", "Other rows", extraRows.length]);
+  tabs.push(["rooms", "Rooms", s.rooms.length]);
+  if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
+  const head = `
+    <div class="crumb">${DISC[s.side ? 0 : s.disc]} · <code>${esc(s.id)}</code> · story counter ${s.enter} to ${s.leave || "open"}</div>
+    <h1>${esc(tidyText(title) || s.id)}</h1>
+    <div class="fields">
+      <div class="fieldbox"><label>Section title</label>
+        <input type="text" data-k="sec-title" value="${esc(title)}" class="${sameVal(title, s.title) ? "" : "dirty"}">
+        <div data-meter="sec-title">${!s.side && !tidyText(obj) ? meterHtml(title) : ""}</div>
+        <p class="hint">The section's name in the Journal menu.${s.side ? "" : " Also the banner line while there is no objective."}</p></div>
+      ${s.side ? `<div class="fieldbox"><label>Objective</label><p class="hint">Side content has no place on the story clock, so it has no objective or beats.</p></div>` : `
+      <div class="fieldbox"><label>Objective</label>
+        <input type="text" data-k="sec-obj" value="${esc(obj)}" placeholder="${esc(tidyText(title))} (the title shows while this is empty)" class="${sameVal(obj, s.objective) ? "" : "dirty"}">
+        <div data-meter="sec-obj">${tidyText(obj) ? meterHtml(obj) : ""}</div>
+        <p class="hint">What you are doing now, in the NOW banner from ${s.enter} until the first beat. Our own words, imperative.</p></div>`}
+    </div>
+    <div class="tabs">${tabs.map(([k, label, n]) => `<button data-tab="${k}" class="${S.tab === k ? "cur" : ""}">${label}<span class="n">${n}</span></button>`).join("")}</div>`;
+  let body = "";
+  if (S.tab === "steps") body = stepsHtml(s);
+  else if (S.tab === "rewards") body = rewardsHtml(s);
+  else if (S.tab === "rows") body = extraRows.map((id) => rowCardHtml(s, id)).join("");
+  else body = roomsHtml(s);
+  return head + body;
+}
+
+function stepsHtml(s) {
+  if (!s.steps.length) return `<p class="empty">No script sets the story counter inside this window.</p>`;
+  const rungs = ladder(), values = new Set(s.steps.map((x) => x.value)), beats = effBeats(s);
+  let html = `<div class="toolbar"><label><input type="checkbox" data-k="show-scene" ${S.showScene ? "checked" : ""}> Show the scene around each step</label>
+    <span>A beat is optional: write one where the banner should change. Steps without one keep the line above.</span></div>`;
+  const stray = Object.keys(beats).map(Number).filter((e) => !values.has(e) && tidyText(beats[e]));
+  for (const e of stray) html += `<div class="card warn"><div class="cardhead"><span class="sc">${e}</span><span class="rooms">A beat on a value no script writes inside this section. Beats must be measured story steps.</span><button class="small" data-k="beat-drop" data-v="${e}">Remove it</button></div><div class="write"><b>${esc(beats[e])}</b></div></div>`;
+  for (const st of s.steps) html += stepCardHtml(s, st, rungs, beats);
+  return `<div class="${S.showScene ? "" : "noscene"}">${html}</div>`;
+}
+function stepCardHtml(s, st, rungs, beats) {
+  const v = st.value, isStart = v === s.enter;
+  const text = beats[v] ?? "", baseText = baseBeats(s)[v] ?? "";
+  const badge = isStart ? `<span class="badge start">section start</span>` : (tidyText(text) ? `<span class="badge beat">beat</span>` : "");
+  const rooms = st.rooms.map(([f, n]) => `${esc(n)} <span class="mono">(${f})</span>`).join(" · ");
+  let scene = "";
+  for (const g of st.groups) {
+    scene += `<div class="grp"><div class="where"><span class="mono">${g.field} · entry ${g.entry} · tag ${g.tag}</span> · set when: ${esc(g.conds.join(" | or: "))}</div>`;
+    if (!g.before.length && !g.after.length) scene += `<div class="noline">No dialogue in this script. <button class="link" data-k="copy" data-v="py -m ff9mapkit dialogue-import ${g.field} --clean --all">Copy the command to read the room</button></div>`;
+    for (const q of g.before) scene += `<div class="ln">${esc(q)}</div>`;
+    scene += `<div class="writemark"><span>counter set to ${v}</span></div>`;
+    for (const q of g.after) scene += `<div class="ln after">${esc(q)}</div>`;
+    scene += `</div>`;
+  }
+  if (st.gated.length) {
+    const open = S.expanded[`${s.id}:${v}`], shown = open ? st.gated : st.gated.slice(0, WHILE_SHOWN);
+    for (const w of shown) scene += `<div class="while"><span class="span">${w.lo === w.hi ? "while here" : `while ${w.lo}-${w.hi}`}</span><span class="rm">${esc(w.room)} (${w.field}):</span> ${esc(w.line)}</div>`;
+    if (st.gated.length > WHILE_SHOWN) scene += `<button class="link" data-k="more" data-v="${v}">${open ? "Show fewer" : `Show ${st.gated.length - WHILE_SHOWN} more lines that play while the counter is here`}</button>`;
+  }
+  const b = bannerAt(rungs, v);
+  const write = isStart
+    ? `<label>Section start</label><p class="hint">The objective above is the banner from here.</p><div class="banner" data-banner="${v}">${bannerHtml(b, v)}</div>`
+    : `<label for="beat-${v}">Banner line from this step (optional)</label>
+       <input type="text" id="beat-${v}" data-k="beat" data-v="${v}" value="${esc(text)}" placeholder="no beat: the banner keeps the line above" class="${sameVal(text, baseText) ? "" : "dirty"}">
+       <div data-meter="beat-${v}">${tidyText(text) ? meterHtml(text) : ""}</div>
+       <div class="banner" data-banner="${v}">${bannerHtml(b, v)}</div>`;
+  return `<article class="card step" id="step-${v}"><div class="cardhead"><span class="sc">${v}</span><span class="rooms">${rooms}</span>${badge}</div>
+    <div class="stepgrid"><div class="scene">${scene}</div><div class="write">${write}</div></div></article>`;
+}
+function bannerHtml(b, v) {
+  if (!b) return "Banner here: (before the first section)";
+  return `Banner here: <b>${esc(b[1])}</b>${b[2] !== v ? ` <span>(from ${b[2]})</span>` : ""}`;
+}
+function refreshBanners() {
+  const rungs = ladder();
+  document.querySelectorAll("[data-banner]").forEach((el) => { const v = +el.dataset.banner; el.innerHTML = bannerHtml(bannerAt(rungs, v), v); });
+}
+
+function rewardsHtml(s) {
+  if (!s.rewards.length && !s.defer_out.length) return `<p class="empty">The reward atlas places nothing in this section.</p>`;
+  let html = `<div class="toolbar"><span>Each reward's detail line is our own words: where it is, or when to grab it. The item name shows by itself in game.</span></div>`;
+  html += s.rewards.map((b) => rewardCardHtml(s, b)).join("");
+  if (s.defer_out.length) {
+    html += `<h3>Deferred out of this section</h3><table><tr><th>bit</th><th>now shown in</th><th>why</th></tr>` +
+      s.defer_out.map((d) => `<tr><td class="mono">${d.bit}</td><td><a href="#${esc(d.to || "")}">${esc(d.to || "nowhere")}</a></td><td>${esc(d.why)}</td></tr>`).join("") + `</table>`;
+  }
+  return html;
+}
+function missableHtml(key, m, defClose) {
+  const conf = m ? m.confidence : "none";
+  return `<div class="inline" title="derived = the room structure implies it (the Journal says 'likely closed'); owner = confirmed in play"><select data-k="${key}-conf">${["none", "derived", "owner"].map((c) => `<option ${c === conf ? "selected" : ""}>${c}</option>`).join("")}</select>
+    <span class="hint" style="margin:0">window closes at</span><input type="number" data-k="${key}-close" value="${m ? m.close_sc : defClose}" ${m ? "" : "disabled"}></div>`;
+}
+function rewardCardHtml(s, bit) {
+  const r = S.state.rewards[bit], id = rowIdOf(bit);
+  const removed = id && S.edits.remove[id], pendingAdd = !id && S.edits.add[bit];
+  const inCat = id ? !removed : !!pendingAdd;
+  const deferredWhy = S.edits.undefer[bit] ? undefined : (S.edits.defer[bit] ?? S.state.deferred[bit]);
+  const detail = rewVal(bit, "detail") ?? "", title = rewVal(bit, "title") ?? "", m = rewVal(bit, "missable");
+  const base = id ? S.state.entries[id] : { detail: "", title: "", missable: null };
+  const visits = r.others.length ? `also reached in ${r.others.map((o) => `<a href="#${esc(o)}">${esc(o)}</a>`).join(", ")}` : "only visit found";
+  const notes = [];
+  if (r.catchup) notes.push(`<span class="note bad">Catch-up bit: the lint refuses it as a latch (LAW 3).</span>`);
+  for (const n of r.notes) notes.push(`<span class="note">${esc(n)}</span>`);
+  if (lintBits().has(String(bit))) notes.push(`<span class="note bad">The lint wants a row or a deferral for this reward: the catalog already covers its rooms (LAW 2).</span>`);
+  if (r.deferred_from) notes.push(`<span class="note">Deferred here from <a href="#${esc(r.deferred_from)}">${esc(r.deferred_from)}</a>.</span>`);
+  const state = removed ? `<span class="badge bad">row removed on save</span>` : (id ? `<span class="badge">in catalog</span>` : (pendingAdd ? `<span class="badge beat">added on save</span>` : `<span class="badge">not in catalog</span>`));
+  let deferBox = "";
+  if (!id && !pendingAdd) {
+    if (deferredWhy !== undefined) deferBox = `<div class="full inline"><span class="note">Deferred to a later visit: ${esc(deferredWhy)}</span><button class="small" data-k="undefer" data-v="${bit}">Undo the deferral</button></div>`;
+    else deferBox = `<div class="full inline"><button class="small" data-k="defer" data-v="${bit}">Defer to a later visit ...</button><span class="hint" style="margin:0">for a reward this visit cannot reach (a shop not open yet, a later variant of the room)</span></div>`;
+  }
+  return `<article class="card rew ${inCat ? "" : "off"} ${removed ? "removed" : ""}" id="rew-${bit}">
+    <div class="cardhead"><span class="sc">${bit}</span><span class="lbl">${esc(r.label)}</span>
+      <span class="meta">${r.rooms.map(([f, n]) => `${esc(n)} (${f})`).join("; ")}${r.th ? ` · TH ${r.th}` : ""} · ${visits}</span>
+      <span style="flex:1"></span>${state}
+      <label class="toggle"><input type="checkbox" data-k="incat" data-v="${bit}" ${inCat ? "checked" : ""} ${r.catchup && !id ? "disabled" : ""}> In catalog</label></div>
+    <div class="rbody">
+      <div><label class="k">Detail line</label><input type="text" data-k="rew-detail" data-v="${bit}" value="${esc(detail)}" placeholder="where it is, in our words" class="${sameVal(detail, base.detail) ? "" : "dirty"}" ${removed ? "disabled" : ""}>
+        <div data-meter="rew-detail-${bit}">${tidyText(detail) ? meterHtml(detail, S.state.measure.budget) : ""}</div></div>
+      <div><label class="k">Title (optional)</label><input type="text" data-k="rew-title" data-v="${bit}" value="${esc(title)}" placeholder="empty: the item's own name shows" class="${sameVal(title, base.title) ? "" : "dirty"}" ${removed ? "disabled" : ""}>
+        <div data-meter="rew-title-${bit}">${tidyText(title) ? meterHtml(title, S.state.measure.title_budget) : ""}</div></div>
+      <div><label class="k">Missable</label>${missableHtml(`rew-miss-${bit}`, m, s.leave || s.enter)}</div>
+      <div>${notes.join("<br>")}${id ? `<p class="hint">Row <code>${esc(id)}</code> · ${esc(S.state.entries[id].category)} · verify: ${esc(S.state.entries[id].verify)}</p>` : `<p class="hint">Will be seeded as <code>treasure.b${bit}</code> (${esc(r.category)}).</p>`}</div>
+      ${deferBox}
+    </div></article>`;
+}
+function rowCardHtml(s, id) {
+  const e = S.state.entries[id], removed = S.edits.remove[id];
+  const pred = e.latch !== null ? `latch ${e.latch}` : e.manual ? `manual: ${e.manual}` : e.counter ? `counter ${e.counter}` : e.inventory !== null ? `inventory ${e.inventory}` : e.window ? `window ${e.window.join("/")}` : "";
+  const detail = entVal(id, "detail"), title = entVal(id, "title");
+  return `<article class="card rew ${removed ? "removed" : ""}"><div class="cardhead"><span class="sc mono">${esc(id)}</span><span class="meta">${esc(e.category)} · ${esc(pred)}</span><span style="flex:1"></span>
+      ${removed ? `<span class="badge bad">row removed on save</span><button class="small" data-k="unremove" data-v="${esc(id)}">Keep it</button>` : `<button class="small" data-k="remove" data-v="${esc(id)}">Remove row</button>`}</div>
+    <div class="rbody"><div><label class="k">Title</label><input type="text" data-k="row-title" data-v="${esc(id)}" value="${esc(title)}" class="${sameVal(title, e.title) ? "" : "dirty"}">
+      <div data-meter="row-title-${esc(id)}">${tidyText(title) ? meterHtml(title, S.state.measure.title_budget) : ""}</div></div>
+      <div><label class="k">Detail line</label><input type="text" data-k="row-detail" data-v="${esc(id)}" value="${esc(detail)}" class="${sameVal(detail, e.detail) ? "" : "dirty"}">
+      <div data-meter="row-detail-${esc(id)}">${tidyText(detail) ? meterHtml(detail) : ""}</div></div></div></article>`;
+}
+function roomsHtml(s) {
+  if (!s.rooms.length) return `<p class="empty">No rooms found for this section.</p>`;
+  return `<table><tr><th>field</th><th>room</th><th>dialogue windows</th><th>scripted battles</th><th>random battles</th><th></th></tr>` +
+    s.rooms.map((r) => `<tr><td class="mono">${r.field}</td><td>${esc(r.name)}</td><td>${r.windows}</td><td>${esc(r.scripted.join("; ")) || "--"}</td><td>${r.random || "--"}</td>
+      <td><button class="link" data-k="copy" data-v="py -m ff9mapkit dialogue-import ${r.field} --clean --all" title="Copies a command that prints every line in this room (run it from ff9mapkit/)">copy read command</button></td></tr>`).join("") + `</table>
+    <p class="hint">The read command prints every line of a room; run it from <code>ff9mapkit/</code>.</p>`;
+}
+function unplacedHtml() {
+  const opts = S.state.sections.map((s) => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join("");
+  let html = `<div class="crumb">Not placed</div><h1>Rewards no section reaches</h1>
+    <p class="hint">The atlas found these rewards, but no section's story advances in their rooms or near them. Pick a section to add a row there.</p><div style="height:14px"></div>`;
+  for (const bit of S.state.unplaced) {
+    const r = S.state.rewards[bit], a = S.edits.add[bit];
+    html += `<article class="card rew ${a ? "" : "off"}"><div class="cardhead"><span class="sc">${bit}</span><span class="lbl">${esc(r.label)}</span><span class="meta">${r.rooms.map(([f, n]) => `${esc(n)} (${f})`).join("; ")}${r.th ? ` · TH ${r.th}` : ""}</span>
+      <span style="flex:1"></span><select data-k="unplaced-sec" data-v="${bit}"><option value="">(not in catalog)</option>${opts.replace(`value="${esc(a ? a.section : "")}"`, `value="${esc(a ? a.section : "")}" selected`)}</select></div>
+      ${a ? `<div class="rbody"><div class="full"><label class="k">Detail line</label><input type="text" data-k="rew-detail" data-v="${bit}" value="${esc(a.detail)}" class="dirty"><div data-meter="rew-detail-${bit}">${tidyText(a.detail) ? meterHtml(a.detail) : ""}</div></div></div>` : ""}</article>`;
+  }
+  return html;
+}
+
+// ------------------------------------------------------------------ lint drawer
+function lintBits() { return new Set(S.state.lint.map((p) => (p.match(/^atlas bit (\d+)/) || [])[1]).filter(Boolean)); }
+function renderLint() {
+  const L = S.state.lint, btn = $("#lintBtn");
+  btn.textContent = L.length ? `Lint: ${L.length} problem${L.length === 1 ? "" : "s"}` : "Lint: clean";
+  btn.className = L.length ? "bad" : "ok";
+  const d = $("#drawer");
+  if (d.hidden) return;
+  const link = (t) => esc(t).replace(/\b(section|entry) ([a-z0-9][\w.-]*)/g, (m, kind, id) => {
+    const sid = kind === "section" ? id : (S.state.entries[id] || {}).section;
+    return sid && S.byId[sid] ? `${kind} <a href="#${sid}">${id}</a>` : m;
+  }).replace(/\bbit (\d+)/g, (m, bit) => { const r = S.state.rewards[bit]; if (!r) return m; const to = r.primary || "unplaced"; return `bit <a href="#${to}" data-rew="${bit}">${bit}</a>`; });
+  d.innerHTML = `<h2>Catalog lint <button class="small" data-k="close-lint">Close</button></h2>
+    <p class="hint">Run on the saved file (the kit's eight laws, the atlas join, measured beats). Budgets are also checked live as you type.</p>
+    ${L.length ? `<ul>${L.map((p) => `<li>${link(p)}</li>`).join("")}</ul>` : `<p>No problems.</p>`}`;
+}
+
+// ------------------------------------------------------------------ events
+function toast(msg, bad, ms) {
+  const t = $("#toast"); t.textContent = msg; t.className = bad ? "bad" : ""; t.style.display = "block";
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.display = "none"; }, ms || 6000);
+}
+function updateMeter(key, text, budget) {
+  const el = document.querySelector(`[data-meter="${CSS.escape(key)}"]`);
+  if (el) el.innerHTML = tidyText(text) ? meterHtml(text, budget) : "";
+}
+function markDirty(input, isDirty) { input.classList.toggle("dirty", isDirty); }
+
+$("#main").addEventListener("input", (ev) => {
+  const t = ev.target, k = t.dataset.k, v = t.dataset.v;
+  const s = S.byId[S.cur];
+  if (k === "sec-title") {
+    setSec(s, "title", t.value); markDirty(t, !sameVal(t.value, s.title));
+    if (!s.side && !tidyText(secVal(s, "objective"))) updateMeter("sec-title", t.value); refreshBanners();
+  } else if (k === "sec-obj") {
+    setSec(s, "objective", t.value); markDirty(t, !sameVal(t.value, s.objective));
+    updateMeter("sec-obj", t.value);
+    updateMeter("sec-title", tidyText(t.value) ? "" : secVal(s, "title"));
+    refreshBanners();
+  } else if (k === "beat") {
+    setBeat(s, +v, t.value); markDirty(t, !sameVal(t.value, baseBeats(s)[v] ?? ""));
+    updateMeter(`beat-${v}`, t.value); refreshBanners();
+    const badge = t.closest(".step").querySelector(".badge");
+    const head = t.closest(".step").querySelector(".cardhead");
+    if (tidyText(t.value) && !badge) head.insertAdjacentHTML("beforeend", `<span class="badge beat">beat</span>`);
+    if (!tidyText(t.value) && badge) badge.remove();
+  } else if (k === "rew-detail" || k === "rew-title") {
+    const key = k === "rew-detail" ? "detail" : "title";
+    const hadRow = !!(rowIdOf(v) || S.edits.add[v]);
+    const sid = S.cur === "unplaced" ? (S.edits.add[v] || {}).section : s.id;
+    setRew(v, key, t.value, sid);
+    const id = rowIdOf(v);
+    markDirty(t, !sameVal(t.value, id ? S.state.entries[id][key] : ""));
+    updateMeter(`rew-${key}-${v}`, t.value, key === "title" ? S.state.measure.title_budget : S.state.measure.budget);
+    if (hadRow !== !!(rowIdOf(v) || S.edits.add[v])) renderMain(true), refocus(k, v);
+  } else if (k === "row-title" || k === "row-detail") {
+    const key = k === "row-title" ? "title" : "detail";
+    setEnt(v, key, t.value); markDirty(t, !sameVal(t.value, S.state.entries[v][key]));
+    updateMeter(`${k}-${v}`, t.value, key === "title" ? S.state.measure.title_budget : S.state.measure.budget);
+  } else if (k && k.endsWith("-close")) {
+    missableChanged(t);
+  }
+});
+function refocus(k, v) {
+  const el = document.querySelector(`[data-k="${k}"][data-v="${CSS.escape(String(v))}"]`);
+  if (el) { el.focus(); const n = el.value.length; el.setSelectionRange(n, n); }
+}
+function missableChanged(t) {
+  const bit = t.dataset.k.match(/^rew-miss-(\d+)-/)[1], s = S.byId[S.cur];
+  const card = document.getElementById(`rew-${bit}`);
+  const conf = card.querySelector(`[data-k="rew-miss-${bit}-conf"]`).value;
+  const close = card.querySelector(`[data-k="rew-miss-${bit}-close"]`);
+  close.disabled = conf === "none";
+  const val = conf === "none" ? null : { close_sc: parseInt(close.value, 10) || (s.leave || s.enter), confidence: conf };
+  setRew(bit, "missable", val, s.id);
+}
+$("#main").addEventListener("change", (ev) => {
+  const t = ev.target, k = t.dataset.k, v = t.dataset.v, s = S.byId[S.cur];
+  if (k === "show-scene") { S.showScene = t.checked; renderMain(true); }
+  else if (k && k.startsWith("rew-miss-")) { missableChanged(t); renderMain(true); }
+  else if (k === "incat") {
+    const id = rowIdOf(v);
+    if (id) { if (t.checked) delete S.edits.remove[id]; else S.edits.remove[id] = true; changed(); }
+    else if (t.checked) { S.edits.add[v] = { bit: +v, section: s.id, title: "", detail: "", missable: null, explicit: true }; changed(); }
+    else { delete S.edits.add[v]; changed(); }
+    renderMain(true);
+  } else if (k === "unplaced-sec") {
+    if (t.value) S.edits.add[v] = Object.assign(S.edits.add[v] || { bit: +v, title: "", detail: "", missable: null }, { section: t.value, explicit: true });
+    else delete S.edits.add[v];
+    changed(); renderMain(true);
+  }
+});
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest("[data-k],[data-tab]");
+  if (!t) return;
+  const k = t.dataset.k, v = t.dataset.v, s = S.byId[S.cur];
+  if (t.dataset.tab) { S.tab = t.dataset.tab; renderMain(false); return; }
+  if (k === "more") { const key = `${s.id}:${v}`; S.expanded[key] = !S.expanded[key]; renderMain(true); }
+  else if (k === "copy") { navigator.clipboard.writeText(v).then(() => toast("Copied: " + v)); }
+  else if (k === "beat-drop") { setBeat(s, +v, ""); renderMain(true); }
+  else if (k === "defer") {
+    const why = prompt("Why does this reward belong to a later visit? (saved with the deferral, e.g. \"the shop is not open yet\")");
+    if (why && tidyText(why)) { S.edits.defer[v] = tidyText(why); changed(); renderMain(true); }
+  } else if (k === "undefer") {
+    if (S.edits.defer[v] !== undefined) delete S.edits.defer[v]; else S.edits.undefer[v] = true;
+    changed(); renderMain(true);
+  } else if (k === "remove") { S.edits.remove[v] = true; changed(); renderMain(true); }
+  else if (k === "unremove") { delete S.edits.remove[v]; changed(); renderMain(true); }
+  else if (k === "close-lint") { $("#drawer").hidden = true; }
+});
+$("#drawer").addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[data-rew]");
+  if (!a) return;
+  S.tab = "rewards";
+  if (decodeURIComponent(a.getAttribute("href").slice(1)) === S.cur) renderMain(false);
+  setTimeout(() => { const el = document.getElementById("rew-" + a.dataset.rew); if (el) el.scrollIntoView({ block: "center" }); }, 50);
+});
+$("#lintBtn").addEventListener("click", () => { const d = $("#drawer"); d.hidden = !d.hidden; renderLint(); });
+$("#saveBtn").addEventListener("click", save);
+$("#filter").addEventListener("input", renderSide);
+window.addEventListener("hashchange", route);
+window.addEventListener("keydown", (ev) => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); save(); } });
+window.addEventListener("beforeunload", (ev) => { if (S.state && countEdits()) { ev.preventDefault(); ev.returnValue = ""; } });
+load(false);
+</script>
+</body>
+</html>

@@ -17,6 +17,9 @@ WHAT happens and WHERE before choosing the words:
 * **Rooms** -- each room's dialogue-window count and its scripted battles.
 * **Paste-ready TOML** -- commented beat slots and seeded entry rows, prose left blank.
 
+To write the strings rather than read them, use ``journal_editor.py`` beside this file: the same
+data as a browser page that saves into the catalog.
+
 The worksheets QUOTE Square Enix's dialogue and battle names. They are written to a gitignored
 folder and must never be committed or pasted into the catalog: they are a map to write from, the
 words in the catalog are ours (PROVENANCE.md; PLAN.md section 5). Gate G5 checks the folder is
