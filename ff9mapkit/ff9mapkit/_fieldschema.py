@@ -62,7 +62,7 @@ VOCAB = {
     'mechanism.open': ('floor', 'tris', 'zone'),
     'mint': ('anims_from', 'fbx', 'from', 'id', 'name'),
     'music': ('file', 'loop_end', 'loop_start', 'song', 'stop'),
-    'npc': ('actor', 'anims', 'animset', 'archetype', 'box', 'dialogue', 'dim', 'dim_tint', 'duration', 'face', 'flag', 'hidden', 'hold', 'holds', 'instant', 'lock', 'lock_menu', 'model', 'motion', 'name', 'no_focus', 'no_turbo', 'opens_shop', 'options', 'pos', 'preset', 'requires_flag', 'requires_flag_clear', 'scenario_max', 'scenario_min', 'set_flag', 'set_flags', 'shadow', 'sheathed', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'text_id', 'window', 'window_pos'),
+    'npc': ('actor', 'anims', 'animset', 'archetype', 'box', 'dialogue', 'dim', 'dim_tint', 'duration', 'face', 'flag', 'hidden', 'hold', 'holds', 'instant', 'lock', 'lock_menu', 'model', 'motion', 'name', 'no_focus', 'no_turbo', 'opens_shop', 'options', 'pos', 'preset', 'requires_flag', 'requires_flag_clear', 'scenario_max', 'scenario_min', 'set_flag', 'set_flags', 'shadow', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'text_id', 'window', 'window_pos'),
     'npc.anims': ('left', 'right', 'run', 'stand', 'walk'),
     'party': ('add', 'remove'),
     'photo': ('close_button', 'grade', 'grade_button', 'hide', 'hide_button', 'open_button'),
