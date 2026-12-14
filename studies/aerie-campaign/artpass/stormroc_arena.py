@@ -58,7 +58,7 @@ PROJECT = OUT / "project"
 TOML = STUDY / "HG_STORMROC" / "battle.toml"
 DONOR_BBG, DONOR_SCENE = "BBG_B013", "FR_R005"
 BBG, SCENE_ID, SCENE_NAME = "BBG_B320", 31720, "HG_STORMROC"
-T_FLOOR, T_ROCK, T_PROPS, T_SKY = (f"image{i}" for i in range(4))
+T_FLOOR, T_ROCK, T_PROPS, T_SKY, T_BACK = (f"image{i}" for i in range(5))
 SKY_R = 9800.0                                  # the camera's far clip is 16,383: the far side stays inside it
 # the sky by height, bottom to top (t = 0 straight down, 0.5 eye level, 1 overhead): artpass/kit.py's palette
 # (mist_deep, mist, mist_top) and the scene's own sky
@@ -92,8 +92,14 @@ def bake(rebake):
         (OUT / "bake.log").write_text(log, encoding="utf-8")
 
 
-def texture(name, dst, **kw):
+def texture(name, dst, lift=0.0, **kw):
+    """`lift`: the least light a texel keeps (linear), in the shade's colour. Where a face is buried in another
+    piece or a sheet's baked side faces the ground, the bake is black: the field camera never saw those texels,
+    the battle's cameras do (a black seam down a cliff, black boards under the great nest)."""
     lin = V.fill_gutter(np.load(OUT / f"bake_{name}.npy").clip(0, None))
+    if lift:
+        short = np.clip(1.0 - (lin @ V.LUMA) / lift, 0, 1)[..., None]
+        lin = lin + short * lift * np.array([0.85, 0.85, 1.15])
     img = V.grade(lin, **kw)
     Image.fromarray((img * 255 + 0.5).astype(np.uint8), "RGB").save(dst)
     print(f"  {dst.name}: {name}, {lin.shape[1]}x{lin.shape[0]}, mean {img.mean():.2f}, "
@@ -164,6 +170,46 @@ def sky(r, rings=24, segs=48):
     return g
 
 
+def backing(rock, cx, cz, s, r_field=2000.0, bins=72, low=250.0):
+    """Rock in shade behind the cliffs. The art scene's cliffs are open shells, built for a camera that looks
+    down on them: nothing under a shelf, nothing behind a face, gaps where two faces meet. From the battle's
+    eye-level cameras those were windows onto the sky at the cliffs' feet, and wherever a face was seen from
+    behind (the engine draws no back faces) the sky again. This is a wall on the circle the scene is cut at,
+    facing in, only where cliffs stand and never as high as they do (0.8 of the lowest of three neighbouring
+    directions), so it shows through the openings and nowhere else: every one of them now ends on dark rock."""
+    P = np.asarray(rock["pos"], float)
+    az = np.arctan2(P[:, 1] - cz, P[:, 0] - cx)
+    far = np.hypot(P[:, 0] - cx, P[:, 1] - cz) > 900.0
+    b = ((az + math.pi) / (2 * math.pi) * bins).astype(int) % bins
+    top = np.zeros(bins)
+    np.maximum.at(top, b[far], P[far, 2])
+    h = 0.8 * np.minimum(np.minimum(np.roll(top, 1), top), np.roll(top, -1))
+    verts, uvs, tris = [], [], []
+    for k in range(bins):
+        k2 = (k + 1) % bins
+        if h[k] < low or h[k2] < low:
+            continue
+        i = len(verts)
+        for kk in (k, k2):
+            th = -math.pi + 2 * math.pi * (kk + 0.5) / bins
+            x, z = r_field * math.cos(th) * s, r_field * math.sin(th) * s
+            verts += [[x, 0.0, z], [x, h[kk] * s, z]]
+            uvs += [[0.5, 0.05], [0.5, 0.95]]
+        tris += [(i, i + 1, i + 3), (i, i + 3, i + 2)]
+    if not tris:
+        return None
+    return V.group(verts, uvs, V.facing(verts, tris, lambda c: np.array([-c[0], 0.0, -c[2]])), T_BACK,
+                   lambda v: -np.array([v[0], 0.0, v[2]]) / (math.hypot(v[0], v[2]) or 1))
+
+
+def two_sided(groups):
+    """Cloth, feathers and the nests' timbers are single sheets: each triangle again, wound the other way."""
+    for g in groups:
+        for sm in g["submeshes"]:
+            sm["tris"] = sm["tris"] + [[t[0], t[2], t[1]] for t in sm["tris"]]
+    return groups
+
+
 def preview():
     out = sh([BLENDER, "-b", "-P", VILLAGE / "battle_preview.py", "--", PROJECT, OUT])
     shots = [Path(ln.split(" ", 1)[1]) for ln in out.splitlines() if ln.startswith("wrote ")]
@@ -195,9 +241,11 @@ def main():
 
     print("textures:")
     kw = dict(exposure=a.exposure, contrast=0.12, violet=0.25)
-    texture("floor", PROJECT / f"{T_FLOOR}.png", **kw)
-    texture("rock", PROJECT / f"{T_ROCK}.png", **kw)
-    texture("props", PROJECT / f"{T_PROPS}.png", **kw)
+    # (the floor under the cliffs' feet bakes black, covered by the wall; the simplified wall does not cover all
+    # of it, and it showed as black flecks along every foot. Lifted to the floor's own shade; the claw scores stay dark)
+    texture("floor", PROJECT / f"{T_FLOOR}.png", lift=0.09, **kw)
+    texture("rock", PROJECT / f"{T_ROCK}.png", lift=0.035, **kw)
+    texture("props", PROJECT / f"{T_PROPS}.png", lift=0.03, **kw)
     panorama(PROJECT / f"{T_SKY}.png")
 
     data = json.loads((OUT / "arena.json").read_text(encoding="utf-8"))
@@ -207,8 +255,16 @@ def main():
     for part, tex in (("rock", T_ROCK), ("props", T_PROPS)):
         drop = V.under_floor(data[part], data["floor"])
         dropped += int(drop.sum())
-        groups += V.groups_for(data[part], "Group_0", tex, cx, cz, s, drop=drop, floor_clamp=True)
+        gs = V.groups_for(data[part], "Group_0", tex, cx, cz, s, drop=drop, floor_clamp=True)
+        groups += two_sided(gs) if part == "props" else gs
     print(f"  left out {dropped} triangles under the floor's level (the gorge's hanging faces among them)")
+
+    back = backing(data["rock"], cx, cz, s)
+    if back:
+        # the cliffs' own shade, darker toward the foot (v runs up the wall)
+        V.ramp([(0.0, (74, 72, 96)), (1.0, (112, 110, 134))], upward=True).save(PROJECT / f"{T_BACK}.png")
+        groups.append(back)
+        print(f"  backing: {len(back['submeshes'][0]['tris'])} triangles behind the cliffs")
 
     problems = fbx.validate_groups(groups)
     if problems:

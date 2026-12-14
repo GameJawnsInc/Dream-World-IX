@@ -45,6 +45,7 @@ def args():
     ap.add_argument("--target", type=int, default=60000)      # the rock's triangles after decimation
     ap.add_argument("--floor_up", type=float, default=40.0)   # a floor face is within this of height 0 ...
     ap.add_argument("--floor_nz", type=float, default=0.92)   # ... and faces up at least this much
+    ap.add_argument("--rings", type=int, default=3)            # how far the wall laps over the floor at its foot
     ap.add_argument("--tex", type=int, default=4096)
     ap.add_argument("--tex_props", type=int, default=2048)
     ap.add_argument("--samples", type=int, default=96)
@@ -148,11 +149,23 @@ def main():
         # flecks along the foot of every wall)
         return (f.normal.z >= nz and abs(z) <= up) or (-120 * STAGE_SCALE <= z <= 8 * STAGE_SCALE and f.normal.z > 0.05)
     is_floor = {f.index for f in bm.faces if floor_face(f)}
+    # THE FOOT. The wall is decimated and the floor is not, so the line the two were cut along (a saw edge: the
+    # mesh's diagonals) stops matching, and in the game a row of little teeth ran along the foot of every cliff.
+    # The wall therefore keeps a strip of the floor too, RINGS faces wide, and laps over the cut: the wall writes
+    # depth and the floor does not, so the wall's copy is what shows there.
+    lap, edge = set(), {f.index for f in bm.faces if f.index not in is_floor}
+    for _ in range(a.rings):
+        nxt = {g.index for f in bm.faces if f.index in edge for v in f.verts for g in v.link_faces
+               if g.index in is_floor and g.index not in lap and g.calc_center_median().z > -2 * STAGE_SCALE}
+        lap |= nxt
+        edge = nxt
+    print(f"the wall laps {len(lap)} floor faces at the foot")
     halves = {}
     for name, keep in (("floor", True), ("wall", False)):
         b2 = bm.copy()
         b2.faces.ensure_lookup_table()
-        bmesh.ops.delete(b2, geom=[f for f in b2.faces if (f.index in is_floor) != keep], context="FACES")
+        gone = [f for f in b2.faces if ((f.index in is_floor) != keep) and not (name == "wall" and f.index in lap)]
+        bmesh.ops.delete(b2, geom=gone, context="FACES")
         me = bpy.data.meshes.new(name)
         b2.to_mesh(me)
         b2.free()
