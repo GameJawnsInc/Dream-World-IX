@@ -11379,7 +11379,11 @@ def _resolve_camera_follow(steps, project):
             if mover is None or mover.get("follow") or who not in pos:
                 raise ValueError(f"camera step {s!r}: follow needs {who!r} to walk (a walk to a point or a path) "
                                  f"in the same moment (with_prev)")
-            pts = [pos[who]] + ([tuple(mover["walk"])] if "walk" in mover else [tuple(w) for w in mover["path"]])
+            start = pos[who]
+            if mover.get("out_of"):                        # he steps out of a character: the walk starts THERE
+                lead = str(mover["out_of"]).lstrip("@")
+                start = pos.get("player" if lead == "spawn" else lead, start)
+            pts = [start] + ([tuple(mover["walk"])] if "walk" in mover else [tuple(w) for w in mover["path"]])
             speed = float(mover.get("speed") or ACTOR_WALK_SPEED)
             chain, height = [], float(s.get("height", 0))
             for a, b in zip(pts, pts[1:]):
