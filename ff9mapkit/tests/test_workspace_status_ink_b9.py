@@ -543,6 +543,12 @@ _ALLOWED = {
     # takes muted. test_the_map_cards_status_dot_clears_the_shape_floor reads both from a real map (and what it
     # leaves to the owner: the dot over extreme thumbnail art).
     ("mapview.py", "_status_pill", "text-call:_pill", "('●', dot)"): 1,
+    # A MEASURED pick, not a status ink: the formation view's enemy disc is filled error red (muted when it cannot be
+    # dragged), and its digit and ring take FormationView.ink_on(fill) -- whichever of text / surface / accent_fg
+    # contrasts most with that fill (>= 3.6:1 bold on error over the 8 palettes). The census sees the fill handed in
+    # as an argument; the colour that comes out is never the hue. The chosen ring is accent, not exempt.
+    ("formationview.py", "_enemy", "painter-text", "QPen(ring, max(2.0, r / 3))"): 1,
+    ("formationview.py", "_enemy", "painter-text", "ink"): 1,
 }
 
 

@@ -497,6 +497,7 @@ def test_a_registered_lane_without_a_scan_raises(tmp_path, monkeypatch):
 
 # every `.read_bytes()` in build.py outside _read_donor_code, by enclosing function, and why it is not a carry
 _NON_CARRY_READERS = {
+    "load": "the field.toml's own bytes (decoded once, so a TOML syntax error can carry its hint)",
     "_validate_sps_edits": "SPS effect bins (dry-run validation)",
     "validate": "sidecar validation only (object non-empty, seq-helper safety, player-call tags)",
     "lint_logic": "window-txid scan for the text lints",

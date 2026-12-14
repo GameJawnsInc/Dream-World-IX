@@ -1308,7 +1308,7 @@ def test_fork_report_takes_the_traces_and_refuses_a_trace_option_with_nothing_to
     capsys.readouterr()
     (tmp_path / "garbage.eb").write_bytes(b"garbage")
     for argv, err in ((["fork-report", "552", *fork], "--fork-trace, --fork-script read story traces"),
-                      (["fork-report", "552", "--lang", "jp"], "--lang read story traces"),
+                      (["fork-report", "552", "--lang", "jp"], "--lang reads story traces"),
                       (["fork-report", "552", *stock, *none, "--donor", "30823=552"],
                        "--donor names the FORK side -- give its runs with --fork-trace"),
                       (["fork-report", "552", *stock, *none, "--fork-script", f"30823={tmp_path / 'fork.eb'}"],
@@ -1317,7 +1317,7 @@ def test_fork_report_takes_the_traces_and_refuses_a_trace_option_with_nothing_to
                        "--donor gives fork 30823 donor 553, --member gives it 552 -- one fork, one donor"),
                       (["fork-report", "552", "--trace", str(tmp_path / "s1"), "--script",
                         f"552={tmp_path / 'garbage.eb'}", *none], "fork-report: not an .eb script"),
-                      (["fork-report", "552", "--member", "30823=552"], "--member read story traces"),
+                      (["fork-report", "552", "--member", "30823=552"], "--member reads story traces"),
                       (["fork-report", "552", *stock, "--explain"], "--explain prints no report"),
                       (["fork-report", "552", *stock, *none, "--member", "30823=552"],
                        "--member names the FORK side's chain -- give its runs with --fork-trace")):
