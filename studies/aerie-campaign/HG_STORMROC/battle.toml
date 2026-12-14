@@ -27,11 +27,28 @@ scene_id = 31720          # campaign.toml's ids: the rooms 31700-31713, the two 
 scene_name = "HG_STORMROC"
 
 [scene]
-# (The opening sweep is the Griffin's own and starts over the arena's open side. `camera_yaw` 90 and 180 were tried
-# in the game and the sweep's first second still looked out over the Mist; turning it needs the opening authored
-# anew with `camera_keyframes`.)
+# The opening sweep is this fight's own (the Griffin's started over the arena's open side and looked at sky for
+# its first second; `camera_yaw` 90 and 180 did not turn that). Keyframes are offsets from the shot the fight
+# settles into, and the camera looks at the fight the whole way: it starts wide and off to one side, with the
+# nests and the cliffs behind her, and comes round and in.
+camera = 0
 monster_count = 1
 ap = 10
+
+[[scene.camera_keyframes]]
+yaw = -40
+pitch = 4
+zoom = 1.6
+
+[[scene.camera_keyframes]]
+yaw = -10
+zoom = 1.2
+move = 45
+ease = "in"
+
+[[scene.camera_keyframes]]
+move = 30
+ease = "out"
 
 [[scene.enemy]]
 slot = 0
