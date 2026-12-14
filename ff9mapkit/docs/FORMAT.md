@@ -3227,6 +3227,13 @@ over his walk speed (30 a tick unless the walk gives `speed`). The camera holds 
 join: the side of a stair or ramp, a ledge. There is floor on both sides of such an edge, but the game's walker
 stops against it. Put several legs in ONE `path` step to keep the walker moving; each new step is a short pause.
 
+**A party member stepping out of the leader: `out_of`.** The reverse of `into`, for a scene that starts in the
+middle of a room (a zone or a press), where the other party member cannot already be standing about. Give his
+`[[npc]]` row `hidden = true` (he starts out of view and stops nobody), and in the scene
+`{ actor = "Steiner", walk = "steiner_mark", out_of = "player" }`: he appears on the player's own spot, wherever
+she stands, walks out to the point passing through everyone, and is solid and talkable when he arrives. Stock's
+own sequence, in one function. Send him back with `walk = "@player", into = true`.
+
 `hide` / `show` are sequential (never `with_prev`). A hidden NPC still stands in the room's NPC list: on a later
 visit it is back in view at its `pos` unless its row is gated off (`requires_flag_clear` on the scene's flag), and
 the build's walk router still steers other walkers round its spot. A scene's steps start only once its lock settles (after the fade-in),

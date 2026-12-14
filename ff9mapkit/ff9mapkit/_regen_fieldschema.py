@@ -591,6 +591,7 @@ def _seed_vocab() -> "dict[str, set[str]]":
     seeds["cutscene.steps"].add("into")                   # walk INTO a character: read off the same copies
     seeds["cutscene.steps"].add("stand")                  # a held pose (SetStandAnimation), same reason
     seeds["cutscene.steps"].add("via")                    # ... and the clip that takes the actor into it
+    seeds["cutscene.steps"].add("out_of")                 # a walk OUT of a character, same reason
     seeds["cutscene.steps"].add("follow")                 # a camera step keeping with a walker (read off a copy too)
     # [scene] file is probed on the PRE-merge base (before the harvest seam) -- seed it explicitly.
     seeds[""] = {"scene"}

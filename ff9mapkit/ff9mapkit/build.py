@@ -8756,6 +8756,9 @@ def _inject_verbatim_npcs(project: FieldProject, eb: bytes, npc_txids: dict, *, 
         pos = n["pos"]
         slot = EbScript.from_bytes(eb).entry_count - _object.PARTY_BAND_SIZE   # the slot this insert will take
         _nw, _nf, _ = _window_attrs(n, None, label=f"[[npc]] {name}")
+        if n.get("hidden"):                                # starts out of view (stock's flags 14) until a scene shows it
+            kwargs = {**kwargs, "init_tail": bytes(kwargs.get("init_tail") or b"")
+                      + opcodes.encode(0x93, _conductor.HIDDEN_FLAGS)}
         eb = _npc.inject_npc(eb, int(pos[0]), int(pos[1]), facing=int(n.get("face") or 0),
                              talk_text_id=txid, gate_flag=gf,
                              gate_require_set=gs, appears_scenario_min=smin, appears_scenario_max=smax,
@@ -8810,6 +8813,11 @@ def _gen_conductor_step_tags(project: FieldProject, eb: bytes, steps, npc_slots,
         return slot, slot
 
     def _body(s):
+        if "walk" in s and s.get("out_of"):                # steps OUT of a character: the reverse of `into`
+            lead = str(s["out_of"]).lstrip("@")
+            luid = _conductor.PLAYER_UID if lead in ("player", "spawn") else npc_slots.get(lead)
+            pt = _resolve_point(s["walk"], move_reg)
+            return _conductor.walk_out_tag_body(_tag_target(s["actor"])[1], luid, pt[0], pt[1], s.get("speed"))
         if "walk" in s:
             if s.get("follow"):                            # a walk to a LIVE object -> the engine follow
                 fuid = (_conductor.PLAYER_UID if s["follow"] == "player"
@@ -9516,6 +9524,9 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         # [[prop]] does: it always stands on the walkmesh, where stock's objects cast (2141 of 2191), and the
         # models STOCK_CASTS disables are disabled perched, flying, walkmesh-unbound or hidden, not standing.
         # studies/actor-shadow/NPC-STOCK-CASTS.md; pinned by tests/test_shadow_npc_default.py
+        if n.get("hidden"):                                # starts out of view (stock's flags 14) until a scene shows it
+            kwargs = {**kwargs, "init_tail": bytes(kwargs.get("init_tail") or b"")
+                      + opcodes.encode(0x93, _conductor.HIDDEN_FLAGS)}
         eb = _npc.inject_npc(eb, int(pos[0]), int(pos[1]), facing=int(n.get("face") or 0),
                              talk_text_id=txid, slot=slot,
                              gate_flag=gf, gate_require_set=gs, appears_scenario_min=smin,
@@ -11119,6 +11130,16 @@ def _validate_conductor(project, cs, problems, lbl="[cutscene]"):
                                              npc_by_name.get(who), a)
                 except ValueError as e:
                     problems.append(f"{lbl} step {k}: {e}")
+        if s.get("out_of") is not None:                    # steps OUT of a character (the reverse of into)
+            lead = str(s["out_of"]).lstrip("@")
+            tname = s.get("walk")
+            tname = tname.lstrip("@") if isinstance(tname, str) else None
+            if act != "walk" or lead not in _object_names(project) or lead == who:
+                problems.append(f"{lbl} step {k}: out_of goes on a walk and names the character the actor steps "
+                                f"out of (out_of = \"player\" or another [[npc]])")
+            elif tname in _object_names(project) or s.get("into"):
+                problems.append(f"{lbl} step {k}: a walk out_of a character goes to a point or a marker, not to "
+                                f"another character")
         into = s.get("into")                               # walk INTO a character (stock's flags-7 walk)
         if into is not None:
             tname = s.get("walk")
@@ -11497,7 +11518,7 @@ def _walk_obstacles(project: FieldProject, exclude_actor, beat=None, at=None) ->
             out.append(("the player", tuple(at["player"]), _crowding.PLAYER_REACH))
     for n in project.raw.get("npc", []):
         if n.get("name") != exclude_actor and n.get("pos") and _npc_coexists_at_beat(n, beat):
-            xz = at.get(n["name"], (n["pos"][0], n["pos"][1]))
+            xz = at.get(n["name"], None if n.get("hidden") else (n["pos"][0], n["pos"][1]))
             if xz is not None:
                 out.append((f"NPC {n['name']!r}", (xz[0], xz[1]), _crowding.reach("npc", n)))
     for s in _crowding.standers(project.raw):            # solid props and chests stop a walker too
@@ -11668,10 +11689,10 @@ def _autoroute_steps(steps, project: FieldProject, wmesh, actor_npc, beat=None):
     for s in steps:
         if "walk" in s:
             tgt = (int(s["walk"][0]), int(s["walk"][1]))
-            if s.get("follow"):                            # an engine follow tracks the LIVE target and ends
+            if s.get("follow") or s.get("out_of"):         # an engine follow tracks the LIVE target and ends
                 pos = tgt                                  # on contact -- never rewrite it into a static path
-                out.append(s)
-                continue
+                out.append(s)                              # (a walk out_of a character starts from that character,
+                continue                                   # not from this actor's own spot: nothing to route from)
             target_ok = (wmesh.point_on_walkmesh(tgt[0], tgt[1]) is not None
                          and not _object_collisions(project, tgt, actor, beat))
             blocked = (_segment_leaves_floor(wmesh, pos, tgt)
@@ -11760,7 +11781,16 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
         for name in cast:
             actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
             if actor_npc and actor_npc.get("pos"):
-                here[name] = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))
+                here[name] = (None if actor_npc.get("hidden")       # starts out of view: stops nobody
+                              else (int(actor_npc["pos"][0]), int(actor_npc["pos"][1])))
+
+        _zone = (cs.get("trigger") or {}).get("zone") if isinstance(cs.get("trigger"), dict) else None
+        if "player" in here and isinstance(_zone, list) and len(_zone) >= 3:
+            try:                                           # a zone-started scene finds the player IN its zone,
+                here["player"] = (int(sum(p[0] for p in _zone) / len(_zone)),   # not at the room's spawn: judge
+                                  int(sum(p[1] for p in _zone) / len(_zone)))  # her from the zone's middle
+            except (TypeError, IndexError):
+                pass
 
         def _end(s):
             if "teleport" in s:
@@ -11775,6 +11805,17 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
             ends = {s["actor"]: _end(s) for _, s in group if s.get("actor") in here and _end(s) is not None}
             for k, s in group:
                 name = s.get("actor")
+                if name in here and "walk" in s and s.get("out_of"):
+                    # steps out of a character under collision-exempt flags: only the floor can stop it, from
+                    # where that character stands (the player's spot is the room's spawn: a guess, as ever)
+                    lead = str(s["out_of"]).lstrip("@")
+                    lead = "player" if lead == "spawn" else lead
+                    frm = here.get(lead) or _position_registry(project).get(lead)
+                    if frm is not None:
+                        _check_walk_leg(project, wmesh if name == "player" else _pathfind.npc_view(wmesh), k,
+                                        frm, _end(s), name, warnings, beat, lbl,
+                                        {n: None for n in list(here) + ["player"]})
+                    continue
                 if name not in here or here[name] is None:
                     continue
                 at = {**here, **{n: e for n, e in ends.items() if n != name and here.get(n) is not None}}
@@ -11798,7 +11839,7 @@ def _validate_cutscene_movement(project: FieldProject, wmesh, warnings: list) ->
                 elif s.get("show") and here[name] is None:
                     actor_npc = _pseudo_player_npc(project) if name == "player" else npc_by_name.get(name)
                     here[name] = (int(actor_npc["pos"][0]), int(actor_npc["pos"][1]))   # last known is lost: its spot
-                elif _end(s) is not None and here[name] is not None:
+                elif _end(s) is not None and (here[name] is not None or s.get("out_of")):
                     here[name] = _end(s)
 
 

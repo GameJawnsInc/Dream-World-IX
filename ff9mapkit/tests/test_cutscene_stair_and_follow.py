@@ -90,3 +90,28 @@ def test_a_held_pose_is_the_clip_then_the_stand_animation_in_one_function():
     assert body == opcodes.run_script_sync(conductor.WALK_LEVEL, 5, 20) + opcodes.wait(cutscene.ANIM_HOLD)
     body, _ = conductor._emit_sequential_step(0, {"actor": "w", "stand": 7}, {"w": 5}, [], 0, 128, {0: (5, 20)})
     assert body == opcodes.run_script_sync(conductor.WALK_LEVEL, 5, 20)
+
+
+def test_a_walk_out_of_a_character_is_stocks_step_out_in_one_function():
+    """``walk = <point>, out_of = "player"`` (Highgale's Flag Stair, 31704, played in the game): on the leader's
+    live spot, flags 7, the walk, flags 5 -- the reverse of ``into``."""
+    from ff9mapkit.content import cutscene
+    from ff9mapkit.eb import exprasm
+    body = conductor.walk_out_tag_body(7, conductor.PLAYER_UID, 100, -200)
+    lx = exprasm.assemble(f"obj(uid={conductor.PLAYER_UID}).f[0] B_EXPR_END")
+    lz = exprasm.assemble(f"obj(uid={conductor.PLAYER_UID}).f[2] B_EXPR_END")
+    assert body == (opcodes.move_instant_ex(7, lx, lz) + opcodes.set_pathing(1)
+                    + opcodes.encode(0x93, conductor.THROUGH_FLAGS) + cutscene.actor_walk(100, -200, None)
+                    + opcodes.encode(0x93, conductor.SHOWN_FLAGS) + opcodes.RETURN)
+
+
+def test_an_npc_that_starts_hidden_stops_nobody():
+    p = build.FieldProject({"player": {"spawn": [0, -1500]},
+                            "npc": [{"name": "w", "pos": [-1000, -1000], "preset": "vivi"},
+                                    {"name": "v", "pos": [0, 30], "preset": "vivi", "hidden": True}]}, ".")
+    w = []
+    build._check_walk_leg(p, _mesh(joined=True), 0, (-600, 0), (600, 0), "w", w)
+    assert w == []                                           # v's spot is on the line, and he is not there
+    p.raw["npc"][1].pop("hidden")
+    build._check_walk_leg(p, _mesh(joined=True), 0, (-600, 0), (600, 0), "w", w)
+    assert len(w) == 1 and "NPC 'v'" in w[0]

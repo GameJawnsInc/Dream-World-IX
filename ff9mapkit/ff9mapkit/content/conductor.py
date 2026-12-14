@@ -467,6 +467,23 @@ def walk_into_tag_body(target_uid: int, speed: int | None = None) -> bytes:
             + opcodes.encode(0x93, HIDDEN_FLAGS) + opcodes.RETURN)
 
 
+def walk_out_tag_body(own_uid: int, lead_uid: int, x: int, z: int, speed: int | None = None) -> bytes:
+    """A walk OUT of a live object (``walk = <point>, out_of = "player"``): the reverse of
+    :func:`walk_into_tag_body`, and stock's way of having a party member step out of the leader in the middle of
+    a room. In one function, as stock writes it: the actor is put on the leader's LIVE spot
+    (``MoveInstantXZY( GetEntryPosX(250), GetEntryPosZ(250), GetEntryPosY(250) )``, 265 times before a
+    ``SetObjectFlags( 7 )`` in the 817 field scripts; here ``MoveInstantEx`` with the same two reads, which
+    grounds the actor on the floor itself), shown under flags 7 (drawn, passing through everyone), walked to the
+    point, and given the ordinary flags 5 (solid, talkable) when it arrives. The actor should start out of view
+    (``[[npc]] hidden = true``), or it stands at its own spot until this step."""
+    from ..eb import exprasm
+    lx = exprasm.assemble(f"obj(uid={int(lead_uid)}).f[0] B_EXPR_END")
+    lz = exprasm.assemble(f"obj(uid={int(lead_uid)}).f[2] B_EXPR_END")
+    return (opcodes.move_instant_ex(int(own_uid), lx, lz) + opcodes.set_pathing(1)
+            + opcodes.encode(0x93, THROUGH_FLAGS) + _cutscene.actor_walk(int(x), int(z), speed)
+            + opcodes.encode(0x93, SHOWN_FLAGS) + opcodes.RETURN)
+
+
 def path_tag_body(legs, speed: int | None = None) -> bytes:
     """The body of a per-actor PATH tag: several straight walk legs in order (each self-blocks until
     arrival, exactly like :func:`walk_tag_body`) + a RETURN. Used for an authored ``path`` step AND for an

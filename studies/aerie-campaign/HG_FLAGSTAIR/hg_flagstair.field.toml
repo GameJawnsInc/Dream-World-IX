@@ -23,6 +23,34 @@ name = "Sentry"
 preset = "burmecian_soldier"
 dialogue = "Below here it's the path, and the path is the wind's.\nKeep low on the ledge, and keep a hand on the rock."
 
+[[npc]]                  # Steiner walks behind Freya, out of view; the gust scene has him step out of her
+name = "Steiner"
+preset = "steiner"
+hidden = true
+pos = [220, -1250]       # where he steps out to (he is not here until then)
+face = 192
+dialogue = "..."
+
+[[marker]]               # on the path, a few steps behind where Freya meets the gust on her way east
+name = "steiner_gust"
+pos = [220, -1250]
+
+# S05 "The first gust" (story.toml). A walk zone across the whole path, so the way east to the ledge cannot miss
+# it; once (`gust_seen`, 10432, this room's first bit, is the scene's own once-flag). Not staged yet: the wind's
+# sound (the id is to be picked by ear, SCRIPT.md) and the flags blowing harder.
+[[cutscene]]
+actors = ["Steiner", "player"]
+trigger = { zone = [[450, -700], [700, -700], [700, -2320], [450, -2320]] }
+flag = 10432
+steps = [
+  { shake = 20, strength = 3 },
+  { actor = "Steiner", walk = "steiner_gust", out_of = "player" },   # blown a few steps back out of line
+  { actor = "Steiner", say = "Gah! Freya! The wind... it nearly had me off my feet!", speaker = "[STNR]" },
+  { actor = "player", turn = 64 },                       # back to him
+  { actor = "player", say = "Lean into it. And keep a hand on the rock.", speaker = "[FRYA]" },
+  { actor = "Steiner", walk = "@player", into = true },
+]
+
 [[event]]
 name = "flagpost"
 trigger = "action"
