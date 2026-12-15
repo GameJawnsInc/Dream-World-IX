@@ -1446,8 +1446,8 @@ class LadderView(QWidget):
                                           count=len(rows)))
         if not rows:
             self._lay.addWidget(widgets.caption(
-                "This unit has no branches yet — every [[behavior.unit]] needs at least an "
-                "unconditional fallback (patrol / hold / march / flee / wander / walk_to)."))
+                "This unit has no branches yet. Every unit needs at least one fallback branch "
+                "with no condition (patrol, hold, march, flee, wander or walk_to)."))
         self._lay.addStretch(1)
 
     def _chip(self, text):
@@ -1576,8 +1576,8 @@ class BranchEditor(QFrame):
             btn = QToolButton()
             btn.setText(label)
             btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            btn.setToolTip("Insert a template at the cursor — the verb list IS the compiler's "
-                           "own table, so it can never go stale.")
+            btn.setToolTip("Insert a template at the cursor. The list comes straight from the "
+                           "compiler, so it is always current.")
             btn.setAccessibleName(f"Insert {label[:-2].strip().lower()} template")
             menu = QMenu(btn)
             for verb, snippet in rows:
@@ -2115,16 +2115,16 @@ class BehaviorDoc(QWidget):
         cv.addWidget(self.cast, 1)
         self.add_unit_btn = QPushButton("＋ Add unit…")
         self.add_unit_btn.setProperty("role", "quiet")
-        self.add_unit_btn.setToolTip("Give a named [[npc]] a behavior tree (a minimal legal "
-                                     "ladder: a death branch + a hold fallback).")
+        self.add_unit_btn.setToolTip("Give one of this room's named NPCs a behavior. It starts small: a "
+                                     "branch for when it dies and a fallback that holds still.")
         self.add_unit_btn.clicked.connect(self._add_unit)
         cv.addWidget(self.add_unit_btn)
         self.archetype_btn = QPushButton("＋ Archetype…")
         self.archetype_btn.setProperty("role", "quiet")
         self.archetype_btn.setToolTip(
-            "Stamp a whole proven tree onto a named [[npc]] — sentry (watch + alarm), "
-            "patroller (a minted beat), civilian (panics and flees). One undo step; "
-            "shape the minted geometry with Stage edit.")
+            "Give a named NPC a ready-made behavior: sentry (watches and raises the "
+            "alarm), patroller (walks a route made for it) or civilian (panics and flees). "
+            "One undo step; move its route and posts with Stage edit.")
         self.archetype_btn.clicked.connect(self._stamp_archetype)
         cv.addWidget(self.archetype_btn)
         split.addWidget(cast_col)
@@ -2152,13 +2152,13 @@ class BehaviorDoc(QWidget):
         lh.addWidget(self.unit_stats, 1)                      # NOTHING (12ch ≈ "4 hp · 6 br…")
         self.add_branch_btn = QPushButton("＋ Branch")
         self.add_branch_btn.setProperty("role", "quiet")
-        self.add_branch_btn.setToolTip("Insert a new branch just above the fallback row "
-                                       "(inert until you edit it — its guard flag starts unraised).")
+        self.add_branch_btn.setToolTip("Add a branch just above the fallback row. It does nothing "
+                                       "until you edit it.")
         self.add_branch_btn.clicked.connect(self._add_branch)
         bh.addWidget(self.add_branch_btn)
         self.remove_unit_btn = QPushButton("− Unit")
         self.remove_unit_btn.setProperty("role", "quiet")
-        self.remove_unit_btn.setToolTip("Remove this behavior unit (the [[npc]] stays; "
+        self.remove_unit_btn.setToolTip("Remove this behavior (the NPC stays; "
                                         "Ctrl+Z undoes).")
         self.remove_unit_btn.clicked.connect(self._remove_unit)
         bh.addWidget(self.remove_unit_btn)
@@ -2166,19 +2166,20 @@ class BehaviorDoc(QWidget):
         self.edit_btn.setProperty("role", "quiet")
         self.edit_btn.setCheckable(True)
         self.edit_btn.setToolTip(
-            "Author on the stage: drag posts, route/refuge points, and centres; drag a "
-            "ring's grip to resize its radius; right-click a route point to insert/delete. "
-            "Every drop is one undo step (Ctrl+Z).")
+            "Edit on the stage: drag posts, route and refuge points and centres; drag a "
+            "ring's grip to resize it; right-click a route point to add or delete one. "
+            "Each drop is one undo step (Ctrl+Z).")
         self.edit_btn.toggled.connect(self._toggle_stage_edit)
         bh.addWidget(self.edit_btn)
         self.sim_btn = QPushButton("▶ Simulate")
         self.sim_btn.setProperty("role", "quiet")
         self.sim_btn.setCheckable(True)
         self.sim_btn.setToolTip(
-            "Step the tree offline: play/scrub a timeline, watch ▶ sweep the ladder rows "
-            "and units move on the stage; click the stage to move the sim's player.\n"
-            "AN APPROXIMATION, not in-game proof — walks are straight lines (no walkmesh), "
-            "pooled units stay dormant, battle only logs. The strip lists every caveat.")
+            "Play the behavior here, without the game: play or scrub a timeline, watch ▶ "
+            "step through the rows and the units move on the stage; click the stage to move "
+            "the player.\nAn approximation, not proof it works in-game: walks are straight "
+            "lines (no walkmesh), pooled units stay idle and battles are only logged. The "
+            "strip lists every caveat.")
         self.sim_btn.toggled.connect(self._toggle_sim)
         bh.addWidget(self.sim_btn)
         self.unit_bar = widgets.SpillRow(lead, tail, margins=(10, 4, 10, 0))
@@ -2287,10 +2288,10 @@ class BehaviorDoc(QWidget):
         # Their floor is set in _yield_buttons, re-derived from the text-size dial.
         self.sweep_btn = widgets.ElideButton("Sweep routes")
         self.sweep_btn.setToolTip(
-            "Sweep every route leg and pursuit family against the field's walkmesh — "
-            "jams paint on the stage at the exact spot. Walkmesh from the SAVED file; "
-            "geometry from the open document. After the first sweep, edits re-judge "
-            "automatically.")
+            "Check every route and chase against the field's walkmesh: a spot where a "
+            "unit would get stuck is painted on the stage. Uses the walkmesh in the saved "
+            "file and the routes as they are now; after the first check, each edit is "
+            "checked again by itself.")
         self.sweep_btn.clicked.connect(lambda: self.sweep_now())
         srow.addWidget(self.sweep_btn)
         srow.addStretch(1)
@@ -2306,8 +2307,8 @@ class BehaviorDoc(QWidget):
         row.setSpacing(8)
         self.compile_btn = widgets.ElideButton("Compile (dry)")
         self.compile_btn.setToolTip(
-            "Dry-compile the SAVED field.toml through the real behavior compiler — the "
-            "blackboard map, flag indices, and the byte histogram. Writes nothing.")
+            "Run the saved field.toml through the real behavior compiler and report what "
+            "it would make: its variables, the flags it uses and its size. Writes nothing.")
         self.compile_btn.clicked.connect(lambda: self.compile_now())
         row.addWidget(self.compile_btn)
         row.addStretch(1)

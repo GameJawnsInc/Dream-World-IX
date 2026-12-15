@@ -2334,7 +2334,7 @@ class CutsceneDoc(QWidget):
         self.board_btn.setProperty("role", "quiet")
         self.board_btn.setCheckable(True)
         self.board_btn.setToolTip(
-            "Step through the scene one MOMENT at a time (the steps that run together) — "
+            "Step through the scene one moment at a time (the steps that run together) — "
             "positions chain the way the compiler chains "
             "them, the say line shows with its final in-game wrapping.\n"
             "No clock, on purpose: a say waits for the player, so seconds would be fiction.")
