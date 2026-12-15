@@ -5336,9 +5336,9 @@ class Workspace(QMainWindow):
         dlg.setWindowTitle("New journey")
         form, outer = widgets.scrolling_form(dlg)
         body = form.parentWidget()
-        bare_rb = QRadioButton("Bare — the hub warps straight to ONE field")
-        multi_rb = QRadioButton("Multi-campaign arc — chain forked campaigns")
-        hub_rb = QRadioButton("World Hub — a menu that lists installed journeys, pick one at New Game")
+        bare_rb = QRadioButton("Bare — the hub warps straight to one field")
+        multi_rb = QRadioButton("Multi-campaign arc — chains campaigns one after another")
+        hub_rb = QRadioButton("World Hub — a New Game menu that lists the installed journeys")
         bare_rb.setChecked(True)
         grp = QButtonGroup(dlg)
         grp.addButton(bare_rb)
@@ -5355,9 +5355,8 @@ class Workspace(QMainWindow):
         # (~195px wide, 5 lines tall for this hint) that the form takes as the row's PREFERRED height, so
         # the row came out 95px for 38px of text and the gap read as a missing line. Prose hints the height
         # its own measure needs, and holds the text to a readable line.
-        regions_hint = widgets.prose("Forking FF9 areas as campaigns moved to <b>Import → Browse FF9 "
-                                     "regions…</b> (or Ctrl-K → “Fork FF9 regions”) — a region catalog, "
-                                     "not a journey.")
+        regions_hint = widgets.prose("To fork a whole area of FF9 as a campaign, use <b>Import → Browse "
+                                     "FF9 regions…</b> (or Ctrl-K → “Fork FF9 regions”).")
         regions_hint.setTextFormat(Qt.TextFormat.RichText)
         regions_hint.setProperty("role", "muted")
         form.addRow("", regions_hint)                 # its OWN row: the form gives it every wrapped line

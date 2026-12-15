@@ -15,6 +15,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
 - Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
 
+### Changed — the Models tab, New journey and the empty Map say it plainly
+- The Models tab's tooltips drop UNSHIPPED, PSX-era, DictionaryPatch, splice/pristine rig and capitals, and
+  say what each button does; "Hide no-geometry" is now "Hide models with no geometry", as in the cards view.
+- New journey's types read in plain words, its regions note says where to fork an area instead of what
+  "moved", and the empty Map points at the toolbar's Campaign menu instead of a tree that is empty.
+
 ### Changed — Home, Setup & health, New field and the save tabs say it plainly
 - Home's get-started steps drop "YOUR install" and "Square-Enix bytes"; Setup & health reads "missing" and
   "not found" instead of capitals, and "forks of real fields" instead of "FORKED" and "novel".

@@ -156,14 +156,14 @@ class ModelCardPicker(QDialog):
         lay.addLayout(top)
         frow = QHBoxLayout()
         self.field_only = QCheckBox("Field-placeable only")
-        self.field_only.setToolTip("Keep the field-form (F*) models — the ones an [[npc]] can wear.")
+        self.field_only.setToolTip("Show only field models (names with _F) — the ones an NPC can wear.")
         self.field_only.setChecked(bool(field_only))
         self.field_only.toggled.connect(self._refill)
         frow.addWidget(self.field_only)
         self.no_geo = QCheckBox("Hide models with no geometry")
-        self.no_geo.setToolTip("Drop the ids probed as UNSHIPPED (PSX-era catalog leftovers with "
-                               "nothing to place or preview). The set fills in as previews render — "
-                               "a fresh cache hides nothing yet.")
+        self.no_geo.setToolTip("Hide ids with no 3D mesh to place or preview (leftovers in the "
+                               "game's catalog). They are found as previews render, so on a fresh "
+                               "cache this hides nothing yet.")
         self.no_geo.setChecked(bool(hide_no_geometry))
         self.no_geo.toggled.connect(self._refill)
         frow.addWidget(self.no_geo)

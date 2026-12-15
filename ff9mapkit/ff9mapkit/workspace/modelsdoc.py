@@ -137,7 +137,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         srow = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setAccessibleName("Search models")
-        self.search.setPlaceholderText("Search by name, token, or a friendly name — vivi, GRN, MON_B3…")
+        self.search.setPlaceholderText("Search by name or nickname — vivi, GRN, MON_B3…")
         self.search.textChanged.connect(self._refill)
         srow.addWidget(self.search, 1)
         self.cards_btn = QPushButton("Cards…")
@@ -161,13 +161,13 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         lv.addLayout(grow)
         frow = QHBoxLayout()
         self.field_only = QCheckBox("Field-placeable only")
-        self.field_only.setToolTip("Keep the field-form (F*) models — the ones an NPC can wear.")
+        self.field_only.setToolTip("Show only field models (names with _F) — the ones an NPC can wear.")
         self.field_only.toggled.connect(self._refill)
         frow.addWidget(self.field_only)
-        self.no_geo = QCheckBox("Hide no-geometry")
-        self.no_geo.setToolTip("Drop the ids probed as UNSHIPPED (PSX-era catalog leftovers with "
-                               "nothing to place or preview). The set fills in as previews render — "
-                               "a fresh cache hides nothing yet.")
+        self.no_geo = QCheckBox("Hide models with no geometry")
+        self.no_geo.setToolTip("Hide ids with no 3D mesh to place or preview (leftovers in the "
+                               "game's catalog). They are found as previews render, so on a fresh "
+                               "cache this hides nothing yet.")
         self.no_geo.toggled.connect(self._refill)
         frow.addWidget(self.no_geo)
         frow.addStretch(1)
@@ -340,8 +340,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.clip_list.set_min_rows(len(rows))
         self._fill_clip_rows()
         if not rows:
-            self.anim_note.setText("No clips catalogued for this model (a numbered battle-only "
-                                   "token or a static prop).")
+            self.anim_note.setText("No animation clips for this model (it is a battle-only model "
+                                   "or a static prop).")
             return
         if thumbs_mod.enabled():                 # NO_THUMBS keeps its own "previews off" line
             self.anim_note.setText(f"{len(rows)} clip(s) — pick one to render and play it.")
@@ -420,8 +420,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
 
         clips = QHBoxLayout()
         self.mdl_anim_btn = QPushButton("Dump editable clips…")
-        self.mdl_anim_btn.setToolTip("Write the model's animation clips as hand-editable .anim JSON "
-                                     "(model-anim). Deploy an edited clip by copying it into a mod folder's "
+        self.mdl_anim_btn.setToolTip("Writes the model's animation clips as .anim text files you can edit by "
+                                     "hand. To use an edited clip, copy it into the mod folder's "
                                      "StreamingAssets/Assets/Resources/Animations/<id>/.")
         self.mdl_anim_btn.clicked.connect(self.on_model_anim)
         clips.addWidget(self.mdl_anim_btn)
@@ -430,13 +430,14 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
 
         rsk = QHBoxLayout()
         self.mdl_tex_btn = QPushButton("Export textures…")
-        self.mdl_tex_btn.setToolTip("The CHEAPEST edit — no Blender: write the model's textures as "
-                                    "editable PNGs (any editor, any size, keep the names).")
+        self.mdl_tex_btn.setToolTip("The simplest edit, no Blender needed: writes the model's textures as "
+                                    "PNGs. Paint them in any editor (any size, keep the file names), then "
+                                    "Deploy reskin PNG(s)….")
         self.mdl_tex_btn.clicked.connect(self.on_model_textures)
         rsk.addWidget(self.mdl_tex_btn)
         self.mdl_reskin_btn = QPushButton("Deploy reskin PNG(s)…")
-        self.mdl_reskin_btn.setToolTip("Ship edited {name}.png file(s) into the mod folder — the engine "
-                                       "probes them by NAME and swaps the texture, mesh untouched.")
+        self.mdl_reskin_btn.setToolTip("Copies your edited PNGs into the mod folder. The game swaps in each "
+                                       "texture by its file name; the mesh is untouched.")
         self.mdl_reskin_btn.clicked.connect(self.on_model_reskin)
         rsk.addWidget(self.mdl_reskin_btn)
         rsk.addStretch(1)
@@ -463,14 +464,14 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.mdl_import_id = _IdEdit("")
         _l_onto.setBuddy(self.mdl_import_id)
         self.mdl_import_id.setPlaceholderText("orig.")
-        self.mdl_import_id.setToolTip("Blank = override the original model. A minted id (≥ 6000, already "
-                                      "minted into the Deploy-into folder with Mint from model) = put the "
-                                      "edited mesh on that new model instead.")
+        self.mdl_import_id.setToolTip("Blank: the edit replaces the original model. A minted id (6000 or "
+                                      "more, made with Mint from model into the Deploy into folder): the edit "
+                                      "goes on that new model and the original stays as it is.")
         imp.addWidget(self.mdl_import_id)
         self.mdl_import_btn = QPushButton("Import model")
-        self.mdl_import_btn.setToolTip("Splice the edited geometry back over the pristine rig of the model "
-                                       "selected above (falls back to the kit's glTF stamp if nothing's "
-                                       "selected) + write any CHANGED animation clips.")
+        self.mdl_import_btn.setToolTip("Puts the edited mesh back on the selected model's own skeleton and "
+                                       "writes any animation clips you changed. With nothing selected, it "
+                                       "uses the model the .glb was exported from.")
         self.mdl_import_btn.clicked.connect(self.on_model_import)
         imp.addWidget(self.mdl_import_btn)
         imp.addStretch(1)
@@ -481,21 +482,21 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         mint.addWidget(_l_mint)
         self.mdl_mint_id = _IdEdit(str(_MINT_FLOOR))        # 6 digits wide (the band tops out at 32767)
         _l_mint.setBuddy(self.mdl_mint_id)
-        self.mdl_mint_id.setToolTip("The new model id — 6000 to 32767 (clear of every real id). It moves "
-                                    "off an id the Deploy-into folder is already using.")
+        self.mdl_mint_id.setToolTip("The new model's id, 6000–32767 (no real model uses these). If the "
+                                    "Deploy into folder already uses it, the next free id is taken.")
         mint.addWidget(self.mdl_mint_id)
         self.mdl_mint_btn = QPushButton("Mint from model")
-        self.mdl_mint_btn.setToolTip("Re-export the selected model to a brand-new id + register it in "
-                                     "DictionaryPatch.txt (3DModel line). Place it by setting an NPC's Model to <id>.")
+        self.mdl_mint_btn.setToolTip("Copies the selected model to a new id the game knows about, so you "
+                                     "can change it without touching the original. To place it, set an "
+                                     "NPC's Model to that id.")
         self.mdl_mint_btn.clicked.connect(self.on_model_mint)
         mint.addWidget(self.mdl_mint_btn)
         mint.addStretch(1)
         v.addLayout(mint)
 
         # (the s43 debug menu's "Reload + animations" re-reads edited clips: only a MINT still needs a relaunch)
-        hint = QLabel("Mesh edits show on ~ → Reload field, edited animations on ~ → Reload + animations "
-                      "(else a relaunch). A newly minted id needs a game relaunch (DictionaryPatch loads at "
-                      "startup).")
+        hint = QLabel("See a mesh edit with ~ → Reload field and an animation edit with ~ → Reload + "
+                      "animations. A newly minted id needs the game relaunched.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -517,7 +518,7 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         frow.addWidget(_l_pa)
         self.pa_field = QLineEdit()
         _l_pa.setBuddy(self.pa_field)
-        self.pa_field.setPlaceholderText("the field.toml carrying the [[playable]] custom_battle_anims block")
+        self.pa_field.setPlaceholderText("the field.toml with your playable character")
         frow.addWidget(self.pa_field, 1)
         fb = QPushButton("Browse…")
         fb.clicked.connect(self.browse_pa_field)
@@ -530,14 +531,14 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.pa_export_btn.clicked.connect(self.on_pa_export)
         brow.addWidget(self.pa_export_btn)
         self.pa_edit_btn = QPushButton("Route edited .glb…")
-        self.pa_edit_btn.setToolTip("Splice the edited clips onto the character's OWN minted animset "
-                                    "(Animations/<mintId>/) — the donor stays untouched. RELAUNCH to see it.")
+        self.pa_edit_btn.setToolTip("Puts the edited clips on the character's own copy of the animations; "
+                                    "the donor model stays untouched. Relaunch the game to see it.")
         self.pa_edit_btn.clicked.connect(self.on_pa_edit)
         brow.addWidget(self.pa_edit_btn)
         brow.addStretch(1)
         v.addLayout(brow)
-        hint = QLabel("For a [[playable]] with custom_battle_anims = true (edit the block in the field "
-                      "editor's Playables section). Also survives re-deploys via its anim_edits key.")
+        hint = QLabel("Tick Custom battle animset in the field editor's Playables section first. "
+                      "Your edits are kept across re-deploys.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -602,8 +603,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.dep_refresh_btn.clicked.connect(self.on_deployed_refresh)
         row.addWidget(self.dep_refresh_btn)
         self.dep_revert_btn = QPushButton("Revert selected…")
-        self.dep_revert_btn.setToolTip("Delete this entry's loose files (a mint also loses its "
-                                       "3DModel line). The bundled original takes over again.")
+        self.dep_revert_btn.setToolTip("Deletes this entry's files from the mod folder (a minted model is "
+                                       "unregistered too). The game's original takes over again.")
         self.dep_revert_btn.clicked.connect(self.on_deployed_revert)
         row.addWidget(self.dep_revert_btn)
         row.addStretch(1)
