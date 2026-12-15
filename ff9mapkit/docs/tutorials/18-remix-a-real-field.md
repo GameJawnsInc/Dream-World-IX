@@ -70,8 +70,8 @@ health…** ▸ **Install engine patches…**). The S1 → S2 loop (fork, deploy
 should feel familiar; this page does not repeat it.
 
 > **Play a fork on a spare save.** A forked room runs the original room's script, and that script
-> writes story progress into the save you play it on. Step 3 also sets the story point every time
-> the room loads. Load a save you don't mind changing.
+> writes story progress into the save you play it on. A Startup beat (step 3) also sets the story
+> point every time the room loads. Load a save you don't mind changing.
 
 ## 1. Read the room before you fork it
 
@@ -134,18 +134,25 @@ That is by design: the cast and doors live in the original script, which the
 
 ## 3. Choose which moment of the story it plays
 
-A fork knows nothing of where your save is in the story. It starts as if the game had just begun
+This step is for a fork at **its own id** (4300 here), reached by a warp or by doors of your own.
+A fork deployed **in place** of the real room (step 7) needs none of it: players reach it in
+ordinary play, and their own story progress decides what the room shows.
+
+A fork at its own id knows nothing of where your save is in the story. It starts as if the game had just begun
 (beat 0), so a room that checks beats plays whatever it shows before any of them. For this
 street that may be the wrong people, or nobody at all.
 
 Click the room's **Startup beat** node (dim until you set it). In **Scenario beat**, type `3160`
 (or use its picker to browse the named beats), and **Ctrl-S**. The room now sets that beat every
-time it loads, before the original script decides who appears.
+time it loads, before the original script decides who appears. It really sets it: the beat is
+written into the game's story state, not just shown in this room. That's why it belongs only on a
+fork at its own id.
 
 **Set story flags** does the same for individual flags the room checks (the report's *Story
 gating* and the explain lines name them); this room doesn't need any.
 
-Deploy at its own id (**Play ▸ Build & Deploy** ▸ **Deploy at its own id**), relaunch the game
+Deploy at its own id (**Play ▸ Build & Deploy** ▸ **Deploy at its own id**; with a Startup beat set,
+the tab no longer picks In-place for you), relaunch the game
 once to register 4300, and warp there: **~** ▸ **Warp to field** ▸ `4300`.
 
 **What you should see:** the street as the story has it at that beat, its people talking. Change
@@ -227,7 +234,9 @@ For a remix, two of them matter:
 
 - **In-place on the real field** — your remix replaces the original street in the game. Players
   reach it the normal way, and anything the engine ties to the real id (the report's *Lost on
-  mint* line; here an ATE trophy) keeps working.
+  mint* line; here an ATE trophy) keeps working. **Remove the Startup beat first** (right-click
+  its node ▸ **Remove startup beat**): in place, it would rewrite the story progress of every save that walks
+  onto the street. The tab's destination line, the deploy and lint all warn about it.
 - **Deploy at its own id** — the remix sits beside the original at 4300, reached by a warp or by
   your own doors. The engine patches stand in for most of what *Lost on mint* lists.
 

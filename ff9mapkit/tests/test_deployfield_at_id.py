@@ -140,6 +140,31 @@ def test_a_fork_merges_its_donor_row_and_deploys_in_place_on_its_own_donor(tmp_p
     assert "351 351" not in rows, "an in-place deploy maps nothing (donor == id)"
 
 
+def test_an_in_place_deploy_of_a_fork_with_a_startup_beat_says_what_it_does_to_saves(tmp_path, world, capsys):
+    # [startup] sets the story on every load: the point at the fork's own id, a rewrite of every entering save's
+    # story in place on the real field. Both deploy (the Build tab's in-place route is this one), only one warns.
+    from ff9mapkit import build as B
+    fork = _field(tmp_path, name="FORK", fid=30600, donor=351, text_block=47, extra="\n[startup]\nscenario = 2610\n")
+    assert _deploy(world, fork, 30600, name="FORK")["rc"] == 0
+    out = capsys.readouterr().out
+    assert "!! WARNING: this fork's Startup beat" not in out
+    assert "keep it for a deploy at this fork's own id" in out          # lint's advisory, said on every deploy
+    assert _deploy(world, fork, 351, name="FORK", text_block=47)["rc"] == 0
+    out = capsys.readouterr().out
+    assert "!! WARNING: " + B.startup_in_place_warning(351) in out
+    assert "field 351" in out and "story progress rewritten" in out
+
+
+def test_startup_rewrites_story_reads_only_a_real_donor_with_a_startup():
+    from ff9mapkit import build as B
+    assert B.startup_rewrites_story({"field": {"source_field": 351}, "startup": {"scenario": 0}}) == 351  # 0 is a beat
+    assert B.startup_rewrites_story({"verbatim_eb": {"donor": 552}, "startup": {"flags": [{"flag": 9000, "value": 1}]}}) == 552
+    assert B.startup_rewrites_story({"verbatim_eb": {"donor": 552}, "startup": {}}) is None        # sets nothing
+    assert B.startup_rewrites_story({"verbatim_eb": {"donor": 552}}) is None
+    assert B.startup_rewrites_story({"field": {"source_field": 4300}, "startup": {"scenario": 5}}) is None   # custom
+    assert B.startup_rewrites_story({"field": {"id": 4300}, "startup": {"scenario": 5}}) is None           # novel
+
+
 def test_a_novel_field_never_takes_a_real_id(tmp_path, world, capsys):
     rep = _deploy(world, _field(tmp_path), 351)
     assert rep["rc"] == 2

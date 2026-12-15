@@ -112,8 +112,10 @@ def field_inplace_target(path):
     f = d.get("field", {}) or {}
     from .._fieldtext import EVENT_ID_TO_MES
     tb = EVENT_ID_TO_MES.get(donor, f.get("text_block") or 1073)
+    from ..build import startup_rewrites_story
     return {"donor": donor, "name": f.get("name") or Path(path).stem,
-            "text_block": tb, "is_forest": donor in (2950, 2951, 2952)}
+            "text_block": tb, "is_forest": donor in (2950, 2951, 2952),
+            "startup": startup_rewrites_story(d) == donor}     # in place, its [startup] rewrites players' story
 
 
 def current_newgame_target(mod_folder):

@@ -1854,6 +1854,13 @@ you have the game knowledge); per-door spawn is its own vocabulary, `[[player.ar
 entry (rather than just preset state) — e.g. re-author an entry cutscene for a synthesize fork — use
 `[[on_entry]]` below. See `docs/FORK_FIDELITY.md`.
 
+**Not for an in-place deploy.** `[startup]` is for a fork at its **own id**. Deployed in place on the real
+field (the Build tab's *In-place* route, or `ff9mapkit deploy --id <donor>`), the room is reached in ordinary
+play, and `[startup]` (with `once` or without) writes over the story progress of every save that walks in.
+Lint notes it, the deploy prints a warning, and the Build tab neither picks In-place for such a fork nor
+deploys there without saying so. Remove `[startup]` before deploying in place: the save's own progress picks
+the room's beat.
+
 ### `[[on_entry]]` — fire a beat on field entry (gated, once)
 
 A real field's **entry cutscene** runs from the field's own `.eb` (entry-0 + actor sequences), so a

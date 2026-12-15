@@ -5,6 +5,23 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — a Startup beat no longer slips into an in-place deploy unsaid
+- `[startup]` sets the story beat on every load (once, with `once`). That is the point at a fork's own id, and
+  in place on the real field it overwrote the story progress of every save that walked in, with nothing
+  saying so. The Build tab picked In-place by default for every Verbatim fork. Now:
+  - the Build tab doesn't pick In-place for a fork with a Startup beat, and its destination line warns if
+    you pick it yourself;
+  - the deploy (`ff9mapkit deploy --id <donor>`, and the tab's in-place route) prints a warning;
+  - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
+- Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
+
+### Changed — the Build and Import tabs say less, more plainly
+- Captions on both tabs are shorter and drop capitals, `[[npc]]`, DictionaryPatch, "blast radius" and "SC";
+  the detail moved to tooltips. Import's mode caption now describes the mode that is ticked (it described
+  Verbatim under either), Preview fidelity has a tooltip, and the beat strip says "Beat" and "story beat".
+- The Build tab's in-place option reads "replaces the real room in the game" instead of "keeps the real
+  field's id/name/HUD", and its section is "Where the field goes".
+
 ### Added — a tutorial on remixing a real field
 - **Tutorial 18, *Remix a real field*,** takes one story room (a Lindblum street) through every decision a
   remix asks for: reading it with Preview fidelity before forking, Verbatim against Re-authorable, choosing

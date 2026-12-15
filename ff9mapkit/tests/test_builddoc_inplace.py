@@ -52,7 +52,8 @@ def test_inplace_shown_and_defaulted_for_a_forest_fork(app, tmp_path):
     p = _write(tmp_path, '[field]\nid = 4003\nname = "CHFORK"\narea = 14\n'
                          'text_block = 1073\n\n[verbatim_eb]\nbin = "x.bin"\ndonor = 2952\n')
     doc.path.setText(str(p))                          # triggers _on_path -> _sync_inplace
-    assert doc.inplace_target == {"donor": 2952, "name": "CHFORK", "text_block": 945, "is_forest": True}
+    assert doc.inplace_target == {"donor": 2952, "name": "CHFORK", "text_block": 945, "is_forest": True,
+                                  "startup": False}
     assert doc._inplace_available and doc.rb_inplace.isChecked(), "in-place shown + defaulted"
     assert "2952" in doc.rb_inplace.text() and "HUD" in doc.rb_inplace.text()
     assert "in place" in doc.dest.text().lower() and "2952" in doc.dest.text()
@@ -74,6 +75,25 @@ def test_inplace_shown_for_a_non_forest_fork_without_hud_note(app, tmp_path):
     assert doc.inplace_target["donor"] == 351 and doc.inplace_target["text_block"] == 47
     assert doc._inplace_available and doc.rb_inplace.isChecked()
     assert "HUD" not in doc.rb_inplace.text() or "Chocobo" not in doc.rb_inplace.text()
+
+
+def test_a_fork_with_a_startup_beat_is_never_picked_in_place_and_is_warned_there(app, tmp_path):
+    # [startup] runs on every load: right at the fork's own id, a story rewrite for every save entering the real
+    # room in place. The kit does not pick In-place for such a fork, and when the user picks it the line says why.
+    doc = _doc(app)
+    if not doc.has_tools:
+        pytest.skip("no dev deploy tools in this checkout")
+    p = _write(tmp_path, '[field]\nid = 4010\nname = "INNFORK"\narea = 11\n\n[startup]\nscenario = 2610\n\n'
+                         '[verbatim_eb]\nbin = "x.bin"\ndonor = 351\n')
+    doc.path.setText(str(p))
+    assert doc.inplace_target["startup"] is True
+    assert doc._inplace_available and not doc.rb_inplace.isChecked(), "a Startup-beat fork is not defaulted in place"
+    assert "Startup beat" not in doc.dest.text() and doc.dest.property("state") in (None, "")
+    doc.rb_inplace.setChecked(True)                    # the user's own pick stands -- warned
+    assert "in place" in doc.dest.text() and "Startup beat would rewrite the story" in doc.dest.text()
+    assert doc.dest.property("state") == "warn"
+    doc.rb_own.setChecked(True)
+    assert doc.dest.property("state") in (None, ""), "the warn clears off the in-place route"
 
 
 def test_inplace_hidden_for_a_novel_field(app, tmp_path):
