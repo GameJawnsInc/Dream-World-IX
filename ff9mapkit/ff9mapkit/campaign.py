@@ -33,6 +33,7 @@ from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
                     READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO, SAFE_CUSTOM_END,
                     _norm as _flag_norm, authored_flag_indices, collect_flag_defs, pick_free_flag,
                     resolve_project_flags)
+from .fileformat import stamp as _format_stamp, upgrade as _upgrade_format
 from .tomlcache import load_toml
 
 _MAP_SEG = re.compile(r"^map\d", re.I)     # the 'map<NNN>' segment of an FBG folder
@@ -405,6 +406,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
          "# [[edge]] = in-chain connectivity (each is a live retargeted [[gateway]] in a member toml).",
          "# [[seam]] = scripted/overworld/menu/portal connections that are NOT live gateways -- author by hand.",
          "",
+         _format_stamp("campaign") + "   # the campaign.toml format: a newer kit upgrades it, an older one refuses it",
+         "",
          "[campaign]",
          f'name            = "{plan.name}"',
          f'mod_folder      = "{plan.mod_folder}"',
@@ -474,6 +477,7 @@ def load_campaign(path) -> CampaignPlan:
     #                          (lint + overview + flag names); an on-disk edit still re-parses
     if "campaign" not in data:
         raise CampaignError(f"{path}: not a campaign manifest (no [campaign] table)")
+    _upgrade_format(data, "campaign", where=Path(path).name, error=CampaignError)
     c = data["campaign"]
     members = [Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"],
                       mode=f.get("mode", "borrow"), src_area=0, folder="",

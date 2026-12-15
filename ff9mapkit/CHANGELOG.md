@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the files you author carry a format version
+- A new `field.toml` or `campaign.toml` now starts with `format = 1`. Every loader of an authored file (field,
+  scene, campaign, journeys, story, battle) reads that line, and a file without one is format 1, so nothing
+  already on disk changes.
+- A file in a newer format than the kit knows is refused, naming the file and saying to update the kit. Before,
+  an older kit would have skipped the keys it did not know and built something else without a word.
+- A later format change adds a migration step that upgrades older files as they are read
+  (`ff9mapkit/fileformat.py`). A test refuses a format bump that has no step. See *The `format` line* in
+  docs/FORMAT.md.
+
 ### Fixed — a Startup beat no longer slips into an in-place deploy unsaid
 - `[startup]` sets the story beat on every load (once, with `once`). That is the point at a fork's own id, and
   in place on the real field it overwrote the story progress of every save that walked in, with nothing

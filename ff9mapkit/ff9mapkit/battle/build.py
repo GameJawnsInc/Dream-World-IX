@@ -63,6 +63,8 @@ class BattleProject:
         p = Path(toml_path)
         with p.open("rb") as fh:
             raw = tomllib.load(fh)
+        from ..fileformat import upgrade
+        upgrade(raw, "battle", where=p.name)
         return cls(raw, p.parent)
 
     @property

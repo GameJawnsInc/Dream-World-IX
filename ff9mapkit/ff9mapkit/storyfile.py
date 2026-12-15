@@ -129,6 +129,8 @@ def parse(text: str, *, name: str = FILE_NAME) -> tuple:
         raw = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise StoryError(f"{name} is not valid TOML: {e}") from None
+    from .fileformat import upgrade
+    upgrade(raw, "story", where=name, error=StoryError)
     return normalize(raw)
 
 
@@ -139,7 +141,9 @@ def normalize(raw: dict) -> tuple:
     probs: list = []
     story: dict = {}
     for key, val in raw.items():
-        if key not in ROOT_ORDER:
+        if key == "format":                                  # the file-format line (fileformat.py)
+            story[key] = val
+        elif key not in ROOT_ORDER:
             probs.append(_unknown(("story",), "the file", key, ROOT_ORDER))
             story[key] = val
     top = raw.get("story", {})

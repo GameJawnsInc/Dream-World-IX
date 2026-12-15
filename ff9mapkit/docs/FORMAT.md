@@ -86,6 +86,23 @@ the battle tables `[[battle_action]]`, `[[battle_enemy]]`, `[[battle_patch]]`, `
 
 ---
 
+## The `format` line
+
+A new field's file starts with `format = 1`. It says which version of the `field.toml` format the file
+is written in, so that a later kit reads it the way it was meant:
+
+- A file with no `format` line is format 1. That covers every file written before the line existed, so
+  they build exactly as before.
+- When a later kit changes the format, it upgrades an older file as it reads it, and saving the file
+  writes the new format.
+- A kit older than the file refuses it and says to update the kit, instead of skipping keys it does not
+  know and building something else.
+
+The same line works at the top of a `scene.toml`, `campaign.toml`, `journeys.toml`, `story.toml` or
+`battle.toml`. Leave it as the kit wrote it.
+
+---
+
 ## Two files: scene (spatial) + field (logic)
 
 You can keep everything in one `field.toml`, **or** split *where things are* from *what they do*

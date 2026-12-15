@@ -56,6 +56,7 @@ import os
 import re
 
 from . import deploystack as _deploystack
+from . import fileformat as _fileformat
 from . import pack as _pack
 import tomllib
 from dataclasses import dataclass, field
@@ -200,6 +201,7 @@ def load_journeys(path) -> HubSpec:
         data = tomllib.load(fh)
     if "hub" not in data:
         raise HubError(f"{p}: not a journeys manifest (no [hub] table)")
+    _fileformat.upgrade(data, "journeys", where=p.name, error=HubError)
 
     journeys = []
     for i, j in enumerate(data.get("journey", [])):

@@ -16,6 +16,8 @@ import hashlib
 import zipfile
 from pathlib import Path
 
+from . import fileformat as _fileformat
+
 CUSTOM_ID_MIN = 4000          # shipped-content custom field ids start here (below this is base-game territory)
 CUSTOM_ID_MAX = 9899          #   ...content blocks live in [CUSTOM_ID_MIN..CUSTOM_ID_MAX]
 BLOCK_SIZE = 100              # ids per mod block
@@ -156,6 +158,8 @@ _FIELD_TOML_TEMPLATE = '''\
 # walkmesh in Blender. `ff9mapkit guide --pitch {pitch} ...` prints where the floor lands on
 # the painted canvas so you can paint to match.
 
+{format_line}               # the field.toml format: a newer kit upgrades it, an older one refuses it
+
 [field]
 id = {field_id}          # custom field id (>= 4000; claim a block for your mod, see docs)
 name = "{name}"          # -> FBG_N{area}_{name} (background) + EVT_{name}.eb (script)
@@ -264,7 +268,8 @@ def new_project(name: str, dest, *, field_id: int | None = None, area: int = 11,
     quad_toml = "[" + ", ".join(f"[{x}, {z}]" for x, z in quad) + "]"
     (proj_dir / fname).write_text(
         _FIELD_TOML_TEMPLATE.format(name=name, area=area, field_id=field_id, pitch=pitch,
-                                    title=title, fname=fname, quad=quad_toml, spawn_z=spawn_z),
+                                    title=title, fname=fname, quad=quad_toml, spawn_z=spawn_z,
+                                    format_line=_fileformat.stamp("field")),
         encoding="utf-8", newline="\n")
     if wrote_art:
         readme = (
