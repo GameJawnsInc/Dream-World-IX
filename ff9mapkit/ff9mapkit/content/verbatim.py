@@ -103,8 +103,10 @@ def render_retarget(dests, id_remap=None):
     ``{real_id: fork_id}`` map from import-chain) this emits a LIVE ``retarget = {...}`` table for the
     in-chain destinations and a comment listing the rest (left as live seams back into the real game) --
     so a forked CHAIN's doors warp into its OWN member forks. Without ``id_remap`` (single-field
-    ``import --verbatim``) it emits the commented-out fill-in template the author edits by hand, BYTE-FOR-BYTE
-    as before (so the single-field golden is unchanged). Returns ``(toml_text, n_retargeted)``."""
+    ``import --verbatim``) it emits a commented-out ONE-LINE template the author edits by hand, with the exits
+    listed above it. One line, because uncommenting is the instruction: the old multi-line ``{ ... }`` template
+    was not TOML once uncommented (an inline table must stay on one line), and every exit it listed sat at
+    ``= 0``, a warp to field 0 (the build now refuses 0). Returns ``(toml_text, n_retargeted)``."""
     dests = list(dests)
     if id_remap:
         inchain = [(d, int(id_remap[d])) for d in dests if d in id_remap]
@@ -114,8 +116,10 @@ def render_retarget(dests, id_remap=None):
             note = ("# (the rest are live seams back into the real game -- not in this chain: "
                     + ", ".join(map(str, seams)) + ")\n") if seams else ""
             return tbl + note, len(inchain)
-    body = "".join(f"#   {d} = 0\n" for d in dests) or "#   (this field has no Field() exits)\n"
-    return ("# retarget = {\n" + body + "# }\n"), 0
+    if not dests:
+        return "# (this field has no Field() exits)\n", 0
+    return (f"# (this field's exits: {', '.join(map(str, dests))})\n"
+            f"# retarget = {{ {dests[0]} = 0 }}\n"), 0
 
 
 def lang_bin_rel(bin_rel: str, lang: str) -> str:

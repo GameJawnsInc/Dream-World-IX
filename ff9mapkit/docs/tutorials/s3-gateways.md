@@ -82,8 +82,10 @@ walk the loop both ways.
 The donor's own doors are still there, and they still lead into the real game (at the very start
 of the story, since a fork knows nothing of your save's progress). To send one of them to your
 other room instead, open the room's `.field.toml` in a text editor (it is in the folder you forked into): under
-`[verbatim_eb]` there is a commented `retarget` table listing each real exit. Uncomment it and set
-the line for that exit to your room's id, e.g. `1907 = 4201`.
+`[verbatim_eb]` a comment lists each real exit, and below it is a commented `retarget` line. Remove its
+`# ` and set the exit to your room's id, e.g. `retarget = { 1907 = 4201 }` (more doors: more pairs on
+the same line, separated by commas). [Tutorial 18](18-remix-a-real-field.md#6-send-its-doors-somewhere-new)
+covers re-routing doors, and the rest of remixing a real room.
 
 A gateway can also be drawn directly on the field art: on the **Editor**, the room beside the form has a
 **Regions** tool — the visual route (no separate tutorial yet; the form above is the canonical path). The same form's

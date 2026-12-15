@@ -106,4 +106,5 @@ see [Troubleshooting](../TROUBLESHOOTING.md) for the rest.
 
 - [S2 — Add an NPC and dialogue](s2-add-an-npc.md): put a character in the room and learn the
   edit → deploy → reload loop.
-- What a fork actually carries: [fork fidelity](../FORK_FIDELITY.md).
+- What a fork actually carries, and how to steer one (the story beat, its own lines, its doors):
+  [18 — Remix a real field](18-remix-a-real-field.md); the full gap map: [fork fidelity](../FORK_FIDELITY.md).

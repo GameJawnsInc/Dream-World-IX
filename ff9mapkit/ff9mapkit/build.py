@@ -1284,6 +1284,11 @@ def _validate_verbatim_retarget(project: FieldProject, problems: list) -> None:
         retarget = {int(k): int(v) for k, v in dict(spec["retarget"]).items()}
     except (TypeError, ValueError):
         return                                            # a malformed table fails the build's own parse
+    for dest, new in retarget.items():                    # the import's template reads `= 0` until it is filled in
+        if new <= 0:
+            problems.append(f"[verbatim_eb] retarget {dest} = {new}: give the id of the field exit {dest} should "
+                            f"lead to (your own field's id), or take {dest} out of the table so it keeps leading "
+                            f"into the real game")
     seen = set()
     for lang in LANGS:
         own = _verbatim.has_lang_donor(project, lang)

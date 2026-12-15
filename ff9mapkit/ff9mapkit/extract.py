@@ -2203,13 +2203,14 @@ def write_native_project(field: str, out_dir, *, name: str | None = None, field_
         bgm_pairs = _donor_battle_bgm_pairs(donor_eb, _donor_fid, game)
         bgm_blocks = _render_battle_bgm_blocks(bgm_pairs)
         # retarget the Field() exits: import-chain pre-fills a LIVE table (doors warp into the chain's own
-        # member forks); a single-field import leaves the commented fill-in template (byte-identical golden).
+        # member forks); a single-field import leaves a commented one-line fill-in template.
         rt_text, n_retargeted = _vb.render_retarget(dests, id_remap)
         rt_intro = (
             "# The Field() exits are RETARGETED to this chain's own member forks (import-chain); ids left out\n"
             "# of the table stay live seams back into the real game:\n" if n_retargeted else
-            "# The Field() exits below point at REAL fields (live seams back into the game). To redirect any to\n"
-            "# your own fork, set its id and uncomment the table (omit a line to keep that exit a live seam):\n")
+            "# The Field() exits below point at REAL fields (live seams back into the game). To send one to a\n"
+            "# field of your own, uncomment the retarget line and set its id; add more as `exit = id` pairs,\n"
+            "# comma-separated, all on that ONE line. An exit you leave out stays a live seam:\n")
         # ship the donor's WHOLE text per language: the verbatim .eb's index-txids resolve straight into it
         # (no remap, unlike --carry-text). ONE cached index serves all 7 langs of every member; each language
         # is its own asset by the engine's resource path (us and uk differ in every real block).
