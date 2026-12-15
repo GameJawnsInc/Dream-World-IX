@@ -345,7 +345,7 @@ class CampaignMap(QGraphicsView):
         _centered("No campaign open", self._font(13, bold=True), pal["text"], -24 * k)
         _centered("This map draws a campaign's fields and the gateways between them.",
                   self._font(9), pal["muted"], 6 * k)
-        _centered("Open a campaign from the tree, or create one from Home.",
+        _centered("Open or create one from the Campaign menu on the toolbar, or from Home.",
                   self._font(9), pal["muted"], 24 * k)
 
     def _draw(self):

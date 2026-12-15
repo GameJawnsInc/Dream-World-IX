@@ -576,7 +576,7 @@ def test_new_journey_wrapped_text_gets_exactly_its_lines(win, kind):
     def steps(dlg):
         _kind(dlg, kind)
         labels = [lb for lb in dlg.findChildren(QLabel) if lb.wordWrap() and lb.isVisible() and lb.text()]
-        hint = next(lb for lb in labels if lb.text().startswith("Forking FF9 areas"))
+        hint = next(lb for lb in labels if lb.text().startswith("To fork a whole area"))
         need = hint.heightForWidth(hint.width())
         assert need > QFontMetricsF(hint.font()).height(), "premise: the hint wraps (else this proves nothing)"
         for lb in labels:

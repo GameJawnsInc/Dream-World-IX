@@ -389,7 +389,7 @@
    "models_doc.search": {
     "kind": "QLineEdit",
     "a11y": "Search models",
-    "placeholder": "Search by name, token, or a friendly name — vivi, GRN, MON_B3…"
+    "placeholder": "Search by name or nickname — vivi, GRN, MON_B3…"
    },
    "models_doc.cards_btn": {
     "kind": "QPushButton",
@@ -405,7 +405,7 @@
    },
    "models_doc.no_geo": {
     "kind": "QCheckBox",
-    "text": "Hide no-geometry"
+    "text": "Hide models with no geometry"
    },
    "models_doc.count_lbl": {
     "kind": "QLabel",
@@ -489,7 +489,7 @@
    },
    "models_doc.pa_field": {
     "kind": "QLineEdit",
-    "placeholder": "the field.toml carrying the [[playable]] custom_battle_anims block"
+    "placeholder": "the field.toml with your playable character"
    },
    "models_doc.pa_export_btn": {
     "kind": "QPushButton",
@@ -651,17 +651,17 @@
     "kind": "QLabel",
     "text": "Type"
    },
-   "Bare — the hub warps straight to ONE field": {
+   "Bare — the hub warps straight to one field": {
     "kind": "QRadioButton",
-    "text": "Bare — the hub warps straight to ONE field"
+    "text": "Bare — the hub warps straight to one field"
    },
-   "Multi-campaign arc — chain forked campaigns": {
+   "Multi-campaign arc — chains campaigns one after another": {
     "kind": "QRadioButton",
-    "text": "Multi-campaign arc — chain forked campaigns"
+    "text": "Multi-campaign arc — chains campaigns one after another"
    },
-   "World Hub — a menu that lists installed journeys, pick one at New Game": {
+   "World Hub — a New Game menu that lists the installed journeys": {
     "kind": "QRadioButton",
-    "text": "World Hub — a menu that lists installed journeys, pick one at New Game"
+    "text": "World Hub — a New Game menu that lists the installed journeys"
    },
    "Hub name": {
     "kind": "QLabel",
