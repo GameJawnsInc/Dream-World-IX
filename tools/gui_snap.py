@@ -1772,10 +1772,14 @@ def _snap_world_landmark(ctx: _Ctx, win) -> None:
             v = {"ok": True, "dry_run": "--dry-run" in argv, "at": list(at), "center": list(at), "cell": [38, 37],
                  "block": [19, 18], "blocks": [[19, 18]], "enters": 6500, "route": "direct", "case": 62,
                  "name": "Waystation", "tiles": 38, "refused": None, "written": [], "warnings": [],
+                 "dot": {"id": 61, "show": "visited", "full": [193, 188], "mist": [159, 191]},   # (rung C39)
                  "words": ["at world (1232, -1200): cell (38, 37), block (19, 18)",
                            "enters custom field 6500 (registered by FF9CustomMap) under the nameplate "
                            "\"Waystation\": case 62, the lowest free one; shows \"?\" until the first visit, then "
                            "the name; Confirm to enter",
+                           "a dot on the world map's full map, labelled with its name (location 61), and on the "
+                           "disc-1 Mist chart; shown once the party has entered it. Needs the Dream World IX engine "
+                           "(patch s175); without it the dot file is ignored",
                            "trigger tiles within 14u of (1232, -1200)"]}
             Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
             done(0, "")

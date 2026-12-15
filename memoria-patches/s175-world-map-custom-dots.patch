@@ -1,0 +1,350 @@
+diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+index ebb3029..49b599a 100644
+--- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
++++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+@@ -23,6 +23,7 @@ namespace Memoria
+             PatchWorldEnvironment();
+             PatchWorldCHRControl();
+             PatchWorldWeatherColor();
++            PatchMapLocations(); // [ff9mapkit s175] custom world-map dots
+         }
+ 
+         public static void ExportAllCSV()
+@@ -394,6 +395,245 @@ namespace Memoria
+             return String.Empty;
+         }
+ 
++        // [ff9mapkit s175] CUSTOM WORLD-MAP DOTS: MapLocations.txt in StreamingAssets/Data/World/ of every FolderNames
++        // folder, read lowest priority first, so a higher folder's line for an id replaces a lower one's whole. The
++        // stock table ff9.w_naviLocationPos backs slots 49-53 and 59-63 with (0, 0) on both maps, and has no slot past
++        // 63, so a mod could never give a place a dot on the full map. A line:
++        //   Location <id> [Position=x,z] [Map1=vx,vy] [Map0=vx,vy] [Condition=<NCalc>]     id 0-254
++        //   Location <id> Clear                                                            drop a lower folder's line
++        // Position: the place in world units (also where the airship's auto-pilot flies). Map1: its dot on the full
++        // world map, in the stock table's pixels (default: Position at 240/1536 and 200/1280 pixels per world unit, the
++        // stock dots' own scale). Map0: its dot on the disc-1 Mist chart, shown below scenario 5990 (default: none).
++        // Condition: when the dot shows (default: id 0-63 the stock discovery bit 736+id, id 64+ always); evaluated
++        // each time the map opens. The label is the world-map name table entry id+1, as for a stock dot. The table is
++        // put back to stock on every world load before the file is read, so a dot taken out of the file goes away at
++        // the next one.
++        public const String MapLocationFile = "MapLocations.txt";
++        public const Int32 StockMapLocationCount = 64;
++        public const Int32 MapLocationMaxId = 254;
++        public const Single MapDotScaleX = 240f / 1536f;
++        public const Single MapDotScaleY = 200f / 1280f;
++
++        /// <summary>[ff9mapkit s175] One past the highest location id the full map has to look at (64 = stock).</summary>
++        public static Int32 MapLocationEnd { get; private set; } = StockMapLocationCount;
++
++        public static Boolean IsCustomMapLocation(Int32 id)
++        {
++            return _customMapLocation.ContainsKey(id);
++        }
++
++        public static Boolean PatchMapLocations()
++        {
++            ff9.navipos[,] table = ff9.w_naviLocationPos;
++            if (_stockNaviPos == null)
++                _stockNaviPos = (ff9.navipos[,])table.Clone();
++            else
++                Array.Copy(_stockNaviPos, table, table.Length);
++            _customMapLocation.Clear();
++            MapLocationEnd = StockMapLocationCount;
++            try
++            {
++                String inputPath = DataResources.World.Directory + MapLocationFile;
++                if (File.Exists(inputPath))
++                    LoadMapLocationFile(File.ReadAllText(inputPath), inputPath);
++                for (Int32 i = Configuration.Mod.FolderNames.Length - 1; i >= 0; i--)
++                {
++                    inputPath = DataResources.World.ModDirectory(Configuration.Mod.FolderNames[i]) + MapLocationFile;
++                    if (File.Exists(inputPath))
++                        LoadMapLocationFile(File.ReadAllText(inputPath), inputPath);
++                }
++                foreach (MapLocation loc in _customMapLocation.Values)
++                {
++                    Int32 tx = (Int32)Math.Round(loc.X * 256f);
++                    Int32 ty = (Int32)Math.Round(loc.Z * 256f);
++                    table[0, loc.Id] = new ff9.navipos { vx = loc.Map0X, vy = loc.Map0Y, tx = tx, ty = ty };
++                    table[1, loc.Id] = new ff9.navipos { vx = loc.Map1X, vy = loc.Map1Y, tx = tx, ty = ty };
++                    MapLocationEnd = Math.Max(MapLocationEnd, loc.Id + 1);
++                    Log.Message("[MapLocations] dot {0} '{1}' at world ({2}, {3}): full map ({4}, {5}), Mist chart ({6}, {7}), {8} ({9})",
++                        loc.Id, SafeMapLocationLabel(loc.Id), loc.X, loc.Z, loc.Map1X, loc.Map1Y, loc.Map0X, loc.Map0Y,
++                        loc.Conditions.Count == 0 ? (loc.Id < StockMapLocationCount ? "shown once discovered" : "always shown") : "shown when its condition holds",
++                        loc.Source);
++                }
++                return _customMapLocation.Count > 0;
++            }
++            catch (Exception ex)
++            {
++                Log.Error(ex, $"[WorldConfiguration] {nameof(PatchMapLocations)} failed.");
++                return false;
++            }
++        }
++
++        /// <summary>[ff9mapkit s175] For a location a MapLocations.txt line defines: true, with whether its dot shows on the active
++        /// map now (a dot there and its condition holds). False for every other id (stock rules apply).</summary>
++        public static Boolean TryCustomMapLocation(Int32 no, out Boolean shown)
++        {
++            shown = false;
++            if (!_customMapLocation.TryGetValue(no, out MapLocation loc))
++                return false;
++            ff9.navipos pos = ff9.w_naviLocationPos[ff9.w_naviMapno, no];
++            shown = (pos.vx | pos.vy) != 0 && loc.Discovered();
++            return true;
++        }
++
++        /// <summary>[ff9mapkit s175] The full map's label for a location: the world-map name table's entry id+1, as stock reads it,
++        /// or "?" past the table's end (a dot past 63 whose name was never written).</summary>
++        public static String MapLocationLabel(Int32 locId)
++        {
++            String[] names = global::Assets.Sources.Scripts.UI.Common.FF9TextTool.GetTableText(0u);
++            Int32 index = locId + 1;
++            return names != null && index >= 0 && index < names.Length ? names[index] : "?";
++        }
++
++        /// <summary>[ff9mapkit s175] One log line per custom dot the full map draws (the in-game proof of a dot).</summary>
++        public static void NoteMapDotDrawn(Int32 locId, Int32 mapNo)
++        {
++            if (!_customMapLocation.ContainsKey(locId))
++                return;
++            ff9.navipos pos = ff9.w_naviLocationPos[mapNo, locId];
++            Log.Message("[MapLocations] full map {0}: drew dot {1} '{2}' at ({3}, {4})", mapNo, locId, SafeMapLocationLabel(locId), pos.vx, pos.vy);
++        }
++
++        private static String SafeMapLocationLabel(Int32 locId)
++        {
++            try
++            {
++                return MapLocationLabel(locId);
++            }
++            catch (Exception)
++            {
++                return "?";
++            }
++        }
++
++        private static void LoadMapLocationFile(String input, String path)
++        {
++            MatchCollection lines = new Regex(@"^Location\s+(.*)$", RegexOptions.Multiline).Matches(input);
++            for (Int32 i = 0; i < lines.Count; i++)
++            {
++                String line = lines[i].Groups[1].Value.Trim();
++                MatchCollection argMatches = new Regex(@"\s*(\[[^\]]*\]|[^\]][^\s]*)").Matches(line);
++                String[] args = new String[argMatches.Count];
++                for (Int32 j = 0; j < argMatches.Count; j++)
++                    args[j] = argMatches[j].Groups[1].Value;
++                if (args.Length == 0 || !Int32.TryParse(args[0], out Int32 id) || id < 0 || id > MapLocationMaxId)
++                {
++                    Log.Warning("[MapLocations] {0}: skipped `Location {1}`: the id must be 0-{2}", path, line, MapLocationMaxId);
++                    continue;
++                }
++                if (args.Length >= 2 && String.Equals(args[1], "Clear"))
++                {
++                    _customMapLocation.Remove(id);
++                    continue;
++                }
++                MapLocation loc = new MapLocation { Id = id, Source = path };
++                Boolean hasPosition = false, hasMap1 = false;
++                String bad = null;
++                for (Int32 j = 1; j < args.Length && bad == null; j++)
++                {
++                    String value;
++                    if (TryMapLocationToken(args[j], "Position", out value))
++                        hasPosition = TryMapLocationPair(value, out loc.X, out loc.Z) || (bad = args[j]) == null;
++                    else if (TryMapLocationToken(args[j], "Map1", out value))
++                        hasMap1 = TryMapLocationPixel(value, out loc.Map1X, out loc.Map1Y) || (bad = args[j]) == null;
++                    else if (TryMapLocationToken(args[j], "Map0", out value))
++                    {
++                        if (!TryMapLocationPixel(value, out loc.Map0X, out loc.Map0Y))
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "Condition", out value))
++                        loc.Conditions.Add(value);
++                    else
++                        bad = args[j];
++                }
++                if (bad != null || !hasPosition)
++                {
++                    Log.Warning("[MapLocations] {0}: skipped `Location {1}`: {2}", path, line, bad != null ? $"cannot read `{bad}`" : "it needs [Position=x,z]");
++                    continue;
++                }
++                if (loc.X < 0f || loc.X >= 1536f || loc.Z > 0f || loc.Z <= -1280f)
++                {
++                    Log.Warning("[MapLocations] {0}: skipped `Location {1}`: the position is off the world (x 0 to 1536, z 0 to -1280)", path, line);
++                    continue;
++                }
++                if (!hasMap1)
++                {
++                    loc.Map1X = (Int16)Math.Round(loc.X * MapDotScaleX);
++                    loc.Map1Y = (Int16)Math.Round(-loc.Z * MapDotScaleY);
++                }
++                _customMapLocation[id] = loc;
++            }
++        }
++
++        private static Boolean TryMapLocationToken(String arg, String name, out String value)
++        {
++            value = null;
++            String head = "[" + name + "=";
++            if (!arg.StartsWith(head) || !arg.EndsWith("]"))
++                return false;
++            value = arg.Substring(head.Length, arg.Length - head.Length - 1).Trim();
++            return true;
++        }
++
++        private static Boolean TryMapLocationPair(String value, out Single a, out Single b)
++        {
++            a = b = 0f;
++            String[] parts = value.Split(',');
++            return parts.Length == 2
++                && Single.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out a)
++                && Single.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out b);
++        }
++
++        private static Boolean TryMapLocationPixel(String value, out Int16 a, out Int16 b)
++        {
++            a = b = 0;
++            String[] parts = value.Split(',');
++            return parts.Length == 2
++                && Int16.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out a)
++                && Int16.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out b);
++        }
++
++        private static ff9.navipos[,] _stockNaviPos;
++        private static readonly Dictionary<Int32, MapLocation> _customMapLocation = new Dictionary<Int32, MapLocation>();
++
++        private class MapLocation
++        {
++            public Int32 Id;
++            public Single X;
++            public Single Z;
++            public Int16 Map0X;
++            public Int16 Map0Y;
++            public Int16 Map1X;
++            public Int16 Map1Y;
++            public String Source;
++            public List<String> Conditions = new List<String>();
++            private Boolean _warned;
++
++            public Boolean Discovered()
++            {
++                if (Conditions.Count == 0)
++                    return Id >= StockMapLocationCount || (ff9.ushort_gEventGlobal(92 + (Id >> 4) * 2) >> (Id & 15) & 1) != 0;
++                foreach (String s in Conditions)
++                {
++                    try
++                    {
++                        Expression c = new Expression(s);
++                        c.EvaluateFunction += NCalcUtility.commonNCalcFunctions;
++                        c.EvaluateParameter += NCalcUtility.commonNCalcParameters;
++                        c.EvaluateParameter += NCalcUtility.worldNCalcParameters;
++                        if (NCalcUtility.EvaluateNCalcCondition(c.Evaluate()))
++                            return true;
++                    }
++                    catch (Exception ex)
++                    {
++                        if (!_warned)
++                            Log.Warning(ex, $"[MapLocations] dot {Id}: cannot evaluate [Condition={s}] ({Source})");
++                        _warned = true;
++                    }
++                }
++                return false;
++            }
++        }
++
+         private static Boolean LoadWorldEnvironmentFile(String input)
+         {
+             Boolean doneSomething = false;
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index 891f4cb..de19098 100644
+--- a/Assembly-CSharp/Global/ff9/ff9.cs
++++ b/Assembly-CSharp/Global/ff9/ff9.cs
+@@ -418,7 +418,7 @@ public static class ff9
+             61,		// Faerie Battle
+             62		// Steiner's Delusion
+         };
+-        ff9.navipos[,] array3 = new ff9.navipos[2, 64];
++        ff9.navipos[,] array3 = new ff9.navipos[2, 256]; // [ff9mapkit s175] room for mod dots past the stock 64 (MapLocations.txt, ids 0-254; w_frameAutoid is a Byte)
+         array3[0, 0] = new ff9.navipos
+         {
+             vx = 190,
+@@ -6988,6 +6988,8 @@ public static class ff9
+ 
+     public static Boolean w_naviLocationAvailable(Int32 no)
+     {
++        if (Memoria.WorldConfiguration.TryCustomMapLocation(no, out Boolean customShown)) // [ff9mapkit s175] a MapLocations.txt dot: its own rule
++            return customShown;
+         Int32 num = 0;
+         UInt16 num2 = 0;
+         if (no >= 0 && no < 16)
+diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
+index 8f8a2c2..3732bdc 100644
+--- a/Assembly-CSharp/Global/World/WorldHUD.cs
++++ b/Assembly-CSharp/Global/World/WorldHUD.cs
+@@ -102,16 +102,16 @@ public class WorldHUD : UIScene
+         if (this.navigateDialog != null && this.navigateLocationIndex >= 0)
+         {
+             Int32 locId = this.navigateLocationIndex;
+-            if (locId == 63)
++            if (locId == 63 && !Memoria.WorldConfiguration.IsCustomMapLocation(63)) // [ff9mapkit s175] stock's alias, unless a mod gave 63 a place
+                 locId = 49;
+-            this.navigateDialog.ChangePhraseSoft($"[STRT=0,3][CENT=0]{Localization.Get("NavigateDialog").Replace("{0}", FF9TextTool.GetTableText(0u)[locId + 1])}");
++            this.navigateDialog.ChangePhraseSoft($"[STRT=0,3][CENT=0]{Localization.Get("NavigateDialog").Replace("{0}", Memoria.WorldConfiguration.MapLocationLabel(locId) /* [ff9mapkit s175] past 63 when a mod adds dots */)}");
+         }
+         if (this.currentLocationIndex >= 0)
+         {
+             Int32 locId = this.locationPointerList[this.currentLocationIndex].locationId;
+-            if (locId == 63)
++            if (locId == 63 && !Memoria.WorldConfiguration.IsCustomMapLocation(63)) // [ff9mapkit s175] stock's alias, unless a mod gave 63 a place
+                 locId = 49; // Chocobo's Paradise
+-            this.mapLocationLabel.rawText = FF9TextTool.GetTableText(0u)[locId + 1];
++            this.mapLocationLabel.rawText = Memoria.WorldConfiguration.MapLocationLabel(locId) /* [ff9mapkit s175] past 63 when a mod adds dots */;
+             this.mapLocationBody.UpdateAnchors();
+             this.mapLocationBorder.UpdateAnchors();
+         }
+@@ -521,10 +521,10 @@ public class WorldHUD : UIScene
+     {
+         Int32 locId = this.locationPointerList[this.currentLocationIndex].locationId;
+         this.navigateLocationIndex = locId;
+-        if (locId == 63)
++        if (locId == 63 && !Memoria.WorldConfiguration.IsCustomMapLocation(63)) // [ff9mapkit s175] stock's alias, unless a mod gave 63 a place
+             locId = 49; // Chocobo's Paradise
+         this.ShowMapPointer(false);
+-        String message = Localization.Get("NavigateDialog").Replace("{0}", FF9TextTool.GetTableText(0u)[locId + 1]);
++        String message = Localization.Get("NavigateDialog").Replace("{0}", Memoria.WorldConfiguration.MapLocationLabel(locId) /* [ff9mapkit s175] past 63 when a mod adds dots */);
+         this.navigateDialog = Singleton<DialogManager>.Instance.AttachDialog($"[STRT=0,3][CENT=0]{message}", 0, 0, Dialog.TailPosition.Center, Dialog.WindowStyle.WindowStylePlain, Vector2.zero, Dialog.CaptionType.None);
+         this.navigateDialog.AfterDialogHidden = this.OnConfirmNavi;
+         EventInput.IsProcessingInput = false;
+@@ -834,8 +834,10 @@ public class WorldHUD : UIScene
+         this.pointerPosition = this.mapPointerWidget.transform.localPosition;
+         Int32 locationIndex = 0;
+         Vector2 locationObjectOffset = new Vector2(12.5f, -12.5f);
+-        for (Int32 i = 0; i < 64; i++)
++        for (Int32 i = 0; i < Memoria.WorldConfiguration.MapLocationEnd; i++) // [ff9mapkit s175] stock: i < 64
+         {
++            if (i >= Memoria.WorldConfiguration.StockMapLocationCount && !Memoria.WorldConfiguration.IsCustomMapLocation(i))
++                continue; // [ff9mapkit s175] past the stock 64 only a mod's dots (the Bee scene shows every slot)
+             ff9.navipos navipos = navigationLocaition[activeMapNo, i];
+             if (WMUIData.LocationAvailable(i))
+             {
+@@ -857,6 +859,7 @@ public class WorldHUD : UIScene
+                     locationPostionHudData.transform.localPosition = new Vector3(locationObjectOffset.x + navipos.vx * UIManager.ResourceXMultipier, locationObjectOffset.y - navipos.vy * UIManager.ResourceYMultipier + mapWidgetSize.y, 0f);
+                 }
+                 locationIndex++;
++                Memoria.WorldConfiguration.NoteMapDotDrawn(i, activeMapNo); // [ff9mapkit s175] one log line per mod dot drawn
+             }
+         }
+     }
+@@ -867,9 +870,9 @@ public class WorldHUD : UIScene
+         {
+             Int32 locId = this.locationPointerList[indexId].locationId;
+             Vector3 position = this.locationPointerList[indexId].gameobject.transform.position;
+-            if (locId == 63)
++            if (locId == 63 && !Memoria.WorldConfiguration.IsCustomMapLocation(63)) // [ff9mapkit s175] stock's alias, unless a mod gave 63 a place
+                 locId = 49; // Chocobo's Paradise
+-            this.mapLocationLabel.rawText = FF9TextTool.GetTableText(0u)[locId + 1];
++            this.mapLocationLabel.rawText = Memoria.WorldConfiguration.MapLocationLabel(locId) /* [ff9mapkit s175] past 63 when a mod adds dots */;
+             this.mapLocationPanel.SetActive(true);
+             this.mapLocationBody.UpdateAnchors();
+             this.mapLocationBorder.UpdateAnchors();

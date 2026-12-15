@@ -1,0 +1,337 @@
+{
+  "label": "c39_lab",
+  "when": "2026-12-15T00:27:10",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8365056,
+    "mtime": "2026-12-15T00:18:47",
+    "sha256": "e8c0d6a02d31bce742eefef52f97cc3c0940e2995f8905d8ef8ead1069681357"
+  },
+  "checks_recorded": 14,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 86,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 59.716,
+    "fps_lo": 57.872,
+    "fps_hi": 61.477,
+    "tick_hz": 30.0,
+    "per_frame": 0.5024,
+    "source": "mtime",
+    "samples": 15,
+    "frame": 2360,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 59.975,
+        "fps_lo": 58.19,
+        "fps_hi": 62.647,
+        "tick_hz": 30.0,
+        "per_frame": 0.5002,
+        "source": "mtime",
+        "samples": 9,
+        "frame": 875,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797312390.612
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1062,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:36.029",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "20",
+      "state": {
+        "frame": 1062,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:36.030",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the world load read dots 60, 61 and 100",
+      "detail": "{60: '?', 61: '?', 100: '?'}",
+      "state": {
+        "frame": 1066,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:36.160",
+      "seq": 10
+    },
+    {
+      "ok": true,
+      "what": "the two bad lines were refused in words",
+      "detail": "",
+      "state": {
+        "frame": 1068,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:36.168",
+      "seq": 10
+    },
+    {
+      "ok": true,
+      "what": "scenario 4000 shows map 0 (the Mist chart)",
+      "detail": "0",
+      "state": {
+        "frame": 1218,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:38.725",
+      "seq": 17
+    },
+    {
+      "ok": true,
+      "what": "map 0: 61 and 100 drawn, 60 not (no Mist-chart dot, bit unset)",
+      "detail": "{61: (0, '?', 123, 82), 100: (0, '?', 150, 28)}",
+      "state": {
+        "frame": 1218,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:38.726",
+      "seq": 17
+    },
+    {
+      "ok": true,
+      "what": "dot 61 sits at its Mist-chart pixel",
+      "detail": "(0, '?', 123, 82)",
+      "state": {
+        "frame": 1218,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:38.728",
+      "seq": 17
+    },
+    {
+      "ok": true,
+      "what": "dot 100 (past the name table) is labelled '?'",
+      "detail": "(0, '?', 150, 28)",
+      "state": {
+        "frame": 1218,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:38.729",
+      "seq": 17
+    },
+    {
+      "ok": true,
+      "what": "a world reload reads the file again",
+      "detail": "[60, 61, 100]",
+      "state": {
+        "frame": 1324,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:41.932",
+      "seq": 19
+    },
+    {
+      "ok": true,
+      "what": "scenario 6000 shows map 1 (the full world)",
+      "detail": "1",
+      "state": {
+        "frame": 1866,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:52.864",
+      "seq": 42
+    },
+    {
+      "ok": true,
+      "what": "map 1: 60, 61 and 100 drawn",
+      "detail": "{60: (1, 'Waystation', 17, 17), 61: (1, '?', 172, 125), 100: (1, '?', 188, 94)}",
+      "state": {
+        "frame": 1866,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:52.865",
+      "seq": 42
+    },
+    {
+      "ok": true,
+      "what": "dot 60 is labelled 'Waystation' at the default full-map pixel (17, 17)",
+      "detail": "(1, 'Waystation', 17, 17)",
+      "state": {
+        "frame": 1866,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:52.866",
+      "seq": 42
+    },
+    {
+      "ok": true,
+      "what": "with its bit cleared dot 60 is gone at the next opening",
+      "detail": "{61: (1, '?', 172, 125), 100: (1, '?', 188, 94)}",
+      "state": {
+        "frame": 2212,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          25600,
+          -30208
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:26:58.793",
+      "seq": 59
+    },
+    {
+      "ok": true,
+      "what": "with the file gone, no custom dot is read or drawn",
+      "detail": "{'read': [], 'drawn': {}, 'map': 0}",
+      "state": {
+        "frame": 2578,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-15T00:27:06.701",
+      "seq": 71
+    }
+  ]
+}

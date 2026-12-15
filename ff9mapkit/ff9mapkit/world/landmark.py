@@ -21,13 +21,17 @@ the live one, a dispatch case to pick by hand from a band whose free slots only 
 * **its building** -- an OBJ. It is seated on the ground and its footprint blocked; when the block's prefab already
   owns an Object (a real town's block, or a carried / minted one, which rides a donor prefab) the model is stamped
   render-only (IDALL 4078), the law the long flag stood for.
+* **its dot on the world map** -- a named custom place gets one (:mod:`.mapdots`, engine patch s175): location
+  ``case - 1``, which the full map labels with the nameplate's own name, shown from the first visit on (``map_dot``
+  "visited", the stock towns' rule), "always", or "off".
 
 ONE FOLDER OWNS THE WORLD'S SCRIPTS. The dispatcher ``.eb`` files and the name table (text block 68) are whole-file
 overrides: the first folder in ``FolderNames`` that ships one hides every other folder's. A landmark written into a
 second folder would either vanish or erase the first folder's entrances, so :func:`plan` refuses when another
 folder of the stack already holds them and names the folder to use.
 
-:func:`place` runs the plan through ``entrance.author_entrance`` -- the one writer; nothing here writes a byte.
+:func:`place` runs the plan through ``entrance.author_entrance`` -- the one writer of the entrance -- and then puts the
+dot's line into the folder's ``MapLocations.txt`` (``mapdots.put``; ``mapdots.drop`` when the dot is "off").
 :func:`deployed` reads a folder's landmarks back out of its dispatchers, and :func:`remove` takes one back out:
 the trigger function from every dispatcher and language, the event bits from its tiles, its name from the table.
 """
@@ -221,12 +225,16 @@ def _obj_has_uvs(path) -> bool:
 
 def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building: str | None = None,
          building_at=None, walk_on: bool = False, route: str = "auto", case: int | None = None,
-         allow_shadow: bool = False, disc: int = 1, game=None) -> dict:
+         allow_shadow: bool = False, disc: int = 1, map_dot: str = "visited", game=None) -> dict:
     """The landmark as ``author_entrance`` arguments, with the reasons in words: ``{"kwargs", "words",
-    "warnings", "route", "cell", "at", "case", "name"}``. Raises :class:`LandmarkRefused` for a landmark that would
-    not work (module docstring). Writes nothing."""
+    "warnings", "route", "cell", "at", "case", "name", "dot"}``. Raises :class:`LandmarkRefused` for a landmark that
+    would not work (module docstring). Writes nothing."""
     from . import entrance as EN
+    from . import mapdots as MD
     from .frames import wrap_world_xz
+    if map_dot not in MD.SHOW_MODES:
+        raise LandmarkRefused(f"map_dot is one of {', '.join(MD.SHOW_MODES)} (got {map_dot!r})")
+    dot = None
     x, z = wrap_world_xz(float(at[0]), float(at[1]))
     cell = cell_for((x, z))
     block = EN.cell_to_block(*cell)
@@ -328,6 +336,12 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
                          + (", the one this name already holds (the same landmark again)" if reused
                             else ", the lowest free one")
                          + "; shows \"?\" until the first visit, then the name; Confirm to enter")
+            try:
+                dot = MD.landmark_dot(the_case, (x, z), show=map_dot)
+            except MD.MapDotRefused as e:
+                raise LandmarkRefused(f"its dot on the world map: {e}") from None
+            words.append(MD.describe(dot) if dot is not None else
+                         "no dot on the world map (--map-dot off; a dot it had before is taken out)")
         elif walk_on:
             words.append(f"enters custom field {enters} (registered by {reg[enters]}) the moment the party steps on "
                          "it (walk-on)")
@@ -337,7 +351,8 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
             kwargs["prompt"] = True
             words.append(f"enters custom field {enters} (registered by {reg[enters]}): a \"!\" over the party on "
                          "its tiles, Confirm to enter." + ("" if _world_of(disc) == EN.BLANK_DISC
-                                                          else " Give it a --name for a nameplate."))
+                                                          else " Give it a --name for a nameplate (and a dot on "
+                                                               "the world map, which shows the name)."))
 
     # ---- the trigger tiles ----
     centre, radius, moved = trigger_for((x, z))
@@ -369,15 +384,23 @@ def plan(at, enters: int, *, mod_folder: str, name: str | None = None, building:
         raise LandmarkRefused("--building-at places a --building: give the OBJ too")
     return {"kwargs": kwargs, "words": words, "warnings": warnings, "route": how, "cell": cell,
             "at": (x, z), "case": the_case, "name": name if how == "direct" else None, "enters": enters,
-            "world": blank["id"] if blank is not None else None}
+            "world": blank["id"] if blank is not None else None, "dot": dot}
 
 
 def place(at, enters: int, *, mod_folder: str, dry_run: bool = False, skip_mirror: bool = False, **kw) -> dict:
-    """Plan the landmark and write it (``entrance.author_entrance``): ``{"plan", "info"}``."""
+    """Plan the landmark and write it (``entrance.author_entrance``), then its dot on the world map (a named custom
+    place on the game's own world): ``{"plan", "info", "dot"}``, ``dot`` = what ``mapdots.put`` (or, with the dot
+    "off", ``mapdots.drop``) did, None for a place that has none."""
     from . import entrance as EN
+    from . import mapdots as MD
     p = plan(at, enters, mod_folder=mod_folder, **kw)
     info = EN.author_entrance(dry_run=dry_run, skip_mirror=skip_mirror, **p["kwargs"])
-    return {"plan": p, "info": info}
+    dot = None
+    if p["route"] == "direct" and p.get("case") and p.get("world") is None:
+        game = kw.get("game")
+        dot = MD.put(mod_folder, p["dot"], game=game, dry_run=dry_run) if p.get("dot") is not None else \
+            MD.drop(mod_folder, p["case"] - 1, game=game, dry_run=dry_run)
+    return {"plan": p, "info": info, "dot": dot}
 
 
 # ---------------------------------------------------------------- taking one back out
@@ -587,11 +610,44 @@ def remove(*, mod_folder: str, at=None, name=None, keep_building: bool = False, 
         names = _free_name(mod_folder, row["case"], game=game, dry_run=dry_run)
         words.append(f"its name out of the name table (case {row['case']}, {len(names)} language"
                      f"{'s' if len(names) != 1 else ''}): the case is free again")
+
+    # ---- its dot on the world map ----
+    dot = None
+    if row["route"] == "direct" and row.get("case") and in_world == 1:
+        from . import mapdots as MD
+        dot = MD.drop(mod_folder, row["case"] - 1, game=game, dry_run=dry_run)
+        if dot["removed"]:
+            words.append(f"its dot off the world map (location {row['case'] - 1}"
+                         + (", and the dot file with it: nothing else was in it" if dot["done"] == "deleted" else "")
+                         + ")")
     if has_building:
         words.append("the building stays, with its blocked footprint, as scenery (--keep-building)")
     return {"row": row, "dispatchers": [str(p) for p in written], "deleted": [str(p) for p in deleted],
             "tiles": tiles, "names": [str(p) for p in names], "words": words, "dry_run": dry_run,
-            "kept_building": has_building}
+            "kept_building": has_building, "dot": dot}
+
+
+def write_dots(mod_folder: str, *, show: str = "visited", dry_run: bool = False, game=None) -> list:
+    """Give every named custom landmark ``mod_folder`` holds on the game's own world its dot on the world map --
+    for landmarks placed before dots existed (rung C39) -- or, with ``show`` "off", take their dots out. A landmark
+    that already has a dot keeps it (its line came from :func:`place`, at the exact point placed). A new dot stands
+    at the landmark's CELL'S MIDDLE: the exact point a landmark was placed at is not on record, and on the full map a
+    32u cell is 5 pixels across, so the dot is at most 2.5 pixels off. Returns ``[{"row", "dot", "kept"}]``."""
+    from . import mapdots as MD
+    have = MD.dots(mod_folder, game)
+    out = []
+    for row in deployed(mod_folder, game=game, disc=1):
+        if row["route"] != "direct" or not row.get("case") or not row.get("name"):
+            continue
+        loc = row["case"] - 1
+        if show == "off":
+            out.append({"row": row, "dot": MD.drop(mod_folder, loc, game=game, dry_run=dry_run), "kept": False})
+        elif loc in have and not have[loc]["clear"]:
+            out.append({"row": row, "dot": {"line": have[loc]["line"], "done": "kept"}, "kept": True})
+        else:
+            d = MD.landmark_dot(row["case"], row["at"], show=show)
+            out.append({"row": row, "dot": MD.put(mod_folder, d, game=game, dry_run=dry_run), "kept": False})
+    return out
 
 
 # ---------------------------------------------------------------- what a folder already holds
@@ -607,8 +663,9 @@ def _world_of(disc) -> int:
 def deployed(mod_folder: str, *, game=None, disc=None) -> list:
     """The landmarks ``mod_folder``'s world dispatchers hold, read back from its own files: every object-0 function
     under a cell tag that stock's dispatcher does not have. Each ``{"cell", "event", "at", "block", "enters",
-    "case", "name", "route", "worlds", "disc", "world"}`` (``at`` = the cell's middle; ``name`` from this folder's
-    name table; ``disc`` 1 for the game's own world, 9 for the folder's blank world, whose id is ``world``).
+    "case", "name", "route", "worlds", "disc", "world", "dot"}`` (``at`` = the cell's middle; ``name`` from this folder's
+    name table; ``disc`` 1 for the game's own world, 9 for the folder's blank world, whose id is ``world``; ``dot`` the
+    location id of its dot on the world map when this folder's MapLocations.txt has one, else None).
 
     A BLANK WORLD's dispatcher (rung C31) is a copy of a stock one, so it is read against THAT (its template): its
     inherited functions are the game's, not the folder's, and only a function the template lacks -- or one whose body
@@ -623,9 +680,11 @@ def deployed(mod_folder: str, *, game=None, disc=None) -> list:
     eb_dir = root / mod_folder / _EB_WORLD / "us"
     if not eb_dir.is_dir():
         return []
+    from . import mapdots as MD
     stock = EN.load_all_dispatchers(game)
     names = name_table(mod_folder, game)
     blank = EN.blank_world_of(mod_folder, game)
+    have_dots = MD.dots(mod_folder, game)
     want = None if disc is None else _world_of(disc)
     try:
         from .locate import case_to_fields
@@ -657,7 +716,7 @@ def deployed(mod_folder: str, *, game=None, disc=None) -> list:
             row = found.setdefault((world_disc, f.tag), {
                 "cell": (cell[0], cell[1]), "event": cell[2], "at": EN.cell_world_center(cell[0], cell[1]),
                 "block": tuple(EN.cell_to_block(cell[0], cell[1])), "worlds": [], "disc": world_disc,
-                "world": blank["id"] if in_blank else None})
+                "world": blank["id"] if in_blank else None, "dot": None})
             row["worlds"].append(disp.replace("evt_world_", ""))
             case = EN.byte39_value(body)
             hits = _FIELD_OP.findall(body)
@@ -666,6 +725,9 @@ def deployed(mod_folder: str, *, game=None, disc=None) -> list:
                 row["case"] = case if case and case >= 61 else None
                 row["route"] = "direct"
                 row["name"] = names[case].strip() if case and 61 <= case < len(names) else None
+                if row["case"] and not in_blank and (row["case"] - 1) in have_dots \
+                        and not have_dots[row["case"] - 1]["clear"]:
+                    row["dot"] = row["case"] - 1
             else:                                        # the game's own dispatch case
                 row["case"] = case
                 row["route"] = "stock"

@@ -15,8 +15,8 @@ Grotto`` = 16/20/59), so a NAME resolves to ALL its slots; author by ``locId`` (
 ⚠ **NAVIPOS COORDINATE GAP (2026-07-18):** the hardcoded ``ff9.navipos[2, 64]`` table backs locIds 49-53 and
 59-63 with ``(0, 0)`` in BOTH ``w_naviMapno`` dimensions (63 is the engine alias for 49, ``Chocobo's
 Paradise``). Setting a marker's discovery bit in that range (via ``reveal_markers`` or otherwise) is a
-faithful ``opE4`` bit set, but the marker has no coordinates to draw at -- a custom location cannot get a
-pause-map dot in that locId range without an engine table edit.
+faithful ``opE4`` bit set, but the marker has no coordinates to draw at. **Closed by engine patch s175
+(2026-12-15):** a mod's ``MapLocations.txt`` gives any id 0-254 its coordinates -- see :mod:`.mapdots`.
 """
 from __future__ import annotations
 
