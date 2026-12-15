@@ -351,8 +351,8 @@ class TraceDoc(QWidget):
         self.gw_ent = QSpinBox()
         self.gw_ent.setRange(0, 255)
         self.gw_ent.setAccessibleName("Gateway arrival entrance")
-        self.gw_ent.setToolTip("The entrance index the destination's [[player.arrival]] rows "
-                               "dispatch on.")
+        self.gw_ent.setToolTip("Which entrance of the destination room this door arrives at: the "
+                               "row it uses in that room's Per-door arrivals.")
         self.gw_ent_label.setBuddy(self.gw_ent)
         row.addWidget(self.gw_ent)
         # uncapped, and no '...' pre-fill (left alone it shipped a literal ellipsis popup); an
@@ -362,7 +362,7 @@ class TraceDoc(QWidget):
         self.ev_msg = QLineEdit()
         self.ev_msg.setPlaceholderText("what the zone says on walk-in")
         self.ev_msg.setAccessibleName("Event message")
-        self.ev_msg.setToolTip("The line the NEXT event zone you draw shows on walk-in (captured "
+        self.ev_msg.setToolTip("The line the next event zone you draw shows on walk-in (captured "
                                "per zone as you draw it; right-click a drawn zone to reword it). "
                                "Generate writes it into the project's field.toml and keeps it in "
                                "its .trace.json.")

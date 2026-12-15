@@ -1822,9 +1822,9 @@ class FloorplanDoc(QWidget):
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.setAccessibleName("Undo the last floorplan gesture")
         self.undo_btn.setToolTip("Take back the last gesture (Ctrl+Z; Ctrl+Shift+Z puts it "
-                                 "back). Undo is local to this tab and walks the WHOLE plan "
-                                 "back one step, so a door — which spans two rooms — can never "
-                                 "be half-undone.")
+                                 "back). Undo belongs to this tab and takes the whole plan "
+                                 "back one step, so a door, which spans two rooms, is never "
+                                 "half undone.")
         self.undo_btn.clicked.connect(self.on_undo)
         row.addWidget(self.undo_btn)
         self.clear_btn = QPushButton("Clear")
@@ -1947,10 +1947,9 @@ class FloorplanDoc(QWidget):
         idform.setSpacing(2)
         self.id_box = widgets.id_field(idform, "First id", value="", placeholder="auto")
         self.id_box.setAccessibleName("First field id")
-        self.id_box.setToolTip("The first room's field id; the rest follow consecutively. Empty "
-                               "reads this worktree's own .ff9deploy.toml `campaign_id_base` — "
-                               "and refuses out loud if there is none, because a guessed id "
-                               "collides in the GLOBAL EventDB.")
+        self.id_box.setToolTip("The first room's field id; the others follow in order. Left empty, it "
+                               "uses campaign_id_base from your .ff9deploy.toml, and says so if "
+                               "there is none: a guessed id can clash with another mod's room.")
         self.id_box.textChanged.connect(lambda _t: self._touch(judge=True))
         row.addLayout(idform, 1)                   # the stretch: the band caption needs the width
         # The Mod folder rides the ID ROW, not the name row. It moved here when the '?' paint badge
@@ -2102,9 +2101,9 @@ class FloorplanDoc(QWidget):
         return None
 
     # ONE voice: the listed gate finding and the Compose refusal are the same sentence.
-    _NO_ID = ("No first field id: type one in the box, or add `campaign_id_base` to this "
-              "worktree's .ff9deploy.toml. A guessed id collides in the GLOBAL EventDB, which is "
-              "the classic null-.eb black screen.")
+    _NO_ID = ("No first field id: type one in the box, or add `campaign_id_base` to your "
+              ".ff9deploy.toml. A guessed id can clash with another room's, and a clash "
+              "loads a black screen.")
 
     def _id_problem(self):
         """The id box's own gate finding, or None.

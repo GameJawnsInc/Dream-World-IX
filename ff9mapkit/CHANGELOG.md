@@ -15,6 +15,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
 - Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
 
+### Changed — the Behavior, Floorplan, Trace and Place tabs say it plainly
+- The Behavior tab's buttons say what they do without `[[npc]]`, "minimal legal ladder", "minted beat",
+  "blackboard map" or "AN APPROXIMATION"; Simulate's caveat reads as a sentence, and Sweep says what it marks.
+- Floorplan's first-id box and its refusal say a guessed id can clash with another room's, not "the GLOBAL
+  EventDB" or "null-.eb"; Trace and Place say which entrance a door arrives at in Per-door arrivals' words.
+
 ### Changed — the Info Hub explains its sections; Preferences and Sounds say it plainly
 - Each Info Hub section (Archetypes, Composites, Behavior stamps…) shows its one-line explanation as a
   tooltip, the same line the "?" button lists; Behavior stamps gained one, and the lines drop "OPEN",

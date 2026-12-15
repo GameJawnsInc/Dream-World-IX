@@ -908,8 +908,8 @@ class PlaceDoc(QWidget):
         self.gw_ent = QSpinBox()
         self.gw_ent.setRange(0, 255)
         self.gw_ent.setAccessibleName("Gateway arrival entrance")
-        self.gw_ent.setToolTip("The entrance index the destination's [[player.arrival]] rows "
-                               "dispatch on.")
+        self.gw_ent.setToolTip("Which entrance of the destination room this door arrives at: the "
+                               "row it uses in that room's Per-door arrivals.")
         self.gw_ent_label.setBuddy(self.gw_ent)
         mrow.addWidget(self.gw_ent)
         self.sf_label = QLabel("marks")
