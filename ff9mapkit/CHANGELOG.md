@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a tutorial on remixing a real field
+- **Tutorial 18, *Remix a real field*,** takes one story room (a Lindblum street) through every decision a
+  remix asks for: reading it with Preview fidelity before forking, Verbatim against Re-authorable, choosing
+  the story beat it plays (the Startup beat, which no tutorial taught), what can and can't be added on top,
+  editing the original's own lines, re-routing its doors, and where it deploys.
+- **A Verbatim fork's `retarget` template works when uncommented.** It was a multi-line `{ ... }`, which TOML
+  rejects once the `#` marks come off (an inline table stays on one line), and every exit it listed read
+  `= 0`, a warp to field 0. The import now writes the exits as a list and a one-line `retarget` below it,
+  and the build refuses an exit left at `0`. S3's door instructions match.
+
 ### Added — a packaged campaign starts New Game in your rooms
 - `build-all --newgame` (and **Build only** with **Wire New Game entry** ticked) writes the New Game entry into
   the campaign's `dist/`, so **Package (zip)…** carries it. It is an ordinary mod file — field 70's opening

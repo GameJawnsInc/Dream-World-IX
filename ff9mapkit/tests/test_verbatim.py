@@ -65,8 +65,8 @@ def test_on_entry_arms_into_verbatim_bytes():
 def test_render_retarget_live_table_vs_template():
     # single-field import (no id_remap): the commented-out fill-in template, count 0 (byte-identical golden)
     txt, n = _vb.render_retarget([100, 200], None)
-    assert n == 0 and txt == "# retarget = {\n#   100 = 0\n#   200 = 0\n# }\n"
-    assert _vb.render_retarget([], None) == ("# retarget = {\n#   (this field has no Field() exits)\n# }\n", 0)
+    assert n == 0 and txt == "# (this field's exits: 100, 200)\n# retarget = { 100 = 0 }\n"
+    assert _vb.render_retarget([], None) == ("# (this field has no Field() exits)\n", 0)
     # id_remap with NO in-chain dest -> still the template (nothing to wire), count 0
     assert _vb.render_retarget([100], {999: 4100})[1] == 0
     # import-chain: a LIVE table for the in-chain dest; the rest noted as live seams
@@ -155,6 +155,23 @@ def test_validate_refuses_a_change_disc_retarget_past_14_bits(tmp_path):
     assert len(probs) == 1 and "retarget 1812 = 30812" in probs[0] and "14 bits" in probs[0]
     ok = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra="retarget = { 1812 = 4812 }\n")
     assert not [p for p in build.validate(ok) if "ChangeDisc" in p]
+
+
+def test_the_retarget_template_uncommented_is_toml_and_a_zero_is_refused(tmp_path):
+    # the import's template is the instruction ("uncomment the retarget line"): uncommented it must PARSE (the old
+    # multi-line { ... } did not -- an inline table stays on one line) and, left at `= 0`, the build must say so
+    # rather than ship a warp to field 0
+    import tomllib
+    from ff9mapkit import build
+    txt, _n = _vb.render_retarget([1812, 1813], None)
+    line = [ln for ln in txt.splitlines() if ln.startswith("# retarget")][0][2:]
+    assert tomllib.loads(line) == {"retarget": {"1812": 0}}
+    assert "1812, 1813" in txt                                   # every exit named, for the author to pick from
+    zero = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra=line + "\n")
+    probs = [p for p in build.validate(zero) if "retarget 1812 = 0" in p]
+    assert len(probs) == 1 and "your own field's id" in probs[0]
+    ok = _langv(tmp_path, {"us": _change_disc_eb(34580)}, verbatim_extra="retarget = { 1812 = 4812 }\n")
+    assert not [p for p in build.validate(ok) if "retarget" in p]
 
 
 def test_build_ships_the_retargeted_change_disc(tmp_path):

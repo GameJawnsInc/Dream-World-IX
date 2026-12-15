@@ -56,6 +56,7 @@ controls; each ends with its command-line equivalents for experts. A few deep to
 | 15 | [A new playable character](15-playable-character.md) | Recruit a genuinely new party member (Editor ▸ Playables) — own name, stats, model, command menu; zero DLL | |
 | 16 | [A custom continent on the overworld](16-custom-continent.md) | Deploy the proven four-island archipelago, walk it, grow it in Maps ▸ World | the engine bundle |
 | 17 | [Play FF9 together: co-op](17-coop.md) | Two PCs, one story: host a session in the Workspace, a friend joins and follows your screens and battles | the engine bundle on both PCs |
+| 18 | [Remix a real field](18-remix-a-real-field.md) | Fork a story room and steer it: read it first, choose the mode and the story beat, add to it, edit its own lines, re-route its doors | the engine bundle |
 
 Pillars without a tutorial yet (reference docs instead):
 
