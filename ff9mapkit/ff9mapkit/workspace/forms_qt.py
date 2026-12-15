@@ -18,6 +18,7 @@ from __future__ import annotations
 import collections
 import html
 import math
+import re
 import threading
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
@@ -1153,7 +1154,7 @@ _HUB_HELP = {
     "creature": "<code>GEO_MON</code> monster field objects (also placed as an NPC, by name).",
     "composite": "multi-part set pieces — several models posed together as one object.",
     "prop": "single static set-dressing (chests, signs, barrels). Place with <code>[[prop]] prop = \"name\"</code>.",
-    "model": "the raw GEO models by their engine name — the lowest level, no animation join.",
+    "model": "the raw GEO models by their engine name — the lowest level, with no animations attached.",
     "item": "item / equipment names (+ stats read from your install).",
     "scene": "battle encounter scenes, by id.",
     "encounter": "the battle scenes read from your install — labeled with their real monsters + the "
@@ -1162,20 +1163,29 @@ _HUB_HELP = {
                  "afterwards the list focuses on the scenes actually fought in a real field.",
     "song": "the game's music tracks, by song id (from your install's manifest) — pick one in the Music "
             "form, or mint your own via <code>[music] file</code>. Appears after the first song browse.",
-    "storyflag": "FF9's built-in story-state registry — named engine vars, scenario beats, reserved bit regions.",
-    "field": "the fields in the OPEN campaign (this section shows only when a campaign is loaded).",
-    "flag": "the named story flags in the OPEN campaign.",
+    "storyflag": "FF9's built-in story state — named engine values, story beats, and the flag ranges the game "
+                 "reserves.",
+    "field": "the fields in the open campaign (this section shows only while a campaign is open).",
+    "flag": "the named story flags in the open campaign.",
     "sps": "the particle effects (fire/smoke/magic) a native fork carries in its <code>sps/</code> sidecar — "
            "decode + preview them, and copy a <code>[[sps_edit]]</code> re-skin block.",
-    "sps_template": "ready-made particle effects (fire/smoke/sparkle/…) for the Tier-2 creator — preview one, "
+    "behavior": "the Behavior tab's ready-made behaviors for an NPC (patrol, wander, chase…) — stamp one from "
+                "that tab.",
+    "sps_template": "ready-made particle effects (fire/smoke/sparkle/…) — preview one, "
                     "then add it to a field as an <code>[[sps]]</code> block (or pick it in the Effects form).",
 }
+
+
+def _hub_tip(kind) -> str:
+    """A section's glossary line as a sidebar tooltip: plain text, first letter capitalised."""
+    t = html.unescape(re.sub(r"<[^>]+>", "", _HUB_HELP[kind]))
+    return t[:1].upper() + t[1:]
 
 
 def _hub_help_html() -> str:
     """The Info Hub help text: a one-line intro, the per-section glossary (static catalogs first, the
     campaign-only sections last), and how Copy name / Copy snippet are used."""
-    order = list(infohub.KINDS) + ["encounter", "field", "flag", "sps"]
+    order = list(infohub.KINDS) + ["encounter", "behavior", "field", "flag", "sps"]
     rows = "".join(f'<p style="margin:4px 0;"><b>{_KIND_LABEL.get(k, k)}</b> — {_HUB_HELP[k]}</p>'
                    for k in order if k in _HUB_HELP)
     return (
@@ -1583,6 +1593,8 @@ class CatalogLibrary(QDialog):
         for k in _LIBRARY_ORDER:
             if counts.get(k):
                 self.cats.addItem(f"{_KIND_LABEL.get(k, k)}  ({counts[k]})")
+                if k in _HUB_HELP:             # the "?" glossary line, where the section is picked too
+                    self.cats.item(self.cats.count() - 1).setToolTip(_hub_tip(k))
                 self._cat_kinds.append(k)
 
     def _on_category(self, row):

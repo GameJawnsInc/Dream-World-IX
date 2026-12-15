@@ -15,6 +15,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
 - Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
 
+### Changed — the Info Hub explains its sections; Preferences and Sounds say it plainly
+- Each Info Hub section (Archetypes, Composites, Behavior stamps…) shows its one-line explanation as a
+  tooltip, the same line the "?" button lists; Behavior stamps gained one, and the lines drop "OPEN",
+  "Tier-2 creator" and "reserved bit regions".
+- Preferences marks every default as "(default)", and the deploy-confirm box reads "Ask before a deploy that
+  Revert can undo". The Sounds tab's note says to relaunch; the Memoria.ini detail moved to Replace's tooltip.
+
 ### Changed — the Models tab, New journey and the empty Map say it plainly
 - The Models tab's tooltips drop UNSHIPPED, PSX-era, DictionaryPatch, splice/pristine rig and capitals, and
   say what each button does; "Hide no-geometry" is now "Hide models with no geometry", as in the cards view.
