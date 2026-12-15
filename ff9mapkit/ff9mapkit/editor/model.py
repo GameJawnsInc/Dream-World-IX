@@ -27,7 +27,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from .. import fsutil
+from .. import fileformat, fsutil
 
 # Dict values emitted INLINE as ``key = {..}`` (small value-tables, not their own [section]). ``motion`` is the
 # [[prop]] computed-motion table (content/motion.py) -- one line per mover, its nested ``bob`` inline too.
@@ -467,6 +467,7 @@ class FieldDoc:
         sig = _disk_sig(path)              # stat BEFORE the read: a write landing between the two then reads
         with path.open("rb") as fh:        # as a change later (a needless reload), never as a missed one
             data = tomllib.load(fh)
+        fileformat.upgrade(data, "field", where=path.name)   # a newer file is refused, not opened and resaved
         doc = cls(path, data)
         doc.reload_scene()
         doc._disk_sig = sig
@@ -493,7 +494,7 @@ class FieldDoc:
             self.scene_path = sp
             try:
                 with sp.open("rb") as fh:
-                    self.scene_data = tomllib.load(fh)
+                    self.scene_data = fileformat.upgrade(tomllib.load(fh), "scene", where=sp.name)
             except (OSError, ValueError) as e:     # TOMLDecodeError / a non-UTF-8 file are ValueErrors
                 self.scene_error = str(e) or type(e).__name__
         else:
@@ -517,7 +518,8 @@ class FieldDoc:
         """A fresh in-memory doc (not yet written) with a minimal [field] + a borrow camera stub.
         ``text_block=None`` (the default) writes NO key, so the build derives it from the field id and
         auto-registers it -- pinning a literal here is how a new field ends up squatting a real location."""
-        data = {"field": {"id": int(field_id), "name": str(name), "area": int(area)},
+        data = {fileformat.KEY: fileformat.CURRENT["field"],
+                "field": {"id": int(field_id), "name": str(name), "area": int(area)},
                 "camera": {"borrow": "camera.bgx"}}
         if text_block is not None:
             data["field"]["text_block"] = int(text_block)

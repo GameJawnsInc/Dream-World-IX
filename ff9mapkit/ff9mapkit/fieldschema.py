@@ -202,6 +202,11 @@ def _finding(path: str, key: str, value, local: frozenset, vocab: dict,
     return f"{what} -- the build never reads it, so it is silently ignored ({_REGEN_HINT})."
 
 
+# Keys the LOADER reads from the authored tree before the harvest's recording dict wraps it, so no harvest can
+# record them: the file-format line (fileformat.py) is checked on the bare parse, ahead of the scene merge.
+_LOADER_KEYS = {"": frozenset({"format"})}
+
+
 def check(data: dict, *, vocab: dict, enforced: frozenset) -> list[str]:
     """Findings for one AUTHORED tree (the parsed field.toml, pre-merge/desugar). Only enforced
     paths are checked; below an unknown key nothing is checked (the whole subtree is already
@@ -213,7 +218,7 @@ def check(data: dict, *, vocab: dict, enforced: frozenset) -> list[str]:
         if path not in enforced or not local:
             return
         for k, v in node.items():
-            if k not in local:
+            if k not in local and k not in _LOADER_KEYS.get(path, ()):
                 out.append(_finding(path, k, v, local, vocab, via_list))
                 continue
             child = _child_path(path, k)

@@ -54,6 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import campaign as _campaign
+from . import fileformat as _fileformat
 from . import hub as _hub
 from . import pack as _pack
 from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END
@@ -236,6 +237,7 @@ def load_journeys(path) -> JourneyManifest:
         data = tomllib.load(fh)
     if "hub" not in data and "journey" not in data:
         raise JourneyError(f"{p}: not a journeys manifest (no [hub] table and no [[journey]] rows)")
+    _fileformat.upgrade(data, "journeys", where=p.name, error=JourneyError)
 
     journeys = []
     for i, j in enumerate(data.get("journey", [])):

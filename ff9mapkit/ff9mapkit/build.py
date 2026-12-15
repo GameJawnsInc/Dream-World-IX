@@ -81,6 +81,7 @@ from . import prop_archetypes as _prop_archetypes
 from ._held_poses import HELD_POSES                  # (carrier_model, prop_model) -> (bone, held_pose)
 from . import catalog as _catalog
 from . import eventanim as _eventanim
+from . import fileformat as _fileformat     # the format = N line: a newer file is refused, an older one upgraded
 from . import flags as _flags
 from . import items as _items
 from . import itemstats as _itemstats
@@ -276,10 +277,11 @@ def _find_scene(field_path: Path, base: dict):
         return None
     try:
         with sp.open("rb") as fh:
-            return tomllib.load(fh)
+            scene = tomllib.load(fh)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:   # the bare error named no file: Check, Build
         raise SceneFileError(sp, e) from e      # and the CLI said "Invalid value (at line 2 ...)" -- or, for a
         # file saved in another encoding, "'utf-8' codec can't decode byte" -- as if the field.toml had it
+    return _fileformat.upgrade(scene, "scene", where=sp.name)
 
 
 class PathTraversalError(ValueError):
@@ -407,6 +409,7 @@ class FieldProject:
             if hint is None:
                 raise
             raise FieldTomlError(e, hint) from e
+        _fileformat.upgrade(base, "field", where=p.name)
         scene = _find_scene(p, base)
         raw = _merge_scene(base, scene) if scene is not None else base
         if _load_instrument is not None:
