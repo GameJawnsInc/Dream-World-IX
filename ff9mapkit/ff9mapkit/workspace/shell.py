@@ -1734,9 +1734,9 @@ class Workspace(QMainWindow):
         for pct in prefs.TEXT_SCALES:
             tag = ""
             if pct == os_pct and os_pct != 100:
-                tag = "  — following Windows text size"
+                tag = " (your Windows text size)"
             elif pct == 100 and os_pct == 100:
-                tag = "  — default"
+                tag = " (default)"
             scale_combo.addItem(f"{pct}%{tag}", pct)
         six = scale_combo.findData(self._text_scale)
         scale_combo.setCurrentIndex(six if six >= 0 else 0)
@@ -1772,11 +1772,11 @@ class Workspace(QMainWindow):
         # (test slot / in-place fork) skips its confirm modal by default so F9 is a true one-keystroke loop;
         # ticking this opts the confirm back IN. Install-to-game + the wholesale campaign/journey deploys keep
         # their unconditional confirm regardless. Sibling pattern: read now, persist in _accept, drop on Cancel.
-        confirm_rev = QCheckBox("Ask before reversible deploys (test slot / in-place fork)")
+        confirm_rev = QCheckBox("Ask before a deploy that Revert can undo (test slot or in place)")
         confirm_rev.setObjectName("confirm_reversible_chk")
-        confirm_rev.setToolTip("Off (default): F9 deploys straight to the test slot / in-place with no modal — "
-                               "Revert undoes it in one click. On: a confirm appears first. Install to game and "
-                               "campaign/journey deploys always confirm.")
+        confirm_rev.setToolTip("Off (default): F9 deploys to the test slot or in place without asking, and "
+                               "Revert undoes it in one click. On: it asks first. Install to game and "
+                               "campaign or journey deploys always ask.")
         confirm_rev.setChecked(prefs.confirm_reversible_deploys())
         lay.addWidget(confirm_rev)
         # ASK #16 (raise/flash only -- the chair killed the synthetic tilde-tap). Opt-in, default OFF:

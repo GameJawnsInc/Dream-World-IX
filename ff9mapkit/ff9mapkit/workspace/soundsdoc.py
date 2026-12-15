@@ -441,7 +441,8 @@ class SoundsDoc(QWidget):
 
         self.replace_btn = QPushButton("Replace with my audio…")
         self.replace_btn.setToolTip("Put your own audio file (wav / mp3 / ogg / flac) in this sound's "
-                                    "place: every field that plays it plays yours instead.")
+                                    "place: every field that plays it plays yours instead. Also sets PriorityToOGG = 1 "
+                                    "in Memoria.ini (backed up first) so your file wins over the game's.")
         self.replace_btn.clicked.connect(self.on_replace)
         self.add_btn = QPushButton("Add as a new track…")
         self.add_btn.setToolTip("Add your own audio file as a brand-new id of this kind, leaving every "
@@ -450,8 +451,7 @@ class SoundsDoc(QWidget):
         self.import_row = self._spill_row([self.replace_btn], self.add_btn)
         v.addWidget(self.import_row)
         self.use_note = widgets.caption(
-            "A replaced or added track is heard after a game RELAUNCH — audio loads at startup. Replacing "
-            "also sets PriorityToOGG = 1 in Memoria.ini (backed up first) so your file wins. Needs ffmpeg.")
+            "Relaunch the game to hear a replaced or added track: audio loads at startup. Needs ffmpeg.")
         v.addWidget(self.use_note)
         self._job_buttons = [self.replace_btn, self.add_btn]
         return box

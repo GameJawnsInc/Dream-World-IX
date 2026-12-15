@@ -905,9 +905,9 @@
     "kind": "QCheckBox",
     "text": "Reopen the last project on launch"
    },
-   "Ask before reversible deploys (test slot / in-place fork)": {
+   "Ask before a deploy that Revert can undo (test slot or in place)": {
     "kind": "QCheckBox",
-    "text": "Ask before reversible deploys (test slot / in-place fork)"
+    "text": "Ask before a deploy that Revert can undo (test slot or in place)"
    },
    "Bring the FF9 window to the front after a deploy": {
     "kind": "QCheckBox",

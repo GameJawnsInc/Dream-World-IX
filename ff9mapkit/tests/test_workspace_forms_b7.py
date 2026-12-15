@@ -1217,3 +1217,16 @@ def test_a_catalog_rows_browse_drops_under_its_box_when_the_column_is_narrow(app
     row.resize(floor + 40, row.heightForWidth(floor + 40))
     row._place()
     assert row._b.geometry().left() > row._e.geometry().right(), "Browse… sits beside the box"
+
+
+def test_every_info_hub_section_says_what_it_holds_where_it_is_picked(app, pal):
+    """The glossary behind the "?" button reaches the sidebar: each section row's tooltip is its line, so
+    "Archetypes" or "Composites" explains itself on hover. A section with no line is a row nobody explains."""
+    lib = CatalogLibrary(None, None, pal)
+    rows = [(lib.cats.item(i).text(), lib._cat_kinds[i]) for i in range(1, lib.cats.count())]
+    assert rows, "premise: the sidebar lists sections"
+    for text, kind in rows:
+        assert kind in forms_qt._HUB_HELP, f"{text!r} has no glossary line"
+        tip = lib.cats.item(lib._cat_kinds.index(kind)).toolTip()
+        assert tip and "<" not in tip and tip[0].isupper(), f"{text!r}: {tip!r}"
+    lib.close()
