@@ -524,7 +524,7 @@
    "story_state.inspect": {
     "kind": "QPlainTextEdit",
     "a11y": "Save slot details",
-    "placeholder": "Select a save slot on the left to read its scenario counter and story flags."
+    "placeholder": "Select a save slot on the left to read its story beat and story flags."
    },
    "story_state.b_btn": {
     "kind": "QPushButton",
@@ -533,7 +533,7 @@
    "story_state.diff_txt": {
     "kind": "QPlainTextEdit",
     "a11y": "Save comparison",
-    "placeholder": "Compare to see which story flags and scenario beats changed — between two slots of this save, or across a second save (B) opened above."
+    "placeholder": "Compare two slots of this save, or a slot against a second save (B) opened above, to see which story flags and story beat changed."
    },
    "story_state.edit_target": {
     "kind": "QLabel",
@@ -553,7 +553,7 @@
    },
    "story_state.status": {
     "kind": "QLabel",
-    "text": "Open a SavedData_ww.dat (or a Memoria extra-save / save JSON) to inspect or edit."
+    "text": "Open a save file (the game's SavedData_ww.dat) to read or edit its story state."
    }
   },
   "dlg:new-field": {
@@ -782,6 +782,10 @@
    }
   },
   "dlg:setup": {
+   "Everything the kit needs, checked now. Fix red rows first; an amber row only limits some features (its note says which).": {
+    "kind": "QLabel",
+    "text": "Everything the kit needs, checked now. Fix red rows first; an amber row only limits some features (its note says which)."
+   },
    "Kit version": {
     "kind": "QLabel",
     "text": "Kit version"

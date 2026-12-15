@@ -15,6 +15,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
 - Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
 
+### Changed — Home, Setup & health, New field and the save tabs say it plainly
+- Home's get-started steps drop "YOUR install" and "Square-Enix bytes"; Setup & health reads "missing" and
+  "not found" instead of capitals, and "forks of real fields" instead of "FORKED" and "novel".
+- New field says what it makes in words, not `<dest>/<NAME>/`, and the Area box has a tooltip.
+- Story State says "story beat" instead of "scenario counter" and "SC", drops "block" and "reserved-region",
+  and Item & Equip moves where a save is written to a tooltip. The Battle tab's footer says Deploy (F9)
+  builds the battle open there.
+
 ### Changed — the Build and Import tabs say less, more plainly
 - Captions on both tabs are shorter and drop capitals, `[[npc]]`, DictionaryPatch, "blast radius" and "SC";
   the detail moved to tooltips. Import's mode caption now describes the mode that is ticked (it described

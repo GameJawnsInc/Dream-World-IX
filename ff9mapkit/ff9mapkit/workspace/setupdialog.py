@@ -122,8 +122,8 @@ class SetupHealthDialog(QDialog):
         self.proc = None
         self.setWindowTitle("Setup & Health")
         v = QVBoxLayout(self)
-        intro = QLabel("Everything the kit needs, checked live. Fix the red rows first; amber rows "
-                       "limit specific features (the advice says which).")
+        intro = QLabel("Everything the kit needs, checked now. Fix red rows first; an amber row only "
+                       "limits some features (its note says which).")
         intro.setWordWrap(True)
         intro.setStyleSheet(f"color:{pal['muted']};")
         v.addWidget(intro)
@@ -146,13 +146,14 @@ class SetupHealthDialog(QDialog):
         self.locate_btn.clicked.connect(self.on_locate)
         self.setup_btn = QPushButton("Run setup")
         self.setup_btn.setObjectName("accent")
-        self.setup_btn.setToolTip("The full first-run pipeline: detect the install, remember it, extract "
-                                  "the base templates (~1–2 min, once), and report the Memoria engine. "
-                                  "Non-destructive; safe to re-run.")
+        self.setup_btn.setToolTip("Finds your install, remembers it, copies the base templates (~1–2 min, "
+                                  "once) and checks the Memoria engine. Changes nothing in the game; "
+                                  "safe to re-run.")
         self.setup_btn.clicked.connect(self.on_setup)
         self.engine_btn = QPushButton("Install engine patches…")
-        self.engine_btn.setToolTip("Install the dwix-custom-memoria engine bundle (needed by FORKED fields). "
-                                   "Backs up the live DLLs first — reversible. Needs Memoria installed.")
+        self.engine_btn.setToolTip("Installs the Dream World IX engine, needed to play forks of real fields "
+                                   "and co-op. Backs up the game's engine files first, so it can be undone. "
+                                   "Needs Memoria installed.")
         self.engine_btn.clicked.connect(self.on_engine)
         self.recheck_btn = QPushButton("Re-check")
         self.recheck_btn.clicked.connect(self.refresh)
@@ -448,8 +449,8 @@ class SetupHealthDialog(QDialog):
         if QMessageBox.question(
                 self, "Install engine patches",
                 "Install the patched Memoria DLLs into your game (x64 + x86 Managed)?\n\n"
-                "The live DLLs are backed up first (dwix-engine-backups/<timestamp>/) — reversible. "
-                "Needed for FORKED fields and for co-op; novel fields run on stock Memoria.",
+                "The live DLLs are backed up first (dwix-engine-backups/<timestamp>/), so it can be undone. "
+                "Needed for forks of real fields and for co-op; new fields run on stock Memoria.",
         ) != QMessageBox.StandardButton.Yes:
             return
         # --no-extract: this button installs the engine and nothing else. Without it a first run extracted the

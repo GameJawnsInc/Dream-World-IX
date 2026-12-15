@@ -107,7 +107,7 @@ def _dwix_engine_row(rep) -> dict | None:
     if rep.get("dwix_evidence") == "fork_gates":
         return _row("Dream World IX engine", "installed, from before s173", "ok",
                     "engines before s173 don't record their version, so which one this is can't be read")
-    advice = ("novel fields run on stock Memoria; FORKED fields need the Dream World IX engine — "
+    advice = ("new fields run on stock Memoria; forks of real fields need the Dream World IX engine — "
               "Install engine patches…")
     if rep.get("dwix_backup_count"):
         advice += (" (dwix-engine-backups/ is left from an earlier install: a Memoria update or a restore "
@@ -147,17 +147,17 @@ def health_report(game=None, mod_folder=None, *, start=None) -> list:
     else:
         game, err = Path(game), ""
     if game is None:
-        rows.append(_row("FF9 install", "NOT FOUND", "bad",
+        rows.append(_row("FF9 install", "not found", "bad",
                          "point the kit at your install: Locate game…, or set $FF9_GAME_PATH. "
                          f"({err})"))
         return rows                                    # everything below needs the install
     rows.append(_row("FF9 install", game))
     rows.append(_row("FF9_Launcher.exe", "found" if (Path(game) / "FF9_Launcher.exe").is_file()
-                     else "MISSING", "ok" if (Path(game) / "FF9_Launcher.exe").is_file() else "bad",
+                     else "missing", "ok" if (Path(game) / "FF9_Launcher.exe").is_file() else "bad",
                      "" if (Path(game) / "FF9_Launcher.exe").is_file()
                      else "this doesn't look like an FF9 Steam/GOG install"))
     sa = Path(game) / "StreamingAssets"
-    rows.append(_row("StreamingAssets", "found" if sa.is_dir() else "MISSING",
+    rows.append(_row("StreamingAssets", "found" if sa.is_dir() else "missing",
                      "ok" if sa.is_dir() else "bad",
                      "" if sa.is_dir() else "this doesn't look like an FF9 Steam/GOG install"))
 
@@ -182,20 +182,19 @@ def health_report(game=None, mod_folder=None, *, start=None) -> list:
             rows.append(_row("Co-op engine", gen["summary"], gen["level"]))
         else:
             rows.append(_row("Memoria engine", "not detected", "warn",
-                             "novel fields run on stock Memoria; FORKED fields need the custom engine "
-                             "bundle — install Memoria first, then Install engine patches…"))
+                             "new fields run on stock Memoria; forks of real fields need the Dream World "
+                             "IX engine — install Memoria first, then Install engine patches…"))
     except Exception as e:  # noqa: BLE001
         rows.append(_row("Memoria engine", f"probe failed ({e})", "warn", ""))
 
     try:
         from . import provision
         ok = provision.templates_present()
-        rows.append(_row("Base templates", "extracted" if ok else f"NOT extracted ({provision.data_dir()})",
+        rows.append(_row("Base templates", "extracted" if ok else f"not extracted ({provision.data_dir()})",
                          "ok" if ok else "warn",
-                         "" if ok else "Run setup extracts them from your install (~1–2 min, once). "
-                                       "They live PER-CHECKOUT (gitignored — no game bytes in git), so a "
-                                       "fresh worktree/clone starts without them even when another copy "
-                                       "has them."))
+                         "" if ok else "Run setup copies them from your install (~1–2 min, once). "
+                                       "Each copy of the kit keeps its own, so a fresh clone starts "
+                                       "without them."))
     except Exception as e:  # noqa: BLE001
         rows.append(_row("Base templates", f"probe failed ({e})", "warn", ""))
 

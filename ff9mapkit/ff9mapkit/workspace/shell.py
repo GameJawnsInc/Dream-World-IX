@@ -3372,16 +3372,15 @@ class Workspace(QMainWindow):
                 have_templates = False
         forked = self._current_target()[0] is not None or bool(prefs.recent())
         return [
-            ("Point the kit at your FF9 install", "So it can read the game's own fields, art, and data — "
-             "nothing is shipped with the tool.", have_game, "Locate game…", self._open_setup),
-            ("Extract the base templates (a one-time ~1–2 min copy)", "The kit builds from these, regenerated "
-             "from YOUR install — never from Square-Enix bytes.", have_templates, "Run setup…", self._open_setup),
+            ("Point the kit at your FF9 install", "So it can read the game's own fields, art and data.", have_game, "Locate game…", self._open_setup),
+            ("Extract the base templates (once, ~1–2 min)", "Copied from your own install; the kit builds "
+             "every mod from them.", have_templates, "Run setup…", self._open_setup),
             ("Fork your first field from the game", "Turn any real FF9 screen into an editable project — "
              "starting from one that already works is the fastest way to learn.", forked, "Go to Import",
              lambda: self.tabs.setCurrentWidget(self.import_field)),
-            ("Deploy your fork and play it", "On Build & Deploy pick Deploy at its own id and press Deploy "
-             "(F9). Relaunch the game once (a new id registers at launch), then press ~ → Warp to field → "
-             "your id. After that, ~ → Reload field shows each change.", prefs.has_deployed(), "Go to Build",
+            ("Deploy your fork and play it", "On Build & Deploy, pick Deploy at its own id and press Deploy "
+             "(F9). Relaunch the game once, then in-game press ~ → Warp to field → your id. After that, "
+             "~ → Reload field shows each change.", prefs.has_deployed(), "Go to Build",
              lambda: self.tabs.setCurrentWidget(self.build_deploy)),
         ]
 
@@ -5144,12 +5143,14 @@ class Workspace(QMainWindow):
         form.addRow("Name", name)
         form.addRow("Destination", self._dir_row(dest, "Choose where to scaffold the field"))
         fid = widgets.id_field(form, "Field id")
+        area.setToolTip("Two digits that go into the background's internal name. Keep 11 unless you need "
+                        "another; a one- or three-digit area loads no art.")
         form.addRow("Area (10–99)", area)
         form.addRow("Camera pitch", pitch)
         form.addRow(widgets.caption("Downward camera tilt in degrees (0 = level; ~48 is typical). "
                                     "Leave as-is if unsure."))
-        note = QLabel("A new walkable room with PLACEHOLDER art is created under "
-                      "<dest>/<NAME>/ and opened. Repaint the layers + author it here.")
+        note = QLabel("Creates a walkable room with placeholder art in a folder named after it, and opens "
+                      "it here. Paint over the art layers whenever you are ready.")
         note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
