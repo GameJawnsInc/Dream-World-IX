@@ -10,6 +10,9 @@ the ground's trigger tiles, and only the last is something a draft can carry. **
 after a confirmation that says so, and **Remove it** -- offered when the cell you clicked already holds a landmark --
 takes back exactly what was written. Both need a relaunch: the game reads world scripts and names at launch.
 
+A NAMED place also gets a DOT ON THE WORLD MAP (rung C39, engine patch s175), labelled with its name: the picker
+beside the name says when it shows -- after the first visit (the game's own towns' rule), always, or never.
+
 ON A BLANK WORLD (rung C32) the card is the world's WAY OUT: a place on its land where the party presses Confirm
 under a "!" and enters a field of your own (``world-landmark --disc 9``), written into the blank world's own script and
 its ground. No name and no building there yet (the row is hidden), and the land must be the folder's: open sea is
@@ -27,6 +30,8 @@ from . import widgets
 from .worldforest import GATE_WORDS, CarryTool, kit_cwd
 
 LANDMARK_GATES = {**GATE_WORDS, "landmark": "the landmark's laws", "error": "the landmark"}
+#: the dot picker's choices, as ``world-landmark --map-dot`` names them
+DOT_CHOICES = (("Dot after a visit", "visited"), ("Dot always", "always"), ("No dot", "off"))
 
 
 class LandmarkTool(CarryTool):
@@ -83,9 +88,21 @@ class LandmarkTool(CarryTool):
         self.name_edit.setToolTip("A custom place's name on the approach nameplate, with \"Enter with [X]\" under it "
                                   "(world-landmark --name). It reads \"?\" until the first visit, as a stock town's "
                                   "does. Left empty, the place waits for Confirm under a \"!\".")
+        self.name_edit.textChanged.connect(lambda _t: self._sync_dot_box())
         self.name_edit.textChanged.connect(lambda _t: self._handles_changed())
         self.name_edit.setMinimumWidth(self.name_edit.fontMetrics().horizontalAdvance("M" * 14))   # (text units)
         row2.addWidget(self.name_edit, 1)
+        self.dot_box = QComboBox()                       # (on the name's row: a third handle row clipped the
+        for label, mode in DOT_CHOICES:                  # verdict at 150%, the C28 law)
+            self.dot_box.addItem(label, mode)
+        self.dot_box.setAccessibleName("Dot on the world map")
+        self.dot_box.setToolTip("A named place's dot on the world map (Select), labelled with its name "
+                                "(world-landmark --map-dot). After a visit: it shows once the party has entered the "
+                                "place, as the game's own towns do. Always: from the start. No dot: none. Needs the "
+                                "Dream World IX engine (patch s175).")
+        self.dot_box.currentIndexChanged.connect(lambda _ix: self._handles_changed())
+        row2.addWidget(self.dot_box)
+        self._sync_dot_box()
         self.building_btn = QPushButton("Building…")
         self.building_btn.setProperty("role", "quiet")
         self.building_btn.setToolTip("Pick an OBJ (modelled in Blender) to stand there (world-landmark --building): "
@@ -121,11 +138,21 @@ class LandmarkTool(CarryTool):
             self.name_edit.blockSignals(False)
             self._building = None
             self.building_lbl.setText("No building")
-        for w in (self.name_lbl, self.name_edit, self.building_btn, self.building_lbl):
+        for w in (self.name_lbl, self.name_edit, self.building_btn, self.building_lbl, self.dot_box):
             w.setVisible(on)
         self.no_building_btn.setVisible(on and bool(self._building))
         if hasattr(self, "draft_lbl"):
             self._refresh_draft_label()
+
+    def _sync_dot_box(self):
+        """The dot carries the place's name, so it is offered only while a name is typed."""
+        named = bool(self.name_edit.text().strip())
+        self.dot_box.setEnabled(named)
+        self.dot_box.setToolTip(self.dot_box.toolTip().split("\n")[0] + ("" if named else
+                                "\nGive the place a name first: the dot is labelled with it."))
+
+    def map_dot(self) -> str:
+        return self.dot_box.currentData() or "visited"
 
     # -- the handles --
     def enters(self):
@@ -235,7 +262,7 @@ class LandmarkTool(CarryTool):
         return self.FE.command(target, self.center, self.enters() or 0,
                                name=None if blank else self.name_edit.text(),
                                building=None if blank else self._building, dry_run=dry_run, report=report,
-                               disc=self.disc())
+                               disc=self.disc(), map_dot="visited" if blank else self.map_dot())
 
     def _shape(self, _facts, ground_y):
         return self.FE.ghost(self.fcenter(), ground_y)
@@ -400,6 +427,10 @@ class LandmarkTool(CarryTool):
         elif v.get("name"):
             text = (f"Ready: \"{v['name']}\" enters field {v.get('enters')} on nameplate case {v.get('case')}, "
                     f"{tiles}; Confirm to enter.")
+            dot = v.get("dot")
+            if dot:
+                text += (" Its dot on the world map shows " + ("from the start." if dot.get("show") == "always"
+                                                                 else "after the first visit."))
         else:
             text = f"Ready: enters field {v.get('enters')} under a \"!\" (no nameplate), {tiles}; Confirm to enter."
         if self._building:

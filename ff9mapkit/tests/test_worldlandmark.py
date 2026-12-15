@@ -211,6 +211,37 @@ def test_a_building_rides_the_command(app, tmp_path):
     assert "--building" not in tool._cmd("W", dry_run=False) and tool.no_building_btn.isHidden()
 
 
+def test_the_dot_picker_rides_the_command_once_the_place_has_a_name(app, tmp_path):
+    """Rung C39: a named place's dot on the world map. The picker waits for a name (the dot is labelled with it);
+    the default, after a visit, is the verb's own and is not said; the other two ride the command; the plan says
+    when the dot shows."""
+    def plan_with_dot(kind, argv):
+        v = _plan(kind, argv)
+        v["dot"] = {"id": 60, "show": "always" if "always" in argv else "visited", "line": "Location 60 ..."}
+        return v
+    c = _Card(app, tmp_path, plan_with_dot)
+    tool = c.tool
+    assert [tool.dot_box.itemData(k) for k in range(tool.dot_box.count())] == ["visited", "always", "off"]
+    assert not tool.dot_box.isEnabled() and "Give the place a name first" in tool.dot_box.toolTip()
+    tool.enters_box.setEditText("6500")
+    tool.place(*AT, 5.0)
+    assert "--map-dot" not in tool._cmd("W", dry_run=False)
+    tool.name_edit.setText("Waystation")
+    assert tool.dot_box.isEnabled() and "Give the place a name first" not in tool.dot_box.toolTip()
+    assert "--map-dot" not in tool._cmd("W", dry_run=False)             # after a visit: the verb's default
+    tool.dot_box.setCurrentIndex(1)
+    assert tool._cmd("W", dry_run=False)[-2:] == ["--map-dot", "always"]
+    a = cli.build_parser().parse_args(tool._cmd("W", dry_run=False))
+    assert a.map_dot == "always"
+    tool._timer.stop()
+    tool._check()
+    assert "Its dot on the world map shows from the start." in tool.verdict_lbl.text()
+    tool.dot_box.setCurrentIndex(2)
+    assert tool._cmd("W", dry_run=False)[-2:] == ["--map-dot", "off"]
+    tool.name_edit.setText("")                                           # no name: no dot to choose
+    assert "--map-dot" not in tool._cmd("W", dry_run=False) and not tool.dot_box.isEnabled()
+
+
 def test_the_menu_opens_the_landmark_card(app):
     from ff9mapkit.editor.theme import pick_palette
     from ff9mapkit.workspace.worlddoc import WorldDoc

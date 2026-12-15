@@ -39,9 +39,11 @@ def folder_arg(source, game) -> str:
     return str(src)
 
 
-def command(folder, at, enters, *, name=None, building=None, dry_run: bool = True, report=None, disc: int = 1) -> list:
+def command(folder, at, enters, *, name=None, building=None, dry_run: bool = True, report=None, disc: int = 1,
+            map_dot: str = "visited") -> list:
     """The ``world-landmark`` argv (after ``python -m ff9mapkit``) that places a landmark. ``disc=9``: in the folder's
-    blank world, its way out (rung C32)."""
+    blank world, its way out (rung C32). ``map_dot`` (a named place's dot on the world map, rung C39) is said only when
+    it is not the verb's own default, "visited"."""
     argv = ["world-landmark", "--mod-folder", str(folder),
             "--at", f"{fmt_num(at[0], CENTRE_STEP)},{fmt_num(at[1], CENTRE_STEP)}", "--enters", str(int(enters))]
     if int(disc) != 1:
@@ -50,6 +52,8 @@ def command(folder, at, enters, *, name=None, building=None, dry_run: bool = Tru
         argv += ["--name", " ".join(str(name).split())]
     if building:
         argv += ["--building", str(building)]
+    if map_dot and map_dot != "visited" and name and str(name).strip():
+        argv += ["--map-dot", str(map_dot)]
     if dry_run:
         argv.append("--dry-run")
     if report is not None:

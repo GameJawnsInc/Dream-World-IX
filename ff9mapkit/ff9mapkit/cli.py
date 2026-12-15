@@ -7465,7 +7465,33 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
             where = f"; the way out of blank world {r['world']}" if r.get("world") is not None else                 f"; in {len(r['worlds'])} world state{'s' if len(r['worlds']) != 1 else ''}"
             print(f"  cell {r['cell']} about world ({x:g}, {z:g}), block {r['block']}: {what} -> {dest} ({how}"
                   + (f", nameplate case {r['case']}" if r["route"] == "direct" and r.get("case") else "")
-                  + f"{where})")
+                  + f"{where})"
+                  + (f"; a dot on the world map (location {r['dot']})" if r.get("dot") is not None else ""))
+        return 0
+    if args.dots:
+        try:
+            rows = LM.write_dots(args.mod_folder, show=args.map_dot, dry_run=args.dry_run, game=args.game)
+        except (LM.LandmarkRefused, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            report({"ok": False, "refused": {"gate": "landmark", "message": str(e), "detail": "", "where": []}})
+            return 2
+        report({"ok": True, "dry_run": bool(args.dry_run), "dots": rows})
+        if not rows:
+            print(f"{args.mod_folder} holds no named custom landmark: no dot to write.")
+            return 0
+        head = "PLAN (dry run -- nothing written)" if args.dry_run else "dots on the world map"
+        print(f"{head} for {len(rows)} landmark{'s' if len(rows) != 1 else ''} in {args.mod_folder}:")
+        for r in rows:
+            d, name = r["dot"], r["row"]["name"]
+            if r["kept"]:
+                print(f'  "{name}": already has its dot, kept: {d["line"]}')
+            elif args.map_dot == "off":
+                print(f'  "{name}": ' + ("dot taken out" if d.get("removed") else "had no dot"))
+            else:
+                print(f'  "{name}": {"would write" if args.dry_run else "wrote"} {d["line"]}')
+        if not args.dry_run:
+            print("  The game reads the dots at every world load (no relaunch). They need the Dream World IX engine "
+                  "(patch s175).")
         return 0
     if args.remove:
         if args.enters is not None or args.building:
@@ -7485,7 +7511,7 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
             print(f"  {w}")
         report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["row"], "words": out["words"],
                 "dispatchers": out["dispatchers"], "deleted": out["deleted"], "tiles": out["tiles"],
-                "names": out["names"], "refused": None})
+                "names": out["names"], "dot": out.get("dot"), "refused": None})
         if not args.dry_run and out["row"].get("world") is not None:
             print("  In the game: re-enter the blank world, or the World tab's Show in game (an in-place reload "
                   "re-reads its script and ground: no relaunch).")
@@ -7500,7 +7526,8 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
         out = LM.place(tuple(args.at), args.enters, mod_folder=args.mod_folder, name=args.name,
                        building=args.building, building_at=(tuple(args.building_at) if args.building_at else None),
                        walk_on=args.walk_on, route=args.route, case=args.case, allow_shadow=args.allow_shadow,
-                       disc=args.disc, game=args.game, dry_run=args.dry_run, skip_mirror=args.skip_mirror)
+                       disc=args.disc, map_dot=args.map_dot, game=args.game, dry_run=args.dry_run,
+                       skip_mirror=args.skip_mirror)
     except (LM.LandmarkRefused, RuntimeError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         report({"ok": False, "dry_run": bool(args.dry_run), "refused": {"gate": "landmark", "message": str(e),
@@ -7522,6 +7549,12 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
     b = info.get("building")
     if b and not b.get("planned"):
         print(f"  building written: {b['verts']} vertices, {b['tris']} triangles")
+    dot = out.get("dot")
+    if dot and dot.get("line"):
+        verb = "would write" if args.dry_run else ("left as it was" if dot["done"] == "unchanged" else "wrote")
+        print(f"  {verb} its dot on the world map into {dot['path']}: {dot['line']}")
+    elif dot and dot.get("removed"):
+        print(f"  {'would take' if args.dry_run else 'took'} its old dot off the world map ({dot['path']})")
     warnings = list(p["warnings"]) + [info[k] for k in ("warning", "tile_area_warning", "fresh_warning")
                                       if info.get(k)] + list(info.get("notes") or [])
     for w in warnings:
@@ -7529,6 +7562,7 @@ def _cmd_world_landmark(args: argparse.Namespace) -> int:
     report({"ok": True, "dry_run": bool(args.dry_run), "at": list(p["at"]), "cell": list(p["cell"]),
             "block": list(info["block"]), "blocks": [list(info["block"])], "enters": p["enters"],
             "route": p["route"], "case": p["case"], "name": p.get("name"), "words": p["words"], "world": p.get("world"),
+            "dot": p.get("dot"),
             "warnings": warnings, "tiles": info.get("tiles_set", 0), "center": list(p["at"]), "refused": None,
             "written": [info["terrain_override"]] if info.get("terrain_override") else []})
     if not args.dry_run and p.get("world") is not None:          # (rung C32's lab: the in-place reload picks it up)
@@ -12699,7 +12733,17 @@ def build_parser() -> argparse.ArgumentParser:
     wlm.add_argument("--allow-shadow", action="store_true",
                      help="write even though another folder the game loads already ships the world's scripts or "
                           "name table (this folder's would hide them, or be hidden)")
+    wlm.add_argument("--map-dot", choices=("visited", "always", "off"), default="visited",
+                     help="a named custom place's dot on the world map (Select), labelled with its name: visited "
+                          "(default) shows it once the party has entered the place, as the game's own towns do; "
+                          "always shows it from the start; off writes none and takes out one it had. Written into "
+                          "the folder's StreamingAssets/Data/World/MapLocations.txt, read at every world load; needs "
+                          "the Dream World IX engine (patch s175)")
     wlm.add_argument("--list", action="store_true", help="list the landmarks --mod-folder holds, and stop")
+    wlm.add_argument("--dots", action="store_true",
+                     help="give every named landmark --mod-folder already holds its dot on the world map (for "
+                          "landmarks placed before dots existed; a dot already there is kept), and stop. With "
+                          "--map-dot off it takes their dots out instead")
     wlm.add_argument("--remove", action="store_true",
                      help="take a landmark back out, named by --at (a point in its cell) or --name: its trigger "
                           "out of every world script, the event bits off its tiles, its name out of the table. "

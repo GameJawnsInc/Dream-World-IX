@@ -169,6 +169,11 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C39, MAP DOTS FOR LANDMARKS (2026-12-15)** -> [`C39.md`](C39.md). A named landmark gets a dot on the world
+  map's full map, labelled with its name, from its first visit on: engine patch s175 (`MapLocations.txt`, read at
+  every world load), `world/mapdots.py`, `world-landmark --map-dot` / `--dots`, the card's picker beside the name.
+  PROVEN IN GAME by the harness, 14/14; the live Waystation has its dot. Found: after s170's in-place reload the HUD
+  ignores Select (the full map never opens).
 - **C38, SHAPE A MINTED ISLAND'S COAST (2026-12-05)** -> [`C38.md`](C38.md). "2" from "what's next for world editing?".
   - Kit: `world-island --coast-edit X,Z:WIDTH:DEPTH` (`[[island]] coast_edits`) re-mints the island from its edited
     ring, four draws pinned to the unedited mint, so every block the edit does not reach is byte for byte as it was.

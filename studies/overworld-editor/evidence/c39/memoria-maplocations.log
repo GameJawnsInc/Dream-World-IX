@@ -1,0 +1,26 @@
+15.12.2026 00:26:34 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 300 [Position=1,-1]`: the id must be 0-254
+15.12.2026 00:26:34 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 62 [Map1=5,5]`: it needs [Position=x,z]
+15.12.2026 00:26:34 |M| [MapLocations] dot 60 '?' at world (106, -106): full map (17, 17), Mist chart (0, 0), shown once discovered (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:34 |M| [MapLocations] dot 61 '?' at world (1100, -800): full map (172, 125), Mist chart (123, 82), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:34 |M| [MapLocations] dot 100 '?' at world (1200, -600): full map (188, 94), Mist chart (150, 28), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:37 |M| [MapLocations] full map 0: drew dot 61 '?' at (123, 82)
+15.12.2026 00:26:37 |M| [MapLocations] full map 0: drew dot 100 '?' at (150, 28)
+15.12.2026 00:26:38 |M| [ff9mapkit s170] harness world reload -> 9000
+15.12.2026 00:26:39 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 300 [Position=1,-1]`: the id must be 0-254
+15.12.2026 00:26:39 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 62 [Map1=5,5]`: it needs [Position=x,z]
+15.12.2026 00:26:39 |M| [MapLocations] dot 60 'Waystation' at world (106, -106): full map (17, 17), Mist chart (0, 0), shown once discovered (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:39 |M| [MapLocations] dot 61 '?' at world (1100, -800): full map (172, 125), Mist chart (123, 82), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:39 |M| [MapLocations] dot 100 '?' at world (1200, -600): full map (188, 94), Mist chart (150, 28), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:47 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 300 [Position=1,-1]`: the id must be 0-254
+15.12.2026 00:26:47 |W| [MapLocations] FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt: skipped `Location 62 [Map1=5,5]`: it needs [Position=x,z]
+15.12.2026 00:26:47 |M| [MapLocations] dot 60 '?' at world (106, -106): full map (17, 17), Mist chart (0, 0), shown once discovered (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:47 |M| [MapLocations] dot 61 '?' at world (1100, -800): full map (172, 125), Mist chart (123, 82), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:47 |M| [MapLocations] dot 100 '?' at world (1200, -600): full map (188, 94), Mist chart (150, 28), shown when its condition holds (FF9CustomMap-world/StreamingAssets/Data/World/MapLocations.txt)
+15.12.2026 00:26:51 |M| [MapLocations] full map 1: drew dot 60 'Waystation' at (17, 17)
+15.12.2026 00:26:51 |M| [MapLocations] full map 1: drew dot 61 '?' at (172, 125)
+15.12.2026 00:26:51 |M| [MapLocations] full map 1: drew dot 100 '?' at (188, 94)
+15.12.2026 00:26:54 |M| [MapLocations] full map 1: drew dot 60 'Waystation' at (17, 17)
+15.12.2026 00:26:54 |M| [MapLocations] full map 1: drew dot 61 '?' at (172, 125)
+15.12.2026 00:26:54 |M| [MapLocations] full map 1: drew dot 100 '?' at (188, 94)
+15.12.2026 00:26:57 |M| [MapLocations] full map 1: drew dot 61 '?' at (172, 125)
+15.12.2026 00:26:57 |M| [MapLocations] full map 1: drew dot 100 '?' at (188, 94)

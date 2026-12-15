@@ -186,7 +186,8 @@ separate pipeline, `ff9.w_naviGetPos`). **Visibility gate = save flags:** `ff9.w
 draws marker `n` iff `(vx|vy)!=0` AND unlock-bit `n` is set — the 64 bits are `gEventGlobal` bytes 92/94/96/98
 (`keventNaviLocF0..F3`, `FF9Define.cs`) = **bits 736-799**. Disc-4 force-ORs `0x7C0`/`0xC000` into word 92
 (`ff9.w_naviSystemConstructor`). Marker NAME = the world field's own text table 0: `FF9TextTool.GetTableText(0u)[locId+1]`
-(`WorldHUD.DisplayFullmap`; special-case `63→49` Chocobo's Paradise).
+(`WorldHUD.DisplayFullmap`; special-case `63→49` Chocobo's Paradise). **A mod's own dots: engine patch s175**
+(`MapLocations.txt`, below) — the table grows to `[2,256]` and is filled from data on every world load.
 
 **2. In-menu location NAME (the header on approach / in the menu).** `FF9TextTool.WorldLocationText(GetSysvar(192))`
 (`UIManager.MenuOpenEvent`, `MainMenuUI.DisplayGeneralInfo`; also tile-area-keyed in `ff9.w_worldLocationName`), from a `worldLocationText`
@@ -216,7 +217,7 @@ registered art rect (the stock land mask correlated against the chart's land pix
 drift to where the painted world sits there (`WORLD_MAP_DRIFT`, below; ★ 2026-10-12), land colours sampled from
 how the map draws real islets, a darker rim. Data-derived end to end (the 49 live navipos town anchors verify the
 registration). Only land the folder ADDS is drawn; a real cell's own stock land keeps its painted look.
-RELAUNCH to apply. The custom continent appears on the map — markers on it still need the DLL seam below.
+RELAUNCH to apply. The custom continent appears on the map; its places get dots through `MapLocations.txt` (s175, below).
 
 **The erase (★ built + in-game proven 2026-10-12).** Land the folder REMOVED from a real cell (`world-sink`, an in-place coast cut)
 comes off the chart, repainted as the sea round it (`world/maperase.py`). The chart is hand-painted: its shapes
@@ -237,7 +238,7 @@ emblem. The CLI prints each site: pixels repainted, how far the chart sat from t
 | **Reveal/hide an existing marker via a flag** | `gEventGlobal` bits 736-799 (kit already names them: `flags.py`, region `worldmap_unlocks`) | **no** | **low ★ cleanest win** |
 | **Rename an existing marker's map label** | world field `.mes` table 0 (`GetTableText(0)[locId+1]`) | **no** | med |
 | Rename the in-menu approach name | legacy `[Import] Text` → `ETC/WorldLocations` only (not the kit's TextPatch) | no* | high |
-| Add / move a marker at custom coords | `w_naviLocationPos` is a compiled array — no data hook | **yes** | high |
+| Add / move a marker at custom coords | `MapLocations.txt` (engine patch s175; ★ built 2026-12-15) — `world-landmark` writes one per named place | custom engine | **low ★ built** |
 | Fire the continent banner for a custom scenePtr | hardcoded `w_naviTitle` switch in `w_worldSystemConstructor` | **yes** | high |
 
 **★ Built + IN-GAME PROVEN (2026-07-02) — `[startup] reveal_markers`.** Proof: revealed Lindblum (locId 24,
@@ -254,8 +255,30 @@ to the game's own exit-cascade discovery write** (`opE4(736+locId)=1`), so enter
 (persisted, save-backed). By-name resolves every slot a name owns (`"South Gate"` → 6-10; `"Qu's Marsh"` →
 21/29/40/45). Registry + resolver: `ff9mapkit/world/navimap.py` (`MARKER_NAMES`, `resolve_markers`); it composes at
 campaign/journey scope (the startup merge carries `reveal_markers`). Reveal-only (set to 1); to hide, use a raw
-`flags = [{flag = <736+locId>, value = 0}]`. ⚠ a new marker still needs coords (a DLL) — this reveals the 64 existing
-slots, and disc-4 force-unlocks a few regardless.
+`flags = [{flag = <736+locId>, value = 0}]`. ⚠ this reveals the 64 existing slots (disc-4 force-unlocks a few
+regardless); a NEW dot is `MapLocations.txt` (s175, below).
+
+**★ Built + IN-GAME PROVEN (2026-12-15, editor rung C39) — a mod's own dots: `MapLocations.txt` (engine patch s175).**
+`<mod>/StreamingAssets/Data/World/MapLocations.txt`, read from every FolderNames folder (lowest priority first, so a
+higher folder's line for an id wins) by `WorldConfiguration.PatchMapLocations` on every world load, after the table is
+put back to stock:
+```
+Location <id> [Position=x,z] [Map1=vx,vy] [Map0=vx,vy] [Condition=<NCalc>]     id 0-254
+Location <id> Clear                                                            drop a lower folder's line
+```
+`Position` = world units (also the airship auto-pilot's target: `tx/ty = x,z * 256`). `Map1` = the full map's pixel,
+default `x * 240/1536, -z * 200/1280` — exactly the stock dots' scale (every live stock dot within a few px, median
+0.3). `Map0` = the disc-1 Mist chart's pixel (no default: no dot there); its stock dots are hand placed, and
+`mapdots.MIST_FIT` is the least-squares fit to them (`studies/overworld-editor/c39_navifit.py`, median < 1px, worst
+~10). `Condition` = when it shows, read at EACH opening (no reload needed); none = the stock bit `736+id` below 64,
+always from 64 up. The label is the name table's entry `id+1` ("?" past its end) — the very slot a landmark's
+nameplate case reads, so **a landmark on case `c` takes dot `c-1` and is labelled with its own name**; its "visited"
+bit is the nameplate's explored bit (cases 1-64: the dot's own discovery bit; 65-155: the kit's extended words). Each
+dot read and each dot drawn is one `[MapLocations]` line in `Memoria.log`. Kit: `world/mapdots.py`;
+`world-landmark --map-dot visited|always|off` (default visited); the Landmark card's picker beside the name.
+Gotchas found in the lab: the first world load of a session reads the name table before the game has loaded it (the
+LOAD line says '?'; the drawn label is right); and after s170's in-place `worldreload` the HUD ignores Select (the
+full map never opens) — judge a dot at a real world entry.
 
 **★ Built (2026-07-02) — `world-rename-markers` (rename a marker's label).** The other minimap no-DLL win.
 `GetTableText(0u)[locId+1]` reads world text **block 68** (shared by all WORLD00..12) txid-0, newline-split after

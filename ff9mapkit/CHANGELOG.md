@@ -5,6 +5,19 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — your landmarks get a dot on the world map
+- A named place you add with `world-landmark` (or the World tab's **Add a landmark** card) now gets a dot on the
+  world map's full map (Select), labelled with its name. By default it shows once the party has entered the place,
+  as the game's own towns do. `--map-dot always` shows it from the start, and `--map-dot off` leaves it out. The
+  card has the same choice beside the name. `--list` says which landmarks have a dot, and `--remove` takes the dot
+  out with the landmark.
+- The dot is a line in the folder's `StreamingAssets/Data/World/MapLocations.txt`, read at every world load
+  (`world/mapdots.py`). It sits at the stock dots' own scale on the full map, and also on the disc-1 Mist chart when
+  the place is on it. Other lines in the file are kept.
+- It needs the Dream World IX engine: memoria-patch **s175** (`s175-world-map-custom-dots.patch`) lets a mod add
+  dots. The stock table has no room for them. Without the patch the file is ignored and nothing else changes.
+  Proven in game by the harness (`studies/overworld-editor/C39.md`).
+
 ### Added — the files you author carry a format version
 - A new `field.toml` or `campaign.toml` now starts with `format = 1`. Every loader of an authored file (field,
   scene, campaign, journeys, story, battle) reads that line, and a file without one is format 1, so nothing

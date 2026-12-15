@@ -408,7 +408,8 @@ Judge key: `feas`=feasibility/cost · `play`=player-visible value · `fide`=fide
   ⚠ CORRECTED per adversarial re-verify: `list_coastal_donors(beach_only=True)` INCLUDES the beach2 four ('beach2'.startswith('beach'), extract.py:258/267) — reach stays low only because they serve the UNROTATED reclaim path (free-riding beach2 harmless there) and no qualified transplant donor bears them (transplant donors are user-specified, no auto-scan); fix = add `"beach2"`/`"sea6"` to `PARTS`+`for_donor`; sea6's loss is a
   negligible fleck). Sea4f + block 219 = **decode-only** (no kit path reads/targets either; the shrine is uncarriable
   — hardcoded `Number==219`). The disc-4 mirror is part-agnostic (unaffected). **No possible new vocabulary tier.**
-- [ ] **Scope a real navimap marker slot** (5.25: play 8, feas 3) — given the all-zero navipos discovery, a custom
+- [x] **Scope a real navimap marker slot** (5.25: play 8, feas 3) — **DONE 2026-12-15** (editor rung C39, engine patch
+  s175: `MapLocations.txt`, ids 0-254, in-game proven; `studies/overworld-editor/C39.md`). — given the all-zero navipos discovery, a custom
   location can never draw a pause-map dot without an engine table edit; scope minimal-entry vs repurposing dead
   slot 63 first. DLL round.
 
