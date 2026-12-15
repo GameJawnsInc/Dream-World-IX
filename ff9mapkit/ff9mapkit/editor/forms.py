@@ -144,7 +144,7 @@ FIELD_SPEC = [
     Field("id", "Field ID", INT, "a unique number for your field (use >= 4000)"),
     Field("name", "Name", STR, "short tag, e.g. MY_ROOM (letters, digits, underscore)"),
     Field("area", "Area", INT, "must be >= 10 (lower areas don't render in-game)"),
-    Field("text_block", "Text block", OPTINT, "leave EMPTY to derive it from the field id (auto-registered); set it only to share dialogue or to carry a fork donor's block", concept="mes",
+    Field("text_block", "Text block", OPTINT, "leave empty to follow the field id (registered for you); set it only to share dialogue with another field or to keep a fork's original block", concept="mes",
           advanced=True),
     Field("title", "Title", STR, "a human label for your own notes (optional)"),
     Field("location", "Location", STR, 'the in-game menu place-name (the "LOCATION" card), e.g. "Mog\'s Hut"; '
@@ -209,7 +209,7 @@ SURFACE_SPEC = [
     # bit), so a row is its position in the list. The zone is spatial -- drawn on the room (Regions -> Surface)
     # like a gateway's; the form owns what the row DOES and the floor it is held to.
     Field("footstep", "Footstep", ENUM,
-          "alt = these triangles play the ALTERNATE footstep sound (a wooden bridge, a rug — set the sound "
+          "alt = these triangles play the alternate footstep sound (a wooden bridge, a rug — set the sound "
           "under Player & entry); normal = the ordinary sound; blank = leave them as they are",
           choices=SURFACE_FOOTSTEPS),
     Field("blocks", "Closed to", ENUM,
@@ -222,7 +222,7 @@ SURFACE_SPEC = [
           "every floor",
           placeholder="a floor number, or its o name"),
     Field("zone", "Zone (x z; x z; ...)", POLYZONE,
-          "only the triangles whose CENTRE is inside this outline (3 or more points) — a triangle is marked "
+          "only the triangles whose centre is inside this outline (3 or more points) — a triangle is marked "
           "whole; draw it on the room beside this form (Regions, Surface). Blank, with no floor = every "
           "triangle"),
 ]
@@ -244,9 +244,9 @@ EVENT_SPEC = [
     Field("set_flag", "Set flag (name/idx, val)", FLAGPAIR, "raise a story flag, e.g. boss_dead, 1 (name or index)"),
     Field("once", "Fire once", BOOL, "off = fires every step you stand in it", default=True,
           group="Where and when it fires"),
-    Field("flag", "Once-flag", FLAGREF, "advanced: the save bit that remembers this event has fired — filled "
-          "in when the event is added, so it does not move when rows are added or removed (blank = the "
-          "build numbers it by its place in the file). A bit number or a [[flag]] name.",
+    Field("flag", "Once-flag", FLAGREF, "advanced: the save flag that remembers this event has run — filled "
+          "in when the event is added, so it stays put when rows are added or removed (blank = the "
+          "build numbers it by its place in the file). A flag number or a named flag.",
           catalog="flag", advanced=True),
     Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; " + _PLACE_ZONE),
     Field("requires_flag", "Fires when flag set", FLAGREF, "only fires after this flag (name/idx) is set",
@@ -263,7 +263,7 @@ CHEST_SPEC = [
           'OR gil). When the bag is too full to take it all, the chest says so and shuts again, still unopened',
           catalog="item", group="What is inside", folds="count"),
     Field("gil", "Reward gil", OPTINT, "give gil instead of an item (set item OR gil)"),
-    Field("flag", "Opened-flag", FLAGREF, "the save bit that marks it looted, so it stays open across saves — filled in when the chest is added. Put a [[flag]] name here instead to read it from another row; one bit per chest.", catalog="flag"),
+    Field("flag", "Opened-flag", FLAGREF, "the save bit that marks it looted, so it stays open across saves — filled in when the chest is added. Put a named flag here instead to read it from another row; one bit per chest.", catalog="flag"),
     Field("requires_flag", "Appears when flag set", FLAGREF,
           "story gate: the chest only appears after this flag (name or index) is set", catalog="flag",
           group="When it appears"),
@@ -295,7 +295,7 @@ PROP_SPEC = [
           group="When it appears"),
     Field("requires_flag_clear", "Appears when flag clear", FLAGREF,
           "show only while this flag (name or index) is unset", catalog="flag"),
-    Field("attach_to", "Attach to NPC", STR, "advanced: an [[npc]] name — the prop binds to that NPC's "
+    Field("attach_to", "Attach to NPC", STR, "advanced: an NPC's name — the prop binds to that NPC's "
           "bone and follows it (a held item)", advanced=True),
     Field("bone", "Attachment bone", OPTINT, "advanced: with Attach to — the bone index (default 11, the "
           "right hand)", advanced=True),
@@ -306,11 +306,11 @@ SPS_SPEC = [
     Field("template", "Template", STR, 'a named preset — fire / bonfire / smoke / sparkle / embers / glimmer '
           '(Browse to pick + preview). For a field that does NOT carry its own texture (BG-borrow / synth). On '
           'a fork that ships its own effects, use "Clone carried effect" instead.', catalog="sps_template"),
-    Field("clone_sps", "Clone carried effect", OPTINT, "Browse THIS field's own effects + preview one — clones "
-          "it, reusing the field's texture (the right base on a native/verbatim fork). Use this OR Template.",
+    Field("clone_sps", "Clone carried effect", OPTINT, "Browse this field's own effects and preview one — clones "
+          "it, reusing the field's texture (the right base on a fork). Use this or Template, not both.",
           catalog="sps"),
-    Field("pos", "Position (x, z)", COORD, "where it sits on the floor; the height is AUTO-GROUNDED from the "
-          "walkmesh (place it in OPEN space, not behind a wall, or it's hidden by the scene)"),
+    Field("pos", "Position (x, z)", COORD, "where it sits on the floor; its height comes from the walkmesh "
+          "(place it in open space, not behind a wall, or the scene hides it)"),
     Field("slot", "SPS slot", OPTINT, "0-15; blank = auto-assigned (top-down from 15, to dodge a fork's effects)"),
     Field("abr", "Blend mode", OPTINT, "blank = additive (the right glow for fire/smoke). 0 = 50% add · "
           "1 = add · 2 = subtract · 3 = 25% add · 15 = opaque"),
@@ -325,21 +325,21 @@ ENCOUNTER_SPEC = [
 ]
 MUSIC_SPEC = [
     Field("song", "Field BGM song id", OPTINT, "an existing game song, e.g. 9 = Vivi's Theme; blank = no "
-                                               "field music (or mint YOUR OWN track via File below)",
+                                               "field music (or make your own track with File below)",
           catalog="song"),
     Field("file", "File (custom track)", STR, "an audio file (wav/mp3/ogg/flac…, relative to this field.toml) "
-                                              "minted into a NEW song at build — needs ffmpeg; IGNORED when a "
-                                              "Song id is set above; hear it after a game restart",
+                                              "made into a new song when you build (needs ffmpeg). Ignored "
+                                              "when a song id is set above; hear it after restarting the game",
           file="Audio (*.wav *.mp3 *.ogg *.flac *.m4a *.opus);;All files (*)"),
     Field("loop_start", "Loop start (samples)", OPTINT,
-          "with File: loop point in SAMPLES; blank = loop the whole track"),
+          "with File: the loop point, in samples; blank = loop the whole track"),
     Field("loop_end", "Loop end (samples)", OPTINT, "with File: loop end in samples; blank = track end"),
 ]
 PARTY_SPEC = [
     Field("add", "Add members", STRLIST,
           "playable characters to ADD to the party at field load (names or 0-11), e.g. Steiner, Beatrix"),
     Field("remove", "Remove members", STRLIST,
-          "playable characters to REMOVE at field load, e.g. Eiko"),
+          "playable characters to remove when the field loads, e.g. Eiko"),
 ]
 PLAYABLE_SPEC = [
     # the FLAT keys of a [[playable]] block (a custom 13th+ party member). The nested tables --
@@ -383,7 +383,7 @@ STARTUP_SPEC = [
 CUTSCENE_SPEC = [
     Field("name", "Scene name", STR,
           "for your own use: shown in the scene list, never read by the game"),
-    Field("actors", "Cast", STRLIST, "[[npc]] names (and/or \"player\") the scene drives; blank = narration"),
+    Field("actors", "Cast", STRLIST, "NPC names (and/or \"player\") the scene drives; blank = narration"),
     Field("once", "Play once", BOOL, "off = it plays on every visit", default=True),
     Field("requires_scenario", "Requires beat", SCENARIOREF,
           "only plays while the story is at this beat, not before or after; blank = at any beat",
@@ -420,13 +420,13 @@ FLAG_SPEC = [
           "flags use 8712 to 16047; filled in when the flag is added. Story State labels a set flag with this name"),
 ]
 CHOICE_SPEC = [
-    Field("npc", "NPC", STR, "talk-triggered: the [[npc]] name (set npc OR zone, not both)"),
+    Field("npc", "NPC", STR, "talk-triggered: the NPC's name (set NPC or Zone, not both)"),
     Field("zone", "Zone (x z; x z; ...)", ZONE, "zone trigger: 4 corners (a lever); or place in Blender"),
     Field("trigger", "Trigger (zone)", STR, "blank = action (press to use, re-usable); 'walk' = auto-pop"),
     Field("once", "Fires once ever", BOOL, "walk-trigger only: on = once ever; off = once per visit", default=True),
-    Field("flag", "Once-flag (walk)", FLAGREF, "advanced: walk-trigger only — the save bit that remembers "
-          "the menu has popped, filled in when the choice becomes a walk trigger (blank = the build "
-          "numbers it by its place in the file). A bit number or a [[flag]] name.",
+    Field("flag", "Once-flag (walk)", FLAGREF, "advanced: walk triggers only — the save flag that remembers "
+          "the menu has shown, filled in when the choice becomes a walk trigger (blank = the build "
+          "numbers it by its place in the file). A flag number or a named flag.",
           catalog="flag", advanced=True),
     Field("prompt", "Prompt", STR, "the question shown above the options"),
     Field("speaker", "Speaker name", STR, "optional name before the prompt"),
@@ -438,25 +438,25 @@ CHOICE_OPTION_SPEC = [
     Field("text", "Option text", STR, "the menu row the player selects (keep it short)"),
     Field("disabled", "Hidden", BOOL, "on = always removed from the menu (cursor can't reach it)",
           default=False),
-    Field("requires_flag", "Show if flag set", FLAGREF, "hide this row UNTIL this flag (name/idx) is set",
+    Field("requires_flag", "Show if flag set", FLAGREF, "hide this row until this flag (name or number) is set",
           catalog="flag"),
-    Field("requires_flag_clear", "Show if flag clear", FLAGREF, "hide this row ONCE this flag is set",
+    Field("requires_flag_clear", "Show if flag clear", FLAGREF, "hide this row once this flag is set",
           catalog="flag"),
     Field("reply", "Reply", STR, "optional line shown after choosing this option"),
     Field("give_item", "Give item", ITEMCOUNT, 'item + count, e.g. "Potion, 1" (name or id)',
           catalog="item"),
-    Field("gil", "Gil", OPTINT, "gil; NEGATIVE charges the player (e.g. -100)"),
+    Field("gil", "Gil", OPTINT, "gil; a negative amount charges the player (e.g. -100)"),
     Field("set_flag", "Set flag (name/idx, val)", FLAGPAIR, "raise a story flag, e.g. boss_dead, 1"),
 ]
 DIALOGUE_SPEC = [
     Field("wrap", "Auto-wrap width", OPTINT, "max chars per line (default 28); set 0 to turn wrapping off"),
 ]
 PLAYER_SPEC = [
-    Field("spawn", "Spawn (x, z)", COORD, "where the player appears — the DEFAULT arrival (a debug-menu warp, or "
+    Field("spawn", "Spawn (x, z)", COORD, "where the player appears — the default arrival (a debug-menu warp, or "
           "any door without a per-door row below); click it on the room beside this form (Place, Spawn), "
           "or place it in Blender"),
     Field("face", "Spawn facing", FACING, "which way the player looks on arriving — " + _FACING_HELP),
-    Field("model", "Walk-as model", FLAGREF, "re-skin WHO YOU WALK AS (a model id, an exact GEO name, or an "
+    Field("model", "Walk-as model", FLAGREF, "change who you walk as (a model id, an exact GEO name, or an "
           "archetype name). Movement clips only — free-roam fields", catalog="archetype,creature,model"),
     Field("arrival", "Per-door arrivals", ARRIVALLIST,
           "one row per entrance — 'entrance, x, z' or 'entrance, x, z, face' (rows split by ';'). The "
@@ -467,9 +467,9 @@ PLAYER_SPEC = [
           "the sound id each footfall plays on ordinary floor (default 912, Zidane's; the Sounds tab lists "
           "every sound with its id)"),
     Field("footstep_alt", "Alternate footstep sound", OPTINT,
-          "the sound id on ALTERNATE-footstep floor ([[surface]] footstep = \"alt\", or a fork's carried "
-          "surfaces). The default is 912 too, so set it or those surfaces sound like the floor — stock pairs "
-          "912 with 907, 914 or 923"),
+          "the sound id for floor marked with the alternate footstep (a Surfaces row with "
+          "Footstep = alt, or a fork's own surfaces). It defaults to 912 like the floor, so set it or "
+          "those spots sound the same — the game pairs 912 with 907, 914 or 923"),
 ]
 
 # one-line purpose for each section, shown at the top of its form (the "what is this" cue).
