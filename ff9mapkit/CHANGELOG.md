@@ -15,6 +15,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   - lint and Check note it (advisory: it doesn't fail lint, since the beat is right at the fork's own id).
 - Tutorial 18 and FORMAT.md's `[startup]` say when a Startup beat belongs and when to remove it.
 
+### Changed — the field editor's form help says it plainly
+- 21 form help lines drop shouting capitals (UNTIL, NEGATIVE, AUTO-GROUNDED, WHO YOU WALK AS…) and
+  `[[npc]]` / `[[flag]]` / `[[surface]]` table names for the words the form itself uses; "save bit" is
+  "save flag". The alternate-footstep help points at the Surfaces row that sets it.
+
 ### Changed — the Behavior, Floorplan, Trace and Place tabs say it plainly
 - The Behavior tab's buttons say what they do without `[[npc]]`, "minimal legal ladder", "minted beat",
   "blackboard map" or "AN APPROXIMATION"; Simulate's caveat reads as a sentence, and Sweep says what it marks.
