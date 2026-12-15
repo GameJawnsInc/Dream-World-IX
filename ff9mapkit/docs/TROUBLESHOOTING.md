@@ -57,7 +57,7 @@ of Steam's `libraryfolders.vdf` for every Steam library, then the common install
 
 ### Templates not extracted
 
-**Symptom.** **Setup & health** (or `ff9mapkit doctor`) reports `templates : NOT extracted`, or a
+**Symptom.** **Setup & health** (or `ff9mapkit doctor`) reports the base templates as not extracted, or a
 build or import says to run `extract-templates`.
 
 **Cause.** The kit ships **no Final Fantasy IX game data**. A handful of base assets (the blank field

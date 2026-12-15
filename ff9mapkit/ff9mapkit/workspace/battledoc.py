@@ -302,7 +302,7 @@ class BattleDoc(QWidget):
         btns.addWidget(self.check_btn)
         btns.addStretch(1)
         rv.addLayout(btns)
-        hint = QLabel("→ deploy on the Build & Deploy tab (open this same battle.toml there).")
+        hint = QLabel("Deploy (F9) builds the battle open here; Play ▸ Build & Deploy has its options.")
         hint.setProperty("role", "muted")
         rv.addWidget(hint)
         split.addWidget(right)

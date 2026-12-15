@@ -65,7 +65,7 @@ class StoryStateDoc(QWidget):
         self.inspect = QPlainTextEdit()
         self.inspect.setReadOnly(True)
         self.inspect.setAccessibleName("Save slot details")
-        self.inspect.setPlaceholderText("Select a save slot on the left to read its scenario counter and "
+        self.inspect.setPlaceholderText("Select a save slot on the left to read its story beat and "
                                         "story flags.")
         self.tabs.addTab(self.inspect, "Inspect")
         self.tabs.addTab(self._build_diff(), "Diff")
@@ -73,7 +73,7 @@ class StoryStateDoc(QWidget):
         split.addWidget(self.tabs)
         split.setSizes([240, 620])
 
-        self.status = QLabel("Open a SavedData_ww.dat (or a Memoria extra-save / save JSON) to inspect or edit.")
+        self.status = QLabel("Open a save file (the game's SavedData_ww.dat) to read or edit its story state.")
         self.status.setProperty("role", "muted")
         v.addWidget(self.status)
 
@@ -104,7 +104,7 @@ class StoryStateDoc(QWidget):
         self.diff_txt = QPlainTextEdit()
         self.diff_txt.setReadOnly(True)
         self.diff_txt.setAccessibleName("Save comparison")
-        self.diff_txt.setPlaceholderText("Compare to see which story flags and scenario beats changed — between two slots of this save, or across a second save (B) opened above.")
+        self.diff_txt.setPlaceholderText("Compare two slots of this save, or a slot against a second save (B) opened above, to see which story flags and story beat changed.")
         lay.addWidget(self.diff_txt, 1)
         return page
 
@@ -116,9 +116,9 @@ class StoryStateDoc(QWidget):
         self.edit_target.setWordWrap(True)
         lay.addWidget(self.edit_target)
         for label, attr, hint in (
-                ("Scenario:", "sc_var", 'a value or area name (e.g. "Ice Cavern")'),
-                ("Set flags:", "set_var", "bits or the project's flag names (custom band ≥ 8712)"),
-                ("Clear flags:", "clear_var", "bits or the project's flag names")):
+                ("Story beat:", "sc_var", 'a number or a place name (e.g. "Ice Cavern")'),
+                ("Set flags:", "set_var", "flag numbers or the project's flag names (yours start at 8712)"),
+                ("Clear flags:", "clear_var", "flag numbers or the project's flag names")):
             row = QHBoxLayout()
             row.addWidget(QLabel(label))
             le = QLineEdit()
@@ -137,7 +137,7 @@ class StoryStateDoc(QWidget):
         wrow.addWidget(self.world_actor_combo)
         self.worldpos_var = QLineEdit()
         wrow.addWidget(self.worldpos_var, 1)
-        wh = widgets.caption("X,Z (e.g. 272,-1142); OVERWORLD saves only, pick a walkable spot")
+        wh = widgets.caption("X,Z, e.g. 272,-1142 — only for a save made on the world map; pick a walkable spot")
         wrow.addWidget(wh)
         lay.addLayout(wrow)
         btns = QHBoxLayout()
@@ -242,7 +242,7 @@ class StoryStateDoc(QWidget):
         reps = self.reports_b or self.reports
         self.b_slot.clear()
         for i, (label, rep) in enumerate(reps):
-            self.b_slot.addItem(f"{i}: {label} (SC {rep.scenario_counter})", i)
+            self.b_slot.addItem(f"{i}: {label} (beat {rep.scenario_counter})", i)
 
     def _on_slot(self):
         i = self.slots.currentRow()
@@ -252,12 +252,12 @@ class StoryStateDoc(QWidget):
         self.inspect.setPlainText(f"{label}\n\n" + _flags.render_report(rep, names=self.flag_names))
         blk = self.blocks[i] if i < len(self.blocks) else None
         if blk is None:
-            self.edit_target.setText("Editing disabled — load the encrypted SavedData_ww.dat (read-only).")
+            self.edit_target.setText("Read only: this file can't be edited here. Open the game's SavedData_ww.dat to edit.")
             self.preview_btn.setEnabled(False)
             self.apply_btn.setEnabled(False)
         else:
-            self.edit_target.setText(f"Editing: {label}  (block {blk}).  Reserved-region flags are refused; "
-                                     "a .bak is written before any change.")
+            self.edit_target.setText(f"Editing: {label}. A backup (.bak) is written before any change; flags the game "
+                                     "reserves are refused.")
             self.preview_btn.setEnabled(True)
             self.apply_btn.setEnabled(True)
         self._refresh_worldpos_hint()                      # greyed 'current X,Z' for the selected actor
@@ -726,14 +726,17 @@ class ItemEquipDoc(QWidget):
         editable = rep is not None and (container is not None or extra is not None)
         if not editable:
             self.edit_target.setText("Editing disabled — this slot could not be decoded.")
+            self.edit_target.setToolTip("")
             self.gil_var.setText("")
         elif extra is None:
-            self.edit_target.setText(f"Editing: {t['label']} (vanilla — main block). Backed up first. (Some characters share one equipment record in vanilla saves, so editing one can affect another.)")
+            self.edit_target.setText(f"Editing: {t['label']}. Backed up first. In this save some characters share one equipment record, so editing one can change another.")
+            self.edit_target.setToolTip("")
             self.gil_var.setText(str(rep.gil) if rep.gil is not None else "")
         else:
-            where = "the extra file" if container is None else "the main block + the extra mirror"
-            self.edit_target.setText(f"Editing: {t['label']}. Writes {where}; a timestamped .bak is made first. "
-                                     "Reload the save in-game (no relaunch).")
+            where = ("Memoria's extra save file" if container is None
+                     else "the save and Memoria's extra copy of it")
+            self.edit_target.setText(f"Editing: {t['label']}. A backup is made first; reload the save in-game to see the change.")
+            self.edit_target.setToolTip(f"Writes {where}; a timestamped .bak is made first.")
             self.gil_var.setText(str(rep.gil) if rep.gil is not None else "")
 
     # ---- edit (write) ----
