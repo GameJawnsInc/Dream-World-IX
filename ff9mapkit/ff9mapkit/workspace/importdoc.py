@@ -31,6 +31,16 @@ def _documents_home() -> Path:
     return Path(docs or Path.home() / "Documents") / "Dream World IX"
 
 
+# What the chosen fork mode means, under the two radios -- it FOLLOWS the effective mode (_sync_mode), since a caption
+# about Verbatim sitting under a ticked Re-authorable read as a description of the wrong one.
+_MODE_HINTS = {
+    True: "Ships the room's own script and dialogue whole: every NPC, door and cutscene works as in the game. "
+          "A fork starts at the beginning of the story; at its own id, Startup beat in its tree sets the moment.",
+    False: "Writes the room's content as entries you can move and rewrite. NPCs whose talk runs the room's shared "
+           "script go quiet, and a cutscene on entering is dropped; Preview fidelity says which.",
+}
+
+
 class ImportDoc(QWidget):
     """Fork-from-game + read/inspect, as a Workspace document. ``run`` = ``shell.run_job`` (streams a CLI
     job to the Output panel + posts a verdict); ``problems`` = ``shell._show_problems`` (unused here -- the
@@ -117,9 +127,8 @@ class ImportDoc(QWidget):
     def _fork_box(self):
         box = widgets.section("Fork a real field")
         v = box.content_layout
-        lbl = widgets.caption("ONE screen — a field number or part of its file name (e.g. 100, grgr). For a whole "
-                              "connected AREA (many screens wired together), open More ways to import ▸ Fork a region. "
-                              "Find… picks one from a searchable list; Preview shows what a fork will/won't reproduce.")
+        lbl = widgets.caption("One screen of the game: its number or part of its file name (e.g. 100, grgr). A whole "
+                              "area of connected screens is under More ways to import ▸ Fork a region.")
         v.addWidget(lbl)
         row = QHBoxLayout()
         self.field = QLineEdit()
@@ -138,9 +147,9 @@ class ImportDoc(QWidget):
         # off the GUI thread). Kept OUT of the advanced Walk-as drawer (chair ruling) and beside the id box it
         # fills, so both pick-and-fill entry points sit together.
         self.rooms_btn = QPushButton("Suggest a test room…")
-        self.rooms_btn.setToolTip("Sweep ALL fields for the best swap/demo rooms (single-PC, swap-clean, "
-                                  "close camera) and pick one — its id fills the box above. ~45 s the first "
-                                  "time, then cached.")
+        self.rooms_btn.setToolTip("Searches every field for small rooms that fork cleanly (one camera, one playable "
+                                  "character) and lets you pick one; its id fills the box. About 45 s the first "
+                                  "time, then remembered.")
         self.rooms_btn.clicked.connect(self.on_suggest_rooms)
         row.addWidget(self.field, 1)
         row.addWidget(self.find_btn)
@@ -155,12 +164,15 @@ class ImportDoc(QWidget):
         # the pre-fork STUDY row -- 'fork/learn from a real field's bytes BEFORE authoring' as buttons
         study = QHBoxLayout()
         self.preview_btn = QPushButton("Preview fidelity")
+        self.preview_btn.setToolTip("What a fork of this field keeps and what it loses, before anything is written: "
+                                    "its cast, which NPCs still talk, the story beats it checks and the story flags it "
+                                    "sets. The report goes to the Output console.")
         self.preview_btn.clicked.connect(self.on_preview)
         study.addWidget(self.preview_btn)
         self.explain_chk = QCheckBox("+ explain NPC logic")
-        self.explain_chk.setToolTip("fork-report --explain: decode each NPC's talk routine into readable "
-                                    "English (dialogue + items + the funcs it runs) — shows WHY a "
-                                    "render-only NPC needs --verbatim.")
+        self.explain_chk.setToolTip("With Preview fidelity: decode each NPC's talk into what it says, gives and "
+                                    "runs, which shows why some NPCs keep talking only in a Verbatim fork "
+                                    "(fork-report --explain).")
         study.addWidget(self.explain_chk)
         self.study_btn = QPushButton("Study logic…")
         self.study_btn.setToolTip("The field's whole .eb as a read-only, legible logic map (every entry + "
@@ -183,7 +195,7 @@ class ImportDoc(QWidget):
         self.mode_verbatim.setChecked(True)
         mv.addWidget(self.mode_verbatim)
         mv.addWidget(self.mode_authorable)
-        mhint = widgets.caption("Ships the field's real script + dialogue whole — original logic, story gating, doors and rotating cast, every NPC and prop carried. It starts at the beginning of the story; use Preview fidelity to see which moments it has, then set the moment it starts at with Startup beat in the field's tree. (Scene and carry options live in Re-authorable mode.)")
+        self.mode_hint = mhint = widgets.caption(_MODE_HINTS[True])   # follows the mode (_sync_mode)
         mv.addWidget(mhint)
         self.mode_verbatim.toggled.connect(self._sync_mode)
         v.addWidget(mode)
@@ -196,8 +208,10 @@ class ImportDoc(QWidget):
         self.art_native.setChecked(True)
         for r in (self.art_native, self.art_borrow, self.art_editable):
             av.addWidget(r)
-        art_hint = widgets.caption("Editable scenes show grid seams — to repaint seamlessly, fork Native and use "
-                                   "‘Repaint a native fork’ below. BG-borrow points DictionaryPatch at the real art.")
+        self.art_borrow.setToolTip("Points the fork at the game's own background art instead of copying it: fast "
+                                   "and small, for fields in area 10 or above.")
+        art_hint = widgets.caption("Editable scene shows seams between tiles. To repaint without them, fork Native "
+                                   "and use Repaint a native fork under More ways to import.")
         av.addWidget(art_hint)
         v.addWidget(self.art_box)
 
@@ -213,8 +227,7 @@ class ImportDoc(QWidget):
         cv.addWidget(self.save_moogle)
         cv.addWidget(self.carry_text)
         cv.addWidget(self.dialogue_stubs)
-        cv.addWidget(widgets.caption("These aren't alternatives — carry the real lines, drop in commented "
-                                     "[[npc]] stubs to re-author, or both."))
+        cv.addWidget(widgets.caption("The two dialogue options can be ticked together."))
         # --close-exits: every exit written CLOSED (blocked = true) -- walking into one turns the player back
         # instead of warping. Lives in the carry box because that box hides on a verbatim fork, exactly the
         # one mode the CLI refuses it for (a verbatim fork's exits are the donor's own script).
@@ -255,10 +268,9 @@ class ImportDoc(QWidget):
         swap.addWidget(self.neutralize)
         swap.addStretch(1)                        # left-align the compact combo + checkbox
         sd.addLayout(swap)
-        swap_hint = widgets.caption("Optional: control a different character (a playable name) or any model (a GEO id, "
-                                    "e.g. a moogle 199) instead of the field's real player. Implies a verbatim fork. On "
-                                    "a story field the swapped rig's scripted GESTURES glitch — tick Neutralize to stand "
-                                    "cleanly (it won't emote), or fork a free-roam field.")
+        swap_hint = widgets.caption("Control a different character (a party member's name) or any model (a GEO id, "
+                                    "e.g. 199 for a moogle). Forks Verbatim. In a story room the character's scripted "
+                                    "gestures can glitch; Neutralize keeps them standing still.")
         sd.addWidget(swap_hint)
         v.addWidget(self.swap_drawer)
 
@@ -327,6 +339,8 @@ class ImportDoc(QWidget):
         Walk-as), so setting 'Walk as' visibly hides the editable scene/carry options (they won't apply) -- you
         can never pick 'Editable scene' and silently get verbatim."""
         verbatim = self._effective_verbatim()
+        if hasattr(self, "mode_hint"):
+            self.mode_hint.setText(_MODE_HINTS[verbatim])
         self.art_box.setVisible(not verbatim)
         self.carry_box.setVisible(not verbatim)
         if verbatim:
@@ -356,10 +370,10 @@ class ImportDoc(QWidget):
         swap = self.swap_player.currentText().strip()
         forced = bool(swap) and not self.mode_verbatim.isChecked()
         if self._effective_verbatim():
-            txt = "Will fork: VERBATIM" + (" — forced by ‘Walk as’ (editable-scene / carry options ignored)"
-                                           if forced else " (real script + dialogue, not editable content)")
+            txt = "Will fork: Verbatim" + (" — chosen by Walk as (the art and carry options don't apply)"
+                                           if forced else "")
         else:
-            txt = "Will fork: RE-AUTHORABLE (editable [[npc]]/content)"
+            txt = "Will fork: Re-authorable"
         self.mode_chip.setText(txt)
         # WAS an inline `color:{accent}` -- two bugs in one line. (a) accent-as-text measures 2.44:1 on
         # nord and 3.06 on solarized-dark: sub-AA in 6 of 8 palettes, and this is a whole sentence of
@@ -374,10 +388,9 @@ class ImportDoc(QWidget):
     def _region_box(self):
         box = widgets.section("Fork a region  (a connected multi-field chain → one campaign)")
         v = box.content_layout
-        lbl = widgets.caption("Fork a whole connected AREA at once — the workflow behind the disc-1 opening. Enter one "
-                              "or more seed fields (or click Browse FF9 regions… for a catalog of FF9's areas — pick one, "
-                              "or several to compose into one campaign); the chain forks everything they reach into a "
-                              "single campaign, doors rewired in-fork. Dry-run first to see the blast radius.")
+        lbl = widgets.caption("Fork a whole area at once: give one or more seed fields, or pick areas with Browse FF9 "
+                              "regions…. Every field they lead to is forked into one campaign, its doors wired to each "
+                              "other. Dry-run first to see what it would fork.")
         v.addWidget(lbl)
         row = QHBoxLayout()
         row.addWidget(QLabel("Seeds:"))
@@ -396,9 +409,8 @@ class ImportDoc(QWidget):
         self.rg_verbatim.setChecked(True)
         v.addWidget(self.rg_whole)
         v.addWidget(self.rg_verbatim)
-        scope_hint = widgets.caption("Whole zone overrides the catalog's single-visit scope (more fields/ids — Dry-run to "
-                                     "preview). Unchecking Verbatim forks re-authorable members whose logic you rebuild "
-                                     "yourself.")
+        scope_hint = widgets.caption("Whole zone forks every visit of the area, not just one: more fields and ids. "
+                                     "Without Verbatim, the fields fork Re-authorable.")
         v.addWidget(scope_hint)
         # Walk as (player swap) for the WHOLE chain -- the region analogue of the single-fork swap.
         rswap = QHBoxLayout()
@@ -413,9 +425,8 @@ class ImportDoc(QWidget):
         rswap.addWidget(self.rg_neutralize)
         rswap.addStretch(1)
         v.addLayout(rswap)
-        swap_hint = widgets.caption("Optional: play the WHOLE chain as a different character (a playable name) or any "
-                                    "model (a GEO id). Implies verbatim; cutscene members' scripted gestures glitch — "
-                                    "tick Neutralize to stand cleanly through them.")
+        swap_hint = widgets.caption("Play the whole area as a different character or any model (a GEO id). Forks "
+                                    "Verbatim; Neutralize keeps their scripted gestures still in cutscenes.")
         v.addWidget(swap_hint)
         out = QHBoxLayout()
         out.addWidget(QLabel("Write campaign to:"))
@@ -440,12 +451,12 @@ class ImportDoc(QWidget):
         ids.addWidget(self.rg_fresh)
         ids.addStretch(1)
         v.addLayout(ids)
-        collide_hint = widgets.caption("Field ids are GLOBAL across every stacked mod folder — to keep TWO regions side by "
-                                       "side, give each a DISTINCT id base AND a unique Name prefix, or the second black-"
-                                       "screens. The shipped disc-1 opening occupies ~6000–6371.")
+        collide_hint = widgets.caption("Field ids are shared by every mod folder. To keep two regions side by side, "
+                                       "give each its own id base and name prefix, or the second loads to a black "
+                                       "screen.")
         v.addWidget(collide_hint)
-        fresh_hint = widgets.caption("Re-forking into the SAME folder reuses the prior fork's ids by default, so in-fork "
-                                     "saves survive. Tick --fresh-ids only to re-number from scratch.")
+        fresh_hint = widgets.caption("Forking again into the same folder keeps the earlier fork's ids, so saves made "
+                                     "in it still work. Tick Re-allocate ids only to number them afresh.")
         v.addWidget(fresh_hint)
         btns = QHBoxLayout()
         self.dryrun_btn = QPushButton("Dry-run (preview blast radius)")
@@ -515,9 +526,9 @@ class ImportDoc(QWidget):
         dlg = QDialog(self)
         dlg.setWindowTitle("Fork FF9 regions")
         lay = QVBoxLayout(dlg)
-        intro = widgets.caption(f"<b>{arcset.title}</b> — pick FF9 regions to fork. Check ONE to fork it alone, or "
-                                "SEVERAL to compose their seeds into ONE campaign. 'Use selected' fills the Fork-a-region "
-                                "box (review id base / name prefix, then Dry-run or Fork).")
+        intro = widgets.caption(f"<b>{arcset.title}</b> — tick one region to fork it alone, or several to fork them "
+                                "into one campaign. Use selected fills the Fork a region box; check its id base and "
+                                "name prefix, then Dry-run or Fork.")
         lay.addWidget(intro)
         lst = widgets.region_catalog_list(arcset, show_counts=True)
         lay.addWidget(lst)
@@ -536,9 +547,9 @@ class ImportDoc(QWidget):
         selrow.addWidget(sel_none)
         selrow.addStretch(1)
         lay.addLayout(selrow)
-        foot = widgets.caption("Each region forks just its OWN story-state visit (the revisits of a place are separate "
-                               "regions). Check 'Whole zone' on the Fork box to fork all visits instead. A region's "
-                               "starting beat isn't applied here — after forking, select Startup beat in each field's tree to set it.")
+        foot = widgets.caption("Each region is one visit of a place in the story (a later visit is a region of its "
+                               "own); Whole zone on the Fork box takes every visit. A region's story beat isn't set "
+                               "here: after forking, set Startup beat in each field's tree.")
         lay.addWidget(foot)
         bb = QDialogButtonBox()
         bb.addButton("Use selected", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -627,15 +638,13 @@ class ImportDoc(QWidget):
         on-disk source of truth you copy field folders out of."""
         box = widgets.section("Reference archive  (import-all — every field, foldered)")
         v = box.content_layout
-        lbl = widgets.caption("Bulk-import fields into <out>/<ZONE>/<FBG>/ — lightweight model-against projects "
-                              "(camera + walkmesh + background.png) by default, or full repaintable scenes. The "
-                              "browsable reference you copy field folders out of.")
+        lbl = widgets.caption("Copies every field (or one zone's) into <out>/<ZONE>/<FBG>/ to browse and copy from: "
+                              "camera, walkmesh and background by default, full repaintable scenes if ticked. For "
+                              "browsing only; to play an area, use Fork a region.")
+        lbl.setToolTip("The archive's fields are not forks: nothing is wired together or deployable. Fork a region "
+                       "(or New Journey ▸ Multi-campaign arc ▸ Pick FF9 regions…) forks real fields and wires their "
+                       "doors into one campaign you can deploy.")
         v.addWidget(lbl)
-        link_hint = widgets.caption("Want a connected, playable slice instead of loose reference folders? Use "
-                                    "“Fork a region” above (or New Journey → Multi-campaign arc → Pick FF9 "
-                                    "regions…) — it forks real fields AND rewires gateways/entries into one "
-                                    "deployable campaign. This archive is unforked/uncoupled, for browsing only.")
-        v.addWidget(link_hint)
         row = QHBoxLayout()
         row.addWidget(QLabel("Archive root:"))
         self.arc_out = QLineEdit()
@@ -661,7 +670,8 @@ class ImportDoc(QWidget):
         opts.addWidget(self.arc_btn)
         opts.addStretch(1)
         v.addLayout(opts)
-        hint = widgets.caption("Whole game: seconds for lightweight, several minutes and a few GB for editable (rough estimates). Sceneless world/special fields are listed and skipped.")
+        hint = widgets.caption("The whole game takes seconds as is, or several minutes and a few GB with editable "
+                               "scenes. Fields with no scene are listed and skipped.")
         v.addWidget(hint)
         return box
 
@@ -707,11 +717,12 @@ class ImportDoc(QWidget):
     def _repaint_box(self):
         box = widgets.section("Repaint a native fork's art  (seamless HD round-trip)")
         v = box.content_layout
-        lbl = widgets.caption("A NATIVE fork ships its background as a tile-packed atlas.png — awkward to paint by hand. "
-                              "Unpack it into spatial Overlay*.png layers (one per depth band, the same picture the engine "
-                              "renders), repaint them in any editor, then Pack them back into atlas.png — SEAMLESS, no game "
-                              "needed. The atlas stays byte-identical until you actually change a layer. THEN deploy the "
-                              "NATIVE *.field.toml (not an editable .bgx fork — those are seam-prone).")
+        lbl = widgets.caption("A Native fork stores its background as a packed atlas.png, which is hard to paint "
+                              "directly. Unpack it into one picture per depth layer, repaint those in any editor, then "
+                              "Pack them back. No game needed; the atlas changes only where you changed a layer.")
+        lbl.setToolTip("Unpack writes Overlay*.png layers, the same picture the engine renders, one per depth band. "
+                       "Pack writes them back into atlas.png without seams; an untouched layer leaves its tiles "
+                       "byte-identical. An Editable scene fork (.bgx) is repaintable too, but shows seams.")
         v.addWidget(lbl)
         row = QHBoxLayout()
         row.addWidget(QLabel("Native project:"))
@@ -732,9 +743,8 @@ class ImportDoc(QWidget):
         btns.addStretch(1)
         btns.addWidget(self.rp_pack_btn)
         v.addLayout(btns)
-        hint = widgets.caption("Native forks only — this is the seamless+repaintable path. (BG-borrow reuses the real "
-                               "art; an editable .bgx fork is repaintable too but SEAM-PRONE.) → then deploy the NATIVE "
-                               "field.toml on Build & Deploy to see the repaint in-game.")
+        hint = widgets.caption("For Native forks only. → then deploy the fork on Build & Deploy to see the new art "
+                               "in the game.")
         v.addWidget(hint)
         return box
 
@@ -1063,8 +1073,9 @@ class ImportDoc(QWidget):
         dlg = QDialog(self)
         dlg.setWindowTitle(f"Field logic — {field} (read-only)")
         dv = QVBoxLayout(dlg)
-        hint = widgets.caption("The field's real .eb, decoded: every entry + routine with its dialogue, rewards, "
-                               "flags and warps. Fork it --verbatim to carry ALL of this faithfully.")
+        hint = widgets.caption("The field's own script, decoded: every routine with the lines it shows, the items "
+                               "it gives, the flags it sets and the fields it leads to. A Verbatim fork carries all "
+                               "of it.")
         dv.addWidget(hint)
         self._mount_beat_strip(dv, rep)
         body = QPlainTextEdit()
@@ -1088,16 +1099,16 @@ class ImportDoc(QWidget):
         if rep is None:
             return
         if not rep.beat_roster:
-            note = widgets.caption("Roster: static — the cast doesn't rotate with the story"
-                          + (f" (gates on SC {', '.join(str(v) for v in rep.sc_gates)})" if rep.sc_gates
-                             else " (no ScenarioCounter gating)")
-                          + (f" · suggested [startup] scenario = {rep.suggested_scenario}"
+            note = widgets.caption("The cast stays the same through the story"
+                          + (f" (the room checks beats {', '.join(str(v) for v in rep.sc_gates)})" if rep.sc_gates
+                             else " (the room checks no story beat)")
+                          + (f" · suggested Startup beat: {rep.suggested_scenario}"
                              if rep.suggested_scenario is not None else ""))
             dv.addWidget(note)
             return
         from PySide6.QtWidgets import QSlider
         rows = sorted(rep.beat_roster, key=lambda r: r[0])
-        strip = widgets.section("Roster by story beat  (drag to scrub ScenarioCounter)")
+        strip = widgets.section("Who appears at each story beat  (drag to move through the story)")
         sv = strip.content_layout
         srow = QHBoxLayout()
         slider = QSlider(Qt.Orientation.Horizontal)
@@ -1124,7 +1135,7 @@ class ImportDoc(QWidget):
             if rep.suggested_scenario == bv:
                 tags.append("suggested [startup] beat")
             tag = f' · <span style="{muted}">{" · ".join(tags)}</span>' if tags else ""
-            beat_lbl.setText(f"<b>SC {bv}</b> — {where}{tag}<br>"
+            beat_lbl.setText(f"<b>Beat {bv}</b> — {where}{tag}<br>"
                              f'<span style="{muted}">{names}&nbsp;&nbsp;(* = a director; approximate — '
                              f"flag-gated content assumed present)</span>")
 

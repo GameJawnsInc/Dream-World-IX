@@ -202,6 +202,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         FID = check_slot(field_id, proj.raw)
     except (TypeError, ValueError) as _e:
         _abort(f"!! {_e}")
+    if in_place_on_donor(FID, proj.raw) and B.startup_rewrites_story(proj.raw) == FID:
+        print(f"  !! WARNING: {B.startup_in_place_warning(FID)}")
     # The custom-field slot is a SANDBOX: force the test build to id FID + a fixed name so ANY field.toml
     # (any id/name) tests here without colliding with a live field (see sandbox_name).
     TEST_NAME = name or sandbox_name(FID)

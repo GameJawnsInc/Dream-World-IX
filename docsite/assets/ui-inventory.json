@@ -247,7 +247,7 @@
    },
    "import_field.mode_chip": {
     "kind": "QLabel",
-    "text": "Will fork: VERBATIM (real script + dialogue, not editable content)"
+    "text": "Will fork: Verbatim"
    },
    "import_field.fid": {
     "kind": "QLineEdit",
@@ -445,10 +445,6 @@
     "kind": "QPushButton",
     "text": "",
     "a11y": "Stop and show the still preview"
-   },
-   "models_doc.anim_note": {
-    "kind": "Prose",
-    "text": "Previews off — the clip list is still browsable (ids paste straight into anims=)."
    },
    "models_doc.anim_speed": {
     "kind": "QPushButton",

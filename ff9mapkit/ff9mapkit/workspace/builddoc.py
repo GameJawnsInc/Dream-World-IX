@@ -174,7 +174,7 @@ class BuildDoc(QWidget):
         self._advanced.toggle_button.setChecked(getattr(self, "kind", None) == "battle" or not guided)
 
     def _field_box(self):
-        box = widgets.section("Build to (field)")
+        box = widgets.section("Where the field goes")
         gv = box.content_layout
         self.tg = QButtonGroup(self)
         tid = self.test_slot_id()
@@ -229,13 +229,14 @@ class BuildDoc(QWidget):
         self.other.textChanged.connect(self._update_dest)
         gv.addWidget(self.rb_inplace)                 # its caption is filled by set_field (donor-dependent)
         widgets.option(self.rb_test,
-                       "Quick and reversible. Your field's own id is overridden — play it with ~ → Warp.", gv)
+                       "Quick, and Revert undoes it. The field plays at this slot, not its own id: reach it "
+                       "with ~ → Warp.", gv)
         widgets.option(self.rb_own,
-                       "Reversible, at the id your field declares. Other fields in the folder keep their "
-                       "registrations, and this writes an undo you can run from Revert.", gv)
+                       "At the id your field declares. Other fields in the folder are left as they are, and "
+                       "Revert undoes it.", gv)
         widgets.option(self.rb_game,
-                       "Installs at the field's OWN id, into your shipping mod folder. Other fields there "
-                       "stay registered, and the folder is backed up first, so Revert can undo it.", gv)
+                       "At the field's own id, in the mod folder players use. Other fields there are left as "
+                       "they are; the folder is backed up first, so Revert undoes it.", gv)
         # "Build only — to a folder:" keeps its sentence: it is a FIELD LABEL for the adjacent QLineEdit,
         # not prose. Cutting it orphans the input.
         gv.addLayout(of)
@@ -346,10 +347,11 @@ class BuildDoc(QWidget):
         row.addWidget(self.rev_ng)
         row.addStretch(1)
         gv.addLayout(row)
-        hint = widgets.caption("Single-owner: CREATES the field-70 override from stock (opening FMV preserved) and "   # de-emphasise the jargon paragraph (smaller, quieter)
-                               "replaces the current New-Game landing (skips any World Hub) — works even on a clean "
-                               "install or a fresh region fork. The field must already be DEPLOYED/registered. Relaunch "
-                               "to test.")
+        hint = widgets.caption("New Game starts on this field, in place of any entry set before (the opening movie "
+                               "still plays). Deploy the field first, then relaunch the game to test.")
+        self.set_ng.setToolTip("Writes field 70's opening script, made from the game's own, so New Game ends on this "
+                               "field. One entry at a time: it replaces the current one and skips any World Hub. "
+                               "Works on a clean install too. The field has to be deployed already.")
         gv.addWidget(hint)
         # A persistent read of where New Game currently lands -- so a wholesale campaign/journey deploy's
         # 'casualty' has a name here, not just in the deploy confirm. Refreshed on every tab-show + after a
@@ -642,14 +644,17 @@ class BuildDoc(QWidget):
                                        else self.rb_game if self.game_mod else self.rb_other)
             return
         forest = " (Chocobo forest — keeps the dig HUD)" if t["is_forest"] else ""
-        self.rb_inplace.setText(f"In-place on field {t['donor']} — reversible; keeps the real field's "
-                                f"id/name/HUD{forest}")
+        self.rb_inplace.setText(f"In-place on field {t['donor']} — replaces the real room in the game{forest}")
         self.rb_inplace.setToolTip(
-            f"Deploys under the donor's own id {t['donor']} (text block {t['text_block']}) into "
-            f"{self.mod_folder}, so the engine loads this in place of the real field. Reach it the normal "
-            f"way, or ~ → Warp {t['donor']}. Reversible.")
+            f"Deploys under the real field's own id {t['donor']} (text block {t['text_block']}) into "
+            f"{self.mod_folder}, so the game loads this in place of the real room, keeping anything tied to its id. "
+            f"Reach it the normal way, or ~ → Warp {t['donor']}. Reversible. Players reach it with their own story "
+            f"progress, so leave out a Startup beat: it would rewrite their story.")
         if self._inplace_autoselected_for != t["donor"]:      # the preferred route for a fork of a real field --
-            if prefs.deploy_dest_for(self._project_path()) in (None, "inplace"):   # unless the user picked
+            mine = prefs.deploy_dest_for(self._project_path())
+            # ...unless its [startup] would rewrite every entering save's story there: then the kit never PICKS
+            # in-place (the own id is where a Startup beat belongs); a user's own in-place pick still stands, warned
+            if mine == "inplace" or (mine is None and not t.get("startup")):   # unless the user picked
                 self._set_dest_checked(self.rb_inplace)       # another one for THIS project (S1-S3 deploy at
             self._inplace_autoselected_for = t["donor"]       # the own id); only ONCE per donor, not per render
 
@@ -665,13 +670,19 @@ class BuildDoc(QWidget):
         # Each branch resolves to a short VALUE LINE (the option's caption above already explains the mode,
         # and the rev tooltip keeps the fine print) -- say each fact exactly once. There is no longer a
         # "danger" branch: Install-to-game became reversible this wave (it snapshots the whole mod folder
-        # before the write), so every destination's value line is uniformly muted -- no state="warn".
+        # before the write), so every destination's value line is muted -- save ONE warn: an in-place deploy of a
+        # fork whose [startup] would rewrite the story of every save entering the real room (build.startup_*).
+        warn = False
         if self._inplace_available and self.rb_inplace.isChecked():
             t = self.inplace_target
             # KEEP "in place" + the donor id unsplit: test_builddoc_inplace.py:58 asserts on dest.text().
             msg = f"→ in place on field {t['donor']} in {self.mod_folder} · reversible"
             if t["is_forest"]:
                 msg += " · keeps the Chocobo dig HUD"
+            if t.get("startup"):
+                warn = True
+                msg += (" · its Startup beat would rewrite the story of every save that enters: remove it, or "
+                        "deploy at its own id")
             self.rev.setText("Revert in-place deploy")
             self.rev.setEnabled(True)              # the deploy writes a per-id revert script
             self.rev.setToolTip(f"Undo the last in-place deploy on field {t['donor']} (restores its previous "
@@ -702,6 +713,7 @@ class BuildDoc(QWidget):
             self.rev.setEnabled(False)             # building into a plain folder deploys nothing to revert
             self.rev.setToolTip("Builds into a plain folder — nothing was deployed to the game to revert.")
         self.dest.setText(msg)
+        widgets.set_state(self.dest, "warn" if warn else "")
 
     # ------------------------------------------------------------------ destination persistence
     # THE SQUEEZE LAW, applied to a radio: a value the user CLICKED is a real preference; a value COMPUTED
@@ -891,9 +903,10 @@ class BuildDoc(QWidget):
         dlg = QDialog(self)
         dlg.setWindowTitle("Package mod for sharing")
         v = QVBoxLayout(dlg)
-        hint = widgets.caption("Zips a BUILT mod folder (DictionaryPatch.txt + StreamingAssets/…) so unzipping next "
-                               "to FF9_Launcher.exe installs it. Build/Deploy first — pack takes the OUTPUT folder. "
-                               "For a single-folder journey, pack the deployed <game>/<merged folder>.")
+        hint = widgets.caption("Zips a built mod folder, so unzipping it next to FF9_Launcher.exe installs it. "
+                               "Build first, then pick the folder the build wrote.")
+        hint.setToolTip("A built mod folder holds DictionaryPatch.txt and StreamingAssets/. For a single-folder "
+                        "journey, pick the deployed <game>/<merged folder>.")
         v.addWidget(hint)
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("Mod folder:"))

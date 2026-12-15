@@ -15449,12 +15449,14 @@ def _smoke(win):
     imp.on_import()
     assert icap[-1][:5] == [sys.executable, "-m", "ff9mapkit", "import", "100"], icap[-1]
     assert "--verbatim" in icap[-1] and "--graft-player-funcs" not in icap[-1], icap[-1]
-    assert "VERBATIM" in imp.mode_chip.text(), imp.mode_chip.text()  # the live resolved-mode chip names what runs
+    assert "Will fork: Verbatim" in imp.mode_chip.text(), imp.mode_chip.text()  # the live resolved-mode chip names what runs
+    assert imp.mode_hint.text().startswith("Ships the room's own script"), imp.mode_hint.text()
     _ni = icap[-1].index("--name")
     assert icap[-1][_ni:_ni + 2] == ["--name", "MYFORK"], icap[-1]   # Name field -> argv passthrough
     imp.mode_authorable.setChecked(True)                         # RE-AUTHORABLE: the boxes appear
     assert not imp.art_box.isHidden() and not imp.carry_box.isHidden(), "authorable shows scene/carry"
-    assert "RE-AUTHORABLE" in imp.mode_chip.text(), imp.mode_chip.text()
+    assert "Will fork: Re-authorable" in imp.mode_chip.text(), imp.mode_chip.text()
+    assert imp.mode_hint.text().startswith("Writes the room's content"), imp.mode_hint.text()   # follows the mode
     imp.art_editable.setChecked(True)
     imp.carry_text.setChecked(True)
     imp.on_import()
@@ -15463,11 +15465,11 @@ def _smoke(win):
     # scene / carry boxes HIDE (you can't pick 'Editable scene' and silently get verbatim) + the chip says so.
     imp.swap_player.setCurrentText("vivi")
     assert imp.art_box.isHidden() and imp.carry_box.isHidden(), "a Walk-as hides the editable/carry options"
-    assert "VERBATIM" in imp.mode_chip.text() and "Walk as" in imp.mode_chip.text(), imp.mode_chip.text()
+    assert "Will fork: Verbatim" in imp.mode_chip.text() and "Walk as" in imp.mode_chip.text(), imp.mode_chip.text()
     imp.on_import()
     assert "--verbatim" in icap[-1] and "--swap-player" in icap[-1] and "--editable" not in icap[-1], icap[-1]
     imp.swap_player.setCurrentText("")                           # clearing Walk-as restores the editable options
-    assert not imp.art_box.isHidden() and "RE-AUTHORABLE" in imp.mode_chip.text(), imp.mode_chip.text()
+    assert not imp.art_box.isHidden() and "Will fork: Re-authorable" in imp.mode_chip.text(), imp.mode_chip.text()
     imp.mode_verbatim.setChecked(True)                           # back to verbatim: re-hide + re-pin Native
     assert imp.art_box.isHidden() and imp.art_native.isChecked(), "verbatim re-pins Native"
     # REPAINT a native fork (the atlas<->layers round-trip): the native imports above pre-aimed the box

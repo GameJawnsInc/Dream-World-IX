@@ -3894,6 +3894,11 @@ def lint_logic(project: FieldProject) -> list[str]:
                        f"placeholder '...' -- it ships as a literal '...' popup. Word it (the Editor "
                        f"form, or right-click the quad -> Set message...), or make it a received item "
                        f"box (give_item + received). (advisory)")
+    _su_donor = startup_rewrites_story(raw)         # [startup] is right at the fork's own id, harm in place
+    if _su_donor is not None:
+        out.append(f"[startup] sets the story beat every time the room loads: keep it for a deploy at this fork's own "
+                   f"id, and remove it before deploying in place on field {_su_donor}, where it would rewrite the story "
+                   f"progress of every save that enters. (advisory)")
     if "verbatim_eb" in raw:                       # a verbatim fork runs the donor's real .eb (build_script,
         dropped = [lbl for key, lbl in _VERBATIM_IGNORED_BLOCKS.items() if raw.get(key)]   # which injects these,
         if dropped:                                                                        # is bypassed)
@@ -8812,6 +8817,28 @@ def _verbatim_npc_messages(project: FieldProject, langs) -> tuple[dict, dict]:
 # -- obj.uid == 14 / == 20). Seating an NPC below the party band shifts those uids by one, desyncing the
 # hotfix -- so warn when a [[npc]] is added to a fork of one of these donors.
 _UID_HOTFIX_DONORS = frozenset((900, 2803))
+
+
+def startup_rewrites_story(raw) -> "int | None":
+    """The real field a fork's ``[startup]`` would rewrite the story on if it were deployed IN PLACE: the donor id
+    of a fork of a REAL field (below the custom band) whose ``[startup]`` sets anything (a beat -- 0 included --,
+    flags, words or bytes). ``None`` otherwise. ``[startup]`` runs unconditionally at the top of every load (the
+    composed .eb's first instruction sets ScenarioCounter), which is the point at a fork's own id and harm in place:
+    there the room is reached in ordinary play, and every save that enters has its story progress overwritten.
+    One reader for the three voices -- lint's advisory, the deploy's warning and the Build tab's destination line."""
+    su = (raw or {}).get("startup")
+    if not isinstance(su, dict) or all(su.get(k) in (None, "", [], {}) for k in ("scenario", "flags", "words", "bytes")):
+        return None
+    from .pack import CUSTOM_ID_MIN
+    d = donor_field_id(raw)
+    return d if isinstance(d, int) and d < CUSTOM_ID_MIN else None
+
+
+def startup_in_place_warning(donor) -> str:
+    """What an in-place deploy of a fork with a ``[startup]`` does to players (:func:`startup_rewrites_story`)."""
+    return (f"this fork's Startup beat sets the story every time the room loads. In place on field {donor}, every "
+            f"save that enters the real room gets its story progress rewritten. Remove [startup] for an in-place "
+            f"deploy (the save's own progress picks the beat), or deploy at the fork's own id.")
 
 
 def donor_field_id(raw) -> "int | None":
