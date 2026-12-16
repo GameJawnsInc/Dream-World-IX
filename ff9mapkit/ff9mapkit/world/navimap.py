@@ -320,10 +320,11 @@ def _load_active_world_map(mod_folder=None, *, game=None, sprite_rel: str = MAP_
 # stock world geometry (2026-07-12): every stock Block Terrain land tri rasterized
 # to a world land mask and FFT-correlated against the stock map's land pixels --
 # the peak hugs every painted coastline, and the Dali navipos dot cross-checks
-# within ~9px. NOTE the engine's PLAYER ICON draws ~30px WEST of this art frame
-# (a constant engine-side bias, measured in-game at two known positions -- present
-# over vanilla land too); the art frame, the navipos dots, and the painted vanilla
-# continents all agree with THIS mapping.
+# within ~9px. NOTE stock Memoria draws the PLAYER ICON ~15-30px WEST of this art frame
+# (an engine-side frame of its own, 2% wide and 30 units west of the dots'; worst at the
+# west edge); the Dream World IX engine puts it on the dots (patch s177,
+# studies/overworld-editor/C41.md). The art frame, the navipos dots, and the painted
+# vanilla continents all agree with THIS mapping.
 WORLD_MAP_ART_FRAME = (51 / 1273.0, 42 / 1080.0, 1168 / 1273.0, 1002 / 1080.0)
 
 

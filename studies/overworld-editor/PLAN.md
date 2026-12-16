@@ -169,6 +169,10 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C41, THE PARTY ARROW ON THE FULL MAP (2026-12-16)** -> [`C41.md`](C41.md). The July audit's play-9 item. Not a pivot:
+  the full map's pointers had a frame of their own, 2% wide and 30 units west of the dots' (10-19 screen px west, up
+  to 16 north). Engine patch s177 puts the arrow, cone, hand and vehicle icons where a dot for their world point
+  goes. PROVEN IN GAME by the harness, 17/17 (within 0.1 px; stock 10-19 off in the same run).
 - **C40, FIGHTS ON LAND YOU MADE (2026-12-16)** -> [`C40.md`](C40.md). Minted land had no random battles and no
   way to get any short of taking a stock region's area (and its name, camera and rate). Engine patch s176 keys a
   mod's fights by cell (`Encounters.txt`, read at every world load: record, rate, a song for a battle the world's

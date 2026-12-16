@@ -1,0 +1,210 @@
+diff --git a/Assembly-CSharp/Global/World/WorldHUD.cs b/Assembly-CSharp/Global/World/WorldHUD.cs
+index 3732bdc..13594de 100644
+--- a/Assembly-CSharp/Global/World/WorldHUD.cs
++++ b/Assembly-CSharp/Global/World/WorldHUD.cs
+@@ -24,6 +24,7 @@ public class WorldHUD : UIScene
+ 
+     public override void Show(UIScene.SceneVoidDelegate afterFinished = null)
+     {
++        this.noteMinimapGeometry = true; // [ff9mapkit s177] a world entry: one minimap geometry line
+         UIScene.SceneVoidDelegate afterShowAction = delegate
+         {
+             this.currentCharacterStateIndex = -1;
+@@ -281,6 +282,7 @@ public class WorldHUD : UIScene
+                 }
+                 else if (this.currentState == WorldHUD.State.HUDNoMiniMap && this.enableMapButton)
+                 {
++                    this.noteMinimapGeometry = true; // [ff9mapkit s177] the minimap shows again: one geometry line
+                     this.currentState = WorldHUD.State.HUD;
+                     PersistenSingleton<UIManager>.Instance.SetPlayerControlEnable(true, null);
+                     ff9.w_naviMode = 1;
+@@ -720,6 +722,7 @@ public class WorldHUD : UIScene
+             this.miniMapPlanePointer.gameObject.SetActive(false);
+         }
+         this.SetMiniMapAndChocoPosition();
++        this.NoteMinimapGeometry(); // [ff9mapkit s177] once per showing
+     }
+ 
+     private void SetMiniMapAndChocoPosition()
+@@ -800,19 +803,18 @@ public class WorldHUD : UIScene
+             mapWidgetOffset = new Vector3(0f, 32f, 0f);
+             mapWidgetSize -= new Vector2(100f, 90f);
+         }
+-        this.mapPlayerPointer.transform.localPosition = new Vector3(mapWidgetSize.x * mainCharacterPosition.x, mapWidgetSize.y * mainCharacterPosition.y, 0f);
+-        this.mapPlayerPointer.transform.localPosition += mapWidgetOffset;
++        // [ff9mapkit s177] stock: (W-96, H-80) * the point + (-18, 14) on map 1, (W-100, H-90) * it + (0, 32) on map 0 -- a frame
++        // of its own, 2% wide and 30 units west of the dots', so the arrow sat ~10-20 screen px west of the dot it stood on
++        this.stockArrowPosition = new Vector3(mapWidgetSize.x * mainCharacterPosition.x, mapWidgetSize.y * mainCharacterPosition.y, 0f) + mapWidgetOffset;
++        this.mapPlayerPointer.transform.localPosition = this.FullMapPointer(activeMapNo, mainCharacterPosition, mapWidgetSize);
+         this.mapPlayerPointer.transform.localRotation = Quaternion.Euler(new Vector3(0f, 0f, -mainCharacterRotationY - 90f));
+-        this.mapPointerWidget.transform.localPosition = new Vector3(mapWidgetSize.x * mainCharacterPosition.x, mapWidgetSize.y * mainCharacterPosition.y, 0f);
+-        this.mapPointerWidget.transform.localPosition += mapWidgetOffset;
+-        this.mapPlayerVision.transform.localPosition = new Vector3(mapWidgetSize.x * cameraPosition.x, mapWidgetSize.y * cameraPosition.y, 0f);
+-        this.mapPlayerVision.transform.localPosition += mapWidgetOffset;
++        this.mapPointerWidget.transform.localPosition = this.FullMapPointer(activeMapNo, mainCharacterPosition, mapWidgetSize);
++        this.mapPlayerVision.transform.localPosition = this.FullMapPointer(activeMapNo, cameraPosition, mapWidgetSize);
+         this.mapPlayerVision.transform.localRotation = Quaternion.Euler(new Vector3(0f, 0f, -cameraRotationY - 90f));
+         if (WMUIData.ChocoboIsAvailable)
+         {
+             this.mapChocoboPointer.gameObject.SetActive(true);
+-            this.mapChocoboPointer.transform.localPosition = new Vector3(mapWidgetSize.x * chocoboPosition.x, mapWidgetSize.y * chocoboPosition.y, 0f);
+-            this.mapChocoboPointer.transform.localPosition += mapWidgetOffset;
++            this.mapChocoboPointer.transform.localPosition = this.FullMapPointer(activeMapNo, chocoboPosition, mapWidgetSize); // [ff9mapkit s177]
+         }
+         else
+         {
+@@ -821,8 +823,7 @@ public class WorldHUD : UIScene
+         if (WMUIData.PlaneIsAvailable)
+         {
+             this.mapPlanePointer.gameObject.SetActive(true);
+-            this.mapPlanePointer.transform.localPosition = new Vector3(mapWidgetSize.x * planePosition.x, mapWidgetSize.y * planePosition.y, 0f);
+-            this.mapPlanePointer.transform.localPosition += mapWidgetOffset;
++            this.mapPlanePointer.transform.localPosition = this.FullMapPointer(activeMapNo, planePosition, mapWidgetSize); // [ff9mapkit s177]
+         }
+         else
+         {
+@@ -862,6 +863,114 @@ public class WorldHUD : UIScene
+                 Memoria.WorldConfiguration.NoteMapDotDrawn(i, activeMapNo); // [ff9mapkit s175] one log line per mod dot drawn
+             }
+         }
++        this.NoteFullMapGeometry(activeMapNo, locationIndex); // [ff9mapkit s177] the arrow and the dots in screen pixels
++    }
++
++    // [ff9mapkit s177] THE MAP GEOMETRY LOG: where the party arrow and every dot are drawn, in screen pixels (bottom-left
++    // origin, the UI camera's), with the map image's own rect, so the arrow can be judged against the dots and the art.
++    // One [Minimap] line per full-map opening and one per minimap showing (after a world load or a Select back to it).
++    private Boolean noteMinimapGeometry = true;
++    private Vector3 stockArrowPosition;
++
++    // [ff9mapkit s177] THE POINTERS IN THE DOTS' FRAME: a pointer goes where a dot for its world point is centred -- the
++    // dots' own placement below (12.5 + vx * mx, -12.5 - vy * my + H, under the panel at referencePosition), which the
++    // arrow shares a parent with. `navi` is the w_naviGetPos point stock placed it by.
++    private Vector3 FullMapPointer(Int32 mapNo, Vector2 navi, Vector2 mapWidgetSize)
++    {
++        Vector2 dot = Memoria.WorldConfiguration.FullMapDotPixel(mapNo, navi);
++        return this.referencePosition + new Vector3(12.5f + dot.x * UIManager.ResourceXMultipier, -12.5f - dot.y * UIManager.ResourceYMultipier + mapWidgetSize.y, 0f);
++    }
++
++    private static String ScreenPoint(Camera cam, Vector3 world)
++    {
++        Vector3 p = cam.WorldToScreenPoint(world);
++        return String.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:F1}, {1:F1})", p.x, p.y);
++    }
++
++    private static String ScreenRect(Camera cam, Transform t)
++    {
++        Bounds b = NGUIMath.CalculateAbsoluteWidgetBounds(t);
++        Vector3 lo = cam.WorldToScreenPoint(b.min);
++        Vector3 hi = cam.WorldToScreenPoint(b.max);
++        return String.Format(System.Globalization.CultureInfo.InvariantCulture, "({0:F1}, {1:F1})-({2:F1}, {3:F1})", lo.x, lo.y, hi.x, hi.y);
++    }
++
++    private static String ScreenCenter(Camera cam, Transform t)
++    {
++        return ScreenPoint(cam, NGUIMath.CalculateAbsoluteWidgetBounds(t).center);
++    }
++
++    private void NoteFullMapGeometry(Int32 activeMapNo, Int32 dotCount)
++    {
++        try
++        {
++            Camera cam = NGUITools.FindCameraForLayer(base.gameObject.layer);
++            if (cam == null)
++                return;
++            System.Text.StringBuilder dots = new System.Text.StringBuilder();
++            for (Int32 k = 0; k < dotCount && k < this.locationPointerList.Count; k++)
++            {
++                WorldHUD.LocationPostionHudData d = this.locationPointerList[k];
++                ff9.navipos p = ff9.w_naviLocationPos[activeMapNo, d.locationId];
++                dots.AppendFormat(" {0}:{1},{2}={3}", d.locationId, p.vx, p.vy, ScreenCenter(cam, d.transform));
++            }
++            Vector3 party = ff9.w_moveActorPtr != null ? ff9.w_moveActorPtr.RealPosition : Vector3.zero;
++            Memoria.Prime.Log.Message(String.Format(System.Globalization.CultureInfo.InvariantCulture,
++                "[Minimap] full map {0}: party at world ({1:F1}, {2:F1}); arrow centre {3}, pivot {4}; cone pivot {5}; cursor pivot {6}; "
++                + "map widget {7} ({8}x{9}, rect {10}); scale ({11:F4}, {12:F4}); screen {13}x{14}; stock arrow {16}; dots{15}",
++                activeMapNo, party.x, party.z, ScreenCenter(cam, this.mapPlayerPointer.transform), ScreenPoint(cam, this.mapPlayerPointer.transform.position),
++                ScreenPoint(cam, this.mapPlayerVision.transform.position), ScreenPoint(cam, this.mapPointerWidget.transform.position),
++                this.mapWidget.name, this.mapWidget.width, this.mapWidget.height, ScreenRect(cam, this.mapWidget.transform),
++                UIManager.ResourceXMultipier, UIManager.ResourceYMultipier, Screen.width, Screen.height, dots,
++                ScreenPoint(cam, this.mapPlayerPointer.transform.parent != null ? this.mapPlayerPointer.transform.parent.TransformPoint(this.stockArrowPosition) : this.stockArrowPosition)));
++            this.NoteMapImages(cam, this.FullMapPanel, "full map " + activeMapNo);
++        }
++        catch (Exception e)
++        {
++            Memoria.Prime.Log.Warning("[Minimap] full map geometry: " + e.Message);
++        }
++    }
++
++    private void NoteMinimapGeometry()
++    {
++        if (!this.noteMinimapGeometry)
++            return;
++        this.noteMinimapGeometry = false;
++        try
++        {
++            Camera cam = NGUITools.FindCameraForLayer(base.gameObject.layer);
++            if (cam == null)
++                return;
++            Vector3 party = ff9.w_moveActorPtr != null ? ff9.w_moveActorPtr.RealPosition : Vector3.zero;
++            Memoria.Prime.Log.Message(String.Format(System.Globalization.CultureInfo.InvariantCulture,
++                "[Minimap] minimap {0}: party at world ({1:F1}, {2:F1}); arrow centre {3}, pivot {4}; cone pivot {5}; "
++                + "minimap widget {6} ({7}x{8}, rect {9}); sprite {10} '{11}' ({12}x{13}, rect {14}); screen {15}x{16}",
++                ff9.w_naviMapno, party.x, party.z, ScreenCenter(cam, this.miniMapPlayerPointer.transform), ScreenPoint(cam, this.miniMapPlayerPointer.transform.position),
++                ScreenPoint(cam, this.miniMapPlayerVision.transform.position),
++                this.miniMapWidget.name, this.miniMapWidget.width, this.miniMapWidget.height, ScreenRect(cam, this.miniMapWidget.transform),
++                this.miniMapSprite.name, this.miniMapSprite.spriteName, this.miniMapSprite.width, this.miniMapSprite.height, ScreenRect(cam, this.miniMapSprite.transform),
++                Screen.width, Screen.height));
++            this.NoteMapImages(cam, this.MiniMapPanel, "minimap");
++        }
++        catch (Exception e)
++        {
++            Memoria.Prime.Log.Warning("[Minimap] minimap geometry: " + e.Message);
++        }
++    }
++
++    // every textured widget under a panel (the map images): its name, its texture, its rect on screen
++    private void NoteMapImages(Camera cam, GameObject panel, String what)
++    {
++        System.Text.StringBuilder images = new System.Text.StringBuilder();
++        foreach (UIWidget w in panel.GetComponentsInChildren<UIWidget>(false))
++        {
++            if (w.width < 100 || w.height < 100)
++                continue;
++            Texture tex = w.mainTexture;
++            images.AppendFormat(" {0} [{1} {2}x{3}{4}] {5};", w.name, w.GetType().Name, w.width, w.height,
++                tex != null ? ", texture " + tex.name + " " + tex.width + "x" + tex.height : "", ScreenRect(cam, w.transform));
++        }
++        Memoria.Prime.Log.Message("[Minimap] " + what + " images:" + images);
+     }
+ 
+     private void DisplayLocationName(Int32 indexId)
+diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+index a53824d..5a73c9a 100644
+--- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
++++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+@@ -415,6 +415,25 @@ namespace Memoria
+         public const Single MapDotScaleX = 240f / 1536f;
+         public const Single MapDotScaleY = 200f / 1280f;
+ 
++        // [ff9mapkit s177] THE DOTS' FRAME, for the pointers. Map 1's stock dots sit at x * 240/1536, -z * 200/1280 (every
++        // live one within a few pixels, median 0.3); map 0's (the disc-1 Mist chart) are hand-placed, and this is the
++        // least-squares fit to its 26 stock dots (ff9mapkit mapdots.MIST_FIT: residuals median 0.7).
++        public const Single MistDotScaleX = 0.27332f, MistDotOffsetX = -177.724f;
++        public const Single MistDotScaleY = 0.27168f, MistDotOffsetY = -135.264f;
++
++        /// <summary>[ff9mapkit s177] A point the full map placed through ff9.w_naviGetPos (0-1 across the map, y up),
++        /// in the stock dot table's own pixels for that map: where a dot for the same world point is drawn.</summary>
++        public static Vector2 FullMapDotPixel(Int32 mapNo, Vector2 navi)
++        {
++            if (mapNo == 1)
++            {
++                Single x = navi.x * 1536f, mz = (1f - navi.y) * 1280f;
++                return new Vector2(x * MapDotScaleX, mz * MapDotScaleY);
++            }
++            Single mx = 645.12f + navi.x * (1536f - 645.12f), mmz = 428.800018f + (1f - navi.y) * (1280f - 428.800018f);
++            return new Vector2(MistDotScaleX * mx + MistDotOffsetX, MistDotScaleY * mmz + MistDotOffsetY);
++        }
++
+         /// <summary>[ff9mapkit s175] One past the highest location id the full map has to look at (64 = stock).</summary>
+         public static Int32 MapLocationEnd { get; private set; } = StockMapLocationCount;
+ 

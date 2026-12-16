@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — the party arrow on the world map
+- On the full world map (Select) the party arrow was drawn up to about 20 pixels west of where the party stands, and
+  north of it near the top edge, so it sat beside the dot of the place it was standing on rather than over it. The
+  arrow, its view cone, the pointing hand and the chocobo and airship icons now go where the dots go, on both the
+  disc-1 Mist chart and the full world map. Needs the Dream World IX engine: memoria-patch **s177**
+  (`s177-world-map-arrow-on-dots.patch`). Proven in game by the harness (`studies/overworld-editor/C41.md`).
+
 ### Added — random battles on land you made
 - Land made on open sea has no random battles (it is the safe road). `world-fights` gives a landmass its own, from a
   point on it: `--like AREA` copies the game's own fights of a region on your land's kind of ground (grass, desert,

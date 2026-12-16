@@ -201,7 +201,19 @@ cannot reach these**; the only no-DLL override is the legacy Memoria `[Import] T
 a pre-rendered **language-keyed sprite** (`FF9UIDataTool.LoadWorldTitle`, from `WorldHUD.SetContinentTitleSprite`); rect/fade timing
 tunable via `WorldConfiguration` `Title` tokens (FolderNames-stacked), but the TRIGGER is hardcoded.
 
-**4. Player/vehicle BLIP.** live `ff9.w_naviGetPos(x,z)` world→normalized projection.
+**4. Player/vehicle BLIP.** live `ff9.w_naviGetPos(x,z)` world→normalized projection, with TWO REGIMES keyed on
+`ff9.w_naviMapno` (set at world load: `1` from scenario 5990 on, else `0`; the debug menu can override it): map 0 =
+the disc-1 Mist chart, `sx = (x − 645.12) / 890.88`, `sy = 1 − (−z − 428.8) / 851.2` (a close-up window); map 1 =
+the whole world, `sx = x / 1536`, `sy = 1 − (−z) / 1280`. Any other value leaves the point at (0, 0). Its `mode`
+argument is never read. The corner minimap places the arrow at `(W·sx, H·sy)` over its own image.
+
+**The full map's west bias (fixed by engine patch s177, 2026-12-16; `studies/overworld-editor/C41.md`).** Stock
+drew the full map's arrow, view cone, hand and vehicle icons at `(W−96, H−80)·(sx, sy) + (−18, 14)` on map 1 and
+`(W−100, H−90)·(sx, sy) + (0, 32)` on map 0, while the dots go at `12.5 + vx·mx, −12.5 − vy·my + H` under the same
+parent (mx, my = `UIManager.ResourceX/YMultipier`). Measured in game: 10 screen px west of the dot frame on the
+Mist continent, 19 west and 16 north at the far-west edge (1280x720). s177 places every pointer where a dot for its
+world point is centred (map 1: `x·240/1536, −z·200/1280`, the stock dots' own scale; map 0: the fit to the 26
+stock Mist-chart dots); the lab holds it within 0.1 px. On stock Memoria the bias remains.
 
 **⚠ don't confuse:** `ff9.w_worldLocX/Z/SENum` is a **3-entry** proximity/SE table (Cleyra / Wind
 Shrine / Earth Shrine), NOT the 64-marker table. And the field-entry place-name banner is the *separate*,
