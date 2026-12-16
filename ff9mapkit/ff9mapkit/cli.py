@@ -7582,6 +7582,73 @@ def _cmd_world_fights(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_world_handling(args: argparse.Namespace) -> int:
+    """How each vehicle handles on the world map (world/handling.py, rung C43): speed, turning, climb, random battles,
+    the ground it goes on, its music -- the folder's StreamingAssets/Data/World/TransportControls.csv, which stock
+    Memoria reads at every world load."""
+    import json
+    from pathlib import Path
+    from .world import handling as H
+
+    def report(out):
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    def refuse(msg):
+        print(msg, file=sys.stderr)
+        report({"ok": False, "refused": {"gate": "handling", "message": msg, "detail": "", "where": []}})
+        return 2
+
+    def rows_json(rows):
+        return {r["vehicle"]: {k: v for k, v in r.items() if k != "words"} for r in rows.values()}
+
+    edit = {}
+    for key in ("speed", "turn", "climb", "battles", "ground", "music"):
+        v = getattr(args, key, None)
+        if v is not None:
+            edit[key] = v
+    try:
+        if not edit and not args.reset and not args.reset_all:
+            cur = H.current(args.mod_folder, game=args.game)
+            st = cur["standing"]
+            report({"ok": True, "reads": cur["reads"], "rows": rows_json(cur["rows"]),
+                    "above": [str(a) for a in st["above"]], "mine": str(st["mine"]),
+                    "mine_exists": st["mine"].is_file()})
+            print(f"the game reads its vehicle table from {cur['reads']}:")
+            for i in range(10):
+                print(f"  {H.say(cur['rows'][i])}"
+                      + ("" if not cur["rows"][i]["changed"] else "  [changed]"))
+            if st["above"]:
+                print(f"  ({st['above'][0].parents[3].name} loads before {args.mod_folder} and owns the table)")
+            return 0
+        if (edit or args.reset) and not args.vehicle:
+            return refuse("world-handling needs --vehicle NAME for an edit or --reset (or --reset-all)")
+        mode = H.vehicle(args.vehicle) if args.vehicle else None
+        out = H.put(args.mod_folder, game=args.game, edits={mode: edit} if edit else None,
+                    reset=[mode] if args.reset else (), reset_all=args.reset_all, dry_run=args.dry_run)
+    except (H.HandlingRefused, ValueError) as e:
+        return refuse(str(e))
+    report({"ok": True, "dry_run": bool(args.dry_run), "path": out["path"], "done": out["done"],
+            "backup": out["backup"], "said": {H.VEHICLES[m][1]: w for m, w in out["said"].items()},
+            "rows": rows_json(out["rows"]), "to_stock": out["to_stock"]})
+    head = "PLAN (dry run -- nothing written)" if args.dry_run else "vehicle handling"
+    print(f"{head}:")
+    for m, words in out["said"].items():
+        print(f"  {H.vehicle_words(m)}: {', '.join(words)}")
+    for m in range(10):
+        if out["rows"][m]["changed"] or m in out["said"]:
+            print(f"    -> {H.say(out['rows'][m])}")
+    verb = {"written": "would write" if args.dry_run else "wrote", "unchanged": "left as it was",
+            "deleted": "would delete" if args.dry_run else "deleted (every vehicle is the game's own again)",
+            "none": "nothing to write (every vehicle is the game's own)"}[out["done"]]
+    print(f"  {verb}: {out['path']}")
+    if out["backup"]:
+        print(f"  (the table that was there, not written by the kit, is kept as {out['backup']})")
+    if not args.dry_run and out["done"] in ("written", "deleted"):
+        print("  The game reads it at every world-map load: no relaunch, the next world load takes it.")
+    return 0
+
+
 def _cmd_world_landmark(args: argparse.Namespace) -> int:
     """The front door for an enterable place on the world map (world/landmark.py): a world point, the field it
     enters and its name -- the lanes, the nameplate case and the building's collision law chosen for you, every
@@ -12900,6 +12967,40 @@ def build_parser() -> argparse.ArgumentParser:
     wft.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
     wft.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")
     wft.set_defaults(func=_cmd_world_fights)
+
+    whd = sub.add_parser("world-handling",
+                         help="how each vehicle handles on the world map: speed, turning, climb, random battles, the "
+                              "ground it goes on, its music. With no edit, says the table the game reads. Written "
+                              "into the folder's StreamingAssets/Data/World/TransportControls.csv, read at every "
+                              "world load (stock Memoria, no relaunch). Speeds stop where the game's own vehicles "
+                              "prove them safe (a chocobo's 200 on the ground, an airship's 500) and the boat's "
+                              "measured 480")
+    whd.add_argument("--mod-folder", required=True, help="the mod folder to write (usually FF9CustomMap-world)")
+    whd.add_argument("--vehicle", default=None,
+                     help="walking, yellow, light-blue, red, deep-blue, gold, gold-flying, boat, hilda-garde, "
+                          "invincible (or the travel mode 0-9)")
+    whd.add_argument("--speed", default=None, help="a speed (the game's own: walking 112, chocobo 200, the gold "
+                                                   "chocobo flying 300, the boat 240, the airships 500), or a "
+                                                   "percent of the game's own, e.g. 150%%")
+    whd.add_argument("--turn", type=int, default=None, help="how fast it turns, 1-255 (the boat and the flyers)")
+    whd.add_argument("--climb", type=int, default=None, help="how fast it climbs, 1-255 (the flyers)")
+    whd.add_argument("--battles", default=None, choices=["on", "off"],
+                     help="random battles while riding it (on: for the party on foot and the chocobos only)")
+    whd.add_argument("--ground", default=None,
+                     choices=["walking", "light-blue", "red", "deep-blue", "boat", "airship"],
+                     help="where it goes, as that vehicle goes: on foot and the chocobos may take a set that holds "
+                          "their own (walking < light-blue: rivers and shallows < red: mountains < deep-blue: the "
+                          "sea < airship: everywhere)")
+    whd.add_argument("--music", default=None,
+                     help="the song while riding: world (it follows the story), chocobo, hilda-garde, "
+                          "another-nightmare, kuja, desert-palace, faerie-battle, steiner (not for walking or the "
+                          "Invincible: the game sets those itself)")
+    whd.add_argument("--reset", action="store_true", help="put --vehicle back to the game's own handling")
+    whd.add_argument("--reset-all", action="store_true",
+                     help="every vehicle back to the game's own (the folder's table goes)")
+    whd.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
+    whd.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")
+    whd.set_defaults(func=_cmd_world_handling)
 
     wlm = sub.add_parser("world-landmark",
                          help="THE FRONT DOOR for an enterable place on the world map -- a town, a tower, a cave "

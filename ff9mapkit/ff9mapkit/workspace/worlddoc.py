@@ -79,7 +79,8 @@ BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a 
                          "forest", "mountain", "hill", "transplant",    # (the relief and the coast carry: rung C33)
                          "prefab", "save_prefab",             # (a prefab placed, and one saved: rung C34)
                          "coast",                             # (the coast of an island made there only: rung C38)
-                         "fights"})                           # (the fights on its land: rung C40)
+                         "fights",                            # (the fights on its land: rung C40)
+                         "handling"})                         # (one vehicle table for every world: rung C43)
 
 #: Shape a coast's menu tooltip on a blank world, where it shapes only the islands this draft made (rung C38).
 BLANK_COAST_TIP = ("Shape the coast of an island this draft made here: click its coast, set how much of it and how far "
@@ -564,6 +565,7 @@ class WorldDoc(QWidget):
         self._landmark_runner = landmark_runner
         self._landmark_seams = landmark_seams or {}
         self._fights = None                        # the fights tool (rung C40): built on the first Set-the-fights click
+        self._handling_ask = None                  # the vehicle-handling dialog's opener (rung C43; a test's seam)
         self._fights_runner = fights_runner
         self._fights_seams = fights_seams or {}
         self._prefab = None                        # the prefab tool (rung P3): built on the first Add-a-prefab click
@@ -789,10 +791,9 @@ class WorldDoc(QWidget):
         self.tools_btn = QPushButton("Edit the map")
         self.tools_btn.setProperty("role", "quiet")
         self.tools_btn.setToolTip("Add a whole prefab landmass, a forest, a mountain, a hill or an island, reshape "
-                                  "the ground, add an enterable landmark, set the fights on your land, shape or carry a coast, move the river or "
-                                  "sink an island: each tool's "
-                                  "card shows where it is lawful, its own world verb judges it, and Accept writes it to "
-                                  "a draft the game does not load.")
+                                  "the ground, add an enterable landmark, set the fights on your land, set how the "
+                                  "vehicles handle, shape or carry a coast, add a beach, move the river or sink an "
+                                  "island: each tool shows where it is lawful and its own world verb judges it.")
         menu = QMenu(self.tools_btn)
         self.tool_actions = {}
         for key, text, tip in (
@@ -823,6 +824,10 @@ class WorldDoc(QWidget):
                  "fights on its kind of ground or one battle of your choosing, and how often. world-fights plans it; "
                  "it is written into the folder itself (not a draft) and read at every world load. Needs the Dream "
                  "World IX engine (patch s176)."),
+                ("handling", "Vehicle handling…", "How each vehicle moves on the world map -- speed, turning, climb, "
+                 "random battles, the ground it goes on, its music: world-handling's laws hold each value where the "
+                 "game's own vehicles (and the harness) prove it. Written into the folder's vehicle table itself, not "
+                 "a draft, and read at every world-map load."),
                 ("coast", "Shape a coast", "Morph a real island's coast in place: click a cliff or a beach; only the "
                  "lawful windows and depths are offered, and world-transplant judges it. On an island this draft "
                  "made, push a stretch of its coast out or pull it in: world-island judges the island with it, and "
@@ -1439,6 +1444,16 @@ class WorldDoc(QWidget):
     def open_fights(self, *, sync=False):
         """The Set-the-fights menu entry (rung C40)."""
         return self._open_carry("fights", sync=sync)
+
+    def open_handling(self):
+        """The Vehicle-handling menu entry (rung C43): the folder's vehicle table in a dialog (not a draft: it writes
+        the folder itself, through its own buttons). Returns the dialog's result, or None with nothing to edit."""
+        root = getattr(self._census, "root", None) if self._census is not None else None
+        if root is None or self._game is None:
+            self._prefab_note("Vehicle handling needs a world folder read first.", "warn")
+            return None
+        from .worldhandling import ask_handling
+        return (self._handling_ask or ask_handling)(self, root, self._game)
 
     def open_river(self, *, sync=False):
         """The Move-the-river menu entry."""

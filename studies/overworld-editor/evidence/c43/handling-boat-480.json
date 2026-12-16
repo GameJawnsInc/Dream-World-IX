@@ -1,0 +1,137 @@
+{
+ "ok": true,
+ "dry_run": false,
+ "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\StreamingAssets\\Data\\World\\TransportControls.csv",
+ "done": "written",
+ "backup": null,
+ "said": {
+  "boat": [
+   "speed 480"
+  ]
+ },
+ "rows": {
+  "walking": {
+   "vehicle": "walking",
+   "moves": "on the ground",
+   "speed": 112,
+   "stock_speed": 112,
+   "turn": null,
+   "climb": null,
+   "battles": true,
+   "ground": "walking",
+   "music": null,
+   "changed": []
+  },
+  "yellow": {
+   "vehicle": "yellow",
+   "moves": "on the ground",
+   "speed": 200,
+   "stock_speed": 200,
+   "turn": null,
+   "climb": null,
+   "battles": false,
+   "ground": "walking",
+   "music": 1,
+   "changed": []
+  },
+  "light-blue": {
+   "vehicle": "light-blue",
+   "moves": "on the ground",
+   "speed": 200,
+   "stock_speed": 200,
+   "turn": null,
+   "climb": null,
+   "battles": false,
+   "ground": "light-blue",
+   "music": 1,
+   "changed": []
+  },
+  "red": {
+   "vehicle": "red",
+   "moves": "on the ground",
+   "speed": 200,
+   "stock_speed": 200,
+   "turn": null,
+   "climb": null,
+   "battles": false,
+   "ground": "red",
+   "music": 1,
+   "changed": []
+  },
+  "deep-blue": {
+   "vehicle": "deep-blue",
+   "moves": "on the ground",
+   "speed": 200,
+   "stock_speed": 200,
+   "turn": null,
+   "climb": null,
+   "battles": false,
+   "ground": "deep-blue",
+   "music": 1,
+   "changed": []
+  },
+  "gold": {
+   "vehicle": "gold",
+   "moves": "on the ground",
+   "speed": 200,
+   "stock_speed": 200,
+   "turn": null,
+   "climb": null,
+   "battles": false,
+   "ground": "deep-blue",
+   "music": 1,
+   "changed": []
+  },
+  "gold-flying": {
+   "vehicle": "gold-flying",
+   "moves": "flying",
+   "speed": 300,
+   "stock_speed": 300,
+   "turn": 30,
+   "climb": 128,
+   "battles": false,
+   "ground": "airship",
+   "music": 1,
+   "changed": []
+  },
+  "boat": {
+   "vehicle": "boat",
+   "moves": "sailing",
+   "speed": 480,
+   "stock_speed": 240,
+   "turn": 36,
+   "climb": null,
+   "battles": false,
+   "ground": "boat",
+   "music": 0,
+   "changed": [
+    "speed_move"
+   ]
+  },
+  "hilda-garde": {
+   "vehicle": "hilda-garde",
+   "moves": "flying",
+   "speed": 500,
+   "stock_speed": 500,
+   "turn": 13,
+   "climb": 255,
+   "battles": false,
+   "ground": "airship",
+   "music": 2,
+   "changed": []
+  },
+  "invincible": {
+   "vehicle": "invincible",
+   "moves": "flying",
+   "speed": 500,
+   "stock_speed": 500,
+   "turn": 13,
+   "climb": 255,
+   "battles": false,
+   "ground": "airship",
+   "music": null,
+   "changed": []
+  }
+ },
+ "to_stock": false
+}
