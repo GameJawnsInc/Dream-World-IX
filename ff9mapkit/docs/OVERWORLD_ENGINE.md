@@ -887,6 +887,40 @@ pass and the deploy pass (tweak objects are stateful — the CLI wires this auto
 `tweaks_factory`). Deterministic builders make a re-deploy byte-identical — re-running the shipped layout over the
 live folder changes ZERO bytes. **Requires the custom engine (s34 + `Donor.txt`); RELAUNCH.**
 
+### `world-boat` — a boat of your own (stock Memoria)
+
+```
+world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --name Kestrel     # place (again: moves it)
+world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --when 10500       # only while story flag 10500 is set
+world-boat --mod-folder FF9CustomMap-world                                   # says the folder's boat
+world-boat --mod-folder FF9CustomMap-world --remove
+```
+
+**One ship.** The engine drives exactly one ship actor, the one whose `SetObjectIndex` is 8 (index = travel mode
++ 1), steered by the Blue Narciss's row of the vehicle table (mode 7, so `world-handling --vehicle boat` sets its
+speed too). The kit's boat is the Narciss hull in that slot, written into every free-roam world state whose script has
+no index-8 actor of its own: 9000, 9005, 9007, 9008, 9009, 9010 and 9011. Not 9003/9006 (the game's own boat), not
+the cutscene states, not 9002 (its party anchor is not index 1).
+
+**The point** must be water a boat floats on (topograph 53, 54 or 57 under the hull) with ground to stand on within 32
+units, on both asset trees (disc 4 too, or the disc-4 state is left out). Nearer is better: the board box is 40 units.
+
+**Aboard and ashore** follow the game's own protocol (`studies/custom-vehicle/`): within 40 units on foot the boat
+summons its own nameplate (a virgin case, as a landmark's), Confirm boards; Confirm or Cancel at sea asks the engine's
+getoff service, which lands the party only when the tile ahead of the bow is beach wash (53) with ground round it.
+
+**Where it waits:** while sailing the boat writes its place every frame into save bytes 1990-1997 (X, Z, facing and
+the placement's stamp, `flags.BOAT_PARK_BYTE`), and every world load puts it back there. Placing it at another point
+changes the stamp, so it starts from the new point in every save. The world's name table is read at launch: relaunch
+once for the name.
+
+**The plate, from an object that is not a tile trigger** (three laws, `studies/overworld-editor/C44.md`): the world
+script's main loop resets `Map.Byte[24]` to 100, so it is never a boarding gate (gate on `Map.Byte[39]`, the last plate
+summoned); entry 1 opens the plate windows only for a summon made from object 0, so the boat asks object 0 to run a
+relay (`RunScriptAsync(6, 0, 44)`) holding stock's own summon; and with the plate up (`Byte[24]` = the bare case, in
+[1, 90)) entry 1's native confirm path would fade to black and write the region key (`Global.Int16[2] = 9999`), so
+the relay puts the byte back to 100 on Confirm before entry 1 runs.
+
 ### `world-handling` — how each vehicle handles (stock Memoria, no relaunch)
 
 Stock Memoria replaces the world map's whole vehicle table from `StreamingAssets/Data/World/TransportControls.csv` at

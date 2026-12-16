@@ -2931,7 +2931,7 @@ def validate(project: FieldProject) -> list[str]:
             problems.append(f"[[qte]] duplicate name {qs.name!r}")
         qte_names.add(qs.name)
         _modal_results.append((f"[[qte]] {qs.name!r}", qs.result))
-    # A modal `result` word vs the project's OWN story flags: the result home (bytes 1990-2005) is
+    # A modal `result` word vs the project's OWN story flags: the result home (bytes 1998-2005) is
     # deliberately UNRESERVED in flags.py, so each side's own validator passes -- an authored [[flag]]
     # (or any gate index) landing inside a result word's 16 bits is clobbered whole-word on every
     # submit/bout, and the flag write corrupts the score right back. Only HERE are both channels known.

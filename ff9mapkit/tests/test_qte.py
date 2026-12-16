@@ -289,7 +289,7 @@ def test_validate_negatives(tmp_path):
 
 
 def test_result_word_cannot_overlap_an_authored_story_flag(tmp_path):
-    """Lane D (2026-08): the modal-result home (bytes 1990-2005) is deliberately UNRESERVED in flags.py,
+    """Lane D (2026-08): the modal-result home (bytes 1998-2005 since C44) is deliberately UNRESERVED in flags.py,
     so a [[flag]] there and a [[qte]]/[[numeric_input]] `result` word there each pass their OWN validator
     -- and every submit/bout then whole-word-writes the flag away, silently. The canonical guidance even
     steers both channels into the same bytes (result 'e.g. 2000'; a flag author picking a high index 'out
@@ -313,8 +313,8 @@ def test_result_word_cannot_overlap_an_authored_story_flag(tmp_path):
     f2.write_text(ni, encoding="utf-8")
     probs2 = BLD.validate(BLD.FieldProject.load(f2))
     assert any("bid" in pr and "result 1998" in pr and "15984" in pr for pr in probs2), probs2
-    # a flag CLEAR of the word stays legal (byte 1990 = bit 15920; the word owns 1998-1999)
-    ok = _TOML + '\n[[flag]]\nname = "duel_won"\nindex = 15920\n'
+    # a flag CLEAR of the word stays legal (byte 2000 = bit 16000; the word owns 1998-1999, the boat 1990-1997)
+    ok = _TOML + '\n[[flag]]\nname = "duel_won"\nindex = 16000\n'
     f3 = tmp_path / "ok.field.toml"
     f3.write_text(ok, encoding="utf-8")
     assert BLD.validate(BLD.FieldProject.load(f3)) == []

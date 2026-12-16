@@ -5,6 +5,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a boat of your own on the world map
+
+- `world-boat --mod-folder F --at X,Z --name NAME` places a boardable boat (the Blue Narciss hull) on water by a
+  shore, in every world state the game's own boat is not in. Walk up, its nameplate shows, Confirm boards; Cancel
+  lands on a beach the game's way. It waits where you leave it, across fields, world loads and saves (save bytes
+  1990-1997, now a reserved region: `[[qte]]`/`[[numeric_input]]` results and story flags there are refused).
+  `--when FLAG` shows it only while a story flag is set; `--remove` takes it out; with no `--at` it says the
+  folder's boat. Its speed is the boat's row of `world-handling`.
+
 ### Added — how each vehicle handles on the world map, editable
 
 - `world-handling` sets a vehicle's speed (a number or a percent of the game's own), turning, climb, random battles,

@@ -1,0 +1,345 @@
+{
+  "label": "c44-boat",
+  "when": "2026-12-16T18:12:09",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "fail",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8378880,
+    "mtime": "2026-12-16T14:22:11",
+    "sha256": "5b41329063e1afaf1f175ac0f2a51fd0a0a84299a5880b7fc3eeab9205de8eb9"
+  },
+  "checks_recorded": 14,
+  "passed": false,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-FAILED-1.jsonl",
+      "states-FAILED-2.jsonl",
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 106,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 59.892,
+    "fps_lo": 57.65,
+    "fps_hi": 63.079,
+    "tick_hz": 30.0,
+    "per_frame": 0.5009,
+    "source": "mtime",
+    "samples": 55,
+    "frame": 992,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 59.483,
+        "fps_lo": 57.696,
+        "fps_hi": 62.495,
+        "tick_hz": 30.0,
+        "per_frame": 0.5043,
+        "source": "mtime",
+        "samples": 8,
+        "frame": 897,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797462646.743
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1090,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:52.704",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "21",
+      "state": {
+        "frame": 1090,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:52.706",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the route is on world 9000 (no boat of the game's own)",
+      "detail": "{\"world\": 9000, \"x\": 963.234, \"y\": 3.0859375, \"z\": -718.91, \"ctl\": 0, \"scenario\": 4000, \"topo\": 0, \"area\": 9}",
+      "state": {
+        "frame": 1106,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:53.020",
+      "seq": 13
+    },
+    {
+      "ok": true,
+      "what": "Confirm on the islet boarded the boat (travel mode 7)",
+      "detail": "{\"world\": 9000, \"x\": 480, \"y\": -0.703125, \"z\": -1133, \"ctl\": 7, \"scenario\": 4000, \"topo\": 53, \"area\": 0}",
+      "state": {
+        "frame": 1414,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          122880,
+          -290048
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:58.208",
+      "seq": 20
+    },
+    {
+      "ok": true,
+      "what": "aboard, the hull is where the boat was placed",
+      "detail": "{\"world\": 9000, \"x\": 480, \"y\": -0.703125, \"z\": -1133, \"ctl\": 7, \"scenario\": 4000, \"topo\": 53, \"area\": 0}",
+      "state": {
+        "frame": 1414,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          122880,
+          -290048
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:58.210",
+      "seq": 20
+    },
+    {
+      "ok": true,
+      "what": "the parked place carries this placement's stamp and the hull's point",
+      "detail": "{\"x\": 480.0, \"z\": -1133.0, \"face\": 0, \"stamp\": 230, \"raw\": [0, 224, 1, 0, 147, 251, 0, 230]}",
+      "state": {
+        "frame": 1414,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          122880,
+          -290048
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:10:58.212",
+      "seq": 20
+    },
+    {
+      "ok": true,
+      "what": "the parked place follows the hull at sea",
+      "detail": "{\"here\": {\"world\": 9000, \"x\": 480, \"y\": -0.703125, \"z\": -1239.846, \"ctl\": 7, \"scenario\": 4000, \"topo\": 57, \"area\": 0}, \"parked\": {\"x\": 480.0, \"z\": -1239.84765625, \"face\": 0, \"stamp\": 230, \"raw\": [0, 224, 1, 39, 40, 251, 0, 230]}}",
+      "state": {
+        "frame": 1988,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          122880,
+          -317400.7
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:07.856",
+      "seq": 27
+    },
+    {
+      "ok": true,
+      "what": "Cancel put the party ashore on the islet",
+      "detail": "{\"world\": 9000, \"x\": 491.086, \"y\": 0.609375, \"z\": -1125.457, \"ctl\": 0, \"scenario\": 4000, \"topo\": 30, \"area\": 50}",
+      "state": {
+        "frame": 3776,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          125718,
+          -288117
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:37.814",
+      "seq": 55
+    },
+    {
+      "ok": true,
+      "what": "the boat was left well away from where it was placed",
+      "detail": "{\"x\": 494.203125, \"z\": -1128.53515625, \"face\": 127, \"stamp\": 230, \"raw\": [52, 238, 1, 119, 151, 251, 127, 230]}",
+      "state": {
+        "frame": 3776,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          125718,
+          -288117
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:37.817",
+      "seq": 55
+    },
+    {
+      "ok": true,
+      "what": "after a world reload the boat waits where it was LEFT",
+      "detail": "{\"aboard\": {\"world\": 9000, \"x\": 494.203, \"y\": -0.5078125, \"z\": -1128.535, \"ctl\": 7, \"scenario\": 4000, \"topo\": 53, \"area\": 0}, \"left\": {\"x\": 494.203125, \"z\": -1128.53515625, \"face\": 127, \"stamp\": 230, \"raw\": [52, 238, 1, 119, 151, 251, 127, 230]}}",
+      "state": {
+        "frame": 4112,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          126516,
+          -288905
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:45.105",
+      "seq": 61
+    },
+    {
+      "ok": true,
+      "what": "and Cancel lands from there again (its facing came back too)",
+      "detail": "{\"world\": 9000, \"x\": 491.031, \"y\": 0.58203125, \"z\": -1125.516, \"ctl\": 0, \"scenario\": 4000, \"topo\": 30, \"area\": 50}",
+      "state": {
+        "frame": 4248,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          125704,
+          -288132
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:47.391",
+      "seq": 63
+    },
+    {
+      "ok": false,
+      "what": "with the parked place poked to the C42 beach, a reload puts the boat there",
+      "detail": "{\"world\": 9000, \"x\": 673.898, \"y\": 2.359375, \"z\": -1166.398, \"ctl\": 0, \"scenario\": 4000, \"topo\": 31, \"area\": 50}",
+      "state": {
+        "frame": 4614,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172518,
+          -298598
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:55.272",
+      "seq": 79,
+      "states": "states-FAILED-1.jsonl",
+      "shot": "FAILED-1.png",
+      "shot_skipped": null
+    },
+    {
+      "ok": true,
+      "what": "ashore again on the C42 beach",
+      "detail": "{\"world\": 9000, \"x\": 673.898, \"y\": 2.359375, \"z\": -1166.398, \"ctl\": 0, \"scenario\": 4000, \"topo\": 31, \"area\": 50}",
+      "state": {
+        "frame": 4766,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172518,
+          -298598
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:11:57.951",
+      "seq": 82
+    },
+    {
+      "ok": false,
+      "what": "with another placement's stamp, the boat starts from its placed point",
+      "detail": "{\"world\": 9000, \"x\": 493, \"y\": 2.7109375, \"z\": -1115, \"ctl\": 0, \"scenario\": 4000, \"topo\": 0, \"area\": 50}",
+      "state": {
+        "frame": 5098,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          126208,
+          -285440
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T18:12:05.130",
+      "seq": 90,
+      "states": "states-FAILED-2.jsonl",
+      "shot": "FAILED-2.png",
+      "shot_skipped": null
+    }
+  ]
+}

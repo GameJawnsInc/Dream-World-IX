@@ -7649,6 +7649,76 @@ def _cmd_world_handling(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_world_boat(args: argparse.Namespace) -> int:
+    """A boat of your own on the world map (world/boat.py, rung C44): a point on the water, a name, and the game's own
+    way aboard -- the Blue Narciss hull in every world state the game's own boat is not in, parked where you leave it."""
+    import json
+    from pathlib import Path
+    from .world import boat as BT
+
+    def report(out):
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    def refuse(msg):
+        print(msg, file=sys.stderr)
+        report({"ok": False, "refused": {"gate": "boat", "message": msg, "detail": "", "where": []}})
+        return 2
+
+    def say_boat(b):
+        gate = f", only while story flag {b['when']} is set" if b.get("when") is not None else ""
+        return (f"{b.get('name') or '?'} at ({b['at'][0]:g}, {b['at'][1]:g}) (nameplate case {b['case']}{gate}), "
+                f"in world states {', '.join(str(s) for s in b.get('states', []))}")
+
+    try:
+        if args.remove:
+            out = BT.remove(mod_folder=args.mod_folder, game=args.game, dry_run=args.dry_run)
+            report({"ok": True, "dry_run": bool(args.dry_run), "removed": out["had"], "written": out["written"],
+                    "deleted": out["deleted"], "backups": out["backups"]})
+            print(("PLAN (dry run -- nothing written): take out " if args.dry_run else "took out ")
+                  + say_boat(out["had"]))
+            for nm in out["written"]:
+                print(f"  {nm}: the boat's entry, landing function and Main_Init line out")
+            for nm in out["deleted"]:
+                print(f"  {nm}: {'would be deleted' if args.dry_run else 'deleted'} -- nothing of the folder's own was "
+                      "left in it")
+            return 0
+        if args.at is None:
+            b = BT.deployed(args.mod_folder, game=args.game)
+            report({"ok": True, "boat": b})
+            print(f"{args.mod_folder}'s boat: " + (say_boat(b) if b else "none (world-boat --at X,Z places one)"))
+            return 0
+        out = BT.place(args.at, mod_folder=args.mod_folder, name=args.name, when=args.when, game=args.game,
+                       dry_run=args.dry_run)
+    except (BT.BoatRefused, ValueError) as e:
+        return refuse(str(e))
+    w1 = out["water"][1]
+    report({"ok": True, "dry_run": bool(args.dry_run), "at": out["at"], "name": out["name"], "case": out["case"],
+            "stamp": out["stamp"], "when": out["when"], "water": out["water"], "disc4": out["disc4"],
+            "states": [s["state"] for s in out["states"]], "skipped": out["skipped"], "written": out["written"],
+            "unchanged": out["unchanged"], "backups": out["backups"], "moved": out["moved"]})
+    print("PLAN (dry run -- nothing written):" if args.dry_run else "the boat:")
+    print(f"  {out['name']} floats at ({out['at'][0]:g}, {out['at'][1]:g}) on topograph {w1['topograph']}, "
+          f"ground to stand on {w1['land']:g} units away (at {w1['land_at'][0]:g}, {w1['land_at'][1]:g})")
+    print(f"  its nameplate: case {out['case']}" + (" (the name it already had)" if out["reused"] else ""))
+    if out["when"] is not None:
+        print(f"  it appears only while story flag {out['when']} is set")
+    print(f"  in world states {', '.join(str(s['state']) for s in out['states'])}")
+    for sk in out["skipped"]:
+        print(f"    not in {sk['state']}: {sk['why']}")
+    if out["moved"]:
+        print("  MOVED: a save's parked place belongs to the old point, so the boat starts here again")
+    verb = "would write" if args.dry_run else "wrote"
+    for nm in out["written"]:
+        print(f"  {verb}: {nm} (every language)")
+    for nm in out["unchanged"]:
+        print(f"  left as it was: {nm}")
+    if not args.dry_run:
+        print("  RELAUNCH the game once for the name (the world's name table is read at launch); the scripts load "
+              "at the next world load.")
+    return 0
+
+
 def _cmd_world_landmark(args: argparse.Namespace) -> int:
     """The front door for an enterable place on the world map (world/landmark.py): a world point, the field it
     enters and its name -- the lanes, the nameplate case and the building's collision law chosen for you, every
@@ -13001,6 +13071,25 @@ def build_parser() -> argparse.ArgumentParser:
     whd.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
     whd.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")
     whd.set_defaults(func=_cmd_world_handling)
+
+    wbt = sub.add_parser("world-boat",
+                         help="a boat of your own on the world map: a point on the water by a shore and a name. "
+                              "It is the Blue Narciss hull in every world state the game's own boat is not in "
+                              "(the engine drives one ship), boarded the game's own way (walk up, its nameplate, "
+                              "Confirm), landed on a beach with Cancel, and it waits where you leave it -- across "
+                              "fields, world loads and saves. With no --at, says the folder's boat")
+    wbt.add_argument("--mod-folder", required=True, help="the mod folder that owns the world's scripts (usually "
+                                                         "FF9CustomMap-world)")
+    wbt.add_argument("--at", metavar="WX,WZ", action=_PairArg, pair=float, default=None,
+                     help="where it floats, in world coords: water a boat sails (shore water, shallows, the deep "
+                          "sea) with ground to stand on within 32 units. Placing it again moves it")
+    wbt.add_argument("--name", default="Boat", help="what its nameplate says when you walk up to it (default: Boat)")
+    wbt.add_argument("--when", type=int, default=None, metavar="FLAG",
+                     help="a story flag (a gEventGlobal bit): the boat is there only while it is set")
+    wbt.add_argument("--remove", action="store_true", help="take the folder's boat back out")
+    wbt.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
+    wbt.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")
+    wbt.set_defaults(func=_cmd_world_boat)
 
     wlm = sub.add_parser("world-landmark",
                          help="THE FRONT DOOR for an enterable place on the world map -- a town, a tower, a cave "

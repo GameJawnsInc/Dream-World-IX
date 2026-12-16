@@ -202,14 +202,14 @@ def test_a_member_row_the_build_refuses_gets_no_slot():
 @pytest.mark.parametrize("idx", [flags.BEHAVIOR_FLAG_BASE + 10, flags.SIEGE_REQUEST_BASE + 2,
                                  flags.KIT_WORLD_FLAG_BASE + 5, flags.BEHAVIOR_BYTE_BASE * 8 + 40,
                                  flags.NAMEPLATE_EXPLORED_FLOOR + 3, flags.QTE_SCRATCH_FLOOR + 3,
-                                 flags.COOP_CELLS_FLOOR + 4])
+                                 flags.COOP_CELLS_FLOOR + 4, flags.BOAT_PARK_BYTE * 8 + 12])
 def test_a_raw_chest_flag_inside_a_region_the_kit_keeps_is_refused(tmp_path, idx):
     got = chest_problems(tmp_path, chest(idx))
     assert got and flags.bit_region(idx).name in got[0], got
 
 
 @pytest.mark.parametrize("idx", [8720, flags.KIT_STANDING_FLOOR - 1, flags.AUTO_EVENT_BASE + 3,
-                                 flags.BEHAVIOR_BYTE_END * 8 + 8])
+                                 flags.BOAT_PARK_END * 8 + 8])
 def test_a_free_chest_flag_still_builds(tmp_path, idx):
     assert chest_problems(tmp_path, chest(idx)) == []
 

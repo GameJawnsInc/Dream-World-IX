@@ -93,7 +93,7 @@ SAFE_CUSTOM_END = NAMEPLATE_EXPLORED_FLOOR     # THE NUMBER TO PRINT. The custom
 #       must never be re-based while that playthrough lives.
 #   [KIT_STANDING_FLOOR, NAMEPLATE_EXPLORED_FLOOR)  = the KIT-STANDING LANE. The single-field AUTO
 #       bands, the behavior Blackboard (flags + byte band), siege request flags, and future named
-#       world-content flags (e.g. the boat parked-position rung). Reserved BIT_REGIONS below keep
+#       world-content flags (the boat's parked place took bytes 1990-1997, C44). Reserved BIT_REGIONS below keep
 #       authored [[flag]] indices out of the consumed sub-bands.
 # History: pre-partition, the AUTO bands sat at 9100-9599, the Blackboard at flags 8860-9080 +
 # bytes 1220+ (bits 9760+), and siege requests at 8840 -- ALL inside the opening campaign's window
@@ -144,12 +144,21 @@ FERRY_ORIGIN_X_INT24 = 1873                    # scene-ladder rung 3c: the hall-
                                                # to classify the ORIGIN port (0/garbage -> Ashvale).
 BEHAVIOR_BYTE_BASE = 1876                      # Blackboard byte band: bytes 1876-1989 (bits 15008-15919;
 BEHAVIOR_BYTE_END = 1989                       # byte 1876 = bit 15008, flush after the flag sub-bands).
-                                               # Ends BELOW the modal-result home: bytes 1990-2005 stay
-                                               # UNRESERVED so [[qte]]/[[numeric_input]] `result` words
+                                               # Ends BELOW the modal-result home: bytes 1998-2005 stay
+                                               # UNRESERVED (1990-1997 went to the boat, below) so
+                                               # [[qte]]/[[numeric_input]] `result` words
                                                # (canonical guidance "e.g. 2000", cap RESULT_WORD_CAP=
                                                # 2004) keep a clear heap-top landing -- the 172c8b98
                                                # lesson, nearly re-created by this very partition when
                                                # the byte band first claimed 1928-2005.
+BOAT_PARK_BYTE = 1990                          # world rung C44 (world/boat.py): where the kit's own boat
+BOAT_PARK_END = 1997                           # waits, bytes 1990-1997 -- Int24 X (x256 fixed point, the
+                                               # boat's f[0]), Int24 Z, the facing byte, and the placement
+                                               # stamp that says the other seven belong to THIS placement.
+                                               # Written every frame while sailing, read at every world
+                                               # load: it lives in real saves. Taken from the bottom of
+                                               # the modal-result home, which keeps 1998-2005 (and its
+                                               # canonical "e.g. 2000").
 
 
 # ============================ the registry ============================
@@ -271,9 +280,15 @@ BIT_REGIONS = [
     BitRegion("behavior_blackboard_bytes", BEHAVIOR_BYTE_BASE * 8, BEHAVIOR_BYTE_END * 8 + 7,
               "The behavior Blackboard BYTE band (bytes 1876-1989): compiled counters/timers/vars, "
               "cleared/preset by the emitted Main_Init. A story bit here lands inside a compiled "
-              "variable. Bytes 1990-2005 above it are deliberately UNRESERVED -- the modal-result "
-              "home ([[qte]]/[[numeric_input]] `result` Int16s, cap RESULT_WORD_CAP).", True, "a",
+              "variable. Bytes 1998-2005 (above the boat's parked place) are deliberately UNRESERVED "
+              "-- the modal-result home ([[qte]]/[[numeric_input]] `result` Int16s, cap "
+              "RESULT_WORD_CAP).", True, "a",
               "content/behavior.py Blackboard byte band"),
+    BitRegion("boat_parked_place", BOAT_PARK_BYTE * 8, BOAT_PARK_END * 8 + 7,
+              "Where the kit's own boat waits on the world map (bytes 1990-1997, world/boat.py): "
+              "Int24 X, Int24 Z, facing, placement stamp. The boat writes them every frame while "
+              "sailing and reads them at every world load -- a story bit or a result word here "
+              "moves the boat, and sailing overwrites it.", True, "a", "world/boat.py (rung C44)"),
     BitRegion("nameplate_explored_words", 16048, 16143, "The kit's EXTENDED-NAMEPLATE explored words "
               "(bytes 2006-2017): one save-persistent 'visited' bit per virgin nameplate case 65-155, "
               "read by the kit-extended func-0xB in every free-roam dispatcher and set by virgin-band "
