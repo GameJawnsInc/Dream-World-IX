@@ -169,6 +169,12 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C40, FIGHTS ON LAND YOU MADE (2026-12-16)** -> [`C40.md`](C40.md). Minted land had no random battles and no
+  way to get any short of taking a stock region's area (and its name, camera and rate). Engine patch s176 keys a
+  mod's fights by cell (`Encounters.txt`, read at every world load: record, rate, a song for a battle the world's
+  table lacks); `world/fights.py`, `world-fights --like AREA | --scenes`, `--rate`; the Set the fights card writes
+  the live folder after a confirm. PROVEN IN GAME by the harness, 13/13 (rate 0 / no file / rate 255; the
+  battle's song picked). Found: a battle a folder's BattlePatch names already has its song.
 - **C39, MAP DOTS FOR LANDMARKS (2026-12-15)** -> [`C39.md`](C39.md). A named landmark gets a dot on the world
   map's full map, labelled with its name, from its first visit on: engine patch s175 (`MapLocations.txt`, read at
   every world load), `world/mapdots.py`, `world-landmark --map-dot` / `--dots`, the card's picker beside the name.

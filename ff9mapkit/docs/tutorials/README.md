@@ -60,7 +60,7 @@ controls; each ends with its command-line equivalents for experts. A few deep to
 
 Pillars without a tutorial yet (reference docs instead):
 
-- **Coast/beach/cliff morphing and overworld entrances** (**Maps ▸ World** ▸ **Edit the map** has *Shape a coast*, *Carry a coast* and *Add a landmark*; tutorial 16 covers a continent) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) · [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md)
+- **Coast/beach/cliff morphing and overworld entrances** (**Maps ▸ World** ▸ **Edit the map** has *Shape a coast*, *Carry a coast*, *Add a landmark* and *Set the fights*; tutorial 16 covers a continent) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md) · [OVERWORLD_ENGINE.md](../OVERWORLD_ENGINE.md)
 - **Custom music / SFX** — the **Assets ▸ Sounds** tab plays every track and imports your own; [S5 §2 — Field music](s5-cutscene-and-music.md#2-field-music) · [FEATURES.md §Audio & video](../FEATURES.md#audio--video)
 - **Items / equipment / saves** — the **Play ▸ Story State** and **Play ▸ Item & Equip** tabs edit a real save; item text and shops: [FORMAT.md](../FORMAT.md) · [CLI.md](../CLI.md#command-reference)
 - **Custom overworld** (continents, islands, relief, offline renders, the ~1s reload loop) — [OVERWORLD_RECIPES.md](../OVERWORLD_RECIPES.md)

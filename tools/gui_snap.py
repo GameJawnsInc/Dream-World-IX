@@ -280,7 +280,8 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
                 "3d-coast-minted", "3d-island", "3d-transplant",
-                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-blank")
+                "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-fights",
+                "3d-blank")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -1818,6 +1819,90 @@ def _snap_world_landmark(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_fights(ctx: _Ctx, win) -> None:
+    """The fights card on the pinned 3D page (rung C40): a click on the synthetic island, its land as the ghost (the
+    cells joined to the click), the Fights list for its ground, how often, the plan in words; then ``-held``, the same
+    land already holding fights, said back, with Take them out offered. Place and monster names are invented."""
+    import shutil as _sh
+    from collections import Counter
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+    at, y0 = (1232.0, -1200.0), 3.0
+    import numpy as np
+    from ff9mapkit.world import fights as F
+    verts, _uvs, tris = _synthetic_island()              # the land: every cell the pinned island's ground is in
+    tv = np.asarray(verts)[np.asarray(tris)]
+    land = tv[(tv[..., 1] > 0.5).all(axis=1)].mean(axis=1)
+    cells = sorted({F.cell_of(x, z) for x, z in land[:, [0, 2]]}, key=lambda c: (c[1], c[0]))
+    stock = [{"zone": 0, "areas": [0, 1], "place": "Meadow Basin", "topograph": 0, "ground": "grass",
+              "scenes": [500, 500, 500, 500], "pattern": 1, "friendly": 504, "index": 0},
+             {"zone": 3, "areas": [8, 9], "place": "Saltmarsh Coast", "topograph": 0, "ground": "grass",
+              "scenes": [510, 511, 510, 511], "pattern": 1, "friendly": None, "index": 30}]
+    scenes = [{"scene": 520, "monsters": "Thornback", "where": "a field"}]
+    who = {500: "Hopper, Thornback", 504: "Wisp", 510: "Mire Crab", 511: "Reedling", 520: "Thornback"}
+
+    def facts(sets):
+        return {"folder": "FF9CustomMap-world", "grounds": {c: Counter({0: 12}) for c in cells}, "stock": stock,
+                "scenes": scenes, "sets": sets, "who": who, "disc": 1}
+    name = f"land-{cells[0][0]}-{cells[0][1]}"
+    held = {name: {"line": "Encounter land-37-35 ...", "cells": set(cells), "scenes": [510, 511, 510, 511],
+                           "pattern": 1, "topographs": [0], "rate": 36, "world": "main", "clear": False}}
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            coast = argv[argv.index("--like") + 1] == "8" if "--like" in argv else False
+            fights = ["fights like the grass of Saltmarsh Coast (area 8, zone 3, topograph 0): Mire Crab; Reedling"] \
+                if coast else ["fights like the grass of Meadow Basin (area 0, zone 0, topograph 0): Hopper, "
+                               "Thornback",
+                               "the region's Friendly Monster (Wisp) is left out: it belongs to its sidequest"]
+            v = {"ok": True, "dry_run": "--dry-run" in argv,
+                 "plan": {"name": name, "scenes": [510, 511, 510, 511] if coast else [500] * 4, "pattern": 1,
+                          "rate": 36, "friendly": None if coast else 504, "line": f"Encounter {name} [Cells=...]",
+                          "words": [f"the land at world (1232, -1200): {len(cells)} cells of grass", *fights,
+                                    "how often: half again as often as usual"]},
+                 "land": {"cells": [list(c) for c in cells], "topographs": [0], "ground": 0},
+                 "written": {"done": "written"}}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        for name, sets in (("", {}), ("-held", held)):
+            doc._drafts_root, doc._fights_runner = drafts, Scripted()
+            doc._fights_seams = {"soup_fn": seams["soup_fn"], "sync": True, "ask": lambda title, text: True,
+                                 "outline_fn": lambda _key, s=sets: facts(s)}
+            if doc._fights is not None:                  # a fresh card per state: the seams are read at build
+                doc._fights.close_tool()
+                doc._forest_slot.removeWidget(doc._fights)
+                doc._fights.deleteLater()
+                doc._fights = None
+            doc.set_view_mode("3d", sync=True)
+            ft = doc.open_fights(sync=True)
+            ft.place(at[0], at[1], y0)
+            if not name:
+                ft.rate_box.setCurrentIndex(ft.rate_box.findData("often"))
+            ft._timer.stop()
+            ft._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(1215.0, -1195.0, dist=170.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 48.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-fights{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_forest_states(ctx: _Ctx, win, doc) -> None:
     ft, view = doc._forest, doc._view3d.view
     ft._on_reload = lambda x, z: None                    # the dev checkout's Show in game, offered
@@ -2029,6 +2114,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-landmark":
             _snap_world_landmark(ctx, win)
+            _close(win)
+            return
+        if state == "3d-fights":
+            _snap_world_fights(ctx, win)
             _close(win)
             return
         _settle()

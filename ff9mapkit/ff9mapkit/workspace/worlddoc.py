@@ -78,7 +78,8 @@ LAYOUT_FOLDER = "FF9CustomMap-world"
 BLANK_TOOLS = frozenset({"island", "terrain", "landmark",    # (the landmark: a blank world's way out, rung C32)
                          "forest", "mountain", "hill", "transplant",    # (the relief and the coast carry: rung C33)
                          "prefab", "save_prefab",             # (a prefab placed, and one saved: rung C34)
-                         "coast"})                            # (the coast of an island made there only: rung C38)
+                         "coast",                             # (the coast of an island made there only: rung C38)
+                         "fights"})                           # (the fights on its land: rung C40)
 
 #: Shape a coast's menu tooltip on a blank world, where it shapes only the islands this draft made (rung C38).
 BLANK_COAST_TIP = ("Shape the coast of an island this draft made here: click its coast, set how much of it and how far "
@@ -501,7 +502,8 @@ class WorldDoc(QWidget):
                  island_seams=None, transplant_runner=None, transplant_seams=None, river_runner=None,
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
-                 terrain_seams=None, landmark_runner=None, landmark_seams=None, story_runner=None,
+                 terrain_seams=None, landmark_runner=None, landmark_seams=None, fights_runner=None,
+                 fights_seams=None, story_runner=None,
                  story_seams=None, blank_runner=None, blank_ask=None, layout_runner=None, layout_ask=None,
                  layout_open=None, layout_tell=None, minimap_runner=None, mirror_runner=None):
         super().__init__()
@@ -555,6 +557,9 @@ class WorldDoc(QWidget):
         self._landmark = None                      # the landmark tool: built on the first Add-a-landmark click
         self._landmark_runner = landmark_runner
         self._landmark_seams = landmark_seams or {}
+        self._fights = None                        # the fights tool (rung C40): built on the first Set-the-fights click
+        self._fights_runner = fights_runner
+        self._fights_seams = fights_seams or {}
         self._prefab = None                        # the prefab tool (rung P3): built on the first Add-a-prefab click
         self._prefab_runner = prefab_runner
         self._prefab_seams = prefab_seams or {}
@@ -778,7 +783,7 @@ class WorldDoc(QWidget):
         self.tools_btn = QPushButton("Edit the map")
         self.tools_btn.setProperty("role", "quiet")
         self.tools_btn.setToolTip("Add a whole prefab landmass, a forest, a mountain, a hill or an island, reshape "
-                                  "the ground, add an enterable landmark, shape or carry a coast, move the river or "
+                                  "the ground, add an enterable landmark, set the fights on your land, shape or carry a coast, move the river or "
                                   "sink an island: each tool's "
                                   "card shows where it is lawful, its own world verb judges it, and Accept writes it to "
                                   "a draft the game does not load.")
@@ -808,6 +813,10 @@ class WorldDoc(QWidget):
                  "the field it enters, its name on the approach nameplate, a building if you have one. "
                  "world-landmark plans it and says each choice; it is written into the folder itself (not a draft), "
                  "and clicking its cell again offers to remove it."),
+                ("fights", "Set the fights", "The random battles on land you made: click it, pick a region's own "
+                 "fights on its kind of ground or one battle of your choosing, and how often. world-fights plans it; "
+                 "it is written into the folder itself (not a draft) and read at every world load. Needs the Dream "
+                 "World IX engine (patch s176)."),
                 ("coast", "Shape a coast", "Morph a real island's coast in place: click a cliff or a beach; only the "
                  "lawful windows and depths are offered, and world-transplant judges it. On an island this draft "
                  "made, push a stretch of its coast out or pull it in: world-island judges the island with it, and "
@@ -1283,7 +1292,7 @@ class WorldDoc(QWidget):
     def _carry_tools(self):
         return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._island,
                             self._transplant, self._river, self._prefab, self._terrain, self._story,
-                            self._landmark)
+                            self._landmark, self._fights)
                 if t is not None]
 
     def _open_carry(self, which, *, sync=False, edit=False):
@@ -1322,6 +1331,8 @@ class WorldDoc(QWidget):
                 from .worldstory import StoryTool as Tool
             elif which == "landmark":
                 from .worldlandmark import LandmarkTool as Tool
+            elif which == "fights":
+                from .worldfights import FightsTool as Tool
             else:
                 from .worldmountain import MountainTool as Tool
             # the coast card writes a minted island's stretch as an edit of the island's step (rung C38): the bar's
@@ -1408,6 +1419,10 @@ class WorldDoc(QWidget):
     def open_landmark(self, *, sync=False):
         """The Add-a-landmark menu entry."""
         return self._open_carry("landmark", sync=sync)
+
+    def open_fights(self, *, sync=False):
+        """The Set-the-fights menu entry (rung C40)."""
+        return self._open_carry("fights", sync=sync)
 
     def open_river(self, *, sync=False):
         """The Move-the-river menu entry."""
