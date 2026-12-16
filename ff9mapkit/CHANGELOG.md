@@ -5,6 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — random battles on land you made
+- Land made on open sea has no random battles (it is the safe road). `world-fights` gives a landmass its own, from a
+  point on it: `--like AREA` copies the game's own fights of a region on your land's kind of ground (grass, desert,
+  snow...), and `--scenes A,B` names up to four battles yourself, a battle of your own included. `--rate` says how
+  often: rarely, normal, often or very-often. `--catalog --at` lists the regions that fight on that land; `--list`
+  and `--remove` read a folder's sets back and take one out.
+- The World tab's **Edit the map → Set the fights** does the same: click your land, pick a region's fights or one
+  battle, and how often. It writes the folder itself after asking (not a draft), and offers **Take them out** on land
+  that has fights.
+- A region's Friendly Monster is left out of a copy, since it belongs to its sidequest.
+- The fights are a line of the folder's `StreamingAssets/Data/World/Encounters.txt`, read at every world load, so no
+  relaunch. It needs the Dream World IX engine: memoria-patch **s176** (`s176-world-own-fights.patch`). The game picks
+  an overworld fight by region and every region belongs to stock land, so a mod's land could not have fights of its
+  own before. Proven in game by the harness (`studies/overworld-editor/C40.md`).
+
 ### Added — your landmarks get a dot on the world map
 - A named place you add with `world-landmark` (or the World tab's **Add a landmark** card) now gets a dot on the
   world map's full map (Select), labelled with its name. By default it shows once the party has entered the place,

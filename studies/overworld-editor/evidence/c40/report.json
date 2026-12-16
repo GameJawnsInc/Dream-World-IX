@@ -1,0 +1,318 @@
+{
+  "label": "c40_lab",
+  "when": "2026-12-16T12:40:56",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8372736,
+    "mtime": "2026-12-16T12:24:43",
+    "sha256": "78022a1aa73992ac1706ffb4430159d00523c7f798e2178232b520757616954a"
+  },
+  "checks_recorded": 13,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 472,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 60.067,
+    "fps_lo": 57.001,
+    "fps_hi": 62.433,
+    "tick_hz": 30.0,
+    "per_frame": 0.4994,
+    "source": "mtime",
+    "samples": 25,
+    "frame": 14553,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 59.987,
+        "fps_lo": 58.108,
+        "fps_hi": 61.467,
+        "tick_hz": 30.0,
+        "per_frame": 0.5001,
+        "source": "mtime",
+        "samples": 9,
+        "frame": 867,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797442524.169
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1056,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:35:29.577",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "19",
+      "state": {
+        "frame": 1056,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:35:29.579",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the world load read lab-island: 13 cells, scene 306 in every slot, topograph 0, rate 0",
+      "detail": "{'lab-island': ('lab-island', '13', '306,306,306,306', '1', '0', '0')}",
+      "state": {
+        "frame": 1064,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:35:29.740",
+      "seq": 10
+    },
+    {
+      "ok": true,
+      "what": "the line with no cells and the one with scene 0 were refused in words",
+      "detail": "",
+      "state": {
+        "frame": 1064,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:35:29.741",
+      "seq": 10
+    },
+    {
+      "ok": true,
+      "what": "rate 0: 909 units walked on the set's land, no battle",
+      "detail": "(124.113, -95.498)",
+      "state": {
+        "frame": 7572,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31773,
+          -24447.5
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:37:18.151",
+      "seq": 199
+    },
+    {
+      "ok": true,
+      "what": "the log says the party walked onto lab-island at rate 0",
+      "detail": "[('lab-island', '0')]",
+      "state": {
+        "frame": 7572,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31773,
+          -24447.5
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:37:18.152",
+      "seq": 199
+    },
+    {
+      "ok": true,
+      "what": "no file: 900 units walked, no battle and no [Encounters] line (the safe road)",
+      "detail": "[]",
+      "state": {
+        "frame": 14484,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31693.06,
+          -23997.13
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:11.697",
+      "seq": 397
+    },
+    {
+      "ok": true,
+      "what": "the next world entry read lab-island again, now at rate 255",
+      "detail": "[('lab-island', '13', '306,306,306,306', '1', '0', '255')]",
+      "state": {
+        "frame": 14648,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:15.988",
+      "seq": 402
+    },
+    {
+      "ok": true,
+      "what": "rate 255: a battle started after 40 units",
+      "detail": "(123.453, -96.782)",
+      "state": {
+        "frame": 15064,
+        "ui_state": "BattleHUD",
+        "field": 750,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:22.727",
+      "seq": 415
+    },
+    {
+      "ok": true,
+      "what": "the battle is the set's own scene 306",
+      "detail": "306",
+      "state": {
+        "frame": 15078,
+        "ui_state": "BattleHUD",
+        "field": 750,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:22.969",
+      "seq": 416
+    },
+    {
+      "ok": true,
+      "what": "s176 logged the fight it started on lab-island, on topograph 0",
+      "detail": "[('lab-island', '3', '2', '0', '306,306,306,306')]",
+      "state": {
+        "frame": 15078,
+        "ui_state": "BattleHUD",
+        "field": 750,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:22.971",
+      "seq": 416
+    },
+    {
+      "ok": true,
+      "what": "s176 picked the battle's song (the world's table has none for a field battle)",
+      "detail": "[('lab-island', '306', '0', \"this world's commonest battle song\")]",
+      "state": {
+        "frame": 15078,
+        "ui_state": "BattleHUD",
+        "field": 750,
+        "pos": [
+          null,
+          null
+        ],
+        "control": false,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:39:22.972",
+      "seq": 416
+    },
+    {
+      "ok": true,
+      "what": "after the fight the party is back on the world map",
+      "detail": "{'world': 9000, 'at': (123.652, -95.043)}",
+      "state": {
+        "frame": 21068,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31654.86,
+          -24330.97
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T12:40:55.954",
+      "seq": 458
+    }
+  ]
+}

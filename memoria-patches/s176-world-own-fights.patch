@@ -1,0 +1,425 @@
+diff --git a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+index 49b599a..a53824d 100644
+--- a/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
++++ b/Assembly-CSharp/Memoria/World/WorldConfiguration.cs
+@@ -24,6 +24,7 @@ namespace Memoria
+             PatchWorldCHRControl();
+             PatchWorldWeatherColor();
+             PatchMapLocations(); // [ff9mapkit s175] custom world-map dots
++            PatchEncounterSets(); // [ff9mapkit s176] a mod's own fights
+         }
+ 
+         public static void ExportAllCSV()
+@@ -634,6 +635,346 @@ namespace Memoria
+             }
+         }
+ 
++        // [ff9mapkit s176] A MOD'S OWN FIGHTS ON THE WORLD MAP: Encounters.txt in StreamingAssets/Data/World/ of every
++        // FolderNames folder, read lowest priority first, so a higher folder's line for a name replaces a lower one's
++        // whole. Stock picks an overworld fight from the walked tile's AREA (-> one of 25 zones, each a fixed slice of
++        // the 355-record table, every slice owned by stock land), so a mod's land could only borrow a stock region's
++        // fights, and with them its place name, camera and rate. A line names the land by its 32-unit CELLS instead:
++        //   Encounter <name> [Cells=<cz>:<cx0>-<cx1>,<cx0>-<cx1>;<cz>:...] [Scenes=a,b,c,d] [Pattern=0-3]
++        //                    [Topographs=t,t,...] [Rate=0-255] [Music=<song>] [World=main|blank] [Condition=<NCalc>]
++        //   Encounter <name> Clear                                    drop a lower folder's line
++        // Cells: the world's 48 x 40 cells (x / 32, -z / 32, wrapped as the debug menu's position). Scenes: 1-4 battle
++        // scene ids; 4 with [Pattern] is a stock record exactly (its slot weights), fewer share the draws about evenly.
++        // Topographs: the ground kinds the fights happen on (default: all; the kit names its land's, so the sea under
++        // the same cells keeps stock's rules). Rate: the step roll's encounter ratio there (stock 11-32 by zone, 0 =
++        // none; default: the zone's). Music: the battle song (default: the one the world's own fights use for that
++        // scene, else the world's commonest). World: main (discs 1-4, the default) or blank (the blank world 9013).
++        // Condition: when the fights happen (default: always); read at each roll. Lines are read again at every world
++        // load, so an edit needs no relaunch. One [Encounters] line in Memoria.log per set read, per fight it starts,
++        // and each time the party walks onto or off a set's land.
++        public const String EncounterFile = "Encounters.txt";
++        public const Int32 WorldCellsX = 48;
++        public const Int32 WorldCellsZ = 40;
++
++        public static Boolean PatchEncounterSets()
++        {
++            _encounterSets.Clear();
++            _encounterCells.Clear();
++            _firedEncounterSet = null;
++            _rateEncounterSet = null;
++            try
++            {
++                Int32 order = 0;
++                String inputPath = DataResources.World.Directory + EncounterFile;
++                if (File.Exists(inputPath))
++                    LoadEncounterFile(File.ReadAllText(inputPath), inputPath, ref order);
++                for (Int32 i = Configuration.Mod.FolderNames.Length - 1; i >= 0; i--)
++                {
++                    inputPath = DataResources.World.ModDirectory(Configuration.Mod.FolderNames[i]) + EncounterFile;
++                    if (File.Exists(inputPath))
++                        LoadEncounterFile(File.ReadAllText(inputPath), inputPath, ref order);
++                }
++                List<EncounterSet> sets = new List<EncounterSet>(_encounterSets.Values);
++                sets.Sort((a, b) => b.Order.CompareTo(a.Order));      // the last line read (the highest folder) first
++                foreach (EncounterSet set in sets)
++                {
++                    foreach (Int32 cell in set.Cells)
++                    {
++                        if (!_encounterCells.TryGetValue(cell, out List<EncounterSet> here))
++                            _encounterCells[cell] = here = new List<EncounterSet>();
++                        here.Add(set);
++                    }
++                    Log.Message("[Encounters] set '{0}': {1} cells, scenes {2} (pattern {3}), topographs {4}, rate {5}, music {6}, {7} world{8} ({9})",
++                        set.Name, set.Cells.Count, String.Join(",", Array.ConvertAll(set.Record.scene, s => s.ToString())), set.Record.pattern,
++                        set.Topographs == null ? "all" : String.Join(",", new List<Int32>(set.Topographs).ConvertAll(t => t.ToString()).ToArray()),
++                        set.Rate < 0 ? "the zone's" : set.Rate.ToString(), set.Music < 0 ? "the world's" : set.Music.ToString(),
++                        set.Blank ? "blank" : "main", set.Conditions.Count == 0 ? "" : ", when its condition holds", set.Source);
++                }
++                return _encounterSets.Count > 0;
++            }
++            catch (Exception ex)
++            {
++                Log.Error(ex, $"[WorldConfiguration] {nameof(PatchEncounterSets)} failed.");
++                return false;
++            }
++        }
++
++        /// <summary>[ff9mapkit s176] The encounter record for where the party stands, when a mod's set covers it: called by
++        /// ff9.w_worldGetBattleScenePtr ahead of the stock zone lookup. Null = stock rules.</summary>
++        public static EncountData CustomEncounter()
++        {
++            EncounterSet set = ActiveEncounterSet(out Int32 cellX, out Int32 cellZ, out Int32 topo);
++            _firedEncounterSet = set;
++            if (set == null)
++                return null;
++            Log.Message("[Encounters] '{0}' at cell ({1}, {2}) on topograph {3}: a fight from scenes {4}",
++                set.Name, cellX, cellZ, topo, String.Join(",", Array.ConvertAll(set.Record.scene, s => s.ToString())));
++            return set.Record;
++        }
++
++        /// <summary>[ff9mapkit s176] The step roll's encounter ratio on the world map: a mod's set's own [Rate] where the party
++        /// stands on its land, else the zone's (the world script's ENCRATE). Logs each walk onto or off a set's land.</summary>
++        public static Int32 EncounterRatio(Int32 zoneRatio)
++        {
++            EncounterSet set = _encounterCells.Count == 0 ? null : ActiveEncounterSet(out _, out _, out _);
++            if (!ReferenceEquals(set, _rateEncounterSet))
++            {
++                if (set != null)
++                    Log.Message("[Encounters] onto '{0}': rate {1}", set.Name, set.Rate < 0 ? zoneRatio : set.Rate);
++                else
++                    Log.Message("[Encounters] off '{0}': rate {1} (the zone's)", _rateEncounterSet.Name, zoneRatio);
++                _rateEncounterSet = set;
++            }
++            return set != null && set.Rate >= 0 ? set.Rate : zoneRatio;
++        }
++
++        /// <summary>[ff9mapkit s176] The battle song for a fight a mod's set started, when the world's own song table has none
++        /// for it (a fight it does not list would otherwise play on under the world's music): the set's [Music], else the
++        /// song any world gives that scene, else the commonest song of this world's fights. -1 for every other fight.</summary>
++        public static Int32 CustomEncounterSong(Int32 battleId)
++        {
++            EncounterSet set = _firedEncounterSet;
++            _firedEncounterSet = null;
++            if (set == null || Array.IndexOf(set.Record.scene, (UInt16)battleId) < 0)
++                return -1;
++            if (set.Music >= 0)
++                return NoteEncounterSong(set, battleId, set.Music, "its [Music]");
++            Dictionary<Int32, Dictionary<Int32, Int32>> mapper = FF9SndMetaData.BtlBgmMapperForWorldMap;
++            if (mapper == null)
++                return -1;
++            foreach (Dictionary<Int32, Int32> songs in mapper.Values)
++                if (songs.TryGetValue(battleId, out Int32 song))
++                    return NoteEncounterSong(set, battleId, song, "the song a world gives that scene");
++            if (!mapper.TryGetValue(FF9StateSystem.Common.FF9.wldMapNo, out Dictionary<Int32, Int32> here) || here.Count == 0)
++                return -1;
++            Dictionary<Int32, Int32> count = new Dictionary<Int32, Int32>();
++            Int32 best = -1, bestCount = 0;
++            foreach (Int32 song in here.Values)
++            {
++                count.TryGetValue(song, out Int32 n);
++                count[song] = ++n;
++                if (n > bestCount || (n == bestCount && song < best))
++                {
++                    best = song;
++                    bestCount = n;
++                }
++            }
++            return best < 0 ? -1 : NoteEncounterSong(set, battleId, best, "this world's commonest battle song");
++        }
++
++        private static Int32 NoteEncounterSong(EncounterSet set, Int32 battleId, Int32 song, String why)
++        {
++            Log.Message("[Encounters] '{0}': battle {1} plays song {2} ({3})", set.Name, battleId, song, why);
++            return song;
++        }
++
++        private static EncounterSet ActiveEncounterSet(out Int32 cellX, out Int32 cellZ, out Int32 topo)
++        {
++            cellX = cellZ = topo = -1;
++            if (_encounterCells.Count == 0)
++                return null;
++            WMActor actor = ff9.w_moveActorPtr;
++            if (actor == (UnityEngine.Object)null || actor.originalActor == null)
++                return null;
++            Vector3 wp = actor.RealPosition;
++            Single x = wp.x % 1536f;
++            if (x < 0f)
++                x += 1536f;
++            Single z = wp.z % 1280f;
++            if (z > 0f)
++                z -= 1280f;
++            cellX = (Int32)(x / 32f);
++            cellZ = (Int32)(-z / 32f);
++            if (cellX < 0 || cellX >= WorldCellsX || cellZ < 0 || cellZ >= WorldCellsZ)
++                return null;
++            if (!_encounterCells.TryGetValue(cellZ * WorldCellsX + cellX, out List<EncounterSet> here))
++                return null;
++            topo = ff9.m_GetIDTopograph(ff9.m_moveActorID);
++            Boolean blank = Memoria.World.WorldDiscSpike.Engaged;
++            foreach (EncounterSet set in here)
++                if (set.Blank == blank && (set.Topographs == null || set.Topographs.Contains(topo)) && set.Holds())
++                    return set;
++            return null;
++        }
++
++        private static void LoadEncounterFile(String input, String path, ref Int32 order)
++        {
++            MatchCollection lines = new Regex(@"^Encounter\s+(.*)$", RegexOptions.Multiline).Matches(input);
++            for (Int32 i = 0; i < lines.Count; i++)
++            {
++                String line = lines[i].Groups[1].Value.Trim();
++                MatchCollection argMatches = new Regex(@"\s*(\[[^\]]*\]|[^\]][^\s]*)").Matches(line);
++                String[] args = new String[argMatches.Count];
++                for (Int32 j = 0; j < argMatches.Count; j++)
++                    args[j] = argMatches[j].Groups[1].Value;
++                if (args.Length == 0 || args[0].StartsWith("["))
++                {
++                    Log.Warning("[Encounters] {0}: skipped `Encounter {1}`: it needs a name", path, line);
++                    continue;
++                }
++                String name = args[0];
++                if (args.Length >= 2 && String.Equals(args[1], "Clear"))
++                {
++                    _encounterSets.Remove(name);
++                    continue;
++                }
++                EncounterSet set = new EncounterSet { Name = name, Source = path, Order = order++ };
++                List<UInt16> scenes = new List<UInt16>();
++                Int32 pattern = -1;
++                String bad = null;
++                for (Int32 j = 1; j < args.Length && bad == null; j++)
++                {
++                    String value;
++                    if (TryMapLocationToken(args[j], "Cells", out value))
++                    {
++                        if (!TryEncounterCells(value, set.Cells))
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "Scenes", out value))
++                    {
++                        foreach (String part in value.Split(','))
++                        {
++                            if (!UInt16.TryParse(part.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out UInt16 scene) || scene == 0)
++                            {
++                                bad = args[j];
++                                break;
++                            }
++                            scenes.Add(scene);
++                        }
++                    }
++                    else if (TryMapLocationToken(args[j], "Pattern", out value))
++                    {
++                        if (!Int32.TryParse(value, out pattern) || pattern < 0 || pattern > 3)
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "Topographs", out value))
++                    {
++                        set.Topographs = new HashSet<Int32>();
++                        foreach (String part in value.Split(','))
++                        {
++                            if (!Int32.TryParse(part.Trim(), out Int32 t) || t < 0 || t > 63)
++                            {
++                                bad = args[j];
++                                break;
++                            }
++                            set.Topographs.Add(t);
++                        }
++                    }
++                    else if (TryMapLocationToken(args[j], "Rate", out value))
++                    {
++                        if (!Int32.TryParse(value, out set.Rate) || set.Rate < 0 || set.Rate > 255)
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "Music", out value))
++                    {
++                        if (!Int32.TryParse(value, out set.Music) || set.Music < 0)
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "World", out value))
++                    {
++                        if (String.Equals(value, "blank"))
++                            set.Blank = true;
++                        else if (!String.Equals(value, "main"))
++                            bad = args[j];
++                    }
++                    else if (TryMapLocationToken(args[j], "Condition", out value))
++                        set.Conditions.Add(value);
++                    else
++                        bad = args[j];
++                }
++                String why = bad != null ? $"cannot read `{bad}`"
++                    : set.Cells.Count == 0 ? "it needs [Cells=...]"
++                    : scenes.Count == 0 || scenes.Count > 4 ? "it needs [Scenes=...] with 1 to 4 battle scenes"
++                    : pattern >= 0 && scenes.Count != 4 ? "[Pattern] needs exactly 4 scenes"
++                    : null;
++                if (why != null)
++                {
++                    Log.Warning("[Encounters] {0}: skipped `Encounter {1}`: {2}", path, line, why);
++                    continue;
++                }
++                // 1 scene: every slot; 2: a,b,a,b under the even weights (1: 25% a slot); 3: a,b,c,a under weights 2
++                // (35/30/30/4%: about a third each); 4: as given, under [Pattern] or the even weights
++                Int32[] fill = scenes.Count == 1 ? new[] { 0, 0, 0, 0 } : scenes.Count == 2 ? new[] { 0, 1, 0, 1 } : scenes.Count == 3 ? new[] { 0, 1, 2, 0 } : new[] { 0, 1, 2, 3 };
++                for (Int32 k = 0; k < 4; k++)
++                    set.Record.scene[k] = scenes[fill[k]];
++                set.Record.pattern = (Byte)(pattern >= 0 ? pattern : scenes.Count == 3 ? 2 : 1);
++                set.Record.pad = 0;
++                _encounterSets[name] = set;
++            }
++        }
++
++        private static Boolean TryEncounterCells(String value, HashSet<Int32> cells)
++        {
++            foreach (String row in value.Split(';'))
++            {
++                String r = row.Trim();
++                if (r.Length == 0)
++                    continue;
++                Int32 colon = r.IndexOf(':');
++                if (colon <= 0 || !Int32.TryParse(r.Substring(0, colon).Trim(), out Int32 cz) || cz < 0 || cz >= WorldCellsZ)
++                    return false;
++                foreach (String run in r.Substring(colon + 1).Split(','))
++                {
++                    String[] ends = run.Split('-');
++                    if (ends.Length < 1 || ends.Length > 2 || !Int32.TryParse(ends[0].Trim(), out Int32 x0))
++                        return false;
++                    Int32 x1 = x0;
++                    if (ends.Length == 2 && !Int32.TryParse(ends[1].Trim(), out x1))
++                        return false;
++                    if (x0 < 0 || x1 >= WorldCellsX || x1 < x0)
++                        return false;
++                    for (Int32 cx = x0; cx <= x1; cx++)
++                        cells.Add(cz * WorldCellsX + cx);
++                }
++            }
++            return true;
++        }
++
++        private static readonly Dictionary<String, EncounterSet> _encounterSets = new Dictionary<String, EncounterSet>();
++        private static readonly Dictionary<Int32, List<EncounterSet>> _encounterCells = new Dictionary<Int32, List<EncounterSet>>();
++        private static EncounterSet _firedEncounterSet;
++        private static EncounterSet _rateEncounterSet;
++
++        private class EncounterSet
++        {
++            public String Name;
++            public String Source;
++            public Int32 Order;
++            public HashSet<Int32> Cells = new HashSet<Int32>();
++            public HashSet<Int32> Topographs;
++            public Int32 Rate = -1;
++            public Int32 Music = -1;
++            public Boolean Blank;
++            public EncountData Record = new EncountData();
++            public List<String> Conditions = new List<String>();
++            private Boolean _warned;
++
++            public Boolean Holds()
++            {
++                if (Conditions.Count == 0)
++                    return true;
++                foreach (String s in Conditions)
++                {
++                    try
++                    {
++                        Expression c = new Expression(s);
++                        c.EvaluateFunction += NCalcUtility.commonNCalcFunctions;
++                        c.EvaluateParameter += NCalcUtility.commonNCalcParameters;
++                        c.EvaluateParameter += NCalcUtility.worldNCalcParameters;
++                        if (NCalcUtility.EvaluateNCalcCondition(c.Evaluate()))
++                            return true;
++                    }
++                    catch (Exception ex)
++                    {
++                        if (!_warned)
++                            Log.Warning(ex, $"[Encounters] set '{Name}': cannot evaluate [Condition={s}] ({Source})");
++                        _warned = true;
++                    }
++                }
++                return false;
++            }
++        }
++
+         private static Boolean LoadWorldEnvironmentFile(String input)
+         {
+             Boolean doneSomething = false;
+diff --git a/Assembly-CSharp/Global/ff9/ff9.cs b/Assembly-CSharp/Global/ff9/ff9.cs
+index de19098..ba0bde8 100644
+--- a/Assembly-CSharp/Global/ff9/ff9.cs
++++ b/Assembly-CSharp/Global/ff9/ff9.cs
+@@ -9077,6 +9077,10 @@ public static class ff9
+ 
+     public static EncountData w_worldGetBattleScenePtr()
+     {
++        // [ff9mapkit s176] a mod's own fights (Encounters.txt) on its land, ahead of the zone table
++        EncountData custom = Memoria.WorldConfiguration.CustomEncounter();
++        if (custom != null)
++            return custom;
+         Int32 useAlternate = 0;
+         Int32 zoneId = ff9.w_worldArea2Zone(ff9.m_GetIDArea(ff9.m_moveActorID));
+         Int32 zoneInfoStart = ff9.w_worldZoneInfo[zoneId];
+diff --git a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
+index e5adc67..7e517f7 100644
+--- a/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
++++ b/Assembly-CSharp/Global/Event/Engine/EventEngine.ProcessEvents.cs
+@@ -290,7 +290,7 @@ public partial class EventEngine
+                         {
+                             this.SetAnim(actor, actor.idle);
+                         }
+-                        if (hasMoved && obj.uid == this._context.controlUID && this._moveKey && this._context.encratio > 0)
++                        if (hasMoved && obj.uid == this._context.controlUID && this._moveKey && this.EncounterRatio() > 0) // [ff9mapkit s176]
+                         {
+                             Single distance = this.distance(deltaX, deltaY, deltaZ);
+                             if (Configuration.Battle.PSXEncounterMethod)
+@@ -497,13 +497,19 @@ public partial class EventEngine
+         EventEngine.sLastTalker = (PosObj)null;
+     }
+ 
++    // [ff9mapkit s176] the step roll's encounter ratio: on the world map a mod's own fights may set their own
++    private Int32 EncounterRatio()
++    {
++        return this.gMode == 3 ? Memoria.WorldConfiguration.EncounterRatio(this._context.encratio) : this._context.encratio;
++    }
++
+     private Boolean ProcessEncount(PosObj po)
+     {
+         Int32 SceneNo = 0;
+         if (this._context.usercontrol != 0 && (this._encountTimer > Configuration.Battle.EncounterInterval || SettingsState.IsRapidEncounter))
+         {
+             this._encountTimer = 0.0f;
+-            this._encountBase += this._context.encratio;
++            this._encountBase += this.EncounterRatio(); // [ff9mapkit s176]
+             if (Comn.random8() < this._encountBase >> 3)
+             {
+                 this._encountBase = 0;
+diff --git a/Assembly-CSharp/Global/battle/BattleSwirl.cs b/Assembly-CSharp/Global/battle/BattleSwirl.cs
+index 998d768..b5719e2 100644
+--- a/Assembly-CSharp/Global/battle/BattleSwirl.cs
++++ b/Assembly-CSharp/Global/battle/BattleSwirl.cs
+@@ -137,7 +137,11 @@ public class BattleSwirl : MonoBehaviour
+             }
+         }
+         else
+-        songid = FF9SndMetaData.GetMusicForBattle(FF9SndMetaData.BtlBgmMapperForWorldMap, FF9StateSystem.Common.FF9.wldMapNo, FF9StateSystem.World.FF9World.map.nextMapNo);
++        {
++            songid = FF9SndMetaData.GetMusicForBattle(FF9SndMetaData.BtlBgmMapperForWorldMap, FF9StateSystem.Common.FF9.wldMapNo, FF9StateSystem.World.FF9World.map.nextMapNo);
++            if (songid == -1) // [ff9mapkit s176] a mod's own fight the world's song table does not list
++                songid = Memoria.WorldConfiguration.CustomEncounterSong(FF9StateSystem.World.FF9World.map.nextMapNo);
++        }
+         // [ff9mapkit netsync] B3.6 host: publish the audible battle song (post BattlePatch + s33)
+         if (!Memoria.Netsync.NetSyncDiorama.Booted)   // a guest's own diorama swirl must not stamp
+             Memoria.Netsync.NetSyncBattle.NoteLocalBattleSong(songid != -1 ? songid : FF9Snd.GetCurrentMusicId());

@@ -7437,6 +7437,106 @@ def _cmd_world_entrance(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_world_fights(args: argparse.Namespace) -> int:
+    """A mod's own fights on the world map (world/fights.py, engine patch s176): the land at a point gets a stock
+    region's fights (--like AREA) or battles you pick (--scenes), and how often. Written into the folder's
+    StreamingAssets/Data/World/Encounters.txt, read at every world load."""
+    import json
+    from pathlib import Path
+    from .world import fights as FT
+
+    def report(out):
+        if args.report_json:
+            Path(args.report_json).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+
+    def refuse(msg):
+        print(msg, file=sys.stderr)
+        report({"ok": False, "refused": {"gate": "fights", "message": msg, "detail": "", "where": []}})
+        return 2
+
+    world = "blank" if args.disc == 9 else "main"
+    if args.list:
+        rows = {n: s for n, s in FT.sets(args.mod_folder, game=args.game).items() if not s["clear"]}
+        report({"ok": True, "sets": [{"name": n, "cells": sorted(s["cells"]), "scenes": s["scenes"],
+                                      "rate": s["rate"], "world": s["world"], "line": s["line"]}
+                                     for n, s in rows.items()]})
+        if not rows:
+            print(f"{args.mod_folder} sets no fights of its own (no Encounters.txt line).")
+            return 0
+        print(f"{len(rows)} fight set{'s' if len(rows) != 1 else ''} in {args.mod_folder}:")
+        for n, s in rows.items():
+            who = "; ".join(dict.fromkeys(FT.monsters(sc, args.game) for sc in s["scenes"]))
+            print(f"  {n}: {len(s['cells'])} cells"
+                  + (" on the blank world" if s["world"] == "blank" else "")
+                  + f", rate {s['rate'] if s['rate'] is not None else 'the zone' + chr(39) + 's'}: {who}")
+        return 0
+    if args.catalog:
+        try:
+            if args.at is not None:
+                the_land = FT.land(args.mod_folder, args.at, disc=args.disc, game=args.game)
+                rows = FT.like_options(the_land, args.game)
+                print(f"the land at ({args.at[0]:g}, {args.at[1]:g}) is {FT.ground_words(the_land['topographs'])} "
+                      f"({len(the_land['cells'])} cells); the game's own fights on its "
+                      f"{FT.GROUND_WORDS.get(the_land['ground'], 'ground')}:")
+            else:
+                rows = FT.stock_sets(args.game)
+                print("the game's own overworld fights, by region and ground (--like AREA[:TOPOGRAPH]):")
+        except (FT.FightsRefused, ValueError) as e:
+            return refuse(str(e))
+        for s in rows:
+            who = "; ".join(dict.fromkeys(FT.monsters(sc, args.game) for sc in s["scenes"]))
+            print(f"  --like {s['areas'][0]}" + (f":{s['topograph']}" if args.at is None else "")
+                  + f"  {s['place']}, {s['ground']}: {who}")
+        report({"ok": True, "catalog": rows})
+        return 0
+    if args.remove:
+        name = args.name or (FT.set_at(args.mod_folder, args.at, game=args.game, world=world)
+                             if args.at is not None else None)
+        if not name:
+            return refuse("--remove takes a set out, named by --name or --at (a point on its land): no set there")
+        out = FT.drop(args.mod_folder, name, game=args.game, dry_run=args.dry_run)
+        report({"ok": True, "dry_run": bool(args.dry_run), "removed": out})
+        if not out["removed"]:
+            print(f"{args.mod_folder} has no fight set '{name}'.")
+            return 0
+        print(f"{'would take' if args.dry_run else 'took'} fight set '{name}' out of {out['path']}"
+              + (" (the file is now empty, so it goes)" if out["done"] == "deleted" else ""))
+        if not args.dry_run:
+            print("  The game reads it at every world load: re-enter the world map.")
+        return 0
+    if args.at is None:
+        return refuse("world-fights needs --at WX,WZ: a point on the land (or --list / --catalog)")
+    scenes = None
+    if args.scenes:
+        try:
+            scenes = [int(s) for s in args.scenes.split(",") if s.strip()]
+        except ValueError:
+            return refuse(f"--scenes is battle scene ids, comma separated (got {args.scenes!r})")
+    try:
+        the_plan = FT.plan(args.mod_folder, args.at, like=args.like, scenes=scenes, rate=args.rate,
+                           name=args.name, disc=args.disc, game=args.game)
+        out = FT.put(args.mod_folder, the_plan, game=args.game, dry_run=args.dry_run)
+    except (FT.FightsRefused, ValueError) as e:
+        return refuse(str(e))
+    report({"ok": True, "dry_run": bool(args.dry_run), "plan": {k: v for k, v in the_plan.items() if k != "land"},
+            "land": {"cells": the_plan["land"]["cells"], "topographs": the_plan["land"]["topographs"],
+                     "ground": the_plan["land"]["ground"]}, "written": out})
+    head = "PLAN (dry run -- nothing written)" if args.dry_run else "fights set"
+    print(f"{head}: '{the_plan['name']}'")
+    for w in the_plan["words"]:
+        print(f"  {w}")
+    verb = {"written": "would write" if args.dry_run else "wrote", "unchanged": "left as it was"}.get(out["done"],
+                                                                                                    out["done"])
+    print(f"  {verb} into {out['path']}:")
+    print(f"    {out['line']}")
+    if out["replaced"] and out["replaced"] != out["line"]:
+        print(f"  (in place of: {out['replaced']})")
+    if not args.dry_run:
+        print("  The game reads it at every world load: re-enter the world map. Needs the Dream World IX engine "
+              "(patch s176).")
+    return 0
+
+
 def _cmd_world_landmark(args: argparse.Namespace) -> int:
     """The front door for an enterable place on the world map (world/landmark.py): a world point, the field it
     enters and its name -- the lanes, the nameplate case and the building's collision law chosen for you, every
@@ -12696,6 +12796,37 @@ def build_parser() -> argparse.ArgumentParser:
     wmt.add_argument("--up-threshold", type=float, default=0.5,
                      help="min upward normal component (0-1) for a face to count as floor (default 0.5)")
     wmt.set_defaults(func=_cmd_world_mesh_trim)
+
+    wft = sub.add_parser("world-fights",
+                         help="the fights on land you made: a stock region's (--like AREA) or battles you pick "
+                              "(--scenes), and how often (--rate). The land is found from a point on it. Written "
+                              "into the folder's StreamingAssets/Data/World/Encounters.txt and read at every world "
+                              "load (no relaunch); needs the Dream World IX engine (patch s176)")
+    wft.add_argument("--mod-folder", required=True, help="the mod folder whose land it is (usually FF9CustomMap-world)")
+    wft.add_argument("--at", metavar="WX,WZ", action=_PairArg, pair=float, default=None,
+                     help="a point on the land, in world coords (the debug menu's Position, a click in the World "
+                          "tab's 3D view): the land is every cell of the folder's ground joined to it")
+    _wftg = wft.add_mutually_exclusive_group()
+    _wftg.add_argument("--like", default=None, metavar="AREA[:TOPO]",
+                       help="the fights of the region with that area (the debug menu's 'area' there), on the "
+                            "land's own ground kind, or on topograph TOPO. --catalog --at lists the choices")
+    _wftg.add_argument("--scenes", default=None, metavar="A,B,..",
+                       help="1 to 4 battle scene ids of your own pick (stock or a battle a loaded folder registers)")
+    wft.add_argument("--rate", default="normal",
+                     help="how often: rarely (half as often), normal (default: the game's plains), often (half "
+                          "again), very-often (twice), or a ratio 0-255 (battles come about as often as its root)")
+    wft.add_argument("--name", default=None,
+                     help="the set's name in the file (default: land-<cx>-<cz>, from the land's top-left cell)")
+    wft.add_argument("--disc", type=int, default=1, choices=[1, 9],
+                     help="1 (default): the main world, discs 1-4. 9: the folder's blank world")
+    wft.add_argument("--list", action="store_true", help="list the fight sets --mod-folder holds, and stop")
+    wft.add_argument("--catalog", action="store_true",
+                     help="list the game's own fights (with --at: the ones on that land's ground), and stop")
+    wft.add_argument("--remove", action="store_true",
+                     help="take a set out, named by --name or --at (a point on its land)")
+    wft.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
+    wft.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")
+    wft.set_defaults(func=_cmd_world_fights)
 
     wlm = sub.add_parser("world-landmark",
                          help="THE FRONT DOOR for an enterable place on the world map -- a town, a tower, a cave "

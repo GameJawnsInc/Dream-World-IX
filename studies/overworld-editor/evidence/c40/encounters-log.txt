@@ -1,0 +1,13 @@
+16.12.2026 12:35:27 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-nocells [Scenes=306]`: it needs [Cells=...]
+16.12.2026 12:35:27 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-badscene [Cells=0:0] [Scenes=0]`: cannot read `[Scenes=0]`
+16.12.2026 12:35:27 |M| [Encounters] set 'lab-island': 13 cells, scenes 306,306,306,306 (pattern 1), topographs 0, rate 0, music the world's, main world (FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt)
+16.12.2026 12:35:30 |M| [Encounters] onto 'lab-island': rate 0
+16.12.2026 12:39:14 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-nocells [Scenes=306]`: it needs [Cells=...]
+16.12.2026 12:39:14 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-badscene [Cells=0:0] [Scenes=0]`: cannot read `[Scenes=0]`
+16.12.2026 12:39:14 |M| [Encounters] set 'lab-island': 13 cells, scenes 306,306,306,306 (pattern 1), topographs 0, rate 255, music the world's, main world (FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt)
+16.12.2026 12:39:16 |M| [Encounters] onto 'lab-island': rate 255
+16.12.2026 12:39:21 |M| [Encounters] 'lab-island' at cell (3, 2) on topograph 0: a fight from scenes 306,306,306,306
+16.12.2026 12:39:22 |M| [Encounters] 'lab-island': battle 306 plays song 0 (this world's commonest battle song)
+16.12.2026 12:40:53 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-nocells [Scenes=306]`: it needs [Cells=...]
+16.12.2026 12:40:53 |W| [Encounters] FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt: skipped `Encounter lab-badscene [Cells=0:0] [Scenes=0]`: cannot read `[Scenes=0]`
+16.12.2026 12:40:53 |M| [Encounters] set 'lab-island': 13 cells, scenes 306,306,306,306 (pattern 1), topographs 0, rate 255, music the world's, main world (FF9CustomMap-world/StreamingAssets/Data/World/Encounters.txt)

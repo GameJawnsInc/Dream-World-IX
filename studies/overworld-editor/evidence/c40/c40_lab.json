@@ -1,0 +1,93 @@
+{
+ "read": {
+  "lab-island": [
+   "lab-island",
+   "13",
+   "306,306,306,306",
+   "1",
+   "0",
+   "0"
+  ]
+ },
+ "start": {
+  "world": 9000,
+  "at": [
+   124,
+   -92
+  ]
+ },
+ "rate0": {
+  "walk": {
+   "walked": 909.1,
+   "bursts": 186,
+   "left_world": false,
+   "last": [
+    124.113,
+    -95.498
+   ]
+  },
+  "onto": [
+   [
+    "lab-island",
+    "0"
+   ]
+  ],
+  "fights": []
+ },
+ "no_file": {
+  "walk": {
+   "walked": 900.5,
+   "bursts": 190,
+   "left_world": false,
+   "last": [
+    123.801,
+    -93.739
+   ]
+  },
+  "lines": []
+ },
+ "rate255": {
+  "walk": {
+   "walked": 39.8,
+   "bursts": 10,
+   "left_world": true,
+   "last": [
+    123.453,
+    -96.782
+   ]
+  },
+  "scene": 306,
+  "fights": [
+   [
+    "lab-island",
+    "3",
+    "2",
+    "0",
+    "306,306,306,306"
+   ]
+  ],
+  "songs": [
+   [
+    "lab-island",
+    "306",
+    "0",
+    "this world's commonest battle song"
+   ]
+  ],
+  "onto": [
+   [
+    "lab-island",
+    "255"
+   ]
+  ],
+  "result": 1,
+  "after": "WorldHUD",
+  "back": {
+   "world": 9000,
+   "at": [
+    123.652,
+    -95.043
+   ]
+  }
+ }
+}

@@ -213,6 +213,36 @@ carries the map's shape, not the world's scripts). Click a cell that already hol
 
 `world-entrance` remains for the cases this verb does not cover, with every option exposed.
 
+## Random battles on land you made
+
+Land minted on open sea is the safe road: no random battles. `world-fights` gives a landmass its own, from a point on
+it. It needs the Dream World IX engine (patch s176).
+
+```bash
+py -m ff9mapkit world-fights --mod-folder FF9CustomMap-world --at 106,-106 --catalog
+py -m ff9mapkit world-fights --mod-folder FF9CustomMap-world --at 106,-106 --like 0 --rate often --dry-run
+py -m ff9mapkit world-fights --mod-folder FF9CustomMap-world --at 106,-106 --scenes 306,360
+```
+
+The land is every 32-unit cell of the folder's own ground joined to the point (`--list` shows a folder's sets). Name
+the fights one of two ways:
+
+- **`--like AREA`** copies the game's own fights of the region with that area (the ~ menu's `area` there) on your
+  land's kind of ground. `--catalog --at` lists the regions that have fights on it, with their monsters. A region's
+  Friendly Monster is left out: it belongs to its sidequest.
+- **`--scenes A,B,..`** names one to four battle scenes yourself, stock or a battle a loaded folder registers.
+
+`--rate` says how often: `rarely` (half as often), `normal` (as often as the game's plains; the default), `often`
+(half again), `very-often` (twice), or a ratio 0-255. The fights are one line of the folder's
+`StreamingAssets/Data/World/Encounters.txt`, which the game reads at every world load: re-enter the world map, no
+relaunch. `--remove --at WX,WZ` takes a set out and the land is the safe road again. `--disc 9` sets fights on a
+blank world's land.
+
+In the Workspace this is **Edit the map → Set the fights**. Click your land; the card draws its cells, lists the
+regions with fights on its ground and the battles you can pick on their own, and how often. **Set the fights** asks
+first, because the line is written into the folder itself, not a draft. Click land that has fights and the card says
+them back and offers **Take them out**.
+
 ## A blank world of your own
 
 A blank world is a third overworld that starts as open sea, for land you make yourself. It runs only on the custom

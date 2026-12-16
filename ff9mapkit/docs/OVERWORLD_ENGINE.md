@@ -1403,7 +1403,7 @@ nextMapNo)` (the mapper is a `(worldMapNo → (battleSceneId → songId))` dict 
 | **Encounter *rate*** (the real one) | ★ **BUILT** (`world-encounter-frequency`) — free, no DLL/codec | rewrites the per-ZONE `ENCRATE` (`0x57`) ladder in each free-roam dispatcher, switched on GET-sysvar 207. Same `.eb` surface as the above, but a different opcode, a computed (not immediate) argument, and per-zone targeting. See below. |
 | **Per-vehicle encounter on/off** | free | `TransportControls.csv` col 12 (`CsvParser.Boolean`), already patched by `WorldConfiguration.PatchWorldCHRControl`. ⚠ the two airships hold **22/23** in that Boolean column — unexplained (open q). |
 | **Re-table which monsters spawn where** | ★ **BUILT** (`world-encounters`) — no DLL | edits `EncountData.scene[]`/`pattern`/`pad` in place + deploys a whole-file `discmr.img` mod override (`AssetManager.LoadBytes` honors it). See below. |
-| **Clean CSV authoring seam** | small DLL patch | a `Data/World/WorldEncounters.csv` + `PatchWorldEncounter()` mirroring the existing 3 world patchers (`DataResources.cs` exposes only TransportControls/WeatherColors/Environment today; no encounter hook). s23–s33-class change. |
+| **A mod's own fights, by land** | ★ **BUILT** (engine patch s176, `world-fights`, 2026-12-16) | `Data/World/Encounters.txt`, read with the world patchers on every world load: a set of cells gets its own record and rate, ahead of the zone table. See below. |
 | **Friendly/special-zone authoring** | research | via event-globals 194/198 + the 9 special records; blocked on the open questions. |
 
 **Correction:** re-tabling monsters is *not* impossible without a DLL — the `.img` loads
@@ -1518,6 +1518,45 @@ encounters → read `area` off ~ → `[[set]] area = N` (or `zone = Z`), optiona
 the slice. `world-encounters --zones` prints the whole `zone → areas → record-slice → topographs` map. Example: zone 0
 (areas 0,1 = the Alexandria/Mist start) = records 0–5, topographs {0,13,37} — record 4 (topo 37) is scene 359, the
 grass encounter proven above.
+
+### `world-fights` — a mod's own fights on its land (engine patch s176)
+
+**★ Built + IN-GAME PROVEN (2026-12-16, editor rung C40).** The table's selection key is the walked tile's AREA, and
+all 25 zones are stock land's, so a mod's land could only BORROW a region's fights by taking its area -- and with it
+the region's name in the menu and save slot, its camera place and its rate. Kit land minted on open sea carries area
+14 (zone 6: records at topographs 10 and 36 only), a hole for every ground the kit makes: the safe road. Patch s176
+keys a mod's fights by CELL instead:
+
+```
+Encounter <name> [Cells=<cz>:<cx0>-<cx1>,...;...] [Scenes=a,b,c,d] [Pattern=0-3] [Topographs=t,...]
+                 [Rate=0-255] [Music=<song>] [World=main|blank] [Condition=<NCalc>]
+Encounter <name> Clear
+```
+
+`<mod>/StreamingAssets/Data/World/Encounters.txt`, every FolderNames folder, lowest priority first (a higher folder's
+line for a name wins), read by `WorldConfiguration.PatchEncounterSets` with the other world patchers on every world
+load. Three hooks: `ff9.w_worldGetBattleScenePtr` asks `CustomEncounter()` first (the party's cell, wrapped as the
+debug menu wraps it, the walked topograph in the set's list, the world -- `main` or the blank world -- and the
+condition); the step roll's ratio (the call-site gate and `ProcessEncount`'s accumulator) asks `EncounterRatio()` on
+the world map, so a set's `[Rate]` replaces the zone's ladder value on its land; and the battle swirl, when the
+world's song table has no song for a fight a set started (a field battle: the swirl would play on under the world's
+music), asks `CustomEncounterSong()`: the set's `[Music]`, else the song any world gives that scene, else this world's
+commonest battle song. A record's slots: 1 scene fills all four, 2 = a,b,a,b at the even weights, 3 = a,b,c,a under
+weight row 2 (about a third each), 4 = as given (`[Pattern]` = a stock record's exact weights). With no file the
+engine reads nothing and every path is stock's. One `[Encounters]` line in `Memoria.log` per set read, per walk onto
+or off a set's land (with the rate), per fight it starts and per song it picks.
+
+The kit (`world/fights.py`): the land is every cell joined to a clicked one (8 ways, across the x seam) that holds
+walkable ground of the folder's own Terrain overrides; `--like AREA` copies that region's record for the land's
+ground kind, its fourth slot -- a Friendly Monster while its sidequest is open, swapped by the special rows only for
+records IN the table -- given the third's battle; `--scenes` names 1-4 battles (stock, or a `BattleScene` a loaded
+folder registers); `--rate rarely|normal|often|very-often` = ratio 4/16/36/64 (half / the usual / half again / twice:
+battles come as the root of the ratio). The World tab's **Set the fights** card writes the live folder after a confirm.
+
+The lab (`studies/overworld-editor/c40_lab.py`, on the Waystation's drawn island): rate 0 -> 900 units walked, no
+battle; the file taken out -> 900 units, no battle, no s176 line (the safe road); rate 255 -> a battle within a few dozen
+units, the set's own scene. ⚠ A battle a folder's BattlePatch names (`Battle: N` / `Music: M`) already HAS a song:
+the swirl's lookup answers first and s176 picks none (the lab's run 2 hit exactly that on scene 67).
 
 ### Open questions (confirm before building an authoring feature)
 
