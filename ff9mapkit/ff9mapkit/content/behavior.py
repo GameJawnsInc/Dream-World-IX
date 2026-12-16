@@ -85,7 +85,7 @@ class BehaviorError(ValueError):
 
 # ------------------------------------------------------------------ blackboard
 # The byte band's ceiling (flags.BEHAVIOR_BYTE_END, byte 1989): below the UNRESERVED
-# modal-result home (bytes 1990-2005, the [[qte]]/[[numeric_input]] `result` landing),
+# modal-result home (bytes 1998-2005, the [[qte]]/[[numeric_input]] `result` landing; 1990-1997 are the boat's),
 # which itself sits flush below the reserved top of the gEventGlobal heap -- the
 # nameplate explored words (NAMEPLATE_EXPLORED_FLOOR, save-persistent), then the
 # [[qte]] scratch, the netsync co-op cells (engine-written every frame under co-op),

@@ -691,7 +691,7 @@ def test_blackboard_default_band_clears_reserved_state():
     """The default byte band is the CAMPAIGN-SAFE lane of the flags.py safe-band
     partition (bytes 1876-1989): above the campaign per-member flag windows
     (which a live playthrough owns), below the unreserved modal-result home
-    (bytes 1990-2005) and the reserved heap top -- the nameplate explored words
+    (bytes 1998-2005) and the reserved heap top -- the nameplate explored words
     (2006-2017, save-persistent), the [[qte]] scratch, the netsync co-op cells,
     the choice mask. Every handed-out byte must be either fully unreserved or
     inside the blackboard's OWN named region (its band is itself registered in

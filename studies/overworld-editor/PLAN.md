@@ -169,6 +169,13 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C44, A BOAT OF YOUR OWN (2026-12-16)** -> [`C44.md`](C44.md). `world-boat --at X,Z --name N` puts the Blue
+  Narciss hull (the engine's one ship, object index 8) into every free-roam world state without the game's own boat,
+  boarded and landed the game's way, waiting where it is left in save bytes 1990-1997 (a placement stamp resets them
+  when it moves); `--when FLAG` gates it on a story flag. PROVEN IN GAME by the harness (board, sail, land, reload
+  where left, poked parked place, stale stamp; run -f 18/18). Three plate laws: the plate byte is no boarding gate, a
+  plate is summoned from object 0 (a relay), and a live plate is settled before entry 1 sees Confirm -- else stock's
+  door path fades to black and writes the region key. No World tab card yet.
 - **C43, HOW EACH VEHICLE HANDLES, EDITABLE (2026-12-16)** -> [`C43.md`](C43.md). The vehicle table stock Memoria
   reads at every world load (`TransportControls.csv`): `world-handling` and the World tab's Vehicle handling dialog
   set speed, turning, climb, random battles, the ground a vehicle goes on and its music, each where the engine reads
