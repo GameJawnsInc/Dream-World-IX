@@ -31,6 +31,7 @@ islet's stock north cliff instead; the hull SLID round the islet and stopped in 
 
     $env:C42_PHASE = "boat"; $env:C42_EXPECT = "refuse"   # on the plain deploy
     $env:C42_PHASE = "boat"; $env:C42_EXPECT = "land"     # on the :landable deploy
+    $env:C42_PHASE = "visit"                              # the owner's look: aboard off the beach, handed over armed
 """
 from __future__ import annotations
 
@@ -162,10 +163,9 @@ def cancel_and_read(g, rec):
     return rec["after_cancel"]
 
 
-def boat(g, out):
-    expect = os.environ.get("C42_EXPECT", "land").strip().lower()
-    if expect not in ("land", "refuse"):
-        raise HarnessError("boat: C42_EXPECT must be 'land' (the :landable deploy) or 'refuse' (the plain deploy)")
+def board(g, out):
+    """New Game -> field 750 with the boat's state poked -> out its world exit: aboard the Narciss on world 9003 at
+    BEACH_FROM (open sea, 20u south of the beach)."""
     reach.run(g)
     g.no_encounters()
     g.world_warp(reach.BURMECIA, scenario=reach.SCEN)
@@ -210,6 +210,12 @@ def boat(g, out):
     if arr["ctl"] != 7:
         raise HarnessError("not aboard: nothing to sail")
 
+
+def boat(g, out):
+    expect = os.environ.get("C42_EXPECT", "land").strip().lower()
+    if expect not in ("land", "refuse"):
+        raise HarnessError("boat: C42_EXPECT must be 'land' (the :landable deploy) or 'refuse' (the plain deploy)")
+    board(g, out)
     # ONE leg, judged by the deploy: the same beach with and without `:landable` (same geometry, same water parts; the
     # wash reads 53 with it, 57/54 without -- c42/ab_wash in the study). Same start, same heading, same stop rule.
     leg = out.setdefault("beach", {})
@@ -232,6 +238,30 @@ def boat(g, out):
         g.check(after["ctl"] == 7, "control: Cancel at the plain beach leaves the party aboard", json.dumps(after))
 
 
+def visit(g, out):
+    """THE OWNER'S LOOK: aboard, 20u off the new beach and facing it, then the game is handed over STILL ARMED (saves
+    stay in the harness sandbox; ``--keep-open`` would disarm and hand the real save paths back, and this install
+    autosaves) until it is closed by hand. Encounters stay off (memory only, the pause menu toggles them)."""
+    board(g, out)
+    leg = out.setdefault("visit", {})
+    leg["heading"] = V.hull_steer(g, BEACH_FROM, BEACH_BEARING, leg)
+    V.tp(g, *BEACH_FROM)
+    V.settle3(g)
+    leg["start"] = here(g)
+    g.check(leg["start"]["ctl"] == 7, "aboard, off the new beach", json.dumps(leg["start"]))
+    shot = str(g.shot("c42-visit-start"))
+    mark = Path(os.environ.get("C42_MARK") or (g.run_dir / "handover.json"))
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    raw = getattr(g.state, "raw", None) or {}
+    mark.write_text(json.dumps({"at": leg["start"], "heading": leg["heading"], "shot": shot,
+                                "save_sandboxed": raw.get("save_sandboxed"), "save_path": raw.get("save_path")},
+                               indent=1, default=str), encoding="utf-8")
+    (g.run_dir / "c42_lab.json").write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+    g._log("the game is yours: saves stay in the harness sandbox while it is open. Close the game to end the run.")
+    while g.proc is not None and g.proc.poll() is None:
+        time.sleep(1.0)
+
+
 def run(g):
     phase = os.environ.get("C42_PHASE", "look").strip().lower()
     out = {"phase": phase, "t": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -240,7 +270,9 @@ def run(g):
             look(g, out)
         elif phase == "boat":
             boat(g, out)
+        elif phase == "visit":
+            visit(g, out)
         else:
-            raise HarnessError("C42_PHASE must be 'look' or 'boat'")
+            raise HarnessError("C42_PHASE must be 'look', 'boat' or 'visit'")
     finally:
         (g.run_dir / "c42_lab.json").write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
