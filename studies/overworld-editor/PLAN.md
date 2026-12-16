@@ -174,7 +174,8 @@ alone.
   shallow-water parts. `:landable` stamps the wash the stock way; engine patch s178 grafts the missing parts
   (`Graft.txt`, `--graft-parts`); `world-beaches` and the Add a beach card offer the 42 places on 25 stock blocks
   the builders pass. PROVEN IN GAME by the harness: the (10,18) beach draws its foam on s178, and the Narciss put
-  the party ashore there, 9/9; the same beach without `:landable` kept them aboard, 8/8.
+  the party ashore there, 9/9; the same beach without `:landable` kept them aboard, 8/8. OWNER-PLAYED: sailed up
+  and landed ("that worked").
 - **C41, THE PARTY ARROW ON THE FULL MAP (2026-12-16)** -> [`C41.md`](C41.md). The July audit's play-9 item. Not a pivot:
   the full map's pointers had a frame of their own, 2% wide and 30 units west of the dots' (10-19 screen px west, up
   to 16 north). Engine patch s177 puts the arrow, cone, hand and vehicle icons where a dot for their world point
