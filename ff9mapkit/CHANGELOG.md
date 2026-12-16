@@ -5,6 +5,27 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a beach on a coast that has none, where a boat can land
+- `world-beaches --block BX,BY` lists where a new beach fits on a block of the game's own coast: every stretch of shore
+  is tried as the exact command and judged by that command's own builder and gates, so each printed line deploys as
+  printed. The map has 42 such places on 25 blocks, on grass and desert coasts.
+- The World tab's **Edit the map → Add a beach** does the same: click a coast, and every stretch where a beach fits is
+  marked; the one by the click is the ghost, and **Length** picks among the lengths that fit there. Accept writes it
+  into the draft, on disc 1 and then disc 4, as one recipe step (`[[beach]]`).
+- The water in front of the new sand is made landable the way the game's own beaches are, so a boat sails up to it
+  and Cancel puts the party ashore. `world-transplant --virgin-mint ...:landable` does this. Without `:landable` a
+  minted beach's water could be sailed but not landed on.
+- A coast with no foam or shallow-water part of its own (most cliff coasts) gets them grafted:
+  `world-transplant --in-place --graft-parts` writes the parts beside a `Block[x][y] Graft.txt` file naming them. That
+  needs the Dream World IX engine: memoria-patch **s178** (`s178-world-graft-beach-sea-parts.patch`). Without it the
+  sand shows with no foam or shallows.
+- Proven in game by the harness (`studies/overworld-editor/C42.md`): a beach on block (10,18) draws its foam and
+  shallows, and the Blue Narciss sailed up and put the party ashore. The same beach without `:landable` kept them aboard.
+
+### Fixed — a beach that met a wall crashed the mint
+- `--virgin-mint` raised `ZeroDivisionError` when its footprint crossed a vertical wall face. It now refuses in words
+  and names the wall.
+
 ### Fixed — the party arrow on the world map
 - On the full world map (Select) the party arrow was drawn up to about 20 pixels west of where the party stands, and
   north of it near the top edge, so it sat beside the dot of the place it was standing on rather than over it. The

@@ -91,6 +91,8 @@ BLANK_WHY = {
     "story": "a blank world has no story forms",
     "river": "Move the river moves the river carried into the game's own world",
     "sink": "Sink an island sinks one of the game's own islands, and a blank world has none",
+    "beach": "Add a beach adds one to the game's own coast, and a blank world has none (its islands' coasts are shaped "
+             "by Shape a coast)",
 }
 
 class _ChartScene(QGraphicsScene):
@@ -498,7 +500,8 @@ class WorldDoc(QWidget):
     def __init__(self, pal, *, on_setup=None, scale=100, game_path_fn=None, on_teleport=None,
                  drafts_root=None, forest_runner=None, forest_seams=None, on_reload=None,
                  mountain_runner=None, mountain_seams=None, recipe_runner=None, recipe_seams=None,
-                 sink_runner=None, sink_seams=None, coast_runner=None, coast_seams=None, island_runner=None,
+                 sink_runner=None, sink_seams=None, coast_runner=None, coast_seams=None, beach_runner=None,
+                 beach_seams=None, island_runner=None,
                  island_seams=None, transplant_runner=None, transplant_seams=None, river_runner=None,
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
@@ -536,6 +539,9 @@ class WorldDoc(QWidget):
         self._coast_note = False                   # ...it came back: it says the bar's closing note (_on_bar_note)
         self._coast_runner = coast_runner
         self._coast_seams = coast_seams or {}
+        self._beach = None                         # the beach tool (rung C42): built on the first Add a beach click
+        self._beach_runner = beach_runner
+        self._beach_seams = beach_seams or {}
         self._island = None                        # the island tool (rung C5): built on the first Island click
         self._island_runner = island_runner
         self._island_seams = island_seams or {}
@@ -821,6 +827,10 @@ class WorldDoc(QWidget):
                  "lawful windows and depths are offered, and world-transplant judges it. On an island this draft "
                  "made, push a stretch of its coast out or pull it in: world-island judges the island with it, and "
                  "Accept edits the island's step."),
+                ("beach", "Add a beach", "Add a beach to a real coast that has none -- sand, foam and shallow "
+                 "water -- where a boat can put in: click a coast; every stretch where one fits is marked, and "
+                 "world-transplant judges it. A coast with no foam or shallow-water part of its own gets them "
+                 "grafted (the Dream World IX engine, patch s178)."),
                 ("transplant", "Carry a coast", "Carry a real coastal block, whole, onto an open-ocean cell: pick "
                  "the donor and the turn, click the cell; world-transplant judges it."),
                 ("river", "Move the river", "Move the carried river, whole, to another open-ocean placement: click "
@@ -1290,8 +1300,8 @@ class WorldDoc(QWidget):
             self.draw_box.removeItem(ix)
 
     def _carry_tools(self):
-        return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._island,
-                            self._transplant, self._river, self._prefab, self._terrain, self._story,
+        return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._beach,
+                            self._island, self._transplant, self._river, self._prefab, self._terrain, self._story,
                             self._landmark, self._fights)
                 if t is not None]
 
@@ -1315,6 +1325,8 @@ class WorldDoc(QWidget):
                 from .worldsink import SinkTool as Tool
             elif which == "coast":
                 from .worldcoast import CoastTool as Tool
+            elif which == "beach":
+                from .worldbeach import BeachTool as Tool
             elif which == "island":
                 from .worldisland import IslandTool as Tool
             elif which == "transplant":
@@ -1386,6 +1398,10 @@ class WorldDoc(QWidget):
     def open_coast(self, *, sync=False):
         """The Coast button."""
         return self._open_carry("coast", sync=sync)
+
+    def open_beach(self, *, sync=False):
+        """The Add-a-beach menu entry (rung C42)."""
+        return self._open_carry("beach", sync=sync)
 
     def open_island(self, *, sync=False):
         """The Island button."""
@@ -1508,7 +1524,7 @@ class WorldDoc(QWidget):
 
     # -- a placed step (rung C9) --
     EDIT_CARDS = {"forest": "forest", "mountain": "mountain", "hill": "hill", "island": "island",
-                  "transplant": "transplant", "sink": "sink", "morph": "coast",
+                  "transplant": "transplant", "sink": "sink", "morph": "coast", "beach": "beach",
                   "river": "river", "prefab": "prefab", "terrain": "terrain",
                   "building2": "story", "entrance2": "story"}   # a table -> the card on its rows
 

@@ -1,0 +1,199 @@
+{
+ "secs": 127.47279834747314,
+ "blocks": 260,
+ "errors": [],
+ "tries": 11855,
+ "passes": 136,
+ "passes_by": {
+  "B:direct": 11,
+  "B:graft": 125
+ },
+ "distinct_sites": 42,
+ "distinct_by": {
+  "graft": 37,
+  "direct": 5
+ },
+ "ground": {
+  "grass": 33,
+  "desert": 103
+ },
+ "blocks_with_passes": {
+  "2,10": {
+   "B:graft": 1
+  },
+  "3,13": {
+   "B:direct": 3
+  },
+  "4,10": {
+   "B:graft": 20
+  },
+  "4,13": {
+   "B:direct": 2
+  },
+  "4,14": {
+   "B:graft": 8
+  },
+  "4,15": {
+   "B:graft": 13
+  },
+  "5,12": {
+   "B:graft": 1
+  },
+  "5,14": {
+   "B:graft": 2
+  },
+  "6,6": {
+   "B:graft": 2
+  },
+  "7,6": {
+   "B:graft": 21
+  },
+  "7,9": {
+   "B:graft": 20
+  },
+  "7,15": {
+   "B:graft": 1
+  },
+  "8,17": {
+   "B:graft": 3
+  },
+  "10,18": {
+   "B:graft": 1
+  },
+  "13,6": {
+   "B:graft": 2
+  },
+  "14,3": {
+   "B:graft": 8
+  },
+  "14,4": {
+   "B:direct": 1
+  },
+  "14,10": {
+   "B:graft": 1
+  },
+  "15,3": {
+   "B:graft": 9
+  },
+  "16,2": {
+   "B:graft": 6
+  },
+  "16,5": {
+   "B:direct": 4
+  },
+  "17,1": {
+   "B:graft": 1
+  },
+  "17,2": {
+   "B:graft": 1
+  },
+  "17,3": {
+   "B:direct": 1
+  },
+  "18,3": {
+   "B:graft": 4
+  }
+ },
+ "top_refusals": [
+  [
+   "shrink the radius off it:",
+   1241
+  ],
+  [
+   "no beach language for snow ground on the:",
+   1151
+  ],
+  [
+   "move the anchor:",
+   588
+  ],
+  [
+   "no beach language for this ground on the:",
+   413
+  ],
+  [
+   "B: column 1",
+   258
+  ],
+  [
+   "nudge the anchors:",
+   233
+  ],
+  [
+   "no beach language for brush ground on th:",
+   195
+  ],
+  [
+   "no beach language for canyon ground on t:",
+   189
+  ],
+  [
+   "B: footprint cut",
+   175
+  ],
+  [
+   "B: the pins block's sand carries no run+cap pins",
+   175
+  ],
+  [
+   "B: the ladder repair did not converge in 400 rounds",
+   168
+  ],
+  [
+   "B: the ladder repair kept falling back to wash -- the site has no lawful",
+   146
+  ],
+  [
+   "B: mixed strip v-dialect in this block (row 1",
+   137
+  ],
+  [
+   "B: column 2",
+   132
+  ],
+  [
+   "B: mixed strip v-dialect in this block (row 3",
+   126
+  ],
+  [
+   "B: no lawful foam run family decodes in the pins block",
+   111
+  ],
+  [
+   "B: mixed strip v-dialect in this block (row 0",
+   101
+  ],
+  [
+   "B: adjacency repair",
+   98
+  ],
+  [
+   "move the anchors:",
+   87
+  ],
+  [
+   "B: column 3",
+   87
+  ],
+  [
+   "B: THE GRASS-TONGUE LAW",
+   73
+  ],
+  [
+   "B: mixed strip v-dialect in this block (row 2",
+   69
+  ],
+  [
+   "B: strip u-dialect not unique in this block ([]) -- band conversion refu",
+   55
+  ],
+  [
+   "B: column 4",
+   50
+  ],
+  [
+   "B: column 0",
+   48
+  ]
+ ]
+}

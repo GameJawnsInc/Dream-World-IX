@@ -17,15 +17,36 @@ import re
 import tomllib
 
 #: The tables the editor writes (the rest of a recipe it composes and lists, but does not edit).
-EDITOR_TABLES = ("forest", "mountain", "hill", "sink", "morph", "island", "transplant", "river", "prefab",
+EDITOR_TABLES = ("forest", "mountain", "hill", "sink", "morph", "beach", "island", "transplant", "river", "prefab",
                  "terrain", "building2", "entrance2")
 #: The tables whose placed steps a card can open again, on the row's own handles (rungs C9, C12: every table the
 #: editor writes); any step can be deleted.
-EDITABLE_TABLES = ("forest", "mountain", "hill", "island", "transplant", "sink", "morph", "river", "prefab",
+EDITABLE_TABLES = ("forest", "mountain", "hill", "island", "transplant", "sink", "morph", "beach", "river", "prefab",
                    "terrain", "building2", "entrance2")
 
 HEADER = ("# Dream World IX overworld recipe, written by the World tab.\n"
           "# Compose it onto a mod folder with:  ff9mapkit world-fuse <this file> --mod-folder <folder>\n")
+
+
+def _changed_flags(argv, a, *, keep) -> list:
+    """The arguments of a parsed editor command ``a`` that differ from the verb's defaults, beyond ``keep``: what a
+    row of its table could not say back (``--game`` and the dispatch are never the row's)."""
+    from .. import cli
+    base = cli.build_parser().parse_args([str(argv[0])] + _required_stub(argv[0]))
+    out = []
+    for k, v in sorted(vars(a).items()):
+        if k in keep or k in ("func", "game", "cmd", "command"):
+            continue
+        if v != getattr(base, k, None):
+            out.append(k)
+    return out
+
+
+def _required_stub(verb) -> list:
+    """The fewest arguments ``verb`` parses with (its defaults are read from that parse)."""
+    if verb == "world-transplant":
+        return ["--mod-folder", "-", "--cell", "0,0", "--donor", "0,0"]
+    return []
 
 
 def row_for(argv) -> dict:
@@ -110,6 +131,20 @@ def row_for(argv) -> dict:
             row["size"] = [int(v) for v in a.size.lower().split("x")]
         if a.rot:
             row["rot"] = int(a.rot)
+        return row
+    if verb == "world-transplant" and getattr(a, "virgin_mint", None):
+        # A NEW BEACH (rung C42): the row is the command's own specs, so world-fuse replays exactly the command
+        extra = _changed_flags(argv, a, keep={"mod_folder", "cell", "donor", "in_place", "virgin_mint", "bank_lower",
+                                              "graft_parts"})
+        if not a.in_place or a.cell != a.donor or extra:
+            raise ValueError("a [[beach]] row is one new beach in place (--in-place, --virgin-mint, an optional "
+                             "--bank-lower and --graft-parts, --cell = --donor)"
+                             + (f"; not {', '.join('--' + k.replace('_', '-') for k in extra)}" if extra else ""))
+        row = {"table": "beach", "cell": [int(v) for v in a.cell.split(",")], "virgin_mint": str(a.virgin_mint)}
+        if a.bank_lower:
+            row["bank_lower"] = str(a.bank_lower)
+        if a.graft_parts:
+            row["graft_parts"] = True
         return row
     if verb == "world-transplant":
         from .coastedit import VERBS
@@ -263,6 +298,11 @@ def label(row: dict) -> str:
     if table == "morph":
         c = row.get("cell") or (0, 0)
         return f"{row.get('verb', 'morph')} {_num(row.get('depth', 0))} at block ({c[0]}, {c[1]})"
+    if table == "beach":
+        c = row.get("cell") or (0, 0)
+        m = beach_mid(row)
+        at = f" at {_num(m[0])}, {_num(m[1])}" if m else ""
+        return f"new beach{at} on block ({c[0]}, {c[1]})" + (", grafted" if row.get("graft_parts") else "")
     if table == "hill":
         c = row.get("center") or (0, 0)
         return (f"hill h{_num(row.get('height', 4.2))} r{_num(row.get('radius', 18))} at {_num(c[0])}, "
@@ -527,6 +567,16 @@ def row_cells(row: dict) -> list:
     return all_cells()
 
 
+def beach_mid(row: dict):
+    """The middle of a ``[[beach]]`` row's chord (its ``virgin_mint`` ends), or None when the spec does not parse."""
+    try:
+        from .coastmorph import parse_virgin_mint_spec
+        m = parse_virgin_mint_spec(str(row.get("virgin_mint") or ""))
+        return ((m["start"][0] + m["end"][0]) / 2.0, (m["start"][1] + m["end"][1]) / 2.0)
+    except (ValueError, KeyError, IndexError):
+        return None
+
+
 def anchor(row: dict):
     """The world ``(x, z)`` a row is placed at: a shape's centre, a sink's point, a carry's target rect's middle, a
     morph's block centre; None for a row that names none (a river: a click on any block it changed picks it)."""
@@ -536,7 +586,9 @@ def anchor(row: dict):
         c = row["cell"]
         tw, th = tsize(tuple(row.get("size") or (1, 1)), int(row.get("rot") or 0))
         return 64.0 * c[0] + 32.0 * tw, -(64.0 * c[1] + 32.0 * th)
-    if table in ("morph", "entrance2") or (table == "building2" and not row.get("at")):
+    if table == "beach" and beach_mid(row):
+        return beach_mid(row)
+    if table in ("morph", "beach", "entrance2") or (table == "building2" and not row.get("at")):
         if row.get("cell"):
             c = row["cell"]
             return 64.0 * c[0] + 32.0, -(64.0 * c[1] + 32.0)
@@ -643,7 +695,9 @@ def replay_window(step: dict) -> set:
                      | cells)
     if table == "sink":
         return _ring(cells)
-    if table == "morph" and row.get("cell"):
+    if table in ("morph", "beach") and row.get("cell"):
+        # a new beach is an in-place morph too (rung C42): its own block, no ring -- the frame stays stock's, a grafted
+        # part included (the frame gate holds it off the block's border)
         return {(int(row["cell"][0]) % 24, int(row["cell"][1]))} | cells
     if table in ("building2", "entrance2") and row.get("cell"):
         # its own block only: the plan reads the block's Terrain, Object and Terrain2 and fills a building's hole

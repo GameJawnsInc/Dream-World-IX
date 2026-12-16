@@ -1,0 +1,48 @@
+{
+ "phase": "look",
+ "t": "2026-12-16 14:22:34",
+ "grafted": [
+  "Beach1",
+  "Sea1",
+  "Sea2"
+ ],
+ "loaded": [
+  "Beach1",
+  "Sea1",
+  "Sea2",
+  "Sea3",
+  "Sea4",
+  "Sea5",
+  "Terrain"
+ ],
+ "sand": {
+  "world": 9000,
+  "x": 673.898,
+  "y": 2.359375,
+  "z": -1166.398,
+  "ctl": 0,
+  "scenario": 4000,
+  "topo": 31,
+  "area": 50
+ },
+ "sand_after_step": {
+  "world": 9000,
+  "x": 673.739,
+  "y": 3.76953125,
+  "z": -1161.451,
+  "ctl": 0,
+  "scenario": 4000,
+  "topo": 0,
+  "area": 50
+ },
+ "inland": {
+  "world": 9000,
+  "x": 673.797,
+  "y": 3.703125,
+  "z": -1162.398,
+  "ctl": 0,
+  "scenario": 4000,
+  "topo": 0,
+  "area": 50
+ }
+}

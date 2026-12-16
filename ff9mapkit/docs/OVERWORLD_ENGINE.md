@@ -841,7 +841,7 @@ row through that verb's own entry point and gates, in a fixed three-tier order (
 rows with `step = N` first in step order, then table and document order):
 
 1. **base land** — `[[placement]]` (fused as one step), `[[island]]`, `[[river]]`, `[[sink]]`, `[[morph]]`,
-   `[[transplant]]`, `[[prefab]]`;
+   `[[beach]]`, `[[transplant]]`, `[[prefab]]`;
 2. **relief on the deployed land** — `[[mountain]]`, `[[forest]]`, `[[hill]]`, `[[terrain]]`, and the story-form
    rows `[[building2]]` / `[[entrance2]]`;
 3. **navigation stamps on the deployed water** — `[[coastnav]]`, `[[rim_retile]]`.
@@ -851,9 +851,9 @@ per file, its md5 and the row that produced it. A later compose refuses when a f
 on disk (a hand edit, another session) unless `--allow-overwrite`. A World tab recipe is a layout of this kind
 (its `step` keys record the order the edits were made in).
 
-**The shore tweaks (the island-B pattern).** A placement can prepare its own shore and mint a NEW beach on it —
-FF9's real coast holds no more real-scale virgin windows (the map is full), so minted beaches belong on KIT-BUILT
-shores where the kit owns the bank profile:
+**The shore tweaks (the island-B pattern).** A placement can prepare its own shore and mint a NEW beach on it. (The
+July census found only 3 real-coast windows a mint takes ALONE; with the bank lowered first and the parts a block
+lacks grafted, 42 places on the stock coast take one in place: `world-beaches` below.)
 
 ```toml
 [[placement]]                     # the shore island, carried verbatim...
@@ -882,10 +882,40 @@ the post-sink geometry); touched cliff walls re-pin V per column under the LIP A
 lip row, the base sheds its deepest rows at the column's own density, and the V-IN-BAND gate refuses any wall texel
 outside the byte-derived rock strip). The same pair rides a single `world-transplant` as
 `--bank-lower "CX,CZ:RADIUS[:SLOPE[:CAP]][:along=AX,AZ/BX,BZ]"` and
-`--virgin-mint "X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY]"`. Tweaked layout placements are rebuilt FRESH for the gate
+`--virgin-mint "X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY][:wash=R][:landable]"`. Tweaked layout placements are rebuilt FRESH for the gate
 pass and the deploy pass (tweak objects are stateful — the CLI wires this automatically; library callers pass
 `tweaks_factory`). Deterministic builders make a re-deploy byte-identical — re-running the shipped layout over the
 live folder changes ZERO bytes. **Requires the custom engine (s34 + `Donor.txt`); RELAUNCH.**
+
+### `world-beaches` — a beach on a real coast, where a boat can land (engine patch s178)
+
+A boat puts in only where the water under its hull is **topograph 53** (the dismount gate, `ff9.w_movementGetGetoff`;
+the Blue Narciss sails 53, 54 and 57). Stock's beaches front their sand with it: 83% of the water within 2u of the
+foam, 63% at 4-6u, 8% by 10-12u, nothing past 14u, and only in their Sea2/Sea1 parts. A minted beach kept whatever
+id bits its re-banded water carried before (54/55/57), so it could be sailed past but never landed on.
+**`:landable`** (`coastmorph.beach_front`) stamps the wash the stock way: Sea2/Sea1 within 6u of the new sand to 53,
+any standoff (55) within 12u to 54. Topograph bits only; no vertex moves.
+
+A real land block loads its own prefab, and a prefab carries transforms only for its own parts (THE ABSENT-PART LAW:
+a loose override for a part the block lacks never binds). Most cliff coasts have no Beach1/Sea1/Sea2, so a beach
+minted there showed sand with no foam and no shallows. **`--graft-parts`** writes such parts anyway, beside a
+`Block[x][y] Graft.txt` naming them, and memoria-patch **s178** hosts each named part on a copy of the block's terrain
+transform with the part's shared animated material. A grafted part starts empty, so the in-place frame gate holds it
+off the block border. The sidecar is ledgered (part `Graft`), mirrored to disc 4 and carried by a draft like the
+donor sidecar. Without s178 the sidecar is ignored.
+
+`world-beaches --block BX,BY [--disc 1|4] [--all-tries]` (`world/beachscan.py`) cuts the block's shore into 8/12/16u
+stretches every 3u, spells each as the command (`--virgin-mint ...:landable` alone, else on a `--bank-lower` along its
+chord), and judges it with the command's own builder and the in-place dry run (`graft=True`). Every printed line
+deploys as printed. The sand language comes from the block's own beach, else from a proven beach block for the
+ground behind (grass: (7,17); desert: (13,2)); snow, canyon and brush coasts have none. Map-wide: 42 places on 25
+blocks, 5 on the block's own parts and 37 grafted (`studies/overworld-editor/c42/beach_census.py`). The World tab's
+**Add a beach** card (`workspace/worldbeach.py` over `world/beachedit.py`, sites cached per block) offers the same, and
+writes a `[[beach]]` recipe row: the command's own `virgin_mint`, `bank_lower` and `graft_parts`.
+
+In game (2026-12-16, `studies/overworld-editor/C42.md`): the beach on stock (10,18) drew its foam and shallows on
+s178, and the Narciss stopped on its wash on 53 and Cancel put the party on the foam; the same beach without
+`:landable` stopped on 54 and Cancel kept them aboard.
 
 ### `world-water` — synthesize open-ocean water from a depth field
 

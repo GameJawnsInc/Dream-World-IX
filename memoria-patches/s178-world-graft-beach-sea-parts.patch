@@ -1,0 +1,191 @@
+diff --git a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+index c5bab1c..74b59f3 100644
+--- a/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
++++ b/Assembly-CSharp/Global/WM/WMWorld/WMWorld.cs
+@@ -586,6 +586,8 @@ public class WMWorld : Singleton<WMWorld>
+     private void LoadBlock(GameObject blockObjectPrefab, WMBlock block)
+     {
+         WMBlockPrefab prefab = blockObjectPrefab.GetComponent<WMBlockPrefab>();
++        // [ff9mapkit s178] the parts this cell's "Graft.txt" sidecar asks for (null: none -- every block without one is stock)
++        String[] graft = Memoria.World.WorldMeshOverride.TryReadGraftParts(this.overrideDiscTag, block.InitialX, block.InitialY);
+         block.Form1WalkMeshes = new List<WMMesh>();
+         block.Form2WalkMeshes = new List<WMMesh>();
+         block.Form1Transforms = new List<Transform>();
+@@ -772,6 +774,8 @@ public class WMWorld : Singleton<WMWorld>
+             RegisterBlockComponent(block, prefab.Beach1, true, true);
+             block.HasBeach1 = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Beach1"))   // [ff9mapkit s178]
++            block.HasBeach1 = true;
+         if (prefab.Beach2)
+         {
+             RegisterBlockComponent(block, prefab.Beach2, true, true);
+@@ -802,26 +806,36 @@ public class WMWorld : Singleton<WMWorld>
+             RegisterBlockComponent(block, prefab.Sea1, true, true);
+             block.HasSea = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Sea1"))   // [ff9mapkit s178]
++            block.HasSea = true;
+         if (prefab.Sea2)
+         {
+             RegisterBlockComponent(block, prefab.Sea2, true, true);
+             block.HasSea = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Sea2"))   // [ff9mapkit s178]
++            block.HasSea = true;
+         if (prefab.Sea3)
+         {
+             RegisterBlockComponent(block, prefab.Sea3, true, true);
+             block.HasSea = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Sea3"))   // [ff9mapkit s178]
++            block.HasSea = true;
+         if (prefab.Sea4)
+         {
+             RegisterBlockComponent(block, prefab.Sea4, true, true);
+             block.HasSea = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Sea4"))   // [ff9mapkit s178]
++            block.HasSea = true;
+         if (prefab.Sea5)
+         {
+             RegisterBlockComponent(block, prefab.Sea5, true, true);
+             block.HasSea = true;
+         }
++        else if (this.GraftPart(block, prefab, graft, "Sea5"))   // [ff9mapkit s178]
++            block.HasSea = true;
+         if (prefab.Sea6)
+         {
+             RegisterBlockComponent(block, prefab.Sea6, true, true);
+@@ -831,7 +845,7 @@ public class WMWorld : Singleton<WMWorld>
+         block.ApplyForm();
+     }
+ 
+-    private void RegisterBlockComponent(WMBlock block, Transform transform, Boolean form1, Boolean form2,
++    private Transform RegisterBlockComponent(WMBlock block, Transform transform, Boolean form1, Boolean form2,
+         String name = null)
+     {
+         // [ff9mapkit s92] `name`: register `transform` under another child name -- an armed custom-form cell's form-1
+@@ -880,6 +894,62 @@ public class WMWorld : Singleton<WMWorld>
+             block.AddWalkMeshForm2(mesh);
+             block.AddForm2Transform(copy);
+         }
++        return copy;   // [ff9mapkit s178] the graft sets its material on the copy
++    }
++
++    // [ff9mapkit s178] THE GRAFTED PART: show a beach/sea part the block's own prefab LACKS, from its loose .ff9mesh,
++    // when the cell's "Graft.txt" sidecar names it (WorldMeshOverride.TryReadGraftParts; opt-in, so an orphaned part
++    // file stays unbound as before). The part registers exactly as a stock one at the same point of LoadBlock --
++    // render, walkmesh (the down-ray reads its topographs: a boat lands on its 53) and both forms -- on a copy of the
++    // block's TerrainForm1 transform renamed to the part (the s34 override key follows the name, the bare-Object
++    // precedent), then wears the part's SHARED material, the one WMRenderTextureBank animates (never renderer.material:
++    // a per-renderer copy would freeze the foam and the waves). Refuses, with one log line, a part whose loose mesh is
++    // missing or whose material cannot be found. Called after SetTextureFilterMode, like the stock parts.
++    private Boolean GraftPart(WMBlock block, WMBlockPrefab prefab, String[] graft, String part)
++    {
++        if (graft == null || Array.IndexOf(graft, part) < 0)
++            return false;
++        String key = String.Format("WorldMap/Disc{0}/0_1/r{1}/Block[{2}][{3}] {4}", this.overrideDiscTag,
++            block.InitialY, block.InitialX, block.InitialY, part);
++        if (!prefab.TerrainForm1 || !Memoria.World.WorldMeshOverride.Exists(key))
++        {
++            Log.Warning("[ff9mapkit s178] Block[{0}][{1}] Graft.txt names {2}, but {3}", block.InitialX, block.InitialY,
++                part, prefab.TerrainForm1 ? "no loose '" + key + ".ff9mesh' exists" : "the block has no terrain to host it");
++            return false;
++        }
++        Material material = GraftMaterial(part);
++        if (material == (UnityEngine.Object)null)
++        {
++            Log.Warning("[ff9mapkit s178] Block[{0}][{1}]: no material for the grafted {2}", block.InitialX,
++                block.InitialY, part);
++            return false;
++        }
++        Transform copy = RegisterBlockComponent(block, prefab.TerrainForm1, true, true, part);
++        MeshRenderer renderer = copy.GetComponent<MeshRenderer>();
++        if (renderer != (UnityEngine.Object)null)
++            renderer.sharedMaterial = material;
++        Log.Message("[ff9mapkit s178] Block[{0}][{1}]: grafted {2}", block.InitialX, block.InitialY, part);
++        return true;
++    }
++
++    private static Material GraftMaterial(String part)
++    {
++        WMRenderTextureBank bank = Singleton<WMRenderTextureBank>.Instance;
++        Material material = null;
++        if (bank != (UnityEngine.Object)null)
++        {
++            switch (part)
++            {
++                case "Beach1": material = bank.Beach1Material; break;
++                case "Sea1": material = bank.Sea_10_64_0Material; break;
++                case "Sea2": material = bank.Sea_10_128_0Material; break;
++                case "Sea3": material = bank.Sea_10_128_64Material; break;
++                case "Sea4": material = bank.Sea_10_128_128Material; break;
++                case "Sea5": material = bank.Sea_11_64_0Material; break;
++            }
++        }
++        return material != (UnityEngine.Object)null ? material
++            : AssetManager.Load<Material>("WorldMap/Materials/" + part, false);
+     }
+ 
+     // DWIX Path C (s34): RENDER a loose "Object" .ff9mesh override on a BARE block (no stock ObjectForm1). Copies the
+diff --git a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
+index 57f1096..600c5ae 100644
+--- a/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
++++ b/Assembly-CSharp/Memoria/World/WorldMeshOverride.cs
+@@ -142,6 +142,55 @@ namespace Memoria.World
+             return null;
+         }
+ 
++        // [ff9mapkit s178] THE GRAFTED PART: the per-cell sidecar "Block[x][y] Graft.txt" names the sub-mesh PARTS a
++        // REAL block's own prefab lacks but should show from its loose .ff9mesh files -- a beach minted on a cliff coast
++        // brings foam (Beach1) and shallow water (Sea1/Sea2) to a block whose prefab never had them. Content: part
++        // names separated by commas, spaces or new lines ("Beach1, Sea1, Sea2"); only the animated beach/sea parts
++        // are graftable. WMWorld.LoadBlock registers each named part the prefab lacks on a copy of the block's terrain
++        // transform, under the part's own name and shared animated material, at stock's own place in the load order.
++        // OPT-IN BY DESIGN: a loose part file with no sidecar stays unbound exactly as before (the kit's census of what
++        // a deployed folder shows rests on that). Same folder search + key as TryReadDonorPath; the co-op world
++        // fingerprint records the read under the donor sidecar's kind (the path keeps the two apart).
++        public static readonly String[] GraftableParts = { "Beach1", "Sea1", "Sea2", "Sea3", "Sea4", "Sea5" };
++
++        public static String[] TryReadGraftParts(Int32 disc, Int32 x, Int32 y)
++        {
++            if (AssetManager.FolderHighToLow == null)
++                return null;
++            String rel = AssetManagerUtil.GetResourcesAssetsPath(true) + "/"
++                + String.Format("WorldMap/Disc{0}/0_1/r{1}/Block[{2}][{3}] Graft", disc, y, x, y) + ".txt";
++            foreach (AssetManager.AssetFolder folder in AssetManager.FolderHighToLow)
++            {
++                if (folder == null || String.IsNullOrEmpty(folder.FolderPath))
++                    continue;
++                String full = folder.FolderPath + rel;
++                if (!File.Exists(full))
++                    continue;
++                try
++                {
++                    String text = File.ReadAllText(full);
++                    if (Memoria.Netsync.NetSyncWorldFpArmed.Recording)
++                        Memoria.Netsync.NetSyncWorldFpArmed.NoteText(rel, Memoria.Netsync.NetSyncWorldWalk.FpReadDonor, text);
++                    System.Collections.Generic.List<String> parts = new System.Collections.Generic.List<String>();
++                    foreach (String raw in text.Split(new[] { ',', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
++                    {
++                        String name = Array.Find(GraftableParts, p => String.Equals(p, raw.Trim(), StringComparison.OrdinalIgnoreCase));
++                        if (name == null)
++                            Log.Warning("[WorldMeshOverride] Graft.txt names '" + raw.Trim() + "', not a graftable part (Beach1, Sea1-Sea5): " + full);
++                        else if (!parts.Contains(name))
++                            parts.Add(name);
++                    }
++                    return parts.Count > 0 ? parts.ToArray() : null;
++                }
++                catch (Exception ex)
++                {
++                    Log.Error("[WorldMeshOverride] failed Graft.txt " + full + ": " + ex.Message);
++                    return null;
++                }
++            }
++            return null;
++        }
++
+         // DWIX (custom smooth ocean): load a loose custom TEXTURE (PNG) for a block sub-mesh, e.g. a continuous
+         // shallow->deep water GRADIENT for the reclaimed cell's Sea mesh. RegisterBlockComponent uses it to build a
+         // per-cell cloned material -> a custom ocean can be a seamless gradient instead of the stock discrete tiles.

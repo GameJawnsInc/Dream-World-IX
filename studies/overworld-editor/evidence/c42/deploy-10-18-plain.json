@@ -1,0 +1,168 @@
+{
+ "ok": true,
+ "dry_run": false,
+ "disc": 1,
+ "cell": [
+  10,
+  18
+ ],
+ "blocks": [
+  [
+   10,
+   18
+  ]
+ ],
+ "size": [
+  1,
+  1
+ ],
+ "gates": [
+  {
+   "gate": "drop[terrain]",
+   "applied": 14,
+   "expected": 14,
+   "ok": true
+  },
+  {
+   "gate": "displace[all]",
+   "applied": 25,
+   "expected": 25,
+   "folds": 0,
+   "ok": true
+  },
+  {
+   "gate": "emit[terrain]",
+   "applied": 8,
+   "expected": 8,
+   "ok": true
+  },
+  {
+   "gate": "drop[terrain]",
+   "applied": 4,
+   "expected": 4,
+   "ok": true
+  },
+  {
+   "gate": "emit[terrain]",
+   "applied": 19,
+   "expected": 19,
+   "ok": true
+  },
+  {
+   "gate": "emit[beach1]",
+   "applied": 18,
+   "expected": 18,
+   "ok": true
+  },
+  {
+   "gate": "emit[sea2]",
+   "applied": 29,
+   "expected": 29,
+   "ok": true
+  },
+  {
+   "gate": "emit[sea1]",
+   "applied": 22,
+   "expected": 22,
+   "ok": true
+  },
+  {
+   "gate": "drop[sea3]",
+   "applied": 14,
+   "expected": 14,
+   "ok": true
+  },
+  {
+   "gate": "drop[sea5]",
+   "applied": 16,
+   "expected": 16,
+   "ok": true
+  },
+  {
+   "gate": "emit[sea5]",
+   "applied": 22,
+   "expected": 22,
+   "ok": true
+  },
+  {
+   "gate": "drop[sea4]",
+   "applied": 34,
+   "expected": 34,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[beach1]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[sea1]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[sea2]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[sea3]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[sea4]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[sea5]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "in-place-frame[terrain]",
+   "welds": "unchanged",
+   "out_of_cell": 0,
+   "ok": true
+  },
+  {
+   "gate": "stitch",
+   "welds": 265,
+   "torn": 0,
+   "max_sep": 0.0,
+   "by_mesh": {},
+   "sample": [],
+   "ok": true
+  }
+ ],
+ "written": [
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Beach1.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Sea1.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Sea2.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Sea3.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Sea4.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Sea5.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Terrain.ff9mesh",
+  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\FF9CustomMap-world\\FF9_Data\\WorldMap\\Disc1\\0_1\\r18\\Block[10][18] Graft.txt"
+ ],
+ "refused": null,
+ "touched": [
+  "beach1",
+  "sea1",
+  "sea2",
+  "sea3",
+  "sea4",
+  "sea5",
+  "terrain"
+ ],
+ "shift": null,
+ "rot": null,
+ "op": "morph-in-place"
+}

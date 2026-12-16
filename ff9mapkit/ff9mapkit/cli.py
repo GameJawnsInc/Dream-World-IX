@@ -5893,7 +5893,8 @@ def _morph_report_json(args, *, summary=None, refused=None) -> None:
         bad = [g for g in summary.get("gates", ()) if not g.get("ok")]
         out.update(ok=bool(summary.get("clean")), gates=summary.get("gates", []),
                    written=[str(p) for p in summary.get("deployed", ())], touched=summary.get("touched"),
-                   shift=summary.get("shift"), rot=summary.get("rot"), op=summary.get("op"))
+                   shift=summary.get("shift"), rot=summary.get("rot"), op=summary.get("op"),
+                   grafted=summary.get("grafted") or [])          # (the parts the engine hosts: s178, rung C42)
         if bad:                                          # a gate that says where marks there (C16), else the middle
             where = [list(p) for g in bad for p in (g.get("where") or [])][:24]
             out["refused"] = {"gate": bad[0].get("gate", "error"), "detail": "", "where": where or [mid],
@@ -6095,8 +6096,11 @@ def _cmd_world_transplant(args: argparse.Namespace) -> int:
                                         dry_run=args.dry_run, skip_mirror=args.skip_mirror,
                                         fresh=args.fresh, allow_overwrite=args.allow_mod_overwrite,
                                         allow_entrances=getattr(args, "allow_entrances", False),
-                                        replay=replay)
+                                        replay=replay, graft=getattr(args, "graft_parts", False))
         else:
+            if getattr(args, "graft_parts", False):
+                raise ConfigError("--graft-parts grafts a part onto a REAL block in place: it needs --in-place "
+                                  "(a carried coast takes its parts from the Donor.txt prefab instead)")
             kw = dict(cell=(bx, by), donor=(dx, dy), rot=args.rot, shift=shift, strips=strips,
                       tweaks=tweaks, extra=args.extra, land_margin=args.land_margin, disc=args.disc,
                       game=args.game, census_samples=args.samples,
@@ -6123,6 +6127,8 @@ def _cmd_world_transplant(args: argparse.Namespace) -> int:
     if summary["op"] == "morph-in-place":
         print(f"IN-PLACE morph: real cell {tuple(summary['cell'])} "
               f"(touched parts: {', '.join(summary['touched'])})")
+        if summary.get("grafted"):
+            print(f"  grafted (engine patch s178, Graft.txt): {', '.join(summary['grafted'])}")
         _print_stack_notes(summary)
         for g in summary["gates"]:
             detail = "  ".join(f"{k}={_fmt(v)}" for k, v in g.items()
@@ -6242,6 +6248,45 @@ def _cmd_world_morphs(args: argparse.Namespace) -> int:
     except (ValueError, ConfigError) as e:
         print(str(e), file=sys.stderr)
         return 2
+    return 0
+
+
+def _cmd_world_beaches(args: argparse.Namespace) -> int:
+    """Where a NEW beach can go on a real block (rung C42): the passing sites, each a ready-to-run command."""
+    import json
+    from pathlib import Path
+    from .world import beachedit as BE
+    from .world import beachscan as BS
+    mod = args.mod_folder or "<MOD>"
+    try:
+        if args.disc not in (1, 4):
+            raise ConfigError(
+                f"world-beaches scans a coast of the game's own map, which has two maps: disc 1's (discs 2 and 3 "
+                f"use it too) and disc 4's. Pass --disc 1 or --disc 4, not --disc {args.disc}.")
+        bx, by = (int(v) for v in args.block.split(","))
+        rows = BS.scan_block(bx, by, disc=args.disc, game=args.game, ok_only=not args.all_tries)
+    except (ValueError, ConfigError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    ok = [r for r in rows if r.get("ok")]
+    if args.json:
+        Path(args.json).write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    if not ok:
+        print(f"({bx},{by}): no beach fits this block's coast"
+              + ("" if args.all_tries else " (--all-tries lists every span and why it refused)"))
+    for r in ok:
+        argv = BE.site_command(mod, r, disc=args.disc, dry_run=False)
+        print(f"({bx},{by}) {BE.words(r)}, from {r['start'][0]:g},{r['start'][1]:g} to {r['end'][0]:g},"
+              f"{r['end'][1]:g}")
+        print("    py -m ff9mapkit " + " ".join(f'"{a}"' if (":" in a or " " in a) else a for a in argv))
+    if args.all_tries:
+        for r in rows:
+            if not r.get("ok"):
+                print(f"({bx},{by}) refused {r.get('L', 0):g} u from {r['start'][0]:g},{r['start'][1]:g}: "
+                      f"{r.get('why')}")
+    print(f"-- {len(ok)} site{'s' if len(ok) != 1 else ''} on block ({bx},{by}), disc {args.disc}"
+          + (" (a grafted part needs the Dream World IX engine, patch s178)" if any(r.get("grafted") for r in ok)
+             else ""))
     return 0
 
 
@@ -12189,7 +12234,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "coverage/steep-face/object-anchor/drop-don't-drag). Rung-1 class: "
                           "the block's single x-monotone column beach.")
     wtp.add_argument("--virgin-mint", default=None,
-                     metavar="X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY]",
+                     metavar="X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY][:wash=R][:landable]",
                      help="BEACH-MINT rung 3 -- THE VIRGIN-SHORE MINT: author a NEW "
                           "beach on a bare grass coast (no donor beach to pin to). "
                           "X0,Z0 / X1,Z1 = world anchors for the two cap pinch points "
@@ -12213,7 +12258,17 @@ def build_parser() -> argparse.ArgumentParser:
                           "of its own -- the island-B pattern). Works on regions too: "
                           "the mint block derives from the spec coords (canonical "
                           "floor(x/64), floor(-z/64)) and composes with --bank-lower "
-                          "(the mint computes on the POST-bank geometry).")
+                          "(the mint computes on the POST-bank geometry). :landable "
+                          "retags the water before the new beach the way stock's beaches "
+                          "are (topograph 53 on the wash and shallow band within 6u, the "
+                          "55 standoff to 54 within 12u) so a boat can land there; the "
+                          "look is unchanged.")
+    wtp.add_argument("--graft-parts", action="store_true",
+                     help="--in-place only: write a beach or sea part the REAL block's own prefab lacks (a beach "
+                          "minted on a cliff coast brings foam and shallow water to a block that never had them), "
+                          "with a 'Block[x][y] Graft.txt' sidecar naming it. Needs the Dream World IX engine "
+                          "(patch s178), which hosts a part the sidecar names; without it the part's file is never "
+                          "shown. A grafted part may not touch the block border (no neighbour to weld to).")
     wtp.add_argument("--bank-lower", default=None,
                      metavar="CX,CZ:RADIUS[:SLOPE[:CAP]][:along=AX,AZ/BX,BZ]",
                      help="THE BANK RESHAPE (the virgin mint's site preparation): sink a "
@@ -12383,6 +12438,24 @@ def build_parser() -> argparse.ArgumentParser:
     wms.add_argument("--disc", type=int, default=1,
                      help="world disc, 1 or 4 (default 1): the windows are found, probed and deployed on it")
     wms.set_defaults(func=_cmd_world_morphs)
+
+    wbe = sub.add_parser("world-beaches",
+                         help="where a NEW beach can go on a real block's coast (rung C42): every stretch of shore "
+                              "is spelled as the world-transplant --in-place --virgin-mint ...:landable command (on "
+                              "a --bank-lower where the bank must come down first) and judged by the command's own "
+                              "builder and in-place gates, so every printed line deploys as printed. The water "
+                              "before the new sand is made landable (a boat can put in there). A block whose prefab "
+                              "has no foam or shallow-water part gets them grafted (--graft-parts: the Dream World "
+                              "IX engine, patch s178).")
+    wbe.add_argument("--block", required=True, metavar="BX,BY", help="the block to scan (grid 24x20)")
+    wbe.add_argument("--mod-folder", default=None,
+                     help="printed into the ready-to-run lines (display only; default <MOD>)")
+    wbe.add_argument("--disc", type=int, default=1,
+                     help="world disc, 1 or 4 (default 1): the sites are found, judged and deployed on it")
+    wbe.add_argument("--all-tries", action="store_true",
+                     help="also list every stretch that refused, with the builder's or the gate's words")
+    wbe.add_argument("--json", default=None, metavar="PATH", help="write every row the scan made to PATH")
+    wbe.set_defaults(func=_cmd_world_beaches)
 
     wis = sub.add_parser("world-island",
                          help="synthesize a fully-CUSTOM cliff island/landmass on open ocean: organic coastline + "
