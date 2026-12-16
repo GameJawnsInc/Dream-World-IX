@@ -279,7 +279,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 
 # --------------------------------------------------------------------------------------- world states
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
-                "3d-coast-minted", "3d-island", "3d-transplant",
+                "3d-coast-minted", "3d-beach", "3d-island", "3d-transplant",
                 "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-fights",
                 "3d-blank")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
@@ -802,6 +802,69 @@ def _snap_world_coast(ctx: _Ctx, win) -> None:
             view.update()
         _settle(12)
         _grab(ctx, "world-3d-coast", win)
+    finally:
+        V.load_scene = orig
+
+
+def _snap_world_beach(ctx: _Ctx, win) -> None:
+    """Rung C42: the beach card on the pinned 3D page -- a coast clicked, every stretch where a beach fits marked, the
+    site by the click the ghost (a grafted one: the card says the engine patch), and a passing Check. Invented sites
+    over the synthetic island."""
+    import math
+    import shutil as _sh
+    from ff9mapkit.workspace import worldview3d as V
+    seams, _runner = _mountain_seams()
+
+    def arc(d0, d1):
+        return [[round(1248.0 + 84.0 * math.cos(math.radians(d)), 3), round(-1184.0 + 64.0 * math.sin(math.radians(d)),
+                                                                            3)] for d in range(d0, d1 + 1, 2)]
+
+    def site(run, L, grafted):
+        a, b = run[0], run[-1]
+        ends = f"{a[0]:g},{a[1]:g}:{b[0]:g},{b[1]:g}"
+        return {"block": [18, 17], "L": L, "s": 0.0, "ok": True, "shape": "B", "ground": "grass", "pins": [7, 17],
+                "start": a, "end": b, "run": run, "grafted": grafted, "notes": [],
+                "mint": f"{ends}:3.6:4.4:pins=7,17:landable",
+                "bank": f"{(a[0] + b[0]) / 2:g},{(a[1] + b[1]) / 2:g}:7:0.75:3.6:along={a[0]:g},{a[1]:g}/{b[0]:g},{b[1]:g}"}
+    sites = [site(arc(206, 216), 16.0, ["Beach1", "Sea1", "Sea2"]), site(arc(208, 214), 8.0, ["Beach1", "Sea1", "Sea2"]),
+             site(arc(236, 244), 12.0, [])]
+
+    class Scripted:
+        def start(self, argv, cwd, done):
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "cell": [18, 17], "blocks": [[18, 17]], "written": [],
+                 "grafted": ["Beach1", "Sea1", "Sea2"] if "--graft-parts" in argv else [],
+                 "gates": [{"gate": g, "ok": True} for g in ("frame", "stitch", "entrance")], "refused": None}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    doc._drafts_root, doc._beach_runner = drafts, Scripted()
+    doc._beach_seams = {"outline_fn": lambda cell: [] if cell == "-" else [dict(s) for s in sites],
+                        "soup_fn": seams["soup_fn"], "stack_fn": lambda: [], "sync": True}
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        doc.set_view_mode("3d", sync=True)
+        bt = doc.open_beach(sync=True)
+        bt._edited = lambda cell: []                     # the fake install overrides this block; the pass is the subject
+        x, z = sites[0]["run"][3]
+        bt.place(x + 0.5, z - 0.5, 2.0)
+        bt._timer.stop()
+        bt._check()
+        view = doc._view3d.view
+        if view is not None:
+            view.focus(x, z, dist=70.0, y=0.0)
+            view.camera.yaw, view.camera.pitch = 30.0, 38.0      # from the sea: the ghost and the marks
+            view.update()
+        _settle(12)
+        _grab(ctx, "world-3d-beach", win)
     finally:
         V.load_scene = orig
 
@@ -2078,6 +2141,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-coast-minted":
             _snap_world_coast_minted(ctx, win)
+            _close(win)
+            return
+        if state == "3d-beach":
+            _snap_world_beach(ctx, win)
             _close(win)
             return
         if state == "3d-island":

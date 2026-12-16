@@ -169,6 +169,12 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C42, A BEACH ON A COAST THAT HAD NONE (2026-12-16)** -> [`C42.md`](C42.md). The vehicle ask's first need: boats
+  land only on topograph 53, which a minted beach's wash never had, and most cliff coasts lack the foam and
+  shallow-water parts. `:landable` stamps the wash the stock way; engine patch s178 grafts the missing parts
+  (`Graft.txt`, `--graft-parts`); `world-beaches` and the Add a beach card offer the 42 places on 25 stock blocks
+  the builders pass. PROVEN IN GAME by the harness: the (10,18) beach draws its foam on s178, and the Narciss put
+  the party ashore there, 9/9; the same beach without `:landable` kept them aboard, 8/8.
 - **C41, THE PARTY ARROW ON THE FULL MAP (2026-12-16)** -> [`C41.md`](C41.md). The July audit's play-9 item. Not a pivot:
   the full map's pointers had a frame of their own, 2% wide and 30 units west of the dots' (10-19 screen px west, up
   to 16 north). Engine patch s177 puts the arrow, cone, hand and vehicle icons where a dot for their world point

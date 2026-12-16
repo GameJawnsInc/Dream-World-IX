@@ -282,6 +282,7 @@ encounter, environment, marker, and minimap commands are stock-engine)*
 | `world-hill` | Raise a raised-cosine grass hill on a deployed kit island by pure-Y displacement, inside the measured grass-language envelope. |
 | `world-mountain` | Carry a REAL rock massif (verbatim rock + alcove floor + object-aperture plugs) onto a deployed kit island — ROCK-RIGID, the grass apron conforms. |
 | `world-morphs` | The coast WINDOW SCANNER: print a real block's lawful morph windows with per-verb depth ceilings (each line deploys as printed via `world-transplant --in-place`). |
+| `world-beaches` | Where a NEW beach fits on a real block's coast: every passing stretch as a ready-to-run `world-transplant --in-place --virgin-mint ...:landable` line (a boat can land there; `--graft-parts` where the block lacks foam or shallows: memoria-patch s178). `--all-tries` says why the rest refused. |
 | `world-minimap` | Draw a mod folder's deployed overworld land onto the in-game all-world map image (no DLL; relaunch to apply). |
 | `world-mirror` | Mirror a mod folder's Disc1 WorldMap overrides into the Disc4 tree (+ pin free-ride donor parts) — run after any custom-ocean deploy. |
 | `world-water` | Synthesize graded open-ocean water (shallow→deep bands) on sea cells. |

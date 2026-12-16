@@ -5424,9 +5424,11 @@ def parse_bank_lower_spec(spec: str) -> dict:
 
 def parse_virgin_mint_spec(spec: str) -> dict:
     """Parse the CLI ``--virgin-mint
-    "X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY][:wash=R]"`` into the
+    "X0,Z0:X1,Z1[:WIDTH[:SWASH]][:pins=PX,PY][:wash=R][:landable]"`` into the
     ``build_shore_tweaks(mint=...)`` dict (the fuse layout's
-    ``[placement.virgin_mint]`` shape). ``wash=R`` = the wash-apron reach:
+    ``[placement.virgin_mint]`` shape). ``landable`` retags the water in front
+    of the new beach the way stock's beaches are (:func:`beach_front`), so a boat
+    can land there. ``wash=R`` = the wash-apron reach:
     sea3/sea5 within R of the waterline re-band to wash (default 4.0; real
     beaches keep a much wider pure-wash apron -- the (16,5) A/B measured 13u+,
     and a too-short reach reads as a squared deep-band tile against the foam)."""
@@ -5438,6 +5440,9 @@ def parse_virgin_mint_spec(spec: str) -> dict:
     pos_keys = ["width", "swash"]
     for seg in parts[2:]:
         if not seg:
+            continue
+        if seg.lower() == "landable":
+            out["landable"] = True
             continue
         if "=" in seg:
             name, _, val = seg.partition("=")
@@ -5471,7 +5476,8 @@ def build_shore_tweaks(donor, size=(1, 1), *, bank=None, mint=None,
       ``along=[[ax,az],[bx,bz]]`` (the corridor mode).
     * mint: ``start=[x,z]``/``end=[x,z]`` (required), ``width``, ``swash``,
       ``wash_reach``, ``pins_from=[bx,by]`` (a beach-bearing reference block --
-      REQUIRED when the mint block itself carries no beach).
+      REQUIRED when the mint block itself carries no beach), ``landable`` (true:
+      :func:`beach_front` retags the water before it so a boat can land).
 
     Returns ``(tweaks, notes)`` like :func:`transplant.build_grow_tweaks`."""
     (dx, dy) = (int(donor[0]), int(donor[1]))
@@ -5522,10 +5528,102 @@ def build_shore_tweaks(donor, size=(1, 1), *, bank=None, mint=None,
                          wash_reach=None if wr is None else float(wr),
                          pre=pre, pins_from=pins,
                          disc=disc, lod=lod, game=game)
+        if mint.get("landable"):
+            tw, led = beach_front(blk, tw, pre=pre, disc=disc, lod=lod, game=game)
+            notes.append(f"beach_front: {led['to53']} tris to 53 (landable), {led['to54']} standoff tris "
+                         f"to 54 (sailable)")
         tweaks += list(tw)
         notes.append(f"virgin_mint @ block {blk}"
                      + (f" (pins from {pins})" if pins else ""))
     return tweaks, notes
+
+
+#: THE BEACH-FRONT WATER (rung C42, measured on all 40 stock beach blocks, water tris by centroid distance to the
+#: nearest sand/foam vert): topograph 53 -- the one class the boat's get-off gate accepts under the hull -- is 83% of
+#: the water 0-2u out, 79% at 2-4u, 63% at 4-6u, 35% at 6-8u, then fades out by 14u, and only ever on the WASH
+#: (sea2) and the shallow band (sea1); past it the approach is mostly 54 (sailable, not landable), with the 55
+#: standoff class (outside the Narciss mask) at ~10%. The virgin mint keeps each re-banded tile's OLD id bits, so a
+#: deep-shore mint's wash reads 54/55/57 with no 53 at all: a boat could not land there, and 55 walls it off.
+FRONT_NEAR = 6.0         # sea2/sea1 within this of the new sand/foam -> 53 (landable)
+FRONT_APPROACH = 12.0    # any 55 standoff water within this -> 54 (sailable), so no wall stands before the wash
+_FRONT_LANDABLE_PARTS = ("sea2", "sea1")
+_FRONT_WATER = ("sea2", "sea1", "sea3", "sea5", "sea4")
+_LANDABLE, _SAILABLE, _STANDOFF = 53, 54, 55
+
+
+def beach_front(donor, tweaks, *, pre=(), near=FRONT_NEAR, approach=FRONT_APPROACH, disc: int = 1,
+                lod: str = "0_1", game=None):
+    """Make a minted beach LANDABLE by boat, the way stock's beaches are: retag the water in front of the beach the
+    tweaks mint (``virgin_mint``'s list; ``pre`` the bank's, when one rode) with stock's beach-front topographs (see
+    FRONT_NEAR). Topograph bits only (area, event and flag bits, positions, normals and uvs kept): the look does not
+    change. The new sand/foam is what the tweaks EMIT (beach1, and terrain sand topo 31/32); the water judged is both
+    the water they emit and the block's kept water (stock's, less what any DropTris in ``pre`` + ``tweaks`` drops),
+    the kept tris retagged by :class:`transplant.RetopoTris` so the in-place pipeline's scope gates count them.
+
+    Returns ``(tweaks, ledger)``: the list with each water EmitTris re-emitted under its new ids and the RetopoTris
+    appended; ``ledger = {"to53", "to54", "sand_points"}``. Refuses a list that mints no sand or foam."""
+    import numpy as np
+
+    def topo(t3):
+        return decode_id(int(round(t3[0][3][0])))["topograph"]
+
+    sand = []
+    for tw in tweaks:
+        if isinstance(tw, TR.EmitTris) and tw.part == "beach1":
+            sand += [v[0] for t3 in tw.tris for v in t3]
+        elif isinstance(tw, TR.EmitTris) and tw.part == "terrain":
+            sand += [v[0] for t3 in tw.tris if topo(t3) in (31, 32) for v in t3]
+    if not sand:
+        raise ValueError("beach_front: the tweaks mint no sand or foam -- nothing to front")
+    pts = np.asarray([(p[0], p[2]) for p in sand], dtype=np.float64)
+
+    def new_topo(part, t3):
+        tp = topo(t3)
+        c = np.mean([(v[0][0], v[0][2]) for v in t3], axis=0)
+        d = float(np.min(np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1])))
+        if part in _FRONT_LANDABLE_PARTS and d <= near and tp in (_SAILABLE, _STANDOFF, 57):
+            return _LANDABLE
+        if tp == _STANDOFF and d <= approach:
+            return _SAILABLE
+        return tp
+
+    def retag(t3, tp):
+        old = int(round(t3[0][3][0]))
+        idall = float((old & ~0xFC) | ((tp & 0x3F) << 2))
+        return [(v[0], v[1], v[2], (idall,) + tuple(v[3][1:])) for v in t3]
+
+    ledger = {"to53": 0, "to54": 0, "sand_points": len(pts)}
+    out = []
+    for tw in tweaks:
+        if isinstance(tw, TR.EmitTris) and tw.part in _FRONT_WATER:
+            tris = []
+            for t3 in tw.tris:
+                tp0, tp = topo(t3), new_topo(tw.part, t3)
+                if tp != tp0:
+                    ledger["to53" if tp == _LANDABLE else "to54"] += 1
+                    t3 = retag(t3, tp)
+                tris.append(t3)
+            out.append(TR.EmitTris(tw.part, tris))
+        else:
+            out.append(tw)
+    dropped = defaultdict(set)
+    for tw in list(pre) + list(tweaks):
+        if isinstance(tw, TR.DropTris):
+            dropped[tw.part] |= {frozenset((round(v[0], 4), round(v[1], 4), round(v[2], 4)) for v in k)
+                                 for k in tw.keys}
+    for part in _FRONT_WATER:
+        groups = defaultdict(list)
+        for t3 in TR.world_tris(*donor, part, disc=disc, lod=lod, game=game):
+            key = frozenset((round(v[0][0], 4), round(v[0][1], 4), round(v[0][2], 4)) for v in t3)
+            if key in dropped[part]:
+                continue
+            tp0, tp = topo(t3), new_topo(part, t3)
+            if tp != tp0:
+                groups[tp].append(t3)
+                ledger["to53" if tp == _LANDABLE else "to54"] += 1
+        for tp, tris in sorted(groups.items()):
+            out.append(TR.RetopoTris(part, tris, tp))
+    return out, ledger
 
 
 #: THE VIRGIN-MINT ENVELOPES (rung 3, 2026-07-11). Column widths: the map-wide foam
@@ -6110,6 +6208,13 @@ def virgin_mint(donor, start, end, *, width=2.4, swash=4.6, pre=(),
     def _bary(tt, px, pz):
         (a, b, c) = (v[0] for v in tt)
         d_ = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+        if d_ == 0.0:
+            # a PLAN-DEGENERATE (vertical) tri the footprint cuts: a wall face. It raised ZeroDivisionError, which the
+            # beach scan (rung C42) met as a crash that took the whole block's sites with it; a refusal in words is
+            # what every other wall the mint meets gets (no mint that built before reaches this line)
+            raise ValueError(
+                f"the beach footprint cuts a vertical (wall) tri at ({a[0]:.2f},{a[1]:.2f},{a[2]:.2f}) -- a wall "
+                f"face; move the window off it")
         w1 = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / d_
         w2 = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / d_
         return 1.0 - w1 - w2, w1, w2

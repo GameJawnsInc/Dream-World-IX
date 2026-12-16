@@ -1,0 +1,223 @@
+{
+  "label": "c42-boat-plain",
+  "when": "2026-12-16T14:31:33",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8378880,
+    "mtime": "2026-12-16T14:22:11",
+    "sha256": "5b41329063e1afaf1f175ac0f2a51fd0a0a84299a5880b7fc3eeab9205de8eb9"
+  },
+  "checks_recorded": 8,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 75,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 60.159,
+    "fps_lo": 57.799,
+    "fps_hi": 62.501,
+    "tick_hz": 30.0,
+    "per_frame": 0.4987,
+    "source": "mtime",
+    "samples": 47,
+    "frame": 1186,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 60.948,
+        "fps_lo": 54.096,
+        "fps_hi": 65.549,
+        "tick_hz": 30.0,
+        "per_frame": 0.4922,
+        "source": "mtime",
+        "samples": 9,
+        "frame": 883,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797449447.587
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1074,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:30:53.200",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "20",
+      "state": {
+        "frame": 1074,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:30:53.201",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "pre-door: scenario 9500, the boat mode and its record read back in field 750",
+      "detail": "{\"0\": 28, \"1\": 37, \"74\": 179, \"75\": 162, \"76\": 2, \"77\": 0, \"78\": 0, \"79\": 154, \"80\": 91, \"81\": 251, \"82\": 192, \"190\": 7, \"191\": 0}",
+      "state": {
+        "frame": 1174,
+        "ui_state": "FieldHUD",
+        "field": 750,
+        "pos": [
+          1,
+          -197
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:30:55.220",
+      "seq": 28
+    },
+    {
+      "ok": true,
+      "what": "the exit loaded world state 9003 (the boat's)",
+      "detail": "{\"world\": 9003, \"x\": 674.699, \"y\": -0.703125, \"z\": -1188.398, \"ctl\": 7, \"scenario\": 9500, \"topo\": 57, \"area\": 0}",
+      "state": {
+        "frame": 1316,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172723,
+          -304230
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:30:59.169",
+      "seq": 31
+    },
+    {
+      "ok": true,
+      "what": "aboard the Blue Narciss (travel mode 7)",
+      "detail": "{\"world\": 9003, \"x\": 674.699, \"y\": -0.703125, \"z\": -1188.398, \"ctl\": 7, \"scenario\": 9500, \"topo\": 57, \"area\": 0}",
+      "state": {
+        "frame": 1316,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172723,
+          -304230
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:30:59.170",
+      "seq": 31
+    },
+    {
+      "ok": true,
+      "what": "the hull sailed up to the new beach's wash",
+      "detail": "{\"world\": 9003, \"x\": 679.183, \"y\": -0.5390625, \"z\": -1172.669, \"ctl\": 7, \"scenario\": 9500, \"topo\": 54, \"area\": 0}",
+      "state": {
+        "frame": 3098,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          173869,
+          -300203.1
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:31:29.872",
+      "seq": 63
+    },
+    {
+      "ok": true,
+      "what": "control: the plain wash is sailable, not landable (54/57)",
+      "detail": "{\"world\": 9003, \"x\": 679.183, \"y\": -0.5390625, \"z\": -1172.669, \"ctl\": 7, \"scenario\": 9500, \"topo\": 54, \"area\": 0}",
+      "state": {
+        "frame": 3098,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          173869,
+          -300203.1
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:31:29.874",
+      "seq": 63
+    },
+    {
+      "ok": true,
+      "what": "control: Cancel at the plain beach leaves the party aboard",
+      "detail": "{\"world\": 9003, \"x\": 679.176, \"y\": -0.53515625, \"z\": -1172.668, \"ctl\": 7, \"scenario\": 9500, \"topo\": 54, \"area\": 0}",
+      "state": {
+        "frame": 3244,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          173869,
+          -300203.1
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:31:32.349",
+      "seq": 66
+    }
+  ]
+}

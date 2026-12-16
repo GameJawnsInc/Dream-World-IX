@@ -233,7 +233,7 @@ def fuse_layout(mod_folder: str, placements, *, disc: int = 1, lod: str = "0_1",
 #: The fixed execution order: base mint (placement layouts + synthetic islands) -> interior
 #: relief (reads the DEPLOYED bytes the base tier wrote) -> navigation stamps (reclassify the
 #: deployed water). Within a tier, rows run in document order.
-COMPOSE_TIERS = (("placement", "island", "river", "sink", "morph", "transplant", "prefab"),
+COMPOSE_TIERS = (("placement", "island", "river", "sink", "morph", "beach", "transplant", "prefab"),
                  ("mountain", "forest", "hill", "terrain", "building2", "entrance2"),
                  ("coastnav", "rim_retile"))
 COMPOSE_TABLES = tuple(t for tier in COMPOSE_TIERS for t in tier)
@@ -396,9 +396,10 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
     # A [[morph]] row reshapes the game's own coast on the compose disc (world-transplant --in-place --disc N), and
     # the game has two maps: disc 1's (discs 2 and 3 use it too) and disc 4's. Any other disc is refused here, before
     # a step runs, not after the earlier tiers have deployed (tests/test_world_morphs_disc.py)
-    if doc.get("morph") and disc not in (1, 4):
-        raise ValueError(f"[[morph]] reshapes a coast of the game's own map, which has two maps: disc 1's (discs 2 "
-                         f"and 3 use it too) and disc 4's. Compose with --disc 1 or --disc 4, not --disc {disc}.")
+    for t in ("morph", "beach"):                          # (a new beach is an in-place morph too: rung C42)
+        if doc.get(t) and disc not in (1, 4):
+            raise ValueError(f"[[{t}]] reshapes a coast of the game's own map, which has two maps: disc 1's (discs 2 "
+                             f"and 3 use it too) and disc 4's. Compose with --disc 1 or --disc 4, not --disc {disc}.")
     game_path = config.find_game_path(game)
     mod_root = game_path / mod_folder
     man_path = mod_root / "FF9_Data" / "WorldMap" / _MANIFEST_NAME
@@ -632,6 +633,30 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
             if code != 0:
                 print("[[morph]] disc 4 (the draft's own step): refused, disc 4 keeps its own coast")
 
+    def _beach_runner(row):
+        # A NEW BEACH (rung C42): `world-transplant --in-place --virgin-mint` itself, the row being the command's own
+        # specs (world.beachedit), on the compose disc as [[morph]] -- a draft's disc-4 half its own replay call
+        from .. import cli
+        from .beachedit import command
+        from .sinkedit import is_draft
+        _strict_keys("beach", row, {"cell", "virgin_mint", "bank_lower", "graft_parts"})
+        if rtarget != disc:
+            raise ValueError(f"[[beach]] adds a beach to the game's own coast in place (disc {disc}); not into disc "
+                             f"{rtarget}")
+        kw = dict(bank=row.get("bank_lower"), graft=bool(row.get("graft_parts", False)))
+        calls = [command(mod_folder, row["cell"], str(row["virgin_mint"]), disc=disc, skip_mirror=skip_mirror,
+                         dry_run=dry_run, **kw)]
+        if disc == 1 and not dry_run and not skip_mirror and is_draft(mod_folder, game):
+            calls.append(command(mod_folder, row["cell"], str(row["virgin_mint"]), disc=4, skip_mirror=True,
+                                 dry_run=False, **kw))
+        for k, argv in enumerate(calls):
+            ns = cli.build_parser().parse_args((["--game", str(game)] if game is not None else []) + argv)
+            code = cli._cmd_world_transplant(ns)
+            if code != 0 and k == 0:
+                raise ValueError(f"world-transplant --in-place --virgin-mint refused at cell {tuple(row['cell'])}")
+            if code != 0:
+                print("[[beach]] disc 4 (the draft's own step): refused, disc 4 keeps its own coast")
+
     def _transplant_runner(row):
         # `world-transplant` itself, the single-cell carry: NOT [[placement]], whose fused path (transplant_region and
         # the fuse gates) refuses carries the single-cell command makes (measured: the beach island at (3,5) rot 90,
@@ -746,6 +771,7 @@ def compose_layout(mod_folder: str, doc: dict, *, placements=(), disc: int = 1,
                         replay_disc4=not skip_mirror, when=str(row["when"]))
 
     runners = {"island": _island_runner, "river": _river_runner, "sink": _sink_runner, "morph": _morph_runner,
+               "beach": _beach_runner,
                "transplant": _transplant_runner, "prefab": _prefab_runner, "terrain": _terrain_runner,
                "building2": lambda row: _story_runner("building2", row),
                "entrance2": lambda row: _story_runner("entrance2", row),

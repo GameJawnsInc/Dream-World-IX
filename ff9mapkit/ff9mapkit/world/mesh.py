@@ -316,6 +316,52 @@ def deploy_donor_sidecar(donor_x: int, donor_y: int, *, mod_folder: str, disc: i
     return dest
 
 
+#: the parts engine patch s178 can graft onto a real block whose prefab lacks them (WorldMeshOverride.GraftableParts)
+GRAFTABLE_PARTS = ("Beach1", "Sea1", "Sea2", "Sea3", "Sea4", "Sea5")
+
+
+def graft_sidecar_relpath(disc: int, x: int, y: int, lod: str = "0_1") -> str:
+    """The mod-folder-relative path of a cell's GRAFT sidecar (engine patch s178): the parts the block's own prefab
+    lacks that the engine should host from their loose ``.ff9mesh`` files. Beside :func:`donor_sidecar_relpath`."""
+    return f"FF9_Data/WorldMap/Disc{disc}/{lod}/r{y}/Block[{x}][{y}] Graft.txt"
+
+
+def read_graft_sidecar(path) -> list:
+    """The part names a ``Graft.txt`` holds (``[]`` for none), in the engine's reading: commas, spaces or new lines
+    between names, matched case-insensitively against :data:`GRAFTABLE_PARTS`; anything else is skipped."""
+    import re
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for raw in re.split(r"[,\s]+", text):
+        name = next((g for g in GRAFTABLE_PARTS if g.lower() == raw.strip().lower()), None)
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def deploy_graft_sidecar(parts, *, mod_folder: str, disc: int, x: int, y: int, lod: str = "0_1",
+                         game=None) -> Path:
+    """Write cell ``(x, y)``'s ``Graft.txt`` (engine patch s178): ``parts`` merged with what the file already names, so
+    a second edit on the cell keeps the first one's grafts. One line, ``"Beach1, Sea1, Sea2"`` in
+    :data:`GRAFTABLE_PARTS` order. Ledgered like the donor sidecar (part ``"Graft"``), so a revert and the disc mirror
+    carry it with the meshes it names."""
+    require_block_in_grid(x, y, context="deploy_graft_sidecar")
+    bad = [p for p in parts if p not in GRAFTABLE_PARTS]
+    if bad:
+        raise ValueError(f"cannot graft {bad}: only {', '.join(GRAFTABLE_PARTS)} graft (engine patch s178)")
+    dest = config.find_game_path(game) / mod_folder / graft_sidecar_relpath(disc, x, y, lod)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    have = set(read_graft_sidecar(dest)) | set(parts)
+    payload = ", ".join(p for p in GRAFTABLE_PARTS if p in have).encode("utf-8")
+    if not dest.exists() or dest.read_bytes() != payload:
+        dest.write_bytes(payload)
+    record_ledger_write(dest, cell=(x, y), part="Graft", write_disc=disc)
+    return dest
+
+
 def existing_overrides(cells, mod_folder: str, *, disc: int, lod: str = "0_1", game=None,
                        parts=None) -> list:
     """Override files ALREADY DEPLOYED at any of ``cells`` (block ``(x, y)`` tuples), as sorted paths.

@@ -3404,7 +3404,7 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
                    lod: str = "0_1", game=None, dry_run: bool = False,
                    skip_mirror: bool = False, fresh: bool = False,
                    allow_overwrite: bool = False, allow_entrances: bool = False, replay=None,
-                   frame_shared=(), frame_across_parts: bool = False) -> dict:
+                   frame_shared=(), frame_across_parts: bool = False, graft: bool = False) -> dict:
     """Apply tweak objects to a REAL world cell IN PLACE -- the coast-morph demonstrator
     path for shores no single-cell transplant can carry (a nose beach's landmass is always
     a coastline fragment; only (7,17)'s pocket is fully in-block). Reads the cell's own
@@ -3429,6 +3429,16 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
     deployed edit's tris refuses unless ``allow_overwrite`` (``summary["stack_conflicts"]``, per part).
     ``fresh=True`` reads pristine stock (re-running a morph from scratch), through
     :func:`ff9mapkit.world.mesh.fresh_reset_gate` (``allow_overwrite`` to discard kit entrance tiles).
+
+    THE GRAFTED PART (rung C42, engine patch s178). A real cell's prefab carries transforms only for its OWN parts, so
+    by default a tweak that emits into a part the cell lacks REFUSES (the absent-part law). ``graft=True`` writes such
+    a part anyway, beside a ``Block[x][y] Graft.txt`` sidecar naming it
+    (:func:`ff9mapkit.world.mesh.deploy_graft_sidecar`, merged with any the cell holds): the s178 engine registers each
+    named part on a copy of the block's terrain, with
+    the part's shared animated material, where stock would register it. Only the beach and sea parts graft. A grafted
+    part starts empty, so the in-place frame gate holds it to the stock part's frame: no vertex on the block border
+    (it has no neighbour vertex to weld to). ``summary["grafted"]`` names the parts. Without s178 the sidecar is
+    ignored and the new part's file is never bound -- the beach's land would show without its foam and shallows.
 
     THE STITCH GATE (terrain study defects 10-11). :class:`VertexDisplace` keeps a weld whole only across the parts
     loaded here (``parts``), so a moved Terrain vertex left the Object, river, falls or volcano vertex it was welded
@@ -3455,6 +3465,7 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
                                         parts=tuple(canonical_part(p) or part_name(p) for p in parts),
                                         allow_overwrite=allow_overwrite))
     raw, originals, conflicts, loaded = {}, {}, {}, {}
+    grafted = []                       # parts the cell lacks, written with a Graft.txt (``graft``, s178)
     weld_rows = {}                     # p -> (pre, post) world positions of every tri a tweak kept whole
     guard_tris = {}                    # land p -> [(tri, its poly if kept whole else None)] (the entrance guard)
     for p in parts:
@@ -3472,14 +3483,20 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
             # a loose override could never bind (the (6,17) lesson) -- a tweak that
             # EMITS into it must refuse, not silently drop its tris (the (18,3)
             # desert-beach incident: foam/wash/sea1 vanished while gates read clean)
-            eaten = sum(len(tw.emit() or ()) for tw in tweaks
-                        if getattr(tw, "part", None) == p)
-            if eaten:
+            # -- unless it is GRAFTED (s178: the Graft.txt sidecar makes the engine host it)
+            emitted = [list(e) for tw in tweaks if getattr(tw, "part", None) == p for e in (tw.emit() or ())]
+            if emitted and graft and (canonical_part(p) or part_name(p)) in M.GRAFTABLE_PARTS:
+                grafted.append(canonical_part(p) or part_name(p))
+                raw[p] = emitted
+                originals[p] = []
+                continue
+            if emitted:
                 raise ValueError(
                     f"cell {cell} carries no '{p}' part -- its prefab has no such "
-                    f"transform, so the {eaten} emitted tris could never render. "
+                    f"transform, so the {len(emitted)} emitted tris could never render. "
                     f"An in-place morph can only emit into parts the REAL cell "
-                    f"already has; pick a window on a block that carries them")
+                    f"already has; pick a window on a block that carries them, or graft the "
+                    f"part (--graft-parts: needs the Dream World IX engine, patch s178)")
             continue
         loaded[p] = tris
         polys, touched = [], False
@@ -3587,6 +3604,8 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
     clean = all(g.get("ok", True) for g in gates)
     summary = {"op": "morph-in-place", "cell": [bx, by], "touched": sorted(raw),
                "gates": gates, "clean": clean, "dry_run": dry_run, "deployed": [], **stack}
+    if grafted:
+        summary["grafted"] = sorted(grafted)
     if not raw:
         raise ValueError("no tweak touched this cell -- nothing to morph in place")
     if dry_run or not clean:
@@ -3601,6 +3620,9 @@ def morph_in_place(mod_folder: str, *, cell, tweaks, parts=PARTS, disc: int = 1,
               else M.hidden_block_mesh(name=nm, disc=disc, x=bx, y=by, lod=lod))
         summary["deployed"].append(str(M.deploy_override(
             bm, mod_folder=mod_folder, game=game, lod=lod, part=canonical_part(p) or part_name(p))))
+    if grafted:                        # s178: after the meshes, so a refused mesh write leaves no sidecar naming it
+        summary["deployed"].append(str(M.deploy_graft_sidecar(grafted, mod_folder=mod_folder, disc=disc,
+                                                              x=bx, y=by, lod=lod, game=game)))
     from . import discmirror as DM
     DM.auto_mirror(summary["deployed"], mod_folder=mod_folder, skip_mirror=skip_mirror, replay=replay)
     return summary

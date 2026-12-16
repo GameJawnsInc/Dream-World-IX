@@ -1,0 +1,204 @@
+{
+  "label": "c42-look-s178",
+  "when": "2026-12-16T14:22:58",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8378880,
+    "mtime": "2026-12-16T14:22:11",
+    "sha256": "5b41329063e1afaf1f175ac0f2a51fd0a0a84299a5880b7fc3eeab9205de8eb9"
+  },
+  "checks_recorded": 7,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 27,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 60.724,
+    "fps_lo": 58.216,
+    "fps_hi": 64.593,
+    "tick_hz": 30.0,
+    "per_frame": 0.494,
+    "source": "mtime",
+    "samples": 10,
+    "frame": 1029,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 60.019,
+        "fps_lo": 57.501,
+        "fps_hi": 62.336,
+        "tick_hz": 30.0,
+        "per_frame": 0.4998,
+        "source": "mtime",
+        "samples": 8,
+        "frame": 847,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797448969.304
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1038,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:54.941",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "21",
+      "state": {
+        "frame": 1038,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:54.943",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine grafted Beach1, Sea1 and Sea2 onto block (10,18)",
+      "detail": "['Beach1', 'Sea1', 'Sea2']",
+      "state": {
+        "frame": 1046,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:55.136",
+      "seq": 11
+    },
+    {
+      "ok": true,
+      "what": "the override loader read the three grafted parts' files",
+      "detail": "['Beach1', 'Sea1', 'Sea2', 'Sea3', 'Sea4', 'Sea5', 'Terrain']",
+      "state": {
+        "frame": 1048,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:55.143",
+      "seq": 11
+    },
+    {
+      "ok": true,
+      "what": "the block's own Terrain override loaded (the deploy is live)",
+      "detail": "['Beach1', 'Sea1', 'Sea2', 'Sea3', 'Sea4', 'Sea5', 'Terrain']",
+      "state": {
+        "frame": 1048,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:55.145",
+      "seq": 11
+    },
+    {
+      "ok": true,
+      "what": "the party stands at the sand's height",
+      "detail": "{\"world\": 9000, \"x\": 673.898, \"y\": 2.359375, \"z\": -1166.398, \"ctl\": 0, \"scenario\": 4000, \"topo\": 31, \"area\": 50}",
+      "state": {
+        "frame": 1090,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172518,
+          -298598
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:55.854",
+      "seq": 13
+    },
+    {
+      "ok": true,
+      "what": "the ground under the party is sand (topograph 31)",
+      "detail": "{\"world\": 9000, \"x\": 673.898, \"y\": 2.359375, \"z\": -1166.398, \"ctl\": 0, \"scenario\": 4000, \"topo\": 31, \"area\": 50}",
+      "state": {
+        "frame": 1090,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          172518,
+          -298598
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T14:22:55.855",
+      "seq": 13
+    }
+  ]
+}
