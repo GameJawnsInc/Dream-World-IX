@@ -210,7 +210,7 @@ def test_the_open_form_errors_never_raise():
 
 def test_home_step_four_names_the_own_id_destination():
     src = (Path(__file__).resolve().parents[1] / "ff9mapkit" / "workspace" / "shell.py").read_text(encoding="utf-8")
-    assert "On Build & Deploy pick Deploy at its own id" in src
+    assert "On Build & Deploy, pick Deploy at its own id" in src
 
 
 # ---- the CLI's own help, for the experts who read nothing else -------------------------------------------------
