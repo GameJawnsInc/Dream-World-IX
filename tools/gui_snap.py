@@ -281,7 +281,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
                 "3d-coast-minted", "3d-beach", "3d-island", "3d-transplant",
                 "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-fights",
-                "3d-blank")
+                "3d-blank", "handling")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -804,6 +804,57 @@ def _snap_world_coast(ctx: _Ctx, win) -> None:
         _grab(ctx, "world-3d-coast", win)
     finally:
         V.load_scene = orig
+
+
+def _handling_install(root: Path) -> tuple:
+    """A synthetic install for the vehicle-handling dialog: the game's own table (the study's transcription of the 12
+    stock rows, row 10's type put back to the game's 3), a Memoria.ini naming one folder, and that folder holding a
+    kit table with the boat at 480 (the C43 lab's). Returns (game, folder)."""
+    from ff9mapkit.world import handling as H
+    src = (REPO / "studies" / "custom-vehicle" / "TransportControls.csv").read_text(encoding="utf-8")
+    src = src.replace("0;0;140;32;255;0;0;0;1;3;0;0;0;480;0;0;0;4294967295;4294967295;",
+                      "3;0;140;32;255;0;0;0;1;3;0;0;0;480;0;0;0;4294967295;4294967295;")
+    game = root / "game"
+    game.mkdir(exist_ok=True)
+    (game / H.REL).parent.mkdir(parents=True, exist_ok=True)
+    (game / H.REL).write_text(src, encoding="utf-8")
+    (game / "Memoria.ini").write_text('[Mod]\nFolderNames = "FF9CustomMap-world"\n', encoding="utf-8")
+    folder = game / "FF9CustomMap-world"
+    folder.mkdir()
+    H.put(str(folder), game=str(game), edits={7: {"speed": 480}})
+    return game, folder
+
+
+def _snap_world_handling(ctx: _Ctx, win) -> None:
+    """Rung C43: the Vehicle handling dialog on a synthetic install -- the boat picked (its 480 from the folder's
+    table), a speed changed to show the plan said back, then a refused value (a chocobo given a speed past 200)."""
+    import tempfile
+    from ff9mapkit import config as _cfg
+    from ff9mapkit.workspace.worldhandling import HandlingDialog
+    pinned = _cfg.find_game_path                      # the world states pin the resolver to their own atlas game;
+    with tempfile.TemporaryDirectory(prefix="ff9-snap-handling-") as td:   # this one needs a vehicle table's
+        game = Path(td) / "game"
+        game.mkdir()
+        _cfg.find_game_path = lambda *_a, **_k: game
+        try:
+            _snap_handling_dialog(ctx, win, *_handling_install(Path(td)))
+        finally:
+            _cfg.find_game_path = pinned
+
+
+def _snap_handling_dialog(ctx: _Ctx, win, game, folder) -> None:
+    from ff9mapkit.workspace.worldhandling import HandlingDialog
+    if True:
+        dlg = HandlingDialog(folder, game, parent=win, confirm=lambda *_a: False)
+        dlg.vehicle_box.setCurrentIndex(dlg.vehicle_box.findData(7))
+        dlg.turn_spin.setValue(48)
+        dlg.show()
+        _grab(ctx, "world-handling-boat", dlg)
+        dlg.vehicle_box.setCurrentIndex(dlg.vehicle_box.findData(0))
+        dlg.ground_box.setCurrentIndex(dlg.ground_box.findData("light-blue"))
+        _grab(ctx, "world-handling-foot", dlg)
+        dlg.close()
+        dlg.deleteLater()
 
 
 def _snap_world_beach(ctx: _Ctx, win) -> None:
@@ -2145,6 +2196,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-beach":
             _snap_world_beach(ctx, win)
+            _close(win)
+            return
+        if state == "handling":
+            _snap_world_handling(ctx, win)
             _close(win)
             return
         if state == "3d-island":

@@ -1,0 +1,106 @@
+{
+ "t": "2026-12-16 17:35:30",
+ "table": {
+  "boat_speed": 240,
+  "reads": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\StreamingAssets\\Data\\World\\TransportControls.csv"
+ },
+ "field_readback": {
+  "0": 28,
+  "1": 37,
+  "74": 179,
+  "75": 162,
+  "76": 2,
+  "77": 0,
+  "78": 0,
+  "79": 154,
+  "80": 91,
+  "81": 251,
+  "82": 192,
+  "190": 7,
+  "191": 0
+ },
+ "arrival": {
+  "world": 9003,
+  "x": 674.699,
+  "y": -0.703125,
+  "z": -1188.398,
+  "ctl": 7,
+  "scenario": 9500,
+  "topo": 57,
+  "area": 0
+ },
+ "speed": {
+  "hull_steer": {
+   "rounds": [
+    {
+     "heading": 0.0,
+     "error": 0.0
+    }
+   ],
+   "rate": null
+  },
+  "heading": 0.0,
+  "samples": 159,
+  "fit": {
+   "rate": 0.9374,
+   "n": 92,
+   "ticks": [
+    60,
+    168
+   ],
+   "along": 101.152
+  },
+  "model": 0.9302
+ },
+ "beach": {
+  "hull_steer": {
+   "rounds": [
+    {
+     "heading": 0.0,
+     "error": 92.1,
+     "held": "left 46"
+    },
+    {
+     "heading": 66.44,
+     "error": 25.66,
+     "held": "left 18"
+    },
+    {
+     "heading": 94.92,
+     "error": -2.82,
+     "held": "right 2"
+    },
+    {
+     "heading": 91.75,
+     "error": 0.35
+    }
+   ],
+   "rate": 1.5853103077663206
+  },
+  "heading": 91.75121172818135,
+  "hold": {
+   "outcome": "done",
+   "samples": 19
+  },
+  "stop": {
+   "world": 9003,
+   "x": 681.901,
+   "y": -0.5390625,
+   "z": -1171.065,
+   "ctl": 7,
+   "scenario": 9500,
+   "topo": 53,
+   "area": 0
+  },
+  "after_cancel": {
+   "world": 9003,
+   "x": 677.527,
+   "y": 0.28125,
+   "z": -1171.195,
+   "ctl": 0,
+   "scenario": 9500,
+   "topo": 30,
+   "area": 50
+  }
+ }
+}

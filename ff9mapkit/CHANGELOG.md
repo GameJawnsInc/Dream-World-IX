@@ -5,6 +5,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — how each vehicle handles on the world map, editable
+
+- `world-handling` sets a vehicle's speed (a number or a percent of the game's own), turning, climb, random battles,
+  the ground it goes on (another vehicle's set, only ever gained) and its music, in the folder's
+  `TransportControls.csv`, which stock Memoria reads at every world-map load: no engine patch, no relaunch. With no
+  edit it says, in words, the table the game reads. Each value is offered only where the game reads it for that
+  vehicle, and speeds stop where they are proven: 200 on the ground and 500 in the air (the game's own), 480 for
+  the boat (measured in game). `--reset` puts one vehicle back, `--reset-all` takes the table out.
+- The World tab's Edit the map -> Vehicle handling… dialog does the same, each change said back before Apply.
+
 ### Added — a beach on a coast that has none, where a boat can land
 - `world-beaches --block BX,BY` lists where a new beach fits on a block of the game's own coast: every stretch of shore
   is tried as the exact command and judged by that command's own builder and gates, so each printed line deploys as

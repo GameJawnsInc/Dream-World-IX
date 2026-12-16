@@ -887,6 +887,35 @@ pass and the deploy pass (tweak objects are stateful — the CLI wires this auto
 `tweaks_factory`). Deterministic builders make a re-deploy byte-identical — re-running the shipped layout over the
 live folder changes ZERO bytes. **Requires the custom engine (s34 + `Donor.txt`); RELAUNCH.**
 
+### `world-handling` — how each vehicle handles (stock Memoria, no relaunch)
+
+Stock Memoria replaces the world map's whole vehicle table from `StreamingAssets/Data/World/TransportControls.csv` at
+every world-map load: the first folder of the stack that has one, else the copy Memoria installs in the game's own
+StreamingAssets. One row per travel mode (`gEventGlobal[190]`: 0 on foot, 1-5 the chocobos, 6 the gold chocobo
+flying, 7 the Blue Narciss, 8 the Hilda Garde III, 9 the Invincible; rows 10-11 are cut rows, kept).
+
+```
+world-handling --mod-folder FF9CustomMap-world                          # says the table the game reads
+world-handling --mod-folder FF9CustomMap-world --vehicle boat --speed 480
+world-handling --mod-folder FF9CustomMap-world --vehicle walking --ground light-blue --battles off
+world-handling --mod-folder FF9CustomMap-world --vehicle yellow --music kuja
+world-handling --mod-folder FF9CustomMap-world --vehicle boat --reset    # (--reset-all: every vehicle)
+```
+
+Each value is offered only where the engine reads it for that vehicle: **turning** for the boat and the flyers (on
+foot and on a chocobo the party turns toward the stick at a fixed rate), **climb** for the flyers, **random battles**
+on for a vehicle on the ground only (off anywhere), **ground** as another stock vehicle's set and only ever gained,
+for the vehicles on the ground (walking < light-blue: rivers and shallows < red: mountains < deep-blue: the sea <
+airship: everywhere), **music** one of the world's eight songs, never for walking or the Invincible (the engine sets
+those two itself at every load).
+
+**Speeds stop where they are proven.** A step is checked at its end only, so a step longer than a thin wall lands
+beyond it. Ground vehicles stop at 200 and flyers at 500 (the game's own fastest); the boat at 480, measured in game
+(`studies/overworld-editor/C43.md`: it sails at twice the speed and still lands on a beach, every sea being one region
+for a boat). A faster boat COASTS further once let go: about seven steps, 13 units at 480. A folder higher in the stack
+with its own table is what the game reads, so an edit under it is refused. The World tab's Edit the map -> Vehicle
+handling… dialog plans through the same laws.
+
 ### `world-beaches` — a beach on a real coast, where a boat can land (engine patch s178)
 
 A boat puts in only where the water under its hull is **topograph 53** (the dismount gate, `ff9.w_movementGetGetoff`;

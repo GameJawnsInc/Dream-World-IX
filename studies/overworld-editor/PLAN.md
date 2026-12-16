@@ -169,6 +169,13 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C43, HOW EACH VEHICLE HANDLES, EDITABLE (2026-12-16)** -> [`C43.md`](C43.md). The vehicle table stock Memoria
+  reads at every world load (`TransportControls.csv`): `world-handling` and the World tab's Vehicle handling dialog
+  set speed, turning, climb, random battles, the ground a vehicle goes on and its music, each where the engine reads
+  it, speeds capped where proven (ground 200 and air 500 by stock, the boat 480 by the harness). PROVEN IN GAME by
+  the harness: the boat at 240 and 480 sails at the model's rate (+0.8% both), and lands on the C42 beach at 480
+  once let go further out (THE COAST LAW: a hull coasts about seven steps). A wall census found the boat's seas one
+  region; on the ground the plan-distance measure does not model the engine's height rule, so stock sets that cap.
 - **C42, A BEACH ON A COAST THAT HAD NONE (2026-12-16)** -> [`C42.md`](C42.md). The vehicle ask's first need: boats
   land only on topograph 53, which a minted beach's wash never had, and most cliff coasts lack the foam and
   shallow-water parts. `:landable` stamps the wash the stock way; engine patch s178 grafts the missing parts
