@@ -1,0 +1,394 @@
+{
+  "label": "c41_lab",
+  "when": "2026-12-16T13:39:19",
+  "game_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX",
+  "attached": false,
+  "raised": false,
+  "verdict": "pass",
+  "driver_protocol": 5,
+  "engine_protocol": 5,
+  "assembly_csharp": {
+    "path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY IX\\x64\\FF9_Data\\Managed\\Assembly-CSharp.dll",
+    "exists": true,
+    "size": 8376320,
+    "mtime": "2026-12-16T13:37:55",
+    "sha256": "3ce8200bc0f52958f9e367412c472e7c0afd4b4359e02cdf435a6759b34d92d0"
+  },
+  "checks_recorded": 17,
+  "passed": true,
+  "artifacts": {
+    "steps": "steps.jsonl",
+    "env": "env.json",
+    "states": [
+      "states-final.jsonl"
+    ]
+  },
+  "steps_recorded": 79,
+  "steps_dropped": 0,
+  "rate": {
+    "fps": 60.487,
+    "fps_lo": 58.301,
+    "fps_hi": 63.388,
+    "tick_hz": 30.0,
+    "per_frame": 0.496,
+    "source": "mtime",
+    "samples": 17,
+    "frame": 1774,
+    "stale": false,
+    "ff": 1.0
+  },
+  "rate_changes": [
+    {
+      "before": {
+        "fps": 60.0,
+        "fps_lo": 60.0,
+        "fps_hi": 60.0,
+        "tick_hz": 30.0,
+        "per_frame": 0.5,
+        "source": "default",
+        "samples": 0,
+        "frame": -1,
+        "stale": false,
+        "ff": 1.0
+      },
+      "now": {
+        "fps": 60.457,
+        "fps_lo": 58.413,
+        "fps_hi": 62.184,
+        "tick_hz": 30.0,
+        "per_frame": 0.4962,
+        "source": "mtime",
+        "samples": 8,
+        "frame": 873,
+        "stale": false,
+        "ff": 1.0
+      },
+      "t": 1797446330.986
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "on the world map",
+      "detail": "world 9000 at 963.234, -718.91",
+      "state": {
+        "frame": 1062,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:38:56.482",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "the engine publishes world.ticks (world_reload's proof)",
+      "detail": "20",
+      "state": {
+        "frame": 1062,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:38:56.484",
+      "seq": 9
+    },
+    {
+      "ok": true,
+      "what": "scenario 4000 shows map 0 (the Mist chart)",
+      "detail": "0",
+      "state": {
+        "frame": 1130,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:38:57.662",
+      "seq": 12
+    },
+    {
+      "ok": true,
+      "what": "c41-map0-a: the arrow sits on the dots' frame (dx +0.1, dy -0.0 screen px)",
+      "detail": "party (963.2, -718.9), arrow (531.7, 480.7), frame (531.6320092960581, 480.7187409732213)",
+      "state": {
+        "frame": 1364,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:01.645",
+      "seq": 23
+    },
+    {
+      "ok": true,
+      "what": "c41-map0-a: stock would have drawn it off the frame (dx -9.6, dy -2.2): the check can fail",
+      "detail": "stock (522.0, 478.5)",
+      "state": {
+        "frame": 1364,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:01.647",
+      "seq": 23
+    },
+    {
+      "ok": true,
+      "what": "map 0: one [Minimap] full-map line",
+      "detail": "['[Minimap] full map 0: party at world (963.2, -718.9); arrow centre (531.7, 480.7), pivot (531.7, 480.7); cone pivot (531.7, 480.7); cursor pivot (531.7, 480.7); map widget Full Map (1278x1080, rect (214.0, 0.0)-(1066.0, 720.0)); scale (4.8241, 4.8214); screen 1280x720; stock arrow (522.0, 478.5); ",
+      "state": {
+        "frame": 1364,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:01.648",
+      "seq": 23
+    },
+    {
+      "ok": true,
+      "what": "map 0: one [Minimap] minimap line after Select back",
+      "detail": "[\"[Minimap] minimap 0: party at world (963.2, -718.9); arrow centre (1065.2, 184.7), pivot (1065.2, 184.7); cone pivot (1065.2, 184.7); minimap widget Map (470x390, rect (953.2, 13.3)-(1266.8, 273.4)); sprite Map 'world_map_mini_mistcontinent' (470x390, rect (953.2, 13.3)-(1266.8, 273.4)); screen 12",
+      "state": {
+        "frame": 1364,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:01.650",
+      "seq": 23
+    },
+    {
+      "ok": true,
+      "what": "c41-map0-b: the arrow sits on the dots' frame (dx +0.0, dy +0.1 screen px)",
+      "detail": "party (950.5, -721.5), arrow (520.5, 478.5), frame (520.4683515395259, 478.448283452404)",
+      "state": {
+        "frame": 1622,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          243338.4,
+          -184701.8
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:06.036",
+      "seq": 34
+    },
+    {
+      "ok": true,
+      "what": "c41-map0-b: stock would have drawn it off the frame (dx -9.7, dy -1.9): the check can fail",
+      "detail": "stock (510.8, 476.5)",
+      "state": {
+        "frame": 1622,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          243338.4,
+          -184701.8
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:06.038",
+      "seq": 34
+    },
+    {
+      "ok": true,
+      "what": "scenario 6000 shows map 1 (the full world)",
+      "detail": "1",
+      "state": {
+        "frame": 1848,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:11.504",
+      "seq": 41
+    },
+    {
+      "ok": true,
+      "what": "c41-map1-a: the arrow sits on the dots' frame (dx +0.0, dy -0.0 screen px)",
+      "detail": "party (963.2, -718.9), arrow (733.9, 319.3), frame (733.8824048666681, 319.3409202355907)",
+      "state": {
+        "frame": 2028,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:14.576",
+      "seq": 50
+    },
+    {
+      "ok": true,
+      "what": "c41-map1-a: stock would have drawn it off the frame (dx -10.2, dy +4.3): the check can fail",
+      "detail": "stock (723.7, 323.6)",
+      "state": {
+        "frame": 2028,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:14.578",
+      "seq": 50
+    },
+    {
+      "ok": true,
+      "what": "map 1: one [Minimap] full-map line",
+      "detail": "['[Minimap] full map 1: party at world (963.2, -718.9); arrow centre (733.9, 319.3), pivot (733.9, 319.3); cone pivot (733.9, 319.3); cursor pivot (733.9, 319.3); map widget Full Map (1278x1080, rect (214.0, 0.0)-(1066.0, 720.0)); scale (4.8241, 4.8214); screen 1280x720; stock arrow (723.7, 323.6); ",
+      "state": {
+        "frame": 2028,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          246588,
+          -184041
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:14.579",
+      "seq": 50
+    },
+    {
+      "ok": true,
+      "what": "c41-map1-b: the arrow sits on the dots' frame (dx +0.0, dy +0.0 screen px)",
+      "detail": "party (124.0, -92.0), arrow (312.2, 634.2), frame (312.1876795838067, 634.1868901125807)",
+      "state": {
+        "frame": 2252,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31744,
+          -23552
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:18.402",
+      "seq": 61
+    },
+    {
+      "ok": true,
+      "what": "c41-map1-b: stock would have drawn it off the frame (dx -19.1, dy +16.0): the check can fail",
+      "detail": "stock (293.1, 650.2)",
+      "state": {
+        "frame": 2252,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31744,
+          -23552
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:18.403",
+      "seq": 61
+    },
+    {
+      "ok": true,
+      "what": "every opening drew the six lab dots",
+      "detail": "[8, 8, 14, 14]",
+      "state": {
+        "frame": 2252,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31744,
+          -23552
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:18.405",
+      "seq": 61
+    },
+    {
+      "ok": true,
+      "what": "the live MapLocations.txt is back to its exact bytes",
+      "detail": "",
+      "state": {
+        "frame": 2252,
+        "ui_state": "WorldHUD",
+        "field": 750,
+        "pos": [
+          31744,
+          -23552
+        ],
+        "control": true,
+        "dialog": false,
+        "held": []
+      },
+      "at": "2026-12-16T13:39:18.407",
+      "seq": 61
+    }
+  ]
+}
