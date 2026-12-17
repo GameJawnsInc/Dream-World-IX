@@ -48,6 +48,7 @@ SEA_Y = 200                       # the hull's height, fixed point (the stock bo
 BOARD_REACH = 40.0                # the on-foot box round the hull that summons the plate and boards (world units)
 LAND_REACH = 32.0                 # walkable ground must lie this near the hull, inside the board box with room
 SNAP_TAG = 60                     # the anchor's landing function (lands it on the engine's getoff point)
+HIDE_TAG = 61                     # the anchor's hide function: the party is not drawn aboard (THE RIDER LAW, below)
 RELAY_TAG = 44                    # object 0's plate relay (a 1-byte tag; object 0 holds only 0/1/4/10 below 256)
 CONFIRM_ON = 0x20000              # Confirm, press edge (B_KEYON) -- the quay entrances' proven gate
 DISMOUNT_ON = 0x30000             # Confirm | Cancel, press edge: stock lands on Cancel; Confirm reads nothing at sea
@@ -158,6 +159,7 @@ SET({{Map.Byte[24] const(100) B_LET B_EXPR_END}})
 DisableMove()
 DisableMenu()
 AttachObject({anchor}, {uid}, 0)
+RunScriptSync(6, {anchor}, {HIDE_TAG})
 SetAnimationFlags(1, 1)
 SetAnimationInOut(19, 19)
 RunAnimation({SAIL_ANIM})
@@ -191,6 +193,7 @@ SET({{Global.Int24[{X_BYTE}] obj(uid=255).f[0] B_LET B_EXPR_END}})
 SET({{Global.Int24[{Z_BYTE}] obj(uid=255).f[2] B_LET B_EXPR_END}})
 SET({{Global.Byte[{FACE_BYTE}] obj(uid=255).f[3] B_LET B_EXPR_END}})
 SET({{Global.Byte[{STAMP_BYTE}] const({gen}) B_LET B_EXPR_END}})
+RunScriptAsync(6, {anchor}, {HIDE_TAG})
 L900:
 op_22(1)
 JMP(L0)
@@ -213,6 +216,19 @@ JMP_IFNOT(L9)
 SET({{Map.Byte[39] const({case}) B_LET B_EXPR_END}})
 RunScriptAsync(6, 1, 11)
 L9:
+RET()
+"""
+
+
+# THE RIDER LAW (2026-12-16): every vehicle attaches the party anchor to itself, and the world engine puts an attached
+# actor AT its parent's origin every frame (it ignores the bone: geo.geoAttachInWorld, WMActor.LateUpdateFunction).
+# Whether the party SHOWS there is the anchor's own object flag, set by script: bit 1 shows the model. The game's boat
+# and airships hide it (14) -- WORLD03's anchor loop does it every frame in mode 7 -- and the chocobo never does (5:
+# Zidane rides, on his own _CHO clips). None of the states this boat goes in hides the anchor in mode 7 but 9009 (which
+# does it for its own empty slot 6), so the boat hides it itself: once as it attaches, then every frame aboard (a world
+# loaded aboard runs the anchor's Init, which shows it). Landing shows it again (SNAP_TEXT), and so does the anchor's
+# on-foot loop. Before this, Zidane's hair stood on Kestrel's cabin roof (run c44-rider-pre, the harness's stills).
+HIDE_TEXT = """SetObjectFlags(14)
 RET()
 """
 
@@ -548,8 +564,7 @@ def plan(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, stack
 def _patch(data: bytes, *, slot: int, anchor: int, at, case: int, gen: int, when) -> bytes:
     from ..eb import edit as E
     from ..eb.model import EbScript
-    init, loop, snap = (_asm(init_text(slot, anchor, at, case, gen)), _asm(loop_text(slot, anchor, case, gen)),
-                        _asm(SNAP_TEXT))
+    init, loop = _asm(init_text(slot, anchor, at, case, gen)), _asm(loop_text(slot, anchor, case, gen))
     s = EbScript(data)
     o = ours(data)
     if o is not None and o["slot"] != slot:
@@ -563,12 +578,26 @@ def _patch(data: bytes, *, slot: int, anchor: int, at, case: int, gen: int, when
         data = E.add_function(data, 0, RELAY_TAG, relay)
     else:
         data = E.replace_function_body(data, 0, RELAY_TAG, relay)
-    s = EbScript(data)
-    if s.entry(anchor).func_by_tag(SNAP_TAG) is None:
-        data = E.add_function(data, anchor, SNAP_TAG, snap)
-    else:
-        data = E.replace_function_body(data, anchor, SNAP_TAG, snap)
+    for tag, text in ((SNAP_TAG, SNAP_TEXT), (HIDE_TAG, HIDE_TEXT)):
+        body = _asm(text)
+        s = EbScript(data)
+        if s.entry(anchor).func_by_tag(tag) is None:
+            data = E.add_function(data, anchor, tag, body)
+        else:
+            data = E.replace_function_body(data, anchor, tag, body)
     return _with_init(data, slot, when)
+
+
+def _unpatch(data: bytes, *, slot: int, anchor: int) -> bytes:
+    """``_patch``'s exact inverse: the Main_Init line, the anchor's functions, object 0's relay and the entry out. A
+    boat written before the hide function (C44's first cut) has no tag 61 to take."""
+    from ..eb import edit as E
+    from ..eb.model import EbScript
+    data = _without_init(data, slot)
+    for entry, tag in ((anchor, SNAP_TAG), (anchor, HIDE_TAG), (0, RELAY_TAG)):
+        if EbScript(data).entry(entry).func_by_tag(tag) is not None:
+            data = E.remove_function(data, entry, tag)
+    return _drop_entry(data, slot)
 
 
 def place(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, dry_run: bool = False,
@@ -648,10 +677,7 @@ def remove(*, mod_folder: str, game=None, dry_run: bool = False, backup_dir=None
             if o is None:
                 new[lang] = data
                 continue
-            data = _without_init(data, o["slot"])
-            data = E.remove_function(data, o["anchor"], SNAP_TAG)
-            data = E.remove_function(data, 0, RELAY_TAG)
-            new[lang] = _drop_entry(data, o["slot"])
+            new[lang] = _unpatch(data, slot=o["slot"], anchor=o["anchor"])
         gone = all(new[l] == stock[nm].get(l, stock[nm]["us"]) for l in LANGS)
         (out["deleted"] if gone else out["written"]).append(nm)
         if dry_run:

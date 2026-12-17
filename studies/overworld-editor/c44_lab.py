@@ -163,6 +163,59 @@ def plate_samples(g, frames: int = 40) -> dict:
             "share_armed": round(sum(1 for a, _ in seen if a != 100) / max(1, len(seen)), 2)}
 
 
+# THE RIDER INSTRUMENT (the rider rung): Zidane's hair is the one yellow a hull's own gold does not put on its cabin
+# roof. Measured on the stills before the fix: the band 28-50 px below the bow tip held 26 and 71 hair-yellow pixels on
+# Kestrel (c44-boat-f) against 7 on the game's own Narciss, which hides the party (c42-boat). DECK_HIDDEN sits between.
+DECK_BAND = (28, 50)              # px below the bow tip: the cabin roof, where a rider at the hull's origin shows
+DECK_HIDDEN = 15                  # at most this many hair-yellow pixels there: no rider
+ASHORE_SHOWN = 80                 # at least this many where the party stands ashore (c44-boat-f: 140+;
+                                  # the game's boat alone in that box, rider hidden: 22-23)
+
+
+def _hair(a):
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (r > 150) & (g > 120) & (b < 110) & (r - b > 70)
+
+
+def deck_yellow(path) -> dict:
+    """Hair-yellow pixels on the cabin roof of the boat the camera follows (screen centre), measured from the bow tip
+    (the topmost gold on the centre line), and the bow's row."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(path).convert("RGB")).astype(int)
+    m = _hair(a)
+    cx = a.shape[1] // 2
+    col = m[:, cx - 10:cx + 10]
+    rows = np.nonzero(col[a.shape[0] // 2:].any(axis=1))[0]
+    if not len(rows):
+        return {"bow": None, "deck": None}
+    bow = int(rows[0]) + a.shape[0] // 2
+    band = m[bow + DECK_BAND[0]:bow + DECK_BAND[1], cx - 20:cx + 20]
+    return {"bow": bow, "deck": int(band.sum())}
+
+
+def centre_yellow(path) -> int:
+    """Hair-yellow pixels where the camera holds the party on foot: on the centre line, below the screen's middle (the
+    first cut, a box round the centre, read 0 on a still with the party plainly there: c44-boat-f's c44-ashore)."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(path).convert("RGB")).astype(int)
+    h, w = a.shape[:2]
+    return int(_hair(a[h // 2 + 20:h // 2 + 180, w // 2 - 40:w // 2 + 40]).sum())   # (narrow: a boat beside him
+                                                                                     # is gold too)
+
+
+def rider(g, rec, label: str, *, shots: int = 4) -> list:
+    """Stills of the boat the party is aboard, each measured on the cabin roof."""
+    out = []
+    for k in range(shots):
+        p = g.shot(f"c44-rider-{label}-{k}")
+        out.append(deck_yellow(p))
+        g.wait_frames(6)
+    rec[f"rider_{label}"] = out
+    return out
+
+
 def calibrate(g):
     """THE INSTRUMENT: does a harness still show a plate the owner has seen (C26's Waystation, case 61)?"""
     out = {"t": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -236,6 +289,10 @@ def run(g):
         lum = still_luminance(g, "c44-aboard-lit")
         a["luminance"] = lum
         g.check(lum is not None and lum > 40, "aboard, the screen is lit (no fade to black)", str(lum))
+        decks = rider(g, a, "placed")
+        g.check(all(d["deck"] is not None and d["deck"] <= DECK_HIDDEN for d in decks),
+                f"aboard, no rider on the deck (hair-yellow on the cabin roof <= {DECK_HIDDEN} in every still, as the "
+                "game's own boat)", json.dumps(decks))
         g.check(dist((st["x"], st["z"]), BOAT_AT) <= NEAR, "aboard, the hull is where the boat was placed",
                 json.dumps(st))
         p = parked(g)
@@ -261,9 +318,13 @@ def run(g):
         # ---- land at the sand's east end
         L = out.setdefault("land", {})
         after = land(g, L, rate)
-        g.shot("c44-ashore")
+        g.wait_frames(20)
+        shown = centre_yellow(g.shot("c44-ashore"))
+        L["ashore_yellow"] = shown
         g.check(after.get("ctl") == 0 and after.get("topo") in C42.LANDED_TOPO,
                 "Cancel put the party ashore on the islet", json.dumps(after))
+        g.check(shown >= ASHORE_SHOWN, f"ashore, the party shows again (hair-yellow below the screen's centre >= "
+                f"{ASHORE_SHOWN})", str(shown))
         left = parked(g)
         L["parked"] = left
         g.check(dist((left["x"], left["z"]), BOAT_AT) > 8, "the boat was left well away from where it was placed",
