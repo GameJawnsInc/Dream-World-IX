@@ -115,5 +115,8 @@ Full tutorial + troubleshooting: `ff9mapkit/docs/ANIMATION_EDITING.md`. Headline
 - Export the ACTIVE action only (the add-on defaults to it) — exporting all actions deploys pristine
   duplicates that clobber the edit, and phantom stand-clip overrides can render the model INVISIBLE.
 - Import the model into a scene ONCE — re-imports stack duplicate `.001` actions that collide.
+- Blender keeps ONE face of each two-sided pair (two triangles on the same vertices, wound both ways — FF9's thin
+  parts); the hybrid re-rig puts the dropped ones back and says how many (`gltf._restore_two_sided`, rung C45).
+  A pair you moved stays one-sided: to keep a thin part two-sided, give its back face its own vertices.
 - A bone with only ~2 keyframes HOLDS that pose for the rest of the clip (the splice replaces the
   whole bone curve) — the top "arm stuck up" confusion.

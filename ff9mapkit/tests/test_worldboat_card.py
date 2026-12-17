@@ -33,6 +33,10 @@ def test_the_commands_are_world_boat_own():
     gated = FE.command("W", AT, name="Kestrel", when=10500, dry_run=False)
     assert gated == ["world-boat", "--mod-folder", "W", "--at", "480,-1133", "--name", "Kestrel", "--when", "10500"]
     assert cli.build_parser().parse_args(gated).when == 10500
+    hulled = FE.command("W", AT, name="Kestrel", model=6321, dry_run=False)
+    assert hulled[-2:] == ["--model", "6321"] and cli.build_parser().parse_args(hulled).model == 6321
+    assert FE.hull_label({"id": B.HULL}) == "Blue Narciss (the game's)"
+    assert FE.hull_label({"id": 6321, "name": "GEO_SUB_W0_KST"}) == "GEO_SUB_W0_KST (6321)"
     rm = FE.remove_command("W", report="r.json")
     assert rm == ["world-boat", "--mod-folder", "W", "--remove", "--report-json", "r.json"]
     assert cli.build_parser().parse_args(rm).remove
@@ -62,7 +66,7 @@ def app():
 
 
 class _Card:
-    def __init__(self, app, tmp_path, answer, *, boat=None, yes=True):
+    def __init__(self, app, tmp_path, answer, *, boat=None, yes=True, hulls=None):
         from ff9mapkit.editor.theme import pick_palette
         from ff9mapkit.workspace.worldboat import BoatTool
         from ff9mapkit.workspace.worldview3d import WorldView3DPanel
@@ -75,7 +79,7 @@ class _Card:
 
         def facts(_key):
             self.reads += 1
-            return {"boat": self.boat}
+            return {"boat": self.boat} if hulls is None else {"boat": self.boat, "hulls": hulls}
 
         def ask(title, text):
             self.asked.append((title, text))
@@ -94,13 +98,16 @@ def _plan(kind, argv, *, had=None, skipped=()):
     name = argv[argv.index("--name") + 1]
     when = int(argv[argv.index("--when") + 1]) if "--when" in argv else None
     moved = bool(had) and [float(at[0]), float(at[1])] != had["at"]
+    worn = (had or {}).get("model", B.HULL)
+    model = int(argv[argv.index("--model") + 1]) if "--model" in argv else worn
     return {"ok": True, "dry_run": kind == "check", "at": [float(at[0]), float(at[1])], "name": name, "case": 62,
             "stamp": 230, "when": when,
             "water": {"1": {"topograph": 53, "part": "Sea1", "floats": True, "land": 10.0, "land_at": [483.4, -1123.6]},
                       "4": {"topograph": 53, "part": "Sea1", "floats": True, "land": 10.0, "land_at": [483.4, -1123.6]}},
             "disc4": not skipped, "states": [s for s in STATES if s not in {k["state"] for k in skipped}],
             "skipped": RULED_OUT + list(skipped), "written": [] if kind == "check" else ["evt_world_world00"],
-            "unchanged": [], "backups": [], "moved": moved, "had": had, "reused": bool(had)}
+            "unchanged": [], "backups": [], "moved": moved, "had": had, "reused": bool(had), "model": model,
+            "rehulled": bool(had) and model != worn}
 
 
 def test_the_card_plans_a_boat_and_places_it_only_after_a_yes(app, tmp_path):
@@ -219,3 +226,36 @@ def test_losing_disc_4_warns_and_a_refusal_is_said(app, tmp_path):
 def test_the_world_tab_offers_the_card_on_the_game_s_own_world_only():
     from ff9mapkit.workspace.worlddoc import BLANK_TOOLS, BLANK_WHY
     assert "boat" not in BLANK_TOOLS and "the game's own world states" in BLANK_WHY["boat"]
+
+
+HULLS = [{"id": B.HULL, "name": "GEO_SUB_W0_008", "folder": None, "why": None},
+         {"id": 6321, "name": "GEO_SUB_W0_KST", "folder": "FF9CustomMap-world", "why": None},
+         {"id": 6400, "name": "GEO_SUB_W0_BIG", "folder": "FF9CustomMap-world",
+          "why": "its skeleton is not the Narciss's (25 bones; the Narciss has 14)"}]
+
+
+def test_the_hull_list_is_the_stack_s_and_the_boat_s_own_is_picked(app, tmp_path):
+    from PySide6.QtCore import Qt
+    worn = dict(HELD, model=6321)
+    c = _Card(app, tmp_path, lambda kind, argv: _plan(kind, argv, had=worn), boat=worn, hulls=HULLS)
+    tool = c.tool
+    box = tool.hull_box
+    assert [box.itemText(i) for i in range(box.count())] == ["Blue Narciss (the game's)", "GEO_SUB_W0_KST (6321)",
+                                                             "GEO_SUB_W0_BIG (6400)"]
+    assert tool.model() == 6321                          # the boat's own hull, said back
+    assert not box.model().item(2).isEnabled()           # one it cannot wear stays listed, greyed, with the reason
+    assert "skeleton is not the Narciss's" in box.itemData(2, Qt.ItemDataRole.ToolTipRole)
+    assert "wearing model 6321" in tool.verdict_lbl.text()
+    tool.place(*worn["at"], 0.0)                         # the same spot: a new hull is the same boat
+    tool._timer.stop()
+    tool._check()
+    assert c.run.argvs[-1][5:] == FE.command("FF9CustomMap-world", worn["at"], name="Kestrel", when=10500,
+                                             model=6321, dry_run=True, report=c.run.argvs[-1][-1])
+    assert "It wears model 6321." in tool.verdict_lbl.text() and "moves" not in tool.verdict_lbl.text()
+    box.setCurrentIndex(0)                               # back to the Narciss: said, since the boat wears another
+    tool._timer.stop()
+    tool._check()
+    assert c.run.argvs[-1][c.run.argvs[-1].index("--model") + 1] == str(B.HULL)
+    assert "It wears the Narciss again." in tool.verdict_lbl.text()
+    tool._load_outline(tool.donor())                     # a re-read keeps what was picked since
+    assert tool.model() == B.HULL

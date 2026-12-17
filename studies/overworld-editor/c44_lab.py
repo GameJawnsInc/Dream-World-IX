@@ -55,6 +55,10 @@ COAST_TICKS = 7
 MODE = 7
 PARK = list(range(1990, 1998))    # flags.BOAT_PARK_BYTE .. BOAT_PARK_END
 NEAR = 2.0                        # a hull point read back from the save bytes / the boarding: this close
+RIDER = True                      # the rider checks (hair-yellow on the deck / below the centre): calibrated on the
+                                  # Narciss alone -- C45's sailed hull stands a tan mast in the deck band and its wood
+                                  # reads as hair, so c45_lab turns them off (the hide is the anchor's, not the hull's)
+ABOARD_HOOK = None                # c45_lab: ABOARD_HOOK(g, rec), once aboard and lit, before the rider stills
 
 
 def _kit():
@@ -289,10 +293,13 @@ def run(g):
         lum = still_luminance(g, "c44-aboard-lit")
         a["luminance"] = lum
         g.check(lum is not None and lum > 40, "aboard, the screen is lit (no fade to black)", str(lum))
-        decks = rider(g, a, "placed")
-        g.check(all(d["deck"] is not None and d["deck"] <= DECK_HIDDEN for d in decks),
-                f"aboard, no rider on the deck (hair-yellow on the cabin roof <= {DECK_HIDDEN} in every still, as the "
-                "game's own boat)", json.dumps(decks))
+        if ABOARD_HOOK is not None:
+            ABOARD_HOOK(g, a)
+        if RIDER:
+            decks = rider(g, a, "placed")
+            g.check(all(d["deck"] is not None and d["deck"] <= DECK_HIDDEN for d in decks),
+                    f"aboard, no rider on the deck (hair-yellow on the cabin roof <= {DECK_HIDDEN} in every still, as "
+                    "the game's own boat)", json.dumps(decks))
         g.check(dist((st["x"], st["z"]), BOAT_AT) <= NEAR, "aboard, the hull is where the boat was placed",
                 json.dumps(st))
         p = parked(g)
@@ -323,8 +330,9 @@ def run(g):
         L["ashore_yellow"] = shown
         g.check(after.get("ctl") == 0 and after.get("topo") in C42.LANDED_TOPO,
                 "Cancel put the party ashore on the islet", json.dumps(after))
-        g.check(shown >= ASHORE_SHOWN, f"ashore, the party shows again (hair-yellow below the screen's centre >= "
-                f"{ASHORE_SHOWN})", str(shown))
+        if RIDER:
+            g.check(shown >= ASHORE_SHOWN, f"ashore, the party shows again (hair-yellow below the screen's centre >= "
+                    f"{ASHORE_SHOWN})", str(shown))
         left = parked(g)
         L["parked"] = left
         g.check(dist((left["x"], left["z"]), BOAT_AT) > 8, "the boat was left well away from where it was placed",

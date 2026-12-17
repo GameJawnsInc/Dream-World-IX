@@ -29,14 +29,16 @@ HULL_LIFT = 0.6                    # ...stood this far above the water it marks:
 BOAT_PIN_H = 16.0                  # the marker of the boat a folder holds: a refusal mark's 7u read as a speck
 
 
-def command(folder, at, *, name: str, when=None, dry_run: bool = True, report=None) -> list:
+def command(folder, at, *, name: str, when=None, model=None, dry_run: bool = True, report=None) -> list:
     """The ``world-boat`` argv (after ``python -m ff9mapkit``) that places (or moves) the folder's boat at ``at``.
-    ``when`` (a story flag) is said only when there is one."""
+    ``when`` (a story flag) and ``model`` (its hull; None keeps the boat's own) are said only when there is one."""
     argv = ["world-boat", "--mod-folder", str(folder),
             "--at", f"{fmt_num(at[0], CENTRE_STEP)},{fmt_num(at[1], CENTRE_STEP)}",
             "--name", " ".join(str(name).split())]
     if when is not None:
         argv += ["--when", str(int(when))]
+    if model is not None:
+        argv += ["--model", str(int(model))]
     if dry_run:
         argv.append("--dry-run")
     if report is not None:
@@ -55,10 +57,20 @@ def remove_command(folder, *, dry_run: bool = False, report=None) -> list:
 
 
 def facts(source, game) -> dict:
-    """What the card reads, on a worker, each time it opens: ``{"boat": row or None}`` -- the folder's boat as its
-    scripts hold it (``boat.deployed``: its point, name, nameplate case, story flag and world states)."""
+    """What the card reads, on a worker, each time it opens: ``{"boat": row or None, "hulls": [...]}`` -- the folder's
+    boat as its scripts hold it (``boat.deployed``: its point, name, nameplate case, story flag, world states and hull)
+    and the hulls it can wear (``boat.hulls``: the Narciss, then each minted world model a folder the game loads
+    registers, with what is wrong with one it cannot)."""
     from . import boat as B
-    return {"boat": B.deployed(folder_arg(source, game), game=game)}
+    return {"boat": B.deployed(folder_arg(source, game), game=game), "hulls": B.hulls(game=game)}
+
+
+def hull_label(h) -> str:
+    """A hull as the card's list says it: the Narciss by its name, a minted one by its GEO name and id."""
+    from . import boat as B
+    if int(h["id"]) == B.HULL:
+        return "Blue Narciss (the game's)"
+    return f"{h['name']} ({h['id']})"
 
 
 def ghost(at, ground_y: float = 0.0):

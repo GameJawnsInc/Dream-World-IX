@@ -2020,8 +2020,10 @@ def _snap_world_fights(ctx: _Ctx, win) -> None:
 def _snap_world_boat(ctx: _Ctx, win) -> None:
     """The boat card on the pinned 3D page (rung C44): a click on the water off the synthetic island's east shore, the
     boat's spot and the square it boards from as the ghost, the shore it lands on marked, the plan in words; then
-    ``-idle``, a folder that already holds a boat with nothing clicked (its marker and its words), and ``-held``, that
-    boat being moved to the click. The boat's name is invented."""
+    ``-idle``, a folder that already holds a boat with nothing clicked (its marker and its words), ``-held``, that
+    boat being moved to the click, and ``-hull`` (rung C45), a boat wearing a minted hull re-checked where it waits,
+    the Hull list holding the Narciss, that hull and one it cannot wear. The boat's and the hulls' names are
+    invented."""
     import shutil as _sh
     import numpy as np
     from ff9mapkit.workspace import worldview3d as V
@@ -2034,6 +2036,11 @@ def _snap_world_boat(ctx: _Ctx, win) -> None:
     at = (round(shore[0] + 14.0), -1200.0)
     held = {"slot": 12, "anchor": 11, "at": [at[0] + 30.0, -1260.0], "case": 62, "stamp": 41, "when": None,
             "states": [9000, 9005, 9007, 9008, 9009, 9010, 9011], "name": "Tern"}
+    hulled = dict(held, model=6321)
+    hulls = [{"id": 321, "name": "GEO_SUB_W0_008", "folder": None, "why": None},
+             {"id": 6321, "name": "GEO_SUB_W0_TRN", "folder": "FF9CustomMap-world", "why": None},
+             {"id": 6400, "name": "GEO_SUB_W0_BIG", "folder": "FF9CustomMap-world",
+              "why": "its skeleton is not the Narciss's (25 bones; the Narciss has 14)"}]
     ruled_out = [{"state": 9001, "why": "a cutscene state (no free roaming)"},
                  {"state": 9003, "why": "the game's own boat is here (the engine drives one ship, index 8)"}]
 
@@ -2043,12 +2050,16 @@ def _snap_world_boat(ctx: _Ctx, win) -> None:
 
         def start(self, argv, cwd, done):
             x, z = (float(t) for t in argv[argv.index("--at") + 1].split(","))
+            worn = (self.had or {}).get("model", 321)
+            model = int(argv[argv.index("--model") + 1]) if "--model" in argv else worn
+            moved = self.had is not None and [x, z] != list(self.had["at"])
             water = {"topograph": 53, "part": "Sea1", "floats": True, "land": round(x - shore[0], 1),
                      "land_at": [shore[0] - 2.0, shore[1]]}
             v = {"ok": True, "dry_run": "--dry-run" in argv, "at": [x, z], "name": argv[argv.index("--name") + 1],
                  "case": 62, "stamp": 230, "when": None, "water": {"1": water, "4": water}, "disc4": True,
                  "states": held["states"], "skipped": ruled_out, "written": [], "unchanged": [], "backups": [],
-                 "moved": self.had is not None, "had": self.had, "reused": self.had is not None}
+                 "moved": moved, "had": self.had, "reused": self.had is not None, "model": model,
+                 "rehulled": self.had is not None and model != worn}
             Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
             done(0, "")
 
@@ -2063,10 +2074,11 @@ def _snap_world_boat(ctx: _Ctx, win) -> None:
     orig = V.load_scene
     V.load_scene = lambda site, **_k: _synthetic_world_scene()
     try:
-        for name, boat in (("", None), ("-idle", held), ("-held", held)):
+        for name, boat, listed in (("", None, None), ("-idle", held, None), ("-held", held, None),
+                                   ("-hull", hulled, hulls)):
             doc._drafts_root, doc._boat_runner = drafts, Scripted(boat)
             doc._boat_seams = {"sync": True, "ask": lambda title, text: True,
-                               "outline_fn": lambda _key, b=boat: {"boat": b}}
+                               "outline_fn": lambda _key, b=boat, h=listed: {"boat": b, "hulls": h or hulls[:1]}}
             if doc._boat is not None:                    # a fresh card per state: the seams are read at build
                 doc._boat.close_tool()
                 doc._forest_slot.removeWidget(doc._boat)
@@ -2075,7 +2087,8 @@ def _snap_world_boat(ctx: _Ctx, win) -> None:
             doc.set_view_mode("3d", sync=True)
             bt = doc.open_boat(sync=True)
             if name != "-idle":
-                bt.place(at[0], at[1], y0)
+                spot = boat["at"] if name == "-hull" else at   # a new hull where it waits: the same boat
+                bt.place(spot[0], spot[1], y0)
                 bt._timer.stop()
                 bt._check()
             view = doc._view3d.view
