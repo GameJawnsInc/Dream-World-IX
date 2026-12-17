@@ -94,6 +94,7 @@ BLANK_WHY = {
     "sink": "Sink an island sinks one of the game's own islands, and a blank world has none",
     "beach": "Add a beach adds one to the game's own coast, and a blank world has none (its islands' coasts are shaped "
              "by Shape a coast)",
+    "boat": "a boat of your own is written into the game's own world states, and sails in those",
 }
 
 class _ChartScene(QGraphicsScene):
@@ -507,7 +508,7 @@ class WorldDoc(QWidget):
                  river_seams=None, hill_runner=None, hill_seams=None, prefab_runner=None, prefab_seams=None,
                  prefab_save_runner=None, prefab_save_ask=None, prefab_save_tell=None, terrain_runner=None,
                  terrain_seams=None, landmark_runner=None, landmark_seams=None, fights_runner=None,
-                 fights_seams=None, story_runner=None,
+                 fights_seams=None, boat_runner=None, boat_seams=None, story_runner=None,
                  story_seams=None, blank_runner=None, blank_ask=None, layout_runner=None, layout_ask=None,
                  layout_open=None, layout_tell=None, minimap_runner=None, mirror_runner=None):
         super().__init__()
@@ -568,6 +569,9 @@ class WorldDoc(QWidget):
         self._handling_ask = None                  # the vehicle-handling dialog's opener (rung C43; a test's seam)
         self._fights_runner = fights_runner
         self._fights_seams = fights_seams or {}
+        self._boat = None                          # the boat tool (rung C44): built on the first Add-a-boat click
+        self._boat_runner = boat_runner
+        self._boat_seams = boat_seams or {}
         self._prefab = None                        # the prefab tool (rung P3): built on the first Add-a-prefab click
         self._prefab_runner = prefab_runner
         self._prefab_seams = prefab_seams or {}
@@ -792,8 +796,9 @@ class WorldDoc(QWidget):
         self.tools_btn.setProperty("role", "quiet")
         self.tools_btn.setToolTip("Add a whole prefab landmass, a forest, a mountain, a hill or an island, reshape "
                                   "the ground, add an enterable landmark, set the fights on your land, set how the "
-                                  "vehicles handle, shape or carry a coast, add a beach, move the river or sink an "
-                                  "island: each tool shows where it is lawful and its own world verb judges it.")
+                                  "vehicles handle, add a boat of your own, shape or carry a coast, add a beach, "
+                                  "move the river or sink an island: each tool shows where it is lawful and its own "
+                                  "world verb judges it.")
         menu = QMenu(self.tools_btn)
         self.tool_actions = {}
         for key, text, tip in (
@@ -828,6 +833,11 @@ class WorldDoc(QWidget):
                  "random battles, the ground it goes on, its music: world-handling's laws hold each value where the "
                  "game's own vehicles (and the harness) prove it. Written into the folder's vehicle table itself, not "
                  "a draft, and read at every world-map load."),
+                ("boat", "Add a boat", "A boat of your own: click the water where it waits, give it a name for its "
+                 "nameplate and, if it comes later in the story, the story flag it waits on. The party boards it "
+                 "with Confirm and lands it the game's way, and it waits where they leave it. world-boat plans it; "
+                 "it is written into the folder itself (not a draft), one boat per folder (placing it again moves "
+                 "it), and shows after a relaunch."),
                 ("coast", "Shape a coast", "Morph a real island's coast in place: click a cliff or a beach; only the "
                  "lawful windows and depths are offered, and world-transplant judges it. On an island this draft "
                  "made, push a stretch of its coast out or pull it in: world-island judges the island with it, and "
@@ -1307,7 +1317,7 @@ class WorldDoc(QWidget):
     def _carry_tools(self):
         return [t for t in (self._forest, self._mountain, self._hill, self._sink, self._coast, self._beach,
                             self._island, self._transplant, self._river, self._prefab, self._terrain, self._story,
-                            self._landmark, self._fights)
+                            self._landmark, self._fights, self._boat)
                 if t is not None]
 
     def _open_carry(self, which, *, sync=False, edit=False):
@@ -1350,6 +1360,8 @@ class WorldDoc(QWidget):
                 from .worldlandmark import LandmarkTool as Tool
             elif which == "fights":
                 from .worldfights import FightsTool as Tool
+            elif which == "boat":
+                from .worldboat import BoatTool as Tool
             else:
                 from .worldmountain import MountainTool as Tool
             # the coast card writes a minted island's stretch as an edit of the island's step (rung C38): the bar's
@@ -1444,6 +1456,10 @@ class WorldDoc(QWidget):
     def open_fights(self, *, sync=False):
         """The Set-the-fights menu entry (rung C40)."""
         return self._open_carry("fights", sync=sync)
+
+    def open_boat(self, *, sync=False):
+        """The Add-a-boat menu entry (rung C44)."""
+        return self._open_carry("boat", sync=sync)
 
     def open_handling(self):
         """The Vehicle-handling menu entry (rung C43): the folder's vehicle table in a dialog (not a draft: it writes

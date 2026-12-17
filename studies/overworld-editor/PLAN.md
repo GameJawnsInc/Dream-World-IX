@@ -175,7 +175,7 @@ alone.
   when it moves); `--when FLAG` gates it on a story flag. PROVEN IN GAME by the harness (board, sail, land, reload
   where left, poked parked place, stale stamp; run -f 18/18). Three plate laws: the plate byte is no boarding gate, a
   plate is summoned from object 0 (a relay), and a live plate is settled before entry 1 sees Confirm -- else stock's
-  door path fades to black and writes the region key. No World tab card yet.
+  door path fades to black and writes the region key. The card: Edit the map -> Add a boat (`worldboat.py`).
 - **C43, HOW EACH VEHICLE HANDLES, EDITABLE (2026-12-16)** -> [`C43.md`](C43.md). The vehicle table stock Memoria
   reads at every world load (`TransportControls.csv`): `world-handling` and the World tab's Vehicle handling dialog
   set speed, turning, climb, random battles, the ground a vehicle goes on and its music, each where the engine reads

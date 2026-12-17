@@ -896,6 +896,10 @@ world-boat --mod-folder FF9CustomMap-world                                   # s
 world-boat --mod-folder FF9CustomMap-world --remove
 ```
 
+In the Workspace this is **Maps ▸ World ▸ Edit the map → Add a boat**: click the water, give it a name (and a story
+flag, if it comes later); the card marks the square it boards from and the shore it lands on, and shows the folder's
+boat when it has one (Place then moves it). Like a landmark, it writes the folder itself after a confirm, not a draft.
+
 **One ship.** The engine drives exactly one ship actor, the one whose `SetObjectIndex` is 8 (index = travel mode
 + 1), steered by the Blue Narciss's row of the vehicle table (mode 7, so `world-handling --vehicle boat` sets its
 speed too). The kit's boat is the Narciss hull in that slot, written into every free-roam world state whose script has
