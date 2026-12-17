@@ -140,7 +140,13 @@ so the CLI flags donor writes.
 drops `asset.extras` + seam-splits verts (Vivi 1810→1843), so `model-import` auto-detects the source by matching
 the mesh NAME (`GEO_MAIN_F0_VIV.001`) and auto-falls back from the v1 mesh-splice to a hybrid re-rig (keep the
 pristine skeleton + id/type + textures, take the edited geometry + weights from the glTF) — so
-`model-import <edited.glb> --deploy <mod>` needs zero flags. Edited glTF back into the game: **`ff9mapkit model-import <edited.glb> --like <GEO> --deploy <MODFOLDER>`** parses the glTF
+`model-import <edited.glb> --deploy <mod>` needs zero flags. **Two-sided faces survive the round trip (rung C45).**
+FF9 draws the back of a thin part (a fin, a sail, trim) as a second triangle on the same three vertices, wound the
+other way, and the engine culls back faces. Blender cannot hold two faces on the same vertices, so its import keeps
+ONE of each pair and the part shows from one side only (the Blue Narciss's right fin vanished in game; it carries 24
+such pairs). The hybrid re-rig puts them back (`gltf._restore_two_sided`): every pair whose corners the edit left
+in place, matched by position, gets its missing face again; `model-import` says how many, and warns about pairs
+the edit moved. Edited glTF back into the game: **`ff9mapkit model-import <edited.glb> --like <GEO> --deploy <MODFOLDER>`** parses the glTF
 (`_gltf_io.read_glb` + `decode_accessor`, byteStride/normalized-aware) → a Model struct via the *inverse*
 conversion (negate-Y is an involution, so the same axis flip, `/scale`, un-reverse winding, un-flip UV) →
 `fbx_skin.emit_skinned_fbx` → a loose-FBX override. Two modes: **v1 `--like <GEO>`** (recommended) keeps the

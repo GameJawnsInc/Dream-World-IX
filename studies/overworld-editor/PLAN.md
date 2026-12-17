@@ -169,6 +169,11 @@ alone.
   mirrored, read back. Placed live. In game after a relaunch (the owner's session): the party at y 3.199 on the
   island, the beacon drawn by the engine. **OWNER-WALKED: PASS** ("that worked": in under "?", out in front of
   the structure, the plate then "Waystation"). The three new things of 2026-12-01 are all walked: C24, C25, C26.
+- **C45, A HULL OF YOUR OWN (2026-12-16)** -> [`C45.md`](C45.md). `world-boat --model ID` and the card's Hull list:
+  the boat wears a world model minted from the Narciss and reshaped in Blender (the worked hull: a mast, a yard and a
+  billowed square sail, `c45/hull_sail.py`). THE TWO-SIDED LAW: Blender keeps one face of each two-sided pair, and
+  the Narciss lost a fin in game; `model-import`'s re-rig now puts them back. PROVEN IN GAME by the harness (the sail
+  and both fins measured against calibrated stills, every C44 boat check on the new hull; run -b 22/22).
 - **C44, A BOAT OF YOUR OWN (2026-12-16)** -> [`C44.md`](C44.md). `world-boat --at X,Z --name N` puts the Blue
   Narciss hull (the engine's one ship, object index 8) into every free-roam world state without the game's own boat,
   boarded and landed the game's way, waiting where it is left in save bytes 1990-1997 (a placement stamp resets them

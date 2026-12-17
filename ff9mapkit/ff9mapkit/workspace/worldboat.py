@@ -1,7 +1,9 @@
 """The World tab's boat tool: a boat of your own on the world map (rung C44's ``world-boat``, as a card).
 
 The carry cards' frame (:class:`worldforest.CarryTool`) with ``world-boat``'s parts. Click the water where it waits;
-give it a name for its nameplate and, if it should come later in the story, the story flag it waits on. The ghost is
+give it a name for its nameplate and, if it should come later in the story, the story flag it waits on. Its hull is
+the Narciss or a world model minted from it (rung C45: ``model-mint``, reshaped in Blender, ``model-import --id``): the
+list is the folder stack's (``boat.hulls``), and a minted hull it cannot wear stands greyed with the reason. The ghost is
 the boat's spot and the square the party boards it from. Check runs ``world-boat --dry-run``: the water must float a
 boat and have ground within reach to put the party ashore, and the plan names the world states it sails in.
 
@@ -17,7 +19,8 @@ import sys
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QLineEdit, QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
 
 from . import widgets
 from .worldforest import GATE_WORDS, MARK_H, CarryTool, _rgb, kit_cwd
@@ -73,9 +76,62 @@ class BoatTool(CarryTool):
         self.when_edit.setAccessibleName("Story flag the boat waits on")
         self.when_edit.setToolTip("A story flag (a number): the boat is there only once it is set, so it can come "
                                   "later in the story (world-boat --when). Empty: there from the start.")
-        self.when_edit.setMinimumWidth(self.when_edit.fontMetrics().horizontalAdvance("0" * 9))
+        self.when_edit.setMinimumWidth(self.when_edit.fontMetrics().horizontalAdvance("0" * 9))   # (_fit_widths)
         self.when_edit.textChanged.connect(lambda _t: self._handles_changed())
         row.addWidget(self.when_edit, 1)
+        row.addWidget(widgets.role_label("Hull", "caption"))
+        self.hull_box = QComboBox()
+        self.hull_box.setAccessibleName("Boat hull")
+        self.hull_box.setToolTip("The model the boat wears (world-boat --model): the Blue Narciss, or a world model "
+                                 "minted from it (model-mint GEO_SUB_W0_008, reshaped in Blender, model-import --id) "
+                                 "in a folder the game loads. A new hull shows after a relaunch.")
+        self.hull_box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._fill_hulls([{"id": self._narciss(), "name": "", "folder": None, "why": None}], self._narciss())
+        self.hull_box.currentIndexChanged.connect(lambda _i: self._handles_changed())
+        row.addWidget(self.hull_box, 1)
+
+    @staticmethod
+    def _narciss() -> int:
+        from ..world import boat as B
+        return B.HULL
+
+    def _fill_hulls(self, hulls, want):
+        """The list from ``boat.hulls``: one the boat cannot wear stays listed, greyed, its reason in the tooltip."""
+        from ..world.boatedit import hull_label
+        box = self.hull_box
+        box.blockSignals(True)
+        box.clear()
+        for h in hulls:
+            box.addItem(hull_label(h), int(h["id"]))
+            i = box.count() - 1
+            if h.get("why"):
+                box.model().item(i).setEnabled(False)
+                box.setItemData(i, f"Cannot wear it: {h['why']}.", Qt.ItemDataRole.ToolTipRole)
+            elif h.get("folder"):
+                box.setItemData(i, f"Minted in {h['folder']}.", Qt.ItemDataRole.ToolTipRole)
+        self._fit_widths()
+        usable = [box.itemData(i) for i in range(box.count()) if box.model().item(i).isEnabled()]
+        pick = want if want in usable else self._narciss()
+        box.setCurrentIndex(max(0, box.findData(pick)))
+        box.blockSignals(False)
+
+    def _fit_widths(self):
+        """Text-unit floors in the font the card is drawn in: the Hull list's longest entry and its arrow (the styled
+        padding outgrew AdjustToContents' hint by a glyph), and the flag box's placeholder whole beside it. Measured
+        again each time the folder is read: by then the card is in the window, whose sheet carries the text-size
+        dial (at build the font is the default's, and at 150% the flag box read "always th...")."""
+        fm = self.when_edit.fontMetrics()
+        self.when_edit.setMinimumWidth(fm.horizontalAdvance(self.when_edit.placeholderText())
+                                       + fm.horizontalAdvance("0000"))   # (the sheet's padding: "00" elided it)
+        box = self.hull_box
+        fb = box.fontMetrics()
+        box.setMinimumWidth(max(fb.horizontalAdvance(box.itemText(i)) for i in range(box.count()))
+                            + fb.horizontalAdvance("0" * 6))
+
+    def model(self):
+        """The hull picked: a model id (the Narciss before the folder is read)."""
+        data = self.hull_box.currentData()
+        return int(data) if data is not None else self._narciss()
 
     def donor(self):
         return self.FE.DONOR
@@ -108,6 +164,9 @@ class BoatTool(CarryTool):
                 edit.blockSignals(True)
                 edit.setText(text)
                 edit.blockSignals(False)
+        want = (b or {}).get("model", self._narciss()) if not self._seeded else self.model()
+        self._fill_hulls((facts or {}).get("hulls") or [{"id": self._narciss(), "name": "", "folder": None,
+                                                         "why": None}], want)
         self._seeded = True
         self.accept_btn.setText("Move it" if b else "Place it")
         if self.center is None and self._job is None:
@@ -123,7 +182,8 @@ class BoatTool(CarryTool):
 
     def _said(self, b) -> str:
         gate = f", only after story flag {b['when']}" if b.get("when") is not None else ""
-        return f"\"{b.get('name') or '?'}\" at x {b['at'][0]:g}, z {b['at'][1]:g}{gate}"
+        hull = f", wearing model {b['model']}" if b.get("model", self._narciss()) != self._narciss() else ""
+        return f"\"{b.get('name') or '?'}\" at x {b['at'][0]:g}, z {b['at'][1]:g}{gate}{hull}"
 
     def _boat_pin(self, y):
         from .worldview3d import pin_tris
@@ -175,8 +235,11 @@ class BoatTool(CarryTool):
     # -- the shape and the laws --
     def _cmd(self, target, *, dry_run, report=None):
         when = self.when()
+        hull, worn = self.model(), (self.boat() or {}).get("model", self._narciss())
+        model = hull if hull != self._narciss() or worn != self._narciss() else None   # said only when it matters
         return self.FE.command(target, self.center, name=self.name_edit.text().strip() or DEFAULT_NAME,
-                               when=when if when not in (None, False) else None, dry_run=dry_run, report=report)
+                               when=when if when not in (None, False) else None, model=model, dry_run=dry_run,
+                               report=report)
 
     def _shape(self, _facts, ground_y):
         return self.FE.ghost(self.fcenter(), ground_y)
@@ -304,7 +367,11 @@ class BoatTool(CarryTool):
         text = (f"Ready: \"{v.get('name')}\" floats here and puts the party ashore {w1.get('land', 0):g} units away; "
                 f"Confirm boards it in {len(states)} world states")
         text += f", once story flag {v['when']} is set." if v.get("when") is not None else "."
-        if v.get("had"):
+        if v.get("model") not in (None, self._narciss()):
+            text += f" It wears model {v['model']}" + (", a new hull." if v.get("rehulled") else ".")
+        elif v.get("rehulled"):
+            text += " It wears the Narciss again."
+        if v.get("moved"):                                # (the same spot with a new hull is the same boat)
             text += " It moves the folder's boat here."
         skipped = v.get("skipped") or []
         tip = [f"nameplate case {v.get('case')}" + (" (the name it already had)" if v.get("reused") else ""),

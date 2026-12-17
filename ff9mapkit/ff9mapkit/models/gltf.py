@@ -866,6 +866,93 @@ def _restore_mesh_names(edited_meshes: list, orig_meshes: list) -> None:
         avail.remove(j)
 
 
+TWO_SIDED_TOL = 0.05          # model units: a Blender round trip moves an untouched vertex by ~1e-4 of one
+
+
+def _cyclic(t) -> tuple:
+    """A triangle's corners rotated to start at the least: the same face, however it is listed, one key per winding."""
+    i = t.index(min(t))
+    return tuple(t[i:]) + tuple(t[:i])
+
+
+def _two_sided_pairs(mesh) -> list:
+    """``[((tri, submesh), (tri, submesh))]``: the part's faces drawn on both sides -- two triangles on the same three
+    vertices, wound opposite ways (FF9 draws a thin part's back that way; the engine culls back faces)."""
+    seen, pairs = {}, []
+    for si, sm in enumerate(mesh.get("submeshes") or []):
+        for t in sm["tris"]:
+            t = tuple(int(i) for i in t)
+            if len(set(t)) != 3:
+                continue
+            k = frozenset(t)
+            if k in seen and _cyclic(seen[k][0]) == _cyclic(t[::-1]):
+                pairs.append((seen.pop(k), (t, si)))
+            else:
+                seen.setdefault(k, (t, si))
+    return pairs
+
+
+def _near(grid, verts, v, tol):
+    """The first of ``verts`` within ``tol`` of ``v`` on every axis (``grid``: cell -> indices), or None."""
+    import itertools
+    k = tuple(int(c // tol) for c in v)
+    for d in itertools.product((-1, 0, 1), repeat=3):
+        for j in grid.get((k[0] + d[0], k[1] + d[1], k[2] + d[2]), ()):
+            if all(abs(a - b) <= tol for a, b in zip(verts[j], v)):
+                return j
+    return None
+
+
+def _restore_two_sided(edited_meshes: list, orig_meshes: list, *, tol: float = TWO_SIDED_TOL) -> dict:
+    """Put back the faces a Blender round trip drops. Blender cannot hold two faces on the same three vertices, so its
+    import keeps ONE face of each two-sided pair (:func:`_two_sided_pairs`) and the part shows from one side only
+    (the Narciss lost a fin in game this way, rung C45). In each edited part matched by name, every pair whose
+    corners the edit left in place (matched by POSITION: Blender renumbers and seam-splits vertices) gets its missing
+    face back, appended on the same edited vertices as its partner, reversed. ``{part: (restored, lost)}`` for the
+    parts that had pairs; ``lost`` counts the pairs the edit moved or deleted (left as the edit has them)."""
+    by_name = {m["name"]: m for m in orig_meshes}
+    out = {}
+    for em in edited_meshes:
+        om = by_name.get(em.get("name"))
+        pairs = _two_sided_pairs(om) if om else []
+        if not pairs:
+            continue
+        ev = [tuple(float(c) for c in v) for v in em["verts"]]
+        grid, cls = {}, []                               # one class per position: seam-split copies share it
+        for i, v in enumerate(ev):
+            j = _near(grid, ev, v, tol)
+            cls.append(i if j is None else cls[j])
+            grid.setdefault(tuple(int(c // tol) for c in v), []).append(i)
+        faces = {}
+        for si, sm in enumerate(em.get("submeshes") or []):
+            for t in sm["tris"]:
+                key = tuple(cls[int(i)] for i in t)
+                if len(set(key)) == 3:
+                    faces.setdefault(_cyclic(key), (tuple(int(i) for i in t), si))
+        ov = [tuple(float(c) for c in v) for v in om["verts"]]
+        restored = lost = 0
+        for (t1, _s1), (t2, _s2) in pairs:
+            js = [_near(grid, ev, ov[i], tol) for i in t1]
+            if None in js:
+                lost += 1
+                continue
+            k1 = _cyclic(tuple(cls[j] for j in js))
+            k2 = _cyclic(tuple(cls[j] for j in js)[::-1])
+            have = [k for k in (k1, k2) if k in faces]
+            if len(have) == 2:
+                continue
+            if not have:
+                lost += 1
+                continue
+            tri, si = faces[have[0]]
+            back = [tri[2], tri[1], tri[0]]
+            em["submeshes"][si]["tris"].append(back)
+            faces[k2 if have[0] == k1 else k1] = (tuple(back), si)
+            restored += 1
+        out[em["name"]] = (restored, lost)
+    return out
+
+
 def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, game=None,
                 write_anims=True) -> dict:
     """Bring a (Blender-edited) glTF back into the game: import it, emit the FBX + textures into ``mod_folder``
@@ -889,6 +976,7 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
         scale = float(stamp_scale) if stamp_scale is not None else DEFAULT_SCALE
 
     pre_warnings: list = []
+    two_sided: dict = {}
     if like:
         _geo, src_id, type_int = extract.resolve_geo(like)
         if geo_id is not None:
@@ -911,6 +999,7 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
             # to a closest-vertex-count guess for parts that arrive unnamed (an old fused-mesh export, or a
             # part Blender renamed past recognition).
             _restore_mesh_names(edited["meshes"], orig["meshes"])
+            two_sided = _restore_two_sided(edited["meshes"], orig["meshes"])   # the back faces Blender dropped
             model = {"geo": orig["geo"], "geo_id": orig["geo_id"], "type_int": orig["type_int"],
                      "prefab_geo": orig.get("prefab_geo"), "prefab_id": orig.get("prefab_id"),
                      "prefab_tint": orig.get("prefab_tint"),
@@ -952,5 +1041,5 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
         except (RuntimeError, FileNotFoundError, ValueError, KeyError) as e:
             anims = {"written": [], "skipped": [], "error": str(e)}
     return {"id": tid, "type_int": type_int, "mode": mode, "source": like, "path": info["fbx"],
-            "textures": info["textures"],
+            "textures": info["textures"], "two_sided": two_sided,
             "merge_warnings": pre_warnings + info.get("merge_warnings", []), "anims": anims}

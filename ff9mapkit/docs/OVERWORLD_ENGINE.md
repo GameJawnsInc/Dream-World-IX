@@ -892,6 +892,7 @@ live folder changes ZERO bytes. **Requires the custom engine (s34 + `Donor.txt`)
 ```
 world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --name Kestrel     # place (again: moves it)
 world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --when 10500       # only while story flag 10500 is set
+world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --model 6321       # wearing a hull of your own (below)
 world-boat --mod-folder FF9CustomMap-world                                   # says the folder's boat
 world-boat --mod-folder FF9CustomMap-world --remove
 ```
@@ -917,6 +918,28 @@ units, on both asset trees (disc 4 too, or the disc-4 state is left out). Nearer
 **Aboard and ashore** follow the game's own protocol (`studies/custom-vehicle/`): within 40 units on foot the boat
 summons its own nameplate (a virgin case, as a landmark's), Confirm boards; Confirm or Cancel at sea asks the engine's
 getoff service, which lands the party only when the tile ahead of the bow is beach wash (53) with ground round it.
+
+**Its hull** (`--model ID`, editor rung C45) is the Narciss unless you give it another: a world model minted from the
+Narciss and reshaped, so it keeps the skeleton the boat's clips move by bone name (`--no-anims` below: those clips
+are the Narciss's own, and an edited one would change the game's boat too).
+
+```
+model-mint GEO_SUB_W0_008 --id 6321 --name GEO_SUB_W0_KST --deploy FF9CustomMap-world   # a new id (RELAUNCH once)
+model-gltf GEO_SUB_W0_008 --out narciss.glb                                             # edit it in Blender
+model-import hull.glb --like GEO_SUB_W0_008 --id 6321 --deploy FF9CustomMap-world --no-anims
+world-boat --mod-folder FF9CustomMap-world --at 480,-1133 --name Kestrel --model 6321
+```
+
+The verb takes the Narciss (321) or a `GEO_SUB_*` model, id 6000 up, that a folder the game loads registers with a
+`3DModel` line and holds at `Models/5/<id>/<id>.fbx` on the Narciss's 14 bones; anything else is refused in words
+(another real model, an unregistered id, a missing file, another skeleton). With no `--model` a placed boat keeps the
+hull it wears; `--model 321` puts the Narciss back. A new hull at the same point is the same boat (the same stamp,
+so saves keep its parked place). **A minted hull needs the Dream World IX engine**: the world constructor finds the
+boat by the Narciss's own clone name and black-screened the world on a minted one until custom patch s51; the verb
+refuses on an engine it can tell is stock Memoria. The card's **Hull** list holds the Narciss and every minted world
+model of the folder stack, one it cannot wear greyed with the reason. Worked example: `studies/overworld-editor/c45/`
+(a mast, a yard and a billowed square sail added in Blender by `hull_sail.py`, on the Narciss's own wood and canvas;
+proven in game by the harness, `c45_lab.py`).
 
 **Where it waits:** while sailing the boat writes its place every frame into save bytes 1990-1997 (X, Z, facing and
 the placement's stamp, `flags.BOAT_PARK_BYTE`), and every world load puts it back there. Placing it at another point

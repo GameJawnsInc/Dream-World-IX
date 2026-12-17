@@ -24,6 +24,11 @@ proved the stock boarding flow on it in game. This is that boat as a kit verb, f
   older save's parked place stale, and the boat starts from its new point.
 * **When it appears** (optional): ``when`` = a story flag; the world's ``Main_Init`` creates the boat only while the
   flag is set.
+* **Its hull** (optional, rung C45): ``model`` = a world model minted from the Narciss (``model-mint GEO_SUB_W0_008``,
+  then reshaped in Blender and brought back with ``model-import --id``). :func:`hulls` lists what the folders the game
+  loads hold; :func:`hull_check` refuses in words a model the game cannot load, one on another skeleton (the boat's
+  clips bind by bone name) and, on an engine known to be stock Memoria, any minted hull (its world constructor finds
+  the boat by the Narciss's own name and black-screens the world without the custom engine's s51 guard).
 
 ONE FOLDER OWNS THE WORLD'S SCRIPTS, as for landmarks (:func:`landmark._owner_conflict`): the dispatchers and the name
 table are whole-file overrides. :func:`place` writes the boat into each language's own dispatcher, :func:`deployed`
@@ -42,7 +47,11 @@ from .. import flags as _flags
 
 MODE = 7                          # the Blue Narciss's travel mode (gEventGlobal[190]) and handling row
 OBJECT_INDEX = 8                  # the engine's ship actor: index = mode + 1
-HULL = 321                        # the Blue Narciss model (GEO_SUB_W0_008)
+HULL = 321                        # the Blue Narciss model (GEO_SUB_W0_008), the boat's hull unless told otherwise
+HULL_NAME = "GEO_SUB_W0_008"
+MINT_FLOOR = 6000                 # a minted model's id (models/mint.py: clear of every real id)
+NARCISS_BONES = frozenset(f"bone{i:03d}" for i in range(14))   # the hull's skeleton: the boat's clips bind by bone name
+_BONE_RE = re.compile(r'"Model::(bone\d{3})", "(?:Root|LimbNode)"')
 STAND_ANIM, SAIL_ANIM = 5145, 5143
 SEA_Y = 200                       # the hull's height, fixed point (the stock boat's own seed value)
 BOARD_REACH = 40.0                # the on-foot box round the hull that summons the plate and boards (world units)
@@ -82,16 +91,17 @@ def stamp(x: float, z: float) -> int:
 # ---------------------------------------------------------------------------------------------- the scripts
 
 
-def init_text(uid: int, anchor: int, at, case: int, gen: int) -> str:
+def init_text(uid: int, anchor: int, at, case: int, gen: int, model: int = HULL) -> str:
     """The boat's Init (tag 0): the study's, verbatim but for the place -- the parked one when the save's stamp is this
-    placement's, else the placed point -- and the plate's explored bit (it names the boat from the start)."""
+    placement's, else the placed point -- the hull (``model``) and the plate's explored bit (it names the boat from the
+    start)."""
     from ..eb.cmdasm import disassemble_block
     from .entrance import explored_set_expr
     expl = explored_set_expr(case)
     expl_text = disassemble_block(expl, 0, len(expl)).strip()
     x, z = at
     return f"""SetObjectIndex({OBJECT_INDEX})
-SetModel({HULL}, 100)
+SetModel({model}, 100)
 SetObjectFlags(5)
 SetObjectLogicalSize(0, 80, 90)
 op_DF(100)
@@ -373,8 +383,8 @@ _STAMP_RE = re.compile(r"SET\(\{Global\.Byte\[%d\] const\((\d+)\) B_EQ" % STAMP_
 
 
 def ours(data: bytes):
-    """The boat this kit put in a world script: ``{slot, anchor, at, case, stamp, when}``, or None (a stock boat is
-    never ours: it reads no stamp)."""
+    """The boat this kit put in a world script: ``{slot, anchor, at, case, stamp, when, model}``, or None (a stock
+    boat is never ours: it reads no stamp)."""
     from ..eb.model import EbScript
     s = EbScript(data)
     uid = _index_entries(data).get(OBJECT_INDEX)
@@ -382,7 +392,8 @@ def ours(data: bytes):
         return None
     init = _func_text(s, uid, 0) or ""
     m = _STAMP_RE.search(init)
-    if not m or f"SetModel({HULL}," not in init:
+    hull = re.search(r"SetModel\((\d+), 100\)", init)
+    if not m or not hull:
         return None
     pos = re.search(r"MoveInstantXZY\(\{const4\((-?\d+)\) B_EXPR_END\}, \{const\(\d+\) B_EXPR_END\}, "
                     r"\{const4\((-?\d+)\) B_EXPR_END\}\)", init)
@@ -395,7 +406,8 @@ def ours(data: bytes):
     g = re.search(r"SET\(\{Global\.Bit\[(\d+)\] B_EXPR_END\}\)\s*JMP_IFNOT\(L\d+\)\s*InitObject\(%d, 0\)" % uid, main)
     if g:
         when = int(g.group(1))
-    return {"slot": uid, "anchor": anchor, "at": (sx, sz), "case": case, "stamp": int(m.group(1)), "when": when}
+    return {"slot": uid, "anchor": anchor, "at": (sx, sz), "case": case, "stamp": int(m.group(1)), "when": when,
+            "model": int(hull.group(1))}
 
 
 def state_of(name: str) -> int:
@@ -413,6 +425,98 @@ def fit(name: str, data: bytes) -> tuple:
     if OBJECT_INDEX in idx and ours(data) is None:
         return None, "the game's own boat is here (the engine drives one ship, index 8)"
     return idx[1], None
+
+
+# ---------------------------------------------------------------------------------------------- the hull
+
+
+def _model_file(folder_root: Path, model: int):
+    """The loose FBX a folder holds for world model ``model`` (``Models/5/<id>/<id>.fbx``), or None."""
+    from ..models.export import _RES
+    for res in (Path(*_RES), Path("StreamingAssets", "assets", "resources")):
+        f = folder_root / res / "Models" / "5" / str(model) / f"{model}.fbx"
+        if f.is_file():
+            return f
+    return None
+
+
+def _hull_why(folder_root: Path, model: int):
+    """None when the folder's model ``model`` is a hull the boat can wear, else what is wrong with it, in words."""
+    f = _model_file(folder_root, model)
+    if f is None:
+        return f"its file is missing: the folder registers model {model} but holds no Models/5/{model}/{model}.fbx"
+    try:
+        bones = set(_BONE_RE.findall(f.read_text(encoding="ascii", errors="replace")))
+    except OSError as e:
+        return f"its file cannot be read ({e})"
+    if bones != NARCISS_BONES:
+        return (f"its skeleton is not the Narciss's ({len(bones)} bones; the Narciss has {len(NARCISS_BONES)}): the "
+                "boat's clips move the hull by bone name, so it would not sail right. Mint it from GEO_SUB_W0_008")
+    return None
+
+
+def hulls(*, game=None) -> list:
+    """The hulls the boat can wear, the game's own first: ``[{id, name, folder, why}]`` -- the Narciss, then every world
+    model (``GEO_SUB_*``, id 6000 up) a folder the game loads registers with a ``3DModel`` line, in the folders' order
+    (the first registration of an id is the one the game reads). ``why`` is None for a hull the boat can wear, else
+    what is wrong with it in words."""
+    from ..models.deployed import parse_mint_directives
+    from .landmark import stack
+    out = [{"id": HULL, "name": HULL_NAME, "folder": None, "why": None}]
+    try:
+        root = config.find_game_path(game)
+    except config.ConfigError:
+        return out
+    seen = {HULL}
+    for folder in stack(game):
+        fr = root / folder
+        for mid, name in sorted(parse_mint_directives(fr).items()):
+            if mid in seen or mid < MINT_FLOOR or not name.upper().startswith("GEO_SUB_"):
+                continue
+            seen.add(mid)
+            out.append({"id": mid, "name": name, "folder": folder, "why": _hull_why(fr, mid)})
+    return out
+
+
+def stock_engine(game=None) -> bool:
+    """True only when the install's engine is KNOWN to be stock Memoria: installed, its version resource readable, and
+    neither a Dream World IX stamp nor the fork-gate code in it (:func:`memoria.engine_report`). Unknown is not stock."""
+    try:
+        from .. import memoria
+        r = memoria.engine_report(config.find_game_path(game))
+    except Exception:                                       # noqa: BLE001 - the engine read is advisory
+        return False
+    return bool(r.get("memoria_installed")) and r.get("product_version") is not None and r.get("dwix_evidence") is None
+
+
+def hull_check(model, *, game=None, current: bool = False) -> int:
+    """``model`` as a hull the boat can wear (an int), or :class:`BoatRefused` in words. ``current``: the model is the
+    boat's own (none was asked for), so a refusal says how to put the Narciss back."""
+    try:
+        model = int(model)
+    except (TypeError, ValueError):
+        raise BoatRefused(f"--model {model!r}: a hull is a model id (321, the Narciss, or a minted one, 6000 up)")
+    if model == HULL:
+        return model
+    back = " (the boat's hull now; --model 321 puts the Narciss back)" if current else ""
+    if model < MINT_FLOOR:
+        from .. import catalog
+        m = catalog.model(model)
+        what = f"the game's own {m.name}" if m else "a real model id"
+        raise BoatRefused(f"model {model} is {what}, not a hull{back}: the boat wears the Narciss (321) or a model "
+                          "minted from it (model-mint GEO_SUB_W0_008 --id 6000 up)")
+    row = next((h for h in hulls(game=game) if h["id"] == model), None)
+    if row is None:
+        raise BoatRefused(f"no folder the game loads registers model {model}{back}: mint it first (model-mint "
+                          f"GEO_SUB_W0_008 --id {model} --deploy FOLDER) and relaunch, the game reads the line at "
+                          "launch")
+    if row["why"]:
+        raise BoatRefused(f"model {model} ({row['name']}, in {row['folder']}){back}: {row['why']}")
+    if stock_engine(game):
+        raise BoatRefused(f"model {model} is a minted hull and this install runs stock Memoria{back}: its world "
+                          "constructor finds the boat by the Narciss's own name, and a minted hull black-screens the "
+                          "world. It needs the Dream World IX engine (patch s51)")
+    return model
 
 
 # ---------------------------------------------------------------------------------------------- the water
@@ -505,9 +609,10 @@ def deployed(mod_folder: str, *, game=None) -> dict | None:
     return found
 
 
-def plan(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, stack=None) -> dict:
+def plan(at, *, mod_folder: str, name: str = "Boat", when=None, model=None, game=None, stack=None) -> dict:
     """Everything :func:`place` would do, or :class:`BoatRefused` in words: the water at ``at`` on both trees, the
-    states that take the boat, the nameplate case, the stamp."""
+    states that take the boat, the nameplate case, the stamp, the hull (``model``; None keeps the boat's own, the
+    Narciss for a new boat)."""
     from .landmark import _owner_conflict, deployed as landmarks, free_case, name_table
     x, z = float(at[0]), float(at[1])
     name = (name or "").strip()
@@ -515,6 +620,11 @@ def plan(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, stack
         raise BoatRefused("a boat needs a name: it is what its nameplate says when you walk up to it")
     if when is not None and not 0 <= int(when) < 2048 * 8:
         raise BoatRefused(f"--when {when}: a story flag is a gEventGlobal bit, 0-{2048 * 8 - 1}")
+    have = deployed(mod_folder, game=game)
+    if model is None:
+        hull = hull_check((have or {}).get("model", HULL), game=game, current=True)
+    else:
+        hull = hull_check(model, game=game)
     others = _owner_conflict(mod_folder, game)
     if others:
         raise BoatRefused("another folder of the stack already holds the world's scripts or its name table ("
@@ -531,7 +641,6 @@ def plan(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, stack
                           f"({x:g}, {z:g}): nobody could walk up to the boat to board it. Put it by a shore.")
     d4 = water[4]["floats"] and water[4]["land"] is not None
     disps = _dispatchers(mod_folder, game)
-    have = deployed(mod_folder, game=game)
     names = name_table(mod_folder, game)
     taken = {d["case"] for d in landmarks(mod_folder, game=game) if d.get("case")}
     if have is not None:
@@ -557,14 +666,15 @@ def plan(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, stack
                        "slot": o["slot"] if o else EbScript(data).first_free_slot(),
                        "mode": "replace" if o else "add"})
     return {"at": (x, z), "name": name, "case": case, "reused": reused, "stamp": stamp(x, z), "when": when,
-            "water": water, "disc4": d4, "states": states, "skipped": skipped, "had": have,
-            "moved": bool(have and (abs(have["at"][0] - x) > 0.01 or abs(have["at"][1] - z) > 0.01))}
+            "water": water, "disc4": d4, "states": states, "skipped": skipped, "had": have, "model": hull,
+            "moved": bool(have and (abs(have["at"][0] - x) > 0.01 or abs(have["at"][1] - z) > 0.01)),
+            "rehulled": bool(have and have.get("model", HULL) != hull)}
 
 
-def _patch(data: bytes, *, slot: int, anchor: int, at, case: int, gen: int, when) -> bytes:
+def _patch(data: bytes, *, slot: int, anchor: int, at, case: int, gen: int, when, model: int = HULL) -> bytes:
     from ..eb import edit as E
     from ..eb.model import EbScript
-    init, loop = _asm(init_text(slot, anchor, at, case, gen)), _asm(loop_text(slot, anchor, case, gen))
+    init, loop = _asm(init_text(slot, anchor, at, case, gen, model)), _asm(loop_text(slot, anchor, case, gen))
     s = EbScript(data)
     o = ours(data)
     if o is not None and o["slot"] != slot:
@@ -600,14 +710,15 @@ def _unpatch(data: bytes, *, slot: int, anchor: int) -> bytes:
     return _drop_entry(data, slot)
 
 
-def place(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, dry_run: bool = False,
+def place(at, *, mod_folder: str, name: str = "Boat", when=None, model=None, game=None, dry_run: bool = False,
           backup_dir=None, stack=None) -> dict:
     """Write the boat: every carrying state's dispatcher in every language, the name into the world's name table, the
     nameplate band where the case needs it. A re-run at the same point is the same boat (the same stamp: a save's
-    parked place still holds); another point moves it (the stamp changes: it starts from the new point)."""
+    parked place still holds), whatever hull it is given; another point moves it (the stamp changes: it starts from
+    the new point)."""
     from . import navimap
     from .entrance import _timestamp, extend_nameplate_band
-    p = plan(at, mod_folder=mod_folder, name=name, when=when, game=game, stack=stack)
+    p = plan(at, mod_folder=mod_folder, name=name, when=when, model=model, game=game, stack=stack)
     if not p["states"]:
         raise BoatRefused("no world state can carry the boat")
     out = dict(p, written=[], unchanged=[], backups=[], dry_run=dry_run)
@@ -628,7 +739,7 @@ def place(at, *, mod_folder: str, name: str = "Boat", when=None, game=None, dry_
             from ..eb.model import EbScript
             slot = o["slot"] if o else EbScript(data).first_free_slot()
             new[lang] = _patch(data, slot=slot, anchor=anchor, at=p["at"], case=p["case"], gen=p["stamp"],
-                               when=when)
+                               when=when, model=p["model"])
         if all(new[l] == disps[nm][l][0] for l in LANGS):
             out["unchanged"].append(nm)
             continue
@@ -662,7 +773,6 @@ def remove(*, mod_folder: str, game=None, dry_run: bool = False, backup_dir=None
     have = deployed(mod_folder, game=game)
     if have is None:
         raise BoatRefused(f"{mod_folder} has no boat of its own to take out")
-    from ..eb import edit as E
     stock = load_all_dispatchers(game)
     root = config.find_mod_root(config.find_game_path(game), mod_folder) / _EB_WORLD
     bkdir = Path(backup_dir) if backup_dir else Path.cwd() / "backups" / "world-boat"

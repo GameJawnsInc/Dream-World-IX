@@ -121,7 +121,8 @@ def test_the_boat_writes_reads_back_and_comes_out_to_the_last_byte(stock, nm):
         anchor, _ = B.fit(nm, d)
         slot = EbScript(d).first_free_slot()
         out = B._patch(d, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None)
-        assert B.ours(out) == {"slot": slot, "anchor": anchor, "at": AT, "case": 62, "stamp": 230, "when": None}
+        assert B.ours(out) == {"slot": slot, "anchor": anchor, "at": AT, "case": 62, "stamp": 230, "when": None,
+                               "model": B.HULL}
         assert B._patch(out, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None) == out
         gated = B._patch(out, slot=slot, anchor=anchor, at=(490, -1140), case=62, gen=7, when=8800)
         assert B.ours(gated)["when"] == 8800 and B.ours(gated)["at"] == (490.0, -1140.0)
@@ -133,6 +134,10 @@ def test_the_boat_writes_reads_back_and_comes_out_to_the_last_byte(stock, nm):
         assert B._unpatch(old, slot=slot, anchor=anchor) == d             # comes out too...
         assert B._patch(old, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None) == out   # ...or is mended
         assert B.ours(d) is None
+        hulled = B._patch(out, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None, model=6321)
+        assert B.ours(hulled)["model"] == 6321 and B.ours(hulled)["stamp"] == 230   # a new hull: the same boat
+        assert B._patch(hulled, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None) == out
+        assert B._unpatch(hulled, slot=slot, anchor=anchor) == d
 
 
 def test_the_game_s_own_boat_is_never_ours(stock):
@@ -249,3 +254,98 @@ def test_the_cli_plans_places_lists_and_removes(game, tmp_path, capsys, monkeypa
     assert json.loads(rep.read_text(encoding="utf-8"))["refused"]["gate"] == "boat"
     assert cli.main(["--game", str(game), "world-boat", "--mod-folder", FOLDER, "--remove"]) == 0
     assert "took out Kestrel" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- the hull (rung C45)
+def _mint(game, folder, mid, name, *, bones=14, fbx=True):
+    """A ``3DModel`` line in ``folder``'s DictionaryPatch and (``fbx``) an ASCII FBX with ``bones`` bone models."""
+    d = game / folder
+    d.mkdir(parents=True, exist_ok=True)
+    dp = d / "DictionaryPatch.txt"
+    dp.write_text((dp.read_text(encoding="utf-8") if dp.is_file() else "") + f"3DModel {mid} {name}\n",
+                  encoding="utf-8")
+    if fbx:
+        f = d / "StreamingAssets" / "Assets" / "Resources" / "Models" / "5" / str(mid) / f"{mid}.fbx"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("".join(f'\tModel: {900 + i}, "Model::bone{i:03d}", "{"Root" if i == 0 else "LimbNode"}" {{\n'
+                             for i in range(bones)) + '\tModel: 1, "Model::mesh0", "Mesh" {\n', encoding="ascii")
+
+
+def test_the_hulls_are_the_narciss_then_the_stack_s_minted_world_models(game, monkeypatch):
+    (game / "Memoria.ini").write_text(f'[Mod]\nFolderNames = "{FOLDER}", "Lower"\n', encoding="utf-8")
+    _mint(game, FOLDER, 6321, "GEO_SUB_W0_KST")
+    _mint(game, FOLDER, 6400, "GEO_SUB_W0_BIG", bones=25)            # minted from another world actor
+    _mint(game, FOLDER, 6500, "GEO_SUB_W0_GON", fbx=False)           # a line whose model went
+    _mint(game, FOLDER, 6600, "GEO_NPC_F0_HAT")                      # a field model: never a hull
+    _mint(game, "Lower", 6321, "GEO_SUB_W0_OLD", bones=3)            # the first folder's registration is the game's
+    _mint(game, "Lower", 6700, "GEO_SUB_W0_LOW")
+    hs = {h["id"]: h for h in B.hulls(game=str(game))}
+    assert list(hs) == [B.HULL, 6321, 6400, 6500, 6700]
+    assert hs[B.HULL]["why"] is None and hs[6321] == {"id": 6321, "name": "GEO_SUB_W0_KST", "folder": FOLDER,
+                                                      "why": None}
+    assert "skeleton is not the Narciss's (25 bones" in hs[6400]["why"] and "file is missing" in hs[6500]["why"]
+    assert hs[6700]["folder"] == "Lower" and hs[6700]["why"] is None
+    assert B.hull_check(B.HULL, game=str(game)) == B.HULL and B.hull_check("6321", game=str(game)) == 6321
+    for model, why in ((310, "the game's own GEO_SUB_W0_001, not a hull"), (6400, "skeleton is not the Narciss's"),
+                       (6500, "file is missing"), (6999, "no folder the game loads registers model 6999"),
+                       ("x", "a hull is a model id")):
+        with pytest.raises(B.BoatRefused, match=why):
+            B.hull_check(model, game=str(game))
+    with pytest.raises(B.BoatRefused, match=r"--model 321 puts the Narciss back"):
+        B.hull_check(6999, game=str(game), current=True)
+    monkeypatch.setattr(B, "stock_engine", lambda game=None: True)  # an engine known to be stock Memoria
+    with pytest.raises(B.BoatRefused, match="stock Memoria.*black-screens the world.*s51"):
+        B.hull_check(6321, game=str(game))
+    assert B.hull_check(B.HULL, game=str(game)) == B.HULL           # the game's own hull is never refused
+
+
+def test_a_stock_engine_is_only_one_known_to_be(monkeypatch, tmp_path):
+    from ff9mapkit import memoria
+    for report, stock in (({"memoria_installed": True, "product_version": "1.0", "dwix_evidence": None}, True),
+                          ({"memoria_installed": True, "product_version": None, "dwix_evidence": None}, False),
+                          ({"memoria_installed": True, "product_version": "x", "dwix_evidence": "stamp"}, False),
+                          ({"memoria_installed": False, "product_version": None, "dwix_evidence": None}, False)):
+        monkeypatch.setattr(memoria, "engine_report", lambda game, r=report: r)
+        assert B.stock_engine(str(tmp_path)) is stock
+
+
+def test_a_hull_is_worn_kept_changed_and_put_back(game, stock, tmp_path):
+    _mint(game, FOLDER, 6321, "GEO_SUB_W0_KST")
+    bk = tmp_path / "bk"
+    narciss = B.place(AT, mod_folder=FOLDER, name="Kestrel", game=str(game), backup_dir=bk)
+    plain = {nm: eb(game, nm).read_bytes() for nm in CARRY}
+    assert narciss["model"] == B.HULL and not narciss["rehulled"]
+    worn = B.place(AT, mod_folder=FOLDER, name="Kestrel", model=6321, game=str(game), backup_dir=bk)
+    assert worn["rehulled"] and not worn["moved"] and set(worn["written"]) == CARRY
+    assert worn["stamp"] == narciss["stamp"]                         # a new hull is the same boat: saves keep it
+    b = B.deployed(FOLDER, game=str(game))
+    assert b["model"] == 6321
+    for nm in CARRY:
+        for lang in B.LANGS:
+            assert B.ours(eb(game, nm, lang).read_bytes())["model"] == 6321
+    kept = B.place((490, -1140), mod_folder=FOLDER, name="Kestrel", game=str(game), backup_dir=bk)
+    assert kept["moved"] and kept["model"] == 6321 and not kept["rehulled"]   # no --model: the boat keeps its own
+    back = B.place(AT, mod_folder=FOLDER, name="Kestrel", model=B.HULL, game=str(game), backup_dir=bk)
+    assert back["rehulled"] and {nm: eb(game, nm).read_bytes() for nm in CARRY} == plain   # the Narciss's bytes
+    B.place(AT, mod_folder=FOLDER, name="Kestrel", model=6321, game=str(game), backup_dir=bk)
+    import shutil
+    shutil.rmtree(game / FOLDER / "StreamingAssets" / "Assets" / "Resources" / "Models")   # its model went since
+    with pytest.raises(B.BoatRefused, match="--model 321 puts the Narciss back.*file is missing"):
+        B.plan(AT, mod_folder=FOLDER, name="Kestrel", game=str(game))
+    assert B.plan(AT, mod_folder=FOLDER, name="Kestrel", model=B.HULL, game=str(game))["rehulled"]
+
+
+def test_the_cli_takes_a_hull_and_says_it(game, tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    _mint(game, FOLDER, 6321, "GEO_SUB_W0_KST")
+    rep = tmp_path / "r.json"
+    assert cli.main(["--game", str(game), "world-boat", "--mod-folder", FOLDER, "--at", "480,-1133", "--name",
+                     "Kestrel", "--model", "6321", "--report-json", str(rep)]) == 0
+    assert f"its hull: model 6321 (GEO_SUB_W0_KST, in {FOLDER})" in capsys.readouterr().out
+    assert json.loads(rep.read_text(encoding="utf-8"))["model"] == 6321
+    assert cli.main(["--game", str(game), "world-boat", "--mod-folder", FOLDER]) == 0
+    assert "(nameplate case 61, hull model 6321)" in capsys.readouterr().out
+    assert cli.main(["--game", str(game), "world-boat", "--mod-folder", FOLDER, "--at", "480,-1133", "--model",
+                     "7000", "--report-json", str(rep)]) == 2
+    assert "no folder the game loads registers model 7000" in json.loads(rep.read_text(encoding="utf-8"))[
+        "refused"]["message"]

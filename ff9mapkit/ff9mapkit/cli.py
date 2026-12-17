@@ -4469,6 +4469,15 @@ def _cmd_model_import(args: argparse.Namespace) -> int:
     print(f"imported glTF -> model id {r['id']} ({r['mode']}"
           + (f", rig from {r['source']}" if r['source'] else "") + ")")
     print(f"  wrote: {r['path']}  (+ {len(r['textures'])} texture(s))")
+    two = r.get("two_sided") or {}
+    back = sum(n for n, _lost in two.values())
+    gone = {part: lost for part, (_n, lost) in two.items() if lost}
+    if back:
+        print(f"  two-sided faces: put back {back} that Blender dropped (it cannot hold two faces on the same three "
+              "vertices, so each thin part kept one side)")
+    if gone:
+        print("  WARN: two-sided faces the edit moved or deleted stay one-sided (seen from behind they vanish): "
+              + ", ".join(f"{part} {n}" for part, n in sorted(gone.items())))
     anims = r.get("anims") or {}
     _anim_dirs = ", ".join(f"Animations/{f}/" for f in (anims.get("folders") or [anims.get("geo_id")]))
     if anims.get("written"):
@@ -7667,7 +7676,8 @@ def _cmd_world_boat(args: argparse.Namespace) -> int:
 
     def say_boat(b):
         gate = f", only while story flag {b['when']} is set" if b.get("when") is not None else ""
-        return (f"{b.get('name') or '?'} at ({b['at'][0]:g}, {b['at'][1]:g}) (nameplate case {b['case']}{gate}), "
+        hull = f", hull model {b['model']}" if b.get("model", BT.HULL) != BT.HULL else ""
+        return (f"{b.get('name') or '?'} at ({b['at'][0]:g}, {b['at'][1]:g}) (nameplate case {b['case']}{gate}{hull}), "
                 f"in world states {', '.join(str(s) for s in b.get('states', []))}")
 
     try:
@@ -7688,8 +7698,8 @@ def _cmd_world_boat(args: argparse.Namespace) -> int:
             report({"ok": True, "boat": b})
             print(f"{args.mod_folder}'s boat: " + (say_boat(b) if b else "none (world-boat --at X,Z places one)"))
             return 0
-        out = BT.place(args.at, mod_folder=args.mod_folder, name=args.name, when=args.when, game=args.game,
-                       dry_run=args.dry_run)
+        out = BT.place(args.at, mod_folder=args.mod_folder, name=args.name, when=args.when, model=args.model,
+                       game=args.game, dry_run=args.dry_run)
     except (BT.BoatRefused, ValueError) as e:
         return refuse(str(e))
     w1 = out["water"][1]
@@ -7697,13 +7707,17 @@ def _cmd_world_boat(args: argparse.Namespace) -> int:
             "stamp": out["stamp"], "when": out["when"], "water": out["water"], "disc4": out["disc4"],
             "states": [s["state"] for s in out["states"]], "skipped": out["skipped"], "written": out["written"],
             "unchanged": out["unchanged"], "backups": out["backups"], "moved": out["moved"], "had": out["had"],
-            "reused": out["reused"]})
+            "reused": out["reused"], "model": out["model"], "rehulled": out["rehulled"]})
     print("PLAN (dry run -- nothing written):" if args.dry_run else "the boat:")
     print(f"  {out['name']} floats at ({out['at'][0]:g}, {out['at'][1]:g}) on topograph {w1['topograph']}, "
           f"ground to stand on {w1['land']:g} units away (at {w1['land_at'][0]:g}, {w1['land_at'][1]:g})")
     print(f"  its nameplate: case {out['case']}" + (" (the name it already had)" if out["reused"] else ""))
     if out["when"] is not None:
         print(f"  it appears only while story flag {out['when']} is set")
+    if out["model"] != BT.HULL or out["rehulled"]:
+        h = next((h for h in BT.hulls(game=args.game) if h["id"] == out["model"]), None)
+        where = (f" ({h['name']}, in {h['folder']})" if h["folder"] else f" ({h['name']})") if h else ""
+        print(f"  its hull: model {out['model']}{where}" + (" -- a new hull" if out["rehulled"] else ""))
     print(f"  in world states {', '.join(str(s['state']) for s in out['states'])}")
     for sk in out["skipped"]:
         print(f"    not in {sk['state']}: {sk['why']}")
@@ -13087,6 +13101,11 @@ def build_parser() -> argparse.ArgumentParser:
     wbt.add_argument("--name", default="Boat", help="what its nameplate says when you walk up to it (default: Boat)")
     wbt.add_argument("--when", type=int, default=None, metavar="FLAG",
                      help="a story flag (a gEventGlobal bit): the boat is there only while it is set")
+    wbt.add_argument("--model", type=int, default=None, metavar="ID",
+                     help="its hull: a world model minted from the Narciss (model-mint GEO_SUB_W0_008 --id 6000 up "
+                          "--deploy FOLDER, reshaped in Blender and brought back with model-import --id) and "
+                          "registered by a folder the game loads. Default: the boat's own hull, the Narciss (321) "
+                          "for a new boat; 321 puts the Narciss back")
     wbt.add_argument("--remove", action="store_true", help="take the folder's boat back out")
     wbt.add_argument("--dry-run", action="store_true", help="say the plan, write nothing")
     wbt.add_argument("--report-json", default=None, metavar="PATH", help="also write the plan or refusal as JSON")

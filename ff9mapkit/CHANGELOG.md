@@ -16,6 +16,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   boat (it stood in the hull before), and shows again on landing.
 - The World tab's **Edit the map → Add a boat** card: click the water, name it, and it marks the square the party
   boards from and the shore it lands on; it shows the folder's boat when there is one, and Place moves it.
+- `world-boat --model ID` gives the boat a hull of your own: a world model minted from the Narciss
+  (`model-mint GEO_SUB_W0_008`), reshaped in Blender and brought back with `model-import --id`. Models on another
+  skeleton, unregistered ids and (on stock Memoria) any minted hull are refused in words; a placed boat keeps its
+  hull, and a new hull at the same point keeps saves' parked place. The card's **Hull** list offers the folder
+  stack's minted world models.
+
+### Fixed — a Blender edit keeps a model's two-sided faces
+
+- `model-import` puts back the faces a Blender round trip drops: Blender cannot hold two triangles on the same three
+  vertices, so a thin part FF9 draws on both sides (a fin, a sail, trim) came back one-sided and vanished from behind
+  in game. Pairs the edit left in place are restored and counted; pairs it moved are named in a warning.
 
 ### Added — how each vehicle handles on the world map, editable
 
