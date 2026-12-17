@@ -7696,7 +7696,8 @@ def _cmd_world_boat(args: argparse.Namespace) -> int:
     report({"ok": True, "dry_run": bool(args.dry_run), "at": out["at"], "name": out["name"], "case": out["case"],
             "stamp": out["stamp"], "when": out["when"], "water": out["water"], "disc4": out["disc4"],
             "states": [s["state"] for s in out["states"]], "skipped": out["skipped"], "written": out["written"],
-            "unchanged": out["unchanged"], "backups": out["backups"], "moved": out["moved"]})
+            "unchanged": out["unchanged"], "backups": out["backups"], "moved": out["moved"], "had": out["had"],
+            "reused": out["reused"]})
     print("PLAN (dry run -- nothing written):" if args.dry_run else "the boat:")
     print(f"  {out['name']} floats at ({out['at'][0]:g}, {out['at'][1]:g}) on topograph {w1['topograph']}, "
           f"ground to stand on {w1['land']:g} units away (at {w1['land_at'][0]:g}, {w1['land_at'][1]:g})")

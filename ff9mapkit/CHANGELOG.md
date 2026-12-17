@@ -13,6 +13,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   1990-1997, now a reserved region: `[[qte]]`/`[[numeric_input]]` results and story flags there are refused).
   `--when FLAG` shows it only while a story flag is set; `--remove` takes it out; with no `--at` it says the
   folder's boat. Its speed is the boat's row of `world-handling`.
+- The World tab's **Edit the map → Add a boat** card: click the water, name it, and it marks the square the party
+  boards from and the shore it lands on; it shows the folder's boat when there is one, and Place moves it.
 
 ### Added — how each vehicle handles on the world map, editable
 

@@ -281,7 +281,7 @@ def snap_coop(ctx: _Ctx, state: str) -> None:
 WORLD_STATES = ("guide", "nogame", "atlas", "3d", "3d-forest", "3d-mountain", "3d-step", "3d-sink", "3d-coast",
                 "3d-coast-minted", "3d-beach", "3d-island", "3d-transplant",
                 "3d-river", "3d-hill", "3d-prefab", "3d-terrain", "3d-story", "3d-landmark", "3d-fights",
-                "3d-blank", "handling")
+                "3d-boat", "3d-blank", "handling")
 # "3d-live" reads the REAL install's blocks (read-only) to show the true look; it is never in `all`, because a
 # surface that depends on the developer's machine cannot be a pinned review state.
 WORLD_EXTRA_STATES = ("3d-live",)
@@ -2017,6 +2017,78 @@ def _snap_world_fights(ctx: _Ctx, win) -> None:
         V.load_scene = orig
 
 
+def _snap_world_boat(ctx: _Ctx, win) -> None:
+    """The boat card on the pinned 3D page (rung C44): a click on the water off the synthetic island's east shore, the
+    boat's spot and the square it boards from as the ghost, the shore it lands on marked, the plan in words; then
+    ``-idle``, a folder that already holds a boat with nothing clicked (its marker and its words), and ``-held``, that
+    boat being moved to the click. The boat's name is invented."""
+    import shutil as _sh
+    import numpy as np
+    from ff9mapkit.workspace import worldview3d as V
+    y0 = 0.0
+    verts, _uvs, tris = _synthetic_island()              # the shore: the island's easternmost land near z = -1200
+    tv = np.asarray(verts)[np.asarray(tris)]
+    land = tv[(tv[..., 1] > 0.5).all(axis=1)].mean(axis=1)
+    row = land[np.abs(land[:, 2] + 1200.0) < 12.0]
+    shore = (float(row[:, 0].max()), -1200.0)
+    at = (round(shore[0] + 14.0), -1200.0)
+    held = {"slot": 12, "anchor": 11, "at": [at[0] + 30.0, -1260.0], "case": 62, "stamp": 41, "when": None,
+            "states": [9000, 9005, 9007, 9008, 9009, 9010, 9011], "name": "Tern"}
+    ruled_out = [{"state": 9001, "why": "a cutscene state (no free roaming)"},
+                 {"state": 9003, "why": "the game's own boat is here (the engine drives one ship, index 8)"}]
+
+    class Scripted:
+        def __init__(self, had):
+            self.had = had
+
+        def start(self, argv, cwd, done):
+            x, z = (float(t) for t in argv[argv.index("--at") + 1].split(","))
+            water = {"topograph": 53, "part": "Sea1", "floats": True, "land": round(x - shore[0], 1),
+                     "land_at": [shore[0] - 2.0, shore[1]]}
+            v = {"ok": True, "dry_run": "--dry-run" in argv, "at": [x, z], "name": argv[argv.index("--name") + 1],
+                 "case": 62, "stamp": 230, "when": None, "water": {"1": water, "4": water}, "disc4": True,
+                 "states": held["states"], "skipped": ruled_out, "written": [], "unchanged": [], "backups": [],
+                 "moved": self.had is not None, "had": self.had, "reused": self.had is not None}
+            Path(argv[argv.index("--report-json") + 1]).write_text(json.dumps(v), encoding="utf-8")
+            done(0, "")
+
+        def kill(self):
+            pass
+
+        def busy(self):
+            return False
+    doc = win.world_doc
+    drafts = _SCRATCH / "world_drafts"
+    _sh.rmtree(drafts, ignore_errors=True)
+    orig = V.load_scene
+    V.load_scene = lambda site, **_k: _synthetic_world_scene()
+    try:
+        for name, boat in (("", None), ("-idle", held), ("-held", held)):
+            doc._drafts_root, doc._boat_runner = drafts, Scripted(boat)
+            doc._boat_seams = {"sync": True, "ask": lambda title, text: True,
+                               "outline_fn": lambda _key, b=boat: {"boat": b}}
+            if doc._boat is not None:                    # a fresh card per state: the seams are read at build
+                doc._boat.close_tool()
+                doc._forest_slot.removeWidget(doc._boat)
+                doc._boat.deleteLater()
+                doc._boat = None
+            doc.set_view_mode("3d", sync=True)
+            bt = doc.open_boat(sync=True)
+            if name != "-idle":
+                bt.place(at[0], at[1], y0)
+                bt._timer.stop()
+                bt._check()
+            view = doc._view3d.view
+            if view is not None:
+                view.focus(at[0] - 10.0, -1215.0, dist=190.0, y=y0)
+                view.camera.yaw, view.camera.pitch = 20.0, 48.0
+                view.update()
+            _settle(12)
+            _grab(ctx, f"world-3d-boat{name}", win)
+    finally:
+        V.load_scene = orig
+
+
 def _snap_forest_states(ctx: _Ctx, win, doc) -> None:
     ft, view = doc._forest, doc._view3d.view
     ft._on_reload = lambda x, z: None                    # the dev checkout's Show in game, offered
@@ -2240,6 +2312,10 @@ def snap_world(ctx: _Ctx, state: str) -> None:
             return
         if state == "3d-fights":
             _snap_world_fights(ctx, win)
+            _close(win)
+            return
+        if state == "3d-boat":
+            _snap_world_boat(ctx, win)
             _close(win)
             return
         _settle()

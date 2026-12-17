@@ -190,6 +190,8 @@ The atlas/texture, encounter, environment, minimap and marker commands are stock
 | Draw your land onto the in-game world map picture (`world-minimap`) | ✓ | Maps ▸ World (Redraw world map) | [OVERWORLD_RECIPES](OVERWORLD_RECIPES.md) |
 | Overworld encounters: re-table monsters (`world-encounters`), retune the rate (`world-encounter-frequency`), retune the Ragtime Mouse (`world-encounter-rate`) | ✓ | CLI only | [OVERWORLD_ENGINE](OVERWORLD_ENGINE.md) |
 | Random battles on land you made: a region's own fights or battles you pick, and how often (`world-fights`; custom engine, patch s176) | ✓ | Maps ▸ World (Set the fights) | [OVERWORLD_RECIPES](OVERWORLD_RECIPES.md#random-battles-on-land-you-made) |
+| How each vehicle handles on the world map: speed, turning, climb, random battles, the ground it goes on, its music (`world-handling`) | ✓ | Maps ▸ World (Vehicle handling…) | [OVERWORLD_ENGINE](OVERWORLD_ENGINE.md#world-handling--how-each-vehicle-handles-stock-memoria-no-relaunch) |
+| A boat of your own: boarded with Confirm, landed the game's way, waiting where it is left (`world-boat`) | ✓ | Maps ▸ World (Add a boat) | [OVERWORLD_ENGINE](OVERWORLD_ENGINE.md#world-boat--a-boat-of-your-own-stock-memoria) |
 | Atlas texturing: extract / catalog / reskin / add tiles (`world-atlas-reskin`); minimap marker renames | ✓ | CLI only | [OVERWORLD_ENGINE](OVERWORLD_ENGINE.md) |
 
 ## Multiplayer (experimental)
