@@ -906,6 +906,11 @@ speed too). The kit's boat is the Narciss hull in that slot, written into every 
 no index-8 actor of its own: 9000, 9005, 9007, 9008, 9009, 9010 and 9011. Not 9003/9006 (the game's own boat), not
 the cutscene states, not 9002 (its party anchor is not index 1).
 
+**The party is not drawn aboard.** Every vehicle attaches the party to itself, and the world engine stands an
+attached actor at its parent's centre; whether it shows is the party's own object flag. The game's boat and airships
+hide it, the chocobo does not (Zidane rides on his own riding clips). The kit's boat hides it as it boards and every
+frame aboard, and shows it again on landing.
+
 **The point** must be water a boat floats on (topograph 53, 54 or 57 under the hull) with ground to stand on within 32
 units, on both asset trees (disc 4 too, or the disc-4 state is left out). Nearer is better: the board box is 40 units.
 

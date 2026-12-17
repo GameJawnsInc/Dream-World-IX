@@ -59,6 +59,10 @@ def test_the_boats_scripts_assemble_and_read_back():
     assert "const4(122880)" in it and "const4(-290048)" in it
     assert "Map.Byte[39] const(62) B_EQ" in lt and "const(162)" not in lt   # the plate byte is no boarding gate
     assert f"RunScriptAsync(6, 0, {B.RELAY_TAG})" in lt and "RunScriptAsync(6, 1, 11)" not in lt
+    board = lt.split("AttachObject(14, 15, 0)")[1].splitlines()[1]       # hidden the moment it is attached...
+    assert board == f"RunScriptSync(6, 14, {B.HIDE_TAG})"
+    aboard = lt.split("Global.Byte[1997]")[1]                              # ...and every frame aboard (a load aboard
+    assert f"RunScriptAsync(6, 14, {B.HIDE_TAG})" in aboard.split("op_22(1)")[0]   # shows it in the anchor's Init)
     relay = B._asm(B.relay_text(62))
     rt = disassemble_block(relay, 0, len(relay))
     assert "Map.Byte[39] const(62) B_LET" in rt and "RunScriptAsync(6, 1, 11)" in rt   # object 0 summons, as stock
@@ -122,9 +126,12 @@ def test_the_boat_writes_reads_back_and_comes_out_to_the_last_byte(stock, nm):
         gated = B._patch(out, slot=slot, anchor=anchor, at=(490, -1140), case=62, gen=7, when=8800)
         assert B.ours(gated)["when"] == 8800 and B.ours(gated)["at"] == (490.0, -1140.0)
         assert B._patch(gated, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None) == out
-        back = B._drop_entry(E.remove_function(E.remove_function(B._without_init(gated, slot), anchor, B.SNAP_TAG),
-                                               0, B.RELAY_TAG), slot)
-        assert back == d, f"{nm}/{lang}: taking the boat out did not restore the game's bytes"
+        assert "SetObjectFlags(14)" in B._func_text(EbScript(out), anchor, B.HIDE_TAG)   # the party hidden aboard
+        assert B._unpatch(gated, slot=slot, anchor=anchor) == d, \
+            f"{nm}/{lang}: taking the boat out did not restore the game's bytes"
+        old = E.remove_function(out, anchor, B.HIDE_TAG)                   # a boat from before the hide function
+        assert B._unpatch(old, slot=slot, anchor=anchor) == d             # comes out too...
+        assert B._patch(old, slot=slot, anchor=anchor, at=AT, case=62, gen=230, when=None) == out   # ...or is mended
         assert B.ours(d) is None
 
 
