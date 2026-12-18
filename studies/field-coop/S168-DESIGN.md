@@ -14,6 +14,14 @@ support abilities) is designed here and built only after s168 is green. Each rou
 change per in-game test).
 The shared clone's working tree still holds s168's engine edits (uncommitted), byte-equal to the frozen patch.
 
+**2026-12-18: rung 1 is built as s179, not s169.** The number s169 went to the Memoria rebase port
+(`s169-rebase-port-v2026.11.09.patch`), and s170-s178 are taken, so every "s169" below that means rung 1 (support
+abilities) is built as **s179**; the registry in `memoria-patches/README.md` says s179. The design's C# anchors predate
+the move to Memoria v2026.11.09 (s168 itself was re-cut onto it), so the build re-finds each one ("Grounding on the new
+base (s179)" below). **The owner's quick two-PC check of s168 (2026-12-18, not a full Part B run):** on the guest the
+menu opened, and it closed by itself when the host moved to another screen (the *host leaves the field* close). The
+owner chose to build s179 before the full s168 two-PC run.
+
 This is rung 0 and rung 1 of `GUEST-MENU.md`'s Option A: the stock main menu on the guest, over a copy of the host's
 party, every changing confirm caught; from rung 1 the support-ability confirm is forwarded and the host does the write.
 Sources: the study `GUEST-MENU.md` and the owner's decisions of 2026-10-31; a grounding pass (eight read-only lanes --

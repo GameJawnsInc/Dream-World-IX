@@ -103,16 +103,16 @@ feature is additive and gated on the PEER's capability bit, and "off" means the 
 | | b1-b7 | zero; no role-dependent meaning | -- |
 | type-5 sections | 0-11 | story, party, key items, bag, intent, event, talk, dialogue, dress, chest, speed, world fingerprint | taken |
 | | 12 | the guest-menu block, host to guest | s168 |
-| | 13 | the menu answers, host to guest | s169 (reserved) |
+| | 13 | the menu answers, host to guest | s179 (reserved) |
 | | next free | the quit word (GUEST-TRAVERSAL item 15), when it is designed | later |
 | section order | | `[0,1,2,3,(4),5,(6\|9),10,(11),(12),(13),7,8]`: 8 stays right after 7 and last | s168 |
 | frame types | 0-7 | in code (7 retired, still compiled) | taken |
-| | 8 | the shared ring: one latest slot per direction, variable-length entries, epoch u16 + seq u16, a kind per feature, each kind gated on its own cap bit; guest to host used by s169, host to guest reserved for comms | s169 (reserved) |
-| type-8 kinds | 1 | SA_SET (the guest menu, b3), guest to host only | s169 |
+| | 8 | the shared ring: one latest slot per direction, variable-length entries, epoch u16 + seq u16, a kind per feature, each kind gated on its own cap bit; guest to host used by s179, host to guest reserved for comms | s179 (reserved) |
+| type-8 kinds | 1 | SA_SET (the guest menu, b3), guest to host only | s179 |
 | | 2+ | comms' ping, chat, emote (b2); later guest-menu kinds under section 12's applyMask | later |
-| section 12 applyMask | b0 / b1 / b2 | SA sets (s169) / equip / item and field-ability use | s169 / reserved |
+| section 12 applyMask | b0 / b1 / b2 | SA sets (s179) / equip / item and field-ability use | s179 / reserved |
 | section 12 policy | b0 | a future host off switch | reserved |
-| overlay states (local) | 29 / 30 | the guest's timed refusal line / the host's timed menu line | s168 / s169 |
+| overlay states (local) | 29 / 30 | the guest's timed refusal line / the host's timed menu line | s168 / s179 |
 
 | File | What it adds |
 |---|---|
