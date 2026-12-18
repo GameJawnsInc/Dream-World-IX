@@ -1,0 +1,32 @@
+{
+ "NetSyncClient": [
+  "SessionNone",
+  "SessionLive",
+  "SessionGrace",
+  "WwBenchPathMax"
+ ],
+ "UIManager": [
+  "UIState",
+  "IsUIStateMenu",
+  "Scene"
+ ],
+ "ff9item": [],
+ "ff9armor": [],
+ "FF9TextTool": [],
+ "StoryTrace": [],
+ "MiniGameState": [],
+ "ISharedDataSerializer": [],
+ "AchievementState": [],
+ "NetSyncSocket": [],
+ "ff9play": [
+  "FF9Play_Update",
+  "FF9Play_SAFeature_Update",
+  "FF9PLAY_STAT_MAX",
+  "FF9PLAY_DEFPARAM_VAL_MAX"
+ ],
+ "ff9equip": [],
+ "BTL_DATA": [],
+ "FF9ITEM_DATA": [],
+ "ItemStats": [],
+ "BTL_INFO": []
+}

@@ -103,15 +103,18 @@ feature is additive and gated on the PEER's capability bit, and "off" means the 
 | | b1-b7 | zero; no role-dependent meaning | -- |
 | type-5 sections | 0-11 | story, party, key items, bag, intent, event, talk, dialogue, dress, chest, speed, world fingerprint | taken |
 | | 12 | the guest-menu block, host to guest | s168 |
-| | 13 | the menu answers, host to guest | s179 (reserved) |
+| | 13 | the menu answers, host to guest: `[fmt=1][guestEpoch u16][through u16][n u8 <= 8] x [seq u16][kind u8][charId u8][result u8]`; sent under b3 by its own rule (G-28) | s179 |
 | | next free | the quit word (GUEST-TRAVERSAL item 15), when it is designed | later |
 | section order | | `[0,1,2,3,(4),5,(6\|9),10,(11),(12),(13),7,8]`: 8 stays right after 7 and last | s168 |
 | frame types | 0-7 | in code (7 retired, still compiled) | taken |
-| | 8 | the shared ring: one latest slot per direction, variable-length entries, epoch u16 + seq u16, a kind per feature, each kind gated on its own cap bit; guest to host used by s179, host to guest reserved for comms | s179 (reserved) |
-| type-8 kinds | 1 | SA_SET (the guest menu, b3), guest to host only | s179 |
+| | 8 | the shared ring: one latest slot per direction, variable-length entries, epoch u16 + seq u16, a kind per feature, each kind gated on its own cap bit; guest to host used by s179, host to guest reserved for comms. Payload `[fmt=1][epoch u16][n u8 <= 4] x [seq u16 (never 0)][kind u8][len u16][body]`, oldest first | s179 |
+| type-8 kinds | 1 | SA_SET (the guest menu, b3), guest to host only: `[charId u8][nBefore u8][i32 x nBefore][nAfter u8][i32 x nAfter]`, ids ascending, absolute sets keyed by CharacterId | s179 |
 | | 2+ | comms' ping, chat, emote (b2); later guest-menu kinds under section 12's applyMask | later |
 | section 12 applyMask | b0 / b1 / b2 | SA sets (s179) / equip / item and field-ability use | s179 / reserved |
 | section 12 policy | b0 | a future host off switch | reserved |
+| | b1 0x02 | this host implements rung 1 (an s179 host always sets it; clear = OLDER, set with applyMask b0 clear = LEVER: S168-DESIGN G-16) | s179 |
+| | b2-b7 | zero | -- |
+| section 13 results | 0-15 | APPLIED, ALREADY, STALE, BATTLE, BUSY, LOCKED, NOT_IN_PARTY, UNKNOWN, NOT_ALLOWED, NOT_LEARNED, STONES, SHAPE, ENGINE, OLDER, MALFORMED, LEVER (S168-DESIGN decision 24) | s179 |
 | overlay states (local) | 29 / 30 | the guest's timed refusal line / the host's timed menu line | s168 / s179 |
 
 | File | What it adds |
