@@ -2185,3 +2185,368 @@ the following and world status lines below it (decision 10).
 
 **Open:** none. Only seeds the owner may tune after the two-PC look: every line's words (including the host-at-title
 close words and the rung-1 chip), the 4 s guest and host lines, CloseCapMs 1500 ms, the 3 s pending hold.
+
+## Grounding on the new base (s179)
+
+s179 builds this spec's "s169" (rung 1, support abilities) on the clone `C:\gd\FFIX\Memoria\Assembly-CSharp`. The clone is upstream Memoria c716e1fa (v2026.11.09) with the whole stack through s178 applied as uncommitted edits. Every line number earlier in this spec comes from the old base 6b8bb2d5 and is stale. Locate code by the symbol named below. Upstream changed none of AbilityUI.cs, ff9abil.cs, PLAYER.cs or ff9feqp.cs between the two bases. ff9play.cs, JsonParser.cs, btl_init.cs and CharacterAbilityGems.cs changed only in unrelated ways. No support-ability type, gem-cost or hierarchy API changed: `saExtended` is still a `HashSet<SupportAbility>`, and `LockEquippedAbilities` is still an Int32 from 0 to 3 with the same readers.
+
+Every file s179 touches is CRLF on disk. That includes HarnessAgent.cs; the brief that called it LF is wrong (see G-14). Each hunk is tagged `[ff9mapkit netsync s179]`. Build only with `py tools/build_memoria.py --no-deploy`, and add every new .cs file to the csproj.
+
+### (a) Anchor table, by symbol
+
+Paths are relative to `Assembly-CSharp/`.
+
+| Piece | Symbol | file:line |
+|---|---|---|
+| Press, confirm | `AbilityUI.OnKeyConfirm`; support branch `else if (ActiveGroup == SupportAbilityGroupButton)` | Global/AbilityUI.cs:311; :407-506 |
+| | player :410, abilityId :415, `abilityType = CheckSAType` :416, saData :417, supportId :418 | |
+| | s168 census A1 (HEAD goes here) | :419-423 |
+| | Enable branch (ImpactfulActionCount++ :426, FF9Play_Update :430, DisplaySA :431, DisplayCharacter(true) :432) | :424-433 |
+| | Selected branch (all-forced early return :437-441, ++ :442, boost loop :444-480 can ADD, Update :488, DisplaySA :489, DisplayCharacter :490) | :434-491 |
+| | stock buzzes | :492-495, :497-500 |
+| | s168 A3, field ability (stays a refusal) | :509-513 |
+| Press, special | `AbilityUI.OnKeySpecial`; support branch (runs even when `base.OnKeySpecial` is false) | :606; :626-735 |
+| | abilityType :635; s168 census A2 (HEAD goes here) | :638-642 |
+| | Enable fills the whole chain (++ :645, chain loop :650-666, Update :668, DisplaySA :669, DisplayCharacter :670) | :643-672 |
+| | Selected (forced early return :675-679, ++ :680, loop :685-716 can ADD, DisplaySA :721, DisplayCharacter :722) | :673-723 |
+| Stock legality rule | `AbilityUI.CheckSAType(Int32 abilityId, PLAYER)`, private instance | :1286-1322 |
+| Redraw primitives (private) | `InitialData` (equip-taught dict :1470-1484) / `DisplaySA` / `DisplayCharacter` | :1436 / :1100 / :930 |
+| Screen state | `currentPartyIndex` :70, `currentSubMenu` :71, `CurrentPartyIndex` setter :94-97, `SubMenu.Equip` :1624, `AbilityType` enum :1631-1640, `RemoveCursorMemorize` :289-295 | |
+| | `UIScene.Loading` | Global/UI/UIScene.cs:26 |
+| | `UIManager.AbilityScene` | Global/UI/UIManager.cs:729 |
+| | `UIManager.UIState` enum | Global/UI/UIManager.cs:764-798 |
+| SA primitives | `FF9Abil_SetEnableSA(p, sa, enable, gemCost=false)` | Memoria/Data/ff9abil.cs:118-136 |
+| | `FF9Abil_GetIndex(p, Int32 abilId)` (takes the ability id) | :183 |
+| | `FF9Abil_HasAp` :169, `FF9Abil_IsMaster` :196, `GetHierarchyFromAnySA` :226, `GetNonForcedSAInHierarchy` :254, `CalculateGemsPlayer` :259-285, `GetBoostedAbilityMaxLevel` :287, `GetSAGemCostFromPlayer` :308, `GetSupportAbilityFromAbilityId` :337, `GetAbilityIdFromSupportAbility` :354 | |
+| | tables `_FF9Abil_PaData`, `_FF9Abil_SaData`, `_FF9Abil_SaFeature` (keys -1 and -2 are reserved) | :49-51 (reserved keys :94-99) |
+| | `FF9Play_Update` | Global/ff9play.cs:352 |
+| | `FF9Play_SAFeature_Update` (call :409, CalculateGemsPlayer :413) | :425-446 |
+| | `PLAYER.Index` :33; SA sets :188-194; `ValidateSupportAbility` :48-59; `GetActiveSupportAbilityPoint` :94-100 | Global/PLAYER.cs |
+| | load-wipe caller | Global/JsonParser.cs:1305 |
+| | `LockEquippedAbilities` (field :24, bind :76) | Memoria/Configuration/Structure/BattleSection.cs |
+| | battle reads the set by reference | Global/btl_init.cs:383 |
+| | the only script read of the set (`PLAYER_SUPPORT_ENABLED`); equip-taught precedent :418-422 | Global/EBin.cs:425-430 |
+| | `FF9ITEM_DATA.ability` | Global/ff9/FF9ITEM_DATA.cs:41 |
+| | `FF9TextTool.SupportAbilityName` (returns `String.Empty` for an unknown id) | Assets/Sources/Scripts/UI/Common/FF9TextTool.cs:507 |
+| | `MainMenuScene.ImpactfulActionCount`: reset :79-80, declared :903; its only reader is `BattleHUD.UpdateBattleAfterMainMenu` | Global/MainMenuUI.cs; Global/battle/BattleHUD/BattleHUD.cs:2803 |
+| | in-battle main menu (`AccessMenus`) | BattleHUD.Scene.cs:227, :468-478; BattleHUD.cs:2799-2801 |
+| Section 1 SA list | written in HashSet order, capped at 255 | Memoria/Netsync/NetSyncParty.cs:156-170 |
+| Section ids | `SectionGuestMenu = 12` :59; section 13 is reserved in a comment only :66 | Memoria/Netsync/NetSyncState.cs |
+| | `AppendSection` :263-277 | |
+| Section 12 | `SectionMenu` :1362, `PolicyS168` :1364, `ApplyMaskS168 = 0` :1365, `GmBlock.ApplyMask` :1387, `WriteMenuBlock` :1403 (byte :1408), reader :1501 | Memoria/Netsync/NetSyncGuestMenu.cs |
+| | `TryReadSeatFrame` :1562, `BlockMatchesPartyRule` :1586, `MemberIndexRule` :1609 | |
+| | `WitnessRule` / `WitnessOver` :1648 / :1656-1727; `SaKnown` field :1635 | |
+| | `TrailReserve = 430` :1756, `TrailReserveOf` :1759, `Sec12FitsRule` :1768, `GmSectionSendRule` :1785 | |
+| | `HostMenuBlockOf` :1798 (constants passed :1818), `HostMenuBlockNow` | |
+| Frame book | `NoteFrameBuilt` :1830-1862 | |
+| Lines | `ChipViewOnly` :1925, `RefusalLineRule` :1931, `CloseLineRule` :1960, `GuestLineMs` :1979, `OvlGuestLine = 29` :1980, `NotPairedLineRule` :2001, `ChipShownRule` :2015 | |
+| Census | `CensusA1..A3` :2820, `CensusChangesRule` :2838, `CensusRule` :2850, `NoteCensusRefusalAt` :2871, `CensusRefuses` :2884; `capture off` lever `_leverCaptureOff` :2106 | |
+| Seat | `GmSeatRecord` :876-905 (`Clear` :891), `_rec` :907, `Seated` :2172 | |
+| | `SeatOver` / `SeatOverImpl` :1006 / :1017 (refuses when held :1024), `RecordInto` :1109, `RollBack` :1130 | |
+| | `RestoreRecord` :1239, `ClosePending` :2945, `RequestCloseNow` :3019, `StampSeatFp` :3517 | |
+| Levers | `HarnessLever` :2483 (whitelist :2489, s169 placeholder :2731), `GuestMenuUsage` :2476, `BenchLeverGate` :2309 | |
+| | `HarnessReleaseGuestMenu` :2753, `ReleaseGuestMenuLevers` :2770 | |
+| Proof | `SelfTest` :6980; rows `codec.s168_constants` :5170, :5157, `block.host_members_by_character` :5385-5386, `frame.trail_reserve_recomputed` | |
+| | `HostBlockFn` :4076 / :4151; mutants :6569-6601; census rows :6108-6146, :6735-6746; chip pin :5728 | |
+| Bracket | `NetSyncSeatBracket`: `RememberOriginalPlayer` :57-71, `SnapshotOf` :116, `RememberOriginalPlayerOf` :126-133 (first write wins), `RecordedMember` :171, `SelfTest` :410 | Memoria/Netsync/NetSyncSeatBracket.cs |
+| Shared builder | `BuildSeatMembers` :3144-3293 (whole party; `RememberOriginalPlayer` :3173; SA restore :3239-3271; `FF9Play_Update` :3271) | Memoria/Netsync/NetSyncDiorama.cs |
+| Wire types | `NetSyncWire` types 0-7 :220-227, `MaxPayload = 8192` :218, `TryParseHeader` :243-253, over-cap break :405-411 | Memoria/Netsync/NetSyncSocket.cs |
+| | `INetTransport` :47-96 | |
+| | `NetSyncFrames` :499 (`StaleMs` :528, `CollectOutgoing` :677-715, `Accept` :718-770 with no default, `ClearRemote` :840-858) | |
+| | wrappers: socket :942-981; relay `NetSyncRelay.cs` :117-169 | |
+| Seq | `NetSyncDialog.NextSeq` / `SeqAfter` | Memoria/Netsync/NetSyncDialog.cs:548-558 |
+| | `ObsEpochChanged` :792 | |
+| Caps | `CapGuestMenu = 0x08` :228 (b4 is taken by `CapCmdV2`), `PeerCapsOf` :498, `FeatureOn` :505, `OwnCapsRule` :2518 | Memoria/Netsync/NetSyncWorldWalk.cs |
+| Client: guest seat | `SwapTransport` :1342 | Memoria/Netsync/NetSyncClient.cs |
+| | `GatherGuestMenuFacts` :1589-1693 | |
+| | `ArmGuestMenuLine` / `GuestMenuLineOn` / `SetOverlayOffOrGuestLine` :1749 / :1769 / :1775 | |
+| | `GuestMenuSeatNow` :1989-2048 (SvOk around :2007); `GuestMenuBuildMembers` :2084-2105 | |
+| | `GuestMenuSceneTick` call (pre-gate) :3405; `GuestMenuCloseTick` call :3528 | |
+| | bench frame builder `HarnessGuestMenuFrame` :2643 (local `PLAYER[]` around :2672) | |
+| Client: host | `HostFpSectionNow` :11211, `HostGuestMenuSectionNow` :11235 | |
+| | `BuildStateFrame` :12156 (s12 append :12198-12210, s7 :12211, s8 :12217, `NoteFrameBuilt` :12219) | |
+| | `UpdateHostScene` push :12351-12355; `PushStateNow` :12475 (private instance); `NewEpoch(avoid, avoid2)` :13110 | |
+| Client: Update | selftest branch returns :3622-3982 | |
+| | transport start :3988-4012 | |
+| | host block :4040-4052 | |
+| | publish :4058-4066 | |
+| | `GetRemote` :4115 | |
+| | overlay chains :4149, :4229-4274 | |
+| | `Pump` call :4278 | |
+| | Update catch :4321 | |
+| Client: guest frame reader | `ObserveHostDialog` :13320-13346 (ObsEpochChanged :13330) | |
+| Client: session state | `_sessionState` :1074, `WorldSessionHeld` :1303 | |
+| Client: overlay names | `OverlayNamesDistinct` bound :8529; `OverlayName` :16501; `SetOverlay` case :17052; `OnGUI` :17066 | |
+| Harness | `netsync guestmenu` case :2636-2684; unknown-sub-verb literal :2686; `ArgHex` :3232 (private) | Memoria/Harness/HarnessAgent.cs |
+| | `AppendNetsync` :4374, catch :4455, sentinel literal :4564, `AppendGuestMenu` :6021 | |
+| | release chain | NetSyncBattle.cs:6843; NetSyncClient.cs:15007 |
+
+### (b) Spec corrections
+
+Each item names the decision it amends.
+
+- **G-1 (amends 25, the bracket placement).** HEAD replaces the s168 census hunks A1 (AbilityUI.cs:419-423) and A2 (:638-642) in place: after abilityType, saData and supportId, and before the `Enable` test. There are four write sites: (:431/:432, :489/:490, :669/:670, :721/:722). Both Selected branches have an all-forced early `return true` (:437-441, :675-679) that writes nothing.
+  - **Decision:** one TAIL per handler, placed structurally at the end of the support branch's `if (go.GetChild(0).activeSelf)` chain. The early returns skip it, which is correct.
+  - The per-press arm is set by HEAD and cleared by both HEAD and TAIL, so a skipped TAIL cannot leak into the next press.
+- **G-2 (amends 25 and the census doc).** "Enable adds, Selected removes" is false.
+  - A Selected confirm can enable the next boost (:444-480).
+  - A Selected special can enable boosted members under a forced base (:685-716).
+  - An Enable special fills the whole chain (:650-666).
+  - **Consequence:** the TAIL diffs the actual sets and never infers a direction from abilityType. Gate 13 accepts an add and a remove inside one hierarchy.
+- **G-3 (amends 25, the re-seat).** First-write-wins now lives in `NetSyncSeatBracket.RememberOriginalPlayer`/`RememberOriginalPlayerOf` (:57-71, :126-133), not in NetSyncDiorama:2878. Three things block reuse of the open's path:
+  - `SeatOver` refuses a held record (:1024).
+  - `RecordInto` opens with `rec.Clear()` plus `SnapshotOf`.
+  - `BuildSeatMembers` is whole-party: it nulls absent slots at :3158 and :3169.
+  - **Consequence:** the re-seat is a new C-only path over an extracted per-slot builder. It never calls SeatOver, RecordInto or SnapshotOf. It relies on first-write-wins while `_havePartySnapshot` is still set from the open.
+- **G-4 (amends 25, the witness).** `WitnessOver` covers the whole frame and the bag, with no per-member entry point. The re-seat needs a `charId` filter that skips the bag.
+- **G-5 (amends 23 and 26 gate 8).** Section 1 writes `saExtended` in HashSet order, not ascending, and caps it at 255 ids (NetSyncParty.cs:156-170).
+  - The guest sorts the list before encoding `before`.
+  - The host compares with `SetEquals`.
+  - A member whose wire count is 255 is view-only, because a truncated set can never CAS.
+- **G-6 (amends 26 gate 11).** `FF9Abil_GetIndex` takes the ability id (192 and up). Convert with `GetAbilityIdFromSupportAbility` first. Use stock order:
+  1. Taught by an equipped item passes. Rebuild that set from `p.equip[0..4]` and `ff9item._FF9Item_Data[it].ability`, as EBin.cs:418-422 does.
+  2. Otherwise require `k >= 0 && k < p.pa.Length && FF9Abil_IsMaster(p, abilId)`.
+  - `GetIndex >= 0` is also required for a taught id, because the UI only offers ids from the preset's PaData.
+  - `CheckSAType` is private and instance-bound, so the host cannot call it.
+- **G-7 (amends 26 gate 6).** `_FF9Abil_SaFeature` holds the reserved keys -1 and -2, and `FF9Abil_SetEnableSA` writes `sa[id>>5]` for negative ids. Gate 6 therefore rejects `id < 0` before the table tests. The s168 `SaKnown` closure (NetSyncClient.cs:1728) lacks that check.
+  - Gate 6 is also crash safety. `GetEnabledSA` throws `KeyNotFoundException` inside `FF9Play_Update` on an id with no feature entry (proven offline).
+- **G-8 (amends 26 gate 10).** Stock refuses any change, add or remove, to a hidden or banished id (AbilityUI.cs:1292-1296). Gate 10 refuses both directions.
+- **G-9 (amends 26 gate 13).** Checking every member of `after` refuses forever when an unrelated hierarchy is already irregular. Save editors and the ByLvl ranges (CharacterAbilityGems.cs:146-198) both produce that state. Gate 13 checks only the one hierarchy the difference touches, in `GetHierarchyFromAnySA` order, and treats forced members as satisfied.
+- **G-10 (amends 26 gates 2 and 3).** Only `EventEngine.StartEvents`/`InitEvents` write gMode, so at the title it keeps its stale 1 or 3. Gate 3 gains:
+  - an explicit `atTitle` term (`SceneDirector.CurrentScene == "Title"`, NetSyncClient.cs:3573);
+  - UI states Title, PreEnding, Ending, EndGame, QuadMist and QuadMistBattle, all answering BUSY.
+  - Gate 2 must stay ahead of gate 3. Memoria's in-battle main menu (`AccessMenus`) leaves UIState on MainMenu/Ability during a battle, with `party.member` partly nulled.
+- **G-11 (amends 27, the apply).** Call `FF9Abil_SetEnableSA(p, id, on)` with gemCost left false, then one `FF9Play_Update(p)`. The stock UI's `cur.capa ±` arithmetic is dead under Lock 0 and 2 and is omitted; gate 4 must precede the apply.
+  - `CalculateGemsPlayer`'s drop branch adds back a cost it never subtracted (ff9abil.cs:275-279), so a drop trips TW1 and TW2 together (proven offline).
+  - **Rollback:** restore the whole snapshot (`saExtended`, `sa[0..1]`), run `FF9Play_Update`, then restore cur.hp, cur.mp, status and permanent_status, clamping hp and mp to max. Reversing only the diff misses the SAs the gem walk dropped.
+  - **Pre-check:** if C already fails TW2 before the apply, answer ENGINE with no write.
+- **G-12 (amends 26 gate 12, Known limits).** A per-SA `MaxGems` effect rewrites `max.capa` inside `TriggerOnEnable`. On such a mod, TW1 catches the drop and answers ENGINE. Stock data has no such SA. Add a line to Known limits.
+- **G-13 (amends 26 and 27, the derived sets).** `FF9Play_SAFeature_Update` re-derives saForced, saBanish and saHidden on every Update.
+  - The host judges the difference against its pre-apply sets and skips forced ids in the remove pass.
+  - TW1 compares against `after`. The member data check keeps both installs' derivations equal.
+- **G-14 (amends the brief).** HarnessAgent.cs, AbilityUI.cs, NetSyncGuestMenu.cs, NetSyncClient.cs and NetSyncSocket.cs are all CRLF. The freeze tool must emit CRLF hunks for them.
+- **G-15 (amends 3 and 5, the applyMask seam).** The byte exists, but `HostMenuBlockOf` hard-codes `ApplyMaskS168` and takes no argument, and nothing on the guest reads `GmBlock.ApplyMask`.
+  - `HostMenuBlockOf` gains `policy` and `applyMask` parameters, rippling through the 3-argument `HostBlockFn` delegate, its two mutants and the row at :5385-5386.
+  - Keep `ApplyMaskS168 = 0` so `codec.s168_constants` stays.
+  - The seat does not retain the block, because `_gmSeat` is reused. HEAD reads byte 2 of section 12 from the live latest frame.
+- **G-16 (amends 23 and 30, OLDER versus LEVER).** An s168 host and an s179 host under `apply off` send identical bytes, so the guest cannot tell them apart.
+  - **Fix:** a new registry row, section-12 policy **b1 = "this host implements rung 1"**, which an s179 host always sets.
+  - The guest reads b1 clear as OLDER, and b1 set with applyMask b0 clear as LEVER.
+  - The s168 reader decodes Policy and never tests it, so it is unaffected. A proof row pins that.
+- **G-17 (amends 23 and 24, the byte budget).** At the u8 maxima, four type-8 entries come to 8196 B, which is over MaxPayload 8192, and an over-cap frame breaks a TCP link (NetSyncSocket.cs:405-411).
+  - The guest refuses at the TAIL (buzz plus the ring line) when a count would exceed 255 or the encoded ring would exceed MaxPayload.
+  - Section 13 at its maximum is 6 + 8×5 = 46 B of body, 49 B with its header. TrailReserve grows from 430 to 479, and `TrailReserveOf` is rebuilt from the section-13 constants.
+- **G-18 (amends 7 and 26 gate 7).** `seq` skips 0. The intake tests `seq == NextSeq(through)`, never `through + 1`, and uses `SeqAfter` for "at or below through".
+- **G-19 (amends 22 and 28, the drain).** No host menu-code drain exists. Type 8 is the first guest-to-host lane drained outside a battle, and it is new code in the host block (:4040-4052), placed after `HostIntentLifeStep` and before `UpdateHostScene`, with its own try.
+  - On a decision, set `_dlgDirty = true` so UpdateHostScene's push rebuilds the frame. `PushStateNow` is private, so the drain lives in NetSyncClient.
+  - The apply and the ledger commit happen in one main-thread step. Every `BuildStateFrame` caller then obeys the echo law, including the out-of-band intent emit at :12045.
+  - **Never type 2:** outside an own battle the type-2 queue is not drained and would burst into the next battle.
+- **G-20 (amends 23, the guest epoch).** No guest epoch field exists, and the transport-start block runs once per transport object. Relay and TCP redials only call `ClearRemote`.
+  - **Rule:** a redial keeps the epoch and the pending entries; the out slot survives, which gives at-least-once delivery.
+  - A new transport object (a reconfigure) draws `NewEpoch(cur, prev)` and voids the old entries through the hold-expiry path.
+  - The host ledger resets purely on the payload's epoch and at its own transport start, never at the title edge.
+- **G-21 (amends 25 and 28, where the queue lives).** `GmSeatRecord.Clear` runs at every restore. The ring, the pending entries, the answer reader and the expiry tick therefore live in a static owner outside the seat record, keyed on "ring non-empty". Only per-member view state (the editable flag, the sorted wire set, the hold) lives seat-side and clears with the record.
+- **G-22 (amends 25, the hold triggers).** GRACE begins on any not-alive frame, which means every relay stall over 2 s, and it is private instance state.
+  - **The hold ends on:** the answer, the 3 s cap, the session ENDING (`WorldSessionHeld` false), or a host epoch change. GRACE alone does not end it (decision 20).
+  - At expiry `GetRemoteState()` is usually null, because `StaleMs` is 2000. The re-seat then uses the guest's retained last fresh frame (`_gmLastFrame`, kept by the answer reader).
+- **G-23 (amends 25 and 28, the answer reader).** `ObserveHostDialog` reads `_benchState` on the bench while the menu reads `_gmBenchFrame`, and its epoch hook gets no frame.
+  - The answer reader is its own pre-gate guest tick, beside `GuestMenuSceneTick` (:3405). It reads the latest frame (`GetRemoteState()` live, `BenchFrame` on the bench) with ReferenceEquals dedup.
+  - It reads the host epoch from that frame's section 7 header itself, using the same pure parse that `NetSyncDialog.Observe` uses.
+  - It works with co-op off and on the bench.
+- **G-24 (amends 25, the HEAD line).** The s168 census path arms no on-screen line. A new words rule, `SaLineRule`, keyed on the answer codes and the local refusals, feeds `ArmGuestMenuLine`. `RefusalLineRule` (keyed on open whys) stays as it is.
+- **G-25 (amends 25 and 32, counting a forward).** Add a new `CvForward` verdict. A forwarded press counts in `captures` and in a new `forwards` counter, never in `passes`. `capture off` keeps its s168 meaning: the stock body runs into the seated copy and nothing is queued.
+- **G-26 (amends 29, state 30).** Overlay state 30 is free; nothing in s170-s178 claimed it. Its name is `host_menu`.
+  - On the paired branch, the generalized `SetOverlayOffOrGuestLine` chooses it.
+  - On the not-paired chain, it is a sibling arm right after state 29's (:4239), through `NotPairedLineRule`. It therefore outranks the transient host world lines and never outranks mismatch, reconnecting, lost or the peer-lost connecting line.
+  - Move the `OverlayNamesDistinct` bound (:8529) to state 30.
+- **G-27 (amends 29, the redraw).** No hook exists; the redraw primitives are private. Add a new internal `AbilityUI.CoopRedrawSupport(CharacterId c)`. It runs `InitialData`, `DisplaySA` and `DisplayCharacter(false)` only when all of these hold:
+  - `UIManager.State == Ability`;
+  - `isActiveAndEnabled` (a `fastSwitch` Hide leaves `currentSubMenu == Equip` while the screen is hidden);
+  - `currentSubMenu == Equip` and `SupportAbilityListPanel.activeSelf`;
+  - `party.member[currentPartyIndex]?.Index == c`;
+  - `!Loading`.
+  - It has its own try.
+- **G-28 (amends 24, section-13 gating).** Section 13 has its own send rule, never tied to section 12's `gm != null` or Follows. The rule is: `hostSections && _role == "host"`, `FeatureOn` b3, peer alive, and (type 8 non-null or the last answer under 5 s old).
+  - It has its own fits check and its own try.
+  - It is appended after 12 and before 7. The selftest's `BuildStateFrame(true,true)` bytes and `live.frame_order` stay unchanged.
+- **G-29 (amends 27/31, the loopback, and 35).** There is no loopback transport. The selftest returns before the transport branch (:3980-3982).
+  - GM1-LANE is proven on a bare `new NetSyncFrames()`, following the NetSyncSwap.cs:4435 precedent.
+  - GM1-LOOP runs through `intent` in the `bcmd`/`_loopCommands` way, against a retained bench-host copy.
+  - `HarnessGuestMenuFrame`'s `PLAYER[]` is currently a local; it becomes retained state that is cleared on release.
+- **G-30 (amends 31, the `check` and `apply` roles).** GM1-TRIP and GM1-INV-x are S rows, so `check` and `apply` are any-role levers, honored wherever the host gates run.
+  - `check off <gate>` holds one gate at a time; `check on` disarms it.
+  - `intent duplicate` re-delivers the last type-8 payload verbatim.
+  - `intent drop` is a one-shot that swallows the next section-13 answer at the guest reader.
+- **G-31 (amends 32, the keys).** Every s169 key field is host-side, but the GM1 rows judge guest facts. Add a guest block `sa` = {epoch, next_seq, pending, sent, ring_full, last_answer {seq, result}, reseats, hold_drops, view_only[]}.
+  - `host.applied` counts APPLIED verdicts.
+  - `host.apply_count` counts FF9Abil write passes per seq (GM1-ONCE's counter).
+- **G-32 (amends the s168 "As built" proof note).** The s168 offline proof harness is gone; only empty directories remain. A rebuild exists in the session scratchpad: `C:\Users\skaki\AppData\Local\Temp\claude\s\464703617190\scratchpad\s179proof\`.
+  - On the new base it passes the s168 tallies exactly: world walk 534/198, seat bracket 19/7, guest menu 420/249, failures 0. It is calibrated with three mutants.
+  - It runs the verbatim SA apply closure on a bench PLAYER, with empty features, unequipped and without the ff9abil static ctor.
+  - It goes into W1a.
+- **G-33 (amends GM1-WIPE, GM1-CUT, GM1-HOLD, GM1-LINKDOWN, GM1-RESTART).**
+  - **GM1-WIPE:** there is no save-and-reload verb. It becomes a proof row: `ValidateSupportAbility` on the bench-host copy after the apply. The mutant is an apply without `FF9Play_Update`.
+  - **GM1-CUT:** the entry is injected after the host's battle starts, so BATTLE is deterministic. A refusal line that arrives while the forced-close line is up is deferred until that line ends.
+  - **GM1-HOLD:** runs on S (a b0 bench frame plus `intent drop` held past 3 s). An s168 tape carries applyMask 0 and never holds.
+  - **GM1-LINKDOWN:** runs on S under `netsync stale 1`.
+  - **GM1-RESTART:** moves to the two-PC sheet, because duo has no single-side relaunch.
+- **G-34 (amends 30, the missing words).** Proposed seeds, which the owner tunes:
+  - full ring: "Your earlier change is still on its way. Try again in a moment."
+  - link down at a press: the s168 `link` line
+  - over the cap: the full-ring line
+  - a re-seat that cannot rebuild C (NOT_IN_PARTY, or section 12 missing): the view-only line
+
+**Refuted lane claims (do not build on them):**
+- The guest lane's TAIL sites :667/:717 and the abil lane's :668-669/:725-726 are wrong; the verified sites are :669/:670 and :721/:722.
+- The abilityui lane's "after :495/:727" is not exact; anchor by structure (G-1).
+- CheckSAType begins at :1286, not :1287.
+- The proposal to put section 13 under `hostSections` alone or under `_role` alone is incomplete; it needs both (G-28).
+- The proposal to hook the answer reader in `ObserveHostDialog` is dropped in favor of G-23.
+
+### (c) Build order
+
+Each step compiles and runs the in-game proof on its own. Each lists its files, functions, proof rows and mutants.
+
+- **W1a: proof harness, durable, with no engine change.**
+  - Copy the `s179proof` rebuild (`gen_stubs.py`, `csmembers.py`, `check_stubs.py`, `main.cs`, the stubs and the json lists) to `studies/field-coop/s179/proof/`. Re-run the baseline and confirm the s168 tallies.
+  - Port the `gm1` probe as `proof.exe gm1`.
+- **W1b: registry and codecs, inert.**
+  - **Files:** `memoria-patches/README.md` (registry rows: type 8, section 13, applyMask b0, policy b1, overlay 30, result codes 0-15); NetSyncState.cs; NetSyncSocket.cs; NetSyncGuestMenu.cs.
+  - **Constants:** `SectionGuestMenuAnswers = 13`; `NetSyncWire.TypeMenuRing = 8` plus its doc paragraph (no slot yet); `ApplyMaskSaSet = 0x01`, `PolicyRung1 = 0x02`, `RingCap 4`, `AnsCap 8`, `HoldMs 3000`, `AnsLiveMs 5000`, `HostLineMs 4000`, result codes; `Sec13HeadLen 6`, `Sec13AnsLen 5`; TrailReserve 479 with `TrailReserveOf` extended.
+  - **Pure codecs:** `WriteRing`/`TryReadRing` (kind 1 SA_SET: charId, nBefore, nAfter, i32 ids) and `WriteAnswers`/`TryReadAnswers`. They refuse fmt≠1, n over cap, truncation, a length mismatch, a negative id, a duplicate id and a count over 255, and they never throw.
+  - **Rows:** `codec.ring_roundtrip`, `codec.ring_refusals`, `codec.ring_cap_boundary` (≤ MaxPayload), `codec.answers_roundtrip`, `codec.s168_reader_skips_13`, `codec.s168_policy_b1_ignored`, `frame.trail_reserve_recomputed` (re-keyed to 479), `seq.wrap_65535_to_1`, `section1.sa_order_not_sorted`.
+  - **Mutants:** no cap check; 13 appended after 8; `through + 1`.
+- **W1c: the type-8 transport.**
+  - **Files:** NetSyncSocket.cs (`NetSyncFrames` `_outRing`/`_inRing`/`_inRingTick`, `SetRing`/`GetRing` with StaleMs, an Accept case, the out slot collected after `_outState`, `ClearRemote` nulls only the in-slot; `INetTransport.SetLocalRing`/`GetRemoteRing`; socket wrappers); NetSyncRelay.cs (wrappers).
+  - **Rows (GM1-LANE) on a bare `NetSyncFrames`:** set, collect after state, `Accept(8)` then `GetRing`, stale null, `ClearRemote` keeps out and nulls in, `Accept(8)` leaves `NextRemoteCommand` null, type 9 dropped.
+  - **Mutants:** routed on type 2; slot cleared on `ClearRemote`; collected before state.
+- **W1d: live section-12 seam.**
+  - NetSyncGuestMenu.cs: `HostMenuBlockOf(slot, gil, used, policy, applyMask)`; `HostMenuBlockNow` passes `PolicyRung1` and `ApplyMaskSaSet` unless `_leverApplyOff`; `HostBlockFn` widened.
+  - **Rows:** `block.host_members_by_character` re-keyed; a new `block.apply_mask_live`; `codec.s168_constants` unchanged.
+  - **Mutants:** the two at :6600-6601 widened; `apply off` ignored.
+- **W1e: host gates, pure.**
+  - New `NetSyncGuestMenu.HostSaGates(facts, PLAYER p, before, after) -> result`, where facts = {caps, applyMask, gMode, uiState, atTitle, lock, party}. Gates 1-13 run in decision 26 order with G-6 to G-10 applied. `TaughtByEquip(p, abilId)` is a static helper.
+  - **Rows:** one per gate, plus the equip-taught row, the "pa >= cost only" refusal, the in-battle-menu row (BATTLE), the title row (BUSY), and G-9's irregular-other-hierarchy row.
+  - **Mutants:** each gate deleted; G-7's negative id gets through.
+- **W1f: apply and tripwires.**
+  - New `HostApplySa(PLAYER p, before, after, out Byte result)`. It takes the PLAYER as an argument and never reads `FF9StateSystem`. It runs the snapshot, the remove pass (skipping forced ids), the add pass, one `FF9Play_Update`, TW1 and TW2, and the G-11 rollback, all inside its own try.
+  - **Rows (GM1-LOOP host half, GM1-TRIP, GM1-WIPE)** on a bench PLAYER built from the live tables:
+    - `+a` moves exactly the bit and the capa;
+    - over-stones trips TW1 and TW2 and rolls back to the prior state, cur.hp included;
+    - `ValidateSupportAbility` keeps the set after the apply;
+    - deleting gate 6 answers ENGINE and does not throw.
+  - **Mutants:** tripwire off; no `FF9Play_Update`; reverse-diff rollback; a helper that reads `FF9StateSystem`.
+- **W1g: ledger, intake, section 13 and the drain.**
+  - NetSyncGuestMenu.cs: `HostLedger` {guestEpoch, through, last ≤ 8} with `Intake(payload) -> answers`. It evaluates only `NextSeq(through)`, answers repeats from the ledger, and resets on an epoch mismatch. `HostAnswersSectionNow` follows the HostFpSectionNow idiom.
+  - NetSyncClient.cs:
+    - `HostGuestMenuDrain` in the host block (:4040-4052), before `UpdateHostScene`, with its own try;
+    - it reads `_socket.GetRemoteRing()` and finds C by `.Index` (not by slot);
+    - on any decision it sets `_dlgDirty`;
+    - it commits the apply and the ledger in one step;
+    - the section-13 append sits between :12210 and :12211 (G-28);
+    - `NoteFrameBuilt` gains the section-13 length;
+    - the ledger resets beside :4011.
+  - **Rows:** once per seq (GM1-ONCE), epoch reset (GM1-RESTART offline half), the echo law (the answer is never visible without its apply), slot-keyed decode refused (GM1-SLOT offline half), `live.frame_order` unchanged.
+  - **Mutants:** no epoch reset; `through + 1`; a slot-index decoder; `ImpactfulActionCount` touched by the apply (GM1-IMPACT).
+- **W1h: guest ring owner.**
+  - New static `GmSaRing` in NetSyncGuestMenu.cs: epoch, next seq, entries ≤ 4 with sent times, `Enqueue(charId, before, after)` with the G-17 cap, and `Republish()` calling `SwapTransport.SetLocalRing(bytes or null)`.
+  - The epoch is drawn in the transport-start block (:3988-4012) with a kept `prev` (G-20).
+  - **Rows:** ring-full refusal, the chain `before` (each entry's `before` is the previous entry's `after`), epoch-prev avoidance, redial keeps the epoch.
+  - **Mutant:** send while down.
+- **W1i: member data check.**
+  - New seat-side `GmSaView[4]` {charId, editable, wireSet sorted, hold}, cleared in `GmSeatRecord.Clear`.
+  - Pure `MemberDataRule(seatedSet, wireIds, wireCount) -> editable`, where a count of 255 means view-only.
+  - Called in `GuestMenuSeatNow` right after SvOk, copying `SaIds` out of `_gmSeat`. The first view-only member gets its line.
+  - **Rows:** GM1-VIEWONLY.
+  - **Mutant:** no member data check.
+- **W1j: the AbilityUI bracket.**
+  - AbilityUI.cs: A1 and A2 become `if (NetSyncGuestMenu.Seated && NetSyncGuestMenu.SaPressHead(site, (Int32)abilityType, player, State)) { FF9Sfx 102; return true; }`, plus one `NetSyncGuestMenu.SaPressTail(site, player)` per handler (G-1). A3 is unchanged.
+  - **HEAD** returns stock for non-Enable/Selected (stock buzzes). It refuses (with the G-24 line) on:
+    - link down;
+    - `!PairOnRule`;
+    - policy b1 clear (OLDER) or applyMask b0 clear (LEVER);
+    - a view-only member;
+    - a full ring.
+    - Otherwise it arms and snapshots `before` (the wire set or the chain head), counts `CvForward`, and fails closed.
+  - **TAIL** compares the snapshot with the post-Update set. Equal queues nothing; different calls `Enqueue` and starts the hold.
+  - **Rows:** census.a1/a2 re-keyed; the seat-only vanilla row (no seat: stock result, `ImpactfulActionCount +1`, zero queued); a host-role toggle queues nothing; GM1-PATHS (each handler forwards exactly one entry).
+  - **Mutants:** capture on one path only; direction inferred from abilityType.
+- **W1k: per-slot builder extract (byte-neutral).**
+  - NetSyncDiorama.cs: `BuildSeatMember(ff9, slot, index, bracket, ov, rethrow)`, with `BuildSeatMembers` looping over it.
+  - **Gate:** W1b's neutrality transcripts and the seat bracket selftest at 19/7, unchanged.
+- **W1l: answer reader, hold and re-seat.**
+  - Pre-gate `GuestMenuAnswerTick` beside :3405 (G-23): it keeps `_gmLastFrame`, voids on a host epoch change, resolves entries with seq ≤ through, applies `intent drop`, and expires the hold at 3 s or when the session ends (G-22).
+  - `ReseatMember(C, frame)`:
+    1. find C's slot by `ReferenceEquals(party.member[i], ff9.player[C])`;
+    2. take C's section-1 slot and section-12 override by CharId;
+    3. run the per-member witness (`WitnessOver` with a charId filter);
+    4. take a rollback snapshot (`ff9.player[C]` and the slot);
+    5. `BuildSeatMember` through `rec.Bracket`;
+    6. rerun the data check, then `StampSeatFp`, then the redraw.
+    - It is gated on `Seated && !ClosePending && IsUIStateMenu`; after a close an answer is a line only.
+    - A failure reinstalls the snapshot and marks C view-only with its line.
+  - **Rows:** the re-seat record row (open, re-seat C, close, `ff9.player[C]` ReferenceEquals the original; probe-builder shape); GM1-HOLD offline half; NOT_IN_PARTY becomes view-only.
+  - **Mutants:** no expiry; a re-seat that rewrites the record.
+- **W1m: host line and redraw hook.**
+  - NetSyncGuestMenu.cs: `OvlHostMenuLine = 30`; `HostLineRule` (one id added or removed gives a named line; anything else gives the generic line; an empty name falls back to the generic line).
+  - NetSyncClient.cs: the state-30 book (cloned from :1735-1781), G-26 placement, the `OverlayName` case `host_menu`, the `SetOverlay` case, the :8529 bound, and clears at the four scene-change sites.
+  - AbilityUI.cs: `CoopRedrawSupport` (G-27). The host calls it after the apply and before the push. The guest calls it after a re-seat.
+  - **Rows:** `line.seed_and_state` re-keyed; overlay names distinct.
+  - **Mutant:** the redraw hook off (GM1-REDRAW).
+- **W1n: harness levers and keys.**
+  - NetSyncGuestMenu.cs `HarnessLever`: `apply off|on`, `check off <gate>|check on`, and `intent <hex>|duplicate|drop` (hex parsed in place, behind `BenchLeverGate`). `GuestMenuUsage` keeps the s168 head and appends the new ops.
+  - `ReleaseGuestMenuLevers` and the `any` chain clear all of these plus the retained bench host.
+  - NetSyncClient.cs: `HarnessGuestMenuFrame` retains {bench[], gil, used, keys, bag} and stamps b1 plus b0 unless `apply off`. `intent` drives the host intake on that copy and rebuilds sections 1, 12 and 13 into `_gmBenchFrame`.
+  - HarnessAgent.cs:
+    - `AppendGuestMenu` gains `lever.apply` and `lever.check` after `poke`, then `host` {intents_rx, applied, refused, last_why, last_char, line, line_age_ms, apply_count} and `sa` (G-31) after `sysvar192`;
+    - the catch literal (:4564) gains the same keys as sentinels, in writer order;
+    - add a history line beside :4544-4563;
+    - update the comments at :2678 and :524-635.
+- **W1o: review fixes and freeze.**
+  - Run an adversarial review pass and fix its findings.
+  - Freeze `memoria-patches/s179-netsync-guest-menu-sa.patch` in CRLF and update the README status table.
+  - Record the proof tallies in the patch header.
+
+### (d) Kit and harness side
+
+- **`tools/harness/battlewire.py`:**
+  - s179 twins: the ring and section-13 codecs; result codes and names; cap, hold and line constants; gates 1-13 and the ledger as pure rules; `SaLineRule` and `HostLineRule` words; log-line builders.
+  - `SECTION_MENU_ANSWERS = 13`, `TYPE_RING = 8`, `OVERLAY_NAME_HOST_MENU`, `SESSION_OVERLAY_S179`.
+  - `party_slot_chars` (:8114) returns per-character SA ids.
+  - Frozen `_S168` copies plus `_S179` versions of `GUEST_MENU_SENTINELS`, `KEYS`, `LEVER_DEFAULTS`, `LEVER_WORDS`, `RELEASE_SET`, `GUESTMENU_OPS`, `GUESTMENU_USAGE`, and `GUEST_MENU_PROOF_S179`.
+- **`tools/harness/fakegame.py`:**
+  - The s179 stand-in (`guestmenu` moves onto the ladder).
+  - `_guestmenu`, `_gm_release_levers` and `_gm_doc` gain `apply`, `check`, `intent` and the `host`/`sa` blocks.
+  - One fault per GM1 mutant: cas_skipped, no_epoch_reset, slot_index_decoder, impactful_on_apply, redraw_off, no_hold_expiry, send_while_down, no_member_check, once_ledger_off, tripwire_off, capture_one_path.
+  - `s179_engine_source` builds the modified-file post-image (the s168 new-file image plus the s179 hunks).
+- **`tools/harness/coop_peer.py`:**
+  - `TYPE_RING = 8` in `TYPE_NAMES` and last in `FREEZE_SLOT_ORDER`.
+  - A section-13 decoder in `describe_frame`.
+  - serve-guest `--intent-at S --intent <char>:<+ids>:<-ids>|--intent-hex`. It takes `before` from the host's section-1 list by CharacterId, re-sends until `through` covers it, logs the verdict and draws its epoch at start.
+- **Scenarios:**
+  - New `studies/test-harness/scenarios/coop_guest_menu_sa.py` covering:
+    - **S:** PROOF, CODEC, LANE, LOOP, INV-x, TRIP, WIPE, ONCE, PATHS, VIEWONLY, HOLD, LINKDOWN;
+    - **H:** APPLY, INV-x crafted.
+    - Every s179 op is gated on `'host' in netsync.guestmenu`.
+  - The duo extension covers D legs APPLY, STALE, PATHS, SLOT, IMPACT, REDRAW and CUT.
+  - RESTART goes to the two-PC sheet.
+  - `coop_guest_menu.py` `judge_probe`/`judge_rest` (:542, around :584) are re-keyed by stage.
+  - `_coop_peer_bench.STAGE_KEYS` gains `(179, 'host')` at its head.
+- **Runners:** `studies/field-coop/s179/round_sa_{lib,old,new,lever,regress}.sh`, built from `round_gm_lib.sh`.
+  - OLD pins the live s178 DLL sha16, read from the install at run time.
+  - Set `FF9_S168_CLONE` explicitly for the s168 REGRESS legs.
+- **Tests:**
+  - `ff9mapkit/tests/test_harness_netsync.py`: add `_s179_live()`. The sentinel pin (:31630), overlay union (:6703) and section census (:17623, adding 13) all go by stage.
+  - `test_coop_guest_menu.py:442-443`: the usage line by stage.
+  - New `test_coop_guest_menu_sa*.py`: codec vectors against the C# rows; each fakegame fault reddening exactly its row; release-set coverage; the catch-literal key-tree pin.
+  - Run these in the MAIN repo, or with templates extracted.
+
+### (e) Owner-only questions
+
+1. **Chip words** when some members are editable (decision 30 leaves them to the owner). The seed: keep "View only: your partner's game makes the changes." when every member is view-only. Otherwise: "Support abilities: your partner's game confirms each change."
+2. **Word seeds** in G-34 and the OLDER/LEVER split in G-16. The plan builds them as listed, and the owner tunes them at the playtest.
+
+**Coordinator calls the owner may reverse (2026-12-18):** G-8 (gate 10 refuses removing a hidden or banished id too) and
+G-9 (gate 13 checks only the hierarchy the change touches) follow stock's own AbilityUI rule, where the spec was stricter or
+looser; the guest's stock screen already refuses those presses, so the host only matches it. The chip and the G-34 words are
+built as seeds.
