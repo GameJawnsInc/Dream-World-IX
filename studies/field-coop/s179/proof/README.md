@@ -40,6 +40,7 @@ After each s179 step (the step's own rows and mutants are listed in its report):
 | W1j+W1l (press bracket; answer reader, hold, re-seat) | 534 / 198 | 19 / 7 | 503 / 301 |
 | W1m+W1n (host line, redraw hook; harness levers, release, keys) | 534 / 198 | 19 / 7 | 508 / 303 |
 | review fixes (ledger gap skip + fresh adopt, CAS-chain check, checked rollback, late answer, section-12 wait, refusal buzz, bench ring release) | 534 / 198 | 19 / 7 | 516 / 313 |
+| review round 2 (press refused while a re-seat waits, host-epoch void keeps the late window, the late-APPLIED line) | 534 / 198 | 19 / 7 | 519 / 316 |
 
 W1j edits Global/AbilityUI.cs, which the proof does not compile: the press rows drive the handler's SHAPE instead (`PressThrough` in
 NetSyncGuestMenu.cs: HEAD where the census hook stood, the stock write path as a stand-in, TAIL at the end of the activeSelf block), and

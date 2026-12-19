@@ -211,7 +211,10 @@ PEER_EXPIRED_KEY = "netsync.battle.peer.expired"
 #: party, view only -- an s168 guest's `menu_refusal.now` reads `guest` for a guest open and `audible` for a refused guest press, so a bench
 #: that keys a Menu press on the stage must know it (decision 32's re-key list)
 GUEST_MENU_KEY = "netsync.guestmenu"
-STAGE_KEYS = ((168, GUEST_MENU_KEY), (131, PEER_EXPIRED_KEY), (121, "netsync.menu_refusal"), (120, "netsync.session"),
+#: [ff9mapkit netsync s179] `netsync.guestmenu.host` (S168-DESIGN.md G-31: the host ledger's book, with `sa` the LAST keys of the s179
+#: `guestmenu`): the engine whose guest forwards a support-ability change (rung 1) -- an s168 guest's `guestmenu` has neither block
+GUEST_MENU_SA_KEY = "netsync.guestmenu.host"
+STAGE_KEYS = ((179, GUEST_MENU_SA_KEY), (168, GUEST_MENU_KEY),(131, PEER_EXPIRED_KEY), (121, "netsync.menu_refusal"), (120, "netsync.session"),
               (119, "netsync.diorama.hold"), (117, "netsync.battle.end.follow_msg"))
 
 
@@ -220,7 +223,9 @@ def engine_stage(x) -> int:
     is host-side and adds nothing a guest bench reads; s122-s130 are group 2's reservation (none captured). [ff9mapkit netsync s168]
     ...and s168 (`netsync.guestmenu`): every comparison here is `>=` a lower stage, so an s168 guest reads as an s131 one did -- EXCEPT
     span_why's s145 law (stage >= 145), which an s168 guest now reaches: coop_cut_hold's world-victory span (s120-world) wants host_world
-    on s168 (s168 carries s145's b6 over-signal); s145-s167 guests still read 131 there (the ladder has no s145 key)."""
+    on s168 (s168 carries s145's b6 over-signal); s145-s167 guests still read 131 there (the ladder has no s145 key).
+    [ff9mapkit netsync s179] ...and s179 (`netsync.guestmenu.host`), at the HEAD: every caller compares `>=`, so an s179 guest reads as an
+    s168 one everywhere it did."""
     for stage, key in STAGE_KEYS:
         if has(x, key):
             return stage
@@ -2731,6 +2736,10 @@ def _self_rows() -> list:
     row(engine_stage({"netsync": {"menu_refusal": {}, "battle": {"peer": {"expired": {}}}, "guestmenu": {"lever": {}}}}) == 168
         and engine_stage({"netsync": {"guestmenu": None}}) == 168,
         "engine_stage: s168 = netsync.guestmenu (the newest key wins; a null value is still a key)")
+    row(engine_stage({"netsync": {"guestmenu": {"lever": {}, "host": {"intents_rx": 0}, "sa": {}}}}) == 179
+        and engine_stage({"netsync": {"guestmenu": {"host": None}}}) == 179
+        and engine_stage({"netsync": {"guestmenu": {"lever": {}, "sa": {}}}}) == 168,
+        "engine_stage: s179 = netsync.guestmenu.host (an s168 guestmenu has no host block; `sa` alone is not the key)")
     flags = {str(b): (MARKER_VALUE >> (b - MARKER_BYTE * 8)) & 1 == 1 for b in range(MARKER_BYTE * 8, MARKER_BYTE * 8 + 8)}
     row(marker_value({"flags": flags}) == MARKER_VALUE and marker_value({"flags": {}}) is None
         and len(MARKER_BITS) == 4, "marker: the watched bits read 0xA5; unwatched reads None")

@@ -1018,6 +1018,72 @@ Then the host walks out onto 9011 again (the guest follows out).
 - **The version check (A14, B19, B25).** It needs an older engine on this Memoria, and there is none.
 - **The ferry (A10, B29).** It went with the world map reset.
 
+## Part C: the s179 steps (the guest changes support abilities)
+
+**Only with a package that carries s179 on BOTH machines.** This s173 package does not: skip Part C until Claude sends an s179
+package. With s179 the guest's Abilities screen is no longer view only for support abilities: each change the guest makes is
+sent to the host's game, which checks it, writes it to the host's party, and answers. The guest's copy then shows the host's
+answer. Everything else in the menu stays view only. Run Part C after Part B, on a field in Dali, the guest following.
+
+**The log lines Part C reads** (N is a number that rises by one with each change the guest sends; NAME a party member):
+- guest: `[NetSync] guest menu: support abilities for NAME sent to the host (+X) seq N at A1 -- ...` (A2 for the Special
+  button);
+- host: `[NetSync] guest menu: applied support abilities for NAME (+X) seq N` when it wrote the change;
+  `[NetSync] guest menu: support abilities for NAME already match (seq N) -- nothing written` when there was nothing to write;
+  `[NetSync] guest menu: support abilities for NAME refused (WHY) seq N` when it refused (WHY is a short word: stale, stones,
+  battle, ...);
+- guest: `[NetSync] guest menu: support abilities for NAME refused (WHY) seq N` for the answer it heard back.
+
+**C1. The look: the guest equips a support ability, the host sees it.**
+- **Do:** The host stays on the field with its menu shut. The guest opens Menu > Abilities > Steiner > Equip (the support
+  list), puts the cursor on a support ability that is lit and not yet on, and presses Confirm. Then the host opens its own
+  Menu > Abilities > Steiner > Equip. Then the guest presses Confirm on the same ability again (it comes off).
+- **Guest screen:** the ability turns on at once and stays on; no buzz, no line. The magic stones count goes down.
+- **Host screen:** for about 4 seconds, top right: *"FF9 co-op: Your partner equipped ABILITY on Steiner."* After the second
+  Confirm: *"FF9 co-op: Your partner removed ABILITY from Steiner."*
+- **Both screens agree:** with both on Steiner's support list, the same abilities are on, and the stones count is the same.
+  If the host's list was open when the guest's second change landed, it redraws by itself (the ability goes off there too).
+- **Guest log:** one `sent to the host` line per Confirm. **Host log:** one `applied support abilities for Steiner` line per
+  Confirm, with the same seq numbers.
+- **Red tells:** the host never shows the line; the two screens disagree; an ability that snaps back on the guest after 3 s
+  with *"FF9 co-op: Your change didn't reach your partner's game."*
+- **Record:** the ability, the seq numbers, a screenshot of both screens on Steiner's support list.
+
+**C2. A refused change: the buzz and the reason.**
+- **Do:** Both open Steiner's support list (guest first, then host). The host turns ON one lit ability (A). Then the guest,
+  whose screen still shows the old list, turns ON a different lit ability (B).
+- **Guest screen:** the buzz, then *"FF9 co-op: Your partner changed Steiner's abilities first. Try again."* top right;
+  Steiner's list snaps back to the host's set (A on, B off).
+- **Host screen:** A stays on; no line.
+- **Logs:** host `support abilities for Steiner refused (stale) seq N`; guest the same seq refused (stale).
+- **Then:** the host turns A off again (put back).
+- **Red tells:** B turns on on the host (the host's change was overwritten); no buzz; no line; A gone.
+- **Record:** the words shown, a screenshot of the guest's line.
+
+**C3. GM1-RESTART: the host's game restarts with a change in flight.**
+The bench cannot restart one side of a pair, so this row is only checked here.
+- **Do:**
+  1. Both on the field, the guest following. The guest opens Steiner's support list and makes two changes (one on, then the
+     same one off), so its seq number is past 1. Note both seq numbers in the guest log.
+  2. The guest puts the cursor on a lit ability that is off. Count down out loud: on "now" the guest presses Confirm and the
+     host closes FF9 at the same moment (Alt+F4, or the window's X).
+  3. Before starting the host's game again, copy the host's `Memoria.log` to `Memoria-desktop-C3-before.log`.
+  4. The host starts FF9 again, Continues from the same save, and walks back to the guest's field; the guest re-pairs as in
+     step 0 (if the guest's own game has ended the session and gone back to its own save, note it, re-pair, and go on).
+  5. The guest opens Steiner's support list again and turns one lit ability ON (one Confirm).
+- **What you should see:**
+  - The change from step 2 is written at most once: across `Memoria-desktop-C3-before.log` and the new host `Memoria.log`
+    there is never more than one `applied support abilities for Steiner` line for its seq. A second answer for it, if any, is
+    `already match` or `refused (stale)`. (If the host's game closed before the change arrived, no host line names that seq;
+    the guest then shows *"FF9 co-op: Your change didn't reach your partner's game."*)
+  - Step 5 is evaluated although its seq is past 1: the host shows *"FF9 co-op: Your partner equipped ABILITY on Steiner."*,
+    its new log has `applied support abilities for Steiner (+X) seq N` with N the guest log's seq for that press, and both
+    screens agree on Steiner's list.
+- **Red tells:** two `applied` lines for one seq; step 5 ignored (no host line, no host log line, the guest's ability snaps
+  back after 3 s with the didn't-reach line); the host log says the ledger waits for seq 1.
+- **Record:** every seq number, both host logs and the guest log, and whether the guest's session survived the host's restart.
+- **Then:** turn the abilities changed here off again (C1's way).
+
 ## Optional extras with other saves (A11 to A13, B31)
 
 Each needs a different save; the host's progress since its last save is lost when it loads one. Skip any that are not easy.

@@ -2198,6 +2198,132 @@ def world_walk_proof_tallies_s168(source: str | None = None, env=None) -> tuple:
     return got if got else BW.WORLD_WALK_PROOF_S168
 
 
+#: [ff9mapkit netsync s179] RUNG 1 OF THE GUEST MENU -- SUPPORT ABILITIES (S168-DESIGN.md decisions 22-30, "Grounding on the new base
+#: (s179)" and "As built (s179 W1 + review)"), OPT-IN beside the s168 rung: the s179 engine is built in the shared clone, uncommitted and
+#: undeployed (the live game runs s178), so no s179 patch is on this branch's stack yet and the default stand-in stays put. A test (and the
+#: GM1 bench's stand-in legs) opts in with :func:`guest_menu_sa_stand_in` (the s168 rung plus the "guestmenu_sa" cap). DEVIATION from the
+#: grounding's (d) ("guestmenu moves onto the ladder"): moving the rung onto NETSYNC_BATTLE_CAPS changes the DEFAULT stand-in every older
+#: ladder pin in tests/test_harness_netsync.py reads (its _live_rung / _unmenued re-keys are the regression step's) -- left to that step.
+NETSYNC_S179_CAPS = frozenset(("guestmenu_sa",))
+#: [ff9mapkit netsync s179] the rung's stand-in faults, ONE per GM1 mutant (each the stand-in wrong in ONE place so ITS row goes red):
+#:   "cas_skipped"          gate 8 deleted: a stale `before` overwrites the host's newer set (GM1-STALE)
+#:   "no_epoch_reset"       a new guest epoch keeps the ledger's through: its seq 1 is never evaluated (GM1-RESTART's offline half)
+#:   "slot_index_decoder"   C found by party SLOT index, not CharacterId (GM1-SLOT)
+#:   "impactful_on_apply"   the host's apply bumps ImpactfulActionCount (GM1-IMPACT)
+#:   "redraw_off"           the re-seat never calls the redraw hook: the Ability screen keeps a stale row (GM1-REDRAW)
+#:   "no_hold_expiry"       the hold never expires: an unanswered entry stays pending, no line (GM1-HOLD)
+#:   "send_while_down"      the link-down refusal deleted: a press over a dead link queues and sends (GM1-LINKDOWN)
+#:   "no_member_check"      THE MEMBER DATA CHECK skipped: a view-only member's press forwards (GM1-VIEWONLY)
+#:   "once_ledger_off"      a repeat is evaluated again: `intent duplicate` decides seq 1 twice (GM1-ONCE)
+#:   "tripwire_off"         the tripwires never fire: an over-stones change is applied (GM1-TRIP)
+#:   "capture_one_path"     only A1's write path forwards: an A2 (Special) press queues nothing (GM1-PATHS)
+#:   "gap_waits"            the review's SAVE-1: a seq past a gap waits forever (GM1-GAP)
+#:   "fresh_unseeded"       the review's WIRE-2: a fresh ledger reads the ring against through 0 (seq 40000 never "after" 0)
+#:   "late_ignored"         the review's WIRE-4: a late APPLIED answer for a held-out entry never re-seats (GM1-LATE)
+#:   "reseat_any_frame"     the review's CR-3: an answer re-seats from a frame without section 12 (the member turns view only)
+#:   "refusal_silent"       the review's SPEC-2: a refusal answer plays no buzz (GM1-STALE / GM1-HOLD's buzz)
+#:   "no_chain_check"       the review's GUEST-3: a press off its pending CAS chain forwards (GM1-CHAIN)
+#:   "rollback_keeps_forced"   the review's SAVE-2: a tripped apply's rollback keeps the id an SA feature forced
+#:   "rollback_keeps_category" the review's SAVE-3: a tripped apply's rollback keeps the category an SA feature wrote
+#:   "release_keeps_ring"   the review's WIRE-3: the bench release keeps the guest ring's epoch and entries (GM0-RELEASE)
+#:   "no_reseat_wait_check" the review's round 2 GUEST2-1: a press forwards while its member's re-seat waits for section 12 (GM1-RESEAT-WAIT)
+#:   "void_not_late"        the review's round 2 LEDGER2-1: a host-epoch void keeps no late window -- the frame that voids AND answers APPLIED
+#:                          still reads "didn't reach" with the buzz (GM1-VOID-LATE)
+#:   "late_line_silent"     the review's round 2 GUEST2-2: a late APPLIED says nothing (GM1-LATE-LINE)
+GUEST_MENU_SA_FAULTS = ("cas_skipped", "no_epoch_reset", "slot_index_decoder", "impactful_on_apply", "redraw_off", "no_hold_expiry",
+                        "send_while_down", "no_member_check", "once_ledger_off", "tripwire_off", "capture_one_path", "gap_waits",
+                        "fresh_unseeded", "late_ignored", "reseat_any_frame", "refusal_silent", "no_chain_check", "rollback_keeps_forced",
+                        "rollback_keeps_category", "release_keeps_ring", "no_reseat_wait_check", "void_not_late", "late_line_silent")
+#: the stand-in's own support-ability tables (MODELLED shapes, not the game's): each id's gem cost, every member's max.capa, one boost
+#: chain (gate 13), one SA feature that forces another id and writes the category (the rollback's witness), the names the host line uses,
+#: and the bench epoch draw's seed
+FAKE_SA_GEM = {i: 1 + i % 4 for i in range(64)}
+FAKE_SA_MAX_CAPA = 20
+FAKE_SA_HIERARCHIES = ((10, 11, 12),)
+FAKE_SA_TRIGGERS = {60: (9, 61)}
+FAKE_SA_NAME = "SA{}".format
+FAKE_SA_EPOCH_BASE = 0x5A17
+S179_CLONE_ENV = "FF9_S179_CLONE"
+S179_TAG = "[ff9mapkit netsync s179]"
+
+
+def guest_menu_sa_stand_in(fake, *, faults=(), s168_faults=()) -> None:
+    """[ff9mapkit netsync s179] Opt a stand-in into the s179 engine: the s168 rung (guest_menu_stand_in, ``s168_faults``) and the
+    `guestmenu_sa` cap; ``faults`` from GUEST_MENU_SA_FAULTS."""
+    unknown = set(faults) - set(GUEST_MENU_SA_FAULTS)
+    if unknown:
+        raise ValueError(f"guest_menu_sa_stand_in: no fault {sorted(unknown)}")
+    guest_menu_stand_in(fake, faults=s168_faults)
+    fake.netsync_caps = frozenset(fake.netsync_caps) | NETSYNC_S179_CAPS
+    fake.guest_menu_sa_faults = set(faults)
+
+
+def _apply_unified(text: str, patch_section: str):
+    """Apply one file's unified-diff hunks to ``text`` (LF), each hunk located by its old lines (anywhere at or after the previous hunk);
+    None when a hunk does not match."""
+    lines = text.split("\n")
+    out, at = [], 0
+    for hunk in re.split(r"(?m)^@@ [^\n]*@@[^\n]*\n", patch_section)[1:]:
+        old, new = [], []
+        for ln in hunk.split("\n"):
+            if ln.startswith(" "):
+                old.append(ln[1:])
+                new.append(ln[1:])
+            elif ln.startswith("-"):
+                old.append(ln[1:])
+            elif ln.startswith("+"):
+                new.append(ln[1:])
+            elif ln.startswith("\\"):
+                continue
+        while old and new and old[-1] == "" and new[-1] == "":
+            old.pop()
+            new.pop()
+        k = next((i for i in range(at, len(lines) - len(old) + 1) if lines[i:i + len(old)] == old), None)
+        if k is None:
+            return None
+        out += lines[at:k] + new
+        at = k + len(old)
+    return "\n".join(out + lines[at:])
+
+
+def s179_engine_source(file_name: str, env=None, base=None) -> str | None:
+    """[ff9mapkit netsync s179] An s179 engine file BY STAGE: a clone named by $FF9_S179_CLONE (its Assembly-CSharp) carrying the s179 tag;
+    else an s179 patch on THIS branch's memoria-patches/ -- a file it creates read whole, a file it modifies built as the post-image of
+    ``base`` (default: the s168 new-file image, s168_engine_source) plus the s179 hunks; else None (no s179 stage on this branch)."""
+    env = os.environ if env is None else env
+    raw = str(env.get(S179_CLONE_ENV, "") or "").strip()
+    if raw:
+        hits = sorted(Path(raw).rglob(file_name))
+        if hits:
+            text = hits[0].read_text(encoding="utf-8-sig", errors="replace")
+            if S179_TAG in text:
+                return text.replace("\r\n", "\n")
+    patches = Path(__file__).resolve().parents[2] / "memoria-patches"
+    for p in sorted(patches.glob("s179-*.patch")) if patches.is_dir() else ():
+        text = p.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
+        for sec in re.split(r"(?m)^diff --git ", text):
+            head = sec.split("\n", 1)[0]
+            if not (sec.startswith("a/") and head.rstrip().endswith(file_name)):
+                continue
+            if "--- /dev/null" in sec[:600]:
+                return "\n".join(ln[1:] for ln in sec.split("\n") if ln.startswith("+") and not ln.startswith("+++"))
+            prior = base(file_name) if base is not None else s168_engine_source(file_name, {})
+            if prior is None:
+                return None
+            got = _apply_unified(prior.replace("\r\n", "\n"), sec)
+            if got is not None and S179_TAG in got:
+                return got
+    return None
+
+
+def guest_menu_proof_tallies_s179(source: str | None = None, env=None) -> tuple:
+    """[ff9mapkit netsync s179] The guest menu proof's (rows, mutants) on the s179 engine: DERIVED from its NetSyncGuestMenu.cs
+    (BW.selftest_proof_counts), else the clone's fallback BW.GUEST_MENU_PROOF_S179 (516 / 313)."""
+    text = source if source is not None else s179_engine_source("NetSyncGuestMenu.cs", env)
+    got = BW.selftest_proof_counts(text) if text else None
+    return got if got else BW.GUEST_MENU_PROOF_S179
+
+
 def _gm_int(text, lo: int, hi: int):
     """[ff9mapkit netsync s168] NetSyncGuestMenu.ParseLeverInt: an invariant Int32 (sign allowed) inside lo..hi, else None."""
     try:
@@ -13626,6 +13752,7 @@ class FakeGame:
         self._gm_state = {"players": {}, "bag": [list(r) for r in FAKE_GM_BAG], "keys": list(FAKE_GM_KEYS), "used": list(FAKE_GM_USED),
                           "gil": FAKE_GM_GIL}
         self._gm = self._gm_fresh()
+        self._gm_sa_init()                  # [ff9mapkit netsync s179] rung 1's knobs and statics (opt-in: guest_menu_sa_stand_in)
 
     @staticmethod
     def _gm_fresh() -> dict:
@@ -13660,8 +13787,10 @@ class FakeGame:
         n = len(rest) + 1                                  # the engine's args.Length (args[0] = "guestmenu")
         w2 = rest[1].lower() if len(rest) > 1 else None
         v3 = rest[2].lower() if len(rest) > 2 else None
-        if op not in BW.GUESTMENU_OPS:
-            raise RuntimeError(BW.GUESTMENU_USAGE)
+        sa = self._gm_sa_on()                              # [ff9mapkit netsync s179] the ops and the usage BY STAGE
+        usage = BW.GUESTMENU_USAGE_S179 if sa else BW.GUESTMENU_USAGE
+        if op not in (BW.GUESTMENU_OPS_S179 if sa else BW.GUESTMENU_OPS):
+            raise RuntimeError(usage)
         if op != "clear" and not self.netsync["enabled"]:
             raise RuntimeError(BW.GUESTMENU_OFF_REFUSAL)
 
@@ -13757,17 +13886,21 @@ class FakeGame:
             g["poke"] = n == 2
             self._mlog(BW.guestmenu_ack("poke", None if n == 2 else "off"))
             return
+        if sa and op in ("apply", "check", "intent"):      # [ff9mapkit netsync s179] W1n: apply / check (any role), intent (the bench)
+            if self._gm_sa_ops(op, n, w2) or (op == "check" and self._gm_sa_check_off(n, w2, v3)):
+                return
         if op == "clear" and n == 2:
             self._gm_release_levers()
             self._mlog(BW.LOG_GUESTMENU_CLEAR)
             return
-        raise RuntimeError(BW.GUESTMENU_USAGE)
+        raise RuntimeError(usage)
 
     def _gm_any_lever(self) -> bool:
         g = self._gm
         return bool(g["old"] or g["caps_off"] or g["chip_off"] or g["frame"] is not None or g["host_field"] >= 0 or g["seat_skip"]
                     or g["restore_skip"] >= 0 or g["seat_fault"] >= 0 or g["door_fault"] != BW.GM_DOOR_HALF_NONE or g["host_armed"]
-                    or g["capture_off"] or g["close_old"] or g["close_fault"] >= 0 or g["events_on"] or g["poke"])
+                    or g["capture_off"] or g["close_old"] or g["close_fault"] >= 0 or g["events_on"] or g["poke"]
+                    or (self._gm_sa_on() and self._gm_sa_any_lever()))           # [ff9mapkit netsync s179] GuestMenuLeversSet's s179 terms
 
     def _gm_release_levers(self) -> None:
         """ReleaseGuestMenuLevers: all twelve back, the bench frame and its book dropped, the bench host field and trailer gone."""
@@ -13776,6 +13909,8 @@ class FakeGame:
         g.update(old=False, caps_off=False, chip_off=False, seat_skip=keep_skip, restore_skip=-1, seat_fault=-1,
                  door_fault=BW.GM_DOOR_HALF_NONE, capture_off=False, close_old=False, close_fault=-1, events_on=False, poke=False,
                  frame=None, base=None, marker=-1, variant=None, intent=-1, intent_nonce=-1, frame_rt=None, host_field=-1, host_armed=False)
+        if self._gm_sa_on():
+            self._gm_sa_release()                           # [ff9mapkit netsync s179] W1n + G-42
 
     def _gm_release(self) -> None:
         """HarnessReleaseGuestMenu (NetSyncBattle.HarnessReleaseBench's chain, after the worldwalk release; every role): its line only when
@@ -13866,6 +14001,8 @@ class FakeGame:
         frame = {"party": party, "keys": keys, "bag": bag, "block": read, "sec12": block}
         g.update(frame=frame, base=frame, marker=marker, variant=variant, intent=-1, frame_rt=self.rt, host_field=int(self.field_id),
                  host_armed=True)
+        if self._gm_sa_on():                                # [ff9mapkit netsync s179] policy b1 / applyMask b0, the frame's bytes, the
+            self._gm_sa_block(frame)                        # retained bench host and the bench ring epoch (D-40, D-41, D-47)
         world = self.ui_state == "WorldHUD"
         self._mlog(f"{BW.LOG_GUESTMENU_FRAME}" + (f"witness {variant} (marker {marker})" if variant else str(marker))
                    + f" -- a two-marker bench host frame ({len(block) + 64 * len(mine)} B: sections 1, 2, 3 and 12 through the real encoders; "
@@ -13873,6 +14010,8 @@ class FakeGame:
                    + f"every exp a marker, gil {gil}, bag +" + (f"item {marker_item}" if marker_item is not None else "none")
                    + f"), the bench host trailer (place {'4, the world' if world else '1, a field'}, my caps and world) and the bench host field "
                    + f"({self.field_id}); the Menu key opens through the verdict (released with the harness)")
+        if self._gm_sa_on():
+            self._gm_sa_retain(g["frame"], variant is not None)
 
     # ---- the facts and the predicate (NetSyncClient.GuestMenuWhyNow's gatherer, over the stand-in)
     def _gm_world_held(self) -> bool:
@@ -14256,6 +14395,8 @@ class FakeGame:
         if BW.gm_unknown_key_items_rule(frame["keys"], lambda v: v in FAKE_GM_KNOWN["keys"], unknown):
             self._mlog(f"{BW.LOG_GM_UNKNOWN_KEYS}{len(unknown)} key item(s) this install does not know ({', '.join(map(str, unknown))}) "
                        "-- seated anyway (stock draws a blank name)")
+        if self._gm_sa_on() and not skip:
+            self._gm_sa_views_at_seat(frame)                # [ff9mapkit netsync s179] W1i THE MEMBER DATA CHECK
         return BW.GM_SV_OK, None, None
 
     def _gm_put_back(self, rec: dict, skip: int) -> None:
@@ -14559,6 +14700,8 @@ class FakeGame:
         self._gm_triggers()
         self._gm_close_tick(events_prev)
         self._gm_settle_tick()
+        if self._gm_sa_on():
+            self._gm_sa_tick()                              # [ff9mapkit netsync s179] W1l the answer reader (pre-gate: every frame while due)
 
     def _gm_settle_tick(self) -> None:
         """GuestMenuSettleTick (the W1 review's CR-3): the outside fold restamped at the first frame AFTER the one that first read the HUD with
@@ -14583,7 +14726,7 @@ class FakeGame:
         g["type5_len"] = g["type5_max"] = FAKE_GM_TYPE5_LEN     # the selftest role's own BuildStateFrame(true, true): no section 12
         g["sec12_len"] = 0
         self._mlog(BW.seat_bracket_proof_line(*seat_bracket_proof_tallies()))
-        rows, mutants = guest_menu_proof_tallies()
+        rows, mutants = guest_menu_proof_tallies_s179() if self._gm_sa_on() else guest_menu_proof_tallies()   # [ff9mapkit netsync s179]
         if "guest_menu_proof_fail" in self.guest_menu_faults:
             self._mlog(f"[NetSync] {BW.PROOF_GUEST_MENU}FAIL (row key.loading_quiet failed (1 of {rows}))")
         else:
@@ -14621,7 +14764,7 @@ class FakeGame:
         last = g["last_close"]
         bench = self._gm_bench_gate()
         lever_menu = "old" if g["old"] else "act"
-        return {
+        doc = {
             "lever": {"menu": lever_menu, "caps": "off" if g["caps_off"] else "on", "chip": "off" if g["chip_off"] else "on",
                       "seat_skip": "party" if g["seat_skip"] else "off",
                       "restore_skip": BW.gm_fp_comp_name(g["restore_skip"]) if g["restore_skip"] >= 0 else "off",
@@ -14664,6 +14807,445 @@ class FakeGame:
                                 if set_v == BW.GM_FV_DIFFERS else None},
             "uid0_vars": BW.gm_vars_digest_rule(self.gm_uid0_vars, 0, len(self.gm_uid0_vars)) if world else None,
             "sysvar192": int(self.gm_sysvar192) if world else -1}
+        return self._gm_sa_doc(doc) if self._gm_sa_on() else doc      # [ff9mapkit netsync s179] lever apply / check, `host`, `sa`
+
+
+    # -- [ff9mapkit netsync s179] THE GUEST'S MAIN MENU, RUNG 1: SUPPORT ABILITIES (the opt-in `guestmenu_sa` rung: guest_menu_sa_stand_in) ----
+    # The ENGINE's facts as built (BW's s179 twins spend every rule; S168-DESIGN.md decisions 22-30, G-1..G-42, D-1..D-48):
+    #   THE PRESS     gm_sa_press (the AbilityUI A1 / A2 seam): HEAD (CensusRule's CvForward, SaHeadRule, the chain-mismatch term) then the
+    #                 stock body into the SEATED copy, then TAIL (the actual sets; Enqueue: THE CAP and the CAS chain) -- a refusal is the
+    #                 CantSpell buzz plus its line, nothing written or queued.
+    #   THE BENCH     `frame <marker>` RETAINS a bench host (modelled PLAYERs: sa, forced, max.capa, category) and draws a ring epoch when none;
+    #                 `intent <hex>|duplicate` drives THE LEDGER (gap skip, fresh adoption) and THE GATES + THE APPLY (two tripwires, the
+    #                 whole-snapshot rollback) on that copy, then rebuilds the bench frame (sections 1, 12 and 13) -- a NEW object, read
+    #                 once by the answer reader; `intent drop` swallows one read.
+    #   THE READER    every frame while due (GuestMenuAnswerTick): BW.sa_reader_step over the bench frame, each act's line, buzz (102 while
+    #                 seated in a menu state), re-seat (the member alone, from the answering frame or the latest kept one) and redraw.
+    # WHAT IT CANNOT: a two-PC wire (the D legs), real gem / learn tables (FAKE_SA_* below), the host role's overlay chain (`host.line`
+    # is read off the bench host's line, D-43), the client route (the reader models the selftest bench's latest frame only).
+    def _gm_sa_on(self) -> bool:
+        """The s179 engine: the `guestmenu_sa` cap beside `guestmenu` (guest_menu_sa_stand_in)."""
+        return self._gm_on() and "guestmenu_sa" in self.netsync_caps
+
+    def _gm_sa_init(self) -> None:
+        #: the knobs a test turns: the faults (GUEST_MENU_SA_FAULTS), the host's LockEquippedAbilities, the bench link, members whose seated
+        #: derivation differs from the wire (view only), a host whose answering frame carries no section 12 (review CR-3)
+        self.guest_menu_sa_faults: set = set()
+        self.gm_sa_lock = 0
+        self.gm_sa_link_live = True
+        self.gm_sa_view_only_chars: set = set()
+        self.gm_sa_frame_no12 = False
+        #: the bench host's dialog epoch (section 7 on the bench frame; None = no section 7): a change is a host restart (decision 28)
+        self.gm_sa_host_epoch = None
+        #: the Ability screen's drawn support set per CharacterId (THE REDRAW HOOK's witness: a re-seat redraws it)
+        self.gm_sa_screen: dict = {}
+        self._gm_sa_draws = FAKE_SA_EPOCH_BASE
+        self._gm_sa = {"apply_off": False, "check_off": BW.SA_CHECK_NONE, "intent_drop": False, "bench_host": None, "ring_last": None,
+                       "ledger": BW.host_ledger(), "ring": BW.sa_ring(), "views": {}, "host_line": None, "seen": None, "forwards": 0}
+
+    def _gm_sa_fault(self, name: str) -> bool:
+        return name in self.guest_menu_sa_faults
+
+    def _gm_sa_draw(self, avoid: int, avoid2: int) -> int:
+        """NetSyncClient.NewEpoch, deterministic: the next nonzero u16 that avoids both."""
+        while True:
+            self._gm_sa_draws = (self._gm_sa_draws * 1103 + 7) & 0xFFFF
+            if self._gm_sa_draws not in (0, int(avoid), int(avoid2)):
+                return self._gm_sa_draws
+
+    def _gm_sa_ms(self) -> int:
+        return BW._ww_i32(int(self.rt * 1000))
+
+    def _gm_sa_line(self, text) -> None:
+        """ArmGuestMenuSaLine: the guest's refusal line (state 29), its own 4 s and game mode."""
+        if text is not None:
+            self._gm["line"] = {"text": text, "at": self.rt, "mode": self._gm_mode()}
+
+    def _gm_sa_ops(self, op: str, n: int, w2) -> bool:
+        """The s179 ops (HarnessLever's apply / check / intent cases). True = handled; False = a bad arity (the caller answers the usage)."""
+        s = self._gm_sa
+        if op == "apply" and n == 3 and w2 in ("off", "on"):
+            s["apply_off"] = w2 == "off"
+            self._mlog(BW.GUESTMENU_ACKS_S179[("apply", w2)])
+            return True
+        if op == "check":
+            if n == 3 and w2 == "on":
+                s["check_off"] = BW.SA_CHECK_NONE
+                self._mlog(BW.GUESTMENU_ACKS_S179[("check", "on")])
+                return True
+            return False
+        if op == "intent" and n == 3 and w2 is not None:
+            payload = None
+            if w2 not in ("duplicate", "drop"):
+                payload = BW.parse_hex_rule(w2)
+                if payload is None:
+                    return False
+            if not self._gm_bench_gate():
+                raise RuntimeError(BW.GUESTMENU_BENCH_REFUSAL)
+            if w2 == "drop":
+                s["intent_drop"] = True
+                self._mlog(BW.GUESTMENU_ACKS_S179[("intent", "drop")])
+                return True
+            self._gm_sa_intent(payload)
+            return True
+        return False
+
+    def _gm_sa_check_off(self, n: int, w2, v3) -> bool:
+        gate = BW.sa_check_gate_index(v3) if n == 4 and w2 == "off" else -1
+        if gate < 0:
+            return False
+        self._gm_sa["check_off"] = gate
+        self._mlog(BW.log_guestmenu_check_off(v3))
+        return True
+
+    # ---- the retained bench host (G-29, D-40, D-41) and its frame
+    def _gm_sa_retain(self, frame: dict, witness: bool) -> None:
+        s = self._gm_sa
+        players = None
+        if not witness:
+            players = []
+            for m in frame["party"]:
+                if m is None:
+                    players.append(None)
+                    continue
+                own = next((x for x in self.save_party if x is not None and int(x["char"]) == int(m["char"])), {})
+                p = BW.sa_player(m["char"], m["sa"], max_capa=int(own.get("max_capa", FAKE_SA_MAX_CAPA)), gem=FAKE_SA_GEM,
+                                 hierarchies=FAKE_SA_HIERARCHIES, name=m["name"])
+                p["category"] = int(m["category"])
+                players.append(p)
+        s["bench_host"] = players
+        ring = s["ring"]
+        drew = None
+        if not ring["have_epoch"]:
+            BW.sa_ring_start(ring, self._gm_sa_draw)
+            drew = ring["epoch"]
+        self._mlog(BW.log_guestmenu_frame_retained(players is not None, (), drew))
+
+    def _gm_sa_frame_bytes(self, frame: dict, sec13=None) -> bytes:
+        """The bench frame as bytes (what the reader and the re-seat read): section 1 (each seat's CharId, name and SA ids in the engine's
+        layout), section 12 (unless ``gm_sa_frame_no12``) and section 13 when the ledger has one."""
+        body = bytearray()
+        for m in frame["party"]:
+            if m is None:
+                body.append(0)
+                continue
+            name = str(m["name"]).encode("ascii", "replace")[:255]
+            ids = [int(v) & 0xFFFFFFFF for v in m["sa"]][:255]
+            body += bytes((1, int(m["char"]) & 0xFF)) + bytes(BW._SEAT_HEAD - 1) + bytes((len(name),)) + name + bytes(BW._SEAT_V9)
+            body += bytes((len(ids),)) + b"".join(int(v).to_bytes(4, "little") for v in ids)
+        out = BW.append_section(b"", BW.SECTION_PARTY, bytes(body))
+        if not self.gm_sa_frame_no12:
+            out = BW.append_section(out, BW.SECTION_GUEST_MENU, frame["sec12"])
+        if sec13 is not None:
+            out = BW.append_section(out, BW.SECTION_MENU_ANSWERS, sec13)
+        if self.gm_sa_host_epoch is not None:                    # section 7 rides after 13 (the s179 order)
+            out = BW.append_section(out, BW.SECTION_DIALOG, BW.dialog_section(int(self.gm_sa_host_epoch), 0, 0))
+        return out
+
+    def _gm_sa_block(self, frame: dict) -> None:
+        """Section 12 rebuilt at the s179 bits (policy b1; applyMask b0 unless `apply off`) over the frame's members."""
+        g = self._gm
+        policy, mask = BW.gm_bench_block_bits_by_stage(179, self._gm_sa["apply_off"])
+        old = frame["block"]
+        frame["sec12"] = BW.gm_write_menu_block(policy, mask, old["gil"], old["used"], old["members"])
+        frame["block"] = BW.gm_try_read_menu_block(frame["sec12"])
+        frame["bytes"] = self._gm_sa_frame_bytes(frame, BW.host_answers_body_of(self._gm_sa["ledger"]))
+        g["frame"] = g["base"] = frame
+
+    # ---- the host intake on the bench host (HarnessGuestMenuRing: the ledger, the gates, the apply, the line, the rebuilt frame)
+    def _gm_sa_intent(self, payload) -> None:
+        s, g = self._gm_sa, self._gm
+        host = s["bench_host"]
+        if host is None:
+            raise RuntimeError(BW.GUESTMENU_INTENT_NO_HOST)
+        dup = payload is None
+        if dup:
+            payload = s["ring"]["published"] or s["ring_last"]
+            if payload is None:
+                raise RuntimeError(BW.GUESTMENU_INTENT_NO_DUPLICATE)
+        s["ring_last"] = payload
+        led = s["ledger"]
+        rx, writes = led["intents_rx"], led["apply_count"]
+        mut = tuple(m for f, m in (("once_ledger_off", "repeats"), ("no_epoch_reset", "no_epoch_reset"), ("gap_waits", "gap_waits"),
+                                   ("fresh_unseeded", "fresh_unseeded")) if self._gm_sa_fault(f))
+        BW.ledger_intake(led, payload, self._gm_sa_decide, self._gm_sa_ms(), mut, on_line=self._mlog)
+        frame = g["frame"]
+        if frame is None:
+            raise RuntimeError(BW.guestmenu_intent_no_rebuild(led["through"]))
+        for i, m in enumerate(frame["party"]):
+            p = host[i] if i < len(host) else None
+            if m is not None and p is not None:
+                m["sa"] = sorted(p["sa"])
+                m["category"] = int(p.get("category", m["category"]))
+        old = frame["block"]
+        members = [dict(x, category=next((int(p["category"]) for p in host if p is not None and p["index"] == x["char"]), x["category"]))
+                   for x in old["members"]]
+        frame = dict(frame, block=dict(old, members=members))
+        self._gm_sa_block(frame)
+        g["intent"] = -1
+        has13 = BW.host_answers_body_of(led) is not None
+        self._mlog(BW.log_guestmenu_intent(dup, len(payload), led["intents_rx"] - rx, led["apply_count"] - writes, led["guest_epoch"],
+                                           led["through"], led["last_why"], len(g["frame"]["bytes"]), has13))
+
+    def _gm_sa_facts(self) -> dict:
+        s = self._gm_sa
+        own = self._gm_own_caps()
+        return BW.sa_facts(caps_on=BW.ww_feature_on(own, own, BW.WW_CAP_GUEST_MENU), apply_mask=BW.host_apply_mask_rule(s["apply_off"]),
+                           gmode=self._gm_mode(), ui_state=self.ui_state, at_title=False, lock=int(self.gm_sa_lock), party=s["bench_host"],
+                           check_off=s["check_off"], known=lambda i: int(i) in FAKE_GM_KNOWN["sa"])
+
+    def _gm_sa_decide(self, e: dict) -> tuple:
+        """HostSaDecide on the bench host: C by CharacterId (`slot_index_decoder`: by slot), the gates (`cas_skipped`: gate 8 deleted), the
+        apply on a pass, the decision's line, the host line on APPLIED. -> (result, wrote)."""
+        s = self._gm_sa
+        f = self._gm_sa_facts()
+        p = BW.sa_member_of_rule(f["party"], e["char"], slot_keyed=self._gm_sa_fault("slot_index_decoder"))
+        res = BW.sa_host_gates(f, p, e["before"], e["after"], deleted=(8,) if self._gm_sa_fault("cas_skipped") else ())
+        wrote = False
+        if res == BW.SA_PASS:
+            res, wrote = self._gm_sa_apply(p, e)
+        who = (p or {}).get("name") or f"character {e['char']}"
+        if res == BW.SA_APPLIED:
+            self._mlog(BW.log_sa_host_applied(who, e["before"], e["after"], e["seq"]))
+            s["host_line"] = {"text": BW.host_line_rule(e["before"], e["after"], FAKE_SA_NAME, (p or {}).get("name")), "at": self.rt,
+                              "mode": self._gm_mode()}
+        elif res == BW.SA_ALREADY:
+            self._mlog(BW.log_sa_host_already(who, e["seq"]))
+        else:
+            self._mlog(BW.log_sa_host_refused(who, res, e["seq"]))
+        return res, wrote
+
+    def _gm_sa_apply(self, p: dict, e: dict) -> tuple:
+        """HostApplySa on a modelled PLAYER: the non-forced diff written, an SA's FAKE_SA_TRIGGERS feature (it forces another id and sets the
+        category), then THE TRIPWIRES -- TW1 the set equals `after`, TW2 the gem cost within max.capa -- and on a trip THE WHOLE-SNAPSHOT
+        ROLLBACK (G-41: the set, the derived sets and the category). -> (result, wrote)."""
+        snap = {"sa": set(p["sa"]), "forced": set(p["forced"]), "category": p.get("category")}
+        before, after = set(e["before"]), set(e["after"])
+        p["sa"] = (p["sa"] - {v for v in before - after if v not in p["forced"]}) | (after - before)
+        for v in sorted(after - before):
+            if v in FAKE_SA_TRIGGERS:
+                cat, forced = FAKE_SA_TRIGGERS[v]
+                p["category"] = cat
+                p["forced"].add(forced)
+                p["sa"].add(forced)
+        if self._gm_sa_fault("impactful_on_apply"):
+            self._gm["impactful"] = max(0, self._gm["impactful"]) + 1
+        cost = sum(0 if v in p["forced"] else int(p["gem"].get(v, 1)) for v in p["sa"])
+        tw1_ok, tw2_ok = p["sa"] == after, cost <= p["max_capa"]
+        tripped = not (tw1_ok and tw2_ok)
+        if tripped and not self._gm_sa_fault("tripwire_off"):
+            p["sa"] = set(snap["sa"]) if not self._gm_sa_fault("rollback_keeps_forced") else set(snap["sa"]) | (p["forced"] - snap["forced"])
+            if not self._gm_sa_fault("rollback_keeps_forced"):
+                p["forced"] = set(snap["forced"])
+            if not self._gm_sa_fault("rollback_keeps_category"):
+                p["category"] = snap["category"]
+            self._mlog(BW.log_sa_tripped(p.get("name") or "", tw1_ok=tw1_ok, tw2_ok=tw2_ok))
+            return BW.SA_ENGINE, True
+        return BW.SA_APPLIED, True
+
+    # ---- the press (AbilityUI's A1 / A2 through SaPressHead / SaPressTail)
+    def _gm_sa_member(self, char: int):
+        return next((m for m in self.save_party if m is not None and m.get("scratch") and int(m["char"]) == int(char)), None)
+
+    def _gm_sa_views_at_seat(self, frame: dict) -> None:
+        """SaViewsAtSeat: each seated member's view (THE MEMBER DATA CHECK); one line and the view-only line against a policy-b1 host."""
+        s = self._gm_sa
+        s["views"] = {}
+        names = []
+        for m in frame["party"]:
+            if m is None:
+                continue
+            c = int(m["char"])
+            seat = self._gm_sa_member(c)
+            if seat is None:
+                continue
+            if c in self.gm_sa_view_only_chars:
+                seat["sa"] = list(seat["sa"])[:-1] if seat["sa"] else [0]   # the two installs derive the set differently
+            editable = BW.member_data_rule(seat["sa"], m["sa"], len(m["sa"])) or self._gm_sa_fault("no_member_check")
+            s["views"][c] = BW.sa_view(c, editable, m["sa"])
+            self.gm_sa_screen[c] = sorted(seat["sa"])
+            if not editable:
+                names.append(seat.get("name") or f"character {c}")
+        if names and int(frame["block"]["policy"]) & BW.GM_POLICY_RUNG1:
+            self._mlog(BW.log_sa_view_only(names))
+            self._gm_sa_line(BW.sa_view_only_line_rule(names[0]))
+
+    def gm_sa_press(self, char: int, add=(), remove=(), site: int = BW.GM_CENSUS_A1):
+        """[ff9mapkit netsync s179] Test seam: a support confirm on the seated Ability screen for ``char`` (A1 the Confirm, A2 the Special),
+        whose stock body adds ``add`` and removes ``remove`` -> None (unseated: stock), 0 (forwarded: queued, or no change), or the
+        refusal code (BW.SA_LOCAL_* / BW.SA_OLDER / BW.SA_LEVER)."""
+        g, s = self._gm, self._gm_sa
+        if not self._gm_sa_on() or g["rec"] is None:
+            return None
+        member = self._gm_sa_member(char)
+        v = BW.gm_census_rule_s179(site, True, g["capture_off"], True, bool(self.story_mirroring))
+        if v == BW.GM_CV_FORWARD and site == BW.GM_CENSUS_A2 and self._gm_sa_fault("capture_one_path"):
+            v = -1                                                    # the mutant: only A1's path forwards (A2's stock body unbracketed)
+        if v in (BW.GM_CV_PASS, -1) and member is not None:
+            if v == BW.GM_CV_PASS:
+                g["passes"] += 1
+            member["sa"] = sorted((set(member["sa"]) | set(add)) - set(remove))
+            g["impactful"] = max(0, g["impactful"]) + 1
+            self.gm_sa_screen[int(char)] = list(member["sa"])
+            return 0
+        if v != BW.GM_CV_FORWARD or member is None:
+            return 0
+        ring, view = s["ring"], s["views"].get(int(char))
+        blind = self._gm_sa_fault("send_while_down")
+        # GuestMenuPressFacts' term-4 read: on the bench `!DebugLinkDead` -- `netsync stale 1` is GM1-LINKDOWN's (NetSyncClient.cs, the
+        # s179 clone) -- and the knob for the client route's live followed session
+        live = (bool(self.gm_sa_link_live) and not (self._gm_bench_gate() and self.netsync["stale"])) or blind
+        policy, mask = BW.sa_block_bits_rule((g["frame"] or {}).get("bytes"))
+        pair_on = BW.gm_pair_on_rule(g["old"], self._gm_own_caps(), self._gm_latest()) or self._gm_bench_gate()
+        refusal = BW.sa_head_rule(live, pair_on, policy, mask, view, len(ring["entries"]))
+        if refusal == 0 and not self._gm_sa_fault("no_chain_check") and view is not None \
+                and BW.sa_chain_mismatch_rule(ring, char, member["sa"], view["wire_set"]):
+            refusal = BW.SA_LOCAL_FULL
+        if refusal == 0 and not self._gm_sa_fault("no_reseat_wait_check") and BW.sa_reseat_wait_has(ring, char):
+            refusal = BW.SA_LOCAL_FULL                                    # the review's round 2 GUEST2-1
+        name = member.get("name")
+        if refusal:
+            if refusal == BW.SA_LOCAL_LINK:
+                ring["down"] += 1
+            elif refusal == BW.SA_LOCAL_FULL:
+                ring["ring_full"] += 1
+            g["captures"] += 1
+            g["refused"] += 1
+            g["refused_site"], g["refused_screen"] = BW.gm_census_name(site), self.ui_state
+            g["buzzes"] += 1
+            self._gm_sa_line(BW.sa_line_rule(refusal, name))
+            self._mlog(BW.log_sa_head_refused(name, refusal, site, self.ui_state))
+            return refusal
+        g["captures"] += 1
+        s["forwards"] += 1
+        local = sorted(member["sa"])
+        member["sa"] = sorted((set(member["sa"]) | set(add)) - set(remove))  # the stock body, into the SEATED copy
+        g["impactful"] = max(0, g["impactful"]) + 1                       # (Known limits: a forwarded press raises the guest's own count)
+        self.gm_sa_screen[int(char)] = list(member["sa"])                  # the stock screen's own redraw of its rows
+        if member["sa"] == local:
+            return 0
+        enq = BW.sa_ring_enqueue(ring, int(char), view["wire_set"] if view and view["wire_set"] is not None else local, member["sa"], live,
+                                 self._gm_sa_ms(), None, ("send_while_down",) if blind else ())
+        if enq == BW.GM_ENQ_OK:
+            if view is not None:
+                view["hold"] = True
+            e = ring["entries"][-1]
+            self._mlog(BW.log_sa_sent(name, e["before"], e["after"], e["seq"], site))
+            return 0
+        code = BW.SA_LOCAL_LINK if enq == BW.GM_ENQ_DOWN else BW.SA_LOCAL_FULL
+        self._gm_sa_line(BW.sa_line_rule(code, name))
+        self._mlog(BW.log_sa_tail_refused(name, code, enq, site))
+        self._gm_sa_reseat(int(char), (g["frame"] or {}).get("bytes"))
+        g["buzzes"] += 1
+        return code
+
+    # ---- the answer reader, the hold and the re-seat (GuestMenuAnswerTick -> GuestAnswerStep)
+    def _gm_sa_reseat(self, char: int, frame_bytes) -> int:
+        """ReseatMemberLive: gated (the seat, no forced close, a menu UI state); C ALONE rebuilt from the frame's section 1 (needs section
+        12); its view re-checked; the redraw hook. -> BW.GM_RS_*."""
+        g, s = self._gm, self._gm_sa
+        if g["rec"] is None or g["close"]["held"] or self.ui_state not in BW.GM_MENU_STATES:
+            return BW.GM_RS_GATED
+        member = self._gm_sa_member(char)
+        slots = BW.frame_slot_sa(frame_bytes) if frame_bytes is not None and BW.sa_has_seat_section_rule(frame_bytes) else None
+        ids = next((x[1] for x in (slots or ()) if x is not None and x[0] == int(char)), None)
+        if member is None or ids is None:
+            view = s["views"].get(int(char))
+            if view is not None:
+                view["editable"] = False
+            return BW.GM_RS_VIEW_ONLY
+        member["sa"] = sorted(ids)
+        if int(char) in self.gm_sa_view_only_chars:
+            member["sa"] = member["sa"][:-1] if member["sa"] else [0]
+        editable = BW.member_data_rule(member["sa"], ids, len(ids)) or self._gm_sa_fault("no_member_check")
+        s["views"][int(char)] = BW.sa_view(char, editable, ids)
+        s["ring"]["reseats"] += 1
+        if not self._gm_sa_fault("redraw_off"):
+            self.gm_sa_screen[int(char)] = list(member["sa"])
+        return BW.GM_RS_OK
+
+    def _gm_sa_tick(self) -> None:
+        s, g = self._gm_sa, self._gm
+        r = s["ring"]
+        if not (r["entries"] or r["voided_chars"] or r["late_drops"] or r["reseat_wait"]):
+            s["seen"] = None
+            return
+        latest = (g["frame"] or {}).get("bytes") if self._gm_bench_gate() else None
+        fresh = latest if latest is not None and latest is not s["seen"] else None
+        if fresh is not None:
+            s["seen"] = latest
+        drop = s["intent_drop"] and self._gm_bench_gate()
+        mut = tuple(m for f, m in (("no_hold_expiry", "no_expiry"), ("late_ignored", "late_ignored"), ("reseat_any_frame", "reseat_any_frame"),
+                                   ("void_not_late", "void_not_late")) if self._gm_sa_fault(f))
+        ended = not (self._gm_world_held() or bool(self.story_mirroring) or self._gm_bench_gate())
+        changed, armed, acts = BW.sa_reader_step(r, fresh, self._gm_sa_ms(), ended, drop, mut)
+        if drop and not armed:
+            s["intent_drop"] = False
+            self._mlog(BW.LOG_SA_INTENT_DROP_SPENT)
+        if changed:
+            r["published"] = BW.sa_ring_bytes(r)
+        buzzed = False
+        for a in acts:
+            m = self._gm_sa_member(a["char"])
+            name = m.get("name") if m is not None else None
+            line = None if a["reseat_only"] else (BW.sa_line_rule(a["code"], name) if self._gm_sa_fault("late_line_silent")
+                                                  else BW.sa_answer_line_rule(a["code"], a["late"], name))
+            if a["reseat_only"]:
+                self._mlog(BW.log_sa_deferred_reseat(name, a["from_fresh"]))
+            else:
+                self._mlog(BW.log_sa_answer(name, a["code"], a["seq"], ended and a["code"] == BW.SA_LOCAL_HOLD, a["late"], a["deferred"]))
+            if (not a["reseat_only"] and not buzzed and BW.sa_answer_buzz_rule(a["code"]) and not self._gm_sa_fault("refusal_silent")
+                    and g["rec"] is not None and not g["close"]["held"] and self.ui_state in BW.GM_MENU_STATES):
+                buzzed = True
+                r["buzzes"] += 1
+            if a["deferred"]:
+                self._gm_sa_line(line)
+                continue
+            rs = self._gm_sa_reseat(a["char"], fresh if a["from_fresh"] else latest)
+            view = s["views"].get(a["char"])
+            if line is None and (rs == BW.GM_RS_VIEW_ONLY or (rs == BW.GM_RS_OK and (view is None or not view["editable"]))):
+                line = BW.sa_view_only_line_rule(name)
+            self._gm_sa_line(line)
+
+    # ---- the key's s179 blocks (AppendGuestMenu: `lever.apply` / `lever.check` after `poke`; `host` and `sa` LAST)
+    def _gm_sa_doc(self, doc: dict) -> dict:
+        s = self._gm_sa
+        led, r = s["ledger"], s["ring"]
+        doc["lever"].update(apply="off" if s["apply_off"] else "on",
+                            check=BW.SA_CHECK_GATE_NAMES[s["check_off"]] if s["check_off"] > BW.SA_CHECK_NONE else "on")
+        hl = s["host_line"]
+        age = int((self.rt - hl["at"]) * 1000) if hl is not None else -1
+        hl_live = hl is not None and BW.host_line_live_rule(True, age, hl["mode"], self._gm_mode())
+        doc["host"] = {"intents_rx": led["intents_rx"], "applied": led["applied"], "refused": led["refused"], "last_why": led["last_why"],
+                       "last_char": led["last_char"], "line": hl["text"] if hl_live else None, "line_age_ms": age if hl_live else -1,
+                       "apply_count": led["apply_count"]}
+        seated = self._gm["rec"] is not None
+        doc["sa"] = {"epoch": r["epoch"] if r["have_epoch"] else -1, "next_seq": BW.gm_next_seq(r["last_seq"]) if r["have_epoch"] else -1,
+                     "pending": len(r["entries"]), "sent": r["sent"], "ring_full": r["ring_full"],
+                     "last_answer": {"seq": r["last_ans_seq"],
+                                     "result": BW.sa_last_answer_result_word(r["last_ans_result"]) if r["last_ans_seq"] >= 0 else None},
+                     "reseats": r["reseats"], "hold_drops": r["hold_drops"], "buzzes": r["buzzes"],
+                     "view_only": sorted(c for c, v in s["views"].items() if not v["editable"]) if seated else []}
+        return doc
+
+    def _gm_sa_any_lever(self) -> bool:
+        s = self._gm_sa
+        return bool(s["apply_off"] or s["check_off"] != BW.SA_CHECK_NONE or s["intent_drop"] or s["bench_host"] is not None
+                    or s["ring_last"] is not None)
+
+    def _gm_sa_release(self) -> None:
+        """ResetGuestMenuLevers' s179 part and the live release's: apply on, every gate on, no `intent drop`, no bench host and no last ring;
+        when a bench host was retained, its ledger starts over and the bench's guest ring too (G-42; `release_keeps_ring` keeps it)."""
+        s = self._gm_sa
+        had = s["bench_host"] is not None
+        s.update(apply_off=False, check_off=BW.SA_CHECK_NONE, intent_drop=False, bench_host=None, ring_last=None)
+        if had:
+            led = s["ledger"]
+            if led["have_epoch"]:
+                led["resets"] += 1
+                self._mlog(BW.log_sa_ledger_starts_over("the bench host released", led["guest_epoch"], led["through"]))
+            BW.ledger_reset(led)
+            BW.sa_ring_bench_release(s["ring"], ("keeps_ring",) if self._gm_sa_fault("release_keeps_ring") else ())
 
     def _nb_caps(self) -> frozenset:
         """The battle co-op capabilities this stand-in's engine has (:data:`NETSYNC_BATTLE_CAPS`) -- none on an F3 engine."""

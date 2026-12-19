@@ -112,6 +112,7 @@ import datetime
 import json
 import math
 import os
+import random
 import re
 import select
 import socket
@@ -152,8 +153,12 @@ WIRE_BYTE = 1
 HEADER_SIZE = 5
 MAX_PAYLOAD = 8192
 TYPE_POS, TYPE_BATTLE, TYPE_COMMAND, TYPE_CONTROL, TYPE_ROSTER, TYPE_STATE, TYPE_ACTION, TYPE_DIALOG = range(8)
+#: [ff9mapkit netsync s179] NetSyncWire.TypeMenuRing: THE SHARED RING (S168-DESIGN.md decision 23) -- a latest slot each way, kind 1 SA_SET
+#: guest to host (the guest menu's support abilities), answered in the host's section 13
+TYPE_RING = BW.TYPE_RING
 TYPE_NAMES = {TYPE_POS: "pos", TYPE_BATTLE: "battle", TYPE_COMMAND: "command", TYPE_CONTROL: "control",
-              TYPE_ROSTER: "roster", TYPE_STATE: "state", TYPE_ACTION: "action", TYPE_DIALOG: "dialog"}
+              TYPE_ROSTER: "roster", TYPE_STATE: "state", TYPE_ACTION: "action", TYPE_DIALOG: "dialog",
+              TYPE_RING: "menuring"}                      # [ff9mapkit netsync s179] (TypeMenuRing's name)
 #: NetSyncFrames.StaleMs / NetSyncBattle.StaleMs: a lane with no fresh frame this long is gone
 STALE_S = 2.0
 #: NetSyncRelay.WriteLoop: Thread.Sleep(33) between ticks (~30 Hz)
@@ -161,7 +166,8 @@ TICK_S = 0.033
 #: [ff9mapkit netsync s166] NetSyncFrames.CollectOutgoing's LATEST SLOTS, in its order (pos, battle, control, roster, state): what the
 #: writer re-sends every tick while its game runs no Update (`replay-host --freeze-at`); the queued lanes drain once and are never
 #: re-sent. A slot is live at a freeze when its last frame went out within FREEZE_SLOT_LIVE_S before it (a live slot rides every tick).
-FREEZE_SLOT_ORDER = (TYPE_POS, TYPE_BATTLE, TYPE_CONTROL, TYPE_ROSTER, TYPE_STATE)
+#: [ff9mapkit netsync s179] W1c: the type-8 ring's out slot goes LAST, after the state slot (an unused ring adds nothing).
+FREEZE_SLOT_ORDER = (TYPE_POS, TYPE_BATTLE, TYPE_CONTROL, TYPE_ROSTER, TYPE_STATE, TYPE_RING)
 FREEZE_SLOT_LIVE_S = 0.5
 #: NetSyncRelay's constructor sentinel: field 65535 = "not on a field yet" (the peer filters it as "not here")
 FIELD_SENTINEL = 65535
@@ -496,11 +502,14 @@ def describe_frame(wtype: int, payload) -> str:
                     f"mask 0x{c['mask']:04X} cursor {c['cursor']}")
     elif wtype == TYPE_ACTION:
         return f"{name} {BW.action_text(payload)}"            # [ff9mapkit netsync s133]
+    elif wtype == TYPE_RING:
+        return f"{name} {BW.sa_ring_text(payload)}"           # [ff9mapkit netsync s179] the guest's SA ring (kind 1 SA_SET)
     elif wtype == TYPE_STATE:
         # [ff9mapkit netsync s144] the host's section 7 flags byte, by name (b6 world / b7 title are s144's; an older host never
         # sets them, and a frame without section 7 -- a guest's, a pre-ring host's -- reads as before)
         view = BW.parse_dialog_section(BW.old_try_read_section(payload, BW.SECTION_DIALOG) or b"")
         menu = menu_section_text(payload)                   # [ff9mapkit netsync s168] section 12 ('' when absent)
+        menu += BW.sa_answers_text(payload)                 # [ff9mapkit netsync s179] section 13, the answers ('' when absent)
         if view is not None:
             names = ",".join(BW.host_flag_names(view["flags"])) or "none"
             return f"{name} {len(bytes(payload or b''))} B; section 7 flags 0x{view['flags']:02X} ({names})" + menu
@@ -1336,6 +1345,12 @@ class WorldWalkPlan:
                 + (f", scene windows {list(self.scenes)}" if self.scenes else "") + ("" if self.follow else ", NOT following"))
 
 
+#: [ff9mapkit netsync s179] serve-guest's intent lines (the run's --log: the SA_SET ring's wire-half witness)
+INTENT_SENT_LINE = "INTENT sent from session second {at:.1f}: guest epoch {epoch}, seq {seq} -- {text} (re-sent every tick until answered)"
+INTENT_WAITING_LINE = "INTENT waiting: the host's section 1 names no character {char} yet (nothing sent)"
+INTENT_VERDICT_LINE = "INTENT answered: seq {seq} -> {verdict} (the host's section 13: guest epoch {epoch}, through {through}); the ring stops"
+
+
 class GuestModel:
     """What the fake guest knows of the host and what it answers, as pure state (the clock is passed in):
 
@@ -1353,8 +1368,25 @@ class GuestModel:
     def __init__(self, *, field: int | None = None, offset=(0.0, 0.0, 0.0), report=None, menu: int = 0,
                  live_after: float = 0.0, anim: int | None = None, loco: int | None = None, frame="echo",
                  frame_step: int = 0, trailer: str = "auto", follow: bool = True, walk: WorldWalkPlan | None = None,
-                 gaps=(), caps="auto", digest="echo", walk_why: int = 0):
+                 gaps=(), caps="auto", digest="echo", walk_why: int = 0, intent=None, epoch=None):
         self._lock = threading.Lock()
+        # [ff9mapkit netsync s179] THE SA INTENT (serve-guest `--intent-at S --intent C:+ids:-ids | --intent-hex HEX`): one type-8 ring
+        # (kind 1 SA_SET) sent from session second S on every tick until the host's section 13 for THIS guest epoch covers its seq (its
+        # `through`), then the verdict is logged once and the slot stops (the engine's out slot: null once nothing is pending). ``intent``
+        # {at, char, add, remove, seq} builds the entry with `before` = the host's section-1 set for that CharacterId (sorted) and
+        # `after` = before + add - remove; {at, hex} sends the bytes verbatim (its own epoch and last seq judge the answer). The guest
+        # epoch is DRAWN here (a new connection is a new transport: the host's ledger starts over on it, G-20) unless ``epoch`` pins it. A
+        # host restart under the same epoch is judged by THE GAP SKIP / FRESH ADOPTION (G-35/G-36): the host evaluates this seq whatever
+        # its ledger last held -- never a reset to seq 1.
+        self.intent = intent
+        self.ring_epoch = int(epoch) & 0xFFFF if epoch is not None else random.randint(1, 0xFFFF)
+        self._ring = None                                  # the ring bytes in the out slot (None = not sending)
+        self._ring_seq = None
+        self._ring_char = None
+        self.intent_verdict = None                         # the host's answer (a result name, "unlisted") once covered
+        self.host_sa = None                                # the host's latest section-1 party with SA ids (BW.frame_slot_sa)
+        self._intent_events = []
+        self._intent_waiting_said = False
         self.field = field
         # [ff9mapkit netsync s167] THE CAPS WORD and THE DIGEST this guest speaks: ``caps`` "auto" adopts the HOST's (its latest trailer's word:
         # 0x0003 from an s167 host, 0x0001 from an s166 one -- a guest of the host's own build), an int pins it (``--caps 1``: an s166-shaped
@@ -1449,6 +1481,7 @@ class GuestModel:
                                   f"guest slots {h['guest_slots']} flags 0x{h['flags']:02X} song {h['song']}")
             elif wtype == TYPE_STATE:
                 self.state_t = now
+                ev += self._intent_on_state(payload)        # [ff9mapkit netsync s179] section 1's SA sets, section 13's answer
                 if not self._state_live:
                     self._state_live = True
                     ev.append(f"host story-state lane (type 5) up, {len(payload)} B")
@@ -1456,10 +1489,70 @@ class GuestModel:
                 self.actions_this_battle += 1
         return ev
 
+    def _intent_on_state(self, payload) -> list:
+        """[ff9mapkit netsync s179] (lock held) A host type-5 payload: its section-1 SA sets kept; section 13 for MY guest epoch read --
+        once its `through` covers the ring's seq, the verdict (the answer's result name, "unlisted" when no longer listed) is logged
+        once and the ring stops."""
+        slots = BW.frame_slot_sa(payload)
+        if slots is not None:
+            self.host_sa = slots
+        if self._ring is None or self._ring_seq is None:
+            return []
+        body = BW.old_try_read_section(payload, BW.SECTION_MENU_ANSWERS)
+        a = BW.gm_try_read_answers(body) if body is not None else None
+        if a is None or a["guest_epoch"] != self.ring_epoch or BW.gm_seq_after(self._ring_seq, a["through"]):
+            return []
+        res = BW.SA_RESULT_MISSING
+        for x in a["answers"]:
+            if x["seq"] == self._ring_seq:
+                res = x["result"]
+        self.intent_verdict = "unlisted" if res == BW.SA_RESULT_MISSING else BW.sa_result_name(res)
+        self._ring = None
+        return [INTENT_VERDICT_LINE.format(seq=self._ring_seq, verdict=self.intent_verdict, epoch=a["guest_epoch"], through=a["through"])]
+
+    def ring_payload(self, now: float):
+        """[ff9mapkit netsync s179] (lock held) The type-8 payload due at ``now`` (None: no intent, not due, answered, or waiting for the
+        host's section 1 to name the character)."""
+        it = self.intent
+        if it is None or self.intent_verdict is not None or self._t0 is None or float(now) - self._t0 < float(it["at"]):
+            return None
+        if self._ring is not None:
+            return self._ring
+        if it.get("hex") is not None:
+            ring = BW.gm_try_walk_ring(it["hex"])
+            self._ring = bytes(it["hex"])
+            if ring is not None and ring["entries"]:
+                self.ring_epoch, self._ring_seq = ring["epoch"], ring["entries"][-1]["seq"]
+            self._intent_events.append(INTENT_SENT_LINE.format(epoch=self.ring_epoch if ring else "?", seq=self._ring_seq,
+                                                               text=BW.sa_ring_text(self._ring), at=float(now) - self._t0))
+            return self._ring
+        c = int(it["char"])
+        before = next((ids for slot in (self.host_sa or ()) if slot is not None for ch, ids in (slot,) if ch == c), None)
+        if before is None:
+            if not self._intent_waiting_said:
+                self._intent_waiting_said = True
+                self._intent_events.append(INTENT_WAITING_LINE.format(char=c))
+            return None
+        b = BW.sa_sorted_set_rule(before)
+        after = BW.sa_sorted_set_rule((set(before) | set(it["add"])) - set(it["remove"]))
+        seq = int(it.get("seq") or 1)
+        data = BW.gm_write_ring(self.ring_epoch, [BW.gm_ring_entry(seq, c, b, after)]) if b is not None and after is not None else None
+        if data is None:
+            self.intent_verdict = "refused locally"
+            self._intent_events.append(f"INTENT refused locally: character {c}'s sets do not encode (not a set, or over 255 ids) -- "
+                                       "nothing sent")
+            return None
+        self._ring, self._ring_seq, self._ring_char = data, seq, c
+        self._intent_events.append(INTENT_SENT_LINE.format(epoch=self.ring_epoch, seq=seq, text=BW.sa_ring_text(data),
+                                                           at=float(now) - self._t0))
+        return data
+
     def tick(self, now: float) -> list:
         """The staleness edges at ``now`` (one event per lane going quiet)."""
         ev = []
         with self._lock:
+            ev += self._intent_events                        # [ff9mapkit netsync s179] the intent's sent / waiting lines
+            self._intent_events = []
             if self._lane_live and (self.view_t is None or now - self.view_t >= STALE_S):
                 self._lane_live = False
                 ev.append(f"host battle lane STALE: nonce {self.view['nonce']} seq {self.view['seq']} stopped advancing "
@@ -1606,6 +1699,10 @@ class GuestModel:
         ctl = self.control_payload(now)
         if ctl is not None:
             frames.append(build_frame(TYPE_CONTROL, ctl, wire=wire))
+        with self._lock:
+            ring = self.ring_payload(now)                  # [ff9mapkit netsync s179] the type-8 ring LAST (CollectOutgoing's order)
+        if ring is not None:
+            frames.append(build_frame(TYPE_RING, ring, wire=wire))
         return frames
 
 
@@ -2454,7 +2551,59 @@ def _model_from(args) -> GuestModel:
                       trailer=args.trailer, follow=not args.no_follow, walk=_walk_from(args),         # [ff9mapkit netsync s166]
                       gaps=_windows(args.gap_at, args.gap_for, "--gap"),
                       caps=getattr(args, "caps", "auto"), digest=getattr(args, "digest", "echo"),   # [ff9mapkit netsync s167]
-                      walk_why=BW.WW_WALK_NAMES.index(args.walk_why) if getattr(args, "walk_why", None) else 0)
+                      walk_why=BW.WW_WALK_NAMES.index(args.walk_why) if getattr(args, "walk_why", None) else 0,
+                      intent=_intent_from(args), epoch=getattr(args, "intent_epoch", None))   # [ff9mapkit netsync s179]
+
+
+def _parse_intent(text: str) -> dict:
+    """[ff9mapkit netsync s179] `--intent C:+ids:-ids` (each id list comma-separated, either may be empty: `2:+3,17:-`, `2:+:-40`)."""
+    parts = str(text).split(":")
+    if len(parts) != 3 or not parts[1].startswith("+") or not parts[2].startswith("-"):
+        raise argparse.ArgumentTypeError(f"--intent {text!r}: expected CHAR:+ids:-ids (e.g. 2:+3,17:-40)")
+    try:
+        char = int(parts[0], 0)
+        add = [int(v, 0) for v in parts[1][1:].split(",") if v.strip()]
+        remove = [int(v, 0) for v in parts[2][1:].split(",") if v.strip()]
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"--intent {text!r}: ids are integers") from None
+    if not 0 <= char <= 255 or any(v < 0 for v in add + remove):
+        raise argparse.ArgumentTypeError(f"--intent {text!r}: CHAR 0-255, ids non-negative")
+    return {"char": char, "add": add, "remove": remove}
+
+
+def _parse_intent_hex(text: str) -> bytes:
+    """[ff9mapkit netsync s179] `--intent-hex HEX`: NetSyncGuestMenu.ParseHexRule (1..8192 bytes, an even count of digits)."""
+    got = BW.parse_hex_rule(str(text).strip())
+    if got is None:
+        raise argparse.ArgumentTypeError(f"--intent-hex: an even count of hex digits, 1 to {BW.WIRE_MAX_PAYLOAD} bytes")
+    return got
+
+
+def _intent_from(args):
+    """[ff9mapkit netsync s179] The model's intent from `--intent-at` with `--intent` or `--intent-hex` (None without one); a ValueError
+    for an incomplete or doubled request (refused before listening)."""
+    at, want, raw = getattr(args, "intent_at", None), getattr(args, "intent", None), getattr(args, "intent_hex", None)
+    if at is None and want is None and raw is None:
+        return None
+    if at is None or (want is None) == (raw is None):
+        raise ValueError("--intent-at S needs exactly one of --intent C:+ids:-ids or --intent-hex HEX")
+    if want is not None:
+        return dict(want, at=float(at), seq=int(getattr(args, "intent_seq", 1) or 1))
+    return {"at": float(at), "hex": raw}
+
+
+def _intent_text(args) -> str:
+    """[ff9mapkit netsync s179] The banner's intent line."""
+    try:
+        it = _intent_from(args)
+    except ValueError as err:
+        return f"REFUSED ({err})"
+    if it is None:
+        return "none (no type-8 ring)"
+    what = (f"the hex ring verbatim ({len(it['hex'])} B)" if "hex" in it else
+            f"character {it['char']} +{it['add']} -{it['remove']} at seq {it['seq']} (before = the host's section-1 set)")
+    ep = getattr(args, "intent_epoch", None)
+    return f"from session second {it['at']:g}: {what}; guest epoch " + ("drawn per connection" if ep is None else f"{ep} (pinned)")
 
 
 def _record_text(args) -> str:
@@ -2505,6 +2654,7 @@ def _guest_lines(args) -> list:
             # [ff9mapkit netsync s167] the caps word and the digest
             f"caps: {_caps_text(getattr(args, 'caps', 'auto'))}; digest: {_digest_text(getattr(args, 'digest', 'echo'))}",
             f"record: {_record_text(args)}",
+            f"intent: {_intent_text(args)}",                                 # [ff9mapkit netsync s179]
             f"tap: {args.tap or 'off (pass --tap FILE to record the host)'}"]
 
 
@@ -3873,6 +4023,19 @@ def _add_guest_options(p) -> None:
     p.add_argument("--gap-at", action="append", default=[], metavar="S",
                    help="send NOTHING from session second S (the record's own gap: the arrivals stop, its seq runs on); repeatable")
     p.add_argument("--gap-for", action="append", default=[], metavar="N", help="the gap's length (one per --gap-at, or one for all)")
+    # [ff9mapkit netsync s179] THE SA INTENT (rung 1 of the guest menu): one type-8 SA_SET ring, re-sent until the host answers it
+    p.add_argument("--intent-at", type=float, default=None, metavar="S",
+                   help="send one support-ability change (a type-8 ring, kind 1 SA_SET) from session second S, every tick until the "
+                        "host's section 13 covers its seq; the verdict is logged (needs --intent or --intent-hex)")
+    p.add_argument("--intent", type=_parse_intent, default=None, metavar="C:+ids:-ids",
+                   help="the change: CharacterId C, ids added and removed (before = the host's section-1 set for C, sorted)")
+    p.add_argument("--intent-hex", type=_parse_intent_hex, default=None, metavar="HEX",
+                   help="a whole type-8 payload, verbatim (its epoch and last seq judge the answer): GM1-INV-x's crafted rings")
+    p.add_argument("--intent-seq", type=int, default=1, metavar="N",
+                   help="--intent's seq (default 1; a later seq models a guest that kept its epoch past seq 1 -- the host evaluates it "
+                        "by its gap skip / fresh adoption)")
+    p.add_argument("--intent-epoch", type=lambda t: int(t, 0) & 0xFFFF, default=None, metavar="E",
+                   help="pin the guest epoch (default: drawn per connection, as a new transport draws one)")
     p.add_argument("--tap", metavar="FILE", help="record every frame both ways to this tape (.f9tape)")
     p.add_argument("--status", type=float, default=5.0, metavar="S", help="a status line every S s (default 5)")
     p.add_argument("--log", metavar="FILE", help="tee every line to this file too")

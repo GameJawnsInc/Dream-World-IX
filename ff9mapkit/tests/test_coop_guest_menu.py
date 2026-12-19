@@ -439,8 +439,16 @@ def test_the_registry_assigns_every_id_once():
 
 
 def test_the_harness_literals_and_the_sentinels():
-    assert BW.GUESTMENU_USAGE.startswith("netsync guestmenu: expected old|act, caps off|on, capture off|on, close old|act or clear (any role)")
+    # [ff9mapkit netsync s179] the usage line BY STAGE: s168's FROZEN (BW.GUESTMENU_USAGE is it), s179's keeps its head and appends the
+    # rung-1 ops after the s168 tail -- so a bench keyed on the s168 line still matches the s179 line's head
+    for stage in (168, 179):
+        usage = BW.guestmenu_usage_by_stage(stage)
+        assert usage.startswith("netsync guestmenu: expected old|act, caps off|on, capture off|on, close old|act or clear (any role)")
+        assert ("fireclose <id>, events on|off, poke [off] (the selftest bench)" in usage) and usage.startswith(BW.GUESTMENU_USAGE)
+    assert BW.GUESTMENU_USAGE is BW.GUESTMENU_USAGE_S168 and BW.guestmenu_usage_by_stage(168) == BW.GUESTMENU_USAGE
     assert BW.GUESTMENU_USAGE.endswith("fireclose <id>, events on|off, poke [off] (the selftest bench)")
+    assert BW.guestmenu_usage_by_stage(179).endswith("apply off|on, check off <gate>|check on (any role), or intent "
+                                                     "<hex>|duplicate|drop (the selftest bench)")
     assert tuple(BW.GUEST_MENU_SENTINELS["lever"]) == tuple(BW.GUEST_MENU_LEVER_DEFAULTS) and len(BW.GUEST_MENU_LEVER_DEFAULTS) == 12
     assert set(BW.GUEST_MENU_RELEASE_SET) == set(BW.GUEST_MENU_LEVER_DEFAULTS)
     assert list(BW.GUEST_MENU_SENTINELS)[-3:] == ["outside_settled", "uid0_vars", "sysvar192"]
@@ -675,6 +683,11 @@ def test_s168_every_key_the_guest_menu_scenarios_read_is_published():
         assert len(reads) > 50, (name, len(reads))                      # the scan itself still finds the reads (142 / 79 as built)
         for root, path, at in reads:
             if not _in_tree(ns if root == "netsync" else ns["guestmenu"], path):
+                # [ff9mapkit netsync s179] BY STAGE: coop_guest_menu.py reads s179's `sa` / `host` blocks only on an s179 engine (CR-1's
+                # forward judge): they are published by the s179 catch literal (BW.GUEST_MENU_SENTINELS_S179, pinned to the s179 clone by
+                # tests/test_coop_guest_menu_sa.py), never by this s168 one
+                if root == "guestmenu" and path and path[0] in ("sa", "host") and _in_tree(BW.GUEST_MENU_SENTINELS_S179, path):
+                    continue
                 missing.append(f"{name}:{src.count(chr(10), 0, at) + 1} {root}.{'.'.join(path)}")
     assert not missing, missing
 
