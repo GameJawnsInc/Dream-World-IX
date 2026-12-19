@@ -25,7 +25,10 @@ slot 0), the PARTY case through `--intent-hex` (the peer never sends for a chara
 THE LAWS: coop_guest_menu's (THE PRE-INIT SAMPLE, THE ORDER SKEW, LIVE VERDICT vs LAST DRAWN, NEVER JUDGED WHILE SEATED); THE BENCH HOST
 IS A COPY (every S apply lands on the retained copy, never the guest's own party -- the guest's fp is judged equal at the close);
 ONE CASE PER FRAME (each crafted case re-arms the bench host with its own `guestmenu frame`, so a case a lever let apply never stales the
-next); THE CAL RULE.
+next); THE CAL RULE; NOT RUN (CONFIGURATION) -- on s179 (NEW and LEVER alike) a row whose operator knob is UNSET (COOP_SA_CASE_<NAME>
+for a knob case, COOP_SA_TRIP, COOP_SA_H_ADD) still reads "not reached" (never a pass) but is out of the CAL's verdict -- neither an
+unpredicted red nor a predicted one -- and named in its evidence; a lever whose every predicted row that class took calibrated nothing
+(red, named). A malformed knob is not unset: its row is judged as before.
 
   setup  S179-INI the ini, READ-ONLY ([Netsync] Enabled 0 or absent + FollowHost 1, written BEFORE launch by solo_ini.py) -> S179-S0
          (newgame, the seeder, the bench field, encounters off, `netsync selftest 1` forced) -> S179-P0 (`netsync.guestmenu` LAST at
@@ -339,6 +342,42 @@ def old_predicted(legs) -> tuple:
 
 def lever_predicted(leg: str, lever) -> tuple:
     return tuple(LEVER_PREDICTED.get((leg, lever), ())) if lever else ()
+
+
+def config_skip(legs, env=None) -> dict:
+    """NOT RUN (CONFIGURATION) (PURE): {row: the unset knob} for each of ``legs``' rows whose operator knob is UNSET (missing or blank) --
+    a knob case's COOP_SA_CASE_<NAME> (inv / invh), COOP_SA_TRIP (trip), COOP_SA_H_ADD (apply). A malformed knob is NOT unset (its row
+    reads its own "not reached" and stays in the verdict); the built cases (UNKNOWN, PARTY) have no knob."""
+    env = os.environ if env is None else env
+
+    def unset(k):
+        return not str(env.get(k) or "").strip()
+    out = {}
+    for name, (_code, _word, kind) in CASES.items():
+        k = CASE_ENV.format(name)
+        if kind == "knob" and unset(k):
+            if "inv" in legs:
+                out[f"GM1-INV-{name}"] = k
+            if "invh" in legs:
+                out[f"GM1-INV-{name}-H"] = k
+    if "trip" in legs and unset(TRIP_ENV):
+        out["GM1-TRIP"] = TRIP_ENV
+    if "apply" in legs and unset(H_ADD_ENV):
+        out["GM1-APPLY-H"] = H_ADD_ENV
+    return out
+
+
+def judge_cal_sa(failed, predicted, measured: dict, needs, skip: dict, pulled=None) -> tuple:
+    """S179-CAL (PURE): coop_guest_menu.judge_cal with NOT RUN (CONFIGURATION) -- ``skip``'s rows are out of both the reds and the
+    predicted set (and ``needs``), named in the evidence; a pulled lever whose every predicted row ``skip`` took calibrated nothing (red)."""
+    skip = dict(skip or {})
+    named = ", ".join(f"{r} ({k} unset)" for r, k in sorted(skip.items())) or "none"
+    pred_all = tuple(predicted)
+    pred = tuple(r for r in pred_all if r not in skip)
+    if pulled and pred_all and not pred:
+        return False, f"nothing calibrated: every predicted row {sorted(pred_all)} not run (configuration: {named})"
+    ok, why = GM.judge_cal(set(failed) - set(skip), pred, measured, tuple(r for r in needs if r not in skip))
+    return ok, f"{why}; not run (configuration): {named}"
 
 
 def stage_s179(st) -> bool:
@@ -1117,9 +1156,12 @@ def _finish(g, led: cb.Ledger, ctx: dict, legs) -> None:
     pred = old_predicted(legs) if not ctx["s179"] else lever_predicted(legs[0], ctx["pulled"]) if ctx["pulled"] else ()
     pred = tuple(r for r in pred if r in led.catalog)
     needs = tuple(r for r in pred if r not in SETUP_S and r not in SETUP_H and r != "S179-P1")
+    # NOT RUN (CONFIGURATION): s179 only (OLD predicts every leg row red anyway); only rows this launch's catalog holds
+    skip = {r: k for r, k in config_skip(legs).items() if r in led.catalog} if ctx["s179"] else {}
     eng = "s179" if ctx["s179"] else f"OLD (s{ctx.get('stage')})"
-    g.note(f"S179-CAL: {eng}, legs {list(legs)}, lever {ctx['pulled']!r}: predicted reds {sorted(pred)}")
-    led.check("S179-CAL", *GM.judge_cal(led.failed() - {"S179-CAL"}, pred, ctx["measured"], needs))
+    g.note(f"S179-CAL: {eng}, legs {list(legs)}, lever {ctx['pulled']!r}: predicted reds {sorted(pred)}; not run (configuration) "
+           f"{sorted(skip) or 'none'}")
+    led.check("S179-CAL", *judge_cal_sa(led.failed() - {"S179-CAL"}, pred, ctx["measured"], needs, skip, ctx["pulled"]))
 
 
 def _old_shape(st) -> bool:

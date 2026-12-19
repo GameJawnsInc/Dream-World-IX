@@ -317,14 +317,79 @@ def test_viewonly_reads_not_reached_when_no_member_is_view_only(sa):
 
 
 def test_an_unset_case_knob_reads_not_reached_named(sa):
+    """An unset knob's row still reads "not reached" (never a pass) -- but NOT RUN (CONFIGURATION): out of the CAL, named in it."""
     r = _runs(r=dict(legs="inv,trip", env={}))["r"]
     knob = [f"GM1-INV-{n}" for n, (_c, _w, k) in sa.CASES.items() if k == "knob"]
-    assert set(r["red"]) == set(knob) | {"GM1-TRIP", "S179-CAL"}, r["red"]
+    assert set(r["red"]) == set(knob) | {"GM1-TRIP"}, r["red"]
     for row in knob:
         assert "no case ids" in r["detail"][row], row
     assert "no trip ids" in r["detail"]["GM1-TRIP"]
     for row in ("GM1-INV-UNKNOWN", "GM1-INV-PARTY", "GM1-GAP"):
         assert row not in r["red"], row
+    cal = r["detail"]["S179-CAL"]
+    assert "unpredicted reds: none" in cal and "not run (configuration): " in cal, cal
+    for row in knob + ["GM1-TRIP"]:
+        assert row in cal.split("not run (configuration): ")[1], (row, cal)
+
+
+def test_a_malformed_knob_is_not_configuration(sa):
+    """A knob SET but malformed is the operator's error, not an unset knob: its row stays in the verdict (an unpredicted red)."""
+    env = dict(STANDIN_CASES, COOP_SA_CASE_STONES="garbage", COOP_SA_TRIP="nope")
+    r = _runs(r=dict(legs="inv,trip", env=env))["r"]
+    assert set(r["red"]) == {"GM1-INV-STONES", "GM1-TRIP", "S179-CAL"}, r["red"]
+    cal = r["detail"]["S179-CAL"]
+    assert "'GM1-INV-STONES'" in cal and "'GM1-TRIP'" in cal and "not run (configuration): none" in cal, cal
+
+
+def test_config_skip_and_its_cal_judge_are_pure(sa):
+    full = dict(STANDIN_CASES, COOP_SA_H_ADD="+46:-")
+    for legs in (("inv",), ("invh",), ("trip",), ("apply",), ("loop",), ("hold",)):
+        assert sa.config_skip(legs, env=full) == {}, legs
+    knob = [n for n, (_c, _w, k) in sa.CASES.items() if k == "knob"]
+    assert sa.config_skip(("inv",), env={}) == {f"GM1-INV-{n}": f"COOP_SA_CASE_{n}" for n in knob}
+    assert sa.config_skip(("invh",), env={"COOP_SA_CASE_LEARNED": "+24:-", "COOP_SA_CASE_SHAPE": " "}) == {
+        f"GM1-INV-{n}-H": f"COOP_SA_CASE_{n}" for n in knob if n != "LEARNED"}             # blank reads unset; a set knob stays
+    assert sa.config_skip(("trip",), env={}) == {"GM1-TRIP": "COOP_SA_TRIP"}
+    assert sa.config_skip(("apply",), env={}) == {"GM1-APPLY-H": "COOP_SA_H_ADD"}
+    assert sa.config_skip(("trip",), env={"COOP_SA_TRIP": "bad"}) == {}                 # malformed is not unset
+    assert sa.config_skip(("loop", "hold", "linkdown", "proof", "viewonly"), env={}) == {}
+    J = sa.judge_cal_sa
+    skip = {"GM1-INV-STONES": "COOP_SA_CASE_STONES"}
+    ok, why = J({"GM1-INV-UNKNOWN", "GM1-INV-STONES"}, ("GM1-INV-UNKNOWN",), {"GM1-INV-UNKNOWN": True}, ("GM1-INV-UNKNOWN",), skip,
+                "check:known")
+    assert ok and "GM1-INV-STONES (COOP_SA_CASE_STONES unset)" in why, why
+    ok, why = J({"GM1-INV-STONES"}, ("GM1-INV-STONES",), {}, ("GM1-INV-STONES",), skip, "check:capacity")
+    assert not ok and "nothing calibrated" in why and "GM1-INV-STONES" in why, why
+    ok, why = J({"GM1-INV-STONES", "GM1-INV-FORCED"}, (), {}, (), skip, None)            # a row given a knob stays judged
+    assert not ok and "'GM1-INV-FORCED'" in why, why
+    ok, why = J({"GM1-INV-UNKNOWN"}, ("GM1-INV-UNKNOWN",), {}, ("GM1-INV-UNKNOWN",), {}, "check:known")   # unmeasured stays red
+    assert not ok and "NOT measured: ['GM1-INV-UNKNOWN']" in why, why
+
+
+@pytest.mark.parametrize("leg,lever,env,want,green", [
+    # the bench's own knob set (LEARNED + SHAPE given; STONES / FORCED / HIDDEN / TRIP unset)
+    ("inv", "check:known", {"COOP_SA_CASE_LEARNED": "+32:-", "COOP_SA_CASE_SHAPE": "+20,24:-"}, ("GM1-INV-UNKNOWN",), True),
+    ("inv", "check:learned", {"COOP_SA_CASE_LEARNED": "+32:-", "COOP_SA_CASE_SHAPE": "+20,24:-"}, ("GM1-INV-LEARNED",), True),
+    ("inv", "check:shape", {"COOP_SA_CASE_LEARNED": "+32:-", "COOP_SA_CASE_SHAPE": "+20,24:-"}, ("GM1-INV-SHAPE",), True),
+    ("inv", "check:capacity", {"COOP_SA_CASE_LEARNED": "+32:-", "COOP_SA_CASE_SHAPE": "+20,24:-"}, (), False),
+    ("inv", "check:allowed", {"COOP_SA_CASE_LEARNED": "+32:-", "COOP_SA_CASE_SHAPE": "+20,24:-"}, (), False),
+    ("trip", "nocheck", {}, (), False),
+])
+def test_a_lever_with_unset_knobs_judges_only_the_configured_rows(sa, leg, lever, env, want, green):
+    """THE S179 LEVER BENCH'S SHAPE: the unset knobs' rows read "not reached" and are out of the CAL; a lever whose every predicted row
+    they took calibrated nothing (red, named) -- never a vacuous green."""
+    r = _runs(r=dict(legs=leg, cal=True, lever=lever, env=env))["r"]
+    skip = sa.config_skip((leg,), env=env)
+    assert r["red"] == sorted(set(want) | set(skip) | (set() if green else {"S179-CAL"})), (r["red"], r["detail"].get("S179-CAL"))
+    for row in skip:
+        assert "not reached" in r["detail"][row], row
+    cal = r["detail"]["S179-CAL"]
+    if green:
+        assert "unpredicted reds: none" in cal and "rows whose shape was NOT measured: none" in cal, cal
+        for row in skip:
+            assert row in cal, (row, cal)
+    else:
+        assert "nothing calibrated" in cal, cal
 
 
 def test_the_route_refusals(sa):

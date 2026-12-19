@@ -1918,6 +1918,9 @@ def _manual_swap(g, rec: dict) -> bool:
     cb.poll(g, lambda s: on_list(s) and getattr(s, "menu_label", None) != l0, SEL_S, "the row two on")
     rec["l2"] = l2 = _label(g)
     rec["row2"] = getattr(g.state, "menu_selected", None)
+    # NGUI drops a direction press inside its REAL-TIME lockout after the last one (UICamera.GetDirection: mNextEvent = now +
+    # 0.175 s): a frame-counted wait is half as long at 60 fps, and the s179 regress read the Up swallowed at ~100 ms. Wall time.
+    time.sleep(0.25)
     g.press("up")
     back = cb.poll(g, lambda s: on_list(s, l0), SEL_S, "back on the first row") is not None
     trail.append((l0, l2))
