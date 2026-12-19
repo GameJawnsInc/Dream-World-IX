@@ -5,7 +5,7 @@ party and bag (rung 0, s168). Rung 1 (s179) lets the guest change support abilit
 the host, which checks it, applies it with stock primitives and answers. Rung 2 does the same for the Equip screen:
 **Equip a piece, Off (remove a piece), Optimize, and the Shift "Ability" optimize.**
 
-**Status: DESIGN. Nothing is built.** No engine edit, no build, no game launch has happened for s180.
+**Status: DESIGN, owner questions answered (2026-12-19). Nothing is built.** No engine edit, no build, no game launch has happened for s180.
 
 **Base:** the s179 engine as deployed (Memoria v2026.11.09 plus the patch stack s22-s179; the shared clone
 `C:\gd\FFIX\Memoria\Assembly-CSharp`, s179 one-PC bench green, `studies/field-coop/s179/BENCH.md`).
@@ -1078,6 +1078,10 @@ fold into GM2-WAIT and GM2-ONCE's offline halves.
 ---
 
 ## 12. Owner questions (product calls only)
+
+**Answered by the owner on 2026-12-19: all four recommendations taken.** Refuse onto a stack of 99; the host's
+Equip list refreshes under the cursor; one host line per Optimize, with its own words for the Ability optimize; one
+character at a time, with a "wait" line. The decisions and sections that cite these questions stand as written.
 
 1. **A full stack of 99.** When your partner takes a piece off (or swaps it out) and you already carry 99 of that piece,
    the stock game silently destroys the extra copy. Should co-op **refuse the change** (a buzz and "Your partner already
