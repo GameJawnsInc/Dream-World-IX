@@ -1393,6 +1393,11 @@ def _leg_key(d, check, rest, ctx: dict) -> None:
     if not _old_gate(d, check, rest, ctx):
         return
     cycles = []
+    # both ghosts SETTLED first: the guest's same-field kick (its one reload so the mirror arms) makes the host take the not-paired branch
+    # and DespawnGhost for ~0.5 s (NetSyncClient's `rs.Field == fld` test), and the D0 gate polls only the guest -- the s179 regress read
+    # 'before' inside that gap twice (host (-1, -1), respawned 30 frames later). A ghost that never comes still reads not reached.
+    _has = lambda gr: gr is not None and gr[0] not in (None, -1)
+    poll(host, lambda s: _has(ghost_rig(s)) and _has(ghost_rig(guest.state)), 3.0, "both ghosts re-spawned after the guest's same-field kick")
     gh0 = (ghost_rig(host.state), ghost_rig(guest.state))
     at = cb.mark(guest)
     out, pre, s = open_seated(guest)
@@ -2053,7 +2058,10 @@ def _leg_stall(d, check, rest, ctx: dict) -> None:
     bh, how = blackhole(d, PAST_GRACE_S)
     wch = close_watch(guest, base, "ending", PAST_GRACE_S + RAMP_S)
     poll(guest, lambda s: cb.count(cb.new(guest, at), "session ended -> reloading own autosave") > 0, PAST_GRACE_S + RAMP_S, "the ramp")
-    st = poll(guest, lambda s: s.ui_state in HUDS and s.control, RAMP_S, "the HUD after the Autoload")
+    # the close record WHOLE, as the world leg's poll (the s179 regress read the pre-reload FieldHUD with end None while the engine
+    # logged 'ended at a clear point after 78 ms'): an end that never lands still times out here, ui_ok False, red
+    st = poll(guest, lambda s: s.ui_state in HUDS and s.control and (_gm(s).get("last_close") or {}).get("end") is not None, RAMP_S,
+              "the HUD after the Autoload, the close record whole")
     if bh is not None:
         bh.done.wait(PAST_GRACE_S + 5.0)
     check("GM0-RAMP-FIELD-D", *judge_ramp(base, snap(st or guest.state), cb.new(guest, at), ui_ok=st is not None, words=wch.stop()))

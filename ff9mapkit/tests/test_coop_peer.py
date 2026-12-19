@@ -197,7 +197,10 @@ def test_wire_constants_match_the_live_patch_stack():
     for line in net_lines("NetSyncSocket.cs", r"public const Byte Type\w+ = "):
         m = re.search(r"Type(\w+) = (\d+);", line)
         types[m.group(1).lower()] = int(m.group(2))
-    assert types == {name: t for t, name in CP.TYPE_NAMES.items()}
+    # [ff9mapkit netsync s179] BY STAGE: TypeMenuRing (8) exists from the s179 patch on; an older stack names the other eight exactly
+    s179 = any(n.startswith("s179-") and n not in msr.DEAD for n in msr.stack())
+    assert types == {name: t for t, name in CP.TYPE_NAMES.items() if s179 or t != CP.TYPE_RING}
+    assert CP.TYPE_NAMES[CP.TYPE_RING] == "menuring" and CP.TYPE_RING == 8 and CP.FREEZE_SLOT_ORDER[-1] == CP.TYPE_RING
     stale = net_lines("NetSyncSocket.cs", r"private const Int32 StaleMs = ")
     assert stale and all(re.search(r"= 2000;", s) for s in stale)
     assert CP.STALE_S == 2.0

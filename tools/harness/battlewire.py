@@ -18254,6 +18254,12 @@ def gm_close_line_live_rule(is_set: bool, age_ms: int) -> bool:
     return bool(is_set) and 0 <= int(age_ms) < GM_GUEST_LINE_MS
 
 
+def sa_line_park_on_close_rule(line_is_sa: bool, line_live: bool) -> bool:
+    """[ff9mapkit netsync s179] NetSyncGuestMenu.SaLineParkOnCloseRule (GM1-CUT, G-33's other order): when the forced-close line arms, a
+    support-ability line that still LIVES is parked to show after it; an expired one is never revived, an s168 refusal line is untouched."""
+    return bool(line_is_sa) and bool(line_live)
+
+
 def gm_not_paired_line_rule(line_live: bool, peer_lost: bool) -> bool:
     """NetSyncGuestMenu.NotPairedLineRule (the W1 review's CR-2): the not-paired chain's state-29 arm yields to the peer-lost connecting line."""
     return bool(line_live) and not peer_lost
@@ -18726,3 +18732,1247 @@ def gm_registry_clashes(claims) -> list:
             out.append((space, int(ident), seen[key], feature))
         seen.setdefault(key, feature)
     return out
+
+
+# [ff9mapkit netsync s179] THE GUEST'S MAIN MENU, RUNG 1 -- SUPPORT ABILITIES (studies/field-coop/S168-DESIGN.md decisions 22-30 as amended
+# by "Grounding on the new base (s179)" G-1..G-34 and the review's G-35..G-42; the engine's NetSyncGuestMenu.cs / NetSyncClient.cs /
+# NetSyncSocket.cs / HarnessAgent.AppendGuestMenu, read off the s179 clone after the GM1-CUT fix: "guest menu selftest: OK (520 rows, 319 mutants caught)").
+# Option A: the stock AbilityUI runs on the guest over the seated copy; each SA change rides the guest's type-8 ring (kind 1 SA_SET), the
+# host re-checks it (the gates), applies it with stock primitives (two tripwires, a whole-snapshot rollback) and answers in section 13;
+# the guest holds <= 3 s, re-seats the member and redraws. Every rule below is the ENGINE's, term for term: the stand-in (fakegame's
+# `guestmenu_sa` rung) spends them and tests/test_coop_guest_menu_sa*.py pins each twin to the engine source BY STAGE (an s179 patch on the
+# stack, or a clone named by FF9_S179_CLONE carrying the s179 tag) and evaluates the proof's own single-expression rows against them.
+# Protocol 5, wire v15 (no bump), caps b3 (unchanged: rung 1 rides the guest-menu bit), section 12 policy b1 / applyMask b0.
+TYPE_RING = 8                                                        # NetSyncWire.TypeMenuRing: the shared ring's latest slot
+SECTION_MENU_ANSWERS = SECTION_GUEST_ANSWERS                         # 13: NetSyncState.SectionGuestMenuAnswers (decision 24)
+GM_APPLY_MASK_SA_SET, GM_POLICY_RUNG1 = 0x01, 0x02                   # section 12 applyMask b0 (SA sets) / policy b1 (this host is rung 1)
+GM_RING_FMT, GM_KIND_SA_SET, GM_RING_CAP, GM_RING_HEAD_LEN, GM_RING_ENTRY_HEAD_LEN = 1, 1, 4, 4, 5
+GM_SA_SET_FIXED_LEN, GM_SA_COUNT_MAX = 3, 255
+GM_ANS_FMT, GM_ANS_CAP, GM_SEC13_HEAD_LEN, GM_SEC13_ANS_LEN = 1, 8, 6, 5
+GM_HOLD_MS, GM_ANS_LIVE_MS, GM_HOST_LINE_MS = 3000, 5000, 4000
+GM_SEC13_MAX = 3 + GM_SEC13_HEAD_LEN + GM_SEC13_ANS_LEN * GM_ANS_CAP  # 49: section 13 at its maximum with its header
+GM_TRAIL_RESERVE_S168 = 430                                          # FROZEN: s168's TrailReserve (sections 7 and 8 at their maxima)
+GM_TRAIL_RESERVE_S179 = GM_TRAIL_RESERVE_S168 + GM_SEC13_MAX         # 479 (G-17): + section 13, which rides after 12 and before 7
+#: the state frame's section ORDER LAW with 13 (NetSyncGuestMenu.SectionOrderS179): 13 after 12 and before 7, 8 right after 7 and last
+GM_SECTION_ORDER_S179 = (0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 7, 8)
+
+
+def gm_trail_reserve_by_stage(stage: int) -> int:
+    """[ff9mapkit netsync s179] TrailReserve BY STAGE (GM0-FRAME's re-key): s168 430, s179 479."""
+    return GM_TRAIL_RESERVE_S179 if int(stage) >= 179 else GM_TRAIL_RESERVE_S168
+
+
+def gm_trail_reserve_of_s179(**kw) -> int:
+    """NetSyncGuestMenu.TrailReserveOf on the s179 engine: s168's sum + section 13 at its maximum with its header."""
+    return gm_trail_reserve_of(**kw) + 3 + GM_SEC13_HEAD_LEN + GM_SEC13_ANS_LEN * GM_ANS_CAP
+
+
+# ---- section 13's result codes (decision 24) -- LOWERCASE names (D-5): the harness's and the log lines' words
+(SA_APPLIED, SA_ALREADY, SA_STALE, SA_BATTLE, SA_BUSY, SA_LOCKED, SA_NOT_IN_PARTY, SA_UNKNOWN, SA_NOT_ALLOWED, SA_NOT_LEARNED, SA_STONES,
+ SA_SHAPE, SA_ENGINE, SA_OLDER, SA_MALFORMED, SA_LEVER) = range(16)
+SA_RESULT_NAMES = ("applied", "already", "stale", "battle", "busy", "locked", "not_in_party", "unknown", "not_allowed", "not_learned", "stones",
+                   "shape", "engine", "older", "malformed", "lever")
+#: the guest's LOCAL refusal codes (never on the wire) and the unlisted result
+SA_LOCAL_LINK, SA_LOCAL_FULL, SA_LOCAL_VIEW_ONLY, SA_LOCAL_HOLD = 32, 33, 34, 35
+SA_RESULT_MISSING = -1
+SA_PASS = 0xFF                                                       # every gate passed: the caller applies. Never on the wire.
+
+
+def sa_result_name(code: int) -> str:
+    """NetSyncGuestMenu.SaResultName: the name, "result_N" for an unassigned code."""
+    c = int(code)
+    return SA_RESULT_NAMES[c] if 0 <= c < len(SA_RESULT_NAMES) else f"result_{c}"
+
+
+def sa_refusal_name(code: int) -> str:
+    """NetSyncGuestMenu.SaRefusalName: a local refusal's word, else the result's name."""
+    return {SA_LOCAL_LINK: "link", SA_LOCAL_FULL: "ring_full", SA_LOCAL_VIEW_ONLY: "view_only", SA_LOCAL_HOLD: "no_answer",
+            SA_RESULT_MISSING: "unlisted"}.get(int(code)) or sa_result_name(code)
+
+
+# ---- `guestmenu check off <gate>` (G-30): one gate held off at a time
+SA_CHECK_NONE, SA_CHECK_LEARNED, SA_CHECK_CAPACITY, SA_CHECK_PARTY, SA_CHECK_KNOWN, SA_CHECK_ALLOWED, SA_CHECK_SHAPE = range(7)
+SA_CHECK_GATE_NAMES = ("none", "learned", "capacity", "party", "known", "allowed", "shape")
+_SA_CHECK_GATES = {SA_CHECK_LEARNED: (11,), SA_CHECK_CAPACITY: (12,), SA_CHECK_PARTY: (5,), SA_CHECK_KNOWN: (6,), SA_CHECK_ALLOWED: (9, 10),
+                   SA_CHECK_SHAPE: (13,)}
+
+
+def sa_check_gate_index(word) -> int:
+    """NetSyncGuestMenu.CheckGateIndex: learned..shape -> 1..6; -1 for any other word ("none" included)."""
+    return SA_CHECK_GATE_NAMES.index(word) if word in SA_CHECK_GATE_NAMES[1:] else -1
+
+
+def sa_check_skips_rule(check: int, gate: int) -> bool:
+    """NetSyncGuestMenu.CheckSkipsRule: the gate (decision 26's number) a `check off` code disables."""
+    return int(gate) in _SA_CHECK_GATES.get(int(check), ())
+
+
+def sa_check_gates_text(check: int) -> str:
+    """NetSyncGuestMenu.CheckGatesText: the gates a code disables, "9 and 10"."""
+    return " and ".join(str(k) for k in range(1, 14) if sa_check_skips_rule(check, k))
+
+
+# ---- THE U16 SEQ (NetSyncDialog.NextSeq / SeqAfter: skips 0, 65535 -> 1)
+def gm_next_seq(s: int) -> int:
+    return 1 if int(s) & 0xFFFF == 0xFFFF else (int(s) + 1) & 0xFFFF
+
+
+def gm_seq_after(seq: int, ref: int) -> bool:
+    """NetSyncDialog.SeqAfter: (Int16)(seq - ref) > 0."""
+    d = (int(seq) - int(ref)) & 0xFFFF
+    return 0 < d < 0x8000
+
+
+def sa_intake_seq_rule(through: int) -> int:
+    """NetSyncGuestMenu.SaIntakeSeqRule (gate 7, G-18): the seq after ``through`` on the skip-0 sequence."""
+    return gm_next_seq(through)
+
+
+def sa_seq_before_rule(seq: int) -> int:
+    """NetSyncGuestMenu.SaSeqBeforeRule (review WIRE-2): 1 -> 65535, else seq - 1 (0 reads 65535 as the C#'s u16 does)."""
+    s = int(seq) & 0xFFFF
+    return 65535 if s <= 1 else s - 1
+
+
+# ---- THE RING'S CODECS (decision 23): [fmt u8 = 1][epoch u16][n u8 <= 4] x [seq u16][kind u8][len u16][body]; kind 1's body
+# [charId u8][nBefore u8][i32 x nBefore][nAfter u8][i32 x nAfter], each set ascending
+def sa_sorted_set_rule(ids):
+    """NetSyncGuestMenu.SaSortedSetRule: a sorted copy; None when None, over 255 ids, or holding a negative or duplicate id."""
+    if ids is None:
+        return None
+    s = sorted(int(v) for v in ids)
+    if len(s) > GM_SA_COUNT_MAX:
+        return None
+    for k, v in enumerate(s):
+        if v < 0 or (k and v == s[k - 1]):
+            return None
+    return s
+
+
+def gm_ring_entry(seq: int, char: int = 0, before=(), after=(), *, kind: int = GM_KIND_SA_SET, body=None) -> dict:
+    """One GmRingEntry (kind 1 carries the sets; another kind its raw ``body``)."""
+    return {"seq": int(seq) & 0xFFFF, "kind": int(kind) & 0xFF, "char": int(char) & 0xFF,
+            "before": None if before is None else [int(v) for v in before], "after": None if after is None else [int(v) for v in after],
+            "body": None if body is None else bytes(body), "malformed": False}
+
+
+def _sa_set_body(char: int, before, after):
+    b0, a0 = sa_sorted_set_rule(before), sa_sorted_set_rule(after)
+    if b0 is None or a0 is None:
+        return None
+    out = bytearray((int(char) & 0xFF, len(b0)))
+    out += b"".join(_gm_struct.pack("<I", v & 0xFFFFFFFF) for v in b0)
+    out.append(len(a0))
+    out += b"".join(_gm_struct.pack("<I", v & 0xFFFFFFFF) for v in a0)
+    return bytes(out)
+
+
+def gm_write_ring(epoch: int, entries, cap: int = None):
+    """NetSyncGuestMenu.WriteRing / WriteRingCapped (THE CAP, G-17): None on any refusal (entries None or over RingCap, a None entry, a set
+    refused by SaSortedSetRule, a body over 65535, the whole over ``cap`` -- MaxPayload by default)."""
+    cap = WIRE_MAX_PAYLOAD if cap is None else int(cap)
+    if entries is None or len(entries) > GM_RING_CAP:
+        return None
+    b = bytearray((GM_RING_FMT,)) + _gm_struct.pack("<H", int(epoch) & 0xFFFF) + bytes((len(entries),))
+    for e in entries:
+        if e is None:
+            return None
+        body = _sa_set_body(e["char"], e["before"], e["after"]) if e["kind"] == GM_KIND_SA_SET else e.get("body")
+        if body is None or len(body) > 0xFFFF:
+            return None
+        b += _gm_struct.pack("<HBH", e["seq"] & 0xFFFF, e["kind"] & 0xFF, len(body)) + bytes(body)
+    return bytes(b) if len(b) <= cap else None
+
+
+def _sa_read_ids(b: bytes, at: int):
+    if at >= len(b):
+        return None, at
+    n = b[at]
+    at += 1
+    if at + 4 * n > len(b):
+        return None, at
+    ids = []
+    for _k in range(n):
+        v = _gm_struct.unpack_from("<i", b, at)[0]
+        at += 4
+        if v < 0 or v in ids:
+            return None, at
+        ids.append(v)
+    return ids, at
+
+
+def _sa_read_set(body: bytes):
+    if len(body) < GM_SA_SET_FIXED_LEN:
+        return None
+    before, at = _sa_read_ids(body, 1)
+    if before is None:
+        return None
+    after, at = _sa_read_ids(body, at)
+    if after is None or at != len(body):
+        return None
+    return body[0], before, after
+
+
+def gm_try_read_ring(payload, lenient: bool = False):
+    """NetSyncGuestMenu.TryReadRing (``lenient`` False) / TryWalkRing (True, the host's intake: a kind-1 body that does not decode keeps
+    its entry flagged ``malformed``, char its first byte or 0). Framing refusals stand either way. -> {fmt, epoch, entries} or None."""
+    p = bytes(payload) if payload is not None else None
+    if p is None or len(p) < GM_RING_HEAD_LEN or p[0] != GM_RING_FMT:
+        return None
+    n = p[3]
+    if n > GM_RING_CAP:
+        return None
+    at, es = GM_RING_HEAD_LEN, []
+    for _k in range(n):
+        if at + GM_RING_ENTRY_HEAD_LEN > len(p):
+            return None
+        seq, kind, ln = _gm_struct.unpack_from("<HBH", p, at)
+        at += GM_RING_ENTRY_HEAD_LEN
+        if at + ln > len(p):
+            return None
+        body = p[at:at + ln]
+        e = {"seq": seq, "kind": kind, "char": 0, "before": None, "after": None, "body": body, "malformed": False}
+        if kind == GM_KIND_SA_SET:
+            got = _sa_read_set(body)
+            if got is None:
+                if not lenient:
+                    return None
+                e.update(malformed=True, char=body[0] if ln > 0 else 0)
+            else:
+                e["char"], e["before"], e["after"] = got
+        es.append(e)
+        at += ln
+    if at != len(p):
+        return None
+    return {"fmt": p[0], "epoch": _gm_struct.unpack_from("<H", p, 1)[0], "entries": es}
+
+
+def gm_try_walk_ring(payload):
+    """NetSyncGuestMenu.TryWalkRing: the host's lenient walk."""
+    return gm_try_read_ring(payload, lenient=True)
+
+
+def gm_sa_answer(seq: int, char: int, result: int, kind: int = GM_KIND_SA_SET) -> dict:
+    return {"seq": int(seq) & 0xFFFF, "kind": int(kind) & 0xFF, "char": int(char) & 0xFF, "result": int(result) & 0xFF}
+
+
+def gm_write_answers(guest_epoch: int, through: int, answers):
+    """NetSyncGuestMenu.WriteAnswers (section 13's body): [fmt][guestEpoch u16][through u16][n] x [seq u16][kind][charId][result]; None for
+    None or over AnsCap answers."""
+    if answers is None or len(answers) > GM_ANS_CAP:
+        return None
+    b = bytearray((GM_ANS_FMT,)) + _gm_struct.pack("<HH", int(guest_epoch) & 0xFFFF, int(through) & 0xFFFF) + bytes((len(answers),))
+    for a in answers:
+        b += _gm_struct.pack("<HBBB", a["seq"] & 0xFFFF, a["kind"] & 0xFF, a["char"] & 0xFF, a["result"] & 0xFF)
+    return bytes(b)
+
+
+def gm_try_read_answers(body):
+    """NetSyncGuestMenu.TryReadAnswers: refuses None, short, fmt != 1, n over AnsCap or any length but HeadLen + AnsLen x n (a result past
+    15 is kept). -> {fmt, guest_epoch, through, answers} or None."""
+    b = bytes(body) if body is not None else None
+    if b is None or len(b) < GM_SEC13_HEAD_LEN or b[0] != GM_ANS_FMT:
+        return None
+    n = b[5]
+    if n > GM_ANS_CAP or len(b) != GM_SEC13_HEAD_LEN + GM_SEC13_ANS_LEN * n:
+        return None
+    ans = []
+    for k in range(n):
+        seq, kind, char, res = _gm_struct.unpack_from("<HBBB", b, GM_SEC13_HEAD_LEN + GM_SEC13_ANS_LEN * k)
+        ans.append({"seq": seq, "kind": kind, "char": char, "result": res})
+    ge, th = _gm_struct.unpack_from("<HH", b, 1)
+    return {"fmt": b[0], "guest_epoch": ge, "through": th, "answers": ans}
+
+
+def gm_section_order_rule(ids) -> bool:
+    """NetSyncGuestMenu.SectionOrderRule: each id known and at most once in SectionOrderS179's order; 8 (when present) last, right after 7."""
+    if ids is None:
+        return False
+    ids = [int(v) for v in ids]
+    pos = -1
+    for v in ids:
+        if v < 0 or v > 255 or v not in GM_SECTION_ORDER_S179:
+            return False
+        at = GM_SECTION_ORDER_S179.index(v)
+        if at <= pos:
+            return False
+        pos = at
+    if SECTION_DRESS not in ids:
+        return True
+    i8 = ids.index(SECTION_DRESS)
+    return i8 == len(ids) - 1 and i8 > 0 and ids[i8 - 1] == SECTION_DIALOG
+
+
+def gm_section_order_by_stage(stage: int) -> tuple:
+    """The type-5 section order BY STAGE (GM0-FRAME's re-key): both stages list 13 between 12 and 7; s168 reserved it, s179 sends it, and
+    13 may ride without 12 from s179 (G-28)."""
+    return GM_SECTION_ORDER_S179 if int(stage) >= 179 else GM_SECTION_ORDER_S168
+
+
+def host_apply_mask_rule(apply_off: bool) -> int:
+    """NetSyncGuestMenu.HostApplyMaskRule: b0 unless this host's `apply off`."""
+    return 0 if apply_off else GM_APPLY_MASK_SA_SET
+
+
+def gm_bench_block_bits_by_stage(stage: int, apply_off: bool = False) -> tuple:
+    """A bench (or live) section 12's bytes 1 and 2 -- (policy, applyMask) -- BY STAGE: s168 (0, 0); s179 (0x02, 0x01), 0x00 under
+    `apply off` (policy b1 stays set: G-16)."""
+    if int(stage) < 179:
+        return GM_POLICY_S168, GM_APPLY_MASK_S168
+    return GM_POLICY_RUNG1, host_apply_mask_rule(apply_off)
+
+
+def sa_block_bits_rule(frame) -> tuple:
+    """NetSyncGuestMenu.SaBlockBitsRule: section 12's (policy, applyMask) of a type-5 payload; (-1, -1) without a fmt-1 section 12."""
+    body = old_try_read_section(frame, SECTION_GUEST_MENU) if frame is not None else None
+    if body is None or len(body) < 3 or body[0] != GM_MENU_FMT:
+        return -1, -1
+    return body[1], body[2]
+
+
+def sa_has_seat_section_rule(frame) -> bool:
+    """NetSyncGuestMenu.SaHasSeatSectionRule (review CR-3): the frame carries section 12."""
+    return frame is not None and old_try_read_section(frame, SECTION_GUEST_MENU) is not None
+
+
+def sa_host_epoch_of(frame):
+    """NetSyncGuestMenu.SaHostEpochOf: the host epoch from the frame's section 7 header (None when none parses)."""
+    if frame is None:
+        return None
+    v = parse_dialog_section(old_try_read_section(frame, SECTION_DIALOG) or b"")
+    return None if v is None else v["epoch"]
+
+
+def gm_sec13_send_rule(host_sections: bool, host_role: bool, own_caps: int, peer_caps: int, peer_live: bool, ring_live: bool,
+                       answer_age_ms: int) -> bool:
+    """NetSyncGuestMenu.Sec13SendRule (G-28: its OWN rule, never section 12's): host sections and the host role, b3 on both words, the peer
+    live, and the guest's type 8 live or the newest answer under AnsLiveMs old (-1 = none)."""
+    return (bool(host_sections) and bool(host_role) and ww_feature_on(own_caps, peer_caps, WW_CAP_GUEST_MENU) and bool(peer_live)
+            and (bool(ring_live) or 0 <= int(answer_age_ms) < GM_ANS_LIVE_MS))
+
+
+def gm_sec13_fits_rule(frame_len: int, body_len: int) -> bool:
+    """NetSyncGuestMenu.Sec13FitsRule: Sec12FitsRule with TrailReserve less section 13's own share."""
+    return gm_sec12_fits_rule(frame_len, body_len, GM_TRAIL_RESERVE_S179 - GM_SEC13_MAX)
+
+
+# ---- THE HOST GATES (decision 26 as amended by G-6..G-10, D-9..D-13): pure over a facts dict and a modelled PLAYER dict
+GM_UI_BUSY_STATES = frozenset(("GameOver", "Title", "PreEnding", "Ending", "EndGame", "QuadMist", "QuadMistBattle"))
+SA_GATE_NUMBERS = (1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13)
+
+
+def sa_facts(**kw) -> dict:
+    """A GmSaFacts: caps on, the mask this host stamps, gMode, the UI state, at the title, its LockEquippedAbilities, the party (slots of
+    sa_player dicts, None = empty), `check off`, and ``known`` (gate 6: an id in BOTH ff9abil tables; a callable)."""
+    f = {"caps_on": True, "apply_mask": GM_APPLY_MASK_SA_SET, "gmode": 1, "ui_state": "Ability", "at_title": False, "lock": 0,
+         "party": [None] * 4, "check_off": SA_CHECK_NONE, "known": lambda i: 0 <= int(i) < 64}
+    unknown = set(kw) - set(f)
+    if unknown:
+        raise KeyError(f"sa_facts: no field {sorted(unknown)}")
+    f.update(kw)
+    return f
+
+
+def sa_player(index: int, sa=(), *, forced=(), hidden=(), banish=(), max_capa: int = 99, gem=None, on_list=None, taught=(), has_ap=True,
+              mastered=None, hierarchies=(), name=None) -> dict:
+    """A modelled PLAYER for the gates: ``sa`` saExtended, the derived sets, max.capa, ``gem`` {id: cost} (a forced id costs 0; a missing
+    one 1), ``on_list`` the preset's learnable ids (None = every id), ``taught`` ids an equipped item teaches, ``has_ap``, ``mastered``
+    (None = every listed id), ``hierarchies`` (lists in boost order: GetHierarchyFromAnySA; an id in none is its own one-id list)."""
+    return {"index": int(index), "sa": set(int(v) for v in sa), "forced": set(forced), "hidden": set(hidden), "banish": set(banish),
+            "max_capa": int(max_capa), "gem": dict(gem or {}), "on_list": None if on_list is None else set(on_list), "taught": set(taught),
+            "has_ap": bool(has_ap), "mastered": None if mastered is None else set(mastered),
+            "hierarchies": [list(h) for h in hierarchies], "name": name}
+
+
+def sa_ui_busy_rule(state) -> bool:
+    """NetSyncGuestMenu.SaUiBusyRule (gate 3, G-10)."""
+    return str(state) in GM_UI_BUSY_STATES
+
+
+def sa_one_member_rule(party, p) -> bool:
+    """NetSyncGuestMenu.SaOneMemberRule (gate 5, D-11): exactly one slot with p's Index, and it IS p."""
+    if party is None or p is None:
+        return False
+    hits = [m for m in party if m is not None and m["index"] == p["index"]]
+    return len(hits) == 1 and hits[0] is p
+
+
+def sa_member_of_rule(party, char: int, slot_keyed: bool = False):
+    """NetSyncGuestMenu.SaMemberOfRule: C by CharacterId (``slot_keyed``: the GM1-SLOT mutant's slot index)."""
+    if party is None:
+        return None
+    if slot_keyed:
+        return party[int(char)] if int(char) < len(party) else None
+    return next((m for m in party if m is not None and m["index"] == int(char)), None)
+
+
+def _sa_gem(p, s) -> int:
+    return 0 if s in p["forced"] else int(p["gem"].get(s, 1))
+
+
+def sa_learned_rule(p, s) -> bool:
+    """NetSyncGuestMenu.SaLearnedRule (gate 11, stock CheckSAType's order, D-12): on the preset's list, then taught by equipment, else no AP,
+    else mastered."""
+    if p["on_list"] is not None and s not in p["on_list"]:
+        return False
+    if s in p["taught"]:
+        return True
+    if not p["has_ap"]:
+        return True
+    return p["mastered"] is None or s in p["mastered"]
+
+
+def _sa_hierarchy(p, s) -> list:
+    return next((h for h in p["hierarchies"] if s in h), [s])
+
+
+def sa_shape_rule(p, diff, after) -> bool:
+    """NetSyncGuestMenu.SaShapeRule (gate 13, G-9): the non-forced difference in ONE hierarchy, regular in ``after``."""
+    nf = [s for s in diff if s not in p["forced"]]
+    if not nf:
+        return True
+    h = _sa_hierarchy(p, nf[0])
+    if any(s not in h for s in nf):
+        return False
+    for i in range(1, len(h)):
+        if h[i] in after and h[i] not in p["forced"] and h[i - 1] not in after and h[i - 1] not in p["forced"]:
+            return False
+    return True
+
+
+def sa_host_gates(f: dict, p, before, after, *, deleted=(), negative_ok: bool = False) -> int:
+    """NetSyncGuestMenu.HostSaGates -> SA_PASS or the first refusal (``deleted``: gate numbers a proof mutant deletes; ``negative_ok``:
+    gate 6's negative-id mutant). A fault answers SA_ENGINE (D-13), never a raise."""
+    try:
+        if f is None or before is None or after is None:
+            return SA_MALFORMED
+        on = lambda g: g not in deleted and not sa_check_skips_rule(f["check_off"], g)          # noqa: E731
+        if on(1) and (not f["caps_on"] or (int(f["apply_mask"]) & GM_APPLY_MASK_SA_SET) == 0):
+            return SA_LEVER
+        if on(2):
+            if f["gmode"] in (2, 4):
+                return SA_BATTLE
+            if f["gmode"] not in (1, 3) or not any(m is not None for m in (f["party"] or ())):
+                return SA_BUSY
+        if on(3):
+            if f["ui_state"] in ("BattleHUD", "BattleResult"):
+                return SA_BATTLE
+            if f["at_title"] or sa_ui_busy_rule(f["ui_state"]):
+                return SA_BUSY
+        if on(4) and int(f["lock"]) in (1, 3):
+            return SA_LOCKED
+        if p is None:
+            return SA_NOT_IN_PARTY
+        if on(5) and not sa_one_member_rule(f["party"], p):
+            return SA_NOT_IN_PARTY
+        known = lambda ids: all((v >= 0 or negative_ok) and f["known"](v) for v in ids)          # noqa: E731
+        if on(6) and (not known(before) or not known(after)):
+            return SA_UNKNOWN
+        bs, aset = set(before), set(after)
+        if on(8):
+            if p["sa"] == aset:
+                return SA_ALREADY
+            if p["sa"] != bs:
+                return SA_STALE
+        diff = [s for s in bs if s not in aset] + [s for s in aset if s not in bs]
+        if on(9) and any(s in p["forced"] for s in diff):
+            return SA_NOT_ALLOWED
+        if on(10) and any(s in p["hidden"] or s in p["banish"] for s in diff):
+            return SA_NOT_ALLOWED
+        if on(11) and any(s not in bs and not sa_learned_rule(p, s) for s in aset):
+            return SA_NOT_LEARNED
+        if on(12) and sum(_sa_gem(p, s) for s in aset) > p["max_capa"]:
+            return SA_STONES
+        if on(13) and not sa_shape_rule(p, diff, aset):
+            return SA_SHAPE
+        return SA_PASS
+    except Exception:                                                   # noqa: BLE001 -- the engine's catch: ENGINE, never a throw
+        return SA_ENGINE
+
+
+def sa_diff_text(before, after) -> str:
+    """NetSyncGuestMenu.SaDiffText: "+X -Y" in their order, "no change" when none."""
+    parts = [f"+{v}" for v in after if v not in before] + [f"-{v}" for v in before if v not in after]
+    return " ".join(parts) if parts else "no change"
+
+
+# ---- THE HOST LEDGER (decision 28; gate 7; G-35 the gap SKIPPED, G-36 fresh adoption of the ring's oldest entry)
+#: the intake's proof mutants (LedgerMut*): each one bit of the engine's mask, here a name
+SA_LEDGER_MUTANTS = ("no_epoch_reset", "repeats", "plus_one", "defer_apply", "strict", "gap_waits", "fresh_unseeded")
+
+
+def host_ledger() -> dict:
+    """A fresh HostLedger (its counters monotonic across Reset)."""
+    return {"have_epoch": False, "guest_epoch": 0, "through": 0, "last": [], "have_answer": False, "last_answer_tick": 0,
+            "intents_rx": 0, "applied": 0, "refused": 0, "apply_count": 0, "last_why": None, "last_char": -1, "resets": 0, "gap_skips": 0,
+            "deferred": None}
+
+
+def ledger_reset(l: dict) -> None:
+    """HostLedger.Reset: the epoch, through, the answers and the answer tick (the counters survive)."""
+    l.update(have_epoch=False, guest_epoch=0, through=0, last=[], have_answer=False, last_answer_tick=0, deferred=None)
+
+
+def ledger_intake(l: dict, payload, decide, now: int = 0, mut=(), on_line=None) -> bool:
+    """NetSyncGuestMenu.LedgerIntake: one type-8 payload through the ledger; ``decide(entry) -> (result, wrote)`` for each NEW kind-1 entry
+    (a kind this build does not implement answers OLDER, a malformed kind-1 body MALFORMED: neither reaches ``decide``). True when the
+    ledger changed. ``mut`` names SA_LEDGER_MUTANTS; ``on_line`` receives each log line the engine writes."""
+    say = on_line or (lambda _t: None)
+    changed = False
+    if l is None or payload is None or decide is None:
+        return False
+    ring = gm_try_read_ring(payload, lenient="strict" not in mut)
+    if ring is None:
+        return False
+    if not l["have_epoch"] or ring["epoch"] != l["guest_epoch"]:
+        if l["have_epoch"]:
+            l["resets"] += 1
+            say(log_sa_epoch_changed(l["guest_epoch"], ring["epoch"], l["through"]))
+        if "no_epoch_reset" not in mut or not l["have_epoch"]:
+            ledger_reset(l)
+        l["have_epoch"], l["guest_epoch"] = True, ring["epoch"]
+        changed = True
+    if l["through"] == 0 and ring["entries"] and not ({"fresh_unseeded", "gap_waits"} & set(mut)):
+        l["through"] = sa_seq_before_rule(ring["entries"][0]["seq"])
+    for e in ring["entries"]:
+        nxt = (l["through"] + 1) & 0xFFFF if "plus_one" in mut else sa_intake_seq_rule(l["through"])
+        if e["seq"] != nxt:
+            if "repeats" in mut and not gm_seq_after(e["seq"], l["through"]):
+                decide(e)
+            if "gap_waits" in mut or not gm_seq_after(e["seq"], l["through"]):
+                continue
+            l["gap_skips"] += 1
+            say(log_sa_gap_skip(l["through"], e["seq"]))
+        wrote = False
+        if e["kind"] != GM_KIND_SA_SET:
+            res = SA_OLDER
+        elif e["malformed"] or e["before"] is None or e["after"] is None:
+            res = SA_MALFORMED
+        elif "defer_apply" in mut:
+            if l["deferred"] is not None:
+                decide(l["deferred"])
+            l["deferred"] = e
+            res = SA_APPLIED
+        else:
+            res, wrote = decide(e)
+        if wrote:
+            l["apply_count"] += 1
+        l["through"] = e["seq"]
+        l["last"].append(gm_sa_answer(e["seq"], e["char"], res, e["kind"]))
+        del l["last"][:-GM_ANS_CAP]
+        l["have_answer"], l["last_answer_tick"] = True, int(now)
+        l["intents_rx"] += 1
+        if res == SA_APPLIED:
+            l["applied"] += 1
+        elif res != SA_ALREADY:
+            l["refused"] += 1
+        l["last_why"], l["last_char"] = sa_result_name(res), e["char"]
+        if res in (SA_OLDER, SA_MALFORMED):
+            say(log_sa_host_refused(f"character {e['char']}", res, e["seq"]))
+        changed = True
+    return changed
+
+
+def host_answers_body_of(l: dict):
+    """NetSyncGuestMenu.HostAnswersBodyOf: section 13's body, None before the ledger's first ring."""
+    return None if l is None or not l["have_epoch"] else gm_write_answers(l["guest_epoch"], l["through"], l["last"])
+
+
+# ---- THE GUEST'S RING OWNER (decisions 23, 25, 28; G-17, G-20, G-21; review WIRE-3/4, CR-3, SPEC-2)
+GM_ENQ_OK, GM_ENQ_FULL, GM_ENQ_CAP, GM_ENQ_DOWN, GM_ENQ_BAD = range(5)
+GM_TL_NONE, GM_TL_EQUAL, GM_TL_QUEUED, GM_TL_REFUSED = range(4)
+GM_RS_OK, GM_RS_GATED, GM_RS_VIEW_ONLY = range(3)
+SA_RING_MUTANTS = ("send_while_down", "no_chain", "avoid_last_only", "no_cap", "full_unchecked")
+SA_ANSWER_MUTANTS = ("no_expiry", "any_epoch", "chain_kept", "no_host_epoch", "drop_ignored", "voids_unread", "late_ignored",
+                     "reseat_any_frame", "void_not_late")                # void_not_late: the review's round 2, LEDGER2-1
+
+
+def sa_ring() -> dict:
+    """A fresh GmSaRing (its counters monotonic for the process)."""
+    return {"have_epoch": False, "epoch": 0, "prev_epoch": 0, "last_seq": 0, "entries": [], "sent_tick": [], "voided_chars": [],
+            "published": None, "sent": 0, "ring_full": 0, "over_cap": 0, "down": 0, "starts": 0, "voided": 0, "have_host_epoch": False,
+            "host_epoch": 0, "last_ans_seq": -1, "last_ans_result": -1, "answered": 0, "chain_drops": 0, "hold_drops": 0, "host_voids": 0,
+            "reseats": 0, "swallowed": 0, "late_drops": [], "reseat_wait": [], "late_applied": 0, "buzzes": 0}
+
+
+def sa_chain_before_rule(pending, char: int, wire_before):
+    """NetSyncGuestMenu.SaChainBeforeRule (THE CAS CHAIN): the newest pending kind-1 entry's ``after`` for ``char``, else the wire set."""
+    for e in reversed(list(pending or ())):
+        if e is not None and e["kind"] == GM_KIND_SA_SET and e["char"] == int(char) and e["after"] is not None:
+            return e["after"]
+    return wire_before
+
+
+def sa_ring_enqueue(r: dict, char: int, wire_before, after, link_live: bool, now: int, publish=None, mut=()) -> int:
+    """NetSyncGuestMenu.SaRingEnqueue: DOWN (the link, or no epoch), FULL (RingCap pending), CAP (a set refused, or the ring over
+    MaxPayload), else OK -- queued with the next seq, ``before`` the chain's, the whole ring handed to ``publish``."""
+    try:
+        if r is None or wire_before is None or after is None:
+            return GM_ENQ_BAD
+        if (not link_live or not r["have_epoch"]) and "send_while_down" not in mut:
+            r["down"] += 1
+            return GM_ENQ_DOWN
+        if len(r["entries"]) >= GM_RING_CAP and "full_unchecked" not in mut:
+            r["ring_full"] += 1
+            return GM_ENQ_FULL
+        before = sa_sorted_set_rule(wire_before if "no_chain" in mut else sa_chain_before_rule(r["entries"], char, wire_before))
+        a = sa_sorted_set_rule(after)
+        if before is None or a is None:
+            r["over_cap"] += 1
+            return GM_ENQ_CAP
+        e = gm_ring_entry(gm_next_seq(r["last_seq"]), char, before, a)
+        data = gm_write_ring(r["epoch"], r["entries"] + [e], (1 << 31) if "no_cap" in mut else WIRE_MAX_PAYLOAD)
+        if data is None:
+            r["over_cap"] += 1
+            return GM_ENQ_CAP
+        r["entries"].append(e)
+        r["sent_tick"].append(int(now))
+        r["last_seq"] = e["seq"]
+        r["sent"] += 1
+        r["published"] = data
+        if publish is not None:
+            try:
+                publish(data)
+            except Exception:                                           # noqa: BLE001 -- the out slot's own try
+                pass
+        return GM_ENQ_OK
+    except Exception:                                                   # noqa: BLE001
+        return GM_ENQ_BAD
+
+
+def sa_ring_bytes(r: dict):
+    """NetSyncGuestMenu.SaRingBytes: the whole ring while any entry is pending, else None."""
+    return None if r is None or not r["entries"] else gm_write_ring(r["epoch"], r["entries"])
+
+
+def sa_ring_start(r: dict, draw, mut=()) -> int:
+    """NetSyncGuestMenu.SaRingStart (G-20, a new transport): a new epoch from ``draw(avoid, avoid2)`` avoiding the current and the kept
+    previous one, the seq restarted, pending entries VOIDED (their members to voided_chars), late drops cleared. -> entries voided."""
+    if r is None or draw is None:
+        return 0
+    e = draw(r["epoch"], r["epoch"] if "avoid_last_only" in mut else r["prev_epoch"])
+    voided = len(r["entries"])
+    for v in r["entries"]:
+        if v["char"] not in r["voided_chars"]:
+            r["voided_chars"].append(v["char"])
+    r["entries"], r["sent_tick"], r["late_drops"], r["published"] = [], [], [], None
+    r.update(prev_epoch=r["epoch"], epoch=int(e) & 0xFFFF, have_epoch=True, last_seq=0)
+    r["starts"] += 1
+    r["voided"] += voided
+    return voided
+
+
+def sa_ring_bench_release(r: dict, mut=()) -> None:
+    """NetSyncGuestMenu.SaRingBenchRelease (G-42, review WIRE-3): the bench's ring starts over -- no entries, voids, late drops or waits,
+    nothing published, NO epoch (the next `frame` draws one), seq 0."""
+    if r is None or "keeps_ring" in mut:
+        return
+    r.update(entries=[], sent_tick=[], voided_chars=[], late_drops=[], reseat_wait=[], published=None, have_epoch=False, last_seq=0,
+             have_host_epoch=False)
+
+
+def sa_pending_for(r: dict, char: int) -> bool:
+    return any(e["char"] == int(char) for e in r["entries"])
+
+
+def _sa_drop_member(r: dict, char: int) -> int:
+    keep = [(e, t) for e, t in zip(r["entries"], r["sent_tick"] + [None] * len(r["entries"])) if e["char"] != int(char)]
+    n = len(r["entries"]) - len(keep)
+    r["entries"] = [e for e, _t in keep]
+    r["sent_tick"] = [t for _e, t in keep if t is not None]
+    return n
+
+
+# ---- THE MEMBER DATA CHECK (W1i) AND THE PRESS (W1j)
+def member_data_rule(seated_set, wire_ids, wire_count: int) -> bool:
+    """NetSyncGuestMenu.MemberDataRule: editable only when the wire count is under 255 and the seated set equals the wire set AS SETS."""
+    if seated_set is None or wire_ids is None or int(wire_count) >= GM_SA_COUNT_MAX:
+        return False
+    w, s = sa_sorted_set_rule(wire_ids), sa_sorted_set_rule(seated_set)
+    return w is not None and s is not None and w == s
+
+
+def sa_view(char: int, editable: bool, wire_set=()) -> dict:
+    """A GmSaView (``wire_set`` sorted, or None when not a set)."""
+    return {"char": int(char), "editable": bool(editable), "wire_set": None if wire_set is None else sa_sorted_set_rule(wire_set),
+            "hold": False}
+
+
+def sa_head_rule(live: bool, pair_on: bool, policy: int, apply_mask: int, view, pending: int) -> int:
+    """NetSyncGuestMenu.SaHeadRule: 0 = forward; else LINK (the link, or no section 12), OLDER (pair off, or policy b1 clear: an s168 host),
+    LEVER (applyMask b0 clear), VIEW_ONLY, FULL (RingCap pending)."""
+    if not live or int(policy) < 0 or int(apply_mask) < 0:
+        return SA_LOCAL_LINK
+    if not pair_on or (int(policy) & GM_POLICY_RUNG1) == 0:
+        return SA_OLDER
+    if (int(apply_mask) & GM_APPLY_MASK_SA_SET) == 0:
+        return SA_LEVER
+    if view is None or not view["editable"] or view["wire_set"] is None:
+        return SA_LOCAL_VIEW_ONLY
+    if int(pending) >= GM_RING_CAP:
+        return SA_LOCAL_FULL
+    return 0
+
+
+def sa_chain_mismatch_rule(r: dict, char: int, seated_set, wire_set) -> bool:
+    """HEAD's review GUEST-3 term (G-39): with an entry for C pending, the seated copy must hold the chain's head (SaChainBeforeRule);
+    True = refuse with SA_LOCAL_FULL, nothing written or queued."""
+    if not sa_pending_for(r, char):
+        return False
+    return sa_sorted_set_rule(seated_set) != sa_sorted_set_rule(sa_chain_before_rule(r["entries"], char, wire_set))
+
+
+# ---- THE ANSWER READER (W1l; review WIRE-4 the late window, CR-3 the deferred re-seat, SPEC-2 the buzz)
+def sa_refused_rule(code: int) -> bool:
+    """A refusal: neither APPLIED nor ALREADY nor an unlisted result."""
+    return int(code) not in (SA_APPLIED, SA_ALREADY, SA_RESULT_MISSING)
+
+
+def sa_answer_buzz_rule(code: int) -> bool:
+    """NetSyncGuestMenu.SaAnswerBuzzRule (G-40): every refusal and the hold's own drop play 102; never APPLIED, ALREADY or unlisted."""
+    return sa_refused_rule(code)
+
+
+def _sa_act(acts, char, code, seq, from_fresh, **kw):
+    acts.append(dict({"char": int(char), "code": int(code), "seq": int(seq), "from_fresh": bool(from_fresh), "late": False,
+                      "deferred": False, "reseat_only": False}, **kw))
+
+
+def _sa_answer_for(a: dict, seq: int) -> int:
+    res = SA_RESULT_MISSING
+    for x in a["answers"]:
+        if x["seq"] == int(seq):
+            res = x["result"]
+    return res
+
+
+def sa_reader_step(r: dict, fresh, now: int, session_ended: bool, drop_armed: bool = False, mut=()) -> tuple:
+    """NetSyncGuestMenu.SaReaderStep (pure over ``r``) -> ``(changed, drop_armed, acts)``: (0) the waiting re-seats, (1) a host epoch change
+    voids every pending entry, (2) section 13 for THIS guest epoch resolves every pending entry at or below `through` (THE CAS CHAIN drops a
+    refused member's later entries; `intent drop` swallows one read), (2b) a LATE applied answer for a dropped entry, (3) THE HOLD'S CAP and
+    the session's end, (4) a new transport's voids. Each act {char, code, seq, from_fresh, late, deferred, reseat_only}."""
+    acts = []
+    changed = False
+    try:
+        if r is None:
+            return False, drop_armed, acts
+        # (0) the waiting re-seats (CR-3)
+        if r["reseat_wait"]:
+            has12 = sa_has_seat_section_rule(fresh)
+            keep = []
+            for w in r["reseat_wait"]:
+                due = has12 or session_ended or _ww_i32(int(now) - w["tick"]) >= GM_HOLD_MS
+                if not sa_pending_for(r, w["char"]) and not due:
+                    keep.append(w)
+                    continue
+                if sa_pending_for(r, w["char"]):
+                    continue
+                _sa_act(acts, w["char"], SA_RESULT_MISSING, -1, has12, reseat_only=True)
+            r["reseat_wait"] = keep
+        here = len(acts)
+        if fresh is not None:
+            he = sa_host_epoch_of(fresh)
+            if he is not None:
+                if r["have_host_epoch"] and he != r["host_epoch"] and r["entries"] and "no_host_epoch" not in mut:
+                    seen = []
+                    for e in r["entries"]:
+                        if e["char"] in seen:
+                            continue
+                        seen.append(e["char"])
+                        _sa_act(acts, e["char"], SA_LOCAL_HOLD, e["seq"], True)
+                    if "void_not_late" not in mut:              # LEDGER2-1: a restarted host may still drain the ring (fresh adoption)
+                        for e in r["entries"]:
+                            if len(r["late_drops"]) < GM_RING_CAP * 4:
+                                r["late_drops"].append({"seq": e["seq"], "char": e["char"], "tick": int(now)})
+                    r["host_voids"] += len(r["entries"])
+                    r["entries"], r["sent_tick"] = [], []
+                    changed = True
+                r["have_host_epoch"], r["host_epoch"] = True, he
+            body = old_try_read_section(fresh, SECTION_MENU_ANSWERS)
+            a = gm_try_read_answers(body) if body is not None else None
+            if (r["entries"] and r["have_epoch"] and a is not None and (a["guest_epoch"] == r["epoch"] or "any_epoch" in mut)
+                    and not gm_seq_after(r["entries"][0]["seq"], a["through"])):
+                if drop_armed and "drop_ignored" not in mut:
+                    drop_armed = False
+                    r["swallowed"] += 1
+                elif _sa_resolve(r, a, acts, mut):
+                    changed = True
+            if "late_ignored" not in mut:
+                _sa_late_step(r, a, acts, mut)
+        r["late_drops"] = [d for d in r["late_drops"] if not (session_ended or _ww_i32(int(now) - d["tick"]) >= GM_ANS_LIVE_MS)]
+        expired = []
+        for k, e in enumerate(r["entries"]):
+            if e["char"] in expired:
+                continue
+            sent = r["sent_tick"][k] if k < len(r["sent_tick"]) else int(now)
+            if session_ended or ("no_expiry" not in mut and _ww_i32(int(now) - sent) >= GM_HOLD_MS):
+                expired.append(e["char"])
+        for c in expired:
+            seq = next(e["seq"] for e in r["entries"] if e["char"] == c)
+            if not session_ended:
+                for e in r["entries"]:
+                    if e["char"] == c and len(r["late_drops"]) < GM_RING_CAP * 4:
+                        r["late_drops"].append({"seq": e["seq"], "char": c, "tick": int(now)})
+            r["hold_drops"] += _sa_drop_member(r, c)
+            _sa_act(acts, c, SA_LOCAL_HOLD, seq, False)
+            changed = True
+        if "voids_unread" not in mut:
+            for c in r["voided_chars"]:
+                _sa_act(acts, c, SA_LOCAL_HOLD, -1, False)
+            r["voided_chars"] = []
+        if not r["entries"]:
+            r["have_host_epoch"] = False
+        if "reseat_any_frame" not in mut and not sa_has_seat_section_rule(fresh):
+            for act in acts[here:]:
+                if act["from_fresh"]:
+                    act["deferred"] = True
+                    if not any(w["char"] == act["char"] for w in r["reseat_wait"]):
+                        r["reseat_wait"].append({"char": act["char"], "seq": 0, "tick": int(now)})
+        return changed, drop_armed, acts
+    except Exception:                                                   # noqa: BLE001 -- the engine's catch
+        return changed, drop_armed, acts
+
+
+def _sa_resolve(r: dict, a: dict, acts: list, mut) -> bool:
+    touched, code, seq_of, removed = [], {}, {}, False
+    k = 0
+    while k < len(r["entries"]):
+        e = r["entries"][k]
+        if gm_seq_after(e["seq"], a["through"]):
+            k += 1
+            continue
+        res = _sa_answer_for(a, e["seq"])
+        del r["entries"][k]
+        if k < len(r["sent_tick"]):
+            del r["sent_tick"][k]
+        removed = True
+        r["answered"] += 1
+        r["last_ans_seq"], r["last_ans_result"] = e["seq"], res
+        if e["char"] not in touched:
+            touched.append(e["char"])
+        if e["char"] not in code or not sa_refused_rule(code[e["char"]]):
+            code[e["char"]], seq_of[e["char"]] = res, e["seq"]
+    if "chain_kept" not in mut:
+        for c in touched:
+            if sa_refused_rule(code[c]):
+                r["chain_drops"] += _sa_drop_member(r, c)
+    for c in touched:
+        if not sa_pending_for(r, c):
+            _sa_act(acts, c, code[c], seq_of[c], True)
+    return removed
+
+
+def _sa_late_step(r: dict, a, acts: list, mut=()) -> None:
+    if not r["late_drops"] or not r["have_epoch"] or a is None or a["guest_epoch"] != r["epoch"]:
+        return
+    keep = []
+    for d in r["late_drops"]:
+        if gm_seq_after(d["seq"], a["through"]):
+            keep.append(d)
+            continue
+        if _sa_answer_for(a, d["seq"]) != SA_APPLIED or sa_pending_for(r, d["char"]):
+            continue
+        void = None                                                     # LEDGER2-1: this frame's own host-epoch void of the member
+        for x in acts:
+            if (x["char"] == d["char"] and x["from_fresh"] and x["code"] == SA_LOCAL_HOLD and not x["late"]
+                    and "void_not_late" not in mut):
+                void = x
+        if void is not None:                                            # the voiding frame answers it APPLIED: the void act becomes the late one
+            r["late_applied"] += 1
+            void.update(code=SA_APPLIED, seq=d["seq"], late=True)
+            continue
+        if any(x["char"] == d["char"] and x["from_fresh"] for x in acts):
+            continue
+        r["late_applied"] += 1
+        _sa_act(acts, d["char"], SA_APPLIED, d["seq"], True, late=True)
+    r["late_drops"] = keep
+
+
+# ---- THE WORDS (decisions 25, 29, 30; G-24, G-34; the owner tunes the seeds) AND THE OVERLAY STATE 30
+SA_WORDS_REFUSED_CHANGE = "Your partner's game refused that change."
+OVL_HOST_MENU_LINE = 30
+OVERLAY_NAME_HOST_MENU = "host_menu"                                 # NetSyncClient.OverlayName(30)
+SESSION_OVERLAY_S179 = SESSION_OVERLAY_S168 + (OVERLAY_NAME_HOST_MENU,)
+
+
+def ww_overlay_name_s179(state):
+    """OverlayName over the s179 engine's vocabulary: 29 guest_menu, 30 host_menu, else s167's."""
+    return {OVL_GUEST_MENU: OVERLAY_NAME_GUEST_MENU, OVL_HOST_MENU_LINE: OVERLAY_NAME_HOST_MENU}.get(state) or ww_overlay_name_s167(state)
+
+
+def sa_view_only_line_rule(name) -> str:
+    """NetSyncGuestMenu.SaViewOnlyLineRule."""
+    return f"{GM_LINE_PREFIX}{name or 'A party member'}'s data differs from your partner's: view only."
+
+
+def log_sa_tripped(name, tw1_ok: bool, tw2_ok: bool) -> str:
+    """HostApplySaImpl's tripwire line (Log.Error; G-41's whole-snapshot rollback follows): TW1 the set is not the target, TW2 the
+    load-wipe equation fails."""
+    return (f"[NetSync] guest menu: support abilities for {name} TRIPPED " + ("" if tw1_ok else "TW1 (the set is not the target) ")
+            + ("" if tw2_ok else "TW2 (the load-wipe equation fails) ") + "-- rolled back, answered engine")
+
+
+def sa_answer_line_rule(code: int, late: bool, name=None):
+    """NetSyncGuestMenu.SaAnswerLineRule (the review's round 2, GUEST2-2): a LATE APPLIED says the earlier change reached the host after
+    all; every other act SaLineRule's words (``answer_late_line_silent`` is the proof's mutant: SaLineRule alone)."""
+    if late and int(code) == SA_APPLIED:
+        return f"{GM_LINE_PREFIX}Your earlier change to {name or 'that party member'}'s abilities reached your partner's game after all."
+    return sa_line_rule(code, name)
+
+
+def sa_reseat_wait_has(r: dict, char: int) -> bool:
+    """NetSyncGuestMenu.SaReseatWaitHas (the review's round 2, GUEST2-1): member ``char``'s re-seat is deferred (CR-3) -- HEAD refuses
+    its press with the full-ring line (``press_no_reseat_wait_check`` is the proof's mutant)."""
+    return any(w is not None and int(w["char"]) == int(char) for w in (r or {}).get("reseat_wait", ()))
+
+
+def sa_line_rule(code: int, name=None):
+    """NetSyncGuestMenu.SaLineRule (G-24): an answer code or a local refusal's words; None for APPLIED, ALREADY and unlisted."""
+    c = int(code)
+    who = name if name else "that party member"
+    head = name if name else "That party member"
+    if c in (SA_APPLIED, SA_ALREADY, SA_RESULT_MISSING):
+        return None
+    if c == SA_LOCAL_LINK:
+        return gm_refusal_line_rule(GM_WHY_LINK)
+    if c == SA_LOCAL_VIEW_ONLY:
+        return sa_view_only_line_rule(name)
+    w = {SA_STALE: f"Your partner changed {who}'s abilities first. Try again.", SA_NOT_IN_PARTY: f"{head} isn't in your partner's party now.",
+         SA_BATTLE: "Your partner is in a battle.", SA_BUSY: "Your partner's game is busy. Try again in a moment.",
+         SA_LOCKED: "Your partner's game locks abilities to equipment.", SA_UNKNOWN: "Your partner's game doesn't have that ability.",
+         SA_NOT_LEARNED: f"{head} hasn't learned that ability in your partner's game.",
+         SA_NOT_ALLOWED: f"That ability can't be changed for {who}.", SA_STONES: "Not enough magic stones.",
+         SA_OLDER: "Your partner's co-op build can't change abilities yet.", SA_LOCAL_HOLD: "Your change didn't reach your partner's game.",
+         SA_LOCAL_FULL: "Your earlier change is still on its way. Try again in a moment."}.get(c, SA_WORDS_REFUSED_CHANGE)
+    return GM_LINE_PREFIX + w
+
+
+def host_line_rule(before, after, ability_name, member) -> str:
+    """NetSyncGuestMenu.HostLineRule (decision 29): one id added -> "equipped", one removed -> "removed"; else (or an empty name) the
+    generic line. Never raises."""
+    generic = f"{GM_LINE_PREFIX}Your partner changed {member or 'a party member'}'s support abilities."
+    try:
+        if before is None or after is None or ability_name is None or not member:
+            return generic
+        added = list(dict.fromkeys(v for v in after if v not in before))
+        removed = list(dict.fromkeys(v for v in before if v not in after))
+        if len(added) + len(removed) != 1:
+            return generic
+        nm = ability_name(added[0] if added else removed[0])
+        if not nm:
+            return generic
+        return GM_LINE_PREFIX + (f"Your partner equipped {nm} on {member}." if added else f"Your partner removed {nm} from {member}.")
+    except Exception:                                                   # noqa: BLE001
+        return generic
+
+
+def host_line_live_rule(is_set: bool, age_ms: int, arm_mode: int, mode_now: int) -> bool:
+    """NetSyncGuestMenu.HostLineLiveRule: HostLineMs from its arm, only in the game mode it was armed in."""
+    return bool(is_set) and 0 <= int(age_ms) < GM_HOST_LINE_MS and int(arm_mode) == int(mode_now)
+
+
+# ---- THE LOG LINES (the engine's text; a bench greps each prefix)
+LOG_SA = "[NetSync] guest menu: support abilities for "
+
+
+def _sa_log_name(name) -> str:
+    return name if name else "a party member"
+
+
+def log_sa_host_applied(who, before, after, seq: int) -> str:
+    return f"[NetSync] guest menu: applied support abilities for {who} ({sa_diff_text(before, after)}) seq {int(seq)}"
+
+
+def log_sa_host_already(who, seq: int) -> str:
+    return f"{LOG_SA}{who} already match (seq {int(seq)}) -- nothing written"
+
+
+def log_sa_host_refused(who, res: int, seq: int) -> str:
+    return f"{LOG_SA}{who} refused ({sa_result_name(res)}) seq {int(seq)}"
+
+
+def log_sa_sent(name, before, after, seq: int, site: int) -> str:
+    n = _sa_log_name(name)
+    return (f"{LOG_SA}{n} sent to the host ({sa_diff_text(before, after)}) seq {int(seq)} at {gm_census_name(site)} -- {n} keeps this view "
+            f"until the host answers (at most {GM_HOLD_MS} ms)")
+
+
+def log_sa_head_refused(name, code: int, site: int, screen) -> str:
+    return (f"{LOG_SA}{_sa_log_name(name)} refused ({sa_refusal_name(code)}) at {gm_census_name(site)} on {screen} -- nothing written, "
+            "nothing sent")
+
+
+def log_sa_tail_refused(name, code: int, enq: int, site: int) -> str:
+    return (f"{LOG_SA}{_sa_log_name(name)} refused ({sa_refusal_name(code)}, enqueue {int(enq)}) at {gm_census_name(site)} -- nothing "
+            "sent; the member snaps back from the host's latest frame")
+
+
+def log_sa_answer(name, code: int, seq: int = -1, session_ended: bool = False, late: bool = False, deferred: bool = False) -> str:
+    """GuestAnswerStep's line for one act (not a deferred re-seat's)."""
+    c = int(code)
+    word = (sa_result_name(c) if c in (SA_APPLIED, SA_ALREADY) else "processed (its answer is no longer listed)" if c == SA_RESULT_MISSING
+            else f"refused ({sa_refusal_name(c)})")
+    return (f"{LOG_SA}{_sa_log_name(name)} {word}" + (f" seq {int(seq)}" if int(seq) >= 0 else "")
+            + ((" -- the co-op session ended" if session_ended else " -- no answer in time") + ", the pending change dropped"
+               if c == SA_LOCAL_HOLD else "")
+            + (" -- a LATE answer: the hold had dropped it, the member re-seats to the host's set" if late else "")
+            + (" -- its frame carries no section 12: the re-seat waits for one" if deferred else ""))
+
+
+def log_sa_deferred_reseat(name, from_fresh: bool) -> str:
+    return (f"{LOG_SA}{_sa_log_name(name)} -- the deferred re-seat runs ("
+            + ("a frame with section 12 arrived" if from_fresh else "none came in time: the latest kept frame") + ")")
+
+
+def log_sa_gap_skip(through: int, seq: int) -> str:
+    return (f"[NetSync] guest menu: the guest's support-ability ring skips from seq {int(through)} to {int(seq)} (entries it dropped "
+            "unanswered) -- evaluated from there")
+
+
+def log_sa_epoch_changed(old: int, new: int, through: int) -> str:
+    return (f"[NetSync] guest menu: the guest's support-ability epoch changed ({int(old)} -> {int(new)}, through {int(through)}) -- the "
+            "ledger starts over")
+
+
+def log_sa_ledger_starts_over(why: str, epoch: int, through: int) -> str:
+    return f"[NetSync] guest menu: the support-ability ledger starts over ({why}; guest epoch {int(epoch)}, through {int(through)})"
+
+
+def log_sa_ring_voided(n: int, was: int, now: int) -> str:
+    return (f"[NetSync] guest menu: a new transport -- {int(n)} pending support-ability change(s) voided (epoch {int(was)} -> {int(now)}); "
+            "their members re-seat from the host's next frame")
+
+
+def log_sa_view_only(names) -> str:
+    return (f"[NetSync] guest menu: support abilities view only for {', '.join(names)} -- the seated set differs from the host's (or its "
+            "list was capped at 255)")
+
+
+LOG_SA_INTENT_DROP_SPENT = "[NetSync] guest menu: `guestmenu intent drop` -- one section-13 answer swallowed at the guest's reader (spent)"
+LOG_SA_RING_UNREADABLE = "[NetSync] guest menu: a support-ability ring from the guest does not walk ("
+
+
+# ---- THE HARNESS (decisions 31-32 as amended by G-29..G-31, G-42): the s168 copies FROZEN, the s179 versions BY STAGE
+GUESTMENU_OPS_S168 = GUESTMENU_OPS
+GUESTMENU_OPS_S179 = GUESTMENU_OPS_S168 + ("apply", "check", "intent")
+GUESTMENU_ANY_ROLE_OPS_S168 = GUESTMENU_ANY_ROLE_OPS
+GUESTMENU_ANY_ROLE_OPS_S179 = GUESTMENU_ANY_ROLE_OPS_S168 + ("apply", "check")
+GUESTMENU_USAGE_S168 = GUESTMENU_USAGE
+GUESTMENU_USAGE_S179 = GUESTMENU_USAGE_S168 + ("; from s179 apply off|on, check off <gate>|check on (any role), or intent "
+                                               "<hex>|duplicate|drop (the selftest bench)")
+GUESTMENU_ACKS_S179 = dict(GUESTMENU_ACKS)
+GUESTMENU_ACKS_S179.update({
+    ("apply", "off"): ("[NetSync] harness: guestmenu apply off -- LEVER: as a host this machine stamps section 12's applyMask b0 clear (its "
+                       "guest refuses a support press as lever and sends nothing; an entry already in flight is answered lever; a bench frame "
+                       "takes it at its next build; released with the harness)"),
+    ("apply", "on"): "[NetSync] harness: guestmenu apply on",
+    ("check", "on"): "[NetSync] harness: guestmenu check on -- every host gate runs",
+    ("intent", "drop"): ("[NetSync] harness: guestmenu intent drop -- the next section-13 read that would resolve a pending support-ability "
+                         "entry is swallowed at the guest's reader (GM1-ONCE / GM1-HOLD; one shot; the selftest role only; released with the "
+                         "harness)")})
+GUESTMENU_INTENT_NO_HOST = "netsync guestmenu intent: no bench host yet (guestmenu frame <marker> first; a witness frame retains none)"
+GUESTMENU_INTENT_NO_DUPLICATE = ("netsync guestmenu intent duplicate: no type-8 payload yet (the guest's ring holds no entry and the bench "
+                                 "host has taken none)")
+
+
+def guestmenu_ops_by_stage(stage: int) -> tuple:
+    return GUESTMENU_OPS_S179 if int(stage) >= 179 else GUESTMENU_OPS_S168
+
+
+def guestmenu_usage_by_stage(stage: int) -> str:
+    """The `guestmenu` usage line BY STAGE (test_coop_guest_menu's re-key): the s179 line keeps the s168 head."""
+    return GUESTMENU_USAGE_S179 if int(stage) >= 179 else GUESTMENU_USAGE_S168
+
+
+def log_guestmenu_check_off(word: str) -> str:
+    return (f"[NetSync] harness: guestmenu check off {word} -- MUTANT: the host gates skip gate {sa_check_gates_text(sa_check_gate_index(word))}"
+            " (one gate at a time; `check on` re-arms it; released with the harness)")
+
+
+def guestmenu_intent_no_rebuild(through: int) -> str:
+    return ("netsync guestmenu intent: the bench host's frame did not rebuild through the door's readers (the intake ran: through "
+            f"{int(through)})")
+
+
+def log_guestmenu_intent(dup: bool, nbytes: int, evaluated: int, writes: int, epoch: int, through: int, last, frame_len: int,
+                         has13: bool) -> str:
+    """NetSyncClient.HarnessGuestMenuRing's ack."""
+    return (f"[NetSync] harness: guestmenu intent {'duplicate' if dup else '<hex>'} -- {int(nbytes)} B through the real decoder into the "
+            f"bench host's copy: {int(evaluated)} entr{'y' if evaluated == 1 else 'ies'} evaluated, {int(writes)} write pass"
+            f"{'' if writes == 1 else 'es'} (guest epoch {int(epoch)}, through {int(through)}, last {last or 'none'}); the bench frame rebuilt "
+            f"({int(frame_len)} B: sections 1, 2, 3, 12" + (" and 13" if has13 else "") + ")")
+
+
+def log_guestmenu_frame_retained(retained: bool, moved=(), ring_epoch=None) -> str:
+    """NetSyncClient.GuestMenuBenchHostRetain's line (D-40, D-41)."""
+    head = ("the bench host's copy retained for `guestmenu intent`" + (f" (its FF9Play_Update moved the support abilities of "
+                                                                       f"{', '.join(moved)}: a first entry for them may read stale)"
+                                                                       if moved else "")
+            if retained else "a witness frame: no bench host retained (`guestmenu intent` refuses)")
+    ring = ("; the guest's support-ability ring had no epoch (no transport on the selftest role): epoch "
+            f"{int(ring_epoch)} drawn for the bench") if ring_epoch is not None else ""
+    return f"[NetSync] harness: guestmenu frame -- {head}{ring}"
+
+
+def parse_hex_rule(s, max_bytes: int = WIRE_MAX_PAYLOAD):
+    """NetSyncGuestMenu.ParseHexRule: an even count of hex digits, 1..``max_bytes`` bytes -> bytes, else None."""
+    if not s or len(s) % 2 or len(s) // 2 > int(max_bytes) or any(ch not in "0123456789abcdefABCDEF" for ch in s):
+        return None
+    return bytes.fromhex(s)
+
+
+#: `netsync.guestmenu.lever` BY STAGE: the s168 twelve FROZEN, then s179's `apply` and `check` after `poke`
+GUEST_MENU_LEVER_DEFAULTS_S168 = dict(GUEST_MENU_LEVER_DEFAULTS)
+GUEST_MENU_LEVER_DEFAULTS_S179 = dict(GUEST_MENU_LEVER_DEFAULTS_S168, apply="on", check="on")
+GUEST_MENU_LEVER_WORDS_S168 = dict(GUEST_MENU_LEVER_WORDS)
+GUEST_MENU_LEVER_WORDS_S179 = dict(GUEST_MENU_LEVER_WORDS_S168, apply=("on", "off"), check=("on",) + SA_CHECK_GATE_NAMES[1:])
+GUEST_MENU_RELEASE_SET_S168 = dict(GUEST_MENU_RELEASE_SET)
+GUEST_MENU_RELEASE_SET_S179 = dict(GUEST_MENU_RELEASE_SET_S168, apply=("apply", "off"), check=("check", "off", "learned"))
+#: ...and what the s179 release clears that is NOT a lever key (GuestMenuLeversSet's extra terms): `intent drop`'s one shot
+GUEST_MENU_RELEASE_ONE_SHOTS_S179 = {"intent_drop": ("intent", "drop")}
+GUEST_MENU_SENTINELS_S168 = _ww_copy.deepcopy(GUEST_MENU_SENTINELS)
+GUEST_MENU_KEYS_S168 = tuple(GUEST_MENU_SENTINELS_S168)
+#: `netsync.guestmenu.host` (the host ledger's monotonic counters, the state-30 line) and `.sa` (the guest ring owner's book), the LAST keys
+GUEST_MENU_HOST_SENTINELS = {"intents_rx": 0, "applied": 0, "refused": 0, "last_why": None, "last_char": -1, "line": None, "line_age_ms": -1,
+                             "apply_count": 0}
+GUEST_MENU_SA_SENTINELS = {"epoch": -1, "next_seq": -1, "pending": 0, "sent": 0, "ring_full": 0, "last_answer": {"seq": -1, "result": None},
+                           "reseats": 0, "hold_drops": 0, "buzzes": 0, "view_only": []}
+GUEST_MENU_SENTINELS_S179 = _ww_copy.deepcopy(GUEST_MENU_SENTINELS_S168)
+GUEST_MENU_SENTINELS_S179["lever"].update(apply=None, check=None)
+GUEST_MENU_SENTINELS_S179.update(host=_ww_copy.deepcopy(GUEST_MENU_HOST_SENTINELS), sa=_ww_copy.deepcopy(GUEST_MENU_SA_SENTINELS))
+GUEST_MENU_KEYS_S179 = tuple(GUEST_MENU_SENTINELS_S179)
+#: `sa.last_answer.result`'s word for a seq the answer list no longer held (D-46)
+SA_LAST_ANSWER_MISSING = "missing"
+
+
+def guest_menu_sentinels_by_stage(stage: int) -> dict:
+    return GUEST_MENU_SENTINELS_S179 if int(stage) >= 179 else GUEST_MENU_SENTINELS_S168
+
+
+def guest_menu_lever_defaults_by_stage(stage: int) -> dict:
+    return GUEST_MENU_LEVER_DEFAULTS_S179 if int(stage) >= 179 else GUEST_MENU_LEVER_DEFAULTS_S168
+
+
+def sa_last_answer_result_word(result: int):
+    """NetSyncGuestMenu.HarnessSaLastAnswerResult: a result name, "missing" for SaResultMissing, None before any answer (-1 seq)."""
+    return SA_LAST_ANSWER_MISSING if int(result) == SA_RESULT_MISSING else sa_result_name(result)
+
+
+# ---- THE PROOF (s179): the guest menu line's tallies BY STAGE (a FALLBACK: the bench derives them from the source)
+GUEST_MENU_PROOF_S179 = (520, 319)                 # round 2 (GUEST2-1, LEDGER2-1, GUEST2-2) 519 / 316, then GM1-CUT + 1 / 3
+#: the exact proof lines the s179 engine logs (world walk and seat bracket unchanged from s168), in the block's order
+GUEST_MENU_PROOF_LINES_S179 = ("[NetSync] world walk selftest: OK (534 rows, 198 mutants)",
+                               "[NetSync] seat bracket selftest: OK (19 rows, 7 mutants caught)",
+                               "[NetSync] guest menu selftest: OK (520 rows, 319 mutants caught)")
+
+
+def guest_menu_proof_by_stage(stage: int) -> tuple:
+    """The guest menu proof's FALLBACK tallies BY STAGE: s168 420 / 249, s179 520 / 319."""
+    return GUEST_MENU_PROOF_S179 if int(stage) >= 179 else GUEST_MENU_PROOF_S168
+
+
+#: GM1's proof rows and the mutant each one catches (the engine's MutantNames / MutantRows pairs the review added or renamed)
+GM1_PROOF_MUTANT_ROWS = {"ledger_gap_waits": "ledger.gap_skipped", "ledger_fresh_unseeded": "ledger.host_restart_adopts_ring",
+                         "press_no_chain_check": "press.chain_mismatch_refused", "answer_late_ignored": "answer.late_applied_reseats",
+                         "answer_reseat_any_frame": "answer.reseat_waits_for_section_12", "answer_refusal_silent": "answer.refusal_buzzes",
+                         "release_keeps_ring": "release.bench_ring_restarts", "drain_slot_index_decoder": "drain.member_by_character",
+                         "drain_impactful_touched": "drain.impactful_untouched", "apply_tripwire_off": "apply.over_stones_trips_and_rolls_back",
+                         "ledger_reevaluates_repeats": "ledger.once_per_seq", "ledger_no_epoch_reset": "ledger.epoch_reset",
+                         "answer_no_expiry": "answer.hold_expires", "ring_send_while_down": "ring.down_refused",
+                         "press_capture_one_path": "press.paths_each_forwards_one", "redraw_off": "redraw.host_applied_then_guest_reseat",
+                         # the review's round 2
+                         "press_no_reseat_wait_check": "press.reseat_wait_refused",
+                         "answer_void_not_late": "answer.host_epoch_void_late_applied", "answer_late_line_silent": "line.sa_late_applied"}
+
+
+def party_slot_sa(body) -> list | None:
+    """[ff9mapkit netsync s179] NetSyncParty.ParseParty's walk over a section-1 body -> the four seats as ``(char, [sa ids])`` (None = an
+    absent seat), or None when malformed. The SA ids are the wire's, in its order (section 1 writes saExtended in HashSet order, G-5): the
+    guest's `before` is their sorted SET (SaSortedSetRule), and a count of 255 is the cap (MemberDataRule: view only)."""
+    data, off, out = bytes(body or b""), 0, []
+    end = len(data)
+    for _ in range(4):
+        if off >= end:
+            return None
+        present = data[off] != 0
+        off += 1
+        if not present:
+            out.append(None)
+            continue
+        if off + _SEAT_HEAD + 1 > end:
+            return None
+        char = data[off]
+        off += _SEAT_HEAD
+        off += 1 + data[off]
+        if off > end or off + _SEAT_V9 + 1 > end:
+            return None
+        off += _SEAT_V9
+        n = data[off]
+        off += 1
+        if off + 4 * n > end:
+            return None
+        out.append((char, [_gm_struct.unpack_from("<I", data, off + 4 * k)[0] for k in range(n)]))
+        off += 4 * n
+    return out
+
+
+def frame_slot_sa(payload) -> list | None:
+    """The host's party with each member's SA ids, off one type-5 payload's FIRST section 1 (None without a readable one)."""
+    body = old_try_read_section(payload, SECTION_PARTY)
+    return None if body is None else party_slot_sa(body)
+
+
+def sa_ring_text(payload) -> str:
+    """A type-8 payload in words (coop_peer's dump): the epoch and each entry's seq, kind, char and diff."""
+    ring = gm_try_walk_ring(payload)
+    if ring is None:
+        return f"ring {len(bytes(payload or b''))} B (does not walk)"
+    parts = []
+    for e in ring["entries"]:
+        if e["kind"] != GM_KIND_SA_SET:
+            parts.append(f"seq {e['seq']} kind {e['kind']} ({len(e['body'])} B)")
+        elif e["malformed"]:
+            parts.append(f"seq {e['seq']} SA_SET char {e['char']} MALFORMED")
+        else:
+            parts.append(f"seq {e['seq']} SA_SET char {e['char']} ({sa_diff_text(e['before'], e['after'])})")
+    return f"ring epoch {ring['epoch']} n {len(ring['entries'])}" + (": " + "; ".join(parts) if parts else "")
+
+
+def sa_answers_text(payload) -> str:
+    """A host type-5 payload's section 13 in words ('' when absent)."""
+    body = old_try_read_section(payload, SECTION_MENU_ANSWERS)
+    if body is None:
+        return ""
+    a = gm_try_read_answers(body)
+    if a is None:
+        return f"; section 13 ({len(body)} B) unreadable"
+    items = ", ".join(f"{x['seq']}:{sa_result_name(x['result'])}" for x in a["answers"]) or "none"
+    return f"; section 13 ({len(body)} B) guest epoch {a['guest_epoch']} through {a['through']} answers [{items}]"
+
+
+# ---- THE CENSUS ON THE s179 ENGINE (W1j): A1 and A2 FORWARD through the press bracket instead of refusing (CR-1: GM0-REFUSE-A1/A2 by stage)
+GM_CV_FORWARD = 3                                                    # NetSyncGuestMenu.CvForward
+
+
+def gm_census_rule_s179(site: int, seated: bool, capture_off: bool, changes: bool, mirroring: bool) -> int:
+    """NetSyncGuestMenu.CensusRule on the s179 engine: s168's, but a seated changing confirm at A1 or A2 (capture on) is CvForward."""
+    if not seated:
+        return GM_CV_STOCK
+    if not 0 <= int(site) < GM_CENSUS_SITES:
+        return GM_CV_REFUSE
+    if not changes:
+        return GM_CV_STOCK
+    if capture_off:
+        return GM_CV_PASS
+    return GM_CV_FORWARD if int(site) in (GM_CENSUS_A1, GM_CENSUS_A2) else GM_CV_REFUSE
+
+
+def gm_census_rule_by_stage(stage: int, site: int, seated: bool, capture_off: bool, changes: bool, mirroring: bool = False) -> int:
+    """CensusRule BY STAGE (CR-1's re-key: A1 / A2 refuse on s168, forward on s179; every other site the same)."""
+    rule = gm_census_rule_s179 if int(stage) >= 179 else gm_census_rule
+    return rule(site, seated, capture_off, changes, mirroring)
+
+
+#: rung 0's refusal sites BY STAGE (coop_guest_menu.py's REFUSE_SITES re-key, CR-1): s179 forwards A1 / A2, so they leave the refused set
+GM_REFUSE_SITES_S168 = ("I1", "E1", "A1", "A2")
+GM_REFUSE_SITES_S179 = ("I1", "E1")
