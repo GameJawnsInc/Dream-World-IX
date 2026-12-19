@@ -4714,9 +4714,9 @@ def _cmd_battle_deploy(args: argparse.Namespace) -> int:
     from . import config, provision
     from .battle.deploy import BattleDeployError, deploy_battle
     try:
-        r = deploy_battle(args.battle, mod_folder=config.resolve_mod_folder(args.mod_folder),
-                          trigger_field=args.trigger_field, game=getattr(args, "game", None),
-                          backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
+        deploy_battle(args.battle, mod_folder=config.resolve_mod_folder(args.mod_folder),
+                      trigger_field=args.trigger_field, game=getattr(args, "game", None),
+                      backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
     except BattleDeployError as e:
         print(str(e), file=sys.stderr)
         return 2

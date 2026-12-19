@@ -336,7 +336,7 @@ def _enemy_preview(geo: str, ctx: dict):
 
 def build_scene_card(scene: str, ctx: "dict | None" = None):
     """The cached scene card for ``scene`` (composed from the install on a miss), or None."""
-    from PIL import Image
+    from PIL import Image  # noqa: F401 -- unused here, kept so a missing Pillow fails up front like its siblings
     scene = scene.upper()
     hit = cached_scene_card(scene)
     if hit:

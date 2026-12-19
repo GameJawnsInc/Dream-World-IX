@@ -16098,7 +16098,7 @@ def _smoke(win):
     j0 = win.manifest.journeys[0]
     assert j0.entry.field == "A1", j0.entry.field
     assert j0.links == [], "(i): reconcile writes NO link rows -- cross-campaign warps auto-wire at deploy"
-    from .. import journey as _J                                            # the wiring lives in resolve, not the toml
+    # the wiring lives in resolve, not the toml (`_J` is the journey module imported above)
     rj = _J.resolve_journey(j0, _J.load_campaign_plans(win.manifest))
     assert ("camp_a", "A2", "camp_b", "B1") in {
         (l["src_campaign"], l["src_field"], l["dst_campaign"], l["dst_field"]) for l in rj.links}, rj.links
