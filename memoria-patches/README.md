@@ -97,7 +97,7 @@ feature is additive and gated on the PEER's capability bit, and "off" means the 
 | caps (trailer bytes 40-41) | b0 0x01 | world pose | s166 |
 | | b1 0x02 | world fingerprint | s167 |
 | | b2 0x04 | comms (reserved) | later |
-| | b3 0x08 | the guest menu (sections 12-13, type 8 kind 1) | s168 speaks it |
+| | b3 0x08 | the guest menu (sections 12-13, type 8 kinds 1 and 2) | s168 speaks it |
 | | b4 0x10 | B4.2's v2 command frame (reserved) | later |
 | trailer flags (byte 93) | b0 | I follow | s166 |
 | | b1-b7 | zero; no role-dependent meaning | -- |
@@ -109,12 +109,16 @@ feature is additive and gated on the PEER's capability bit, and "off" means the 
 | frame types | 0-7 | in code (7 retired, still compiled) | taken |
 | | 8 | the shared ring: one latest slot per direction, variable-length entries, epoch u16 + seq u16, a kind per feature, each kind gated on its own cap bit; guest to host used by s179, host to guest reserved for comms. Payload `[fmt=1][epoch u16][n u8 <= 4] x [seq u16 (never 0)][kind u8][len u16][body]`, oldest first | s179 |
 | type-8 kinds | 1 | SA_SET (the guest menu, b3), guest to host only: `[charId u8][nBefore u8][i32 x nBefore][nAfter u8][i32 x nAfter]`, ids ascending, absolute sets keyed by CharacterId | s179 |
-| | 2+ | comms' ping, chat, emote (b2); later guest-menu kinds under section 12's applyMask | later |
-| section 12 applyMask | b0 / b1 / b2 | SA sets (s179) / equip / item and field-ability use | s179 / reserved |
+| | 2 | EQ_SET (the guest menu, b3; applyMask b1, policy b2), guest to host only: `[charId u8][flags u8][before u16 x5 LE][after u16 x5 LE]`, len 22; flags b0 Optimize, b1 the Ability optimize (b1 only with b0), b2-b7 zero; absolute five-slot vectors keyed by CharacterId, 255 = NoItem (S180-DESIGN 3.1) | s180 |
+| | 3+ | comms' ping, chat, emote (b2); later guest-menu kinds under section 12's applyMask | later |
+| section 12 applyMask | b0 / b1 / b2 | SA sets (s179) / equip, type-8 kind 2 (s180) / item and field-ability use | s179 / s180 / reserved |
 | section 12 policy | b0 | a future host off switch | reserved |
 | | b1 0x02 | this host implements rung 1 (an s179 host always sets it; clear = OLDER, set with applyMask b0 clear = LEVER: S168-DESIGN G-16) | s179 |
-| | b2-b7 | zero | -- |
+| | b2 0x04 | this host implements rung 2 (an s180 host always sets it; clear = OLDER for equip, set with applyMask b1 clear = LEVER: S180-DESIGN 3.3) | s180 |
+| | b3-b7 | zero | -- |
 | section 13 results | 0-15 | APPLIED, ALREADY, STALE, BATTLE, BUSY, LOCKED, NOT_IN_PARTY, UNKNOWN, NOT_ALLOWED, NOT_LEARNED, STONES, SHAPE, ENGINE, OLDER, MALFORMED, LEVER (S168-DESIGN decision 24) | s179 |
+| | 16-18 | GONE, BAG_FULL, NOT_EQUIPPABLE (kind 2 only: S180-DESIGN 3.2). 19-31 free and wire-safe (an older reader keeps any result byte); 32-35 and 0xFF are not free (guest-local codes and the host's internal pass share the result switch) | s180 |
+| guest-local refusal codes (never on the wire) | 32-35 / 36 / 37 | link down, full ring, view only, the hold's cap (s179) / EqLocalWait, one member's equipment in flight (s180) / EqLocalStaleRow, a candidate row the seated bag no longer holds (s180) | s179 / s180 |
 | overlay states (local) | 29 / 30 | the guest's timed refusal line / the host's timed menu line | s168 / s179 |
 
 | File | What it adds |
