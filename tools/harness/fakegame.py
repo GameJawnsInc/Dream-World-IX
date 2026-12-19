@@ -2230,10 +2230,13 @@ NETSYNC_S179_CAPS = frozenset(("guestmenu_sa",))
 #:   "void_not_late"        the review's round 2 LEDGER2-1: a host-epoch void keeps no late window -- the frame that voids AND answers APPLIED
 #:                          still reads "didn't reach" with the buzz (GM1-VOID-LATE)
 #:   "late_line_silent"     the review's round 2 GUEST2-2: a late APPLIED says nothing (GM1-LATE-LINE)
+#:   "close_leaves_sa_line" GM1-CUT's order line-then-close: the close line arms over a LIVE support-ability line and leaves it up, so the
+#:                          battle words show UNDER the close line and never after it (GM1-CUT-ORDER)
 GUEST_MENU_SA_FAULTS = ("cas_skipped", "no_epoch_reset", "slot_index_decoder", "impactful_on_apply", "redraw_off", "no_hold_expiry",
                         "send_while_down", "no_member_check", "once_ledger_off", "tripwire_off", "capture_one_path", "gap_waits",
                         "fresh_unseeded", "late_ignored", "reseat_any_frame", "refusal_silent", "no_chain_check", "rollback_keeps_forced",
-                        "rollback_keeps_category", "release_keeps_ring", "no_reseat_wait_check", "void_not_late", "late_line_silent")
+                        "rollback_keeps_category", "release_keeps_ring", "no_reseat_wait_check", "void_not_late", "late_line_silent",
+                        "close_leaves_sa_line")
 #: the stand-in's own support-ability tables (MODELLED shapes, not the game's): each id's gem cost, every member's max.capa, one boost
 #: chain (gate 13), one SA feature that forces another id and writes the category (the rollback's witness), the names the host line uses,
 #: and the bench epoch draw's seed
@@ -2318,7 +2321,7 @@ def s179_engine_source(file_name: str, env=None, base=None) -> str | None:
 
 def guest_menu_proof_tallies_s179(source: str | None = None, env=None) -> tuple:
     """[ff9mapkit netsync s179] The guest menu proof's (rows, mutants) on the s179 engine: DERIVED from its NetSyncGuestMenu.cs
-    (BW.selftest_proof_counts), else the clone's fallback BW.GUEST_MENU_PROOF_S179 (516 / 313)."""
+    (BW.selftest_proof_counts), else the clone's fallback BW.GUEST_MENU_PROOF_S179 (520 / 319)."""
     text = source if source is not None else s179_engine_source("NetSyncGuestMenu.cs", env)
     got = BW.selftest_proof_counts(text) if text else None
     return got if got else BW.GUEST_MENU_PROOF_S179
@@ -14589,6 +14592,7 @@ class FakeGame:
             if not self.quit_prompt or "quit_under_close" in self.guest_menu_faults:
                 g["close"]["line_armed"] = True
                 g["close_line"] = {"text": BW.gm_close_line_rule(cause), "at": self.rt}
+                self._gm_close_parks_sa_line()                  # [ff9mapkit netsync s179] GM1-CUT
             if self.ui_state == "Pause" and g["rec"] is None:
                 self.ui_state = g["hud"]                        # the `pause_closed` mutant: Pause closed with no seat
         return v
@@ -14627,6 +14631,7 @@ class FakeGame:
         if act != BW.GM_CA_WAIT and not rec["line_armed"]:
             rec["line_armed"] = True
             g["close_line"] = {"text": BW.gm_close_line_rule(rec["cause"]), "at": self.rt}
+            self._gm_close_parks_sa_line()                      # [ff9mapkit netsync s179] GM1-CUT
         if act in (BW.GM_CA_HIDE_ROOT, BW.GM_CA_HIDE_SUB):
             rec["hide_issued"] = True
             self._gm_begin_menu_hide()
@@ -14737,6 +14742,22 @@ class FakeGame:
         ln = self._gm["line"]
         return ln is not None and BW.gm_refusal_line_live_rule(True, int((self.rt - ln["at"]) * 1000), ln["mode"], self._gm_mode())
 
+    def _gm_close_line_live(self) -> bool:
+        """[ff9mapkit netsync s179] NetSyncClient.GuestMenuCloseLineOn: the forced-close line on its own timer."""
+        cl = self._gm["close_line"]
+        return cl is not None and BW.gm_close_line_live_rule(True, int((self.rt - cl["at"]) * 1000))
+
+    def _gm_close_parks_sa_line(self) -> None:
+        """[ff9mapkit netsync s179] GM1-CUT, ArmGuestMenuCloseLine's tail (G-33's other order): a support-ability line still LIVE when the
+        close line arms is parked in the deferred slot (released after the close line ends); an expired one and an s168 line stay put.
+        The `close_leaves_sa_line` fault skips it."""
+        ln = self._gm["line"]
+        if self._gm_sa_fault("close_leaves_sa_line") or ln is None:
+            return
+        if BW.sa_line_park_on_close_rule(bool(ln.get("sa")), self._gm_line_live()):
+            self._gm_sa["sa_deferred"] = ln["text"]
+            self._gm["line"] = None
+
     def _gm_overlay(self, peer_lost: bool) -> bool:
         """NotPairedLineRule: state 29 while the refusal line lives on a client, never over the peer-lost connecting line."""
         return self._gm_on() and self.netsync["role"] == "client" and BW.gm_not_paired_line_rule(self._gm_line_live(), peer_lost)
@@ -14841,7 +14862,8 @@ class FakeGame:
         self.gm_sa_screen: dict = {}
         self._gm_sa_draws = FAKE_SA_EPOCH_BASE
         self._gm_sa = {"apply_off": False, "check_off": BW.SA_CHECK_NONE, "intent_drop": False, "bench_host": None, "ring_last": None,
-                       "ledger": BW.host_ledger(), "ring": BW.sa_ring(), "views": {}, "host_line": None, "seen": None, "forwards": 0}
+                       "ledger": BW.host_ledger(), "ring": BW.sa_ring(), "views": {}, "host_line": None, "seen": None, "forwards": 0,
+                       "sa_deferred": None}                             # [ff9mapkit netsync s179] W1l/GM1-CUT the deferred SA line
 
     def _gm_sa_fault(self, name: str) -> bool:
         return name in self.guest_menu_sa_faults
@@ -14857,9 +14879,14 @@ class FakeGame:
         return BW._ww_i32(int(self.rt * 1000))
 
     def _gm_sa_line(self, text) -> None:
-        """ArmGuestMenuSaLine: the guest's refusal line (state 29), its own 4 s and game mode."""
-        if text is not None:
-            self._gm["line"] = {"text": text, "at": self.rt, "mode": self._gm_mode()}
+        """ArmGuestMenuSaLine: the guest's refusal line (state 29), its own 4 s and game mode -- DEFERRED while the forced-close line is up
+        (G-33); `sa` marks it a support-ability line (GM1-CUT: a close that arms later parks it while it lives)."""
+        if text is None:
+            return
+        if self._gm_close_line_live():
+            self._gm_sa["sa_deferred"] = text
+        else:
+            self._gm["line"] = {"text": text, "at": self.rt, "mode": self._gm_mode(), "sa": True}
 
     def _gm_sa_ops(self, op: str, n: int, w2) -> bool:
         """The s179 ops (HarnessLever's apply / check / intent cases). True = handled; False = a bad arity (the caller answers the usage)."""
@@ -15166,6 +15193,9 @@ class FakeGame:
 
     def _gm_sa_tick(self) -> None:
         s, g = self._gm_sa, self._gm
+        if s.get("sa_deferred") is not None and not self._gm_close_line_live():
+            t, s["sa_deferred"] = s["sa_deferred"], None       # [ff9mapkit netsync s179] GuestMenuAnswerTick's release (G-33, GM1-CUT)
+            self._gm_sa_line(t)
         r = s["ring"]
         if not (r["entries"] or r["voided_chars"] or r["late_drops"] or r["reseat_wait"]):
             s["seen"] = None

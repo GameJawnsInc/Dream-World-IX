@@ -168,6 +168,7 @@ FAULT_REDS = {
     "impactful_on_apply": {"apply": ("GM1-IMPACT",)},     # the remote apply raises the host's own count
     "capture_one_path": {"apply": ("GM1-PATHS-D",)},      # A2's stock body unbracketed: nothing forwarded
     "redraw_off": {"redraw": ("GM1-REDRAW",)},            # the hook off: the stale row (offline: the drawn set; in game: the shots)
+    "close_leaves_sa_line": {"cut": ("GM1-CUT",)},        # the battle words under the close line, never after it (G-33's other order)
 }
 
 

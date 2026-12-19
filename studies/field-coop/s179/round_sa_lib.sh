@@ -33,6 +33,18 @@
 #   ROUND_SA_PLAN=1            THE PLAN: print every leg's [N], name, route and command and launch NOTHING -- no guard, no DLL read, no
 #                              install read; the run folder a fresh temp dir unless ROUND_SA_LOGS names one (the offline tests read it)
 #   COOP_SA_CASE_<NAME>, COOP_SA_TRIP, COOP_SA_H_ADD   the S / H legs' operator knobs (coop_guest_menu_sa.py), passed through as set
+# THE KNOWN-GOOD KNOBS (the s179 triage, read off this install's CSVs for the New-Game COOPPARTY party at level 1, no AP: 'learned' is only
+# what DefaultEquipment teaches). DEFAULTS the operator overrides by setting the variable; the judges never hardcode them. Each is put on
+# the leg's command line, so the plan shows it:
+#   COOP_SA_CASE_LEARNED=+24:-     (both routes) Healer: on Vivi's list (S slot 1) but unlearned, not on Zidane's (H slot 0): not_learned
+#   COOP_SA_H_ADD=+46:-            (H) Flee-Gil, taught by Zidane's Wrist, 3 of his 18 stones: applied
+#   COOP_SA_CASE_SHAPE             PER ROUTE (the S inv and H invh legs read the same variable; ROUND_SA_SHAPE_S / _H override each):
+#     S  3@+13,14:-   Steiner (CharacterId 3, bench slot 3): Bird + Bug Killer, taught by his Bronze gear, 5 of 17 stones, two
+#                     hierarchies: shape. The `3@` names him -- S crafts on slot 1 (Vivi) by default, and she has learned no SA at all
+#     H  +38,46:-     Zidane (slot 0): Protect Girls + Flee-Gil, both taught by his gear, 7 of 18 stones, two hierarchies: shape
+#   LEFT UNSET (each row reads "not reached", named): COOP_SA_CASE_STONES and COOP_SA_TRIP -- no New-Game member's learned set exceeds
+#   its max.capa (pa[] all zero: Zidane 7/18, Steiner 9/17, Vivi and Garnet none); COOP_SA_CASE_FORCED / _HIDDEN -- this data has no
+#   forced, hidden or banished SA (no ActivateFreeSA / HiddenSA / BanishSA in any stacked AbilityFeatures.txt), so gates 9-10 never fire
 set -u
 WT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$WT" || exit 9
@@ -43,6 +55,10 @@ SOLO="py studies/world-coop/s166-handoff/solo_ini.py"
 DUO_PORTS="${ROUND_SA_DUO_PORTS:-}"
 RELAY_PORT="${ROUND_SA_RELAY_PORT:-}"
 SA_PORT="${ROUND_SA_PORT:-49263}"
+SA_LEARNED="${COOP_SA_CASE_LEARNED:-+24:-}"
+SA_H_ADD="${COOP_SA_H_ADD:-+46:-}"
+SA_SHAPE_S="${ROUND_SA_SHAPE_S:-${COOP_SA_CASE_SHAPE:-3@+13,14:-}}"
+SA_SHAPE_H="${ROUND_SA_SHAPE_H:-${COOP_SA_CASE_SHAPE:-+38,46:-}}"
 INSTANCE="${ROUND_SA_INSTANCE:-C:/gd/ff9-inst/host}"
 DUO="py tools/harness/duo.py${DUO_PORTS:+ --bridge-ports $DUO_PORTS}${RELAY_PORT:+ --relay-port $RELAY_PORT}${ROUND_SA_FADE:+ --root-ini Interface.FadeDuration=$ROUND_SA_FADE}"
 GAME="${FF9_GAME:-/c/Program Files (x86)/Steam/steamapps/common/FINAL FANTASY IX}"
@@ -133,10 +149,12 @@ preflight() {   # preflight <old|new> [t2] [duo] [h]
   if [ "$PLAN" = 1 ]; then
     say "== PLAN (nothing launched, nothing checked): s179 round SA $ROUND_SA_KIND; preflight $kind t2=$t2 duo=$duo h=$h"
     say "   PLAN: the port check would probe: $(bench_ports $duo $t2 $h)"
+    say "   PLAN: the knobs: S COOP_SA_CASE_LEARNED=$SA_LEARNED COOP_SA_CASE_SHAPE=$SA_SHAPE_S; H COOP_SA_CASE_LEARNED=$SA_LEARNED COOP_SA_CASE_SHAPE=$SA_SHAPE_H COOP_SA_H_ADD=$SA_H_ADD; unset unless set: STONES TRIP (no learned set past max.capa) FORCED HIDDEN (no such SA in this data)"
     say "   PLAN: the DLL pin: $( [ "$kind" = old ] && echo "the live DLL at stage 168, its sha16 recorded to $S178_PIN_FILE" || echo "the live DLL at stage 179, never the recorded s178 pin" )"
     return 0
   fi
   say "== s179 round SA $ROUND_SA_KIND -- $WT (branch $(git -C "$WT" rev-parse --abbrev-ref HEAD) $(git -C "$WT" rev-parse --short HEAD)); logs $RUN"
+  say "   the knobs: S LEARNED=$SA_LEARNED SHAPE=$SA_SHAPE_S; H LEARNED=$SA_LEARNED SHAPE=$SA_SHAPE_H H_ADD=$SA_H_ADD; STONES=${COOP_SA_CASE_STONES:-unset} TRIP=${COOP_SA_TRIP:-unset} FORCED=${COOP_SA_CASE_FORCED:-unset} HIDDEN=${COOP_SA_CASE_HIDDEN:-unset}"
   local src rc
   src="$($GUARD sources 2>&1)"; rc=$?
   say "$src"
@@ -221,7 +239,9 @@ proof_report() {   # proof_report new: every solo leg's block against s178's -- 
 }
 
 # ---- the s179 legs, shared by OLD / NEW / LEVER (CAL=1 adds COOP_CALIBRATE=1; LEVER adds the lever's env)
-S_LEGS="proof loop inv trip hold linkdown viewonly"
+# no `viewonly` on S: the bench frame copies this install's own sets, so no seated member is ever view only there and the leg can only read
+# "not reached" (an unpredicted red under the CAL rule). VIEWONLY's positive case is the proof's view.* rows, the duo's and the stand-in's.
+S_LEGS="proof loop inv trip hold linkdown"
 H_LEGS="apply invh"
 D_LEGS="apply stale slot redraw cut"
 sfx() {       # sfx [env...]: a log-name suffix from the LAST env's value (the lever: unique per launch), ':' -> '-'
@@ -232,12 +252,13 @@ sfx() {       # sfx [env...]: a log-name suffix from the LAST env's value (the l
 }
 sa_solo() {   # sa_solo <tag> <leg> [env...]
   local tag="$1" l="$2"; shift 2
-  leg "$tag solo $l${*:+ $*}" solo "${tag,,}_solo_$l$(sfx "$@").log" -- env COOP_SA_LEG=$l "$@" $SOLO s179-sa-${tag,,}-$l$(sfx "$@") -- \
+  leg "$tag solo $l${*:+ $*}" solo "${tag,,}_solo_$l$(sfx "$@").log" -- env COOP_SA_LEG=$l COOP_SA_CASE_LEARNED=$SA_LEARNED COOP_SA_CASE_SHAPE=$SA_SHAPE_S "$@" $SOLO s179-sa-${tag,,}-$l$(sfx "$@") -- \
       py tools/play.py $SC/coop_guest_menu_sa.py --field $GM_FIELD
 }
 sa_h() {      # sa_h <tag> <leg> [env...]
   local tag="$1" l="$2"; shift 2
-  leg "$tag H $l${*:+ $*}" h "${tag,,}_h_$l$(sfx "$@").log" -- env COOP_SA_LEG=$l COOP_SA_PORT=$SA_PORT "$@" \
+  leg "$tag H $l${*:+ $*}" h "${tag,,}_h_$l$(sfx "$@").log" -- env COOP_SA_LEG=$l COOP_SA_PORT=$SA_PORT COOP_SA_CASE_LEARNED=$SA_LEARNED COOP_SA_CASE_SHAPE=$SA_SHAPE_H \
+      COOP_SA_H_ADD=$SA_H_ADD "$@" \
       py tools/play.py --instance "$INSTANCE" $SC/coop_guest_menu_sa.py
 }
 sa_duo() {    # sa_duo <tag> <leg> [env...]

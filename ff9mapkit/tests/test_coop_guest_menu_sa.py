@@ -9,7 +9,7 @@ rung, coop_peer's type-8 ring, section-13 decoder and serve-guest `--intent-at`.
     the late window, the deferred re-seat, `intent drop`, the voids) with each reader mutant reddening its row, the words.
   * THE ENGINE PINS, by stage: a clone named by FF9_S179_CLONE carrying the s179 tag, else an s179 patch on this branch's stack, else
     SKIP. Constants, the closed sets, the usage / ack literals, the catch literal's `guestmenu` at BW.GUEST_MENU_SENTINELS_S179 (with
-    `sa.buzzes`), AppendGuestMenu's writer order, the proof's tallies DERIVED (519 / 316 after the review's round 2) -- and the proof's own single-expression rows
+    `sa.buzzes`), AppendGuestMenu's writer order, the proof's tallies DERIVED (520 / 319 after the GM1-CUT fix) -- and the proof's own single-expression rows
     EVALUATED against the twins.
   * THE STAND-IN: one GM1 row per fault; the clean s179 stand-in greens every row and each GUEST_MENU_SA_FAULTS fault reddens ITS row;
     the release set covers every lever (s168's twelve and s179's two) and restarts the bench ring; the key tree is the sentinels'.
@@ -578,9 +578,9 @@ def test_the_harness_literals_sentinels_and_the_release_set():
     assert list(s["sa"]) == ["epoch", "next_seq", "pending", "sent", "ring_full", "last_answer", "reseats", "hold_drops", "buzzes",
                              "view_only"]
     assert BW.GUEST_MENU_SENTINELS_S168 == BW.GUEST_MENU_SENTINELS and "host" not in BW.GUEST_MENU_SENTINELS    # s168 FROZEN
-    assert BW.guest_menu_proof_by_stage(179) == (519, 316) and BW.guest_menu_proof_by_stage(168) == (420, 249)
-    assert re.fullmatch(BW.GUEST_MENU_PROOF_RE, BW.GUEST_MENU_PROOF_LINES_S179[2][len("[NetSync] "):]).groups() == ("519", "316")
-    assert BW.GUEST_MENU_PROOF_LINES_S179[2] == BW.guest_menu_proof_line(519, 316)
+    assert BW.guest_menu_proof_by_stage(179) == (520, 319) and BW.guest_menu_proof_by_stage(168) == (420, 249)
+    assert re.fullmatch(BW.GUEST_MENU_PROOF_RE, BW.GUEST_MENU_PROOF_LINES_S179[2][len("[NetSync] "):]).groups() == ("520", "319")
+    assert BW.GUEST_MENU_PROOF_LINES_S179[2] == BW.guest_menu_proof_line(520, 319)
     assert BW.GUEST_MENU_PROOF_LINES_S179[1] == BW.seat_bracket_proof_line(19, 7)
     assert BW.parse_hex_rule("0aFF") == b"\x0a\xff" and BW.parse_hex_rule("abc") is None and BW.parse_hex_rule("") is None
     assert BW.parse_hex_rule("zz") is None and BW.parse_hex_rule("00" * 8193) is None
@@ -1051,7 +1051,26 @@ def gm1_late_line(faults=()):
     return _gm(f)["line"]["text"] == BW.sa_answer_line_rule(BW.SA_APPLIED, True, "BENCH7")
 
 
-GM1_ROWS = {"GM1-RESEAT-WAIT": gm1_reseat_wait, "GM1-VOID-LATE": gm1_void_late, "GM1-LATE-LINE": gm1_late_line, "GM1-LOOP": gm1_loop, "GM1-SLOT": gm1_slot, "GM1-IMPACT": gm1_impact, "GM1-STALE": gm1_stale, "GM1-STALE-BUZZ": gm1_buzz,
+def gm1_cut_order(faults=()):
+    """GM1-CUT's order LINE-THEN-CLOSE (G-33; the bench's red): a support-ability line is up (the link-down refusal stands in for the
+    host's BATTLE answer that outran the cut), then the cut's close line arms: the SA line is parked (never under the close line) and
+    shows once the close line ends."""
+    f = _seated(faults, gm_sa_link_live=False)
+    f.gm_sa_press(2, add=[5])
+    words = BW.sa_line_rule(BW.SA_LOCAL_LINK, "BENCH7")
+    before = _gm(f)["line"]["text"] == words
+    _step(f, 4)                                              # ~130 ms: the line armed first, still live
+    f._gm_request_close(BW.GM_CAUSE_CUT, 1)
+    _step(f, 1)
+    gm = _gm(f)
+    under = gm["close_line"]["text"] is not None and gm["line"]["text"] is None
+    _step(f, 125)                                            # past GuestLineMs: the close line ends, the parked line shows
+    gm = _gm(f)
+    after = gm["close_line"]["text"] is None and gm["line"]["text"] == words
+    return before and under and after
+
+
+GM1_ROWS = {"GM1-CUT-ORDER": gm1_cut_order, "GM1-RESEAT-WAIT": gm1_reseat_wait, "GM1-VOID-LATE": gm1_void_late, "GM1-LATE-LINE": gm1_late_line, "GM1-LOOP": gm1_loop, "GM1-SLOT": gm1_slot, "GM1-IMPACT": gm1_impact, "GM1-STALE": gm1_stale, "GM1-STALE-BUZZ": gm1_buzz,
             "GM1-REDRAW": gm1_redraw, "GM1-HOLD": gm1_hold, "GM1-LINKDOWN": gm1_linkdown, "GM1-VIEWONLY": gm1_viewonly, "GM1-ONCE": gm1_once,
             "GM1-TRIP": gm1_trip, "GM1-PATHS": gm1_paths, "GM1-GAP": gm1_gap, "GM1-FRESH": gm1_fresh, "GM1-RESTART-O": gm1_epoch,
             "GM1-LATE": gm1_late, "GM1-NO12": gm1_no12, "GM1-CHAIN": gm1_chain, "GM1-ROLLBACK-FORCED": gm1_rollback_forced,
@@ -1062,7 +1081,8 @@ FAULT_ROW = {"cas_skipped": "GM1-STALE", "no_epoch_reset": "GM1-RESTART-O", "slo
              "gap_waits": "GM1-GAP", "fresh_unseeded": "GM1-FRESH", "late_ignored": "GM1-LATE", "reseat_any_frame": "GM1-NO12",
              "refusal_silent": "GM1-STALE-BUZZ", "no_chain_check": "GM1-CHAIN", "rollback_keeps_forced": "GM1-ROLLBACK-FORCED",
              "rollback_keeps_category": "GM1-ROLLBACK-CATEGORY", "release_keeps_ring": "GM0-RELEASE-RING",
-             "no_reseat_wait_check": "GM1-RESEAT-WAIT", "void_not_late": "GM1-VOID-LATE", "late_line_silent": "GM1-LATE-LINE"}
+             "no_reseat_wait_check": "GM1-RESEAT-WAIT", "void_not_late": "GM1-VOID-LATE", "late_line_silent": "GM1-LATE-LINE",
+             "close_leaves_sa_line": "GM1-CUT-ORDER"}
 
 
 def test_every_fault_has_one_row():
@@ -1238,3 +1258,56 @@ def test_serve_guest_intent_arguments_and_the_hex_form():
     assert out[-1][CP.HEADER_SIZE:].hex() == hx and m.ring_epoch == 0x0102
     done = _frame(sec13=BW.gm_write_answers(0x0102, 4, [BW.gm_sa_answer(4, 3, BW.SA_NOT_LEARNED)]))
     assert any("-> not_learned" in e for e in m.on_host_frame(CP.TYPE_STATE, done, 6.0))
+
+
+class _RingConn:
+    """A fake WsConn for GuestSession.run: records each frame sent, stops the session once a type-8 frame went out (or after
+    ``max_sends`` frames, so a broken send path can never hang the run); its reader side never yields a host frame."""
+
+    name = "fake host"
+
+    def __init__(self, max_sends=40):
+        self.sent, self.closed, self.session, self.max_sends = [], False, None, max_sends
+
+    def send(self, frame, *_a, **_k):
+        self.sent.append(bytes(frame))
+        if frame[2] == CP.TYPE_RING or len(self.sent) >= self.max_sends:
+            self.session.stop("test done")
+
+    def recv(self, poll=None):
+        import time
+        time.sleep(0.005)
+        return None
+
+    def close(self, *_a, **_k):
+        self.closed = True
+
+
+@pytest.mark.parametrize("form", ["char", "hex"])
+def test_serve_guest_session_sends_the_ring_with_no_report(form):
+    """GM1-INV-UNKNOWN-H / GM1-INV-PARTY-H (the s179 bench's reds): with no --report the frames due are [pos, ring], and
+    GuestSession.run took slot 1 as the CONTROL frame -- control_text(None) raised before the send loop, so the ring never left and
+    the connection died every intent. The control frame is picked by its type byte now: the type-8 frame goes out, nothing raises."""
+    if form == "char":
+        m = CP.GuestModel(intent={"at": 0, "char": 0, "add": [200], "remove": [], "seq": 1}, epoch=0x4242)
+        m.on_host_frame(CP.TYPE_STATE, _frame(party=((0, [1]),)), 0.0)
+    else:
+        m = CP.GuestModel(intent={"at": 0, "hex": BW.gm_write_ring(77, [_e(1, [], [0], 11)])})
+    lines = []
+    clock = [100.0]
+
+    def sleep(dt):
+        clock[0] += dt
+
+    conn = _RingConn()
+    s = CP.GuestSession(conn, m, log=lines.append, clock=lambda: clock[0], sleep=sleep, wire=CP.WIRE_V15,
+                        status_every=1e9)
+    conn.session = s
+    why = s.run()                                                          # must not raise
+    assert why == "test done" and conn.closed
+    assert any(f[2] == CP.TYPE_RING for f in conn.sent), [f[2] for f in conn.sent]
+    assert conn.sent[0][2] == CP.TYPE_POS and all(f[2] != CP.TYPE_CONTROL for f in conn.sent)
+    assert not any("failed" in ln for ln in lines), lines
+    assert not any("now sends control" in ln for ln in lines), lines         # no control lane edge logged off the ring
+    ring = BW.gm_try_read_ring(next(f for f in conn.sent if f[2] == CP.TYPE_RING)[CP.HEADER_SIZE:])
+    assert ring["entries"][0]["seq"] == 1 and ring["entries"][0]["char"] == (0 if form == "char" else 11)

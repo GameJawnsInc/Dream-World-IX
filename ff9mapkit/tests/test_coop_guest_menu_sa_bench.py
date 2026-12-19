@@ -263,7 +263,9 @@ def test_the_tables_are_the_docstring_the_design_and_each_others(sa):
     assert set(sa.FAULT_REDS) == set(FG.GUEST_MENU_SA_FAULTS)
     for fault, by in sa.FAULT_REDS.items():
         for leg, rr in by.items():
-            assert leg in sa.LEGS_S and set(rr) <= set(sa.LEG_ROWS[leg]) | {"S179-R"}, (fault, leg)
+            assert leg in sa.LEGS_S + sa.LEGS_STANDIN and set(rr) <= set(sa.LEG_ROWS[leg]) | {"S179-R"}, (fault, leg)
+    # [s179 triage] GM1-VIEWONLY is not an S leg (it can only read "not reached" there): a stand-in leg, run by name, its judge kept
+    assert "viewonly" not in sa.LEGS_S and sa.LEGS_STANDIN == ("viewonly",) and sa._legs("viewonly") == ("viewonly",)
     # the cases: each check word skips its own code's gate (BW's table)
     for name, (code, word, kind) in sa.CASES.items():
         assert kind in ("unknown", "party", "knob")
@@ -478,6 +480,11 @@ def test_the_case_gap_trip_hold_late_link_and_view_judges(sa):
     assert sa.judge_late(dropped, late, {"evaluated": 0})[0]
     assert not sa.judge_late(dropped, _s(**dict(late["gm"], line={"text": BW.sa_line_rule(BW.SA_APPLIED)})), {"evaluated": 0})[0]
     assert not sa.judge_late(dropped, _s(**dict(late["gm"], sa=dict(late["gm"]["sa"], reseats=0))), {"evaluated": 0})[0]   # [critic] words, no re-seat
+    assert sa.judge_late(dropped, late, {"evaluated": 0}, pressed=pressed)[0]          # the hold dropped (+1): judged as before
+    # [s179 triage] the hold never dropped (the deadline ran out first): an on-time APPLIED re-seats silently -- NOT REACHED, never an engine red
+    ontime = _s(sa={"pending": 0, "hold_drops": 0, "reseats": 1, "last_answer": {"seq": 1, "result": "applied"}})
+    ok, why = sa.judge_late(_s(sa={"pending": 1}), ontime, {"evaluated": 0}, pressed=pressed)
+    assert not ok and why.startswith("not reached: the hold never dropped")
     lk = _s(refused={"count": 1, "last_site": "A1"}, line={"text": BW.sa_line_rule(BW.SA_LOCAL_LINK)})
     assert sa.judge_linkdown({"reached": True}, b, lk)[0]
     assert not sa.judge_linkdown({"reached": True}, b, _s(sa={"sent": 1, "pending": 1}))[0]
@@ -527,6 +534,19 @@ def test_the_crafting_helpers(sa):
     assert sa.case_entry("PARTY", [0, 1, -1, -1]) == (11, [], [0])
     assert sa.case_entry("STONES", [0, 1], env={})[0] is None
     assert sa.case_entry("STONES", [0, 1], env={"COOP_SA_CASE_STONES": "+3:-"}) == (1, [], [3])
+    # [s179 triage] a case knob may NAME its member (`C@`): Steiner (3) in bench slot 3 instead of my slot-1 member
+    assert sa.parse_ids("3@+13,14:-") == ((13, 14), ()) and sa.ids_member("3@+13,14:-") == 3 and sa.ids_member("+13:-") is None
+    assert sa.parse_ids("12@+1:-") is None and sa.ids_member("12@+1:-") is None and sa.parse_ids("@+1:-") is None
+    assert sa.case_entry("SHAPE", [0, 1, 2, 3], env={"COOP_SA_CASE_SHAPE": "3@+13,14:-"}) == (3, [], [13, 14])
+    assert sa.case_entry("SHAPE", [0, 1, 2, 3], env={"COOP_SA_CASE_SHAPE": "+13,14:-"}) == (1, [], [13, 14])
+    miss = sa.case_entry("SHAPE", [0, 1, 2, -1], env={"COOP_SA_CASE_SHAPE": "3@+13,14:-"})
+    assert miss[0] is None and "3@" in miss[1]
+    impostor = sa.case_entry("SHAPE", [0, 1, 2, 3], env={"COOP_SA_CASE_SHAPE": "0@+13:-"})          # slot 0 is the impostor's
+    assert impostor[0] is None and "0@" in impostor[1]
+    assert sa.case_entry("UNKNOWN", [0, 1, 2, 3], env={"COOP_SA_CASE_UNKNOWN": "3@+1:-"}) == (1, [], [200])   # a built case ignores it
+    assert sa.h_intent_args("SHAPE", [0, 1, 2, 3], env={"COOP_SA_CASE_SHAPE": "3@+13,14:-"})[0][-1] == "3:+13,14:-"
+    assert sa.h_intent_args("SHAPE", [0, 1], env={"COOP_SA_CASE_SHAPE": "3@+13,14:-"})[1][0] is None
+    assert sa.pick_member(None, [1, 2], 1) == (1, None) and sa.pick_member(2, [1, 2], 1) == (2, None)
     h = sa.craft_hex(0x1234, 7, 1, [], [3])
     e = BW.gm_try_read_ring(bytes.fromhex(h))
     assert e["epoch"] == 0x1234 and e["entries"][0]["seq"] == 7 and e["entries"][0]["after"] == [3]
@@ -558,7 +578,7 @@ def test_the_s168_setup_rows_read_the_s179_stand_in_by_stage(gm):
     GM0-PROOF at the s179 tallies -- the proof leg green."""
     r = _runs(r=dict(scenario="gm", legs="proof"))["r"]
     assert r["red"] == [], {c: r["detail"].get(c) for c in r["red"]}
-    assert r["detail"]["S168-P0"].startswith("s179: guestmenu last") and "(519, 316)" in r["detail"]["GM0-PROOF"]
+    assert r["detail"]["S168-P0"].startswith("s179: guestmenu last") and "(520, 319)" in r["detail"]["GM0-PROOF"]
 
 
 def test_cr1_a1_a2_forward_on_s179_and_keep_the_refusal_shape_under_apply_off(gm):

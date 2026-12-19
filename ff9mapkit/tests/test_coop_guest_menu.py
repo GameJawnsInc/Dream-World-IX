@@ -617,8 +617,14 @@ def test_s168_the_catch_line_closes_netsync_with_guestmenu_at_its_sentinels():
     """THE CATCH LITERAL IS PART OF EVERY KEY ADDITION: `guestmenu` netsync's LAST key (after `wire_peer`), at BW.GUEST_MENU_SENTINELS."""
     ns = _catch_netsync()
     assert list(ns)[-2:] == ["wire_peer", "guestmenu"], list(ns)[-3:]
-    assert json.dumps(ns["guestmenu"]) == json.dumps(BW.GUEST_MENU_SENTINELS)
+    assert json.dumps(ns["guestmenu"]) == json.dumps(_sentinels_by_stage(_engine_text("HarnessAgent.cs")))
     assert ns["menu_refusal"]["now"] is None
+
+
+def _sentinels_by_stage(agent: str) -> dict:
+    """RE-KEYED BY STAGE (s179 W2, never weakened): an s168 HarnessAgent publishes BW.GUEST_MENU_SENTINELS_S168; one that carries the
+    s179 tag (the stack now holds s179) publishes BW.GUEST_MENU_SENTINELS_S179 -- s168's block plus rung 1's `apply`, `check`, `host`, `sa`."""
+    return BW.GUEST_MENU_SENTINELS_S179 if "[ff9mapkit netsync s179]" in agent else BW.GUEST_MENU_SENTINELS_S168
 
 
 def _flat_writer_keys(d: dict, inside=None) -> list:
@@ -646,8 +652,8 @@ def test_s168_append_guest_menu_writes_the_sentinels_keys_in_order():
     agent = _engine_text("HarnessAgent.cs")
     i = agent.index("private static void AppendGuestMenu(StringBuilder sb)")
     body = agent[i:agent.index("\n        }\n", i)]
-    got = [a or b for a, b in re.findall(r'(?:Str|Num|Bool)\(sb, "(\w+)"|\\"(\w+)\\":', body) if (a or b) != "components"]
-    assert got == ["guestmenu"] + _flat_writer_keys(BW.GUEST_MENU_SENTINELS), got
+    got = [a or b for a, b in re.findall(r'(?:Str|Num|Bool|IntList)\(sb, "(\w+)"|\\"(\w+)\\":', body) if (a or b) != "components"]
+    assert got == ["guestmenu"] + _flat_writer_keys(_sentinels_by_stage(agent)), got
     assert "AppendGuestMenu(sb);" in agent and re.search(r"unknown sub-verb .*\|worldwalk\|guestmenu\)", agent)
 
 

@@ -78,10 +78,10 @@ index a16099d..c707117 100644
      {
          Use,
 diff --git a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-index 3a021df..79cce15 100644
+index 3a021df..26ac80d 100644
 --- a/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
 +++ b/Assembly-CSharp/Memoria/Harness/HarnessAgent.cs
-@@ -637,6 +637,22 @@ namespace Memoria.Harness
+@@ -637,6 +637,23 @@ namespace Memoria.Harness
          // the guest menu's cut memory resets at the host's epoch change and the session reset and is spent when a different host battle goes live.
          // No new log line. The guest menu proof line now reads "guest menu selftest: OK (420 rows, 249 mutants caught)"; the world
          // walk and seat bracket lines are unchanged.
@@ -100,11 +100,12 @@ index 3a021df..79cce15 100644
 +        // "harness: guestmenu check off <gate> -- MUTANT: ..." / "check on -- every host gate runs", "harness: guestmenu intent drop -- ...",
 +        // "harness: guestmenu intent <hex>|duplicate -- ...", "harness: guestmenu frame -- the bench host's copy retained ..." and the guest
 +        // menu's rung-1 lines (sent, applied, refused, re-seated, the hold, the epochs). The guest menu proof line reads "guest menu selftest: OK
-+        // (519 rows, 316 mutants caught)" after the two review rounds (508/303 at W1n); the world walk and seat bracket lines are unchanged.
++        // (520 rows, 319 mutants caught)" after the two review rounds and the GM1-CUT fix (508/303 at W1n, 519/316 at round 2); the world walk
++        // and seat bracket lines are unchanged.
          public const Int32 ProtocolVersion = 5;
  
          // ---- arming ----------------------------------------------------------------------------
-@@ -2676,6 +2692,18 @@ namespace Memoria.Harness
+@@ -2676,6 +2693,18 @@ namespace Memoria.Harness
                              //   `guestmenu poke [off]`       GM0-WORLDTAG4's S leg: the next seat flips gEventGlobal[2047] bit 0 after fp_before's outside
                              //                        stamp (the restore's `fp.outside_equal` false, named events); one shot, `poke off` disarms.
                              // Every s168 op of decision 31 is built; s169's `apply off|on`, `check off <gate>` and `intent ...` are not.
@@ -123,7 +124,7 @@ index 3a021df..79cce15 100644
                              // Read back: `netsync.guestmenu` (AppendGuestMenu). Every lever is released with the harness on every role
                              // (NetSyncBattle.HarnessReleaseBench -> NetSyncGuestMenu.HarnessReleaseGuestMenu, after the worldwalk release).
                              if (!Memoria.Netsync.NetSyncGuestMenu.HarnessLever(s.Args, out why))
-@@ -4561,7 +4589,10 @@ namespace Memoria.Harness
+@@ -4561,7 +4590,10 @@ namespace Memoria.Harness
                  // `open` (false) after `why`.
                  // [ff9mapkit netsync s168] W1 review CR-3: `guestmenu` gains `outside_settled` {set / equal false, named null}, `uid0_vars` (null) and
                  // `sysvar192` (-1) after W1h's `held`, its LAST keys.
@@ -135,7 +136,7 @@ index 3a021df..79cce15 100644
                  return;
              }
              outer.Append("\"netsync\":{").Append(sb).Append("}");
-@@ -6017,6 +6048,16 @@ namespace Memoria.Harness
+@@ -6017,6 +6049,16 @@ namespace Memoria.Harness
          //              off the world map or with no object. Read live: judge it before the open and after `outside_settled.set`
          //   sysvar192  [ff9mapkit netsync s168] W1 review CR-3 (GM0-WORLDTAG4): EventEngine.GetSysvar(192) on the world map (the walker's area),
          //              -1 off it. Read live, as uid0_vars
@@ -152,7 +153,7 @@ index 3a021df..79cce15 100644
          // Each key has its own Try; AppendNetsync's catch line carries them at their sentinels.
          private static void AppendGuestMenu(StringBuilder sb)
          {
-@@ -6032,7 +6073,9 @@ namespace Memoria.Harness
+@@ -6032,7 +6074,9 @@ namespace Memoria.Harness
              Str(sb, "close", Try(() => Memoria.Netsync.NetSyncGuestMenu.HarnessLeverClose, "act")); sb.Append(",");   // [ff9mapkit netsync s168] W1h decision 18's ONE lever (ANY role)
              Str(sb, "close_fault", Try(() => Memoria.Netsync.NetSyncGuestMenu.HarnessLeverCloseFault, "off")); sb.Append(",");   // [ff9mapkit netsync s168] W1h one shot (the selftest bench)
              Str(sb, "events", Try(() => Memoria.Netsync.NetSyncGuestMenu.HarnessLeverEvents, "off")); sb.Append(",");   // [ff9mapkit netsync s168] W1i GM0-FREEZE's mutant (the selftest bench)
@@ -163,7 +164,7 @@ index 3a021df..79cce15 100644
              sb.Append("},\"caps\":{");
              Int32 own = Try(() => Memoria.Netsync.NetSyncClient.WorldOwnCapsNow, -1);
              Memoria.Netsync.NetSyncWorldWalk.WorldCache c = Try(() => Memoria.Netsync.NetSyncClient.WorldPeerCache, new Memoria.Netsync.NetSyncWorldWalk.WorldCache());
-@@ -6190,8 +6233,33 @@ namespace Memoria.Harness
+@@ -6190,8 +6234,33 @@ namespace Memoria.Harness
              Str(sb, "named", Try(() => Memoria.Netsync.NetSyncGuestMenu.HarnessOutsideSettledNamed));
              sb.Append("},");
              Str(sb, "uid0_vars", Try(() => Memoria.Netsync.NetSyncClient.HarnessWorldUid0Vars)); sb.Append(",");
@@ -200,7 +201,7 @@ index 3a021df..79cce15 100644
  
          // [ff9mapkit netsync s145] `netsync.world.dio` -- BATTLES FROM THE WORLD MAP (studies/world-coop/S145-DESIGN.md piece H),
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
-index db696f5..267be97 100644
+index db696f5..b55c29b 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs
 @@ -219,6 +219,9 @@ namespace Memoria.Netsync
@@ -213,7 +214,13 @@ index db696f5..267be97 100644
          private const Int32 OvlKeep = -2;                // [ff9mapkit netsync s144]
          private Int32 _ovlState = -1;
          private Int32 _ovlDetail;                        // e.g. the peer's field id (recompose when it changes)
-@@ -1763,6 +1766,88 @@ namespace Memoria.Netsync
+@@ -1758,11 +1761,98 @@ namespace Memoria.Netsync
+             _gmLineMode = mode;
+             _gmLineSeq++;                       // the overlay's detail: a newer refusal recomposes its words
+             _gmLineSet = true;
++            _gmLineSa = false;                  // [ff9mapkit netsync s179] GM1-CUT an s168 refusal line by default (ArmGuestMenuSaLine marks its own)
+         }
+ 
          internal static void ClearGuestMenuLine()
          {
              _gmLineSet = false;
@@ -290,6 +297,7 @@ index db696f5..267be97 100644
 +        // reader's results): state 29 like every refusal line, but DEFERRED while the forced-close line is up (G-33, GM1-CUT: a BATTLE answer that
 +        // lands right after the cut closed the menu shows once the close line ends; GuestMenuAnswerTick arms it). A newer line replaces it.
 +        private static String _gmSaDeferred;
++        private static Boolean _gmLineSa;       // [ff9mapkit netsync s179] GM1-CUT the live state-29 line is a support-ability line (the close line parks it)
 +
 +        internal static void ArmGuestMenuSaLine(String text)
 +        {
@@ -298,11 +306,14 @@ index db696f5..267be97 100644
 +            if (GuestMenuCloseLineOn)
 +                _gmSaDeferred = text;
 +            else
++            {                                   // [ff9mapkit netsync s179] GM1-CUT
 +                ArmGuestMenuLine(text);
++                _gmLineSa = true;               // [ff9mapkit netsync s179] GM1-CUT
++            }                                   // [ff9mapkit netsync s179] GM1-CUT
          }
  
          // the refusal line lives now (`ee` = the frame's engine)
-@@ -1776,6 +1861,8 @@ namespace Memoria.Netsync
+@@ -1776,6 +1866,8 @@ namespace Memoria.Netsync
          {
              if (GuestMenuLineOn(ee))
                  SetOverlay(OvlGuestMenuLine, _gmLineSeq);
@@ -311,7 +322,25 @@ index db696f5..267be97 100644
              else
                  SetOverlay(OvlOff);
          }
-@@ -2009,6 +2096,9 @@ namespace Memoria.Netsync
+@@ -1790,6 +1882,17 @@ namespace Memoria.Netsync
+             _gmCloseText = text;
+             _gmCloseTick = Environment.TickCount;
+             _gmCloseSet = true;
++            // [ff9mapkit netsync s179] GM1-CUT G-33's other order: a support-ability line already up (a BATTLE answer that outran this close)
++            // waits for the close line too -- parked while it still lives (never an expired one; s168 refusal lines stay), released by
++            // GuestMenuAnswerTick once the close line ends
++            EventEngine ee = null;              // [ff9mapkit netsync s179] GM1-CUT
++            try { ee = PersistenSingleton<EventEngine>.Instance; }   // [ff9mapkit netsync s179] GM1-CUT
++            catch { }                           // [ff9mapkit netsync s179] GM1-CUT
++            if (NetSyncGuestMenu.SaLineParkOnCloseRule(_gmLineSa, GuestMenuLineOn(ee)))   // [ff9mapkit netsync s179] GM1-CUT
++            {                                   // [ff9mapkit netsync s179] GM1-CUT
++                _gmSaDeferred = _gmLineText;    // [ff9mapkit netsync s179] GM1-CUT
++                _gmLineSet = false;             // [ff9mapkit netsync s179] GM1-CUT
++            }                                   // [ff9mapkit netsync s179] GM1-CUT
+         }
+ 
+         private static Boolean GuestMenuCloseLineOn
+@@ -2009,6 +2112,9 @@ namespace Memoria.Netsync
                                              : "every family back from the record; the menu stays closed"));
                      return sv;
                  }
@@ -321,7 +350,7 @@ index db696f5..267be97 100644
                  component = "submenus";
                  ui.MainMenuScene.EnabledSubMenus = NetSyncGuestMenu.SeatSubMenus();   // decision 14: before MainMenuUI.Show (Order, Party, Card, Config grey)
                  component = null;
-@@ -2104,6 +2194,96 @@ namespace Memoria.Netsync
+@@ -2104,6 +2210,96 @@ namespace Memoria.Netsync
              return NetSyncDiorama.BuildSeatMembers(g, party, bracket, ov, true);
          }
  
@@ -418,7 +447,7 @@ index db696f5..267be97 100644
          /// <summary>[ff9mapkit netsync s168] W1f EVERY restore point (decision 16): the restore door, the open door's retry, the seat's own fault
          /// path, the backstops and the clear points -- the identity rule over the live state and load epoch, the element-wise restore or the drop
          /// (NetSyncGuestMenu.RestoreRecord), EnabledSubMenus back, the book, fp_after on a clean restore, one line (BackstopLineRule: the alarm,
-@@ -2221,6 +2401,55 @@ namespace Memoria.Netsync
+@@ -2221,6 +2417,56 @@ namespace Memoria.Netsync
              }
          }
  
@@ -446,6 +475,7 @@ index db696f5..267be97 100644
 +                    String t = _gmSaDeferred;
 +                    _gmSaDeferred = null;
 +                    ArmGuestMenuLine(t);
++                    _gmLineSa = true;           // [ff9mapkit netsync s179] GM1-CUT the released line is still a support-ability line
 +                }
 +                if (!NetSyncGuestMenu.SaReaderDue)
 +                {
@@ -474,7 +504,7 @@ index db696f5..267be97 100644
          // ===== [ff9mapkit netsync s168] W1h THE FORCED CLOSES (studies/field-coop/S168-DESIGN.md decisions 16 and 18-21) =====
          // THE REQUEST: every waiting site of decision 18's table asks CoopCloseGuestMenuIfDue FIRST, where its own trigger's signal already holds,
          // then keeps deferring exactly as today -- the close is a request, idempotent, and with no seat it does nothing (one Boolean read: vanilla,
-@@ -2728,7 +2957,8 @@ namespace Memoria.Netsync
+@@ -2728,7 +2974,8 @@ namespace Memoria.Netsync
                      frame = NetSyncParty.SerializeSections();                                           // the REAL encoder: sections 1, 2 and 3
                      if (frame != null)
                          frame = NetSyncState.AppendSection(frame, NetSyncGuestMenu.SectionMenu,
@@ -484,7 +514,7 @@ index db696f5..267be97 100644
                  }
                  finally
                  {
-@@ -2746,6 +2976,7 @@ namespace Memoria.Netsync
+@@ -2746,6 +2993,7 @@ namespace Memoria.Netsync
                  Boolean world = ui != null && ui.UnityScene == UIManager.Scene.World;
                  Boolean armed = GuestMenuBenchHostArm(world);
                  NetSyncGuestMenu.SetBenchFrame(frame, marker, variant, Environment.TickCount, fld, armed);
@@ -492,7 +522,7 @@ index db696f5..267be97 100644
                  Log.Message("[NetSync] harness: guestmenu frame " + (variant != null ? "witness " + variant + " (marker " + marker + ")" : marker.ToString())
                              + " -- a two-marker bench host frame (" + frame.Length + " B: sections 1, 2, 3 and 12 through the real encoders; slot 0 "
                              + (impostor != null ? "the impostor " + impostor.info.slot_no : "my own first member") + " as BENCH" + marker + " lv99, every exp a "
-@@ -2761,6 +2992,160 @@ namespace Memoria.Netsync
+@@ -2761,6 +3009,160 @@ namespace Memoria.Netsync
              }
          }
  
@@ -653,7 +683,7 @@ index db696f5..267be97 100644
          // a bench member: a COPY of `src` (PLAYER_INFO is a class: built fresh, never aliased) with the marker values; the encoders only READ it
          private static PLAYER GuestMenuBenchMember(PLAYER src, Int32 marker, Int32 slot, Boolean markerB)
          {
-@@ -3404,6 +3789,8 @@ namespace Memoria.Netsync
+@@ -3404,6 +3806,8 @@ namespace Memoria.Netsync
              catch (Exception err) { Log.Error(err, "[NetSync] title tick failed"); }
              if (NetSyncGuestMenu.Seated)
                  GuestMenuSceneTick();          // [ff9mapkit netsync s168] W1f decision 16: a UnityScene change from the seat's ends the guest menu's session (its own try; one Boolean read otherwise)
@@ -662,7 +692,7 @@ index db696f5..267be97 100644
  
              // [ff9mapkit netsync s153] A WIRE DIORAMA WHOSE SESSION IS OVER LEAVES -- before the enabled gate and before the ramp (which waits
              // on !Booted): every other diorama exit runs inside the live transport branch below, so co-op turned off, a transport key edited
-@@ -4009,6 +4396,10 @@ namespace Memoria.Netsync
+@@ -4009,6 +4413,10 @@ namespace Memoria.Netsync
                      // [ff9mapkit netsync F3.3] R2: a host transport start is a new host SESSION -- a fresh random epoch and an
                      // empty ring (a relaunched host must never have its first nonces read as already-seen, WIRE-6/CLB-4)
                      _hostRing.Reset(NewEpoch(_hostRing.Epoch, _hostRing.PrevEpoch));   // C3RING-W1: never A -> B -> A
@@ -673,7 +703,7 @@ index db696f5..267be97 100644
                  }
  
                  // Broadcast my TRUE location every frame -- including "not on a walkable field" (field 0)
-@@ -4050,6 +4441,10 @@ namespace Memoria.Netsync
+@@ -4050,6 +4458,10 @@ namespace Memoria.Netsync
                          HostIntentLifeStep(fld, onField, NetSyncSwap.BodyThereRule(inScope, local != null, local != null && local.fieldMapActor != null));
                      if (NetSyncSpeed.HostTick())             // [ff9mapkit netsync s163] a booster edge: one line, and section 10 leaves this Update
                          _dlgDirty = true;
@@ -684,7 +714,7 @@ index db696f5..267be97 100644
                      UpdateHostScene(ee, fld, onField);        // [ff9mapkit netsync F3.2] S2: the STICKY scene (replaces UpdateHostEventFlag)
                      ServiceQuadPromotion(ee, fld, onField);   // [ff9mapkit netsync F3.2] relay a quad start once its window opens
                      HostWorldEdgeTick(onWorld);               // [ff9mapkit netsync s165] E6: my own b6 rise, once per world load (a log line and its harness stamp; no wire byte)
-@@ -4240,6 +4635,8 @@ namespace Memoria.Netsync
+@@ -4240,6 +4652,8 @@ namespace Memoria.Netsync
                          SetOverlay(OvlGuestMenuLine, _gmLineSeq);                     // (state 29): ahead of every OvlOff below, never over the three lines above
                                                                                        // [ff9mapkit netsync s168] W1 review CR-2: ...nor over the peer-lost
                                                                                        // connecting line below (the field chain's, the world chain's own)
@@ -693,7 +723,7 @@ index db696f5..267be97 100644
                      else if (onWorld && WaitLineOn)                                    // [ff9mapkit netsync s144] THE WORLD GUEST's chain (decision 7),
                          SetWorldGuestOverlay(rs, peerLost);                           // ahead of local == null -> OvlOff (s143: a world guest saw nothing)
                      else if (onWorld && _role == "host" && peerLost)                  // [ff9mapkit netsync s144] a HOST on the world map (decision 9: it may
-@@ -8526,7 +8923,7 @@ namespace Memoria.Netsync
+@@ -8526,7 +8940,7 @@ namespace Memoria.Netsync
          private static Boolean OverlayNamesDistinct()
          {
              System.Collections.Generic.List<String> seen = new System.Collections.Generic.List<String>();
@@ -702,7 +732,7 @@ index db696f5..267be97 100644
              {
                  String name = OverlayName(s);
                  if (name == null || seen.Contains(name))
-@@ -11264,6 +11661,88 @@ namespace Memoria.Netsync
+@@ -11264,6 +11678,88 @@ namespace Memoria.Netsync
              }
          }
  
@@ -791,7 +821,7 @@ index db696f5..267be97 100644
          // [ff9mapkit netsync s167] B4 the bench host's section 11 after its section 0: my REAL components (the bench host is a partner of my own install),
          // through the same gate as a real host's -- its caps word is mine, so `fp off` sends none
          private static Byte[] BenchFpSection(Byte[] s0)
-@@ -12204,6 +12683,20 @@ namespace Memoria.Netsync
+@@ -12204,6 +12700,20 @@ namespace Memoria.Netsync
                      sec12 = gm.Length;
                  }
              }
@@ -812,7 +842,7 @@ index db696f5..267be97 100644
              if (hostSections)
                  all = NetSyncState.AppendSection(all, NetSyncState.SectionDialog,
                      _hostRing.BuildSection(_hostHeartbeat, HostDialogFlags(), _hostScene.Nonce, _hostScene.Field, _hostOpen, _hostOpenN));
-@@ -12212,7 +12705,7 @@ namespace Memoria.Netsync
+@@ -12212,7 +12722,7 @@ namespace Memoria.Netsync
              // readers skip it by id and length (NetSyncVisitor's section-8 comment; DressSelfTest proves it in-engine). +6 B a frame.
              if (dressSection)
                  all = NetSyncState.AppendSection(all, NetSyncVisitor.SectionDress, HostDressSection());
@@ -821,7 +851,7 @@ index db696f5..267be97 100644
              return all;
          }
  
-@@ -16499,6 +16992,7 @@ namespace Memoria.Netsync
+@@ -16499,6 +17009,7 @@ namespace Memoria.Netsync
                  case OvlHostFpDiffers: return "host_fp_differs";     // [ff9mapkit netsync s167]
                  case OvlCloseMap: return "close_map";                // [ff9mapkit netsync s167] B6 the guest's close-map line (decision 23)
                  case OvlGuestMenuLine: return "guest_menu";          // [ff9mapkit netsync s168] W1e the guest's timed menu refusal line (decision 10)
@@ -829,7 +859,7 @@ index db696f5..267be97 100644
                  default: return null;
              }
          }
-@@ -17052,6 +17546,9 @@ namespace Memoria.Netsync
+@@ -17052,6 +17563,9 @@ namespace Memoria.Netsync
                  case OvlGuestMenuLine:                   // [ff9mapkit netsync s168] W1e decision 10: the refusal line's words, armed with it (detail = its seq)
                      _ovlText = _gmLineText;
                      break;
@@ -1140,7 +1170,7 @@ index cf83b5c..bc0ea74 100644
  
          // ---------------------------------------------------------------------------------------
 diff --git a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs
-index f1b6fbd..d8e437d 100644
+index f1b6fbd..8c67f93 100644
 --- a/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs
 +++ b/Assembly-CSharp/Memoria/Netsync/NetSyncGuestMenu.cs
 @@ -64,7 +64,20 @@ namespace Memoria.Netsync
@@ -1647,7 +1677,7 @@ index f1b6fbd..d8e437d 100644
          }
  
          /// <summary>[ff9mapkit netsync s168] W1d section 12's body from the host's LIVE state: NetSyncParty.SlotSource (section 1's seam), party.gil,
-@@ -1823,2712 +2223,5612 @@ namespace Memoria.Netsync
+@@ -1823,2713 +2223,5623 @@ namespace Memoria.Netsync
          internal static Byte[] HostMenuBlockNow()
          {
              FF9StateGlobal ff9 = FF9StateSystem.Common.FF9;
@@ -5315,7 +5345,15 @@ index f1b6fbd..d8e437d 100644
 -        {
 -            return MixU(h, unchecked((UInt64)v));
 -        }
--
++        // [ff9mapkit netsync s179] GM1-CUT (pure) G-33's OTHER order: the forced-close line arms while a state-29 line is up. A
++        // [ff9mapkit netsync s179] support-ability line (`lineIsSa`: a BATTLE answer that outran the guest's own cut close) that still LIVES
++        // [ff9mapkit netsync s179] (`lineLive`) is parked into the deferred slot, to show once the close line ends; an expired one is never
++        // [ff9mapkit netsync s179] revived, and an s168 refusal line is untouched. NetSyncClient.ArmGuestMenuCloseLine asks it.
++        internal static Boolean SaLineParkOnCloseRule(Boolean lineIsSa, Boolean lineLive)   // [ff9mapkit netsync s179] GM1-CUT
++        {   // [ff9mapkit netsync s179]
++            return lineIsSa && lineLive;   // [ff9mapkit netsync s179]
++        }   // [ff9mapkit netsync s179]
+ 
 -        private static UInt64 FpText(UInt64 h, String s)
 +        /// <summary>[ff9mapkit netsync s168] W1 review CR-2 (pure) the NOT-PAIRED chain's state-29 arm (decision 10: never over the reconnecting or
 +        /// lost-contact lines): the refusal line while it lives, but never while the peer is lost -- the post-grace connecting line (the field
@@ -7064,6 +7102,7 @@ index f1b6fbd..d8e437d 100644
 -            p.basis.wpr = (Byte)(23 + seed % 30);
 -            p.basis.capa = (UInt32)(25 + seed % 30);
 -            p.basis.max_capa = (UInt32)(26 + seed % 30);
+-            p.status = (BattleStatus)(UInt64)(seed * 8);
 +                    case "old":                          // decision 6's CALIBRATION: s121 exactly
 +                    case "act":
 +                        if (args.Length != 2)
@@ -9109,6 +9148,7 @@ index f1b6fbd..d8e437d 100644
 +            // [ff9mapkit netsync s179] review SPEC-2 the answer reader's buzz rule
 +            public Func<Int32, Boolean> AnswerBuzz = SaAnswerBuzzRule;
 +            public Func<Int32, Boolean, String, String> AnswerLine = SaAnswerLineRule;   // [ff9mapkit netsync s179] review GUEST2-2 the act's line
++            public Func<Boolean, Boolean, Boolean> ParkOnClose = SaLineParkOnCloseRule;   // [ff9mapkit netsync s179] GM1-CUT the close line parks a live SA line
 +
 +            public String WhyNot(GmFacts f)
 +            {
@@ -9484,10 +9524,11 @@ index f1b6fbd..d8e437d 100644
 +            p.basis.wpr = (Byte)(23 + seed % 30);
 +            p.basis.capa = (UInt32)(25 + seed % 30);
 +            p.basis.max_capa = (UInt32)(26 + seed % 30);
-             p.status = (BattleStatus)(UInt64)(seed * 8);
++            p.status = (BattleStatus)(UInt64)(seed * 8);
              for (Int32 j = 0; j < 5; j++)
                  p.equip[j] = (RegularItem)((seed + j * 11) % 250);
-@@ -4549,423 +7849,894 @@ namespace Memoria.Netsync
+             p.bonus.dex = (UInt16)seed;
+@@ -4549,423 +7859,894 @@ namespace Memoria.Netsync
              return p;
          }
  
@@ -10764,7 +10805,7 @@ index f1b6fbd..d8e437d 100644
              row(() =>
              {
                  GmFacts f = OpenField();
-@@ -4974,1548 +8745,2969 @@ namespace Memoria.Netsync
+@@ -4974,1548 +8755,2982 @@ namespace Memoria.Netsync
                  f.SessionHeld = false;
                  f.Live = false;
                  Int32 v = r.Key(true, false, yes, false, no, yes, Fld, whyOf(f), out why);   // [ff9mapkit netsync s168] W1 review: + pairOn
@@ -14149,6 +14190,19 @@ index f1b6fbd..d8e437d 100644
 +                       && r.AnswerLine(SaApplied, false, "Vivi") == null && r.AnswerLine(SaStale, true, "Vivi") == SaLineRule(SaStale, "Vivi")
 +                       && r.AnswerLine(SaLocalHold, false, null) == SaLineRule(SaLocalHold, null);
 +            }, "line.sa_late_applied");
++            row(() =>   // [ff9mapkit netsync s179] GM1-CUT
++            {   // [ff9mapkit netsync s179]
++                // [ff9mapkit netsync s179] GM1-CUT the order LINE-THEN-CLOSE (G-33): a BATTLE answer armed the SA line ~150 ms before the
++                // [ff9mapkit netsync s179] cut close armed the close line. The close parks the LIVE SA line (it shows after the close line
++                // [ff9mapkit netsync s179] ends, never under it); an expired SA line is not revived; an s168 refusal line stays where it is
++                Int32 armSa = 0, armClose = 150;   // [ff9mapkit netsync s179]
++                Boolean liveAtClose = r.RefusalLive(true, armClose - armSa, 1, 1);   // [ff9mapkit netsync s179]
++                Boolean parked = r.ParkOnClose(true, liveAtClose);   // [ff9mapkit netsync s179]
++                Boolean stale = r.ParkOnClose(true, r.RefusalLive(true, GuestLineMs + 10, 1, 1));   // [ff9mapkit netsync s179]
++                Boolean s168 = r.ParkOnClose(false, liveAtClose);   // [ff9mapkit netsync s179]
++                Boolean releasedAfter = !r.CloseLive(true, GuestLineMs);   // [ff9mapkit netsync s179] GuestMenuAnswerTick's release: once the close line ends
++                return liveAtClose && parked && !stale && !s168 && releasedAfter;   // [ff9mapkit netsync s179]
++            }, "line.sa_live_deferred_by_close");   // [ff9mapkit netsync s179]
              row(() =>
              {
 -                GmCloseRecord c = closeRec(300, false);
@@ -15027,7 +15081,7 @@ index f1b6fbd..d8e437d 100644
          }
  
          // The mutants: each a plausible wrong rule, one line, and the row that must catch it (MutantRows, in the same order).
-@@ -6597,8 +11789,8 @@ namespace Memoria.Netsync
+@@ -6597,8 +11812,8 @@ namespace Memoria.Netsync
                  case "send_any_role": m.Send = (h, o, p, f, l) => GmSectionSendRule(true, o, p, f, l); break;
                  case "send_follow_blind": m.Send = (h, o, p, f, l) => GmSectionSendRule(h, o, p, true, l); break;
                  case "send_link_blind": m.Send = (h, o, p, f, l) => GmSectionSendRule(h, o, p, f, true); break;
@@ -15038,7 +15092,7 @@ index f1b6fbd..d8e437d 100644
                  case "tx_bps_per_window": m.TxBps = (ref Int64 b, ref Int32 t, Int64 s, Int32 n, Int32 l, Int32 last) => { Int64 b0 = b; Int32 v = TxBpsStep(ref b, ref t, s, n, l, last); return v >= 0 && b0 >= 0 && b0 <= s ? (Int32)((s - b0) * l) : v; }; break;
                  case "tx_bps_keeps_old_base": m.TxBps = (ref Int64 b, ref Int32 t, Int64 s, Int32 n, Int32 l, Int32 last) => b >= 0 && s < b ? last : TxBpsStep(ref b, ref t, s, n, l, last); break;
                  // ---- [ff9mapkit netsync s168] W1e the press: a quiet press stamps the deadline; a vanilla open stamps one; a guest refusal re-run
-@@ -6817,6 +12009,92 @@ namespace Memoria.Netsync
+@@ -6817,6 +12032,96 @@ namespace Memoria.Netsync
                  case "cut_memory_never_forgets": m.CutMemory = (c, l, b) => l >= 0 && c >= 0 && l != c ? -1 : c; break;
                  case "cut_memory_never_spent": m.CutMemory = (c, l, b) => b ? -1 : c; break;
                  case "cut_memory_spent_by_staleness": m.CutMemory = (c, l, b) => b || l != c ? -1 : c; break;
@@ -15128,10 +15182,14 @@ index f1b6fbd..d8e437d 100644
 +                case "press_no_reseat_wait_check": m.PressMut = PressMutNoReseatWaitCheck; break;
 +                case "answer_void_not_late": m.AnsMut = AnsMutVoidNotLate; break;
 +                case "answer_late_line_silent": m.AnswerLine = (c, l, n) => SaLineRule(c, n); break;
++                // [ff9mapkit netsync s179] GM1-CUT the close line and a live SA line
++                case "close_leaves_sa_line": m.ParkOnClose = (s, l) => false; break;   // [ff9mapkit netsync s179] the bench's red: both lines on screen
++                case "close_revives_stale_sa": m.ParkOnClose = (s, l) => s; break;   // [ff9mapkit netsync s179] the verifier's correction
++                case "close_parks_s168_line": m.ParkOnClose = (s, l) => l; break;   // [ff9mapkit netsync s179] s168 refusal lines untouched
              }
              return m;
          }
-@@ -6889,7 +12167,37 @@ namespace Memoria.Netsync
+@@ -6889,7 +12194,39 @@ namespace Memoria.Netsync
                                                           // [ff9mapkit netsync s168] W1 review (W1, CR-2, CR-3, LC1)
                                                           "key_quiet_caps_blind", "line_over_connecting", "settle_same_frame", "settle_events_blind",
                                                           "vars_digest_skips_last", "cut_memory_never_forgets", "cut_memory_never_spent",
@@ -15166,11 +15224,13 @@ index f1b6fbd..d8e437d 100644
 +                                                         "apply_rollback_keeps_forced", "apply_rollback_keeps_category", "apply_rollback_unverified",
 +                                                         "answer_late_ignored", "answer_reseat_any_frame", "answer_refusal_silent", "release_keeps_ring",
 +                                                         // [ff9mapkit netsync s179] review round 2
-+                                                         "press_no_reseat_wait_check", "answer_void_not_late", "answer_late_line_silent" };
++                                                         "press_no_reseat_wait_check", "answer_void_not_late", "answer_late_line_silent",
++                                                         // [ff9mapkit netsync s179] GM1-CUT
++                                                         "close_leaves_sa_line", "close_revives_stale_sa", "close_parks_s168_line" };
          private static readonly String[] MutantRows = { "key.loading_quiet", "key.fault_vanilla_keeps_menu", "key.vanilla_field_opens", "key.bench_battlehud_open",
                                                          "key.mirroring_battlehud_silent", "key.old_s121_unmirrored_opens", "key.menuoff_stock_silent",
                                                          "session.stall_keeps_unmirrored", "effect.bench_counts",
-@@ -6972,11 +12280,46 @@ namespace Memoria.Netsync
+@@ -6972,11 +12309,49 @@ namespace Memoria.Netsync
                                                          // [ff9mapkit netsync s168] W1 review (W1, CR-2, CR-3, LC1)
                                                          "key.loading_caps_off_older", "line.never_over_connecting", "settle.one_frame_after_step5",
                                                          "settle.waits_for_events", "vars.digest_sees_its_span", "cut.memory_forgotten_at_a_boundary",
@@ -15209,7 +15269,10 @@ index f1b6fbd..d8e437d 100644
 +                                                        "apply.rollback_checked_and_repaired", "answer.late_applied_reseats",
 +                                                        "answer.reseat_waits_for_section_12", "answer.refusal_buzzes", "release.bench_ring_restarts",
 +                                                        // [ff9mapkit netsync s179] review round 2
-+                                                        "press.reseat_wait_refused", "answer.host_epoch_void_late_applied", "line.sa_late_applied" };
++                                                        "press.reseat_wait_refused", "answer.host_epoch_void_late_applied", "line.sa_late_applied",
++                                                        // [ff9mapkit netsync s179] GM1-CUT
++                                                        "line.sa_live_deferred_by_close", "line.sa_live_deferred_by_close",
++                                                        "line.sa_live_deferred_by_close" };
  
          /// <summary>[ff9mapkit netsync s168] W1c THE PROOF: every row against the real rules, then every mutant against the same rows (each must
          /// fail its own row). `detail` = "N rows, M mutants caught" on success, else the first failing row or the mutant its row missed. Pure:

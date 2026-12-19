@@ -7,7 +7,7 @@
 #   D (coop_guest_menu_sa_duo.py COOP_SAD_LEVER, ANY-ROLE ops only): apply applyoff (the host's `apply off`); cut closeold (the guest's
 #     `close old`)
 #   CR-1 (coop_guest_menu.py's s179-only `applyoff` on the s168 refuse leg): GM0-REFUSE-A1 / -A2 keep the s168 refusal shape
-# The legs with no lever (S proof / viewonly; D stale / slot / redraw) have nothing to calibrate here: their way to fail is the stand-in's
+# The legs with no lever (S proof; D stale / slot / redraw) have nothing to calibrate here: their way to fail is the stand-in's
 # fault, offline (tests/test_coop_guest_menu_sa_bench.py, tests/test_coop_guest_menu_sa_duo.py).
 #   bash studies/field-coop/s179/round_sa_lever.sh
 ROUND_SA_KIND=lever

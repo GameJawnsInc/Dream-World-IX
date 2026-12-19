@@ -1628,7 +1628,7 @@ written before launch (THE RECORDER DIALS THE OWNER).
 
 | Row | H | Judge (NEW) | OLD (s168) | Lever / mutant |
 |---|---|---|---|---|
-| GM1-PROOF | S | as built `guest menu selftest: OK (519 rows, 316 mutants caught)`, world walk 534/198 and the seat bracket 19/7 unchanged; the proof gains the codec, gates 1-13, the one-answer ledger, the tripwires; the bracket's seat-only rows (decision 25: no seat with a vanilla toggle gives the stock result, saExtended changed and ImpactfulActionCount +1, zero entries queued, nothing sent; a host-role toggle queues nothing); the re-seat record row (decision 25: open, re-seat C, close: ff9.player[C] ReferenceEquals the guest's original) | absent | per gate; a re-seat that rewrites the open's restore record (the close puts a scratch back as C's own, red); the study's "pa >= cost only" rule must refuse the equipment-taught row; a slot-keyed decoder |
+| GM1-PROOF | S | as built `guest menu selftest: OK (520 rows, 319 mutants caught)`, world walk 534/198 and the seat bracket 19/7 unchanged; the proof gains the codec, gates 1-13, the one-answer ledger, the tripwires; the bracket's seat-only rows (decision 25: no seat with a vanilla toggle gives the stock result, saExtended changed and ImpactfulActionCount +1, zero entries queued, nothing sent; a host-role toggle queues nothing); the re-seat record row (decision 25: open, re-seat C, close: ff9.player[C] ReferenceEquals the guest's original) | absent | per gate; a re-seat that rewrites the open's restore record (the close puts a scratch back as C's own, red); the study's "pa >= cost only" rule must refuse the equipment-taught row; a slot-keyed decoder |
 | GM1-CODEC | S | type 8 and section 13 through the real encoder and decoder; truncated, oversized, unknown fmt and n too big refused; an s168 reader skips 13; the order row | n/a | 13 appended after 8: the order row red |
 | GM1-LANE | S | a type-8 frame never reaches HandleCommandPayload across a bench battle | n/a | routed on type 2: the malformed counter rises |
 | GM1-LOOP | S | a captured support confirm encodes one entry, decodes, applies to the BENCH HOST's copy (its fp moves by exactly the bit and the capa), re-seats; the guest's fp_after == fp_before | buzz, sent +0 | a helper that reads FF9StateSystem moves the guest fp |
@@ -2605,7 +2605,7 @@ W1a-W1n and the review fixes are built in the shared clone `C:\gd\FFIX\Memoria\A
 - Command: `py studies/field-coop/s179/proof/build.py <build dir outside the repo> gm1` (and `rows`). It never constructs a host socket and never listens.
 - `world walk selftest: OK (534 rows, 198 mutants)`, unchanged from s168.
 - `seat bracket selftest: OK (19 rows, 7 mutants caught)`, unchanged.
-- `guest menu selftest: OK (519 rows, 316 mutants caught)` (s168: 420/249; at W1n: 508/303; review round 1 added 8 rows and 10 mutants -> 516/313; review round 2 added 3 and 3).
+- `guest menu selftest: OK (520 rows, 319 mutants caught)` (s168: 420/249; at W1n: 508/303; review round 1 added 8 rows and 10 mutants -> 516/313; review round 2 added 3 and 3 -> 519/316; the GM1-CUT fix added 1 row, `line.sa_live_deferred_by_close`, and 3 mutants).
 - `gm1` bench 3/3 (apply +a, apply a->b, over-stones trips TW1 and TW2); failures=0; a `rows` run lists 0 failing rows; `check_stubs: OK (0 problems)`.
 - `studies/field-coop/s179/proof/w1k_neutral.py`: 0 moved-line mismatches (calibrated: FAIL on the inner-`continue` mutant).
 - The scratchpad `gate_check.py`: GATE OK at 0 and 3 lines of context (every hunk tagged, no non-ASCII, BOM and line endings unchanged).
@@ -2687,8 +2687,8 @@ The review ran five lenses, a critic and three verifiers; the fixer reports 14 o
 
 ### Owed, engine side (W1o and after)
 
-- Freeze `memoria-patches/s179-netsync-guest-menu-sa.patch` in CRLF, add its README status row, and record the proof tallies (534/198, 19/7, 519/316, gm1 3/3) in its header.
-- HarnessAgent's protocol paragraph still quotes "508 rows, 303 mutants caught" at W1n; it must read 519/316.
+- Freeze `memoria-patches/s179-netsync-guest-menu-sa.patch` in CRLF, add its README status row, and record the proof tallies (534/198, 19/7, 520/319, gm1 3/3) in its header.
+- HarnessAgent's protocol paragraph still quotes "508 rows, 303 mutants caught" at W1n; it must read 520/319.
 - Decide on keys for the half-surfaced counters, each with a catch-literal sentinel and a history line, or drop their comments: `forwards` (SPEC-3), the section-13 frame book (`HarnessSec13Len`/`Dropped`/`Faults`), the ledger's `GapSkips` (G-35), late re-seats (G-37) and `_saRollbackRepairs` (G-41).
 - NetSyncState's old comment "Section 13 ... RESERVED here, no constant yet" is left stale beside the new constant.
 - In game, nothing is proven: the GM1 rows, the moved `OverlayNamesDistinct` bound (30) in OverlayTextSelfTest, `AbilityUI.CoopRedrawSupport` (GM1-REDRAW's D leg), and the two-PC sheet (GM1-RESTART and the review's new behaviour).

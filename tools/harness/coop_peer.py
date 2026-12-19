@@ -1825,7 +1825,9 @@ class GuestSession:
                     frames = []
                 else:
                     frames = self.model.outgoing(now, wire)
-                ctl = frames[1] if len(frames) > 1 else None
+                # [ff9mapkit netsync s179] the control frame BY ITS TYPE BYTE, never by slot: with no report and a due intent the
+                # second frame is the type-8 ring, and logging it as control raised and killed the connection before any send
+                ctl = next((f for f in frames if f[2] == TYPE_CONTROL), None)
                 if not frames:                             # nothing due (no wire yet, or a --gap-at window): no lane edge
                     ctl = self._last_ctl
                 if ctl != self._last_ctl:

@@ -18254,6 +18254,12 @@ def gm_close_line_live_rule(is_set: bool, age_ms: int) -> bool:
     return bool(is_set) and 0 <= int(age_ms) < GM_GUEST_LINE_MS
 
 
+def sa_line_park_on_close_rule(line_is_sa: bool, line_live: bool) -> bool:
+    """[ff9mapkit netsync s179] NetSyncGuestMenu.SaLineParkOnCloseRule (GM1-CUT, G-33's other order): when the forced-close line arms, a
+    support-ability line that still LIVES is parked to show after it; an expired one is never revived, an s168 refusal line is untouched."""
+    return bool(line_is_sa) and bool(line_live)
+
+
 def gm_not_paired_line_rule(line_live: bool, peer_lost: bool) -> bool:
     """NetSyncGuestMenu.NotPairedLineRule (the W1 review's CR-2): the not-paired chain's state-29 arm yields to the peer-lost connecting line."""
     return bool(line_live) and not peer_lost
@@ -18730,7 +18736,7 @@ def gm_registry_clashes(claims) -> list:
 
 # [ff9mapkit netsync s179] THE GUEST'S MAIN MENU, RUNG 1 -- SUPPORT ABILITIES (studies/field-coop/S168-DESIGN.md decisions 22-30 as amended
 # by "Grounding on the new base (s179)" G-1..G-34 and the review's G-35..G-42; the engine's NetSyncGuestMenu.cs / NetSyncClient.cs /
-# NetSyncSocket.cs / HarnessAgent.AppendGuestMenu, read off the s179 clone after the review's round 2: "guest menu selftest: OK (519 rows, 316 mutants caught)").
+# NetSyncSocket.cs / HarnessAgent.AppendGuestMenu, read off the s179 clone after the GM1-CUT fix: "guest menu selftest: OK (520 rows, 319 mutants caught)").
 # Option A: the stock AbilityUI runs on the guest over the seated copy; each SA change rides the guest's type-8 ring (kind 1 SA_SET), the
 # host re-checks it (the gates), applies it with stock primitives (two tripwires, a whole-snapshot rollback) and answers in section 13;
 # the guest holds <= 3 s, re-seats the member and redraws. Every rule below is the ENGINE's, term for term: the stand-in (fakegame's
@@ -19853,15 +19859,15 @@ def sa_last_answer_result_word(result: int):
 
 
 # ---- THE PROOF (s179): the guest menu line's tallies BY STAGE (a FALLBACK: the bench derives them from the source)
-GUEST_MENU_PROOF_S179 = (519, 316)                 # the review's round 2 (GUEST2-1, LEDGER2-1, GUEST2-2): 516 / 313 + 3 / 3
+GUEST_MENU_PROOF_S179 = (520, 319)                 # round 2 (GUEST2-1, LEDGER2-1, GUEST2-2) 519 / 316, then GM1-CUT + 1 / 3
 #: the exact proof lines the s179 engine logs (world walk and seat bracket unchanged from s168), in the block's order
 GUEST_MENU_PROOF_LINES_S179 = ("[NetSync] world walk selftest: OK (534 rows, 198 mutants)",
                                "[NetSync] seat bracket selftest: OK (19 rows, 7 mutants caught)",
-                               "[NetSync] guest menu selftest: OK (519 rows, 316 mutants caught)")
+                               "[NetSync] guest menu selftest: OK (520 rows, 319 mutants caught)")
 
 
 def guest_menu_proof_by_stage(stage: int) -> tuple:
-    """The guest menu proof's FALLBACK tallies BY STAGE: s168 420 / 249, s179 519 / 316."""
+    """The guest menu proof's FALLBACK tallies BY STAGE: s168 420 / 249, s179 520 / 319."""
     return GUEST_MENU_PROOF_S179 if int(stage) >= 179 else GUEST_MENU_PROOF_S168
 
 

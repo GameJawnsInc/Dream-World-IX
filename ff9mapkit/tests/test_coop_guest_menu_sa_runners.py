@@ -137,6 +137,31 @@ def test_new_runs_every_leg_once(tables, tmp_path):
             assert "--instance" in c and _env(c, "COOP_SA_PORT")
 
 
+def test_the_known_good_knobs_ride_each_leg_per_route_and_the_operator_overrides_them(tables, tmp_path):
+    """[s179 triage] the documented defaults on each leg's command line (so the plan shows them), COOP_SA_CASE_SHAPE PER ROUTE (S and H read
+    the same variable), an operator's value wins; STONES / TRIP / FORCED / HIDDEN never defaulted; no `viewonly` on S."""
+    legs = _plan(tmp_path, "round_sa_new.sh")
+    solo = [c for _n, _name, k, c in legs if k == "solo"]
+    h = [c for _n, _name, k, c in legs if k == "h"]
+    assert solo and h and "viewonly" not in [_leg_of(c) for c in solo]
+    for c in solo:
+        assert _env(c, "COOP_SA_CASE_LEARNED") == "+24:-" and _env(c, "COOP_SA_CASE_SHAPE") == "3@+13,14:-"
+        assert _env(c, "COOP_SA_H_ADD") is None
+    for c in h:
+        assert (_env(c, "COOP_SA_CASE_LEARNED"), _env(c, "COOP_SA_CASE_SHAPE"), _env(c, "COOP_SA_H_ADD")) == ("+24:-", "+38,46:-", "+46:-")
+    for *_x, c in legs:
+        for k in ("COOP_SA_CASE_STONES", "COOP_SA_TRIP", "COOP_SA_CASE_FORCED", "COOP_SA_CASE_HIDDEN"):
+            assert _env(c, k) is None, (k, c)
+    out = _run(tmp_path / "plan", "round_sa_new.sh")
+    assert "PLAN: the knobs:" in out.stdout and "unset unless set: STONES TRIP" in out.stdout
+    over = _plan(tmp_path / "over", "round_sa_new.sh", COOP_SA_CASE_LEARNED="+20:-", COOP_SA_H_ADD="+38:-", ROUND_SA_SHAPE_S="2@+1,2:-")
+    assert all(_env(c, "COOP_SA_CASE_LEARNED") == "+20:-" for _n, _name, k, c in over if k in ("solo", "h"))
+    assert all(_env(c, "COOP_SA_CASE_SHAPE") == "2@+1,2:-" for _n, _name, k, c in over if k == "solo")
+    assert all(_env(c, "COOP_SA_CASE_SHAPE") == "+38,46:-" and _env(c, "COOP_SA_H_ADD") == "+38:-" for _n, _name, k, c in over if k == "h")
+    both = _plan(tmp_path / "both", "round_sa_new.sh", COOP_SA_CASE_SHAPE="+5:-")           # the operator's one value: both routes
+    assert all(_env(c, "COOP_SA_CASE_SHAPE") == "+5:-" for _n, _name, k, c in both if k in ("solo", "h"))
+
+
 def test_lever_pulls_each_scenario_lever_alone_and_exactly(tables, tmp_path):
     legs = _plan(tmp_path, "round_sa_lever.sh")
     got = []
@@ -198,8 +223,8 @@ def test_the_proof_diff_lets_only_the_guest_menu_line_move():
     ref = {"world walk selftest": "OK (534 rows, 198 mutants)", "seat bracket selftest": "OK (19 rows, 7 mutants caught)",
            "guest menu selftest": "OK (420 rows, 249 mutants caught)", "diorama seat selftest": "OK (5 rows)",
            "diorama containment selftest": "OK (3 rows)", "main menu refusal selftest": "OK (14 rows)"}
-    mv = G.movers("new", (519, 316))
-    assert mv == {"guest menu selftest": "OK (519 rows, 316 mutants caught)"}
+    mv = G.movers("new", (520, 319))
+    assert mv == {"guest menu selftest": "OK (520 rows, 319 mutants caught)"}
     assert G.movers("old") == {}
     with pytest.raises(ValueError):
         G.movers("bracket")

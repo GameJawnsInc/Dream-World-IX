@@ -409,6 +409,18 @@ def test_each_stand_in_fault_reddens_exactly_its_d_row(md):
     # redraw_off: the host's drawn set is the pre-apply one
     assert not md.judge_redraw(**_redraw_case(md, drawn=[], want=[10]))[0]
     seen.add("redraw_off")
+    # close_leaves_sa_line (GM1-CUT, the order line-then-close): the BATTLE line was up (live) when the cut's close line armed -- the
+    # twin parks it (after the close), the fault leaves it under the close line and gone before it ends
+    assert BW.sa_line_park_on_close_rule(True, True) and not BW.sa_line_park_on_close_rule(True, False)
+    assert not BW.sa_line_park_on_close_rule(False, True)
+    press = {"reached": True, "why": "", "forwarded": True, "host_gmode": 2, "ms_after_battle": 30}
+    end = S("FieldHUD", seated=False, cut=1, sa={"last_answer": {"seq": 5, "result": "battle"}})
+
+    def cut_order(parks):
+        return _cut_samples(md, "none", "close", "close", "after") if parks else _cut_samples(md, "none", "under", "under", "close")
+    assert md.judge_cut(press, S(), cut_order(BW.sa_line_park_on_close_rule(True, True)), end, True)[0]
+    assert not md.judge_cut(press, S(), cut_order(False), end, True)[0]
+    seen.add("close_leaves_sa_line")
     assert seen == set(md.FAULT_REDS)
 
 

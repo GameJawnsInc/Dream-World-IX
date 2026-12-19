@@ -11,7 +11,7 @@ on the HUD (`menu_refusal.now` 'open'; decision 6: the bench is not mirroring), 
 menu; under `guestmenu old` on s168 that own, unseated open -- `open` true, `seated` false -- is required too).
 [ff9mapkit netsync s179] ...and s179 (rung 1, support abilities: `guestmenu` carries the `host` block, stage_of): every s168 row runs on it
 BY STAGE, never weakened -- S168-P0 at the s179 sentinels and fourteen levers (+ apply, check), S168-P1 / S168-R / GM0-RELEASE at the s179
-defaults and release set, GM0-PROOF at the s179 source's guest menu tallies (519 / 316; world walk and the seat bracket unchanged), and CR-1:
+defaults and release set, GM0-PROOF at the s179 source's guest menu tallies (520 / 319; world walk and the seat bracket unchanged), and CR-1:
 GM0-REFUSE-A1 / -A2 judge the FORWARD on s179 (refused +0, captures +1, sa.sent +1, one 'sent to the host' line, fp equal at the close),
 the refusal on s168; the refuse leg's `applyoff` lever (s179 only) keeps s168's refusal shape at A1 / A2. The GM1 rows themselves are
 coop_guest_menu_sa.py's.

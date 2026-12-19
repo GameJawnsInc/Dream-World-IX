@@ -37,7 +37,7 @@ next); THE CAL RULE.
 
 THE S LEGS (OLD = the live s178; LEVER = what restores OLD or the row's mutant -- each pulled at P1 under COOP_CALIBRATE=1):
   proof   GM1-PROOF the proof block's last three lines IN ORDER: world walk (534 / 198) and the seat bracket (19 / 7) UNCHANGED, 'guest
-          menu selftest: OK (519 rows, 316 mutants caught)' (DERIVED from the s179 source: $FF9_S179_CLONE carrying the s179 tag, else an
+          menu selftest: OK (520 rows, 319 mutants caught)' (DERIVED from the s179 source: $FF9_S179_CLONE carrying the s179 tag, else an
           s179 patch; else BW.GUEST_MENU_PROOF_S179), none FAIL. GM1-CODEC / GM1-LANE / GM1-WIPE the proof rows that carry them (the codec.*
           ring / section-13 rows; the lane.* rows on a bare NetSyncFrames, G-29; apply.wipe_survives_validate, G-33): each named in the
           source's Rows (else PROOF_ROWS' fallback) and the proof OK -- a FAIL naming a row of the family reddens that family. OLD: the
@@ -54,7 +54,10 @@ THE S LEGS (OLD = the live s178; LEVER = what restores OLD or the row's mutant -
   inv     GM1-INV-x crafted on the bench host (`guestmenu intent <hex>`, ONE CASE PER FRAME, before [] by THE NEW-GAME LAW): UNKNOWN (my
           slot-1 member + SA 200: `unknown`), PARTY (the highest CharacterId not in my party: `not_in_party`), and the operator's cases
           LEARNED (`not_learned`), STONES (`stones`), FORCED and HIDDEN (`not_allowed`), SHAPE (a two-hierarchy set: `shape`) -- each from
-          COOP_SA_CASE_<NAME>=+ids:-ids (the ids are this party's: unset reads "not reached: no case ids"). Each: its own code on the ack and
+          COOP_SA_CASE_<NAME>=[C@]+ids:-ids (the ids are this party's: unset reads "not reached: no case ids"; THE MEMBER KNOB: an optional
+          `C@` prefix names the CharacterId the case is crafted on instead of my slot-1 member -- it must sit in slots 1-3 on S, in the
+          host's party on H, else "not reached" names it; e.g. SHAPE=3@+13,14:- crafts on Steiner in bench slot 3, since a New-Game Vivi
+          has learned no SA. COOP_SA_TRIP and COOP_SA_H_ADD take the same prefix). Each: its own code on the ack and
           host.last_why, host.refused +1, applied +0, apply_count +0 (the host copy unchanged). GM1-GAP two crafted ALREADY entries at seq
           n and n+2: both evaluated (intents_rx +2), the gap line once (G-35). LEVER `check:<gate>` (`guestmenu check off <gate>`, ONE gate):
           that case's code is no longer the answer (known -> UNKNOWN, learned -> LEARNED, capacity -> STONES, allowed -> FORCED + HIDDEN,
@@ -68,12 +71,17 @@ THE S LEGS (OLD = the live s178; LEVER = what restores OLD or the row's mutant -
           pending 0, hold_drops +1, buzzes +1 (G-40), the line 'Your change didn't reach your partner's game.', last_answer unresolved.
           GM1-LATE a second `intent duplicate` (the bench host's last intake again: answered from the ledger) within AnsLiveMs: the late
           APPLIED re-seats C (reseats +1), the line 'Your earlier change ... reached your partner's game after all.' (G-37, GUEST2-2).
-          LEVER `nodrop` (no `intent drop`: the first answer resolves, no hold drop: both rows red).
+          LEVER `nodrop` (no `intent drop`: the first answer resolves, no hold drop: both rows red). THE HOLD'S CLOCK is the PRESS (the
+          moment sa_press returns: its forward has happened), never the leg's start -- the seat-to-list navigation alone takes ~5 s, and a
+          deadline timed from before it ran out under HoldMs (the s179 bench's GM1-HOLD red). GM1-LATE reads "not reached: the hold never
+          dropped" when hold_drops stayed +0 (no LateDrops record: the second answer is an on-time APPLIED, silent by the line rule).
   linkdown GM1-LINKDOWN seated, `netsync stale 1` (the bench's DebugLinkDead, G-33), an A1 confirm: refused locally (refused +1 at A1,
           last_site A1), sent +0, the link line's words; `stale 0` after. LEVER `nostale` (the press forwards: sent +1).
   viewonly GM1-VIEWONLY seated: every member `sa.view_only` names is view only -- its A1 press refused view_only (sent +0) with the
-          view-only line. IN-GAME UNKNOWN: the bench frame copies this install's own sets, so no member's derivation differs on S -- an
-          empty view_only reads "not reached" (named); the positive case is the proof's view.* rows, the duo's, and the stand-in's.
+          view-only line. NOT AN S LEG (LEGS_S, round_sa_lib.sh S_LEGS): the bench frame copies this install's own sets, so no member's
+          derivation differs on S and the leg could only read "not reached" -- an unpredicted red under THE CAL RULE. The positive case
+          is the proof's view.* rows, the duo's, and the stand-in's: the leg and its judge stay (LEGS_STANDIN), run by name offline on
+          the stand-in with a seeded view_only (an in-game launch that names it still reads "not reached", named).
           LEVER none in game (offline: no_member_check).
 
 THE H LEGS (COOP_SA_LEG=apply|invh; --instance; COOP_SA_PORT, default 49263 -- never 49201 / 49231 / 49257):
@@ -142,9 +150,12 @@ PEER_ANSWER_S = 25.0
 LISTEN_S, CONNECT_S, REBIND_S = 10.0, 45.0, 30.0
 DETAIL_W = 1400
 
-LEGS_S = ("proof", "loop", "inv", "trip", "hold", "linkdown", "viewonly")
+LEGS_S = ("proof", "loop", "inv", "trip", "hold", "linkdown")
+#: not an S leg: on S the bench frame copies this install's sets, so no member is view only and the leg can only read "not reached" -- its
+#: positive case is the proof's view.* rows, the duo's and the stand-in's (this leg, by name, on the stand-in with a seeded view_only)
+LEGS_STANDIN = ("viewonly",)
 LEGS_H = ("apply", "invh")
-LEGS = LEGS_S + LEGS_H
+LEGS = LEGS_S + LEGS_STANDIN + LEGS_H
 
 #: THE CASES (GM1-INV-x): name -> (the code it answers, the `check off` word that skips its gate or None, how its entry is crafted). "unknown"
 #: and "party" are built here; "knob" cases read COOP_SA_CASE_<NAME> (+ids:-ids: this party's ids, unknowable to the bench)
@@ -196,7 +207,7 @@ SETUP_H = {
 }
 P1_TEXT = "`netsync bench 1` accepted, the fourteen guestmenu levers at their defaults"
 ROWS = {
-    "GM1-PROOF": "the proof block's last three lines in order -- world walk (534 / 198), seat bracket (19 / 7), guest menu (519 / 316, the "
+    "GM1-PROOF": "the proof block's last three lines in order -- world walk (534 / 198), seat bracket (19 / 7), guest menu (520 / 319, the "
                  "s179 source's) -- none FAIL",
     "GM1-CODEC": "the proof OK and its codec rows (the ring, section 13, the s168 reader skipping 13, the order law) in the s179 source",
     "GM1-LANE": "the proof OK and its lane rows (the type-8 lane on a bare NetSyncFrames, G-29) in the s179 source",
@@ -278,6 +289,7 @@ FAULT_REDS = {
     "late_ignored": {"hold": ("GM1-LATE",)},
     "refusal_silent": {"hold": ("GM1-HOLD",)},                           # the hold's drop is a refusal: its 102 (G-40)
     "late_line_silent": {"hold": ("GM1-LATE",)},
+    "close_leaves_sa_line": {},                                          # GM1-CUT is the duo's cut leg: no S leg closes on a cut
     "release_keeps_ring": {leg: ("S179-R",) for leg in ("loop", "inv", "trip", "hold", "linkdown", "viewonly")},   # a frame retained
 }
 
@@ -373,18 +385,47 @@ def sent_lines(lines, site: str) -> list:
     return GM.sa_sent_lines(lines, site)
 
 
+_RX_IDS = re.compile(r"(?:(\d+)@)?\+([\d,]*):-([\d,]*)")
+
+
 def parse_ids(text):
-    """`+ids:-ids` (each list comma-separated, either may be empty) -> (add, remove), else None."""
-    m = re.fullmatch(r"\+([\d,]*):-([\d,]*)", str(text or "").strip())
-    if not m:
+    """`[C@]+ids:-ids` (each list comma-separated, either may be empty) -> (add, remove), else None. The optional `C@` prefix names the
+    member (a CharacterId) the entry is crafted on -- read by ids_member; absent, the leg's own default member."""
+    m = _RX_IDS.fullmatch(str(text or "").strip())
+    if not m or (m.group(1) is not None and int(m.group(1)) > CHAR_MAX):
         return None
-    return tuple(int(x) for x in m.group(1).split(",") if x), tuple(int(x) for x in m.group(2).split(",") if x)
+    return tuple(int(x) for x in m.group(2).split(",") if x), tuple(int(x) for x in m.group(3).split(",") if x)
+
+
+def ids_member(text):
+    """The `C@` prefix of a well-formed `[C@]+ids:-ids` knob (a CharacterId 0..CHAR_MAX), else None (no prefix, or malformed)."""
+    m = _RX_IDS.fullmatch(str(text or "").strip())
+    if not m or m.group(1) is None:
+        return None
+    c = int(m.group(1))
+    return c if 0 <= c <= CHAR_MAX else None
 
 
 def case_ids(name: str, env=None):
     """A knob case's (add, remove) from COOP_SA_CASE_<NAME>, else None (unset or malformed)."""
     env = os.environ if env is None else env
     return parse_ids(env.get(CASE_ENV.format(name), ""))
+
+
+def case_member(name: str, env=None):
+    """A knob case's named member (the `C@` prefix of COOP_SA_CASE_<NAME>), else None."""
+    env = os.environ if env is None else env
+    return ids_member(env.get(CASE_ENV.format(name), ""))
+
+
+def pick_member(named, pool, default):
+    """(the member a crafted entry names, why-not): ``named`` (a knob's `C@`) when it is in ``pool`` (the seats that may hold it), else
+    (None, why); no ``named``: ``default``."""
+    if named is None:
+        return default, None
+    if named in [int(x) for x in pool if x is not None]:
+        return named, None
+    return None, f"the named member {named}@ is not in the seats {list(pool)}"
 
 
 def party_chars(st) -> list:
@@ -417,7 +458,10 @@ def case_entry(name: str, chars, env=None):
     if kind == "party":
         c = out_of_party_char(chars)
         return (c, [], [0]) if c is not None else (None, f"no CharacterId outside my party {list(chars)} (the impostor takes the lowest)")
-    c = in_party_char(chars)
+    named = case_member(name, env) if kind == "knob" else None
+    c, why = pick_member(named, list(chars)[1:4], in_party_char(chars))
+    if why is not None:
+        return None, f"{why} (slots 1-3 of my party {list(chars)}: the bench frame's slot 0 is the impostor)"
     if c is None:
         return None, f"my party {list(chars)} has no member in slots 1-3 (the bench frame's slot 0 is the impostor)"
     if kind == "unknown":
@@ -572,8 +616,12 @@ def judge_hold(pressed: dict, held: list, dropped: dict, rec: dict) -> tuple:
                 f"want {_last(pressed)})")
 
 
-def judge_late(dropped: dict, late: dict, ack, name=None) -> tuple:
-    """GM1-LATE (PURE)."""
+def judge_late(dropped: dict, late: dict, ack, name=None, pressed=None) -> tuple:
+    """GM1-LATE (PURE). ``pressed`` (the snap right after the press): when the hold never dropped (hold_drops +0 by ``dropped``) the row
+    reads NOT REACHED -- no LateDrops record, so a second answer is an ordinary on-time APPLIED (silent by the line rule), not a late one."""
+    if pressed is not None and _d(pressed, dropped, "sa", "hold_drops") == 0:
+        return False, (f"not reached: the hold never dropped (hold_drops +0; the second duplicate's ack {ack}; "
+                       f"reseats +{_d(dropped, late, 'sa', 'reseats')}; line {_line(late)!r})")
     words_any = BW.GM_LINE_PREFIX + "Your earlier change to "
     ln = _line(late)
     ok = (bool(ack) and _d(dropped, late, "sa", "reseats") == 1 and isinstance(ln, str) and ln.startswith(words_any)
@@ -670,7 +718,11 @@ def h_intent_args(name: str, chars, epoch: int | None = None, env=None) -> tuple
             return [], (None, f"no CharacterId outside the host's party {list(chars)}")
         ep = int(epoch) if epoch is not None else 0x5A79
         return at + ["--intent-hex", craft_hex(ep, 1, c, [], [0])], (c, [], [0])
-    c = next((x for x in chars if x is not None and int(x) >= 0), None)
+    named = case_member(name, env) if kind == "knob" else None
+    c, why = pick_member(named, [x for x in chars if x is not None and int(x) >= 0],
+                         next((x for x in chars if x is not None and int(x) >= 0), None))
+    if why is not None:
+        return [], (None, f"{why} (the host's party)")
     if c is None:
         return [], (None, "the host's party is empty")
     if kind == "unknown":
@@ -903,8 +955,12 @@ def _leg_trip(g, led: cb.Ledger, ctx: dict) -> None:
         led.unreached(("GM1-TRIP",), f"no FieldHUD with control (ui {g.state.ui_state!r})")
         return
     chars = party_chars(g.state)
-    c = in_party_char(chars)
-    ids = parse_ids(os.environ.get(TRIP_ENV, ""))
+    raw = os.environ.get(TRIP_ENV, "")
+    c, named_why = pick_member(ids_member(raw), list(chars)[1:4], in_party_char(chars))
+    ids = parse_ids(raw)
+    if named_why is not None:
+        led.check("GM1-TRIP", False, f"not reached: {named_why} (slots 1-3 of my party {list(chars)})")
+        return
     if c is None or ids is None:
         led.check("GM1-TRIP", False, "not reached: " + ("no in-party member" if c is None else
                                                          f"no trip ids: {TRIP_ENV}=+ids:- unset (learned ids past this member's max.capa)"))
@@ -936,8 +992,9 @@ def _leg_hold(g, led: cb.Ledger, ctx: dict) -> None:
     if not ok:
         led.unreached(rows, why)
         return
-    t0 = time.time()                                      # the press lands after this: the hold cannot drop before t0 + HoldMs
+    t0 = time.time()                                      # the navigation's start (the 'took' note); the hold's clock is t_press
     rec = sa_press(g, ctx, "A1")
+    t_press = time.time()                                 # THE HOLD'S CLOCK: the A1 forward has happened by the time sa_press returns
     pressed = _settle(g, 0.1)
     if not rec.get("forwarded"):
         led.unreached(rows, f"the A1 press forwarded nothing ({rec.get('why') or 'refused'})")
@@ -948,7 +1005,7 @@ def _leg_hold(g, led: cb.Ledger, ctx: dict) -> None:
     _intent(g, ctx, "duplicate")
     g.note(f"GM1-HOLD: the press, `intent drop` and `intent duplicate` took {time.time() - t0:.2f} s (HoldMs {BW.GM_HOLD_MS} ms)")
     held, dropped, t_drop = [], None, None
-    deadline = t0 + HOLD_PAST_S + 3.0
+    deadline = t_press + HOLD_PAST_S + 3.0                # from the PRESS, never from t0: the seat-to-list navigation took ~5 s
     while time.time() < deadline:                         # sample while pending; the snap the drop is first read on, its LINE still live
         s = snap(g.state)
         if _d(pressed, s, "sa", "hold_drops") >= 1 or int(_sa(s).get("pending", 0)) == 0:
@@ -957,9 +1014,9 @@ def _leg_hold(g, led: cb.Ledger, ctx: dict) -> None:
         held.append(s)
         time.sleep(SAMPLE_S)
     dropped = dropped or snap(g.state)
-    early = t_drop is not None and t_drop - t0 < BW.GM_HOLD_MS / 1000.0 - 0.25
+    early = t_drop is not None and t_drop - t_press < BW.GM_HOLD_MS / 1000.0 - 0.25
     if early:
-        g.note(f"GM1-HOLD: the entry left the ring {t_drop - t0:.2f} s after the press began (under HoldMs)")
+        g.note(f"GM1-HOLD: the entry left the ring {t_drop - t_press:.2f} s after the press (under HoldMs)")
         held = []                                          # a drop before HoldMs: the row's 'kept while pending' fails
     if ctx["pulled"] == "nodrop":
         _measure(ctx, rows, _last(dropped).get("result") == "applied" and _d(pressed, dropped, "sa", "hold_drops") == 0)
@@ -967,7 +1024,7 @@ def _leg_hold(g, led: cb.Ledger, ctx: dict) -> None:
     late = _settle(g, 0.6)
     GM.cancel_out(g, ctx)
     led.check("GM1-HOLD", *judge_hold(pressed, held, dropped, rec))
-    led.check("GM1-LATE", *judge_late(dropped, late, ack))
+    led.check("GM1-LATE", *judge_late(dropped, late, ack, pressed=pressed))
 
 
 def _leg_linkdown(g, led: cb.Ledger, ctx: dict) -> None:
@@ -1105,7 +1162,7 @@ def _round_s(g, led: cb.Ledger, ctx: dict) -> None:
         led.unreached(rows, "OLD: no `netsync.guestmenu.host` -- an engine before s179 (the s179 ops unknown: nothing sent); OLD's shape "
                             f"{'measured' if shape else 'NOT measured'}")
         return
-    for leg in LEGS_S:
+    for leg in LEGS_S + LEGS_STANDIN:
         if leg in legs:
             g.note(f"== leg {leg}")
             if leg != "proof":
@@ -1292,8 +1349,13 @@ def _peer_msgs(ctx: dict) -> list:
 
 
 def _leg_apply_h(g, led: cb.Ledger, ctx: dict, chars) -> None:
-    c = next((x for x in chars if x is not None and int(x) >= 0), None)
-    ids = parse_ids(os.environ.get(H_ADD_ENV, ""))
+    raw = os.environ.get(H_ADD_ENV, "")
+    c, named_why = pick_member(ids_member(raw), [x for x in chars if x is not None and int(x) >= 0],
+                               next((x for x in chars if x is not None and int(x) >= 0), None))
+    ids = parse_ids(raw)
+    if named_why is not None:
+        led.check("GM1-APPLY-H", False, f"not reached: {named_why} (the host's party)")
+        return
     if c is None or ids is None:
         led.check("GM1-APPLY-H", False, "not reached: " + ("the host's party is empty" if c is None else
                                                             f"no ids: {H_ADD_ENV}=+ids:-ids unset (an SA this member has learned)"))

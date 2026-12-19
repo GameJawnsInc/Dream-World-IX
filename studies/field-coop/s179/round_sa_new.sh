@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # s179 ROUND SA -- NEW, on the s179 build (deployed after OLD): every GM1 leg once, one leg per launch, in the design's order -- the proof
 # (GM1-PROOF / CODEC / LANE / WIPE), the forward and its echo on the selftest bench (loop), the crafted refusals (inv), the tripwire (trip),
-# the hold and its late answer (hold), the link down (linkdown), the view only (viewonly); the host-crafted legs (apply, invh: this
+# the hold and its late answer (hold), the link down (linkdown) -- no view only on S (round_sa_lib.sh S_LEGS: the bench frame copies
+# this install's sets; VIEWONLY's positive case is the proof's view.* rows, the duo's and the stand-in's); the host-crafted legs (apply, invh: this
 # machine the host); then the duo's D legs (APPLY's guest half, PATHS, IMPACT, STALE, SLOT, REDRAW, CUT). Every row green is the verdict,
 # but for the rows each scenario names unrun (the S bench's case-id knobs unset read "not reached", never a pass; the duo's configuration
 # rows "not run (configuration)"). GM1-RESTART is the two-PC sheet's (TWO-PC-CHECKS-S173.md C3); GM1-REDRAW's shots are READ by a person.
