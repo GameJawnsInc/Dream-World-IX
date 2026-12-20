@@ -3340,6 +3340,7 @@ of them pairs), three finals, two walks.
     py studies/aerie-campaign/artpass/art.py render --room tower
     py studies/aerie-campaign/artpass/art.py finish --room tower --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85 --value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5
     py studies/aerie-campaign/artpass/art.py shaft --room tower
+    py studies/aerie-campaign/artpass/tower_nomirror.py <the old plate.png> <the old plate_nomirror.png>     (a re-render that leaves the mirror alone)
     py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
     HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
@@ -3426,11 +3427,18 @@ swallowtail is the deck pole's, as the Bell Loft shows it); the tilted mirror la
 renders it; with `plate_nomirror.png` it is the logic pass's).
 
 **What is weak**
-- The smoke is a faint grey smudge behind the wheel.
-- The worn track does not read as a track: the band is one pale earth.
+- ~~The smoke is a faint grey smudge behind the wheel.~~ Polish pass: the room's own `'smoke'` material at opacity 0.55
+  (the kit's 0.42), the plume 760 long (560), rising 0.6 (0.42), 14 lumps: a soft plume from the brazier up behind
+  the wheel to the deck's corner. In the game's frame it may read a little heavy; `--smoke_opacity` is the knob.
+- ~~The worn track does not read as a track.~~ Polish pass: the band's own wear 0.18 to 0.36 (was 0.42 to 0.72) and
+  the ways' 0.65 up (0.45): the track in from the yard reads paler than the band, which has its broom arcs back.
+  The floor's mean fell 4 levels; check unchanged (no row outside the band, lights -5.3), audit 0 of 1,422, seams 0.
 - The back bulwark's inside is dark; the deck pole's three flags are half behind the mirror's rim.
 - The nearer pinnacle is a plain stepped tooth, darker than the kit's far rock elsewhere.
-- `plate_nomirror.png` is a second finish: its strokes differ from the plate's by a few levels everywhere.
+- ~~`plate_nomirror.png` is a second finish.~~ Polish pass: it is now the new plate everywhere but the mirror
+  (`artpass/tower_nomirror.py <old plate> <old plate_nomirror>`: where the old pair differ by over 40 levels round the
+  deck, grown 8 and feathered 3, it keeps the old mirror-less pixels, 61,498 of them). No second render; no seam seen.
+  Re-run it after every re-render of the plate that leaves the mirror alone; render the pair again if one moves it.
 - Rows 0 to 223 were looked at once, at half size.
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,

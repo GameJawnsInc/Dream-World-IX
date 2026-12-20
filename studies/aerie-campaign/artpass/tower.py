@@ -70,7 +70,8 @@ WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit 
 CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
-        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3}
+        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3,
+        "smoke": 760.0, "smoke_opacity": 0.55}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -193,9 +194,9 @@ def build_floor():
         rock, g = K.limestone_floor(X, N, pale=0.4, joints=0.9, seed=11, turn=14.0)
         n1 = B.fbm(X / 210.0, N / 210.0 + 7, 2, 23)
         ways = np.minimum.reduce([K.path_dist(X, N, w) for w in WAYS])
-        worn = np.clip(1 - (ways - 60.0) / 170.0, 0, 1) * (0.45 + 0.7 * n1)
+        worn = np.clip(1 - (ways - 60.0) / 170.0, 0, 1) * (0.65 + 0.6 * n1)
         foot = np.clip(1.0 - np.hypot(X - TX, N + 700.0) / 520.0, 0, 1) * 0.6
-        band = sm((-560.0 - N) / 120.0) * (0.42 + 0.3 * B.fbm(X / 330.0 + 5, N / 330.0, 2, 41))       # the band itself: all of it is walked
+        band = sm((-560.0 - N) / 120.0) * (0.18 + 0.18 * B.fbm(X / 330.0 + 5, N / 330.0, 2, 41))       # the band itself: walked, but less than the ways (at 0.42 the track did not show)
         worn = np.clip(np.maximum.reduce([worn, foot, band]), 0, 1)
         d_lip = K.path_dist(X, N, LIP)
         dust = np.clip(1 - np.abs(N + 640.0) / 110.0, 0, 1) * 0.6
@@ -629,7 +630,7 @@ def build_leanto():
                one(rng, K.SHIP_TIMBER, 0.08), sides=6)
     at = BRAZIER + (F,)                                           # Lotte's brazier, by where she stands her watch: its smoke goes left and away
     fire = K.brazier(mb, rng, at, h=150.0, r=58.0, lit=False)
-    K.smoke(mb, rng, np.asarray(fire, float) + UP * 20, length=560.0, size=42.0, wind=WIND, rise=0.42, lumps=10, colour=hexc("#74727f"))
+    K.smoke(mb, rng, np.asarray(fire, float) + UP * 20, length=ARGS["smoke"], size=46.0, wind=WIND, rise=0.6, lumps=14, colour=hexc("#74727f"))
     K.whitewash_dab(mb, rng, (x0, n0 - 24.0, F + 500.0), (0.0, -1.0, 0.0), 30.0)
 
 
@@ -771,6 +772,7 @@ def main():
     MATS = K.materials(warm=WARM)
     air = K.unwarm(WARM) if WARM else 1.0
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
+    MATS["smoke"] = K.mat_wisp("smoke", ARGS["smoke_opacity"], 2.4)       # the kit's 0.42 was a faint smudge against the Mist
     K.build(MBS, MATS)
     d = SUN_T.copy()
     el = math.atan2(-d[2], math.hypot(d[0], d[1])) + math.radians(ARGS["lift"])
