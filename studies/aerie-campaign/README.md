@@ -593,7 +593,9 @@ cistern's rim or the awning is covered, and one in front of them is not.
 
 **Weak**
 - The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
-  tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
+  tiled cap, and bell 5 in its head is mostly hidden. ~~The lift stair beside it reads as a fluted block.~~ Third
+  polish pass: that was its south cheek, a block per step on a base 1500 deep, each its own shade; `kit.stair(one_cheek=True)`
+  makes each cheek one stone. A stepped wall of one tone now; its step edges still show as faint vertical lines.
 - ~~The awning hides most of the stall's goods and the brass scale from this camera.~~ Second polish pass: its front
   edge is 470 over the court (was 430), the scallops 32 deep (were 44); the back edge has not moved. From the camera's
   28 degrees the row of goods and the scale show under it.

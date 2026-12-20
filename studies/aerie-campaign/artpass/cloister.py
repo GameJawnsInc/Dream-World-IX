@@ -243,7 +243,9 @@ def build_walls():
         K.stair(mb, rng, a, b, h0, h1, 150.0, cheek=(50.0, 44.0), cheek_cap=h1 + 12.0, base=h0 - 40.0)
     # the stair down to the Gale Walk (south, toward the camera) and the one down to the lift (west)
     K.stair(mb, rng, (GALE_X, -3080.0), (GALE_X, FRONT - 34.0), -470.0, 0.0, 200.0, cheek=(50.0, 44.0), base=-1500.0)
-    K.stair(mb, rng, (LIFT_X - 820.0, -1750.0), (LIFT_X - 36.0, -1750.0), -520.0, 0.0, 170.0, cheek=(46.0, 44.0), base=-1500.0)
+    # its cheeks one stone each (third polish pass): on the 1500 deep base, a cheek block per step read as a fluted block
+    K.stair(mb, rng, (LIFT_X - 820.0, -1750.0), (LIFT_X - 36.0, -1750.0), -520.0, 0.0, 170.0, cheek=(46.0, 44.0), base=-1500.0,
+            one_cheek=True)
 
 
 # --------------------------------------------------------------------------- the water: nets, runnel, channels, cistern

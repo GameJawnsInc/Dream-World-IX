@@ -1292,7 +1292,7 @@ def scallop_coping(mb, rng, a, b, top, *, slab=30.0, lobe=80.0, proud=26.0, back
 
 
 def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40.0, 46.0), cheek_cap=None, age="monk",
-          mat="dressed", piece=0):
+          mat="dressed", piece=0, one_cheek=False):
     """A flight of stone steps that reads as a stair: a lit tread, a darker riser with a line of shade under each nosing,
     a worn pale stripe up the middle (STYLE.md, *The rock*). Every room with steps.
 
@@ -1300,7 +1300,10 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
     arguments, so the treads lie along the ramp the walkmesh climbs (each tread's top is the ramp's height at its
     middle). ``steps`` how many treads (default: a rise of about 62); ``base`` how far down the block is solid (default
     40 below the lower end); ``cheek`` (width, height above the nosings) of the side walls, or None; ``cheek_cap`` the
-    height the cheeks never pass (the floor beside a flight cut into a terrace, so they end flush with it)."""
+    height the cheeks never pass (the floor beside a flight cut into a terrace, so they end flush with it).
+    ``one_cheek``: each side's cheek is one stone along the flight (one tone), not a block per step. A cheek on a deep
+    ``base`` seen from the side drew a tall slab of its own shade under every step: a fluted block (the Cloister's lift
+    stair, third polish pass). Off by default; the rng draws are the same either way."""
     a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
     run = b - a
     L = float(np.linalg.norm(run))
@@ -1311,6 +1314,7 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
     pal = MONK_STONE if age == "monk" else BUR_STONE
     o = np.array([a[0], a[1], 0.0])
     m = mb(mat, piece)
+    cheek_tone = {}
     us = np.array([-1.0, -0.42, 0.42, 1.0]) * half_width
     for i in range(k):
         t0, t1 = i / k, (i + 1) / k
@@ -1333,6 +1337,8 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
             ctop = top + chh if cheek_cap is None else min(top + chh, cheek_cap)
             for sgn in (-1, 1):
                 cc = B.pick(rng, pal, 1, 0.06)[0]
+                if one_cheek:
+                    cc = cheek_tone.setdefault(sgn, cc)
                 A.box(m, o + d * ((t0 + t1) / 2 * L) + sd * sgn * (half_width + cw / 2) + UP * ((lo + ctop) / 2), (L / k + 1.0, cw, ctop - lo),
                       cc * 0.98, R=np.stack([d, sd, UP], -1))
     last = h0 + (h1 - h0) * (k - 0.5) / k                              # the last riser, up to the floor the flight reaches
