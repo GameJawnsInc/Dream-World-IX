@@ -2,11 +2,11 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_flagstair.scene.toml,
 # written by ../blockout/hm.py wire from ../blockout/plans/flagstair.py; the build overlays it on this file by name.
-# Art: a BLOCKOUT (../blockout/scenes/flagstair.py) awaiting the brief and the art pass.
+# Art: the art pass (../artpass/flagstair.py; README, *The Flag Stair*), over the blockout's floor and camera.
 #
 # The monastery's last terraces step down onto the path: three levels (700, 330, 0) joined by two flights, the
-# campaign's first room on more than one level. The first scripted gust (the marker "gust" on the path) is the
-# logic pass's, not the blockout's. This room's flag block is 10432-10439 (member 4); none used yet.
+# campaign's first room on more than one level. The first gust (S05, below) meets the party on the path. This
+# room's flag block is 10432-10439 (member 4); 10432 is S05's once-flag.
 
 [field]
 id = 31704
@@ -55,4 +55,4 @@ steps = [
 name = "flagpost"
 trigger = "action"
 once = false
-message = "Prayer flags, faded nearly white.\nEach one carries a name the wind is asked to remember."
+message = "Prayer flags, the oldest faded pale.\nEach one carries a name the wind is asked to remember.\nOn the post, the last bell,\nits clapper tied in blue."

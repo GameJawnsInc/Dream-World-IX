@@ -239,16 +239,17 @@ def event_messages(room):
 
 def scene_gates(room):
     """The story-flag bits that keep the room's first-entry scenes from playing: each [[cutscene]]'s
-    ``requires_flag_clear``, resolved through the room's [[flag]] names. A wired scene takes control on entry, so the
-    walk sets these after New Game (HG_SCENES=1 keeps them clear and the walk then waits on the scene)."""
+    ``requires_flag_clear``, resolved through the room's [[flag]] names, and its own once-flag (``flag``: the Flag
+    Stair's S05 is a walk zone across the path, gated by nothing else). A wired scene takes control on entry or on a
+    walk, so the walk sets these after New Game (HG_SCENES=1 keeps them clear and the walk then waits on the scene)."""
     with open(room.toml, "rb") as fh:
         raw = tomllib.load(fh)
     idx = {f.get("name"): f.get("index") for f in raw.get("flag", [])}
     bits = []
     for c in raw.get("cutscene", []):
-        name = c.get("requires_flag_clear")
-        if name is not None:
-            bits.append(int(idx.get(name, name)))
+        for name in (c.get("requires_flag_clear"), c.get("flag")):
+            if name is not None:
+                bits.append(int(idx.get(name, name)))
     return bits
 
 

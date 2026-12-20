@@ -966,7 +966,7 @@ flying half, and the door's lamp), `-arrive-e0.png`, `-arrive-e2.png` (the corne
 the near flags), `-spot3.png` (behind the far flag), `-spot6.png` (the top level), `-spot12.png` (behind the edge
 pine, the Mist in the corner).
 
-**Weak**
+**Weak** (the polish pass's changes marked)
 - **The Mist** is a small quiet lavender field with faint puffs, and near: it reads as cloud below the brink, not as
   a sea far down. In the game it shows only from the path's west half.
 - **The parted line.** Its flying half's first two flags hang in front of the upper flight's lower treads, between
@@ -975,12 +975,16 @@ pine, the Mist in the corner).
   small saffron scrap; the snake in its far third is 5 game pixels from crest to trough. Its shadows are three
   small ones on the lower flight's top step and a thin line, not a string across the middle level. Its fallen half
   is four flags against the rock at the picture's right edge, seen in the game only from the path's east end.
-- **The lit stone is warmer than the Cloister's** (see the check): the two rooms meet at the door.
+- **The lit stone is warmer than the Cloister's** (see the check): the two rooms meet at the door. Polish pass,
+  measured on the flat pictures (the lightest tenth by value): red minus blue 38.0 here, 29.7 on the Cloister, 29.1
+  on the Long Ledge. A finish at `--warm-gain 1.05` took it only to 33.2 and the typical saturation to 13.5, out of
+  the game's band: the warmth is the paving's colour, not the grade's. Not mended; the plate is as it was.
 - **The picture is busy and pale**: the path is a third of it, bare by the brief's wish, and its joints, stains and
   the pine's shadow are all it has.
 - **The scalloped kerb** reads at game size as blue-grey blocks stepping up each side of the upper flight: a lobe is
   two or three game pixels. The worn stripe up both flights is faint.
-- **The bell's blue tie** is inside its mouth and behind it from this camera: not seen.
+- **The bell's blue tie** is inside its mouth and behind it from this camera: not seen. Polish pass: the flag
+  post's look-at says it now (below).
 - **The door's lamp** warms the gate front to a neutral warm grey, no more, and its niche is near white (15 in a
   hundred of the niche over 240). The pair still differs by more than the lamp: `kit.lamp_niche(lit=)` draws its
   flame from the scene's random stream only when lit, so what the door's builder draws after it (the coping's and
@@ -1000,6 +1004,11 @@ pine, the Mist in the corner).
 - **The path's face at the bottom-right corner** is filled but still a touch under the west lip's shaded face at
   the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
   corner.
+- Polish pass, the field file: the flag post's look-at said the flags were "faded nearly white" (the lines are
+  blue, white, saffron and sage; only the oldest are pale): now "the oldest faded pale", and a line for the last bell
+  and its blue tie, broken by hand so the window wraps it cleanly (five rows). The header's art status and flag notes
+  were stale. `blockout/walk_room.py` now also sets a cast scene's own once-flag before the walk: S05's walk zone
+  across the path took the first walk at spot 10. Walked 39/39 (`.harness-runs/20261220-034212-walk_room`).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
