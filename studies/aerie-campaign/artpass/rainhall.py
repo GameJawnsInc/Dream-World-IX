@@ -111,7 +111,7 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
-        "flat": 0.0}
+        "flat": 0.0, "pebble": 0.8}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -226,8 +226,12 @@ def build_floor():
 
     def floor_z(x, n):
         return float(pave_z(np.array([x]), np.array([n]))[0])
+    # THE PEBBLES ARE DARKER than the kit's pale ones (``--pebble``, a scale on each sRGB channel; 1 = the kit's): at the
+    # kit's colours the rings were pale blue beads, the lightest things on the floor. At 0.8 they are a third darker in the
+    # finished picture, a step lighter than the flags round them (0.67 put them under the flags: dark beads) (the polish pass)
+    pebbles = ["#%02x%02x%02x" % tuple(int(round(int(h[i:i + 2], 16) * ARGS["pebble"])) for i in (1, 3, 5)) for h in K.PEBBLE]
     for i, (c, _r, _y) in enumerate(POOL_SPEC):
-        K.pebble_ring(mb, rs(30 + i), POOLS, c, z=floor_z)
+        K.pebble_ring(mb, rs(30 + i), POOLS, c, z=floor_z, colours=pebbles)
     # the Child's puddle holds a leaf boat
     K.leaf_boat(mb, rs(35), (-486.0, -1392.0, PUDDLE_Z + 1.0), length=72.0, yaw=0.5)
 

@@ -1981,7 +1981,11 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
   in it are no brighter than the others.
 - **The floor does not read as wet**: a light blue paved floor with dark joints, darker and shinier near the shrine
   by a little; no wall or post is mirrored in a flag. The puddles carry the wet.
-- **The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.
+- ~~**The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.~~ The polish
+  pass: `--pebble 0.8` (each sRGB channel of `kit.PEBBLE`, passed as `colours=`; the kit is untouched) and the lamps pair
+  again (the east puddle lies in a post's light). The rings' median `#86d2f2` -> `#5486c4`, luminance 198 -> 128, a
+  step over the flags round them (103); depth and index the same on every pixel; seams 0, audit clean, check as before
+  (flat blocks 30.6). Walked 38/38 (`.harness-runs/20261220-031416-walk_room` in the polish worktree).
 - **The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
   most. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
 - **The hooded figures are hoods** (above).

@@ -455,14 +455,14 @@ z = 1690
 [[layers]]               # the alcove_b0's light, added over what lies behind it
 image = "art/light_alcove_b0.png"
 position = [62, 140]
-size = [53, 63]
+size = [59, 63]
 z = 1798
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_b1's light, added over what lies behind it
 image = "art/light_alcove_b1.png"
-position = [111, 131]
-size = [70, 77]
+position = [117, 125]
+size = [78, 79]
 z = 1798
 shader = "PSX/FieldMap_Abr_1"
 
@@ -517,8 +517,8 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the post_w's light, added over what lies behind it
 image = "art/light_post_w.png"
-position = [50, 170]
-size = [125, 113]
+position = [50, 150]
+size = [126, 133]
 z = 1620
 shader = "PSX/FieldMap_Abr_1"
 
