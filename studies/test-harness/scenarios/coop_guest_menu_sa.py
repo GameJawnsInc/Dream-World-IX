@@ -6,6 +6,10 @@ serve-guest its crafted guest: `--intent-at S --intent C:+ids:-ids | --intent-he
 OLD (the live s178 DLL: the `host` block absent, the s179 ops unknown), its NEW judge and its LEVER, so every row can fail. The D legs
 (APPLY's guest half, STALE, PATHS-D, SLOT, IMPACT, REDRAW, CUT) are the duo's; GM1-RESTART is the two-PC sheet's.
 
+[ff9mapkit netsync s180] GM2-REGRESS (S180-DESIGN.md 10.2): on an s180 engine (`guestmenu` carries `eq`, LAST) every GM1 row runs BY STAGE,
+never weakened -- S179-P0 at the s180 sentinels and seventeen levers, S179-P1 / S179-R / S179-HR at the s180 defaults (a pulled `apply off`
+reads apply_mask 0 too), GM1-PROOF at the s180 source's guest menu tallies. The s180 runner (round_eq_regress.sh) keeps the GMBAG-only route.
+
 THE STAGE, read off the probe (coop_guest_menu.stage_of): `netsync.guestmenu.host` published = s179 (NEW, LEVER); absent = OLD (s178 -- the
 s168 rung, its `guestmenu` with no `host` / `sa` block -- or older). On OLD NO s179 op (`apply`, `check`, `intent`) is EVER sent (the
 s178 agent answers them with its usage line, so the bench gates them on the probe itself, `'host' in netsync.guestmenu`), every leg row
@@ -519,7 +523,7 @@ def judge_probe(st) -> tuple:
     if not stage_s179(st):
         return False, (f"absent: `netsync.guestmenu` {'has no `host` block (s178 / s168)' if GM._gm(st) else 'absent (older than s168)'} "
                        "-- the s179 ops unknown: nothing sent")
-    return GM.judge_probe(st, 179)
+    return GM.judge_probe(st)                                # [ff9mapkit netsync s180] by stage: 179, or 180 (GM2-REGRESS)
 
 
 def judge_proof_family(row: str, lines, want_gm, source_rows) -> tuple:
@@ -699,7 +703,7 @@ def judge_release_s179(st, had_bench: bool) -> tuple:
     """S179-R's extra (PURE): the fourteen levers at their defaults, the bench frame dropped, and (a bench host held) the ring restarted."""
     gm = GM._gm(st)
     sa = gm.get("sa") or {}
-    lev_ok = (gm.get("lever") or {}) == BW.GUEST_MENU_LEVER_DEFAULTS_S179
+    lev_ok = (gm.get("lever") or {}) == GM.lever_defaults(max(179, GM.stage_of(st)))      # [ff9mapkit netsync s180] by stage
     bench_ok = (gm.get("bench") or {}).get("marker") == -1
     ring_ok = not had_bench or (sa.get("epoch") == -1 and sa.get("pending") == 0)
     return lev_ok and bench_ok and ring_ok, (f"levers {gm.get('lever')}; bench {gm.get('bench')}; the bench ring (a bench host held "
@@ -887,7 +891,7 @@ def _measure(ctx: dict, rows, shape: bool) -> None:
 # ------------------------------------------------------------------------------------------------ the legs (S)
 def _leg_proof(g, led: cb.Ledger, ctx: dict) -> None:
     lines = cb.log_lines(g)
-    ww, sb, gmw, where = GM.proof_wants(179)
+    ww, sb, gmw, where = GM.proof_wants(max(179, ctx.get("stage") or 179))     # [ff9mapkit netsync s180] by stage (GM2-REGRESS)
     g.note(f"GM1-PROOF's wants: world walk {ww}, seat bracket {sb}, guest menu {gmw} ({where})")
     led.check("GM1-PROOF", *GM.judge_proof(lines, ww, sb, gmw))
     src_rows = proof_source_rows()
@@ -1224,7 +1228,7 @@ def _p1(g, led: cb.Ledger, ctx: dict) -> None:
         okr, whyr = GM.judge_rest(st, BW.GUEST_MENU_LEVER_DEFAULTS_S179) if ctx["new"] else (False, "OLD: no guestmenu block")
         led.check("S179-P1", okr, whyr + " -- OLD: the s179 levers `apply` / `check` are not published")
         return
-    want = dict(BW.GUEST_MENU_LEVER_DEFAULTS_S179)
+    want = dict(GM.lever_defaults(ctx["stage"]))           # [ff9mapkit netsync s180] by stage: s180's seventeen
     note = ""
     lever = ctx["lever"]
     if ctx["calibrate"] and lever is not None:
@@ -1236,6 +1240,7 @@ def _p1(g, led: cb.Ledger, ctx: dict) -> None:
             okl, whyl = _saop(g, ctx, *op)
             field_, word = LEVER_READ[lever]
             want[field_] = word
+            want.update(GM.s180_lever_also(ctx["stage"], op))       # [ff9mapkit netsync s180] `apply off` moves apply_mask too
             ctx["pulled"] = lever if okl else None
             note = f"; CALIBRATION `guestmenu {' '.join(op)}` {'pulled (held through the run)' if okl else 'REFUSED: ' + whyl}"
     st = cb.poll(g, lambda s: GM.judge_rest(s, want)[0], 3.0, "the guestmenu levers read back") or g.state
@@ -1457,9 +1462,10 @@ def _release_h(g, led: cb.Ledger, ctx: dict) -> None:
     lev_ok, lev = True, "OLD: no s179 lever"
     if ctx.get("s179"):
         _saop(g, ctx, "clear")
-        st = cb.poll(g, lambda s: (GM._gm(s).get("lever") or {}) == BW.GUEST_MENU_LEVER_DEFAULTS_S179, 3.0, "the levers released") or g.state
+        want = GM.lever_defaults(ctx.get("stage") or 179)   # [ff9mapkit netsync s180] by stage
+        st = cb.poll(g, lambda s: (GM._gm(s).get("lever") or {}) == want, 3.0, "the levers released") or g.state
         lev = GM._gm(st).get("lever")
-        lev_ok = lev == BW.GUEST_MENU_LEVER_DEFAULTS_S179
+        lev_ok = lev == want
     stopped = all(p.how_ended is not None for p in ctx.get("peers", ()))
     led.check("S179-HR", stopped and (not ctx.get("ini_edited") or restored is not None) and lev_ok,
               f"peers stopped {stopped}; ini restored {restored!r}; levers {lev}")

@@ -236,11 +236,19 @@ def test_the_tables_are_the_docstring_the_design_and_each_others(gm):
             assert pred is not None and set(pred) <= set(gm.LEG_ROWS[leg]), (leg, lv)
     assert set(k for k, _v in gm.LEVER_PREDICTED) <= set(legs)
     # [ff9mapkit netsync s179] BY STAGE: an s179-only lever (S179_LEVERS: `apply off`, CR-1) is an s179 op and word; every other lever s168's
+    # [ff9mapkit netsync s180] and an s180-only one (S180_LEVERS: `apply off eq`, GM2-REGRESS) an s180 op and word
+    def ops(lv):
+        return BW.GUESTMENU_OPS_S180 if lv in gm.S180_LEVERS else BW.GUESTMENU_OPS_S179 if lv in gm.S179_LEVERS else BW.GUESTMENU_OPS
+
+    def words(lv):
+        return (BW.GUEST_MENU_LEVER_WORDS_S180 if lv in gm.S180_LEVERS else BW.GUEST_MENU_LEVER_WORDS_S179 if lv in gm.S179_LEVERS
+                else BW.GUEST_MENU_LEVER_WORDS)
     for lv, op in gm.LEVER_OPS.items():
-        assert op[0] in (BW.GUESTMENU_OPS_S179 if lv in gm.S179_LEVERS else BW.GUESTMENU_OPS), lv
+        assert op[0] in ops(lv), lv
     for lv, (field, word) in gm.LEVER_READ.items():
-        assert word in (BW.GUEST_MENU_LEVER_WORDS_S179 if lv in gm.S179_LEVERS else BW.GUEST_MENU_LEVER_WORDS)[field], lv
+        assert word in words(lv)[field], lv
     assert set(gm.S179_LEVERS) == {"applyoff"} and gm.FORWARD_SITES_S179 == ("A1", "A2")
+    assert set(gm.S180_LEVERS) == {"applyoffeq"} and gm.FORWARD_SITES_S180 == ("E1", "E2", "E3", "A1", "A2")
     # the faults: exactly the stand-in's, their rows inside their legs
     assert set(gm.FAULT_REDS) == set(FG.GUEST_MENU_FAULTS)
     for fault, by in gm.FAULT_REDS.items():
@@ -348,8 +356,10 @@ def _lever_cases():
     finally:
         os.environ.update(old)
     # deep's rows are unreachable on the stand-in (in game only); STANDIN_UNCALIBRATED's cases are pinned to their gap below; an s179-only
-    # lever (S179_LEVERS) is calibrated on the s179 stand-in (tests/test_coop_guest_menu_sa_bench.py), never this s168 one
-    return sorted(k for k in m.LEVER_PREDICTED if k[0] != "deep" and k not in STANDIN_UNCALIBRATED and k[1] not in m.S179_LEVERS)
+    # lever (S179_LEVERS) is calibrated on the s179 stand-in (tests/test_coop_guest_menu_sa_bench.py), an s180-only one (S180_LEVERS) on the
+    # s180 stand-in (tests/test_coop_guest_menu_eq_bench.py), never this s168 one
+    return sorted(k for k in m.LEVER_PREDICTED if k[0] != "deep" and k not in STANDIN_UNCALIBRATED
+                  and k[1] not in m.S179_LEVERS + m.S180_LEVERS)
 
 
 @pytest.mark.parametrize("leg,lever", _lever_cases())

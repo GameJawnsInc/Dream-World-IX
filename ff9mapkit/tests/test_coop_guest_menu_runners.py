@@ -58,7 +58,9 @@ fw = {"expect": {"why": "stall_cap", "why_s145": "host_world", "after_field": 0}
 s168_doc = {"netsync": {"guestmenu": {}, "menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}
 s131_doc = {"netsync": {"menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}
 # [ff9mapkit netsync s179] the s168 runners pull the s168 levers: an s179-only lever (gm.S179_LEVERS, CR-1's `applyoff`) is the s179 round's
-print(json.dumps({"legs": list(gm.LEGS), "levers": {k: [x for x in v if x not in gm.S179_LEVERS] for k, v in gm.LEG_LEVERS.items()},
+# [ff9mapkit netsync s180] and an s180-only one (gm.S180_LEVERS, GM2-REGRESS's `applyoffeq`) the s180 round's
+print(json.dumps({"legs": list(gm.LEGS), "levers": {k: [x for x in v if x not in gm.S179_LEVERS + gm.S180_LEVERS]
+                                                    for k, v in gm.LEG_LEVERS.items()},
                   "gm_field": gm.GM_FIELD,
                   "bag_field": getattr(gm, "BAG_FIELD", None),
                   "duo_legs": list(gmd.DUO_LEGS), "t_legs": list(gmd.T_LEGS),

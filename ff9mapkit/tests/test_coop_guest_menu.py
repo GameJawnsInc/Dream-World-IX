@@ -624,6 +624,8 @@ def test_s168_the_catch_line_closes_netsync_with_guestmenu_at_its_sentinels():
 def _sentinels_by_stage(agent: str) -> dict:
     """RE-KEYED BY STAGE (s179 W2, never weakened): an s168 HarnessAgent publishes BW.GUEST_MENU_SENTINELS_S168; one that carries the
     s179 tag (the stack now holds s179) publishes BW.GUEST_MENU_SENTINELS_S179 -- s168's block plus rung 1's `apply`, `check`, `host`, `sa`."""
+    if "[ff9mapkit netsync s180]" in agent:                              # [ff9mapkit netsync s180] rung 2's block once s180 is on the stack
+        return BW.GUEST_MENU_SENTINELS_S180
     return BW.GUEST_MENU_SENTINELS_S179 if "[ff9mapkit netsync s179]" in agent else BW.GUEST_MENU_SENTINELS_S168
 
 

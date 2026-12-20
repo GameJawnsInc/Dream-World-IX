@@ -31639,9 +31639,19 @@ def _s179_live() -> bool:
     return any(n.startswith("s179-") and n not in msr.DEAD for n in msr.stack())
 
 
+def _s180_live() -> bool:
+    """[ff9mapkit netsync s180] Whether the LIVE patch stack carries an s180 patch (the guest menu's rung 2, equipment). It does: the s180
+    engine is built in the shared clone (--no-deploy) and frozen as memoria-patches/s180-netsync-guest-menu-eq.patch, so every by-stage
+    pin reads its s180 branch (before the freeze they read s179's)."""
+    return any(n.startswith("s180-") and n not in msr.DEAD for n in msr.stack())
+
+
 def _gm_sentinels_live() -> dict:
     """[ff9mapkit netsync s179] The catch literal's `guestmenu` BY STAGE: s179's (lever apply / check, the `host` and `sa` blocks LAST) once
-    an s179 patch is live, else s168's (FROZEN)."""
+    an s179 patch is live, else s168's (FROZEN). [ff9mapkit netsync s180] s180's (lever apply_mask / shift / frame_policy, the fp words,
+    host last_kind / eq / conserve, `eq` LAST) once an s180 patch is live."""
+    if _s180_live():
+        return BW.GUEST_MENU_SENTINELS_S180
     return BW.GUEST_MENU_SENTINELS_S179 if _s179_live() else BW.GUEST_MENU_SENTINELS_S168
 
 
@@ -31703,7 +31713,8 @@ def test_s179_the_by_stage_pins_read_the_live_stack(game):
     so the catch tail, the overlay union and the section census read their s168 branch; the s179 sentinels are s168's plus `lever.apply` /
     `lever.check` and the `host` / `sa` blocks LAST -- exactly what the opt-in s179 stand-in publishes -- and the s179 overlay and section
     are claimed once (30 host_menu; 13 the menu answers)."""
-    assert _gm_sentinels_live() is (BW.GUEST_MENU_SENTINELS_S179 if _s179_live() else BW.GUEST_MENU_SENTINELS_S168)
+    assert _gm_sentinels_live() is (BW.GUEST_MENU_SENTINELS_S180 if _s180_live()    # [ff9mapkit netsync s180] a frozen s180 outranks
+                                    else BW.GUEST_MENU_SENTINELS_S179 if _s179_live() else BW.GUEST_MENU_SENTINELS_S168)
     s168, s179 = BW.GUEST_MENU_SENTINELS_S168, BW.GUEST_MENU_SENTINELS_S179
     assert list(s179) == list(s168) + ["host", "sa"] and list(s179["lever"]) == list(s168["lever"]) + ["apply", "check"]
     f = FakeGame(game)
@@ -31712,3 +31723,22 @@ def test_s179_the_by_stage_pins_read_the_live_stack(game):
     assert list(gm) == list(s179) and list(gm["host"]) == list(s179["host"]) and list(gm["sa"]) == list(s179["sa"])
     assert BW.OVERLAY_NAME_HOST_MENU not in BW.SESSION_OVERLAY_S168 and BW.SESSION_OVERLAY_S179[-1] == BW.OVERLAY_NAME_HOST_MENU
     assert BW.SECTION_MENU_ANSWERS == 13 and BW.SECTION_MENU_ANSWERS not in (BW.SECTION_GUEST_MENU, BW.SECTION_FP, BW.SECTION_DRESS)
+
+
+def test_s180_the_by_stage_pins_read_the_live_stack(game):
+    """[ff9mapkit netsync s180] The by-stage switch for rung 2: the s180 sentinels are s179's plus `lever.apply_mask` / `shift` /
+    `frame_policy`, `fp.bag_unordered`, `seat_fp` / `host_fp`'s `bag_unordered`, `host.last_kind` / `eq` / `conserve`, and `eq` LAST -- exactly
+    what the opt-in s180 stand-in publishes; the s179 stand-in publishes none of them (no stage leaks into another)."""
+    assert _gm_sentinels_live() is (BW.GUEST_MENU_SENTINELS_S180 if _s180_live() else BW.GUEST_MENU_SENTINELS_S179 if _s179_live()
+                                    else BW.GUEST_MENU_SENTINELS_S168)
+    s179, s180 = BW.GUEST_MENU_SENTINELS_S179, BW.GUEST_MENU_SENTINELS_S180
+    assert list(s180) == list(s179) + ["eq"] and list(s180["lever"]) == list(s179["lever"]) + ["apply_mask", "shift", "frame_policy"]
+    assert list(s180["host"]) == list(s179["host"]) + ["last_kind", "eq", "conserve"]
+    assert list(s180["fp"]) == list(s179["fp"]) + ["bag_unordered"] and list(s180["host_fp"])[-1] == "bag_unordered"
+    f = FakeGame(game)
+    FG.guest_menu_eq_stand_in(f)
+    gm = f._netsync_doc()["guestmenu"]
+    assert list(gm) == list(s180) and list(gm["host"]) == list(s180["host"]) and list(gm["eq"]) == list(s180["eq"])
+    old = FakeGame(game)
+    FG.guest_menu_sa_stand_in(old)
+    assert list(old._netsync_doc()["guestmenu"]) == list(s179)

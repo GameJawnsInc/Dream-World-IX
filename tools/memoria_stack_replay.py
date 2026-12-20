@@ -68,6 +68,7 @@ DEFAULT_FILES = [
     "Assembly-CSharp/Global/Bundle/BundleSceneSelector.cs",
     "Assembly-CSharp/UnityXInput/Input.cs",
     "Assembly-CSharp/Memoria/Harness/HarnessAgent.cs",
+    "Assembly-CSharp/Memoria/Data/ff9item.2.cs",  # [s180] CoopItemAchievement wrapper
     "Assembly-CSharp/Memoria/Netsync/NetSyncClient.cs",
     "Assembly-CSharp/Memoria/Netsync/NetSyncSocket.cs",
     "Assembly-CSharp/Memoria/Netsync/NetSyncRelay.cs",

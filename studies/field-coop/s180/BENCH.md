@@ -1,0 +1,53 @@
+# s180 one-PC bench -- not run yet
+
+The design is `studies/field-coop/S180-DESIGN.md` (section 10); the item picks are `K1.md` here.
+
+## The GMEQUIP seeder (30817)
+
+Source: `studies/field-coop/s180/bench/gmequip.field.toml`. Route: newgame -> COOPPARTY (30604, FF9CustomMap-msgs) ->
+GMBAG (30816, FF9CustomMap) -> GMEQUIP (30817) -> the bench field. For GM2-BUSY-SHOP the H-leg host stops on GMEQUIP
+and the harness walks it to the Merchant (stock shop 0).
+
+30817 was free in every live `DictionaryPatch.txt` under the install (FF9CustomMap, -world, -schema, -msgs, FF9Coop)
+when this was written. Re-read them before the first deploy:
+
+    grep -oE "FieldScene [0-9]+" "<game>"/FF9CustomMap*/DictionaryPatch.txt "<game>"/FF9Coop/DictionaryPatch.txt
+
+Deploy (from the repo root; always pass `--id`, never pin it in `.ff9deploy.toml`):
+
+    py tools/deploy_field.py studies/field-coop/s180/bench/gmequip.field.toml --id 30817 --mod-folder FF9CustomMap
+
+**Its first deploy needs a game relaunch**: 30817 is a new id, and the relaunch is what registers its DictionaryPatch
+line. Later content edits hot-reload.
+
+Offline check (from `ff9mapkit/`): `py -m ff9mapkit lint ../studies/field-coop/s180/bench/gmequip.field.toml` is clean,
+and an offline `build` disassembles to the seven `AddItem`s then `SetCharacterEquipment(2, 4, 229)` and
+`SetCharacterEquipment(3, 4, 197)`, inside a once-gate on flag 14823.
+
+## Notes for the runners
+
+- **The once flag is explicit (14823).** GMBAG's hook owns the auto `[[on_entry]]` band's first bit (14784); an auto
+  flag on GMEQUIP would be the same bit and the hook would never fire after GMBAG.
+- **GMEQUIP is not on the s168 or s179 routes.** Their legs (GM2-REGRESS) keep the GMBAG-only route: GMEQUIP changes
+  Garnet's and Steiner's accessories and adds rows 9-15 to the bag.
+- **Judges never hard-code the ids** (spec 10.1): read them from the live bag / `cb.fingerprint` at run time. The
+  table in `K1.md` is the expectation, not the oracle.
+- After the route the accessory candidates in the bag are the Desert Boots alone (the Moonstone and the Battle Boots
+  are worn and leave count-0 rows), so GM2-LOOP-E1's "boots onto an empty accessory" plan still has one candidate.
+
+## The runners (written, not run)
+
+One leg per launch, each to its own log under `.harness-runs/s180-round-eq/<stamp>-<kind>/`. `ROUND_EQ_PLAN=1` prints every leg's
+command and launches nothing.
+
+1. `bash studies/field-coop/s180/round_eq_old.sh` -- on the live s179, BEFORE the s180 deploy: every GM2 leg calibrated
+   (OLD), and the K reads (K2 under `[Battle] LockEquippedAbilities = 1`, written and restored by `round_eq_guard.py lockini`;
+   K3 the swirl predicate). Records the s179 DLL pin and proof block.
+2. The s180 deploy (the owner's go, FF9 closed), then `round_eq_new.sh`, `round_eq_lever.sh`.
+3. `ROUND_EQ_S179_CLONE=<an s179 Assembly-CSharp> ROUND_EQ_S168_CLONE=<an s168 one> bash studies/field-coop/s180/round_eq_regress.sh`
+   (GM2-REGRESS: the s179 and s168 sets, both sources explicit; the shared clone carries s180 now).
+4. The owner's two-PC look: `TWO-PC-CHECKS-S173.md` Part D.
+
+The scenarios: `studies/test-harness/scenarios/coop_guest_menu_eq.py` (S, H, K legs; `COOP_EQ_LEG`) and
+`coop_guest_menu_eq_duo.py` (D legs; `COOP_EQD_LEG`). Their offline half: `ff9mapkit/tests/test_coop_guest_menu_eq_bench.py`,
+`_eq_duo.py`, `_eq_runners.py`.

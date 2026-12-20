@@ -5,7 +5,9 @@ party and bag (rung 0, s168). Rung 1 (s179) lets the guest change support abilit
 the host, which checks it, applies it with stock primitives and answers. Rung 2 does the same for the Equip screen:
 **Equip a piece, Off (remove a piece), Optimize, and the Shift "Ability" optimize.**
 
-**Status: DESIGN, owner questions answered (2026-12-19). Nothing is built.** No engine edit, no build, no game launch has happened for s180.
+**Status: BUILT, offline-proven, NOT deployed (2026-12-19).** The engine is built in the shared clone (`build_memoria.py --no-deploy`,
+frozen as `memoria-patches/s180-netsync-guest-menu-eq.patch`) and the kit side (twins, stand-in, bench lane, runners) is green
+offline. Nothing is deployed and no game has been launched for s180. See "As built (s180)" at the end.
 
 **Base:** the s179 engine as deployed (Memoria v2026.11.09 plus the patch stack s22-s179; the shared clone
 `C:\gd\FFIX\Memoria\Assembly-CSharp`, s179 one-PC bench green, `studies/field-coop/s179/BENCH.md`).
@@ -1138,3 +1140,51 @@ The adversarial review's 20 findings, each checked against the clone and this sp
 
 No finding raised a new product call. Owner question 2's wording now promises what the cursor fix delivers (Confirm
 equips the item you see).
+
+---
+
+## As built (s180)
+
+**Engine** (W1a-W1l + a 6-finding build review, all fixed): compile clean via `build_memoria.py --no-deploy`; frozen as
+`memoria-patches/s180-netsync-guest-menu-eq.patch` (AbilityUI, EquipUI, UIKeyTrigger, ff9item.2, HarnessAgent, NetSyncClient,
+NetSyncGuestMenu). Offline proof (`s180/proof/README.md`): guest menu 613/395, seat bracket 19/7, world walk 534/198, gm1 3/3,
+gm2 9/9. Stack replay through s180: 71/72 byte-exact, HarnessAgent.cs EOL-only (pre-existing); ff9item.2.cs byte-exact.
+
+**Deviations from this text** (engine, from `s180/proof/README.md`):
+- Decision 21's generation guard also covers A2 (AbilityUI `OnKeySpecial`, the second support write path, same stale CheckSAType).
+- The taught redraw keeps no `c`: it rebuilds whichever member is shown and a character switch does not clear the flag
+  (the stamp is one generation for every member; filtering on `c` would bring back a spurious buzz).
+- Build review: the save-1 arm survives two transport starts; save-2 adds first for a moved id; a bag-only re-seat restamps
+  the taught set; `check off conserve` is bench-only; the snap-back defers over its own pending entry.
+- `release.every_lever` sets 23 levers (20 + `apply off eq`, `shift`, `frame policy`); `redraw_off_equip` is a proof mutant
+  only, not a harness lever.
+
+**Deviations** (kit side):
+- **GMEQUIP is field 30817** with an explicit once flag 14823 (the auto flag would be GMBAG's 14784, so it would never fire).
+  It also equips the Moonstone on Garnet and the Battle Boots on Steiner (bag rows 14-15 at count 0, real holes for GM2-HOLE),
+  uses Straw Hat (113) as the two-wearer race piece, and opens stock shop 0 from a Merchant NPC for GM2-BUSY-SHOP.
+- **GM2-OPT-ABILITY / GM2-PATHS press the Ability optimize on Steiner** (slot 3, `COOP_EQ_ABIL_SLOT`), not on M: Vivi would strip
+  her Leather Shirt onto the x99 stack (BAG_FULL) and slot 0 on the solo bench is the impostor.
+- **GM2-OFF-EMPTY:** an Off on an empty slot 1-4 counts a capture (+1) and sends nothing; a weapon Off is stock's buzz with no
+  capture (engine row `eqpress.off_empty`).
+- **GM2-MOON's rollback case** uses the engine's bench Throw fault (`gm_eq_ach_throws`): stock's fx raises the counter even on a
+  clamped add, so an abort at 99 nets to 0 by itself.
+- **GM2-RESEAT-BAG** accepts `eq.bag_reseats` +0 or +1 (only a reconcile that changed the bag counts); the order-free bag and fp
+  equality still decide it.
+- **GM2-HOSTLIST** is "not run (configuration)" on every bench (no `redraw_off_equip` lever); two-PC D5 carries it.
+  **GM2-CASCADE** is D-only.
+- `sa.sent` still counts both kinds (the shared ring's counter is s179's); `eq.sent` counts kind 2 only.
+
+**K1 (done, `s180/K1.md`, `s180/k1_triage.py`):** every item the spec names checks out on this install (no mod overrides the
+tables). Desert Boots (192) and Wrist (88) teach SA 46; Gold Choker (213) is the only other SA 46 piece. With the Battle Boots on,
+Steiner's taught learnable SAs total 22 stones against a level-1 capacity of 17, so GM1-INV-STONES and GM1-TRIP are reachable;
+Zidane tops out at 18 = his capacity.
+
+**Kit side, offline:** Python twins (`battlewire.py`, with structural pins read from the engine's own method bodies), the
+fakegame `guestmenu_eq` stand-in (33 faults), `coop_peer --intent-eq`, the S/H/K bench (`coop_guest_menu_eq.py`), the D lane
+(`coop_guest_menu_eq_duo.py`), the runners (`s180/round_eq_*.sh`, `round_eq_guard.py`, 10.3 hygiene) and two-PC sheet Part D.
+
+**Owed:** K2 (a real save under lock 1: TWE6's lock-1/3 half) and K3 (the swirl predicate) at the bench, on live s179 before
+the deploy; the GMEQUIP deploy (its first needs a relaunch) and the one-PC bench (OLD, NEW, LEVER, REGRESS); the s180 deploy
+itself; then the two-PC look (`TWO-PC-CHECKS-S173.md` Part D). The EquipUI labels in the S leg plans and the duo's host-side
+menu walks are unproven in game.
