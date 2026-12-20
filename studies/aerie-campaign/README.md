@@ -2700,8 +2700,15 @@ blue-black, and the grade left a dark red fringe under it).
   cut by the frame.
 - **The offerings' look-at spot is in front of the plinth**: the walker stands between the bell and the sacks and
   hides the cairn and one jar (`shrine-event-offerings.png`).
-- **Round the winch ledge's south-west corner**, where the gorge's treatment hands over to the open's, the far
-  ledge's foot has a few dark blue bed shadows on paling rock.
+- ~~Round the winch ledge's south-west corner the far ledge's foot has a few dark blue bed shadows~~ (fourth polish
+  pass). They were not the beds: a test with the props' shadows off showed the basket's shadow (a navy block) and the
+  two cables' (dark lines down the face). `gorge.rigging(span_tag=)` (default None, as before; the Watch Steps' dry
+  run gives the same arrays) puts the cables' spans and the basket on their own materials, which `shrine.py` keeps
+  from throwing shadows; the basket loses a little of its own shade inside. In canvas 320 to 350 by 260 to 320 the
+  mean rose 13 levels and the darkest twentieth 56 to 72; elsewhere the render is the same but for the cables' lines
+  on the hanging deck. One final (the plate, 160) and the lamps-on render at 48; seams 0, `check` no row outside the
+  band, the Mist `#9698b6`. Walked 46 of 46 (`20261220-171817-walk_room`; `shrine-event-pulley.png`). The third
+  pass's lime was judged in the game and kept. The old renders are kept as `out/shrine/*_prepolish4*`.
 
 **For the Watch Steps' pass (31709)**
 - **Each room has its own lay of the gorge** (the owner, 2026-12-10: no one lay two persons wide puts each room's

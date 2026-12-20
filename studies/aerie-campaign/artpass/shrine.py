@@ -76,6 +76,7 @@ SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -
 F = PLN.F
 WX, WN = float(GG.WIDER[0]), float(GG.WIDER[1])       # how much further off the far side is drawn than the plans' shift has it
 MBS = {}
+SPAN, SPAN_MATS = "_span", ("rope", "paint", "wood", "metal", "cloth")    # the cableway's spans and basket (gorge.rigging's span_tag)
 
 
 def mb(mat, piece=0):
@@ -296,7 +297,7 @@ def main():
     G.far_rock()
     G.near_bridge()
     G.far_bridge()
-    G.rigging()
+    G.rigging(span_tag=SPAN)
     G.mist(value=MIST_VALUE)
     build_flight()
     build_cleft()
@@ -321,7 +322,11 @@ def main():
     # the birds' streaks are whitewash that throws no shadow: 8 off the face (so the beds' noses do not cut them), each
     # strip shaded the face beside it from the sky, and the pale strips with a dark line down each read as folded cloth
     MATS["lime"] = MATS["whitewash"]
-    K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",)
+    # the cables' spans and the basket throw no shadow either (the fourth polish): from the lower shelf the basket's
+    # shadow was a navy block, and the cables' two dark lines, on the far ledge's sunlit foot under the winch
+    for m in SPAN_MATS:
+        MATS[m + SPAN] = MATS[m]
+    K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",) + tuple(m + SPAN for m in SPAN_MATS)
     K.build(MBS, MATS)
     build_lights(flame)
     # the lamp's layer: its flame, how far its pool reaches, and the floor spot that gives the layer its depth (the
