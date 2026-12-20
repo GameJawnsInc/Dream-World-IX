@@ -1,4 +1,68 @@
-# s180 one-PC bench -- not run yet
+# s180 bench: the guest's main menu, rung 2 (equipment)
+
+What ran on one PC, on what engine, and what each red turned out to be. **Result: every row reachable on one PC is green;
+no engine bug was found.** The owner's two-PC look (`TWO-PC-CHECKS-S173.md` Part D) is still owed.
+
+## Engine
+
+- Deployed DLL (x64 Assembly-CSharp) sha16 **`f5234364da6d31ee`**, stamp "DWIX dev (s180) on Memoria 2026.11.09". One deploy
+  (`py tools/build_memoria.py --label s180`); the pre-deploy backup set is `20261219-205536` (= s179).
+- Frozen patch: `memoria-patches/s180-netsync-guest-menu-eq.patch`, unchanged by the bench. Stack replay through s180 reproduces
+  the clone (HarnessAgent.cs differs in line endings only, as before).
+- Offline proof: guest menu 613/395, seat bracket 19/7, world walk 534/198, gm1 3/3, gm2 9/9.
+- Bench field GMEQUIP 30817 in `FF9CustomMap` (redeployed once to add the Bronze Gloves).
+- Undo: `py tools/restore_memoria_dll.py 20261219-205536` (back to s179); the field: `tools/scroll_out/revert_deploy_30817.py`.
+
+## Runs (logs under `.harness-runs/s180-round-eq/`)
+
+| Run | Folder | Result |
+|---|---|---|
+| OLD on s179 | `20261219-202125-old` | every S/H/duo leg CAL green; duo HOSTLIST red by design (pinned: it calibrates nothing). K2 + K3 read (below) |
+| NEW, first | `20261219-205600-new` | 20 legs green; 11 red, all kit defects (below) |
+| LEVER, first | `20261219-213709-lever` | the same kit defects; the lever shapes that ran measured |
+| Re-run 1 (25 legs) | `20261219-224515-rerun` | 22 green, every LEVER leg green; ability / paths / wait still red (kit) |
+| Re-run 2 (10 solo legs) | `20261219-234543-rerun` | all 10 green, incl. GM2-OPT-ABILITY, GM2-PATHS, GM2-WAIT, and the bag-reading legs on the new bag |
+| REGRESS (s179 + s168 sets on s180) | `20261219-235701-regress` | 47/48 legs green; proof blocks 0 RED of 22 (only the guest menu line moved). s168 deep red (kit, below) |
+| REGRESS fix | `20261220-regress-fix` | s168 deep 11/12 + CAL green (the red is GM0-LOCAL's known key-item gap), refuse 13/13, lever deep CAL green |
+
+Not run (configuration), as on s179: GM0-DOOR-D (needs FadeDuration >= 800) and GM0-KEY-DOUBLE (>= 300) on the fade-40
+launch; GM2-HOSTLIST (no harness lever suppresses the host's redraw: the two-PC sheet's row); GM2-ROLLBACK-BAG on the S route
+(the bench host never stamps host_fp; proof gm2 carries the row); the stand-in legs (staterow, wide, capa, viewonly).
+
+## K reads (on s179, before the deploy)
+
+- **K2** (`LockEquippedAbilities = 1`): stock re-syncs a member's passives to the taught set only when that member's
+  equipment changes (`ff9feqp.cs:39`); Zidane read `on [] vs taught [38, 46]` at load. So TWE6 stays as built: it checks only
+  the changed member, after `FF9FEqp_UpdateSA`.
+- **K3** (the swirl): MainMenu keeps `GetUserControl` true and the no-control-HUD predicate never reads BUSY, so it never
+  refuses falsely; the swirl gap is covered by the guest menu closing at the battle cut.
+
+## What each red was (all kit; no engine change)
+
+- **The save read.** `own_equip` read a warp autosave, which the forced selftest role suppresses (`FollowHost = 1` ->
+  `SuppressEncounters` -> `EventEngine` noSave). Now read before the force; the offline fake models the suppression.
+- **The re-seat witness.** Judges required `eq.reseats` (counts only a re-seat that CHANGED C's slots); the witness is
+  `sa.reseats`. Recorded as an As-built deviation.
+- **The Ability bar.** Under Shift the Optimize button reads "Ability"; the walk now seeks both. `drive_plan`'s
+  expect/group steps now count as the walk's end (GM2-CUT).
+- **Learned SAs.** A real extra save's `pa_extended` is `[{id, cur}]` keyed by ability id (SA x -> 192 + x), not ints in
+  learn order (crashed duo abilstale).
+- **The invh cascade.** A crafted case that applied moved the next case's `before`; the leg now tracks it.
+- **Steiner's Ability optimize.** Nothing in the bag was wearable by him and unlearned (the K1 hat and wrist are not his):
+  the seeder now gives Bronze Gloves (102, SA 49 Antibody); the K1 model is wearer-aware.
+- **The wait.** The walk to the second press took ~11 s against the 3 s hold; the presses now happen in place (shoulder
+  keys, Special), each ~1.5 s after its forward.
+- **s168 deep (REGRESS).** On s180 E2/E3 forward, and the stock body they run bumps `ImpactfulActionCount` (as s179's A1/A2
+  forwards already did); the later A3/I2 refusals read the session total. They are now judged across their own press.
+
+## Still not proven in game
+
+- The two-PC look (Part D): the guest equips, both screens agree, the host's line; a stale refusal; a host restart.
+- GM2-ROLLBACK-BAG in game (needs an engine stamp of the bench host's bag); GM2-HOSTLIST (two PCs).
+- The key-item read (GM0-LOCAL), as on s168 and s179: the bench bag holds no key item.
+
+## Bench reference
+
 
 The design is `studies/field-coop/S180-DESIGN.md` (section 10); the item picks are `K1.md` here.
 
@@ -54,7 +118,7 @@ and an offline `build` disassembles to the eight `AddItem`s (Bronze Gloves the l
   Hat or the Leather Wrist (K1.md). GMEQUIP is registered, so this is a content-only redeploy (no relaunch), but its once
   flag 14823 means the bench needs its usual fresh New Game route.
 
-## The runners (written, not run)
+## The runners
 
 One leg per launch, each to its own log under `.harness-runs/s180-round-eq/<stamp>-<kind>/`. `ROUND_EQ_PLAN=1` prints every leg's
 command and launches nothing.

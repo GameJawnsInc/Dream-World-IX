@@ -5,7 +5,7 @@ party and bag (rung 0, s168). Rung 1 (s179) lets the guest change support abilit
 the host, which checks it, applies it with stock primitives and answers. Rung 2 does the same for the Equip screen:
 **Equip a piece, Off (remove a piece), Optimize, and the Shift "Ability" optimize.**
 
-**Status: BUILT, offline-proven, NOT deployed (2026-12-19).** The engine is built in the shared clone (`build_memoria.py --no-deploy`,
+**Status: DEPLOYED and one-PC BENCHED (2026-12-20): every reachable row green, no engine bug (`s180/BENCH.md`); the owner's two-PC look (TWO-PC-CHECKS-S173.md Part D) is owed. Built 2026-12-19:** The engine is built in the shared clone (`build_memoria.py --no-deploy`,
 frozen as `memoria-patches/s180-netsync-guest-menu-eq.patch`) and the kit side (twins, stand-in, bench lane, runners) is green
 offline. Nothing is deployed and no game has been launched for s180. See "As built (s180)" at the end.
 
