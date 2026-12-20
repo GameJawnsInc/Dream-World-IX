@@ -237,6 +237,27 @@ def anchor(face, x, n, h, out=10.0):
     return face.at(s_near(face, x, n), h, out=out)[0]
 
 
+def slabs(st, notch=0.1, cut=34.0, bevel=8.0, rough=12.0):
+    """The same bedding (the same beds, joints and colours: nothing more is drawn from its stream) with each bed's
+    face square: no lean back, no undercut swelling over its lower quarter, no worn round top, only a narrow ``notch``
+    (share of the bed) ``cut`` deep at its foot and a small ``bevel`` at its top, and less ``rough``. Seen end-on, the
+    village's profile makes every bed a rounded roll; this makes it a slab with a dark parting under it (fourth polish
+    pass, for the block's south end)."""
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            o = self.out[k] - cut * (1 - sm(p / notch)) - bevel * sm((p - 0.9) / 0.1)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
 # --------------------------------------------------------------------------- the faces
 FACES = {}
 
@@ -260,10 +281,11 @@ def build_faces():
                              lichen=0.3, streaks=0.6, pin=120.0,
                              st=K.strata(rng(17), MID - (MIST - 400.0), 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)))
     # the block above it, up to the bench: in thin level beds like the middle level's front beside it (second polish
-    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own)
+    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own).
+    # Fourth polish pass: its south end, end-on, still read as rolls: square slabs (slabs()) on rows 9 high
     fb, eb, tb = standing(rng(3), BLOCK, lambda x, n: np.full(np.shape(x), MID - 60.0), bench_z, batter=0.10, relief=32.0, facets=(220.0, 560.0),
-                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0,
-                          st=K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)))
+                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0, step=9.0,
+                          st=slabs(K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)), notch=0.06, cut=40.0, bevel=4.0, rough=8.0))
     # the middle level's front: living rock, cut by the lower flight
     st = K.strata(rng(4), 380.0, 1100.0, out=(-20.0, 26.0), band=(70.0, 150.0))
     FACES["midwall"] = K.cliff(mb, rng(4), MIDWALL, -12.0, MID, side="right", batter=0.08, relief=26.0, facets=(200.0, 520.0), corner=16.0, st=st,

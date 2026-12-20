@@ -1023,7 +1023,11 @@ pine, the Mist in the corner).
   nose, seen end-on, is still lumpy. Third polish pass: what read in the game as the nose's pillows was mostly the
   massif's south face under it, still on the cliff's own thick beds: it takes the same thin beds (`rng(17)`; its
   stream still makes the old bedding's draws, so its facets and benches are as they were). In the game the left
-  edge is now one run of level beds from the block down to the brink.
+  edge is now one run of level beds from the block down to the brink. Fourth polish pass: in the game the block's own
+  south end at the far left still read as three or four rounded rolls: the village's bedding gives each bed a lean
+  back, a swelling undercut and a worn round top, and end-on that is a roll. Its beds are now square slabs with a
+  narrow dark parting (`slabs()` in the scene: the same beds, joints and colours, no draw added) on rows 9 high
+  (`step=9`). At game size the south end's value spread is 36.9 against 40.0, its median the same (`#a3998e`).
 - **The water's way home** is carried by the bamboo line along the net's shelf. The two falls, the second run of
   bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
 - **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
@@ -1053,6 +1057,12 @@ pine, the Mist in the corner).
   to 246); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the Mist
   median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-122619-walk_room`;
   `flagstair-arrive-e2.png`, the left edge).
+- Fourth polish pass: the third pass's south face, judged in the game's frames, reads as beds and was kept. The block
+  in square slabs (above), in one lamps-out final; the lamps-on render is still the follow-up's. Against the third
+  pass's lamps-out render: piece index the same on every pixel, depth differs only at the block (picture x 0 to 251,
+  y 580 to 996); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the
+  Mist median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-164931-walk_room`;
+  `flagstair-spot0.png` and `-arrive-e1.png`, the block at the left).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
