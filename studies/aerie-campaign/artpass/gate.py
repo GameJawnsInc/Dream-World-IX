@@ -95,8 +95,10 @@ SUN_DIR = None                      # None = the campaign's sun. HG_GATE_E: dawn
 SUN = dict(energy=5.8, colour=(1.0, 0.94, 0.85), sky="#9db0f0", sky_strength=0.7)
 WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit takes it back out of the Mist. Change the two together
 CAMP_STRIP = None                   # the share of the hull stripped to its ribs; None = the Yard's plan (0.16)
-# one cloud's shadow [(x, n, up, rx, rn, strength)]: the forecourt's south-east and the cliff under it
-CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55)]
+# one cloud's shadow [(x, n, up, rx, rn, strength)]: the forecourt's south-east and the cliff under it; the second spot,
+# set at the front cliff's own height, is the same cloud's reach over one bed the corner's shadow and the lip left lit
+# (a warm trapezoid in the game's frame from the path; third polish pass). It falls on nothing walkable
+CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55), (720.0, -1380.0, -430.0, 330.0, 170.0, 0.75)]
 
 ARGS = {"cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.7, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -469,13 +471,15 @@ def bolts(piece, pts, rng, r=9.0):
     B.blobs(mb("metal", piece), pts, (r, r, r), pick(rng, K.IRON, len(pts), 0.08), rng, lump=0.1, rings=4, segs=6)
 
 
-def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0):
+def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0, shade=(0.86, 1.04)):
     """A WOVEN REED HURDLE from plan point ``a`` to ``b``, standing on ``base``, ``height`` high (the brief, item 5: the
     blockout's reed screen read as a picket fence, and so does ``kit.windbreak`` nearer than the Yard sees it: upright
     reeds a game pixel wide with gaps). Stakes every ``stake``; between them COURSES of reed bundles ``course`` high
     laid level and woven before and behind alternate stakes, each course starting on the other side (a basket's
     weave: at the game's size, level lines broken at the stakes); a ragged fringe of reed ends along the top. The
-    reed is the kit's, a third of its yellow out (the Spur's grade took it to a cane yellow). The scene's own."""
+    reed is the kit's, a third of its yellow out (the Spur's grade took it to a cane yellow). ``shade`` = a course's
+    bottom and top edges' tone: far off (the platform, third polish pass) the default's stripe made every course a
+    ladder's rung; there it is near flat and the courses finer. The scene's own."""
     a2, b2 = np.asarray(a, float), np.asarray(b, float)
     L = float(np.linalg.norm(b2 - a2))
     dd = (b2 - a2) / L
@@ -498,11 +502,15 @@ def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0)
         tone = reed[int(rng.integers(len(reed)))] * rng.uniform(0.98, 1.24)
         row = o[None, :] + al[None, :] * u[:, None] + side[None, :] * off[:, None]
         V = np.stack([row + tilt[None, :] * z0, row + tilt[None, :] * z1], 1)
-        C = tone[None, None, :] * (0.84 + 0.16 * (0.5 + 0.5 * np.sin(ph)))[:, None, None] * np.array([0.86, 1.04])[None, :, None]
+        C = tone[None, None, :] * (0.84 + 0.16 * (0.5 + 0.5 * np.sin(ph)))[:, None, None] * np.array(shade, float)[None, :, None]
         K.quad_grid(mb("rope", piece), V, C)
-    for sgn in (-1.0, 1.0):                                           # a sheet inside the weave: nothing shows through it
+    # a sheet inside the weave: nothing shows through it. It is reed in the stakes' shade, not a dark backing (third polish
+    # pass): where a course passes behind a stake the sheet is what shows, and at 0.62 of the darkest reed the weave read
+    # as a lattice of dark holes, darkest on the platform
+    sheet = reed.mean(0) * 0.8
+    for sgn in (-1.0, 1.0):
         q0, q1 = o + side * 0.5 * sgn, o + al * L + side * 0.5 * sgn
-        mb("rope", piece).add([q0 + tilt * 8.0, q1 + tilt * 8.0, q1 + tilt * (8.0 + nc * course), q0 + tilt * (8.0 + nc * course)], reed[0] * 0.62,
+        mb("rope", piece).add([q0 + tilt * 8.0, q1 + tilt * 8.0, q1 + tilt * (8.0 + nc * course), q0 + tilt * (8.0 + nc * course)], sheet,
                               quads=[(0, 1, 2, 3)] if sgn < 0 else [(3, 2, 1, 0)])
     kf = max(6, int(L / 7.0))
     s_ = rng.uniform(0.0, L, kf)
@@ -663,8 +671,8 @@ def build_platform():
     for x in (PX0 + 110.0, PX1 - 110.0):
         K.timber(wood, [(x, PN0 - 46.0, DECK), (x, PN0 - 46.0, RAIL)], 24.0, 24.0, pick(rng, K.SHIP_TIMBER, 1, 0.05)[0], rng=rng)
     # the hurdles: the west rail, and the front rail's west half
-    hurdle(rng, (PX0 - 52.0, PN1 + 20.0), (PX0 - 52.0, PN0 - 56.0), DECK + 4.0, 318.0, piece=P10, lean=0.03)
-    hurdle(rng, (PX0 - 44.0, PN0 - 60.0), (PX0 + 118.0, PN0 - 60.0), DECK + 4.0, 318.0, piece=P10, lean=0.03, stake=54.0)
+    hurdle(rng, (PX0 - 52.0, PN1 + 20.0), (PX0 - 52.0, PN0 - 56.0), DECK + 4.0, 318.0, piece=P10, lean=0.03, course=10.0, shade=(0.96, 1.0))
+    hurdle(rng, (PX0 - 44.0, PN0 - 60.0), (PX0 + 118.0, PN0 - 60.0), DECK + 4.0, 318.0, piece=P10, lean=0.03, stake=54.0, course=10.0, shade=(0.96, 1.0))
     for (x, n) in ((PX0 - 44.0, PN0 - 56.0), (PX0 + 112.0, PN0 - 56.0)):          # tarred lashings to the rail
         K.rope_lashing(mb, rng, (x, n, RAIL - 6.0), 24.0, turns=4, rope=5.0, colour=hexc(K.TAR[0]), piece=P10)
     K.horn_on_peg(mb, rng, (PX1 - 104.0, PN0 - 62.0, RAIL - 24.0), (0.0, -1.0), length=190.0, piece=P10)

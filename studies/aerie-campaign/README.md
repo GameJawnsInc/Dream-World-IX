@@ -3373,8 +3373,14 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
   take `SHELF_TINT`, a little darker and cooler, and the knob's top over the crest, a bare pale slab, has tufts,
   stones and a few thistles and cushions, from a stream of its own; `check` still in band, seams 0, the audit 0.)
 - **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
-  greyer than the Yard's.
-- **The lit trapezoid on the front cliff** is where the cloud's edge and the lip's shadow leave the sun on one bed.
+  greyer than the Yard's. (Third polish pass: the sheet inside every hurdle's weave is reed in shade, 0.8 of the
+  reed's mean, not 0.62 of its darkest, so a course passing behind a stake no longer leaves a dark hole; the
+  platform's two hurdles have courses 10 high, not 17, near flat in tone (`shade=(0.96, 1.0)`): at the game's size
+  the rungs are gone to faint lines. Still greyer than the Yard's, and the front one's west half is in shade.)
+- ~~The lit trapezoid on the front cliff~~ (third polish pass): not the cloud's edge but the sun between the corner's
+  cast shadow and the bed's lip, on rock the cloud never reached. A second cloud spot (`CLOUDS[1]`, set at the
+  patch's own height, -430, so the forecourt is untouched) covers it: the patch's mean 138 to 97 in the flat
+  picture (the shade beside it 67), warm to cool; in the game's frame from the path it no longer reads.
 - **"HI"** on the cabin is four game pixels tall and soft.
 - ~~The gateway's ground is plain pale earth~~ (second polish pass): the Yard's own wheel ruts (`yard.py`'s `RUT`, flush,
   fading in where the Yard starts them, hazed like the ground) and its low kerb along the walk from the gate (north of
@@ -3384,7 +3390,8 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
 
 **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks; the polish pass one
 half-size and two full-size tests, one final and one walk; the second polish pass one full-size test, one final and
-one walk. The second
+one walk; the third polish pass three full-size tests, one final and one walk (34 of 34,
+`.harness-runs/20261220-134848-walk_room`; `check` in band, seams 0, the audit 0; fresh red unchanged). The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
