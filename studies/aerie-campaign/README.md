@@ -3312,11 +3312,12 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
 - The lamps' horn panes are darkened in the scene (the kit's `'glass'` shone cream and read as lit).
 
 **Weak**
-- **The door's leaf**, hooked back outside the east wall, is a dusky pink sliver (683 game pixels, median
-  `#a3685c`): darker and redder than the palette's weathered pink, because it glows by itself and was set by eye
-  on one test. 23 of its pixels pass the fresh-red count. A fourth render would take it to `#d9958c` at 0.22 of
-  the vertex colour in place of 0.15 and a third greyer. The doorway itself still reads modestly: two sawn posts,
-  a pale sill, the leaf.
+- ~~The door's leaf was a dusky pink sliver~~ (the polish pass): its glow is 0.22 of the vertex colour, a third
+  greyer (`--leaf`, `--lgrey`), on a fourth final, the lamps-out render alone (a dry run against the committed
+  scene differs on the leaf alone; the index and depth on no pixel). The leaf's median `#a66a5e` became `#d39d92`,
+  beside the stub's `#d59089`; none of its pixels passes the fresh-red count now. Walk 34 of 34
+  (`.harness-runs/20261220-055230-walk_room`). The doorway itself still reads modestly: two sawn posts, a pale
+  sill, the leaf.
 - **The stern stub's face** is a strong pink and silver band along the bottom of the three lowest frames.
 - **The deck beam, its knees and the deckhead** are in the orders box's frame only.
 - **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn

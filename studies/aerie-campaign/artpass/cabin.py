@@ -30,7 +30,8 @@ The five windows' beams are layers too (out/cabin/shafts.json; ``art.py shaft --
 
 THE FINALS: the lamps-on render, and the lamps-out one twice. The second lamps-out render changed only things outside
 the stove's reach and no front piece (the lanterns' panes, the door's leaf, the east wall's climbing cut, the knees),
-each on a stream of its own with the first final's draws from R burned, so the pair is still one scene.
+each on a stream of its own with the first final's draws from R burned, so the pair is still one scene. The polish
+pass's fourth final, lamps-out again, changed the door's leaf alone (``--leaf 0.22 --lgrey 0.33``: the weathered pink).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -55,7 +56,7 @@ hexc = B.hexc
 UP = K.UP
 
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
-        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0}
+        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.22, "lgrey": 0.33}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -289,7 +290,8 @@ def build_sides():
     for _ in range(6):
         pk(FRESH)                                      # (the first final's leaf drew these from R: the pair must stay one scene)
     for k, va in enumerate(np.linspace(v0, v1, 5)[:-1]):
-        c = B.pick(r2, [K.PAL["alx_pink"], "#d49a90", "#cf948a"], 1, 0.04)[0] * 0.15
+        c = B.pick(r2, [K.PAL["alx_pink"], "#d49a90", "#cf948a"], 1, 0.04)[0] * ARGS["leaf"]
+        c = c * (1 - ARGS["lgrey"]) + float(c @ np.array([0.2126, 0.7152, 0.0722])) * ARGS["lgrey"]   # (the polish pass: was 0.15, ungreyed)
         on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, lw0, lw1, 102, 116, c)
         ws_ = lw0 + (lw1 - lw0) * 0.72
         on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, ws_, ws_ + 44, 100, 102, B.pick(r2, K.CREAM, 1, 0.02)[0] * 0.17)
