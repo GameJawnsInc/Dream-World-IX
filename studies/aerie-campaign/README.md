@@ -3569,8 +3569,8 @@ degrees. It travels east-north-east: through glass that looks south it goes 0.55
 `B > 0.62 G`): **146 game pixels of fresh red, all of it ink and wax**: the three march routes 109, median
 `#ae1d26`; the broken seal 37, median `#ae242c` (the palette's is `#b3262a`). The same count over the whole
 picture finds 196: the other 50 are the door leaf's edge and the darkest of the stub's pink (see *Weak*). The vertex
-colour that gets there: the palette's red times 1.62 mixed 0.34 to its own grey (the ink), times 1.36 mixed 0.1
-(the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
+colour that gets there: the palette's red times 1.62 (1.52 since the fourth polish pass) mixed 0.34 to its own
+grey (the ink), times 1.36 mixed 0.1 (the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
 chair's seat leather, the books the kit's covers, the helmet has no plume, no pin is red. The weathered pink is on
 the outer planking only: the stern stub's face (3,628 game pixels, median `#d59089`), the sawn walls' outer skin.
 
@@ -3613,8 +3613,17 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
   from the stove. `check` as before (flat blocks 42.6). Walk 34 of 34 (`.harness-runs/20261220-092907-walk_room`).
   The orders box's look-at puts the broken seal on its hasp (the brief's, and where it is drawn), not its lid.
 - **The deck beam, its knees and the deckhead** are in the orders box's frame only.
-- **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn
-  place, not as Burmecia. The vellum's curl does not show.
+- ~~The map's city was a blue-grey ring with eight scalloped roofs that read as waves; the vellum's curl did not
+  show~~ (the fourth polish pass; the third pass's helmet judged in the game first and kept, and the one-pixel grey
+  line on the doorway's sill it noted is not seen at game size): the city is drawn standing, eight towers in the
+  wall, each a shaft, a scalloped eave and a pointed spire, the palace's over the wall (`--city 1`); the curl is 24
+  over 22 (`--curl`, `--cfall`; was 13 over 16) and the ink, pins, tacks and dividers sit on the curled sheet, which
+  also took the dark bars out of the routes (their boxes had sat at one height through it). One draw from R per
+  tower as per roof: a dry run with `--city 0 --curl 13 --cfall 16` equals the committed scene's on every pixel, the
+  new one differs on the map alone. Clean ink came out brighter (`#c0121b`), so `--red` 1.62 became 1.52: the map's red
+  (the same count over the table's box) 149 game pixels before and 146 after, median `#a91015` both. A new lamps pair (the eighth and ninth finals); `check` as before
+  (flat blocks 42.7), `occlusion` 0 of 459, `seams` 0 on both. Walk 34 of 34
+  (`.harness-runs/20261220-184809-walk_room`).
 - ~~The helmet on the chest was a dark dome with a comb that read as a second kettle~~ (the third polish pass; the
   second pass's stub and leaf were judged in the game first and kept): now steel (`--helm 0.42`, median `#706869`
   where the old dome was `#30333a`), a flared rim, a dark T of eye slit and face opening toward the camera, the comb

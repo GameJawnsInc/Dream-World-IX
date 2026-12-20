@@ -37,7 +37,10 @@ fifth final, lamps-out again, weathered the stern stub's outer planks after thei
 (``--leaf 0.19 --lgrey 0.45``); the stub's colour is not its cut, and the stub is 750 from the stove. The third polish
 pass made the helmet on the sea chest a helmet, not a second kettle (``--helm 0.42``: steel, a flared rim, a dark T of
 eye slit and face opening toward the camera; ``--helm 0`` is the old dome), with no draws from R; it is on a front piece
-(12) inside the stove's reach, so it took a new lamps pair (the sixth and seventh finals).
+(12) inside the stove's reach, so it took a new lamps pair (the sixth and seventh finals). The fourth polish pass drew
+the map's city standing, towers with scalloped eaves and pointed spires (``--city 1``; ``--city 0 --curl 13 --cfall 16``
+is the old map), curled the vellum more and set its ink on the curl (``--red`` 1.52 keeps the ink's measured red); one
+draw from R per tower as per roof, on front piece 11, so a new lamps pair (the eighth and ninth finals).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -62,8 +65,9 @@ hexc = B.hexc
 UP = K.UP
 
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
-        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
-        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42}
+        "red": 1.52, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
+        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42,
+        "city": 1.0, "curl": 24.0, "cfall": 22.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -448,31 +452,58 @@ def build_table():
     # THE MAP: vellum pinned at its corners with ship's tacks, its edges curled between them
     MX0, MV0, MX1, MV1 = X0 + 26, V0 + 30, X1 - 150, V1 - 22
     vel = hexc(VELLUM)
+    OLD = ARGS["city"] <= 0          # the third pass's map (with --curl 13 --cfall 16): its ink, pins and tacks at fixed heights
 
-    def MPt(Xm, Vm):
+    def lift(Xm, Vm):
         ex = np.minimum(Xm - MX0, MX1 - Xm)
         ev = np.minimum(Vm - MV0, MV1 - Vm)
-        mid_x = np.sin(np.pi * (Xm - MX0) / (MX1 - MX0)) ** 0.5
-        mid_v = np.sin(np.pi * (Vm - MV0) / (MV1 - MV0)) ** 0.5
-        curl = 13.0 * np.exp(-ev / 16.0) * mid_x + 13.0 * np.exp(-ex / 16.0) * mid_v
-        return np.stack([Xm, Vm + ZC, TH + 1.2 + curl], -1)
+        mid_x = np.sin(np.pi * np.clip((Xm - MX0) / (MX1 - MX0), 0.0, 1.0)) ** 0.5
+        mid_v = np.sin(np.pi * np.clip((Vm - MV0) / (MV1 - MV0), 0.0, 1.0)) ** 0.5
+        c = ARGS["curl"]
+        return c * np.exp(-ev / ARGS["cfall"]) * mid_x + c * np.exp(-ex / ARGS["cfall"]) * mid_v
+
+    def on_map(x, v, h_old, dz):
+        """A point on the vellum: the old fixed height, or ``dz`` over the curled sheet (the curl lifts its edges)."""
+        return Wp(x, v, h_old) if OLD else Wp(x, v, TH + 1.2 + float(lift(x, v)) + dz)
+
+    def MPt(Xm, Vm):
+        return np.stack([Xm, Vm + ZC, TH + 1.2 + lift(Xm, Vm)], -1)
 
     def MC(Xm, Vm):
         ex = np.minimum(np.minimum(Xm - MX0, MX1 - Xm), np.minimum(Vm - MV0, MV1 - Vm))
         return vel * (0.9 + 0.12 * B.fbm(Xm / 120.0, Vm / 120.0, 3, 3) - 0.1 * np.exp(-ex / 10.0))[..., None]
     sheet(cl, MPt, np.linspace(MX0, MX1, 40), np.linspace(MV0, MV1, 28), MC)
     for (px, pv) in ((MX0 + 9, MV0 + 9), (MX1 - 9, MV0 + 9), (MX0 + 9, MV1 - 9), (MX1 - 9, MV1 - 9)):
-        BB.cylinder(mt, tuple(Wp(px, pv, TH + 1)), 8, 4, hexc("#2c2c30"), segs=8)
+        BB.cylinder(mt, tuple(on_map(px, pv, TH + 1, -3.0)), 8, 4, hexc("#2c2c30"), segs=8)
     zi = TH + 3.0
     # Burmecia, in blue-grey: its wall, and the scalloped roofs inside it
     cxm, cvm = MX0 + (MX1 - MX0) * 0.27, MV0 + (MV1 - MV0) * 0.64
     blue, blue_d = hexc("#5f7890"), hexc("#44586c")
     ring = [(cxm + 78 * math.cos(a), cvm + 60 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 15)]
     for (a, b) in zip(ring[:-1], ring[1:]):
-        tbox(cl, Wp(a[0], a[1], zi), Wp(b[0], b[1], zi), 7.0, 1.0, blue_d)
-    for (dx, dv, r) in ((-34, -20, 20), (4, -26, 22), (38, -14, 19), (-44, 12, 18), (-8, 8, 24), (30, 16, 20), (-20, 36, 17), (14, 40, 16)):
-        arc = [Wp(cxm + dx + r * math.cos(a), cvm + dv + r * 0.9 * math.sin(a), zi + 0.6) for a in np.linspace(0, math.pi, 7)]
-        fan(cl, arc, blue * R.uniform(0.9, 1.08))
+        tbox(cl, on_map(a[0], a[1], zi, 1.8), on_map(b[0], b[1], zi, 1.8), 7.0, 1.0, blue_d)
+    if OLD:
+        for (dx, dv, r) in ((-34, -20, 20), (4, -26, 22), (38, -14, 19), (-44, 12, 18), (-8, 8, 24), (30, 16, 20), (-20, 36, 17), (14, 40, 16)):
+            arc = [Wp(cxm + dx + r * math.cos(a), cvm + dv + r * 0.9 * math.sin(a), zi + 0.6) for a in np.linspace(0, math.pi, 7)]
+            fan(cl, arc, blue * R.uniform(0.9, 1.08))
+    else:
+        # THE CITY DRAWN STANDING (the fourth polish pass): a skyline of towers in elevation, the map's north their up,
+        # inside the wall: each a plain shaft, a scalloped eave wider than it, and a tall pointed spire; the palace's the
+        # tallest, in the middle, over the wall. Pointed, not round: eight rounded roofs on a foreshortened table read
+        # as waves, and domes as a hill. One draw from R per tower, as the eight roofs drew: the stream after is the same.
+        base = cvm - 44.0
+        towers = ((-48, 9, 56), (-36, 10, 84), (-24, 10, 66), (-12, 11, 100), (0, 15, 132), (13, 11, 94), (25, 10, 72), (37, 9, 52))
+        for k, (dx, tw, th) in enumerate(towers):
+            col = blue * R.uniform(0.9, 1.08)
+            dz = 2.0 + 0.1 * k
+            xc, tb = cxm + dx, base + th * 0.58
+            fan(cl, [on_map(xc - tw / 2, base, 0, dz), on_map(xc + tw / 2, base, 0, dz), on_map(xc + tw / 2, tb, 0, dz),
+                     on_map(xc - tw / 2, tb, 0, dz)], col * 0.84)
+            eave = [on_map(xc - tw * 0.8 + 1.6 * tw * (1 - math.cos(t)) / 2, tb - th * 0.04 + th * 0.1 * math.sin(t), 0, dz + 0.04)
+                    for t in np.linspace(0, math.pi, 7)]
+            fan(cl, eave, col * 0.62)
+            fan(cl, [on_map(xc - tw * 0.6, tb + th * 0.03, 0, dz + 0.08), on_map(xc + tw * 0.6, tb + th * 0.03, 0, dz + 0.08),
+                     on_map(xc, base + th, 0, dz + 0.08)], col * 0.62)
     # three march routes in red ink, converging on it; an arrowhead on each
     for s0, wig in ((0.05, 34.0), (0.5, -28.0), (0.98, 22.0)):
         p0 = np.array([MX0 + (MX1 - MX0) * (0.5 + 0.44 * s0), MV0 + 16.0 + 70.0 * s0 * s0])
@@ -480,7 +511,7 @@ def build_table():
         pts = []
         for t in np.linspace(0, 1, 9):
             p = p0 + (tgt - p0) * t + np.array([0.0, wig * math.sin(t * math.pi)])
-            pts.append(Wp(p[0], p[1], zi + 1.0))
+            pts.append(on_map(p[0], p[1], zi + 1.0, 3.2))
         for a, b in zip(pts[:-1], pts[1:]):
             tbox(cl, a, b + (b - a) * 0.08, 16.0, 1.0, red_of(ARGS["red"], ARGS["grey"]))
         d = K.unit(pts[-1] - pts[-2])
@@ -489,11 +520,11 @@ def build_table():
     # pins along the routes (no red among them: the red is the ink), a pair of dividers left lying
     for k, (fx, fv) in enumerate(((0.52, 0.2), (0.44, 0.38), (0.62, 0.48), (0.74, 0.3), (0.86, 0.5), (0.9, 0.22), (0.36, 0.5))):
         px, pv = MX0 + (MX1 - MX0) * fx, MV0 + (MV1 - MV0) * fv
-        B.tube(mt, [Wp(px, pv, TH + 2), Wp(px, pv, TH + 26)], 2.4, hexc("#9a9aa0"), sides=4)
-        BB.blob(cl, tuple(Wp(px, pv, TH + 29)), (9, 9, 9), hexc(["#2f5f8f", "#e6e0d0", "#c59a3a", "#26262a"][k % 4]), R, lump=0.0)
+        B.tube(mt, [on_map(px, pv, TH + 2, 0.8), on_map(px, pv, TH + 26, 24.8)], 2.4, hexc("#9a9aa0"), sides=4)
+        BB.blob(cl, tuple(on_map(px, pv, TH + 29, 27.8)), (9, 9, 9), hexc(["#2f5f8f", "#e6e0d0", "#c59a3a", "#26262a"][k % 4]), R, lump=0.0)
     br = mb("brass", P11)
-    hinge = Wp(MX1 - 120, MV0 + 150, TH + 9)
-    for tip in (Wp(MX1 - 60, MV0 + 60, TH + 5), Wp(MX1 - 24, MV0 + 96, TH + 5)):
+    hinge = on_map(MX1 - 120, MV0 + 150, TH + 9, 7.8)
+    for tip in (on_map(MX1 - 60, MV0 + 60, TH + 5, 3.8), on_map(MX1 - 24, MV0 + 96, TH + 5, 3.8)):
         B.tube(br, [hinge, tip], [5.0, 2.5], pk(K.BRASS), sides=5)
     BB.cylinder(br, tuple(hinge - UP * 4), 8, 9, pk(K.BRASS), segs=8)
     # her chair behind the table's east half, facing the stern windows: plain, a leather seat
