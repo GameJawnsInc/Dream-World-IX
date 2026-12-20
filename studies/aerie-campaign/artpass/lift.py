@@ -111,7 +111,7 @@ LAMP = 700.0                        # the gate lamp's light
 SUN_LIFT = -9.0                     # the sun 9 degrees lower (of the 10 a room may): the wheel's shadow is a third longer
 CLIFF_FADE = 2300.0                 # the cliff under the rim is rock down to 1,250 below it, and then goes into the Mist's colour
 BAY = (-350.0, 420.0, 640.0, 400.0)   # the winch bay: its middle (east), width, height, depth
-BANNER_X, BANNER_TOP, BANNER_W, BANNER_L = -345.0, 1670.0, 236.0, 830.0   # the banner's pole (where it leaves the wall), the cloth's head, its size  #                    # the banner, on the wall east of the bay
+BANNER_X, BANNER_TOP, BANNER_W, BANNER_L = -405.0, 1670.0, 236.0, 830.0   # the banner's pole (where it leaves the wall), the cloth's head, its size  #                    # the banner, on the wall east of the bay
 GATE_W, GATE_H = 420.0, 800.0       # the gate's opening
 GX0, GX1, GN = 232.0, 788.0, 768.0  # the gate front: its two ends and its plane
 HUT = (1328.0, -735.0, -150.0)      # the keeper's hut: its west wall's plane, its south and north ends
@@ -325,7 +325,7 @@ def build_bay():
     hb = root_h - 330.0
     B.tube(mb("wood"), [root + along * (0.5 * span) + UP * 20.0, (BANNER_X + 50.0, wall_n(BANNER_X + 50.0, hb) + 24.0, hb)], 9.0, pc * 0.9, sides=6, rng=rng)
     B.blobs(mb("metal"), [tip], (13.0, 13.0, 13.0), hexc(K.IRON[0]) * 1.3, rng, lump=0.05, rings=5, segs=8)
-    K.banner(mb, rng, head, BANNER_W, BANNER_L, face=(face[0], face[1]), swing=5.0, ghost_amount=0.6,
+    K.banner(mb, rng, head, BANNER_W, BANNER_L, face=(face[0], face[1]), swing=5.0, ghost_amount=0.9,
              cords=[head - along * (BANNER_W / 2) + UP * 40.0, head + along * (BANNER_W / 2) + UP * 50.0])
     return bay
 

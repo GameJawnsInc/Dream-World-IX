@@ -1208,8 +1208,9 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
   polish pass: broad columns broken flat at the top.)
 - **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
   bedding is on the front lip under the picture's bottom edge.
-- **The banner's bell and its ghost of blue** are a grey mark and a cool tint at game size; its tails touch the
-  gate front's left edge in the picture.
+- **The banner's bell** is a grey mark at game size. ~~Its ghost of blue is a cool tint; its tails touch the gate
+  front's left edge in the picture.~~ (the third polish pass: the banner 60 west, about 7 game pixels of wall between
+  it and the gate's cap; the folds' blue a step stronger.)
 - **The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
   pale stub. The rope's tail on the floor is a thin line, lost in places.
 - **The counterweights' iron rings** are a dark dot each.
@@ -1356,6 +1357,16 @@ lights 2.9 (it was 2.3; unmarked); the lamp's layer 102 by 117 game pixels (it w
 less light. Redeployed at 31700 and walked **29/29**
 (`.harness-runs/20261220-061425-walk_room` in the polish worktree; `lift-arrive-e1.png` for the pinnacles,
 `lift-arrive-e0.png` for the way).
+
+**The third polish pass: the banner.** The second pass's pinnacles and way hold up in the game's frames (no change).
+The banner's tails touched the gate cap's left eave in the picture, and its blue did not show. Now `BANNER_X` -405 (was
+-345): a strip of wall about 7 game pixels wide between it and the gate front; `ghost_amount` 0.9 (was 0.6), the
+folds' hollows blue-grey. The banner is inside the lamp layer's box, so the old lamps-on render put the old banner
+into the light layer: one final (the lamps-out render) and a full-size 48-sample lamps-on test beside it, their piece
+index and depth the same on every pixel; the light layer is clean again, 103 by 126 game pixels (was 102 by 117),
+1 in a hundred more light. The Mist away from silhouettes median `#b5b3c4`; seams 0; the audit flags none of 1,560;
+`art.py check` as before. Redeployed at 31700 and walked **29/29** (`.harness-runs/20261220-113641-walk_room` in the
+polish worktree; `lift-arrive-e1.png`, `lift-spot10.png`).
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
