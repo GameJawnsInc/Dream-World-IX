@@ -30,9 +30,9 @@ Read first: brief/bellloft.md (the ranked list) and ARTPASS.md (*Found on the Be
      dark lees and the room has no sun patches to outrank it, and 0.38 came out at median hex cecbe5. The final
      measures median hex c2bed5, lightest twentieth hex e0ddf3, graded with ``--soften 0.5 --value-pos
      0.5,0.5,0.5,0.5,0.5,0,0.1`` and the Cloister's other options.
-     THE PENNANT is ALX_RED at ``--red`` 0.38. This room's grade scales saturation hard and takes it to the gamut's
-     edge (median hex a10406, where the palette's red is hex b3262a). ``--grey 0.68 --red 0.51`` lands it near the
-     palette's (tested at half size after the finals: hex be363b, c42c2b, b82d32); it wants one more lamps-out final.
+     THE PENNANT is ALX_RED 0.68 of the way to its own grey at ``--red`` 0.51 (``--grey 0.68``): this room's grade
+     scales saturation hard, and ALX_RED itself (``--grey 0 --red 0.38``, the follow-up's plate) came out at the
+     gamut's edge (median hex a10406, where the palette's red is hex b3262a). The polish pass's lamps-out final has it.
   2. THE GREAT BELL (build_bell): kit.great_bell at the plan's size (600 across the mouth, not STYLE.md's 900: at 900 it
      would hang over walkable floor at head height and cover half the middle arch), silenced: the clapper drawn to
      the camera's side and bound in blue, tied to a ring on the lip, the strip's two ends hanging into the well.
@@ -90,7 +90,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.38, "grey": 0.0, "smoke": 0.0, "sunstop": 1.0}
+ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.51, "grey": 0.68, "smoke": 0.0, "sunstop": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -338,7 +338,7 @@ SPUR_AIR = (0.78, 0.3)                  # the Spur's ``far`` and ``air``: the la
 # two ghosts beyond, in the middle arch: (centre, half sizes, top, far, air)
 GHOSTS = [((-350.0, 38500.0), (520.0, 800.0), -6450.0, 0.9, 0.15), ((850.0, 43200.0), (480.0, 900.0), -6700.0, 0.92, 0.1)]
 
-# the pennant's colour: ALX_RED, ``--grey`` of the way to its own grey (0 = ALX_RED itself, which is what the plate has)
+# the pennant's colour: ALX_RED, ``--grey`` of the way to its own grey (0 = ALX_RED itself; the plate has 0.68)
 _RED = B.hexc(K.ALX_RED)
 PENNANT = _RED + (float(_RED @ np.array([0.2126, 0.7152, 0.0722])) - _RED) * ARGS["grey"]
 

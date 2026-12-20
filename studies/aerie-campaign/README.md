@@ -1668,11 +1668,18 @@ camera, on the near tip of the Spur.
 - **The telescope is not aimed again** (nothing inside the room was to change): it still points where the first
   pass's mirror was, canvas (277, 33), which is 0.2 degrees left of the tower's new place and 3.4 above it.
 
-**Weak** (after the follow-up)
-- **The pennant is `alx_red`'s value at the gamut's edge, not `alx_red`** (above). The recipe is tested; it wants
-  one more lamps-out final.
+**Weak** (after the follow-up; the polish pass's changes marked)
+- ~~The pennant is `alx_red`'s value at the gamut's edge~~ **Polish pass: mended.** The scene's defaults are now
+  `--grey 0.68 --red 0.51`, and one lamps-out final has them (the lamps-on render is the follow-up's: the pennant is
+  outside both light layers). The two lamps-out renders differ only at the pennant (156 render pixels, canvas x 278
+  to 283, rows 63 to 64); piece index and depth the same on every pixel. Row 63 at game size `#ae2d34 #c63b37 #c34544
+  #c24f50 #bd5d63`, was `#a0090f #ad0608 #b31f26 #b13c44 #b75a64`; in the walk's telescope frame it reads as a red
+  flag, its red pixels median `#c1302c`. Seams 0 on both renders, the audit as before, lint clean.
 - **The plate is not the first pass's pixel for pixel anywhere**: the grade was fitted again and the strokes laid
-  again (above). The room's palest stone is 9 levels lighter.
+  again (above). The room's palest stone is 9 levels lighter. The polish pass's finish laid them again: against the
+  follow-up's plate a median of 2.6 levels at a game pixel, more than 10 on 7.7 in a hundred of them, all over;
+  `art.py check` as before but the brightest value 86.3 (was 87.7, inside the band's slack); the Mist the same
+  (median `#c2bed5`).
 - **The Mist's swells are quiet**: a smooth pale floor with faint mottling, a little paler up the arch (3 to 5
   levels in the median). The paint's strokes in it turn with the arch's outline and read as faint arcs under the
   arch's head. In the arches' crowns its blue is 5 over the band's lightest.
@@ -1691,6 +1698,10 @@ camera, on the near tip of the Spur.
 - The candle is weak against the daylight from the east arch beside it; the cloak still has a figure's outline to a
   glance; the stain under the west arch and the wear on the boards are mostly behind the bell; the keystones'
   raindrops are in rows the game never shows.
+- Polish pass, the field file: the telescope's look-at said "a brass stand" (it is a pine tripod: now "a wooden
+  tripod"), the ledger's "Years of entries" broke the year since Burmecia ("A year of entries"). Walked 36/36
+  (`.harness-runs/20261220-032258-walk_room`). The probe's one warning (Steiner 209 from the spawn) is the logic
+  pass's: he stands there only until S03 has played.
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
