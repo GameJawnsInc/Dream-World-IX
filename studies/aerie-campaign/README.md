@@ -2079,7 +2079,12 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
   frames: median `#1b283c` -> `#8b7c7d`, the cut rock's hue. Still a tone too light: it is lighter than the sawn top
   under the front edge (`#535056`); `OutCut` at about 30 would match it (one lamps-out final). Walked 38/38
   (`.harness-runs/20261220-064859-walk_room` in the polish worktree). The sawn rock under the front edge is 83 in a
-  hundred flat.
+  hundred flat. The third polish pass: `OutCut` at 30 (`--cut` now defaults to 0.5). The strip in the walk's frames
+  `#867a7b` -> `#5c5354`, a few levels over the sawn top (`#4f4c54`): the same rock. It took the lamps PAIR: with the
+  lamps-out final alone, the old lamps-on render (made before the cut was closed off) put up to 8 levels of alcove e0's
+  light over the strip (its layer grew from 80 to 87 wide). The new lamps-on final matches the first pass's in depth and
+  index on every pixel; the pair differs on 1,451 as before. Seams 0, audit clean, flat blocks 30.5. Walked 38/38
+  (`.harness-runs/20261220-121242-walk_room` in the polish worktree).
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
   slots.
 

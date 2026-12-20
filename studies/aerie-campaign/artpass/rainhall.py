@@ -85,7 +85,7 @@ neither a black hole nor part of the room.
 Options, for tests: ``--lamps 0`` the lamps out; ``--fill`` scales the room's cool light (both lights) and ``--top`` the
 cone from under the lid alone, ``--front`` the front light alone, ``--bounce`` the floor's light back up the walls, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
 light on the wheel, ``--lamp`` the lamps' power (``--post`` the two posts' alone), ``--b1 0`` alcove b1's lamp back behind its basket, ``--flame`` how hard a flame shines, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
-slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--cutlit 0`` the east wall's cut inside the room as before the second polish pass, ``--cut`` the light on it; ``--flat 1`` puts every front piece in the
+slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--cutlit 0`` the east wall's cut inside the room as before the second polish pass, ``--cut`` the light on it (1 = the second pass's, a tone lighter than the sawn top; the third pass took 0.5); ``--flat 1`` puts every front piece in the
 plate (to prove the occlusion audit can fail: ``art.py dry --room rainhall --npz -- --flat 1`` and the audit on it).
 """
 import json
@@ -111,7 +111,7 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
-        "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 1.0}
+        "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 0.5}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
