@@ -31,7 +31,10 @@ The five windows' beams are layers too (out/cabin/shafts.json; ``art.py shaft --
 THE FINALS: the lamps-on render, and the lamps-out one twice. The second lamps-out render changed only things outside
 the stove's reach and no front piece (the lanterns' panes, the door's leaf, the east wall's climbing cut, the knees),
 each on a stream of its own with the first final's draws from R burned, so the pair is still one scene. The polish
-pass's fourth final, lamps-out again, changed the door's leaf alone (``--leaf 0.22 --lgrey 0.33``: the weathered pink).
+pass's fourth final, lamps-out again, changed the door's leaf alone (``--leaf 0.22 --lgrey 0.33``: the weathered pink). The second polish pass's
+fifth final, lamps-out again, weathered the stern stub's outer planks after their draws (``--spgrey 0.4 --ssil 0.6
+--sval 0.85``: the paint greyer, the bare wood's columns toward one silver) and took the leaf down to match
+(``--leaf 0.19 --lgrey 0.45``); the stub's colour is not its cut, and the stub is 750 from the stove.
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -56,7 +59,8 @@ hexc = B.hexc
 UP = K.UP
 
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
-        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.22, "lgrey": 0.33}
+        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
+        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -312,6 +316,19 @@ def build_sides():
 
 
 # --------------------------------------------------------------------------- the stern stub (front piece 10)
+SILVER_MEAN = np.mean([hexc(c_) for c_ in K.SILVER], axis=0)
+
+
+def stub_weather(c, bare):
+    """The stub's outer planks, weathered (the second polish pass): the pink ``--spgrey`` of the way to its own grey, the
+    bare wood ``--ssil`` of the way to the silver's mean (its columns read as stripes), both times ``--sval``."""
+    if bare:
+        c = c * (1 - ARGS["ssil"]) + SILVER_MEAN * ARGS["ssil"]
+    else:
+        c = c * (1 - ARGS["spgrey"]) + float(c @ np.array([0.2126, 0.7152, 0.0722])) * ARGS["spgrey"]
+    return c * ARGS["sval"]
+
+
 def build_stern():
     paint, wood = mb("paint", PIECE["front"]), mb("wood", PIECE["front"])
     pinks = [pk([K.PAL["alx_pink"], "#d49a90", "#dba296"], 0.04) for _ in range(10)]
@@ -325,6 +342,7 @@ def build_stern():
                 continue
             bare = ((k * 5 + int(um // 420) * 3) % 7) in (0, 3)
             c = (pk(K.SILVER, 0.03) if bare else pinks[k] * R.uniform(0.96, 1.04))
+            c = stub_weather(c, bare)                  # (the second polish pass: after the draws, so the stream is held)
             paint.add([H(u, OUTER, a), H(u + 35, OUTER, a), H(u + 35, OUTER, b), H(u, OUTER, b)], c, quads=[(0, 1, 2, 3)])
         a, b = max(255 * PM.K, w_lo), min(285 * PM.K, w_cut)                   # the cream trim under the sills
         if b - a > 1:

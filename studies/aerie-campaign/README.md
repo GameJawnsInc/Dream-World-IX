@@ -3416,8 +3416,15 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
   scene differs on the leaf alone; the index and depth on no pixel). The leaf's median `#a66a5e` became `#d39d92`,
   beside the stub's `#d59089`; none of its pixels passes the fresh-red count now. Walk 34 of 34
   (`.harness-runs/20261220-055230-walk_room`). The doorway itself still reads modestly: two sawn posts, a pale
-  sill, the leaf.
-- **The stern stub's face** is a strong pink and silver band along the bottom of the three lowest frames.
+  sill, the leaf. The second polish pass took the leaf down with the stub (`--leaf 0.19 --lgrey 0.45`): `#ba8e8c`.
+- ~~The stern stub's face was a strong pink and silver band along the bottom of the three lowest frames~~ (the
+  second polish pass): its paint is the palette's pink as a material, so it came out salmon (`#d28d86`); now 0.4 to
+  its grey and the bare wood's stripy columns 0.6 to one silver, both times 0.85 (`--spgrey`, `--ssil`, `--sval`,
+  after the draws): `#ad8585`, the Yard's own measure of this paint where the sun grazes it (`#ab8786`); the bare
+  wood's lightest tenth 157 to 128. A fifth final, the lamps-out render alone: a dry run against the committed scene
+  differs on the stub alone (index and depth on no pixel), the final against the fourth on the stub and the leaf, 750
+  from the stove. `check` as before (flat blocks 42.6). Walk 34 of 34 (`.harness-runs/20261220-092907-walk_room`).
+  The orders box's look-at puts the broken seal on its hasp (the brief's, and where it is drawn), not its lid.
 - **The deck beam, its knees and the deckhead** are in the orders box's frame only.
 - **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn
   place, not as Burmecia. The vellum's curl does not show.
