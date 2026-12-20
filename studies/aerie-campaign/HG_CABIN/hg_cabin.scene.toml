@@ -224,41 +224,35 @@ position = [193, 238]
 size = [42, 9]
 z = 1469
 
-[[layers]]               # front piece 12: chest, depth slice 1 of 6
+[[layers]]               # front piece 12: chest, depth slice 1 of 5
 image = "art/front_chest__00.png"
-position = [0, 334]
-size = [41, 33]
-z = 1247
+position = [0, 332]
+size = [42, 40]
+z = 1251
 
-[[layers]]               # front piece 12: chest, depth slice 2 of 6
+[[layers]]               # front piece 12: chest, depth slice 2 of 5
 image = "art/front_chest__01.png"
-position = [0, 329]
-size = [43, 50]
-z = 1256
+position = [0, 332]
+size = [44, 47]
+z = 1260
 
-[[layers]]               # front piece 12: chest, depth slice 3 of 6
+[[layers]]               # front piece 12: chest, depth slice 3 of 5
 image = "art/front_chest__02.png"
-position = [0, 327]
-size = [45, 52]
-z = 1265
+position = [0, 342]
+size = [46, 36]
+z = 1269
 
-[[layers]]               # front piece 12: chest, depth slice 4 of 6
+[[layers]]               # front piece 12: chest, depth slice 4 of 5
 image = "art/front_chest__03.png"
 position = [0, 340]
 size = [47, 38]
-z = 1274
+z = 1278
 
-[[layers]]               # front piece 12: chest, depth slice 5 of 6
+[[layers]]               # front piece 12: chest, depth slice 5 of 5
 image = "art/front_chest__04.png"
-position = [40, 348]
-size = [7, 30]
-z = 1283
-
-[[layers]]               # front piece 12: chest, depth slice 6 of 6
-image = "art/front_chest__05.png"
-position = [42, 360]
-size = [7, 17]
-z = 1292
+position = [40, 351]
+size = [9, 27]
+z = 1287
 
 [[layers]]               # the beam0's light, added over what lies behind it
 image = "art/light_beam0.png"

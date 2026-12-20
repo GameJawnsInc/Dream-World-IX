@@ -34,7 +34,10 @@ each on a stream of its own with the first final's draws from R burned, so the p
 pass's fourth final, lamps-out again, changed the door's leaf alone (``--leaf 0.22 --lgrey 0.33``: the weathered pink). The second polish pass's
 fifth final, lamps-out again, weathered the stern stub's outer planks after their draws (``--spgrey 0.4 --ssil 0.6
 --sval 0.85``: the paint greyer, the bare wood's columns toward one silver) and took the leaf down to match
-(``--leaf 0.19 --lgrey 0.45``); the stub's colour is not its cut, and the stub is 750 from the stove.
+(``--leaf 0.19 --lgrey 0.45``); the stub's colour is not its cut, and the stub is 750 from the stove. The third polish
+pass made the helmet on the sea chest a helmet, not a second kettle (``--helm 0.42``: steel, a flared rim, a dark T of
+eye slit and face opening toward the camera; ``--helm 0`` is the old dome), with no draws from R; it is on a front piece
+(12) inside the stove's reach, so it took a new lamps pair (the sixth and seventh finals).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -60,7 +63,7 @@ UP = K.UP
 
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
         "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
-        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85}
+        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -656,8 +659,24 @@ def build_rack_chest():
         wbox(mtc, xx - 7, CV0 - 2, xx + 7, CV1 + 2, 0, 177, pk(K.IRON) * 1.2)
     K.tarred_rope(mb, R, Wp(CX1 + 2, CV0 + 36, 112), Wp(CX1 + 2, CV1 - 36, 112), sag=0.3, r=6.0, piece=P12)
     hc = Wp((CX0 + CX1) / 2 + 10, (CV0 + CV1) / 2, 174)
-    B.lathe(mb("clay", P12), [(50, 0), (53, 8), (47, 44), (33, 72), (7, 86), (0.5, 88)], tuple(hc), hexc("#3a3e46"), segs=12)
-    wbox(mb("clay", P12), hc[0] - 4, hc[1] - ZC - 50, hc[0] + 4, hc[1] - ZC + 50, 174 + 60, 174 + 96, hexc("#33363d"))          # its comb
+    if ARGS["helm"] <= 0:                          # the art pass's helmet: a dark dome with a comb, read in the game as a kettle
+        B.lathe(mb("clay", P12), [(50, 0), (53, 8), (47, 44), (33, 72), (7, 86), (0.5, 88)], tuple(hc), hexc("#3a3e46"), segs=12)
+        wbox(mb("clay", P12), hc[0] - 4, hc[1] - ZC - 50, hc[0] + 4, hc[1] - ZC + 50, 174 + 60, 174 + 96, hexc("#33363d"))      # its comb
+        return
+    # (the third polish pass) her helmet, not a second kettle: steel paler than the stove's iron, a flared rim, a dark T
+    # of eye slit and face opening toward the stern (the camera), the comb laid flat over the crown. No draws from R.
+    steel = hexc("#8e8a86") * ARGS["helm"]
+    prof = [(57, 0), (55, 5), (49, 13), (48, 44), (34, 72), (7, 86), (0.5, 88)]
+    B.lathe(mtc, prof, tuple(hc), steel, segs=16)
+    slit = hexc("#121316")
+    eye = [hc + np.array([49.0 * math.cos(t), 49.0 * math.sin(t), 46.0]) for t in np.radians(np.linspace(-130, -50, 9))]
+    B.tube(mtc, eye, 5.5, slit, sides=6)                                                                    # the eye slit
+    B.tube(mtc, [hc + np.array([0.0, -49.0, 44.0]), hc + np.array([0.0, -49.5, 28.0]), hc + np.array([0.0, -50.0, 14.0])],
+           6.5, slit, sides=6)                                                                              # the face opening
+    arc_ = [(41, 58), (34, 72), (20, 81), (7, 86)]
+    crest = ([hc + np.array([0.0, -(r + 3.0), h + 1.0]) for (r, h) in arc_] + [hc + np.array([0.0, 0.0, 91.0])]
+             + [hc + np.array([0.0, r + 3.0, h + 1.0]) for (r, h) in arc_[::-1] + [(48, 44)]])
+    B.tube(mtc, crest, 6.0, steel * 0.8, sides=6)                                                           # the comb, flat over the crown
 
 
 # --------------------------------------------------------------------------- the shell: seen by the light alone

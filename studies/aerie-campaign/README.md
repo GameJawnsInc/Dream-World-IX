@@ -3518,7 +3518,13 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
 - **The deck beam, its knees and the deckhead** are in the orders box's frame only.
 - **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn
   place, not as Burmecia. The vellum's curl does not show.
-- **The helmet on the chest** is a dark dome with a comb; it could be taken for a kettle.
+- ~~The helmet on the chest was a dark dome with a comb that read as a second kettle~~ (the third polish pass; the
+  second pass's stub and leaf were judged in the game first and kept): now steel (`--helm 0.42`, median `#706869`
+  where the old dome was `#30333a`), a flared rim, a dark T of eye slit and face opening toward the camera, the comb
+  laid flat over the crown; no draws from R (a dry run with `--helm 0` equals the committed scene's on every pixel;
+  the new one differs on the helmet alone). It is on piece 12 in the stove's reach, so a new lamps pair (the sixth
+  and seventh finals); the chest's cut is 5 slices, not 6. `check` as before, `occlusion` 0 of 459, `seams` 0 on
+  both. Walk 34 of 34 (`.harness-runs/20261220-141555-walk_room`).
 - The third final replaced the lamps-out plate alone (the lanterns' panes, the door's leaf, the east wall's
   climbing cut made a slope, the knees): all of it outside the stove's reach (430) and no front piece; the scene's
   main random stream was held draw for draw, checked by two dry runs (only those places differ).
