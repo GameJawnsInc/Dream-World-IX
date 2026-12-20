@@ -1174,6 +1174,17 @@ gm2 9/9. Stack replay through s180: 71/72 byte-exact, HarnessAgent.cs EOL-only (
 - **GM2-HOSTLIST** is "not run (configuration)" on every bench (no `redraw_off_equip` lever); two-PC D5 carries it.
   **GM2-CASCADE** is D-only.
 - `sa.sent` still counts both kinds (the shared ring's counter is s179's); `eq.sent` counts kind 2 only.
+- **`eq.reseats` counts a re-seat that CHANGED a member's slots** (`(CEquipChanged ? 1 : 0) + Coherent.Count`, GM:7392), not
+  every re-seat. On an applied answer the guest's stock body already wears the host's set, so it is +0. The "re-seats C" rows
+  (GM2-LOOP-E1, -OFF, -SWAP, -OPT, -ABILITY, -MOON, -LATE, GM2-LOOP-E1-D) judge `sa.reseats` +1 (every successful re-seat, GM:6980),
+  as s179's GM1-LATE did.
+- **GM2-RESEAT-BAG on S** has no `host_fp` to compare (StampHostFp's one caller is the real host's section-12 build,
+  NetSyncClient.cs:11751; the bench host applies to its retained copy). Its S form requires exactly one re-seat line between
+  the press and the answer carrying the bag clause (`; the bag already matched` / `; the bag reconciled in place`, printed only
+  when the reconcile ran over section 3, GM:6989). D keeps the `host_fp` comparison. Owed: an engine stamp of `host_fp` from the
+  bench host's retained world, which GM2-ROLLBACK-BAG's S judge also needs (it reads `host_fp` too).
+- **The S route reads `before` vectors at S0, before the selftest role is forced** (a forced role with FollowHost=1 suppresses
+  every field-entry autosave: NetSyncClient.cs:15583, :4386, EventEngine.cs:677).
 
 **K1 (done, `s180/K1.md`, `s180/k1_triage.py`):** every item the spec names checks out on this install (no mod overrides the
 tables). Desert Boots (192) and Wrist (88) teach SA 46; Gold Choker (213) is the only other SA 46 piece. With the Battle Boots on,

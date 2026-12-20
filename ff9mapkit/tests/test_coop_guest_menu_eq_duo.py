@@ -127,7 +127,7 @@ def _sent(site, seq, diff="slot 4: 255 -> 40", flags=0):
 def _apply_case(md, **over):
     g0 = S()
     rec = {"reached": True, "forwarded": True, "after": S(eq={"sent": 1, "pending": 1})}
-    g1 = S(eq={"sent": 1, "reseats": 1, "last_answer": ans(5, "applied")})
+    g1 = S(eq={"sent": 1, "reseats": 0, "last_answer": ans(5, "applied")}, sa={"reseats": 1})   # [ff9mapkit netsync s180] eq.reseats +0 by design
     h0 = S(players="0xA")
     h1 = S(players="0xB", host={"last_kind": 2, "eq": heq(intents_rx=1, applied=1, apply_count=1, last_char=1)})
     c = dict(rec=rec, g0=g0, g1=g1, h0=h0, h1=h1, glines=[_sent("E1", 5)], hlines=[md.APPLIED_HEAD + "Vivi (slot 4: 255 -> 40) seq 5"],
@@ -146,6 +146,7 @@ def test_the_apply_judge_and_each_wrong_shape(md):
     assert not _apply_case(md, g1=S(eq={"reseats": 1, "last_answer": ans(5, "stale")}))[0]
     assert not _apply_case(md, g1=S(eq={"reseats": 1, "last_answer": {"seq": 5, "kind": 1, "result": "applied"}}))[0]   # a kind-1 echo
     assert not _apply_case(md, closed=S(equal=False))[0]
+    assert not _apply_case(md, g1=S(eq={"sent": 1, "last_answer": ans(5, "applied")}))[0]                   # never re-seated (sa.reseats +0)
     assert not _apply_case(md, hlines=[])[0]
 
 
@@ -188,6 +189,9 @@ def test_the_cascade_and_abilstale_judges(md):
     assert md._capa(p) == 12 and md._capa({"info": {"capa": 3}}) == 3 and md._capa({}) is None
     learn = {"AA:1": (20, ""), "SA:46": (30, ""), "SA:7": (40, "")}
     assert md.learned_sas({"pa": [20, 30, 39]}, learn) == {46}
+    # a real extra save: pa_extended rows keyed by ability id (SA x -> 192 + x), in no learn-list order
+    ext = {"pa_extended": [{"id": 192 + 7, "cur": 39}, {"id": 1, "cur": 99}, {"id": 192 + 46, "cur": 30}]}
+    assert md.learned_sas(ext, learn) == {46}
 
 
 def test_the_stale_slot_bag_slot_redraw_cut_save_and_lever_judges(md):

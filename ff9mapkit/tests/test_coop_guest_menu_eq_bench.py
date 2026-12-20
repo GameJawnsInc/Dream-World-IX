@@ -317,7 +317,7 @@ def test_the_loop_judges_red_on_each_wrong_shape(eq):
     p = _s(eq={"sent": 1, "pending": 1}, captures=1)
     rec = {"reached": True, "forwarded": True, "before": a, "after": p}
     heqd = {"intents_rx": 1, "applied": 1, "refused": 0, "last_why": "applied", "last_char": 1, "apply_count": 1}
-    ans = _s(eq={"sent": 1, "reseats": 1, "last_answer": {"seq": 1, "kind": 2, "result": "applied"}},
+    ans = _s(eq={"sent": 1, "reseats": 0, "last_answer": {"seq": 1, "kind": 2, "result": "applied"}}, sa={"reseats": 1},
              host={"last_kind": 2, "eq": heqd, "line": BW.GM_LINE_PREFIX + "Your partner put Desert Boots on Vivi.",
                    "conserve": {"ok": True, "40": [1, 0, 0, 1]}})
     ack = {"dup": True, "evaluated": 1, "writes": 1, "last": "applied"}
@@ -328,6 +328,9 @@ def test_the_loop_judges_red_on_each_wrong_shape(eq):
     assert not eq.judge_loop_e1(rec, p, ans, dict(ack, writes=0), lines, closed, 1)[0]
     assert not eq.judge_loop_e1(rec, p, dict(ans, gm=dict(ans["gm"], impactful=1)), ack, lines, closed, 1)[0]   # impactful_on_apply
     assert not eq.judge_loop_e1(rec, p, ans, ack, lines, _s(fp={"equal": False}), 1)[0]
+    # [ff9mapkit netsync s180] the re-seat witness is sa.reseats (every re-seat): eq.reseats +0 is the engine on an applied answer whose
+    # stock body already wore the set (GM:7392); NO re-seat at all is red
+    assert not eq.judge_loop_e1(rec, p, dict(ans, gm=dict(ans["gm"], sa=dict(ans["gm"]["sa"], reseats=0))), ack, lines, closed, 1)[0]
     bad = _s(eq={"sent": 1, "reseats": 1, "last_answer": {"seq": 1, "kind": 1, "result": "applied"}}, host=ans["gm"]["host"])
     assert not eq.judge_loop_e1(rec, p, bad, ack, lines, closed, 1)[0]                                # a kind-1 answer
     # ONCE
@@ -337,9 +340,10 @@ def test_the_loop_judges_red_on_each_wrong_shape(eq):
     assert not eq.judge_once(ans, ans, ack2, dec * 2, 1)[0]
     assert not eq.judge_once(ans, ans, dict(ack2, evaluated=1), dec, 1)[0]
     # OFF / HOLE / RESEAT-BAG
-    off_after = _s(eq={"sent": 2, "reseats": 2, "last_answer": {"seq": 2, "kind": 2, "result": "applied"}},
+    off_after = _s(eq={"sent": 2, "reseats": 2, "last_answer": {"seq": 2, "kind": 2, "result": "applied"}}, sa={"reseats": 2},
                    host={"eq": dict(heqd, last_why="applied"), "conserve": {"ok": True, "112": [0, 3, 1, 2]}})
-    off_rec = {"reached": True, "forwarded": True, "before": ans, "after": _s(eq={"sent": 2, "pending": 1, "reseats": 1}, captures=2)}
+    off_rec = {"reached": True, "forwarded": True, "before": ans, "after": _s(eq={"sent": 2, "pending": 1, "reseats": 1}, sa={"reseats": 1},
+                                                                              captures=2)}
     off_rec["before"] = _s(eq={"sent": 1, "reseats": 1}, captures=1)
     assert eq.judge_off(off_rec, ans, off_after, [_sent("E2", 2, "slot 1: 112 -> 255")], 2, [70, 112, 255, 149, 255])[0]
     assert not eq.judge_off(off_rec, ans, _s(host={"conserve": {"ok": True, "112": [0, 3, 0, 2]}}), [_sent("E2", 2)], 2,
@@ -352,19 +356,33 @@ def test_the_loop_judges_red_on_each_wrong_shape(eq):
     assert eq.judge_reseat_bag(_s(), seat, _s())[0]
     assert not eq.judge_reseat_bag(_s(), dict(seat, gm=dict(seat["gm"], host_fp={"bag_unordered": "0xB"})), _s())[0]   # replace_list
     assert not eq.judge_reseat_bag(_s(), seat, _s(fp={"equal": False}))[0]
+    # [ff9mapkit netsync s180] the S form: no host_fp on the bench (StampHostFp is the real host's), the re-seat line's bag clause instead
+    s_seat = _s(seat_fp={"bag_unordered": "0xA"}, eq={"last_answer": {"seq": 1, "kind": 2, "result": "applied"}})
+    rl = "[NetSync] guest menu: re-seated Vivi from the host's frame -- editable"
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s())[0]                                              # D form: no host bag
+    assert eq.judge_reseat_bag(_s(), s_seat, _s(), [rl + "; the bag already matched"])[0]
+    assert eq.judge_reseat_bag(_s(), s_seat, _s(), [rl + "; the bag reconciled in place"])[0]
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s(), [rl])[0]                                         # no reconcile ran
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s(), [rl + "; the bag held (an equipment change is pending)"])[0]
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s(), [rl + "; the bag already matched"] * 2)[0]     # one answer, one re-seat
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s(), [])[0]
+    assert not eq.judge_reseat_bag(_s(), s_seat, _s(fp={"equal": False}), [rl + "; the bag already matched"])[0]
+    assert not eq.judge_reseat_bag(_s(), dict(s_seat, gm=dict(s_seat["gm"], eq=dict(s_seat["gm"]["eq"], bag_reseats=2))), _s(),
+                                   [rl + "; the bag reconciled in place"])[0]
 
 
 def test_the_opt_paths_stock_samerow_local_hold_wait_and_lever_judges(eq):
     a = _s()
     fwd = {"reached": True, "forwarded": True, "before": a, "after": _s(eq={"sent": 1, "pending": 1}, captures=1)}
-    ans = _s(eq={"reseats": 1, "last_answer": {"seq": 1, "kind": 2, "result": "applied"}},
+    ans = _s(eq={"last_answer": {"seq": 1, "kind": 2, "result": "applied"}}, sa={"reseats": 1},
              host={"line": BW.GM_LINE_PREFIX + "Your partner optimized Vivi's equipment.", "conserve": {"ok": True}})
     two = [_sent("E3", 1, "slot 1: 10 -> 11, slot 2: 255 -> 21")]
     assert eq.judge_opt(fwd, ans, two, 1)[0]
     assert not eq.judge_opt(fwd, ans, [_sent("E3", 1)], 1)[0]                                        # one slot only
+    assert not eq.judge_opt(fwd, dict(ans, gm=dict(ans["gm"], sa=dict(ans["gm"]["sa"], reseats=0))), two, 1)[0]   # never re-seated
     noop = {"reached": True, "before": a, "after": _s(captures=1)}
     assert eq.judge_noop(noop)[0] and not eq.judge_noop({"reached": True, "before": a, "after": _s(eq={"sent": 1})})[0]
-    abil = _s(eq={"reseats": 1, "last_answer": {"seq": 1, "kind": 2, "result": "applied"}},
+    abil = _s(eq={"last_answer": {"seq": 1, "kind": 2, "result": "applied"}}, sa={"reseats": 1},
               host={"line": BW.GM_LINE_PREFIX + "Your partner set Vivi's equipment for learning abilities."})
     assert eq.judge_ability(fwd, abil, [_sent("E3", 1, flags=3)], 1)[0]
     assert not eq.judge_ability(fwd, abil, [_sent("E3", 1, flags=1)], 1)[0]
@@ -391,16 +409,24 @@ def test_the_opt_paths_stock_samerow_local_hold_wait_and_lever_judges(eq):
     drop = _s(eq={"pending": 0}, line={"text": BW.kind_answer_line_rule(BW.GM_KIND_EQ_SET, BW.SA_LOCAL_HOLD, False, None)})
     assert eq.judge_hold(pressed, held, drop, {"reached": True})[0]
     assert not eq.judge_hold(pressed, [], drop, {"reached": True})[0]
-    late = _s(eq={"reseats": 1}, line={"text": BW.kind_answer_line_rule(BW.GM_KIND_EQ_SET, BW.SA_APPLIED, True, "Vivi")})
+    late = _s(sa={"reseats": 1}, line={"text": BW.kind_answer_line_rule(BW.GM_KIND_EQ_SET, BW.SA_APPLIED, True, "Vivi")})
     assert eq.judge_late(drop, late, {"dup": True}, pressed=pressed)[0]
-    sa_late = _s(eq={"reseats": 1}, line={"text": BW.sa_answer_line_rule(BW.SA_APPLIED, True, "Vivi")})
+    sa_late = _s(sa={"reseats": 1}, line={"text": BW.sa_answer_line_rule(BW.SA_APPLIED, True, "Vivi")})
     assert not eq.judge_late(drop, sa_late, {"dup": True}, pressed=pressed)[0]                          # the abilities words
     assert eq.judge_late(_s(eq={"pending": 1}), late, {"dup": True}, pressed=pressed)[1].startswith("not reached")
+    assert not eq.judge_late(drop, dict(late, gm=dict(late["gm"], sa=dict(late["gm"]["sa"], reseats=0))), {"dup": True}, pressed=pressed)[0]
     wait_line = BW.sa_line_rule_s180(BW.EQ_LOCAL_WAIT, "Steiner")
     w = {"reached": True, "before": a, "after": _s(refused={"count": 1}), "line": wait_line}
     f = {"reached": True, "before": a, "after": _s(sa={"sent": 1})}
     assert eq.judge_wait([("c", f, "fwd", None), ("d", w, "wait", None), ("ans", {"reached": True}, "ans", True)])[0]
     assert not eq.judge_wait([("c", f, "fwd", None), ("d", f, "wait", None)])[0]                       # cross_kind_chain
+    # [ff9mapkit netsync s180] the hold guard: a non-refusing wait at/past HoldMs is NOT REACHED; inside it, red; a refusal is green either way
+    assert not eq.judge_wait([("c", f, "fwd", None), ("d", f, "wait", 1.0)])[0]
+    assert not eq.judge_wait([("c", f, "fwd", None), ("d", f, "wait", 1.0)])[1].startswith("not reached")      # on time: a real red
+    late_w = eq.judge_wait([("c", f, "fwd", None), ("d", f, "wait", BW.GM_HOLD_MS / 1000.0)])
+    assert not late_w[0] and late_w[1].startswith("not reached at d: the hold expired")
+    assert eq.judge_wait([("c", f, "fwd", None), ("d", w, "wait", 9.0), ("ans", {"reached": True}, "ans", True)])[0]
+    assert not eq.judge_wait([("c", f, "fwd", None), ("d", w, "wait", 1.0), ("ans", {"reached": True}, "ans", False)])[0]
     good = {"eq": {"eq": "lever", "sa": "applied"}, "sa": {"eq": "applied", "sa": "lever"}, "all": {"eq": "lever", "sa": "lever"}}
     assert eq.judge_lever(good)[0] and not eq.judge_lever(dict(good, eq={"eq": "lever", "sa": "lever"}))[0]
 
@@ -570,3 +596,108 @@ def test_the_ability_optimize_member_strips_nothing_onto_the_x99_stack(eq):
     assert eq.K1_X99 not in eq.ability_strips(slot), (slot, eq.ability_strips(slot))
     assert eq.ability_strips(1) == [eq.K1_X99]                              # Vivi: the shirt comes off (the finding, reproduced)
     assert eq.ability_strips(3) == []                                       # Steiner: every worn piece teaches him something
+
+
+# ================================================================================================ s180 bench-run fixes (instrument)
+def test_the_s_route_reads_its_own_equipment_before_the_selftest_force(eq):
+    """[ff9mapkit netsync s180] a forced selftest role (FollowHost=1 copied from the ini, NetSyncClient.cs:15583) suppresses every field
+    entry's autosave (:4386 -> EventEngine.cs:677), so cb.fingerprint's warp read must run before `netsync selftest 1`."""
+    import inspect
+    src = inspect.getsource(eq._round_s)
+    assert 0 <= src.index("read_own_equip(g, ctx)") < src.index('cb.try_ns(g, "selftest", 1)')
+
+
+def test_own_equip_serves_the_s0_read_and_never_rewarps(eq, monkeypatch):
+    def boom(g, ctx):
+        raise AssertionError("own_equip re-read through the autosave warp after the force")
+    monkeypatch.setattr(eq, "read_own_equip", boom)
+    got, why = eq.own_equip(None, {"own_equip": ({1: [1, 2, 3, 4, 5]}, "")})
+    assert got == {1: [1, 2, 3, 4, 5]} and why == ""
+    assert eq.own_equip(None, {"own_equip": ({}, "own_equip: no autosave")}) == ({}, "own_equip: no autosave")
+    monkeypatch.setattr(eq, "read_own_equip", lambda g, ctx: ({0: [1] * 5}, ""))
+    assert eq.own_equip(None, {}) == ({0: [1] * 5}, "")                        # the H route: no S0 read, the warp path
+    made, why = eq.case_entry("STALE", [0, 1, 2, 3], {}, {}, ewhy="own_equip: the warp wrote no fresh autosave")
+    assert made is None and "the warp wrote no fresh autosave" in why
+
+
+class _G:
+    class state:
+        ui_state = "MainMenu"
+
+    def press(self, *a, **k):
+        pass
+
+    def wait_frames(self, n):
+        pass
+
+
+def _drive_stubs(eq, monkeypatch, *, labels_ok=lambda lb, d: True, expect=None):
+    picks = []
+    monkeypatch.setattr(eq.GM, "_back_to_root", lambda g: True)
+    monkeypatch.setattr(eq.GM, "goto_screen", lambda g, screen, char=None: ("state", ""))
+    monkeypatch.setattr(eq.GM, "_where", lambda g: ("Equip.Inventory", "Desert Boots", "Item 0"))
+    monkeypatch.setattr(eq.GM, "_skew", lambda g: None)
+    monkeypatch.setattr(eq.GM, "_expect_step", lambda g, screen, site, step, trail, whys: expect)
+
+    def pick(g, lb, directions=("down",), why=None, **k):
+        for d in directions:
+            picks.append((lb, d))
+            if labels_ok(lb, d):
+                return True
+        return False
+    monkeypatch.setattr(eq.GM, "_pick", pick)
+    monkeypatch.setattr(eq.cb, "poll", lambda g, pred, t, what: None)
+    monkeypatch.setattr(eq, "snap", lambda st: {"gm": {}})
+    return picks
+
+
+def test_drive_plan_counts_an_aim_ending_on_its_list_as_walked(eq, monkeypatch):
+    """[ff9mapkit netsync s180] GM2-CUT's aim (E1 minus its last Confirm) ENDS on an 'expect' step: none_ok must read it reached."""
+    _drive_stubs(eq, monkeypatch)
+    steps = eq.PLANS["E1"][0][2][:-1]
+    assert steps[-1][0] == "expect"
+    assert eq.drive_plan(_G(), {}, [("Equip", 1, steps)], none_ok=True)["reached"]
+    assert not eq.drive_plan(_G(), {}, [("Equip", 1, steps)])["reached"]                  # without none_ok: no census is still red
+    _drive_stubs(eq, monkeypatch, expect="Equip: Equip.Inventory opened on 'x'")
+    assert not eq.drive_plan(_G(), {}, [("Equip", 1, steps)], none_ok=True)["reached"]    # a missed aim is never reached
+
+
+def test_the_ability_bar_seeks_ability_first_and_walks_back(eq, monkeypatch):
+    """[ff9mapkit netsync s180] under `shift on` the bar reads Equip / Ability / Off (EquipUI.cs:51): 'Ability' is sought first, and a
+    later label may walk left/up from where an earlier one stopped."""
+    assert eq.PLANS["ABIL"][0][2][0] == ("bar", ("Ability", "Optimize"))
+    picks = _drive_stubs(eq, monkeypatch, labels_ok=lambda lb, d: lb == "Optimize" and d == "left")
+    eq.drive_plan(_G(), {}, [("Equip", 3, (("bar", ("Ability", "Optimize")),))], none_ok=True)
+    assert ("Ability", "left") in picks and ("Optimize", "left") in picks
+
+
+def test_invh_tracks_the_hosts_live_slots_after_a_lever_applies(eq, monkeypatch):
+    """[ff9mapkit netsync s180] check:wearable lets SLOTTYPE-H APPLY on the live host: BAGFULL-H on the same member must craft its `before`
+    from the slots the host now wears, else the CAS (gate 7, ahead of the room gate) answers it stale."""
+    seen = {}
+
+    def args(name, chars, equip):
+        seen[name] = [int(x) for x in equip[1]]
+        cur = list(equip[1])
+        after = list(cur)
+        after[2] = 114 if name == "SLOTTYPE" else after[2]
+        return [], ((1, 0, cur, after), None)
+    monkeypatch.setattr(eq, "h_intent_args", args)
+    monkeypatch.setattr(eq, "CASES", {"SLOTTYPE": eq.CASES["SLOTTYPE"], "BAGFULL": eq.CASES["BAGFULL"]})
+
+    class P:
+        def wait_for(self, *a):
+            return None
+    verdicts = iter([[(1, "applied")], [(2, "bag_full")]])
+    monkeypatch.setattr(eq, "peer_verdict", lambda msgs: msgs[0] if msgs else None)
+    monkeypatch.setattr(eq, "start_peer", lambda g, ctx, tag, a: (True, ""))
+    monkeypatch.setattr(eq, "_peer_msgs", lambda ctx: next(verdicts))
+    monkeypatch.setattr(eq, "_settle", lambda g, s=0.5: {"gm": {}})
+    monkeypatch.setattr(eq, "snap", lambda st: {"gm": {}})
+
+    class L:
+        def check(self, *a):
+            pass
+    ctx = {"peer": P(), "s180": True, "pulled": "check:wearable", "measured": {}}
+    eq._leg_invh(_G(), L(), ctx, [0, 1, 2, 3], {1: [70, 112, 255, 149, 255]})
+    assert seen["SLOTTYPE"] == [70, 112, 255, 149, 255] and seen["BAGFULL"] == [70, 112, 114, 149, 255]

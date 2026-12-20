@@ -35,6 +35,17 @@ and an offline `build` disassembles to the seven `AddItem`s then `SetCharacterEq
 - After the route the accessory candidates in the bag are the Desert Boots alone (the Moonstone and the Battle Boots
   are worn and leave count-0 rows), so GM2-LOOP-E1's "boots onto an empty accessory" plan still has one candidate.
 
+- **The S route reads its own equipment at S0, before `netsync selftest 1`.** A forced selftest role copies the ini's
+  FollowHost=1 (NetSyncClient.cs:15583); its tick sets `SuppressEncounters` (:4386) and EventEngine's cold entry ORs that
+  into `noSave` (EventEngine.cs:677), so after the force a warp writes no autosave and `cb.fingerprint` waits 8 s for
+  nothing. The first NEW run lost every S leg that needs `before` vectors to this (loop, swap, trip, inv and their levers).
+- **The re-seat witness is `sa.reseats`, not `eq.reseats`.** `eq.reseats` counts only a re-seat that CHANGED a member's
+  slots (GM:7392); on an applied answer the guest's stock body already wears the host's set, so it reads +0 by design.
+- **GM2-RESEAT-BAG on S reads the re-seat line's bag clause** (`; the bag already matched` / `; the bag reconciled in
+  place`): the bench host never stamps `host_fp` (its one caller is the real host's section-12 build, NetSyncClient.cs:11751).
+- **GM2-WAIT's presses must land inside HoldMs (3 s).** They walk fast (no census poll between keys), and a wait that came
+  at or past HoldMs reads NOT REACHED, never red.
+
 ## The runners (written, not run)
 
 One leg per launch, each to its own log under `.harness-runs/s180-round-eq/<stamp>-<kind>/`. `ROUND_EQ_PLAN=1` prints every leg's

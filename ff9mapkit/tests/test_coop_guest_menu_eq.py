@@ -871,7 +871,8 @@ def gm2_loop_e1(faults=()):
     gm = _gm(f)
     return (queued and gm["eq"]["last_answer"] == {"seq": 1, "kind": 2, "result": "applied"} and gm["eq"]["pending"] == 0
             and _host(f)["equip"][4] == 40 and BW.eq_bag_live(_hbag(f), 40) == 0 and gm["host"]["conserve"]["ok"] and _totals(f) == t0
-            and gm["host"]["eq"]["applied"] == 1 and gm["host"]["eq"]["gen"] == 1 and _member(f)["equip"][4] == 40 and gm["eq"]["reseats"] == 1
+            and gm["host"]["eq"]["applied"] == 1 and gm["host"]["eq"]["gen"] == 1 and _member(f)["equip"][4] == 40
+            and gm["sa"]["reseats"] == 1 and gm["eq"]["reseats"] == 0         # [ff9mapkit netsync s180] every re-seat vs a CHANGED C (GM:6980, :7392)
             and gm["impactful"] == 1 and gm["host"]["line"] == "FF9 co-op: Your partner put Desert Boots on BENCH7.")
 
 

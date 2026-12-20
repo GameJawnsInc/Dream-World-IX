@@ -174,7 +174,14 @@ def solo(run):
     EQ.eq_press = seam_press(GM, cb, lambda name: ("__eqpress", name, EQ.PRESSES[name][0], EQ.PRESSES[name][1]))
     EQ.sa_press_at = seam_press(GM, cb, lambda slot: ("__sapress", slot))
     SA.sa_press = seam_press(GM, cb, lambda site: ("__sapress", 0))
-    EQ.own_equip = lambda g, ctx: ({int(m["char"]): list(m["equip"]) for m in f.save_party if m is not None}, "")
+    def read_own_equip(g, ctx):
+        # [ff9mapkit netsync s180] the real read is an autosave by a warp, and a FORCED selftest role (FollowHost=1 copied from the ini,
+        # NetSyncClient.cs:15583 -> SuppressEncounters :4386 -> EventEngine.cs:677 noSave) writes none: a read after the force is red here too
+        if f.netsync.get("forced"):
+            return {}, (f"own_equip: the warp into {ctx.get('field')} wrote no fresh autosave within 8s (the stand-in: a forced selftest "
+                        "role with FollowHost=1 refuses the autosave)")
+        return {int(m["char"]): list(m["equip"]) for m in f.save_party if m is not None}, ""
+    EQ.read_own_equip = read_own_equip
     real_seed = EQ.seed_equip
 
     def seed_equip(g, *, back_to):

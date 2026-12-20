@@ -47,12 +47,13 @@ stand-in's GUEST_MENU_EQ_FAULTS, offline):
   loop      GM2-LOOP-E1 M's accessory <- the Desert Boots (E1): ONE entry (eq.sent +1, eq.pending 1, captures +1, refused +0, one
             'equipment for ... sent to the host ... at E1' line); `intent duplicate`: 1 evaluated, 1 write pass, host.eq intents_rx /
             applied / apply_count +1, host.last_kind 2, host.conserve.ok, the host line 'Your partner put ...'; answered {seq, kind 2,
-            applied}, eq.pending 0, eq.reseats +1; impactful +0 across the intent; the guest's fp equal at the close. LEVER `applyoffeq`
+            applied}, eq.pending 0, sa.reseats +1; impactful +0 across the intent; the guest's fp equal at the close. LEVER `applyoffeq`
             (`apply off eq`: the press refused LEVER at HEAD). GM2-ONCE a second `intent duplicate`: 0 evaluated, 0 write passes, ONE
             host decision line for the seq. GM2-LOOP-OFF M's hat Off (E2): applied, the conserve record names the hat bag +1 and worn -1.
             GM2-HOLE that Off's hat had no live row (its record's bag_before 0) and the bench bag holds the boots' count-0 hole: answered
             applied, never engine (TWE4 over LIVE rows). GM2-RESEAT-BAG after the E1 answer the seated bag equals the host's ORDER-FREE
-            (seat_fp.bag_unordered == host_fp.bag_unordered; eq.bag_reseats counts only a reconcile that CHANGED the bag: +0 or +1).
+            (on S, where the bench host stamps no host_fp: ONE re-seat line from the press to the answer carrying the reconcile's bag
+            clause; eq.bag_reseats counts only a reconcile that CHANGED the bag: +0 or +1).
   swap      GM2-LOOP-SWAP M's hat <- the list's first candidate (E1 on the head): applied; the record: the old hat bag +1 / worn -1,
             the new hat bag -1 / worn +1, ok.
   opt       GM2-OPT M's Optimize (E3): ONE entry changing at least two slots (its 'sent' line), applied, the record ok, the host's
@@ -67,7 +68,7 @@ stand-in's GUEST_MENU_EQ_FAULTS, offline):
   samerow   GM2-SAMEROW-99 M's worn shirt from its own x99 stack (E1 on the body): sent +0, eq.snapbacks +1 (C and the bag snap back).
   hold      GM2-HOLD an E1 forward, `intent drop`, `intent duplicate`, then nothing: eq.pending 1 and eq.reseats +0 while held; past HoldMs
             eq.pending 0 with the didn't-reach line. GM2-LATE a second `intent duplicate` inside AnsLiveMs: the late APPLIED re-seats
-            (eq.reseats +1) with 'Your earlier change to ...'s equipment reached ... after all.' LEVER `nodrop`.
+            (sa.reseats +1) with 'Your earlier change to ...'s equipment reached ... after all.' LEVER `nodrop`.
   linkdown  GM2-LINKDOWN `netsync stale 1`, an E1: refused locally (eq.local_refusals +1), sent +0, the link words. LEVER `nostale`.
   wait      GM2-WAIT C's hat Off pending (no duplicate yet): D's (M's) hat Off waits (EqLocalWait: the wait words, sent +0); C's A1 waits
             (SA-after-EQ); the duplicate answers C; C's A1 forwards; C's accessory Off waits (EQ-after-SA); the duplicate answers it.
@@ -259,7 +260,8 @@ PLANS = {
     "OFF": [("Equip", M_SLOT, _off_steps(1))],
     "SWAP": [("Equip", M_SLOT, _equip_steps(1, SWAP_HATS))],
     "OPT": [("Equip", M_SLOT, (("bar", ("Optimize",)),))],
-    "ABIL": [("Equip", ABIL_SLOT, (("bar", ("Optimize", "Ability")),))],
+    # [ff9mapkit netsync s180] under `shift on` the middle button READS 'Ability' (EquipUI.cs:24-25 latch, :51 the relabel): sought first
+    "ABIL": [("Equip", ABIL_SLOT, (("bar", ("Ability", "Optimize")),))],
     "OFF_EMPTY": [("Equip", M_SLOT, _off_steps(2))],
     "OFF_WEAPON": [("Equip", M_SLOT, _off_steps(0))],
     "SAMEROW": [("Equip", M_SLOT, _equip_steps(3, ("Leather Shirt",)))],
@@ -346,13 +348,13 @@ ROWS = {
                       "words",
     "GM2-LOOP-E1": "M's accessory <- the boots: one entry (eq.sent +1, pending 1, captures +1, refused +0, one 'sent ... at E1' line); the "
                    "duplicate: 1 evaluated, 1 write pass, host.eq intents_rx / applied / apply_count +1, last_kind 2, conserve ok, the "
-                   "host line; answered applied (kind 2), pending 0, reseats +1; impactful +0 across the intent; fp equal at the close",
+                   "host line; answered applied (kind 2), pending 0, sa.reseats +1; impactful +0 across the intent; fp equal at the close",
     "GM2-ONCE": "a second `intent duplicate`: 0 evaluated, 0 write passes, host.eq apply_count / intents_rx +0, ONE decision line per seq",
     "GM2-LOOP-OFF": "M's hat Off: applied; the record names the hat bag +1, worn -1; conserve ok",
     "GM2-HOLE": "that Off's hat had no live row (bag_before 0) while the boots left a count-0 hole: applied, never engine (TWE4 over live "
                 "rows)",
-    "GM2-RESEAT-BAG": "after the E1 answer the seated bag equals the host's order-free (bag_reseats +0 or +1: only a changed bag counts); "
-                      "fp equal at the close",
+    "GM2-RESEAT-BAG": "after the E1 answer the seated bag equals the host's order-free (S: one re-seat line with the reconcile's bag "
+                      "clause; bag_reseats +0 or +1: only a changed bag counts); fp equal at the close",
     "GM2-LOOP-SWAP": "M's hat swapped from the list: applied; the old hat bag +1 / worn -1, the new hat bag -1 / worn +1; conserve ok",
     "GM2-OPT": "M's Optimize: ONE entry changing at least two slots, applied, conserve ok, the host's 'optimized' line",
     "GM2-OPT-NOOP": "a second Optimize that changes nothing: sent +0, no refusal, no snap-back",
@@ -364,7 +366,7 @@ ROWS = {
     "GM2-SAMEROW-99": "M's worn shirt from its own x99 stack: sent +0, eq.snapbacks +1, no refusal",
     "GM2-HOLD": "an E1, `intent drop`, `intent duplicate`: eq.pending 1 and reseats +0 while held; past HoldMs pending 0 with the didn't-reach "
                 "line",
-    "GM2-LATE": "after the drop, a second `intent duplicate` inside AnsLiveMs: reseats +1 with the reached-after-all line",
+    "GM2-LATE": "after the drop, a second `intent duplicate` inside AnsLiveMs: sa.reseats +1 with the reached-after-all line",
     "GM2-LINKDOWN": "under `netsync stale 1` an E1 is refused locally (eq.local_refusals +1), sent +0, the link words",
     "GM2-WAIT": "C's equip pending: D's equip waits, C's A1 waits; answered; C's A1 forwards; C's equip waits; answered -- the wait words, "
                 "sent +0 on each wait",
@@ -532,6 +534,9 @@ def lever_predicted(leg: str, lever) -> tuple:
     return tuple(LEVER_PREDICTED.get((leg, lever), ())) if lever else ()
 
 
+ROLLBACK_BAG_UNREAD = "the bench host's bag is unpublished (host_fp is the real host's stamp only; proof gm2 carries GM2-ROLLBACK-BAG)"
+
+
 def config_skip(legs, env=None) -> dict:
     """NOT RUN (CONFIGURATION) (PURE): {row: the unset knob} for ``legs``' rows whose operator knob is UNSET -- a knob case's
     COOP_EQ_CASE_<NAME> (inv / invh), COOP_EQ_TRIP (trip). A malformed knob is NOT unset."""
@@ -657,7 +662,7 @@ def out_of_party_char(chars):
     return free[-1] if len(free) >= 2 else None
 
 
-def case_entry(name: str, chars, equip: dict, env=None, *, pool=None):
+def case_entry(name: str, chars, equip: dict, env=None, *, pool=None, ewhy: str = ""):
     """A case's crafted (char, flags, before, after) off ``equip`` ({char: five ids}, my own save's), else (None, why). ``pool`` the chars
     an entry may name (S: bench slots 1-3; H: the host's party)."""
     env = os.environ if env is None else env
@@ -679,7 +684,7 @@ def case_entry(name: str, chars, equip: dict, env=None, *, pool=None):
         return None, f"the member {c} is not in the seats {pool}"
     cur = [int(v) for v in (equip or {}).get(c) or []]
     if len(cur) != BW.GM_EQ_SLOTS:
-        return None, f"no equipment read for character {c} (own_equip: {sorted((equip or {}))})"
+        return None, f"no equipment read for character {c} (own_equip: {sorted((equip or {}))}{(' ' + ewhy) if ewhy else ''})"
     before, after = list(cur), list(cur)
     flags = 0
     if kind == "knob":
@@ -748,12 +753,16 @@ def judge_forward(rec: dict, site: str, lines) -> tuple:
 
 
 def judge_answered(before: dict, after: dict, seq: int, word: str = "applied") -> tuple:
-    """(PURE) The kind-2 answer {seq, kind 2, word}, nothing pending, C re-seated (applied: reseats +1)."""
+    """(PURE) The kind-2 answer {seq, kind 2, word}, nothing pending, C re-seated (applied: sa.reseats +1). [ff9mapkit netsync s180] The
+    re-seat witness is `guestmenu.sa.reseats` (every successful re-seat, GM:6980), NOT `eq.reseats`: that one counts only a re-seat that
+    CHANGED a member's slots (EqReseatRedrawStep's `(CEquipChanged ? 1 : 0) + Coherent.Count`, GM:7392), and on an applied answer the
+    guest's stock body already wears the host's set, so it is +0 by design (S180-DESIGN "As built", kit deviations)."""
     la = _last(after)
     ok = la == {"seq": int(seq), "kind": BW.GM_KIND_EQ_SET, "result": word} and int(_eq(after).get("pending", -1)) == 0
     if word == "applied":
-        ok = ok and _d(before, after, "eq", "reseats") >= 1
-    return ok, f"answered {la} (want seq {seq} kind 2 {word}), pending {_eq(after).get('pending')}, reseats +{_d(before, after, 'eq', 'reseats')}"
+        ok = ok and _d(before, after, "sa", "reseats") >= 1
+    return ok, (f"answered {la} (want seq {seq} kind 2 {word}), pending {_eq(after).get('pending')}, sa.reseats +{_d(before, after, 'sa', 'reseats')}"
+                f" (eq.reseats +{_d(before, after, 'eq', 'reseats')}: changed slots only)")
 
 
 def conserve_rows(s: dict) -> dict:
@@ -822,14 +831,29 @@ def judge_hole(off_ok: bool, after: dict, hat, hole_seen: bool) -> tuple:
     return ok, f"the hat {hat}: bag {r[0]} -> {r[2]}; host.eq.last_why {_heq(after).get('last_why')!r} (want applied, never engine)"
 
 
-def judge_reseat_bag(pressed: dict, answered: dict, closed: dict) -> tuple:
+RESEAT_LINE = "guest menu: re-seated "
+RESEAT_BAG_WORDS = ("; the bag already matched", "; the bag reconciled in place")
+
+
+def judge_reseat_bag(pressed: dict, answered: dict, closed: dict, lines=None) -> tuple:
     """GM2-RESEAT-BAG (PURE): after the APPLIED answer C's re-seat restamps seat_fp, and the seated bag equals the host's ORDER-FREE (the
     stock body already moved the same pieces, so the in-place reconcile may change nothing: eq.bag_reseats counts only a CHANGED bag, at
-    most one per answer); `rec.Item` untouched = fp equal at the close."""
+    most one per answer); `rec.Item` untouched = fp equal at the close.
+    [ff9mapkit netsync s180] ``lines`` (the engine lines from the press to the answer) selects the S-bench form: there `host_fp` is never
+    stamped (StampHostFp's one caller is the REAL host's section-12 build, NetSyncClient.cs:11751; the bench host applies to its retained
+    copy), so the comparator is the re-seat's own bag clause instead -- printed only when the reconcile ran over section 3 (o.BagTried,
+    GM:6989), which makes the seated bag equal the host's by construction: exactly ONE re-seat line carrying it. D keeps host_fp."""
     seat, host = _bag_word(answered, "seat"), _bag_word(answered, "host")
     fp_ok = bool((_n(closed, "fp", default={}) or {}).get("equal"))
     n = _d(pressed, answered, "eq", "bag_reseats")
-    ok = _last(answered).get("result") == "applied" and n in (0, 1) and seat is not None and seat == host and fp_ok
+    base = _last(answered).get("result") == "applied" and n in (0, 1) and seat is not None and fp_ok
+    if lines is not None:
+        rs = [ln for ln in lines if RESEAT_LINE in ln]
+        bagged = [ln for ln in rs if any(w in ln for w in RESEAT_BAG_WORDS)]
+        ok = base and len(rs) == 1 and len(bagged) == 1
+        return ok, (f"answered {_last(answered)}; eq.bag_reseats +{n}; seat bag {str(seat)[:160]!r}; re-seat lines {len(rs)} (want 1), with "
+                    f"the bag clause {len(bagged)} (want 1: {cb.grep(rs, RESEAT_LINE, limit=240)!r}); at the close fp equal {fp_ok}")
+    ok = base and seat == host
     return ok, (f"answered {_last(answered)}; eq.bag_reseats +{n}; seat bag {str(seat)[:160]!r} vs host bag {str(host)[:160]!r}; "
                 f"at the close fp equal {fp_ok}")
 
@@ -955,14 +979,17 @@ def judge_late(dropped: dict, late: dict, ack, pressed=None) -> tuple:
     if pressed is not None and int(_eq(dropped).get("pending", 0)) != 0:
         return False, f"not reached: the hold never dropped (pending {_eq(dropped).get('pending')})"
     ln = _line(late)
-    ok = (bool(ack) and _d(dropped, late, "eq", "reseats") == 1 and isinstance(ln, str) and ln.startswith(BW.GM_LINE_PREFIX + "Your earlier change to ")
+    ok = (bool(ack) and _d(dropped, late, "sa", "reseats") == 1 and isinstance(ln, str) and ln.startswith(BW.GM_LINE_PREFIX + "Your earlier change to ")
           and ln.endswith("'s equipment reached your partner's game after all."))         # the KIND's words (KindAnswerLineRule)
-    return ok, f"the second duplicate's ack {ack}; reseats +{_d(dropped, late, 'eq', 'reseats')}; line {ln!r}"
+    return ok, (f"the second duplicate's ack {ack}; sa.reseats +{_d(dropped, late, 'sa', 'reseats')} (the late APPLIED's re-seat: GM:6980; "
+                f"eq.reseats +{_d(dropped, late, 'eq', 'reseats')} counts changed slots only); line {ln!r}")
 
 
 def judge_wait(steps: list) -> tuple:
     """GM2-WAIT (PURE): ``steps`` [(what, rec, kind 'wait' | 'fwd' | 'ans', extra)] in order; every wait refused with the wait words and
-    nothing sent, every forward sent, every answer applied."""
+    nothing sent, every forward sent, every answer applied. [ff9mapkit netsync s180] A 'wait' step's ``extra`` is the seconds from its
+    pending forward to the press's return: a wait that did not refuse and came at or past HoldMs (less a 0.3 s margin) is NOT REACHED
+    (the entry had already expired, GM:6230 -- the press was an ordinary forward), never red and never green."""
     if not steps:
         return False, "not reached: no step ran"
     out, ok = [], True
@@ -975,7 +1002,11 @@ def judge_wait(steps: list) -> tuple:
             ln = rec.get("line") if rec.get("line") is not None else _line(b)
             good = (_d(a, b, "sa", "sent") == 0 and _d(a, b, "refused", "count") == 1 and isinstance(ln, str)
                     and ln.endswith("is still on its way. Try again in a moment."))
-            out.append(f"{what}: waited {good} (line {ln!r})")
+            late = extra is not None and float(extra) >= BW.GM_HOLD_MS / 1000.0 - 0.3
+            if not good and late:
+                return False, (f"not reached at {what}: the hold expired before the press ({float(extra):.1f} s after its forward, HoldMs "
+                               f"{BW.GM_HOLD_MS} ms); so far: {'; '.join(out) or 'none'}")
+            out.append(f"{what}: waited {good} (line {ln!r}" + (f", {float(extra):.1f} s after the forward)" if extra is not None else ")"))
         elif kind == "fwd":
             good = _d(a, b, "sa", "sent") == 1 and _d(a, b, "refused", "count") == 0
             out.append(f"{what}: forwarded {good}")
@@ -1244,13 +1275,25 @@ def _intent(g, ctx: dict, what: str) -> tuple:
     return ok, why, (acks[-1] if acks else None)
 
 
-def own_equip(g, ctx: dict) -> tuple:
-    """My own save's equipment ({CharacterId: five ids}, why) -- cb.fingerprint's `equip` (an autosave by a same-field warp). Each bench
-    seat 1-3 is a copy of my own member, so this is the bench host's `before`. THE STAND-IN'S SEAM: offline replaced by the fake's party."""
+def read_own_equip(g, ctx: dict) -> tuple:
+    """My own save's equipment ({CharacterId: five ids}, why) -- cb.fingerprint's `equip` (an autosave by a same-field warp). THE STAND-IN'S
+    SEAM: offline replaced by the fake's party. [ff9mapkit netsync s180] It must run BEFORE the S route forces the selftest role: a forced
+    selftest copies the ini's FollowHost=1 (NetSyncClient.cs:15583), its tick sets SuppressEncounters (:4386), and EventEngine's cold
+    entry ORs that into noSave (EventEngine.cs:677) -- the warp then writes NO autosave and this read waits out its 8 s for nothing."""
     fp, why = cb.fingerprint(g, field=ctx.get("field") or EQ_FIELD)
     if fp is None:
         return {}, f"own_equip: {why}"
     return {int(c): list(v) for c, v in fp.get("equip") or [] if c is not None and v is not None}, ""
+
+
+def own_equip(g, ctx: dict) -> tuple:
+    """My own save's equipment ({CharacterId: five ids}, why). Each bench seat 1-3 is a copy of my own member, so this is the bench host's
+    `before`. [ff9mapkit netsync s180] The S route reads it ONCE at S0, before the selftest role is forced (`ctx["own_equip"]`, one leg per
+    launch: the leg-start state); the H route (no forced role) reads it here through the autosave warp."""
+    if "own_equip" in ctx:
+        eq, why = ctx["own_equip"]
+        return {int(c): list(v) for c, v in (eq or {}).items()}, why
+    return read_own_equip(g, ctx)
 
 
 def _census(before: dict):
@@ -1267,10 +1310,13 @@ def _census(before: dict):
     return hit
 
 
-def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False) -> dict:
+def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False, fast: bool = False) -> dict:
     """One plan's tries from the root until the census counts the press (refused / passes / captures / sent / snapbacks / local refusals);
     ``none_ok``: a walk that reached its last key with NO census is the outcome (stock's own refusal before the bracket). Never Cancels
-    back after the press (a forward's HoldMs runs from it). -> {reached, forwarded, why, before, after, line, trail}."""
+    back after the press (a forward's HoldMs runs from it). ``fast`` ([ff9mapkit netsync s180], GM2-WAIT's presses, which must land inside
+    the pending entry's 3 s HoldMs): an intermediate 'key' step settles menu_pick's own pace (10 frames) instead of polling the census for
+    STEP_S -- the census cannot count before the last step, and the last step still polls. -> {reached, forwarded, why, before, after, line,
+    trail}."""
     rec = {"reached": False, "forwarded": False, "why": "no try ran", "before": None, "after": None, "line": None, "trail": []}
     trail = rec["trail"]
     for screen, char, steps in tries:
@@ -1291,14 +1337,18 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False) -> dict:
                 stop = GM._expect_step(g, screen, "E", step, trail, whys)
                 if stop:
                     break
+                walked = i == len(steps) - 1        # [ff9mapkit netsync s180] an aim that ENDS on the list (GM2-CUT, host_aim) walked all of it
                 continue
             if kind == "group":
                 if GM._group(g, step[1], f"{screen}: {step[1]}") is None:
                     stop = f"{screen}: never reached {step[1]} (read {GM._where(g)})"
                     break
+                walked = i == len(steps) - 1        # [ff9mapkit netsync s180] the same for a plan ending on its group
                 continue
             if kind == "bar":
-                if not any(GM._pick(g, lb, directions=("right", "down"), why=whys) for lb in step[1]):
+                # [ff9mapkit netsync s180] all four directions: a later label walks BACK from the end an earlier one's walk stopped on
+                # (menu_pick raises on a stall or a wrap and never confirms the wrong button)
+                if not any(GM._pick(g, lb, directions=("right", "down", "left", "up"), why=whys) for lb in step[1]):
                     stop = f"{screen}: no {step[1]} on the bar ({'; '.join(whys)})"
                     break
             elif kind == "key":
@@ -1306,6 +1356,10 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False) -> dict:
             else:
                 continue
             walked = i == len(steps) - 1
+            if fast and kind == "key" and not walked:
+                g.wait_frames(10)
+                trail.append(GM._where(g))
+                continue
             hit = cb.poll(g, census, GM.STEP_S, f"{screen}'s census")
             trail.append(GM._where(g))
             if hit is not None:
@@ -1321,9 +1375,13 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False) -> dict:
     return rec
 
 
+#: [ff9mapkit netsync s180] the presses that must land inside a pending entry's HoldMs (GM2-WAIT): drive_plan's fast walk
+FAST_PRESSES = frozenset({"WAIT_D", "WAIT_C2"})
+
+
 def eq_press(g, ctx: dict, name: str) -> dict:
     """An equipment press (PRESSES / PLANS). THE STAND-IN'S SEAM: offline replaced by one that drives fakegame's gm_eq_press."""
-    return drive_plan(g, ctx, PLANS[name], none_ok=name in STOCK_REFUSALS)
+    return drive_plan(g, ctx, PLANS[name], none_ok=name in STOCK_REFUSALS, fast=name in FAST_PRESSES)
 
 
 def sa_press_at(g, ctx: dict, slot: int) -> dict:
@@ -1428,12 +1486,16 @@ def _leg_loop(g, led: cb.Ledger, ctx: dict) -> None:
     worn = (equip or {}).get(m_char)
     base = snap(g.state)
     seq = _seq(base)
+    at_p = cb.mark(g)
     rec = eq_press(g, ctx, "E1")
     pressed = _settle(g, 0.2)
     if ctx["pulled"] == "applyoffeq":
-        _measure(ctx, rows, rec.get("reached") and _d(base, pressed, "eq", "local_refusals") == 1 and _d(base, pressed, "eq", "sent") == 0)
+        # [ff9mapkit netsync s180] the Off and the hole need M's slots (own_equip): unread, their shape is NOT measured by the E1's refusal
+        _measure(ctx, rows if worn else tuple(r for r in rows if r not in ("GM2-LOOP-OFF", "GM2-HOLE")),
+                 rec.get("reached") and _d(base, pressed, "eq", "local_refusals") == 1 and _d(base, pressed, "eq", "sent") == 0)
     okd, whyd, ack = _intent(g, ctx, "duplicate") if rec.get("forwarded") else (False, "no entry forwarded", None)
     answered = _answered(g, seq) if okd else snap(g.state)
+    ans_lines = cb.new(g, at_p)                                  # [ff9mapkit netsync s180] the press .. its answer: GM2-RESEAT-BAG's S form
     hole_seen = okd and _last(answered).get("result") == "applied"
     okd2, _w2, ack2 = _intent(g, ctx, "duplicate") if okd else (False, "", None)
     again = _settle(g) if okd2 else snap(g.state)
@@ -1451,7 +1513,7 @@ def _leg_loop(g, led: cb.Ledger, ctx: dict) -> None:
     led.check("GM2-LOOP-OFF", *off)
     hat = int(worn[1]) if worn else None
     led.check("GM2-HOLE", *(judge_hole(off[0], off_after, hat, hole_seen) if rec2.get("reached") else (False, f"not reached: {rec2.get('why')}")))
-    led.check("GM2-RESEAT-BAG", *(judge_reseat_bag(pressed, answered, closed) if okd else (False, "not reached: no first answer")))
+    led.check("GM2-RESEAT-BAG", *(judge_reseat_bag(pressed, answered, closed, ans_lines) if okd else (False, "not reached: no first answer")))
 
 
 def _leg_swap(g, led: cb.Ledger, ctx: dict) -> None:
@@ -1602,22 +1664,29 @@ def _leg_wait(g, led: cb.Ledger, ctx: dict) -> None:
     steps = []
     seq = _seq(snap(g.state))
     r = eq_press(g, ctx, "WAIT_C")
+    t_send = time.time()                                    # [ff9mapkit netsync s180] each wait press is timed from its pending forward
     steps.append(("C's hat Off", r, "fwd", None))
     if r.get("forwarded"):
-        steps.append(("D's hat Off", eq_press(g, ctx, "WAIT_D"), "wait", None))
-        steps.append(("C's A1", sa_press_at(g, ctx, C_SLOT), "wait", None))
+        rd = eq_press(g, ctx, "WAIT_D")
+        steps.append(("D's hat Off", rd, "wait", time.time() - t_send))
+        ra = sa_press_at(g, ctx, C_SLOT)
+        steps.append(("C's A1", ra, "wait", time.time() - t_send))
         _intent(g, ctx, "duplicate")
         ans = _answered(g, seq)
-        steps.append(("the duplicate (C's equipment)", {"reached": True}, "ans", _last(ans).get("result") == "applied"))
+        steps.append(("the duplicate (C's equipment)", {"reached": True}, "ans",          # the AWAITED seq, not any applied answer
+                      _last(ans) == {"seq": int(seq), "kind": BW.GM_KIND_EQ_SET, "result": "applied"}))
         seq2 = _seq(snap(g.state))
         r2 = sa_press_at(g, ctx, C_SLOT)
+        t_send2 = time.time()
         steps.append(("C's A1 (now free)", r2, "fwd", None))
         if r2.get("forwarded"):
-            steps.append(("C's accessory Off", eq_press(g, ctx, "WAIT_C2"), "wait", None))
+            rc = eq_press(g, ctx, "WAIT_C2")
+            steps.append(("C's accessory Off", rc, "wait", time.time() - t_send2))
             _intent(g, ctx, "duplicate")
             ans2 = _sa_answered(g, seq2)
+            la2 = _sa(ans2).get("last_answer") or {}
             steps.append(("the duplicate (C's support ability)", {"reached": True}, "ans",
-                          (_sa(ans2).get("last_answer") or {}).get("result") == "applied"))
+                          la2.get("seq") == int(seq2) and la2.get("result") == "applied"))
     GM.cancel_out(g, ctx)
     led.check("GM2-WAIT", *judge_wait(steps))
 
@@ -1669,7 +1738,7 @@ def _leg_inv(g, led: cb.Ledger, ctx: dict) -> None:
     k = 0
     for name in CASES:
         row = f"GM2-INV-{name}"
-        made, mwhy = case_entry(name, chars, equip)
+        made, mwhy = case_entry(name, chars, equip, ewhy=ewhy)
         if made is None:
             led.check(row, False, f"not reached: {mwhy}")
             continue
@@ -1729,7 +1798,14 @@ def _leg_trip(g, led: cb.Ledger, ctx: dict) -> None:
     else:
         _op(g, ctx, "check", "on")
     led.check("GM2-TRIP", *(judge_trip((made, None), before, after_s, ack, probe) if ok else (False, f"not reached: {why}")))
-    led.check("GM2-ROLLBACK-BAG", *judge_rollback_bag(before, after_s, bool(ack) and ack["last"] == "engine"))
+    if _bag_word(before, "host") is None and _bag_word(after_s, "host") is None:
+        # [ff9mapkit netsync s180] the live s180 engine stamps host_fp only on the REAL host's section-12 build (NetSyncClient's
+        # StampHostFp), never from the bench host's retained world, so on the S route the bag is unreadable: NOT RUN (CONFIGURATION),
+        # out of both CAL sides (proof.exe gm2 carries the row's object-identity check; the stand-in, which publishes it, still judges)
+        ctx.setdefault("skip_dyn", {})["GM2-ROLLBACK-BAG"] = ROLLBACK_BAG_UNREAD
+        led.check("GM2-ROLLBACK-BAG", False, f"not run (configuration): {ROLLBACK_BAG_UNREAD} (the trip answered {(ack or {}).get('last')!r})")
+    else:
+        led.check("GM2-ROLLBACK-BAG", *judge_rollback_bag(before, after_s, bool(ack) and ack["last"] == "engine"))
 
 
 def _leg_moon(g, led: cb.Ledger, ctx: dict) -> None:
@@ -1739,8 +1815,11 @@ def _leg_moon(g, led: cb.Ledger, ctx: dict) -> None:
         return
     r1, p1, _a1, a1, s1 = _press_dup(g, ctx, "MOON_OFF")
     off = judge_answered(p1, a1, s1) if r1.get("forwarded") else (False, f"the Off forwarded nothing ({r1.get('why')})")
-    r2, p2, _a2, a2, s2 = _press_dup(g, ctx, "MOON_ON") if off[0] else ({}, {}, None, {}, -1)
-    on = judge_answered(p2, a2, s2) if r2.get("forwarded") else (False, f"the re-equip forwarded nothing ({r2.get('why')})")
+    if off[0]:
+        r2, p2, _a2, a2, s2 = _press_dup(g, ctx, "MOON_ON")
+        on = judge_answered(p2, a2, s2) if r2.get("forwarded") else (False, f"the re-equip forwarded nothing ({r2.get('why')})")
+    else:                                                   # [ff9mapkit netsync s180] the re-equip was never pressed: say so, not 'None'
+        on = (False, "not reached: the Off did not judge applied, so the re-equip was never pressed")
     closed = GM.cancel_out(g, ctx)
     led.check("GM2-MOON", *judge_moon(off, on, closed))
 
@@ -1930,7 +2009,7 @@ def _finish(g, led: cb.Ledger, ctx: dict, legs, route) -> None:
     pred = old_predicted(legs) if not ctx["s180"] else lever_predicted(legs[0], ctx["pulled"]) if ctx["pulled"] else ()
     pred = tuple(r for r in pred if r in led.catalog)
     needs = tuple(r for r in pred if r not in SETUP_S and r not in SETUP_H and r != "S180-P1")
-    skip = {r: k for r, k in config_skip(legs).items() if r in led.catalog} if ctx["s180"] else {}
+    skip = {r: k for r, k in {**config_skip(legs), **(ctx.get("skip_dyn") or {})}.items() if r in led.catalog} if ctx["s180"] else {}
     eng = "s180" if ctx["s180"] else f"OLD (s{ctx.get('stage')})"
     g.note(f"S180-CAL: {eng}, legs {list(legs)}, lever {ctx['pulled']!r}: predicted reds {sorted(pred)}; not run (configuration) "
            f"{sorted(skip) or 'none'}")
@@ -1961,6 +2040,10 @@ def _round_s(g, led: cb.Ledger, ctx: dict) -> None:
     ctx["fade_ms"] = int(fade) if fade is not None and str(fade).strip().isdigit() else None
     _ok, notes, ctx["equip_why"] = _route(g, ctx["field"], label="s180: the guest's main menu, rung 2 (equipment) -- the solo bench"
                                           + (" -- CALIBRATION" if ctx["calibrate"] else ""))
+    # [ff9mapkit netsync s180] my own equipment BEFORE the force: once the selftest role is up, a field entry writes no autosave
+    ctx["own_equip"] = read_own_equip(g, ctx)
+    if ctx["own_equip"][1]:
+        g.note(ctx["own_equip"][1])
     okst, whyst = cb.try_ns(g, "selftest", 1)
     ns = g.state.netsync or {}
     ok = okst and bool(ns.get("selftest")) and bool(ns.get("forced"))
@@ -2195,10 +2278,16 @@ def _leg_invh(g, led: cb.Ledger, ctx: dict, chars, equip) -> None:
         if not ctx["s180"]:
             _measure(ctx, row, oldhost_measured(msgs, before, after))
         led.check(row, *judge_case_h(name, (made, None), msgs, before, after))
+        v = peer_verdict(msgs)
+        if v is not None and v[1] == "applied":
+            # [ff9mapkit netsync s180] a lever let this case APPLY on the live host (one host for all 11 cases, unlike S's one case per
+            # frame): later cases on the same member must craft their `before` from the host's live slots, else the CAS (gate 7, GM:3343-3359,
+            # ahead of the wearable and room gates) answers them `stale` -- the check:wearable cascade that reddened BAGFULL-H
+            equip = {**(equip or {}), int(made[0]): [int(x) for x in made[3]]}
         lv = ctx["pulled"] or ""
         if lv.startswith("check:") and name in _BY_CHECK.get(lv.split(":")[1], ()):
-            v = peer_verdict(msgs)
-            _measure(ctx, row, v is not None and v[1] != BW.sa_result_name_s180(CASES[name][0]))
+            # a CAS answer (stale / already) is never 'the gate was skipped': only a verdict past the CAS that is not the gate's own code
+            _measure(ctx, row, v is not None and v[1] not in (BW.sa_result_name_s180(CASES[name][0]), "stale", "already"))
 
 
 def talk_merchant(g, ctx: dict) -> dict:

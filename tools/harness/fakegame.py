@@ -15809,12 +15809,19 @@ class FakeGame:
             if v is not None:
                 v["eq_editable"] = False
             return BW.GM_RS_VIEW_ONLY
+        was_equip = [int(v) for v in member["equip"]]
         member["equip"] = list(wire)
         if int(char) in self.gm_eq_view_only_chars:
             member["equip"] = list(wire[:4]) + [FAKE_EQ_MOONSTONE]
         ok = [int(v) for v in member["equip"]] == list(wire) or self._gm_eq_fault("no_eq_member_check")
         e["views"][int(char)] = {"eq_editable": bool(ok), "wire_equip": list(wire), "hold": False}
-        e["reseats"] += 1
+        # [ff9mapkit netsync s180] the engine's two counters (GM:6980-6985): the SA ring's Reseats on EVERY successful re-seat, EqReseats
+        # only when C's seated slots CHANGED (EqReseatRedrawStep's `(CEquipChanged ? 1 : 0) + Coherent.Count`, GM:7392; no coherent
+        # members on the stand-in)
+        self._gm_sa["ring"]["reseats"] += 1
+        if [int(v) for v in member["equip"]] != was_equip:
+            e["reseats"] += 1
+        tried = changed = False
         if bag and g["frame"] is not None:
             st = self._gm_state
             was = BW.bag_unordered_word(st["bag"])
@@ -15822,9 +15829,16 @@ class FakeGame:
                                        ("replace_list",) if self._gm_eq_fault("replace_list") else ())
             if rows is not st["bag"]:
                 st["bag"] = rows
+            tried = True
             if BW.bag_unordered_word(st["bag"]) != was:
                 e["bag_reseats"] += 1
+                changed = True
         e["seat_bag"] = BW.bag_unordered_word(self._gm_state["bag"])     # StampSeatFp at C's re-seat (from s169)
+        # the engine's re-seat line (GM:6987-6991): GM2-RESEAT-BAG reads its bag clause on the S bench (no host_fp there)
+        self._mlog(f"[NetSync] guest menu: re-seated {BW._sa_log_name(member.get('name'))} from the host's frame -- "
+                   + ("editable" if ok else "view only (its set differs from the host's)")
+                   + ((("; the bag reconciled in place" if changed else "; the bag already matched")) if tried
+                      else ("" if bag else "; the bag held (an equipment change is pending)")))
         return BW.GM_RS_OK
 
     def _gm_eq_act(self, a: dict, fresh, latest) -> None:

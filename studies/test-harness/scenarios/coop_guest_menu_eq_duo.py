@@ -18,7 +18,7 @@ RULE), ONE AT A TIME (each guest press answered before the next).
 THE LEGS (COOP_EQD_LEG, one per launch: `py tools/harness/duo.py studies/test-harness/scenarios/coop_guest_menu_eq_duo.py`):
   apply     GM2-LOOP-E1-D the guest's E1 on C's accessory: one entry ('sent ... at E1'); the HOST applies it (host.eq intents_rx / applied /
             apply_count +1, last_kind 2, conserve ok, its players fingerprint moved, its 'applied equipment for' line, impactful +0);
-            THE ECHO: answered {seq, kind 2, applied}, pending 0, reseats +1, C not view only; the guest's fp equal at the close.
+            THE ECHO: answered {seq, kind 2, applied}, pending 0, sa.reseats +1, C not view only; the guest's fp equal at the close.
             GM2-LOOP-OFF-D the same piece Off (E2): applied, the record bag +1 / worn -1 (the host put back). GM2-LOOP-SWAP-D C's hat from
             the list (E1 on the head) applied with the record's old +1 / new -1, then swapped back. GM2-OPT-D C's Optimize: one entry,
             at least two slots, applied atomically, the host's 'optimized' line. LEVER `applyoffeq` (the HOST's `guestmenu apply off eq`: the
@@ -124,7 +124,7 @@ D0_TEXT = ("the pair: both games on 250 (FieldHUD), the guest mirroring; each ga
 ROWS = {
     "GM2-LOOP-E1-D": "the guest's E1: one entry; the host applies it (host.eq intents_rx / applied / apply_count +1, last_kind 2, conserve "
                      "ok, its players fingerprint moved, one applied line, impactful +0); the echo: answered kind 2 applied, pending 0, "
-                     "reseats +1, C not view only; the guest's fp equal at the close",
+                     "sa.reseats +1, C not view only; the guest's fp equal at the close",
     "GM2-LOOP-OFF-D": "the same piece Off: answered applied, the record bag +1 / worn -1",
     "GM2-LOOP-SWAP-D": "C's hat swapped from the list: applied, the record's old hat bag +1 / worn -1, the new bag -1 / worn +1",
     "GM2-OPT-D": "C's Optimize: one entry changing at least two slots, applied, conserve ok, the host's 'optimized' line",
@@ -266,7 +266,9 @@ def judge_apply_e1(rec: dict, g0: dict, g1: dict, h0: dict, h1: dict, glines, hl
                and _d(h0, h1, "host", "eq", "apply_count") == 1 and _host(h1).get("last_kind") == BW.GM_KIND_EQ_SET
                and bool((_host(h1).get("conserve") or {}).get("ok")) and len(lines_with(hlines, APPLIED_HEAD)) == 1
                and players_fp(h1) is not None and players_fp(h1) != players_fp(h0) and _d(h0, h1, "impactful") == 0)
-    echo = (_answer_is(g1, seq, "applied") and int(_eq(g1).get("pending", -1)) == 0 and _d(g0, g1, "eq", "reseats") >= 1
+    # [ff9mapkit netsync s180] the re-seat witness is sa.reseats (every re-seat, GM:6980): eq.reseats counts only CHANGED slots (GM:7392),
+    # +0 here by design (the guest's stock body already wears the host's set)
+    echo = (_answer_is(g1, seq, "applied") and int(_eq(g1).get("pending", -1)) == 0 and _d(g0, g1, "sa", "reseats") >= 1
             and char not in (_eq(g1).get("view_only") or []))
     fp_ok = bool((_n(closed, "fp", default={}) or {}).get("equal"))
     ok = fwd and host_ok and echo and fp_ok
@@ -275,7 +277,7 @@ def judge_apply_e1(rec: dict, g0: dict, g1: dict, h0: dict, h1: dict, glines, hl
                 f"+{_d(h0, h1, 'host', 'eq', 'apply_count')} last_kind {_host(h1).get('last_kind')!r} last_char {char!r}, conserve "
                 f"{_host(h1).get('conserve')}, applied lines {len(lines_with(hlines, APPLIED_HEAD))}, players fp {players_fp(h0)!r} -> "
                 f"{players_fp(h1)!r}, impactful +{_d(h0, h1, 'impactful')}; the echo {_last(g1)} (want seq {seq} kind 2 applied), pending "
-                f"{_eq(g1).get('pending')}, reseats +{_d(g0, g1, 'eq', 'reseats')}, view_only {_eq(g1).get('view_only')}; at the close fp "
+                f"{_eq(g1).get('pending')}, sa.reseats +{_d(g0, g1, 'sa', 'reseats')} (eq.reseats +{_d(g0, g1, 'eq', 'reseats')}), view_only {_eq(g1).get('view_only')}; at the close fp "
                 f"equal {fp_ok}")
 
 
@@ -533,10 +535,21 @@ def learned_sas(p: dict, learn: dict) -> set:
     """The SAs a save PLAYER has LEARNED: its learn list's SA rows whose AP (`pa` / `pa_extended`, the learn list's order) reached the row's
     AP (K1's learn table: {"SA:x": (ap, comment)} in file order)."""
     pa = p.get("pa_extended") if isinstance(p.get("pa_extended"), list) else p.get("pa") or []
+    # [ff9mapkit netsync s180] a real extra save's pa_extended is [{"id": ability id, "cur": ap}], keyed by ID (an SA x is ability id
+    # ff9abil.GetAbilityIdFromSupportAbility(x) = (x // 64) * 256 + x % 64 + 192), not by the learn list's order; the positional int form
+    # is the old-format `pa`
+    by_id = {int(e["id"]): int(e.get("cur", 0)) for e in pa if isinstance(e, dict) and "id" in e}
     out = set()
     for i, (k, v) in enumerate(learn.items()):
-        if str(k).startswith("SA:") and i < len(pa) and int(pa[i]) >= int(v[0]):
-            out.add(int(str(k)[3:]))
+        if not str(k).startswith("SA:"):
+            continue
+        sa = int(str(k)[3:])
+        if by_id:
+            cur = by_id.get((sa // 64) * 256 + sa % 64 + 192)
+        else:
+            cur = pa[i] if i < len(pa) and not isinstance(pa[i], dict) else None
+        if cur is not None and int(cur) >= int(v[0]):
+            out.add(sa)
     return out
 
 
