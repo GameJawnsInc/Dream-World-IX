@@ -2743,7 +2743,12 @@ between a post's cut and the floor's edge (the router did not come out: twice).
   35 of 36, twice (`.harness-runs/20261220-045712-walk_room`, `20261220-050133-walk_room`): the walk to spot 7
   (-180, -1085, the rim's south lip west of the winch flight) stops on the flight's head at (-29, -1055) with control
   and does not move. The picture cannot do that; the player is Steiner since S10 was wired, and the room had not been
-  walked since (its last walk, 36 of 36, had Zidane). Open, for whoever owns the walk or S10.
+  walked since (its last walk, 36 of 36, had Zidane). ~~Open, for whoever owns the walk or S10.~~ Answered below.
+- ~~Spot 7 stops on the winch flight~~ **The walk's router, not the room** (not Steiner either: the 12-11 walk
+  `20261211-195628` stopped the same way): spot 7 is 30 from the flight's slot and 45 from the lip, no free cell, so
+  the floor-blind A* ended on the flight's nearest free cell (-22, -1029) and its unchecked last leg crossed the slot
+  wall. `walk_room.py: walkable_goal` now moves a spot up to 100 along its own floor when the plan leaves it (only
+  spot 7 moves, 10): walked 36 of 36, Steiner at (-211, -1069) on the rim (`.harness-runs/20261220-051257-walk_room`).
 - **The high wall behind the top landing keeps its soft rounded beds** (a standing face, `far_rock(high=)`; the
   polish left it): the top of every frame from the watch.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
