@@ -78,7 +78,8 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
-        "sun_r": 0.88, "sun_g": 0.92, "vapour": 0.04, "vbank": 800.0, "vgap": 0.5}
+        "sun_r": 0.88, "sun_g": 0.92, "vapour": 0.04, "vbank": 800.0, "vgap": 0.5,
+        "vthin": 1.0, "vstep": 50.0, "vlong": 1.7}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -376,17 +377,24 @@ def build_crack():
     # itself (it is lit from outside the buttress). Vapour, in lumps and banks: never a level sheet (that is water)
     # (third polish pass) In BANKS with dark between, lower and dimmer: one unbroken band read in the game as a lilac
     # shelf the crack bottomed out on, not a glimmer far down
+    # (fourth polish pass) In the game the dense lumps (each 0.8 opaque at its middle) read as soft pale STONES lying in
+    # the crack: a bank is now many thin lumps ('mist_thin'), drawn out east-west and flat, overlapping, so no one lump
+    # has an outline of its own (--vthin 0 --vstep 85 --vlong 1 gives the third pass's banks back)
     r = rs(24)
     cp = np.asarray(PLN.CRACK_PATH, float)
     pts = []
-    for x in np.arange(-1500.0, 1500.0, 85.0):
+    for x in np.arange(-1500.0, 1500.0, ARGS["vstep"]):
         zc = float(np.interp(x, cp[:, 0], cp[:, 1]))
         jx, jn, jz = r.uniform(-30, 30), r.uniform(260.0, 600.0), r.uniform(-960.0, -690.0)
         bank = 0.5 + 0.5 * math.cos(2.0 * math.pi * (x + 140.0) / ARGS["vbank"])
         if bank < ARGS["vgap"]:
             continue
         pts.append((x + jx, zc + jn, jz - 160.0 * (1.0 - bank)))
-    K.mist_wisps(mb, r, pts, size=(120.0, 250.0), colour=hexc("#7f7fb4") * ARGS["vapour"] * ARGS["crack"])
+    if ARGS["vthin"] > 0.5:
+        K.mist_wisps(mb, r, pts, size=(120.0, 250.0), shape=(ARGS["vlong"], 0.75, 0.32), mat="mist_thin",
+                     colour=hexc("#7f7fb4") * ARGS["vapour"] * ARGS["crack"])
+    else:
+        K.mist_wisps(mb, r, pts, size=(120.0, 250.0), colour=hexc("#7f7fb4") * ARGS["vapour"] * ARGS["crack"])
     return f.line, ls
 
 
@@ -940,7 +948,7 @@ def main():
     (S.room.out / "shafts.json").write_text(json.dumps(specs, indent=1), encoding="utf-8")
     (S.room.out / "lights.json").write_text("{}", encoding="utf-8")
     print("WHERE: lever top (%.0f, %.0f, %.0f), ring (%.0f, %.0f), sheave (%.0f, %.0f, %.0f)" % (*got["ltop"], *got["ring"], *got["pulley"]))
-    S.sc.cycles.transparent_max_bounces = 16
+    S.sc.cycles.transparent_max_bounces = 32       # (fourth polish pass) the vapour's thin lumps overlap many deep
     S.render()
 
 

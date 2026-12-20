@@ -3066,7 +3066,9 @@ and the corner is one dark wall (its sawn top still a little lumpy). ~~The vapou
 banks, `#4e4f7a`: judge in the game whether it reads as vapour~~: in the game it read as a lilac shelf the crack
 bottomed out on. The third polish pass broke it into banks with dark between, lower and dimmer (the scene's
 `--vapour`, `--vbank`, `--vgap`): the crack's foot at game size `#414164` to `#1c1e35`, the banks' brightest
-`#4a4d71`; the crack now reads deep (judge in play whether the banks read as vapour or as soft stones). No final is
+`#4a4d71`; the crack now reads deep. In the game the banks' dense lumps read as soft pale stones in the crack: the
+fourth polish pass made each bank many thin lumps (`mist_thin`), drawn out east-west and flat, overlapping (the scene's
+`--vthin`, `--vstep`, `--vlong`), so no lump has an outline; brightest at game size unchanged (`#52567d`). No final is
 unspent. ~~The procession's look-at had the monks' heads bowed into the wind~~ (the blockout's figures): it now says
 the wind is at their backs, as carved.
 The second polish pass also found the first's daylight a step too cold in the game (the shafts and their patches read
@@ -3077,6 +3079,10 @@ ambient unchanged (+29 on the floor). Seams 0, the audit 0 spots, `check` inside
 The third polish pass judged that daylight in the game and kept it (the patches pale white, the cave's ambient cool),
 and spent its one final on the vapour (above); the lever's foot and the floor unchanged at game size. Seams 0, the
 audit 0 spots, `check` inside the band; walked 38 of 38 (`.harness-runs/20261220-130837-walk_room`).
+The fourth polish pass judged those banks in the game: they read as soft pale stones, so it spent its one final on
+thin, drawn-out vapour (above; `transparent_max_bounces` 32 for the overlaps). Seams 0, the audit 0 spots, `check`
+inside the band; walked 38 of 38 (`.harness-runs/20261220-173032-walk_room`). Still weak: the view through the far
+mouth, the north-west wall's slabs, the arch's lumpy ring stones, the way in's lumpy sawn top.
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
