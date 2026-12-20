@@ -810,8 +810,14 @@ until they finished, and no second game was started.
   darker than the near one, though further off.
 - ~~Red minus blue in the lights is 14.0, just under the mood rooms' 14.7 to 19.2.~~ After the polish pass it is
   15.4, inside the band (the worn square is a warm light); flat blocks 25.7, still high.
-- **The beans** read as small green cones; the netted bed's net is finer than a game pixel.
-- **Konrad's cuirass** is a small grey barrel on a stand at game size; the bare square on it does not show.
+- ~~The beans read as small green cones.~~ Second polish pass: each bean is a crossed pair of stakes under a ridge
+  pole with leaves climbing them in loose clumps and gaps (one long blob a stake read as a row of little cypresses);
+  the stakes show between the leaves on the plate (the cabbages and leeks draw from the same random stream and moved
+  a little; the check's rows the same to 0.1). The netted bed's net is still finer than a game pixel.
+- ~~Konrad's cuirass was a small grey barrel on a stand; the bare square did not show.~~ Second polish pass: a
+  breastplate's profile (skirt flared, waist in, chest out) with a darker fauld band, and the bare square, larger and
+  paler, faces the camera (it faced east, edge-on): on the plate a pale patch on the chest. Still only ~12 game
+  pixels across.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 
