@@ -1769,6 +1769,11 @@ camera, on the near tip of the Spur.
   at the Spur (canvas x 259 to 287, rows 80 to 115). The finish laid the strokes again (a median 4.0 levels at a game
   pixel against the old plate); `art.py check` as before (brightest 86.3, the same three marks), the Mist median
   `#c3bfd6`, seams 0 on both renders, the audit none. Walked 36/36 (`.harness-runs/20261220-070307-walk_room`).
+- Third polish pass, no change. The second pass's Spur judged in the game: in the walk's telescope frame it is a knob
+  of rock under the tower, median `#a5a1b7` (mean 167) between the middle arch's two cliff masses (`#a7a3bd`, 172;
+  `#a29ebb`, 167), the Mist beside it `#c2bdd6`. Its order against the third step is broken by 0 to 5 levels across
+  a pier, which does not read at game size; kept. What is left on the list needs a render pair or a scene change
+  (the candle, the tally, the telescope's aim are inside or by the candle's layer); the field file has no faults.
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
