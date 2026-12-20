@@ -16,8 +16,9 @@ Read first: brief/bellloft.md (the ranked list) and ARTPASS.md (*Found on the Be
      telescope's zone its top is row 38 to 47. The first pass drew the tower in rows 28 to 46 and the game cut it. Now
      everything stands nearer and lower: three steps of the Gale Walk's cliffs going away up to the right
      (kit.far_crags: a broken outline, gullied walls, an uneven top; 26,000 to 35,500 from the camera), each paler and
-     nearer the Mist's colour than the one in front; the Spur last and palest in the right-hand arch (far_crags again,
-     its top level where the tower stands), 35,300 to 39,600 out, with the Signal Tower on its near tip, 36,300 from
+     nearer the Mist's colour than the one in front; the Spur last in the right-hand arch (far_crags again,
+     its top level where the tower stands; since the second polish pass as dark as the second step, so the tower
+     stands on rock and does not float), 35,300 to 39,600 out, with the Signal Tower on its near tip, 36,300 from
      the camera (kit.far_signal_tower: canvas rows 63 to 85; the mirror turned back at the monastery; one red pennant,
      THE ONLY RED IN THE PICTURE); two ghosts of crags beyond, in the middle arch. The Mist is kit.far_mist: a level
      floor with broad swells painted on it, fainter and paler with distance; no puffs. No sky and so no cumulus: none
@@ -60,7 +61,8 @@ where the front wall is missing. With ``--lamps 1`` the candle and the stair lam
 
 Other options, for tests: ``--mist <value>`` another MIST_VALUE, ``--view 0`` the room without the far view, ``--sky``
 and ``--fill`` scale the arches' sky light and the three fills, ``--sunstop 0`` the first pass's sun, ``--red`` the
-pennant's strength and ``--grey`` how far it is mixed to its own grey, ``--smoke`` the thread behind the tower.
+pennant's strength and ``--grey`` how far it is mixed to its own grey, ``--smoke`` the thread behind the tower,
+``--spurfar`` and ``--spurair`` the Spur's ``far`` and ``air`` (the follow-up's 0.78 and 0.3: a pale smudge under the tower).
 
 THE FINALS. The first pass: the lamps-on render, and the lamps-out one twice (the second with a dark sheet behind the
 shaft's courses, where the camera saw the sky through a joint, the rug 4 higher and the candle's reach drawn in to
@@ -90,7 +92,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.51, "grey": 0.68, "smoke": 0.0, "sunstop": 1.0}
+ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.51, "grey": 0.68, "smoke": 0.0, "sunstop": 1.0, "spurfar": 0.5, "spurair": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -334,7 +336,8 @@ CRAGS = [
 ]
 SPUR = [(5600.0, 35600.0), (4900.0, 35300.0), (4250.0, 34300.0), (3950.0, 33200.0), (3900.0, 32300.0), (4050.0, 31600.0), (4450.0, 31250.0),
         (4900.0, 31300.0), (5250.0, 31800.0), (5450.0, 32700.0), (5800.0, 33800.0), (6150.0, 34900.0)]
-SPUR_AIR = (0.78, 0.3)                  # the Spur's ``far`` and ``air``: the last step and the palest
+SPUR_AIR = (ARGS["spurfar"], ARGS["spurair"])   # the Spur's ``far`` and ``air``: the second polish pass's 0.5 and 1.0 (the
+#                                                 follow-up's 0.78 and 0.3 left a pale smudge under the tower: it floated)
 # two ghosts beyond, in the middle arch: (centre, half sizes, top, far, air)
 GHOSTS = [((-350.0, 38500.0), (520.0, 800.0), -6450.0, 0.9, 0.15), ((850.0, 43200.0), (480.0, 900.0), -6700.0, 0.92, 0.1)]
 

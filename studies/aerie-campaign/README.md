@@ -1714,8 +1714,11 @@ camera, on the near tip of the Spur.
   levels in the median). The paint's strokes in it turn with the arch's outline and read as faint arcs under the
   arch's head. In the arches' crowns its blue is 5 over the band's lightest.
 - **The cliffs' faces are plain**: the outlines are broken and the tops uneven, but each wall is two tones of one
-  colour in broad strokes. The third step and the two ghosts are faint; the Spur's rock under the tower is pale
-  and soft-edged, so the tower reads and the rock under it reads as a paler mass in the Mist.
+  colour in broad strokes. The third step and the two ghosts are faint. ~~The Spur's rock under the tower is pale
+  and soft-edged~~ **Second polish pass:** at game size it was a pale smudge and the tower floated on it. The Spur is
+  `far` 0.5, `air` 1.0 now (was 0.78, 0.3: `--spurfar`, `--spurair`), as dark as the second step: in the walk's
+  telescope frame its median `#b3afc7` -> `#a3a0b8` against the Mist's `#bebbd2`, and the tower stands on a knob of
+  rock. Its edge is still soft and its face plain; it is now darker than the third step in front of it.
 - **There is no sun inside the room**: it stands on the west arches' own stones and the room is lit by the sky.
   Flatter than the first pass; the bell's flank has no accent.
 - **The tally is eighteen days**, not seventy-eight, and the tripod crosses its last group.
@@ -1732,6 +1735,12 @@ camera, on the near tip of the Spur.
   tripod"), the ledger's "Years of entries" broke the year since Burmecia ("A year of entries"). Walked 36/36
   (`.harness-runs/20261220-032258-walk_room`). The probe's one warning (Steiner 209 from the spawn) is the logic
   pass's: he stands there only until S03 has played.
+- Second polish pass: the first pass's pennant reads as a red flag in the game; kept. One lamps-out final for the
+  Spur (above); the lamps-on render is the follow-up's (the Spur is outside both light layers). Against the polish
+  pass's render the piece index and depth are the same on every pixel and the colour differs by more than 0.02 only
+  at the Spur (canvas x 259 to 287, rows 80 to 115). The finish laid the strokes again (a median 4.0 levels at a game
+  pixel against the old plate); `art.py check` as before (brightest 86.3, the same three marks), the Mist median
+  `#c3bfd6`, seams 0 on both renders, the audit none. Walked 36/36 (`.harness-runs/20261220-070307-walk_room`).
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
