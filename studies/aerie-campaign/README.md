@@ -2814,8 +2814,13 @@ between a post's cut and the floor's edge (the router did not come out: twice).
   the floor-blind A* ended on the flight's nearest free cell (-22, -1029) and its unchecked last leg crossed the slot
   wall. `walk_room.py: walkable_goal` now moves a spot up to 100 along its own floor when the plan leaves it (only
   spot 7 moves, 10): walked 36 of 36, Steiner at (-211, -1069) on the rim (`.harness-runs/20261220-051257-walk_room`).
-- **The high wall behind the top landing keeps its soft rounded beds** (a standing face, `far_rock(high=)`; the
-  polish left it): the top of every frame from the watch.
+- ~~The high wall behind the top landing keeps its soft rounded beds~~ **Second polish pass: the same hard beds on
+  the same mesh of 9** (`HARD_WALL`, `--wall 0` gives the old face back) for the high wall (`far_rock(high_face=)`)
+  and its run east (`build_east`'s `high_e`); `gorge.py`: `_standing(beds=)`, `far_rock(high_face=)`, defaults the
+  Shrine's (its dry run, `dry.png` `986e5f96`, rgb `86e8ce33`, index `e08c9e33`, depth `33427afd`, before and
+  after). The top of every frame from the watch now reads as flat beds with dark partings, not pillows over the
+  windbreak. One final: seams 0, the audit's worst 0.1%, the open Mist median `#bbb8ca`, `art.py check` the same six
+  marks. Walked 36 of 36 (`.harness-runs/20261220-083909-walk_room`; `watch-arrive-e2.png`, `watch-event-windbreak.png`).
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to

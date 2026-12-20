@@ -438,11 +438,13 @@ class Gorge:
         self.faces[key] = f
         return f
 
-    def _standing(self, key, k, line, foot, top, *, strata=None, **kw):
+    def _standing(self, key, k, line, foot, top, *, strata=None, beds=None, **kw):
+        """A face standing on its foot. ``beds`` a callable in ``kit.gale_strata``'s place (None = it: the Shrine's
+        finals); the Watch Steps' second polish gives its high wall hard beds (``watch.py: HardBeds``)."""
         rng = self.rng(k)
         lo = float(np.min(foot(np.asarray(line, float)[:, 0], np.asarray(line, float)[:, 1]))) if callable(foot) else float(foot)
         hi = float(top) if not callable(top) else TOP
-        st = K.gale_strata(rng, hi - lo + 30.0, length_of(line), z0=lo - 14.0, proud_out=(40.0, 84.0), **dict(BED, **(strata or {})))
+        st = (beds or K.gale_strata)(rng, hi - lo + 30.0, length_of(line), z0=lo - 14.0, proud_out=(40.0, 84.0), **dict(BED, **(strata or {})))
         args = dict(side="right", batter=0.12, relief=104.0, facets=(300.0, 900.0), corner=44.0, lichen=0.1, streaks=1.1)
         args.update(kw)
         f = K.cliff(self.mb, rng, line, (lambda x, n: foot(x, n) - 14.0) if callable(foot) else foot - 14.0, top, st=st, **args)
@@ -560,21 +562,22 @@ class Gorge:
         K.plan_floor(self.mb, shelf, lambda X, N: H_SHELF - 10.0 * shelf_col(X, N)[1], lambda X, N: shelf_col(X, N)[0], step=12.5)
 
     # ---- THE FAR SIDE
-    def far_rock(self, *, high=None, steps=None, hang=None):
+    def far_rock(self, *, high=None, steps=None, hang=None, high_face=None):
         """The far side's rock and plain floors (see the module's docstring). ``high``: bedding arguments over ``BED``
         for the high wall behind the bank (None = as the Shrine's finals drew it; the Watch Steps' frames from its top
         landing are half this wall, and it gives the massif's thin unjointed beds). ``steps``: arguments over the long
         flight's ``kit.rock_steps`` call (None = as the Shrine's finals drew its foot), and 'drop': how far under the
         walkmesh's ramp the whole flight is cut (the Watch Steps: more, thinner treads, a kerb). ``hang``: keywords over
         the far lip's hanging face's ``_hanging`` call (None = as the Shrine's finals drew it; the Watch Steps' polish: its
-        hard beds on a finer mesh, the same beds at the same heights)."""
+        hard beds on a finer mesh, the same beds at the same heights). ``high_face``: keywords over the high wall's
+        ``_standing`` call (None = as the Shrine's finals drew it; the Watch Steps' second polish: ``beds``, ``step``)."""
         far = self._hanging("far", 11, FAR_LIP, far_top, **(hang or {}))
         # the rim's face over the winch ledge, as far east as the winch flight's cutting
         fl = WINCH_FLIGHT[0][0] - 130.0                           # the winch flight's west side
         self._standing("rim", 12, [(FAR_LIP[7][0] - 60.0, LEDGE_N), (fl + 4.0, LEDGE_N)], H_LEDGE, H_RIM, batter=0.06, relief=26.0, facets=(240.0, 600.0),
                        pin_top=40.0, strata=dict(band=(90.0, 240.0), crack_step=14.0, flutes=0.2))
         bank = self._standing("bank", 13, FAR_BANK, H_RIM, BANK, batter=0.14, relief=70.0, pin_top=50.0, strata=dict(band=(110.0, 300.0), crack_step=14.0))
-        self._standing("high", 14, FAR_HIGH, BANK - 10.0, TOP, benches=(1560.0,), bench_w=(80.0, 200.0), strata=high)
+        self._standing("high", 14, FAR_HIGH, BANK - 10.0, TOP, benches=(1560.0,), bench_w=(80.0, 200.0), strata=high, **(high_face or {}))
         # the Watch Steps: the long flight climbing east from the rim (its first treads are at the Shrine's right edge:
         # the brief's "a post, a stair, and a gorge between"). Dressed and swept; the deserters' whitewash on its
         # nosings and its kerb are the Watch Steps' pass's to add

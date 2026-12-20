@@ -59,7 +59,7 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0, "wall": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -147,6 +147,10 @@ class HardBeds(K.GaleStrata):
 # the lip along the gorge): hard beds on a mesh of 9 (at 18 a parting is a gradient 36 high). The Shrine draws the far
 # lip's face with the module's default: the same beds at the same heights, so the two rooms agree where the beds lie
 HARD = dict(beds=HardBeds, step=9.0 if ARGS["fine"] > 0 else 18.0)
+# THE HIGH WALL TOO (the second polish pass): the standing face behind the top landing, the top of every frame from
+# the watch, kept the village's beds on a mesh of 18 (soft rounded pillows over the windbreak). The same hard beds and
+# the same mesh; the same beds at the same heights. ``wall 0`` gives the old face back
+HARD_WALL = HARD if ARGS["wall"] > 0 else {}
 
 
 # --------------------------------------------------------------------------- the wide canvas's east end
@@ -155,7 +159,7 @@ def build_east():
     wall behind the top landing running on east, the top landing's floor going on up the spur, and its lip hanging
     to the Mist. Plain: the path goes on to the Spur Gate."""
     G._standing("high_e", 71, [W((2960.0, 990.0)), W((3050.0, 1000.0)), W((4200.0, 1180.0)), W((5900.0, 1420.0))], GG.BANK - 10.0, GG.TOP, benches=(1560.0,),
-                bench_w=(80.0, 200.0), strata=THIN)
+                bench_w=(80.0, 200.0), strata=THIN, **HARD_WALL)
     G._hanging("east_e", 72, [W((2900.0, -250.0)), W((4300.0, -210.0)), W((5900.0, -120.0))], lambda x, n: np.full(np.shape(x), GG.H_TOP), strata=THIN_HANG, **HARD)
     K.plan_floor(G.mb, [W((2990.0, -246.0)), W((4300.0, -206.0)), W((5900.0, -116.0)), W((5900.0, 1600.0)), W((2990.0, 1150.0))],
                  lambda X, N: GG.H_TOP - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
@@ -397,7 +401,7 @@ def build_lights():
 
 def main():
     G.near_rock(cuts=False)                   # (the Shrine's flight and cleft are its scene's own: closed here)
-    G.far_rock(high=THIN, steps=LONG, hang=HARD)
+    G.far_rock(high=THIN, steps=LONG, hang=HARD, high_face=HARD_WALL)
     # (the hanging cliff's first 60 lie inside the winch flight's east side: at the rim's height they were a block of
     # the terrace standing in the stair, the owner's "terrace peeking out"; there the face tops at the ledge)
     G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)), hang=HARD)
