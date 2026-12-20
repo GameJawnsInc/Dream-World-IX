@@ -2632,6 +2632,14 @@ blue-black, and the grade left a dark red fringe under it).
   row outside the band, the Mist the same. Walked 45 of 46 (`20261220-075328-walk_room`, the same router miss into
   the cleft, this time in the doors-alone walk too); a probe that walks north into the cleft from the lower shelf
   lands in the Windpipe (`20261220-080229-shrine_cleft_probe`). The old renders are kept as `out/shrine/*_prepolish2*`.
+  **Third polish pass**: in the game's frame the second pass's strips read as cloth hung on the bed's nose (a row of
+  even pale bands, a dark line down each where a strip 8 off the face shaded the rock beside it). Now each perch is a
+  splashed crust (24 to 30 overlapping lumps, `kit.pads`, 30 to 58 across) with two or three thin dribbles (18 to 32
+  wide, 200 to 440 long) from their own heights, all in a material `lime` that throws no shadow (`shrine.py` only; the
+  kit is not touched). Four full-size tests, one final (the plate, 160) and the lamps-on render at 48; outside the
+  streaks the plate moved 0.03 levels in the mean; seams 0 on both, `check` no row outside the band, the Mist
+  `#9698b6`. Walked 46 of 46 (`20261220-125634-walk_room`, the cleft door included); `shrine-arrive-e0.png` shows
+  white splashes with drips. The old renders are kept as `out/shrine/*_prepolish3*`.
 - **The Watch Steps cannot see this room's bridgehead** (below).
 - **The long stair is a foot**, and the far post stands 31 columns from the right edge.
 - **The stub is small**: 70 of deck behind the south post's foot. The cut reads from the hanging deck and the
