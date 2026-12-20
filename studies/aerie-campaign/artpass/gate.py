@@ -98,7 +98,7 @@ CAMP_STRIP = None                   # the share of the hull stripped to its ribs
 # one cloud's shadow [(x, n, up, rx, rn, strength)]: the forecourt's south-east and the cliff under it
 CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55)]
 
-ARGS = {"cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 1.0, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0}
+ARGS = {"cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.7, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -306,6 +306,9 @@ def rock_far(x, n):
 
 
 CLIFF_VALUE = 0.9
+# the shoulder's shelf tops (not its faces): the Spur's grade warms limestone to the swept earth's sand, and the
+# tops lie in the sun beside the forecourt; a little darker and a little cooler, they read as rock beside the earth
+SHELF_TINT = np.array([0.80, 0.83, 0.90])
 
 
 def build_faces():
@@ -345,7 +348,7 @@ def build_faces():
     e1 = top_edge(f1, lambda x, n: fh(x, n) + T1)
 
     def shelf_col(seed, pale=0.3):
-        return lambda X, N: K.limestone_floor(X, N, pale=pale, joints=0.8, seed=seed, turn=9.0)[0] * CLIFF_VALUE
+        return lambda X, N: K.limestone_floor(X, N, pale=pale, joints=0.8, seed=seed, turn=9.0)[0] * CLIFF_VALUE * SHELF_TINT
     poly = [tuple(p) for p in e1[::3]] + [(-1120.0, 300.0), (-1040.0, -20.0), (-930.0, -260.0), (-800.0, -740.0), (-1210.0, -960.0), (-1560.0, -1140.0), (-2600.0, -1140.0)]
     K.plan_floor(mb, poly, lambda X, N: shelf1(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=29, joints=0.8)[1], shelf_col(29), step=20.0)
     # ---- its second tier, the knob and the Yard's second tier behind it: one face
@@ -396,6 +399,16 @@ def build_faces():
         K.tufts(mb, rr, top[::2], size=(45.0, 95.0))
         K.rubble(mb, rr, top[1::4], size=(34.0, 90.0))
         K.thistles(mb, rr, top[3::4], size=(150.0, 230.0))
+    # the knob's top (the ridge over the crest): its own stream, so nothing else moves. Bare, it was one pale slab
+    rk = np.random.default_rng(31710191)
+    knob = np.array([(x_, n_, float(top2(x_, n_)) - 2.0) for x_, n_ in zip(rk.uniform(-1480.0, -960.0, 60), rk.uniform(-900.0, -60.0, 60))])
+    knob = np.array([p for p in knob if bool(inside(p[0], p[1], [tuple(q) for q in e2[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
+                     and float(np.hypot(*np.subtract(nearest_on(SH2, np.array(p[0]), np.array(p[1])), (p[0], p[1])))) > 110.0])
+    if len(knob):
+        K.tufts(mb, rk, knob[::3], size=(40.0, 85.0))
+        K.cushions(mb, rk, knob[1::8], size=(14.0, 26.0))
+        K.rubble(mb, rk, knob[2::5], size=(28.0, 70.0))
+        K.thistles(mb, rk, knob[4::9], size=(140.0, 210.0))
     # at the first tier's foot along the forecourt's west side and the nose (off the floor: inside the audit's inset)
     mg = [(-640.0, -1150.0), (-700.0, -1420.0), (-560.0, -1500.0), (-650.0, -820.0), (-750.0, -640.0), (-800.0, -380.0), (-470.0, -1330.0), (-610.0, -1290.0)]
     K.rubble(mb, rr, [(x, n, float(fh(x, n)) - 4.0) for x, n in mg], size=(22.0, 46.0))
@@ -711,9 +724,9 @@ def build_crest():
     rr_ = red_cloth() * (1.2 * ARGS["rim"] / ARGS["red"] if ARGS["rim"] > 0 else 1.0 / ARGS["red"])                 # in the knob's shade a lit red is a brown: the rim glows a little
     t = (lambda a, b_: (a, b_)) if back else (lambda a, b_: (-b_ - 44.0, -a - 44.0))
     prism(rim, SHIELD, co, cu, cv, cn, *t(-13.0, 0.0), hexc("#c9a24a") * g, centre=(0, 280))                      # the gold rim
-    prism(rim, SHIELD, co, cu, cv, cn, *t(-26.0, -13.0), rr_, scale=0.93, centre=(0, 280))             # the red field's edge
+    prism(rim, SHIELD, co, cu, cv, cn, *t(-26.0, -13.0), rr_, scale=0.955, centre=(0, 280))            # the red field's edge
     boards = pick(rng, K.SILVER, 1, 0.04)[0] * 1.2
-    prism(mb("wood"), SHIELD, co, cu, cv, cn, *t(-44.0, -26.0), boards, scale=0.86, centre=(0, 280))                 # its back: bare boards
+    prism(mb("wood"), SHIELD, co, cu, cv, cn, *t(-44.0, -26.0), boards, scale=0.91, centre=(0, 280))                 # its back: bare boards
     if not back:
         return
     R = np.stack([cu, -cn, cv], -1)

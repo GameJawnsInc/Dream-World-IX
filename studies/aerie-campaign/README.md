@@ -3197,17 +3197,21 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
 - **From the ramp's head the wall's top is the window's top row**: the sentry's scene is the wall, the gate to its
   posts' shoulders and nothing of the camp. The camp comes into view as the player walks in.
 - **The camp is strongest from the gateway**, where the story does not stop.
-- **The crest's rim glows.** In the ridge's shade a lit red was a brown; the red and the gold are flat bright bands
-  and thicker than a finger (17 units each: two game pixels).
-- **The shoulder's rock is a warm sand colour**, near the swept earth's: the Spur's grade warms limestone, as in the
-  Yard. The second tier's top west of the crest is a large pale slab with little on it.
+- ~~The crest's rim glows~~ (polish pass): the red and gold bands are half as wide (the red field's edge at 0.955
+  of the shield, the boards at 0.91; about 10 units each) and glow less (`rim` 0.7). The rim's fresh red is 113
+  game pixels at `#711713`, a red in shade (was 190 at `#a51c1f`); the pennant is unchanged (201 at `#b62323`).
+  Both bands are still flat colour ('pane').
+- **The shoulder's rock is a warm sand colour** on its faces, near the swept earth's. (Polish pass: the shelf tops
+  take `SHELF_TINT`, a little darker and cooler, and the knob's top over the crest, a bare pale slab, has tufts,
+  stones and a few thistles and cushions, from a stream of its own; `check` still in band, seams 0, the audit 0.)
 - **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
   greyer than the Yard's.
 - **The lit trapezoid on the front cliff** is where the cloud's edge and the lip's shadow leave the sun on one bed.
 - **"HI"** on the cabin is four game pixels tall and soft.
 - **The gateway's ground** north of the wall's line is plain pale earth to the Yard's kerb.
 
-**What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks. The second
+**What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks; the polish pass one
+half-size and two full-size tests, one final and one walk. The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
