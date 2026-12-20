@@ -251,11 +251,16 @@ def ground_patch(xs, ns):
     Z = np.where(lev > 0, TER_STEP * lev, Z)
     # where feet go: the worn rectangle the march has made, the walks; no broom arcs there
     n1 = B.fbm(X / 210.0, N / 210.0 + 7, 2, 23)
-    track = np.clip(1 - (rect_dist(X, N, TRACK) - 60.0) / 70.0, 0, 1) * (0.68 + 0.34 * n1)
+    # the march's line palest, with a ragged outer edge, and everything inside it worn smooth too: a ring round a
+    # centre of broom-swept earth read as a mat laid on the square
+    n2 = B.fbm(X / 120.0 + 11, N / 120.0, 3, 29) - 0.5
+    track = np.clip(1 - (rect_dist(X, N, TRACK) - 60.0 - 50.0 * n2) / 100.0, 0, 1) * (0.68 + 0.34 * n1)
+    tin = (X > TRACK[0]) & (X < TRACK[2]) & (N > TRACK[1]) & (N < TRACK[3])
+    fill = tin * (0.5 + 0.3 * n1)
     ways = np.minimum.reduce([K.path_dist(X, N, w) for w in WAYS])
     way = np.clip(1 - (ways - 55.0) / 150.0, 0, 1) * (0.45 + 0.7 * n1)
     insq = ((X > DR[0]) & (X < DR[2]) & (N > DR[1]) & (N < DR[3])) * 0.16
-    worn = np.clip(np.maximum.reduce([track, 0.8 * way, insq]), 0, 1)
+    worn = np.clip(np.maximum.reduce([track, fill, 0.8 * way, insq]), 0, 1)
     edge = edge_at(X, N)
     dust = np.where(on, np.clip(1 - (edge - 15.0) / 120.0, 0, 1), 0.75 * np.clip(1 - D / 260.0, 0, 1))
     ha = (X - PM.HULL_X) * math.cos(math.radians(PM.HULL_YAW)) + (N - PM.HULL_N0) * math.sin(math.radians(PM.HULL_YAW))
@@ -562,12 +567,12 @@ def build_east():
         body = np.array([x, n, 0.0]) + (top - np.array([x, n, 0.0])) * 0.62
         drop = rng.uniform(-40, 40)
         B.tube(wood, [body + (0, -130, 30 + drop), body + (0, 130, 30 - drop)], 13.0, pick(rng, K.RIB, 1, 0.05)[0], sides=5, rng=rng)
-        straw = pick(rng, ["#a89c7e", "#9e9274", "#b2a688"], 1, 0.06)[0]
+        straw = pick(rng, ["#b4a074", "#aa966a", "#bcaa80"], 1, 0.06)[0]   # straw, not khaki (the first, #a89c7e..., graded olive)
         B.blobs(mb("rope"), [body - (0, 0, 40)], (60, 74, 150), straw * 0.9, rng, lump=0.22, rings=7, segs=9)
         B.blobs(mb("rope"), [top - (0, 0, 16)], (46, 46, 54), straw, rng, lump=0.25, rings=5, segs=8)
         for zz in (-70.0, 20.0):                                     # tarred lashings
             B.tube(mb("rope"), [body + (0, 0, zz - 6), body + (0, 0, zz + 6)], 68.0, hexc(K.TAR[0]), sides=9, cap=False)
-        K.tufts(mb, rng, [body + (-66, rng.uniform(-40, 40), -40), body + (-60, rng.uniform(-50, 50), 40)], size=(50.0, 80.0), blades=7, colours=["#a89c7e", "#b2a688"],
+        K.tufts(mb, rng, [body + (-66, rng.uniform(-40, 40), -40), body + (-60, rng.uniform(-50, 50), 40)], size=(50.0, 80.0), blades=7, colours=["#b4a074", "#bcaa80"],
                 wind=(-1, 0, -0.6))                                 # straw hanging out of the cuts
     # the rack: an A-frame, the spear dummies leaning in it under a lashed tarpaulin, their long ears just showing
     rkx, rk0, rk1 = 1872.0, 130.0, 490.0

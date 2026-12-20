@@ -790,8 +790,11 @@ until they finished, and no second game was started.
   more. The painted thistle is seven game pixels tall.
 - **The ground is flat by the brief's own wish.** The check's flat-blocks mark is the swept earth and the Mist; the
   mood rooms' ground is trodden and stony. The broom arcs read at game size as fine hatching more than as arcs.
-- **The march's rectangle** reads as a pale band round a centre of ordinary earth; from some window positions the
-  centre can look like a mat.
+- ~~The march's rectangle read as a pale band round a centre of broom-swept earth, a mat laid on the square.~~ Polish
+  pass: everything inside the march's line is worn too (`fill`, 0.5 to 0.8 worn, almost no broom arcs), the line
+  still palest, its outer edge ragged: on the plate the centre went from `#c49f7b` (spread 14.4) to `#f0c79a` (9.3).
+- ~~The dummies are khaki more than straw.~~ Polish pass: their straw `#a89c7e`... is `#b4a074`...; on a test render
+  they came out at hue 45 degrees, saturation 0.48, where they were 47 and 0.42 (olive).
 - **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
   sunlight travels, so the sun is edge-on to every flag on this cliff.
 - **The far Heights' beds are faint** (the review asked for faint): at game size they are soft bands running to the
@@ -802,11 +805,10 @@ until they finished, and no second game was started.
   `mist_sea(feet=)` holds along the Heights' foot. It is a quiet field everywhere, as in the Cloister.
 - **The near pinnacle's top** is one tall block beside a low one and reads as a slab stood on a stack; the far one is
   darker than the near one, though further off.
-- **Red minus blue in the lights is 14.0**, just under the mood rooms' 14.7 to 19.2 (it was 18.6): a tenth of the
-  picture is now lavender where it was pink.
+- ~~Red minus blue in the lights is 14.0, just under the mood rooms' 14.7 to 19.2.~~ After the polish pass it is
+  15.4, inside the band (the worn square is a warm light); flat blocks 25.7, still high.
 - **The beans** read as small green cones; the netted bed's net is finer than a game pixel.
 - **Konrad's cuirass** is a small grey barrel on a stand at game size; the bare square on it does not show.
-- **The dummies** are khaki more than straw.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 
