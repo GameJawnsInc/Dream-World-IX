@@ -1390,6 +1390,12 @@ index and depth the same on every pixel; the light layer is clean again, 103 by 
 `art.py check` as before. Redeployed at 31700 and walked **29/29** (`.harness-runs/20261220-113641-walk_room` in the
 polish worktree; `lift-arrive-e1.png`, `lift-spot10.png`).
 
+**The fourth polish pass: no change.** The third pass judged in that walk's frames: the banner hangs clear of the
+gate's cap with a strip of wall between, its folds a cool blue-grey; nothing darker, lighter or odder than before.
+What is left on the list is not cheap: the gate's bell and the banner's bell lie in the lamp layer's box (a lamps
+pair), the hut's door and the bay want new geometry, the jetty end wants the gantry's piece re-cut, and the room's
+greyness is the grade's saturation match, already at its end. The field file has no faults.
+
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
     py studies/aerie-campaign/artpass/art.py occlusion --room bellloft --tag blockout --inset 80
