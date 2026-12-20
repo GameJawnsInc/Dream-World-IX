@@ -2121,6 +2121,13 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
   slots.
 
+**The fourth polish pass: no change.** The third pass judged in that walk's frames (`rainhall-arrive-e0.png`,
+`rainhall-spot0.png`, `rainhall-arrive-e1.png`): the strip down the right edge is the sawn top's brown rock, no lighter,
+pinker or harder-edged; nothing regressed. The bowl on the left back alcove's sill reads whole at game size (lit brass
+and its flame, in the carving and Cloister-arrival frames): the plate's missing unlit side does not show, so the fourth
+final it would take is not spent. What is left needs a lamps pair (the niches' stone, the floor's middle), new
+geometry (the slot, the Elder in the drip) or was tried and dropped (the shaft). The field file has no faults.
+
 ### The Long Ledge (31705): the test of the cliff, the window as a table, the path's cliff
 
     py studies/aerie-campaign/artpass/art.py window --room ledge --walk 14 [--at "name:x,n,up; ..."]   # FIRST: what the game shows from where
