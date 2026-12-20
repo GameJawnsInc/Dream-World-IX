@@ -75,7 +75,8 @@ UP = K.UP
 sm = K.smooth
 
 BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
+RED_FIELD = 0.9                     # (the polish: the grade lifted the red to c81f22 at 1.0, a fifth over the palette; the battle map keeps 1.0)
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -312,7 +313,8 @@ def build_faces():
     for piece, keep in ((0, lambda x, n, h: ~in_knee(x, n, h)), (P10, in_knee)):
         st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=length_of(nel[:4]) + 100.0, z0=-14.0, proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only)
         FACES["ne"] = K.cliff(mb, rng(4), nel, -14.0, top_ne, side="right", batter=0.05, relief=60.0, facets=(280.0, 700.0),
-                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece)
+                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece,
+                              step=9.0 if ARGS["fine"] > 0 else 18.0)   # (the polish: the shoulder's beds, as the back face's; both pieces, so no seam)
     FACES["ne"].st = st
     # ---- the back cliffs: one line from the notch's north wall to the east edge, two benches of shelves
     st = hard_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
@@ -365,8 +367,13 @@ def build_faces():
     mb("dark").add([(a[0], a[1], TALL), (b[0], b[1], TALL), tuple(np.append(b - SUNH * 5200.0, TALL)), tuple(np.append(np.array(F(-4500.0, -4200.0)), TALL))],
                    hexc("#0a0a0c"), quads=[(0, 1, 2, 3)])
     # plain dark rock behind the floor's south-west corner, where the lip's face and the buttress's meet (59 pixels of nothing)
+    # (the polish: that box, flat blue-grey #7b7d90, read as a post from the Windpipe's arrival. Now a short face of
+    # the buttress's own beds, shade and fade on the box's front, the box left behind it, in the cliff's shaded colour, as its backing)
     cx, cn = F(-660.0, -34.0)
-    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#7b7d90"), R=np.stack([FD3, FN3, UP], -1))
+    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#8d877b") * CLIFF_VALUE * 0.75, R=np.stack([FD3, FN3, UP], -1))
+    st = K.gale_strata(rng(19), -14.0 - FOOT + 20.0, 280.0, z0=FOOT, proud_out=(12.0, 30.0), **BED)
+    K.cliff(mb, rng(19), [F(-800.0, -12.0), F(-520.0, -12.0)], FOOT, -14.0, side="right", batter=0.0, relief=40.0, facets=(120.0, 300.0),
+            corner=10.0, st=st, lichen=0.05, streaks=0.6, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE)
     # THE SHOULDER'S STEP TOPS, BROKEN (the follow-up: flat pale shelves with ruled edges): fallen blocks along each step's
     # lip and foot
     rr = np.random.default_rng(31708190)

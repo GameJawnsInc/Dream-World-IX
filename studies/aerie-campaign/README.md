@@ -3011,14 +3011,30 @@ nothing before); five wisps against the rock at the bank's edge (`wisp`); `GORGE
   from the east arrival: the same order, the banner's share a fifth less again (it is seen on the slant).
 - **Tried, did not work**: `--mist 0.76` for the bank's colour moved it 5 levels (`#979bc0`); left at the default.
 
-**Weak** (after both follow-ups). The shoulder is still rounded steps. The red is a fifth lighter than the first
-final's (`#c81f22` for `#ac1d20`; the palette's `#b3262a`): `--red 0.75` or so would bring it back, on a render the
-room no longer has. The bank in the gorge's head is the first final's blue, not STYLE.md's `#8e90ad`: neither its
-vertex colour nor its value moves it through the grade. The red nest is twigs on rock in half light: its red piece
-reads at once, the nest itself less. The plain box behind the south-west corner shows from the Windpipe's arrival as
-a flat blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The look-at text for the updraft says
-feathers hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor.
-No final is left.
+**The polish pass** (its own final, 160 samples, the finish line above; nothing else changed). Three things in
+`artpass/roost.py` and one line in `hg_roost.field.toml`:
+- **the red**: `RED_FIELD` 0.9 (the field's default `red`; `--battle` keeps 1.0, so the arena is not touched by it).
+  Median `#b31c1f` for the palette's `#b3262a` (was `#c81f22`), 11,592 pixels in the flat picture (was 11,614);
+- **the plain box** behind the south-west corner is now a short face of the buttress's own beds, shade and fade
+  (`K.cliff`, thin overhangs), the box behind it in the cliff's shaded colour: from the Windpipe's arrival the bottom
+  left is bedded rock, not a flat blue-grey post (`roost-arrive-e1.png`). It lies under the floor's level, so the
+  arena (which leaves that out) does not get it;
+- **the shoulder**: the north-east face (the knee and the shoulder, both pieces, so no seam) at `step=9` as the back
+  face: the shoulder's partings are ruled finer (`roost-event-red_nest.png`, left third). The mouth's front piece
+  re-cut to 76 slices. On a rebuild the arena's shoulder and knee come finer too (the scene is shared);
+- **the updraft's look-at** now says the feathers turn below the lip, where the picture has them.
+
+Checks: the audit 0 spots of 4,829, the worst 0.8%, 604 offending render pixels; `seams` 0; `check`: no row outside
+the band; the far sea `#b2afc4` (lightest twentieth `#bebccf`, blue the largest on 99.9%); redeployed at 31708 and
+walked **34/34** (`.harness-runs/20261220-044406-walk_room` in the polish worktree).
+
+**Weak** (after both follow-ups; the polish pass's changes marked). The shoulder is still rounded steps: ~~mesh at 18~~
+finer partings now, but the knee's big soft beds still read as stacked pillows beside it. ~~The red is a fifth
+lighter than the first final's~~ (the polish pass: `#b31c1f`). The bank in the gorge's head is the first final's
+blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade. The red nest is
+twigs on rock in half light: its red piece reads at once, the nest itself less. ~~The plain box behind the
+south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
+feathers are below the lip). No final is left.
 
 ### The Spur Gate (31710): the Drill Yard over its wall at its real place, a ridge for the crest's shade, woven hurdles
 
