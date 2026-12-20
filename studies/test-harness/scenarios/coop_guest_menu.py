@@ -15,6 +15,11 @@ defaults and release set, GM0-PROOF at the s179 source's guest menu tallies (520
 GM0-REFUSE-A1 / -A2 judge the FORWARD on s179 (refused +0, captures +1, sa.sent +1, one 'sent to the host' line, fp equal at the close),
 the refusal on s168; the refuse leg's `applyoff` lever (s179 only) keeps s168's refusal shape at A1 / A2. The GM1 rows themselves are
 coop_guest_menu_sa.py's.
+[ff9mapkit netsync s180] ...and s180 (rung 2, equipment: `guestmenu` carries the `eq` block LAST, stage_of): every s168 row BY STAGE again
+(GM2-REGRESS, S180-DESIGN.md 10.2) -- S168-P0 at the s180 sentinels and seventeen levers (+ apply_mask, shift, frame_policy), the s180
+defaults and release set, GM0-PROOF at the s180 source's tallies, and CR-1's re-key extended: GM0-REFUSE-E1 (and the deep leg's E2 / E3)
+judge the FORWARD on s180 (one 'equipment for ... sent to the host ... at <site>' line). Under the bare `applyoff` (every kind's bit) the
+E sites refuse again with A1 / A2; the s180-only `applyoffeq` (`apply off eq`) keeps the refusal shape at the E sites alone.
 
 THE ROUTE (the s121 bench's field conventions, cb.setup): New Game -> the COOPPARTY seeder -> (the refuse / deep legs: the GMBAG bag
 seeder, BAG_FIELD 30816 -- Desert Boots, Gysahl Greens (no key item yet), granted on entry; the frame copies the guest's count>0 rows and rare
@@ -59,7 +64,8 @@ THE LEGS (OLD = the deployed s167; LEVER = what restores OLD or the row's mutant
   refuse  GM0-REFUSE-I1 / -E1 / -A1 / -A2 one census confirm each (SITE_PLANS -- every bar is HORIZONTAL: Item opens ON its list, Potion
           > a target; Equip's bar > the accessory slot > the seeded Desert Boots; Ability's bar Equip > the support list, which opens ON the
           first lit SA: its Confirm, its Special), each list's group and label read before the press (the try's trail): `refused.count`
-          +1, `captures` +1, `passes` +0, `last_site` the site, `last_screen` the screen, `impactful` 0, still seated, Cancel walks back to the root, ONE census line for the site, and at the close fp_after ==
+          +1, `captures` +1, `passes` +0, `last_site` the site, `last_screen` the screen, `impactful` +0 across the press (the count is absolute and
+          piles up inside one seated session -- MainMenuUI.cs:78-79), still seated, Cancel walks back to the root, ONE census line for the site, and at the close fp_after ==
           fp_before. LEVER `capture off`: refused +0, passes +1, impactful > 0 (the seated copy written; the restore still discards it).
           GM0-REFUSE-GREY Order / Party / Card / Config: grey (no screen opens), refused +0, captures +0. GM0-OUTSIDE across the sweep:
           fp.outside_equal true, outside_named null, outside_settled equal. LEVER `poke`: outside_named 'events', red.
@@ -256,16 +262,26 @@ FORWARD_SITES_S179 = tuple(s for s in BW.GM_REFUSE_SITES_S168 if s not in BW.GM_
 #: [ff9mapkit netsync s179] the levers that exist only on an s179 engine (an s168 engine answers their op with its usage: P1 reads them
 #: refused, and the calibration red) -- calibrated on the s179 stand-in
 S179_LEVERS = ("applyoff",)
+#: [ff9mapkit netsync s180] GM2-REGRESS: the E sites forward on s180 (EquipUI's press bracket, S180-DESIGN.md 5.1) -- E1 on the refuse leg,
+#: E2 / E3 on the deep leg -- beside A1 / A2; I1 still refuses
+FORWARD_SITES_S180 = ("E1", "E2", "E3") + FORWARD_SITES_S179
+GM_REFUSE_SITES_S180 = ("I1",)
+#: [ff9mapkit netsync s180] the levers that exist only on an s180 engine: `apply off eq` (the E sites refuse as LEVER, A1 / A2 still forward)
+S180_LEVERS = ("applyoffeq",)
 
 
 def refuse_sites(stage) -> tuple:
-    """(PURE) The sites that REFUSE BY STAGE (BW.GM_REFUSE_SITES_*): s168 I1 E1 A1 A2; s179 I1 E1 (A1 / A2 forward)."""
-    return BW.GM_REFUSE_SITES_S179 if int(stage or 168) >= 179 else BW.GM_REFUSE_SITES_S168
+    """(PURE) The sites that REFUSE BY STAGE (BW.GM_REFUSE_SITES_*): s168 I1 E1 A1 A2; s179 I1 E1 (A1 / A2 forward); [ff9mapkit netsync
+    s180] s180 I1 alone (the E sites forward too)."""
+    st = int(stage or 168)
+    return GM_REFUSE_SITES_S180 if st >= 180 else BW.GM_REFUSE_SITES_S179 if st >= 179 else BW.GM_REFUSE_SITES_S168
 
 
 def forwards_at(stage, site: str) -> bool:
-    """(PURE) CR-1: whether ``site``'s changing confirm forwards on ``stage`` (A1 / A2 from s179)."""
-    return int(stage or 168) >= 179 and site in FORWARD_SITES_S179
+    """(PURE) CR-1: whether ``site``'s changing confirm forwards on ``stage`` (A1 / A2 from s179; [ff9mapkit netsync s180] E1 / E2 / E3
+    from s180)."""
+    st = int(stage or 168)
+    return (st >= 180 and site in FORWARD_SITES_S180) or (st >= 179 and site in FORWARD_SITES_S179)
 #: the why cases: (row, the whys the row accepts, the setup ops, the undo ops); each op a (sub, args...) of `netsync`
 WHY_CASES = (
     ("GM0-WHY-NODATA", (BW.GM_WHY_NO_DATA, BW.GM_WHY_OLDER), (), ()),
@@ -357,8 +373,8 @@ ROWS = {
                      "uid0_vars and sysvar192 after the settle equal the ones before",
 }
 for _s in REFUSE_SITES + DEEP_SITES:
-    ROWS[f"GM0-REFUSE-{_s}"] = (f"the {_s} confirm while seated: refused +1, captures +1, passes +0, last_site {_s}, the screen, impactful 0, "
-                                "seated, Cancel back to the root, one census line; fp equal at the close")
+    ROWS[f"GM0-REFUSE-{_s}"] = (f"the {_s} confirm while seated: refused +1, captures +1, passes +0, last_site {_s}, the screen, impactful +0 "
+                                "across the press, seated, Cancel back to the root, one census line; fp equal at the close")
 for _row, _whys, _ops, _undo in WHY_CASES:
     ROWS[_row] = (f"a Menu press after {' + '.join(' '.join(map(str, o)) for o in _ops) or 'no frame'}: refused audibly at the press "
                   f"(why {' or '.join(_whys)}), opens +0, not seated, menu_refusal.count +1, the line's words, the HUD with control")
@@ -380,15 +396,17 @@ CAL_TEXT = ("THE CAL RULE: exactly the predicted reds (OLD on s167: the setup's 
 #: [calibration] the levers per leg (COOP_GM_LEVER; unset = the leg's first), their ops, and what each predicts red -- each predicted row
 #: MEASURING its shape (MEASURE)
 LEG_LEVERS = {"proof": (), "seat": ("old", "skip", "chip", "events") + tuple(f"restore:{c}" for c in FP_COMPS),
-              "refuse": ("old", "capture", "poke", "applyoff"), "deep": ("old", "capture"), "why": ("old",), "witness": ("old",), "door": ("old",),
+              "refuse": ("old", "capture", "poke", "applyoff", "applyoffeq"), "deep": ("old", "capture", "applyoffeq"), "why": ("old",), "witness": ("old",), "door": ("old",),
               "close": ("old", "closeold"), "quit": ("old", "closeold"), "held": ("old",), "master": ("old",), "diorama": ("old",),
               "release": (), "softreset": ("old",), "cfg": ("old", "closeold"), "quitexit": (), "world": ("old", "poke")}
 LEVER_OPS = {"old": ("old",), "skip": ("seat", "skip", "party"), "chip": ("chip", "off"), "events": ("events", "on"),
              "capture": ("capture", "off"), "poke": ("poke",), "closeold": ("close", "old"), "applyoff": ("apply", "off"),
+             "applyoffeq": ("apply", "off", "eq"),                      # [ff9mapkit netsync s180] the equipment bit alone
              **{f"restore:{c}": ("restore", "skip", c) for c in FP_COMPS}}
 #: each lever read back on `netsync.guestmenu.lever` (field, word)
 LEVER_READ = {"old": ("menu", "old"), "skip": ("seat_skip", "party"), "chip": ("chip", "off"), "events": ("events", "on"),
               "capture": ("capture", "off"), "poke": ("poke", "armed"), "closeold": ("close", "old"), "applyoff": ("apply", "off"),
+              "applyoffeq": ("apply_mask", BW.GM_APPLY_MASK_SA_SET),     # [ff9mapkit netsync s180] b0 left
               **{f"restore:{c}": ("restore_skip", c) for c in FP_COMPS}}
 LEVER_PREDICTED = {
     **{(leg, "old"): tuple(r for r in LEG_ROWS[leg] if r != "GM0-SILENT") for leg in LEG_ROWS if "old" in LEG_LEVERS[leg]},
@@ -397,6 +415,8 @@ LEVER_PREDICTED = {
     ("refuse", "capture"): tuple(f"GM0-REFUSE-{s}" for s in REFUSE_SITES), ("refuse", "poke"): ("GM0-OUTSIDE",),
     # [ff9mapkit netsync s179] CR-1: `apply off` (an s179 lever: on s168 the op is unknown, so P1 reads it refused) -- A1 / A2 refuse again
     ("refuse", "applyoff"): tuple(f"GM0-REFUSE-{s}" for s in FORWARD_SITES_S179),
+    # [ff9mapkit netsync s180] GM2-REGRESS: `apply off eq` (an s180 lever) -- the E sites refuse again, A1 / A2 still forward
+    ("refuse", "applyoffeq"): ("GM0-REFUSE-E1",), ("deep", "applyoffeq"): ("GM0-REFUSE-E2", "GM0-REFUSE-E3"),
     ("deep", "capture"): tuple(f"GM0-REFUSE-{s}" for s in DEEP_SITES),
     ("close", "closeold"): tuple(f"GM0-DEPTH-{d.upper()}" for d in DEPTHS) + ("GM0-DEPTH-FAULT", "GM0-CLOSE-IDS"),
     ("quit", "closeold"): ("GM0-QUIT",), ("cfg", "closeold"): ("GM0-RAMP-CFG",), ("world", "poke"): ("GM0-WORLDTAG4",),
@@ -414,6 +434,7 @@ MEASURE = {
     "poke": "outside named 'events' at the close",
     "closeold": "no forced close: the fireclose answered `close old`, the menu still seated, closes +0",
     "applyoff": "s179 only (CR-1): A1 / A2 keep s168's refusal shape under `apply off` -- refused +1 at the site, impactful 0, sa.sent +0",
+    "applyoffeq": "s180 only: the E sites keep s168's refusal shape under `apply off eq` -- refused +1 at the site, impactful 0, sa.sent +0",
     **{f"restore:{c}": f"fp named '{c}' at the close" for c in FP_COMPS},
 }
 #: the stand-in's GUEST_MENU_FAULTS -> exactly the S rows each turns red, by leg, each leg launched as these keys group them (tests pin it:
@@ -480,8 +501,12 @@ def old_predicted(legs) -> tuple:
     return OLD_SETUP_RED + leg_rows(legs)
 
 
-def lever_predicted(leg: str, lever) -> tuple:
-    return tuple(LEVER_PREDICTED.get((leg, lever), ())) if lever else ()
+def lever_predicted(leg: str, lever, stage=None) -> tuple:
+    """[ff9mapkit netsync s180] BY STAGE: on s180 the bare `applyoff` clears every kind's bit, so the leg's E sites refuse with A1 / A2."""
+    pred = tuple(LEVER_PREDICTED.get((leg, lever), ())) if lever else ()
+    if lever == "applyoff" and int(stage or 168) >= 180:
+        pred += tuple(r for r in LEVER_PREDICTED.get((leg, "applyoffeq"), ()) if r not in pred)
+    return pred
 
 
 # ------------------------------------------------------------------------------------------------ the pure readers
@@ -574,18 +599,34 @@ def stage_of(st) -> int:
     gm = cb.path(st, PROBE) if st is not None else None
     if not isinstance(gm, dict):
         return 167
+    if "eq" in gm:                                           # [ff9mapkit netsync s180] rung 2's `eq` block, LAST
+        return 180
     return 179 if "host" in gm else 168
 
 
 def lever_defaults(stage) -> dict:
-    """[ff9mapkit netsync s179] The `guestmenu.lever` defaults BY STAGE: s168's twelve, s179's fourteen (+ apply on, check on)."""
-    return BW.guest_menu_lever_defaults_by_stage(int(stage or 168))
+    """[ff9mapkit netsync s179] The `guestmenu.lever` defaults BY STAGE: s168's twelve, s179's fourteen (+ apply on, check on); [ff9mapkit
+    netsync s180] s180's seventeen (+ apply_mask 3, shift off, frame_policy -)."""
+    return BW.guest_menu_lever_defaults_by_stage_s180(int(stage or 168))
 
 
 def release_set(stage) -> dict:
     """[ff9mapkit netsync s179] Every lever off its default BY STAGE (GM0-RELEASE): s168's twelve ops, s179's + `apply off`, `check off
     learned`."""
-    return BW.GUEST_MENU_RELEASE_SET_S179 if int(stage or 168) >= 179 else BW.GUEST_MENU_RELEASE_SET_S168
+    st = int(stage or 168)
+    return BW.GUEST_MENU_RELEASE_SET_S180 if st >= 180 else BW.GUEST_MENU_RELEASE_SET_S179 if st >= 179 else BW.GUEST_MENU_RELEASE_SET_S168
+
+
+def s180_lever_also(stage, op) -> dict:
+    """[ff9mapkit netsync s180] (PURE) The OTHER `guestmenu.lever` keys an `apply` op moves on an s180 engine (read back with the op's own):
+    a bare `apply off` clears every kind's bit (apply_mask 0), `apply off eq` reads `apply` "off" (any bit cleared), `apply off sa` both."""
+    if int(stage or 168) < 180 or not op or op[0] != "apply" or len(op) < 2:
+        return {}
+    kind = op[2] if len(op) > 2 else "all"
+    off = op[1] == "off"
+    sa_off, eq_off = off and kind in ("sa", "all"), off and kind in ("eq", "all")
+    mask = BW.host_apply_mask_kind_rule(sa_off, eq_off)
+    return {"apply_mask": mask, "apply": "off" if mask != BW.GM_APPLY_MASK_S180 else "on"}
 
 
 def judge_probe(st, stage=None) -> tuple:
@@ -596,7 +637,7 @@ def judge_probe(st, stage=None) -> tuple:
         return False, "absent: no `netsync.guestmenu` -- an engine before s168 (the `guestmenu` verb unknown: nothing sent)"
     gm = ns["guestmenu"]
     stage = stage_of(st) if stage is None else int(stage)
-    sentinels, defaults = BW.guest_menu_sentinels_by_stage(stage), lever_defaults(stage)
+    sentinels, defaults = BW.guest_menu_sentinels_by_stage_s180(stage), lever_defaults(stage)      # [ff9mapkit netsync s180] by stage
     why = []
     if list(ns)[-1] != "guestmenu":
         why.append(f"netsync's last key {list(ns)[-1]!r} (want guestmenu)")
@@ -762,6 +803,22 @@ def sa_sent_lines(lines, site: str) -> list:
     return [ln for ln in lines if rx.search(ln)]
 
 
+#: [ff9mapkit netsync s180] EquipUI's TAIL line head (NetSyncGuestMenu.EqPressTail: "... equipment for <name> sent to the host (<diff>[, flags
+#: N]) seq S at <site> -- ...")
+LOG_EQ = "[NetSync] guest menu: equipment for "
+
+
+def eq_sent_lines(lines, site: str) -> list:
+    """[ff9mapkit netsync s180] The equipment press bracket's 'sent to the host ... at <site>' lines in ``lines``."""
+    rx = re.compile(re.escape(LOG_EQ) + r".* sent to the host \(.*\) seq \d+ at " + re.escape(site) + r" -- ")
+    return [ln for ln in lines if rx.search(ln)]
+
+
+def sent_lines_at(lines, site: str) -> list:
+    """[ff9mapkit netsync s180] The forward line for ``site`` by its screen: E sites the equipment bracket's, A sites the support one's."""
+    return eq_sent_lines(lines, site) if str(site).startswith("E") else sa_sent_lines(lines, site)
+
+
 def judge_forward(site: str, rec: dict, closed: dict, lines) -> tuple:
     """[ff9mapkit netsync s179] GM0-REFUSE-A1 / -A2 on an s179 engine (CR-1, PURE): the seated changing confirm FORWARDED -- refused +0,
     captures +1, passes +0, sa.sent +1 (one entry), ONE 'sent to the host ... at <site>' line, still seated, Cancel back to the root, and
@@ -769,7 +826,7 @@ def judge_forward(site: str, rec: dict, closed: dict, lines) -> tuple:
     if not rec.get("reached"):
         return False, f"not reached: {rec.get('why')}"
     a, b = rec["before"], rec["after"]
-    sent = sa_sent_lines(lines, site)
+    sent = sent_lines_at(lines, site)                       # [ff9mapkit netsync s180] the E sites' equipment line
     fp_ok = bool((_n(closed, "fp", default={}) or {}).get("equal"))
     ok = (bool(rec.get("forwarded")) and _d(a, b, "refused", "count") == 0 and _d(a, b, "captures") == 1 and _d(a, b, "passes") == 0
           and _d(a, b, "sa", "sent") == 1 and _n(b, "seated", default=False) and rec.get("back") and len(sent) == 1 and fp_ok)
@@ -778,13 +835,25 @@ def judge_forward(site: str, rec: dict, closed: dict, lines) -> tuple:
                 f"{rec.get('back')}, 'sent to the host' lines at {site} {len(sent)}; at the close fp equal {fp_ok}")
 
 
+def impact_delta(a: dict, b: dict):
+    """[ff9mapkit netsync s180] ``MainMenuScene.ImpactfulActionCount`` across ONE press: after - before, or None when either side is
+    missing / the -1 sentinel (no menu scene). The count is ABSOLUTE and is reset only when the menu opens from a non-menu state
+    (MainMenuUI.cs:78-79), so in one seated session (the deep leg: E2 E3 A3 I2) it carries every earlier site's bump -- on s180 the
+    forwarding E2 / E3 run the stock body's `++` (EquipUI.cs:257 / :353) -- and a refusal is judged on its own press: +0, never a
+    bare 0 that an earlier forward would redden (GM2-REGRESS's deep A3 / I2 read 'impactful 2')."""
+    ia, ib = _n(a, "impactful", default=None), _n(b, "impactful", default=None)
+    if not isinstance(ia, int) or not isinstance(ib, int) or ia < 0 or ib < 0:
+        return None
+    return ib - ia
+
+
 def applyoff_measured(rec: dict) -> bool:
     """[ff9mapkit netsync s179] The `applyoff` lever's shape at A1 / A2 (CR-1: s168's refusal kept): refused +1 at the site, impactful 0,
-    sa.sent +0."""
+    sa.sent +0. [ff9mapkit netsync s180] impactful +0 across the press (:func:`impact_delta`)."""
     a, b = rec.get("before") or {}, rec.get("after") or {}
     ref = _n(b, "refused", default={}) or {}
     return bool(rec.get("reached")) and not rec.get("forwarded") and _d(a, b, "refused", "count") == 1 and ref.get("last_site") in \
-        FORWARD_SITES_S179 and int(_n(b, "impactful", default=-1)) == 0 and _d(a, b, "sa", "sent") == 0
+        FORWARD_SITES_S180 and impact_delta(a, b) == 0 and _d(a, b, "sa", "sent") == 0
 
 
 def judge_site(site: str, rec: dict, closed: dict, lines, stage: int = 168) -> tuple:
@@ -800,10 +869,11 @@ def judge_site(site: str, rec: dict, closed: dict, lines, stage: int = 168) -> t
         else 0
     fp_ok = bool((_n(closed, "fp", default={}) or {}).get("equal"))
     ok = (_d(a, b, "refused", "count") == 1 and _d(a, b, "captures") == 1 and _d(a, b, "passes") == 0 and ref.get("last_site") == site
-          and ref.get("last_screen") not in (None, "MainMenu") and _n(b, "impactful", default=-1) == 0 and _n(b, "seated", default=False)
+          and ref.get("last_screen") not in (None, "MainMenu") and impact_delta(a, b) == 0 and _n(b, "seated", default=False)
           and rec.get("back") and census == 1 and fp_ok)
     return ok, (f"refused +{_d(a, b, 'refused', 'count')} captures +{_d(a, b, 'captures')} passes +{_d(a, b, 'passes')}, last "
-                f"{ref.get('last_site')!r} on {ref.get('last_screen')!r}, impactful {_n(b, 'impactful', default=None)!r}, seated "
+                f"{ref.get('last_site')!r} on {ref.get('last_screen')!r}, impactful {_n(a, 'impactful', default=None)!r} -> "
+                f"{_n(b, 'impactful', default=None)!r} (+{impact_delta(a, b)!r} at the press), seated "
                 f"{_n(b, 'seated', default=None)!r}, back to the root {rec.get('back')}, census lines {census}; at the close fp equal {fp_ok}")
 
 
@@ -1137,16 +1207,19 @@ def proof_wants(stage: int = 168) -> tuple:
     menu line's tallies are the s179 source's (FG.guest_menu_proof_tallies_s179: $FF9_S179_CLONE carrying the s179 tag, else an s179
     patch, else BW.GUEST_MENU_PROOF_S179) -- world walk and the seat bracket unchanged."""
     s179 = int(stage or 168) >= 179
+    s180 = int(stage or 168) >= 180                         # [ff9mapkit netsync s180] the s180 source's guest menu tallies
     try:
         from harness import fakegame as FG
         src = FG.s168_engine_source("NetSyncWorldWalk.cs")
         ww = BW.world_walk_proof_counts(src) if src else None
         sb = FG.seat_bracket_proof_tallies()
-        gm = FG.guest_menu_proof_tallies_s179() if s179 else FG.guest_menu_proof_tallies()
-        where = ("the s168 source" if src else "the W1 fallbacks (no s168 source reachable)") + ("; the guest menu line s179's" if s179 else "")
+        gm = (FG.guest_menu_proof_tallies_s180() if s180 else FG.guest_menu_proof_tallies_s179() if s179
+              else FG.guest_menu_proof_tallies())
+        where = ("the s168 source" if src else "the W1 fallbacks (no s168 source reachable)") + (
+            "; the guest menu line s180's" if s180 else "; the guest menu line s179's" if s179 else "")
     except Exception as err:                                 # noqa: BLE001 - an unreadable source is a named fallback
         ww, sb, where = None, BW.SEAT_BRACKET_PROOF_S168, f"the W1 fallbacks ({type(err).__name__})"
-        gm = BW.guest_menu_proof_by_stage(stage or 168)
+        gm = BW.guest_menu_proof_by_stage_s180(stage or 168)
     return tuple(ww or BW.WORLD_WALK_PROOF_S168), tuple(sb), tuple(gm), where
 
 
@@ -1818,7 +1891,7 @@ def _leg_refuse(g, led: cb.Ledger, ctx: dict, sites=REFUSE_SITES, *, deep: bool 
     for site in sites:
         led.check(f"GM0-REFUSE-{site}", *judge_site(site, recs[site], closed, lines, ctx.get("stage") or 168))
         _measure(ctx, f"GM0-REFUSE-{site}", ctx["pulled"] == "capture" and capture_off_measured(recs[site]))
-        if ctx["pulled"] == "applyoff":                          # [ff9mapkit netsync s179] CR-1: the refusal shape kept under apply off
+        if ctx["pulled"] in ("applyoff", "applyoffeq"):         # [ff9mapkit netsync s179] CR-1: the refusal shape kept under apply off
             _measure(ctx, f"GM0-REFUSE-{site}", applyoff_measured(recs[site]))
     if deep:
         led.check("GM0-LOCAL", *judge_local(local, closed))
@@ -2613,7 +2686,7 @@ def _finish(g, led: cb.Ledger, ctx: dict, legs) -> None:
     if ctx.get("stage") is None:
         led.check("S168-CAL", False, "no engine stage was read (the run died before P0)")
         return
-    pred = (old_predicted(legs) if not ctx["new"] else lever_predicted(legs[0], ctx["pulled"]) if ctx["pulled"] else ())
+    pred = (old_predicted(legs) if not ctx["new"] else lever_predicted(legs[0], ctx["pulled"], ctx.get("stage")) if ctx["pulled"] else ())
     pred = tuple(r for r in pred if r in led.catalog)
     needs = tuple(r for r in pred if r not in SETUP and r != "S168-P1")
     if ctx["new"] and BAG_KEY_ITEM is None and "GM0-LOCAL" in led.catalog and "GM0-LOCAL" not in pred:
@@ -2685,6 +2758,7 @@ def _p1(g, led: cb.Ledger, ctx: dict) -> None:
         okl, whyl = _gmop(g, ctx, *LEVER_OPS[lever])
         field, word = LEVER_READ[lever]
         want[field] = word
+        want.update(s180_lever_also(ctx["stage"], LEVER_OPS[lever]))   # [ff9mapkit netsync s180] the keys the op moves beside its own
         ctx["pulled"] = lever if okl else None
         note = f"; CALIBRATION `guestmenu {' '.join(LEVER_OPS[lever])}` {'pulled (held through the run)' if okl else 'REFUSED: ' + whyl}"
     st = cb.poll(g, lambda s: judge_rest(s, want)[0], 3.0, "the guestmenu levers read back") or g.state

@@ -928,6 +928,28 @@ _COUNTERS = ("escape_no", "steal_no", "frog_no", "humanoid_no", "beast_no", "dev
              "stone_no", "soul_no", "flight_no", "summon_flag")
 
 
+def _equip_of(c: dict) -> list:
+    """[ff9mapkit netsync s180] ``40000_Common/players[]`` -> sorted ``(slot_no, (five equipment ids))`` (a player without an equip array
+    reads ``None``)."""
+    out = []
+    for p in c.get("players") or []:
+        if not isinstance(p, dict):
+            continue
+        eq = p.get("equip")
+        out.append(((p.get("info") or {}).get("slot_no"), tuple(int(v) for v in eq) if isinstance(eq, list) else None))
+    return sorted(out, key=lambda x: (x[0] is None, x[0] if x[0] is not None else 0))
+
+
+def _item_totals_of(c: dict) -> list:
+    """[ff9mapkit netsync s180] ``40000_Common/items[]`` -> sorted ``(id, total)`` over rows with count > 0 (a drained hole and a split
+    stack read the same as one row: conservation, not the bag's order)."""
+    t: dict = {}
+    for i in c.get("items") or []:
+        if isinstance(i, dict) and isinstance(i.get("count"), int) and i["count"] > 0:
+            t[i.get("id")] = t.get(i.get("id"), 0) + i["count"]
+    return sorted(t.items(), key=lambda kv: (str(type(kv[0])), kv[0]))
+
+
 def _fp_from_tree(t: dict) -> dict:
     c = t.get("40000_Common") or {}
     players = []
@@ -946,6 +968,10 @@ def _fp_from_tree(t: dict) -> dict:
         "cards": len(mg.get("MiniGameCard") or []),
         "card_record": (mg.get("sWin"), mg.get("sLose"), mg.get("sDraw")),
         "slot": repr(c.get("slot")),
+        # [ff9mapkit netsync s180] S180-DESIGN 9 "Kit side": each player's five equipment slots (by info.slot_no, the CharacterId) and
+        # the ORDER-FREE item totals (the bag's live rows summed per id) -- GM2-SAVE reads exactly the applied changes off these
+        "equip": _equip_of(c),
+        "item_totals": _item_totals_of(c),
     }
 
 

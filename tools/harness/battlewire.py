@@ -19976,3 +19976,1132 @@ def gm_census_rule_by_stage(stage: int, site: int, seated: bool, capture_off: bo
 #: rung 0's refusal sites BY STAGE (coop_guest_menu.py's REFUSE_SITES re-key, CR-1): s179 forwards A1 / A2, so they leave the refused set
 GM_REFUSE_SITES_S168 = ("I1", "E1", "A1", "A2")
 GM_REFUSE_SITES_S179 = ("I1", "E1")
+
+
+# ======================================================================================================================================
+# [ff9mapkit netsync s180] THE GUEST'S MAIN MENU, RUNG 2 -- EQUIPMENT (studies/field-coop/S180-DESIGN.md sections 3-8 and 9's "Kit side";
+# the engine's NetSyncGuestMenu.cs / HarnessAgent.AppendGuestMenu, read off the shared clone at the build review fixes: "guest menu selftest:
+# OK (613 rows, 395 mutants caught)"). Kind 2 EQ_SET rides the SAME type-8 ring as kind 1: [charId u8][flags u8][before u16 x5 LE][after u16
+# x5 LE], 22 B, the absolute five-slot vector (255 = NoItem). The host routes kind 2 to its own gates (section 4.2) and dry run, applies with
+# the bag twins (EqBagOps) and seven tripwires, rolls the whole snapshot back in place on a bad result, and answers in section 13 (new codes
+# 16 gone / 17 bag_full / 18 not_equippable). Section 12: policy b2 (this host implements rung 2) and applyMask b1 (it applies EQ_SET); an
+# s180 host stamps policy 0x06 and applyMask 0x03 less its levers. Every rule below is the ENGINE's, term for term: fakegame's `guestmenu_eq`
+# rung spends them, and tests/test_coop_guest_menu_eq.py pins each constant, literal and sentinel to the engine source BY STAGE (a clone
+# named by FF9_S180_CLONE carrying the s180 tag, else an s180 patch on the stack, else the WIP patch over the s179 image) and evaluates the
+# proof's own single-expression rows against these twins. The s179 twins above stay FROZEN at the s179 engine (its reader keeps a kind-2
+# body raw); the s180 versions are named _s180 / by stage.
+GM_KIND_EQ_SET = 2                                                   # NetSyncGuestMenu.KindEqSet
+GM_APPLY_MASK_EQ_SET, GM_POLICY_RUNG2 = 0x02, 0x04                   # section 12 applyMask b1 / policy b2
+GM_POLICY_S180 = GM_POLICY_RUNG1 | GM_POLICY_RUNG2                   # 0x06: PolicyS180
+GM_APPLY_MASK_S180 = GM_APPLY_MASK_SA_SET | GM_APPLY_MASK_EQ_SET     # 0x03: HostApplyMaskKindRule(false, false)
+GM_EQ_SLOTS, GM_EQ_SET_LEN = 5, 22                                   # EqSlots (weapon, head, wrist, armour, accessory), EqSetLen
+GM_EQ_FLAG_OPTIMIZE, GM_EQ_FLAG_ABILITY = 0x01, 0x02                 # flags b0 Optimize, b1 the Shift Ability optimize (only with b0)
+EQ_NO_ITEM = 255                                                     # RegularItem.NoItem (an empty slot; on the wire as u16 255)
+EQ_COUNT_MAX = 99                                                    # ff9item.FF9ITEM_COUNT_MAX
+EQ_GONE, EQ_BAG_FULL, EQ_NOT_EQUIPPABLE = 16, 17, 18                 # section 13's new codes (decision 17)
+EQ_LOCAL_WAIT, EQ_LOCAL_STALE_ROW = 36, 37                           # guest-local, never on the wire
+SA_RESULT_NAMES_S180 = SA_RESULT_NAMES + ("gone", "bag_full", "not_equippable")
+#: the codec's mutants (EqCodecMut*): the flags byte never checked; each slot one byte; the s179 reader (kind 2 never decoded)
+EQ_CODEC_MUTANTS = ("no_flags", "u8", "s179_reader")
+#: NetSyncGuestMenu.EqPartMask (EquipUI.partMask) in PLAYER.equip order, by ItemType NAME (the kit pins the slot ORDER, never the bits)
+EQ_PART_MASK_NAMES = ("Weapon", "Helmet", "Armlet", "Armor", "Accessory")
+
+
+def sa_result_name_s180(code: int) -> str:
+    """NetSyncGuestMenu.SaResultName on the s180 engine: s179's sixteen plus gone / bag_full / not_equippable; "result_N" otherwise."""
+    c = int(code)
+    return SA_RESULT_NAMES_S180[c] if 0 <= c < len(SA_RESULT_NAMES_S180) else f"result_{c}"
+
+
+def sa_result_name_by_stage(stage: int, code: int) -> str:
+    return sa_result_name_s180(code) if int(stage) >= 180 else sa_result_name(code)
+
+
+def sa_refusal_name_s180(code: int) -> str:
+    """NetSyncGuestMenu.SaRefusalName on the s180 engine: + EqLocalWait "wait" and EqLocalStaleRow "stale_row"."""
+    c = int(code)
+    if c == EQ_LOCAL_WAIT:
+        return "wait"
+    if c == EQ_LOCAL_STALE_ROW:
+        return "stale_row"
+    return {SA_LOCAL_LINK: "link", SA_LOCAL_FULL: "ring_full", SA_LOCAL_VIEW_ONLY: "view_only", SA_LOCAL_HOLD: "no_answer",
+            SA_RESULT_MISSING: "unlisted"}.get(c) or sa_result_name_s180(c)
+
+
+def eq_flags_rule(flags: int) -> bool:
+    """NetSyncGuestMenu.EqFlagsRule: b2-b7 zero, and b1 (the Ability optimize) only with b0 (Optimize)."""
+    f = int(flags) & 0xFF
+    return (f & ~(GM_EQ_FLAG_OPTIMIZE | GM_EQ_FLAG_ABILITY)) & 0xFF == 0 and ((f & GM_EQ_FLAG_ABILITY) == 0 or (f & GM_EQ_FLAG_OPTIMIZE) != 0)
+
+
+def gm_write_eq_set(char: int, flags: int, before, after, mut=()):
+    """NetSyncGuestMenu.WriteEqSet / EqSetBodyImpl: the 22-byte kind-2 body; None when a vector is not five long, a slot is outside
+    0..65535, or the flags fail EqFlagsRule (``mut`` "no_flags" skips that check, "u8" writes each slot as one byte)."""
+    if before is None or after is None or len(before) != GM_EQ_SLOTS or len(after) != GM_EQ_SLOTS:
+        return None
+    if "no_flags" not in mut and not eq_flags_rule(flags):
+        return None
+    b = bytearray((int(char) & 0xFF, int(flags) & 0xFF))
+    for vec in (before, after):
+        for v in vec:
+            v = int(v)
+            if v < 0 or v > 0xFFFF:
+                return None
+            b += bytes((v & 0xFF,)) if "u8" in mut else _gm_struct.pack("<H", v)
+    return bytes(b)
+
+
+def gm_try_read_eq_set(body, mut=()):
+    """NetSyncGuestMenu.TryReadEqSet / TryReadEqSetImpl: exactly EqSetLen bytes and EqFlagsRule's flags -> {char, flags, before, after}, else
+    None. Never raises."""
+    b = bytes(body) if body is not None else None
+    w = 1 if "u8" in mut else 2
+    if b is None or len(b) != 2 + 2 * GM_EQ_SLOTS * w:
+        return None
+    if "no_flags" not in mut and not eq_flags_rule(b[1]):
+        return None
+    if w == 1:
+        before, after = list(b[2:2 + GM_EQ_SLOTS]), list(b[2 + GM_EQ_SLOTS:2 + 2 * GM_EQ_SLOTS])
+    else:
+        before = [_gm_struct.unpack_from("<H", b, 2 + 2 * s)[0] for s in range(GM_EQ_SLOTS)]
+        after = [_gm_struct.unpack_from("<H", b, 2 + 2 * GM_EQ_SLOTS + 2 * s)[0] for s in range(GM_EQ_SLOTS)]
+    return {"char": b[0], "flags": b[1], "before": before, "after": after}
+
+
+def gm_eq_entry(seq: int, char: int, flags: int, before, after) -> dict:
+    """One kind-2 GmRingEntry. Its ``body`` is the encoded 22 B (None when it does not encode), so the s179 writer -- which writes any
+    other kind's body as given -- carries it byte for byte, and the s180 writer re-encodes it from the fields."""
+    return {"seq": int(seq) & 0xFFFF, "kind": GM_KIND_EQ_SET, "char": int(char) & 0xFF, "flags": int(flags) & 0xFF,
+            "before": None if before is None else [int(v) for v in before], "after": None if after is None else [int(v) for v in after],
+            "body": gm_write_eq_set(char, flags, before, after), "malformed": False}
+
+
+def gm_write_ring_s180(epoch: int, entries, cap: int = None, mut=()):
+    """NetSyncGuestMenu.WriteRingImpl on the s180 engine: kind 1 as s179, kind 2 encoded from its fields (EqSetBodyImpl: a vector that does
+    not encode refuses the WHOLE ring), any other kind its body as given. None on any refusal."""
+    cap = WIRE_MAX_PAYLOAD if cap is None else int(cap)
+    if entries is None or len(entries) > GM_RING_CAP:
+        return None
+    b = bytearray((GM_RING_FMT,)) + _gm_struct.pack("<H", int(epoch) & 0xFFFF) + bytes((len(entries),))
+    for e in entries:
+        if e is None:
+            return None
+        if e["kind"] == GM_KIND_SA_SET:
+            body = _sa_set_body(e["char"], e["before"], e["after"])
+        elif e["kind"] == GM_KIND_EQ_SET:
+            body = gm_write_eq_set(e["char"], e.get("flags", 0), e.get("before"), e.get("after"), mut)
+        else:
+            body = e.get("body")
+        if body is None or len(body) > 0xFFFF:
+            return None
+        b += _gm_struct.pack("<HBH", e["seq"] & 0xFFFF, e["kind"] & 0xFF, len(body)) + bytes(body)
+    return bytes(b) if len(b) <= cap else None
+
+
+def gm_try_read_ring_s180(payload, lenient: bool = False, mut=()):
+    """NetSyncGuestMenu.ReadRingImpl on the s180 engine: kind 2 decodes beside kind 1 (TryReadEqSetImpl); a body it refuses is kind 1's
+    malformed case exactly (the strict reader refuses the ring, the lenient walk flags the entry, char = its first byte or 0). ``mut``
+    "s179_reader" leaves kind 2 raw (s179's reader reproduced). Entries carry ``flags`` (0 for any other kind)."""
+    p = bytes(payload) if payload is not None else None
+    if p is None or len(p) < GM_RING_HEAD_LEN or p[0] != GM_RING_FMT:
+        return None
+    n = p[3]
+    if n > GM_RING_CAP:
+        return None
+    at, es = GM_RING_HEAD_LEN, []
+    for _k in range(n):
+        if at + GM_RING_ENTRY_HEAD_LEN > len(p):
+            return None
+        seq, kind, ln = _gm_struct.unpack_from("<HBH", p, at)
+        at += GM_RING_ENTRY_HEAD_LEN
+        if at + ln > len(p):
+            return None
+        body = p[at:at + ln]
+        e = {"seq": seq, "kind": kind, "char": 0, "flags": 0, "before": None, "after": None, "body": body, "malformed": False}
+        if kind == GM_KIND_SA_SET:
+            got = _sa_read_set(body)
+            if got is None:
+                if not lenient:
+                    return None
+                e.update(malformed=True, char=body[0] if ln > 0 else 0)
+            else:
+                e["char"], e["before"], e["after"] = got
+        elif kind == GM_KIND_EQ_SET and "s179_reader" not in mut:
+            got = gm_try_read_eq_set(body, mut)
+            if got is None:
+                if not lenient:
+                    return None
+                e.update(malformed=True, char=body[0] if ln > 0 else 0)
+            else:
+                e.update(got)
+        es.append(e)
+        at += ln
+    if at != len(p):
+        return None
+    return {"fmt": p[0], "epoch": _gm_struct.unpack_from("<H", p, 1)[0], "entries": es}
+
+
+def gm_try_walk_ring_s180(payload, mut=()):
+    """NetSyncGuestMenu.TryWalkRing on the s180 engine: the host's lenient walk."""
+    return gm_try_read_ring_s180(payload, lenient=True, mut=mut)
+
+
+def gm_write_ring_by_stage(stage: int, epoch: int, entries, cap: int = None):
+    return gm_write_ring_s180(epoch, entries, cap) if int(stage) >= 180 else gm_write_ring(epoch, entries, cap)
+
+
+def gm_try_read_ring_by_stage(stage: int, payload, lenient: bool = False):
+    return gm_try_read_ring_s180(payload, lenient) if int(stage) >= 180 else gm_try_read_ring(payload, lenient)
+
+
+# ---- section 12 (section 3.3) and the levers' masks (section 8)
+def host_apply_mask_kind_rule(sa_off: bool, eq_off: bool) -> int:
+    """NetSyncGuestMenu.HostApplyMaskKindRule: b0 unless ``sa_off``, b1 unless ``eq_off``."""
+    return (0 if sa_off else GM_APPLY_MASK_SA_SET) | (0 if eq_off else GM_APPLY_MASK_EQ_SET)
+
+
+def host_apply_mask_rule_s180(apply_off: bool) -> int:
+    """NetSyncGuestMenu.HostApplyMaskRule on the s180 engine: a bare `apply off` clears EVERY kind's bit (s179's meaning)."""
+    return host_apply_mask_kind_rule(apply_off, apply_off)
+
+
+def bench_policy_mask_rule(policy: int, mask: int) -> int:
+    """NetSyncGuestMenu.BenchPolicyMaskRule: `frame policy <hex>`'s applyMask -- b0 only with policy b1, b1 only with policy b2 -- under this
+    machine's levers ``mask``; ``policy`` -1 (unset): ``mask`` as is."""
+    if int(policy) < 0:
+        return int(mask)
+    allow = (GM_APPLY_MASK_SA_SET if int(policy) & GM_POLICY_RUNG1 else 0) | (GM_APPLY_MASK_EQ_SET if int(policy) & GM_POLICY_RUNG2 else 0)
+    return int(mask) & allow
+
+
+def gm_bench_block_bits_s180(sa_off: bool = False, eq_off: bool = False, frame_policy: int = -1) -> tuple:
+    """BenchStampPolicy / BenchStampMask: the bench (or live) section 12's (policy, applyMask) on the s180 engine -- 0x06 / 0x03 less the
+    levers, or `frame policy <hex>`'s byte and the mask a host of that policy stamps."""
+    mask = host_apply_mask_kind_rule(sa_off, eq_off)
+    if int(frame_policy) >= 0:
+        return int(frame_policy) & 0xFF, bench_policy_mask_rule(frame_policy, mask)
+    return GM_POLICY_S180, mask
+
+
+# ---- `check off <word>` (section 8): codes 7-11 after s179's 1-6
+EQ_CHECK_OWNED, EQ_CHECK_WEARABLE, EQ_CHECK_WEAPON, EQ_CHECK_ROOM, EQ_CHECK_CONSERVE = 7, 8, 9, 10, 11
+SA_CHECK_GATE_NAMES_S180 = SA_CHECK_GATE_NAMES + ("owned", "wearable", "weapon", "room", "conserve")
+
+
+def check_gate_index_s180(word) -> int:
+    """NetSyncGuestMenu.CheckGateIndex on the s180 engine: learned..conserve -> 1..11; -1 for any other word ("none" included)."""
+    return SA_CHECK_GATE_NAMES_S180.index(word) if word in SA_CHECK_GATE_NAMES_S180[1:] else -1
+
+
+def eq_check_skips_rule(check: int, gate: int) -> bool:
+    """NetSyncGuestMenu.EqCheckSkipsRule: the kind-2 gate (section 4.2's number) a code disables; conserve disables none (the apply reads it)."""
+    return {EQ_CHECK_OWNED: 10, EQ_CHECK_WEARABLE: 9, EQ_CHECK_WEAPON: 8, EQ_CHECK_ROOM: 11}.get(int(check)) == int(gate)
+
+
+def check_lever_acts_rule(check: int, bench: bool) -> int:
+    """NetSyncGuestMenu.CheckLeverActsRule (review guest-1): `conserve` acts on the selftest bench only; every other code as set."""
+    return SA_CHECK_NONE if int(check) == EQ_CHECK_CONSERVE and not bench else int(check)
+
+
+def check_gates_text_s180(check: int) -> str:
+    """NetSyncGuestMenu.CheckGatesText on the s180 engine."""
+    if int(check) == EQ_CHECK_CONSERVE:
+        return "none: the apply's conservation tripwire TWE1 is off"
+    return " and ".join(str(k) for k in range(1, 14) if sa_check_skips_rule(check, k) or eq_check_skips_rule(check, k))
+
+
+def log_guestmenu_check_off_s180(word: str) -> str:
+    g = check_gate_index_s180(word)
+    return (f"[NetSync] harness: guestmenu check off {word} -- MUTANT: the host gates skip " + ("the equipment " if g >= EQ_CHECK_OWNED else "")
+            + f"gate {check_gates_text_s180(g)} (one gate at a time; `check on` re-arms it; released with the harness)")
+
+
+# ---- THE CONSERVATION RULE (decision 8) and `host.conserve` (section 8)
+def eq_bag_live(bag, id_: int) -> int:
+    """The bag's live count of ``id_``: summed over rows with count > 0."""
+    return sum(int(r[1]) for r in (bag or ()) if r is not None and int(r[1]) > 0 and int(r[0]) == int(id_))
+
+
+def eq_conserve_of(bag, roster, party_only: bool = False) -> dict:
+    """NetSyncGuestMenu.EqConserveOf: per item id, the bag's live rows plus every slot of every roster PLAYER wearing it (NoItem excluded,
+    Moonstone included). ``roster`` holds dicts with ``equip`` (and ``party``: the proof's EqConserveMutPartyOnly counts only members with
+    info.party != 0, as FF9Item_GetEquipCount does -- benched characters still wear gear)."""
+    m: dict = {}
+    for r in bag or ():
+        if r is not None and int(r[1]) > 0 and int(r[0]) != EQ_NO_ITEM:
+            m[int(r[0])] = m.get(int(r[0]), 0) + int(r[1])
+    for q in roster or ():
+        if q is None or q.get("equip") is None or (party_only and not q.get("party", True)):
+            continue
+        for v in q["equip"][:GM_EQ_SLOTS]:
+            if int(v) != EQ_NO_ITEM:
+                m[int(v)] = m.get(int(v), 0) + 1
+    return m
+
+
+def eq_conserve_rows_of(bag, roster, ids) -> list:
+    """NetSyncGuestMenu.EqConserveRowsOf: per id (NoItem skipped) (id, the bag's live count, the slots worn across the whole roster)."""
+    v = []
+    for i in ids or ():
+        if int(i) == EQ_NO_ITEM:
+            continue
+        worn = sum(1 for q in (roster or ()) if q is not None and q.get("equip") is not None for s in q["equip"][:GM_EQ_SLOTS] if int(s) == int(i))
+        v += [int(i), eq_bag_live(bag, i), worn]
+    return v
+
+
+def eq_conserve_record_rule(before, after):
+    """NetSyncGuestMenu.EqConserveRecordRule: two EqConserveRowsOf reads of the same ids joined, (id, bag_before, worn_before, bag_after,
+    worn_after) x n; None when they do not line up."""
+    if before is None or after is None or len(before) != len(after) or len(before) % 3:
+        return None
+    r = []
+    for k in range(0, len(before), 3):
+        if before[k] != after[k]:
+            return None
+        r += [before[k], before[k + 1], before[k + 2], after[k + 1], after[k + 2]]
+    return r
+
+
+def eq_conserve_ok_rule(rec) -> bool:
+    """NetSyncGuestMenu.EqConserveOkRule: every recorded id's bag + worn total is the same after as before."""
+    if rec is None or len(rec) % 5:
+        return False
+    return all(rec[j + 1] + rec[j + 2] == rec[j + 3] + rec[j + 4] for j in range(0, len(rec), 5))
+
+
+def eq_conserve_key(rec) -> dict:
+    """`host.conserve` as AppendGuestMenu writes it: {"<id>": [bag_before, worn_before, bag_after, worn_after], ..., "ok": bool}."""
+    out = {}
+    for j in range(0, len(rec or ()) - 4, 5):
+        out[str(rec[j])] = [rec[j + 1], rec[j + 2], rec[j + 3], rec[j + 4]]
+    out["ok"] = rec is not None and eq_conserve_ok_rule(rec)
+    return out
+
+
+# ---- THE BAG TWINS (EqBagOps over a list of mutable [id, count] rows: row identity is the FF9ITEM reference)
+EQ_BAG_MUTANTS = ("no_hole_reuse",)
+
+
+def eq_bag_get(bag, id_: int):
+    """EqBagOps.GetPtr: the first row with count > 0 and this id, else None."""
+    for r in bag:
+        if int(r[1]) > 0 and int(r[0]) == int(id_):
+            return r
+    return None
+
+
+def eq_bag_add(bag, id_: int, count: int, fx=None, mut=()) -> int:
+    """EqBagOps.AddImpl (stock FF9Item_Add's body over a given list): clamp to 99, top up a live row, else reuse the FIRST hole (count <= 0),
+    else append; the achievement hook ``fx(id, count)`` after. -> the copies added."""
+    if int(id_) == EQ_NO_ITEM:
+        return 0
+    count = min(EQ_COUNT_MAX, int(count))
+    row = eq_bag_get(bag, id_)
+    if row is not None:
+        if row[1] + count > EQ_COUNT_MAX:
+            count = EQ_COUNT_MAX - row[1]
+        row[1] += count
+        if fx is not None:
+            fx(row[0], row[1])
+        return count
+    hole = None if "no_hole_reuse" in mut else next((r for r in bag if int(r[1]) <= 0), None)
+    if hole is not None:
+        hole[0], hole[1] = int(id_), count
+    else:
+        bag.append([int(id_), count])
+    if fx is not None:
+        fx(int(id_), count)
+    return count
+
+
+def eq_bag_remove(bag, id_: int, count: int) -> int:
+    """EqBagOps.Remove (stock FF9Item_Remove's body): from the first live row, at most its count. -> the copies removed."""
+    row = eq_bag_get(bag, id_)
+    if row is None:
+        return 0
+    count = min(int(count), row[1])
+    row[1] -= count
+    return count
+
+
+# ---- THE PLAN (decision 7) and THE GATES (section 4.2)
+EQ_PLAN_MUTANTS = ("offs_first", "removes_first", "have_rule")
+
+
+def eq_plan_of(bag, equip, after, mut=()) -> dict:
+    """NetSyncGuestMenu.EqPlanOfImpl: per changed slot (old, new) with old = the host's FULL-WIDTH equip (never the wire's before); per
+    touched id (first-touch order: slot order, the old piece before the new) taken / released / the bag's live count now, and THE ORDER RULE:
+    an id both released and taken adds first unless bag + released passes 99 (review save-2); otherwise remove first when bag >= taken."""
+    pl = {"old": [int(v) for v in equip[:GM_EQ_SLOTS]], "new": [int(v) for v in after[:GM_EQ_SLOTS]], "ids": [], "taken": {}, "released": {},
+          "have": {}, "remove_first": {}}
+
+    def touch(i, into):
+        if i not in pl["ids"]:
+            pl["ids"].append(i)
+        into[i] = into.get(i, 0) + 1
+    for s in range(GM_EQ_SLOTS):
+        o, n = pl["old"][s], pl["new"][s]
+        if o == n:
+            continue
+        if o != EQ_NO_ITEM:
+            touch(o, pl["released"])
+        if n != EQ_NO_ITEM:
+            touch(n, pl["taken"])
+    for i in pl["ids"]:
+        row = eq_bag_get(bag, i)
+        have = row[1] if row is not None else 0
+        pl["have"][i] = have
+        rel, tak = pl["released"].get(i, 0), pl["taken"].get(i, 0)
+        if "offs_first" in mut:
+            pl["remove_first"][i] = False
+        elif "removes_first" in mut:
+            pl["remove_first"][i] = True
+        elif rel > 0 and tak > 0 and "have_rule" not in mut:
+            pl["remove_first"][i] = have + rel > EQ_COUNT_MAX
+        else:
+            pl["remove_first"][i] = have >= tak
+    return pl
+
+
+def eq_net_of(pl: dict, i: int) -> int:
+    """GmEqPlan.NetOf: the dry run's final count, bag + released - taken (lawful in [0, 99])."""
+    return pl["have"].get(i, 0) + pl["released"].get(i, 0) - pl["taken"].get(i, 0)
+
+
+def eq_ui_busy_rule(state) -> bool:
+    """NetSyncGuestMenu.EqUiBusyRule (decision 11): Shop and PartySetting."""
+    return str(state) in ("Shop", "PartySetting")
+
+
+def eq_no_control_hud_rule(user_control: bool, state) -> bool:
+    """NetSyncGuestMenu.EqNoControlHudRule: no control on the host's own HUD (FieldHUD or WorldHUD)."""
+    return not user_control and str(state) in ("FieldHUD", "WorldHUD")
+
+
+def eq_can_equip(item, player: dict, slot: int) -> bool:
+    """NetSyncGuestMenu.EqCanEquip over a MODELLED item {"slots": the slot indexes it fits, "chars": the CharacterIds that may wear it (None =
+    any), "use": a predicate on the PLAYER or None}: the character mask, the slot type (partMask), use_condition."""
+    if item is None or player is None or not 0 <= int(slot) < GM_EQ_SLOTS:
+        return False
+    chars = item.get("chars")
+    if chars is not None and int(player["index"]) not in chars:
+        return False
+    if int(slot) not in item.get("slots", ()):
+        return False
+    use = item.get("use")
+    return bool(use(player)) if use is not None else True
+
+
+#: the gates' deletable numbers (section 4.2), and the extra mutants (EqGateMutU16Cas, EqGateMutShopPasses)
+EQ_GATE_NUMBERS = (1, 2, 3, 4, 5, 7, 8, 9, 10, 11)
+
+
+def eq_facts(**kw) -> dict:
+    """GmSaFacts for kind 2: s179's (sa_facts) plus decision 11's host scene, transition and no-control-on-the-HUD terms, and ``items`` (the
+    host's item table: {id: modelled item}, gate 5's keys and gate 9's data)."""
+    extra = {"host_scene": False, "transition": False, "no_control_hud": False, "items": {}}
+    for k in list(kw):
+        if k in extra:
+            extra[k] = kw.pop(k)
+    f = sa_facts(**dict({"apply_mask": GM_APPLY_MASK_S180, "ui_state": "Equip"}, **kw))
+    f.update(extra)
+    return f
+
+
+def eq_player(index: int, equip, *, name=None, capa: int = 0, max_capa: int = 0, basis_capa=None) -> dict:
+    """A modelled PLAYER for the kind-2 gates and apply: ``equip`` five ids (full width), cur/max capa (the rollback's witness) and
+    ``basis_capa`` (None: no derivation modelled; else FF9Play_Update re-derives cur = max = basis -- a loaded save may hold other values)."""
+    e = [int(v) for v in equip]
+    if len(e) != GM_EQ_SLOTS:
+        raise ValueError("eq_player: five slots")
+    return {"index": int(index), "equip": e, "name": name, "capa": int(capa), "max_capa": int(max_capa), "sa": set(),
+            "basis_capa": basis_capa}
+
+
+def eq_host_gates(f: dict, p, bag, e: dict, *, deleted=(), mut=()) -> int:
+    """NetSyncGuestMenu.HostEqGatesImpl: SA_PASS, or the first refusal (cheapest first, one verdict each). ``deleted`` names gates the
+    proof's mutant removes; ``f["check_off"]`` holds one lever code (EqCheckSkipsRule); ``mut`` "u16_cas" compares the CAS through a u16 cast
+    of the host's value, "shop_passes" lets Shop through gate 3."""
+    try:
+        if f is None or bag is None or e is None or e.get("before") is None or e.get("after") is None \
+                or len(e["before"]) != GM_EQ_SLOTS or len(e["after"]) != GM_EQ_SLOTS:
+            return SA_MALFORMED
+        check = int(f.get("check_off", SA_CHECK_NONE))
+
+        def on(g):
+            return g not in deleted and not eq_check_skips_rule(check, g)
+        if on(1) and (not f["caps_on"] or (int(f["apply_mask"]) & GM_APPLY_MASK_EQ_SET) == 0):
+            return SA_LEVER
+        if on(2):
+            if f["gmode"] in (2, 4):
+                return SA_BATTLE
+            if f["gmode"] not in (1, 3) or not any(m is not None for m in f["party"]):
+                return SA_BUSY
+        if on(3):
+            ui = str(f["ui_state"])
+            if ui in ("BattleHUD", "BattleResult"):
+                return SA_BATTLE
+            if f["at_title"] or sa_ui_busy_rule(ui) or (eq_ui_busy_rule(ui) and not ("shop_passes" in mut and ui == "Shop")) \
+                    or f["host_scene"] or f["transition"] or f["no_control_hud"]:
+                return SA_BUSY
+        if p is None:
+            return SA_NOT_IN_PARTY
+        if on(4) and not sa_one_member_rule(f["party"], p):
+            return SA_NOT_IN_PARTY
+        items = f["items"]
+        if on(5) and any(int(v) != EQ_NO_ITEM and int(v) not in items for v in list(e["before"]) + list(e["after"])):
+            return SA_UNKNOWN
+        if on(7):
+            cur = [int(v) & 0xFFFF if "u16_cas" in mut else int(v) for v in p["equip"]]
+            if cur == [int(v) for v in e["after"]]:
+                return SA_ALREADY
+            if cur != [int(v) for v in e["before"]]:
+                return SA_STALE
+        if on(8) and int(e["before"][0]) != EQ_NO_ITEM and int(e["after"][0]) == EQ_NO_ITEM:
+            return SA_NOT_ALLOWED
+        if on(9):
+            for s in range(GM_EQ_SLOTS):
+                nw = int(e["after"][s])
+                if nw == EQ_NO_ITEM or nw == int(p["equip"][s]):
+                    continue
+                if not eq_can_equip(items.get(nw), p, s):
+                    return EQ_NOT_EQUIPPABLE
+        pl = eq_plan_of(bag, p["equip"], e["after"])
+        if on(10) and any(eq_net_of(pl, i) < 0 for i in pl["ids"]):
+            return EQ_GONE
+        if on(11):
+            if any(int(r[1]) > EQ_COUNT_MAX for r in bag if r is not None):
+                return EQ_BAG_FULL
+            if any(eq_net_of(pl, i) > EQ_COUNT_MAX for i in pl["ids"]):
+                return EQ_BAG_FULL
+        return SA_PASS
+    except Exception:                                                   # noqa: BLE001 -- a fault answers ENGINE
+        return SA_ENGINE
+
+
+# ---- THE APPLY (section 4.3), THE TRIPWIRES (4.5) AND THE ROLLBACK (4.6) over a modelled world
+#: the apply's mutants (EqApplyMut*), the ones the stand-in models: a bare Change (a short twin return ignored), the tripwires off, an
+#: object-swap rollback (new rows, never the same references), the Moonstone counter not restored, the derived capa not restored
+#: (step 5 removed), TWE4 judged over every row (the literal old wording), a slot written before its id's moves (the old piece written
+#: over), an Off that writes the slot without adding the piece back
+EQ_APPLY_MUTANTS = ("bare_change", "tripwire_off", "object_swap_rollback", "moon_not_restored", "capa_not_restored", "twe4_every_row",
+                    "slot_before_moves", "off_no_bag_add")
+
+
+def eq_world(bag, roster, moon: int = 0, moonstone: int = None, ach_throws: bool = False) -> dict:
+    """A GmEqWorld: the bag (mutable [id, count] rows), the roster (eq_player dicts), the Moonstone counter and the Moonstone's id;
+    ``ach_throws`` is GmEqBenchFx.Throw (the bench fault: the achievement call throws -- GM2-MOON's rollback-in-the-path case, since a
+    clamped add still raises the counter and an abort at 99 nets it to 0 on its own)."""
+    return {"bag": bag, "roster": roster, "moon": int(moon), "moonstone": moonstone, "ach_throws": bool(ach_throws)}
+
+
+def _eq_bag_shape_holds(bag, snap_rows, snap_len, pl, every_row: bool) -> bool:
+    """TWE4 (review save-safety-3), modelled: every count in [0, 99]; every pre-existing index keeps its reference; a row live before keeps
+    its id and count unless the batch touches its id; a hole changes only to a released id; no id has a second live row. ``every_row``
+    (the mutant) also forbids a touched hole's reuse."""
+    touched = set(pl["ids"])
+    if any(not 0 <= int(r[1]) <= EQ_COUNT_MAX for r in bag):
+        return False
+    if len(bag) < snap_len:
+        return False
+    for k in range(snap_len):
+        row, (ref, i0, c0) = bag[k], snap_rows[k]
+        if row is not ref:
+            return False
+        if c0 > 0:
+            if (row[0] != i0 or row[1] != c0) and i0 not in touched:
+                return False
+        elif row[1] != c0 or row[0] != i0:
+            if every_row or row[0] not in pl["released"]:
+                return False
+    live = [int(r[0]) for r in bag if int(r[1]) > 0]
+    return len(live) == len(set(live))
+
+
+def eq_apply(p: dict, w: dict, e: dict, check: int = SA_CHECK_NONE, mut=()) -> tuple:
+    """NetSyncGuestMenu.HostApplyEqImpl on the modelled world: the plan's moves per id (each twin required to move exactly ONE copy; a
+    Moonstone given back first runs the counter down, the add's achievement call raises it again), then the slot writes, then the tripwires
+    TWE1 (conservation; `check off conserve` passes it), TWE2 (the slots are `after`), TWE4 (the bag's shape) and TWE5 (the Moonstone
+    counter); an abort or a trip ROLLS THE WHOLE SNAPSHOT BACK IN PLACE (the same row references, ids and counts; appended rows dropped; the
+    slots; cur/max capa; the counter). -> (result, wrote, why, conserve_record)."""
+    bag, roster = w["bag"], w["roster"]
+    snap_rows = [(r, int(r[0]), int(r[1])) for r in bag]
+    snap = {"len": len(bag), "equip": list(p["equip"]), "capa": p.get("capa", 0), "max_capa": p.get("max_capa", 0), "moon": w["moon"],
+            "M": eq_conserve_of(bag, roster)}
+    moonstone = w.get("moonstone")
+    pl = eq_plan_of(bag, p["equip"], e["after"])
+    cons_before = eq_conserve_rows_of(bag, roster, pl["ids"])
+    bare = "bare_change" in mut
+    wrote = False
+    abort = None
+
+    def fx(_i, _n):
+        if w.get("ach_throws"):
+            raise RuntimeError("s180 bench fault: the achievement call")
+        if moonstone is not None and int(_i) == int(moonstone):
+            w["moon"] += 1
+
+    def take(i):
+        return eq_bag_remove(bag, i, 1) == 1 or bare
+
+    def give(i):
+        if moonstone is not None and int(i) == int(moonstone):
+            w["moon"] -= 1
+        if "off_no_bag_add" in mut:
+            return True
+        return eq_bag_add(bag, i, 1, fx) == 1 or bare
+    if "slot_before_moves" in mut:
+        for s in range(GM_EQ_SLOTS):
+            if pl["old"][s] != pl["new"][s]:
+                wrote = True
+                p["equip"][s] = pl["new"][s]
+        pl = dict(pl, released={})                                       # the old pieces were written over: nothing to give back
+    try:
+        for i in pl["ids"]:
+            if abort:
+                break
+            for pas in (0, 1):
+                removing = pas == 0 if pl["remove_first"].get(i) else pas == 1
+                n = pl["taken"].get(i, 0) if removing else pl["released"].get(i, 0)
+                for _j in range(n):
+                    wrote = True
+                    if not (take(i) if removing else give(i)):
+                        abort = "remove" if removing else "add"
+                        break
+                if abort:
+                    break
+    except Exception:                                                   # noqa: BLE001 -- a fault rolls back, answered engine
+        abort = "fault"
+    if abort is None:
+        for s in range(GM_EQ_SLOTS):
+            if pl["old"][s] != pl["new"][s]:
+                wrote = True
+                p["equip"][s] = pl["new"][s]
+        trip = ""
+        if int(check) != EQ_CHECK_CONSERVE and eq_conserve_of(bag, roster) != snap["M"]:
+            trip += "TWE1 "
+        if [int(v) for v in p["equip"]] != [int(v) for v in e["after"]]:
+            trip += "TWE2 "
+        if not _eq_bag_shape_holds(bag, snap_rows, snap["len"], pl, "twe4_every_row" in mut):
+            trip += "TWE4 "
+        if w["moon"] != snap["moon"]:
+            trip += "TWE5 "
+        if not trip or "tripwire_off" in mut:
+            return SA_APPLIED, wrote, "", eq_conserve_record_rule(cons_before, eq_conserve_rows_of(bag, roster, pl["ids"]))
+        why = trip.strip()
+    else:
+        why = abort
+    eq_roll_back(p, w, snap_rows, snap, mut)
+    return SA_ENGINE, wrote, why, eq_conserve_record_rule(cons_before, eq_conserve_rows_of(bag, roster, pl["ids"]))
+
+
+def eq_roll_back(p: dict, w: dict, snap_rows, snap: dict, mut=()) -> None:
+    """NetSyncGuestMenu.EqRollBack, modelled: the bag IN PLACE (each pre-existing row reference keeps its index and gets its id and count
+    back; rows appended since are dropped) -- `object_swap_rollback` builds new rows instead; the slots; cur/max capa (step 5:
+    `capa_not_restored` skips it); the Moonstone counter (`moon_not_restored` skips it)."""
+    bag = w["bag"]
+    if "object_swap_rollback" in mut:
+        bag[:] = [[i0, c0] for _r, i0, c0 in snap_rows]
+    else:
+        del bag[snap["len"]:]
+        for k, (ref, i0, c0) in enumerate(snap_rows):
+            ref[0], ref[1] = i0, c0
+            bag[k] = ref
+    p["equip"][:] = snap["equip"]
+    if p.get("basis_capa") is not None:                                  # the rollback's FF9Play_Update re-derives the capa...
+        p["capa"] = p["max_capa"] = int(p["basis_capa"])
+    if "capa_not_restored" not in mut:                                  # ...and step 5 puts the snapshot's non-derived values back
+        p["capa"], p["max_capa"] = snap["capa"], snap["max_capa"]
+    if "moon_not_restored" not in mut:
+        w["moon"] = snap["moon"]
+
+
+# ---- THE GUEST: HEAD (section 5.1), THE TAIL'S EQUAL RULE, THE CHAIN, THE WAIT (decisions 12 and 13)
+def eq_head_rule(live: bool, pair_on: bool, policy: int, apply_mask: int, view, wait: bool, pending: int, stale_row: bool,
+                 mask_only: bool = False) -> int:
+    """NetSyncGuestMenu.EqHeadRuleImpl: 0 = forward; else LINK (the link, or no section 12), OLDER (pair off, or policy b2 clear -- the
+    mutant `mask_only` tests applyMask only), LEVER (applyMask b1 clear), VIEW_ONLY (no view, or the equip lane view-only), EQ_LOCAL_WAIT,
+    FULL (RingCap pending), EQ_LOCAL_STALE_ROW. ``view`` {eq_editable, wire_equip}."""
+    if not live or int(policy) < 0 or int(apply_mask) < 0:
+        return SA_LOCAL_LINK
+    if not pair_on or (not mask_only and (int(policy) & GM_POLICY_RUNG2) == 0):
+        return SA_OLDER
+    if (int(apply_mask) & GM_APPLY_MASK_EQ_SET) == 0:
+        return SA_LEVER
+    if view is None or not view.get("eq_editable") or view.get("wire_equip") is None:
+        return SA_LOCAL_VIEW_ONLY
+    if wait:
+        return EQ_LOCAL_WAIT
+    if int(pending) >= GM_RING_CAP:
+        return SA_LOCAL_FULL
+    if stale_row:
+        return EQ_LOCAL_STALE_ROW
+    return 0
+
+
+def eq_tail_equal_rule(before_equip, after_equip, bag_before, bag_after) -> bool:
+    """The TAIL's equal rule (section 5.1, GM2-SAMEROW-99): no change when the slots AND the bag are both unchanged; a bag-only change (the
+    worn piece equipped from its own stack) is NOT equal -- it sends nothing and snaps the member and the bag back."""
+    return list(before_equip) == list(after_equip) and eq_bag_totals(bag_before) == eq_bag_totals(bag_after)
+
+
+def eq_chain_before_rule(pending, char: int, wire_equip):
+    """The kind-2 CAS chain: the newest pending kind-2 entry's ``after`` for ``char``, else the wire's section-1 vector."""
+    for e in reversed(list(pending or ())):
+        if e is not None and e["kind"] == GM_KIND_EQ_SET and e["char"] == int(char) and e.get("after") is not None:
+            return list(e["after"])
+    return None if wire_equip is None else list(wire_equip)
+
+
+def eq_wait_rule(pending, char: int, kind: int) -> bool:
+    """Decision 12's one-at-a-time hold: any equipment entry in flight waits every equip press (another member's included: the bag is
+    shared), and a press of either kind on a member with an entry of the OTHER kind pending waits too (no cross-kind chain)."""
+    for e in pending or ():
+        if e is None:
+            continue
+        if e["kind"] == GM_KIND_EQ_SET and int(kind) == GM_KIND_EQ_SET:
+            if e["char"] != int(char):
+                return True
+            continue
+        if e["char"] == int(char) and e["kind"] != int(kind) and (e["kind"] == GM_KIND_EQ_SET or int(kind) == GM_KIND_EQ_SET):
+            return True                                                     # review twin-2: only when one side is kind 2 (EqWaitRuleImpl)
+    return False
+
+
+def eq_bag_totals(bag) -> dict:
+    """The ORDER-FREE bag (fp.bag_unordered's content): per id, the live total."""
+    t: dict = {}
+    for r in bag or ():
+        if r is not None and int(r[1]) > 0:
+            t[int(r[0])] = t.get(int(r[0]), 0) + int(r[1])
+    return t
+
+
+def eq_reconcile_bag(seated, host_rows, mut=()) -> list:
+    """The re-seat's bag reconcile IN PLACE (section 5.4, decision 13): the seated list keeps its row objects; each seated row's count is
+    set to the host's total for its id (0 when the host holds none: a hole), and an id the host holds that no seated row carries fills the
+    first hole or is appended. `replace_list` (the mutant) swaps in a new list of new rows. -> the seated list (the same object unless
+    replaced)."""
+    want = eq_bag_totals(host_rows)
+    if "replace_list" in mut:
+        return [[i, n] for i, n in want.items()]
+    seen = set()
+    for r in seated:
+        i = int(r[0])
+        if i in seen:
+            r[1] = 0
+            continue
+        if r[1] > 0 or i in want:
+            r[1] = want.get(i, 0)
+            if r[1] > 0:
+                seen.add(i)
+    for i, n in want.items():
+        if i in seen:
+            continue
+        hole = next((r for r in seated if int(r[1]) <= 0), None)
+        if hole is not None:
+            hole[0], hole[1] = i, n
+        else:
+            seated.append([i, n])
+        seen.add(i)
+    return seated
+
+
+# ---- the words (section 7) -- the s180 SaLineRule adds the wait and the stale row; EqLineRule names equipment
+def sa_line_rule_s180(code: int, name=None):
+    """NetSyncGuestMenu.SaLineRule on the s180 engine: s179's, plus EqLocalWait and EqLocalStaleRow."""
+    c = int(code)
+    who = name if name else "that party member"
+    if c == EQ_LOCAL_WAIT:
+        return GM_LINE_PREFIX + f"Your change to {who} is still on its way. Try again in a moment."
+    if c == EQ_LOCAL_STALE_ROW:
+        return GM_LINE_PREFIX + "That item is gone. The list has been refreshed."
+    return sa_line_rule(c, name)
+
+
+def eq_view_only_line_rule(name) -> str:
+    """NetSyncGuestMenu.EqViewOnlyLineRule."""
+    return GM_LINE_PREFIX + (name if name else "A party member") + "'s equipment differs from your partner's: view only."
+
+
+def eq_line_rule(code: int, name=None):
+    """NetSyncGuestMenu.EqLineRule: an equipment refusal's words; the kind-neutral codes keep SaLineRule's (s180), LOCKED / NOT_LEARNED /
+    STONES / SHAPE the generic refusal."""
+    c = int(code)
+    who = name if name else "that party member"
+    head = name if name else "That party member"
+    w = {SA_STALE: f"Your partner changed {who}'s equipment first. Try again.", EQ_GONE: "Your partner's game no longer has that item.",
+         EQ_BAG_FULL: "Your partner already carries 99 of those.", EQ_NOT_EQUIPPABLE: f"{head} can't equip that in your partner's game.",
+         SA_NOT_ALLOWED: f"{head} must keep a weapon.", SA_UNKNOWN: "Your partner's game doesn't have that item.",
+         SA_OLDER: "Your partner's co-op build can't change equipment yet.", SA_LOCKED: SA_WORDS_REFUSED_CHANGE,
+         SA_NOT_LEARNED: SA_WORDS_REFUSED_CHANGE, SA_STONES: SA_WORDS_REFUSED_CHANGE, SA_SHAPE: SA_WORDS_REFUSED_CHANGE}.get(c)
+    if c == SA_LOCAL_VIEW_ONLY:
+        return eq_view_only_line_rule(name)
+    if w is None:
+        return sa_line_rule_s180(c, name)
+    return GM_LINE_PREFIX + w
+
+
+def kind_answer_line_rule(kind: int, code: int, late: bool, name=None):
+    """NetSyncGuestMenu.KindAnswerLineRule: kind 2 takes EqLineRule's words (a late APPLIED says "equipment"), anything else s179's."""
+    if int(kind) != GM_KIND_EQ_SET:
+        return sa_answer_line_rule(code, late, name)
+    if late and int(code) == SA_APPLIED:
+        return GM_LINE_PREFIX + f"Your earlier change to {name if name else 'that party member'}'s equipment reached your partner's game after all."
+    return eq_line_rule(code, name)
+
+
+def host_eq_line_rule(before, after, flags: int, item_name, member) -> str:
+    """NetSyncGuestMenu.HostEqLineRule: the host's words for an APPLIED kind-2 change (one line per batch)."""
+    who = member if member else "a party member"
+    generic = GM_LINE_PREFIX + f"Your partner changed {who}'s equipment."
+    try:
+        if int(flags) & GM_EQ_FLAG_OPTIMIZE:
+            return GM_LINE_PREFIX + (f"Your partner set {who}'s equipment for learning abilities." if int(flags) & GM_EQ_FLAG_ABILITY
+                                     else f"Your partner optimized {who}'s equipment.")
+        if before is None or after is None or item_name is None or not member:
+            return generic
+        diff = [s for s in range(GM_EQ_SLOTS) if int(before[s]) != int(after[s])]
+        if len(diff) != 1:
+            return generic
+        s = diff[0]
+        off = int(after[s]) == EQ_NO_ITEM
+        nm = item_name(int(before[s]) if off else int(after[s]))
+        if not nm:
+            return generic
+        return GM_LINE_PREFIX + (f"Your partner took {nm} off {member}." if off else f"Your partner put {nm} on {member}.")
+    except Exception:                                                   # noqa: BLE001
+        return generic
+
+
+def eq_diff_text(before, after) -> str:
+    """NetSyncGuestMenu.EqDiffText: "slot 1: 112 -> 255, slot 4: 255 -> 229"; "no change" when none."""
+    parts = [f"slot {s}: {int(before[s])} -> {int(after[s])}" for s in range(min(GM_EQ_SLOTS, len(before), len(after)))
+             if int(before[s]) != int(after[s])]
+    return ", ".join(parts) if parts else "no change"
+
+
+def log_eq_host_decision(who, before, after, seq: int, res: int) -> str:
+    """NetSyncGuestMenu.NoteEqDecision: one line per decision."""
+    if int(res) == SA_APPLIED:
+        return f"[NetSync] guest menu: applied equipment for {who} ({eq_diff_text(before, after)}) seq {int(seq)}"
+    if int(res) == SA_ALREADY:
+        return f"[NetSync] guest menu: equipment for {who} already matches (seq {int(seq)}) -- nothing written"
+    return f"[NetSync] guest menu: equipment for {who} refused ({sa_result_name_s180(res)}) seq {int(seq)}"
+
+
+def log_eq_tripped(name, trip: str) -> str:
+    return f"[NetSync] guest menu: equipment for {name} TRIPPED {trip.strip()} -- rolled back, answered engine"
+
+
+def log_eq_short_return(name, abort: str) -> str:
+    return (f"[NetSync] guest menu: equipment for {name} -- the bag {abort} moved no copy after the dry run passed: rolled back, answered "
+            "engine")
+
+
+def log_eq_fresh_stale(char: int, seq: int) -> str:
+    return (f"[NetSync] guest menu: equipment for character {int(char)} answered stale without deciding (seq {int(seq)}: a ring kept "
+            "across my transport start) -- the guest presses again")
+
+
+# ---- THE LEDGER WITH THE PER-KIND DISPATCH (W1b, section 4.7)
+def host_ledger_s180() -> dict:
+    """A fresh s180 HostLedger: s179's plus the kind-2 counters, the newest verdict's kind and the fresh-ledger arm."""
+    l = host_ledger()
+    l.update(eq_intents_rx=0, eq_applied=0, eq_refused=0, eq_apply_count=0, eq_last_why=None, eq_last_char=-1, last_kind=-1,
+             fresh_stale_armed=False, fresh_stale_epoch=0)
+    return l
+
+
+def ledger_reset_for_transport(l: dict, mut=()) -> None:
+    """HostLedger.ResetForTransportImpl (review save-1): arm the kind-2 fresh rule with the epoch held (an unspent arm survives a start with
+    none; `transport_disarms` overwrites it), then Reset."""
+    if l["have_epoch"] or "transport_disarms" in mut:
+        l["fresh_stale_armed"], l["fresh_stale_epoch"] = l["have_epoch"], l["guest_epoch"]
+    ledger_reset(l)
+
+
+LEDGER_EQ_MUTANTS = ("eq_to_sa", "fresh_decides_eq", "transport_disarms")
+
+
+def ledger_intake_eq(l: dict, payload, decide, decide_eq, now: int = 0, mut=(), on_line=None) -> bool:
+    """NetSyncGuestMenu.LedgerIntakeEq / LedgerIntakeImpl on the s180 engine: kind 1 to ``decide`` exactly as ledger_intake, kind 2 to
+    ``decide_eq`` (a body that does not decode answers MALFORMED without reaching it; a ring kept across this host's transport start answers
+    its kind-2 entries STALE without deciding), any other kind OLDER; ``decide_eq`` None is the s179 host (kind 2 OLDER). ``mut`` takes
+    s179's ledger mutants plus LEDGER_EQ_MUTANTS. The totals count every kind; the eq_* counters kind 2 only."""
+    say = on_line or (lambda _t: None)
+    changed = False
+    if l is None or payload is None or decide is None:
+        return False
+    ring = gm_try_read_ring_s180(payload, lenient="strict" not in mut)
+    if ring is None:
+        return False
+    fresh_stale = l.get("fresh_stale_armed") and ring["epoch"] == l.get("fresh_stale_epoch") and "fresh_decides_eq" not in mut
+    l["fresh_stale_armed"] = False
+    if not l["have_epoch"] or ring["epoch"] != l["guest_epoch"]:
+        if l["have_epoch"]:
+            l["resets"] += 1
+            say(log_sa_epoch_changed(l["guest_epoch"], ring["epoch"], l["through"]))
+        if "no_epoch_reset" not in mut or not l["have_epoch"]:
+            ledger_reset(l)
+        l["have_epoch"], l["guest_epoch"] = True, ring["epoch"]
+        changed = True
+    if l["through"] == 0 and ring["entries"] and not ({"fresh_unseeded", "gap_waits"} & set(mut)):
+        l["through"] = sa_seq_before_rule(ring["entries"][0]["seq"])
+    for e in ring["entries"]:
+        nxt = (l["through"] + 1) & 0xFFFF if "plus_one" in mut else sa_intake_seq_rule(l["through"])
+        if e["seq"] != nxt:
+            if "repeats" in mut and not gm_seq_after(e["seq"], l["through"]):
+                (decide_eq if e["kind"] == GM_KIND_EQ_SET and decide_eq is not None else decide)(e)
+            if "gap_waits" in mut or not gm_seq_after(e["seq"], l["through"]):
+                continue
+            l["gap_skips"] += 1
+            say(log_sa_gap_skip(l["through"], e["seq"]))
+        wrote = False
+        as_sa = e["kind"] == GM_KIND_SA_SET or ("eq_to_sa" in mut and e["kind"] == GM_KIND_EQ_SET)
+        fresh_ans = bool(fresh_stale) and not as_sa and e["kind"] == GM_KIND_EQ_SET and decide_eq is not None
+        if not as_sa and e["kind"] == GM_KIND_EQ_SET and decide_eq is not None:
+            if e["malformed"] or e["before"] is None or e["after"] is None:
+                res = SA_MALFORMED
+            elif fresh_ans:
+                res = SA_STALE
+            else:
+                res, wrote = decide_eq(e)
+        elif not as_sa:
+            res = SA_OLDER
+        elif e["malformed"] or e["before"] is None or e["after"] is None:
+            res = SA_MALFORMED
+        else:
+            res, wrote = decide(e)
+        if wrote:
+            l["apply_count"] += 1
+        l["through"] = e["seq"]
+        l["last"].append(gm_sa_answer(e["seq"], e["char"], res, e["kind"]))
+        del l["last"][:-GM_ANS_CAP]
+        l["have_answer"], l["last_answer_tick"] = True, int(now)
+        l["intents_rx"] += 1
+        if res == SA_APPLIED:
+            l["applied"] += 1
+        elif res != SA_ALREADY:
+            l["refused"] += 1
+        l["last_why"], l["last_char"], l["last_kind"] = sa_result_name_s180(res), e["char"], e["kind"]
+        if e["kind"] == GM_KIND_EQ_SET:
+            if wrote:
+                l["eq_apply_count"] += 1
+            l["eq_intents_rx"] += 1
+            if res == SA_APPLIED:
+                l["eq_applied"] += 1
+            elif res != SA_ALREADY:
+                l["eq_refused"] += 1
+            l["eq_last_why"], l["eq_last_char"] = sa_result_name_s180(res), e["char"]
+        if fresh_ans and res == SA_STALE:
+            say(log_eq_fresh_stale(e["char"], e["seq"]))
+        if res in (SA_OLDER, SA_MALFORMED):
+            say(f"[NetSync] guest menu: {'equipment' if e['kind'] == GM_KIND_EQ_SET else 'support abilities'} for character {e['char']} "
+                f"refused ({sa_result_name_s180(res)}) seq {e['seq']}")
+        changed = True
+    return changed
+
+
+# ---- section 1's equipment (NP:138-139): the five u16 slots after CharId/Serial/Level/Row (u8 x4) and the four u32 stats
+def party_slot_equip(body) -> list | None:
+    """NetSyncParty.ParseParty's walk over a section-1 body -> the four seats as ``(char, [five equipment ids])`` (None = an absent seat), or
+    None when malformed. The ids are the wire's u16 (a host id above 65535 arrives aliased: only the host can tell, section 3.1)."""
+    data, off, out = bytes(body or b""), 0, []
+    end = len(data)
+    for _ in range(4):
+        if off >= end:
+            return None
+        present = data[off] != 0
+        off += 1
+        if not present:
+            out.append(None)
+            continue
+        if off + _SEAT_HEAD + 1 > end:
+            return None
+        char = data[off]
+        equip = [_gm_struct.unpack_from("<H", data, off + 20 + 2 * s)[0] for s in range(GM_EQ_SLOTS)]
+        off += _SEAT_HEAD
+        off += 1 + data[off]
+        if off > end or off + _SEAT_V9 + 1 > end:
+            return None
+        off += _SEAT_V9
+        n = data[off]
+        off += 1 + 4 * n
+        if off > end:
+            return None
+        out.append((char, equip))
+    return out
+
+
+def frame_slot_equip(payload) -> list | None:
+    """The host's party with each member's equipment, off one type-5 payload's FIRST section 1 (None without a readable one)."""
+    body = old_try_read_section(payload, SECTION_PARTY)
+    return None if body is None else party_slot_equip(body)
+
+
+def eq_ring_text(payload) -> str:
+    """A type-8 payload in words over the s180 walk (coop_peer's dump): kind 1 as s179, kind 2 its flags and diff."""
+    ring = gm_try_walk_ring_s180(payload)
+    if ring is None:
+        return f"ring {len(bytes(payload or b''))} B (does not walk)"
+    parts = []
+    for e in ring["entries"]:
+        if e["kind"] == GM_KIND_SA_SET and not e["malformed"]:
+            parts.append(f"seq {e['seq']} SA_SET char {e['char']} ({sa_diff_text(e['before'], e['after'])})")
+        elif e["kind"] == GM_KIND_EQ_SET and not e["malformed"]:
+            parts.append(f"seq {e['seq']} EQ_SET char {e['char']} flags 0x{e['flags']:02X} ({eq_diff_text(e['before'], e['after'])})")
+        elif e["malformed"]:
+            parts.append(f"seq {e['seq']} {'EQ_SET' if e['kind'] == GM_KIND_EQ_SET else 'SA_SET'} char {e['char']} MALFORMED")
+        else:
+            parts.append(f"seq {e['seq']} kind {e['kind']} ({len(e['body'])} B)")
+    return f"ring epoch {ring['epoch']} n {len(ring['entries'])}" + (": " + "; ".join(parts) if parts else "")
+
+
+def eq_answers_text(payload) -> str:
+    """A host type-5 payload's section 13 in words with the s180 result names ('' when absent)."""
+    body = old_try_read_section(payload, SECTION_MENU_ANSWERS)
+    if body is None:
+        return ""
+    a = gm_try_read_answers(body)
+    if a is None:
+        return f"; section 13 ({len(body)} B) unreadable"
+    items = ", ".join(f"{x['seq']}:{sa_result_name_s180(x['result'])}" + (" (eq)" if x["kind"] == GM_KIND_EQ_SET else "")
+                      for x in a["answers"]) or "none"
+    return f"; section 13 ({len(body)} B) guest epoch {a['guest_epoch']} through {a['through']} answers [{items}]"
+
+
+# ---- THE HARNESS (section 8): ops, usage, acks, lever keys, sentinels -- the s179 copies FROZEN above, the s180 versions BY STAGE
+GUESTMENU_OPS_S180 = GUESTMENU_OPS_S179 + ("shift",)                 # `frame policy` rides the s168 `frame` op
+GUESTMENU_ANY_ROLE_OPS_S180 = GUESTMENU_ANY_ROLE_OPS_S179
+GUESTMENU_USAGE_S180 = GUESTMENU_USAGE_S179 + ("; from s180 apply off|on [sa|eq|all], check off owned|wearable|weapon|room (any role), or "
+                                               "check off conserve, shift on|off, frame policy <hex>|off (the selftest bench)")
+GUESTMENU_ACKS_S180 = dict(GUESTMENU_ACKS_S179)
+GUESTMENU_ACKS_S180.update({
+    ("shift", "on"): ("[NetSync] harness: guestmenu shift on -- LEVER: every screen reads Shift as held (UIKeyTrigger.IsShiftKeyPressed): "
+                      "Equip's Optimize runs the Ability optimize (the selftest role only; released with the harness)"),
+    ("shift", "off"): "[NetSync] harness: guestmenu shift off",
+    ("frame", "policy", "off"): "[NetSync] harness: guestmenu frame policy off -- the bench host stamps its own policy again"})
+
+
+def log_guestmenu_apply_s180(off: bool, kind, mask: int) -> str:
+    """The `apply` ack on the s180 engine: the bare form keeps s179's words (+ the s180 tail on `off`); the per-kind form names the mask."""
+    if kind is None:
+        if off:
+            return GUESTMENU_ACKS_S179[("apply", "off")] + f" [s180: and b1 -- the equipment presses too; applyMask 0x{int(mask):02X}]"
+        return GUESTMENU_ACKS_S179[("apply", "on")]
+    return (f"[NetSync] harness: guestmenu apply {'off' if off else 'on'} {kind} -- LEVER: as a host this machine stamps section 12's applyMask "
+            f"0x{int(mask):02X} (b0 support abilities, b1 equipment; a cleared kind is refused as lever by its guest, an entry in flight "
+            "answered lever; released with the harness)")
+
+
+def log_guestmenu_frame_policy(policy: int, mask: int) -> str:
+    p = int(policy) & 0xFF
+    return (f"[NetSync] harness: guestmenu frame policy {p:02x} -- LEVER: the bench host's section 12 stamps policy 0x{p:02X} and the "
+            f"applyMask a host of that policy stamps (0x{int(mask):02X} now; at the next bench frame build; the selftest role only; released "
+            "with the harness)")
+
+
+def guestmenu_ops_by_stage_s180(stage: int) -> tuple:
+    return GUESTMENU_OPS_S180 if int(stage) >= 180 else guestmenu_ops_by_stage(stage)
+
+
+def guestmenu_usage_by_stage_s180(stage: int) -> str:
+    return GUESTMENU_USAGE_S180 if int(stage) >= 180 else guestmenu_usage_by_stage(stage)
+
+
+#: `netsync.guestmenu.lever` on the s180 engine: s179's fourteen, then `apply_mask` (0-3; the sentinel -1), `shift`, `frame_policy` after
+#: `check`. `apply` keeps on|off ("off" when ANY applyMask bit is cleared: s179's judges stay valid under GM2-REGRESS).
+GUEST_MENU_LEVER_DEFAULTS_S180 = dict(GUEST_MENU_LEVER_DEFAULTS_S179, apply_mask=GM_APPLY_MASK_S180, shift="off", frame_policy="-")
+GUEST_MENU_LEVER_WORDS_S180 = dict(GUEST_MENU_LEVER_WORDS_S179, check=("on",) + SA_CHECK_GATE_NAMES_S180[1:], apply_mask=(0, 1, 2, 3),
+                                   shift=("off", "on"), frame_policy=("-",) + tuple(f"{v:02x}" for v in range(256)))
+GUEST_MENU_RELEASE_SET_S180 = dict(GUEST_MENU_RELEASE_SET_S179, apply_mask=("apply", "off", "eq"), shift=("shift", "on"),
+                                   frame_policy=("frame", "policy", "02"))
+GUEST_MENU_RELEASE_ONE_SHOTS_S180 = dict(GUEST_MENU_RELEASE_ONE_SHOTS_S179)
+#: section 8's new keys at the catch literal's sentinels
+GUEST_MENU_HOST_EQ_SENTINELS = {"intents_rx": 0, "applied": 0, "refused": 0, "last_why": None, "last_char": -1, "apply_count": 0, "gen": 0}
+GUEST_MENU_EQ_SENTINELS = {"pending": 0, "sent": 0, "last_answer": {"seq": -1, "kind": -1, "result": None}, "reseats": 0, "bag_reseats": 0,
+                           "snapbacks": 0, "local_refusals": 0, "view_only": []}
+GUEST_MENU_SENTINELS_S180 = _ww_copy.deepcopy(GUEST_MENU_SENTINELS_S179)
+GUEST_MENU_SENTINELS_S180["lever"].update(apply_mask=-1, shift=None, frame_policy=None)
+GUEST_MENU_SENTINELS_S180["fp"]["bag_unordered"] = {"before": None, "after": None}
+GUEST_MENU_SENTINELS_S180["seat_fp"]["bag_unordered"] = None
+GUEST_MENU_SENTINELS_S180["host_fp"]["bag_unordered"] = None
+GUEST_MENU_SENTINELS_S180["host"].update(last_kind=-1, eq=_ww_copy.deepcopy(GUEST_MENU_HOST_EQ_SENTINELS), conserve={"ok": False})
+GUEST_MENU_SENTINELS_S180["eq"] = _ww_copy.deepcopy(GUEST_MENU_EQ_SENTINELS)
+GUEST_MENU_KEYS_S180 = tuple(GUEST_MENU_SENTINELS_S180)
+
+
+def guest_menu_sentinels_by_stage_s180(stage: int) -> dict:
+    return GUEST_MENU_SENTINELS_S180 if int(stage) >= 180 else guest_menu_sentinels_by_stage(stage)
+
+
+def guest_menu_lever_defaults_by_stage_s180(stage: int) -> dict:
+    return GUEST_MENU_LEVER_DEFAULTS_S180 if int(stage) >= 180 else guest_menu_lever_defaults_by_stage(stage)
+
+
+def eq_last_answer_result_word(result: int):
+    """HarnessEqLastAnswerResult: a result name (s180's), "missing" for SaResultMissing."""
+    return SA_LAST_ANSWER_MISSING if int(result) == SA_RESULT_MISSING else sa_result_name_s180(result)
+
+
+def bag_unordered_word(bag) -> str:
+    """fp.bag_unordered's ORDER-FREE bag word, modelled: "id:total" pairs ascending by id, comma-joined ('' for an empty bag)."""
+    return ",".join(f"{i}:{n}" for i, n in sorted(eq_bag_totals(bag).items()))
+
+
+# ---- THE PROOF (s180): the guest menu line's tallies BY STAGE (a FALLBACK: the bench derives them from the source)
+GUEST_MENU_PROOF_S180 = (613, 395)                 # W1l 609 / 390, then the build review fixes + 4 / 5
+GUEST_MENU_PROOF_LINES_S180 = ("[NetSync] world walk selftest: OK (534 rows, 198 mutants)",
+                               "[NetSync] seat bracket selftest: OK (19 rows, 7 mutants caught)",
+                               "[NetSync] guest menu selftest: OK (613 rows, 395 mutants caught)")
+
+
+def guest_menu_proof_by_stage_s180(stage: int) -> tuple:
+    return GUEST_MENU_PROOF_S180 if int(stage) >= 180 else guest_menu_proof_by_stage(stage)
+
+
+#: GM2's proof rows and the mutant each one catches (the engine's MutantNames / MutantRows pairs), the ones the kit twins
+GM2_PROOF_MUTANT_ROWS = {"eq_codec_no_flags_check": "codec.eq_refusals", "eq_codec_u8_slots": "codec.eq_roundtrip",
+                         "ledger_eq_falls_to_sa": "ledger.kind2_routed", "eq_bag_no_hole_reuse": "eq.bag_twin_matches_stock",
+                         "eq_serial_reads_getplayer": "eq.serial_twin_matches_stock", "eq_gate_1_deleted": "eqgate.lever",
+                         "eq_gate_2_deleted": "eqgate.mode", "eq_gate_3_deleted": "eqgate.ui_busy", "eq_gate_4_deleted": "eqgate.party",
+                         "eq_gate_5_deleted": "eqgate.unknown", "eq_gate_7_deleted": "eqgate.cas",
+                         "eq_gate_u16_cas": "eqgate.wide_cas_stale", "eq_gate_8_deleted": "eqgate.weapon",
+                         "eq_gate_9_deleted": "eqgate.equippable", "eq_gate_10_deleted": "eqgate.gone",
+                         "eq_gate_11_deleted": "eqgate.bag_full", "eq_conserve_party_only": "eq.conserve_whole_roster",
+                         "eq_order_offs_first": "eq.apply_order_counterexamples",
+                         "eq_order_removes_first": "eq.apply_order_counterexamples", "eq_tripwire_off": "eq.apply_twe1_catches_mint",
+                         "eq_bare_change": "eq.apply_trip_short_return", "eq_short_return_tripwire_off": "eq.apply_trip_short_return",
+                         "eq_swap_rollback": "eq.rollback_bag_in_place", "eq_rollback_no_derived_put": "eq.rollback_capa",
+                         "eq_rollback_unverified": "eq.rollback_repair_counted", "eq_twe4_every_row": "eq.apply_hole_reuse",
+                         "eq_moon_not_restored": "eq.moon", "eq_apply_reads_state": "eq.apply_target_is_argument",
+                         "eq_decide_impactful_touched": "eq.decide_routes_and_keeps_impactful",
+                         "eq_decide_slot_keyed": "eq.decide_routes_and_keeps_impactful", "eq_mask_kind_blind": "block.apply_mask_per_kind",
+                         "policy_no_rung2": "block.apply_mask_live", "eq_nocontrol_counts_menus": "eqhost.nocontrol_predicate",
+                         "eq_shop_not_busy": "eqgate.ui_busy", "ledger_fresh_decides_kind2": "ledger.fresh_kind2_stale",
+                         "drain_eq_unwired": "ledger.drain_routes_kind2_live", "eq_host_line_flags_ignored": "eqhost.line_words",
+                         "eq_step_no_gen": "eqhost.applied_step_gen", "eq_step_no_taught_redraw": "eqhost.applied_step_redraws",
+                         "eq_list_guard_off": "eqgui.list_guard", "abil_stamp_check_removed": "eqgui.abil_stamp_guard",
+                         "eq_redraw_drops_while_loading": "eqgui.redraw_survives_loading",
+                         "abil_redraw_drops_off_support": "eqgui.abil_redraw_any_submenu",
+                         "eq_cursor_index_only": "eqgui.inventory_cursor", "eq_ring_no_chain": "eqring.chain_before",
+                         "eq_wait_other_member_allowed": "eqring.wait_other_member",
+                         "eq_wait_cross_kind_allowed": "eqring.wait_cross_kind", "eq_bag_ignores_eq_hold": "eqring.bag_hold_whole",
+                         "eq_capture_one_path": "eqpress.paths", "capture_one_optimizer": "eqpress.opt_ability",
+                         "off_empty_forwards": "eqpress.off_empty", "eq_tail_equal_enqueues": "eqpress.opt_noop",
+                         "eq_tail_ignores_bag": "eqpress.samerow_99", "tail_before_failed_remove": "eqpress.failed_remove",
+                         "eq_head_blind": "eqpress.head_refusals", "eq_head_mask_only": "eqpress.head_older",
+                         "eq_stale_row_unchecked": "eqpress.stale_row", "eq_chain_check_off": "eqpress.chain_mismatch_refused",
+                         "eq_arm_unwatched": "eqpress.fault_snap_back", "replace_list": "eqreseat.bag_in_place",
+                         "reseat_writes_rec_item": "eqreseat.never_rec_item", "reseat_no_bag_witness": "eqreseat.bag_witness",
+                         "reseat_no_coherence": "eqreseat.coherent_members", "reseat_party_set_blind": "eqreseat.party_set",
+                         "reseat_no_gen_bump": "eqreseat.redraw_gen", "fp_bag_unordered_in_order": "fp.bag_unordered",
+                         "eq_words_kind_blind": "line.eq_answer_words", "eq_head_sa_words": "line.eq_head_words",
+                         "answer_kind_dropped": "answer.kind_carried", "frame_policy_mask_kept": "lever.frame_policy_mask",
+                         "conserve_ok_blind": "eqhost.conserve_record", "ledger_transport_disarms": "ledger.fresh_kind2_two_starts",
+                         "eq_order_have_rule": "eq.apply_order_counterexamples",
+                         "reseat_taught_on_equip_only": "eqreseat.bag_only_restamps_taught",
+                         "check_conserve_any_role": "lever.check_conserve_bench_only",
+                         "snap_back_over_own_pending": "eqpress.snap_back_defers_own_pending"}

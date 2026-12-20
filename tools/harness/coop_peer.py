@@ -503,13 +503,13 @@ def describe_frame(wtype: int, payload) -> str:
     elif wtype == TYPE_ACTION:
         return f"{name} {BW.action_text(payload)}"            # [ff9mapkit netsync s133]
     elif wtype == TYPE_RING:
-        return f"{name} {BW.sa_ring_text(payload)}"           # [ff9mapkit netsync s179] the guest's SA ring (kind 1 SA_SET)
+        return f"{name} {BW.eq_ring_text(payload)}"           # [ff9mapkit netsync s179] the guest's ring ([ff9mapkit netsync s180] + kind 2 EQ_SET)
     elif wtype == TYPE_STATE:
         # [ff9mapkit netsync s144] the host's section 7 flags byte, by name (b6 world / b7 title are s144's; an older host never
         # sets them, and a frame without section 7 -- a guest's, a pre-ring host's -- reads as before)
         view = BW.parse_dialog_section(BW.old_try_read_section(payload, BW.SECTION_DIALOG) or b"")
         menu = menu_section_text(payload)                   # [ff9mapkit netsync s168] section 12 ('' when absent)
-        menu += BW.sa_answers_text(payload)                 # [ff9mapkit netsync s179] section 13, the answers ('' when absent)
+        menu += BW.eq_answers_text(payload)                 # [ff9mapkit netsync s179] section 13 ([ff9mapkit netsync s180] s180's result names)
         if view is not None:
             names = ",".join(BW.host_flag_names(view["flags"])) or "none"
             return f"{name} {len(bytes(payload or b''))} B; section 7 flags 0x{view['flags']:02X} ({names})" + menu
@@ -1385,6 +1385,9 @@ class GuestModel:
         self._ring_char = None
         self.intent_verdict = None                         # the host's answer (a result name, "unlisted") once covered
         self.host_sa = None                                # the host's latest section-1 party with SA ids (BW.frame_slot_sa)
+        # [ff9mapkit netsync s180] THE EQUIPMENT INTENT (`--intent-eq C:flags:b0,..,b4>a0,..,a4`): one kind-2 EQ_SET ring on the same out
+        # slot; `before` omitted takes the host's section-1 slots for C (the seeded state, as a guest's before is its section-1 copy)
+        self.host_equip = None                             # the host's latest section-1 party with its slots (BW.frame_slot_equip)
         self._intent_events = []
         self._intent_waiting_said = False
         self.field = field
@@ -1496,6 +1499,9 @@ class GuestModel:
         slots = BW.frame_slot_sa(payload)
         if slots is not None:
             self.host_sa = slots
+        eq = BW.frame_slot_equip(payload)                  # [ff9mapkit netsync s180]
+        if eq is not None:
+            self.host_equip = eq
         if self._ring is None or self._ring_seq is None:
             return []
         body = BW.old_try_read_section(payload, BW.SECTION_MENU_ANSWERS)
@@ -1506,7 +1512,7 @@ class GuestModel:
         for x in a["answers"]:
             if x["seq"] == self._ring_seq:
                 res = x["result"]
-        self.intent_verdict = "unlisted" if res == BW.SA_RESULT_MISSING else BW.sa_result_name(res)
+        self.intent_verdict = "unlisted" if res == BW.SA_RESULT_MISSING else BW.sa_result_name_s180(res)   # [ff9mapkit netsync s180] 16-18 by name
         self._ring = None
         return [INTENT_VERDICT_LINE.format(seq=self._ring_seq, verdict=self.intent_verdict, epoch=a["guest_epoch"], through=a["through"])]
 
@@ -1524,8 +1530,10 @@ class GuestModel:
             if ring is not None and ring["entries"]:
                 self.ring_epoch, self._ring_seq = ring["epoch"], ring["entries"][-1]["seq"]
             self._intent_events.append(INTENT_SENT_LINE.format(epoch=self.ring_epoch if ring else "?", seq=self._ring_seq,
-                                                               text=BW.sa_ring_text(self._ring), at=float(now) - self._t0))
+                                                               text=BW.eq_ring_text(self._ring), at=float(now) - self._t0))
             return self._ring
+        if it.get("eq"):
+            return self._eq_ring_payload(it, now)          # [ff9mapkit netsync s180]
         c = int(it["char"])
         before = next((ids for slot in (self.host_sa or ()) if slot is not None for ch, ids in (slot,) if ch == c), None)
         if before is None:
@@ -1544,6 +1552,30 @@ class GuestModel:
             return None
         self._ring, self._ring_seq, self._ring_char = data, seq, c
         self._intent_events.append(INTENT_SENT_LINE.format(epoch=self.ring_epoch, seq=seq, text=BW.sa_ring_text(data),
+                                                           at=float(now) - self._t0))
+        return data
+
+    def _eq_ring_payload(self, it: dict, now: float):
+        """[ff9mapkit netsync s180] (lock held) The kind-2 ring: ``before`` the intent's own, else the host's section-1 slots for C (waiting,
+        with one line, until a frame names C); ``after`` absolute. A vector or flags that do not encode refuse locally (nothing sent)."""
+        c = int(it["char"])
+        before = it.get("before")
+        if before is None:
+            before = next((eq for slot in (self.host_equip or ()) if slot is not None for ch, eq in (slot,) if ch == c), None)
+            if before is None:
+                if not self._intent_waiting_said:
+                    self._intent_waiting_said = True
+                    self._intent_events.append(INTENT_WAITING_LINE.format(char=c))
+                return None
+        seq = int(it.get("seq") or 1)
+        data = BW.gm_write_ring_s180(self.ring_epoch, [BW.gm_eq_entry(seq, c, it["flags"], before, it["after"])])
+        if data is None:
+            self.intent_verdict = "refused locally"
+            self._intent_events.append(f"INTENT refused locally: character {c}'s equipment does not encode (five slots 0-65535, flags b0/b1 "
+                                       "only, b1 only with b0) -- nothing sent")
+            return None
+        self._ring, self._ring_seq, self._ring_char = data, seq, c
+        self._intent_events.append(INTENT_SENT_LINE.format(epoch=self.ring_epoch, seq=seq, text=BW.eq_ring_text(data),
                                                            at=float(now) - self._t0))
         return data
 
@@ -2573,6 +2605,30 @@ def _parse_intent(text: str) -> dict:
     return {"char": char, "add": add, "remove": remove}
 
 
+def _parse_intent_eq(text: str) -> dict:
+    """[ff9mapkit netsync s180] `--intent-eq C:flags:b0,b1,b2,b3,b4>a0,a1,a2,a3,a4` (255 = an empty slot). `before` may be omitted --
+    `C:flags:a0,..,a4` or `C:flags:>a0,..,a4` -- and is then the host's section-1 slots for C."""
+    parts = str(text).split(":")
+    bad = argparse.ArgumentTypeError(f"--intent-eq {text!r}: expected CHAR:FLAGS:b0,b1,b2,b3,b4>a0,a1,a2,a3,a4 (before optional; e.g. "
+                                     "0:0:>1,255,255,30,40)")
+    if len(parts) != 3:
+        raise bad
+    vecs = parts[2].split(">")
+    if len(vecs) > 2:
+        raise bad
+    try:
+        char, flags = int(parts[0], 0), int(parts[1], 0)
+        after = [int(v, 0) for v in vecs[-1].split(",") if v.strip()]
+        before = [int(v, 0) for v in vecs[0].split(",") if v.strip()] if len(vecs) == 2 and vecs[0].strip() else None
+    except ValueError:
+        raise bad from None
+    if not 0 <= char <= 255 or not 0 <= flags <= 255 or len(after) != BW.GM_EQ_SLOTS or (before is not None and len(before) != BW.GM_EQ_SLOTS):
+        raise bad
+    if any(not 0 <= v <= 0xFFFF for v in after + (before or [])):
+        raise argparse.ArgumentTypeError(f"--intent-eq {text!r}: each slot 0-65535 (255 = empty)")
+    return {"eq": True, "char": char, "flags": flags, "before": before, "after": after}
+
+
 def _parse_intent_hex(text: str) -> bytes:
     """[ff9mapkit netsync s179] `--intent-hex HEX`: NetSyncGuestMenu.ParseHexRule (1..8192 bytes, an even count of digits)."""
     got = BW.parse_hex_rule(str(text).strip())
@@ -2585,10 +2641,13 @@ def _intent_from(args):
     """[ff9mapkit netsync s179] The model's intent from `--intent-at` with `--intent` or `--intent-hex` (None without one); a ValueError
     for an incomplete or doubled request (refused before listening)."""
     at, want, raw = getattr(args, "intent_at", None), getattr(args, "intent", None), getattr(args, "intent_hex", None)
-    if at is None and want is None and raw is None:
+    eq = getattr(args, "intent_eq", None)                  # [ff9mapkit netsync s180]
+    if at is None and want is None and raw is None and eq is None:
         return None
-    if at is None or (want is None) == (raw is None):
-        raise ValueError("--intent-at S needs exactly one of --intent C:+ids:-ids or --intent-hex HEX")
+    if at is None or sum(v is not None for v in (want, raw, eq)) != 1:
+        raise ValueError("--intent-at S needs exactly one of --intent C:+ids:-ids, --intent-eq C:flags:before>after or --intent-hex HEX")
+    if eq is not None:
+        return dict(eq, at=float(at), seq=int(getattr(args, "intent_seq", 1) or 1))
     if want is not None:
         return dict(want, at=float(at), seq=int(getattr(args, "intent_seq", 1) or 1))
     return {"at": float(at), "hex": raw}
@@ -2602,8 +2661,13 @@ def _intent_text(args) -> str:
         return f"REFUSED ({err})"
     if it is None:
         return "none (no type-8 ring)"
-    what = (f"the hex ring verbatim ({len(it['hex'])} B)" if "hex" in it else
-            f"character {it['char']} +{it['add']} -{it['remove']} at seq {it['seq']} (before = the host's section-1 set)")
+    if "hex" in it:
+        what = f"the hex ring verbatim ({len(it['hex'])} B)"
+    elif it.get("eq"):                                     # [ff9mapkit netsync s180]
+        what = (f"character {it['char']} equipment -> {it['after']} flags 0x{it['flags']:02X} at seq {it['seq']} (before = "
+                + (f"{it['before']})" if it["before"] is not None else "the host's section-1 slots)"))
+    else:
+        what = f"character {it['char']} +{it['add']} -{it['remove']} at seq {it['seq']} (before = the host's section-1 set)"
     ep = getattr(args, "intent_epoch", None)
     return f"from session second {it['at']:g}: {what}; guest epoch " + ("drawn per connection" if ep is None else f"{ep} (pinned)")
 
@@ -4028,9 +4092,13 @@ def _add_guest_options(p) -> None:
     # [ff9mapkit netsync s179] THE SA INTENT (rung 1 of the guest menu): one type-8 SA_SET ring, re-sent until the host answers it
     p.add_argument("--intent-at", type=float, default=None, metavar="S",
                    help="send one support-ability change (a type-8 ring, kind 1 SA_SET) from session second S, every tick until the "
-                        "host's section 13 covers its seq; the verdict is logged (needs --intent or --intent-hex)")
+                        "host's section 13 covers its seq; the verdict is logged (needs --intent, --intent-eq or --intent-hex)")
     p.add_argument("--intent", type=_parse_intent, default=None, metavar="C:+ids:-ids",
                    help="the change: CharacterId C, ids added and removed (before = the host's section-1 set for C, sorted)")
+    # [ff9mapkit netsync s180] rung 2: one kind-2 EQ_SET ring instead (the same slot, the same re-send and verdict)
+    p.add_argument("--intent-eq", type=_parse_intent_eq, default=None, metavar="C:FLAGS:BEFORE>AFTER",
+                   help="an equipment change: CharacterId C, flags (b0 Optimize, b1 the Ability optimize), five slots each way (255 = "
+                        "empty); omit BEFORE (C:FLAGS:>AFTER) to take the host's section-1 slots for C")
     p.add_argument("--intent-hex", type=_parse_intent_hex, default=None, metavar="HEX",
                    help="a whole type-8 payload, verbatim (its epoch and last seq judge the answer): GM1-INV-x's crafted rings")
     p.add_argument("--intent-seq", type=int, default=1, metavar="N",
