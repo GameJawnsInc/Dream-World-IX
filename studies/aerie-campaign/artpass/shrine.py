@@ -256,8 +256,8 @@ def build_things():
     # WHAT THE BIRDS LEAVE (the brief, item 6: white streaks on a ledge of the far wall): where the far wall is in the
     # massif's shadow, north of the bridge line (white on sunlit limestone does not show)
     if ARGS["lime"] > 0:
-        for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 250.0), (760.0, 1700.0, 360.0)):
-            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=80.0, count=(5, 8), length=(180.0, 420.0), width=(30.0, 60.0))
+        for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 60.0), (760.0, 1700.0, 180.0)):
+            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=150.0, count=(9, 13), length=(240.0, 520.0), width=(45.0, 90.0), out=8.0)
 
 
 # --------------------------------------------------------------------------- the light

@@ -2578,6 +2578,16 @@ blue-black, and the grade left a dark red fringe under it).
   48 beside it, as the budget above; seams 0 on both, `check` no row outside the band, the Mist the same. Walked 45
   of 46 (`20261220-041312-walk_room`: the router's known miss into the cleft), the doors alone 4 of 4
   (`20261220-041905-walk_room`); the streaks show in `shrine-arrive-e0.png`.
+  **Second polish pass**: in the game's frame they were still a few short pale marks on the beds' noses. Why: the
+  far wall looks west and the camera sees it nearly edge-on, so the three perches (north 1050, 1350, 1700) stack in
+  one patch about 15 columns wide, and the two northern ones hid behind the first's beds. Now the perches stand at
+  three heights (330, 60, 180), nine to thirteen streaks each, 45 to 90 wide, 240 to 520 long, spread 150, set 8 off
+  the face (3.5 let the beds' noses cut them): the patch runs down the wall as white dribbles. Measured against the
+  first pass's plate in canvas 240 to 300 by 80 to 170: pixels lifted more than 20 levels 98 to 204, more than 30
+  levels 44 to 111. One final (the plate, 160) and the lamps-on render at 48, as before; seams 0 on both, `check` no
+  row outside the band, the Mist the same. Walked 45 of 46 (`20261220-075328-walk_room`, the same router miss into
+  the cleft, this time in the doors-alone walk too); a probe that walks north into the cleft from the lower shelf
+  lands in the Windpipe (`20261220-080229-shrine_cleft_probe`). The old renders are kept as `out/shrine/*_prepolish2*`.
 - **The Watch Steps cannot see this room's bridgehead** (below).
 - **The long stair is a foot**, and the far post stands 31 columns from the right edge.
 - **The stub is small**: 70 of deck behind the south post's foot. The cut reads from the hanging deck and the
