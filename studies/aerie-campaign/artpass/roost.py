@@ -76,7 +76,7 @@ sm = K.smooth
 
 BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
 RED_FIELD = 0.9                     # (the polish: the grade lifted the red to c81f22 at 1.0, a fifth over the palette; the battle map keeps 1.0)
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0}
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0, "weave": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -618,6 +618,19 @@ def build_nests():
     # ---- THE RED NEST, on its step; its long piece down the step's face, east of the look-at zone
     rx, rn = NEST_R
     nest(rng, (rx, rn, STEP_H - 8.0), 205.0, PLAIN, red=0.6, twigs=190, strips=14)
+    if ARGS["weave"] > 0:             # (the third polish: the rim's red strips lay under the twigs or behind the bowl: from
+        wr = np.random.default_rng(31708)     # the floor the nest read as twigs. Red woven over and under the twigs on
+        r_, z_ = 205.0, STEP_H - 8.0          # the side the camera sees; its own rng, so nothing else in the scene moves)
+        ac = math.atan2(EYE[1] - rn, EYE[0] - rx)
+        for k in range(int(round(5 * ARGS["weave"]))):
+            a0 = ac + (k - 2) * 0.5 + wr.uniform(-0.18, 0.18) - 0.35
+            span, ph = wr.uniform(0.5, 0.8), np.linspace(0, 3 * math.pi, 9) + wr.uniform(0, 3)
+            aa = a0 + np.linspace(0, span, 9)
+            rad = r_ * (1.03 + 0.03 * np.sin(ph))                # round the bowl's outer wall, in and out of the twigs
+            hh = z_ + r_ * (0.28 + 0.05 * k / 4 + 0.04 * np.sin(ph))
+            pts = np.stack([rx + np.cos(aa) * rad, rn + np.sin(aa) * rad, hh], -1)
+            K.ribbon(mb("pane"), pts, r_ * wr.uniform(0.16, 0.2), UP * 0.85 + np.array([math.cos(a0 + span / 2), math.sin(a0 + span / 2), 0.0]) * 0.5,
+                     RED * wr.uniform(0.88, 1.0))
     stp = FACES["step"]
     s0 = s_near(stp, -742.0, 292.0)
     a, na = stp.at(s0 - 46.0, STEP_H + 4.0, out=16.0)

@@ -3195,12 +3195,23 @@ and mouth come in hard beds too. Checks: the audit 0 spots of 4,829, 604 offendi
 `check` in band; the far sea `#b2afc4`; the red median `#b01c1f`; walked **34/34**
 (`.harness-runs/20261220-082458-walk_room` in the polish worktree).
 
+**The third polish pass** judged the second's hard beds in the game and kept them (thin ruled beds with flat fronts
+at the knee and the mouth, nothing too dark or odd). Then the red nest: its rim's red strips lay under the twigs or
+behind the bowl, so from the floor it read as twigs. Five red strips now wrap the bowl's front wall in and out of the
+twigs (`roost.py`, `weave`; their own rng, so nothing else moved; `weave 0` gives the old nest). Two full-size tests,
+one final. The red in the flat picture 12,600 pixels (was 11,592), 4,057 in the red nest's box (was about 3,190),
+median `#af1c1f`; in the game's frames 614 more red pixels from the Windpipe's arrival and 484 more at the red nest's
+spot (`roost-arrive-e1.png`: a red band round the nest at the top right). The audit 0 spots of 4,829, 604 offending
+render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-132600-walk_room`). On an arena
+rebake the red nest would come with the band too (the scene is shared; the battle was not rebuilt).
+
 **Weak** (after both follow-ups; the polish passes' changes marked). The shoulder is still rounded steps: ~~mesh at 18~~
 finer partings now; ~~the knee's big soft beds still read as stacked pillows beside it~~ (the second polish pass: the
 knee and the mouth in hard beds). ~~The red is a fifth
 lighter than the first final's~~ (the polish pass: `#b31c1f`). The bank in the gorge's head is the first final's
 blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade. The red nest is
-twigs on rock in half light: its red piece reads at once, the nest itself less. ~~The plain box behind the
+twigs on rock in half light: its red piece reads at once, ~~the nest itself less~~ (the third polish pass: red
+woven round its front). ~~The plain box behind the
 south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
 feathers are below the lip). No final is left.
 
