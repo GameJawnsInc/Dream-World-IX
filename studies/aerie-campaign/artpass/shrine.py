@@ -257,7 +257,7 @@ def build_things():
     # massif's shadow, north of the bridge line (white on sunlit limestone does not show)
     if ARGS["lime"] > 0:
         for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 250.0), (760.0, 1700.0, 360.0)):
-            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=70.0, count=(4, 7), length=(110.0, 320.0), width=(10.0, 20.0))
+            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=80.0, count=(5, 8), length=(180.0, 420.0), width=(30.0, 60.0))
 
 
 # --------------------------------------------------------------------------- the light

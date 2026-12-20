@@ -2515,10 +2515,14 @@ heads); beaks 2.3 radii long (knobs); a jar in front of the flame; the rag again
 blue-black, and the grade left a dark red fringe under it).
 
 **What is weak**
-- **"A wisp rising" (item 6) is not in the picture**, and the bird-streaks are a few pale strokes half a game pixel
-  wide on the far wall's shaded top north of the bridge line (canvas 275 to 287 by 96 to 112): they are there and do
-  not read. Both want a render: a wisp that is vapour and not a shape (thin, slanted with the wind, against the dark
-  wall and not against the Mist's own floor), and streaks three times as wide.
+- **"A wisp rising" (item 6) is not in the picture**: it wants a render of a wisp that is vapour and not a shape
+  (thin, slanted with the wind, against the dark wall and not against the Mist's own floor).
+- ~~The bird-streaks do not read~~ (polish pass): `bird_lime` in `shrine.py` now draws them three times as wide
+  (30 to 60), longer (180 to 420) and five to eight a perch; on the far wall's shaded top (canvas 250 to 290 by 95 to
+  135) they read as pale dribbles at the game's size. One final (the plate, lamps out, 160) and the lamps-on render at
+  48 beside it, as the budget above; seams 0 on both, `check` no row outside the band, the Mist the same. Walked 45
+  of 46 (`20261220-041312-walk_room`: the router's known miss into the cleft), the doors alone 4 of 4
+  (`20261220-041905-walk_room`); the streaks show in `shrine-arrive-e0.png`.
 - **The Watch Steps cannot see this room's bridgehead** (below).
 - **The long stair is a foot**, and the far post stands 31 columns from the right edge.
 - **The stub is small**: 70 of deck behind the south post's foot. The cut reads from the hanging deck and the
