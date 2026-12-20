@@ -1314,7 +1314,7 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
     pal = MONK_STONE if age == "monk" else BUR_STONE
     o = np.array([a[0], a[1], 0.0])
     m = mb(mat, piece)
-    cheek_tone = {}
+    cheek_tone, cheek_run = {}, {}
     us = np.array([-1.0, -0.42, 0.42, 1.0]) * half_width
     for i in range(k):
         t0, t1 = i / k, (i + 1) / k
@@ -1338,14 +1338,44 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
             for sgn in (-1, 1):
                 cc = B.pick(rng, pal, 1, 0.06)[0]
                 if one_cheek:
-                    cc = cheek_tone.setdefault(sgn, cc)
+                    cheek_tone.setdefault(sgn, cc)
+                    cheek_run.setdefault(sgn, []).append((t0 * L, t1 * L, ctop))
+                    continue
                 A.box(m, o + d * ((t0 + t1) / 2 * L) + sd * sgn * (half_width + cw / 2) + UP * ((lo + ctop) / 2), (L / k + 1.0, cw, ctop - lo),
                       cc * 0.98, R=np.stack([d, sd, UP], -1))
+    for sgn, run_ in cheek_run.items():                                # one_cheek: one stepped stone, faces only
+        _stepped_cheek(m, o, d, sd * sgn, half_width, cheek[0], lo, run_, cheek_tone[sgn] * 0.98)
     last = h0 + (h1 - h0) * (k - 0.5) / k                              # the last riser, up to the floor the flight reaches
     c = B.pick(rng, pal, 1, 0.05)[0]
     m.add([o + d * L + sd * u + UP * z for z in (last - 2, h1 - 9, h1) for u in (-half_width, half_width)],
           np.vstack([[c * 0.74] * 2, [c * 0.6] * 2, [c * 0.5] * 2]), quads=[(0, 1, 3, 2), (2, 3, 5, 4)], smooth=False)
     return k
+
+
+def _stepped_cheek(m, o, d, out, inner, width, lo, run_, col):
+    """``stair(one_cheek=True)``'s cheek on one side: a single stepped stone of faces that meet edge to edge. A box per
+    step, each overlapping the next, drew a dark hairline down the cheek's whole height at every step (the boxes'
+    buried end faces), even in one tone. ``run_`` [(s0, s1, top)] along ``d`` from ``o``; ``out`` the side's unit vector
+    (away from the flight), the cheek between ``inner`` and ``inner + width`` along it, down to ``lo``."""
+    def P(s, w, z):
+        return o + d * s + out * w + UP * z
+
+    def quad(pts, normal):
+        pts = np.asarray(pts, float)
+        if np.dot(np.cross(pts[1] - pts[0], pts[2] - pts[0]), normal) < 0:
+            pts = pts[::-1]
+        m.add(pts, col, quads=[(0, 1, 2, 3)], uv=pts[:, :2] / 100.0, smooth=False)
+    w0, w1 = inner, inner + width
+    for i, (s0, s1, top) in enumerate(run_):
+        for w, nrm in ((w1, out), (w0, -out)):                                 # the outer and inner faces
+            quad([P(s0, w, lo), P(s1, w, lo), P(s1, w, top), P(s0, w, top)], nrm)
+        quad([P(s0, w0, top), P(s1, w0, top), P(s1, w1, top), P(s0, w1, top)], UP)
+        nxt = run_[i + 1][2] if i + 1 < len(run_) else lo                      # the riser up to the next step, or the end
+        if abs(nxt - top) > 1e-6:
+            quad([P(s1, w0, min(top, nxt)), P(s1, w1, min(top, nxt)), P(s1, w1, max(top, nxt)), P(s1, w0, max(top, nxt))],
+                 d if top > nxt else -d)
+    s0, _, top0 = run_[0]
+    quad([P(s0, w0, lo), P(s0, w1, lo), P(s0, w1, top0), P(s0, w0, top0)], -d)
 
 
 def kerb(mb, rng, a, b, top, *, inner=34.0, outer=34.0, stone=(120.0, 230.0), thick=10.0, age="monk", mat="dressed", piece=0):
