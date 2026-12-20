@@ -510,6 +510,60 @@ def test_the_starts_first_step_is_walked_by_the_triangles_it_links():
     assert P._steps_linked(view.standing_at(0, 0), (0, 0), (150, 0))
 
 
+def _rim_and_flight(seam_at_rim=False, plaza=True):
+    """THE WATCH STEPS (31709), synthetic. Floor 0: a plaza (x -1000..-300) and, off its east side, a rim 140 wide (z
+    -70..70) running east to x = 0 -- no free cell on it, its lips 70 off its middle. Floor 1: the flight, x 0..600,
+    beside the rim's end, which it only touches in plan view: x = 0 is a wall between them (each floor its own vertices
+    there). The way between the floors is a seam far to the south, a band (floor 0, z -1000..-700) whose east edge the
+    flight shares. ``seam_at_rim``: the rim's end is a seam onto the flight too; ``plaza=False``: the rim's west end is
+    a wall, no plaza (the band reaches the rim's floor no more: it is the only floor-0 ground left besides the rim)."""
+    v = [(-1000, 0, -1000), (-300, 0, -1000), (-300, 0, -700), (-300, 0, -70), (-300, 0, 70), (-300, 0, 500),
+         (-1000, 0, 500),                                                   # 0-6 the plaza's ring
+         (0, 0, 70), (0, 0, -70),                                           # 7, 8 the rim's east end
+         (0, 0, -1000), (0, 0, -700),                                       # 9, 10 the seam's two ends
+         (600, 0, -1000), (600, 0, 500), (0, 0, 500)]                       # 11-13 the flight
+    rim = [(3, 8, 7), (3, 7, 4)]
+    band = [(1, 9, 10), (1, 10, 2)]
+    plz = [(6, 0, 1), (6, 1, 2), (6, 2, 3), (6, 3, 4), (6, 4, 5)] if plaza else []
+    if seam_at_rim:                                                         # the flight's west edge takes the rim's end
+        flight = [(11, 12, 13), (11, 13, 7), (11, 7, 8), (11, 8, 10), (11, 10, 9)]
+    else:
+        flight = [(11, 12, 13), (11, 13, 10), (11, 10, 9)]
+    faces = plz + rim + band + flight
+    floors = [0] * (len(plz) + len(rim) + len(band)) + [1] * len(flight)
+    return bgi.BgiWalkmesh.from_bytes(bgi.build(v, faces, floor_ids=floors).to_bytes())
+
+
+def test_a_goal_beside_a_wall_ends_on_its_own_floor_not_across_the_wall_from_it():
+    """THE WATCH STEPS (31709, spot 7): a goal nearer a wall than the controller radius is no free cell, so the route
+    ends at a free cell near it and walks the last leg straight -- unchecked, by a floor-blind A*. The nearest free cell
+    was across the wall, on a floor that only touches the goal's in plan view (the winch flight below the rim), and the
+    leg walked west through the slot wall: he stood pressing at the flight's side. The stand-in is held to the goal's
+    floor, and its leg walks triangle to triangle (_steps_linked) -- here from the plaza, along the rim."""
+    wm = _rim_and_flight()
+    start, goal = (300, 0), (-30, 0)
+    assert wm.floors_at(*goal) == [0] and wm.floors_at(108, 0) == [1]
+    assert wm.distance_to_boundary(*goal) == pytest.approx(30)
+    assert P._free(wm, 108, 0, (), cam.COLLISION_RADIUS_W, 192.0) and not P._steps_linked(wm, (108, 0), goal), \
+        "premise: the nearest free cell (two rings off the goal's) is on the flight, across the wall"
+    for wps in (P.route(wm, start, goal), P.route_avoiding(wm, start, goal, []),
+                P.route_avoiding(wm, start, goal, [], memo={}), P.route_avoiding(wm, start, goal, [], leave_wall=True)):
+        assert wps and tuple(wps[-1]) == goal
+        _walked_on_the_floor(wm, start, wps)
+        assert wps[-2][0] < -300 and wm.floors_at(*wps[-2]) == [0], wps    # the last leg leaves the plaza
+
+    # the stand-in prefers the goal's floor; a free cell across a SEAM onto it is taken only when that floor has none
+    seam = _rim_and_flight(seam_at_rim=True)
+    assert P._steps_linked(seam, (108, 0), goal)
+    wps = P.route(seam, start, goal)
+    assert wps and wps[-2][0] < -300, wps
+    lone = _rim_and_flight(seam_at_rim=True, plaza=False)
+    wps = P.route(lone, start, goal)
+    assert wps == [(108, 0), goal], wps                           # the flight's cell, then over the seam
+    _walked_on_the_floor(lone, start, wps)
+    assert P.route(_rim_and_flight(plaza=False), start, goal) is None   # no free cell anywhere on the rim's floor
+
+
 
 def test_key_move_basis_is_the_engines_rotation():
     """``FieldMapActorController``: a digital press rotated by Euler(0, (v+1)/256*360, 0). The kit's blank TWIST
