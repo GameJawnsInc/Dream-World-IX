@@ -421,13 +421,16 @@ class Gorge:
         """A stream to each part: changing one leaves the others as they were."""
         return np.random.default_rng(self.seed + k)
 
-    def _hanging(self, key, k, line, top, **kw):
-        """A face hanging under a lip down to the Mist, its going into the Mist written per vertex by height."""
+    def _hanging(self, key, k, line, top, *, step=18.0, beds=None, **kw):
+        """A face hanging under a lip down to the Mist, its going into the Mist written per vertex by height. ``step``
+        the face's mesh spacing; ``beds`` a callable in ``kit.gale_strata``'s place (None = it: the Shrine's finals). The
+        Watch Steps' polish gives its own hanging faces hard beds on a finer mesh (``watch.py: HardBeds``)."""
         rng = self.rng(k)
-        st = K.gale_strata(rng, HS + 60.0 - FOOT if key == "near" else H_TOP + 60.0 - FOOT, length_of(line), z0=FOOT, **dict(HANG, **(kw.pop("strata", None) or {})))
+        st = (beds or K.gale_strata)(rng, HS + 60.0 - FOOT if key == "near" else H_TOP + 60.0 - FOOT, length_of(line), z0=FOOT,
+                                     **dict(HANG, **(kw.pop("strata", None) or {})))
         tmp = B.MB()
         f = K.cliff(lambda _m, _p=0: tmp, rng, line, FOOT, top, side="right", hang=True, st=st, batter=0.03, relief=kw.pop("relief", 26.0),
-                    facets=(300.0, 800.0), corner=kw.pop("corner", 46.0), step=18.0, pin=42.0, lichen=0.12, streaks=0.6, shade=(260.0, -620.0, 0.5), **kw)
+                    facets=(300.0, 800.0), corner=kw.pop("corner", 46.0), step=step, pin=42.0, lichen=0.12, streaks=0.6, shade=(260.0, -620.0, 0.5), **kw)
         V = np.concatenate(tmp.V).astype(float)
         g = in_gorge(np.column_stack([_to_line(V, f.line), V[:, 2]]))          # the lip's own share of the gorge, for every bed under it
         self.mb("rock").add(V, np.concatenate(tmp.C).astype(float) * deep_of(V, g), quads=np.concatenate(tmp.Q), uv=np.stack([g, fade_of(V, g)], -1), smooth=True)
@@ -557,13 +560,15 @@ class Gorge:
         K.plan_floor(self.mb, shelf, lambda X, N: H_SHELF - 10.0 * shelf_col(X, N)[1], lambda X, N: shelf_col(X, N)[0], step=12.5)
 
     # ---- THE FAR SIDE
-    def far_rock(self, *, high=None, steps=None):
+    def far_rock(self, *, high=None, steps=None, hang=None):
         """The far side's rock and plain floors (see the module's docstring). ``high``: bedding arguments over ``BED``
         for the high wall behind the bank (None = as the Shrine's finals drew it; the Watch Steps' frames from its top
         landing are half this wall, and it gives the massif's thin unjointed beds). ``steps``: arguments over the long
         flight's ``kit.rock_steps`` call (None = as the Shrine's finals drew its foot), and 'drop': how far under the
-        walkmesh's ramp the whole flight is cut (the Watch Steps: more, thinner treads, a kerb)."""
-        far = self._hanging("far", 11, FAR_LIP, far_top)
+        walkmesh's ramp the whole flight is cut (the Watch Steps: more, thinner treads, a kerb). ``hang``: keywords over
+        the far lip's hanging face's ``_hanging`` call (None = as the Shrine's finals drew it; the Watch Steps' polish: its
+        hard beds on a finer mesh, the same beds at the same heights)."""
+        far = self._hanging("far", 11, FAR_LIP, far_top, **(hang or {}))
         # the rim's face over the winch ledge, as far east as the winch flight's cutting
         fl = WINCH_FLIGHT[0][0] - 130.0                           # the winch flight's west side
         self._standing("rim", 12, [(FAR_LIP[7][0] - 60.0, LEDGE_N), (fl + 4.0, LEDGE_N)], H_LEDGE, H_RIM, batter=0.06, relief=26.0, facets=(240.0, 600.0),
@@ -615,13 +620,13 @@ class Gorge:
                      step=25.0)
         return self.faces
 
-    def far_east(self, *, east=None, top=None):
+    def far_east(self, *, east=None, top=None, hang=None):
         """The Watch Steps' own east part, PLAIN (not seen from the Shrine: that room's pass may redraw all of it): the
         rim's front lip and the top landing's hanging to the Mist, the top landing's west wall over the rim, the top
         landing's floor, and the winch flight as plain cut steps. ``east``: bedding arguments over ``HANG`` for the big
         hanging face (the Watch Steps' brief: built in beds and joints); ``top``: that face's top as a function (x, n),
-        ``east_top`` when None."""
-        self._hanging("east", 21, FAR_EAST, east_top if top is None else top, strata=east)
+        ``east_top`` when None; ``hang``: more keywords over its ``_hanging`` call (``step``, ``beds``)."""
+        self._hanging("east", 21, FAR_EAST, east_top if top is None else top, strata=east, **(hang or {}))
         s0, s1 = STEPS
 
         def keep_w(x, n, h):

@@ -2730,10 +2730,22 @@ between a post's cut and the floor's edge (the router did not come out: twice).
 
 **What is weak**
 - **The picture is smooth at game size** (the check's four marks): large pale floors and the Mist.
-- **The windbreak is small and half behind the mirror's head** from every frame, and its lee is dark.
-- **The long flight reads as four or five big slabs with a brick cheek**: the treads are 128 deep and seen side-on.
-- **The hanging cliffs are still pillowy**: thin beds now, but each bed's face is rounded.
-- **The winch ledge's pillar and the gorge's east wall keep the module's bedding** (shared with the Shrine).
+- ~~The windbreak is small and half behind the mirror's head~~ ~~The long flight reads as slabs~~ (the follow-up's
+  items 2 and 3 answered both: twelve treads, a 300 wall with its lee lifted).
+- ~~The hanging cliffs are still pillowy~~ ~~The winch ledge's pillar keeps the module's bedding~~ **Polish pass:
+  hard beds on a fine mesh** (ARTPASS.md, *thin beds want a hard profile and a fine mesh*; the Roost's recipe):
+  `watch.py: HardBeds` takes the village bed's worn foot, round top and swell back out, and the big cliff under the
+  top landing, its run east and the far lip's face (the pillar, the gorge's east wall) are meshed at 9 for 18
+  (`--hard`, `--fine`; `gorge.py`: `_hanging(step=, beds=)`, `far_rock(hang=)`, `far_east(hang=)`, keywords whose
+  defaults are the Shrine's: its dry run is sha1 `8d10bf8c`, `e08c9e33`, `9bf06051`, `dry.png` `5cffff36` before
+  and after). The same beds at the same heights, so the Shrine still agrees where they lie. One final: seams 0,
+  the audit's worst 0.1% (was 1.8%), the open Mist median `#bbb8ca`, `art.py check` the same six marks. Walked
+  35 of 36, twice (`.harness-runs/20261220-045712-walk_room`, `20261220-050133-walk_room`): the walk to spot 7
+  (-180, -1085, the rim's south lip west of the winch flight) stops on the flight's head at (-29, -1055) with control
+  and does not move. The picture cannot do that; the player is Steiner since S10 was wired, and the room had not been
+  walked since (its last walk, 36 of 36, had Zidane). Open, for whoever owns the walk or S10.
+- **The high wall behind the top landing keeps its soft rounded beds** (a standing face, `far_rock(high=)`; the
+  polish left it): the top of every frame from the watch.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to

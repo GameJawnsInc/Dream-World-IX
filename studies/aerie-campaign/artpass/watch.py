@@ -59,7 +59,7 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -123,6 +123,32 @@ THIN = dict(unjointed=1.0, band=(45.0, 210.0), cracks=0.6)
 THIN_HANG = dict(unjointed=1.0, band=(50.0, 230.0), cracks=0.6, proud=0.2)
 
 
+class HardBeds(K.GaleStrata):
+    """THIN BEDS ARE HARD (the polish; the Roost's ``HardBeds``, ARTPASS.md: *thin beds want a hard profile and a fine
+    mesh*). The village's bed has a foot weathered back by 42 to 80, a top worn round by 18 and a swell of 30 across
+    it: on a bed 50 to 230 thick that is the whole bed, so the hanging cliffs were stacks of pillows. This takes
+    ``ARGS["hard"]`` of those back out (the foot keeps a third of its undercut: the dark line under each bed). The same
+    beds at the same heights as ``kit.gale_strata`` gives for the same stream: nothing that sits on a bed moves."""
+
+    def offset(self, X, H):
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = super().offset(X, H)
+        w = ARGS["hard"]
+        if w <= 0:
+            return o
+        k, p = self.bed(X, H)
+        ledge = np.maximum(self.ledge_floor + 0.9 * B.fbm(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + w * 0.67 * np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - K.smooth(p / 0.24))
+        o = o + w * 18.0 * K.smooth((p - 0.82) / 0.18)
+        return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5)
+
+
+# the hanging faces this room sees (the big cliff under the top landing, its run east, the winch ledge's pillar and
+# the lip along the gorge): hard beds on a mesh of 9 (at 18 a parting is a gradient 36 high). The Shrine draws the far
+# lip's face with the module's default: the same beds at the same heights, so the two rooms agree where the beds lie
+HARD = dict(beds=HardBeds, step=9.0 if ARGS["fine"] > 0 else 18.0)
+
+
 # --------------------------------------------------------------------------- the wide canvas's east end
 def build_east():
     """What the wide canvas sees east of the module's plain east part (it was laid out for 384 columns): the high
@@ -130,7 +156,7 @@ def build_east():
     to the Mist. Plain: the path goes on to the Spur Gate."""
     G._standing("high_e", 71, [W((2960.0, 990.0)), W((3050.0, 1000.0)), W((4200.0, 1180.0)), W((5900.0, 1420.0))], GG.BANK - 10.0, GG.TOP, benches=(1560.0,),
                 bench_w=(80.0, 200.0), strata=THIN)
-    G._hanging("east_e", 72, [W((2900.0, -250.0)), W((4300.0, -210.0)), W((5900.0, -120.0))], lambda x, n: np.full(np.shape(x), GG.H_TOP), strata=THIN_HANG)
+    G._hanging("east_e", 72, [W((2900.0, -250.0)), W((4300.0, -210.0)), W((5900.0, -120.0))], lambda x, n: np.full(np.shape(x), GG.H_TOP), strata=THIN_HANG, **HARD)
     K.plan_floor(G.mb, [W((2990.0, -246.0)), W((4300.0, -206.0)), W((5900.0, -116.0)), W((5900.0, 1600.0)), W((2990.0, 1150.0))],
                  lambda X, N: GG.H_TOP - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
                  step=25.0)
@@ -371,10 +397,10 @@ def build_lights():
 
 def main():
     G.near_rock(cuts=False)                   # (the Shrine's flight and cleft are its scene's own: closed here)
-    G.far_rock(high=THIN, steps=LONG)
+    G.far_rock(high=THIN, steps=LONG, hang=HARD)
     # (the hanging cliff's first 60 lie inside the winch flight's east side: at the rim's height they were a block of
     # the terrace standing in the stair, the owner's "terrace peeking out"; there the face tops at the ledge)
-    G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)))
+    G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)), hang=HARD)
     build_east()
     G.near_bridge()
     G.far_bridge(notches=((0.72, -0.69), 230.0, 420.0, 7))      # on the side away from the gorge, turned to where this camera sees them
