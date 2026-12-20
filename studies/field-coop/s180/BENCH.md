@@ -21,7 +21,7 @@ Deploy (from the repo root; always pass `--id`, never pin it in `.ff9deploy.toml
 line. Later content edits hot-reload.
 
 Offline check (from `ff9mapkit/`): `py -m ff9mapkit lint ../studies/field-coop/s180/bench/gmequip.field.toml` is clean,
-and an offline `build` disassembles to the seven `AddItem`s then `SetCharacterEquipment(2, 4, 229)` and
+and an offline `build` disassembles to the eight `AddItem`s (Bronze Gloves the last) then `SetCharacterEquipment(2, 4, 229)` and
 `SetCharacterEquipment(3, 4, 197)`, inside a once-gate on flag 14823.
 
 ## Notes for the runners
@@ -44,7 +44,15 @@ and an offline `build` disassembles to the seven `AddItem`s then `SetCharacterEq
 - **GM2-RESEAT-BAG on S reads the re-seat line's bag clause** (`; the bag already matched` / `; the bag reconciled in
   place`): the bench host never stamps `host_fp` (its one caller is the real host's section-12 build, NetSyncClient.cs:11751).
 - **GM2-WAIT's presses must land inside HoldMs (3 s).** They walk fast (no census poll between keys), and a wait that came
-  at or past HoldMs reads NOT REACHED, never red.
+  at or past HoldMs reads NOT REACHED, never red. The first NEW run walked back to the root between presses and came
+  10.8 s late, so the leg now uses in-place hops (L1/R1 on Equip, Special Equip<->Ability) in three windows: C's hat Off
+  pending, D's (Garnet's) body Off waits; C's body Off pending, C's A1 waits; C's A1 pending, C's Optimize waits. The
+  first run confirms three things, each NOT REACHED (never a false green) if wrong: `BUMP_FRAMES` = 24 against the avatar
+  tween (the plan's label check catches a swallowed key), the support list's opening row after a fast switch (`WAIT_LIT_C`),
+  and that the seat holds across Equip<->Ability. No engine lever is owed for it.
+- **The Ability-optimize piece is Bronze Gloves (102)**, given last by GMEQUIP (row 16): Steiner cannot wear the Feather
+  Hat or the Leather Wrist (K1.md). GMEQUIP is registered, so this is a content-only redeploy (no relaunch), but its once
+  flag 14823 means the bench needs its usual fresh New Game route.
 
 ## The runners (written, not run)
 

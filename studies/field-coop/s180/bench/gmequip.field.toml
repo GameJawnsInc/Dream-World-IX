@@ -3,7 +3,8 @@
 # WHY IT EXISTS. A New Game holds no spare equipment and no harness verb gives items, so after COOPPARTY (30604,
 # the party in DefaultEquipment) and GMBAG (30816, Desert Boots x1 + Gysahl Greens x1) the bag reaches only an
 # Equip into an empty slot, an Off, and an Optimize that moves the boots. The s180 rows need swap stock, a spare
-# weapon, a multi-slot Optimize, an Ability-optimize target, an x99 stack, a race piece, a Moonstone and a shop.
+# weapon, a multi-slot Optimize, an Ability-optimize target (Bronze Gloves for Steiner), an x99 stack, a race
+# piece, a Moonstone and a shop.
 # It is a separate seeder, not a GMBAG edit: s168's E1 plan relies on the boots being the only accessory candidate.
 # Route: newgame -> COOPPARTY (30604) -> GMBAG (30816) -> GMEQUIP (30817) -> the bench field.
 #
@@ -14,7 +15,8 @@
 #   * Feather Hat x1 (114, head, eq_lv 53 > Leather Hat 51) and Leather Wrist x1 (89, wrist, eq_lv 22 > Wrist 20):
 #     Zidane's head and wrist swap stock, and with the boots a real multi-slot Optimize on Zidane (head, wrist,
 #     accessory). Feather Hat teaches SA 50 Bright Eyes and SA 25 Add Status, both on Zidane's learn list and
-#     unlearned at New Game, while Leather Hat teaches nothing he can learn: the Ability-optimize target.
+#     unlearned at New Game, while Leather Hat teaches nothing he can learn. Neither piece is Steiner's to wear
+#     (CharacterMask Z/V/G), so neither is the bench's Ability-optimize target.
 #   * Iron Sword x1 (17, Steiner-only weapon, eq_lv 2 > Broadsword 1): Equip on slot 0.
 #   * Straw Hat x1 (113, head, eq_lv 0, teaches nothing): THE race piece, one copy that Vivi and Garnet (and all
 #     four) can wear. eq_lv 0 keeps it out of every Optimize while a better hat is in the bag.
@@ -25,10 +27,14 @@
 #     HP+20% 8, both on Steiner's list). Steiner's taught SAs then sum 22 stones over his 17 capacity, so s179's
 #     GM1-INV-STONES / GM1-TRIP become reachable. Only his empty slot is used: Bronze Helm / Bronze Armor stay
 #     (s179's Steiner knob +13,14).
+#   * Bronze Gloves x1 (102, wrist, eq_lv 21, worn by Steiner / Freya / Beatrix only): THE Ability-optimize target.
+#     It teaches SA 49 Antibody, on Steiner's learn list and unlearned at New Game, and his wrist is empty, so his
+#     Ability optimize (GM2-OPT-ABILITY, GM2-PATHS' E3) puts it on and changes nothing else (every piece he wears
+#     teaches him something). Given LAST so rows 9-15 keep their order; Vivi and Garnet cannot wear it.
 # The two worn pieces leave count-0 rows (FF9Item_Remove keeps the row), so the accessory candidates in the bag stay
 # the boots alone, and the bag holds real holes (GM2-HOLE). Bag rows after the route: 0-6 New Game, 7 Desert Boots,
 # 8 Gysahl Greens, 9 Feather Hat, 10 Leather Wrist, 11 Iron Sword, 12 Straw Hat, 13 Leather Shirt x99, 14 Moonstone
-# (count 0), 15 Battle Boots (count 0). No Excalibur, no Genji (no stray achievement reports).
+# (count 0), 15 Battle Boots (count 0), 16 Bronze Gloves. No Excalibur, no Genji (no stray achievement reports).
 #
 # THE ONCE FLAG IS EXPLICIT. GMBAG's hook takes the auto [[on_entry]] band's first bit (14784); an auto flag here
 # would be the same bit, so after GMBAG this hook would never fire. 14823 is the band's last bit (taken only by a
@@ -62,10 +68,10 @@ model = 212
 dialogue = "Weapons and armour, straight from Dali."
 opens_shop = 0             # stock shop 0, Dali Weapon Shop
 
-# The give order is the bag order (rows 9-15 after GMBAG); the equips run after the gives (onentry.py).
+# The give order is the bag order (rows 9-16 after GMBAG); the equips run after the gives (onentry.py).
 [[on_entry]]
 items = [["Feather Hat", 1], ["Leather Wrist", 1], ["Iron Sword", 1], ["Straw Hat", 1],
-         ["Leather Shirt", 99], ["Moonstone", 1], ["Battle Boots", 1]]
+         ["Leather Shirt", 99], ["Moonstone", 1], ["Battle Boots", 1], ["Bronze Gloves", 1]]
 equip = { garnet = { accessory = "Moonstone" }, steiner = { accessory = "Battle Boots" } }
 once = true
 flag = 14823

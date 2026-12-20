@@ -15,8 +15,9 @@ measurement: every crafted kind 2 against the live s179 host answers `older` and
 
 THE ROUTE (S, 10.1): New Game -> COOPPARTY (30604: Zidane, Vivi, Garnet, Steiner in DefaultEquipment) -> GMBAG (30816: Desert Boots, Gysahl
 Greens) -> GMEQUIP (COOP_GM_EQ_FIELD, default 30817: Feather Hat, Leather Wrist, Iron Sword, Straw Hat, Leather Shirt x99, Moonstone worn by
-Garnet, Battle Boots worn by Steiner; its once flag 14823) -> EQ_FIELD (30801) -> encounters off -> the forced selftest role; P1 `netsync
-bench 1`. Every seat is `guestmenu frame <marker>` then the REAL Menu key (coop_guest_menu._seat). THE BENCH PARTY: slot 0 the impostor
+Garnet, Battle Boots worn by Steiner, Bronze Gloves -- Steiner's Ability-optimize target; its once flag 14823) -> EQ_FIELD (30801) ->
+encounters off -> the forced selftest role; P1 `netsync bench 1`. Every seat is `guestmenu frame <marker>` then the REAL Menu key
+(coop_guest_menu._seat). THE BENCH PARTY: slot 0 the impostor
 (the first CharacterId not in my party: Freya on COOPPARTY), slots 1-3 my own members -- Vivi (the main member M, COOP_EQ_SLOT), Garnet
 (the Moonstone, COOP_EQ_MOON_SLOT), Steiner (C of the wait leg, with lit support abilities: COOP_EQ_C_SLOT). JUDGES NEVER HARD-CODE AN ITEM
 ID (BENCH.md): `before` vectors are read off my own save at the leg's start (own_equip: cb.fingerprint's `equip`, each seat a copy of
@@ -70,8 +71,9 @@ stand-in's GUEST_MENU_EQ_FAULTS, offline):
             eq.pending 0 with the didn't-reach line. GM2-LATE a second `intent duplicate` inside AnsLiveMs: the late APPLIED re-seats
             (sa.reseats +1) with 'Your earlier change to ...'s equipment reached ... after all.' LEVER `nodrop`.
   linkdown  GM2-LINKDOWN `netsync stale 1`, an E1: refused locally (eq.local_refusals +1), sent +0, the link words. LEVER `nostale`.
-  wait      GM2-WAIT C's hat Off pending (no duplicate yet): D's (M's) hat Off waits (EqLocalWait: the wait words, sent +0); C's A1 waits
-            (SA-after-EQ); the duplicate answers C; C's A1 forwards; C's accessory Off waits (EQ-after-SA); the duplicate answers it.
+  wait      GM2-WAIT in three windows, walked in place (L1/R1 on Equip, Special Equip<->Ability) so each wait lands inside HoldMs: C's
+            hat Off pending: D's (Garnet's) body Off waits (EqLocalWait: the wait words, sent +0); answered; C's body Off pending: C's A1
+            waits (SA-after-EQ); answered; C's A1 pending: C's Optimize waits (EQ-after-SA); answered (S180-DESIGN.md:176-186, :998).
   lever     GM2-LEVER three seats: `apply off eq` -- E1 refused LEVER, C's A1 forwarded and applied; `apply off sa` -- E1 forwarded and
             applied, C's A1 refused LEVER; bare `apply off` -- both refused. FAULT mask_ignored.
   inv       GM2-INV-x crafted on the bench host, ONE CASE PER FRAME (`before` my own save's): UNKNOWN (an id no table holds), PARTY (the
@@ -112,7 +114,8 @@ THE K LEGS (calibration, 10.4; COOP_EQ_LEG=k2|k3; engine-independent: they read 
 WHAT NO LEG HERE REACHES (named): every D row (the duo); GM2-CASCADE (S: Zidane, the SA-46 wearer, is not on the bench frame -- D);
 GM2-BUSY-SCENE's no-control half before a line (K3 decides the predicate); true version skew (two PCs); the PartySetting BUSY (offline).
 IN-GAME UNKNOWNS each row reports rather than assumes: the Equip screen's lists (each plan's expect names its labels: a list that opens
-elsewhere is named), whether M's Optimize / Ability optimize change slots, the knob ids, the H walk to the Merchant.
+elsewhere is named), whether M's Optimize / Ability optimize change slots, the knob ids, the H walk to the Merchant; GM2-WAIT's hops
+(BUMP_FRAMES against the avatar tween, the support list's opening row after a fast switch, the seat kept across Equip<->Ability).
 OFFLINE: tests/test_coop_guest_menu_eq_bench.py runs every S leg and the stand-in legs through the REAL Session on the s180 stand-in
 (fakegame's opt-in `guestmenu_eq` rung; the presses through its gm_eq_press seam, `before` through own_equip's): green, OLD on the s179
 stand-in, each lever exactly LEVER_PREDICTED, each GUEST_MENU_EQ_FAULTS fault exactly FAULT_REDS; the pure judges red on each wrong shape.
@@ -169,8 +172,18 @@ C_SLOT = _env_int("COOP_EQ_C_SLOT", 3, 1, 3)                    # the wait leg's
 #: the Ability optimize's member A (review bench-2): Steiner, NOT M. On Vivi, EquipForAbilityLearning (EquipUI.cs:1083-1092) strips every
 #: worn piece that teaches her nothing once any slot can learn (the Leather Wrist's AA 29 Blizzard), so her Leather Shirt (SA 38, not on
 #: her list) goes back onto GMEQUIP's x99 stack and the host refuses the whole entry bag_full. Steiner's worn pieces all teach him
-#: something (ability_strips proves it from K1's tables), and the Feather Hat / Leather Wrist are learnable for him: a clean apply.
+#: something (ability_strips proves it from K1's tables). [ff9mapkit netsync s180] CORRECTED (bench re-run 20261219-224515): the Feather
+#: Hat and the Leather Wrist are NOT his to learn from -- Items.csv's CharacterMask has Steiner's bit 0 on both (Z/V/G), and stock keeps
+#: only wearable candidates (EquipUI.cs:893-898, :1158), so his Ability optimize changed no slot. GMEQUIP now also gives Bronze Gloves
+#: (102: wrist, eq_lv 21, Steiner/Freya/Beatrix, SA 49 Antibody on his list, unlearned): ability_optimize predicts his empty wrist takes it.
 ABIL_SLOT = _env_int("COOP_EQ_ABIL_SLOT", 3, 1, 3)
+#: [ff9mapkit netsync s180] GM2-WAIT's in-place hops: the frames a shoulder key's avatar tween holds UIScene's Loading (Confirm / Cancel /
+#: Special / the bumpers dropped meanwhile; HonoAvatarTweenPosition's length is the prefab's, unpublished): a GUESS the plan's label
+#: check catches (a swallowed key reads NOT REACHED with its trail). WAIT_LIT_C: C's (Steiner's) lit support rows once his helm and
+#: armour are off -- the Broadsword's Beast Killer, the Battle Boots' MP Attack and HP+20% (K1.md) -- never GM._LIT_SAS (s168/s179's)
+BUMP_FRAMES = 24
+WAIT_LIT_C = ("Beast Killer", "MP Attack", "HP+20%")
+RESEAT_SETTLE_S = 0.4                                           # an answer's re-seat may defer a frame (ReseatWait, GM:5772): settle first
 SHOP_AT = (0.0, -1420.0)                                        # in front of GMEQUIP's Merchant at (0, -1300), facing +z
 INTENT_AT_S = 3.0
 ANSWER_S = 4.0
@@ -205,8 +218,11 @@ PRESSES = {
     "OFF_WEAPON": ("E2", M_SLOT, "M's weapon Off"),
     "SAMEROW": ("E1", M_SLOT, "M's worn shirt from its own x99 stack"),
     "WAIT_C": ("E2", C_SLOT, "C's hat Off"),
-    "WAIT_D": ("E2", M_SLOT, "D's (M's) hat Off"),
-    "WAIT_C2": ("E2", C_SLOT, "C's accessory Off"),
+    # [ff9mapkit netsync s180] GM2-WAIT's in-place hops (S180-DESIGN.md:176-186 decision 12, :998): D is any OTHER member and the
+    # cross-kind presses any EQ press on C -- so the presses are the ones a shoulder key or Special reaches inside HoldMs
+    "WAIT_D": ("E2", MOON_SLOT, "D's (Garnet's) body Off, in place: L1 from C"),
+    "WAIT_CB": ("E2", C_SLOT, "C's body Off, in place: R1 back from D"),
+    "WAIT_C2": ("E3", C_SLOT, "C's Optimize, in place: Special from the Ability screen"),
     "MOON_OFF": ("E2", MOON_SLOT, "the Moonstone Off"),
     "MOON_ON": ("E1", MOON_SLOT, "the Moonstone back on"),
     "STALEROW": ("E1", M_SLOT, "an E1 on a row the seated bag no longer holds (the stand-in leg's seeded case; never driven in game)"),
@@ -216,30 +232,65 @@ STOCK_REFUSALS = ("OFF_EMPTY", "OFF_WEAPON")
 SWAP_HATS = ("Feather Hat", "Straw Hat")                        # K1: M's head candidates in the bag (GMEQUIP)
 
 #: K1's tables for the Ability optimize (this install's Items.csv / DefaultEquipment.csv / Abilities/*.csv, read by k1_triage.py): what each
-#: bench slot wears after GMEQUIP, what each piece teaches, each member's learn list (only the entries these pieces touch), the bag's
-#: candidates and the x99 row GMEQUIP seeds.
+#: bench slot wears after GMEQUIP, what each piece teaches, each member's learn list (only the entries these pieces touch), who may wear
+#: each piece (Items.csv CharacterMask, as BENCH SLOTS: 1 Vivi, 2 Garnet, 3 Steiner), each piece's eq_lv (Quality), the bag's LIVE
+#: equipment rows (count > 0: the worn Moonstone / Battle Boots rows are count 0 and never candidates, EquipUI.cs:1049) and the x99 row.
 K1_WORN = {1: (70, 112, NO, 149, NO), 2: (57, NO, NO, 150, 229), 3: (16, 137, NO, 177, 197)}
 K1_TEACHES = {70: ("AA:25",), 112: ("AA:25",), 149: ("SA:38",), 57: ("AA:1", "AA:8", "AA:12"), 150: ("AA:1", "AA:33"), 229: ("AA:11", "SA:19"),
               16: ("SA:19",), 137: ("SA:14",), 177: ("SA:13",), 197: ("SA:12", "SA:42", "SA:6"), 114: ("SA:50", "SA:25"),
-              89: ("SA:19", "AA:29"), 192: ("SA:46", "AA:12", "AA:7"), 113: ()}
+              89: ("SA:19", "AA:29"), 192: ("SA:46", "AA:12", "AA:7"), 113: (), 102: ("SA:49",), 17: ("AA:142",)}
 K1_LEARNS = {1: {"AA:25", "AA:29", "AA:33", "SA:25"}, 2: {"AA:1", "AA:7", "AA:8", "AA:11", "AA:12"},
-             3: {"SA:6", "SA:12", "SA:13", "SA:14", "SA:19", "SA:25", "SA:50"}}
-K1_BAG = {114: (1,), 89: (2,), 192: (4,), 113: (1,)}                  # Feather Hat, Leather Wrist, Desert Boots, Straw Hat: id -> EquipUI slots
+             3: {"SA:6", "SA:12", "SA:13", "SA:14", "SA:19", "SA:25", "SA:49", "SA:50", "AA:142"}}
+#: [ff9mapkit netsync s180] the wearers (bench slots) of every piece the model reads -- the check the first model lacked: it let Steiner
+#: "learn" from the Feather Hat and the Leather Wrist, which his CharacterMask bit forbids (Items.csv rows 114 / 89: Z/V/G)
+K1_WEARS = {70: {1}, 112: {1, 2}, 149: {1, 2}, 57: {2}, 150: {1, 2}, 229: {1, 2, 3}, 16: {3}, 17: {3}, 137: {3}, 177: {3}, 197: {1, 2, 3},
+            114: {1, 2}, 89: {1, 2}, 192: {1, 2, 3}, 113: {1, 2, 3}, 102: {3}}
+K1_EQLV = {70: 1, 112: 51, 149: 102, 57: 1, 150: 103, 229: 0, 16: 1, 17: 2, 137: 56, 177: 106, 197: 161, 114: 53, 89: 22, 192: 153, 113: 0,
+           102: 21}
+#: id -> EquipUI slots: Feather Hat, Leather Wrist, Desert Boots, Straw Hat, Bronze Gloves (GMEQUIP's last give: bag row 16), the Iron
+#: Sword and the Leather Shirt x99
+K1_BAG = {114: (1,), 89: (2,), 192: (4,), 113: (1,), 102: (2,), 17: (0,), 149: (3,)}
 K1_X99 = 149                                                         # GMEQUIP's Leather Shirt x99
 
 
-def ability_strips(slot: int) -> list:
-    """EquipForAbilityLearning's strip on bench ``slot`` (EquipUI.cs:1017-1092, nothing mastered at New Game): when ANY slot can learn from
-    the bag, every worn non-weapon piece that teaches the member nothing is taken off. The pieces taken off, in slot order."""
-    learn = K1_LEARNS[int(slot)]
-    worn = K1_WORN[int(slot)]
+def ability_optimize(slot: int, bag=None) -> list:
+    """(PURE) stock's Ability optimize on bench ``slot`` (EquipForAbilityLearning, EquipUI.cs:993-1100) over K1's tables, nothing mastered
+    at New Game (every taught ability's AP left is Int32.MaxValue, :1142-1147 / :1208, so the AP tie-break never decides): per slot the
+    worn piece seeds the learn pick when it is learnable (:1034), a bag piece the member can WEAR in that slot (CanEquip :893-898: the
+    CharacterMask and the slot) replaces it only with a STRICTLY lower eq_lv (:1064) -- and only such a bag pick sets canLearn; then each
+    learn pick is worn (:1084), and with canLearn every other non-weapon worn piece that teaches nothing is taken off (:1088-1092).
+    Without canLearn, stock falls back to the strongest (canEquip): not modelled -- the bench never meets it on A (its worn gear all
+    teaches). Stock's duplicate collapse (:1181) never bites here: no two candidates share wearers and learnable set. ``bag`` an
+    override of K1_BAG's keys (ids with a live row). -> the five ids after the press."""
+    slot = int(slot)
+    learn, worn = K1_LEARNS[slot], list(K1_WORN[slot])
+    rows = K1_BAG if bag is None else {i: K1_BAG[i] for i in bag}
 
     def learnable(i):
-        return i != NO and any(a in learn for a in K1_TEACHES.get(i, ()))
-    can_learn = any(learnable(i) and s in slots for i, slots in K1_BAG.items() for s in range(5))
-    if not can_learn:
-        return []
-    return [w for s, w in enumerate(worn) if s != 0 and w != NO and not learnable(w)]
+        return i != NO and slot in K1_WEARS.get(i, ()) and any(a in learn for a in K1_TEACHES.get(i, ()))
+    picks, can_learn = [NO] * 5, False
+    for s in range(5):
+        pick, lv = NO, float("inf")
+        if worn[s] != NO and learnable(worn[s]):
+            pick, lv = worn[s], K1_EQLV[worn[s]]
+        for i, slots in rows.items():
+            if s in slots and slot in K1_WEARS.get(i, ()) and K1_EQLV[i] < lv and learnable(i):
+                pick, lv, can_learn = i, K1_EQLV[i], True
+        picks[s] = pick
+    after = list(worn)
+    for s in range(5):
+        if picks[s] != NO:
+            after[s] = picks[s]
+        elif can_learn and s != 0 and worn[s] != NO:
+            after[s] = NO
+    return after
+
+
+def ability_strips(slot: int) -> list:
+    """EquipForAbilityLearning's strip on bench ``slot`` (ability_optimize): the worn non-weapon pieces taken off and NOT replaced, in slot
+    order (each goes back to the bag: onto the x99 stack for a Leather Shirt)."""
+    worn, after = K1_WORN[int(slot)], ability_optimize(slot)
+    return [w for s, w in enumerate(worn) if s != 0 and w != NO and after[s] == NO]
 
 
 def _equip_steps(down: int, labels) -> tuple:
@@ -266,8 +317,18 @@ PLANS = {
     "OFF_WEAPON": [("Equip", M_SLOT, _off_steps(0))],
     "SAMEROW": [("Equip", M_SLOT, _equip_steps(3, ("Leather Shirt",)))],
     "WAIT_C": [("Equip", C_SLOT, _off_steps(1))],
-    "WAIT_D": [("Equip", M_SLOT, _off_steps(1))],
-    "WAIT_C2": [("Equip", C_SLOT, _off_steps(4))],
+    # [ff9mapkit netsync s180] a screen written "@<ui>" is IN PLACE: no root, no goto (drive_plan). The shoulder keys switch the shown
+    # member on Equip.SubMenu / Equip.Equipment keeping the group, the Off menu and the slot (EquipUI.cs:458-509, SwitchCharacter :973 never
+    # moves currentEquipPart); the label check after the tween proves the switch landed (an empty slot reads ':', so the rows checked are
+    # FULL ones that differ per member: Garnet's Silk Shirt, Steiner's Bronze Armor). From C's hat (slot 1): L1 -> Garnet (MOON_SLOT,
+    # FF9Play_GetPrev), down x2 -> her body
+    "WAIT_D": [("@Equip", MOON_SLOT, (("key", "l1"), ("settle", BUMP_FRAMES), ("key", "down"), ("key", "down"), ("label", ("Silk Shirt",)),
+                                      ("key", "confirm")))],
+    "WAIT_CB": [("@Equip", C_SLOT, (("key", "r1"), ("settle", BUMP_FRAMES), ("label", ("Bronze Armor",)), ("key", "confirm")))],
+    # from the support list: Cancel -> Ability.SubMenu, Special there is stock's fast switch to Equip, same member (AbilityUI.cs:625-637);
+    # the Optimize's HEAD runs the wait rule before stock's body (EqPressHead, EquipUI.cs:348), so an E3 waits like an E2
+    "WAIT_C2": [("@Ability", C_SLOT, (("key", "cancel"), ("group", "Ability.SubMenu"), ("key", "special"), ("group", "Equip.SubMenu"),
+                                      ("bar", ("Optimize",))))],
     "MOON_OFF": [("Equip", MOON_SLOT, _off_steps(4))],
     "MOON_ON": [("Equip", MOON_SLOT, _equip_steps(4, ("Moonstone",)))],
     "STALEROW": [("Equip", M_SLOT, _equip_steps(4, ("Desert Boots",)))],
@@ -368,8 +429,8 @@ ROWS = {
                 "line",
     "GM2-LATE": "after the drop, a second `intent duplicate` inside AnsLiveMs: sa.reseats +1 with the reached-after-all line",
     "GM2-LINKDOWN": "under `netsync stale 1` an E1 is refused locally (eq.local_refusals +1), sent +0, the link words",
-    "GM2-WAIT": "C's equip pending: D's equip waits, C's A1 waits; answered; C's A1 forwards; C's equip waits; answered -- the wait words, "
-                "sent +0 on each wait",
+    "GM2-WAIT": "C's equip pending: D's equip waits; answered; C's equip pending: C's A1 waits; answered; C's A1 pending: C's equip waits; "
+                "answered -- the wait words, sent +0 on each wait",
     "GM2-LEVER": "`apply off eq`: E1 LEVER, A1 applied; `apply off sa`: E1 applied, A1 LEVER; bare `apply off`: both LEVER",
     "GM2-TRIP": "`check off owned` + a crafted not-owned equip: answered engine with one write pass, applied +0; a probe at the host's slots "
                 "answers already",
@@ -1315,24 +1376,47 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False, fast: bool = False
     ``none_ok``: a walk that reached its last key with NO census is the outcome (stock's own refusal before the bracket). Never Cancels
     back after the press (a forward's HoldMs runs from it). ``fast`` ([ff9mapkit netsync s180], GM2-WAIT's presses, which must land inside
     the pending entry's 3 s HoldMs): an intermediate 'key' step settles menu_pick's own pace (10 frames) instead of polling the census for
-    STEP_S -- the census cannot count before the last step, and the last step still polls. -> {reached, forwarded, why, before, after, line,
-    trail}."""
+    STEP_S -- the census cannot count before the last step, and the last step still polls; an intermediate 'bar' highlights its label and
+    presses Confirm bare (10 frames, not menu_pick's 25, and no census poll: the next step's group / expect poll is the wait).
+    IN PLACE ([ff9mapkit netsync s180], GM2-WAIT's hops): a try whose screen is "@<ui>" starts where the menu already is -- no
+    _back_to_root, no goto_screen -- and is refused ("not in place on <ui>") unless ui_state is <ui>. Two more step kinds: ("settle", n)
+    waits n frames (a shoulder key's tween); ("label", (labels...)) polls menu_label into ``labels`` for SEL_S, else the try stops with the
+    trail (a swallowed key is NOT REACHED, never a press on the wrong member). -> {reached, forwarded, why, before, after, line, trail}."""
     rec = {"reached": False, "forwarded": False, "why": "no try ran", "before": None, "after": None, "line": None, "trail": []}
     trail = rec["trail"]
     for screen, char, steps in tries:
-        if not GM._back_to_root(g):
-            rec["why"] = f"not on the root ({g.state.ui_state!r})" + GM._trail_text(trail)
-            return rec
-        before = snap(g.state)
-        trail.append(f"{screen} c{char}")
-        state, why = GM.goto_screen(g, screen, char=char)
-        if state is None:
-            rec["why"] = why + GM._trail_text(trail)
-            continue
+        if screen.startswith("@"):
+            screen = screen[1:]
+            if g.state.ui_state != screen:
+                rec["why"] = f"not in place on {screen} (ui {g.state.ui_state!r}; read {GM._where(g)})" + GM._trail_text(trail)
+                continue
+            before = snap(g.state)
+            trail.append(f"@{screen} c{char}")
+            state = screen
+        else:
+            if not GM._back_to_root(g):
+                rec["why"] = f"not on the root ({g.state.ui_state!r})" + GM._trail_text(trail)
+                return rec
+            before = snap(g.state)
+            trail.append(f"{screen} c{char}")
+            state, why = GM.goto_screen(g, screen, char=char)
+            if state is None:
+                rec["why"] = why + GM._trail_text(trail)
+                continue
         census = _census(before)
         hit, stop, whys, walked = None, None, [], False
         for i, step in enumerate(steps):
             kind = step[0]
+            if kind == "settle":
+                g.wait_frames(int(step[1]))
+                continue
+            if kind == "label":
+                want = tuple(step[1])
+                if cb.poll(g, lambda s, w=want: getattr(s, "menu_label", None) in w, GM.SEL_S, f"{screen}: the label {want}") is None:
+                    stop = f"{screen}: the label read {GM._where(g)}, not one of {want}"
+                    break
+                trail.append(GM._where(g))
+                continue
             if kind == "expect":
                 stop = GM._expect_step(g, screen, "E", step, trail, whys)
                 if stop:
@@ -1348,9 +1432,15 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False, fast: bool = False
             if kind == "bar":
                 # [ff9mapkit netsync s180] all four directions: a later label walks BACK from the end an earlier one's walk stopped on
                 # (menu_pick raises on a stall or a wrap and never confirms the wrong button)
-                if not any(GM._pick(g, lb, directions=("right", "down", "left", "up"), why=whys) for lb in step[1]):
+                bare = fast and i < len(steps) - 1          # [ff9mapkit netsync s180] a hop's bar: highlight, then a bare Confirm
+                if not any(GM._pick(g, lb, confirm=not bare, directions=("right", "down", "left", "up"), why=whys) for lb in step[1]):
                     stop = f"{screen}: no {step[1]} on the bar ({'; '.join(whys)})"
                     break
+                if bare:
+                    g.press("confirm")
+                    g.wait_frames(10)                       # menu_pick's own key pace (its 25-frame confirm wait dropped)
+                    trail.append(GM._where(g))
+                    continue
             elif kind == "key":
                 g.press(step[1])
             else:
@@ -1376,7 +1466,7 @@ def drive_plan(g, ctx: dict, tries, *, none_ok: bool = False, fast: bool = False
 
 
 #: [ff9mapkit netsync s180] the presses that must land inside a pending entry's HoldMs (GM2-WAIT): drive_plan's fast walk
-FAST_PRESSES = frozenset({"WAIT_D", "WAIT_C2"})
+FAST_PRESSES = frozenset({"WAIT_D", "WAIT_CB", "WAIT_C2"})
 
 
 def eq_press(g, ctx: dict, name: str) -> dict:
@@ -1391,6 +1481,18 @@ def sa_press_at(g, ctx: dict, slot: int) -> dict:
         return {"reached": False, "forwarded": False, "why": f"no lit support abilities known for bench slot {slot}", "before": None,
                 "after": None, "line": None, "trail": []}
     return drive_plan(g, ctx, [("Ability", int(slot), (("bar", ("Equip",)), ("expect", "Ability.SupportAbility", lit), ("key", "confirm")))])
+
+
+def sa_press_here(g, ctx, slot):
+    """[ff9mapkit netsync s180] GM2-WAIT's A1 on C WITHOUT the root (positional only: the stand-in's seam replaces it): from the Equip
+    screen the hop -- Cancel to Equip.SubMenu, Special (stock's fast switch to the Ability screen, same member: EquipUI.cs:436-455), the
+    bar's Equip -- then the support list on one of WAIT_LIT_C and its Confirm; already on the Ability screen (the support list), the
+    Confirm in place. The group poll before Special is load-bearing: Special ON a support row is A2, a write (AbilityUI.cs:665)."""
+    if g.state.ui_state == "Equip":
+        steps = (("key", "cancel"), ("group", "Equip.SubMenu"), ("key", "special"), ("group", "Ability.SubMenu"), ("bar", ("Equip",)),
+                 ("expect", "Ability.SupportAbility", WAIT_LIT_C), ("key", "confirm"))
+        return drive_plan(g, ctx, [("@Equip", int(slot), steps)], fast=True)
+    return drive_plan(g, ctx, [("@Ability", int(slot), (("expect", "Ability.SupportAbility", WAIT_LIT_C), ("key", "confirm")))], fast=True)
 
 
 def _settle(g, seconds: float = 0.5) -> dict:
@@ -1657,6 +1759,14 @@ def _leg_linkdown(g, led: cb.Ledger, ctx: dict) -> None:
 
 
 def _leg_wait(g, led: cb.Ledger, ctx: dict) -> None:
+    """GM2-WAIT in THREE WINDOWS, each one pending entry and the press that must wait on it, walked IN PLACE so each wait lands inside
+    HoldMs ([ff9mapkit netsync s180]: the first bench walked root -> another member's Equip between them and came 10.8 s after the
+    forward, past the 3 s hold). Decision 12 (S180-DESIGN.md:176-186) and the row (:998) fix neither the order nor one shared window:
+      W1 C's hat Off pending (from the root) -> D's body Off (L1 to Garnet) waits; the duplicate answers C;
+      W2 C's body Off (R1 back) pending -> C's A1 (Cancel, Special to the Ability screen) waits (SA-after-EQ); the duplicate answers C;
+      W3 C's A1 (in place on the support list) pending -> C's Optimize (Cancel, Special back to Equip) waits (EQ-after-SA); answered.
+    Each wait's clock is its OWN window's forward; no cancel_out between windows; a short settle after each answer lets a deferred
+    re-seat land (a press while C's re-seat waits is refused SaLocalFull, GM:5772 -- not the wait words)."""
     ok, why, _s = _seat(g, ctx)
     if not ok:
         led.unreached(("GM2-WAIT",), why)
@@ -1664,29 +1774,41 @@ def _leg_wait(g, led: cb.Ledger, ctx: dict) -> None:
     steps = []
     seq = _seq(snap(g.state))
     r = eq_press(g, ctx, "WAIT_C")
-    t_send = time.time()                                    # [ff9mapkit netsync s180] each wait press is timed from its pending forward
+    t1 = time.time()                                        # [ff9mapkit netsync s180] each wait press is timed from its window's forward
     steps.append(("C's hat Off", r, "fwd", None))
     if r.get("forwarded"):
         rd = eq_press(g, ctx, "WAIT_D")
-        steps.append(("D's hat Off", rd, "wait", time.time() - t_send))
-        ra = sa_press_at(g, ctx, C_SLOT)
-        steps.append(("C's A1", ra, "wait", time.time() - t_send))
+        steps.append(("D's body Off (L1, in place)", rd, "wait", time.time() - t1))
         _intent(g, ctx, "duplicate")
         ans = _answered(g, seq)
-        steps.append(("the duplicate (C's equipment)", {"reached": True}, "ans",          # the AWAITED seq, not any applied answer
+        steps.append(("the duplicate (C's hat)", {"reached": True}, "ans",                # the AWAITED seq, not any applied answer
                       _last(ans) == {"seq": int(seq), "kind": BW.GM_KIND_EQ_SET, "result": "applied"}))
+        _settle(g, RESEAT_SETTLE_S)
         seq2 = _seq(snap(g.state))
-        r2 = sa_press_at(g, ctx, C_SLOT)
-        t_send2 = time.time()
-        steps.append(("C's A1 (now free)", r2, "fwd", None))
-        if r2.get("forwarded"):
-            rc = eq_press(g, ctx, "WAIT_C2")
-            steps.append(("C's accessory Off", rc, "wait", time.time() - t_send2))
+        rb = eq_press(g, ctx, "WAIT_CB")
+        t2 = time.time()
+        steps.append(("C's body Off (R1, in place)", rb, "fwd", None))
+        if rb.get("forwarded"):
+            ra = sa_press_here(g, ctx, C_SLOT)
+            steps.append(("C's A1 (Special to the Ability screen)", ra, "wait", time.time() - t2))
             _intent(g, ctx, "duplicate")
-            ans2 = _sa_answered(g, seq2)
-            la2 = _sa(ans2).get("last_answer") or {}
-            steps.append(("the duplicate (C's support ability)", {"reached": True}, "ans",
-                          la2.get("seq") == int(seq2) and la2.get("result") == "applied"))
+            ans2 = _answered(g, seq2)
+            steps.append(("the duplicate (C's body)", {"reached": True}, "ans",
+                          _last(ans2) == {"seq": int(seq2), "kind": BW.GM_KIND_EQ_SET, "result": "applied"}))
+            _settle(g, RESEAT_SETTLE_S)
+            if ra.get("reached"):
+                seq3 = _seq(snap(g.state))
+                r3 = sa_press_here(g, ctx, C_SLOT)
+                t3 = time.time()
+                steps.append(("C's A1 (now free, in place)", r3, "fwd", None))
+                if r3.get("forwarded"):
+                    rc = eq_press(g, ctx, "WAIT_C2")
+                    steps.append(("C's Optimize (Special back to Equip)", rc, "wait", time.time() - t3))
+                    _intent(g, ctx, "duplicate")
+                    ans3 = _sa_answered(g, seq3)
+                    la3 = _sa(ans3).get("last_answer") or {}
+                    steps.append(("the duplicate (C's support ability)", {"reached": True}, "ans",
+                                  la3.get("seq") == int(seq3) and la3.get("result") == "applied"))
     GM.cancel_out(g, ctx)
     led.check("GM2-WAIT", *judge_wait(steps))
 

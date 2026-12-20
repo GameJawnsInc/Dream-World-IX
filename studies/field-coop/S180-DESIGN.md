@@ -1165,6 +1165,14 @@ gm2 9/9. Stack replay through s180: 71/72 byte-exact, HarnessAgent.cs EOL-only (
   uses Straw Hat (113) as the two-wearer race piece, and opens stock shop 0 from a Merchant NPC for GM2-BUSY-SHOP.
 - **GM2-OPT-ABILITY / GM2-PATHS press the Ability optimize on Steiner** (slot 3, `COOP_EQ_ABIL_SLOT`), not on M: Vivi would strip
   her Leather Shirt onto the x99 stack (BAG_FULL) and slot 0 on the solo bench is the impostor.
+- **The Ability-optimize piece (10.1's "one piece that teaches an SA the member has not learned") is Bronze Gloves 102**, given
+  last by GMEQUIP (bag row 16), for Steiner's empty wrist: SA 49 Antibody, on his list, unlearned. The Feather Hat / Leather Wrist
+  first named are not his to wear (CharacterMask Z/V/G), so the first bench's Ability optimize changed no slot (K1.md).
+- **GM2-WAIT runs as three windows, walked in place** (L1/R1 on the Equip screen, Special between Equip and Ability): C's hat Off
+  pending, D's (Garnet's) body Off waits; C's body Off pending, C's A1 waits; C's A1 pending, C's Optimize waits. Walking back to
+  the root between presses took about 10 s, past the 3 s HoldMs. Decision 12 and the GM2-WAIT row fix neither the order nor one
+  shared window; each wait still needs refused +1, sent +0 and the wait words. No engine lever is needed (each hop is predicted
+  at 1.0-1.9 s); the hops' tween length and the support list's opening row are the first run's to confirm (BENCH.md).
 - **GM2-OFF-EMPTY:** an Off on an empty slot 1-4 counts a capture (+1) and sends nothing; a weapon Off is stock's buzz with no
   capture (engine row `eqpress.off_empty`).
 - **GM2-MOON's rollback case** uses the engine's bench Throw fault (`gm_eq_ach_throws`): stock's fx raises the counter even on a

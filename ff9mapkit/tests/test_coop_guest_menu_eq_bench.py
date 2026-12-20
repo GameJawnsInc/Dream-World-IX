@@ -587,6 +587,43 @@ def test_the_s168_by_stage_helpers_answer_s180(gm):
     assert gm.sent_lines_at([line], "E1") == [line] and gm.sent_lines_at([line], "E2") == []
 
 
+def test_the_ability_optimize_puts_bronze_gloves_on_steiners_empty_wrist_and_nothing_else(eq):
+    """[ff9mapkit netsync s180] bench re-run 20261219-224515: Steiner's Ability optimize changed no slot -- the Feather Hat and the Leather
+    Wrist teach abilities on his list, but his CharacterMask bit is 0 on both (Items.csv 114 / 89: Z/V/G), and stock keeps only pieces he
+    can wear (CanEquip, EquipUI.cs:893-898). The model REPRODUCES that measurement without the Bronze Gloves, PREDICTS the one-slot change
+    with them, and goes red if the wearer check is dropped (the mistake that let the first pick through review)."""
+    a = eq.PRESSES["ABIL"][1]
+    assert eq.ability_optimize(a) == [16, 137, 102, 177, 197]                  # the wrist (EquipUI slot 2) takes the gloves, alone
+    assert eq.ability_strips(a) == []
+    without = [i for i in eq.K1_BAG if i != 102]
+    assert eq.ability_optimize(a, bag=without) == list(eq.K1_WORN[a])         # the measured red: nothing on A to learn from the old bag
+    assert 102 not in [x for s in (1, 2) for x in eq.ability_optimize(s)]      # Vivi and Garnet cannot wear it
+    # the instrument can fail: without the wearer check the old bag "teaches" Steiner (the Feather Hat, eq_lv 53 < his helm's 56)
+    wears = dict(eq.K1_WEARS)
+    try:
+        eq.K1_WEARS.update({i: {1, 2, 3} for i in eq.K1_WEARS})
+        assert eq.ability_optimize(a, bag=without) != list(eq.K1_WORN[a])
+    finally:
+        eq.K1_WEARS.clear()
+        eq.K1_WEARS.update(wears)
+    # stock's AP rule: a bag piece replaces the worn learnable one only with a STRICTLY lower eq_lv (the Iron Sword, AA 142 on his list,
+    # eq_lv 2, never beats the Broadsword's 1)
+    assert eq.ability_optimize(a)[0] == 16 and 17 in eq.K1_BAG
+
+
+def test_the_gmequip_seeder_gives_every_k1_bag_piece_the_bronze_gloves_last(eq):
+    """[ff9mapkit netsync s180] the model's bag is the seeder's: every K1_BAG id but GMBAG's Desert Boots is a GMEQUIP give, and the Bronze
+    Gloves come LAST (bag row 16), so rows 9-15 -- and GM2-HOLE's first hole, row 14 -- keep their places."""
+    import tomllib
+    sys.path.insert(0, str(REPO / "ff9mapkit"))
+    from ff9mapkit import items
+    doc = tomllib.loads((REPO / "studies" / "field-coop" / "s180" / "bench" / "gmequip.field.toml").read_text(encoding="utf-8"))
+    gives = [items.resolve(n) for n, _c in doc["on_entry"][0]["items"]]
+    assert gives[-1] == 102 and gives[:7] == [114, 89, 17, 113, 149, 229, 197]
+    assert set(eq.K1_BAG) - {192} <= set(gives)
+    assert set(doc["on_entry"][0]["equip"]) == {"garnet", "steiner"}            # the gloves stay in the bag until the ABIL press
+
+
 def test_the_ability_optimize_member_strips_nothing_onto_the_x99_stack(eq):
     """review bench-2: EquipForAbilityLearning (EquipUI.cs:1083-1092) takes off every worn piece that teaches the member nothing once any slot
     can learn. On Vivi (M) that is her Leather Shirt -> GMEQUIP's x99 stack -> the host refuses the whole entry bag_full. The ABIL press's
@@ -701,3 +738,159 @@ def test_invh_tracks_the_hosts_live_slots_after_a_lever_applies(eq, monkeypatch)
     ctx = {"peer": P(), "s180": True, "pulled": "check:wearable", "measured": {}}
     eq._leg_invh(_G(), L(), ctx, [0, 1, 2, 3], {1: [70, 112, 255, 149, 255]})
     assert seen["SLOTTYPE"] == [70, 112, 255, 149, 255] and seen["BAGFULL"] == [70, 112, 114, 149, 255]
+
+
+# ================================================================================================ GM2-WAIT's in-place hops (s180 bench re-run)
+class _Menu:
+    """[ff9mapkit netsync s180] A frame-stepped stand-in for the two stock screens GM2-WAIT hops across (the stand-in fakegame draws no
+    screens): EquipUI's bar / slot list and its shoulder keys (EquipUI.cs:458-509: on Equip.SubMenu or Equip.Equipment, the group, the Off
+    menu and the slot kept, input dropped while the avatar tween's Loading holds), Special between Equip.SubMenu and Ability.SubMenu
+    (EquipUI.cs:436-455, AbilityUI.cs:625-637: a hide, then the other screen on the same member), the support list (a Special ON it is A2:
+    recorded, the plan must never make it). A Confirm that is a press records (site, bench slot, EquipUI slot) and counts a capture."""
+    BARS = {"Equip": ("Equip", "Optimize", "Off"), "Ability": ("Use", "Equip")}
+    GEAR = {0: ["Javelin", "Rubber Helm", "Bronze Gloves", "Linen Cuirass", ":"], 1: ["Mage Staff", "Leather Hat", ":", "Leather Shirt", ":"],
+            2: ["Rod", ":", ":", "Silk Shirt", "Moonstone"], 3: ["Broadsword", ":", ":", "Bronze Armor", "Battle Boots"]}
+    LIT = ("Beast Killer", "MP Attack", "HP+20%")
+
+    def __init__(self, tween=12, hide=8):
+        self.frame, self.ui, self.group, self.member = 0, "Equip", "Equip.Equipment", 3      # after C's hat Off: on C's head, Off menu
+        self.bar, self.menu, self.part, self.busy_until = 2, "Off", 1, 0
+        self.tween, self.hide, self.switch, self.presses = tween, hide, None, []
+
+    def _step(self, n=1):
+        for _ in range(int(n)):
+            self.frame += 1
+            if self.switch and self.frame >= self.switch[0]:
+                _at, self.ui, self.group = self.switch
+                self.bar, self.switch = 0, None
+
+    def wait_frames(self, n):
+        self._step(n)
+
+    @property
+    def state(self):
+        from types import SimpleNamespace
+        if self.group in ("Equip.SubMenu", "Ability.SubMenu"):
+            label = self.BARS[self.ui][self.bar]
+        elif self.group == "Equip.Equipment":
+            label = self.GEAR[self.member][self.part]
+        elif self.group == "Ability.SupportAbility":
+            label = self.LIT[0]
+        else:
+            label = None
+        raw = {"netsync": {"guestmenu": {"captures": len(self.presses)}}, "menu": {"button": f"{self.group}:{self.bar}:{self.part}"}}
+        return SimpleNamespace(frame=self.frame, ui_state=self.ui, menu_group=self.group, menu_label=label, menu_selected=None, raw=raw)
+
+    def wait_for(self, pred, timeout=1.0, what=""):
+        from harness.channel import HarnessError
+        for _ in range(int(timeout * 60) + 1):
+            st = self.state
+            if pred(st):
+                return st
+            self._step()
+        raise HarnessError(f"timed out: {what}")
+
+    def menu_pick(self, label, direction="down", max_steps=14, confirm=True):
+        from harness.channel import HarnessError
+        bar = self.BARS.get(self.ui) if self.group.endswith(".SubMenu") else None
+        if not bar or label not in bar:
+            raise HarnessError(f"no {label!r} (group {self.group!r})")
+        self._step(10 * abs(bar.index(label) - self.bar))
+        self.bar = bar.index(label)
+        if confirm:
+            self.press("confirm")
+            self._step(25)
+
+    def press(self, key):
+        self._step()
+        if self.frame < self.busy_until or self.switch:
+            return                                                          # UIScene's Loading: the key is dropped
+        g = self.group
+        if key in ("l1", "r1") and g in ("Equip.SubMenu", "Equip.Equipment"):
+            self.member = (self.member + (-1 if key == "l1" else 1)) % 4
+            self.busy_until = self.frame + self.tween
+        elif key in ("down", "up") and g == "Equip.Equipment":
+            self.part = max(0, min(4, self.part + (1 if key == "down" else -1)))
+        elif key == "cancel":
+            self.group = {"Equip.Equipment": "Equip.SubMenu", "Ability.SupportAbility": "Ability.SubMenu"}.get(g, "")
+            if not self.group:
+                self.ui = "MainMenu"
+        elif key == "special" and g == "Equip.SubMenu":
+            self.group, self.switch = "", (self.frame + self.hide, "Ability", "Ability.SubMenu")
+        elif key == "special" and g == "Ability.SubMenu":
+            self.group, self.switch = "", (self.frame + self.hide, "Equip", "Equip.SubMenu")
+        elif key == "special" and g == "Ability.SupportAbility":
+            self.presses.append(("A2", self.member, None))
+        elif key == "confirm" and g == "Equip.SubMenu":
+            lb = self.BARS["Equip"][self.bar]
+            if lb == "Optimize":
+                self.presses.append(("E3", self.member, None))
+            else:
+                self.group, self.menu, self.busy_until = "Equip.Equipment", lb, self.frame + 6
+        elif key == "confirm" and g == "Equip.Equipment" and self.menu == "Off":
+            self.presses.append(("E2", self.member, self.part))
+        elif key == "confirm" and g == "Ability.SubMenu" and self.BARS["Ability"][self.bar] == "Equip":
+            self.group, self.busy_until = "Ability.SupportAbility", self.frame + 6
+        elif key == "confirm" and g == "Ability.SupportAbility":
+            self.presses.append(("A1", self.member, None))
+
+
+#: GM2-WAIT's budget per window: HoldMs less judge_wait's 0.3 s margin, at the measured 59 fps (the stand-in's frames are a floor on the
+#: in-game cost, never the cost itself: a press, a poll and a publish each add real time)
+_WAIT_FRAMES = int((BW.GM_HOLD_MS / 1000.0 - 0.3) * 59)
+
+
+def test_the_wait_leg_hops_in_place_onto_the_right_member_slot_and_screen(eq):
+    """[ff9mapkit netsync s180] the three windows' presses walked through drive_plan on the menu stand-in: D's body Off on Garnet (L1),
+    C's body Off on Steiner (R1), C's A1 on the support list (Cancel, Special, the bar's Equip), C's A1 again in place, C's Optimize
+    (Cancel, Special back) -- never a root, never an A2, each from its window's start inside the hold's frames."""
+    g = _Menu()
+    marks = []
+
+    def go(fn):
+        f0 = g.frame
+        rec = fn()
+        marks.append(g.frame - f0)
+        assert rec["reached"], rec["why"]
+        return rec
+    go(lambda: eq.eq_press(g, {}, "WAIT_D"))
+    assert g.presses[-1] == ("E2", eq.MOON_SLOT, 3) and g.ui == "Equip"           # Garnet's body (Silk Shirt)
+    go(lambda: eq.eq_press(g, {}, "WAIT_CB"))
+    assert g.presses[-1] == ("E2", eq.C_SLOT, 3)                                   # back on Steiner, his body (Bronze Armor)
+    go(lambda: eq.sa_press_here(g, {}, eq.C_SLOT))
+    assert g.presses[-1] == ("A1", eq.C_SLOT, None) and g.ui == "Ability"
+    go(lambda: eq.sa_press_here(g, {}, eq.C_SLOT))
+    assert g.presses[-1] == ("A1", eq.C_SLOT, None)
+    go(lambda: eq.eq_press(g, {}, "WAIT_C2"))
+    assert g.presses[-1] == ("E3", eq.C_SLOT, None) and g.ui == "Equip"
+    assert not [p for p in g.presses if p[0] == "A2"] and len(g.presses) == 5
+    assert max(marks) < _WAIT_FRAMES, (marks, _WAIT_FRAMES)
+
+
+def test_a_swallowed_shoulder_key_or_a_wrong_screen_is_not_reached_and_presses_nothing(eq):
+    """[ff9mapkit netsync s180] a tween longer than BUMP_FRAMES drops the downs (UIScene's Loading): the label check stops the try before
+    the Confirm -- NOT REACHED, never an Off on the wrong member's slot. An in-place try on another screen is refused, nothing pressed."""
+    g = _Menu(tween=eq.BUMP_FRAMES + 40)
+    rec = eq.eq_press(g, {}, "WAIT_D")
+    assert not rec["reached"] and "the label read" in rec["why"] and "Silk Shirt" in rec["why"] and g.presses == []
+    g = _Menu()
+    g.ui, g.group = "Ability", "Ability.SupportAbility"
+    rec = eq.eq_press(g, {}, "WAIT_D")
+    assert not rec["reached"] and rec["why"].startswith("not in place on Equip") and g.presses == []
+
+
+def test_drive_plan_in_place_never_walks_the_root(eq, monkeypatch):
+    """[ff9mapkit netsync s180] an "@<ui>" try starts where the menu is: no _back_to_root, no goto_screen; refused when ui_state differs."""
+    def boom(*a, **k):
+        raise AssertionError("an in-place try walked the root")
+    monkeypatch.setattr(eq.GM, "_back_to_root", boom)
+    monkeypatch.setattr(eq.GM, "goto_screen", boom)
+    g = _Menu()
+    g.member, g.part = eq.MOON_SLOT, 3                                              # WAIT_CB's start: on D's body, after W1
+    assert eq.drive_plan(g, {}, eq.PLANS["WAIT_CB"], fast=True)["reached"] and g.presses == [("E2", eq.C_SLOT, 3)]
+    g = _Menu()
+    g.ui = "MainMenu"
+    rec = eq.drive_plan(g, {}, eq.PLANS["WAIT_CB"], fast=True)
+    assert not rec["reached"] and "not in place on Equip" in rec["why"] and g.presses == []
+    for name in ("WAIT_D", "WAIT_CB", "WAIT_C2"):
+        assert all(t[0].startswith("@") for t in eq.PLANS[name]) and name in eq.FAST_PRESSES, name

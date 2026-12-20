@@ -97,9 +97,11 @@ def eqpress(f, name, site, slot):
     if name in ("E1", "STALEROW"):
         after[4] = 40
         stale = name == "STALEROW"
-    elif name in ("OFF", "WAIT_C", "WAIT_D"):
+    elif name in ("OFF", "WAIT_C"):
         after[1] = NO
-    elif name in ("WAIT_C2", "MOON_OFF"):
+    elif name in ("WAIT_D", "WAIT_CB"):                                 # [ff9mapkit netsync s180] GM2-WAIT's in-place body Offs (D, then C)
+        after[3] = NO
+    elif name in ("WAIT_C2", "MOON_OFF"):                               # WAIT_C2: C's Optimize at E3 (it must WAIT: any vector does)
         after[4] = NO
     elif name == "MOON_ON":
         after[4] = FG.FAKE_EQ_MOONSTONE
@@ -111,7 +113,8 @@ def eqpress(f, name, site, slot):
             pick = next((i for i in ids if cur[s] == i or BW.eq_bag_live(bag, i) > 0), None)
             if pick is not None:
                 after[s] = pick
-    elif name == "ABIL":                                                 # A = Steiner (review bench-2): Feather Hat + Leather Wrist, nothing stripped
+    elif name == "ABIL":                                                 # A = Steiner (review bench-2): two slots, nothing stripped -- the
+        # stand-in's own ids (in game one slot: his wrist <- Bronze Gloves, ability_optimize); two keep batch_partial's falsifier live
         after[1], after[2] = 11, 21
     elif name == "SAMEROW":
         reequip = 3
@@ -173,6 +176,7 @@ def solo(run):
     f = fake_for(t, run)
     EQ.eq_press = seam_press(GM, cb, lambda name: ("__eqpress", name, EQ.PRESSES[name][0], EQ.PRESSES[name][1]))
     EQ.sa_press_at = seam_press(GM, cb, lambda slot: ("__sapress", slot))
+    EQ.sa_press_here = seam_press(GM, cb, lambda slot: ("__sapress", slot))           # [ff9mapkit netsync s180] GM2-WAIT's in-place A1
     SA.sa_press = seam_press(GM, cb, lambda site: ("__sapress", 0))
     def read_own_equip(g, ctx):
         # [ff9mapkit netsync s180] the real read is an autosave by a warp, and a FORCED selftest role (FollowHost=1 copied from the ini,
