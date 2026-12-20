@@ -249,21 +249,23 @@ def build_walls():
 # --------------------------------------------------------------------------- the water: nets, runnel, channels, cistern
 def build_water():
     rng = np.random.default_rng(317013)
-    K.fog_net(mb, rng, NET_LO[0], NET_LO[1], MID, bays=2, spout="b", spout_to=(125.0, W12 - 52.0), fall=345.0, piece=PIECE["fognet_lo"])
-    K.fog_net(mb, rng, NET_HI[0], NET_HI[1], UPC, bays=2, spout="a", spout_to=(RUNNEL_X + 3, W23 + 6.0), fall=140.0,
-              piece=PIECE["fognet_hi"])
+    # the nets' falls are drawn here, 16 wide (the kit's 5 was a hairline at the game's size: second polish pass)
+    for (a, b), z, end, to, fall, key in ((NET_LO, MID, "b", (125.0, W12 - 52.0), 345.0, "fognet_lo"),
+                                          (NET_HI, UPC, "a", (RUNNEL_X + 3, W23 + 6.0), 140.0, "fognet_hi")):
+        out = K.fog_net(mb, rng, a, b, z, bays=2, spout=end, spout_to=to, fall=0.0, piece=PIECE[key])
+        K.water_fall(mb, rng, out["mouth"] - UP * 4, fall, width=16.0, piece=PIECE[key])
     for (a, b), z in ((NET_LO, MID), (NET_HI, UPC)):               # moss and fern at each net's foot
         K.moss_line(mb, rng, [(a[0], a[1] + 26, z), (b[0], b[1] + 26, z)], width=34.0, density=1.4, ferns=0.5, fern_size=(34.0, 56.0))
     # the stepped runnel down the east cheek of the flight to the upper court (its basins sit on the cheek's own steps)
     K.runnel(mb, rng, (RUNNEL_X, -350.0, 692.0), (RUNNEL_X, -950.0, 372.0), steps=5, width=50.0)
-    K.channel(mb, rng, [(x, n, UPC) for (x, n) in CH_UP], moss=0.7, ferns=0.25)
-    K.channel(mb, rng, [(x, n, MID) for (x, n) in CH_MID], moss=0.8, ferns=0.3)
-    K.channel(mb, rng, [(x, n, LOW) for (x, n) in CH_LOW], moss=0.8, ferns=0.3)
+    K.channel(mb, rng, [(x, n, UPC) for (x, n) in CH_UP], width=60.0, moss=0.7, ferns=0.25)     # 60, not the kit's 46: the
+    K.channel(mb, rng, [(x, n, MID) for (x, n) in CH_MID], width=60.0, moss=0.8, ferns=0.3)     # water's own line reads
+    K.channel(mb, rng, [(x, n, LOW) for (x, n) in CH_LOW], width=60.0, moss=0.8, ferns=0.3)
     # the spouts: out of the high ledges' wall into the upper channel; over the middle court's lip into the lower one
     bs = B.pick(rng, K.BUR_STONE, 1, 0.04)[0]
     for (x, wn, z, fall) in ((405.0, W34, HIGH - 120.0, 108.0), (RUNNEL_X, W12, MID - 6.0, 300.0)):
         A.box(mb("dressed"), (x, wn - 46.0, z), (44.0, 76.0, 30.0), bs)
-        K.water_fall(mb, rng, (x, wn - 86.0, z - 6.0), fall, width=8.0)
+        K.water_fall(mb, rng, (x, wn - 86.0, z - 6.0), fall, width=18.0)
     # the cistern: the monks' ring, full and dark, a dipper, jars round it (front piece: its rim hides a walker's feet)
     p = PIECE["cistern"]
     (cx, cn), cr = CISTERN
@@ -385,7 +387,9 @@ def build_stall():
     for sx, x in ((-1, x0 - 6), (1, x1 + 6)):
         # a low awning, over the goods and not over people: its back edge stands 180 above the upper court behind it. (The
         # first one stood 370 above: from the Rain Hall's door the player arrived with his legs behind it, seen in the game.)
-        for sn, (n, h) in ((-1, (n0 - 8, 430.0)), (1, (n1, 500.0))):
+        # Its front edge 470, not 430, and shallower scallops: the camera's 28 degrees saw the goods only under the lobes
+        # (second polish pass; the back edge has not moved)
+        for sn, (n, h) in ((-1, (n0 - 8, 470.0)), (1, (n1, 500.0))):
             B.tube(w, [(x, n, z - 20), (x, n, z + h + 26)], [16, 13], pick(rng, K.POLE, 1, 0.06)[0] * 0.85, sides=7, rng=rng)
             tops[(sx, sn)] = np.array([x, n, z + h])
     B.tube(w, [(x0 - 6, n0 - 8, z + 400), (x0 - 6, n0 - 8, z + 628)], [12, 9], pick(rng, K.POLE, 1, 0.06)[0] * 0.85, sides=6, rng=rng)   # the flag line's pole
@@ -404,7 +408,7 @@ def build_stall():
         mb("cloth", p).add(V, c, quads=[(j * 2, j * 2 + 1, j * 2 + 3, j * 2 + 2) for j in range(5)])
         e = V[-2:]
         th = np.linspace(0, math.pi, 6)
-        lobe = (e[0] + e[1]) / 2 + (e[1] - e[0])[None, :] * (-np.cos(th) / 2)[:, None] - UP * (np.sin(th) * 44)[:, None]
+        lobe = (e[0] + e[1]) / 2 + (e[1] - e[0])[None, :] * (-np.cos(th) / 2)[:, None] - UP * (np.sin(th) * 32)[:, None]
         mb("cloth", p).add(np.vstack([lobe, [(e[0] + e[1]) / 2]]), c * 0.95, tris=[(j, j + 1, 6) for j in range(5)])
     # on the counter: wrapped goods, a brass scale; against the wall: spears for sale
     top = z + 286

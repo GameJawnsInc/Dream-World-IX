@@ -524,7 +524,7 @@ for its follow-up (below).
 **What changed from the blockout**
 - **The plan has five more front pieces** (`plans/cloister.py`, 15 to 19; the floor and pieces 10 to 14 are untouched):
   the stall, the cistern, and the three flag lines that cross in front of floor. The blockout's audit flagged 1,716 of
-  5,477 spots; the art's flags none (the worst spot has 0.5% of a walker hidden). 157 front layers, 80 of height each.
+  5,477 spots; the art's flags none (the worst spot has 0.5% of a walker hidden). 158 front layers, 80 of height each.
 - **The fog nets** are the kit's: mesh on pegged pine frames, a gutter along the foot, a spout.
 - **The water can be followed:** the upper net's spout, a stepped runnel down the east flight's cheek, a rill across
   the middle court, a spout over its lip, the channel at the foot of the lower wall, the cistern. The lower net's
@@ -594,7 +594,9 @@ cistern's rim or the awning is covered, and one in front of them is not.
 **Weak**
 - The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
   tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
-- The awning hides most of the stall's goods and the brass scale from this camera.
+- ~~The awning hides most of the stall's goods and the brass scale from this camera.~~ Second polish pass: its front
+  edge is 470 over the court (was 430), the scallops 32 deep (were 44); the back edge has not moved. From the camera's
+  28 degrees the row of goods and the scale show under it.
 - The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.
 - ~~The pine stacks are pale, the parapet's plume a paler column left of the bell frame.~~ Polish pass: that column was
   the plume standing in front of the northern stack (a dry run without it showed the stack); the plume now climbs east
@@ -603,8 +605,9 @@ cistern's rim or the awning is covered, and one in front of them is not.
 - ~~The spear rack's blue strips are small on screen.~~ Polish pass: 170 long and 36 wide (were 120 by 24), a blue band
   along the rack's top bar at game size. Its look-at message said every place is empty; it now says two are left.
 - The frieze of hooded figures reads as carved points, not as figures, at game size.
-- The middle terrace's rill and the spouts are thin: the water's route reads by its moss and its dark stone more
-  than by its water.
+- ~~The middle terrace's rill and the spouts are thin.~~ Second polish pass: the three channels 60 wide (the kit's 46),
+  the two wall spouts' threads 18 (were 8) and the nets' falls 16 (the kit's 5, now drawn by the room): each fall reads
+  as a pale thread down its wall at game size.
 - A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
   the harness (a person walks out); the walk's spot there was moved beside the rim.
 

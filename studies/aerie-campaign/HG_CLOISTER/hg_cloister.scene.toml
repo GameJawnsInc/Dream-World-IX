@@ -69,7 +69,7 @@ z = 1597
 [[layers]]               # front piece 10: fognet_lo, depth slice 9 of 15
 image = "art/front_fognet_lo__08.png"
 position = [342, 247]
-size = [63, 41]
+size = [64, 41]
 z = 1597
 
 [[layers]]               # front piece 10: fognet_lo, depth slice 10 of 15
@@ -80,7 +80,7 @@ z = 1606
 
 [[layers]]               # front piece 10: fognet_lo, depth slice 11 of 15
 image = "art/front_fognet_lo__10.png"
-position = [342, 257]
+position = [343, 257]
 size = [64, 40]
 z = 1606
 
@@ -93,80 +93,86 @@ z = 1615
 [[layers]]               # front piece 10: fognet_lo, depth slice 13 of 15
 image = "art/front_fognet_lo__12.png"
 position = [343, 265]
-size = [63, 40]
+size = [64, 41]
 z = 1615
 
 [[layers]]               # front piece 10: fognet_lo, depth slice 14 of 15
 image = "art/front_fognet_lo__13.png"
-position = [400, 299]
-size = [7, 14]
+position = [399, 299]
+size = [9, 15]
 z = 1625
 
 [[layers]]               # front piece 10: fognet_lo, depth slice 15 of 15
 image = "art/front_fognet_lo__14.png"
-position = [401, 307]
-size = [6, 13]
+position = [400, 307]
+size = [9, 13]
 z = 1634
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 1 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 1 of 11
 image = "art/front_fognet_hi__00.png"
 position = [551, 101]
 size = [81, 18]
 z = 1672
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 2 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 2 of 11
 image = "art/front_fognet_hi__01.png"
 position = [551, 108]
 size = [79, 21]
 z = 1682
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 3 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 3 of 11
 image = "art/front_fognet_hi__02.png"
 position = [550, 116]
 size = [78, 22]
 z = 1691
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 4 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 4 of 11
 image = "art/front_fognet_hi__03.png"
 position = [549, 125]
 size = [77, 23]
 z = 1700
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 5 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 5 of 11
 image = "art/front_fognet_hi__04.png"
 position = [547, 133]
 size = [77, 24]
 z = 1710
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 6 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 6 of 11
 image = "art/front_fognet_hi__05.png"
 position = [546, 143]
 size = [76, 24]
 z = 1719
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 7 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 7 of 11
 image = "art/front_fognet_hi__06.png"
 position = [544, 153]
 size = [76, 23]
 z = 1729
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 8 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 8 of 11
 image = "art/front_fognet_hi__07.png"
 position = [543, 164]
 size = [76, 21]
 z = 1738
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 9 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 9 of 11
 image = "art/front_fognet_hi__08.png"
 position = [534, 174]
-size = [68, 22]
+size = [80, 23]
 z = 1747
 
-[[layers]]               # front piece 11: fognet_hi, depth slice 10 of 10
+[[layers]]               # front piece 11: fognet_hi, depth slice 10 of 11
 image = "art/front_fognet_hi__09.png"
-position = [533, 180]
-size = [68, 26]
+position = [532, 180]
+size = [70, 25]
 z = 1757
+
+[[layers]]               # front piece 11: fognet_hi, depth slice 11 of 11
+image = "art/front_fognet_hi__10.png"
+position = [532, 198]
+size = [8, 8]
+z = 1766
 
 [[layers]]               # front piece 12: bellframe, depth slice 1 of 17
 image = "art/front_bellframe__00.png"
@@ -603,13 +609,13 @@ z = 1678
 [[layers]]               # front piece 15: stall, depth slice 2 of 12
 image = "art/front_stall__01.png"
 position = [597, 171]
-size = [10, 18]
+size = [60, 22]
 z = 1687
 
 [[layers]]               # front piece 15: stall, depth slice 3 of 12
 image = "art/front_stall__02.png"
-position = [595, 180]
-size = [61, 22]
+position = [595, 178]
+size = [61, 21]
 z = 1696
 
 [[layers]]               # front piece 15: stall, depth slice 4 of 12
@@ -668,15 +674,15 @@ z = 1781
 
 [[layers]]               # front piece 16: cistern, depth slice 1 of 12
 image = "art/front_cistern__00.png"
-position = [647, 347]
-size = [18, 25]
+position = [647, 346]
+size = [18, 26]
 z = 1502
 
 [[layers]]               # front piece 16: cistern, depth slice 2 of 12
 image = "art/front_cistern__01.png"
 position = [644, 346]
-size = [18, 27]
-z = 1511
+size = [16, 27]
+z = 1512
 
 [[layers]]               # front piece 16: cistern, depth slice 3 of 12
 image = "art/front_cistern__02.png"
@@ -686,56 +692,56 @@ z = 1521
 
 [[layers]]               # front piece 16: cistern, depth slice 4 of 12
 image = "art/front_cistern__03.png"
-position = [617, 331]
-size = [48, 34]
+position = [617, 330]
+size = [48, 35]
 z = 1530
 
 [[layers]]               # front piece 16: cistern, depth slice 5 of 12
 image = "art/front_cistern__04.png"
 position = [611, 328]
-size = [48, 35]
-z = 1539
+size = [48, 34]
+z = 1540
 
 [[layers]]               # front piece 16: cistern, depth slice 6 of 12
 image = "art/front_cistern__05.png"
-position = [654, 331]
-size = [48, 17]
-z = 1539
+position = [653, 330]
+size = [49, 18]
+z = 1540
 
 [[layers]]               # front piece 16: cistern, depth slice 7 of 12
 image = "art/front_cistern__06.png"
-position = [610, 325]
-size = [93, 31]
+position = [610, 324]
+size = [93, 32]
 z = 1549
 
 [[layers]]               # front piece 16: cistern, depth slice 8 of 12
 image = "art/front_cistern__07.png"
-position = [622, 320]
-size = [51, 20]
-z = 1558
+position = [622, 319]
+size = [51, 21]
+z = 1559
 
 [[layers]]               # front piece 16: cistern, depth slice 9 of 12
 image = "art/front_cistern__08.png"
 position = [620, 317]
 size = [59, 19]
-z = 1567
+z = 1568
 
 [[layers]]               # front piece 16: cistern, depth slice 10 of 12
 image = "art/front_cistern__09.png"
-position = [621, 320]
-size = [57, 12]
+position = [620, 319]
+size = [58, 14]
 z = 1577
 
 [[layers]]               # front piece 16: cistern, depth slice 11 of 12
 image = "art/front_cistern__10.png"
 position = [622, 316]
 size = [43, 12]
-z = 1586
+z = 1587
 
 [[layers]]               # front piece 16: cistern, depth slice 12 of 12
 image = "art/front_cistern__11.png"
-position = [626, 314]
-size = [35, 9]
+position = [631, 314]
+size = [30, 10]
 z = 1596
 
 [[layers]]               # front piece 17: flags_bell, depth slice 1 of 14
