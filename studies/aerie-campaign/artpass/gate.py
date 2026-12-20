@@ -572,7 +572,9 @@ def build_palisade():
                       piece=P10)
         bolts(P10, [(x, n_b - 4.0, z0 + f * wd) for x in (x0 + 22.0, -450.0, x1 - 30.0) for f in (0.09, 0.91)], rng, r=7.0)
         K.painted_thistle(mb, rng, (x0 + 62.0, n_b - 1.0, z0 + 22.0), (1.0, 0.0, 0.0), UP, 128.0, piece=P10)
-        run = K.lettering(mb, rng, "STLE", (x0 + 112.0, n_b - 1.0, z0 + 40.0), (1.0, 0.0, 0.0), UP, 86.0, wear=0.05, piece=P10)
+        # (second polish pass) no flaking and a little smaller: at the game's size a flaked cell broke the L's foot into
+        # a stop and the E's foot off ("STL.F"), and at 86 the E ran to the board's end against the post
+        run = K.lettering(mb, rng, "STLE", (x0 + 112.0, n_b - 1.0, z0 + 43.0), (1.0, 0.0, 0.0), UP, 80.0, wear=0.0, piece=P10)
         where("the name board's S", (x0 + 112.0, n_b, z0 + 85.0))
         where("the name board's E", (x0 + 112.0 + run, n_b, z0 + 85.0))
     for d in STACKS:
@@ -788,6 +790,7 @@ TER_S, TER_N = -1350.0, 1100.0
 Y_HEARTH = (1300.0, 1640.0)
 DR = YP.DRILL
 TRACK = (DR[0] + 215.0, DR[1] + 215.0, DR[2] - 215.0, DR[3] - 215.0)
+YP_RUT = [(0, -2760), (30, -2100), (330, -1700), (1150, -1540), (1450, -1300), (1490, -200), (1470, 700), (1300, 1150), (1190, 1340)]   # artpass/yard.py's RUT
 Y_LIP = [(2350.0, -6000.0), (2350.0, -2400.0), (2450.0, -1500.0), (2700.0, -400.0), (2750.0, 600.0), (2550.0, 1800.0), (2250.0, 3200.0), (1700.0, 4500.0)]
 HULL_STRIP = YP.STRIP if CAMP_STRIP is None else CAMP_STRIP
 
@@ -847,6 +850,27 @@ def build_camp_ground():
     for sx in (-1, 1):
         K.white_kerb(cmb, rng, [(340 + sx * 250, Y_BACK + 140), (358 + sx * 250, 2750), (330 + sx * 250, 4000), (255 + sx * 250, 4900)],
                      z=lambda x, n: y_ground(x, n), size=(84.0, 58.0, 52.0))
+    # (second polish pass) THE YARD'S OWN WHEEL RUTS AND THE LOW KERB ALONG ITS WALK FROM THE GATE (artpass/yard.py:
+    # build_ground, its numbers): through the gate the ground was one plain pale sheet. Own streams, so nothing else moves.
+    # The ruts lie flush (just over the camp floor's level) and fade in from where the Yard starts them; the kerb only north
+    # of the passage's end (off the walkable floor)
+    rr = np.random.default_rng(31711021)
+    path = B.smooth_path(np.array(YP_RUT, float), 8)
+    for d in (-62.0, 62.0):
+        p = K.offset_line(path, d)
+        t = K.unit(np.gradient(p, axis=0))
+        ac = np.stack([-t[:, 1], t[:, 0], np.zeros(len(p))], -1)
+        P3 = np.stack([p[:, 0], p[:, 1], np.full(len(p), -1.6)], -1)
+        V = np.stack([P3 - ac * 10.0, P3 + ac * 10.0], 1)
+        ground = K.swept_colour(p[:, 0], p[:, 1], worn=np.full(len(p), 0.7))
+        rut = K.lerp(hexc(K.EARTH[1]), hexc(K.EARTH_DARK), rr.uniform(0.55, 0.7))
+        a = sm((p[:, 1] - YP_RUT[0][1]) / 200.0)[:, None]
+        C = np.repeat((ground + (rut[None, :] - ground) * a)[:, None, :], 2, 1)
+        far = camp_far(V[..., 0] + CAMP[0], V[..., 1] + CAMP[1])
+        K.quad_grid(cmb("earth"), V, C, uv=np.stack([np.zeros_like(far), far], -1))
+    for sx in (-1, 1):
+        K.white_kerb(cmb, rr, [(sx * 168, Y_FRONT + 20), (sx * 168, -1790)], size=(50.0, 34.0, 24.0), sink=0.35,
+                     keep=lambda x, n: n + CAMP[1] > PM.PASS_N + 90.0)
     # the terraces' tops and their dry-stone walls, the beds as rows of green, reed hurdles on the crest
     for k in range(3):
         lev = TER_STEP * (k + 1)

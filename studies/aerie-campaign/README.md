@@ -3242,10 +3242,11 @@ that), and the land west of the forecourt was drawn for it:
 
 **The red law.** The planks are pink: the lit planks' lighter half is `#e09888` in the east sections and `#db9787` in
 the west (the palette's weathered red is `#d9958c`), their median `#c18474`. Fresh red (hue within 14 degrees of red,
-saturation over 0.6) is 388 game pixels of the picture's 172,032: the pennant, 197 at `#b52322` (columns 345 to 376,
-rows 83 to 91), and the crest's rim, 190 at `#a51c1f`; one pixel elsewhere. The palette's fresh red is `#b3262a`. Both
-glow ('pane'): the pennant streams edge-on to the sun and the rim is in shade. In the game's frames: the pennant
-`#b62322`, the rim `#a6161f`; the only other red is the sentry's own boots.
+saturation over 0.6) is 320 game pixels of the picture's 172,032 (second polish pass; it was 388): the pennant, 204 at
+`#b82323` (columns 345 to 376, rows 83 to 91), and the crest's rim, 113 at `#721915` (it was 190 at `#a51c1f`); three
+pixels elsewhere. The palette's fresh red is `#b3262a`. Both are flat colour ('pane'): the pennant streams edge-on to the
+sun and the rim is in shade. In the game's frames: the pennant `#b62322`, the rim a dark shaded red; the only other red
+is the sentry's own boots.
 
 **The Mist** (the corner; `MIST_VALUE` 1.3 for the Mist and for the rock gone into it): in the flat picture's bottom
 right, median `#c5c2d4`, lightest twentieth `#cecbde`, lightest pixel `#d3d0e5`, blue the largest channel on all of it;
@@ -3297,10 +3298,15 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
   greyer than the Yard's.
 - **The lit trapezoid on the front cliff** is where the cloud's edge and the lip's shadow leave the sun on one bed.
 - **"HI"** on the cabin is four game pixels tall and soft.
-- **The gateway's ground** north of the wall's line is plain pale earth to the Yard's kerb.
+- ~~The gateway's ground is plain pale earth~~ (second polish pass): the Yard's own wheel ruts (`yard.py`'s `RUT`, flush,
+  fading in where the Yard starts them, hazed like the ground) and its low kerb along the walk from the gate (north of
+  the passage's end only) are carried through the gate: the opening reads as ground running into the camp.
+- (Second polish pass) **"STLE" read "STL.F"** at the game's size: a flaked cell broke the L's foot into a stop and the
+  E's foot off, and the E ran to the board's end against the post. No flaking now, the letters 80 high (were 86).
 
 **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks; the polish pass one
-half-size and two full-size tests, one final and one walk. The second
+half-size and two full-size tests, one final and one walk; the second polish pass one full-size test, one final and
+one walk. The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
