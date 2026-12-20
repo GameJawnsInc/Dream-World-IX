@@ -801,7 +801,11 @@ until they finished, and no second game was started.
 - ~~The dummies are khaki more than straw.~~ Polish pass: their straw `#a89c7e`... is `#b4a074`...; on a test render
   they came out at hue 45 degrees, saturation 0.48, where they were 47 and 0.42 (olive).
 - **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
-  sunlight travels, so the sun is edge-on to every flag on this cliff.
+  sunlight travels, so the sun is edge-on to every flag on this cliff. Third polish pass, tried and dropped: turned
+  25 degrees south of the wind (as the washing is), the render's red rose 1.7 times (linear 0.157 to 0.263) and the
+  finished pennant hardly moved (value 81 to 85 of 255, median `#550004` to `#590105`): the grade takes a red this
+  saturated to the gamut's edge at its luminance, so more light is not the lever (a glow, as the far tower's pennant
+  has, would be).
 - **The far Heights' beds are faint** (the review asked for faint): at game size they are soft bands running to the
   vanishing point with a few short dark nicks where a facet turns, and the face is a tone darker than the kit's
   far-air colour (`#9896a9` against `#acabc3`).
@@ -809,7 +813,10 @@ until they finished, and no second game was started.
   against `#aeadbe` in the top right corner, which the grade's vignette darkens): it is plain there, the level band
   `mist_sea(feet=)` holds along the Heights' foot. It is a quiet field everywhere, as in the Cloister.
 - **The near pinnacle's top** is one tall block beside a low one and reads as a slab stood on a stack; the far one is
-  darker than the near one, though further off.
+  darker than the near one, though further off. Third polish pass, tried and dropped: the far one at `far` 0.94 (for
+  0.88) measured the same (`#79798b` against `#7a798a`): it is already the far-air colour, and the grade's vignette in
+  the top corner darkens it. The near one at `crown` 0.5 (for 0.9) keeps a narrow full-height block, only shorter:
+  the slab is the kit's crown (one sector always kept whole), not its height.
 - ~~Red minus blue in the lights is 14.0, just under the mood rooms' 14.7 to 19.2.~~ After the polish pass it is
   15.4, inside the band (the worn square is a warm light); flat blocks 25.7, still high.
 - ~~The beans read as small green cones.~~ Second polish pass: each bean is a crossed pair of stakes under a ridge
@@ -820,6 +827,10 @@ until they finished, and no second game was started.
   breastplate's profile (skirt flared, waist in, chest out) with a darker fauld band, and the bare square, larger and
   paler, faces the camera (it faced east, edge-on): on the plate a pale patch on the chest. Still only ~12 game
   pixels across.
+- Third polish pass, no change. The second pass judged in its walk's frames (`.harness-runs/20261220-091214-walk_room`):
+  the beans read as staked rows with the stakes showing, the cuirass as a small grey breastplate on its stand, nothing
+  darker or odder than before. The two tries above (one half-size test render, no final) changed nothing at game size and were
+  reverted; what else is left needs the hull, the cabin or the ground rebuilt. The field file has no faults.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 
