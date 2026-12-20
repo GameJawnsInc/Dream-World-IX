@@ -82,8 +82,8 @@ z = 1881
 
 [[layers]]               # front piece 10: palisade, depth slice 12 of 37
 image = "art/front_palisade__11.png"
-position = [71, 125]
-size = [118, 34]
+position = [70, 125]
+size = [119, 34]
 z = 1891
 
 [[layers]]               # front piece 10: palisade, depth slice 13 of 37

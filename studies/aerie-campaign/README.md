@@ -3460,6 +3460,13 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
 - **The shoulder's rock is a warm sand colour** on its faces, near the swept earth's. (Polish pass: the shelf tops
   take `SHELF_TINT`, a little darker and cooler, and the knob's top over the crest, a bare pale slab, has tufts,
   stones and a few thistles and cushions, from a stream of its own; `check` still in band, seams 0, the audit 0.)
+- ~~The shoulder's hard beds still read as rounded rolls at game size~~ **Fourth polish pass: square slabs** (the
+  Roost's `SlabBeds`, copied into `gate.py`; `slab 0` gives the hard beds back) on both of the shoulder's tiers: the
+  village's bed profile out whole, square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at the
+  top. The same beds at the same heights, no stone, tuft or thistle moved; the front cliff and the flanks untouched
+  (the cloud's second spot was set on their beds). At game size the first tier's face row-to-row step 35.3 for 27.6,
+  its median value 133 for 147 (a little less sand beside the earth); in the game's frame from the ramp's head 13.5
+  for 10.9. The faces are still warm.
 - **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
   greyer than the Yard's. (Third polish pass: the sheet inside every hurdle's weave is reed in shade, 0.8 of the
   reed's mean, not 0.62 of its darkest, so a course passing behind a stake no longer leaves a dark hole; the
@@ -3479,7 +3486,10 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
 **What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks; the polish pass one
 half-size and two full-size tests, one final and one walk; the second polish pass one full-size test, one final and
 one walk; the third polish pass three full-size tests, one final and one walk (34 of 34,
-`.harness-runs/20261220-134848-walk_room`; `check` in band, seams 0, the audit 0; fresh red unchanged). The second
+`.harness-runs/20261220-134848-walk_room`; `check` in band, seams 0, the audit 0; fresh red unchanged); the fourth
+polish pass (the third pass's cloud spot and hurdles judged in the game's frames and kept) one full-size test, one
+final and one walk (34 of 34, `.harness-runs/20261220-180621-walk_room`; `check` in band, seams 0, the audit 0 of
+1,665; fresh red unchanged). The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
