@@ -4159,7 +4159,7 @@ BLEACHED = ["#e6e1d4", "#dfdacd", "#ebe6da"]                   # cloth the sun h
 
 
 def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, grime=None, low=0.13, dry=(), sunk=(),
-               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5):
+               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5, wet_ring=None):
     """The monks' flagstones AS SEEN FROM ABOVE (the high camera: the floor is most of the picture): big squared flags
     laid in rows of uneven depth, no two the same length, each its own tone and a little out of level, their corners
     knocked off, dark open joints; here and there one has sunk and holds a puddle. For the 'paving' material with uv.x 0
@@ -4172,7 +4172,9 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     floor's outline cuts holds a puddle with a straight edge) and ``sunk`` points whose flags have, whatever ``low`` says
     (so a room chooses where its water lies: the flag a point is in, whole); ``puddle``
     (inset, wander, across): the water's edge lies ``inset`` in from a sunk flag's edge and up to ``wander`` more, that
-    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise).
+    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise);
+    ``wet_ring`` (width, rest) or None: a sunk flag is wet-dark only within ``width`` of its water, fading out, and
+    ``rest`` of that elsewhere on it (None, the default: the whole flag wet-dark, which from above reads as a dark tile).
     Returns ``(colour (..., 3), groove (...), rise (...), pool (...))``: the vertex colour; 0..1 how deep in a joint a
     point is; how far the flag's top stands above the floor's level there (give the floor's height ``z + rise - 9 * groove``:
     the sun then draws every joint and the flags' tilt); and where water lies in a sunk flag: above 0.5 it is water,
@@ -4229,6 +4231,10 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     dr = (np.maximum(du, 1e-3) ** -2.5 + np.maximum(dv, 1e-3) ** -2.5) ** (-1 / 2.5)          # in from the flag's edge, its corners rounded
     pool = sunk * (dr - puddle[0] - puddle[1] * B.fbm(X / puddle[2] + 3 * seed, N / puddle[2], 2, seed + 21)) / 12.0
     wet = np.clip(sunk * np.clip((d - 8.0) / 30.0, 0, 1) * 0.75, 0, 1)
+    if wet_ring is not None:                                              # wet-dark round the water only, not the whole flag
+        out = np.maximum(0.5 - pool, 0.0) * 12.0                          # how far out from the water's edge
+        ring = np.clip(1 - out / wet_ring[0], 0, 1)
+        wet = wet * (wet_ring[1] + (1 - wet_ring[1]) * ring * ring * (3 - 2 * ring))
     if damp is not None:
         wet = np.maximum(wet, np.clip(damp, 0, 1))
     c = lerp(c, B.hexc("#4c5452"), (0.62 * wet)[..., None])

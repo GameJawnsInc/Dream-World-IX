@@ -237,6 +237,21 @@ def event_messages(room):
     return {e.get("name"): e.get("message", "") for e in raw.get("event", [])}
 
 
+def scene_gates(room):
+    """The story-flag bits that keep the room's first-entry scenes from playing: each [[cutscene]]'s
+    ``requires_flag_clear``, resolved through the room's [[flag]] names. A wired scene takes control on entry, so the
+    walk sets these after New Game (HG_SCENES=1 keeps them clear and the walk then waits on the scene)."""
+    with open(room.toml, "rb") as fh:
+        raw = tomllib.load(fh)
+    idx = {f.get("name"): f.get("index") for f in raw.get("flag", [])}
+    bits = []
+    for c in raw.get("cutscene", []):
+        name = c.get("requires_flag_clear")
+        if name is not None:
+            bits.append(int(idx.get(name, name)))
+    return bits
+
+
 def where(st):
     return (st.player_x, st.player_z)
 
@@ -279,6 +294,9 @@ def walk_one(g, key, only=""):
         arr[int(a["entrance"])] = tuple(a["pos"])
     report = {"room": key, "arrivals": [], "spots": [], "events": []}
     msgs = event_messages(room)
+    if os.environ.get("HG_SCENES", "") != "1":
+        for bit in scene_gates(room):                          # its first-entry scene would take control (S01 here)
+            g.flag(bit, True)
 
     for ent in sorted(arr if only != "doors" else []):
         st = g.warp(room.id, entrance=ent)
@@ -342,6 +360,9 @@ def walk_one(g, key, only=""):
         land = {0: tuple(dpl["spawn"])}
         for a in dpl.get("arrival", []):
             land[int(a["entrance"])] = tuple(a["pos"])
+        if os.environ.get("HG_SCENES", "") != "1":
+            for bit in scene_gates(droom):                     # the far room's first-entry scene too (the Cloister's)
+                g.flag(bit, True)
         g.warp(room.id, entrance=0)
         g.wait_control(timeout=20.0)
         goal = region_goal(wm, gw["zone"])

@@ -1292,9 +1292,23 @@ end was a zigzag). Nothing else in the scene was to change, and the grade's opti
   Its **wisps** are faint: one crosses the rope, one is a pale patch on the cliff under the jetty. It is **4 levels
   lighter** than the first tower (`#e7e4f5` in its lightest twentieth against `#e3e0f0`): under `#e9e6ee` in red,
   green and luminance (230.1 against 231.2), over it in blue, as the first was. The **two pools in the wheel's
-  shadow** are dark and small, hard to find; the **big puddle's blue** is the most saturated thing on the floor and
-  its glint a white line about a game pixel wide. The tower was final-rendered once: what the last tests showed is
-  what was spent.
+  shadow** are dark and small, hard to find; ~~the **big puddle's blue** is the most saturated thing on the floor and
+  its glint a white line about a game pixel wide~~ (the polish pass, below). The tower was final-rendered once: what
+  the last tests showed is what was spent.
+
+**The polish pass: the puddles' flags.** Each sunk flag was wet-dark from edge to edge, so from above a puddle read as a
+dark square tile with a navy cut-out in it (the opening frame's biggest fault on the floor). `kit.flagstones` takes
+`wet_ring=(width, rest)` (default None: as before, so the Rain Hall is unchanged): the flag is wet-dark within 50 of its
+water, fading out, and a tenth of that elsewhere (`WET_RING` in the scene). The water is a step greyer and its glint
+softer (`POOL_TONE`: `#8e95a2` to `#737d93`, glint `#cdd3de`, passed to `kit.pool_sheet`). One final, the lamps-out
+render alone (the lamps-on one still gives the lamp and the cut): depth and piece index the same on every pixel. In the
+plate the big puddle's flag away from the water is `#a59a8c` (it was `#6e685f`; the flag beside it `#baad9e`), its
+water median `#484d61` at saturation 0.25 (it was `#41485f` at 0.29). The grade, the Mist (median `#b8b6c7`, lightest
+twentieth `#d4d1e2` away from silhouettes), seams (0), the lamp's layer (within 2 levels) and `art.py check`'s four
+marks are as they were; the front layers keep their masks. Redeployed at 31700 and walked **29/29**
+(`.harness-runs/20261220-023942-walk_room` in the polish worktree; `lift-arrive-e0.png`, `lift-arrive-e1.png`).
+`walk_room.py` now sets the story flags that keep a walked room's first-entry scenes (and its doors' far rooms') from
+playing (`HG_SCENES=1` keeps them clear): S01 had taken control on entry and the walk could not start.
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
