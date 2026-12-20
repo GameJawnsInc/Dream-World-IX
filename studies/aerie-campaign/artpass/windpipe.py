@@ -77,7 +77,8 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0}
+ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
+        "sun_r": 0.88, "sun_g": 0.92}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -708,9 +709,11 @@ def build_plank():
 
 # --------------------------------------------------------------------------- the lamp niches: empty, sooted
 def build_niches():
-    """A line of the monks' lamp niches up the room's west side, from the way in to the procession: each a squared
-    stone let into the rock with a pointed hole in it, nothing in the hole, and soot up the stone over it."""
-    spots = [("entry", 215.0, 300.0), ("entry", 590.0, 250.0), ("nw", 70.0, 330.0), ("nw", 205.0, 330.0)]
+    """The monks' lamp niches on the north-west wall, by the procession: each a squared stone let into the rock with a
+    pointed hole in it, nothing in the hole, and soot up the stone over it. (The way in's wall had two more, at
+    ("entry", 215, 300) and ("entry", 590, 250): seen from above on its low top they were pale boxes and a black hole,
+    a jumble in the bottom-left corner, so the second polish pass dropped them.)"""
+    spots = [("nw", 70.0, 330.0), ("nw", 205.0, 330.0)]
     r = rs(35)
     for name, s, h in spots:
         f = FACES[name]
@@ -869,9 +872,10 @@ def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0, aim=(0.0,
     return ob
 
 
-# the daylight's colour, the slots' and the far mouth's alike: cool, so that the limestone and the timber it lands on
-# (warm in themselves) come out pale grey, not cream (the polish pass: at (0.96, 0.98, 1.0) the plank's patch was f3efdd)
-SUN_COLOUR = (0.78, 0.86, 1.0)
+# the daylight's colour, the slots' and the far mouth's alike: near neutral, so that the limestone and the timber it
+# lands on (warm in themselves) come out pale grey, not cream (the polish pass: at (0.96, 0.98, 1.0) the plank's patch
+# was f3efdd), and the shafts still read as sunlight (the second polish pass: at (0.78, 0.86, 1.0) the whole cave read blue)
+SUN_COLOUR = (ARGS["sun_r"], ARGS["sun_g"], 1.0)
 
 
 def build_lights():

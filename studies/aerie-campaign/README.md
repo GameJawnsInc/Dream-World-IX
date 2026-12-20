@@ -2927,7 +2927,7 @@ Who can stand behind a front piece: behind the arch (10), whoever is in the pass
 behind the hoist (12), a walker on the far side of the crack or on the plank's north half; behind the lever (11), a
 walker north of it by the near lip.
 
-**Departures from the brief.** The niches run up the west side (the way in, then the north-west wall), not "to the
+**Departures from the brief.** The niches are on the north-west wall (the way in's two were dropped), not "to the
 plank": the walls between are cut away or off the canvas. The bowl stands on walkable floor (it is 40 high). Drip-stone
 hangs under the brow over the procession; the slots themselves are above the cut and never in the picture. The lever
 leans south, along the light, so that its whole length stands in its shaft.
@@ -2938,9 +2938,16 @@ lever's sunlit foot went `#dad6cd` to `#d6d6d5`, the mouth's spill `#aea8a0` to 
 now half grey timber, `#c1b9a1` to `#bab8b0`. The ledge beyond the mouth is `#e2e3eb` (was cream `#f1ece0`) and the
 pinnacle darker (`#8d8ca7`), but from this camera the opening shows the passage floor and the ledge, so the view beyond
 still reads as plain pale light. The north-west wall reads a little as slabs, and the arch's ring stones are lumpy.
-The way in's niche stones are a jumble at the bottom-left corner. The vapour at the crack's foot is a band of banks,
-`#4e4f7a`: judge in the game whether it reads as vapour. One final is unspent. ~~The procession's look-at had the
+~~The way in's niche stones are a jumble at the bottom-left corner~~: the second polish pass dropped its two niches
+(seen from above they were pale boxes and a black hole on the low wall's top); the two on the north-west wall stay,
+and the corner is one dark wall (its sawn top still a little lumpy). The vapour at the crack's foot is a band of banks,
+`#4e4f7a`: judge in the game whether it reads as vapour. No final is unspent. ~~The procession's look-at had the
 monks' heads bowed into the wind~~ (the blockout's figures): it now says the wind is at their backs, as carved.
+The second polish pass also found the first's daylight a step too cold in the game (the shafts and their patches read
+blue): `SUN_COLOUR` is now (0.88, 0.92, 1.0), the middle, the scene's `--sun_r`/`--sun_g`. Blue minus red at game
+size: the lever's sunlit foot -17 cream, -4 cool, now -11 (`#a7a39c`); the mouth's spill -17, -2, now -10; the cave's
+ambient unchanged (+29 on the floor). Seams 0, the audit 0 spots, `check` inside the band; walked 38 of 38
+(`.harness-runs/20261220-081056-walk_room` in the polish worktree).
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
