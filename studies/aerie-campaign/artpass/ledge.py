@@ -189,11 +189,13 @@ UPE_BASE = [(-470.0, 2500.0)] + [(x + LEDGE_C, n) for x, n in CE[::-1]] + [(floa
 UPE = [(1500.0, 3300.0), (-300.0, 2900.0)] + UPE_BASE
 # the sill at the cleft's head: jammed rock from wall to wall, its top a saddle; over it the notch
 SILL = [(-1090.0, 2012.0), (-900.0, 1976.0), (-750.0, 1960.0), (-600.0, 1976.0), (-410.0, 2012.0)]
-# THE CAIRN IS DRAWN 118 EAST OF THE PLAN'S MARKER (the look-at zone is in front of the marker and the camera looks north:
+# THE CAIRN IS DRAWN 300 EAST OF THE PLAN'S MARKER (the look-at zone is in front of the marker and the camera looks north:
 # a player who stands in the zone's middle to press stood in front of the whole cairn, the stick and the rag behind
-# the prompt over his head; the walk's frame showed it). Still behind the zone, inside its east half; the marker and
-# the zone are the plan's, untouched
-CAIRN = (float(PLN.CAIRN[0]) + 118.0, float(PLN.CAIRN[1]) - 10.0)
+# the prompt over his head; the walk's frame showed it). The art pass drew it 118 east, inside the zone's east half,
+# and he still covered it (his cloak is about 40 game pixels wide, 285 of plan); the third polish pass put it 300 east,
+# just past the zone's east end: at his right shoulder from the zone's middle, against the lit wall east of the pier's
+# shaded side. The marker and the zone are the plan's, untouched
+CAIRN = (float(PLN.CAIRN[0]) + 300.0, float(PLN.CAIRN[1]) - 10.0)
 # where feet go
 WAYS = [[(-3600.0, -1080.0), (-2000.0, -1050.0)], [(float(PLN.D0[0]), float(PLN.D0[1])), (float(PLN.D1[0]), float(PLN.D1[1])), (2000.0, -1050.0), (3600.0, -1050.0)]]
 

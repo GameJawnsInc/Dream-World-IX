@@ -2312,8 +2312,10 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
   **The pegs in the wall** over the joists are not seen; the joists' iron-capped ends and the struts under the deck
   carry "pegged". **Readable at game size**: the white streaks, the yellow boards, the blue rag on the first post,
   the hanging stringer, the dangling plank, the cairn's rag (small).
-- **The cairn at the press**: the player still covers its west half (above); its rag and its own shadow on the
-  wall behind read together as a hook.
+- ~~**The cairn at the press**: the player still covers its west half~~ **Third polish pass:** at 118 east the
+  press frame showed only its stick and rag over his shoulder. It stands 300 east of the marker now, just past the
+  zone's east end, against the lit wall: from the zone's middle the whole stack is at his right shoulder, its base's
+  west edge touching his cloak. Its rag and its own shadow on the wall behind still read together as a hook.
 - **The west massif is not the brief's lit face**: it is a terrace, and the wall behind the planks is in shade.
   The terrace is a floor the game shows and nobody reaches (it is 440 over the landing); a few fallen blocks lie
   on it.
@@ -2336,7 +2338,11 @@ more than 10 levels. Redeployed at 31705 and walked **44/44** (`.harness-runs/20
 worktree; `ledge-spot7.png` at the break, `ledge-event-mist.png` on the lip). **The second polish pass** changed
 the sink only (above): two full-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200
 median `#b6b3c4`, `check` the same three marks; redeployed and walked **44/44**
-(`.harness-runs/20261220-073746-walk_room`, `ledge-event-mist.png`).
+(`.harness-runs/20261220-073746-walk_room`, `ledge-event-mist.png`). **The third polish pass** judged the second's
+sink in the game and kept it (the slot under the break runs off the frame, no square), and moved the cairn only
+(above): two half-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200 median `#b6b3c4`,
+`check` the same three marks; redeployed and walked **44/44** (`.harness-runs/20261220-123824-walk_room`,
+`ledge-event-cairn.png`).
 - **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
 - `art.py check` has three marks (above), all of them this cliff's.
 
