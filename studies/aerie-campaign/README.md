@@ -2938,6 +2938,16 @@ between a post's cut and the floor's edge (the router did not come out: twice).
   no tone jump; kept. The smoothness has no grade fix: re-finishing the same render, flat 4-by-4 blocks 32.0 at
   `--clarity 0.85`, 30.7 at 1.1, 31.2 at `--soften 0.6` (the band's top 24.5); it is the Mist and the pale floors
   themselves, a re-render's work. The field file has no faults.
+- ~~The hard beds still read as rounded rolls at game size~~ **Fourth polish pass: square slabs** (the Roost's
+  `SlabBeds`, copied into `watch.py`; `slab 0` gives the hard beds back): the village's bed profile out whole on every
+  face `HARD` reaches (the high wall, the hanging cliff under the top landing and its run east, the far lip's face):
+  square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at the top. The same beds at the same
+  heights; `gorge.py` untouched, so the Shrine is not touched. At game size the high wall's row-to-row step 27.7 for
+  24.2, the lip under the kerbs 10.8 for 9.3, medians within 2. One full-size test, one final: seams 0, the audit 0
+  over 2% (499 render pixels, as before), the open Mist median `#bbb8ca`, `art.py check` five marks for six (the value
+  step left the low mark: 4.3; flat 4-by-4 blocks 31.8, still the Mist and the pale floors). Walked 36 of 36
+  (`.harness-runs/20261220-175725-walk_room`; `watch-arrive-e2.png`, `watch-spot2.png`). Floors not retextured (they
+  are `gorge.py`'s, shared with the Shrine). Free memory 15.7 GB before the final.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to
