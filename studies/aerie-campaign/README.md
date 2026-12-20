@@ -3273,7 +3273,22 @@ spot (`roost-arrive-e1.png`: a red band round the nest at the top right). The au
 render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-132600-walk_room`). On an arena
 rebake the red nest would come with the band too (the scene is shared; the battle was not rebuilt).
 
-**Weak** (after both follow-ups; the polish passes' changes marked). The shoulder is still rounded steps: ~~mesh at 18~~
+**The fourth polish pass** judged the third's woven red in the game and kept it (a red band round the nest, nothing
+odd). Then the shoulder and the knee: hard beds still kept a third of the village's undercut, smoothed over each bed's
+lower quarter, and a proud bed's top worn back over its upper 40%, so from the floor each bed was a rounded roll.
+`roost.py: SlabBeds` (the Flag Stair's `slabs()`, here on top of `HardBeds` so the proud beds, flutes and cracks stay)
+takes the village's profile out whole: square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at
+the top. The same beds at the same heights (no stream drawn from), so no nest, rubble or wash moved; `slab 0` gives the
+hard beds back. On the north-east face only (the knee and the shoulder, both pieces). One full-size test, one final.
+In the game's frames the knee and the shoulder are flat slab fronts with thin dark partings
+(`roost-event-red_nest.png`, left half; `roost-arrive-e1.png`, the middle); at game size the face's median value is
+the same (127 for 128), its row-to-row value step 14.5 for 13.7. The mouth's front piece re-cut to 76 slices. The
+red 12,382 pixels in the flat picture, median `#b21b1f`; the far sea `#b2afc3`; the audit 0 spots of 4,829, 604
+offending render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-174519-walk_room`). On
+an arena rebake the knee and the shoulder would come as slabs too (the battle was not rebuilt).
+
+**Weak** (after both follow-ups; the polish passes' changes marked). ~~The shoulder is still rounded steps~~ (the fourth
+polish pass: square slabs; the fallen blocks on its step tops are still the kit's rounded rubble): ~~mesh at 18~~
 finer partings now; ~~the knee's big soft beds still read as stacked pillows beside it~~ (the second polish pass: the
 knee and the mouth in hard beds). ~~The red is a fifth
 lighter than the first final's~~ (the polish pass: `#b31c1f`). The bank in the gorge's head is the first final's

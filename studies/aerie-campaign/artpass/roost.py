@@ -76,7 +76,7 @@ sm = K.smooth
 
 BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
 RED_FIELD = 0.9                     # (the polish: the grade lifted the red to c81f22 at 1.0, a fifth over the palette; the battle map keeps 1.0)
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0, "weave": 1.0}
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0, "weave": 1.0, "slab": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -244,6 +244,45 @@ def hard_strata(rng, height, length, hard_from=None, **kw):
     return st
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass, for the shoulder and the knee: the Flag Stair's ``slabs()``). Hard beds
+    still keep a third of the village's undercut, smoothed over the bed's lower quarter, the last fifth of its lean,
+    and a proud bed's top worn back over its upper 40%: on the shoulder's steps, seen from the floor, each bed was a
+    rounded roll. This takes the village's profile out whole and gives each bed a square face with a narrow dark
+    parting ``notch`` high and ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed
+    keeps its proud with a square top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing
+    more is drawn from any stream), so no nest, rubble or wash moves. ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def offset(self, X, H):
+        if ARGS["slab"] <= 0:
+            return super().offset(X, H)
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = K.GaleStrata.offset(self, X, H)
+        k, p = self.bed(X, H)
+        fb = B.fbm
+        # the village's profile, out whole (Strata.offset's terms, less what GaleStrata's ``sheer`` already took)
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        # a proud bed's worn-back top, square: its bevel only in the top tenth
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        # the parting: square, narrow, dark at each bed's foot
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
+def slab_strata(rng, height, length, hard_from=None, **kw):
+    st = SlabBeds(rng, height, length, **kw)
+    st.hard, st.hard_from = ARGS["hard"], hard_from
+    return st
+
+
 # THE MOUTH IN HARD BEDS TOO (the second polish pass): the knee beside the mouth was left soft when the shoulder went
 # hard, and the buttress either side of the opening was the village's beds on a mesh of 18: stacked pillows beside the
 # shoulder's ruled partings. The same beds at the same heights; ``knee 0`` gives the old faces back
@@ -319,8 +358,9 @@ def build_faces():
         u, v = UV(x, n)                                        # (inside the rock the passage's wall stops at its roof: at full height it
         return np.where(v < -260.0, 900.0, np.where(u < U_END, TALL, gap_h(x, n)))   # stood in the notch's rays, by the ray cast)
     for piece, keep in ((0, lambda x, n, h: ~in_knee(x, n, h)), (P10, in_knee)):
-        st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=None if ARGS["knee"] > 0 else length_of(nel[:4]) + 100.0, z0=-14.0,
-                         proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only, till the second polish: the knee too)
+        st = slab_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=None if ARGS["knee"] > 0 else length_of(nel[:4]) + 100.0, z0=-14.0,
+                         proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only, till the second polish: the knee too;
+        #                                                   the fourth polish: square slabs, SlabBeds; ``slab 0`` = hard beds)
         FACES["ne"] = K.cliff(mb, rng(4), nel, -14.0, top_ne, side="right", batter=0.05, relief=60.0, facets=(280.0, 700.0),
                               corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece,
                               step=9.0 if ARGS["fine"] > 0 else 18.0)   # (the polish: the shoulder's beds, as the back face's; both pieces, so no seam)
