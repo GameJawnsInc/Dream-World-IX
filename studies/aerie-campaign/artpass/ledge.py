@@ -285,7 +285,10 @@ def build_faces():
     FACES["upw"] = K.cliff(mb, rng(3), LOW_W, foot, TERR, side="right", batter=BAT_A, relief=64.0, facets=(280.0, 860.0), corner=44.0, st=sta, lichen=0.12,
                            streaks=1.1, pin_top=54.0)
     FACES["upw"].st = sta
-    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, joint=(260.0, 1000.0), joint_depth=30.0, joint_width=15.0, unjointed=0.2, crack_step=34.0, cracks=3.4,
+    # the high wall's beds keep the kit's hairline joints (the art pass jointed them 30 deep every 260 to 1000 against
+    # "three plain slabs", and in the game the wall read as dressed blocks, a built wall: the fourth polish pass); its
+    # relief is the master joints' piers, more of them
+    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, crack_step=34.0, cracks=4.2,
                                   flutes=0.6, flute_depth=26.0))
     FACES["uph"] = K.cliff(mb, rng(6), HIGH_W, TERR - 14.0, TOP, side="right", batter=0.12, benches=(1560.0,), bench_w=(80.0, 210.0), relief=112.0,
                            facets=(280.0, 860.0), corner=44.0, st=stb, lichen=0.12, streaks=1.1)
@@ -454,7 +457,10 @@ def build_things():
     top = K.cairn(mb, rng, (CAIRN[0], CAIRN[1], cz), height=330.0, r=108.0, rag=False)
     tip = top + np.array([16.0, 4.0, 250.0])
     B.tube(mb("wood"), [top - UP * 70, top + UP * 100 + (6.0, 2.0, 0.0), tip], [9.0, 8.0, 5.5], pick(rng, K.POLE, 1, 0.05)[0] * 0.86, sides=6, rng=rng)
-    K.blue_rag(mb, rng, tip - UP * 26, length=215.0, width=38.0)
+    # the rag streams ALONG the wall (east-south-east, the wall's own line here), knotted under the stick's tip: on the
+    # campaign's wind it streamed north-east into the wall 60 behind, its tails were cut to a wedge at the knot, and
+    # the wedge with its shadow on the wall read as an axe's head on a handle (the fourth polish pass)
+    K.blue_rag(mb, rng, tip - UP * 64, length=215.0, width=38.0, wind=np.array([0.92, -0.38, 0.0]))
     K.rubble(mb, rng, [(CAIRN[0] - 190.0, CAIRN[1] + 26.0, cz), (CAIRN[0] + 172.0, CAIRN[1] + 40.0, cz)], size=(24.0, 44.0))
     # grit along the walls' feet: the bare shelf has nothing else on it
     upw, upe = FACES["upw"], FACES["upe"]

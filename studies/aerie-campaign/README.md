@@ -2356,11 +2356,17 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
 - ~~**The cairn at the press**: the player still covers its west half~~ **Third polish pass:** at 118 east the
   press frame showed only its stick and rag over his shoulder. It stands 300 east of the marker now, just past the
   zone's east end, against the lit wall: from the zone's middle the whole stack is at his right shoulder, its base's
-  west edge touching his cloak. Its rag and its own shadow on the wall behind still read together as a hook.
+  west edge touching his cloak. ~~Its rag and its own shadow on the wall behind still read together as a hook.~~
+  **Fourth polish pass:** the rag streamed north-east into the wall 60 behind, its tails cut to a wedge at the knot:
+  with its shadow, an axe's head on a handle. It streams along the wall now (east-south-east), knotted under the
+  stick's tip: in the press frame a blue flag with its own ribbon of shadow.
 - **The west massif is not the brief's lit face**: it is a terrace, and the wall behind the planks is in shade.
   The terrace is a floor the game shows and nobody reaches (it is 440 over the landing); a few fallen blocks lie
   on it.
-- **The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.
+- ~~**The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.~~
+  **Fourth polish pass:** it did, dressed blocks in the frames from the planks. Its beds take the kit's hairline joints
+  (16 deep, 320 to 1500 apart, for 30 every 260 to 1000) and more master joints (4.2 for 3.4): long beds and piers,
+  not plain slabs; 42 in a hundred of its canvas pixels moved by more than 10 levels.
   ~~The west landing's floor and the terrace carry the Flag Stair's mottle~~ **Polish pass:** both take the bare
   shelf's clean bed ('paving', `floor_colour` with the bed's joints): the rock's broad mottle came out of the
   paint-over as dark blotches. The landing's median at game size went from 153 to 224 in value.
@@ -2383,7 +2389,10 @@ median `#b6b3c4`, `check` the same three marks; redeployed and walked **44/44**
 sink in the game and kept it (the slot under the break runs off the frame, no square), and moved the cairn only
 (above): two half-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200 median `#b6b3c4`,
 `check` the same three marks; redeployed and walked **44/44** (`.harness-runs/20261220-123824-walk_room`,
-`ledge-event-cairn.png`).
+`ledge-event-cairn.png`). **The fourth polish pass** judged the third's cairn in the game and kept it, and changed
+the cairn's rag and the high wall's joints (above): one half-size test, one final. Seams 0, the audit flags none of
+887, the Mist below -1200 median `#b6b3c5`, `check` the same marks; redeployed and walked **44/44**
+(`.harness-runs/20261220-165906-walk_room`, `ledge-event-cairn.png`, `ledge-spot7.png`).
 - **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
 - `art.py check` has three marks (above), all of them this cliff's.
 
