@@ -502,7 +502,7 @@ def test_the_restore_site_grey_outside_and_local_judges(gm):
     assert not gm.judge_restore([(base, good), (base, skip)])[0] and gm.restore_skip_measured([(base, good), (base, skip)], "party")
     assert not gm.restore_skip_measured([(base, good)], "party")
     assert not gm.judge_restore([(base, good), (base, dict(good, gm=dict(good["gm"], seated=True)))])[0]   # judged while seated
-    b, a = _s("Item", refused={"count": 0}), _s("Item", seated=True, refused={"count": 1, "last_site": "I1", "last_screen": "Item"},
+    b, a = _s("Item", refused={"count": 0}, impactful=0), _s("Item", seated=True, refused={"count": 1, "last_site": "I1", "last_screen": "Item"},
                                                captures=1, impactful=0)
     rec = {"reached": True, "before": b, "after": a, "back": True}
     line = [BW.log_gm_census(BW.GM_CENSUS_I1, "Item")]
@@ -733,3 +733,21 @@ def test_gm0_frame_the_trail_reserve_and_the_guard_rule():
     # s168 appends 12 between 11 and 7 (13 reserved after 12): the section order
     order = list(BW.GM_SECTION_ORDER_S168)
     assert order.index(11) < order.index(12) < order.index(7) and order.index(12) < order.index(13)
+
+
+def test_a_refusal_is_judged_on_its_own_press_not_on_the_session_total(gm):
+    """[ff9mapkit netsync s180] GM2-REGRESS's deep leg: ImpactfulActionCount is absolute and only resets when the menu opens from a
+    non-menu state, so the s180 forwards at E2 / E3 (the stock body's `++`) leave 2 for the later A3 / I2 refusals. The row demands +0
+    ACROSS the press -- a press that bumps it is still red, and a missing / -1 sentinel reading cannot pass."""
+    good = _s(seated=False, fp={"before": "0xA", "after": "0xA", "equal": True, "outside_equal": True})
+    line = [BW.log_gm_census(BW.GM_CENSUS_NAMES.index("I2"), "Item")]
+    after = dict(refused={"count": 1, "last_site": "I2", "last_screen": "Item"}, captures=1)
+    rec = {"reached": True, "back": True, "before": _s("Item", seated=True, refused={"count": 0}, impactful=2),
+           "after": _s("Item", seated=True, impactful=2, **after)}
+    ok, detail = gm.judge_site("I2", rec, good, line)
+    assert ok, detail
+    assert "+0 at the press" in detail
+    bumped = dict(rec, after=_s("Item", seated=True, impactful=3, **after))
+    assert not gm.judge_site("I2", bumped, good, line)[0]                                 # the refusal itself wrote: red
+    unread = dict(rec, before=_s("Item", seated=True, refused={"count": 0}))              # the -1 sentinel before the press
+    assert not gm.judge_site("I2", unread, good, line)[0] and gm.impact_delta(unread["before"], unread["after"]) is None

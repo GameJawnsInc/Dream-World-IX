@@ -64,7 +64,8 @@ THE LEGS (OLD = the deployed s167; LEVER = what restores OLD or the row's mutant
   refuse  GM0-REFUSE-I1 / -E1 / -A1 / -A2 one census confirm each (SITE_PLANS -- every bar is HORIZONTAL: Item opens ON its list, Potion
           > a target; Equip's bar > the accessory slot > the seeded Desert Boots; Ability's bar Equip > the support list, which opens ON the
           first lit SA: its Confirm, its Special), each list's group and label read before the press (the try's trail): `refused.count`
-          +1, `captures` +1, `passes` +0, `last_site` the site, `last_screen` the screen, `impactful` 0, still seated, Cancel walks back to the root, ONE census line for the site, and at the close fp_after ==
+          +1, `captures` +1, `passes` +0, `last_site` the site, `last_screen` the screen, `impactful` +0 across the press (the count is absolute and
+          piles up inside one seated session -- MainMenuUI.cs:78-79), still seated, Cancel walks back to the root, ONE census line for the site, and at the close fp_after ==
           fp_before. LEVER `capture off`: refused +0, passes +1, impactful > 0 (the seated copy written; the restore still discards it).
           GM0-REFUSE-GREY Order / Party / Card / Config: grey (no screen opens), refused +0, captures +0. GM0-OUTSIDE across the sweep:
           fp.outside_equal true, outside_named null, outside_settled equal. LEVER `poke`: outside_named 'events', red.
@@ -372,8 +373,8 @@ ROWS = {
                      "uid0_vars and sysvar192 after the settle equal the ones before",
 }
 for _s in REFUSE_SITES + DEEP_SITES:
-    ROWS[f"GM0-REFUSE-{_s}"] = (f"the {_s} confirm while seated: refused +1, captures +1, passes +0, last_site {_s}, the screen, impactful 0, "
-                                "seated, Cancel back to the root, one census line; fp equal at the close")
+    ROWS[f"GM0-REFUSE-{_s}"] = (f"the {_s} confirm while seated: refused +1, captures +1, passes +0, last_site {_s}, the screen, impactful +0 "
+                                "across the press, seated, Cancel back to the root, one census line; fp equal at the close")
 for _row, _whys, _ops, _undo in WHY_CASES:
     ROWS[_row] = (f"a Menu press after {' + '.join(' '.join(map(str, o)) for o in _ops) or 'no frame'}: refused audibly at the press "
                   f"(why {' or '.join(_whys)}), opens +0, not seated, menu_refusal.count +1, the line's words, the HUD with control")
@@ -834,13 +835,25 @@ def judge_forward(site: str, rec: dict, closed: dict, lines) -> tuple:
                 f"{rec.get('back')}, 'sent to the host' lines at {site} {len(sent)}; at the close fp equal {fp_ok}")
 
 
+def impact_delta(a: dict, b: dict):
+    """[ff9mapkit netsync s180] ``MainMenuScene.ImpactfulActionCount`` across ONE press: after - before, or None when either side is
+    missing / the -1 sentinel (no menu scene). The count is ABSOLUTE and is reset only when the menu opens from a non-menu state
+    (MainMenuUI.cs:78-79), so in one seated session (the deep leg: E2 E3 A3 I2) it carries every earlier site's bump -- on s180 the
+    forwarding E2 / E3 run the stock body's `++` (EquipUI.cs:257 / :353) -- and a refusal is judged on its own press: +0, never a
+    bare 0 that an earlier forward would redden (GM2-REGRESS's deep A3 / I2 read 'impactful 2')."""
+    ia, ib = _n(a, "impactful", default=None), _n(b, "impactful", default=None)
+    if not isinstance(ia, int) or not isinstance(ib, int) or ia < 0 or ib < 0:
+        return None
+    return ib - ia
+
+
 def applyoff_measured(rec: dict) -> bool:
     """[ff9mapkit netsync s179] The `applyoff` lever's shape at A1 / A2 (CR-1: s168's refusal kept): refused +1 at the site, impactful 0,
-    sa.sent +0."""
+    sa.sent +0. [ff9mapkit netsync s180] impactful +0 across the press (:func:`impact_delta`)."""
     a, b = rec.get("before") or {}, rec.get("after") or {}
     ref = _n(b, "refused", default={}) or {}
     return bool(rec.get("reached")) and not rec.get("forwarded") and _d(a, b, "refused", "count") == 1 and ref.get("last_site") in \
-        FORWARD_SITES_S180 and int(_n(b, "impactful", default=-1)) == 0 and _d(a, b, "sa", "sent") == 0
+        FORWARD_SITES_S180 and impact_delta(a, b) == 0 and _d(a, b, "sa", "sent") == 0
 
 
 def judge_site(site: str, rec: dict, closed: dict, lines, stage: int = 168) -> tuple:
@@ -856,10 +869,11 @@ def judge_site(site: str, rec: dict, closed: dict, lines, stage: int = 168) -> t
         else 0
     fp_ok = bool((_n(closed, "fp", default={}) or {}).get("equal"))
     ok = (_d(a, b, "refused", "count") == 1 and _d(a, b, "captures") == 1 and _d(a, b, "passes") == 0 and ref.get("last_site") == site
-          and ref.get("last_screen") not in (None, "MainMenu") and _n(b, "impactful", default=-1) == 0 and _n(b, "seated", default=False)
+          and ref.get("last_screen") not in (None, "MainMenu") and impact_delta(a, b) == 0 and _n(b, "seated", default=False)
           and rec.get("back") and census == 1 and fp_ok)
     return ok, (f"refused +{_d(a, b, 'refused', 'count')} captures +{_d(a, b, 'captures')} passes +{_d(a, b, 'passes')}, last "
-                f"{ref.get('last_site')!r} on {ref.get('last_screen')!r}, impactful {_n(b, 'impactful', default=None)!r}, seated "
+                f"{ref.get('last_site')!r} on {ref.get('last_screen')!r}, impactful {_n(a, 'impactful', default=None)!r} -> "
+                f"{_n(b, 'impactful', default=None)!r} (+{impact_delta(a, b)!r} at the press), seated "
                 f"{_n(b, 'seated', default=None)!r}, back to the root {rec.get('back')}, census lines {census}; at the close fp equal {fp_ok}")
 
 
