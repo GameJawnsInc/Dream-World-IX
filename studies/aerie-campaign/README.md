@@ -2032,8 +2032,17 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
 - **The hooded figures are hoods** (above).
 - **The floor's middle is its lightest part** (`#92cbf8` at its peak, blue over 240 on 430 game pixels): the cone from
   under the lid, with no opening over it to explain it.
-- **The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
-  side's section is brown rock; the sawn rock under the front edge is 83 in a hundred flat.
+- ~~**The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
+  side's section is brown rock~~. The second polish pass: the shell's line stood on the wall's cut (x 975-992), so the
+  outside light never reached the strip the camera sees (x 900-975) and it took the room's cool light alone. The room is
+  now closed at the wall's inner face from the cut up (`build_shell`, `--cutlit`), and a thin warm light stands at the
+  cut's foot shining north up it (`OutCut`, power 60, `--cut`); the sawn top south of the room is behind it and unlit
+  by it. One lamps-out final with the first pass's lamps-on render (depth and index the same on every pixel; the pair
+  still differs in depth on 1,451); seams 0, audit clean, check as before (flat blocks 30.9). The strip in the walk's
+  frames: median `#1b283c` -> `#8b7c7d`, the cut rock's hue. Still a tone too light: it is lighter than the sawn top
+  under the front edge (`#535056`); `OutCut` at about 30 would match it (one lamps-out final). Walked 38/38
+  (`.harness-runs/20261220-064859-walk_room` in the polish worktree). The sawn rock under the front edge is 83 in a
+  hundred flat.
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
   slots.
 

@@ -85,7 +85,7 @@ neither a black hole nor part of the room.
 Options, for tests: ``--lamps 0`` the lamps out; ``--fill`` scales the room's cool light (both lights) and ``--top`` the
 cone from under the lid alone, ``--front`` the front light alone, ``--bounce`` the floor's light back up the walls, ``--door`` the Cloister's daylight, ``--out`` the lights on the sawn rock, ``--wheel`` the
 light on the wheel, ``--lamp`` the lamps' power (``--post`` the two posts' alone), ``--b1 0`` alcove b1's lamp back behind its basket, ``--flame`` how hard a flame shines, ``--glow`` how bright a drop is by itself, ``--slot`` the daylight on the
-slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--flat 1`` puts every front piece in the
+slot's own sides, ``--mirror`` the shaft as reflections see it, ``--sun`` the sun's strength (1 = the outdoor rooms' 5.8); ``--cutlit 0`` the east wall's cut inside the room as before the second polish pass, ``--cut`` the light on it; ``--flat 1`` puts every front piece in the
 plate (to prove the occlusion audit can fail: ``art.py dry --room rainhall --npz -- --flat 1`` and the audit on it).
 """
 import json
@@ -111,7 +111,7 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
-        "flat": 0.0, "pebble": 0.8}
+        "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -570,6 +570,18 @@ def build_shell():
     # the walls that are sawn away, whole: along the stub's outer line, from the stub's top up
     line = [(BOX_W, PASS[0] - 100.0), (WEST, PASS[0] - 100.0), (-960.0, PASS[0] - 100.0), (-960.0, -1473.0), (-879.0, -1773.0), (-800.0, -1832.0),
             (810.0, -1832.0), (885.0, -1772.0), (975.0, -1420.0), (992.0, -1000.0), (EAST + DEPTH + 30.0, -1000.0)]
+    if ARGS["cutlit"] > 0:
+        # THE EAST WALL'S SLANTED CUT IS LIT FROM OUTSIDE (the second polish pass). Along x 975-992 the line stood on the
+        # wall's cut, so OutEast never reached the part of it the camera sees (x 900 to 975): that strip took the room's
+        # cool light alone and came out a navy slab down the picture's right edge. Here the room is closed at the wall's
+        # inner face instead, from the cut up to the lid, and the whole cut is outside, lit warm like the other sawn rock
+        line = line[:8] + [(975.0, -1420.0), (EAST, -1420.0)]
+        ns = np.linspace(-1420.0, -1000.0, 43)
+        hs = ramp(ns) - 1.0
+        for k in range(len(ns) - 1):
+            sh.add([(EAST, ns[k], hs[k]), (EAST, ns[k + 1], hs[k + 1]), (EAST, ns[k + 1], lid), (EAST, ns[k], lid)], c, quads=[(0, 1, 2, 3)])
+        sh.add([(EAST, -1000.0, STUB), (EAST + DEPTH + 30.0, -1000.0, STUB), (EAST + DEPTH + 30.0, -1000.0, lid), (EAST, -1000.0, lid)], c,
+               quads=[(0, 1, 2, 3)])
     for a, b in zip(line[:-1], line[1:]):
         sh.add([(a[0], a[1], STUB), (b[0], b[1], STUB), (b[0], b[1], lid), (a[0], a[1], lid)], c, quads=[(0, 1, 2, 3)])
     # the rock over the passage: its ceiling, and the hall's west wall over the passage's mouth
@@ -640,6 +652,11 @@ def build_lights(flames):
     down_light("OutWest", (-1330.0, -1250.0, 1400.0), 700.0, 300.0 * outl, warm)
     down_light("OutEast", (1500.0, -1500.0, 1500.0), 800.0, 390.0 * outl, warm, aim=(-0.4, 0.5, -1.0))
     K.arch_light(S, "OutSection", (-1180.0, PASS[0] - 60.0, 1290.0), (0.0, 1.0), 600.0, 760.0, power=120.0 * outl, colour=warm, back=0.0)
+    if ARGS["cutlit"] > 0:
+        # the east wall's slanted cut (the second polish pass): outside the room since build_shell closes it at the wall's
+        # inner face. A tall thin light standing just north of the cut's foot, inside that closing, shining north up the
+        # cut: the cut faces south, so it takes it, and the sawn top south of the room (behind the light) takes none
+        K.arch_light(S, "OutCut", (942.0, -1416.0, 950.0), (0.0, 1.0), 80.0, 1500.0, power=60.0 * outl * ARGS["cut"], colour=warm, back=0.0)
     if LAMPS:
         for (name, f, off, _foot) in flames:
             post = name.startswith("post")

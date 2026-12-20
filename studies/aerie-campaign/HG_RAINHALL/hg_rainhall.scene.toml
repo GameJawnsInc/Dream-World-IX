@@ -496,8 +496,8 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the alcove_e2's light, added over what lies behind it
 image = "art/light_alcove_e2.png"
-position = [296, 130]
-size = [67, 97]
+position = [296, 129]
+size = [67, 98]
 z = 1724
 shader = "PSX/FieldMap_Abr_1"
 
