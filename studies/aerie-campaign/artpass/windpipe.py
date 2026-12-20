@@ -78,7 +78,7 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
-        "sun_r": 0.88, "sun_g": 0.92}
+        "sun_r": 0.88, "sun_g": 0.92, "vapour": 0.04, "vbank": 800.0, "vgap": 0.5}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -374,13 +374,19 @@ def build_crack():
                    quads=[(0, 1, 2, 3)])
     # FAR DOWN, THE MIST: vapour against the wall's foot where the camera's lowest sight lines end, glowing a little by
     # itself (it is lit from outside the buttress). Vapour, in lumps and banks: never a level sheet (that is water)
+    # (third polish pass) In BANKS with dark between, lower and dimmer: one unbroken band read in the game as a lilac
+    # shelf the crack bottomed out on, not a glimmer far down
     r = rs(24)
     cp = np.asarray(PLN.CRACK_PATH, float)
     pts = []
     for x in np.arange(-1500.0, 1500.0, 85.0):
         zc = float(np.interp(x, cp[:, 0], cp[:, 1]))
-        pts.append((x + r.uniform(-30, 30), zc + r.uniform(260.0, 600.0), r.uniform(-960.0, -690.0)))
-    K.mist_wisps(mb, r, pts, size=(150.0, 330.0), colour=hexc("#7f7fb4") * 0.055 * ARGS["crack"])
+        jx, jn, jz = r.uniform(-30, 30), r.uniform(260.0, 600.0), r.uniform(-960.0, -690.0)
+        bank = 0.5 + 0.5 * math.cos(2.0 * math.pi * (x + 140.0) / ARGS["vbank"])
+        if bank < ARGS["vgap"]:
+            continue
+        pts.append((x + jx, zc + jn, jz - 160.0 * (1.0 - bank)))
+    K.mist_wisps(mb, r, pts, size=(120.0, 250.0), colour=hexc("#7f7fb4") * ARGS["vapour"] * ARGS["crack"])
     return f.line, ls
 
 

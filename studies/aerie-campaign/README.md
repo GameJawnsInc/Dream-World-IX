@@ -3000,14 +3000,21 @@ pinnacle darker (`#8d8ca7`), but from this camera the opening shows the passage 
 still reads as plain pale light. The north-west wall reads a little as slabs, and the arch's ring stones are lumpy.
 ~~The way in's niche stones are a jumble at the bottom-left corner~~: the second polish pass dropped its two niches
 (seen from above they were pale boxes and a black hole on the low wall's top); the two on the north-west wall stay,
-and the corner is one dark wall (its sawn top still a little lumpy). The vapour at the crack's foot is a band of banks,
-`#4e4f7a`: judge in the game whether it reads as vapour. No final is unspent. ~~The procession's look-at had the
-monks' heads bowed into the wind~~ (the blockout's figures): it now says the wind is at their backs, as carved.
+and the corner is one dark wall (its sawn top still a little lumpy). ~~The vapour at the crack's foot is a band of
+banks, `#4e4f7a`: judge in the game whether it reads as vapour~~: in the game it read as a lilac shelf the crack
+bottomed out on. The third polish pass broke it into banks with dark between, lower and dimmer (the scene's
+`--vapour`, `--vbank`, `--vgap`): the crack's foot at game size `#414164` to `#1c1e35`, the banks' brightest
+`#4a4d71`; the crack now reads deep (judge in play whether the banks read as vapour or as soft stones). No final is
+unspent. ~~The procession's look-at had the monks' heads bowed into the wind~~ (the blockout's figures): it now says
+the wind is at their backs, as carved.
 The second polish pass also found the first's daylight a step too cold in the game (the shafts and their patches read
 blue): `SUN_COLOUR` is now (0.88, 0.92, 1.0), the middle, the scene's `--sun_r`/`--sun_g`. Blue minus red at game
 size: the lever's sunlit foot -17 cream, -4 cool, now -11 (`#a7a39c`); the mouth's spill -17, -2, now -10; the cave's
 ambient unchanged (+29 on the floor). Seams 0, the audit 0 spots, `check` inside the band; walked 38 of 38
 (`.harness-runs/20261220-081056-walk_room` in the polish worktree).
+The third polish pass judged that daylight in the game and kept it (the patches pale white, the cave's ambient cool),
+and spent its one final on the vapour (above); the lever's foot and the floor unchanged at game size. Seams 0, the
+audit 0 spots, `check` inside the band; walked 38 of 38 (`.harness-runs/20261220-130837-walk_room`).
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
