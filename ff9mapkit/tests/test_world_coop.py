@@ -219,6 +219,7 @@ def test_the_twins_constants_are_the_engines():
     want_names = set(BW.OVERLAY_NAMES) | (set(BW.OVERLAY_NAMES_S166) if _s166_a3_live() else set())
     want_names |= set(BW.OVERLAY_NAMES_S167) if _live("s167-") else set()   # [ff9mapkit netsync s167] round B's six (entry_refused .. close_map)
     want_names |= {BW.OVERLAY_NAME_GUEST_MENU} if _live("s168-") else set()   # [ff9mapkit netsync s168] OverlayName(29)
+    want_names |= {BW.OVERLAY_NAME_HOST_MENU} if _live("s179-") else set()   # [ff9mapkit netsync s179] OverlayName(30), the host line
     assert set(names) == want_names and BW.OVERLAY_NAMES[-9:-4] == BW.OVERLAY_NAMES_S144
     assert BW.OVERLAY_NAMES[-4:] == BW.OVERLAY_NAMES_S165 and [BW.overlay_name(s) for s in range(14, 18)] == list(BW.OVERLAY_NAMES_S165)
     # WaitLineName's vocabulary, and the words (decision 7's sentences, verbatim)
