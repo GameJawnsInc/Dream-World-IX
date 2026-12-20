@@ -55,4 +55,4 @@ steps = [
 name = "flagpost"
 trigger = "action"
 once = false
-message = "Prayer flags, the oldest faded pale.\nEach one carries a name the wind is asked to remember.\nOn the post, the last bell,\nits clapper tied in blue."
+message = "Prayer flags, the oldest faded pale.\nOn the post, the last bell,\nits clapper tied in blue."

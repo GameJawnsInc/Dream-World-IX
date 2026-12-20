@@ -997,7 +997,9 @@ pine, the Mist in the corner).
   In the light layer that is a faint speckle on the tile cap, 3 to 9 levels on a twentieth of it and 21 at most;
   the jar, the basket and the plants lie outside the layer and are the plate's. Not mended: the finals were spent.
 - **The block west of the middle level** faces east and is seen along its length: lumpy rock with one dark notch,
-  its beds hardly shown.
+  its beds hardly shown. Second polish pass: it is laid in thin level beds like the middle level's front beside it
+  (`kit.strata(band=(80, 170), out=(-22, 28))` on a stream of its own); in the game it read as rounded lumps. Its
+  nose, seen end-on, is still lumpy.
 - **The water's way home** is carried by the bamboo line along the net's shelf. The two falls, the second run of
   bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
 - **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
@@ -1014,6 +1016,13 @@ pine, the Mist in the corner).
   and its blue tie, broken by hand so the window wraps it cleanly (five rows). The header's art status and flag notes
   were stale. `blockout/walk_room.py` now also sets a cast scene's own once-flag before the walk: S05's walk zone
   across the path took the first walk at spot 10. Walked 39/39 (`.harness-runs/20261220-034212-walk_room`).
+- Second polish pass: the look-at's line "Each one carries a name the wind is asked to remember" was new lore, not a
+  correction: taken out (three rows now, wrapped by hand). One lamps-out final for the block (above); the lamps-on
+  render is the follow-up's (the block is outside the lamp's layer). Against the old lamps-out render: piece index
+  the same on every pixel (and on every pixel against the lamps-on one), depth differs only at the block (picture x
+  0 to 251, y 593 to 996), colour beyond it on 32 pixels; the lamp's layer within 2 levels, every front layer's mask
+  the same; strokes laid again (4.5 levels at a game pixel). Seams 0, the audit clean, `art.py check` as before.
+  Walked 39/39 (`.harness-runs/20261220-071742-walk_room`; `flagstair-arrive-e1.png`, the block at the left).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
