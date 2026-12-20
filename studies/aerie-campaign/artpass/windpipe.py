@@ -692,7 +692,8 @@ def build_plank():
     K.timber(mb("wood", p11), np.array([l0, l0 + (ltop - l0) * 0.5, ltop]), [56.0, 48.0, 40.0], [48.0, 42.0, 36.0],
              np.array([hexc(K.GREY_TIMBER[2]) * 0.9, hexc(K.GREY_TIMBER[0]), hexc(K.HAND_WORN[1]) * 0.95]), rng=r)
     side = np.array([-LEAN[1], LEAN[0], 0.0])
-    B.tube(mb("wood", p11), [ltop + side * 96.0, ltop - side * 96.0], 15.0, hexc(K.HAND_WORN[0]) * 0.95, sides=7)       # the cross-grip
+    grip = K.lerp(hexc(K.HAND_WORN[0]), hexc(K.GREY_TIMBER[2]), 0.5) * 0.95     # (HAND_WORN alone read as a yellow bar in the shaft)
+    B.tube(mb("wood", p11), [ltop + side * 96.0, ltop - side * 96.0], 15.0, grip, sides=7)       # the cross-grip
     collar = l0 + (ltop - l0) * 0.7
     ax = K.unit(ltop - l0)
     B.tube(mb("metal", p11), [collar - ax * 18.0, collar + ax * 18.0], 34.0, iron, sides=8)
@@ -760,7 +761,7 @@ def build_mouth():
         A.rock_block(B, mb, r, (c[0], c[1], 556.0 + 350.0 * math.sin(th)), (50.0, 62.0, 42.0), piece=p10, colours=CAVE_ROCK, cuts=9, flat_top=0.9, mat="rock")
     # ---- beyond: washed out. The path's ledge in the sun, the Mist below it, the pale shape of a pinnacle
     m = mb("daylit")
-    led = hexc("#f1ece0")
+    led = hexc("#e2e3eb")                                      # (was f1ece0: it read cream through the opening)
 
     def at(al, la, up):
         p = a0 + MD * al + MR * la
@@ -770,7 +771,7 @@ def build_mouth():
     near, far = hexc("#bcbacb"), hexc("#d9d7e4")
     m.add([at(150.0, -HW - 60.0, -900.0), at(150.0, 7000.0, -900.0), at(12000.0, 9000.0, -900.0), at(12000.0, -3000.0, -900.0)],
           np.array([near, near, far, far]), quads=[(0, 1, 2, 3)], smooth=True)
-    B.lathe(m, [(330.0, 0.0), (290.0, 500.0), (230.0, 1000.0), (200.0, 1350.0), (110.0, 1600.0), (0.0, 1720.0)], at(4300.0, 620.0, -920.0), hexc("#a6a5bb"),
+    B.lathe(m, [(330.0, 0.0), (290.0, 500.0), (230.0, 1000.0), (200.0, 1350.0), (110.0, 1600.0), (0.0, 1720.0)], at(4300.0, 620.0, -920.0), hexc("#8d8ca7"),
             segs=14, wobble=0.16, seed=5)
     # over all of it, at the height the roof is sawn at: a dark cut (without it the Mist shows over the walls' tops)
     wt = WALL_TOP - 1.0
@@ -868,8 +869,13 @@ def top_light(name, at, power, colour, angle, blend=0.7, radius=450.0, aim=(0.0,
     return ob
 
 
+# the daylight's colour, the slots' and the far mouth's alike: cool, so that the limestone and the timber it lands on
+# (warm in themselves) come out pale grey, not cream (the polish pass: at (0.96, 0.98, 1.0) the plank's patch was f3efdd)
+SUN_COLOUR = (0.78, 0.86, 1.0)
+
+
 def build_lights():
-    K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT, colour=(0.96, 0.98, 1.0))      # daylight, not lamplight: paler than the outdoor rooms'
+    K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT, colour=SUN_COLOUR)      # daylight, not lamplight: paler than the outdoor rooms'
     fill = ARGS["fill"]
     cool = (0.40, 0.56, 1.0)                                   # the room's own light is what makes the limestone blue-black
     top_light("FillTop", (-100.0, -250.0, LID - 60.0), 5200.0 * ARGS["top"] * fill, cool, 118.0, blend=0.85)
@@ -879,7 +885,7 @@ def build_lights():
     down_light("Bounce", (0.0, 0.0, 150.0), 2300.0, 600.0 * ARGS["bounce"] * fill, cool, aim=(0.0, 0.0, 1.0), size_y=2300.0)
     # the far mouth: daylight, the opening's size, at the passage's outer end
     e = np.asarray(PLN.MOUTH[1], float) + MD * 60.0
-    K.arch_light(S, "FarMouth", (e[0], e[1], 400.0), (-MD[0], -MD[1]), 2 * HW, 760.0, power=1500.0 * ARGS["mouth"], colour=(0.97, 0.975, 1.0), back=0.0)
+    K.arch_light(S, "FarMouth", (e[0], e[1], 400.0), (-MD[0], -MD[1]), 2 * HW, 760.0, power=1500.0 * ARGS["mouth"], colour=SUN_COLOUR, back=0.0)
     # the way in: the cleft's cool shade, a breath of it
     K.arch_light(S, "WayIn", (PLN.ENTRY[0][0], -2640.0, 300.0), (0.0, 1.0), 400.0, 520.0, power=40.0 * ARGS["entry"], colour=(0.72, 0.82, 1.0), back=0.0)
     # the crack: cold lavender from far below (the Mist under the buttress, lit from outside)

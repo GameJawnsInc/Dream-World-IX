@@ -2850,11 +2850,15 @@ plank": the walls between are cut away or off the canvas. The bowl stands on wal
 hangs under the brow over the procession; the slots themselves are above the cut and never in the picture. The lever
 leans south, along the light, so that its whole length stands in its shaft.
 
-**Weak.** The plank's sunlit timber and the mouth's spill still lean cream after the grade (the plank patch measures
-`#f3efdd`). The Mist and the pinnacle beyond the mouth are washed nearly to white. The north-west wall reads a little
-as slabs, and the arch's ring stones are lumpy. The way in's niche stones are a jumble at the bottom-left corner. The
-vapour at the crack's foot is a band of banks, `#4e4f7a`: judge in the game whether it reads as vapour. Two finals
-are unspent.
+**Weak.** ~~The plank's sunlit timber and the mouth's spill lean cream~~: the polish pass made the daylight cool
+(`SUN_COLOUR` (0.78, 0.86, 1.0), the sun and the far mouth alike, was (0.96, 0.98, 1.0)); in the finished picture the
+lever's sunlit foot went `#dad6cd` to `#d6d6d5`, the mouth's spill `#aea8a0` to `#a9a9a6`, and the lever's cross-grip,
+now half grey timber, `#c1b9a1` to `#bab8b0`. The ledge beyond the mouth is `#e2e3eb` (was cream `#f1ece0`) and the
+pinnacle darker (`#8d8ca7`), but from this camera the opening shows the passage floor and the ledge, so the view beyond
+still reads as plain pale light. The north-west wall reads a little as slabs, and the arch's ring stones are lumpy.
+The way in's niche stones are a jumble at the bottom-left corner. The vapour at the crack's foot is a band of banks,
+`#4e4f7a`: judge in the game whether it reads as vapour. One final is unspent. ~~The procession's look-at had the
+monks' heads bowed into the wind~~ (the blockout's figures): it now says the wind is at their backs, as carved.
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
