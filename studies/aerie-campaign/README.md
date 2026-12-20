@@ -3117,8 +3117,20 @@ Checks: the audit 0 spots of 4,829, the worst 0.8%, 604 offending render pixels;
 the band; the far sea `#b2afc4` (lightest twentieth `#bebccf`, blue the largest on 99.9%); redeployed at 31708 and
 walked **34/34** (`.harness-runs/20261220-044406-walk_room` in the polish worktree).
 
-**Weak** (after both follow-ups; the polish pass's changes marked). The shoulder is still rounded steps: ~~mesh at 18~~
-finer partings now, but the knee's big soft beds still read as stacked pillows beside it. ~~The red is a fifth
+**The second polish pass** (its own final, the finish line above): the mouth in hard beds too. The knee beside the
+mouth was left soft when the shoulder went hard, and the buttress either side of the opening was the village's beds
+on a mesh of 18. Now the whole north-east face is `HardBeds` (was the shoulder only), and the south-west buttress and
+the face over the opening are `HardBeds` at `step=9` (`roost.py: MOUTH_STRATA`, `MOUTH_STEP`; `knee 0` gives the old
+faces back). The same beds at the same heights: no nest, wash or bench moved. From the Windpipe's arrival and at the
+red nest's spot the knee is thin ruled beds with flat fronts, not pillows (`roost-arrive-e1.png`,
+`roost-event-red_nest.png`, left third). The mouth's front piece re-cut to 77 slices. On a rebuild the arena's knee
+and mouth come in hard beds too. Checks: the audit 0 spots of 4,829, 604 offending render pixels; `seams` 0;
+`check` in band; the far sea `#b2afc4`; the red median `#b01c1f`; walked **34/34**
+(`.harness-runs/20261220-082458-walk_room` in the polish worktree).
+
+**Weak** (after both follow-ups; the polish passes' changes marked). The shoulder is still rounded steps: ~~mesh at 18~~
+finer partings now; ~~the knee's big soft beds still read as stacked pillows beside it~~ (the second polish pass: the
+knee and the mouth in hard beds). ~~The red is a fifth
 lighter than the first final's~~ (the polish pass: `#b31c1f`). The bank in the gorge's head is the first final's
 blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade. The red nest is
 twigs on rock in half light: its red piece reads at once, the nest itself less. ~~The plain box behind the
