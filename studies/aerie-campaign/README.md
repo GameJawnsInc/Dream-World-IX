@@ -2262,8 +2262,12 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
 - **The Mist reads from the west half only** (above), and nowhere as "a long way down": it is close under the
   lips because the window is. ~~Under the bridge the bank was a floor a plank's length down~~ **Polish pass:** the
   bank sinks 1,100 into the cleft from its mouth (`SINK`, `sink_of`), so the slot under the break goes on down into
-  the Mist's colour with no floor in any window; the bay's bank and its pinnacle are as they were. From the west
-  landing's lip the bank's crest across the slot's foot shows in the frame's last rows, a little square.
+  the Mist's colour with no floor in any window; the bay's bank and its pinnacle are as they were. ~~From the west
+  landing's lip the bank's crest across the slot's foot shows in the frame's last rows, a little square.~~
+  **Second polish pass:** that square was the light bay bank's straight rim against the gorge's darker Mist behind
+  it. The sink's edges are ragged and wider (650 across, from 650 south of the mouth) and the bank takes the gorge's
+  tint as it sinks, so from the lip the slot runs off the frame's bottom: its last rows (canvas 343 to 353) went from
+  a median value of 183 to 138, light in 24 in a hundred of them for 56. Nothing else in the picture moved.
 - **The feather is only there**: a dark slash 15 screen pixels long across the yellow board. A hand-length feather
   is four game pixels; this one is 180 long and still not a feather to the eye. **The scores** are three dark
   lines on the stubs and three on the planks: found if looked for, and could be taken for gaps between boards.
@@ -2291,7 +2295,10 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
 spots (the most 0.4 in a hundred of a walker, behind the feather, as before); the Mist below -1200 median `#b6b3c5`,
 blue the largest channel on all of it; `art.py check` the same three marks. 6.7 in a hundred of game pixels moved by
 more than 10 levels. Redeployed at 31705 and walked **44/44** (`.harness-runs/20261220-040041-walk_room` in the polish
-worktree; `ledge-spot7.png` at the break, `ledge-event-mist.png` on the lip).
+worktree; `ledge-spot7.png` at the break, `ledge-event-mist.png` on the lip). **The second polish pass** changed
+the sink only (above): two full-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200
+median `#b6b3c4`, `check` the same three marks; redeployed and walked **44/44**
+(`.harness-runs/20261220-073746-walk_room`, `ledge-event-mist.png`).
 - **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
 - `art.py check` has three marks (above), all of them this cliff's.
 

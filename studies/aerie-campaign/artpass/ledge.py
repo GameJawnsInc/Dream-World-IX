@@ -539,7 +539,10 @@ def sink_of(x, n):
     south edge north, between the lips: the bank at NEAR under the stringer was a floor a plank's length down."""
     x, n = np.asarray(x, float), np.asarray(n, float)
     hw = np.interp(n, CN, CHW)
-    return sm((n + 450.0) / 950.0) * sm(1.0 - (np.abs(x - cleft_axis(n)) - (hw + 60.0)) / 300.0)
+    # (its edges ragged: straight ones, the light bay bank against the gorge's darker Mist behind its rim, drew a square
+    # in the frame from the west landing's lip)
+    rag = B.fbm(x / 340.0, n / 340.0 + 3.0, 2, 67) - 0.5
+    return sm((n + 650.0 + 360.0 * rag) / 1250.0) * sm(1.0 - (np.abs(x - cleft_axis(n)) - (hw + 60.0) + 220.0 * rag) / 650.0)
 
 
 PIN_BAY = ((-1330.0, -880.0), -140.0, 165.0)          # the pinnacle in the bay: (plan), its top, its radius at the foot
@@ -562,9 +565,12 @@ def build_mist():
     K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4400.0, -2700.0, 4400.0, 2150.0), eye=EYE, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
                towers=[(-640.0, 1250.0, 240.0, 130.0)], crease=0.2, top=0.05, form=0.2, value=V_)
     V = np.concatenate(tmp.V).astype(float)
-    V[:, 2] -= SINK * sink_of(V[:, 0], V[:, 1])
+    sk = sink_of(V[:, 0], V[:, 1])
+    V[:, 2] -= SINK * sk
     C = np.concatenate(tmp.C).astype(float)
-    g = gorge_of(V)[:, None]
+    # (the gorge's tint goes with the sinking too: the bank darkens as it goes down, so its rim, seen against the deep
+    # Mist behind it, is not a light edge round a dark square)
+    g = np.maximum(gorge_of(V), sk ** 0.6)[:, None]
     mb("mist").add(V, C * (1 - g) + C * GORGE_TINT[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
     # ---- the open sea, through the notch: a level floor of cloud going into the sky's colour at the horizon (this
     # camera's horizon is above the canvas: the notch's top is the far Mist, 27,000 off)
@@ -617,7 +623,8 @@ def build_mist():
     Ps, _Ns = rounded(SILL, 18.0, 60.0, "right")
     sheet(np.concatenate([[(-1200.0, 2060.0)], Ps, [(-300.0, 2060.0)]]))
     V = np.concatenate(VV)
-    mb("rock").add(V, np.full((len(V), 3), 0.5), quads=np.concatenate(QQ), uv=np.stack([gorge_of(V), np.ones(len(V))], -1), smooth=False)
+    mb("rock").add(V, np.full((len(V), 3), 0.5), quads=np.concatenate(QQ), uv=np.stack([np.maximum(gorge_of(V), sink_of(V[:, 0], V[:, 1])), np.ones(len(V))], -1),
+                   smooth=False)
 
 
 # the Mist in the cleft: a quarter of the way to its deep colour (the cleft's own shade does the rest: at three quarters
