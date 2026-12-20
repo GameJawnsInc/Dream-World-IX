@@ -1802,6 +1802,11 @@ camera, on the near tip of the Spur.
   `#a29ebb`, 167), the Mist beside it `#c2bdd6`. Its order against the third step is broken by 0 to 5 levels across
   a pier, which does not read at game size; kept. What is left on the list needs a render pair or a scene change
   (the candle, the tally, the telescope's aim are inside or by the candle's layer); the field file has no faults.
+- Fourth polish pass, no change. The second pass's Spur judged again in the game (`.harness-runs/20261220-070307-walk_room`,
+  the telescope and arrival frames): the tower stands on rock, nothing odd at game size. On a crop at game size the
+  tally reads as scratched groups, the candle as a lit candle, the cloak as cloth on a peg; the telescope's 3.4
+  degrees do not show from behind. The rest of the list still needs a lamps pair or a scene change; the field file
+  has no faults. README only.
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
