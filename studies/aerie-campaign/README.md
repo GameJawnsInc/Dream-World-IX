@@ -1007,7 +1007,10 @@ pine, the Mist in the corner).
 - **The block west of the middle level** faces east and is seen along its length: lumpy rock with one dark notch,
   its beds hardly shown. Second polish pass: it is laid in thin level beds like the middle level's front beside it
   (`kit.strata(band=(80, 170), out=(-22, 28))` on a stream of its own); in the game it read as rounded lumps. Its
-  nose, seen end-on, is still lumpy.
+  nose, seen end-on, is still lumpy. Third polish pass: what read in the game as the nose's pillows was mostly the
+  massif's south face under it, still on the cliff's own thick beds: it takes the same thin beds (`rng(17)`; its
+  stream still makes the old bedding's draws, so its facets and benches are as they were). In the game the left
+  edge is now one run of level beds from the block down to the brink.
 - **The water's way home** is carried by the bamboo line along the net's shelf. The two falls, the second run of
   bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
 - **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
@@ -1018,7 +1021,7 @@ pine, the Mist in the corner).
   behind them), so the audit has nothing to flag; it is only a corner where the player loses sight of himself.
 - **The path's face at the bottom-right corner** is filled but still a touch under the west lip's shaded face at
   the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
-  corner.
+  corner. Third polish pass: `FILL` 600 to 750; the corner's last game pixels `#5e6075` to `#636579`.
 - Polish pass, the field file: the flag post's look-at said the flags were "faded nearly white" (the lines are
   blue, white, saffron and sage; only the oldest are pale): now "the oldest faded pale", and a line for the last bell
   and its blue tie, broken by hand so the window wraps it cleanly (five rows). The header's art status and flag notes
@@ -1031,6 +1034,12 @@ pine, the Mist in the corner).
   0 to 251, y 593 to 996), colour beyond it on 32 pixels; the lamp's layer within 2 levels, every front layer's mask
   the same; strokes laid again (4.5 levels at a game pixel). Seams 0, the audit clean, `art.py check` as before.
   Walked 39/39 (`.harness-runs/20261220-071742-walk_room`; `flagstair-arrive-e1.png`, the block at the left).
+- Third polish pass: the second pass's block, judged in the game's frames, reads as beds and was kept. The south face
+  in thin beds and `FILL` 750 (above), in one lamps-out final; the lamps-on render is still the follow-up's. Against
+  the old lamps-out render: piece index the same on every pixel, depth differs only at the south face (picture x 0
+  to 246); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the Mist
+  median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-122619-walk_room`;
+  `flagstair-arrive-e2.png`, the left edge).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
