@@ -2210,9 +2210,12 @@ rail** (front piece 10) stands anyone on the planks: the frames at the first pos
 break show its posts and ropes over him. In front of it stands only a walker on the landing south of the first
 post, and he is not covered. On the stringer the feet land on the stubs' boards.
 
-**What is weak**
+**What is weak** (the polish pass's changes marked)
 - **The Mist reads from the west half only** (above), and nowhere as "a long way down": it is close under the
-  lips because the window is.
+  lips because the window is. ~~Under the bridge the bank was a floor a plank's length down~~ **Polish pass:** the
+  bank sinks 1,100 into the cleft from its mouth (`SINK`, `sink_of`), so the slot under the break goes on down into
+  the Mist's colour with no floor in any window; the bay's bank and its pinnacle are as they were. From the west
+  landing's lip the bank's crest across the slot's foot shows in the frame's last rows, a little square.
 - **The feather is only there**: a dark slash 15 screen pixels long across the yellow board. A hand-length feather
   is four game pixels; this one is 180 long and still not a feather to the eye. **The scores** are three dark
   lines on the stubs and three on the planks: found if looked for, and could be taken for gaps between boards.
@@ -2225,14 +2228,22 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
   The terrace is a floor the game shows and nobody reaches (it is 440 over the landing); a few fallen blocks lie
   on it.
 - **The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.
-  The west landing's floor and the terrace carry the Flag Stair's mottle, which is loud beside the bare shelf's
-  clean bed.
-- **The struts under the walk** are five dark zigzags of one shape.
+  ~~The west landing's floor and the terrace carry the Flag Stair's mottle~~ **Polish pass:** both take the bare
+  shelf's clean bed ('paving', `floor_colour` with the bed's joints): the rock's broad mottle came out of the
+  paint-over as dark blotches. The landing's median at game size went from 153 to 224 in value.
+- ~~**The struts under the walk** are five dark zigzags of one shape~~ **Polish pass:** each has its own depth and
+  foot (`STRUTS`, `kit.plank_walk(struts=)`, default None: as before), the fourth snapped. Still five dark strokes.
 - **The cloud's shadow** has the darkness of any shade (`#404048`); in the frames it reads as a shadow that
   crosses the beds, but a reader could take its upper part for an overhang's.
 - **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief.
 - **At the stringer's south edge** some stubs stop short of the walkable strip's edge (the strip is 250 wide, the
   beam 86): a walker who hugs that edge stands a pixel or two off the wood. The jump will take the player over it.
+
+**The polish pass** changed the scene three ways (above) and spent one final. Seams 0; the audit flags none of 887
+spots (the most 0.4 in a hundred of a walker, behind the feather, as before); the Mist below -1200 median `#b6b3c5`,
+blue the largest channel on all of it; `art.py check` the same three marks. 6.7 in a hundred of game pixels moved by
+more than 10 levels. Redeployed at 31705 and walked **44/44** (`.harness-runs/20261220-040041-walk_room` in the polish
+worktree; `ledge-spot7.png` at the break, `ledge-event-mist.png` on the lip).
 - **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
 - `art.py check` has three marks (above), all of them this cliff's.
 

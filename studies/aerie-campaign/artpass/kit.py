@@ -7165,7 +7165,7 @@ def grit(mb, rng, pts, *, width=46.0, per=0.09, size=(4.0, 15.0), colours=None, 
 
 
 def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0, thick=24.0, gap=6.0, new=(), split=0.25, broken=0.0, joist=250.0,
-               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, piece=0):
+               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, struts=None, piece=0):
     """A PLANK WALK PEGGED INTO A FACE (STYLE.md, *The Gale Walk's kit*): boards across two runners, the runners on joists
     driven into the rock, a raking strut under each joist back to the face, an iron-capped peg in the face over each
     joist and at each strut's foot. Grey, split, patched with newer boards. It may SLOPE: ``plank_jetty`` is the level
@@ -7182,6 +7182,10 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
     feet go (give ``lambda p, h: face.at(s_near(face, *p), h)``); without it they stand ``into`` behind the deck's
     back edge. ``strut`` how far below the deck a strut's foot is; ``peg_up`` how far above the deck the upper pegs are
     (they are what the player sees from the deck: the joists are under it). No rail: ``rope_rail`` on the drop side.
+    ``struts`` None (every strut alike) or one (depth, shift, kept) per joist: its foot ``depth`` times ``strut`` down,
+    moved ``shift`` along the walk, and ``kept`` of its length there (1 whole, under 1 snapped, 0 gone; its lower peg
+    stays). Five struts of one shape read as a row of zigzags (the Long Ledge): give them their own (no draws from
+    ``rng``, so the rest of the walk is as it was).
     Returns {'along', 'left' (unit vectors, plan), 'at': (distance along, across to the left, up) -> point,
     'joists': distances along, 'boards': [(distance along, is it new)], 'length'}."""
     a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
@@ -7237,7 +7241,8 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         timber(w, [at(t, sg * half_width, -thick - 27.0) for t in ts], 42.0, 54.0, dark * rng.uniform(0.92, 1.06), rng=rng)
     js = np.arange(start + joist * 0.35, run_end - 30.0, joist)
     iron = mb("metal", piece)
-    for s in js:
+    for ji, s in enumerate(js):
+        dep, shf, kept = (1.0, 0.0, 1.0) if struts is None else struts[ji % len(struts)]
         zj = -thick - 54.0 - 27.0
         back, front = at(s, half_width + into, zj), at(s, -(half_width + reach), zj)
         timber(w, [back, front], 40.0, 46.0, dark * rng.uniform(0.9, 1.08), rng=rng)
@@ -7245,16 +7250,19 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         p_back = a + al2 * s + lf[:2] * half_width
         if wall is not None:
             up_p, up_n = wall(p_back, zf(a + al2 * s) + peg_up)
-            lo_p, lo_n = wall(p_back, zf(a + al2 * s) - strut)
+            lo_p, lo_n = wall(p_back + al2 * shf, zf(a + al2 * s) - strut * dep)
         else:
             up_p, up_n = at(s, half_width + into, peg_up), -lf
-            lo_p, lo_n = at(s, half_width + into * 0.6, -strut), -lf
+            lo_p, lo_n = at(s + shf, half_width + into * 0.6, -strut * dep), -lf
         for (pp, nn, r) in ((up_p, up_n, 16.0), (lo_p, lo_n, 18.0)):        # the pegs: a stout pin in the rock, an iron cap
             nn = unit(np.asarray(nn, float))
             B.tube(w, [pp - nn * 30.0, pp + nn * 34.0], r * 0.72, B.pick(rng, POLE, 1, 0.05)[0] * 0.8, sides=6)
             B.tube(iron, [pp + nn * 30.0, pp + nn * 46.0], r, B.pick(rng, IRON_CAP, 1, 0.05)[0], sides=6)
         top = at(s, -0.62 * half_width, zj - 20.0)
-        timber(w, [top, np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0], 30.0, 36.0, dark * rng.uniform(0.86, 1.05), up=al, rng=rng)
+        foot = np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0
+        shade = dark * rng.uniform(0.86, 1.05)
+        if kept > 0:
+            timber(w, [top, top + (foot - top) * kept], 30.0, 36.0, shade, up=al, rng=rng)
     return {"along": al, "left": lf, "at": at, "joists": [float(s) for s in js], "boards": boards, "length": L}
 
 
