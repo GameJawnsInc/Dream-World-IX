@@ -443,7 +443,7 @@ def build_rack():
             B.tube(w, [(x + 18, n - 70, z), (x + 20, n - 40, z + 640)], 7.0, pick(rng, K.POLE, 1, 0.05)[0], sides=5, rng=rng)
             B.lathe(mb("metal"), [(2, -8), (14, 0), (9, 26), (1, 70)], (x + 20, n - 40, z + 642), hexc("#8f949c"), segs=6)
         else:
-            K.blue_rag(mb, rng, (x, n - 60, z + 508), length=120.0, width=24.0, tails=1)
+            K.blue_rag(mb, rng, (x, n - 60, z + 508), length=170.0, width=36.0, tails=1)   # 120 x 24 was a thin line at game size
 
 
 def build_life(f2):
@@ -501,7 +501,7 @@ def build_west():
                 close_top=True)
     # two stacks standing off the west face, a bent pine on each: dark against the Mist
     for (x, n, top, h) in ((-2545, -1330, MID + 40, 520), (-2540, -930, UPC + 40, 540)):
-        K.pinnacle(mb, rng, (x, n, MIST - 300.0), top, 340.0, taper=0.3, sides=5, mist=mist, lean=(40.0, 0.0))
+        K.pinnacle(mb, rng, (x, n, MIST - 300.0), top, 340.0, taper=0.3, sides=5, mist=mist, lean=(40.0, 0.0), ledges=0.5, beds=0.8)   # beds + ledges: polish pass
         K.bent_pine(mb, rng, (x + 40, n, top - 60.0), h, lean=0.45, boughs=5)
         K.cushions(mb, rng, [(x + 40 + dx, n + dn, top - 30.0) for dx, dn in ((-60, -30), (50, 40), (-20, 60))], size=(18.0, 34.0))
 
@@ -522,8 +522,11 @@ def build_mist():
     for (x, n), top, r, far in FAR:
         K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.3, sides=5, far=far, mist=mist, lean=(rng.uniform(40, 140), 0.0), segs=24)
     # the wind lifts the Mist up the west face: a plume beside the upper court's parapet, another up the windward side of
-    # the southern pine stack (both beyond the floor's west end: no walker can stand behind them on screen)
-    K.mist_climb(mb, rng, (-2540.0, -330.0, MIST + 500.0), (-2360.0, -300.0, UPC + 520.0), width=250.0)
+    # the southern pine stack (both beyond the floor's west end: no walker can stand behind them on screen).
+    # The first stood at the northern stack's own x and climbed to 520 over the upper court, in front of the stack:
+    # in the game a white pillar behind its pine (polish pass). Now it stays east of the stack and tops out under the
+    # upper court, a wisp against the cliff under the parapet.
+    K.mist_climb(mb, rng, (-2330.0, -560.0, MIST + 500.0), (-2230.0, -540.0, UPC - 150.0), width=250.0)
     K.mist_climb(mb, rng, (-2980.0, -1300.0, MIST + 500.0), (-2840.0, -1280.0, MID - 200.0), width=230.0, steps=8)
 
 

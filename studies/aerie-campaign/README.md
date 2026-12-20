@@ -596,10 +596,12 @@ cistern's rim or the awning is covered, and one in front of them is not.
   tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
 - The awning hides most of the stall's goods and the brass scale from this camera.
 - The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.
-- The southern pine stack is pale: its sunlit face is lighter than the Mist behind it, and its beds do not show at
-  game size, so the pine reads better than the rock it stands on.
-- The plumes are slight; the one by the parapet shows as a paler column left of the bell frame.
-- The spear rack's blue strips are small on screen (the rack stands at the back, in the cloud's shadow).
+- ~~The pine stacks are pale, the parapet's plume a paler column left of the bell frame.~~ Polish pass: that column was
+  the plume standing in front of the northern stack (a dry run without it showed the stack); the plume now climbs east
+  of the stack and tops out under the upper court, and both stacks take `pinnacle(ledges=0.5, beds=0.8)`: the pine
+  stands on stepped, bedded grey rock. The southern plume is still slight.
+- ~~The spear rack's blue strips are small on screen.~~ Polish pass: 170 long and 36 wide (were 120 by 24), a blue band
+  along the rack's top bar at game size. Its look-at message said every place is empty; it now says two are left.
 - The frieze of hooded figures reads as carved points, not as figures, at game size.
 - The middle terrace's rill and the spouts are thin: the water's route reads by its moss and its dark stone more
   than by its water.
