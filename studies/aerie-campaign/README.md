@@ -833,6 +833,16 @@ until they finished, and no second game was started.
   the beans read as staked rows with the stakes showing, the cuirass as a small grey breastplate on its stand, nothing
   darker or odder than before. The two tries above (one half-size test render, no final) changed nothing at game size and were
   reverted; what else is left needs the hull, the cabin or the ground rebuilt. The field file has no faults.
+- ~~The shoulder's three tiers read as stacked rounded rolls at game size~~ (the village's bed profile: lean, undercut
+  swell, worn-round top). Fourth polish pass: `slabs()` in `yard.py` (the Flag Stair's, copied, as the Roost, Watch Steps
+  and Spur Gate did) gives each tier square beds, a dark parting 55 deep at each bed's foot (22, 26, 36 high on the
+  three tiers), a 10 bevel at the top, coming in over a face's lowest 120 (cut in at the second tier's foot, it stood
+  off the first shelf's edge and showed sky: `seams` 77 pixels, now 15, as before). Same beds from the same stream at
+  the same point, so nothing else moved (piece index identical; depth changed only on the shoulder); `--slab 0` gives
+  the old beds back. At game size the top tier reads as level slabs; the first tier's face, in the walk's frames, as
+  bed lines (row-to-row step on the top wall 11.8 for 11.6, median 77 for 75). One final, the lamps-out plate (the
+  lamps-on render kept; the forge's layer within 2 levels); check the same rows; audit 0 of 5,585. Ruts and kerb
+  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E get the slabs on their next render.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 

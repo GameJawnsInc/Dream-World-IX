@@ -101,7 +101,7 @@ STRIP = None                        # the share of the hull stripped to the ribs
 STACKS = []                         # [(x, n, yaw degrees, count)]: hull planks taken off and stacked (HG_YARD_E)
 EXTRA = None                        # a function (mb, S) -> None that adds one more piece (HG_YARD_H: the airship)
 
-ARGS = {"cloud": 1.0, "lamps": 1.0, "strip": -1.0}
+ARGS = {"cloud": 1.0, "lamps": 1.0, "strip": -1.0, "slab": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -326,13 +326,48 @@ def build_far_heights():
             mist=K.mist_fade(MIST, over=FAR_FADE), pin_top=260.0, far=far_heights, far_beds=1.0)
 
 
+def slabs(st, notch=24.0, cut=55.0, bevel=10.0, rough=9.0, foot=120.0):
+    """SQUARE SLABS (the fourth polish pass, for the shoulder's three tiers; the Flag Stair's ``slabs()``, copied, not
+    imported, with the parting ``notch`` in units as the Roost's and the Gate's). The village's bed profile leans each
+    bed back, swells its undercut over its lower quarter and wears its top round: at the game's size the tiers read as
+    stacked rounded rolls. This gives each bed a square face, a narrow dark parting ``notch`` high and ``cut`` deep at
+    its foot, a small ``bevel`` at its top, less ``rough``. The same beds, joints and colours (nothing more is drawn from
+    its stream), so the benches, the shelves and their plants stay where they were. The parting and the bevel come in
+    over the face's lowest ``foot`` units: cut in at the second tier's foot, the face stood back off the first shelf's
+    back edge and the sky showed through along it. ``slab 0`` gives the old beds back."""
+    if ARGS["slab"] <= 0:
+        return st
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            th = self.beds[k + 1] - self.beds[k]
+            o = self.out[k] - (cut * (1 - K.smooth(p * th / notch)) + bevel * K.smooth((p - 0.9) / 0.1)) * K.smooth(H / foot)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
+def tier_strata(rng, line, foot, top, step, corner, **kw):
+    """The bedding ``K.cliff`` would make for this tier from ``rng`` (its first draw), made here so it can be squared."""
+    return slabs(K.strata(rng, top - foot, float(K._round_line(line, step, corner)[1][-1])), **kw)
+
+
 def build_shoulder():
     """The Heights' shoulder: three tiers of bedded limestone stepping back (never steeper overall than the sun is
     high, so it throws no shadow across the cabin and the hull), each tier's top a bare shelf; and north of the spur the
     same face standing in the Mist, pale with distance."""
     rng = np.random.default_rng(317111)
+    # (the fourth polish: each tier in square slabs, ``slabs()``; the bedding is made from the same stream at the same
+    # point K.cliff would have made it, so ``slab 0`` is the picture before it)
     K.cliff(mb, rng, SH_A, -14.0, A_TOP, side="right", batter=A_BAT, benches=(230.0,), bench_w=(50.0, 130.0), relief=55.0,
-            facets=(260.0, 700.0), corner=120.0, lichen=0.35, streaks=0.5, pin_top=110.0, far=far_of)
+            facets=(260.0, 700.0), corner=120.0, lichen=0.35, streaks=0.5, pin_top=110.0, far=far_of,
+            st=tier_strata(rng, SH_A, -14.0, A_TOP, 18.0, 120.0, notch=22.0))
     # The Heights' face north of the spur is build_far_heights' (its own stream of random numbers). The first picture built
     # it here, from this stream: the same draws are taken and thrown away, so the two tiers and the shelves' plants below
     # are the ones that picture had
@@ -340,9 +375,11 @@ def build_shoulder():
             relief=420.0, facets=(900.0, 2600.0), corner=300.0, step=60.0, lichen=0.0, streaks=0.3, mist=K.mist_fade(MIST), pin_top=260.0, far=far_of)
     build_far_heights()
     K.cliff(mb, rng, SH_B, A_TOP - 14.0, B_TOP, side="right", batter=B_BAT, benches=(720.0,), bench_w=(60.0, 170.0), relief=80.0,
-            facets=(320.0, 900.0), corner=140.0, step=22.0, lichen=0.3, streaks=0.6, pin_top=140.0, far=far_rock)
+            facets=(320.0, 900.0), corner=140.0, step=22.0, lichen=0.3, streaks=0.6, pin_top=140.0, far=far_rock,
+            st=tier_strata(rng, SH_B, A_TOP - 14.0, B_TOP, 22.0, 140.0, notch=26.0))
     K.cliff(mb, rng, SH_C, B_TOP - 14.0, C_TOP, side="right", batter=C_BAT, benches=(1480.0, 1980.0), bench_w=(120.0, 300.0), relief=110.0,
-            facets=(420.0, 1200.0), corner=220.0, step=30.0, lichen=0.25, streaks=0.6, far=far_rock)
+            facets=(420.0, 1200.0), corner=220.0, step=30.0, lichen=0.25, streaks=0.6, far=far_rock,
+            st=tier_strata(rng, SH_C, B_TOP - 14.0, C_TOP, 30.0, 220.0, notch=36.0))
     # the shelves: bare rock tops, a little uneven. First each shelf's lip, a strip from the face's top edge back (the
     # grids below are coarse and stop short of it in steps)
     def shelf_colour(X, N):
