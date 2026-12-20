@@ -71,7 +71,7 @@ CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
         "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3,
-        "smoke": 760.0, "smoke_opacity": 0.55}
+        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -611,6 +611,29 @@ def build_desk():
     where("the book", o)
 
 
+# --------------------------------------------------------------------------- the brazier's smoke
+SMOKE_TIERS = ("smoke", "smoke_mid", "smoke_far")     # its three thinnings: one material each, none casts a shadow
+
+
+def plume(at):
+    """Lotte's brazier's smoke, the room's own (the kit's dark lumps in a row, made longer and thicker, read in the game
+    as a grey log lying from the wheel to the deck's corner): pale lumps spaced unevenly, scattering wider
+    as they drift downwind (the wind's way, left and away), thinning in three steps and greying into the Mist; a few
+    of the far ones dropped so the plume breaks up before it ends."""
+    rng = np.random.default_rng(31713265)
+    n, length, size = 22, ARGS["smoke"], 44.0
+    f = np.sort(np.clip((np.arange(n) + rng.uniform(0.1, 0.9, n)) / n, 0.02, 1.0))
+    keep = (f < 0.45) | (rng.uniform(0, 1, n) > 0.3)                                  # the broken tail
+    P = (at + WIND * (length * f ** 1.15)[:, None] + UP * (length * ARGS["smoke_rise"] * f ** 0.5)[:, None]
+         + SIDE * (rng.normal(0, 1, n) * size * (0.3 + 2.0 * f))[:, None] + UP * (rng.normal(0, 1, n) * size * 0.5 * f)[:, None])
+    r = size * (0.7 + 2.8 * f) * rng.uniform(0.8, 1.2, n)
+    near, far = hexc("#c2bec0"), hexc("#d6d3dc")
+    for k in np.flatnonzero(keep):
+        c = K.lerp(near, far, min(1.0, f[k] * 1.3))
+        tier = SMOKE_TIERS[min(2, int(f[k] * 3.0))]
+        B.blobs(mb(tier), [P[k]], (r[k] * 1.25, r[k] * 1.1, r[k] * 0.95), c, rng, lump=0.1, rings=12, segs=18)
+
+
 # --------------------------------------------------------------------------- Lotte's lean-to, the brazier
 def build_leanto():
     rng = np.random.default_rng(31713260)
@@ -630,7 +653,7 @@ def build_leanto():
                one(rng, K.SHIP_TIMBER, 0.08), sides=6)
     at = BRAZIER + (F,)                                           # Lotte's brazier, by where she stands her watch: its smoke goes left and away
     fire = K.brazier(mb, rng, at, h=150.0, r=58.0, lit=False)
-    K.smoke(mb, rng, np.asarray(fire, float) + UP * 20, length=ARGS["smoke"], size=46.0, wind=WIND, rise=0.6, lumps=14, colour=hexc("#74727f"))
+    plume(np.asarray(fire, float) + UP * 20)
     K.whitewash_dab(mb, rng, (x0, n0 - 24.0, F + 500.0), (0.0, -1.0, 0.0), 30.0)
 
 
@@ -772,13 +795,18 @@ def main():
     MATS = K.materials(warm=WARM)
     air = K.unwarm(WARM) if WARM else 1.0
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
-    MATS["smoke"] = K.mat_wisp("smoke", ARGS["smoke_opacity"], 2.4)       # the kit's 0.42 was a faint smudge against the Mist
-    K.build(MBS, MATS)
+    for tier, o in zip(SMOKE_TIERS, (1.0, 0.62, 0.32)):                     # the plume thins as it drifts: the near third at --smoke_opacity
+        MATS[tier] = K.mat_wisp(tier, ARGS["smoke_opacity"] * o, 2.4)
+    K.build({k: v for k, v in MBS.items() if k[0] not in SMOKE_TIERS}, MATS)
+    for (mat, piece), m in MBS.items():
+        if mat in SMOKE_TIERS:
+            m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=False)
     d = SUN_T.copy()
     el = math.atan2(-d[2], math.hypot(d[0], d[1])) + math.radians(ARGS["lift"])
     h = d[:2] / np.linalg.norm(d[:2])
     sun = np.array([h[0] * math.cos(el), h[1] * math.cos(el), -math.sin(el)])
     S.sun(direction=tuple(sun), **SUN)
+    S.sc.cycles.transparent_max_bounces = 32                  # the smoke is lumps behind lumps: past eight clear surfaces a sight line came out dark (the log)
     if ARGS["bounce"] > 0:
         K.ground_bounce(S, energy=ARGS["bounce"], sun=sun)
     if ARGS["cloud"] > 0 and CLOUDS:

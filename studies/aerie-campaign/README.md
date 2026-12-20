@@ -3536,6 +3536,11 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
 - ~~The smoke is a faint grey smudge behind the wheel.~~ Polish pass: the room's own `'smoke'` material at opacity 0.55
   (the kit's 0.42), the plume 760 long (560), rising 0.6 (0.42), 14 lumps: a soft plume from the brazier up behind
   the wheel to the deck's corner. In the game's frame it may read a little heavy; `--smoke_opacity` is the knob.
+  Second polish pass: in the game it read as a dark grey log from the wheel to the deck's corner. The cause was the
+  renderer's eight clear surfaces: past them a sight line through lumps behind lumps came out dark (the scene now
+  raises it to 32, as the Lift's). The plume is the room's own now (`plume`): 22 round pale lumps, warm grey to the
+  Mist's colour, scattering wider downwind, in three thinnings (opacity 0.6, 0.37, 0.19), a few far ones dropped;
+  900 long, rising 0.6. Its middle at game size `#d2c3c3` (the first pass `#504d57`) against the Mist's `#b3b1c2`.
 - ~~The worn track does not read as a track.~~ Polish pass: the band's own wear 0.18 to 0.36 (was 0.42 to 0.72) and
   the ways' 0.65 up (0.45): the track in from the yard reads paler than the band, which has its broom arcs back.
   The floor's mean fell 4 levels; check unchanged (no row outside the band, lights -5.3), audit 0 of 1,422, seams 0.
@@ -3548,7 +3553,8 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
 - Rows 0 to 223 were looked at once, at half size.
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
-three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot).
+three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot). The second
+polish pass: one half-size and five full-size tests, two finals (the first showed the dark slivers that led to the cause), two walks.
 
 ## How it gets made
 
