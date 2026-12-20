@@ -2876,6 +2876,11 @@ between a post's cut and the floor's edge (the router did not come out: twice).
   after). The top of every frame from the watch now reads as flat beds with dark partings, not pillows over the
   windbreak. One final: seams 0, the audit's worst 0.1%, the open Mist median `#bbb8ca`, `art.py check` the same six
   marks. Walked 36 of 36 (`.harness-runs/20261220-083909-walk_room`; `watch-arrive-e2.png`, `watch-event-windbreak.png`).
+- Third polish pass, no change. The second pass's high wall judged in the game (`.harness-runs/20261220-115714-walk_room`,
+  `watch-arrive-e2.png`, `watch-event-windbreak.png`): flat beds with dark partings over the windbreak, no hard edge,
+  no tone jump; kept. The smoothness has no grade fix: re-finishing the same render, flat 4-by-4 blocks 32.0 at
+  `--clarity 0.85`, 30.7 at 1.1, 31.2 at `--soften 0.6` (the band's top 24.5); it is the Mist and the pale floors
+  themselves, a re-render's work. The field file has no faults.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to
