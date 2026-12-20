@@ -329,7 +329,7 @@ z = 1915
 [[layers]]               # the gate's light, added over what lies behind it
 image = "art/light_gate.png"
 position = [200, 76]
-size = [103, 121]
+size = [102, 117]
 z = 1874
 shader = "PSX/FieldMap_Abr_1"
 

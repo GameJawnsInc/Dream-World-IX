@@ -30,7 +30,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 name = "procession"
 trigger = "action"
 once = false
-message = "Robed figures cut into the rock, walking in a line toward the far end,\nheads bowed into the wind. The monks' work, worn smooth by it."
+message = "Robed figures cut into the rock, walking in a line toward the far end,\nthe wind at their backs. The monks' work, worn smooth by it."
 
 [[event]]
 name = "carving"

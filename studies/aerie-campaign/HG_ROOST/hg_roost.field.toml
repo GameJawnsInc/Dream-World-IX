@@ -124,4 +124,4 @@ message = "A nest the size of a house, high on the pillar.\nTimbers, whole banne
 name = "updraft"
 trigger = "action"
 once = false
-message = "The wind comes straight up the face from the Mist.\nFeathers hang in it, turning, and never come down."
+message = "The wind comes straight up the face from the Mist.\nBelow the lip, a few feathers turn in it and never come down."

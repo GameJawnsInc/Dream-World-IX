@@ -237,6 +237,22 @@ def event_messages(room):
     return {e.get("name"): e.get("message", "") for e in raw.get("event", [])}
 
 
+def scene_gates(room):
+    """The story-flag bits that keep the room's first-entry scenes from playing: each [[cutscene]]'s
+    ``requires_flag_clear``, resolved through the room's [[flag]] names, and its own once-flag (``flag``: the Flag
+    Stair's S05 is a walk zone across the path, gated by nothing else). A wired scene takes control on entry or on a
+    walk, so the walk sets these after New Game (HG_SCENES=1 keeps them clear and the walk then waits on the scene)."""
+    with open(room.toml, "rb") as fh:
+        raw = tomllib.load(fh)
+    idx = {f.get("name"): f.get("index") for f in raw.get("flag", [])}
+    bits = []
+    for c in raw.get("cutscene", []):
+        for name in (c.get("requires_flag_clear"), c.get("flag")):
+            if name is not None:
+                bits.append(int(idx.get(name, name)))
+    return bits
+
+
 def where(st):
     return (st.player_x, st.player_z)
 
@@ -245,6 +261,56 @@ def dist(a, b):
     if a[0] is None:
         return float("inf")
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+SNAP_STEP, SNAP_REACH = 10.0, 100.0
+
+
+def walkable_goal(g, wm, goal, zones):
+    """The point to send the router to for a spot: the spot itself when the route the harness would plan from where
+    he stands walks the floor triangle to triangle (pathfind._steps_linked, every leg), else the nearest point within
+    SNAP_REACH of it, on the spot's own floor, whose plan does.
+
+    Why: the router's A* is floor-blind, and a spot nearer a wall than the controller radius is not a free cell, so the
+    plan ends at the nearest free cell -- which can be on ANOTHER floor that only touches the spot's in plan view -- and
+    its last leg to the spot goes unchecked. The Watch Steps' spot 7, 30 from the winch flight's slot on the rim, was
+    planned down the flight to (-22, -1029) and then west across the slot: he stood at the flight's side wall pressing
+    west (.harness-runs/20261220-050133-walk_room) -- twice with Steiner, and once on 12-11 before the room's player was him; which start the
+    walk to spot 6 left him on decided the grid. A person walks there straight across the rim."""
+    import math
+    from ff9mapkit.content import pathfind
+    st = g.state
+    if st.player_x is None:
+        return goal
+    here = (float(st.player_x), float(st.player_z))
+    polys = [[(float(p[0]), float(p[1])) for p in z] for z in zones]
+
+    def walkable(p):
+        wps = pathfind.route_avoiding(wm, here, p, polys, leave_wall=True)
+        if wps is None:
+            return False
+        pts = [here] + [(float(a), float(b)) for a, b in wps]
+        return all(pathfind._steps_linked(wm, pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+
+    if walkable(goal):
+        return goal
+    cands = []
+    r = SNAP_STEP
+    while r <= SNAP_REACH:
+        n = max(8, int(2 * 3.14159 * r / SNAP_STEP))
+        for k in range(n):
+            p = (goal[0] + r * math.cos(2 * math.pi * k / n), goal[1] + r * math.sin(2 * math.pi * k / n))
+            if wm.point_on_walkmesh(int(round(p[0])), int(round(p[1]))) is not None and pathfind._steps_linked(wm, goal, p):
+                cands.append((r, p))
+        r += SNAP_STEP
+    for r, p in cands:
+        if walkable(p):
+            g._log(f"  spot {goal}: the plan from ({here[0]:.0f}, {here[1]:.0f}) leaves its floor; sent to "
+                   f"({p[0]:.0f}, {p[1]:.0f}), {r:.0f} off it on its own floor")
+            return (round(p[0]), round(p[1]))
+    g._log(f"  spot {goal}: no plan from ({here[0]:.0f}, {here[1]:.0f}) keeps to the floor within {SNAP_REACH:.0f}; "
+           f"walking to it as given")
+    return goal
 
 
 def height_reading(g, st, plan, what):
@@ -279,6 +345,9 @@ def walk_one(g, key, only=""):
         arr[int(a["entrance"])] = tuple(a["pos"])
     report = {"room": key, "arrivals": [], "spots": [], "events": []}
     msgs = event_messages(room)
+    if os.environ.get("HG_SCENES", "") != "1":
+        for bit in scene_gates(room):                          # its first-entry scene would take control (S01 here)
+            g.flag(bit, True)
 
     for ent in sorted(arr if only != "doors" else []):
         st = g.warp(room.id, entrance=ent)
@@ -298,7 +367,8 @@ def walk_one(g, key, only=""):
     g.wait_control(timeout=20.0)
     for i, (x, z) in enumerate(plan.get("spots", []) if only != "doors" else []):
         try:
-            g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
+            gx, gz = walkable_goal(g, wm, (x, z), zones)
+            g.route_to(gx, gz, smooth=True, unstick=True, basis="prior", prior=prior, walkmesh=wm, avoid=zones, timeout=30.0)
         except Exception as err:                                   # noqa: BLE001 -- a short walk is still a reading
             g._log(f"{key} spot {i}: {err!r}")
         g.wait_frames(45)
@@ -342,6 +412,9 @@ def walk_one(g, key, only=""):
         land = {0: tuple(dpl["spawn"])}
         for a in dpl.get("arrival", []):
             land[int(a["entrance"])] = tuple(a["pos"])
+        if os.environ.get("HG_SCENES", "") != "1":
+            for bit in scene_gates(droom):                     # the far room's first-entry scene too (the Cloister's)
+                g.flag(bit, True)
         g.warp(room.id, entrance=0)
         g.wait_control(timeout=20.0)
         goal = region_goal(wm, gw["zone"])

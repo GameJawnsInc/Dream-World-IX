@@ -109,7 +109,7 @@ EYE, EYE_UP = (0.0, -5032.0), 2676.0
 TOP = 2500.0                        # the upper walls' top: over the canvas's top row everywhere
 TERR = 640.0                        # the west massif's terrace: one bed's top, level, 440 over the west landing
 FOOT = -1750.0                      # the lower faces' foot: under the bank of Mist
-NEAR, SWELL = -1350.0, 90.0         # the bank of Mist in the bay and in the cleft's floor
+NEAR, SWELL = -1350.0, 90.0         # the bank of Mist in the bay (sunk SINK into the cleft: sink_of)
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, seen only through the cleft's notch
 MIST_VALUE = ARGS["mist"] or 0.93   # the Mist's colour, scaled so that this room's grade lands it on the palette's (measured)
 FADE_ROWS = (302.0, 342.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second
@@ -305,12 +305,13 @@ def build_faces():
         return tuple(PN + BD * v + BL * u)
     poly = [tuple(e) for e in edge] + [q(110.0, 150.0), q(110.0, 420.0), (-3600.0, 330.0)]
 
-    def terr_col(X, N):
-        c, g = K.limestone_floor(X, N, pale=0.5, joints=0.8, seed=29, turn=9.0)
+    def terr_col(X, N):                                       # (clean, as the bare shelf: see build_floors)
+        _c, g = K.limestone_floor(X, N, pale=0.5, joints=0.8, seed=29, turn=9.0)
+        c = K.lerp(K.floor_colour(X, N), K.col("rock_crack") * 1.3, (0.55 * g)[..., None])
         back = np.clip(1 - (K.path_dist(X, N, HIGH_W) - 10.0) / 70.0, 0, 1) * (0.4 + 0.9 * B.fbm(X / 19.0, N / 19.0 + 5, 2, 41))
         return c * (1 - 0.2 * np.clip(back, 0, 1))[..., None], g
     K.plan_floor(mb, poly, lambda X, N: TERR - 3.0 - 9.0 * terr_col(X, N)[1] + 10.0 * (B.fbm(X / 260.0, N / 260.0, 2, 53) - 0.5),
-                 lambda X, N: terr_col(X, N)[0], step=16.0)
+                 lambda X, N: terr_col(X, N)[0], step=16.0, mat="paving", uv=lambda X, N: np.zeros(np.shape(X) + (2,)))
     ste = K.gale_strata(rng(14), TOP + 14.0, length_of(UPE), z0=-14.0, proud_out=(40.0, 84.0), **BED)
     FACES["upe"] = K.cliff(mb, rng(4), UPE, foot, TOP, side="right", batter=0.12, benches=(700.0, 1480.0), bench_w=(80.0, 210.0), relief=104.0,
                            facets=(300.0, 900.0), corner=44.0, st=ste, lichen=0.1, streaks=1.1)
@@ -340,21 +341,22 @@ def build_floors():
     def wall_dist(X, N):
         return np.minimum(K.path_dist(X, N, UPW_BASE), K.path_dist(X, N, UPE_BASE))
 
-    def col_of(X, N, seed, turn, pale, joints):
-        c, g = K.limestone_floor(X, N, worn=ways(X, N), pale=pale, joints=joints, seed=seed, turn=turn)
+    # ---- west: the landing, the ledge under the planks' back ends, the ledge up the cleft's west wall
+    # (the bare shelf's clean bed, as the east: in 'rock' its broad mottle came out of the paint-over as dark blotches)
+    def west(X, N):
+        w = ways(X, N)
+        _c, g = K.limestone_floor(X, N, worn=w, seed=7, turn=16.0, joints=0.9)
+        c = K.lerp(K.floor_colour(X, N, worn=w), K.col("rock_crack") * 1.3, (0.55 * g)[..., None])
         gr = np.clip(1 - (wall_dist(X, N) - 12.0) / 66.0, 0, 1) * (0.45 + 0.9 * B.fbm(X / 17.0 + 3, N / 17.0, 2, 37))      # grit and dust at the wall's foot
         return c * (1 - 0.2 * np.clip(gr, 0, 1))[..., None], g
-
-    # ---- west: the landing, the ledge under the planks' back ends, the ledge up the cleft's west wall
-    def west(X, N):
-        return col_of(X, N, 7, 16.0, 0.3, 0.9)
 
     def west_z(X, N):
         under = sm((X + 1890.0) / 70.0)                           # east of the landing the rock is a board and a runner under the walk
         north = sm((N - 250.0) / 200.0)
         return floor_h(X, N) - 34.0 * under * (1 - north) - 22.0 * north - 10.0 * west(X, N)[1]
     poly = [tuple(p) for p in (loww.line + OVER * loww.nrm)] + [tuple(p) for p in K.offset_line(UPW_BASE, 130.0)[::-1]]
-    K.plan_floor(mb, poly, west_z, lambda X, N: west(X, N)[0], step=12.5)
+    K.plan_floor(mb, poly, west_z, lambda X, N: west(X, N)[0], step=12.5, mat="paving",
+                 uv=lambda X, N: np.stack([np.zeros(np.shape(X)), 0.6 * np.clip(ways(X, N), 0, 1)], -1))
 
     # ---- east: the ledge down the cleft's east wall, the bare shelf (clean), the east landing
     # (the bare shelf is CLEAN: the kit's terrace colour in 'paving', unpaved, with the bed's own joints darkened into it.
@@ -387,10 +389,15 @@ def wall_at(p, h):
     return f.at(s_near(f, p[0], p[1]), h)
 
 
+# each strut its own (depth, shift along, kept): five alike read as a row of zigzags; the fourth snapped by what broke
+# the bridge, its lower peg still in the wall
+STRUTS = [(1.0, 0.0, 1.0), (0.78, 45.0, 1.0), (1.18, -40.0, 1.0), (0.92, 30.0, 0.42), (1.08, -25.0, 1.0)]
+
+
 def build_walk():
     rng = np.random.default_rng(317052)
     G = K.plank_walk(mb, rng, PLN.B0, PLN.B1, PLN.HW_B, floor_h, start=150.0, end=B_LEN - 36.0, new=(0.2, 0.235, 0.47, 0.71), split=0.3, broken=250.0,
-                     joist=250.0, wall=wall_at)
+                     joist=250.0, wall=wall_at, struts=STRUTS)
     # the rope rail on the drop side (front piece 10): light posts, two ropes; its first post taller, the blue rag on it
     r0, r1 = np.asarray(PLN.RAIL[0], float), np.asarray(PLN.RAIL[1], float)
     p10 = PIECE["rail"]
@@ -524,6 +531,20 @@ def build_life():
 
 
 # --------------------------------------------------------------------------- the Mist
+SINK = 1100.0                                         # how far the bank sinks into the cleft from its mouth (the gap reads deep)
+
+
+def sink_of(x, n):
+    """0 out in the bay, 1 in the cleft: how much of SINK the bank takes at plan (x, n). From under the bridge's
+    south edge north, between the lips: the bank at NEAR under the stringer was a floor a plank's length down."""
+    x, n = np.asarray(x, float), np.asarray(n, float)
+    hw = np.interp(n, CN, CHW)
+    # (its edges ragged: straight ones, the light bay bank against the gorge's darker Mist behind its rim, drew a square
+    # in the frame from the west landing's lip)
+    rag = B.fbm(x / 340.0, n / 340.0 + 3.0, 2, 67) - 0.5
+    return sm((n + 650.0 + 360.0 * rag) / 1250.0) * sm(1.0 - (np.abs(x - cleft_axis(n)) - (hw + 60.0) + 220.0 * rag) / 650.0)
+
+
 PIN_BAY = ((-1330.0, -880.0), -140.0, 165.0)          # the pinnacle in the bay: (plan), its top, its radius at the foot
 PIN_FAR = ((-2060.0, 15000.0), FAR + 1200.0, 330.0)   # (its top at canvas row 92: 16 rows inside the window from the stringer)   # the far one, in the notch
 
@@ -544,8 +565,12 @@ def build_mist():
     K.mist_sea(lambda _m, _p=0: tmp, rng, NEAR, (-4400.0, -2700.0, 4400.0, 2150.0), eye=EYE, swell=SWELL, puff=(520.0, 230.0), step=45.0, feet=feet,
                towers=[(-640.0, 1250.0, 240.0, 130.0)], crease=0.2, top=0.05, form=0.2, value=V_)
     V = np.concatenate(tmp.V).astype(float)
+    sk = sink_of(V[:, 0], V[:, 1])
+    V[:, 2] -= SINK * sk
     C = np.concatenate(tmp.C).astype(float)
-    g = gorge_of(V)[:, None]
+    # (the gorge's tint goes with the sinking too: the bank darkens as it goes down, so its rim, seen against the deep
+    # Mist behind it, is not a light edge round a dark square)
+    g = np.maximum(gorge_of(V), sk ** 0.6)[:, None]
     mb("mist").add(V, C * (1 - g) + C * GORGE_TINT[None, :] * g, quads=np.concatenate(tmp.Q), smooth=True)
     # ---- the open sea, through the notch: a level floor of cloud going into the sky's colour at the horizon (this
     # camera's horizon is above the canvas: the notch's top is the far Mist, 27,000 off)
@@ -574,6 +599,32 @@ def build_mist():
     a, _n = on_face(loww, -1850.0, -1080.0, -1150.0, out=140.0)
     b, _n = on_face(loww, -1850.0, -950.0, -190.0, out=64.0)
     K.mist_climb(mb, rng, a, b, width=112.0, steps=10, colour=K.col("mist") * V_)
+    # ---- the faces under the cleft's lips and the sill go on down past FOOT where the bank has sunk: plain sheets, all
+    # of them gone into the Mist's colour (uv.y 1), from inside the faces' own feet
+    lo, hi = FOOT + 80.0, NEAR - SINK - 900.0
+    VV, QQ = [], []
+
+    def sheet(P):
+        P = np.asarray(P, float)
+        k = len(VV) and sum(len(v) for v in VV)
+        top = np.c_[P[:, 0], P[:, 1], np.full(len(P), lo)]
+        bot = np.c_[P[:, 0], P[:, 1], np.full(len(P), hi)]
+        VV.append(np.concatenate([top, bot]))
+        m = len(P)
+        QQ.append(np.array([(k + i, k + i + 1, k + m + i + 1, k + m + i) for i in range(m - 1)]))
+    for key in ("loww", "lowe"):
+        f = FACES[key]
+        ss = np.arange(0.0, float(f.s[-1]), 20.0)
+        P = np.array([f.at(sv, lo)[0][:2] for sv in ss])
+        keep = sink_of(P[:, 0], P[:, 1]) > 0.0
+        if keep.any():
+            i0, i1 = int(np.argmax(keep)), len(keep) - int(np.argmax(keep[::-1]))
+            sheet(P[max(i0 - 2, 0):min(i1 + 2, len(P))])
+    Ps, _Ns = rounded(SILL, 18.0, 60.0, "right")
+    sheet(np.concatenate([[(-1200.0, 2060.0)], Ps, [(-300.0, 2060.0)]]))
+    V = np.concatenate(VV)
+    mb("rock").add(V, np.full((len(V), 3), 0.5), quads=np.concatenate(QQ), uv=np.stack([np.maximum(gorge_of(V), sink_of(V[:, 0], V[:, 1])), np.ones(len(V))], -1),
+                   smooth=False)
 
 
 # the Mist in the cleft: a quarter of the way to its deep colour (the cleft's own shade does the rest: at three quarters

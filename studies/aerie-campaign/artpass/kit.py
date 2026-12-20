@@ -4159,7 +4159,7 @@ BLEACHED = ["#e6e1d4", "#dfdacd", "#ebe6da"]                   # cloth the sun h
 
 
 def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, grime=None, low=0.13, dry=(), sunk=(),
-               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5):
+               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5, wet_ring=None):
     """The monks' flagstones AS SEEN FROM ABOVE (the high camera: the floor is most of the picture): big squared flags
     laid in rows of uneven depth, no two the same length, each its own tone and a little out of level, their corners
     knocked off, dark open joints; here and there one has sunk and holds a puddle. For the 'paving' material with uv.x 0
@@ -4172,7 +4172,9 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     floor's outline cuts holds a puddle with a straight edge) and ``sunk`` points whose flags have, whatever ``low`` says
     (so a room chooses where its water lies: the flag a point is in, whole); ``puddle``
     (inset, wander, across): the water's edge lies ``inset`` in from a sunk flag's edge and up to ``wander`` more, that
-    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise).
+    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise);
+    ``wet_ring`` (width, rest) or None: a sunk flag is wet-dark only within ``width`` of its water, fading out, and
+    ``rest`` of that elsewhere on it (None, the default: the whole flag wet-dark, which from above reads as a dark tile).
     Returns ``(colour (..., 3), groove (...), rise (...), pool (...))``: the vertex colour; 0..1 how deep in a joint a
     point is; how far the flag's top stands above the floor's level there (give the floor's height ``z + rise - 9 * groove``:
     the sun then draws every joint and the flags' tilt); and where water lies in a sunk flag: above 0.5 it is water,
@@ -4229,6 +4231,10 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     dr = (np.maximum(du, 1e-3) ** -2.5 + np.maximum(dv, 1e-3) ** -2.5) ** (-1 / 2.5)          # in from the flag's edge, its corners rounded
     pool = sunk * (dr - puddle[0] - puddle[1] * B.fbm(X / puddle[2] + 3 * seed, N / puddle[2], 2, seed + 21)) / 12.0
     wet = np.clip(sunk * np.clip((d - 8.0) / 30.0, 0, 1) * 0.75, 0, 1)
+    if wet_ring is not None:                                              # wet-dark round the water only, not the whole flag
+        out = np.maximum(0.5 - pool, 0.0) * 12.0                          # how far out from the water's edge
+        ring = np.clip(1 - out / wet_ring[0], 0, 1)
+        wet = wet * (wet_ring[1] + (1 - wet_ring[1]) * ring * ring * (3 - 2 * ring))
     if damp is not None:
         wet = np.maximum(wet, np.clip(damp, 0, 1))
     c = lerp(c, B.hexc("#4c5452"), (0.62 * wet)[..., None])
@@ -7159,7 +7165,7 @@ def grit(mb, rng, pts, *, width=46.0, per=0.09, size=(4.0, 15.0), colours=None, 
 
 
 def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0, thick=24.0, gap=6.0, new=(), split=0.25, broken=0.0, joist=250.0,
-               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, piece=0):
+               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, struts=None, piece=0):
     """A PLANK WALK PEGGED INTO A FACE (STYLE.md, *The Gale Walk's kit*): boards across two runners, the runners on joists
     driven into the rock, a raking strut under each joist back to the face, an iron-capped peg in the face over each
     joist and at each strut's foot. Grey, split, patched with newer boards. It may SLOPE: ``plank_jetty`` is the level
@@ -7176,6 +7182,10 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
     feet go (give ``lambda p, h: face.at(s_near(face, *p), h)``); without it they stand ``into`` behind the deck's
     back edge. ``strut`` how far below the deck a strut's foot is; ``peg_up`` how far above the deck the upper pegs are
     (they are what the player sees from the deck: the joists are under it). No rail: ``rope_rail`` on the drop side.
+    ``struts`` None (every strut alike) or one (depth, shift, kept) per joist: its foot ``depth`` times ``strut`` down,
+    moved ``shift`` along the walk, and ``kept`` of its length there (1 whole, under 1 snapped, 0 gone; its lower peg
+    stays). Five struts of one shape read as a row of zigzags (the Long Ledge): give them their own (no draws from
+    ``rng``, so the rest of the walk is as it was).
     Returns {'along', 'left' (unit vectors, plan), 'at': (distance along, across to the left, up) -> point,
     'joists': distances along, 'boards': [(distance along, is it new)], 'length'}."""
     a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
@@ -7231,7 +7241,8 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         timber(w, [at(t, sg * half_width, -thick - 27.0) for t in ts], 42.0, 54.0, dark * rng.uniform(0.92, 1.06), rng=rng)
     js = np.arange(start + joist * 0.35, run_end - 30.0, joist)
     iron = mb("metal", piece)
-    for s in js:
+    for ji, s in enumerate(js):
+        dep, shf, kept = (1.0, 0.0, 1.0) if struts is None else struts[ji % len(struts)]
         zj = -thick - 54.0 - 27.0
         back, front = at(s, half_width + into, zj), at(s, -(half_width + reach), zj)
         timber(w, [back, front], 40.0, 46.0, dark * rng.uniform(0.9, 1.08), rng=rng)
@@ -7239,16 +7250,19 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         p_back = a + al2 * s + lf[:2] * half_width
         if wall is not None:
             up_p, up_n = wall(p_back, zf(a + al2 * s) + peg_up)
-            lo_p, lo_n = wall(p_back, zf(a + al2 * s) - strut)
+            lo_p, lo_n = wall(p_back + al2 * shf, zf(a + al2 * s) - strut * dep)
         else:
             up_p, up_n = at(s, half_width + into, peg_up), -lf
-            lo_p, lo_n = at(s, half_width + into * 0.6, -strut), -lf
+            lo_p, lo_n = at(s + shf, half_width + into * 0.6, -strut * dep), -lf
         for (pp, nn, r) in ((up_p, up_n, 16.0), (lo_p, lo_n, 18.0)):        # the pegs: a stout pin in the rock, an iron cap
             nn = unit(np.asarray(nn, float))
             B.tube(w, [pp - nn * 30.0, pp + nn * 34.0], r * 0.72, B.pick(rng, POLE, 1, 0.05)[0] * 0.8, sides=6)
             B.tube(iron, [pp + nn * 30.0, pp + nn * 46.0], r, B.pick(rng, IRON_CAP, 1, 0.05)[0], sides=6)
         top = at(s, -0.62 * half_width, zj - 20.0)
-        timber(w, [top, np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0], 30.0, 36.0, dark * rng.uniform(0.86, 1.05), up=al, rng=rng)
+        foot = np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0
+        shade = dark * rng.uniform(0.86, 1.05)
+        if kept > 0:
+            timber(w, [top, top + (foot - top) * kept], 30.0, 36.0, shade, up=al, rng=rng)
     return {"along": al, "left": lf, "at": at, "joists": [float(s) for s in js], "boards": boards, "length": L}
 
 

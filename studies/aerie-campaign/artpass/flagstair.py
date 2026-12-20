@@ -252,9 +252,11 @@ def build_faces():
     FACES["south"] = K.cliff(mb, rng(2), SFACE, MIST - 400.0, MID, side="left", hang=True, batter=0.12, benches=(-260.0, -820.0),
                              bench_w=(60.0, 200.0), relief=70.0, facets=(300.0, 800.0), corner=60.0, shade=(330.0, -300.0, 0.85), mist=mist,
                              lichen=0.3, streaks=0.6, pin=120.0)
-    # the block above it, up to the bench
+    # the block above it, up to the bench: in thin level beds like the middle level's front beside it (second polish
+    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own)
     fb, eb, tb = standing(rng(3), BLOCK, lambda x, n: np.full(np.shape(x), MID - 60.0), bench_z, batter=0.10, relief=32.0, facets=(220.0, 560.0),
-                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0)
+                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0,
+                          st=K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)))
     # the middle level's front: living rock, cut by the lower flight
     st = K.strata(rng(4), 380.0, 1100.0, out=(-20.0, 26.0), band=(70.0, 150.0))
     FACES["midwall"] = K.cliff(mb, rng(4), MIDWALL, -12.0, MID, side="right", batter=0.08, relief=26.0, facets=(200.0, 520.0), corner=16.0, st=st,

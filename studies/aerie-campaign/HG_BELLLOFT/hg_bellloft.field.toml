@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_bellloft.scene.toml,
 # written by ../blockout/hm.py wire from ../blockout/plans/bellloft.py; the build overlays it on this file by name.
-# Art: a BLOCKOUT (../blockout/scenes/bellloft.py) awaiting the brief and the art pass.
+# Art: the art pass (../artpass/bellloft.py; README, *The Bell Loft*), over the blockout's floor and camera.
 #
 # The top of the Cloister's bell tower, open arches on three sides: Mother Ondine, the Abbess, lives here beside the
 # great wind bell, and through the back arches watches the far spur across the Mist. The floor stands at 330; the one
@@ -99,13 +99,13 @@ message = "The great wind bell. Its clapper is bound fast with strips of cloth.\
 name = "telescope"
 trigger = "action"
 once = false
-message = "An old Burmecian spyglass on a brass stand, aimed out through the arch.\nThrough it the far spur comes close: a wall of timber, a long dark hull, a thin tower at the very tip."
+message = "An old Burmecian spyglass on a wooden tripod, aimed out through the arch.\nThrough it the far spur comes close: a wall of timber, a long dark hull, a thin tower at the very tip."
 
 [[event]]
 name = "ledger"
 trigger = "action"
 once = false
-message = "A thick ledger in a careful hand. Every offering found at the shrine on the path:\n'Grain, one sack. Lamp oil, two flasks. Grain, one sack...'\nYears of entries, and not one says who left them."
+message = "A thick ledger in a careful hand. Every offering found at the shrine on the path:\n'Grain, one sack. Lamp oil, two flasks. Grain, one sack...'\nA year of entries, and not one says who left them."
 
 [[event]]
 name = "chimes"

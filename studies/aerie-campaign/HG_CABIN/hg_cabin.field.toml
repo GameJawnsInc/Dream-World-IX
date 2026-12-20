@@ -41,7 +41,7 @@ message = "A campaign map of Burmecia, still pinned to the table: the city inked
 name = "orders_box"
 trigger = "action"
 once = false
-message = "An iron-bound dispatch box on the desk, the royal seal on its lid broken.\nHer orders for Burmecia are inside, folded square. She has kept them."
+message = "An iron-bound dispatch box on the desk, the royal seal on its hasp broken.\nHer orders for Burmecia are inside, folded square. She has kept them."
 
 [[event]]
 name = "stern_windows"

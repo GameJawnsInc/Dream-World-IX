@@ -75,7 +75,8 @@ UP = K.UP
 sm = K.smooth
 
 BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
+RED_FIELD = 0.9                     # (the polish: the grade lifted the red to c81f22 at 1.0, a fifth over the palette; the battle map keeps 1.0)
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -243,6 +244,13 @@ def hard_strata(rng, height, length, hard_from=None, **kw):
     return st
 
 
+# THE MOUTH IN HARD BEDS TOO (the second polish pass): the knee beside the mouth was left soft when the shoulder went
+# hard, and the buttress either side of the opening was the village's beds on a mesh of 18: stacked pillows beside the
+# shoulder's ruled partings. The same beds at the same heights; ``knee 0`` gives the old faces back
+MOUTH_STRATA = hard_strata if ARGS["knee"] > 0 else (lambda rng, height, length, **kw: K.gale_strata(rng, height, length, **kw))
+MOUTH_STEP = 9.0 if ARGS["knee"] > 0 and ARGS["fine"] > 0 else 18.0
+
+
 CLIFF_VALUE = 0.88                           # the cliffs a little under the floor (the brief: the floor paler than the cliffs)
 FADE = K.mist_fade(NEAR, SWELL, over=150.0)  # rock is rock to 150 over the Mist's surface (the owner: a drop reads as deep)
 GORGE_ADJ = np.array([0.91, 0.91, 0.87])     # the gorge's Mist came out of the grade hex 9c9fc7 for STYLE.md's 8e90ad: less blue, a little darker
@@ -290,18 +298,19 @@ def build_faces():
         u, _v = UV(x, n)
         return np.where(u > -600.0, -14.0, FOOT)           # (it runs on 100 past the floor's corner, behind the lip's face: a sight line passed between them)
     for piece, keep in ((0, lambda x, n, h: ~in_piece(x, n, h)), (P10, in_piece)):
-        st = K.gale_strata(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
+        st = MOUTH_STRATA(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
         f = K.cliff(mb, rng(2), swl, foot_sw, TALL, side="right", batter=0.05, relief=70.0, facets=(300.0, 800.0),
-                    corner=30.0, st=st, lichen=0.1, streaks=1.0, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE, keep=keep, piece=piece)
+                    corner=30.0, st=st, lichen=0.1, streaks=1.0, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE, keep=keep, piece=piece,
+                    step=MOUTH_STEP)
     f.st = st
     FACES["sw"] = f
     # ---- over the opening (the same face: front piece 10 to 1,450, the plate above)
     lin = [F(-360.0), F(360.0)]
     for piece, keep in ((P10, lambda x, n, h: ~opening(x, n, h) & in_piece(x, n, h) & (np.abs(UV(x, n)[0]) < W0 + 45.0)),
                         (0, lambda x, n, h: (h >= 1450.0) & (np.abs(UV(x, n)[0]) < W0 + 45.0))):
-        st = K.gale_strata(rng(13), TALL + 20.0, length_of(lin), z0=-14.0, proud_out=(40.0, 84.0), **dict(BED, cracks=0.0))
+        st = MOUTH_STRATA(rng(13), TALL + 20.0, length_of(lin), z0=-14.0, proud_out=(40.0, 84.0), **dict(BED, cracks=0.0))
         K.cliff(mb, rng(3), lin, -14.0, TALL, side="right", batter=0.05, relief=20.0, facets=(300.0, 800.0), corner=10.0, st=st, lichen=0.1, streaks=1.0,
-                value=CLIFF_VALUE, keep=keep, piece=piece)
+                value=CLIFF_VALUE, keep=keep, piece=piece, step=MOUTH_STEP)
     # ---- north-east of the mouth: the passage's north-east wall running out into the knee, the knee's front, the
     # face on to U_END at its full height, then THE SHOULDER stepping down to the red step
     nel = [M(-660.0, PLN.PASS_HW), M(187.0, PLN.PASS_HW), F(500.0, 226.0), F(818.0, 26.0), F(1480.0, 26.0)]
@@ -310,9 +319,11 @@ def build_faces():
         u, v = UV(x, n)                                        # (inside the rock the passage's wall stops at its roof: at full height it
         return np.where(v < -260.0, 900.0, np.where(u < U_END, TALL, gap_h(x, n)))   # stood in the notch's rays, by the ray cast)
     for piece, keep in ((0, lambda x, n, h: ~in_knee(x, n, h)), (P10, in_knee)):
-        st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=length_of(nel[:4]) + 100.0, z0=-14.0, proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only)
+        st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=None if ARGS["knee"] > 0 else length_of(nel[:4]) + 100.0, z0=-14.0,
+                         proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only, till the second polish: the knee too)
         FACES["ne"] = K.cliff(mb, rng(4), nel, -14.0, top_ne, side="right", batter=0.05, relief=60.0, facets=(280.0, 700.0),
-                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece)
+                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece,
+                              step=9.0 if ARGS["fine"] > 0 else 18.0)   # (the polish: the shoulder's beds, as the back face's; both pieces, so no seam)
     FACES["ne"].st = st
     # ---- the back cliffs: one line from the notch's north wall to the east edge, two benches of shelves
     st = hard_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
@@ -365,8 +376,13 @@ def build_faces():
     mb("dark").add([(a[0], a[1], TALL), (b[0], b[1], TALL), tuple(np.append(b - SUNH * 5200.0, TALL)), tuple(np.append(np.array(F(-4500.0, -4200.0)), TALL))],
                    hexc("#0a0a0c"), quads=[(0, 1, 2, 3)])
     # plain dark rock behind the floor's south-west corner, where the lip's face and the buttress's meet (59 pixels of nothing)
+    # (the polish: that box, flat blue-grey #7b7d90, read as a post from the Windpipe's arrival. Now a short face of
+    # the buttress's own beds, shade and fade on the box's front, the box left behind it, in the cliff's shaded colour, as its backing)
     cx, cn = F(-660.0, -34.0)
-    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#7b7d90"), R=np.stack([FD3, FN3, UP], -1))
+    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#8d877b") * CLIFF_VALUE * 0.75, R=np.stack([FD3, FN3, UP], -1))
+    st = K.gale_strata(rng(19), -14.0 - FOOT + 20.0, 280.0, z0=FOOT, proud_out=(12.0, 30.0), **BED)
+    K.cliff(mb, rng(19), [F(-800.0, -12.0), F(-520.0, -12.0)], FOOT, -14.0, side="right", batter=0.0, relief=40.0, facets=(120.0, 300.0),
+            corner=10.0, st=st, lichen=0.05, streaks=0.6, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE)
     # THE SHOULDER'S STEP TOPS, BROKEN (the follow-up: flat pale shelves with ruled edges): fallen blocks along each step's
     # lip and foot
     rr = np.random.default_rng(31708190)
