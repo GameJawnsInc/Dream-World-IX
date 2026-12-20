@@ -1186,7 +1186,8 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
   review as a heap of snowballs).
 - **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
   follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.
-- **The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.
+- ~~**The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.~~ (the second
+  polish pass: broad columns broken flat at the top.)
 - **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
   bedding is on the front lip under the picture's bottom edge.
 - **The banner's bell and its ghost of blue** are a grey mark and a cool tint at game size; its tails touch the
@@ -1195,7 +1196,8 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
   pale stub. The rope's tail on the floor is a thin line, lost in places.
 - **The counterweights' iron rings** are a dark dot each.
 - **The keeper's hut** is a slab of teal roof at the picture's right edge; its door cannot be read.
-- **The worn way** is faint: paler flags with closed joints, not a path one would trace.
+- **The worn way** is a step paler after the second polish pass (below), but still paler flags, not a path one
+  would trace from the jetty to the gate; by the gate it lies in the damp and the wheel's shadow and hardly shows.
 - **At the jetty's very end** a walker stands 15 behind the mast's foot in depth and 124 beside it: his sprite is
   drawn over the mast's lowest slice (`lift-spot0.png`).
 - **The pines on the back wall's ledge**, at the picture's top, are bare trunks with a few needles.
@@ -1322,6 +1324,20 @@ marks are as they were; the front layers keep their masks. Redeployed at 31700 a
 (`.harness-runs/20261220-023942-walk_room` in the polish worktree; `lift-arrive-e0.png`, `lift-arrive-e1.png`).
 `walk_room.py` now sets the story flags that keep a walked room's first-entry scenes (and its doors' far rooms') from
 playing (`HG_SCENES=1` keeps them clear): S01 had taken control on entry and the walk could not start.
+
+**The second polish pass: the pinnacles and the way.** The first pass's puddles hold up at game size (no change). The
+two pinnacles had a narrow neck under a pointed, faceted top on a round white foot of vapour: from the gate they read as
+a chess piece and a hooded figure. Now `taper` 0.7 (was 0.3), `ledges` 0.5, `crown` 0.4, five sides and no vapour
+ring (the sea's own feet meet them; the ring's random numbers are still drawn, into nothing, so the wisps under the
+jetty are as they were): broad columns broken flat at the top. The way is paler (`wear` 0.24, was 0.13: colour
+only, the joints and the flags' levels as they were). One final, the lamps-out render: piece index the same on
+every pixel, depth changed only round the pinnacles. In the opening frame the way's flags are `#c5b7a7` (they were
+`#b2a596`), the floor round them `#9c9285` as before. The Mist away from silhouettes median `#b7b4c5`, lightest
+twentieth `#d3d0e2`; seams 0; the audit flags none of 1,560; `art.py check` as before but red minus blue in the
+lights 2.9 (it was 2.3; unmarked); the lamp's layer 102 by 117 game pixels (it was 103 by 121), 2 in a hundred
+less light. Redeployed at 31700 and walked **29/29**
+(`.harness-runs/20261220-061425-walk_room` in the polish worktree; `lift-arrive-e1.png` for the pinnacles,
+`lift-arrive-e0.png` for the way).
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 

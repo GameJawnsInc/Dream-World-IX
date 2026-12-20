@@ -63,6 +63,9 @@ gives the lamp's light and the front pieces' cut: ``--lamps 0`` alone was render
 
 THE POLISH PASS: a sunk flag is wet-dark only round its water (WET_RING; the whole flag dark read from above as a dark
 tile) and the water a step greyer (POOL_TONE). Again ``--lamps 0`` alone was rendered; depth and index unchanged.
+
+THE SECOND POLISH PASS: the way is paler (``wear`` 0.24, was 0.13: colour only, the joints and levels as they were),
+and the two pinnacles are broad columns broken flat at the top (they read as a chess piece and a hooded figure).
 """
 import json
 import math
@@ -211,7 +214,7 @@ def flags(X, N):
     wr = ways(X, N)
     gr = B.fbm(X / 160.0 + 11, N / 160.0, 3, 29)
     grime = np.clip(0.3 + (gr - 0.5) * 3.0, 0, 1) * (1 - wr)                  # off the way the flags are duller: the way reads as the pale one
-    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.13, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, dry=DRY, sunk=SUNK,
+    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.24, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, dry=DRY, sunk=SUNK,
                         puddle=PUDDLE, turn=-7.0, seed=5, wet_ring=WET_RING)
 
 
@@ -525,9 +528,14 @@ def build_mist():
     K.mist_sea(mb, rng, MIST, (-9500.0, -4200.0, 3600.0, 15500.0), eye=EYE, swell=SWELL, puff=(1000.0, 430.0), step=120.0, feet=feet,
                towers=[(-4200.0, 3400.0, 1500.0, 500.0), (-2600.0, 9000.0, 2200.0, 700.0)],
                crease=0.3, top=0.14, form=0.4, sun=SUN_DIR, value=MIST_VALUE)
+    # (the second polish: taper 0.3, ledges 0.8, crown 0.6 and a ring of vapour round each foot drew a narrow neck under a
+    # pointed top on a round white base: from the gate they read as a chess piece and a hooded figure. Now a broad
+    # column broken flat at its top, the sea's own feet (above) its meeting with the Mist; the vapour's numbers are
+    # still drawn, into nothing, so the wisps under the jetty are as they were)
     for (x, n), top, r, far in PINS:
-        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.3, sides=6, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=26,
-                   ledges=0.8, crown=0.6, beds=0.7)
+        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.7, sides=5, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=40, vapour=False,
+                   ledges=0.5, crown=0.4, beds=0.7)
+        K.mist_foot(lambda _m, _p=0: B.MB(), rng, (x, n, mist[1]), r)
     # the tower of vapour (kit.mist_tower): soft lumps of three sizes with no outline, up a leaning axis out of the swells
     # (no mound under it: a mound's lee side is a dark band beside the tower); its head is torn into wisps drawn off
     # downwind, toward the cliff. Its own random stream
