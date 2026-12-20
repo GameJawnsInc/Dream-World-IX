@@ -71,7 +71,7 @@ CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
         "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3,
-        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6}
+        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -749,9 +749,12 @@ HORIZON = hexc("#cdd3e4")
 
 def build_pinnacles():
     rng = np.random.default_rng(31713280)
+    # (the third polish: ledges 0.65 and crown 0.9 drew the near one in the game as a plain stepped tooth, flat-topped.
+    # Now more of its taper in ledges and its top broken deeper, --pin_ledges/--pin_crown. Its far was tried at 0.8 and
+    # 0.88 and kept at 0.74: in this grade far rock is no paler, the tone moved by 3 levels either way)
     for (x, n), top, r, far in PINNACLES:
         K.pinnacle(mb, rng, (x, n, MIST - 400.0), SEA + top, r, taper=0.5, sides=5, far=far, mist=K.mist_fade(MIST, SWELL, over=900.0),
-                   lean=(rng.uniform(-60, 120), 0.0), segs=40, vapour=False, ledges=0.65, crown=0.9, beds=0.7)
+                   lean=(rng.uniform(-60, 120), 0.0), segs=40, vapour=False, ledges=ARGS["pin_ledges"], crown=ARGS["pin_crown"], beds=0.7)
         where("a pinnacle's head", (x, n, SEA + top))
 
 

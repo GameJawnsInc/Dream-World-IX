@@ -3637,20 +3637,26 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
   raises it to 32, as the Lift's). The plume is the room's own now (`plume`): 22 round pale lumps, warm grey to the
   Mist's colour, scattering wider downwind, in three thinnings (opacity 0.6, 0.37, 0.19), a few far ones dropped;
   900 long, rising 0.6. Its middle at game size `#d2c3c3` (the first pass `#504d57`) against the Mist's `#b3b1c2`.
+  Third polish pass: judged in the game and kept; a warm pale haze rising behind the wheel, warmer than the Mist.
 - ~~The worn track does not read as a track.~~ Polish pass: the band's own wear 0.18 to 0.36 (was 0.42 to 0.72) and
   the ways' 0.65 up (0.45): the track in from the yard reads paler than the band, which has its broom arcs back.
   The floor's mean fell 4 levels; check unchanged (no row outside the band, lights -5.3), audit 0 of 1,422, seams 0.
 - The back bulwark's inside is dark; the deck pole's three flags are half behind the mirror's rim.
-- The nearer pinnacle is a plain stepped tooth, darker than the kit's far rock elsewhere.
+- ~~The nearer pinnacle is a plain stepped tooth.~~ Third polish pass: `ledges` 0.85 (0.65) and `crown` 1.6 (0.9),
+  `--pin_ledges`/`--pin_crown`: both pinnacles' tops are broken into blocks at different heights, their sides stepped.
+  Still darker than the kit's far rock elsewhere: `far` 0.8 and 0.88 moved its median by 3 levels (`#807b88`), kept 0.74.
 - ~~`plate_nomirror.png` is a second finish.~~ Polish pass: it is now the new plate everywhere but the mirror
   (`artpass/tower_nomirror.py <old plate> <old plate_nomirror>`: where the old pair differ by over 40 levels round the
   deck, grown 8 and feathered 3, it keeps the old mirror-less pixels, 61,498 of them). No second render; no seam seen.
   Re-run it after every re-render of the plate that leaves the mirror alone; render the pair again if one moves it.
-- Rows 0 to 223 were looked at once, at half size.
+- Rows 0 to 223 were looked at once, at half size. Third polish pass, at full size: a dull steel-blue sky with flat
+  white cloud that reads more as floes than cumulus; seen by nobody (from the deck the window starts at row 170, Mist).
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
 three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot). The second
 polish pass: one half-size and five full-size tests, two finals (the first showed the dark slivers that led to the cause), two walks.
+The third: three full-size tests, one final, one walk (`.harness-runs/20261220-143217-walk_room`, 32 of 32); check as
+before (no row outside the band, lights -5.1), audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 54,911 kept, no seam seen.
 
 ## How it gets made
 
