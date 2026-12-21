@@ -1027,7 +1027,10 @@ pine, the Mist in the corner).
 
 **Weak** (the polish pass's changes marked)
 - **The Mist** is a small quiet lavender field with faint puffs, and near: it reads as cloud below the brink, not as
-  a sea far down. In the game it shows only from the path's west half.
+  a sea far down. In the game it shows only from the path's west half. Stronger pass: held calm for 70 round each
+  rock foot, not 150, on deeper swells with stronger, larger puffs; it shows swells now, not one flat field (the final
+  picture's lightest twentieth `#e8e5f4`, darkest `#918fa2`, median `#b6b4c3`; was `#dfdcef`, `#a3a0ae`, `#b4b2c1`).
+  Still near: it is as deep as the camera can see it.
 - **The parted line.** Its flying half's first two flags hang in front of the upper flight's lower treads, between
   the kerbs: a cord from this post to the east crosses the flight wherever it is tied. Its end is in front of a
   rock face, not over open floor, and 9 game pixels under that shelf's lip. Its far flags are a blue rag and a
@@ -1049,7 +1052,10 @@ pine, the Mist in the corner).
   flame from the scene's random stream only when lit, so what the door's builder draws after it (the coping's and
   the tile cap's colours, the jar, the basket, the cushion plants) comes out a little different in the two renders.
   In the light layer that is a faint speckle on the tile cap, 3 to 9 levels on a twentieth of it and 21 at most;
-  the jar, the basket and the plants lie outside the layer and are the plate's. Not mended: the finals were spent.
+  the jar, the basket and the plants lie outside the layer and are the plate's. Stronger pass: mended. What the door's
+  builder draws after the niche takes a stream of its own; the fresh pair differs at the flame (72 render pixels) and
+  nowhere else, and the light layer is 110 by 72 game pixels, not 112 by 86. The gate front and the niche are as they
+  were, within a level or two; the niche is still near white.
 - **The block west of the middle level** faces east and is seen along its length: lumpy rock with one dark notch,
   its beds hardly shown. Second polish pass: it is laid in thin level beds like the middle level's front beside it
   (`kit.strata(band=(80, 170), out=(-22, 28))` on a stream of its own); in the game it read as rounded lumps. Its
@@ -1065,13 +1071,15 @@ pine, the Mist in the corner).
   bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
 - **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
 - **The edge pine's roots** hardly show; its trunk is plain.
-- **The top-left wall** is one dark mass in the cliff's shade, with a few ledges.
+- **The top-left wall** is one dark mass in the cliff's shade, with a few ledges. Stronger pass: its beds are square
+  slabs now (below), not rounded lumps; it is still one mass in the shade.
 - **The top level's west corner** is behind the big pine's crown and the west line: a walker there shows a head
   above the crown and feet below it (`flagstair-spot7.png`). That is drawn right (both are front pieces and he is
   behind them), so the audit has nothing to flag; it is only a corner where the player loses sight of himself.
 - **The path's face at the bottom-right corner** is filled but still a touch under the west lip's shaded face at
   the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
-  corner. Third polish pass: `FILL` 600 to 750; the corner's last game pixels `#5e6075` to `#636579`.
+  corner. Third polish pass: `FILL` 600 to 750; the corner's last game pixels `#5e6075` to `#636579`. Stronger pass:
+  the slabs' partings take it down a little (the last corner's median `#595c6d`, was `#606278`); `FILL` not raised.
 - Polish pass, the field file: the flag post's look-at said the flags were "faded nearly white" (the lines are
   blue, white, saffron and sage; only the oldest are pale): now "the oldest faded pale", and a line for the last bell
   and its blue tie, broken by hand so the window wraps it cleanly (five rows). The header's art status and flag notes
@@ -1096,6 +1104,16 @@ pine, the Mist in the corner).
   y 580 to 996); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the
   Mist median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-164931-walk_room`;
   `flagstair-spot0.png` and `-arrive-e1.png`, the block at the left).
+- Stronger pass (a fresh lamps pair, two finals of three): judged in the game's frames, the fourth pass's block reads
+  as slabs and was kept. But the rest of the rock still read as rolls: the slope on the right a row of white pillows
+  under the moss and rounded rolls under the sentry, the tall wall top left rounded lumps, the path's face rounded
+  bands. Every face now takes the block's `slabs()` on its own beds, joints and benches, and the slope's three faces,
+  the middle level's front, the lip and the south face are on rows 9 high (at 18 a block was still a pillow). The Mist
+  and the door's stream (above). Against the fourth pass the flags, post, pines and people are where they were; the
+  west line to the wall gains one depth slice (its end on the slabbed wall), and the edge pine's layers move by a
+  game pixel. Seams 0 on both, the audit 0 of 2,556 on both, `art.py check` the same four marks. `--slab 0 --form 0
+  --door 0` gives back the fourth pass. Walked 39/39 (`.harness-runs/20261220-235448-walk_room`; `flagstair-arrive-e1.png`
+  for the slope, `-spot12.png` for the lip and the Mist).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
