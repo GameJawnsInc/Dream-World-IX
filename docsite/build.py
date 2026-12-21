@@ -340,7 +340,7 @@ def upgrade_shot_figures(page_html: str, page_rel: str, shots_dir: Path,
     def _sub(m: re.Match) -> str:
         pre, src, shot, theme, post = m.groups()
         alt_m = re.search(r'alt="([^"]*)"', pre + post)
-        alt = alt_m.group(1) if alt_m else shot
+        alt = _html.unescape(alt_m.group(1)) if alt_m else shot      # escaped again below
         sidecar = shots_dir / f"{shot}_{theme}.json"
         if not sidecar.is_file():
             errors.append(f"{page_rel}: shot figure {shot} has no sidecar {sidecar.name}")

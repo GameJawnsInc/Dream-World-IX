@@ -157,3 +157,13 @@ def test_an_annotation_needs_its_number(tmp_path):
                    'annotate = [ { widget = "a.b" } ]\n', encoding="utf-8")
     with pytest.raises(SystemExit):
         S.load_manifest(bad)
+
+
+def test_a_caption_is_escaped_once():
+    import build as B
+    errors: list[str] = []
+    html, used = B.upgrade_shot_figures(
+        '<img alt="Build &amp; Deploy" src="docsite/assets/shots/build-deploy_mist.png" />',
+        "x.md", ASSETS, errors)
+    assert used == ["build-deploy"] and not errors
+    assert "<figcaption>Build &amp; Deploy " in html
