@@ -50,8 +50,6 @@ A *fork* copies one real FF9 screen — art, walkable floor, camera — into an 
 
 ![The Fields ▸ Import tab — ① the donor field, ② Preview fidelity, ③ the fork mode, ④ Import field](../../../docsite/assets/shots/import-fork_mist.png)
 
-(The numbered markers are drawn on the pictures on the docs site; each step also names its control.)
-
 1. Open the **Fields ▸ Import** tab.
 2. Click **Suggest a test room…** and take a suggestion — they are small rooms with one camera
    that fork cleanly. Some still run story logic of their own (set story flags, hand out items):

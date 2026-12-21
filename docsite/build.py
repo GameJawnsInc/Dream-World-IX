@@ -333,9 +333,8 @@ _SHOT_IMG_RE = re.compile(
 def upgrade_shot_figures(page_html: str, page_rel: str, shots_dir: Path,
                          errors: list[str], assets: dict | None = None) -> tuple[str, list[str]]:
     """An <img> pointing into docsite/assets/shots/ (which GitHub renders as a plain picture)
-    becomes a themed <figure>: light+dark variants swapped by CSS, plus an SVG overlay drawn from
-    the shot's sidecar (widget-anchored annotation rects resolved at grab time by shots.py).
-    The PNG stays clean and diffable; the callouts live here, as vectors."""
+    becomes a themed <figure>: light+dark variants swapped by CSS, captioned from the alt text.
+    The numbered callouts are already in the PNG (shots.py paints them), so nothing is drawn here."""
     used: list[str] = []
 
     def _sub(m: re.Match) -> str:
@@ -362,22 +361,12 @@ def upgrade_shot_figures(page_html: str, page_rel: str, shots_dir: Path,
             return m.group(0)
         if assets is not None:
             assets[f"docsite/assets/shots/{twin.name}"] = twin
-        notes = []
-        for i, a in enumerate(meta.get("annotations", []), 1):
-            x, y, rw, rh = a["rect"]
-            label = a.get("label", str(i))
-            notes.append(
-                f'<rect x="{x - 6}" y="{y - 6}" width="{rw + 12}" height="{rh + 12}" rx="9"/>'
-                f'<g><circle cx="{x - 6}" cy="{y - 6}" r="14"/>'
-                f'<text x="{x - 6}" y="{y - 1}">{_html.escape(label)}</text></g>')
-        svg = (f'<svg class="shot-notes" viewBox="0 0 {w} {h}" aria-hidden="true">'
-               + "".join(notes) + "</svg>") if notes else ""
         used.append(shot)
         stamp = f'auto-generated · ff9mapkit {_html.escape(str(meta.get("kit_version", "?")))}'
         return (f'<figure class="shot"><div class="shot-frame" style="aspect-ratio:{w}/{h}">'
                 f'<img class="shot-light" src="{light_rel}" alt="" width="{w}" height="{h}">'
                 f'<img class="shot-dark" src="{dark_rel}" alt="" width="{w}" height="{h}" loading="lazy">'
-                f'{svg}</div><figcaption>{_html.escape(alt)} <span class="stamp">{stamp}</span></figcaption></figure>')
+                f'</div><figcaption>{_html.escape(alt)} <span class="stamp">{stamp}</span></figcaption></figure>')
 
     return _SHOT_IMG_RE.sub(_sub, page_html), used
 

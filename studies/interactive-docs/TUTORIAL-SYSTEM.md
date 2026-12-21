@@ -55,8 +55,8 @@ the one-copy law). Three conventions on top, all degrading gracefully on GitHub:
    (a label swap mid-sentence is a human's edit to make).
 
 3. **Figures** — plain image links into `docsite/assets/shots/<name>_mist.png` (the Mist theme is the one the docs show), declared in
-   `shots.toml` with `used_by` back-pointing. GitHub renders the light PNG; the site upgrades to
-   the theme pair + SVG callouts from the sidecar.
+   `shots.toml` with `used_by` back-pointing. GitHub renders that PNG; the site upgrades to
+   the theme pair. The numbered callouts are painted into the PNG by `shots.py`, so they show in both.
 
 Commands go in `bash` fences exactly as runnable; the build validates each `ff9mapkit` line's
 verb and flags against `cli.build_parser()` (72 lines across the current corpus, all clean).

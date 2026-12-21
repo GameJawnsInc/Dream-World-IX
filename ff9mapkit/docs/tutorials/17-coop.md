@@ -35,8 +35,6 @@ Both PCs must run the **same** engine version. Mismatched engines refuse to pair
 
 ![The Co-op tab set up to host — ① Host, ② Over the internet, ③ the party position your friend commands, ④ They appear as Auto, ⑤ Start hosting](../../../docsite/assets/shots/coop-host_mist.png)
 
-(The numbered markers are drawn on the picture on the docs site; each step also names its control.)
-
 1. Under **Who is playing on this PC?** choose **Host: I play my save** (①).
 2. Under **How do you connect?** choose **Over the internet** (②).
 3. Under **Your friend in your battles**, tick the party position your friend will command (③).
