@@ -45,3 +45,21 @@ def test_the_coupling_note_exists_and_is_widely_wired():
     calls = re.findall(r"_world_coupling_note\(", CLI)
     assert len(calls) - 1 >= 10, f"only {len(calls) - 1} call sites remain"
     assert "world-coastnav" in CLI and "COUPLED, not rebuilt" in CLI
+
+
+def test_the_terrain_help_does_not_ask_for_a_relaunch_every_time(capsys):
+    from ff9mapkit import cli
+    try:
+        cli.main(["--help"])
+    except SystemExit:
+        pass
+    text = " ".join(capsys.readouterr().out.split())
+    said = text[text.index("reshape WALKABLE overworld terrain"):][:600]
+    assert "Reload overworld on a state" in said and "new mod folder need one relaunch" in said
+
+
+def test_every_edited_clip_message_names_both_ways_to_see_it():
+    from ff9mapkit import cli
+    assert "Reload + animations" in cli._ANIM_APPLY and "RELAUNCH FF9" in cli._ANIM_APPLY
+    assert CLI.count("_ANIM_APPLY") == 4, "the definition and its three call sites"
+    assert "keeps the cached" not in CLI

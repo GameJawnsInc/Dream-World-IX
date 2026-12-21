@@ -51,6 +51,12 @@ from .config import ConfigError, ModLayout, find_game_path, find_mod_root
 from .flags import FIRST_SAFE_FLAG     # the census-grounded safe campaign flag floor (clear of real-FF9 flags)
 
 
+# How an edited .anim clip reaches a running game: the engine keeps the clips it has loaded, and only the engine
+# bundle's debug-menu entry (s43) drops them. Stock Memoria has no debug menu.
+_ANIM_APPLY = ("To see the new clips: ~ -> Go -> \"Reload + animations\" with the Dream World IX engine bundle, or "
+               "RELAUNCH FF9 (plain Reload field keeps the old clips).")
+
+
 def _has_unitypy() -> bool:
     """True if UnityPy imports (the optional dep used by `import` / `list-fields`)."""
     try:
@@ -2004,11 +2010,12 @@ def _cmd_import_all(args: argparse.Namespace) -> int:
 
 def _cmd_pack(args: argparse.Namespace) -> int:
     from pathlib import Path
-    from .pack import pack_mod
+    from .pack import pack_mod, unfinished_mod_warnings
     name = (getattr(args, "name", None) or "").strip() or None
     out = args.out or ((name or Path(args.mod_root).resolve().name) + ".zip")
     try:
         z = pack_mod(args.mod_root, out, name=name)
+        warns = unfinished_mod_warnings(args.mod_root)
     except FileNotFoundError as e:
         print(f"mod folder not found: {e}", file=sys.stderr)
         return 2
@@ -2016,6 +2023,8 @@ def _cmd_pack(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     print(f"packed {args.mod_root} -> {z}")
+    for w in warns:
+        print("  warning: " + w, file=sys.stderr)
     return 0
 
 
@@ -4491,10 +4500,10 @@ def _cmd_model_import(args: argparse.Namespace) -> int:
         print(f"  WARN: {w}")
     if anims.get("written"):
         # The engine caches loaded clips in a static AnimationClipReader.LoadedClips (keyed by path, checked
-        # before disc), and a debug-menu field-reload re-requests the SAME path -> it gets the cached clip. So a
-        # re-deployed .anim needs a RELAUNCH; only the mesh/FBX is picked up by the menu reload.
-        print(f"  RELAUNCH FF9 to apply the .anim clip(s) (a debug-menu field-reload keeps the cached clip); the MESH "
-              f"shows after a menu reload. Revert: delete Models/<type>/{r['id']}/ + {_anim_dirs}.")
+        # before disc), and a plain field reload re-requests the SAME path -> it gets the cached clip. The engine
+        # bundle's "Reload + animations" (s43) empties that cache first; stock Memoria needs a relaunch.
+        print(f"  {_ANIM_APPLY} The MESH shows after a plain Reload field. Revert: delete "
+              f"Models/<type>/{r['id']}/ + {_anim_dirs}.")
     else:
         print(f"  ~ -> Reload field (or warp to a field using this model) to see the edit. Revert by "
               f"deleting that Models/<type>/{r['id']}/ folder.")
@@ -4530,8 +4539,7 @@ def _cmd_model_anim(args: argparse.Namespace) -> int:
     else:
         print(f"  keys: {', '.join(str(Path(w).stem) for w in r['written'])}")
         print("  Edit the JSON (time/x/y/z/w per bone) and re-deploy, or edit the .glb in Blender + "
-              "`model-import`. RELAUNCH FF9 to apply (the engine caches clips by path; a debug-menu field-reload "
-              "keeps the cached one).")
+              "`model-import`. " + _ANIM_APPLY)
     return 0
 
 
@@ -4607,8 +4615,7 @@ def _cmd_playable_anims(args: argparse.Namespace) -> int:
         print("  no CHANGED clips in the .glb (every matched Action equals the donor) -- edit a pose in Blender first")
     for w in r.get("warnings", []):
         print(f"  WARN: {w}")
-    print(f"  {src} is untouched. RELAUNCH FF9 to apply (the engine caches .anim by path; a menu reload keeps the cached one), "
-          f"then enter a battle to see {info['name']}'s new motion.")
+    print(f"  {src} is untouched. {_ANIM_APPLY} Then enter a battle to see {info['name']}'s new motion.")
     print(f"  NOTE: run this AFTER deploying the field, and RE-RUN it after any re-deploy -- deploy_field re-ships the "
           f"faithful animset (per-file overwrite) and deploy_campaign/deploy_journey REBUILD the whole folder, either "
           f"of which wipes these edits.")
@@ -12101,7 +12108,8 @@ def build_parser() -> argparse.ArgumentParser:
     wtr = sub.add_parser("world-terrain",
                          help="reshape WALKABLE overworld terrain -- raise/lower/flatten a hill or a ridge/valley by "
                               "deforming the ground across every block it touches (seamless): the deployed override where there is one, "
-                              "else stock. No DLL; relaunch.")
+                              "else stock. Shows after a world reload (~ -> Go -> Reload overworld on a state, or enter any "
+                              "field and come back); the first files in a new mod folder need one relaunch.")
     wtr.add_argument("--mod-folder", required=True, help="the FolderNames mod folder to deploy into")
     wtr.add_argument("--radius", type=float, required=True, help="reshape radius (world units)")
     _shape = wtr.add_mutually_exclusive_group(required=True)

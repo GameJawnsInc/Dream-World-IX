@@ -532,13 +532,15 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         brow.addWidget(self.pa_export_btn)
         self.pa_edit_btn = QPushButton("Route edited .glb…")
         self.pa_edit_btn.setToolTip("Puts the edited clips on the character's own copy of the animations; "
-                                    "the donor model stays untouched. Relaunch the game to see it.")
+                                    "the donor model stays untouched. Relaunch the game to see it, or with the engine "
+                                    "bundle use ~ ▸ Go ▸ Reload + animations.")
         self.pa_edit_btn.clicked.connect(self.on_pa_edit)
         brow.addWidget(self.pa_edit_btn)
         brow.addStretch(1)
         v.addLayout(brow)
         hint = QLabel("Tick Custom battle animset in the field editor's Playables section first. "
-                      "Your edits are kept across re-deploys.")
+                      "To keep your edits, also set Animset edits (.glb) there to the edited file; "
+                      "without it, the field's next deploy puts the original motions back.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -583,8 +585,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             return
         self._kit(["playable-anims", field, "--edit", glb, "--deploy", mod], subject="Route animset edits",
                   ok_next="Edited clips spliced onto the character's OWN animset (donor untouched). "
-                          "RELAUNCH FF9 to see them; add anim_edits = \"<the .glb>\" to the [[playable]] "
-                          "block so re-deploys keep the edit.")
+                          "Relaunch FF9 to see them, or with the engine bundle use ~ ▸ Go ▸ Reload + animations. Set "
+                          "Animset edits (.glb) in the Playables section to the edited file, or the field's next "
+                          "deploy puts the original motions back.")
 
     def _deployed_box(self):
         """What's actually deployed model-wise in the 'Deploy into' folder -- overrides / reskins /

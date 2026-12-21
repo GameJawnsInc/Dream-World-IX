@@ -568,8 +568,8 @@ def _esc(s) -> str:
 # The Script subtree's story-beat line. Its detail is joined into a RICH-TEXT card (_inspect), where a
 # bare "<beat>" parses as an unknown tag and Qt silently drops it -- the sentence read "scenario = to land
 # on a specific one". Escaped once, here, so the card shows the placeholder.
-_STARTUP_BEAT_NOTE = _esc("Startup picks a path by STORY BEAT — a fork boots at beat 0; set "
-                          "[startup] scenario = <beat> to land on a specific one.")
+_STARTUP_BEAT_NOTE = _esc("Startup picks a path by STORY BEAT — a fork uses the save's beat, which is 0 in a "
+                          "New Game; set [startup] scenario = <beat> to land on a specific one.")
 
 # _write_dirty's reason for a member whose file changed on disk and whose edits the author chose to KEEP
 # (Cancel in _ask_disk_conflict): a failure like any other for Save All, but the close prompt reads it as
@@ -6103,7 +6103,7 @@ class Workspace(QMainWindow):
             self._muted("'?' marks a target chosen at runtime (computed / dynamic-caller) — unresolvable offline")]
         if any(b.get("selector") == "scenario" for n in lm.nodes if n.entry == 0 for b in n.branches):
             # the narrative-state lever, taught at the exact surface that shows the dispatch (Main_Init's
-            # story-beat switch): a fork boots at beat 0 and plays the default arm until [startup] says otherwise
+            # story-beat switch): from New Game a fork boots at beat 0 and plays the default arm until [startup] says otherwise
             det.insert(1, _STARTUP_BEAT_NOTE)
         grp.setData(0, _DETAIL, det)
         from .. import logic_map as LM

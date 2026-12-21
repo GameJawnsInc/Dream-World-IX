@@ -182,3 +182,72 @@ def test_new_project_builds_clean(tmp_path):
         (settle if 'entry_settle = "auto" ->' in w else rest).append(w)
     assert len(settle) == 1 and "frames" in settle[0]   # the auto hold resolved (not the fallback path)
     assert rest == []
+
+
+def _cli_pack(root, out, capsys):
+    from ff9mapkit import cli
+    rc = cli.main(["pack", str(root), "--out", str(out)])
+    got = capsys.readouterr()
+    return rc, got.out, got.err
+
+
+def _built(tmp_path):
+    example = Path(__file__).parents[1] / "examples" / "vivi-hut" / "hut_int.field.toml"
+    build_mod([FieldProject.load(example)], tmp_path / "MyMod", mod_name="MyMod")
+    return tmp_path / "MyMod"
+
+
+def test_pack_refuses_a_folder_that_is_not_a_mod(tmp_path, capsys):
+    """Any folder was zipped and called packed, exit 0."""
+    (tmp_path / "junk").mkdir()
+    (tmp_path / "junk" / "a.txt").write_text("x", encoding="utf-8")
+    rc, out, err = _cli_pack(tmp_path / "junk", tmp_path / "j.zip", capsys)
+    assert rc == 2 and "not a built mod folder" in err and "packed" not in out
+    assert not (tmp_path / "j.zip").exists(), "a refusal leaves no zip behind"
+
+
+def test_pack_refuses_the_games_own_folder(tmp_path, capsys):
+    (tmp_path / "game" / "StreamingAssets").mkdir(parents=True)
+    (tmp_path / "game" / "FF9_Launcher.exe").write_bytes(b"")
+    rc, _out, err = _cli_pack(tmp_path / "game", tmp_path / "g.zip", capsys)
+    assert rc == 2 and "game's own folder" in err and not (tmp_path / "g.zip").exists()
+
+
+def test_pack_of_a_complete_build_has_no_warning(tmp_path, capsys):
+    root = _built(tmp_path)
+    # an install renames ModDescription.xml for its folder; that is not an unfinished build
+    md = root / "ModDescription.xml"
+    md.write_text(pack.renamed_mod_description(md.read_text(encoding="utf-8"), "Other"), encoding="utf-8")
+    rc, out, err = _cli_pack(root, tmp_path / "m.zip", capsys)
+    assert rc == 0 and "packed" in out and "warning" not in err
+
+
+def test_pack_warns_about_a_build_that_stopped_part_way(tmp_path, capsys):
+    # the first build into a folder: ModDescription.xml comes last, so it is the file that is not there
+    first = tmp_path / "first"
+    (first / "StreamingAssets").mkdir(parents=True)
+    rc, out, err = _cli_pack(first, tmp_path / "f.zip", capsys)
+    assert rc == 0 and "packed" in out and "warning: no ModDescription.xml" in err
+    # a later build into the same folder: the old ModDescription.xml is still there, the files moved on
+    again = _built(tmp_path)
+    (again / "DictionaryPatch.txt").write_text("FieldScene 4999 11 X X 4999\n", encoding="utf-8")
+    rc, out, err = _cli_pack(again, tmp_path / "a.zip", capsys)
+    assert rc == 0 and "1 file(s) are not as the last finished build left them (DictionaryPatch.txt)" in err
+
+
+def test_pack_does_not_judge_a_merged_journey_by_one_campaigns_record(tmp_path):
+    from ff9mapkit import journey, stamp
+    root = _built(tmp_path)
+    (root / "extra.txt").write_text("from another campaign", encoding="utf-8")
+    assert stamp.read(root) and pack.unfinished_mod_warnings(root), "calibration: an ordinary folder is judged"
+    (root / "ModDescription.xml").write_text(
+        f"<Mod><Description>{journey.MERGED_DESCRIPTION}</Description></Mod>", encoding="utf-8")
+    assert pack.unfinished_mod_warnings(root) == []
+
+
+@pytest.mark.parametrize("content", ["StreamingAssets", "FF9_Data"])
+def test_pack_accepts_a_mod_with_no_field_in_it(tmp_path, content):
+    """A model- or world-only mod folder registers no field: no DictionaryPatch.txt, and still a mod."""
+    (tmp_path / "m" / content).mkdir(parents=True)
+    (tmp_path / "m" / content / "x.bin").write_bytes(b"\0")
+    assert pack.pack_mod(tmp_path / "m", tmp_path / "m.zip").is_file()

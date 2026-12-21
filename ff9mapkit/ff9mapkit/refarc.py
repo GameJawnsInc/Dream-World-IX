@@ -421,8 +421,8 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
         f"{arcset.title} -- an FF9 reference arc (the north-star fork-and-test harness).",
         "",
         "Each arc below is ONE campaign you fork from a REAL FF9 field, chained as a multi-campaign journey.",
-        "This is a PLAN, not a one-click rebuild -- fork an arc, fill its entry/links, deploy, walk it, ask",
-        '"does it play identically?", then move to the next arc (CLAUDE.md: fork FIDELITY, not a release).',
+        "This is a PLAN, not a one-click rebuild -- fork an arc, fill the entry, deploy, walk it, ask",
+        '"does it play identically?", then move to the next arc.',
         "",
         "STEP 1 -- fork every arc (run these FROM this folder, so each --out <key> lands beside this file).",
         f"         Each gets its OWN id band + name-prefix + mod folder + a {fpf}-bit flag block, so each arc",
@@ -434,8 +434,9 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
             L.append(f"#       -- {arc.name}: {arc.note}")
     L += _commented_block([
         "",
-        "STEP 2 -- in each forked campaign.toml, note its ENTRY member name + the BOUNDARY member that exits",
-        "         to the next arc; fill them into `entry` and the `[[journey.link]]` rows below.",
+        "STEP 2 -- fill `entry` below with the first arc's start member. This does it for you:",
+        "         ff9mapkit reference-arcs --reconcile journeys.toml   (Workspace: Fill entry from forks)",
+        "         Warps between the arcs connect themselves at deploy, so no `[[journey.link]]` row is needed.",
         "STEP 3 -- deploy + playtest:  Build & Deploy -> (this journeys.toml) -> Preview playbook, then Deploy.",
         "         Or:  py tools/deploy_journey.py journeys.toml --apply   (one-shot, reverse-order revert).",
         "         The one-shot AUTO-EXTRACTS the hub camera, which needs a real source field: set [hub]",
@@ -472,8 +473,9 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
     L.append("")
 
     L += _commented_block([
-        f"One link per arc boundary ({n_arcs} arc{arc_s} -> {n_links} link{link_s}). Uncomment + fill the",
-        "member names (the boundary member that walks OUT of arc i, and the arrival member of arc i+1):",
+        f"One link per arc boundary ({n_arcs} arc{arc_s} -> {n_links} link{link_s}). OPTIONAL: the game's own",
+        "warps connect the arcs at deploy. Uncomment + fill a row only to send a boundary somewhere else",
+        "(the member that walks OUT of arc i, and the arrival member of arc i+1):",
     ])
     for a, b in zip(arcset.arcs, arcset.arcs[1:]):
         L.append("# [[journey.link]]")
@@ -576,7 +578,8 @@ def _journey_block_range(lines, target_jidx):
 
 _ENTRY_FIELD_RE = re.compile(r'field\s*=\s*"([^"]*)"')
 _TMPL_PREFIXES = ("# [[journey.link]]", "# from = {", "# to = {", "# One link per arc boundary",
-                  "# member names (")
+                  "# member names (", "# warps connect the arcs at deploy.",
+                  "# (the member that walks OUT")
 
 
 def _is_link_template(stripped: str) -> bool:

@@ -194,3 +194,9 @@ def test_rooms_ready_error_warns_and_restores_the_button(app):
     assert warned, "a sweep error is surfaced, not swallowed"
     assert doc.rooms_btn.isEnabled() and doc.rooms_btn.text() == "Suggest a test room…", "the button is restored"
     assert doc._rooms_cache is None, "a failed sweep is not cached"
+
+
+def test_the_verbatim_hint_covers_a_fork_entered_from_a_save():
+    from ff9mapkit.workspace import importdoc
+    hint = importdoc._MODE_HINTS[True]
+    assert "New Game" in hint and "from a save" in hint

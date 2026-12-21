@@ -941,13 +941,21 @@ class BuildDoc(QWidget):
         if not root or not Path(root).is_dir():
             self._warn("No mod folder", "Pick the BUILT mod folder to zip (run Build / Deploy first).")
             return
+        from .. import pack as _pack
+        try:
+            _pack.require_mod_folder(root)
+        except ValueError as e:
+            self._warn("Not a mod folder", str(e))
+            return
+        warns = _pack.unfinished_mod_warnings(root)
         name = name or Path(root).name
         out, _ = QFileDialog.getSaveFileName(self, "Save the release zip as",
                                              str(Path(root).parent / f"{name}.zip"), "Zip (*.zip)")
         if not out:
             return
         self._stream(jobs.pack_argv(root, out, name=name), cwd=self.kit_cwd, subject="Package",
-                     ok_headline="Packed — ready to share",
+                     ok_headline="Packed, but check the warning before you share it" if warns
+                                 else "Packed — ready to share",
                      ok_next=f"Share {out} — unzipping it next to FF9_Launcher.exe installs the mod "
                              f"(folder '{name}'; add it to Memoria.ini FolderNames AND Priorities, or the launcher "
                              f"undoes a FolderNames-only edit).")

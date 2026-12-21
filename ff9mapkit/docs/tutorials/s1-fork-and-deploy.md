@@ -58,8 +58,8 @@ can edit. The room you copy is called the *donor*.
 1. Open the **Fields ▸ Import** tab.
 2. Click **Suggest a test room…** and pick one from the list. The first search takes about 45
    seconds. The suggestions are rooms with a close camera and one playable character, which fork
-   cleanly. Many of them scroll, and a few have two cameras. If you already know the room you want, type its number or part of its file name in the
-   field box (①) instead.
+   cleanly. Many of them scroll, and a few have two cameras. If you already know the room you want,
+   type its number or part of its file name in the field box (①) instead.
 3. Click **Preview fidelity** (②) to see what the fork will and won't reproduce, before anything is
    written. Some rooms still run story logic of their own, such as setting story flags or handing
    out items. The *Story writes* and *Items* lines in the report say so.

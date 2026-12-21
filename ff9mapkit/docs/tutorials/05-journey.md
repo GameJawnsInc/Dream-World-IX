@@ -43,8 +43,9 @@ entry = 4100                            # where it warps: a campaign's entry fie
 set_scenario = 2500                     # optional: story progress set before the warp (2500 = Ice Cavern)
 ```
 
-A journey through several campaigns adds `campaigns = [...]`, `[[journey.link]]` rows (where one campaign
-leads into the next), and a `[journey.seed]` block (starting party, items and story progress). See
+A journey through several campaigns adds `campaigns = [...]` and a `[journey.seed]` block (starting party,
+items and story progress). The game's own warps between those campaigns connect themselves at deploy; a
+`[[journey.link]]` row is only for sending one somewhere else. See
 [JOURNEYS.md](../JOURNEYS.md#2-schema--journeystoml).
 
 The kit can also write a starting file that follows FF9's disc 1 story:

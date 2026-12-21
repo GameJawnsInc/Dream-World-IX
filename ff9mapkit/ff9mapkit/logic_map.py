@@ -623,7 +623,7 @@ def node_report(n: Node) -> list:
         shown = ", ".join(vals[:8]) + (f", +{len(vals) - 8} more" if len(vals) > 8 else "")
         if b.get("selector") == "scenario":
             out.append(f"STORY-BEAT dispatch — picks a path by the scenario counter → beats {shown} "
-                       "(else the default path). A fork boots at beat 0; [startup] scenario = <beat> lands on one.")
+                       "(else the default path). A fork uses the save's beat (0 in a New Game); [startup] scenario = <beat> lands on one.")
         elif b.get("selector") == "choice":
             out.append(f"Answer dispatch — one path per menu row (rows {shown})")
         elif vals:

@@ -27,6 +27,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - The Character id hint says blank means 12. Mint from model says a minted id brings no clips of its own, and Dump
   editable clips says where the files go. The Suggest a test room tooltip no longer promises one camera.
 
+### Fixed — two commands and nine messages the tutorial fact-check found
+
+- `pack` refuses a folder that is not a mod, and the game's own folder. It zipped anything and said "packed". It
+  still packs, with a warning, a folder with no `ModDescription.xml` and one that no longer matches its last finished
+  build; a build that stopped part-way leaves both.
+- `fork-report`'s Suggested authoring now gives the mode its Verdict recommends. A story field's report recommended
+  `--verbatim` above a `--native` command.
+- The Models tab said edits to a playable character's animset survive a re-deploy. They do only when **Animset edits
+  (.glb)** names the edited file, and the tab now says so.
+- The check for a flag that nothing sets names chests, choices and cutscenes as well as events.
+- `model-import`, `model-anim` and `playable-anims` name **~ → Go → Reload + animations** as well as a relaunch.
+- `world-terrain --help` says a world reload shows the edit; only a new mod folder needs a relaunch.
+- The Import tab, the Script tree and the logic map say a fork warped to from a save uses that save's story progress.
+- `find-rooms` no longer promises one screen per room, and explains its `scroll` and `2cam` marks.
+- The `journeys.toml` from `reference-arcs --emit` no longer asks you to fill in the link rows: warps between arcs
+  connect themselves at deploy.
+- `summon-reskin`'s texture messages said none of the 156 shared-cell pairs hold the same bytes. Two do, both on Ark.
+
 ### Added — a boat of your own on the world map
 
 - `world-boat --mod-folder F --at X,Z --name NAME` places a boardable boat (the Blue Narciss hull) on water by a

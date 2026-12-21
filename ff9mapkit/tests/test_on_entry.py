@@ -366,13 +366,13 @@ def test_on_entry_set_flags_in_reserved_band_warns(tmp_path):
 
 
 def test_on_entry_set_flags_counts_as_a_setter(tmp_path):
-    """An on_entry beat that sets a flag a later NPC gates on must NOT lint-warn 'no event sets it'."""
+    """An on_entry beat that sets a flag a later NPC gates on must NOT lint-warn 'nothing here sets it'."""
     toml = (BASE + "\n[[on_entry]]\nset_flags = [{flag = 8800, value = 1}]\n"
             + '\n[[npc]]\nname = "Revealed"\narchetype = "moogle"\npos = [0, -300]\n'
             + 'requires_flag = 8800\ndialogue = "The way is open."\n')
     p = tmp_path / "f.field.toml"; p.write_text(toml, encoding="utf-8")
     warns = lint_logic(FieldProject.load(p))
-    assert not any("8800" in w and "no event sets it" in w for w in warns)
+    assert not any("8800" in w and "nothing here sets it" in w for w in warns)
 
 
 def test_campaign_member_on_entry_needs_explicit_flag(tmp_path):

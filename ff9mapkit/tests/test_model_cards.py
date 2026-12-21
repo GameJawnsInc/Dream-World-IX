@@ -904,3 +904,10 @@ def test_the_character_id_hint_says_what_blank_means():
     assert characterdelta.CUSTOM_CHAR_MIN == 12
     spec = playable.parse_all([{"name": "A", "borrow": "Vivi"}])[0]
     assert spec["id"] == 12 and "blank = 12" in hint and "auto" not in hint
+
+
+def test_the_playable_animset_hint_says_what_keeps_an_edit(app, pin_cache):
+    """It said edits survive a re-deploy. Only the Animset edits (.glb) field makes them."""
+    import inspect
+    src = inspect.getsource(ModelsDoc._playable_box)
+    assert "kept across re-deploys" not in src and "Animset edits (.glb)" in src
