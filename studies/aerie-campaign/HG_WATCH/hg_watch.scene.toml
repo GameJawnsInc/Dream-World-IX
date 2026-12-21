@@ -170,20 +170,20 @@ z = 1723
 
 [[layers]]               # front piece 12: cutting, depth slice 3 of 5
 image = "art/front_cutting__02.png"
-position = [450, 170]
-size = [43, 12]
+position = [451, 170]
+size = [42, 12]
 z = 1733
 
 [[layers]]               # front piece 12: cutting, depth slice 4 of 5
 image = "art/front_cutting__03.png"
 position = [450, 168]
-size = [42, 24]
+size = [42, 23]
 z = 1742
 
 [[layers]]               # front piece 12: cutting, depth slice 5 of 5
 image = "art/front_cutting__04.png"
 position = [449, 167]
-size = [42, 28]
+size = [42, 26]
 z = 1751
 
 [[layers]]               # front piece 13: stool, depth slice 1 of 4
@@ -209,6 +209,48 @@ image = "art/front_stool__03.png"
 position = [455, 125]
 size = [16, 12]
 z = 1946
+
+[[layers]]               # front piece 14: pier, depth slice 1 of 7
+image = "art/front_pier__00.png"
+position = [447, 194]
+size = [27, 19]
+z = 1637
+
+[[layers]]               # front piece 14: pier, depth slice 2 of 7
+image = "art/front_pier__01.png"
+position = [447, 191]
+size = [27, 31]
+z = 1646
+
+[[layers]]               # front piece 14: pier, depth slice 3 of 7
+image = "art/front_pier__02.png"
+position = [446, 189]
+size = [27, 43]
+z = 1655
+
+[[layers]]               # front piece 14: pier, depth slice 4 of 7
+image = "art/front_pier__03.png"
+position = [446, 188]
+size = [26, 52]
+z = 1665
+
+[[layers]]               # front piece 14: pier, depth slice 5 of 7
+image = "art/front_pier__04.png"
+position = [445, 202]
+size = [26, 47]
+z = 1674
+
+[[layers]]               # front piece 14: pier, depth slice 6 of 7
+image = "art/front_pier__05.png"
+position = [445, 206]
+size = [25, 49]
+z = 1684
+
+[[layers]]               # front piece 14: pier, depth slice 7 of 7
+image = "art/front_pier__06.png"
+position = [444, 214]
+size = [7, 33]
+z = 1693
 
 [player]
 spawn = [-350, -450]

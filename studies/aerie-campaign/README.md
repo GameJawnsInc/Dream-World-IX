@@ -2982,6 +2982,15 @@ spreader ropes and both cables meet it, its inside is dark): kept. Then:
   `SUN_LIFT`, `BED`, `HANG`) and the kit's gorge builders. Add keywords that default to what is there, and methods.
   Prove it the same way: the Shrine's dry-run arrays before and after.
 
+**The scale pass** (the owner: "the tunnel door coming out to the bridge looks small compared to Freya, and the
+offering in the background also looks a bit small"; a person is 530 tall in the game). The cleft was a slot under the
+saddle, 400 high; it is now a natural doorway 340 wide and 620 high, two squared feet of rock and a wedged slab over
+them on the saddle (`Gorge.cleft`, FRONT PIECE 13 `brow`, whose east foot takes a little floor). The shrine's posts
+are 420 and its eave clears a person; the roof, bell (236), sacks, jars and basket grew with it (`SHRINE_SIZE`,
+`Gorge.shrine_roof`) and its niche with them. The flight has 8 treads, its paper-thin wall is 82 thick and ends in
+squared stones (`Gorge.flight`, FRONT PIECE 14 `pier`). The rag's stick stands on the brow. One walk spot moved 42
+east, off the wider shrine's plinth. The audit: 0 spots over 2% (the worst 0.9%); seams 0; lint clean.
+
 ### The Watch Steps (31709): the gorge from its other side, on the wide canvas
 
     py studies/aerie-campaign/artpass/art.py window --room watch --walk 10 [--at "name:x,n,up; ..."]   # FIRST: what the game shows from where
@@ -3256,6 +3265,12 @@ flight), `watch-arrive-e2.png` (the windbreak, the sentry, the stool), `watch-sp
 (the two Mists and where they meet). Where the paragraphs above speak of the cheek, the 410 wall, the stool in the
 wall's shadow and the audit's one spot, this part replaces them. **Finals: six in all** (three, then the three of the
 follow-up: the five fixes, the Mist's edge, the Mist's band).
+
+**The scale pass.** The Shrine's side is now built by the same code as the Shrine's own room: its flight, its rock
+doorway with the slab (620 high) and the larger roofed shrine, where this view had a closed wall and a small roof. The
+torn corner of the top landing, where the low west wall met the hanging lip, is four squared blocks (FRONT PIECE 14
+`pier`). The long flight has 9 treads of 50 (12 of 37 before). The audit: 0 spots over 2% (1.8% and 1.6% the worst, as before);
+seams 0; lint clean.
 
 ### The Windpipe (31707): the first cave, the crack the owner widened, three shafts through a sawn roof
 
