@@ -6,7 +6,7 @@ track = "S"
 step = 4
 builds_on = ["s3-gateways"]
 goal = "A treasure chest that stays looted across saves, and an NPC who appears only after it."
-requires = ["game", "gui", "assets"]
+requires = ["game", "gui", "assets", "engine-bundle"]
 
 [[tutorial.ui]]
 label = "Position (x, z)"
@@ -49,63 +49,71 @@ label = "Import field"
 widget = "import_field.import_btn"
 ```
 
-A **story flag** is one save-backed bit that something sets and other content reads. It is the
-mechanism persistent state runs on: loot a chest → an NPC appears; pull a lever → a door
-unlocks. This step builds the first pair.
+A **story flag** is an on/off switch stored in the save file. One thing sets it, and other things
+read it: open a chest and an NPC appears, pull a lever and a door unlocks. This step builds a chest
+and an NPC that work that way.
 
-**Starting from:** the S3 pair, continuing the build — though this step itself needs only one
-deployed room. To recreate that cold: fork any vetted room (**Fields ▸ Import** →
-**Suggest a test room…** → **Import field**) and deploy it
-([S1](s1-fork-and-deploy.md)). One caution about cold starts, for this and every later step:
-[S7](s7-package-a-campaign.md) packages the *connected pair* into the campaign, so a fresh room
-made just for one step is a side build — fine for practice, not part of the finished mod.
+**Starting from:** the S3 pair. This step needs only one deployed room, so you can also start fresh:
+fork a suggested room (**Fields ▸ Import** → **Suggest a test room…** → **Import field**) and deploy
+it ([S1](s1-fork-and-deploy.md)). A fresh room is fine for practice here and in S5, but
+[S7](s7-package-a-campaign.md) packages the connected rooms, so it won't be part of the finished mod
+unless you connect it.
 
 ## 1. Add a chest
 
-In the Editor, add a **Chest** entry — an openable chest model with solid collision, the lid
-animation, and FF9's centered *"Received …!"* box:
+In the Editor, add an entry under **Chests** in the tree. You get a solid chest with a lid that
+opens, and FF9's centered *"Received …!"* box:
 
 ![A chest entry in the Editor forms — position, the item reward, and the required opened-flag](../../../docsite/assets/shots/editor-chest_mist.png)
 
-- **Position (x, z)** — on the walkable floor, reachable to press.
-- **Reward item (id/name, count)** — the treasure, by name (`Potion, 1`) or id; or
-  **Reward gil** instead.
-- **Opened-flag** — the save bit that records the loot. The Workspace has already filled in a
-  free number (8712 in a room with no flags yet). To read it from another entry, give it a name:
-  add a **Flag** entry with **Name** `chest_potion`, and put the name here in place of the number.
-  The new entry's **Flag number** offers the next free number (8713), since 8712 already
-  belongs to the chest; either works, as long as the chest and the NPC both use the name.
+- **Position (x, z)** — a spot on the walkable floor the player can reach. A new chest starts at
+  0, 0, which is often off the floor, so move it.
+- **Reward item (id/name, count)** — the treasure, by name (`Potion, 1`) or id. Use **Reward gil**
+  instead to give money.
+- **Opened-flag** — the flag that records the loot. The Workspace has already filled in a free number
+  (8712 in a room with no flags yet).
+
+To read that flag from another entry, give it a name:
+
+1. Add an entry under **Flags** and set its **Name** to `chest_potion`. Its **Flag number** is the
+   next free one (8713, since the chest has 8712). Leave it.
+2. In the chest's **Opened-flag**, replace the number with `chest_potion`.
+
+The chest and the NPC must both use the name.
+
+A flag number means the same switch in every room, but each room you fork on its own starts counting
+at 8712. If you add flags to a second room, give them numbers the first room doesn't use.
 
 ## 2. Gate an NPC on the flag
 
-On an **NPC** entry (new or the S2 one), set **Appears when flag set** to `chest_potion` — the
-same field visible in the NPC form from S2. Give the NPC a line that acknowledges the loot.
+On an NPC entry (a new one, or the one from S2), set **Appears when flag set** to `chest_potion`. Give
+the NPC a line that mentions the loot.
 
-That is the whole producer/consumer pattern: the chest *sets* the bit, the NPC *reads* it. The
-**Check** button (and Problems) lints the pair — a gate no producer ever sets is reported as
-dead content before the game ever runs.
+Press **Check**. If an NPC waits for a flag that nothing in the room sets, the **Problems** panel says
+it can never appear.
 
 ## 3. Verify persistence
 
 Deploy, reload, then:
 
-1. Check the spot where the gated NPC should be — absent.
-2. Open the chest: lid animation, *"Received Potion!"*.
-3. Press the chest again — it stays open, no second reward.
-   The NPC's gate is read when the field loads, so it doesn't pop in yet: leave and come back (or
-   **~** → **Go** → **Reload field**), and the NPC is there.
-4. **Save, reload the save.** The chest is still open; the NPC is still there.
+1. Look where the NPC should be. It isn't there yet.
+2. Open the chest. The lid opens and the box says *"Received Potion!"*.
+3. Press the chest again. It stays open and gives nothing more.
+4. Leave the room and come back, or press **~** → **Go** → **Reload field**. The NPC is there. It
+   didn't appear at once because the game reads the flag when the field loads.
+5. Close the game, start it again, and choose **Continue**. The game autosaves each time a field
+   loads, so you don't need a save point.
 
-**What you should see:** step 4 is the point — the state persists in the save file, not the
-field.
+**What you should see:** after loading, the chest is still open and the NPC is still there. The flag
+is stored in the save file.
 
-Locked doors are the same mechanism on the S3 form: a gateway's **Opens when flag set** holds
-the exit shut until the bit is set. Invisible walk-over triggers (a message zone, a pickup
-without a chest model) are the [`[[event]]`](../FORMAT.md#event-optional-repeatable) form —
-same flags, no model.
+A locked door works the same way: set **Opens when flag set** on the gateway form from S3, and the
+exit stays shut until the flag is set. For an invisible trigger on the floor, such as a message zone or
+a pickup with no chest, use the [`[[event]]`](../FORMAT.md#event-optional-repeatable) form. It uses the
+same flags.
 
 ## Next
 
 - [S5 — A cutscene and music](s5-cutscene-and-music.md).
-- The full flag reference (bands, naming, campaign-wide flags):
+- Flag ranges, naming, and flags shared across a campaign:
   [story flags & branching](../FORMAT.md#story-flags--branching).
