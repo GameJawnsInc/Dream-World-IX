@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
 # hg_cabin.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/cabin.py; the build overlays it on this
-# file by name. Art: a BLOCKOUT (../blockout/scenes/cabin.py) awaiting the brief and the art pass.
+# file by name. Art: the art pass (../artpass/cabin.py, cut into art/ by artpass/art.py finish).
 #
 # The Thistle's stern cabin, broken off in the crash and lying rolled toward the Heights' shoulder at the front-left of
 # the Drill Yard: Captain Hilde Arnholt's quarters. Seen cut away from the stern, as the yard sees it: the stern windows

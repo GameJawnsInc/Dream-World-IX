@@ -291,8 +291,8 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the stove's light, added over what lies behind it
 image = "art/light_stove.png"
-position = [44, 236]
-size = [91, 110]
+position = [32, 226]
+size = [124, 132]
 z = 1367
 shader = "PSX/FieldMap_Abr_1"
 

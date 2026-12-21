@@ -3840,7 +3840,7 @@ arris), the third on the Mist's colour in the game's frame.
 
     py studies/aerie-campaign/artpass/art.py render --room cabin
     py studies/aerie-campaign/artpass/art.py render --room cabin --tag unlit -- --lamps 0
-    py studies/aerie-campaign/artpass/art.py finish --room cabin --unlit unlit --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --sat-bias 0 --clarity 1.1
+    py studies/aerie-campaign/artpass/art.py finish --room cabin --unlit unlit --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --sat-bias 0 --clarity 1.1 --glow-gain 1.8
     py studies/aerie-campaign/artpass/art.py shaft --room cabin
     py studies/aerie-campaign/blockout/run.py --room cabin --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_CABIN/hg_cabin.field.toml --id 31712 --name HG_CABIN
@@ -3932,8 +3932,23 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
   greyer (`--leaf`, `--lgrey`), on a fourth final, the lamps-out render alone (a dry run against the committed
   scene differs on the leaf alone; the index and depth on no pixel). The leaf's median `#a66a5e` became `#d39d92`,
   beside the stub's `#d59089`; none of its pixels passes the fresh-red count now. Walk 34 of 34
-  (`.harness-runs/20261220-055230-walk_room`). The doorway itself still reads modestly: two sawn posts, a pale
-  sill, the leaf. The second polish pass took the leaf down with the stub (`--leaf 0.19 --lgrey 0.45`): `#ba8e8c`.
+  (`.harness-runs/20261220-055230-walk_room`). The second polish pass took the leaf down with the stub (`--leaf 0.19
+  --lgrey 0.45`): `#ba8e8c`.
+- The doorway still reads modestly: two sawn posts, a pale sill, the leaf, a gap in a wall sawn down to a stub. (The
+  stronger pass gave the threshold the yard's daylight, `--door 4`: the sill and the deck inside it median `#b49984`
+  became `#e4c7a7`; the north post's face beside it is now the brightest thing on that side.)
+- ~~The shoulder behind the wreck read in the game as big rounded bricks~~ (the stronger pass): one bed every 190
+  and a joint every 430 stepped a bed (a running bond), each line 27 wide and soft, as the sheet's vertices were 15
+  apart. Now beds 95 to 240 thick that wander, slabs 260 to 820 long whose joints lean, each slab its own value, lines
+  6 to 8 wide and sharp, a lit shelf or a shaded lip at each bed's top, a few joints through several beds; the same
+  blues and as plain (the right side's median `#333646`, now `#2f3242`); the sheet 4 by 5 apart where the canvas
+  shows it (`--slabs 0`: the old).
+- ~~The stove's fire read only as an orange slit in its side; the deck before it took no glow~~ (the stronger pass):
+  the fire 2.5 times as strong, the grate's bars at 1.0 (were 0.62), and the light layer taken at `--glow-gain 1.8`
+  (the layer is toned, not graded, so it sat under the graded plate): the layer holds 3.6 times the light, the deck
+  before the stove median `#4c3b34` became `#9c6c49`, the bulkhead behind it `#302116` `#472918`. A walker at the
+  stove takes its glow. No fresh red from it (the count below as before).
+- ~~The yard's stones under the stern were white, like crumpled paper~~ (the stronger pass): 0.55 of their colour.
 - ~~The stern stub's face was a strong pink and silver band along the bottom of the three lowest frames~~ (the
   second polish pass): its paint is the palette's pink as a material, so it came out salmon (`#d28d86`); now 0.4 to
   its grey and the bare wood's stripy columns 0.6 to one silver, both times 0.85 (`--spgrey`, `--ssil`, `--sval`,
@@ -3967,6 +3982,21 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
 
 **What it cost**: six dry runs (two for the stream's proof), two half-size and nine full-size test renders (three
 of them pairs), three finals, two walks.
+
+**The stronger pass** (one lamps pair, two finals; `-- --slabs 0 --stones 1 --grate 0.62 --stove 1 --door 1` and the
+finish without `--glow-gain` give back the fourth pass's picture). Judged first in the fourth pass's walk
+(`20261220-184809`): its map and helmet held; at game size the rock behind the wreck, a fifth of every frame, read as
+rounded brickwork, the stove as a cold iron box, the yard's stones as paper. Three fixes and one small one (*Weak*,
+above): the shoulder in slabs, the stove's glow, the threshold's daylight, the stones greyed; all on streams of their
+own or after their draws: a dry run of this scene with the old options equals the committed scene's on every pixel.
+The field file's header still called the art a blockout: fixed. Four dry runs (three for the stream's proof), seven
+full-size test renders at 24 samples, the pair, one walk.
+`check`: flat 4x4 blocks 39.7 (was 42.7), red minus blue in the shadows 4.2 (4.6), typical saturation 29.8; red
+minus blue in the lights 20.1 and the strongest tenth's saturation 53.7 are the stove's glow. The red, counted over
+the rows the game shows with R over 80: 153 game pixels, all ink and wax (the same count on the fourth pass's
+picture: 150). `seams` 0 on both, the audit 0 of 459. Deployed in place and walked 34/34
+(`.harness-runs/20261221-043959-walk_room`): the slabs show top right in every frame, the glow round Steiner at the
+stove (`cabin-event-stove.png`), the threshold's light from arrival 1.
 
 ### The Signal Tower (31713): one frame, the Mist painted in the camera's frame, the campaign's sun turned, the mirror's flare as a layer
 
