@@ -68,6 +68,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import ringstones  # noqa: E402  -- the arch's ring, the Windpipe's far mouth's too
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -306,8 +307,9 @@ GORGE_ADJ = np.array([0.91, 0.91, 0.87])     # the gorge's Mist came out of the 
 
 def opening(x, n, h):
     u, _v = UV(x, n)
-    w = np.where(h < ARCH_S, W0, W0 * np.sqrt(np.clip(1 - ((h - ARCH_S) / ARCH_R) ** 2, 0, 1)))
-    return (np.abs(u) < w) & (h < ARCH_S + ARCH_R)
+    # (the scale pass: cut 24 wider than the opening the stones make, so the cut's own ragged edge is behind them)
+    w = np.where(h < ARCH_S, W0 + 24.0, (W0 + 24.0) * np.sqrt(np.clip(1 - ((h - ARCH_S) / (ARCH_R + 24.0)) ** 2, 0, 1)))
+    return (np.abs(u) < w) & (h < ARCH_S + ARCH_R + 24.0)
 
 
 def in_piece(x, n, h, u1=230.0):
@@ -346,7 +348,8 @@ def build_faces():
 
     def foot_sw(x, n):
         u, _v = UV(x, n)
-        return np.where(u > -600.0, -14.0, FOOT)           # (it runs on 100 past the floor's corner, behind the lip's face: a sight line passed between them)
+        return np.where(u > -330.0, -14.0, FOOT)           # (it runs on past the floor's corner, behind the lip's face, which is cut back 240
+        #                                                     under the lip; the scale pass: 100 was not enough, and the gap showed a torn strip)
     for piece, keep in ((0, lambda x, n, h: ~in_piece(x, n, h)), (P10, in_piece)):
         st = MOUTH_STRATA(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
         f = K.cliff(mb, rng(2), swl, foot_sw, TALL, side="right", batter=0.05, relief=70.0, facets=(300.0, 800.0),
@@ -389,7 +392,12 @@ def build_faces():
     rows = np.clip(np.searchsorted(fb.hs, tp) - 1, 0, len(fb.hs) - 1)
     edge = fb.line + fb.nrm * (fb.off[rows, np.arange(len(tp))] + OVER)[:, None]
     poly = [tuple(p) for p in edge[::3]] + [(3800.0, 820.0), (1750.0, 640.0), (1640.0, 1900.0), (-3200.0, 1900.0)]
-    K.plan_floor(mb, poly, lambda X, N: top_back(X) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=29, joints=0.8)[1],
+    # (the scale pass) behind the bay's west wall it climbs 600 in 500 to the west: seen along its own plane it was two grey
+    # see-through streaks across the sea at the picture's top. It falls away to the north there, out of sight
+    def fall(X, N):
+        w = sm(np.clip((X - 70.0) / 60.0, 0, 1)) * sm(np.clip((780.0 - X) / 120.0, 0, 1))
+        return w * 0.9 * np.maximum(N - np.interp(X, [150.0, 620.0], [420.0, 800.0]), 0.0)
+    K.plan_floor(mb, poly, lambda X, N: top_back(X) - fall(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=29, joints=0.8)[1],
                  lambda X, N: K.limestone_floor(X, N, pale=0.3, joints=0.8, seed=29, turn=9.0)[0] * CLIFF_VALUE, step=25.0)
     # ---- the red step's face and the pillar ledge's (low faces on the floor's back edge), and their tops
     stf = STEP_FRONT + [(-462.0, 318.0)]
@@ -426,14 +434,8 @@ def build_faces():
     a, b = np.array(F(-4500.0)), np.array(F(U_END))
     mb("dark").add([(a[0], a[1], TALL), (b[0], b[1], TALL), tuple(np.append(b - SUNH * 5200.0, TALL)), tuple(np.append(np.array(F(-4500.0, -4200.0)), TALL))],
                    hexc("#0a0a0c"), quads=[(0, 1, 2, 3)])
-    # plain dark rock behind the floor's south-west corner, where the lip's face and the buttress's meet (59 pixels of nothing)
-    # (the polish: that box, flat blue-grey #7b7d90, read as a post from the Windpipe's arrival. Now a short face of
-    # the buttress's own beds, shade and fade on the box's front, the box left behind it, in the cliff's shaded colour, as its backing)
-    cx, cn = F(-660.0, -34.0)
-    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#8d877b") * CLIFF_VALUE * 0.75, R=np.stack([FD3, FN3, UP], -1))
-    st = K.gale_strata(rng(19), -14.0 - FOOT + 20.0, 280.0, z0=FOOT, proud_out=(12.0, 30.0), **BED)
-    K.cliff(mb, rng(19), [F(-800.0, -12.0), F(-520.0, -12.0)], FOOT, -14.0, side="right", batter=0.0, relief=40.0, facets=(120.0, 300.0),
-            corner=10.0, st=st, lichen=0.05, streaks=0.6, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE)
+    # (the scale pass: a box and a short face of beds stood in the floor's south-west corner, filling a gap between the
+    # lip's face and the buttress's; seen end-on it was a torn strip of plates. The buttress's own face runs on there now)
     # THE SHOULDER'S STEP TOPS, BROKEN (the follow-up: flat pale shelves with ruled edges): fallen blocks along each step's
     # lip and foot
     rr = np.random.default_rng(31708190)
@@ -489,39 +491,16 @@ def build_floor():
 
 
 # --------------------------------------------------------------------------- the mouth (front piece 10)
+JAMB_TOP = 610.0                             # the jambs' four courses end here, and the ring's first stones stand on them
+
+
 def build_ring():
-    """(The stronger pass) THE ARCH IN RING STONES (the Windpipe's ``build_ring``, copied, its far mouth being this
-    mouth's twin: the same opening, 205 across the half, springing at 540, 330 high). Eleven rough squared stones
-    laid round the opening's head, each turned to the curve, the key a little longer, each a little out of true and set
-    in or out by a few units. In the game the old ring of round blocks was a row of pale lumps over the dark
-    (``roost-arrive-e1.png``); the brief asks for a dressed monks' arch. Their own rng: nothing else moves."""
-    r = np.random.default_rng(3170839)
-    depth = 115.0
-    a, b = W0 + depth / 2, ARCH_R + depth / 2
-    ths = np.linspace(math.radians(15.0), math.radians(165.0), 400)
-    lat, up = a * np.cos(ths), ARCH_S + b * np.sin(ths)
-    arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(lat), np.diff(up)))])
-    n, gap = 11, 10.0
-    each = arc[-1] / n
-    for k in range(n):
-        th = float(np.interp((k + 0.5) * each, arc, ths))
-        nl, nh = math.cos(th) / a, math.sin(th) / b
-        nn = math.hypot(nl, nh)
-        nl, nh = nl / nn, nh / nn
-        tw = math.radians(float(r.uniform(-5.0, 5.0)))               # a little out of true
-        nl, nh = nl * math.cos(tw) - nh * math.sin(tw), nl * math.sin(tw) + nh * math.cos(tw)
-        rad = FD3 * nl + UP * nh
-        tan = FD3 * -nh + UP * nl
-        dep = FN3.copy()
-        if np.linalg.det(np.stack([tan, dep, rad], -1)) < 0:
-            dep = -FN3
-        rl = depth * (1.2 if k == n // 2 else 1.0) + float(r.uniform(-22.0, 22.0))
-        inset = float(r.uniform(-12.0, 12.0))
-        e = np.append(MC + FD * (a * math.cos(th)) + FN * 40.0, ARCH_S + b * math.sin(th))
-        cen = e + rad * (inset + (rl - depth) / 2)
-        col = hexc(K.LIME_BEDS[int(r.integers(len(K.LIME_BEDS)))]) * float(r.uniform(0.74, 0.88))
-        A.box(mb("dressed", P10), cen, (each - gap + float(r.uniform(-12.0, 8.0)), 120.0 + float(r.uniform(-24.0, 16.0)), rl), col,
-              R=np.stack([tan, dep, rad], -1))
+    """THE ARCH IN RING STONES THAT ARE WEDGES (the scale pass; ringstones.py, and the Windpipe's far mouth, this mouth's
+    twin, has the same), standing on the jambs' tops. The stronger pass's were eleven square boxes turned to the curve:
+    they met at the opening and stood 25 to 60 apart at their backs, a cog's teeth, with the first of each side hanging
+    70 off the jamb. Their own rng: nothing else moves."""
+    ringstones.arch_ring(mb("dressed", P10), np.random.default_rng(3170839), MC, FD, FN, W0 - 6.0, ARCH_S, ARCH_R - 6.0, start=JAMB_TOP, front=88.0, back=70.0,
+                         colours=[hexc(c) for c in K.LIME_BEDS], value=0.82)
 
 
 def _srgb(lin):
@@ -575,6 +554,11 @@ def build_mouth():
     A.box(mb("dark"), (e[0], e[1], 430.0), (60.0, 2 * PLN.PASS_HW + 300.0, 900.0), hexc("#060608"), R=Rp)
     c = np.array(M(-500.0))                                          # its roof (the light sees it; the camera does not)
     A.box(mb("dark"), (c[0], c[1], 905.0), (780.0, 2 * PLN.PASS_HW + 200.0, 30.0), hexc("#060608"), R=Rp)
+    # (the scale pass) and over the rock round the passage: past that roof's edge the sun lay on the passage's north-east
+    # wall, a pale flame in the dark of the mouth, and on the floor's end
+    # (in two: west of the mouth it starts further back, or its corner stands out of the buttress's face)
+    for u0, u1, v0 in ((-300.0, 420.0, -70.0), (-850.0, -300.0, -420.0)):
+        mb("dark").add([(*F(u0, v0), 925.0), (*F(u1, v0), 925.0), (*F(u1, -1500.0), 925.0), (*F(u0, -1500.0), 925.0)], hexc("#060608"), quads=[(0, 1, 2, 3)])
     # a grey feather blown out of the passage, flat on the sill (the Windpipe has its fellow inside)
     a, b = M(70.0, -70.0), M(330.0, 120.0)
     K.feather(mb, r, (a[0], a[1], 4.0), (b[0], b[1], 5.0), width=0.22, cup=0.04)
@@ -966,6 +950,18 @@ PIN_FAR = ((7600.0, 17000.0), FAR + 1320.0, 360.0)
 PIN_FAR2 = ((15500.0, 26000.0), FAR + 1500.0, 520.0)
 
 
+def spire(px, pn, pz):
+    r = np.random.default_rng(3170871)
+    foot = NEAR - 300.0
+    corners = np.radians(np.array([-206.0, -158.0, -112.0, -62.0, -14.0, 38.0, 88.0, 128.0, 154.0]))     # seven unequal sides; its seam at the back
+    rad = np.array([306.0, 330.0, 286.0, 322.0, 296.0, 318.0, 300.0, 296.0, 306.0])
+    ring = [(px + q * math.cos(a), pn + q * math.sin(a)) for a, q in zip(corners, rad)]
+    st = slab_strata(r, pz - foot + 40.0, length_of(ring), z0=foot, proud_out=(16.0, 34.0), **dict(BED, band=(60.0, 190.0), cracks=1.0, crack_step=12.0, joint=(200.0, 700.0), unjointed=0.4))
+    f = K.cliff(mb, r, ring, foot, pz, side="right", batter=0.085, relief=16.0, facets=(160.0, 320.0), corner=14.0, st=st, lichen=0.12, streaks=1.0, mist=FADE, value=CLIFF_VALUE * 0.94, step=9.0)
+    top = [tuple(f.at(float(s), pz - 2.0)[0][:2]) for s in f.s[:-1:2]]
+    K.plan_floor(mb, top, pz - 3.0, lambda X, N: K.limestone_floor(X, N, seed=11, joints=0.5)[0] * CLIFF_VALUE, step=14.0)
+
+
 def build_mist():
     rng = np.random.default_rng(317085)
     V_ = MIST_VALUE
@@ -991,15 +987,18 @@ def build_mist():
         K.mist_wisps(mb, rng, [(1700.0, -1030.0, NEAR + 150.0), (2200.0, -1060.0, NEAR + 190.0), (2700.0, -1050.0, NEAR + 140.0), (1480.0, -1420.0, NEAR + 120.0),
                                (1300.0, -1700.0, NEAR + 110.0)], size=(230.0, 430.0), colour=K.col("mist_deep") * GORGE_ADJ * V_)
     # the spire: the same rock, standing out of the Mist in the gorge's head
-    K.pinnacle(mb, rng, (px, pn, NEAR - 300.0), pz, 300.0, taper=0.5, sides=6, far=0.0, mist=FADE, lean=(20.0, 10.0), segs=30, ledges=0.5, crown=0.0, beds=0.7,
+    # (the scale pass: the kit's pinnacle was a smooth pale drum with a skirt; it is drawn and thrown away, so the stream lands
+    # where it did, and the spire is a face on a closed line in the pillar's square slabs, leaning in as it rises)
+    K.pinnacle(lambda _m, _p=0, _t=B.MB(): _t, rng, (px, pn, NEAR - 300.0), pz, 300.0, taper=0.5, sides=6, far=0.0, mist=FADE, lean=(20.0, 10.0), segs=30, ledges=0.5, crown=0.0, beds=0.7,
                vapour=False, flat_top=True)
+    spire(px, pn, pz)
     # the open sea, over the low cliff at the top right
     K.far_mist(mb, rng, FAR, (-30000.0, 1900.0, 42000.0, 72000.0), eye=EYE, swell=FAR_SWELL,
                feet=[(PIN_FAR[0][0], PIN_FAR[0][1], 2.0 * PIN_FAR[2]), (PIN_FAR2[0][0], PIN_FAR2[0][1], 2.0 * PIN_FAR2[2])],
                cell=(4200.0, 7000.0), crease=0.3, top=0.2, thin=(16000.0, 42000.0), far=(19000.0, 30000.0), pale=0.6, haze="#b9b7ca", step=260.0, value=FAR_VALUE)
     for (x, n), top, r in (PIN_FAR, PIN_FAR2):
         tmp = B.MB()                                                  # (a facet that looks at the sun came out of the grade white: the Long Ledge's)
-        K.pinnacle(lambda _m, _p=0: tmp, rng, (x, n, FAR - 300.0), top, r, taper=0.2, sides=6, far=0.8, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0),
+        K.pinnacle(lambda _m, _p=0: tmp, rng, (x, n, FAR - 300.0), top, r * 0.8, taper=0.5, sides=6, far=0.8, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0),
                    segs=24, ledges=0.7, crown=0.6, beds=0.7, vapour=False, mat="rock_far")
         kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
         if tmp.T:
@@ -1030,7 +1029,9 @@ def main():
     MATS = K.materials()
     deep = K.lerp(K.col("mist"), K.col("mist_deep") * GORGE_ADJ, ARGS["gorge"])
     MATS["rock"] = K.mat_limestone("rock", mist=deep * MIST_VALUE, far=deep * MIST_VALUE)
-    MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * FAR_VALUE * 0.8)
+    # (the scale pass: a far pinnacle's foot goes into the FAR sea: at the gorge's MIST_VALUE it was a third lighter than the
+    # sea round it, a white bell standing on the water)
+    MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * FAR_VALUE * 0.92, far=K.FAR_AIR * FAR_VALUE * 0.8)
     K.build(MBS, MATS)
     K.sunlight(S)
     if ARGS["bounce"] > 0:
