@@ -388,19 +388,6 @@ lines = [
 ]
 
 [[scene]]
-id = "S07"
-act = "II"
-title = "Grease on the wheel"
-starts = "press"
-zone = "pulley"
-sets = ["cable_found"]
-staging = "- **Starts:** a press zone on the pulley (`trigger = { zone = <the pulley event's corners>, on = \"press\", bubble = true }`), cast Steiner (NPC) and the player. Sets `cable_found`. Gate the existing `pulley` examine event `requires_flag = \"cable_found\"`, so the first press is the scene and later presses read the examine text (two things answering one press would both fire)."
-room = "HG_SHRINE"
-cast = ["Steiner"]
-player = "Freya"
-lines = []
-
-[[scene]]
 id = "S08"
 act = "II"
 title = "Red cloth"
@@ -1042,7 +1029,7 @@ id = "ATE-C"
 title = "Sir Corvin's rack"
 requires = ["ondine_asked"]
 requires_clear = ["standoff_done"]
-note = "(M2, from `ondine_asked` until `standoff_done`: after it Corvin says he has stopped counting). It waited on `cable_found`, which only the cut S07 sets."
+note = "(M2, from `ondine_asked` until `standoff_done`: after it Corvin says he has stopped counting)."
 room = "HG_CLOISTER"
 lines = [
   {who = "Rill", say = "Sir, why do you keep the empty spaces on the rack?"},
