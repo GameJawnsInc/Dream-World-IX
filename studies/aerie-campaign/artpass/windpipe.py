@@ -53,6 +53,12 @@ Options, for tests: ``--fill`` scales the room's own two lights (``--top``, ``--
 mouth's daylight, ``--entry`` the way in's, ``--crack`` the glow from below, ``--sun`` the sun (1 = the outdoor rooms'
 5.8), ``--out`` how bright the view beyond the far mouth is, ``--flat 1`` puts every front piece in the plate (to
 prove the audit can fail).
+
+THE STRONGER PASS (README, *The Windpipe*): ``--slab`` square slabs on every face, ``--lip`` the land under the floor's
+edge, ``--slots`` the lid cut along the slots, ``--ring`` squared ring stones, ``--beyond`` the Mist low and a pinnacle
+in the far mouth (``--pal``, ``--pla``, ``--ptop``, ``--plo``, ``--pr``), ``--drip`` uneven drip-stone, ``--flow`` the
+flowstone in rills; each 0 gives the fourth pass's back. ``--entry_v``, ``--side_v``, ``--side_r`` darken and flatten
+the way in's wall and the two side walls.
 """
 import json
 import math
@@ -79,7 +85,11 @@ sm = K.smooth
 
 ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
         "sun_r": 0.88, "sun_g": 0.92, "vapour": 0.04, "vbank": 800.0, "vgap": 0.5,
-        "vthin": 1.0, "vstep": 50.0, "vlong": 1.7}
+        "vthin": 1.0, "vstep": 50.0, "vlong": 1.7,
+        # the stronger pass (each 0 gives the fourth pass's back): square slabs, the land under the floor's edge, slots cut
+        # clean, squared ring stones, a pinnacle seen through the far mouth, short dark drip-stone, the way in's wall dark
+        "slab": 1.0, "lip": 1.0, "slots": 1.0, "ring": 1.0, "beyond": 1.0, "drip": 1.0, "flow": 1.0, "entry_v": 0.34, "side_v": 0.5, "side_r": 0.5,
+        "pal": 7500.0, "pla": -280.0, "ptop": -2250.0, "plo": -3000.0, "pr": 200.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -259,6 +269,56 @@ def skin(x, n):
 BED = dict(band=(55.0, 250.0), out=(-22.0, 30.0), joint=(500.0, 1800.0), unjointed=1.0, joint_depth=10.0, joint_width=9.0, soft=0.3, flutes=0.35,
            flute_depth=18.0, cracks=0.8, crack_depth=34.0, crack_step=14.0, proud=0.08, proud_out=(10.0, 24.0), sheer=0.4, rain=1.0, tones=0.12)
 FACES = {}
+SLAB = ARGS["slab"] > 0
+FINE = 9.0 if SLAB else 18.0          # (thin beds want a fine mesh: at 18 a square parting is not drawn)
+
+
+def slabs(st, notch=12.0, cut=34.0, bevel=5.0, rough=9.0):
+    """SQUARE SLABS (the stronger pass; the Roost's ``SlabBeds.offset``, copied, not imported). The village's profile
+    makes every thin bed a rounded roll: the crack's north wall, the side walls and the arch's face were stacks of
+    lilac pillows in the game. This takes that profile out whole and gives each bed a square face with a narrow dark
+    parting ``notch`` high and ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed keeps
+    its proud with a square top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing more
+    is drawn from any stream), so nothing else moves. ``--slab 0`` gives the rolls back."""
+    if not SLAB:
+        return st
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            o = K.GaleStrata.offset(self, X, H)
+            k, p = self.bed(X, H)
+            fb = B.fbm
+            ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+            o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+            o = o + 18.0 * sm((p - 0.82) / 0.18)
+            o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+            sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+            o = o - 30.0 * sw + rough * sw
+            if self.proud.any():
+                pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+                o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+            th = (self.beds[k + 1] - self.beds[k])
+            return o - cut * (1 - sm(p * th / notch)) - bevel * sm((p - 0.9) / 0.1)
+    st.__class__ = Slabs
+    return st
+
+
+def smooth_top(top, keep_under=True):
+    """A face's top along its own line, eased (a running minimum over 9 points, then a blur): ``cap`` comes from a ray
+    march and steps along a wall, and a face's top edge is drawn in rows, so a top that climbs in steps is a saw. Never
+    higher than ``top`` (no floor is hidden that was not)."""
+    def f(x, n):
+        v = np.asarray(top(x, n), float)
+        if v.ndim == 0 or v.size < 12:
+            return v
+        p = np.pad(v, 4, mode="edge")
+        mn = np.min(np.stack([p[i:i + len(v)] for i in range(9)]), 0)
+        k = np.exp(-0.5 * (np.arange(-8, 9) / 3.0) ** 2)
+        bl = np.convolve(np.pad(mn, 8, mode="edge"), k / k.sum(), mode="valid")
+        return np.minimum(v, bl) if keep_under else bl
+    return f
 
 
 def length_of(line):
@@ -281,21 +341,37 @@ def shelf(face, top, back=250.0, colour=None):
 
 
 def build_walls():
-    def wall(name, k, line, side="left", top=None, foot=-12.0, piece=0, keep=None, value=0.66, **kw):
+    def wall(name, k, line, side="left", top=None, foot=-12.0, piece=0, keep=None, value=0.66, bed=None, **kw):
         tp = top or (lambda x, n: cap(x, n))
-        st = K.gale_strata(rs(k), WALL_TOP + 40.0, length_of(line) + 200.0, z0=foot, **BED)
-        opt = dict(batter=0.05, relief=28.0, facets=(380.0, 1000.0), corner=26.0, lichen=0.12, streaks=0.8)
+        st = slabs(K.gale_strata(rs(k), WALL_TOP + 40.0, length_of(line) + 200.0, z0=foot, **(bed or BED)))
+        opt = dict(batter=0.05, relief=28.0, facets=(380.0, 1000.0), corner=26.0, lichen=0.12, streaks=0.8, step=FINE)
         opt.update(kw)
         f = K.cliff(mb, rs(k + 40), line, foot, tp, side=side, st=st, value=value, keep=keep, piece=piece, **opt)
         FACES[name] = f
         return f
-    wall("nw", 1, NW_WALL, relief=30.0)
-    w = wall("w", 2, W_WALL, relief=18.0, facets=(200.0, 500.0), corner=14.0)
-    shelf(w, cap)
+    # (the stronger pass) the side walls a step darker: in the game they were the palest rock in the picture, crumpled
+    # paper either side of the frieze and the far mouth, which the brief wants the brightest things
+    side = ARGS["side_v"] if SLAB else 1.0
+    sr = ARGS["side_r"] if SLAB else 1.0                        # (and flatter: seen along them, their big planes were boards)
+    # the north-west wall in THICK beds cut by master joints: seen nearly square-on under the light from above, its thin
+    # beds were a shelf of pale boards (the README's "reads as slabs")
+    thick = dict(BED, band=(170.0, 480.0), cracks=2.0, unjointed=0.7) if SLAB else None
+    wall("nw", 1, NW_WALL, relief=30.0 * sr, value=0.66 * side, bed=thick)
+    # the two walls whose tops climb toward the camera's cut-away: on a finer mesh, their tops eased (a climbing top
+    # drawn in rows 18 high was a saw)
+    climb = 6.0 if SLAB else 18.0
+    wtop = smooth_top(cap) if SLAB else cap
+    w = wall("w", 2, W_WALL, top=wtop, relief=18.0, facets=(200.0, 500.0), corner=14.0, step=climb)
+    shelf(w, wtop)
     low = lambda x, n: 0.8 * cap(x, n)                           # (the way in's wall a little under the cut-away: its niche stones stand on it)
-    e = wall("entry", 3, ENTRY_W, top=low, relief=10.0, facets=(200.0, 500.0), corner=10.0, batter=0.04)
+    if SLAB:
+        low = smooth_top(low)
+    # (the stronger pass) the way in's wall dark: seen from above in the game its lit face was a heap of pale crumpled
+    # stone in the bottom-left corner
+    e = wall("entry", 3, ENTRY_W, top=low, relief=10.0, facets=(200.0, 500.0), corner=10.0, batter=0.04, step=climb,
+             value=ARGS["entry_v"] if SLAB else 0.66)
     shelf(e, low)
-    wall("east", 5, E_WALL, relief=26.0)
+    wall("east", 5, E_WALL, relief=26.0 * sr, value=0.66 * side)
     wall("cor_w", 6, COR_W, side="right", relief=10.0, corner=10.0)
     # the brow over the dressed face: the cave's own rock, standing 36 out over it (its foot hides the face's top edge)
     us = np.linspace(F_U1 + 30.0, F_U0 - 30.0, 60)
@@ -303,13 +379,23 @@ def build_walls():
     brow = [(float(u + oo[0] * 36.0), float(face_n(u) + oo[1] * 36.0)) for u, oo in zip(us, o)]
     wall("brow", 7, brow, foot=F_TOP - 12.0, batter=0.0, relief=22.0, corner=20.0)
     # drip-stone under the brow, over the procession (not over the bird: her head is 110 under it)
+    # (the stronger pass) shorter, stouter and the rock's own grey: white and tapering, in a row, they read in the game
+    # as a row of teeth or icicles over the monks
+    drip = ARGS["drip"] > 0
+    calc = dk(["#b9b4a8", "#aaa59a", "#c4bfb2"], 0.45 if drip else 0.8)
     r = rs(20)
-    for u in (-930.0, -872.0, -790.0, -742.0, -655.0, -560.0, -430.0, -388.0):
+    # (and unequal: two dropped, the rest from a stub to a long one, so they are a cluster, not a row of teeth; the two
+    # dropped are still drawn, and thrown away, so the stream lands where it did)
+    grow = (1.15, 0.4, 0.8, 0.0, 1.0, 0.3, 0.0, 0.6) if drip else (1.0,) * 8
+    for u, gr in zip((-930.0, -872.0, -790.0, -742.0, -655.0, -560.0, -430.0, -388.0), grow):
         oo = face_out(np.array([u]))[0]
         ln = float(r.uniform(90.0, 250.0))
+        ln, wd = (ln * 0.55 * max(gr, 0.3), ln * 0.12 * max(gr, 0.3) + 22.0) if drip else (ln, ln * 0.12 + 10.0)
         tmp = B.MB()                                                 # (the 'rock' material reads uv as "gone into the Mist": a lathe's own uv glows)
-        A.dripstone(B, lambda _m, _p=0: tmp, r, (u + oo[0] * 52.0 + r.uniform(-12, 12), float(face_n(u)) + oo[1] * 52.0, F_TOP + 6.0), ln, ln * 0.12 + 10.0,
-                    down=True, colours=CAVE_ROCK, calcite=dk(["#b9b4a8", "#aaa59a", "#c4bfb2"], 0.8))
+        A.dripstone(B, lambda _m, _p=0: tmp, r, (u + oo[0] * 52.0 + r.uniform(-12, 12), float(face_n(u)) + oo[1] * 52.0, F_TOP + 6.0), ln, wd,
+                    down=True, colours=CAVE_ROCK, calcite=calc)
+        if gr <= 0:
+            continue
         mb("rock").add(np.concatenate(tmp.V), np.concatenate(tmp.C), tris=np.concatenate(tmp.T) if tmp.T else None,
                        quads=np.concatenate(tmp.Q) if tmp.Q else None, smooth=True)
 
@@ -328,6 +414,15 @@ def build_flowstone():
             half = w0 + (w1 - w0) * t ** 1.3
             for j, wv in enumerate(ws):
                 ss = s0 + wv * half + 16.0 * math.sin(h / 170.0)
+                if ARGS["flow"] > 0:
+                    # (the stronger pass) IN RILLS DOWN IT, NOT RIPPLES ACROSS: ripples 145 apart up a tongue seen from
+                    # this far read in the game as a stack of pale slabs; flowstone runs down in rounded rills, and a
+                    # tone under the old so it is a pale tongue on the wall, not the brightest stone there
+                    rill = math.cos(wv * math.pi * 2.5 + 0.6 * math.sin(h / 260.0))
+                    bulge = (1 - wv * wv) * (16.0 + 26.0 * t) * (0.86 + 0.14 * math.sin(h / 140.0)) + 7.0 * rill * (1 - wv * wv) + 3.0
+                    V[i, j] = f.at(ss, h, out=bulge)[0]
+                    C[i, j] = hexc("#b9b5a9") * (0.52 + 0.16 * (1 - wv * wv) + 0.05 * rill) * (0.92 + 0.08 * r.uniform())
+                    continue
                 bulge = (1 - wv * wv) * (16.0 + 26.0 * t) * (0.8 + 0.4 * math.sin(h / 23.0 + 2 * wv)) + 3.0
                 V[i, j] = f.at(ss, h, out=bulge)[0]
                 C[i, j] = hexc("#b9b5a9") * (0.62 + 0.2 * (1 - wv * wv) + 0.08 * math.sin(h / 23.0 + 2 * wv)) * (0.9 + 0.1 * r.uniform())
@@ -356,10 +451,12 @@ def build_crack():
 
     def top(x, n):
         return np.where(in_chamber(x, n, 34.0), -1.0, np.minimum(cap(x, n), WALL_TOP))
-    st = K.gale_strata(rs(8), WALL_TOP + 1340.0, length_of(ln) + 200.0, z0=-1300.0, **dict(BED, proud=0.3, proud_out=(18.0, 46.0), flutes=0.15))
+    # (the stronger pass) in square slabs, on a mesh of 9: in the game its thin beds were rounded lilac rolls, the
+    # largest thing in every frame
+    st = slabs(K.gale_strata(rs(8), WALL_TOP + 1340.0, length_of(ln) + 200.0, z0=-1300.0, **dict(BED, proud=0.3, proud_out=(18.0, 46.0), flutes=0.15)))
     tmp = B.MB()
     f = K.cliff(lambda _m, _p=0: tmp, rs(48), [tuple(p) for p in ln], -1300.0, top, side="right", hang=True, st=st, batter=0.05, relief=20.0,
-                facets=(200.0, 520.0), corner=20.0, lichen=0.0, streaks=0.4, value=0.6, pin=80.0, shade=(-30.0, -900.0, 0.7))
+                facets=(200.0, 520.0), corner=20.0, lichen=0.0, streaks=0.4, value=0.6, pin=80.0, shade=(-30.0, -900.0, 0.7), step=FINE)
     FACES["crack"] = f
     # INTO THE DARK: under the lip the rock keeps its beds for a man's height and is blue-black by 700 down (the camera sees 800
     # of it over the near lip); in the split through the walls it is gone a few steps in
@@ -371,8 +468,14 @@ def build_crack():
     C = C * np.where(inside, deep, gone * np.clip(1.0 + (V[:, 2] + 20.0) / 720.0, 0.05, 1.0) ** 0.5)[:, None]
     mb("rock").add(V, C, quads=np.concatenate(tmp.Q), uv=np.concatenate(tmp.UV), smooth=True)
     # nothing shows under it: a dark sheet far down, wider than the picture
-    mb("dark").add([(-9000.0, -3400.0, -1600.0), (9000.0, -3400.0, -1600.0), (9000.0, 14000.0, -1600.0), (-9000.0, 14000.0, -1600.0)], hexc("#050507"),
+    # (the stronger pass: it stops short of the far mouth, where the Mist now lies lower than it; every sight line into
+    # the crack ends on its north wall, which hangs to -1,300, well south of 1,300)
+    nmax = 1300.0 if ARGS["beyond"] > 0 else 14000.0
+    mb("dark").add([(-9000.0, -3400.0, -1600.0), (9000.0, -3400.0, -1600.0), (9000.0, nmax, -1600.0), (-9000.0, nmax, -1600.0)], hexc("#050507"),
                    quads=[(0, 1, 2, 3)])
+    if ARGS["beyond"] > 0:                  # (and on beyond it, under the Mist and the pinnacle's foot: sight lines over the walls' tops end on it)
+        mb("dark").add([(-9000.0, nmax, -3500.0), (9000.0, nmax, -3500.0), (9000.0, 30000.0, -3500.0), (-9000.0, 30000.0, -3500.0)], hexc("#050507"),
+                       quads=[(0, 1, 2, 3)])
     # FAR DOWN, THE MIST: vapour against the wall's foot where the camera's lowest sight lines end, glowing a little by
     # itself (it is lit from outside the buttress). Vapour, in lumps and banks: never a level sheet (that is water)
     # (third polish pass) In BANKS with dark between, lower and dimmer: one unbroken band read in the game as a lilac
@@ -519,6 +622,11 @@ def build_land():
     cp = cap(X, N)
     lumps = 60.0 * (B.fbm(X / 420.0, N / 420.0, 3, 5) - 0.5)
     H = np.minimum(sm(np.clip((D - d0) / 34.0, 0, 1)) * WALL_TOP, np.maximum(cp + lumps * np.clip(cp / 600.0, 0, 1), 0.0))
+    if ARGS["lip"] > 0:
+        # (the stronger pass) WHERE THE LAND LIES FLAT IT LIES UNDER THE FLOOR: at 0 it stood a hair over the floor (which
+        # is at -2 or so) for 30 past the walkable edge, and ended where its quads were dropped, on a grid 12 apart: in
+        # the game a row of dark teeth along the near floor's south lip. Now the floor shows up to where the land rises
+        H = np.where(H < 4.0, -24.0, H)
     s_, l_ = along(X, N), lateral(X, N)
     gone = (dc < CHW + 30.0) | ((s_ > -70.0) & (np.abs(l_) < HW + 24.0)) | ((s_ > 330.0) & (l_ > -(HW + 60.0))) | (D < np.maximum(d0 - 30.0, 8.0))
     C = SAWN * (0.8 + 0.4 * B.fbm(X / 380.0 + 9.0, N / 380.0, 3, 41))[..., None] * (0.9 + 0.2 * B.fbm(X / 60.0, N / 60.0 + 3.0, 2, 43))[..., None]
@@ -750,6 +858,84 @@ def build_niches():
 
 
 # --------------------------------------------------------------------------- the far mouth (front piece 10) and beyond
+O_MID, O_HW, O_HH = 540.0, 205.0, 330.0      # the opening: straight sides to 540, then half an ellipse 205 across and 330 high
+
+
+def build_ring(a0, p10):
+    """(The stronger pass) THE ARCH IN RING STONES: eleven rough squared stones laid round the opening's head, each
+    turned to the curve, the key a little longer, each a little out of true and set in or out by a few units; in the
+    game the old ring of round blocks was a row of lumps. Their inner ends line the opening; the dark between them is
+    the face behind, set back."""
+    r = rs(39)
+    depth = 115.0
+    a, b = O_HW + depth / 2, O_HH + depth / 2
+    ths = np.linspace(math.radians(15.0), math.radians(165.0), 400)
+    lat, up = a * np.cos(ths), O_MID + b * np.sin(ths)
+    arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(lat), np.diff(up)))])
+    n = 11
+    gap = 10.0
+    each = arc[-1] / n
+    MD3, MR3 = np.append(MD, 0.0), np.append(MR, 0.0)
+    for k in range(n):
+        th = float(np.interp((k + 0.5) * each, arc, ths))
+        nl, nh = math.cos(th) / a, math.sin(th) / b
+        nn = math.hypot(nl, nh)
+        nl, nh = nl / nn, nh / nn
+        tw = math.radians(float(r.uniform(-5.0, 5.0)))               # a little out of true
+        nl, nh = nl * math.cos(tw) - nh * math.sin(tw), nl * math.sin(tw) + nh * math.cos(tw)
+        rad = MR3 * nl + UP * nh
+        tan = MR3 * -nh + UP * nl
+        dep = -MD3
+        if np.linalg.det(np.stack([tan, dep, rad], -1)) < 0:
+            dep = MD3
+        key = k == n // 2
+        rl = depth * (1.2 if key else 1.0) + float(r.uniform(-22.0, 22.0))
+        inset = float(r.uniform(-12.0, 12.0))
+        e = np.array([0.0, 0.0, 0.0])
+        e[:2] = a0 + MR * (a * math.cos(th)) - MD * 40.0
+        e[2] = O_MID + b * math.sin(th)
+        cen = e + rad * (inset + (rl - depth) / 2)
+        col = hexc(CAVE_ROCK[int(r.integers(len(CAVE_ROCK)))]) * float(r.uniform(0.82, 1.05))
+        A.box(mb("dressed", p10), cen, (each - gap + float(r.uniform(-12.0, 8.0)), 120.0 + float(r.uniform(-24.0, 16.0)), rl), col,
+              R=np.stack([tan, dep, rad], -1))
+
+
+def build_beyond(m, at):
+    """(The stronger pass) WHAT THE FAR MOUTH LOOKS OUT ON. The camera looks down through the opening 20 degrees and
+    more: past the path's ledge every sight line ends on the Mist, never on sky, and at -900 the Mist ended them all
+    within 4,800, so the pinnacle 4,300 out and 620 to the side was never in the opening (the opening showed plain
+    pale light). The Mist lies lower (3,000 down) and a pinnacle stands out of it 7,500 out, on the sight line through
+    the opening's middle: its crown in the opening's upper third, washed out, darker than the Mist round it (at 6,000
+    and 260 across it filled the opening's head, a pale dome)."""
+    near, far = hexc("#bcbacb"), hexc("#d9d7e4")
+    lo = ARGS["plo"]
+    m.add([at(150.0, -HW - 60.0, lo), at(150.0, 7000.0, lo), at(16000.0, 9000.0, lo), at(16000.0, -5000.0, lo)],
+          np.array([near, near, far, far]), quads=[(0, 1, 2, 3)], smooth=True)
+    r = rs(40)
+    base, top = np.array(at(ARGS["pal"], ARGS["pla"], lo - 300.0)), ARGS["ptop"]
+    hs = np.linspace(base[2], top, 26)
+    phis = np.linspace(0.0, 2 * math.pi, 19)
+    r0 = ARGS["pr"]
+    t = (hs - base[2]) / (top - base[2])
+    beds = np.floor(t * 6.0) / 6.0                                    # it steps in at its beds
+    rad = r0 * (1.0 - 0.5 * (0.6 * t + 0.4 * beds)) * (1.0 - 0.25 * sm(np.clip((t - 0.85) / 0.15, 0, 1)))
+    wob = 1.0 + 0.16 * (r.uniform(-1, 1, len(phis))[None, :] * 0.6 + 0.4 * np.sin(phis[None, :] * 3.0 + t[:, None] * 2.0))
+    wob[:, -1] = wob[:, 0]
+    dirs = np.cos(phis)[:, None] * MR[None, :] + np.sin(phis)[:, None] * MD[None, :]
+    V = np.zeros((len(hs), len(phis), 3))
+    V[..., :2] = base[:2] + dirs[None, :, :] * (rad[:, None] * wob)[..., None]
+    V[..., 2] = hs[:, None]
+    lit = np.clip(0.5 - 0.5 * (dirs @ RUN), 0, 1)[None, :]             # the side that faces the sun paler
+    rock = K.lerp(hexc("#4c4a68"), hexc("#7e7c99"), lit[..., None])    # (the finish takes the opening near white: darker than it looks)
+    into = sm(np.clip((hs - lo) / 220.0, 0, 1))[:, None, None]          # wholly the Mist's colour where it goes in
+    C = K.lerp(np.broadcast_to(near, V.shape), np.broadcast_to(rock, V.shape), into)
+    K.quad_grid(m, V, C)
+    K.quad_grid(m, V, C, flip=True)
+    cen = np.array([base[0], base[1], top + 30.0])
+    ring_ = V[-1, :-1]
+    m.add(np.concatenate([ring_, cen[None]], 0), hexc("#7a7895"), tris=[(k, (k + 1) % len(ring_), len(ring_)) for k in range(len(ring_))])
+
+
 def build_mouth():
     p10 = PIECE["arch"]
     a0 = np.array([AX, AN])
@@ -758,9 +944,9 @@ def build_mouth():
         lat = np.abs(lateral(x, n))
         w = np.where(h < 540.0, 205.0, 205.0 * np.sqrt(np.clip(1 - ((h - 540.0) / 330.0) ** 2, 0, 1)))
         return ~((lat < w) & (h < 870.0))
-    st = K.gale_strata(rs(9), WALL_TOP + 40.0, 1400.0, z0=-12.0, **BED)
+    st = slabs(K.gale_strata(rs(9), WALL_TOP + 40.0, 1400.0, z0=-12.0, **BED))
     K.cliff(mb, rs(49), [tuple(a0 + MR * 600.0), tuple(a0 - MR * 600.0)], -12.0, WALL_TOP, side="left", st=st, batter=0.02, relief=26.0, facets=(200.0, 520.0),
-            corner=10.0, lichen=0.1, streaks=0.8, value=0.7, keep=opening, piece=p10)
+            corner=10.0, lichen=0.1, streaks=0.8, value=0.7, keep=opening, piece=p10, step=FINE)
     Rm = np.stack([np.append(MR, 0.0), np.append(MD, 0.0), UP], -1)
     r = rs(36)
     for side in (-1.0, 1.0):                                         # the monks' squared jambs, a worn figure on each
@@ -773,9 +959,14 @@ def build_mouth():
             z += hh
         o = np.append(c - MD * 77.0, 150.0)
         K._hooded(mb("dressed", p10), o, np.append(MR, 0.0), UP, np.append(-MD, 0.0), 104.0, 330.0, hexc(K.MONK_STONE[4]) * 0.86, rel=7.0)
+    ring = ARGS["ring"] > 0
     for th in np.linspace(math.radians(8.0), math.radians(172.0), 13):     # the rough arch: the cave's own blocks round the opening's head
         c = a0 + MR * 240.0 * math.cos(th) - MD * 34.0
-        A.rock_block(B, mb, r, (c[0], c[1], 556.0 + 350.0 * math.sin(th)), (50.0, 62.0, 42.0), piece=p10, colours=CAVE_ROCK, cuts=9, flat_top=0.9, mat="rock")
+        # (with the stronger pass's ring stones these are drawn and thrown away, so the stream lands where it did)
+        A.rock_block(B, (lambda _m, _p=0: B.MB()) if ring else mb, r, (c[0], c[1], 556.0 + 350.0 * math.sin(th)), (50.0, 62.0, 42.0), piece=p10,
+                     colours=CAVE_ROCK, cuts=9, flat_top=0.9, mat="rock")
+    if ring:
+        build_ring(a0, p10)
     # ---- beyond: washed out. The path's ledge in the sun, the Mist below it, the pale shape of a pinnacle
     m = mb("daylit")
     led = hexc("#e2e3eb")                                      # (was f1ece0: it read cream through the opening)
@@ -786,10 +977,13 @@ def build_mouth():
     m.add([at(290.0, -HW - 40.0, 3.0), at(290.0, HW + 40.0, 3.0), at(760.0, HW - 10.0, 3.0), at(900.0, 40.0, 3.0), at(840.0, -HW - 40.0, 3.0)],
           np.array([led * 0.86, led * 0.86, led, led, led]), tris=[(0, 1, 2), (0, 2, 3), (0, 3, 4)], smooth=True)
     near, far = hexc("#bcbacb"), hexc("#d9d7e4")
-    m.add([at(150.0, -HW - 60.0, -900.0), at(150.0, 7000.0, -900.0), at(12000.0, 9000.0, -900.0), at(12000.0, -3000.0, -900.0)],
-          np.array([near, near, far, far]), quads=[(0, 1, 2, 3)], smooth=True)
-    B.lathe(m, [(330.0, 0.0), (290.0, 500.0), (230.0, 1000.0), (200.0, 1350.0), (110.0, 1600.0), (0.0, 1720.0)], at(4300.0, 620.0, -920.0), hexc("#8d8ca7"),
-            segs=14, wobble=0.16, seed=5)
+    if ARGS["beyond"] > 0:
+        build_beyond(m, at)
+    else:
+        m.add([at(150.0, -HW - 60.0, -900.0), at(150.0, 7000.0, -900.0), at(12000.0, 9000.0, -900.0), at(12000.0, -3000.0, -900.0)],
+              np.array([near, near, far, far]), quads=[(0, 1, 2, 3)], smooth=True)
+        B.lathe(m, [(330.0, 0.0), (290.0, 500.0), (230.0, 1000.0), (200.0, 1350.0), (110.0, 1600.0), (0.0, 1720.0)], at(4300.0, 620.0, -920.0), hexc("#8d8ca7"),
+                segs=14, wobble=0.16, seed=5)
     # over all of it, at the height the roof is sawn at: a dark cut (without it the Mist shows over the walls' tops)
     wt = WALL_TOP - 1.0
     mb("dark").add([at(-30.0, -1500.0, wt), at(-30.0, 2600.0, wt), at(12500.0, 9500.0, wt), at(12500.0, -3500.0, wt)], hexc("#050507"), quads=[(0, 1, 2, 3)])
@@ -836,19 +1030,47 @@ def build_shell():
     sh = S.mb("vc", 0, camera=False)
     c = hexc("#3a3632")
     x0, n0, x1, n1 = -2500.0, -3300.0, 2500.0, 2300.0
-    step = 25.0
-    gx, gn = np.arange(x0, x1 + step, step), np.arange(n0, n1 + step, step)
-    GX, GN = np.meshgrid(gx, gn)
-    V = np.stack([GX.ravel(), GN.ravel(), np.full(GX.size, LID + 3.0)], -1)
-    ii, jj = np.meshgrid(np.arange(len(gn) - 1), np.arange(len(gx) - 1), indexing="ij")
-    a = (ii * len(gx) + jj).ravel()
-    quads = np.stack([a, a + 1, a + len(gx) + 1, a + len(gx)], -1)
-    qx = (GX[:-1, :-1] + GX[1:, 1:]).ravel() / 2
-    qn = (GN[:-1, :-1] + GN[1:, 1:]).ravel() / 2
-    keep = np.ones(len(qx), bool)
-    for name in SHAFTS:
-        keep &= ~PL._inside_poly(qx, qn, [tuple(p) for p in slot_of(name)])
-    sh.add(V, c, quads=quads[keep])
+    if ARGS["slots"] > 0:
+        # (the stronger pass) THE SLOTS CUT CLEAN: the lid was a grid 25 apart on the compass with the cells inside a slot
+        # dropped, so each slot's edge was a stair, and the sun drew it on the floor: in the game the lever's patch had
+        # a stepped edge. Now the lid's grid runs along the slots (ACROSS and RUN) and has a line on every slot edge
+        corners = np.array([(x0, n0), (x1, n0), (x1, n1), (x0, n1)])
+        pa, pr_ = corners @ ACROSS, corners @ RUN
+        ga, gr = set(np.arange(pa.min() - 100.0, pa.max() + 200.0, 100.0)), set(np.arange(pr_.min() - 100.0, pr_.max() + 200.0, 100.0))
+        boxes = []
+        for name in SHAFTS:
+            sl = np.asarray(slot_of(name))
+            sa, sr = sl @ ACROSS, sl @ RUN
+            boxes.append((sa.min(), sa.max(), sr.min(), sr.max()))
+            ga |= {float(sa.min()), float(sa.max())}
+            gr |= {float(sr.min()), float(sr.max())}
+        ga, gr = np.array(sorted(ga)), np.array(sorted(gr))
+        GA, GR = np.meshgrid(ga, gr)
+        P = GA[..., None] * ACROSS + GR[..., None] * RUN
+        V = np.concatenate([P.reshape(-1, 2), np.full((GA.size, 1), LID + 3.0)], -1)
+        ii, jj = np.meshgrid(np.arange(len(gr) - 1), np.arange(len(ga) - 1), indexing="ij")
+        a = (ii * len(ga) + jj).ravel()
+        quads = np.stack([a, a + 1, a + len(ga) + 1, a + len(ga)], -1)
+        qa = (GA[:-1, :-1] + GA[1:, 1:]).ravel() / 2
+        qr = (GR[:-1, :-1] + GR[1:, 1:]).ravel() / 2
+        keep = np.ones(len(qa), bool)
+        for (a0_, a1_, r0_, r1_) in boxes:
+            keep &= ~((qa > a0_) & (qa < a1_) & (qr > r0_) & (qr < r1_))
+        sh.add(V, c, quads=quads[keep])
+    else:
+        step = 25.0
+        gx, gn = np.arange(x0, x1 + step, step), np.arange(n0, n1 + step, step)
+        GX, GN = np.meshgrid(gx, gn)
+        V = np.stack([GX.ravel(), GN.ravel(), np.full(GX.size, LID + 3.0)], -1)
+        ii, jj = np.meshgrid(np.arange(len(gn) - 1), np.arange(len(gx) - 1), indexing="ij")
+        a = (ii * len(gx) + jj).ravel()
+        quads = np.stack([a, a + 1, a + len(gx) + 1, a + len(gx)], -1)
+        qx = (GX[:-1, :-1] + GX[1:, 1:]).ravel() / 2
+        qn = (GN[:-1, :-1] + GN[1:, 1:]).ravel() / 2
+        keep = np.ones(len(qx), bool)
+        for name in SHAFTS:
+            keep &= ~PL._inside_poly(qx, qn, [tuple(p) for p in slot_of(name)])
+        sh.add(V, c, quads=quads[keep])
     K.sun_screen(sh, ("x", x0), (n0, -1100.0), (n1, LID))
     K.sun_screen(sh, ("x", x1), (n0, -1100.0), (n1, LID))
     K.sun_screen(sh, ("n", n0), (x0, -1100.0), (x1, LID))

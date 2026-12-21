@@ -16,129 +16,129 @@ z = 4000
 
 [[layers]]               # front piece 10: arch, depth slice 1 of 21
 image = "art/front_arch__00.png"
-position = [354, 19]
-size = [29, 8]
+position = [353, 20]
+size = [29, 9]
 z = 1851
 
 [[layers]]               # front piece 10: arch, depth slice 2 of 21
 image = "art/front_arch__01.png"
-position = [318, 17]
-size = [43, 20]
-z = 1863
+position = [322, 19]
+size = [39, 18]
+z = 1862
 
 [[layers]]               # front piece 10: arch, depth slice 3 of 21
 image = "art/front_arch__02.png"
-position = [300, 16]
-size = [59, 31]
+position = [298, 17]
+size = [61, 30]
 z = 1874
 
 [[layers]]               # front piece 10: arch, depth slice 4 of 21
 image = "art/front_arch__03.png"
-position = [272, 14]
-size = [84, 40]
+position = [272, 15]
+size = [83, 40]
 z = 1886
 
 [[layers]]               # front piece 10: arch, depth slice 5 of 21
 image = "art/front_arch__04.png"
-position = [245, 12]
+position = [246, 13]
 size = [57, 31]
 z = 1898
 
 [[layers]]               # front piece 10: arch, depth slice 6 of 21
 image = "art/front_arch__05.png"
-position = [297, 27]
-size = [58, 34]
+position = [297, 26]
+size = [56, 35]
 z = 1898
 
 [[layers]]               # front piece 10: arch, depth slice 7 of 21
 image = "art/front_arch__06.png"
-position = [245, 12]
-size = [56, 38]
+position = [245, 13]
+size = [56, 36]
 z = 1910
 
 [[layers]]               # front piece 10: arch, depth slice 8 of 21
 image = "art/front_arch__07.png"
 position = [295, 31]
-size = [57, 34]
+size = [56, 44]
 z = 1910
 
 [[layers]]               # front piece 10: arch, depth slice 9 of 21
 image = "art/front_arch__08.png"
 position = [273, 37]
-size = [78, 46]
+size = [76, 55]
 z = 1921
 
 [[layers]]               # front piece 10: arch, depth slice 10 of 21
 image = "art/front_arch__09.png"
-position = [272, 43]
-size = [77, 52]
+position = [272, 42]
+size = [76, 55]
 z = 1933
 
 [[layers]]               # front piece 10: arch, depth slice 11 of 21
 image = "art/front_arch__10.png"
-position = [272, 51]
+position = [271, 51]
 size = [77, 60]
 z = 1945
 
 [[layers]]               # front piece 10: arch, depth slice 12 of 21
 image = "art/front_arch__11.png"
-position = [271, 56]
-size = [75, 62]
+position = [269, 56]
+size = [76, 62]
 z = 1957
 
 [[layers]]               # front piece 10: arch, depth slice 13 of 21
 image = "art/front_arch__12.png"
-position = [270, 67]
-size = [75, 59]
-z = 1969
+position = [268, 68]
+size = [76, 58]
+z = 1968
 
 [[layers]]               # front piece 10: arch, depth slice 14 of 21
 image = "art/front_arch__13.png"
-position = [267, 69]
-size = [76, 64]
+position = [267, 72]
+size = [75, 61]
 z = 1980
 
 [[layers]]               # front piece 10: arch, depth slice 15 of 21
 image = "art/front_arch__14.png"
-position = [267, 79]
-size = [75, 61]
+position = [267, 84]
+size = [71, 56]
 z = 1992
 
 [[layers]]               # front piece 10: arch, depth slice 16 of 21
 image = "art/front_arch__15.png"
-position = [266, 83]
-size = [72, 64]
+position = [266, 92]
+size = [67, 55]
 z = 2004
 
 [[layers]]               # front piece 10: arch, depth slice 17 of 21
 image = "art/front_arch__16.png"
-position = [265, 105]
-size = [72, 47]
-z = 2016
+position = [265, 96]
+size = [66, 56]
+z = 2015
 
 [[layers]]               # front piece 10: arch, depth slice 18 of 21
 image = "art/front_arch__17.png"
-position = [265, 113]
-size = [70, 45]
+position = [265, 110]
+size = [63, 48]
 z = 2027
 
 [[layers]]               # front piece 10: arch, depth slice 19 of 21
 image = "art/front_arch__18.png"
-position = [264, 119]
-size = [63, 42]
+position = [264, 115]
+size = [63, 45]
 z = 2039
 
 [[layers]]               # front piece 10: arch, depth slice 20 of 21
 image = "art/front_arch__19.png"
-position = [264, 128]
-size = [55, 25]
+position = [264, 127]
+size = [16, 25]
 z = 2051
 
 [[layers]]               # front piece 10: arch, depth slice 21 of 21
 image = "art/front_arch__20.png"
 position = [263, 134]
-size = [56, 21]
-z = 2063
+size = [16, 21]
+z = 2062
 
 [[layers]]               # front piece 11: lever, depth slice 1 of 16
 image = "art/front_lever__00.png"

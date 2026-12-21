@@ -3267,11 +3267,17 @@ leans south, along the light, so that its whole length stands in its shaft.
 (`SUN_COLOUR` (0.78, 0.86, 1.0), the sun and the far mouth alike, was (0.96, 0.98, 1.0)); in the finished picture the
 lever's sunlit foot went `#dad6cd` to `#d6d6d5`, the mouth's spill `#aea8a0` to `#a9a9a6`, and the lever's cross-grip,
 now half grey timber, `#c1b9a1` to `#bab8b0`. The ledge beyond the mouth is `#e2e3eb` (was cream `#f1ece0`) and the
-pinnacle darker (`#8d8ca7`), but from this camera the opening shows the passage floor and the ledge, so the view beyond
-still reads as plain pale light. The north-west wall reads a little as slabs, and the arch's ring stones are lumpy.
+pinnacle darker (`#8d8ca7`). ~~From this camera the opening shows the passage floor and the ledge, so the view beyond
+still reads as plain pale light~~: the stronger pass found the Mist at -900 ended every sight line through the opening
+within 4,800, so the pinnacle was never in it; the Mist is now at -3,000 and a slimmer pinnacle stands 7,500 out on the
+opening's middle line, its crown in the upper third (`#9c9aba` against the Mist's `#a8a7b0` at game size; it was not
+there at all). ~~The north-west wall reads a little as slabs~~: in thick beds cut by master joints, a third darker
+(game size `#51586f` to `#4a4f63`); its flowstone in rills down it, not ripples across, a tone under the old. ~~The
+arch's ring stones are lumpy~~: eleven rough squared ring stones, the key longer, each a little out of true.
 ~~The way in's niche stones are a jumble at the bottom-left corner~~: the second polish pass dropped its two niches
 (seen from above they were pale boxes and a black hole on the low wall's top); the two on the north-west wall stay,
-and the corner is one dark wall (its sawn top still a little lumpy). ~~The vapour at the crack's foot is a band of
+and the corner is one dark wall ~~(its sawn top still a little lumpy)~~ (the stronger pass: its top eased and on a
+mesh of 6, a step darker: game size `#383e4b` to `#272b3d`). ~~The vapour at the crack's foot is a band of
 banks, `#4e4f7a`: judge in the game whether it reads as vapour~~: in the game it read as a lilac shelf the crack
 bottomed out on. The third polish pass broke it into banks with dark between, lower and dimmer (the scene's
 `--vapour`, `--vbank`, `--vgap`): the crack's foot at game size `#414164` to `#1c1e35`, the banks' brightest
@@ -3292,6 +3298,30 @@ The fourth polish pass judged those banks in the game: they read as soft pale st
 thin, drawn-out vapour (above; `transparent_max_bounces` 32 for the overlaps). Seams 0, the audit 0 spots, `check`
 inside the band; walked 38 of 38 (`.harness-runs/20261220-173032-walk_room`). Still weak: the view through the far
 mouth, the north-west wall's slabs, the arch's lumpy ring stones, the way in's lumpy sawn top.
+
+**The stronger pass** (two finals; every change is a scene option, each `0` gives the fourth pass's back: `--slab`,
+`--lip`, `--slots`, `--ring`, `--beyond`, `--drip`, `--flow`, and the values `--entry_v`, `--side_v`, `--side_r`):
+- ~~The crack's north wall, the largest thing in every frame, is thin beds as rounded lilac rolls~~: square slabs
+  (`slabs()`, the Roost's `SlabBeds` copied), on a mesh of 9, the same beds and draws; the side walls, the arch's face
+  and the brow too. Value step between game pixels down the crack wall 9.0 to 11.2, median `#3a3e53` to `#3e4258`.
+- ~~A row of dark teeth along the near floor's south lip~~: the land lay at 0, a hair over the floor, for 30 past the
+  walkable edge and ended on its 12-grid. Where it is flat it now lies at -24, under the floor: one clean edge.
+- ~~The lever's sunlit patch has a stepped edge~~ (and the plank's and the bird's): the lid was a 25-grid on the
+  compass with the slots' cells dropped. It now runs along the slots with a line on every slot edge: clean patches.
+- ~~The drip-stone over the procession is a row of white teeth~~: two dropped, the rest stubs to one long, stouter, the
+  rock's own grey (calcite 0.45 of the old). Still a few small points under the brow.
+- The side walls a step darker and flatter (`--side_v 0.5`, `--side_r 0.5`): the east wall `#54596c` to `#464c5b`.
+- Seams 0 (one test had 249 px at the top-left when the dark sheet under the crack stopped short of the mouth; a second
+  sheet at -3,500 beyond it closed them), the audit 0 spots (the same 11 pixels as before), `check` inside the band
+  (its two marks, darkest value and red minus blue in the shadows, are the fourth pass's too); walked 38 of 38 twice
+  (`.harness-runs/20261221-020228-walk_room` after the first final, `.harness-runs/20261221-020938-walk_room` after
+  the second, in the stronger-pass worktree). Cost: three dry runs, eight full-size tests, two finals, two walks.
+- The vapour: in the game it reads as a faint lilac haze low in the crack, under the slabs; the owner should judge it
+  with the daylight's colour.
+
+Still weak: the pinnacle through the mouth reads as a soft pale column with a round crown; the north-west and east walls
+are still the palest rock on the cave's sides (the north-west wall's flowstone a pale column); the ring stones are
+neater than "rough"; the way in's wall still shows a pale edge from arrival 1.
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
