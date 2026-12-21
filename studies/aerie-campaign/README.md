@@ -2830,9 +2830,41 @@ panel); rubble inside the cleft (two eyes); the pulley under the stub; two posts
 heads); beaks 2.3 radii long (knobs); a jar in front of the flame; the rag against the cleft's black (blue on
 blue-black, and the grade left a dark red fringe under it).
 
+**The stronger pass: the rock in square slabs, the Mist in swells** (one final: the plate at 160, the lamps-on render
+at 48 beside it, as the budget above; `-- --slab 0 --form 0` gives back the fourth pass's picture). The fourth pass
+judged first, in its walk (`20261220-171817`): the basket hangs in the sun without a shadow but reads as held (its
+spreader ropes and both cables meet it, its inside is dark): kept. Then:
+- **The rock in square slabs.** In the game the massif behind the shrine was a stack of pale pillows, the prow's face
+  round the pulley three rounded lumps, the far wall's beds rolls. Every face of the gorge in this picture takes the
+  Watch Steps' `SlabBeds` (copied into `shrine.py`) on a mesh of 9: the same beds, joints, proud beds, niche and
+  master joints at the same heights, each bed a square face with a dark parting at its foot. The far lip and the high
+  wall take exactly the Watch Steps' own (`far_rock(hang=, high_face=)`); the near lip, the prow's face, the massif,
+  the rim and the bank go through a new defaulted `faces=` on `near_rock`/`far_rock`; the cleft's walls too. At game
+  size 58 in a hundred of the massif's window pixels moved by more than 10 levels, 38 of the prow's, 34 of the far
+  wall's.
+- **The Mist in swells** (`gorge.mist(sea=)`, defaulted: the Long Ledge's settings, crease 0.65, top 0.4, form 0.85,
+  puffs 650 and 260, swells 170 with the level lowered to meet the rock where it did, calm for 70 round a foot in the
+  open, was 150). The open Mist's value spread at game size 13.9 to 19.6 (bottom right) and 15.9 to 20.8 (bottom left),
+  its median the same; `art.py mist --below -1100`: median `#9496b4`, lightest twentieth `#d9d6e4` (was `#bfbdce`; the
+  Cloister's stronger pass `#dedcec`), blue the largest on all of it. The channel between the walls the same
+  (`#898ba9`, was `#8c8eab`).
+- `gorge.py` gained only defaulted keywords: the Watch Steps' dry run (`art.py dry --room watch --scale 4 --npz`) gives
+  the same `rgb`, `index` and `depth` arrays before and after (sha1 `e481ec69`, `2fa38332`, `f73e37a8`) and the same
+  `dry.png` bytes.
+- Seams 0 on both renders, the audit none of 1,378 over 2% of a walker, the pair's depth one cluster of 63 at the
+  flame, index the same; `check` no row outside the band, the same two marks (strongest tenth's saturation 25.7, red
+  minus blue in the lights 8.2). The old renders are kept as `out/shrine/*_prestrong*`.
+- Lint clean, the probe without warnings, redeployed in place at 31706. Walked **46 of 46**
+  (`20261221-012748-walk_room`); the three walks before it, on the same deploy, were 45 of 46, 45 of 46 and the doors
+  alone 3 of 4 (`20261221-011017`, `-011712`, `-012416`): each time the router's known miss into the cleft (it reached
+  the shelf beside the mouth, marked the east jamb a blocker and stopped). The floors did not change.
+
 **What is weak**
 - **"A wisp rising" (item 6) is not in the picture**: it wants a render of a wisp that is vapour and not a shape
-  (thin, slanted with the wind, against the dark wall and not against the Mist's own floor).
+  (thin, slanted with the wind, against the dark wall and not against the Mist's own floor). The stronger pass tried
+  it twice (`build_wisp`, `--wisp 1`: 90 and then 64 across, climbing the far wall's shaded foot north of the bridge,
+  its foot the gorge's Mist colour): on both full-size tests the foot was lost in the channel's Mist and the upper part
+  read as a small pale figure. Dropped.
 - ~~The bird-streaks do not read~~ (polish pass): `bird_lime` in `shrine.py` now draws them three times as wide
   (30 to 60), longer (180 to 420) and five to eight a perch; on the far wall's shaded top (canvas 250 to 290 by 95 to
   135) they read as pale dribbles at the game's size. One final (the plate, lamps out, 160) and the lamps-on render at
