@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
 # hg_tower.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/tower.py; the build overlays it on this
-# file by name. Art: a BLOCKOUT (../blockout/scenes/tower.py) awaiting the brief and the art pass.
+# file by name. Art: the art pass (../artpass/tower.py, brief ../brief/tower.md) over the blockout (../blockout/scenes/tower.py).
 #
 # The tip of Thistle Spur, the camp's lookout, on the campaign's LOW camera (pitch 6: the tower rises up the frame).
 # A timber tower of the Thistle's own timber, its lookout deck on top and on the deck a big signal mirror on a pivot in

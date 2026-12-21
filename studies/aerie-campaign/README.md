@@ -4107,7 +4107,11 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
 - ~~The worn track does not read as a track.~~ Polish pass: the band's own wear 0.18 to 0.36 (was 0.42 to 0.72) and
   the ways' 0.65 up (0.45): the track in from the yard reads paler than the band, which has its broom arcs back.
   The floor's mean fell 4 levels; check unchanged (no row outside the band, lights -5.3), audit 0 of 1,422, seams 0.
-- The back bulwark's inside is dark; the deck pole's three flags are half behind the mirror's rim.
+- ~~The deck pole's three flags are half behind the mirror's rim.~~ Stronger pass: the pole stands 5 game pixels inside the
+  rim on the canvas (the long lens: no place on the deck is far enough left), so a signal yard 230 long (`--yard`) across it
+  under the pennant carries the hoist out: its end at column 111, the rim at 130; all three flags whole in the game.
+- The back bulwark's inside is dark: it is in the mirror's shadow. Stronger pass: its inside painted the sun-bleached pink
+  (`--back_bleach`); behind the mirror hardly changed, but in `plate_nomirror.png` (no mirror, no shadow) it is lit and pale.
 - ~~The nearer pinnacle is a plain stepped tooth.~~ Third polish pass: `ledges` 0.85 (0.65) and `crown` 1.6 (0.9),
   `--pin_ledges`/`--pin_crown`: both pinnacles' tops are broken into blocks at different heights, their sides stepped.
   Still darker than the kit's far rock elsewhere: `far` 0.8 and 0.88 moved its median by 3 levels (`#807b88`), kept 0.74.
@@ -4120,8 +4124,15 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
 - ~~The cliff under the lip reads as rounded rolls.~~ Fourth polish pass: `SlabBeds` (the Roost's, copied) gives each bed a
   square face, a dark parting 10 high and 28 deep at its foot (`--slab_notch`/`--slab_cut`; `--slab 0` = hard beds).
   At game size the face's median value 126 (135), its row-to-row step 48.8 (40.7): level slabs with dark partings.
-- The smoke's lumps behind the wheel's top still read a little like small grey stones (minor); thinning the base
-  (the lumps at the brazier, behind Lotte) was tried on a test and dropped: those are not the ones that read so.
+- ~~The smoke's lumps behind the wheel's top still read a little like small grey stones.~~ Stronger pass: they were not
+  smoke but thistle heads and back-edge stones SEEN THROUGH the plume's thick third (opacity 0.6). `behind_smoke` leaves out
+  the 12 thistles and 3 stones whose heads the camera sees through it (`--clear_smoke 0` keeps them); the plume reads as
+  one warm haze. The other thistles' shapes re-drew (same places), and the back of the band behind the wheel is thinner.
+- ~~The Mist reads as one flat field of horizontal streaks at game size.~~ Stronger pass: each swell a band lit toward its
+  crest and shaded at its foot (`--saw 0.45`, `--band 0.13` of the log distance, troughs 0.4, crests 0.35), waving and
+  breaking along the columns. Game size, the bottom-left Mist: spread 16.8 to 20.4 levels, row-to-row 4.8 to 6.3; the far
+  Mist between the pinnacles calmer (17.2 to 13.3). Flat picture, 16 back: median `#c1bfd0` (unchanged), darkest
+  twentieth `#9796a6`, lightest `#dcdbea`; blue the largest channel on all of it.
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
 three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot). The second
@@ -4130,6 +4141,12 @@ The third: three full-size tests, one final, one walk (`.harness-runs/20261220-1
 before (no row outside the band, lights -5.1), audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 54,911 kept, no seam seen.
 The fourth: one full-size test, one final, one walk (`.harness-runs/20261220-185914-walk_room`, 32 of 32); check as before,
 audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 55,142 kept, no seam seen. The third pass's pinnacles judged in the game and kept.
+The stronger pass: four dry runs, three half-size and one full-size test, two finals (the mirror-less one first, then the
+plate), one walk (`.harness-runs/20261221-050721-walk_room`, 32 of 32). The pair was rendered again (the yard moves the flags
+behind the mirror): `render --tag nomirror -- --mirror 0`, `finish --tag nomirror`, its plate kept aside, then the plate's
+render, finish and shaft, then `tower_nomirror.py <the new plate> <the new mirror-less finish>` (62,428 kept, no seam seen).
+Check: no row outside the band; audit 0 of 1,422; seams 0. Still weak: the nearer pinnacle darker than far rock; the sky
+above row 224 (seen by nobody) as it was.
 
 ## How it gets made
 
