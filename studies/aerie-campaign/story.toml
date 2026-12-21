@@ -1040,12 +1040,13 @@ lines = [
 [[ate]]
 id = "ATE-C"
 title = "Sir Corvin's rack"
-requires = ["cable_found"]
-note = "(M2, after `cable_found`):"
+requires = ["ondine_asked"]
+requires_clear = ["standoff_done"]
+note = "(M2, from `ondine_asked` until `standoff_done`: after it Corvin says he has stopped counting). It waited on `cable_found`, which only the cut S07 sets."
 room = "HG_CLOISTER"
 lines = [
   {who = "Rill", say = "Sir, why do you keep the empty spaces on the rack?"},
-  {who = "Corvin", say = "So I count them every morning. Seven spaces. If I stop counting, I'll stop caring who goes out on that path."},
+  {who = "Corvin", say = "So I count them every morning. Ten spaces. If I stop counting, I'll stop caring who goes out on that path."},
 ]
 
 [[talk]]
@@ -1115,6 +1116,7 @@ act = "IV"
 room = "HG_WATCH"
 where = "the top landing (return)"
 requires = ["evac_ordered"]
+requires_clear = ["standoff_done"]
 lines = [
   {who = "Steiner", say = "I led them here. Eisenhild. A year they were safe, and I led the hunters up the lift."},
   {who = "Freya", say = "And now they know a queen wants them home. Both of those are true."},
@@ -1126,6 +1128,7 @@ act = "IV"
 room = "HG_ROOST"
 where = "the bowl (return)"
 requires = ["evac_ordered"]
+requires_clear = ["standoff_done"]
 lines = [
   {who = "Freya", say = "The nests are empty. Your soldiers will go over the Walk safely now."},
   {who = "Steiner", say = "Our soldiers, Freya. Theirs and the Abbess's."},
@@ -1134,9 +1137,10 @@ lines = [
 [[talk]]
 id = "B8"
 act = "IV"
-room = "HG_LEDGE"
-where = "the cairn (return)"
+room = "HG_WINDPIPE"
+where = "inside the mouth from the Roost (return)"
 requires = ["evac_ordered"]
+requires_clear = ["standoff_done"]
 lines = [
   {who = "Steiner", say = "What will you say to Sir Corvin?"},
   {who = "Freya", say = "That I was wrong about one thing. I thought I would want to strike her."},
@@ -1147,12 +1151,13 @@ lines = [
 [[talk]]
 id = "B9"
 act = "IV"
-room = "HG_FLAGSTAIR"
-where = "the stair foot (return)"
+room = "HG_WINDPIPE"
+where = "just short of the way out to the shrine (return)"
 requires = ["evac_ordered"]
+requires_clear = ["standoff_done"]
 lines = [
-  {who = "Freya", say = "Torches, on the terraces! They are coming down to the shrine!"},
-  {who = "Steiner", say = "Then so are we. Quickly!"},
+  {who = "Freya", say = "Torchlight, at the shrine! Corvin is there already!"},
+  {who = "Steiner", say = "Then we must hurry!"},
 ]
 
 [[line_change]]
@@ -1166,7 +1171,7 @@ note = "not here: at the shrine"
 room = "HG_CLOISTER"
 npc = "Corvin"
 after = "standoff_done"
-say = "Seven spaces on the rack. I've stopped counting them."
+say = "Ten spaces on the rack. I've stopped counting them."
 note = "In the epilogue (bells_rung): S27 is his last line."
 
 [[line_change]]
