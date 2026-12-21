@@ -1,8 +1,8 @@
 """HG_RAINHALL (31702): the art pass for the Rain Hall (M3), the second INTERIOR and the first WET room.
 
     py studies/aerie-campaign/artpass/art.py render --room rainhall                          (the lamps on)
-    py studies/aerie-campaign/artpass/art.py render --room rainhall --tag unlit -- --lamps 0 --b1 0   (the lamps out: the plate. ``--b1 0``:
-                                                 the art's plate was rendered before alcove b1's lamp moved onto its sill; see build_alcoves)
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --tag unlit -- --lamps 0         (the lamps out: the plate. Since the
+                                                 stronger pass the plate has alcove b1's bowl on its sill too: the pair is one scene)
     py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 \
         --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
                                                                                              (the paint-over, the cut, the lamps' layers)
@@ -111,7 +111,10 @@ UP = K.UP
 sm = K.smooth
 
 ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
-        "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 0.5}
+        "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 0.5,
+        # the stronger pass's changes; ``--spec 0 --wet 0.14 --soot 0 --sundrop 0 --frieze 0 --shade 0 --dry 0 --sky 0 --beam 1`` gives
+        # back the fourth pass's scene (and ``--b1 0`` its plate)
+        "spec": 1.0, "wet": 0.06, "soot": 1.0, "sundrop": 1.0, "frieze": 1.0, "shade": 0.35, "shadow": 0.12, "dry": 1.0, "sky": 1.0, "beam": 1.35}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -197,7 +200,13 @@ def flags(X, N):
     worn = 0.8 * sm(np.clip(1.25 - way / 120.0, 0, 1))
     c, g, rise, _p = K.flagstones(X, N, size=(430.0, 300.0), worn=worn, wear=0.1, damp=wet_at(X, N), low=0.0, turn=3.0, seed=11)
     front = np.clip((-700.0 - N) / 1000.0, 0, 1)
-    c = c * (0.62 + 0.10 * front)[..., None]                   # a wet floor is a dark floor
+    # a wet floor is a dark floor. THE DRY FRONT IS THE PALEST (the stronger pass, ``--dry``; 0 gives back 0.62 + 0.10):
+    # the cone from under the lid lights the floor's middle most, and it was the floor's lightest part
+    c = c * (0.62 + 0.10 * front if ARGS["dry"] <= 0 else 0.55 + 0.24 * front)[..., None]
+    if ARGS["shade"] > 0:
+        # THE WET FLAGS DARKER STILL (the stronger pass): a wet stone is darker than a dry one of the same stone, and the
+        # dry front of the floor keeps its pale grey, so the wet reads as a difference and not as one even blue floor
+        c = c * (1.0 - ARGS["shade"] * wet_at(X, N))[..., None]
     # each flag is mottled: old stone, wet in patches (a flag of one even tone is a flat tile at the game's size)
     c = c * (0.86 + 0.28 * B.fbm(X / 75.0 + 11.0, N / 75.0, 3, 31))[..., None] * (0.93 + 0.14 * B.fbm(X / 22.0, N / 22.0 + 5.0, 2, 37))[..., None]
     # under the pipe, from the back wall to the basin: the green its sweat leaves on the flags
@@ -349,8 +358,8 @@ def build_alcoves(back, west, east):
             K.basket(mb, r, (x + 66.0, BACK + 60.0, SHELF), h=74.0, r=42.0, full=hexc(K.UNDYED[0]))
             # ON THE SILL'S LIP, in front of the rolls. It stood on the shelf behind the basket, which hid its flame from this
             # camera (found after the pair's finals: the pair's depth differs at nine flames, not ten). ``--b1 0`` puts it
-            # back there: THE PLATE IS THE PAIR'S LAMPS-OUT FINAL, rendered with it there, and only the lamps-on final was
-            # rendered again, so in the art the bowl is drawn by its own lamp's layer and is not in the plate.
+            # back there: the first pass's plate was rendered with it there, and until the stronger pass rendered the pair
+            # again the bowl was drawn by its own lamp's layer alone and was not in the plate.
             bowl("alcove_b1", 71, (x - 50.0, BACK - 6.0, SHELF + 1.0) if ARGS["b1"] else (x + 60.0, BACK + 168.0, SHELF), foot)
         elif i == 2:      # an old woman: a pallet under undyed wool, a sage shawl folded at its head, two jars, the lamp in a niche
             K.pallet(mb, r, (x + 8.0, BACK + 120.0, SHELF), (-1.0, 0.0), 192.0, 150.0, blanket=hexc(K.UNDYED[3]), cover=(0.1, 1.0))
@@ -395,12 +404,39 @@ def build_alcoves(back, west, east):
 
 
 # --------------------------------------------------------------------------- the frieze, the wheel
+def _figure(mb_, o, right, up, out, w, h, colour, rel=5.0):
+    """One of the monks' worn hooded figures (the stronger pass; the Cloister's stronger pass's, copied, not imported). The
+    kit's ``_hooded`` is a pointed hood over sloped shoulders in the band's own tone: at the game's size the frieze read
+    as a row of pale pointed hoods. Here each figure stands in a sunk panel a third darker, the hood is round over a head
+    on square shoulders, the robe widens to its foot, and the face is a deeper shadow: a lighter figure on dark ground.
+    It draws nothing from the stream, so every figure stands where it stood and the rain's lines cross the same ones."""
+    pw = 0.62 * w
+    pv = [o - right * pw + out * 0.6, o + right * pw + out * 0.6, o + right * pw + up * 1.02 * h + out * 0.6, o - right * pw + up * 1.02 * h + out * 0.6]
+    mb_.add(pv, colour * 0.66, quads=[(0, 1, 2, 3)], smooth=False)
+    prof = np.array([(-0.44, 0.0), (-0.40, 0.36), (-0.36, 0.55), (-0.24, 0.62), (-0.24, 0.72), (-0.2, 0.84), (-0.11, 0.94), (0.0, 0.97),
+                     (0.11, 0.94), (0.2, 0.84), (0.24, 0.72), (0.24, 0.62), (0.36, 0.55), (0.40, 0.36), (0.44, 0.0)])
+    P = o + right * (prof[:, 0:1] * w) + up * (prof[:, 1:2] * h)
+    k = len(P)
+    rr = rel * 1.6
+    v = np.vstack([P + out * rr, P, [o + up * 0.45 * h + out * rr]])
+    mb_.add(v, colour * 1.04, tris=[(i, i + 1, 2 * k) for i in range(k - 1)], quads=[(k + i, k + i + 1, i + 1, i) for i in range(k - 1)],
+            smooth=False)
+    f = o + up * 0.78 * h + out * (rr + 1.0)                     # the face, deep in the hood
+    mb_.add([f - right * 0.12 * w, f - up * 0.12 * h, f + right * 0.12 * w, f + up * 0.1 * h], colour * 0.45, quads=[(0, 1, 2, 3)])
+
+
 def build_carving():
     n = BACK - PROUD
     a = (WEST + 40.0, n)
     cx, up, r = WHEEL
     s0 = cx - a[0]
-    K.worn_frieze(mb, rs(10), a, (EAST - 40.0, n), FRIEZE[0], FRIEZE[1], skip=[(s0 - r - 6.0, s0 + r + 6.0)], figure=0.56, gap=0.2, relief=8.0)
+    kit_hooded = K._hooded
+    if ARGS["frieze"] > 0:
+        K._hooded = _figure                                      # worn_frieze draws each figure through this name
+    try:
+        K.worn_frieze(mb, rs(10), a, (EAST - 40.0, n), FRIEZE[0], FRIEZE[1], skip=[(s0 - r - 6.0, s0 + r + 6.0)], figure=0.56, gap=0.2, relief=8.0)
+    finally:
+        K._hooded = kit_hooded
     # the rain, cut down across the wheel and across the monks beside it: (x, top, bottom) from the wheel's middle. The
     # pipe hides the middle line, so there is none; the four outside the wheel go through the monks' figures next to it
     # (the third from the west and the fifth: two lines down each, the figure's hood and shoulders each side of them)
@@ -424,7 +460,15 @@ def build_shrine():
     tr = K.trough(mb, rs(16), (-640.0, 0.0), (640.0, 0.0), TROUGH, width=110.0, wall=78.0, lash=(80.0, 1200.0), piece=p)
     # the holes: every 46 along the trough, none over the bell
     holes = [(sg * (118.0 + 46.0 * k), 0.0) for k in range(7) for sg in (-1.0, 1.0)]
-    drops = K.drip_line(mb, rs(17), holes, TROUGH - 2.0, WATER + 3.0, drop=(5.5, 24.0), piece=p)
+    if ARGS["sundrop"] > 0:
+        # THE DROPS IN THE SUN (the stronger pass). The shaft crosses the columns at x -164, -210 and -256: their drops are
+        # lit by it and shine ('drop_sun', main), the other eleven columns' a little less than before ('drop'): at game
+        # size fourteen columns of equally bright ticks read as pins, and the three in the beam no brighter than the rest
+        sun = [h for h in holes if -270.0 < h[0] < -150.0]
+        drops = K.drip_line(mb, rs(17), [h for h in holes if h not in sun], TROUGH - 2.0, WATER + 3.0, drop=(5.5, 24.0), piece=p)
+        drops += K.drip_line(mb, rs(26), sun, TROUGH - 2.0, WATER + 3.0, drop=(5.5, 24.0), colour="#fff6e4", mat="drop_sun", piece=p)
+    else:
+        drops = K.drip_line(mb, rs(17), holes, TROUGH - 2.0, WATER + 3.0, drop=(5.5, 24.0), piece=p)
     K.water_sheet(mb, (BX0 + 68.0, BN0 + 68.0, BX1 - 68.0, BN1 - 68.0), WATER, drops, piece=p)
     K.hung_bell(mb, rs(18), (0.0, 0.0, TROUGH), mouth=160.0, hook=34.0, piece=p)                  # bell 7
     # folded cloths to sit on, on the south rim; two cups on the north one
@@ -439,6 +483,53 @@ def build_shrine():
     K.bronze_pipe(mb, rs(28), pipe, r=15.0, collars=(1, 2, 3))
     K.bronze_stain(mb, rs(29), (cx, -56.5, TROUGH + 60.0), 60.0, 40.0, (0.0, -1.0), strength=0.6, wall="#6f6a62", mat="wood", piece=p)
     return posts, tr
+
+
+def soot(flames):
+    """THE LAMP NICHES ARE SOOTED (the stronger pass). The niches are the Burmecians' pale blue stone, and a flame a hand
+    away lit it blue-white: at game size each post carried an icy horseshoe round its flame (the whitest stone in the room
+    was a niche). A lamp that has burned in a niche for a year blackens it: the stone round each flame, most above it, is
+    darkened toward a warm soot, so the flame's light on it comes out a warm glow. ``K.dampen`` on the stone's batches
+    (the kit is untouched): all of it within 44 of a flame (the niche's band), none past 154; the posts' blocks and the
+    alcoves' backs take only the edge of it."""
+    pts = np.array([np.asarray(f, float) for (_n, f, _o, _ft) in flames])
+
+    def where(x, n, up):
+        d = np.full(np.shape(x), 1e9)
+        for (fx, fn, fz) in pts:
+            dz = up - fz
+            dz = np.where(dz > 0, dz * 0.55, dz * 1.6)                 # it climbs: soot rises over a flame, little falls below it
+            d = np.minimum(d, np.sqrt((x - fx) ** 2 + (n - fn) ** 2 + dz ** 2))
+        return np.clip(1.4 - d / 110.0, 0, 1) ** 0.7               # all of it to 44 out (the niche's band), none past 154
+    K.dampen([mb("dressed"), mb("dressed", PIECE["shrine"])], where, tint=(0.36, 0.29, 0.23), strength=0.9 * ARGS["soot"])
+
+
+def mat_drop_shade(name="drop", glow=0.05, diffuse=0.3, rough=0.3, spec=0.3, lift=0.4):
+    """A drop OUT OF THE SUN (the stronger pass; ``kit.mat_drop`` with a dim body, copied, the kit untouched). The kit's
+    drop is white, glossy (roughness 0.08) and bright by itself: in the lamps-on render every drop near a lamp took a hard
+    glint of it, the lamps' layers carried them, and at game size fourteen columns of white pins stood in front of the
+    alcoves. Water is clear: its body takes ``diffuse`` of the light a white stone would, its shine is softer (``rough``,
+    ``spec``), and it glows ``glow`` of its colour. The colour goes through a gamma of ``lift`` first: ``drip_line``
+    draws each drop's trail in a fraction of its colour (0.42 down to 0.14), and in this dim body that was a dark thread
+    over every drop; lifted, a trail is a faint pale streak. The three columns in the shaft keep the kit's drop ('drop_sun')."""
+    m, nt, out = B._mat(name)
+    L = nt.links.new
+    raw = B._n(nt, "ShaderNodeAttribute", attribute_name="Col")
+    colr = B._n(nt, "ShaderNodeGamma")
+    L(raw.outputs["Color"], colr.inputs["Color"])
+    colr.inputs["Gamma"].default_value = lift
+    dim = B._n(nt, "ShaderNodeVectorMath", operation="SCALE")
+    L(colr.outputs["Color"], dim.inputs[0])
+    dim.inputs["Scale"].default_value = diffuse
+    b = B._principled(nt, rough, spec)
+    L(dim.outputs["Vector"], b.inputs["Base Color"])
+    e = nt.nodes.new("ShaderNodeEmission")
+    L(colr.outputs["Color"], e.inputs["Color"])
+    e.inputs["Strength"].default_value = glow
+    ad = nt.nodes.new("ShaderNodeAddShader")
+    L(b.outputs["BSDF"], ad.inputs[0]); L(e.outputs["Emission"], ad.inputs[1])
+    L(ad.outputs["Shader"], out.inputs["Surface"])
+    return m
 
 
 def build_post_lamps():
@@ -467,8 +558,21 @@ def build_slot():
     # the slot's north side, its floor and its roof, inside the rock that is left: daylight on them (they emit it: the sun
     # runs along the slot and touches none of them); paler toward the daylight end
     lit, dim = hexc("#aab8cf") * 0.16 * ARGS["slot"], hexc("#6f7b93") * 0.1 * ARGS["slot"]
+    if ARGS["sky"] > 0:
+        # THE SLOT'S FAR END IS THE DAY (the stronger pass, ``--sky``): its north side was one even pale lavender, a blade
+        # in the sawn rock. Now it runs from the warm white of the sunlit day at its outer end to the room's dim at its
+        # mouth, so it reads as a window the shaft comes in by
+        lit, dim = hexc("#fff0d6") * 0.5 * ARGS["sky"] * ARGS["slot"], hexc("#6f7b93") * 0.07 * ARGS["slot"]
     m = mb("daylit")
-    m.add([mouth[1], mouth[2], back[2], back[1]], np.array([dim, dim, lit, lit]), quads=[(0, 1, 2, 3)])                # the north side
+    if ARGS["sky"] > 0:
+        # the north side in twelve strips: the day only at its outer end (the light falls off as a tunnel's does), the rest
+        # the dim of a hole in rock; a straight ramp from end to end was one even pale card
+        ts = np.linspace(0.0, 1.0, 13)
+        V = [mouth[1] + (back[1] - mouth[1]) * t for t in ts] + [mouth[2] + (back[2] - mouth[2]) * t for t in ts]
+        C = [dim + (lit - dim) * t ** 3 for t in ts] * 2
+        m.add(V, np.array(C), quads=[(k, 13 + k, 14 + k, k + 1) for k in range(12)])
+    else:
+        m.add([mouth[1], mouth[2], back[2], back[1]], np.array([dim, dim, lit, lit]), quads=[(0, 1, 2, 3)])            # the north side
     m.add([mouth[0], mouth[1], back[1]], np.array([dim * 0.7, dim * 0.7, lit * 0.8]), tris=[(0, 1, 2)])                 # the floor
     m.add([mouth[3], mouth[2], back[2]], np.array([dim * 0.6, dim * 0.6, lit * 0.7]), tris=[(0, 1, 2)])                 # the roof
     # the cloth: a strip of undyed wool tied across the mouth, its ends streaming in on the wind (the wind blows the way the
@@ -637,11 +741,18 @@ def build_lights(flames):
     cool = (0.36, 0.60, 1.0)                                   # the monks' stone is a warm grey: the room's light makes it blue
     # the room's own level. On the floor and the walls' feet: a wide soft cone from under the lid (its edge is 640 up the
     # back wall and 680 up the side walls). On the walls: a weak light the size of the missing front wall's lower half
-    top_light("FillTop", (0.0, -350.0, 1700.0), 2400.0 * ARGS["top"] * fill, cool, 84.0)
-    down_light("FillRoom", (0.0, FRONT + 6.0, 800.0), 1700.0, 620.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.906, -0.423), size_y=700.0)
+    fills = [top_light("FillTop", (0.0, -350.0, 1700.0), 2400.0 * ARGS["top"] * fill, cool, 84.0),
+             down_light("FillRoom", (0.0, FRONT + 6.0, 800.0), 1700.0, 620.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.906, -0.423), size_y=700.0)]
     # what the floor throws back up the walls: a light the floor's size just over it, shining UP. It lights no floor; the
     # walls' feet take most of it and their tops little, and the arches' soffits and the trough's underside their share
-    down_light("Bounce", (0.0, -575.0, 150.0), 1700.0, 180.0 * ARGS["bounce"] * fill, cool, aim=(0.0, 0.0, 1.0), size_y=2300.0)
+    fills.append(down_light("Bounce", (0.0, -575.0, 150.0), 1700.0, 180.0 * ARGS["bounce"] * fill, cool, aim=(0.0, 0.0, 1.0), size_y=2300.0))
+    if ARGS["spec"] > 0:
+        # THE ROOM'S OWN LEVEL CASTS NO SHINE (the stronger pass). The cone from under the lid stood in the wet flags as one
+        # broad pale sheen over the floor's middle, the lightest part of the floor, from a source nobody can see. These
+        # three lights are the room's dim air, not things in it: no glossy ray sees them, so the wet flags hold only what
+        # the viewer can see shine: the flames, the lit niches, the shaft's patch, the passage's daylight
+        for ob in fills:
+            ob.visible_glossy = False
     # the Cloister's daylight, along the passage and in at its mouth
     K.arch_light(S, "Cloister", (FAR_W + 10.0, (PASS[0] + PASS[1]) / 2, 400.0), (1.0, 0.0), 380.0, 700.0, power=170.0 * ARGS["door"], colour=(1.0, 0.95, 0.86), back=0.0)
     # what the basin throws back at the wheel: the shaft lands 500 in front of it
@@ -678,6 +789,8 @@ def main():
     build_carving()
     build_shrine()
     flames += build_post_lamps()
+    if ARGS["soot"] > 0:
+        soot(flames)
     mouth, slot_back = build_slot()
     build_sawn(slot_back)
     hole = build_shell()
@@ -688,6 +801,12 @@ def main():
     # from a hand away, and at 6 every niche in this dim hall was a white oven with a yellow dot in it. At 2.2 the flame
     # is orange-yellow and the stone round it warm. (The scene's own material under the kit's name: the kit is untouched.)
     MATS["flame"] = A.mat_vc_emit(B, "flame", 2.2 * ARGS["flame"])
+    # THE STRONGER PASS: the wet flags shine harder (``--wet``, their roughness where wettest; the kit's 0.14), so what is
+    # bright in the room stands in them; the drops the shaft crosses glow as the sun lights them (``--sundrop``)
+    MATS["wetstone"] = K.mat_wet_stone(wet=ARGS["wet"])
+    MATS["drop_sun"] = K.mat_drop("drop_sun", glow=1.6 * ARGS["glow"])
+    if ARGS["sundrop"] > 0:
+        MATS["drop"] = mat_drop_shade(glow=ARGS["shadow"] * ARGS["glow"])     # the eleven columns out of the sun: dimmer
     K.build(MBS, MATS)
     build_lights(flames)
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see
@@ -699,7 +818,9 @@ def main():
     # a layer's z is 0.2505 times the distance along the camera's forward axis, plus 541); the floor at z -300 is 1601,
     # and the second walk still had the post over the shaft; z -450 is 1567. No walker south of there reaches the strip
     # on the screen (its lowest row is 180, and a walker's head at z -300 is at row 181 or lower).
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.25, ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
+    # (``--beam``: the stronger pass's 1.35 times the first pass's 0.25, now that the drops in it shine: 88 levels at its median,
+    # 117 at most, and the west post keeps its joints and its blue under it; no render: a dry run rewrites shafts.json)
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.25 * ARGS["beam"], ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
                         strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -450.0)}}, seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:

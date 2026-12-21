@@ -1895,7 +1895,7 @@ camera, on the near tip of the Spur.
     py studies/aerie-campaign/artpass/art.py seams  --room rainhall --tag dry                # and occlusion, and shaft, on the dry run
     py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 24 --res 50 --tag test    # tests (--spp 32 --res 100: full size)
     py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160                            # lamps on: ten lamps
-    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160 --tag unlit -- --lamps 0 --b1 0   # lamps out: the plate (--b1 0: *The tenth flame*)
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160 --tag unlit -- --lamps 0          # lamps out: the plate (--b1 0 was the first pass's: *The tenth flame*)
     py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
     py studies/aerie-campaign/artpass/art.py shaft  --room rainhall                          # the shaft's two layers: after EVERY finish, before rewire
     py studies/aerie-campaign/artpass/art.py check  --room rainhall
@@ -2168,25 +2168,36 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
 
 **Weak**
 - **From the default arrival the game shows none of the wheel, the trough, the bell or the slot** (above).
-- **The plate and the lamps' light are not one scene**: the bowl on the left back alcove's sill is in its lamp's
-  layer and not in the plate (*The tenth flame*).
+- ~~**The plate and the lamps' light are not one scene**: the bowl on the left back alcove's sill is in its lamp's
+  layer and not in the plate (*The tenth flame*).~~ The stronger pass rendered the pair again with the bowl on its sill in
+  both: the pair's depth differs on 1,168 pixels in ten clusters, one a flame, and the index on none.
 - **The Elder stands at the rain, not in it**: the drops fall beyond him.
-- **The shaft is soft**: 65 levels on a room whose walls are `#3b4f61` to `#62829d`. It reads as a beam where it
-  crosses the west post and the dark wall under the left alcove, and less over the lamplit west alcove at its top.
-  Stronger, it whitened the post. It ends on the water as the sun's patch, three columns of drops in it; the drops
-  in it are no brighter than the others.
+- ~~**The shaft is soft**: 65 levels on a room whose walls are `#3b4f61` to `#62829d`. Stronger, it whitened the post.
+  The drops in it are no brighter than the others.~~ The stronger pass: the eleven columns of drops out of the sun are
+  dimmer and the three in it shine, so the beam has something to light, and the layer is 1.35 times as strong (`--beam`):
+  88 levels at its median, 117 at most; in the walk's frames a beam from the slot across the west post (its joints and its
+  blue kept) to the basin.
 - **The floor does not read as wet**: a light blue paved floor with dark joints, darker and shinier near the shrine
-  by a little; no wall or post is mirrored in a flag. The puddles carry the wet.
+  by a little; no wall or post is mirrored in a flag. The puddles carry the wet. (The stronger pass: a wet flag is darker
+  by 0.35 of its wetness and the dry front the palest, so the wet round the shrine and under the roof's two joints is a
+  darker band: median north of the puddles `#4c6176` -> `#475b6c`. The flags shine harder (roughness 0.06, `--wet`) but
+  this camera looks down too steeply for them to mirror anything but the dark upper walls.)
 - ~~**The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.~~ The polish
   pass: `--pebble 0.8` (each sRGB channel of `kit.PEBBLE`, passed as `colours=`; the kit is untouched) and the lamps pair
   again (the east puddle lies in a post's light). The rings' median `#86d2f2` -> `#5486c4`, luminance 198 -> 128, a
   step over the flags round them (103); depth and index the same on every pixel; seams 0, audit clean, check as before
   (flat blocks 30.6). Walked 38/38 (`.harness-runs/20261220-031416-walk_room` in the polish worktree).
-- **The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
-  most. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
-- **The hooded figures are hoods** (above).
+- ~~**The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
+  most.~~ The stronger pass: the stone round each flame is sooted (`soot`, `kit.dampen` toward a warm black within 44 of a
+  flame, fading out by 154; `--soot`): the posts' niches median `#475878` -> `#2a3748` and `#4f5d70` -> `#333c46`, the middle
+  east alcove's lightest half-hundredth `#e2e6d2` -> `#b5a181`. In the game a warm frame round each flame, no icy
+  horseshoe. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
+- ~~**The hooded figures are hoods** (above).~~ The stronger pass draws them as the Cloister's stronger pass does (its
+  `_figure`, copied, `--frieze`): a round hood on square shoulders in a sunk panel a third darker; nothing else moved.
 - **The floor's middle is its lightest part** (`#92cbf8` at its peak, blue over 240 on 430 game pixels): the cone from
-  under the lid, with no opening over it to explain it.
+  under the lid, with no opening over it to explain it. (The stronger pass: the room's three fill lights cast no shine,
+  `--spec`, and the dry front is the palest flag, `--dry`: the middle's median `#668bab` -> `#5e809d`, the front's
+  `#537695` -> `#587c9d`, and pixels over 200 in the middle 1,291 -> 137. Still a few levels over the front.)
 - ~~**The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
   side's section is brown rock~~. The second polish pass: the shell's line stood on the wall's cut (x 975-992), so the
   outside light never reached the strip the camera sees (x 900-975) and it took the room's cool light alone. The room is
@@ -2204,7 +2215,13 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
   index on every pixel; the pair differs on 1,451 as before. Seams 0, audit clean, flat blocks 30.5. Walked 38/38
   (`.harness-runs/20261220-121242-walk_room` in the polish worktree).
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
-  slots.
+  slots. (The stronger pass: its north side runs from the day's warm white at its outer end to the room's dim at its
+  mouth, `--sky`, cubed so only the end glows; it is still a card in the sawn rock.)
+- ~~**The drops were fourteen columns of white pins** at game size (the lamps' glints on a glossy white drop, carried by
+  the lamps' layers).~~ The stronger pass: the eleven columns out of the sun are `mat_drop_shade` (in the scene: clear,
+  a third of a stone's body, a softer shine, glowing 0.084 of their colour, their trails lifted so they are not dark
+  threads): pale blue on the wall, 0.43 -> 0.08 in the plate's linear light; the three in the shaft keep the kit's drop
+  at 1.6 times the glow, cream (`#fff0dc`).
 
 **The fourth polish pass: no change.** The third pass judged in that walk's frames (`rainhall-arrive-e0.png`,
 `rainhall-spot0.png`, `rainhall-arrive-e1.png`): the strip down the right edge is the sawn top's brown rock, no lighter,
@@ -2212,6 +2229,19 @@ pinker or harder-edged; nothing regressed. The bowl on the left back alcove's si
 and its flame, in the carving and Cloister-arrival frames): the plate's missing unlit side does not show, so the fourth
 final it would take is not spent. What is left needs a lamps pair (the niches' stone, the floor's middle), new
 geometry (the slot, the Elder in the drip) or was tried and dropped (the shaft). The field file has no faults.
+
+**The stronger pass** (one lamps pair, two finals; `-- --spec 0 --wet 0.14 --soot 0 --sundrop 0 --frieze 0 --shade 0 --dry 0
+--sky 0 --beam 1`, with `--b1 0` on the lamps-out one, gives back the fourth pass's scene). The fourth pass judged first, in
+its walk's frames: nothing regressed. Then, worst first at game size: the drops (white pins), the niches (icy horseshoes),
+the shaft (barely there in the game), the floor (one even pale blue), the frieze (pointed hoods) and the slot (an even
+card), each struck or reworded in the Weak list above with what it measured. The pair is one scene again (the bowl on
+alcove b1's sill in both). Six full-size test pairs (`--spp 32 --res 100`), each finished, before the finals. A lesson:
+**a drop's brightness in the picture was not its glow**: at a quarter of it the drops stayed white, because in the
+lamps-on render a glossy white drop near a lamp took the lamp's glint, and the lamps' layers added it; the body had to
+change, not the glow. Checks: seams 0 on both, the audit none of 1,789 spots on both, 70 front layers (36 + 34; the
+shrine's slices regrouped round the new drops), `art.py check` as before but flat 4-by-4 blocks 29.0 (30.5) and the shadow
+value 16.8 (16.4); red hue at saturation over 0.3, 2,169 -> 2,089 picture pixels. Redeployed in place at 31702 and walked
+38/38 (`.harness-runs/20261220-225651-walk_room` in the polish worktree).
 
 ### The Long Ledge (31705): the test of the cliff, the window as a table, the path's cliff
 
