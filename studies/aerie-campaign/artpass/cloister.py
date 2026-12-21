@@ -81,6 +81,11 @@ def mb(mat, piece=0):
     return MBS.setdefault((mat, piece), B.MB())
 
 
+def none(_mat, _piece=0):
+    """Where a builder draws into nothing: what it built is built anew elsewhere, and its stream goes on as it was."""
+    return B.MB()
+
+
 # --------------------------------------------------------------------------- the land
 NPZ = S.npz
 X0, Z0, CELL = float(NPZ["x0"]), float(NPZ["z0"]), float(NPZ["cell"])
@@ -251,7 +256,8 @@ def build_cliffs():
     K.masonry(mb, rng, (-1716, -2333), (2305, -2333), -82.0, -2.0, course=(76.0, 84.0), lichen=0.4)
     K.kerb(mb, rng, (-2128, -1972), (-1716, -2333), LOW + 2.0, inner=70.0, outer=6.0)
     K.kerb(mb, rng, (-1716, -2333), (2305, -2333), LOW + 2.0, inner=64.0, outer=6.0)
-    B.lathe(mb("dressed"), [(76.0, -10.0), (76.0, 2.5)], (-1716.0, -2296.0, LOW), hexc("#c0b9ab"), segs=18, close_top=True)   # the corner's slab
+    # (the scale pass: 76 in radius it hung 39 out over the wall's corner, a melted lip)
+    B.lathe(mb("dressed"), [(47.0, -10.0), (47.0, 2.5)], (-1716.0, -2296.0, LOW), hexc("#c0b9ab"), segs=18, close_top=True)   # the corner's slab
     return f2
 
 
@@ -310,6 +316,15 @@ def build_walls():
     # its cheeks one stone each (third polish pass): on the 1500 deep base, a cheek block per step read as a fluted block
     K.stair(mb, rng, (LIFT_X - 820.0, -1750.0), (LIFT_X - 36.0, -1750.0), -520.0, 0.0, 170.0, cheek=(46.0, 44.0), base=-1500.0,
             one_cheek=True)
+    # and that one stone's south flank (1,000 of it in the picture's corner, a blank brown sheet) laid in the monks' courses
+    # (the scale pass): a wall of them as wide as the flight, less the blocks that would stand over its stepped top
+    tmp, x0, x1, k = B.MB(), LIFT_X - 820.0, LIFT_X - 36.0, 8
+    K.masonry(lambda _m, _p=0: tmp, np.random.default_rng(3170121), (x0, -1967.0), (x1, -1967.0), -1500.0, 60.0, course=(96.0, 140.0), block=(150.0, 330.0), lichen=0.0)
+    V, C = tmp.V[1].reshape(-1, 8, 3), tmp.C[1].reshape(-1, 8, 3)
+    step = np.clip(((V[..., 0].min(1) - x0) / (x1 - x0) * k + 0.02).astype(int), 0, k - 1)
+    V, C = V[(ok := V[..., 2].max(1) < -520.0 + 520.0 * (step + 0.5) / k + 44.0)], C[ok]
+    face = np.array([(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    mb("dressed").add(V.reshape(-1, 3), C.reshape(-1, 3), quads=(face[None] + 8 * np.arange(len(V))[:, None, None]).reshape(-1, 4), smooth=False)
 
 
 # --------------------------------------------------------------------------- the water: nets, runnel, channels, cistern
@@ -355,12 +370,19 @@ def build_tower():
     tx, tn, hw = TOWER_X, BACK + 30.0, 580.0
     A.box(mb("dressed"), (tx, tn + 420.0, HIGH + 900.0), (2 * hw - 20, 820.0, 2200.0), hexc("#a49c91"))            # its body
     K.masonry(mb, rng, (tx - hw, tn), (tx + hw, tn), HIGH - 20.0, HIGH + 880.0, course=(96.0, 132.0), block=(130.0, 280.0), lichen=0.5)
-    K.masonry(mb, rng, (tx - hw - 40, tn - 38.0), (tx + hw + 40, tn - 38.0), HIGH - 20.0, HIGH + 150.0, course=(80.0, 90.0), lichen=0.6)  # plinth
-    A.box(mb("dressed"), (tx, tn - 10.0, HIGH + 160.0), (2 * hw + 80, 64.0, 22.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.06)
+    # its plinth. (The scale pass: it ran on across the doorway, a wall 170 high in the opening of the tower's door. Now it
+    # stops at the door's jambs; its first random numbers are still drawn, into nothing)
+    K.masonry(none, rng, (tx - hw - 40, tn - 38.0), (tx + hw + 40, tn - 38.0), HIGH - 20.0, HIGH + 150.0, course=(80.0, 90.0), lichen=0.6)
+    pc = pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.06
+    pr = np.random.default_rng(3170141)
+    for xa, xb in ((tx - hw - 40, tx - 215.0), (tx + 215.0, tx + hw + 40)):
+        K.masonry(mb, pr, (xa, tn - 38.0), (xb, tn - 38.0), HIGH - 20.0, HIGH + 150.0, course=(80.0, 90.0), lichen=0.6)
+        A.box(mb("dressed"), ((xa + xb) / 2, tn - 10.0, HIGH + 160.0), (xb - xa, 64.0, 22.0), pc)
     # the Burmecians' work over the monks': the string course, their bluer stone above it, the door, the bell niches
     K.scallop_coping(mb, rng, (tx - hw, tn), (tx + hw, tn), HIGH + 880.0, lobe=74.0, proud=30.0, back=10.0)
     K.masonry(mb, rng, (tx - hw + 30, tn + 4.0), (tx + hw - 30, tn + 4.0), HIGH + 880.0, HIGH + 1700.0, age="bur")
-    K.bur_door(mb, rng, (tx, tn - 12.0, HIGH), (0.0, -1.0), width=400.0, height=680.0, open_deg=72.0, lamp=False)
+    # (24 out from the wall, not 12: the wall's lichen stood through the dark of the doorway, white specks in it)
+    K.bur_door(mb, rng, (tx, tn - 24.0, HIGH), (0.0, -1.0), width=400.0, height=680.0, open_deg=72.0, lamp=False)
     K.lamp_niche(mb, rng, (tx, tn - 4.0, HIGH + 902.0), (0.0, -1.0))
     for sx, _nr in ((-1, 3), (1, 4)):                               # bells 3 and 4
         c = (tx + sx * 385.0, tn - 4.0, HIGH + 270.0)
@@ -390,8 +412,8 @@ def build_rainhall():
     K.scallop_coping(mb, rng, (a - al * 30)[:2], (b + al * 30)[:2], top + 34.0, lobe=86.0, proud=44.0, back=120.0)
     fr = K.bur_door(mb, rng, c + out * 8.0 + UP * UPC, RAIN_OUT, width=420.0, height=720.0, open_deg=74.0)
     for sx in (-1, 1):                                              # pilasters, each with a teardrop finial
-        pc = c + al * sx * 345.0 + out * 26.0
-        A.box(mb("dressed"), pc + UP * (UPC + 500.0), (70.0, 52.0, 1040.0), B.pick(rng, K.BUR_STONE, 1, 0.04)[0] * 1.06, R=Rm)
+        pc = c + al * sx * 363.0 + out * 26.0                       # (the scale pass: at 345 and 70 wide they cut into the arch's shoulders)
+        A.box(mb("dressed"), pc + UP * (UPC + 500.0), (54.0, 52.0, 1040.0), B.pick(rng, K.BUR_STONE, 1, 0.04)[0] * 1.06, R=Rm)
     # the rain: a row of carved drops over the door, in their darker blue stone
     dk = hexc("#5d7684")
     lamp_top = UPC + 720.0 + 91.0 + 55.0 + 190.0
@@ -413,11 +435,13 @@ def build_bells():
     # the lift gate (bell 5 in its head): the kit's keel arch, free-standing, a little tile roof on it
     p = PIECE["liftgate"]
     g = (LIFT_X - 40.0, -1750.0, LOW)
-    K.keel_arch(mb, rng, g, (1.0, 0.0), 440.0, 820.0, jamb=86.0, depth=46.0, reveal=120.0, fill_to=960.0, piece=p)   # open: the Mist shows through
-    K.tile_cap(mb, rng, (g[0] - 36.0, g[1], 955.0), (84.0, 320.0), 150.0, box=6.0, scale=30.0, piece=p)
+    # (the scale pass: 860 high, was 820, and the bell 184 across the mouth, as the Lift Landing hangs the same bell 5, was
+    # 200: its lip is 655 over the step, clear of a hat; it was 596, its clapper 560, over people of 530)
+    K.keel_arch(mb, rng, g, (1.0, 0.0), 440.0, 860.0, jamb=86.0, depth=46.0, reveal=120.0, fill_to=1000.0, piece=p)   # open: the Mist shows through
+    K.tile_cap(mb, rng, (g[0] - 36.0, g[1], 995.0), (84.0, 320.0), 150.0, box=6.0, scale=30.0, piece=p)
     # bell 5 hangs in the band's east face, not 30 behind the wall's: this camera sees the gate from the south-east along
     # its opening, and in the game the north jamb's reveal hid all but the bell's west edge (the stronger pass)
-    K.bell(mb, rng, (g[0] + (36.0 if ARGS["bell"] > 0 else -30.0), g[1], 812.0), mouth=200.0, piece=p)
+    K.bell(mb, rng, (g[0] + (36.0 if ARGS["bell"] > 0 else -30.0), g[1], 853.0), mouth=184.0, piece=p)
     # the gale gate (bell 6 on its east post): two posts of the monks' stone under the Burmecians' caps
     p = PIECE["galegate"]
     for sx in (-1, 1):
@@ -446,21 +470,25 @@ def build_stall():
     p = PIECE["stall"]
     x0, x1, n0, n1, z = 1596.0, 1956.0, -818.0, -672.0, MID
     w = mb("wood", p)
-    A.box(mb("stone", p), ((x0 + x1) / 2, n0 + 50, z + 125), (x1 - x0 - 12, 86, 250), hexc("#2a1c16"))
+    A.box(mb("stone", p), ((x0 + x1) / 2, n0 + 50, z + 131), (x1 - x0 - 12, 86, 262), hexc("#2a1c16"))
     xs = np.arange(x0 + 26, x1 - 10, 56)
-    B.planks(w, np.stack([xs, np.full(len(xs), n0), np.full(len(xs), z)], -1), UP, (1, 0, 0), 256 + rng.uniform(-8, 6, len(xs)), 52, 14,
+    B.planks(w, np.stack([xs, np.full(len(xs), n0), np.full(len(xs), z)], -1), UP, (1, 0, 0), 270 + rng.uniform(-8, 6, len(xs)), 52, 14,
              pick(rng, K.POLE + A.WOOD_GREY, len(xs), 0.08), rng=rng)
-    B.planks(w, (x0 - 22, n0 + 34, z + 268), (1, 0, 0), (0, 1, 0), x1 - x0 + 44, 128, 18, pick(rng, K.POLE, 1, 0.05)[0] * 0.92, rng=rng)
+    B.planks(w, (x0 - 22, n0 + 34, z + 282), (1, 0, 0), (0, 1, 0), x1 - x0 + 44, 128, 18, pick(rng, K.POLE, 1, 0.05)[0] * 0.92, rng=rng)
     tops = {}
     for sx, x in ((-1, x0 - 6), (1, x1 + 6)):
         # a low awning, over the goods and not over people: its back edge stands 180 above the upper court behind it. (The
         # first one stood 370 above: from the Rain Hall's door the player arrived with his legs behind it, seen in the game.)
         # Its front edge 470, not 430, and shallower scallops: the camera's 28 degrees saw the goods only under the lobes
         # (second polish pass; the back edge has not moved)
-        for sn, (n, h) in ((-1, (n0 - 8, 470.0)), (1, (n1, 500.0))):
+        # THE SCALE PASS: a person is 530, and the awning hung at 390 to 500: over the wares, at a customer's chin. Its west
+        # end now stands 580 in front and 615 behind, clear of whoever sells there, and it falls to the east, 485 and the
+        # same 500 behind: only that corner is in front of the Rain Hall's door in the picture. Its sag and its scallops are less
+        for sn, (n, h) in ((-1, (n0 - 8, 580.0 if sx < 0 else 485.0)), (1, (n1, 615.0 if sx < 0 else 500.0))):
             B.tube(w, [(x, n, z - 20), (x, n, z + h + 26)], [16, 13], pick(rng, K.POLE, 1, 0.06)[0] * 0.85, sides=7, rng=rng)
             tops[(sx, sn)] = np.array([x, n, z + h])
-    B.tube(w, [(x0 - 6, n0 - 8, z + 400), (x0 - 6, n0 - 8, z + 628)], [12, 9], pick(rng, K.POLE, 1, 0.06)[0] * 0.85, sides=6, rng=rng)   # the flag line's pole
+    pick(rng, K.POLE, 1, 0.06)                                     # (the flag line's own pole stood here: the awning's front post is as tall now)
+    B.tube(B.MB(), [(x0 - 6, n0 - 8, z + 400), (x0 - 6, n0 - 8, z + 628)], [12, 9], hexc("#808080"), sides=6, rng=rng)
     # the awning: Burmecian blue in two tones, sagging between its posts, its front edge cut in scallops
     k, blues = 10, (hexc(K.PAL["bur_blue"]), hexc("#3d74a6"))
     for i in range(k):
@@ -470,16 +498,16 @@ def build_stall():
             for f in (f0, f1):
                 back = tops[(-1, 1)] * (1 - f) + tops[(1, 1)] * f
                 front = tops[(-1, -1)] * (1 - f) + tops[(1, -1)] * f
-                V.append(back * (1 - fy) + front * fy + np.array([0, -24 * fy, 0]) - UP * 36 * math.sin(math.pi * f) * (0.35 + fy))
+                V.append(back * (1 - fy) + front * fy + np.array([0, -24 * fy, 0]) - UP * 22 * math.sin(math.pi * f) * (0.35 + fy))
         V = np.array(V)
         c = blues[i % 2] * rng.uniform(0.94, 1.05)
         mb("cloth", p).add(V, c, quads=[(j * 2, j * 2 + 1, j * 2 + 3, j * 2 + 2) for j in range(5)])
         e = V[-2:]
         th = np.linspace(0, math.pi, 6)
-        lobe = (e[0] + e[1]) / 2 + (e[1] - e[0])[None, :] * (-np.cos(th) / 2)[:, None] - UP * (np.sin(th) * 32)[:, None]
+        lobe = (e[0] + e[1]) / 2 + (e[1] - e[0])[None, :] * (-np.cos(th) / 2)[:, None] - UP * (np.sin(th) * 26)[:, None]
         mb("cloth", p).add(np.vstack([lobe, [(e[0] + e[1]) / 2]]), c * 0.95, tris=[(j, j + 1, 6) for j in range(5)])
     # on the counter: wrapped goods, a brass scale; against the wall: spears for sale
-    top = z + 286
+    top = z + 300                                                  # (the counter: 286 before the scale pass)
     for (dx, r, cc) in ((40, (42, 30, 24), "#d9cfb6"), (118, (30, 26, 30), "#7f9a6e"), (190, (46, 30, 20), "#35689a"), (250, (26, 24, 26), "#c8b27a")):
         B.blobs(mb("cloth", p), [(x0 + dx, n0 + 40, top + r[2] * 0.6)], r, hexc(cc), rng, lump=0.12)
     sx_ = x1 - 52
@@ -522,11 +550,13 @@ def build_life(f2):
     """What people who fled with what they could carry have set down: washing and bedding on the middle court, jars,
     baskets and a cooking place along the upper court's back edge (behind every walker), bedrolls by the walls."""
     rng = np.random.default_rng(317019)
-    # the washing: a line along the upper court's wall, lower than its lip, behind anyone on the middle court
-    zl = MID + 286.0
+    # the washing: a line along the upper court's wall, behind anyone on the middle court. (The scale pass: it hung at 286,
+    # a person's hip, to stay under the upper court's lip; now at 335, his shoulder (higher, it ran into the flags), and since its cloths stand in front
+    # of that court's edge it is a front piece, 20)
+    zl, p = MID + 335.0, PIECE["washing"]
     for x in (150.0, 790.0):
-        B.tube(mb("wood"), [(x, W23 - 96, MID - 10), (x, W23 - 40, zl + 14)], 7.5, pick(rng, K.POLE, 1, 0.05)[0], sides=5, rng=rng)
-    K.washing(mb, rng, (150.0, W23 - 46, zl), (790.0, W23 - 46, zl - 6))
+        B.tube(mb("wood", p), [(x, W23 - 96, MID - 10), (x, W23 - 40, zl + 14)], 8.5, pick(rng, K.POLE, 1, 0.05)[0], sides=5, rng=rng)
+    K.washing(mb, rng, (150.0, W23 - 46, zl), (790.0, W23 - 46, zl - 6), piece=p)
     # bedding aired on the middle court's wall
     K.drape(mb, rng, (300.0, W12 - 34.0), (1040.0, W12 - 34.0), MID + 12.0, (0.0, -1.0))
     # the upper court's back edge, east of the high ledges: jars, baskets, a cooking place, bedrolls, a child's toy spear
@@ -562,9 +592,11 @@ def build_life(f2):
 def build_west():
     rng = np.random.default_rng(317020)
     for (z, n0, n1) in ((MID, W12 + 30.0, W23 - 44.0), (UPC, W23 + 30.0, W34 - 44.0), (HIGH, W34 + 30.0, BACK + 150.0)):
-        K.masonry(mb, rng, (WEST - 14.0, n0), (WEST - 14.0, n1), z - 4.0, z + 276.0, course=(84.0, 100.0), lichen=0.5)
-        A.box(mb("dressed"), (WEST - 44.0, (n0 + n1) / 2, z + 126.0), (58.0, n1 - n0, 300.0), hexc("#a49c91"))
-        A.box(mb("dressed"), (WEST - 38.0, (n0 + n1) / 2, z + 288.0), (84.0, n1 - n0 + 12, 24.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.05)
+        # (the scale pass: 345 to the top of its coping, was 300: a parapet is 330 to 360)
+        K.masonry(none, rng, (WEST - 14.0, n0), (WEST - 14.0, n1), z - 4.0, z + 276.0, course=(84.0, 100.0), lichen=0.5)
+        K.masonry(mb, np.random.default_rng(3170200 + int(z)), (WEST - 14.0, n0), (WEST - 14.0, n1), z - 4.0, z + 321.0, course=(84.0, 100.0), lichen=0.5)
+        A.box(mb("dressed"), (WEST - 44.0, (n0 + n1) / 2, z + 148.0), (58.0, n1 - n0, 345.0), hexc("#a49c91"))
+        A.box(mb("dressed"), (WEST - 38.0, (n0 + n1) / 2, z + 333.0), (84.0, n1 - n0 + 12, 24.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.05)
     mist = K.mist_fade(MIST)             # every rock that stands in the Mist is the Mist's own colour where it goes in
     # the jump posts off the training ledge: natural stacks with dressed tops
     for (x, n, top, r) in ((-2380, 520, HIGH - 40, 120), (-2700, 260, HIGH - 160, 112), (-2960, 620, HIGH - 260, 108)):
