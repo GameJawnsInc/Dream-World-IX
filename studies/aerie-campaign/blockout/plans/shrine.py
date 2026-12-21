@@ -11,7 +11,7 @@ neck of rock below the Heights' cliff:
     rails cut off at the end and hanging down into the gorge. Across the gap, on the far spur, the FAR ANCHOR POST, and
     the Watch Steps climbing on beyond it. The cut bridge is NOT a door (it becomes one only in the epilogue room
     HG_SHRINE_E). The two main cables were left: they run from a pulley hidden under the stub, sagging low across the
-    gap to the far side's foot (the deserters' basket; the logic pass's `cable_found`);
+    gap to the far side's foot (the deserters' basket);
   - the saddle's SOUTH-EAST FACE, from its front-left corner up to the prow: below it, 400 down, the WINDPIPE SHELF
     (0), reached by a flight cut down the face at its south-west end; over the shelf a cleft splits the face and runs
     due north in under the saddle, a stone wedged across it: the Windpipe's mouth (to_windpipe), going into the dark.

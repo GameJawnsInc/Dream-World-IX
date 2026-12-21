@@ -99,7 +99,7 @@ standoff.
 |---|---|---|---|
 | 1 | **Arrival.** The basket lift brings Freya and Steiner up out of the Mist. The sentry crosses spears at Steiner's armour; Freya vouches for him. | M1 | `arrived` |
 | 2 | **The monastery.** Freya brings the news of Burmecia. They do not trust it, and will not come down while "the outpost" watches the path. Sir Corvin wants to strike first. Mother Ondine asks Freya to find out what the soldiers want. | M2, M4 | `ondine_asked` |
-| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge (grease on the wheel). The long way round through the Windpipe and the Roost. | P1-P5 | `cable_found` |
+| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge. The long way round through the Windpipe and the Roost. | P1-P5 | `shrine_seen` |
 | 4 | **The Stormroc.** The flock scatters. | P5 | `stormroc_down` |
 | 5 | **Thistle Spur.** The sentry panics at Steiner's armour. Sir Konrad. The captain turns down the pardon: she will not go home forgiven while the people she wronged still hide. She admits she marched on Burmecia, with Freya standing in front of her. | P6, G1-G3 | `hilde_confessed` |
 | 6 | **The signal.** Hilde will go over with Freya and tell them herself. Lotte flashes ahead to Rill, the one Burmecian who can read it. | G4 | `peace_signal` |
@@ -307,7 +307,7 @@ fields still carry. **The campaign lane is shared by design** (the live opening 
 it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
 another campaign. Re-check against `flags.py` when the campaign file is written.
 
-Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
+Story flags, in the order they are set: `arrived`, `ondine_asked`, `stormroc_down`,
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
