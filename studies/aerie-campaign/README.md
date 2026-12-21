@@ -591,9 +591,29 @@ piece a walker can get near, half-way up two flights), the three press events ea
 four doors. In the frames a walker behind a net shows through its mesh, one behind the bell frame, a gate post, the
 cistern's rim or the awning is covered, and one in front of them is not.
 
+**The stronger pass** (one final render; `--slab 0 --form 0 --bell 0 --frieze 0` gives back the fourth pass's picture).
+- **The rock in square slabs.** In the game the wall over the tower's foot was a stack of pillows and the lip under
+  the lower court rounded rolls: all three faces now take `slabs()` (the Lift Landing's, copied), the same beds,
+  joints and benches drawn from the same stream (`own_strata`), each bed square with a dark parting at its foot.
+- **The Mist in swells.** It is held calm for 1.1 radii round each far pinnacle, not 2.2 (with the fade that had held
+  the whole middle of the Mist level and plain), its creases, tops and painted sun are stronger (0.75, 0.45, 0.9),
+  its puffs larger (6,000 and 2,500) and the air's haze starts at 20,000, not 12,000. Away from silhouettes its
+  darkest and lightest twentieths went from `#aaa8bc` and `#cbc8d9` to `#9191aa` and `#cbc9d7`, median `#bdbac9`,
+  blue the largest channel; in the picture a lee crease runs behind the bell frame and the swells show.
+- **Bell 5 shows.** It hangs in the lift gate's east face (66 further east): from this camera, south-east of the gate
+  and looking along its opening, the north jamb's reveal had hidden all but its west edge. Now its whole lip shows.
+- **The frieze reads as figures.** Each hooded figure (drawn by the room in place of `kit._hooded`) stands in a
+  darker sunk panel, with a round hood over square shoulders and a deep face: at the game's size a row of pale
+  hooded figures along a dark band, where the kit's pointed hoods in the block's own colour read as carved points.
+- The render sets `transparent_max_bounces = 32` (the plumes and the hearth's smoke are lumps behind lumps).
+- Checks as before (the same four marked rows, the same values within a few tenths); seams 0; the audit flags no
+  spot; 159 front layers (the gate has one slice more). Redeployed at 31701 and walked 63/63
+  (`.harness-runs/20261220-222050-walk_room`): in its frames the bell hangs in the gate, the frieze is a row of
+  figures, the back wall square beds and the Mist swells behind the bell frame.
+
 **Weak**
 - The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
-  tiled cap, and bell 5 in its head is mostly hidden. ~~The lift stair beside it reads as a fluted block.~~ Third
+  tiled cap. ~~Bell 5 in its head is mostly hidden.~~ Stronger pass: it hangs in the gate's east face, its lip shows. ~~The lift stair beside it reads as a fluted block.~~ Third
   polish pass: that was its south cheek, a block per step on a base 1500 deep, each its own shade; `kit.stair(one_cheek=True)`
   makes each cheek one stone. A stepped wall of one tone now; ~~its step edges still show as faint vertical lines.~~
   Fourth polish pass: those were the per-step boxes' buried end faces, a dark hairline down the whole cheek at every
@@ -601,14 +621,17 @@ cistern's rim or the awning is covered, and one in front of them is not.
 - ~~The awning hides most of the stall's goods and the brass scale from this camera.~~ Second polish pass: its front
   edge is 470 over the court (was 430), the scallops 32 deep (were 44); the back edge has not moved. From the camera's
   28 degrees the row of goods and the scale show under it.
-- The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.
+- ~~The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.~~
+  Stronger pass: calm half as far round the far pinnacles, stronger tones, larger puffs, the haze further off; it
+  shows swells and a lee crease. Still a sea of swells rather than of separate clouds at this distance.
 - ~~The pine stacks are pale, the parapet's plume a paler column left of the bell frame.~~ Polish pass: that column was
   the plume standing in front of the northern stack (a dry run without it showed the stack); the plume now climbs east
   of the stack and tops out under the upper court, and both stacks take `pinnacle(ledges=0.5, beds=0.8)`: the pine
   stands on stepped, bedded grey rock. The southern plume is still slight.
 - ~~The spear rack's blue strips are small on screen.~~ Polish pass: 170 long and 36 wide (were 120 by 24), a blue band
   along the rack's top bar at game size. Its look-at message said every place is empty; it now says two are left.
-- The frieze of hooded figures reads as carved points, not as figures, at game size.
+- ~~The frieze of hooded figures reads as carved points, not as figures, at game size.~~ Stronger pass: pale figures
+  with round hoods in dark sunk panels; at game size a procession, though each figure is still only 10 pixels high.
 - ~~The middle terrace's rill and the spouts are thin.~~ Second polish pass: the three channels 60 wide (the kit's 46),
   the two wall spouts' threads 18 (were 8) and the nets' falls 16 (the kit's 5, now drawn by the room): each fall reads
   as a pale thread down its wall at game size.
