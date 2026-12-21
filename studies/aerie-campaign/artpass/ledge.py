@@ -296,7 +296,18 @@ def head_where(V):
 
 def gorge_uv(V, g=None):
     """uv.x of the rock: which fade colour (see HEAD_K)."""
-    return np.maximum((gorge_of(V) if g is None else g) / HEAD_K, head_where(V))
+    return np.maximum((gorge_of(V) if g is None else g) / HEAD_K, head_where(V)) * (1.0 - rise_of(V))
+
+
+# (the scale pass: the slot's deep Mist ended on the bay's pale bank in a level line and two upright ones, a dark box standing
+# in the Mist. The deep colour goes up into the bay's before it gets there, by the canvas row, so the slot has no foot)
+RISE_ROWS = (262.0, 340.0)
+
+
+def rise_of(V):
+    """0..1: how far the cleft's deep Mist has gone back into the bay's colour, by the canvas row (0 above the bridge)."""
+    _c, row = canvas(V[:, 0], V[:, 1], V[:, 2])
+    return sm((row - RISE_ROWS[0]) / (RISE_ROWS[1] - RISE_ROWS[0]))
 
 
 def lower_face(rng, line, top, **kw):
@@ -798,6 +809,7 @@ def build_mist():
     g = np.maximum(gorge_of(V), sk ** 0.6)[:, None]
     # (and toward the cleft's head all the way into the gorge's deep Mist, as the rock there goes: head_where)
     tint = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), (0.25 + 0.75 * head_where(V))[:, None])
+    g = g * (1.0 - rise_of(V))[:, None]
     mb("mist").add(V, C * (1 - g) + C * tint * g, quads=np.concatenate(tmp.Q), smooth=True)
     # ---- the open sea, through the notch: a level floor of cloud going into the sky's colour at the horizon (this
     # camera's horizon is above the canvas: the notch's top is the far Mist, 27,000 off)
