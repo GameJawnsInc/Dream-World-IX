@@ -2477,6 +2477,32 @@ rail** (front piece 10) stands anyone on the planks: the frames at the first pos
 break show its posts and ropes over him. In front of it stands only a walker on the landing south of the first
 post, and he is not covered. On the stringer the feet land on the stubs' boards.
 
+**The stronger pass: the cleft's head no stair, the slot blue to its foot, the rock in slabs** (one final;
+`--slab 0 --form 0 --sill 0 --rain 0` gives back the fourth pass's picture). The fourth pass judged first, in its walk
+(`20261220-165906`): the flag and the bedded high wall read as meant, nothing worse. Then:
+- **The cleft's head read as a stair.** From the planks, the break and the stringer the sill's face, its beds lit on top
+  and dark under, filled the slot between the ledges on both walls from the stringer's row up to the saddle: a flight
+  of steps climbing to a pass, a floor, so no depth. The sill is rock only just under its saddle now and gone into the
+  gorge's deep Mist below (`head_fade`), the cleft's walls toward its head go into it from 160 down, and there and
+  anywhere in the slot below 1,500 the fade colour is STYLE.md's deep Mist (`#8e90ad`), not a quarter of the way to it
+  (`head_where`, `HEAD_K`); at the head it deepens as it goes down (`HEAD_DEEP`: all one blue it was a river in a
+  gorge). The sunk bank takes the same colour. On the plate, game rows 140 to 210 in the slot went from a median value
+  of 61 (the dark steps) to 141, blue the largest channel; under the break (rows 250 to 300) from 152 to 114, and the
+  slot's foot (343 to 353) from 154 to 116: the slot runs down blue from the notch off the frame's bottom.
+- **The rock in square slabs.** The east wall over the bare shelf was a stack of rounded rolls in the game, the tower
+  stacked pillows. Every face of the path's bedding takes `slabs()` (the Flag Stair's, copied, with `GaleStrata`'s proud
+  beds, flutes, master joints and profile kept): square beds with a dark parting at the foot, and each master joint a
+  square groove with its pier a plane standing proud (`PIER`; the kit's step fell away evenly over 520, so each block was
+  a slope). 43 in a hundred of the east wall's window pixels moved by more than 10 levels, 27 of the tower's.
+- **The bank in swells** (`FOOT_R`, `SEA_SWELL`, `SEA`: the Flag Stair's), held plain and low where it sinks into the
+  slot and in front of its mouth (with the stronger tops it drew a pale rim across the slot's foot again). Most of the
+  new form lies under the window: in the game's rows 8 in a hundred of the bay's pixels moved.
+- Seams 0, the audit flags none of 887 (the most 0.4 in a hundred of a walker, as before), `art.py mist --below -1200`
+  median `#b6b4c5`, darkest twentieth `#595b72` (the slot), blue the largest on all of it; in the window's rows its
+  lightest twentieth is `#b9b3c7`, as before. `check`: the same three marks. Red: 103 picture pixels, all near black
+  (value 43 at most). No other room is built from this scene. Redeployed in place at 31705 and walked **44/44**
+  (`.harness-runs/20261221-003228-walk_room`).
+
 **What is weak** (the polish pass's changes marked)
 - **The Mist reads from the west half only** (above), and nowhere as "a long way down": it is close under the
   lips because the window is. ~~Under the bridge the bank was a floor a plank's length down~~ **Polish pass:** the
@@ -2514,7 +2540,8 @@ post, and he is not covered. On the stringer the feet land on the stubs' boards.
   foot (`STRUTS`, `kit.plank_walk(struts=)`, default None: as before), the fourth snapped. Still five dark strokes.
 - **The cloud's shadow** has the darkness of any shade (`#404048`); in the frames it reads as a shadow that
   crosses the beds, but a reader could take its upper part for an overhang's.
-- **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief.
+- **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief. (Stronger pass: 1.7 times
+  longer and half again darker, but most of them are on the high walls above the window.)
 - **At the stringer's south edge** some stubs stop short of the walkable strip's edge (the strip is 250 wide, the
   beam 86): a walker who hugs that edge stands a pixel or two off the wood. The jump will take the player over it.
 
