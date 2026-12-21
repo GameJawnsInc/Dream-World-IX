@@ -155,6 +155,11 @@ The six questions of the draft, each answered as drafted:
 6. **How much is too much:** all 27 scenes are built; the owner decides any cuts at the playtest (the candidates were
    S04, S06, S23 and ATE-C).
 
+**The double agent (2026-12-21).** The owner asked why the spur would send a coded signal nobody can read when Freya
+could walk back and tell them. The answer, the owner's idea: one Burmecian can read it. Corvin's trainee, named Rill
+in the draft, is his spy on the spur and the spur's friend at the Bells. S13, S14, S15, S18 and S20 are redrafted
+round that, **a draft for the owner to edit**. New NPC rows it needs: Rill in M4 (S15) and at the shrine (S20).
+
 ## How it gets wired (later)
 
 When the script is agreed, per room:
