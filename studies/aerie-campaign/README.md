@@ -3102,7 +3102,10 @@ ellipse (it missed the wall); lichen in the palette's own colours (yellow and te
 between a post's cut and the floor's edge (the router did not come out: twice).
 
 **What is weak**
-- **The picture is smooth at game size** (the check's four marks): large pale floors and the Mist.
+- ~~The picture is smooth at game size (large pale floors and the Mist)~~ (stronger pass, below): flat 4-by-4 blocks
+  24.4 for 31.8 (the band's top 24.5); the check keeps three marks (the two saturations, the path's own; hard steps
+  14.5) and one of fine detail (2.4).
+- ~~The winch ledge's pillar has a rounded front corner~~ (stronger pass): the far lip's turns cut over 14, not 46.
 - ~~The windbreak is small and half behind the mirror's head~~ ~~The long flight reads as slabs~~ (the follow-up's
   items 2 and 3 answered both: twelve treads, a 300 wall with its lee lifted).
 - ~~The hanging cliffs are still pillowy~~ ~~The winch ledge's pillar keeps the module's bedding~~ **Polish pass:
@@ -3148,6 +3151,34 @@ between a post's cut and the floor's edge (the router did not come out: twice).
   (`.harness-runs/20261220-175725-walk_room`; `watch-arrive-e2.png`, `watch-spot2.png`). Floors not retextured (they
   are `gorge.py`'s, shared with the Shrine). Free memory 15.7 GB before the final.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
+- **Stronger pass: the rock in square slabs on both sides, the Mist in swells, the floors jointed** (one final;
+  `-- --near 0 --flute 1 --corner 0 --form 0 --floor 0` gives back the fourth pass: with those the dry run's `rgb`,
+  `index`, `depth` are `e481ec69`, `2fa38332`, `f73e37a8`, the arrays the Shrine's stronger pass recorded). The fourth
+  pass judged first in its walk (`20261220-175725`): its slabs held; down the left of every frame from the rim and the
+  winch ledge the Shrine's side was still a stack of rounded rolls, the Mist one flat field, the bank over the rim
+  path a row of dark upright ribs, the winch ledge's chamfer a round column.
+  - **The Shrine's side in slabs**, as the Shrine's own stronger pass draws it (`near_rock(faces=)`: the prow, the lower
+    shelf's faces, the massif); this side's rim face and bank too (`far_rock(faces=)`). The same beds at the same heights.
+  - **The flutes a third as deep** (`watch.py: SlabBeds`, `--flute`, 17 to 5): the sun rakes this room's south faces
+    and the fluted beds' grooves were the bank's ribs and the lip's corrugation under the kerbs.
+  - **The far lip's turns over 14** (`hang=dict(..., corner=14)`, `--corner`; was 46): the ledge's chamfer is a flat
+    face between two arrises. The floor follows the face's lip; the walkmesh is the plan's.
+  - **The Mist in swells** (`mist(sea=)`, the Shrine's settings, one sea for both rooms): the open Mist's median
+    `#bebbcc` (was `#bbb8ca`), lightest twentieth `#e1dfed` (was `#c4c2d3`), blue the largest on all of it; its value
+    spread at game size 4.7 to 24.7 (bottom left) and 4.7 to 20.4 (bottom right), its flat 4-by-4 blocks 50% to 22%
+    and 18%. The gorge's channel the same (`#8e90ae`, was `#8f91ae`); no edge where the two meet.
+  - **The floors** (`gorge.stone_floor`, through `far_rock`/`far_east` `floor=`, and this file's runs east): the rim,
+    ledge, bank top and top landing with joints 1.6 times as plain, half the bleach, a weathered tone in patches 50
+    and 170 across (0.22). The top landing's median `#d2c3b3` for `#e5d6c5`.
+  - `gorge.py` gained only defaulted keywords (`stone_floor`, `far_rock(floor=)`, `far_east(floor=)`): the Shrine's dry
+    run (`--scale 4 --npz`) `rgb` `a4b8e701`, `index` `e08c9e33`, `depth` `03541407`, `dry.png` `de4a9b54`, before and
+    after. Three full-size tests, one final: seams 0; the audit 0 spots over 2% (499 render pixels, as before); lint
+    clean, the probe without warnings. Redeployed in place; walked **36 of 36** on the first try
+    (`.harness-runs/20261221-031430-walk_room`; `watch-arrive-e0.png`, `watch-spot2.png`). Before and after at the
+    game's size: `out/watch/crops/stronger_e0.png`, `stronger_winch.png`; the fourth pass's flat picture is kept as
+    `out/watch/flat_art_prestrong.png`.
+  - The field file: its header still called the art a blockout, and the mirror's look-at spoke of a crank (the post
+    has a lever): both mended.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to
 `gorge.py` and after the last: `rgb`, `index`, `depth` of `out/shrine/render_dry.npz` are sha1 `a0794cd0`, `e08c9e33`,

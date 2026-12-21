@@ -255,6 +255,27 @@ def on_face(face, x, n, h, out=3.0):
     return face.at(s_near(face, x, n), h, out=out)
 
 
+def stone_floor(X, N, floor=None, **kw):
+    """``kit.limestone_floor(X, N, **kw)`` with ``floor``'s changes (None = exactly that call: the Shrine's floors).
+    ``floor``: 'joints' and 'pale' scale those keywords; 'mottle' adds a weathered tone in patches 50 and 170 across
+    (that share of the colour, up and down); any other key ('rows', 'cross') replaces. The Watch Steps' stronger pass:
+    its large pale floors were flat at the game's size."""
+    if not floor:
+        return K.limestone_floor(X, N, **kw)
+    f = dict(floor)
+    mottle = float(f.pop("mottle", 0.0))
+    for key, base in (("joints", 1.0), ("pale", 0.0)):
+        if key in f:
+            kw[key] = kw.get(key, base) * float(f.pop(key))
+    kw.update(f)
+    c, g = K.limestone_floor(X, N, **kw)
+    if mottle:
+        X, N = np.asarray(X, float), np.asarray(N, float)
+        t = (B.fbm(X / 50.0 + 3.1, N / 50.0, 3, 71) - 0.5) + 0.7 * (B.fbm(X / 170.0, N / 170.0 + 1.7, 2, 73) - 0.5)
+        c = c * (1.0 + mottle * t)[..., None]
+    return c, g
+
+
 def _inside(x, n, poly):
     """Whether plan points lie inside a polygon (even-odd)."""
     P = np.asarray(poly, float)
@@ -565,7 +586,7 @@ class Gorge:
         K.plan_floor(self.mb, shelf, lambda X, N: H_SHELF - 10.0 * shelf_col(X, N)[1], lambda X, N: shelf_col(X, N)[0], step=12.5)
 
     # ---- THE FAR SIDE
-    def far_rock(self, *, high=None, steps=None, hang=None, high_face=None, faces=None):
+    def far_rock(self, *, high=None, steps=None, hang=None, high_face=None, faces=None, floor=None):
         """The far side's rock and plain floors (see the module's docstring). ``high``: bedding arguments over ``BED``
         for the high wall behind the bank (None = as the Shrine's finals drew it; the Watch Steps' frames from its top
         landing are half this wall, and it gives the massif's thin unjointed beds). ``steps``: arguments over the long
@@ -575,7 +596,8 @@ class Gorge:
         hard beds on a finer mesh, the same beds at the same heights). ``high_face``: keywords over the high wall's
         ``_standing`` call (None = as the Shrine's finals drew it; the Watch Steps' second polish: ``beds``, ``step``).
         ``faces``: {'rim' | 'bank': keywords over that face's ``_standing`` call} (None = as the Shrine's fourth pass drew
-        them; the Shrine's stronger pass: square slabs)."""
+        them; the Shrine's stronger pass: square slabs). ``floor``: ``stone_floor``'s changes for the rim's, the
+        ledge's and the bank top's floors (None = as the Shrine draws them; the Watch Steps' stronger pass: plainer joints, a weathered tone)."""
         fk = faces or {}
         far = self._hanging("far", 11, FAR_LIP, far_top, **(hang or {}))
         # the rim's face over the winch ledge, as far east as the winch flight's cutting
@@ -609,33 +631,34 @@ class Gorge:
         def rim_col(X, N):
             way = [(p[0] + WIDER[0], p[1] + WIDER[1]) for p in ((600.0, 3300.0), (700.0, 2300.0), (860.0, 1000.0), (1010.0, -200.0), (1130.0, -960.0), (1560.0, -620.0))]
             w = np.clip(1 - (K.path_dist(X, N, way) - 50.0) / 170.0, 0, 1)
-            c, g = K.limestone_floor(X, N, worn=0.6 * w, seed=31, turn=12.0, pale=0.35, joints=0.9)
+            c, g = stone_floor(X, N, floor, worn=0.6 * w, seed=31, turn=12.0, pale=0.35, joints=0.9)
             return c, g
         K.plan_floor(self.mb, poly, lambda X, N: H_RIM - 10.0 * rim_col(X, N)[1], lambda X, N: rim_col(X, N)[0], holes=[hole], step=16.0)
         k_l = np.nonzero(tops < H_LEDGE + 1.0)[0]
         ledge = [tuple(p) for p in lip[k_l[0] + 1:k_l[-1] - 3]] + [(X_LEDGE_E + OVER, LEDGE_N + 110.0), (FAR_LIP[7][0] - 20.0, LEDGE_N + 110.0)]
 
         def ledge_col(X, N):
-            c, g = K.limestone_floor(X, N, seed=37, turn=-8.0, pale=0.3, joints=0.9)
+            c, g = stone_floor(X, N, floor, seed=37, turn=-8.0, pale=0.3, joints=0.9)
             ft = np.clip(1 - (LEDGE_N - N - 8.0) / 70.0, 0, 1) * (0.5 + 0.8 * B.fbm(X / 19.0, N / 19.0 + 5, 2, 43))
             return c * (1 - 0.18 * np.clip(ft, 0, 1))[..., None], g
         K.plan_floor(self.mb, ledge, lambda X, N: H_LEDGE - 10.0 * ledge_col(X, N)[1], lambda X, N: ledge_col(X, N)[0], step=16.0)
         # the bank's top (the hollow's level) back under the high wall, and the gorge's head behind both lips
         bank_top = bank.line - bank.nrm * (0.14 * (BANK - H_RIM) - OVER)
         K.plan_floor(self.mb, [tuple(p) for p in bank_top] + [tuple(p) for p in K.offset_line(FAR_HIGH[:6], 150.0)[::-1]],
-                     lambda X, N: BANK - 4.0 + 12.0 * (B.fbm(X / 260.0, N / 260.0, 2, 57) - 0.5), lambda X, N: K.limestone_floor(X, N, seed=41, joints=0.8, pale=0.4)[0],
+                     lambda X, N: BANK - 4.0 + 12.0 * (B.fbm(X / 260.0, N / 260.0, 2, 57) - 0.5), lambda X, N: stone_floor(X, N, floor, seed=41, joints=0.8, pale=0.4)[0],
                      step=25.0)
         K.plan_floor(self.mb, [(HEAD[0] + dx, HEAD[1] + dn) for dx, dn in ((-130.0, -140.0), (470.0, -300.0), (870.0, -260.0), (750.0, 640.0), (-150.0, 590.0))],
                      lambda X, N: (HS + H_RIM) / 2 - 8.0 + 14.0 * (B.fbm(X / 200.0, N / 200.0, 2, 59) - 0.5), lambda X, N: K.limestone_floor(X, N, seed=47, joints=0.8)[0] * 0.92,
                      step=25.0)
         return self.faces
 
-    def far_east(self, *, east=None, top=None, hang=None):
+    def far_east(self, *, east=None, top=None, hang=None, floor=None):
         """The Watch Steps' own east part, PLAIN (not seen from the Shrine: that room's pass may redraw all of it): the
         rim's front lip and the top landing's hanging to the Mist, the top landing's west wall over the rim, the top
         landing's floor, and the winch flight as plain cut steps. ``east``: bedding arguments over ``HANG`` for the big
         hanging face (the Watch Steps' brief: built in beds and joints); ``top``: that face's top as a function (x, n),
-        ``east_top`` when None; ``hang``: more keywords over its ``_hanging`` call (``step``, ``beds``)."""
+        ``east_top`` when None; ``hang``: more keywords over its ``_hanging`` call (``step``, ``beds``); ``floor``:
+        ``stone_floor``'s changes for the top landing's floor (None = as before)."""
         self._hanging("east", 21, FAR_EAST, east_top if top is None else top, strata=east, **(hang or {}))
         s0, s1 = STEPS
 
@@ -650,7 +673,7 @@ class Gorge:
         hole = [(X_WALL - 10.0, s0[1] - WP.STEPS_HW), (s1[0], s0[1] - WP.STEPS_HW), (s1[0], s0[1] + WP.STEPS_HW), (X_WALL - 10.0, s0[1] + WP.STEPS_HW)]
         K.plan_floor(self.mb, [tuple(p) for p in lip[k_t[0] + 2:]] + [(4600.0 + WIDER[0], top_n + 200.0), (X_WALL + 0.05 * (H_TOP - H_RIM) - OVER, top_n + 200.0),
                                (X_WALL + 0.05 * (H_TOP - H_RIM) - OVER, RIM[10][1])],
-                     lambda X, N: H_TOP - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
+                     lambda X, N: H_TOP - 10.0 * stone_floor(X, N, floor, seed=61, joints=0.9)[1], lambda X, N: stone_floor(X, N, floor, seed=61, pale=0.4, joints=0.9)[0],
                      holes=[hole], step=16.0)
         # the winch flight (ledge -> rim): plain steps cut in the rock (the Watch Steps themselves are in far_rock)
         K.rock_steps(self.mb, self.rng(24), WINCH_FLIGHT[1], WINCH_FLIGHT[0], H_LEDGE, H_RIM, 130.0, dress=0.4, wear=0.5, kerb=None, cut_to=H_RIM,
