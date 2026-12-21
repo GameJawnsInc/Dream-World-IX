@@ -107,6 +107,7 @@ own list is. The Shrine, the Watch Steps, the Windpipe's mouths and the Roost st
     and ``cloud_shadow`` takes ``edge`` (how much of the ellipse is fade: 0.8 as before; 0.45 on a cliff seen through
     the game's window)
 """
+import copy
 import math
 import sys
 from pathlib import Path
@@ -2793,7 +2794,7 @@ def chimney(mb, rng, centre, size, base, top, *, plume=900.0, wind=WIND, piece=0
 
 
 # --------------------------------------------------------------------------- the camp's forge
-def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0, stack=1500.0, plume=950.0, wind=WIND, piece=0):
+def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0, stack=1500.0, plume=950.0, low=0.0, snug=False, wind=WIND, piece=0):
     """The camp's forge (the Drill Yard's brief: a lean-to of ribs and planks with a stone chimney, the fire's glow inside,
     an anvil, a quench trough, blades on a rack and, beside them, mended pots and a ploughshare: they mean to stay alive,
     not to fight). The Drill Yard; the camp as the Spur Gate and the Signal Tower see it.
@@ -2806,6 +2807,10 @@ def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0,
     ``plume`` of smoke downwind. West of the hearth the bellows and the anvil on its stump with a hammer left on it; a
     quench tub by the east post; coal heaped at the back; along the west side a rack of blades and under its far end a
     shelf with two mended pots and a ploughshare leaning by it; tools on pegs under the front beam, squared up.
+    ``low`` how much lower the hearth (its chimney with it), the bellows and the anvil stand: at 0 the hearth's top is 340
+    up and the anvil's 330, a person's shoulders (he is 530 to the hat's tip); 60 puts them at his waist.
+    ``snug`` True = the roof is filled up to the chimney both sides (False leaves a slot 60 to 90 wide on one side of it,
+    the sky through the roof from eave to ridge, wherever the planks' widths do not come out even with the stack).
     ``lit`` True = the coals and flames glow ('flame'); False = cold coals (the lamps-out render of a lamps pair).
     Returns the fire's place (x, n, up): put the room's light there (``S.point``, about 90: in this sun the fire shows
     only inside its shed) and name it in the room's lights.json."""
@@ -2827,15 +2832,24 @@ def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0,
     cut = (hn_ + 20.0 - (fz0 - 34.0)) / math.cos(th) - 40.0         # and up it: the roof stops short of the stack there
     hull_planks(mb, rng, (fx0 - 30, fz0 - 34, front + 4.0), (1, 0, 0), slope, fx1 - fx0 + 60, span, upright=True, plank=165.0, stripe="wander",
                 ragged=22.0, bare=0.25, rivets=300.0, keep=lambda s, h: abs(s - hs) > 150, piece=piece)
+    if snug:                                                        # the slots left between those planks and the stack's own strip
+        pw_ = (fx1 - fx0 + 60) / max(1, int(round((fx1 - fx0 + 60) / 165.0)))
+        mids = (np.arange(int(round((fx1 - fx0 + 60) / pw_))) + 0.5) * pw_
+        gone = mids[np.abs(mids - hs) <= 150]
+        tw = copy.deepcopy(rng)
+        for a_, b_ in ((gone.min() - pw_ / 2, hs - 128.0), (hs + 128.0, gone.max() + pw_ / 2)):
+            if b_ - a_ > 12.0:
+                hull_planks(mb, tw, (fx0 - 30 + a_, fz0 - 34, front + 3.0), (1, 0, 0), slope, b_ - a_, span - 8.0, upright=True, plank=b_ - a_, stripe=None,
+                            bare=0.5, rivets=300.0, piece=piece)
     hull_planks(mb, rng, (fx0 - 30 + hs - 150, fz0 - 34, front + 4.0), (1, 0, 0), slope, 300.0, cut, upright=True, plank=150.0, stripe=None,
                 bare=0.4, rivets=None, piece=piece)
     # the hearth: a block of dry stone, the coals on it; the chimney's breast on its back half, a black mouth over the coals
-    hxw, hnw, top = 250.0, 170.0, 340.0
+    hxw, hnw, top = 250.0, 170.0, 340.0 - low                       # (built as it was and stood ``low`` deeper in the ground)
     A.box(mb("dark", piece), (hx_, hn_, top / 2 - 5), (2 * hxw - 60, 2 * hnw - 60, top - 10), B.hexc("#1c1a1a"))
     ring = [(hx_ - hxw + 30, hn_ - hnw + 30), (hx_ + hxw - 30, hn_ - hnw + 30), (hx_ + hxw - 30, hn_ + hnw - 30), (hx_ - hxw + 30, hn_ + hnw - 30),
             (hx_ - hxw + 30, hn_ - hnw + 30)]
-    dry_wall(mb, rng, ring, -10.0, top, thick=60.0, course=56.0, cap=24.0, cap_over=6.0, piece=piece)
-    chimney(mb, rng, (hx_, hn_ + 95), (250.0, 150.0), top - 10.0, stack, plume=plume, wind=wind, piece=piece)
+    dry_wall(mb, rng, ring, -10.0 - low, top, thick=60.0, course=56.0, cap=24.0, cap_over=6.0, piece=piece)
+    chimney(mb, rng, (hx_, hn_ + 95), (250.0, 150.0), top - 10.0, stack - low, plume=plume, wind=wind, piece=piece)
     mb("dark", piece).add([(hx_ - 112, hn_ + 17, top + 4), (hx_ + 112, hn_ + 17, top + 4), (hx_ + 112, hn_ + 17, top + 200), (hx_ - 112, hn_ + 17, top + 200)],
                           B.hexc("#0d0b0a"), quads=[(0, 1, 2, 3)])
     stones(mb("dressed", piece), [(hx_, hn_ + 12, top + 214)], (262, 40, 30), 0.0, B.pick(rng, DRY_STONE, 1, 0.04) * 0.6, rng, chip=0.05)   # its lintel, sooted
@@ -2848,18 +2862,18 @@ def forge_shed(mb, rng, rect, *, hearth=None, lit=True, front=720.0, back=960.0,
     else:
         B.blobs(mb("clay", piece), fire, (30, 26, 16), B.pick(rng, ["#3a3634", "#2e2b2a", "#46413e"], len(fire), 0.1), rng, lump=0.25, rings=4, segs=7)
     # the bellows on their block, the anvil on its stump with a hammer left on it, the quench tub, the coal
-    bl = np.array([hx_ - hxw - 150.0, hn_ - 20, 0.0])
+    bl = np.array([hx_ - hxw - 150.0, hn_ - 20, -low])
     mb("clay", piece).add([bl + (0, -90, 200), bl + (0, 90, 200), bl + (150, 26, 250), bl + (150, -26, 250), bl + (0, -90, 330), bl + (0, 90, 330),
                            bl + (150, 26, 280), bl + (150, -26, 280)], B.hexc("#5a4638"), quads=_BOXQ)
     A.box(wood, bl + (60, 0, 100), (150, 150, 200), B.pick(rng, RIB, 1, 0.05)[0])
     B.tube(metal, [bl + (150, 0, 266), bl + (240, 0, 300)], [14, 8], B.hexc("#3d3f44"), sides=6)
     ax, an = fx0 + 230.0, fz0 + 130.0
-    B.lathe(mb("bark", piece), [(84, -10), (88, 120), (80, 232)], (ax, an, 0.0), B.pick(rng, PINE_BARK, 1, 0.05)[0], segs=12, wobble=0.05, close_top=True)
-    A.box(metal, (ax, an, 300), (190, 76, 60), B.hexc("#3d3f44"))
-    A.box(metal, (ax, an, 250), (90, 56, 44), B.hexc("#35373c"))
-    B.tube(metal, [(ax + 95, an, 305), (ax + 190, an, 312)], [26, 6], B.hexc("#3d3f44"), sides=8)
-    B.tube(wood, [(ax - 40, an - 50, 330), (ax - 10, an - 46, 338), (ax + 160, an - 20, 420)], 6.0, B.pick(rng, SPAR, 1, 0.05)[0], sides=5, rng=rng)
-    A.box(metal, (ax - 44, an - 50, 342), (60, 28, 28), B.hexc("#44464b"))
+    B.lathe(mb("bark", piece), [(84, -10), (88, 120), (80, 232)], (ax, an, -low), B.pick(rng, PINE_BARK, 1, 0.05)[0], segs=12, wobble=0.05, close_top=True)
+    A.box(metal, (ax, an, 300 - low), (190, 76, 60), B.hexc("#3d3f44"))
+    A.box(metal, (ax, an, 250 - low), (90, 56, 44), B.hexc("#35373c"))
+    B.tube(metal, [(ax + 95, an, 305 - low), (ax + 190, an, 312 - low)], [26, 6], B.hexc("#3d3f44"), sides=8)
+    B.tube(wood, [(ax - 40, an - 50, 330 - low), (ax - 10, an - 46, 338 - low), (ax + 160, an - 20, 420 - low)], 6.0, B.pick(rng, SPAR, 1, 0.05)[0], sides=5, rng=rng)
+    A.box(metal, (ax - 44, an - 50, 342 - low), (60, 28, 28), B.hexc("#44464b"))
     tx, tn = fx1 - 90.0, fz0 + 120.0
     A.barrel(B, mb, rng, (tx, tn, 0.0), r=96.0, h=150.0, lid=False, colours=SHIP_TIMBER + SILVER, piece=piece)
     ta = np.linspace(0, 2 * math.pi, 17)[:-1]
@@ -2940,6 +2954,14 @@ def tufts(mb, rng, pts, size=(40.0, 90.0), *, blades=12, colours=None, wind=WIND
     base = np.repeat(pts, blades, axis=0) + rng.normal(0, 1, (M * blades, 3)) * (h * 0.16)[:, None] * np.array([1, 1, 0])
     lean = w[None, :] * rng.uniform(0.2, 0.7, (M * blades, 1)) + rng.normal(0, 0.3, (M * blades, 3)) * np.array([1, 1, 0])
     B.blades(mb("leaf", piece), base, lean, h * rng.uniform(0.6, 1.0, M * blades), h * 0.07 + 2, B.pick(rng, list(colours or DRY_GRASS), M * blades, 0.1), rng)
+
+
+def _again(mb, rng, build, *old, new):
+    """Build a part at another size with every random number after it unchanged: the part as it was is drawn into nothing
+    from ``rng`` itself, and the new one built from a copy of the stream taken before it."""
+    twin = copy.deepcopy(rng)
+    build(lambda *_a, **_k: B.MB(), rng, *old)
+    return build(mb, twin, *new)
 
 
 # --------------------------------------------------------------------------- the *Thistle*: the upturned hull
@@ -3028,7 +3050,7 @@ class Hull:
 def upturned_hull(mb, rng, stern, *, yaw=0.0, length=2800.0, beam=520.0, height=780.0, strip=0.16, ragged=1.0, plank=180.0,
                   run=(1100.0, 1500.0), rib_gap=190.0, bare=0.1, patchy=0.6, light=1.0, stripe_row=1, stripe_w=66.0, sheer=170.0,
                   hatches=((0.36, 0.9), (0.6, 0.9), (0.8, 0.9)), ropes=(0.3, 0.52, 0.73, 0.9), footing=True, bulkhead=True,
-                  pipe=(0.44, 0.62), emblem=None, wind=WIND, piece=0):
+                  pipe=(0.44, 0.62), emblem=None, door=None, wind=WIND, piece=0):
     """The *Thistle*'s hull, turned over: keel up, lying on its gunwales, the barracks (STYLE.md, *The Spur's kit*; the
     Drill Yard's brief, change 1). It must read as a BOAT: the keel a dark spine on top running down into the stem at the
     bow, the turn of the bilge, the sides drawing in to the stem, the planks in rows along its length (pink, more
@@ -3060,6 +3082,7 @@ def upturned_hull(mb, rng, stern, *, yaw=0.0, length=2800.0, beam=520.0, height=
                 (0.475, 0.855, 0.985): on the topside by the gunwale, upside down as the ship is). None = none: the
                 Drill Yard's camera sees that part of the flank steeply and in shade, and its thistle is beside the
                 name on the cabin's transom, where STYLE.md puts it. t and q as ``Hull.surf``.
+    ``door``    (clear width, height) of the bulkhead's door; None = the first one, 244 x 442 (a person is 530)
     Everything stands inside ``beam`` + 100 of the keel line. Returns the ``Hull`` (``hull.surf``, ``hull.at`` to put
     things on it and beside it; ``hull.cut`` where the planking starts; ``hull.bulkhead`` how far along the bulkhead is)."""
     H = Hull(stern, yaw, length, beam, height, sheer=sheer)
@@ -3172,24 +3195,31 @@ def upturned_hull(mb, rng, stern, *, yaw=0.0, length=2800.0, beam=520.0, height=
             stones(mb("dressed", piece), C, S_, Y, B.pick(rng, DRY_STONE, len(C), 0.07), rng)
     # the bulkhead that shuts the planked part, a door in its middle
     H.bulkhead = planked + 16.0
-    if bulkhead and planked < length * 0.9:
+
+    def bulk(mb, rng, dw, dh):
+        m, wood = mb("paint", piece), mb("wood", piece)
         tb_ = H.bulkhead / length
         bb = H.half_beam(tb_)
         xs = np.arange(-bb + 40, bb - 30, 74.0)
         hs_ = np.array([H.inside_height(tb_, x) - H.base - 16 for x in xs])
-        ok = (hs_ > 60) & (np.abs(xs) > 132)
+        ok = (hs_ > 60) & (np.abs(xs) > dw + 10)
         p0 = np.array([H.at(x, H.bulkhead, H.base) for x in xs[ok]])
         cl = np.array([B.pick(rng, SILVER if rng.uniform() < 0.45 else (HULL_PINK if rng.uniform() < 0.6 else SHIP_TIMBER), 1, 0.07)[0] for _ in range(int(ok.sum()))])
         B.planks(m, p0, UP, -H.ex, hs_[ok], 70.0, 16.0, cl, rng=rng)
-        over = np.array([H.at(x, H.bulkhead, H.base + 470) for x in xs[~ok & (np.abs(xs) <= 132)]])    # the boards over the door
+        over = np.array([H.at(x, H.bulkhead, H.base + dh + 8) for x in xs[~ok & (np.abs(xs) <= dw + 10)]])    # the boards over the door
         if len(over):
-            oh = np.array([H.inside_height(tb_, x) - H.base - 16 - 470 for x in xs[~ok & (np.abs(xs) <= 132)]])
+            oh = np.array([H.inside_height(tb_, x) - H.base - 16 - (dh + 8) for x in xs[~ok & (np.abs(xs) <= dw + 10)]])
             B.planks(m, over, UP, -H.ex, np.maximum(oh, 20.0), 70.0, 16.0, B.pick(rng, SILVER, len(over), 0.07), rng=rng)
         d0 = H.at(0, H.bulkhead - 10, H.base)
-        mb("dark", piece).add([d0 - H.ex * 122, d0 + H.ex * 122, d0 + H.ex * 122 + UP * 462, d0 - H.ex * 122 + UP * 462], B.hexc("#15110f"), quads=[(0, 1, 2, 3)])
+        mb("dark", piece).add([d0 - H.ex * dw, d0 + H.ex * dw, d0 + H.ex * dw + UP * dh, d0 - H.ex * dw + UP * dh], B.hexc("#15110f"), quads=[(0, 1, 2, 3)])
         for sx in (-1, 1):
-            timber(wood, [d0 + H.ex * sx * 138 - H.ey * 8, d0 + H.ex * sx * 138 - H.ey * 8 + UP * 480], 34.0, 26.0, B.pick(rng, RIB, 1, 0.06)[0], up=H.ey, rng=rng)
-        timber(wood, [d0 - H.ex * 160 - H.ey * 8 + UP * 482, d0 + H.ex * 160 - H.ey * 8 + UP * 482], 30.0, 34.0, B.pick(rng, RIB, 1, 0.06)[0], rng=rng)
+            timber(wood, [d0 + H.ex * sx * (dw + 16) - H.ey * 8, d0 + H.ex * sx * (dw + 16) - H.ey * 8 + UP * (dh + 18)], 34.0, 26.0, B.pick(rng, RIB, 1, 0.06)[0], up=H.ey, rng=rng)
+        timber(wood, [d0 - H.ex * (dw + 38) - H.ey * 8 + UP * (dh + 20), d0 + H.ex * (dw + 38) - H.ey * 8 + UP * (dh + 20)], 30.0, 34.0, B.pick(rng, RIB, 1, 0.06)[0], rng=rng)
+    if bulkhead and planked < length * 0.9:
+        if door is None:
+            bulk(mb, rng, 122.0, 462.0)
+        else:
+            _again(mb, rng, bulk, 122.0, 462.0, new=(door[0] / 2.0, door[1] - H.base))
     # hatches cut for windows, a shutter propped open on each
     for (t, q) in hatches:
         if t * length < planked + 150:
@@ -3236,7 +3266,7 @@ def upturned_hull(mb, rng, stern, *, yaw=0.0, length=2800.0, beam=520.0, height=
 
 # --------------------------------------------------------------------------- the *Thistle*: the stern cabin
 def stern_cabin(mb, rng, centre, *, yaw=-10.0, roll=12.0, width=1000.0, depth=700.0, height=700.0, tumble=70.0, lit=3,
-                name="THI", door_v=40.0, gallery=76.0, pipe=True, wind=WIND, piece=0):
+                name="THI", door_v=40.0, door=None, rail=150.0, gallery=76.0, pipe=True, wind=WIND, piece=0):
     """The *Thistle*'s stern cabin, broken off in the crash and lying canted: the captain's quarters, seen from outside
     (STYLE.md's table of rooms that see each other: five stern windows, the second from the east lit, the door on the
     east, rolled 12 degrees west; the Captain's Quarters is its inside). The Drill Yard; the camp as the Spur Gate sees it.
@@ -3255,7 +3285,12 @@ def stern_cabin(mb, rng, centre, *, yaw=-10.0, roll=12.0, width=1000.0, depth=70
     "STLE").
     The east side: the planks with the cream stripe, the door cut into it ``door_v`` north of its middle, a frame of
     fresh timber, the leaf swung in, a plank step with its nosing dabbed white, an iron lantern beside it.
-    On top: the poop deck's planks, broken off ragged forward, the taffrail (broken), the captain's stovepipe (``pipe``).
+    ``door`` (clear width, clear height) = a doorway a person of 530 goes through, its sill 20 up, shut by TWO LEAVES
+    folded back against the wall either side (one leaf 300 wide would run 190 past the wall's end) and its lantern past
+    the south one; None = the first one, 244 x 450 with one leaf (he was taller than his own door). The walls are 700:
+    keep the height under 640. It cuts the cream stripe, as the door it is cut from would.
+    On top: the poop deck's planks, broken off ragged forward, the taffrail (broken; ``rail`` its height: 330 is a
+    person's, 150 the first one's, at his knee), the captain's stovepipe (``pipe``).
     Returns {'p': local (u, v, w) -> world (u across the beam east +, v fore and aft north +, w up the walls),
     'side_u': (w, sgn, off) -> the u of a side wall, 'door': the door sill's middle (world), 'door_out': the way it faces}."""
     cw, cd = width / 2, depth / 2
@@ -3283,33 +3318,51 @@ def stern_cabin(mb, rng, centre, *, yaw=-10.0, roll=12.0, width=1000.0, depth=70
     up_w = unit(p(side_u(height, -1), 0, height) - p(side_u(0, -1), 0, 0))
     slant = math.hypot(height, tumble)
     # the east side: the planks with the stripe, a doorway left in them
-    dv0, dv1, dh = door_v - 122.0, door_v + 122.0, 470.0
     hull_planks(mb, rng, p(side_u(0, 1), -cd, 0), ev, up_e, depth, slant, stripe="line", stripe_at=0.78, plank=slant / 4, run=(500.0, 900.0),
                 rivets=330.0, piece=piece)
     hull_planks(mb, rng, p(side_u(0, -1), cd, 0), -ev, up_w, depth, slant, stripe="line", stripe_at=0.78, plank=slant / 4, run=(500.0, 900.0),
                 rivets=None, piece=piece)
     # the door: the dark of the cabin (drawn proud of the planks: no hole is cut), a frame of fresh timber, the leaf swung
-    # out flat against the wall north of it, a step
-    fresh = B.pick(rng, ["#c2ad8a", "#b8a380", "#cbb693"], 1, 0.05)[0]
-    dark.add([p(side_u(20, 1, 26), dv0, 20), p(side_u(20, 1, 26), dv1, 20), p(side_u(dh, 1, 26), dv1, dh), p(side_u(dh, 1, 26), dv0, dh)], B.hexc("#120f0d"), quads=[(0, 1, 2, 3)])
-    for vv in (dv0 - 18, dv1 + 18):
-        timber(wood, [p(side_u(8, 1, 30), vv, 8), p(side_u(dh + 26, 1, 30), vv, dh + 26)], 36.0, 26.0, fresh, up=eu, rng=rng)
-    timber(wood, [p(side_u(dh + 20, 1, 30), dv0 - 40, dh + 20), p(side_u(dh + 20, 1, 30), dv1 + 40, dh + 20)], 36.0, 28.0, fresh * 0.97, up=eu, rng=rng)
-    B.planks(m, np.array([p(side_u(26, 1, 22), dv1 + 46 + 37 + k_ * 76, 26) for k_ in range(3)]), up_e, ev, dh - 40, 72.0, 10.0,
-             B.pick(rng, SILVER + SHIP_TIMBER, 3, 0.06), rng=rng)
-    for hh_ in (120.0, 360.0):                                                          # its two ledges
-        timber(wood, [p(side_u(hh_, 1, 30), dv1 + 50, hh_), p(side_u(hh_, 1, 30), dv1 + 268, hh_)], 30.0, 8.0, B.pick(rng, RIB, 1, 0.05)[0], up=eu, rng=rng)
+    # out flat against the wall north of it (``door``: a pair, one either side), a step
     sill = p(side_u(0, 1), door_v, 0)
     door_out = unit(np.array([eu[0], eu[1], 0.0]))
-    step = np.array([sill[0], sill[1], 0.0]) + door_out * 78
-    B.planks(m, [step - unit(np.array([ev[0], ev[1], 0.0])) * 140 + UP * 34 + door_out * dx for dx in (-44, 0, 44)], unit(np.array([ev[0], ev[1], 0.0])), door_out, 280.0,
-             42.0, 14.0, B.pick(rng, SHIP_TIMBER, 3, 0.06), rng=rng)
-    A.box(mb("stone", piece), step + UP * 14, (130, 250, 28), B.hexc("#2a1f1a"), R=A.rot("Z", yw))
-    for dv in (-90, 0, 90):
-        whitewash_dab(mb, rng, step + unit(np.array([ev[0], ev[1], 0.0])) * dv + door_out * 62 + UP * 40, UP, 46.0, piece=piece)
-    hook = p(side_u(430, 1, 70), dv0 - 110, 430)
-    timber(mb("metal", piece), [p(side_u(430, 1, 0), dv0 - 110, 430), hook], 8.0, 8.0, B.pick(rng, IRON, 1, 0.05)[0], rng=rng)
-    iron_lantern(mb, rng, hook - UP * 150, hang=hook, piece=piece)
+    ev0 = unit(np.array([ev[0], ev[1], 0.0]))
+
+    def doorway(mb, rng, half, dh, pair):
+        m, wood, dark = mb("paint", piece), mb("wood", piece), mb("dark", piece)
+        dv0, dv1 = door_v - half, door_v + half
+        fresh = B.pick(rng, ["#c2ad8a", "#b8a380", "#cbb693"], 1, 0.05)[0]
+        dark.add([p(side_u(20, 1, 26), dv0, 20), p(side_u(20, 1, 26), dv1, 20), p(side_u(dh, 1, 26), dv1, dh), p(side_u(dh, 1, 26), dv0, dh)], B.hexc("#120f0d"), quads=[(0, 1, 2, 3)])
+        for vv in (dv0 - 18, dv1 + 18):
+            timber(wood, [p(side_u(8, 1, 30), vv, 8), p(side_u(dh + 26, 1, 30), vv, dh + 26)], 36.0, 26.0, fresh, up=eu, rng=rng)
+        timber(wood, [p(side_u(dh + 20, 1, 30), dv0 - 40, dh + 20), p(side_u(dh + 20, 1, 30), dv1 + 40, dh + 20)], 36.0, 28.0, fresh * 0.97, up=eu, rng=rng)
+        if not pair:
+            B.planks(m, np.array([p(side_u(26, 1, 22), dv1 + 46 + 37 + k_ * 76, 26) for k_ in range(3)]), up_e, ev, dh - 40, 72.0, 10.0,
+                     B.pick(rng, SILVER + SHIP_TIMBER, 3, 0.06), rng=rng)
+            for hh_ in (120.0, 360.0):                                                  # its two ledges
+                timber(wood, [p(side_u(hh_, 1, 30), dv1 + 50, hh_), p(side_u(hh_, 1, 30), dv1 + 268, hh_)], 30.0, 8.0, B.pick(rng, RIB, 1, 0.05)[0], up=eu, rng=rng)
+        else:
+            lw = half - 4.0                                                             # each leaf two planks wide
+            for a_, sg in ((dv1 + 42.0, 1.0), (dv0 - 42.0, -1.0)):
+                B.planks(m, np.array([p(side_u(26, 1, 22), a_ + sg * (k_ + 0.5) * lw / 2, 26) for k_ in range(2)]), up_e, ev, dh - 40, lw / 2 - 4.0, 10.0,
+                         B.pick(rng, SILVER + SHIP_TIMBER, 2, 0.06), rng=rng)
+                for hh_ in (0.2 * dh, 0.76 * dh):
+                    timber(wood, [p(side_u(hh_, 1, 32), a_ + sg * 4, hh_), p(side_u(hh_, 1, 32), a_ + sg * (lw - 4), hh_)], 34.0, 9.0, B.pick(rng, RIB, 1, 0.05)[0], up=eu, rng=rng)
+        sw = half + 18.0                                                                # the step's half width
+        step = np.array([sill[0], sill[1], 0.0]) + door_out * 78
+        B.planks(m, [step - ev0 * sw + UP * 34 + door_out * dx for dx in (-44, 0, 44)], ev0, door_out, 2 * sw,
+                 42.0, 14.0, B.pick(rng, SHIP_TIMBER, 3, 0.06), rng=rng)
+        A.box(mb("stone", piece), step + UP * 14, (130, 2 * sw - 30, 28), B.hexc("#2a1f1a"), R=A.rot("Z", yw))
+        for dv in np.array([-90, 0, 90]) * (1.0 if not pair else 1.3):
+            whitewash_dab(mb, rng, step + ev0 * dv + door_out * 62 + UP * 40, UP, 46.0, piece=piece)
+        lh, lv = (430, dv0 - 110) if not pair else (540, dv0 - 42.0 - half - 26.0)
+        hook = p(side_u(lh, 1, 70), lv, lh)
+        timber(mb("metal", piece), [p(side_u(lh, 1, 0), lv, lh), hook], 8.0, 8.0, B.pick(rng, IRON, 1, 0.05)[0], rng=rng)
+        iron_lantern(mb, rng, hook - UP * 150, hang=hook, piece=piece)
+    if door is None:
+        doorway(mb, rng, 122.0, 470.0, False)
+    else:
+        _again(mb, rng, doorway, 122.0, 470.0, False, new=(door[0] / 2.0, door[1] + 20.0, True))
     # the stern: the planks in rows, the head row carrying the name (and bare boards where the rest of it was)
     edges = [0.0, 145.0, 290.0, 432.0, 575.0, height]
     P0, Ln, Wn, Cl = [], [], [], []
@@ -3383,9 +3436,9 @@ def stern_cabin(mb, rng, centre, *, yaw=-10.0, roll=12.0, width=1000.0, depth=70
             if rng.uniform() < 0.14:
                 continue
             uu, vv = u0 + (u1 - u0) * s0 / Lr, v0 + (v1 - v0) * s0 / Lr
-            B.tube(wood, [p(uu, vv, height + 16), p(uu, vv, height + 80), p(uu, vv, height + 150)], [8, 11, 8], B.pick(rng, SHIP_TIMBER, 1, 0.07)[0], sides=6, rng=rng)
+            B.tube(wood, [p(uu, vv, height + 16), p(uu, vv, height + 80 * rail / 150.0), p(uu, vv, height + rail)], [8, 11, 8], B.pick(rng, SHIP_TIMBER, 1, 0.07)[0], sides=6, rng=rng)
         for f0, f1 in ((0.0, 0.44), (0.6, 1.0)):
-            timber(wood, [p(u0 + (u1 - u0) * f0, v0 + (v1 - v0) * f0, height + 158), p(u0 + (u1 - u0) * f1, v0 + (v1 - v0) * f1, height + 158)], 30.0, 22.0,
+            timber(wood, [p(u0 + (u1 - u0) * f0, v0 + (v1 - v0) * f0, height + rail + 8), p(u0 + (u1 - u0) * f1, v0 + (v1 - v0) * f1, height + rail + 8)], 30.0, 22.0,
                    B.pick(rng, SHIP_TIMBER, 1, 0.05)[0] * 1.05, up=ew, rng=rng)
     if pipe:
         stovepipe(mb, rng, p(-180, 120, height + 10), 360.0, r=21.0, plume=420.0, wind=wind, piece=piece)
