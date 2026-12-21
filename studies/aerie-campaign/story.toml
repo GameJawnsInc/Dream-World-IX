@@ -541,7 +541,7 @@ cast = ["Hilde", "Freya"]
 player = "Steiner"
 lines = [
   {who = "Hilde", do = "walks to `hilde_talk`", say = "Sit if you like."},
-  {who = "Steiner", do = "walks to `pardon`, salute", say = "Captain Arnholt. Queen Garnet grants a full pardon to every soldier of this company."},
+  {who = "Steiner", do = "walks to `pardon`, salute", say = "Captain Arnholt. Queen Garnet grants a full pardon to every deserter."},
   {who = "Hilde", do = "does not look at it", say = "I had a feeling this day would come. Garnet is compassionate, unlike her mother."},
   {who = "Hilde", say = "I'm grateful. Truly. But I can't accept this."},
   {who = "Steiner", say = "..."},
@@ -558,11 +558,11 @@ lines = [
   {who = "Hilde", say = "Ours."},
   {who = "Freya", say = "They think the wind leaves it."},
   {who = "Hilde", do = "think", say = "Then it's time we stopped letting the wind speak for us."},
-  {who = "Hilde", say = "Lotte's on the tower. She can signal the Bells. Old mirror code, the long way across."},
+  {who = "Hilde", say = "Lotte's on the tower. She can signal the monestary."},
   {who = "Steiner", say = "Signal them WHAT, Captain?"},
-  {who = "Hilde", say = "The only thing we have to say. We mean you no harm."},
-  {who = "Freya", do = "still", say = "...Burmecians don't read mirrors."},
-  {who = "Hilde", say = "Then they'll read that somebody is trying."},
+  {who = "Hilde", say = "The only thing we have to say. We mean no harm."},
+  {who = "Freya", do = "still", say = "...Burmecians can't decode your messages."},
+  {who = "Hilde", say = "At the very least, they'll see that we want to communicate."},
 ]
 
 [[scene]]
@@ -580,9 +580,10 @@ room = "HG_TOWER"
 cast = ["Lotte", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Lotte", say = "The captain says I'm to send it? Truly? A whole year I've only ever logged their lights!"},
+  {who = "Lotte", say = "The captain says I'm to send it?"},
+  {who = "Lotte", say = "I've only been logging their light signals - never messaging back."},
   {who = "Lotte", do = "path up the ladder to `lotte_top`"},
-  {who = "Lotte", say = "Short, short, long. Long, short. In the old Alexandrian mirror code. \"We mean you no harm.\""},
+  {who = "Lotte", say = "Short, short, long. Long, short. \"Friendly.\""},
   {direction = "the mirror tilts three times, `wait 20` between"},
   {who = "Steiner", say = "There. Any civilised people will understand that."},
   {who = "Freya", do = "turns to the monastery", say = "They will see a light. What they make of it is not ours to choose."},
