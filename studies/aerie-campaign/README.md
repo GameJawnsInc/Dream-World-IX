@@ -825,18 +825,23 @@ until they finished, and no second game was started.
   still palest, its outer edge ragged: on the plate the centre went from `#c49f7b` (spread 14.4) to `#f0c79a` (9.3).
 - ~~The dummies are khaki more than straw.~~ Polish pass: their straw `#a89c7e`... is `#b4a074`...; on a test render
   they came out at hue 45 degrees, saturation 0.48, where they were 47 and 0.42 (olive).
-- **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
-  sunlight travels, so the sun is edge-on to every flag on this cliff. Third polish pass, tried and dropped: turned
-  25 degrees south of the wind (as the washing is), the render's red rose 1.7 times (linear 0.157 to 0.263) and the
-  finished pennant hardly moved (value 81 to 85 of 255, median `#550004` to `#590105`): the grade takes a red this
-  saturated to the gamut's edge at its luminance, so more light is not the lever (a glow, as the far tower's pennant
-  has, would be).
+- ~~**The pennants are a dark crimson**, not a bright red~~ (the sun is edge-on to every flag on this cliff, and the
+  grade takes a lit red this saturated to the gamut's edge: `#550004` in the plate, `#560107` in the walk's frames).
+  Stronger pass: they GLOW, the Gate's and the Roost's recipe (`'pane'`, `ALX_RED` mixed 0.35 toward its own grey,
+  times 3.8; `--red`, `--grey`): plate median `#ba2d2b`, in the game `#b92f2d` and `#be2b28` (the palette's `#b3262a`).
 - **The far Heights' beds are faint** (the review asked for faint): at game size they are soft bands running to the
   vanishing point with a few short dark nicks where a facet turns, and the face is a tone darker than the kit's
-  far-air colour (`#9896a9` against `#acabc3`).
-- **The Mist is lightest behind the Signal Tower** (median `#cfcee1` there, a little over the palette's body colour,
-  against `#aeadbe` in the top right corner, which the grade's vignette darkens): it is plain there, the level band
-  `mist_sea(feet=)` holds along the Heights' foot. It is a quiet field everywhere, as in the Cloister.
+  far-air colour (`#9896a9` against `#acabc3`). Stronger pass, tried and dropped: `far_heights` 0.68 where the spur
+  ends (for 0.8), and 0.30 as a probe, hardly moved the pale wedge over the hull at game size: what the camera sees
+  there is the face going into the Mist by height (`mist_fade(over=4200)`), not its distance. Left as it is.
+- ~~**The Mist is lightest behind the Signal Tower**: plain there, the level band `mist_sea(feet=)` holds along the
+  Heights' foot~~ (a calm 1,100 round points 300 to 1,200 out from the far face and 900 to 1,000 round the tip's, a
+  plain band 2,500 and more wide behind the tower). Stronger pass, the Mist in swells (`SEA_FEET`, `SEA`; `--sea 0`
+  gives back the old): each foot held only where the rock goes in (the far face's 400 out from its line, 700 round;
+  the tip's 450 to 600; the pinnacles' 1.5 radii for 2.2), the creases and tops drawn stronger (0.65 and 0.4, the
+  Shrine's and the Watch Steps'), the sunward sides 0.7. 16 back from every silhouette: median `#c3c2d1` (was
+  `#bfbdce` on a test of the old), lightest twentieth `#e4e2f1` (`#dddbec`), darkest `#848495`, blue the largest
+  channel on all of it.
 - **The near pinnacle's top** is one tall block beside a low one and reads as a slab stood on a stack; the far one is
   darker than the near one, though further off. Third polish pass, tried and dropped: the far one at `far` 0.94 (for
   0.88) measured the same (`#79798b` against `#7a798a`): it is already the far-air colour, and the grade's vignette in
@@ -868,6 +873,25 @@ until they finished, and no second game was started.
   untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E get the slabs on their next render.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
+- ~~The spur's top behind the camp was a flat beige field, its thistles spread over it like a planted crop~~, in
+  every frame that looks north. Stronger pass: `build_pavement` (its own stream; `--pave 0` leaves it out) breaks
+  the bed through the soil in patches: low flat-topped slabs split along two sets of joints (18 degrees off east-west,
+  a third along the cross set), 6 to 28 proud, a tone under the shelves' rock, loose flakes and tufts between, clear
+  of the floor, the hull, the forge, the stores, the tower path and the tower's square; 'rock', so they go into the
+  air with distance as the shelves do. Its first try, every slab on one heading and paler, read as boards laid out.
+
+**The stronger pass** (one lamps pair, two finals; `-- --pave 0 --sea 0 --red 0` gives back the fourth pass's picture,
+less the smoke). Judged first in the fourth pass's walk (`20261220-182941`): its slabs held; from every frame that
+looks north the spur's top was a flat field of evenly spaced thistles, the two pennants maroon, the Mist plain behind
+the tower. Three fixes (above): the spur's top in limestone breaking through, the pennants' red glowing, the Mist in
+swells; and the smoke rendered with `transparent_max_bounces` 32 (the kit's smoke, lumps behind lumps). Tried and
+dropped: the far Heights darker (above). Seven test renders (six at half size), the pair, one finish. `check`: every
+row as before but flat 4x4 blocks 24.3 (was 25.6), typical saturation 29.3 (29.1), red minus blue in the lights 15.2
+(15.4); `seams` 15 pixels in the same three places; audit 0 of 5,585 on both renders; the forge's layer within 3
+levels of the old. Ruts and kerb untouched. Deployed in place and walked 37/37
+(`.harness-runs/20261221-041020-walk_room`): the slabs, the red and the swells show in the frames from the porch, the
+hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E render from this scene and were not re-rendered:
+they get all three on their next render. The field file's header still called the art a blockout: fixed.
 
 ### The Flag Stair (31704): the first room of the path, the Gale Walk's kit
 
