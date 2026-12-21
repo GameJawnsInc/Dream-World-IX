@@ -76,6 +76,7 @@ SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -
 F = PLN.F
 WX, WN = float(GG.WIDER[0]), float(GG.WIDER[1])       # how much further off the far side is drawn than the plans' shift has it
 MBS = {}
+SPAN, SPAN_MATS = "_span", ("rope", "paint", "wood", "metal", "cloth")    # the cableway's spans and basket (gorge.rigging's span_tag)
 
 
 def mb(mat, piece=0):
@@ -257,7 +258,17 @@ def build_things():
     # massif's shadow, north of the bridge line (white on sunlit limestone does not show)
     if ARGS["lime"] > 0:
         for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 60.0), (760.0, 1700.0, 180.0)):
-            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=150.0, count=(9, 13), length=(240.0, 520.0), width=(45.0, 90.0), out=8.0)
+            # a splashed crust under the perch (overlapping lumps, kit.pads), then two or three thin dribbles out of it,
+            # each from its own height: nine to thirteen broad strips hung in a row from the lip (the second polish pass)
+            # read in the game as a curtain over the bed's nose
+            s = GG.s_near(far, x + WX, n + WN)
+            m = int(rng.integers(24, 31))
+            crust = [far.at(s + rng.normal(0.0, 44.0), h - abs(rng.normal(0.0, 55.0)), out=6.0) for _ in range(m)]
+            K.pads(mb("lime"), [q for q, _ in crust], rng.uniform(30.0, 58.0, m), 3.0, crust[0][1], hexc(K.BIRD_LIME) * rng.uniform(0.9, 1.0, (m, 1)), rng,
+                   lump=0.45, rings=3, segs=7)
+            for _ in range(int(rng.integers(2, 4))):      # each dribble on its own, apart, from its own height
+                K.bird_lime(mb, rng, far, s + rng.uniform(-120.0, 120.0), h - rng.uniform(20.0, 110.0), spread=1.0, count=(1, 1), length=(200.0, 440.0),
+                            width=(18.0, 32.0), out=8.5, mat="lime")
 
 
 # --------------------------------------------------------------------------- the light
@@ -286,7 +297,7 @@ def main():
     G.far_rock()
     G.near_bridge()
     G.far_bridge()
-    G.rigging()
+    G.rigging(span_tag=SPAN)
     G.mist(value=MIST_VALUE)
     build_flight()
     build_cleft()
@@ -308,6 +319,14 @@ def main():
             where("the basket's spreader", part["spreader"][0])
     print("THE GAP: %.0f from the stub's end to the far lip (a person is %.0f); the bridge's span was %.0f" % (GG.gap()[0], K.PERSON, GG.gap()[1]))
     MATS = GG.materials(K.materials(), MIST_VALUE)
+    # the birds' streaks are whitewash that throws no shadow: 8 off the face (so the beds' noses do not cut them), each
+    # strip shaded the face beside it from the sky, and the pale strips with a dark line down each read as folded cloth
+    MATS["lime"] = MATS["whitewash"]
+    # the cables' spans and the basket throw no shadow either (the fourth polish): from the lower shelf the basket's
+    # shadow was a navy block, and the cables' two dark lines, on the far ledge's sunlit foot under the winch
+    for m in SPAN_MATS:
+        MATS[m + SPAN] = MATS[m]
+    K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",) + tuple(m + SPAN for m in SPAN_MATS)
     K.build(MBS, MATS)
     build_lights(flame)
     # the lamp's layer: its flame, how far its pool reaches, and the floor spot that gives the layer its depth (the

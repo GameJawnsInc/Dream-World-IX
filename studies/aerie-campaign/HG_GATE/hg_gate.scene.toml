@@ -76,20 +76,20 @@ z = 1881
 
 [[layers]]               # front piece 10: palisade, depth slice 11 of 37
 image = "art/front_palisade__10.png"
-position = [250, 71]
-size = [125, 83]
+position = [250, 70]
+size = [125, 84]
 z = 1881
 
 [[layers]]               # front piece 10: palisade, depth slice 12 of 37
 image = "art/front_palisade__11.png"
-position = [71, 125]
-size = [118, 34]
+position = [70, 125]
+size = [119, 34]
 z = 1891
 
 [[layers]]               # front piece 10: palisade, depth slice 13 of 37
 image = "art/front_palisade__12.png"
-position = [252, 71]
-size = [130, 93]
+position = [252, 70]
+size = [130, 94]
 z = 1891
 
 [[layers]]               # front piece 10: palisade, depth slice 14 of 37
@@ -100,8 +100,8 @@ z = 1900
 
 [[layers]]               # front piece 10: palisade, depth slice 15 of 37
 image = "art/front_palisade__14.png"
-position = [252, 69]
-size = [100, 105]
+position = [252, 70]
+size = [100, 104]
 z = 1900
 
 [[layers]]               # front piece 10: palisade, depth slice 16 of 37
@@ -112,8 +112,8 @@ z = 1910
 
 [[layers]]               # front piece 10: palisade, depth slice 17 of 37
 image = "art/front_palisade__16.png"
-position = [287, 68]
-size = [55, 52]
+position = [287, 67]
+size = [55, 53]
 z = 1910
 
 [[layers]]               # front piece 10: palisade, depth slice 18 of 37
@@ -148,8 +148,8 @@ z = 1928
 
 [[layers]]               # front piece 10: palisade, depth slice 23 of 37
 image = "art/front_palisade__22.png"
-position = [286, 66]
-size = [56, 51]
+position = [286, 67]
+size = [56, 50]
 z = 1928
 
 [[layers]]               # front piece 10: palisade, depth slice 24 of 37
@@ -166,8 +166,8 @@ z = 1938
 
 [[layers]]               # front piece 10: palisade, depth slice 26 of 37
 image = "art/front_palisade__25.png"
-position = [285, 65]
-size = [56, 50]
+position = [285, 64]
+size = [56, 51]
 z = 1938
 
 [[layers]]               # front piece 10: palisade, depth slice 27 of 37

@@ -189,11 +189,13 @@ UPE_BASE = [(-470.0, 2500.0)] + [(x + LEDGE_C, n) for x, n in CE[::-1]] + [(floa
 UPE = [(1500.0, 3300.0), (-300.0, 2900.0)] + UPE_BASE
 # the sill at the cleft's head: jammed rock from wall to wall, its top a saddle; over it the notch
 SILL = [(-1090.0, 2012.0), (-900.0, 1976.0), (-750.0, 1960.0), (-600.0, 1976.0), (-410.0, 2012.0)]
-# THE CAIRN IS DRAWN 118 EAST OF THE PLAN'S MARKER (the look-at zone is in front of the marker and the camera looks north:
+# THE CAIRN IS DRAWN 300 EAST OF THE PLAN'S MARKER (the look-at zone is in front of the marker and the camera looks north:
 # a player who stands in the zone's middle to press stood in front of the whole cairn, the stick and the rag behind
-# the prompt over his head; the walk's frame showed it). Still behind the zone, inside its east half; the marker and
-# the zone are the plan's, untouched
-CAIRN = (float(PLN.CAIRN[0]) + 118.0, float(PLN.CAIRN[1]) - 10.0)
+# the prompt over his head; the walk's frame showed it). The art pass drew it 118 east, inside the zone's east half,
+# and he still covered it (his cloak is about 40 game pixels wide, 285 of plan); the third polish pass put it 300 east,
+# just past the zone's east end: at his right shoulder from the zone's middle, against the lit wall east of the pier's
+# shaded side. The marker and the zone are the plan's, untouched
+CAIRN = (float(PLN.CAIRN[0]) + 300.0, float(PLN.CAIRN[1]) - 10.0)
 # where feet go
 WAYS = [[(-3600.0, -1080.0), (-2000.0, -1050.0)], [(float(PLN.D0[0]), float(PLN.D0[1])), (float(PLN.D1[0]), float(PLN.D1[1])), (2000.0, -1050.0), (3600.0, -1050.0)]]
 
@@ -283,7 +285,10 @@ def build_faces():
     FACES["upw"] = K.cliff(mb, rng(3), LOW_W, foot, TERR, side="right", batter=BAT_A, relief=64.0, facets=(280.0, 860.0), corner=44.0, st=sta, lichen=0.12,
                            streaks=1.1, pin_top=54.0)
     FACES["upw"].st = sta
-    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, joint=(260.0, 1000.0), joint_depth=30.0, joint_width=15.0, unjointed=0.2, crack_step=34.0, cracks=3.4,
+    # the high wall's beds keep the kit's hairline joints (the art pass jointed them 30 deep every 260 to 1000 against
+    # "three plain slabs", and in the game the wall read as dressed blocks, a built wall: the fourth polish pass); its
+    # relief is the master joints' piers, more of them
+    stb = K.gale_strata(rng(16), TOP - TERR + 34.0, length_of(HIGH_W), z0=TERR - 14.0, proud_out=(40.0, 84.0), **dict(BED, crack_step=34.0, cracks=4.2,
                                   flutes=0.6, flute_depth=26.0))
     FACES["uph"] = K.cliff(mb, rng(6), HIGH_W, TERR - 14.0, TOP, side="right", batter=0.12, benches=(1560.0,), bench_w=(80.0, 210.0), relief=112.0,
                            facets=(280.0, 860.0), corner=44.0, st=stb, lichen=0.12, streaks=1.1)
@@ -452,7 +457,10 @@ def build_things():
     top = K.cairn(mb, rng, (CAIRN[0], CAIRN[1], cz), height=330.0, r=108.0, rag=False)
     tip = top + np.array([16.0, 4.0, 250.0])
     B.tube(mb("wood"), [top - UP * 70, top + UP * 100 + (6.0, 2.0, 0.0), tip], [9.0, 8.0, 5.5], pick(rng, K.POLE, 1, 0.05)[0] * 0.86, sides=6, rng=rng)
-    K.blue_rag(mb, rng, tip - UP * 26, length=215.0, width=38.0)
+    # the rag streams ALONG the wall (east-south-east, the wall's own line here), knotted under the stick's tip: on the
+    # campaign's wind it streamed north-east into the wall 60 behind, its tails were cut to a wedge at the knot, and
+    # the wedge with its shadow on the wall read as an axe's head on a handle (the fourth polish pass)
+    K.blue_rag(mb, rng, tip - UP * 64, length=215.0, width=38.0, wind=np.array([0.92, -0.38, 0.0]))
     K.rubble(mb, rng, [(CAIRN[0] - 190.0, CAIRN[1] + 26.0, cz), (CAIRN[0] + 172.0, CAIRN[1] + 40.0, cz)], size=(24.0, 44.0))
     # grit along the walls' feet: the bare shelf has nothing else on it
     upw, upe = FACES["upw"], FACES["upe"]

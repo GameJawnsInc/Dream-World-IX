@@ -78,6 +78,7 @@ THE CORNER. The path's face where the lip turns north (the picture's bottom-righ
 was the darkest thing in the picture, a hole at its edge (hex 2e354b). One soft light in the Mist's colour from out
 over the drop fills it (FILL): hex 5c5e74 in the picture, beside hex 656477 for the shaded face under the west lip at
 the same depth. Nothing else takes light from it (the path's floor 1.00 of what it was, the south face beside it 1.07).
+(Third polish pass: FILL 600 to 750, the corner's last game pixels hex 5e6075 to hex 636579.)
 
 WHAT THE AUDIT DECIDED (occlusion.py on the blockout): every line from the post crosses in front of the top level, and
 the pole at the path's far end stood in front of floor. Each line is a front piece; the pole is gone (the lowest line
@@ -126,7 +127,7 @@ KERB = 52.0                         # a flight's kerb: the flights' blocks are t
 S2Z, S3Z = 740.0, 1085.0            # the second and third shelves of the slope on the right
 BENCH = 730.0                       # the bench west of the middle level
 LAMP = 750.0                        # the door lamp's light: in the cliff's shade it must warm the gate front without bleaching it
-FILL = 600.0                        # the soft light that fills the path's face at the picture's bottom-right corner
+FILL = 750.0                        # the soft light that fills the path's face at the picture's bottom-right corner
 STREAM_H, STREAM_L = 555.0, 950.0   # the parted line's streaming half: its tie's height on the post, and the cord left
 STREAM_WIND = (math.cos(math.radians(10.0)), math.sin(math.radians(10.0)), 0.17)    # its own direction: a little north of east, climbing
 OVER = 5.0                          # how far a floor laps the lip of the face below it (so no sight line passes between them)
@@ -236,6 +237,27 @@ def anchor(face, x, n, h, out=10.0):
     return face.at(s_near(face, x, n), h, out=out)[0]
 
 
+def slabs(st, notch=0.1, cut=34.0, bevel=8.0, rough=12.0):
+    """The same bedding (the same beds, joints and colours: nothing more is drawn from its stream) with each bed's
+    face square: no lean back, no undercut swelling over its lower quarter, no worn round top, only a narrow ``notch``
+    (share of the bed) ``cut`` deep at its foot and a small ``bevel`` at its top, and less ``rough``. Seen end-on, the
+    village's profile makes every bed a rounded roll; this makes it a slab with a dark parting under it (fourth polish
+    pass, for the block's south end)."""
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            o = self.out[k] - cut * (1 - sm(p / notch)) - bevel * sm((p - 0.9) / 0.1)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
 # --------------------------------------------------------------------------- the faces
 FACES = {}
 
@@ -248,15 +270,22 @@ def build_faces():
     FACES["lip"] = K.cliff(mb, rng(1), LIP, MIST - 400.0, 0.0, side="right", hang=True, batter=0.12, benches=(-330.0, -900.0, -1500.0),
                            bench_w=(50.0, 170.0), relief=60.0, facets=(280.0, 760.0), corner=46.0, shade=(0.0, -420.0, 0.8), mist=mist,
                            lichen=0.25, streaks=0.5, pin=120.0)
-    # the massif's south face, west of the path: from the middle level's height down into the Mist
-    FACES["south"] = K.cliff(mb, rng(2), SFACE, MIST - 400.0, MID, side="left", hang=True, batter=0.12, benches=(-260.0, -820.0),
+    # the massif's south face, west of the path: from the middle level's height down into the Mist. In thin level beds
+    # like the block on it (third polish pass: on the cliff's own thick ones it read in the game as stacked pillows under
+    # the block's nose). The default bedding's draws are still made from its stream, into nothing, so its facets and
+    # benches' widths are drawn as before; the beds take a stream of their own
+    r2 = rng(2)
+    K.strata(r2, MID - (MIST - 400.0), float(K._round_line(SFACE, 18.0, 60.0)[1][-1]))
+    FACES["south"] = K.cliff(mb, r2, SFACE, MIST - 400.0, MID, side="left", hang=True, batter=0.12, benches=(-260.0, -820.0),
                              bench_w=(60.0, 200.0), relief=70.0, facets=(300.0, 800.0), corner=60.0, shade=(330.0, -300.0, 0.85), mist=mist,
-                             lichen=0.3, streaks=0.6, pin=120.0)
+                             lichen=0.3, streaks=0.6, pin=120.0,
+                             st=K.strata(rng(17), MID - (MIST - 400.0), 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)))
     # the block above it, up to the bench: in thin level beds like the middle level's front beside it (second polish
-    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own)
+    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own).
+    # Fourth polish pass: its south end, end-on, still read as rolls: square slabs (slabs()) on rows 9 high
     fb, eb, tb = standing(rng(3), BLOCK, lambda x, n: np.full(np.shape(x), MID - 60.0), bench_z, batter=0.10, relief=32.0, facets=(220.0, 560.0),
-                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0,
-                          st=K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)))
+                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0, step=9.0,
+                          st=slabs(K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)), notch=0.06, cut=40.0, bevel=4.0, rough=8.0))
     # the middle level's front: living rock, cut by the lower flight
     st = K.strata(rng(4), 380.0, 1100.0, out=(-20.0, 26.0), band=(70.0, 150.0))
     FACES["midwall"] = K.cliff(mb, rng(4), MIDWALL, -12.0, MID, side="right", batter=0.08, relief=26.0, facets=(200.0, 520.0), corner=16.0, st=st,

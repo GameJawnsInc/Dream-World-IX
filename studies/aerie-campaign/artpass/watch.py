@@ -59,7 +59,7 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0, "wall": 1.0}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0, "wall": 1.0, "slab": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -143,10 +143,43 @@ class HardBeds(K.GaleStrata):
         return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5)
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass; the Roost's ``SlabBeds``, copied, not imported). Hard beds still keep a
+    third of the village's undercut over the bed's lower quarter and a proud bed's top worn back over its upper 40%:
+    at game size the hanging lip under the top landing's kerbs and the high wall's thinner beds read as rounded rolls.
+    This takes the village's profile out whole: each bed a square face, a narrow dark parting ``notch`` high and
+    ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed keeps its proud with a square
+    top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing more is drawn from any
+    stream). ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def offset(self, X, H):
+        if ARGS["slab"] <= 0 or ARGS["hard"] <= 0:
+            return super().offset(X, H)
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = K.GaleStrata.offset(self, X, H)
+        k, p = self.bed(X, H)
+        fb, sm = B.fbm, K.smooth
+        # the village's profile, out whole (Strata.offset's terms, less what GaleStrata's ``sheer`` already took)
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        # a proud bed's worn-back top, square: its bevel only in the top tenth
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        # the parting: square, narrow, dark at each bed's foot
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
 # the hanging faces this room sees (the big cliff under the top landing, its run east, the winch ledge's pillar and
 # the lip along the gorge): hard beds on a mesh of 9 (at 18 a parting is a gradient 36 high). The Shrine draws the far
 # lip's face with the module's default: the same beds at the same heights, so the two rooms agree where the beds lie
-HARD = dict(beds=HardBeds, step=9.0 if ARGS["fine"] > 0 else 18.0)
+HARD = dict(beds=SlabBeds, step=9.0 if ARGS["fine"] > 0 else 18.0)    # (the fourth polish: square slabs; ``slab 0`` = hard beds)
 # THE HIGH WALL TOO (the second polish pass): the standing face behind the top landing, the top of every frame from
 # the watch, kept the village's beds on a mesh of 18 (soft rounded pillows over the windbreak). The same hard beds and
 # the same mesh; the same beds at the same heights. ``wall 0`` gives the old face back

@@ -727,16 +727,21 @@ class Gorge:
         x = float(on_face(far, FAR_LIP[8][0], WINCH[1], H_LEDGE - 2.0)[0][0]) if far is not None else 985.0
         return np.array([x + 26.0, WINCH[1], H_LEDGE])
 
-    def rigging(self, *, basket_at=0.72, sag=0.2):
+    def rigging(self, *, basket_at=0.72, sag=0.2, span_tag=None):
         """The deserters' cableway (the Watch Steps' brief, item 3; the Shrine's, item 1): the *Thistle*'s capstan as
         a winch on the ledge (``kit.capstan_winch``: its drum's axle north-south as the plan has it, its head and bars
         at the south end, toward both cameras), shored into the rock under the rim; the roller at the lip; THE TWO
         TARRED CABLES: one loop, over the pulley under the Shrine's stub and back, wound on the drum; the basket
         (``kit.plank_basket``) on the upper cable ``basket_at`` of the way across from the pulley (near the far
         side); and by the winch tonight's load: two grain sacks, an oil jar sealed with wax, a coil of dark rope.
-        Needs ``near_bridge`` (the pulley) first. Returns the parts."""
+        ``span_tag``: None (as the Shrine's finals before its fourth polish, and the Watch Steps) or a suffix that the two
+        cables' spans across the gorge and the basket put on their material names (``rope`` -> ``rope<tag>``, and the
+        basket's ``paint``, ``wood``, ``metal``, ``cloth``), so the scene can keep them from throwing shadows: the
+        Shrine's fourth polish (from the lower shelf the basket's and the cables' shadows were navy blocks and lines on
+        the far ledge's sunlit foot). Needs ``near_bridge`` (the pulley) first. Returns the parts."""
         rng = self.rng(51)
         mb = self.mb
+        smb = mb if span_tag is None else (lambda mat, piece=0: self.mb(mat + span_tag, piece))
         shore = [np.array([WINCH[0] + sx * 170.0, LEDGE_N + 8.0, H_LEDGE + 330.0]) for sx in (-1.0, 1.0)]
         w = K.capstan_winch(mb, rng, (WINCH[0], WINCH[1], H_LEDGE), axis=(0.0, 1.0), drum=(72.0, 176.0), axle=150.0, head=-1.0, bars=6, bar=140.0, cables=(-45.0, 45.0),
                             brace_to=[None, None])
@@ -751,7 +756,7 @@ class Gorge:
         if pul is not None:
             for key, roll, lead in zip(("bottom", "top"), rolls, w["lead"]):
                 a = np.asarray(pul[key], float)
-                cab.append(K.tarred_rope(mb, rng, a, roll, sag=sag * (0.8 if key == "bottom" else 1.0), r=6.5))
+                cab.append(K.tarred_rope(smb, rng, a, roll, sag=sag * (0.8 if key == "bottom" else 1.0), r=6.5))
                 K.tarred_rope(mb, rng, roll, lead, sag=0.02, r=6.5)
             # the loop round the wheel: the rope's turn over the sheave, on the side away from the winch
             hub, ax, rn = pul["hub"], pul["axis"], np.array([pul["run"][0], pul["run"][1], 0.0])
@@ -763,7 +768,7 @@ class Gorge:
             run = K.unit(np.array([rolls[1][0] - pul["top"][0], rolls[1][1] - pul["top"][1]]))
             hang = [np.array([np.interp(basket_at * arc[-1] + d, arc, up_[:, i]) for i in range(3)]) for d in (-136.0, 136.0)]
             mid = (hang[0] + hang[1]) / 2
-            bk = K.plank_basket(mb, rng, (mid[0], mid[1], min(hang[0][2], hang[1][2]) - 36.0 - 130.0 - 120.0), size=(210.0, 150.0, 120.0), yaw=math.atan2(run[1], run[0]),
+            bk = K.plank_basket(smb, rng, (mid[0], mid[1], min(hang[0][2], hang[1][2]) - 36.0 - 130.0 - 120.0), size=(210.0, 150.0, 120.0), yaw=math.atan2(run[1], run[0]),
                                 spreader=(1.3, 130.0), hang=hang, pink=0.45)
             self.parts["basket"] = bk
         # tonight's load, at the ledge's back by the winch (inside the plan's cut: nobody walks there)
