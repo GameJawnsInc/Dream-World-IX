@@ -21,15 +21,16 @@ Read first: brief/bellloft.md (the ranked list) and ARTPASS.md (*Found on the Be
      stands on rock and does not float), 35,300 to 39,600 out, with the Signal Tower on its near tip, 36,300 from
      the camera (kit.far_signal_tower: canvas rows 63 to 85; the mirror turned back at the monastery; one red pennant,
      THE ONLY RED IN THE PICTURE); two ghosts of crags beyond, in the middle arch. The Mist is kit.far_mist: a level
-     floor with broad swells painted on it, fainter and paler with distance; no puffs. No sky and so no cumulus: none
+     floor with broad swells painted on it, fainter and paler with distance; no puffs (the stronger pass shades each
+     swell as a roll, ``relief``: a pale front over a lavender trough). No sky and so no cumulus: none
      can be seen from this camera. ``--smoke 0.8`` draws a thread of smoke behind the tower: it does not read at game
      size and is off.
      MIST_VALUE scales the Mist, the rock's fade and the smoke together: measure after any change
-     (``art.py mist --room bellloft --below -7700``). It is 0.29 where an outdoor room's is near 1: here the view is
+     (``art.py mist --room bellloft --below -7700``). It is 0.31 (0.29 before the stronger pass) where an outdoor room's is near 1: here the view is
      the brightest fifteenth of the picture and the grade's value match gives a picture's brightest tenth 66 and up
      (ARTPASS.md, *The value match and a bright view*). It was 0.38 in the first pass: the follow-up's Mist has no
      dark lees and the room has no sun patches to outrank it, and 0.38 came out at median hex cecbe5. The final
-     measures median hex c2bed5, lightest twentieth hex e0ddf3, graded with ``--soften 0.5 --value-pos
+     measured median hex c2bed5, lightest twentieth hex e0ddf3 (the stronger pass's: c0bcd3, dcd7ec), graded with ``--soften 0.5 --value-pos
      0.5,0.5,0.5,0.5,0.5,0,0.1`` and the Cloister's other options.
      THE PENNANT is ALX_RED 0.68 of the way to its own grey at ``--red`` 0.51 (``--grey 0.68``): this room's grade
      scales saturation hard, and ALX_RED itself (``--grey 0 --red 0.38``, the follow-up's plate) came out at the
@@ -68,7 +69,10 @@ THE FINALS. The first pass: the lamps-on render, and the lamps-out one twice (th
 shaft's courses, where the camera saw the sky through a joint, the rug 4 higher and the candle's reach drawn in to
 330). THE FOLLOW-UP rendered both again from this one scene: the tally lies inside the candle's layer, so the first
 pair's layer carried the candle's light on the old scratches. The plate, the two light layers and the front pieces
-are all from this pair; ``art.py seams`` counts 0 on both.
+are all from this pair; ``art.py seams`` counts 0 on both. THE STRONGER PASS rendered the pair again (the candle, the
+east arch's sky and the telescope are inside the candle's layer): the Mist's swells, the cliffs' faces, the telescope
+aimed at the tower's mirror, the candle 260 (was 150), the west arches' sky 1.8 times and the fills 0.75, so the bell is lit
+from the west. Seams 0 on both; the piece index is the old pair's on every pixel.
 """
 import json
 import math
@@ -92,7 +96,14 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 1.0, "red": 0.51, "grey": 0.68, "smoke": 0.0, "sunstop": 1.0, "spurfar": 0.5, "spurair": 1.0}
+ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 0.75, "red": 0.51, "grey": 0.68, "smoke": 0.0, "sunstop": 1.0, "spurfar": 0.5, "spurair": 1.0,
+        # the stronger pass: the Mist's swells shaded as rolls (``relief``, ``ridge``, ``crease``, ``mtop``, ``faint``, ``pale``, ``cellx``,
+        # ``celln``, ``band``: kit.far_mist's), the cliffs' beds, gullies and east walls darker (``beds``, ``shade``) and the near steps
+        # less gone to the air (``near``); the candle brighter and the east arch's sky weaker beside it; the west arches' sky stronger
+        # and the fills weaker, so the bell is lit from the west and shaded east; ``sunin`` 1 lets the sun in at the south-west arch
+        # again (tested and left out: it lit the curb, the well's far inside and the bell's lip, light from the well)
+        "relief": 0.7, "ridge": 0.6, "crease": 1.5, "mtop": 0.9, "faint": 0.6, "pale": 0.35, "cellx": 1900.0, "celln": 2300.0, "band": 1.5,
+        "beds": 0.45, "shade": 0.8, "near": 0.12, "candle": 260.0, "east": 0.6, "west": 1.8, "sunin": 0.0, "suntop": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -110,7 +121,7 @@ WALL_TOP = 2300.0                   # the walls run off the top of the picture; 
 SAWN = FRONT - 1.0                  # the plane the front wall is sawn at
 EYE, EYE_UP = (0.0, -4008.7), 2043.2
 MIST, SWELL = -8400.0, 340.0        # the Mist: the Cloister's court is some 4,400 below the loft and the Mist 4,000 below that
-MIST_VALUE = ARGS["mist"] or 0.29   # its colour, scaled so that this room's grade lands it on the palette's (measured: 0.38 in the
+MIST_VALUE = ARGS["mist"] or 0.31   # its colour, scaled so that this room's grade lands it on the palette's (measured: 0.38 in the
 #                                     first pass; the follow-up took the sun off the curb and the bell, so less of the room outranks the Mist)
 SUN_LIFT = -10.0                    # the sun 10 degrees lower (all a room may): the patches reach a third further in
 BEAM = F + PLN.BEAM_H               # the tie beam's underside
@@ -121,8 +132,8 @@ MONK_TOP = 60.0                     # the monks' base ends here; the Burmecians'
 TELESCOPE = PLN.TELESCOPE
 SPUR_TOWER = (4610.0, 32000.0)      # the Signal Tower, on the Spur's near tip: 36,000 from the camera (the follow-up)
 SPUR_TOP = -6700.0
-TELESCOPE_AIM = (6200.0, 43700.0, -5490.0)   # where the telescope was aimed in the first pass (the tower's first place):
-#                                              the follow-up changes nothing inside the room, so it is not aimed again
+TELESCOPE_AIM = (SPUR_TOWER[0], SPUR_TOWER[1], SPUR_TOP + 1070.0)   # at the tower's mirror (the stronger pass: until then it
+#                                              pointed at the first pass's tower, 3.4 degrees above this one)
 MBS = {}
 _el = math.atan2(-K.SUN[2], math.hypot(K.SUN[0], K.SUN[1])) + math.radians(SUN_LIFT)
 SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -math.sin(_el))     # the way this room's sunlight travels
@@ -351,11 +362,12 @@ def build_view():
     V = MIST_VALUE
     feet = []
     for i, (outline, top, far, air, kw) in enumerate(CRAGS):
-        c = K.far_crags(mb, np.random.default_rng(3170393 + i), outline, MIST, top, far=far, air=air, swell=SWELL, over=0.3 * (top - MIST),
-                        value=V, **{"tone": COOL, **kw})
+        c = K.far_crags(mb, np.random.default_rng(3170393 + i), outline, MIST, top, far=far - ARGS["near"] * (1.0 - i / 3.0), air=air, swell=SWELL,
+                        over=0.3 * (top - MIST), value=V, beds=ARGS["beds"], shade=ARGS["shade"], **{"tone": COOL, **kw})
         feet.extend(c["feet"])
     c = K.far_crags(mb, np.random.default_rng(3170397), SPUR, MIST, SPUR_TOP, far=SPUR_AIR[0], air=SPUR_AIR[1], swell=SWELL, over=350.0,
-                    rough=0.12, drop=0.35, lean=(0.1, 0.3), flat=[(SPUR_TOWER[0], SPUR_TOWER[1], 520.0)], tone=COOL, value=V)
+                    rough=0.12, drop=0.35, lean=(0.1, 0.3), flat=[(SPUR_TOWER[0], SPUR_TOWER[1], 520.0)], tone=COOL, value=V,
+                    beds=ARGS["beds"], shade=ARGS["shade"])
     feet.extend(c["feet"])
     for j, ((x, n), (hx_, hn_), top, far, air) in enumerate(GHOSTS):
         ring = [(x + hx_ * math.cos(t_), n + hn_ * math.sin(t_)) for t_ in np.linspace(0, 2 * math.pi, 9)[:-1]]
@@ -371,8 +383,9 @@ def build_view():
     if ARGS["smoke"] > 0:                                               # a thread from the camp behind the tower, a little darker than the Mist
         K.smoke(mb, np.random.default_rng(3170390), (SPUR_TOWER[0] + 620.0, SPUR_TOWER[1] + 1500.0, SPUR_TOP - 120.0), length=1300.0, size=46.0,
                 rise=0.5, lumps=9, colour=K.col("mist") * V * ARGS["smoke"])
-    K.far_mist(mb, rng, MIST, (-17000.0, 19000.0, 17000.0, 90000.0), eye=EYE, swell=SWELL, feet=feet, cell=(3200.0, 2600.0), crease=0.48,
-               top=0.28, pale=0.55, haze="#e0ddec", thin=(34000.0, 70000.0), far=(31000.0, 62000.0), value=V)
+    K.far_mist(mb, rng, MIST, (-17000.0, 19000.0, 17000.0, 90000.0), eye=EYE, swell=SWELL, feet=feet, cell=(ARGS["cellx"], ARGS["celln"]), band=ARGS["band"], crease=ARGS["crease"],
+               top=ARGS["mtop"], pale=ARGS["pale"], faint=ARGS["faint"], haze="#e0ddec", thin=(34000.0, 70000.0), far=(31000.0, 62000.0), value=V,
+               relief=ARGS["relief"], ridge=ARGS["ridge"])
     return tw
 
 
@@ -407,8 +420,12 @@ def build_shell():
     if ARGS["sunstop"] > 0:
         sd = np.array(SUN_DIR)
         dn, dz, m, up_sun = T * sd[1] / sd[0], T * -sd[2] / sd[0], 22.0, 900.0
-        for cn, hw in PLN.ARCHES_WEST:
+        for i, (cn, hw) in enumerate(PLN.ARCHES_WEST):
             na, nb, za, zb = cn - hw - 80.0, cn + hw - dn + m, SILL + dz - m, CROWN + 200.0
+            if i == 0 and ARGS["sunin"] > 0:
+                if ARGS["suntop"] <= 0:
+                    continue
+                za = F + ARGS["suntop"] + dz          # the south-west arch lets in only its rays from under ``suntop`` at the inner face
             q = [tuple(np.array([WEST - T, n_, z_]) - sd * up_sun) for n_, z_ in ((na, za), (nb, za), (nb, zb), (na, zb))]
             sh.add(q, c, quads=[(0, 1, 2, 3)])
 
@@ -421,16 +438,16 @@ def build_lights(flame_candle, flame_stair):
     for i, (c, w) in enumerate(PLN.ARCHES_BACK):                      # the north sky, at the three back arches
         K.arch_light(S, f"SkyBack{i}", (c, BACK + T, zc), (0.0, -1.0), 2 * w, hh, power=260.0 * sky, colour=cool)
     for i, (c, w) in enumerate(PLN.ARCHES_WEST):                      # the sky round the sun, at the two west arches
-        K.arch_light(S, f"SkyWest{i}", (WEST - T, c, zc), (1.0, 0.0), 2 * w, hh, power=330.0 * sky, colour=warm)
+        K.arch_light(S, f"SkyWest{i}", (WEST - T, c, zc), (1.0, 0.0), 2 * w, hh, power=330.0 * sky * ARGS["west"], colour=warm)
     for i, (c, w) in enumerate(PLN.ARCHES_EAST):
-        K.arch_light(S, f"SkyEast{i}", (EAST + T, c, zc), (-1.0, 0.0), 2 * w, hh, power=210.0 * sky, colour=cool)
+        K.arch_light(S, f"SkyEast{i}", (EAST + T, c, zc), (-1.0, 0.0), 2 * w, hh, power=210.0 * sky * ARGS["east"], colour=cool)
     # where the front wall is missing: a weak cool light the size of that wall, so the near half is soft shade, not black;
     # the same for the stair's well; and one from the south, under the awning, on the sawn section
     K.arch_light(S, "FillRoom", (0.0, FRONT + 4.0, F + 720.0), (0.0, 1.0), 1650.0, 1380.0, power=260.0 * fill, colour=(0.9, 0.93, 1.0), back=0.0)
     K.arch_light(S, "FillWell", (-570.0, FRONT + 4.0, 110.0), (0.0, 1.0), 1120.0, 420.0, power=60.0 * fill, colour=(0.9, 0.93, 1.0), back=0.0)
     K.arch_light(S, "FillFront", (0.0, FRONT - 1700.0, -60.0), (0.0, 1.0), 3000.0, 700.0, power=380.0 * fill, colour=(1.0, 0.95, 0.87), back=0.0)
     if LAMPS:
-        S.point("Candle", tuple(np.asarray(flame_candle, float) + np.array([0.0, 0.0, 6.0])), colour=(1.0, 0.56, 0.24), power=150.0, radius=0.25)
+        S.point("Candle", tuple(np.asarray(flame_candle, float) + np.array([0.0, 0.0, 6.0])), colour=(1.0, 0.56, 0.24), power=ARGS["candle"], radius=0.25)
         S.point("StairLamp", tuple(np.asarray(flame_stair, float) + np.array([0.0, -42.0, 8.0])), colour=(1.0, 0.6, 0.28), power=46.0, radius=0.3)
 
 

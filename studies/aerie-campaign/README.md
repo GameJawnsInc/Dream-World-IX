@@ -1846,25 +1846,35 @@ camera, on the near tip of the Spur.
   follow-up's plate a median of 2.6 levels at a game pixel, more than 10 on 7.7 in a hundred of them, all over;
   `art.py check` as before but the brightest value 86.3 (was 87.7, inside the band's slack); the Mist the same
   (median `#c2bed5`).
-- **The Mist's swells are quiet**: a smooth pale floor with faint mottling, a little paler up the arch (3 to 5
-  levels in the median). The paint's strokes in it turn with the arch's outline and read as faint arcs under the
-  arch's head. In the arches' crowns its blue is 5 over the band's lightest.
+- ~~**The Mist's swells are quiet**: a smooth pale floor with faint mottling, a little paler up the arch (3 to 5
+  levels in the median).~~ **Stronger pass:** each swell shaded as a roll, a pale front over a lavender trough
+  (`kit.far_mist(relief=, ridge=)`, smaller swells, fainter fading): 16 picture pixels back from the silhouettes its
+  darkest twentieth is 23 levels under the median, was 8. The paint's strokes still turn with the arch's outline
+  under its head. In the arches' crowns its blue is 5 over the band's lightest.
 - **The cliffs' faces are plain**: the outlines are broken and the tops uneven, but each wall is two tones of one
-  colour in broad strokes. The third step and the two ghosts are faint. ~~The Spur's rock under the tower is pale
+  colour in broad strokes. (Stronger pass: their gullies and east-facing walls are darker and the beds stronger,
+  `kit.far_crags(beds=, shade=)`, and the two near steps less gone to the air; at game size the walls show dark
+  gullies, still soft-edged.) The third step and the two ghosts are faint. ~~The Spur's rock under the tower is pale
   and soft-edged~~ **Second polish pass:** at game size it was a pale smudge and the tower floated on it. The Spur is
   `far` 0.5, `air` 1.0 now (was 0.78, 0.3: `--spurfar`, `--spurair`), as dark as the second step: in the walk's
   telescope frame its median `#b3afc7` -> `#a3a0b8` against the Mist's `#bebbd2`, and the tower stands on a knob of
   rock. Its edge is still soft and its face plain; it is now darker than the third step in front of it.
 - **There is no sun inside the room**: it stands on the west arches' own stones and the room is lit by the sky.
-  Flatter than the first pass; the bell's flank has no accent.
+  Stronger pass: the south-west arch's sun let in again on a test (`--sunin 1`) lit the curb's front, the well's
+  far inside and the bell's lip, light out of the well: left out. ~~The bell's flank has no accent~~: the west
+  arches' sky is 1.8 times and the fills 0.75, so the bell is lit from the west and shaded east (at game size its
+  west flank `#234c40` -> `#326f5b`, its east `#254742` -> `#203e3a`).
 - **The tally is eighteen days**, not seventy-eight, and the tripod crosses its last group.
-- **The telescope points 3.4 degrees above the tower.**
+- ~~**The telescope points 3.4 degrees above the tower.**~~ Stronger pass: aimed at the tower's mirror.
 - **No smoke and no cumulus.**
-- **The bell hides the left-hand arch**, the third of the view, and its shade side is dark green, not nearly black.
+- **The bell hides the left-hand arch**, the third of the view (the plan's), and its shade side is dark green, not
+  nearly black.
 - **The treads are bare slabs**: this camera sees the flight from its side, so no riser shows.
 - **The sawn section is still a blue-violet**: monks' stone at half value under a warm fill, and the cool grade
   takes it there; it is the picture's bottom fifth.
-- The candle is weak against the daylight from the east arch beside it; the cloak still has a figure's outline to a
+- ~~The candle is weak against the daylight from the east arch beside it~~ (stronger pass: the candle 260, was 150,
+  and the east arch's sky 0.6: where its layer adds more than 40 levels, 1,566 game pixels, was 1,247, the plate goes
+  `#718692` -> `#b3b4ae`, was `#5f7177` -> `#9fa398`; over 240 as before, flame, wax and dish); the cloak still has a figure's outline to a
   glance; the stain under the west arch and the wear on the boards are mostly behind the bell; the keystones'
   raindrops are in rows the game never shows.
 - Polish pass, the field file: the telescope's look-at said "a brass stand" (it is a pine tripod: now "a wooden
@@ -1887,6 +1897,18 @@ camera, on the near tip of the Spur.
   tally reads as scratched groups, the candle as a lit candle, the cloak as cloth on a peg; the telescope's 3.4
   degrees do not show from behind. The rest of the list still needs a lamps pair or a scene change; the field file
   has no faults. README only.
+- **Stronger pass: the Mist in swells, the cliffs' gullies, the bell lit from the west, the candle, the telescope.**
+  The second pass judged first in its walk: nothing odd. One lamps pair (two finals: the candle, the east arch's sky
+  and the telescope are in the candle's layer), twelve test renders (four at half size). `kit.far_mist` gains
+  `relief=`, `ridge=` and `kit.far_crags` `beds=`, `shade=`, defaulted to what they drew (`art.py kitcheck --room
+  ledge`: THE SAME). `MIST_VALUE` 0.31, was 0.29: the brighter west arches moved the grade. The Mist measured
+  (`art.py mist`) median `#c0bcd3`, lightest twentieth `#dcd7ec`, darkest `#a7a6c6`; 16 back `#c0bcd2`, `#ccc9d8`,
+  `#a9a8c9`; blue the largest channel on 99.9 and 100 in a hundred. Against the old pair the piece index is the same on
+  every pixel and the depth differs in the room only at the telescope; seams 0 on both, the audit 0 of 1,191 spots
+  over 2 in a hundred, `art.py check` every value row in the band (brightest 88.1, the same three marks: above 80 3.9,
+  warm hues 17.4, red minus blue in the lights -10.6). Two light layers moved (`hg_bellloft.scene.toml`). Walked
+  36/36 (`.harness-runs/20261220-232336-walk_room`): in the telescope frame the swells read as broken lavender bands
+  and the bell is round.
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
