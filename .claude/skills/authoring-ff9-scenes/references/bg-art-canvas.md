@@ -19,6 +19,8 @@ says WHERE via the projection math.
   under it and the PNG draws over his lower body. No depth hacks. The canonical depth mapping (from
   Memoria's own exporter, quoted from the memory): `z (Position depth) = scene.orgZ + overlay.orgZ +
   min(sprite.depth)`.
+- Moving scenery (a flag, a fire) is `[[tile_animation]]` (FORMAT.md): a loop of pictures, stock's three ops at stock's
+  rate 128. The SCRIPT starts it; `Loop:`/`FrameRate:` in a `.bgx` are wiped by `BG_init`. A scene holds 256 overlays.
 - Paint-guide flow: project the walkmesh with `cam.to_canvas` → the human paints the floor where it
   projects; `solve_z_for_canvasY` inverts a painted floor row back to world z (`ff9mapkit camera` /
   `paint-template`, PIPELINE.md §2).

@@ -6,8 +6,10 @@ Mist over it), does a small loop of whole-flag pictures read as cloth, and which
 
     py studies/drawn-motion/preview_pennant.py <output folder>
 
-pennant_speeds.gif : the same 8 pictures held 2, 3 and 4 ticks each (15, 10 and 7.5 pictures a second)
-pennant_room.gif   : the room as the screen frames it, at the 3-tick hold
+pennant_speeds.gif : the same 8 pictures held 2, 3 and 4 ticks each (rate 128, the game's own; 86; 64)
+pennant_room.gif   : the room as the screen frames it, at the game's rate
+pictures/          : what a [[tile_animation]] row would ship -- pennant_0..7.png, the plate without the painted
+                     pennant (plate_nopennant.png), and the row itself (row.toml)
 The GIFs run at the game's 30 ticks a second (30, 30, 40 ms).
 """
 import math
@@ -21,19 +23,25 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOM = Path(__file__).resolve().parents[1] / "aerie-campaign" / "HG_TOWER"
 K = 4                                   # picture pixels per game pixel
 N = 8                                   # pictures in the loop
-BOX = (396, 930, 546, 986)              # the frames' shared box, picture px: the pennant, its halo and room to swing
+BOX = (396, 928, 548, 988)              # the pictures' shared box, picture px, on whole game pixels
+Z = 3990                                # just in front of the plate (4000)
+PATCH = (396, 930, 539, 986)            # what the Mist is laid over: the painted pennant and its halo
 POLE = 539                              # where the pole's own paint starts: the patch stops here
 HOIST, LENGTH = 537.0, 124.0            # the pole's edge and the pennant's length, picture px
 WAVE = 6.5                              # tower.py flag()'s own wave number along the cloth
 LIFT = 2.6 * K                          # the swing at the tip, up and down each way (see PLAN.md, the sideways ripple)
 
 
-def composite():
-    """The room as the game stacks it: every layer back to front, the light layers added."""
+def composite(plate, picture):
+    """The room as the game stacks it, with ``plate`` for its plate and one ``picture`` of the pennant at its depth:
+    every layer back to front, the light layers added."""
     scene = tomllib.loads((ROOM / "hg_tower.scene.toml").read_text(encoding="utf-8"))
     im = Image.new("RGB", (384 * K, 448 * K))
-    for la in sorted(scene["layers"], key=lambda la: -la["z"]):
-        p = Image.open(ROOM / la["image"]).convert("RGBA")
+    rows = scene["layers"] + [{"image": picture, "position": [BOX[0] // K, BOX[1] // K], "z": Z}]
+    for la in sorted(rows, key=lambda la: -la["z"]):
+        p = la["image"]
+        p = plate if p == "art/plate.png" else p if isinstance(p, Image.Image) else Image.open(ROOM / p)
+        p = p.convert("RGBA")
         x, y = (v * K for v in la.get("position", (0, 0)))
         if "Abr_1" in la.get("shader", ""):
             box = (x, y, x + p.width, y + p.height)
@@ -53,8 +61,7 @@ def cloth(im):
 def clean(im):
     """The picture without the pennant: the Mist just above it laid over it, and the difference at the patch's edges
     (left, top, bottom) spread smoothly across it, so no edge shows. The pole's side is left free."""
-    x0, y0, x1, y1 = BOX
-    x1 = POLE
+    x0, y0, x1, y1 = PATCH
     a, h = np.asarray(im, float), y1 - y0
     dst, src = a[y0:y1, x0:x1], a[y0 - h:y0, x0:x1]
     d = dst - src
@@ -101,7 +108,7 @@ def frames(im):
                     + (g[y0 + 1, x0] * (1 - fx) + g[y0 + 1, x0 + 1] * fx) * fy)
         rgb = take(body) * (1.0 + 0.16 * np.sin(s * WAVE - ph + 1.3) * np.clip(s * 3, 0, 1))[..., None]
         al = take(red[..., None])[..., 0]
-        al[:4], al[-4:], al[:, :4], al[:, -4:] = 0, 0, 0, 0   # one clear game pixel round the art (the texture wraps)
+        al[:4], al[-4:], al[:, :4], al[:, POLE + 3 - BOX[0]:] = 0, 0, 0, 0   # one clear game pixel round the art (the texture wraps)
         out.append(Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8), "RGBA"))
     return out
 
@@ -117,15 +124,19 @@ def save(path, ims):
 def main(out):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    room = composite()
-    bare, fr = clean(room), frames(room)
-
-    def posed(k):
-        im = bare.copy()
-        im.paste(fr[k], BOX[:2], fr[k])
-        return im
-    pics = [posed(k) for k in range(N)]
-    bare.crop((300, 896, 640, 1100)).save(out / "clean_plate_check.png")
+    plate = Image.open(ROOM / "art" / "plate.png").convert("RGB")
+    bare, fr = clean(plate), frames(plate)
+    ship = out / "pictures"
+    ship.mkdir(exist_ok=True)
+    bare.save(ship / "plate_nopennant.png")
+    for k, im in enumerate(fr):
+        im.save(ship / f"pennant_{k}.png")
+    names = ", ".join(f'"art/pennant_{k}.png"' for k in range(N))
+    (ship / "row.toml").write_text(
+        f'[[tile_animation]]\nname = "pennant"\nimages = [{names}]\n'
+        f"position = [{BOX[0] // K}, {BOX[1] // K}]\nsize = [{(BOX[2] - BOX[0]) // K}, {(BOX[3] - BOX[1]) // K}]\n"
+        f"z = {Z}\n", encoding="utf-8")
+    pics = [composite(bare, im) for im in fr]
     sheet = Image.new("RGB", (4 * 300, 2 * 180))
     for k, p in enumerate(pics):
         sheet.paste(p.crop((370, 896, 570, 1016)).resize((300, 180), Image.LANCZOS), (k % 4 * 300, k // 4 * 180))
@@ -138,12 +149,13 @@ def main(out):
         d = ImageDraw.Draw(im)
         for j, hold in enumerate((2, 3, 4)):
             im.paste(small[t // hold % N], (j * 410, 30))
-            d.text((j * 410 + 8, 9), f"{hold} ticks a picture = {30 / hold:g} a second", fill="#e8e4da")
+            rate = {2: "rate 128 (the game's own)", 3: "rate 86", 4: "rate 64"}[hold]
+            d.text((j * 410 + 8, 9), f"{rate}: {hold} ticks a picture, {30 / hold:g} a second", fill="#e8e4da")
         ims.append(im)
     save(out / "pennant_speeds.gif", ims)
     view = (0, 224 * K, 384 * K, 448 * K)
     big = [p.crop(view).resize((960, 560), Image.LANCZOS) for p in pics]
-    save(out / "pennant_room.gif", [big[t // 3 % N] for t in range(24)])
+    save(out / "pennant_room.gif", [big[t // 2 % N] for t in range(48)])
 
 
 if __name__ == "__main__":

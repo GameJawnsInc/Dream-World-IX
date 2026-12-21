@@ -5,6 +5,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added: painted scenery that moves
+
+- `[[tile_animation]]` plays a list of pictures over the background in a loop: a flag in the wind, a fire. It is the
+  game's own flip-book, started with the three script ops and the rate (15 pictures a second) its own loops are known to
+  use, on every entry and after a battle. For fields that ship their own art. Not yet seen in the game.
+- `build` and `lint` refuse a scene of more than 256 overlays. The game numbers them in one byte, so the 257th silently
+  replaced the first layer, the whole picture. Before, only a room with a `[[gauge]]` was checked.
+
 ### Added — a boat of your own on the world map
 
 - `world-boat --mod-folder F --at X,Z --name NAME` places a boardable boat (the Blue Narciss hull) on water by a

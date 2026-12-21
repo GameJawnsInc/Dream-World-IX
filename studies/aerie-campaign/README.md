@@ -209,7 +209,7 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
   nets drip.
 - Kit: the training ledges are jumps (`[[jump]]`); the bell and the flags swing (`[[prop]] motion`).
   Flags painted into the picture can move too, picture by picture: [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)
-  (a plan, not built).
+  (`[[tile_animation]]` is built; no room uses it yet).
 
 **M3. The Rain Hall** (int)
 - The old monks' hall, now a dormitory, built round the rain-shrine: a stone basin under a line of drips

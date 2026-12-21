@@ -1,8 +1,15 @@
 # Drawn motion: a painted flag that moves, and a painted door that opens
 
-**Status: research done, nothing built.** No room was changed. Two tools are here: a mock-up of the first flag made from
-the committed art ([`preview_pennant.py`](preview_pennant.py)), and a census of the stock game that has **not been run
-on real data yet**, because it needs a PC with the game on it ([`census.py`](census.py), self-test passes).
+**Status: rung 1 built, not yet seen in the game.** The kit has `[[tile_animation]]`
+([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)): a loop of
+painted pictures, started with the ops and the rate the engine source shows for two of the game's own loops (fields 2925
+and 66). That is all the evidence there is until the census is run. No room uses the block. Two tools are here: a mock-up of the first
+flag made from the committed art, which also writes the pictures and the row a room would ship
+([`preview_pennant.py`](preview_pennant.py)), and a census of the stock game that has **not been run on real data yet**,
+because it needs a PC with the game on it ([`census.py`](census.py), self-test passes).
+
+**The rule for this arc (owner): faithful first, enhancements after.** So the kit does what stock does and no more, until
+the census or the owner says otherwise. What is held back is listed under *Held back*.
 
 For Highgale Heights ([`../aerie-campaign/`](../aerie-campaign/README.md)). **First piece: the red pennant on the Signal
 Tower.** The door comes second, at the Spur Gate.
@@ -42,14 +49,14 @@ stock tile sprites one by one, and a kit PNG layer has none, so it does nothing 
 Read from Memoria v2026.11.09, the base our engine is built on. The local patches do not touch any of this.
 
 1. **The script must start it.** `FieldMap.BG_init` resets every animation after the `.bgx` loads, so `Loop:` and
-   `FrameRate:` written in the `.bgx` are thrown away. (`scene/bgx.py`'s `Animation` docstring says otherwise.)
+   `FrameRate:` written in the `.bgx` are thrown away.
 2. **Start it again after a battle.** The field reloads, so the same ops go in Main_Init and the after-battle handler.
 3. **256 overlays a room, hard.** Overlay numbers are one byte: number 257 silently replaces overlay 0, the whole
-   picture. The kit only checks this when a room has a `[[gauge]]`.
-4. **Hide the spares first.** Every picture loads visible. `SetTileAnimationFrame(a, start)`, then 0x5F, 0x64, 0x61:
-   that order, because 0xE7 clears the loop flag.
-5. **Rate 86, not 85 or 96.** From the engine's arithmetic, for 8 pictures: 128 gives 2 ticks each, **86 gives exactly
-   3**, 64 gives 4. 96 runs 3, 3, 2, which stutters.
+   picture. The kit now refuses it in every room that ships its own art (it only looked when there was a `[[gauge]]`).
+4. **Every picture loads visible**, and the engine hides all but one the first time it steps the animation. Main_Init
+   starts it while the screen is still black, so stock's three ops are enough and the kit sends nothing else.
+5. **The rate sets how evenly it runs.** From the engine's arithmetic, for 8 pictures: 128 gives 2 ticks each, 86 gives
+   exactly 3, 64 gives 4. 96 runs 3, 3, 2, which stutters.
 6. **Cloth loops one way.** Back and forth holds the end pictures longer (3 and 4 ticks where the others get 2) and
    makes the wave run back into the pole. It suits a hanging sign or a bell.
 7. **A finishing door costs others a tick.** When a play-once animation ends, the engine skips every higher-numbered
@@ -93,23 +100,39 @@ slices × 8 pictures) does not fit at all.
 ## The recipe for the pennant
 
 - **8 pictures**, one whole wave, so the last runs into the first.
-- One shared box of about 38 × 14 game px, `z` just in front of the plate (3990; the plate is 4000).
+- One shared box of 38 × 15 game px at (99, 232), `z` just in front of the plate (3990; the plate is 4000).
 - The cloth runs one game pixel over the pole. Without that a pale line shows between them (it did in the first mock-up).
-- **Calm: rate 86** (10 pictures a second). **A gust: rate 128**, stock's own, the same pictures. "The first gust" in
-  `story.toml` asks for the flags to speed up; that is one op up and one op back.
+- **Rate 128, stock's own** (15 pictures a second).
 - Where a room has several flags, start each on a different picture so they do not beat together.
+
+Tried on a scratch copy of the tower, outside the repo: it builds with no new warning, 34 of 256 overlays, 13 more bytes
+of script, and played through the engine's rules it shows one pennant a tick, two ticks each, with the rest of the room
+unchanged. (The room's exits were left out of that copy: their template comes from an install.)
+
+## Held back
+
+Not stock as far as we know, so not in the kit. Each waits for the census to show stock doing it, or for the owner.
+
+- **A slower calm and a gust.** Rate 86 when calm (10 a second) and 128 for a gust, the same pictures. "The first gust"
+  in `story.toml` asks for the flags to speed up; that is one op up and one op back. `rate = 86` can be written today;
+  changing it during play cannot.
+- **Back and forth** (flag 32) and **holding one picture longer** (0x63). Both ops exist; no stock use is on record here.
+- **Starting only when a story flag says so.** Stock gates some of its tile animations (field 64, on the scenario
+  counter), so this one is likely to be faithful once the census is read.
 
 ## The way there
 
 | Rung | What | Where |
 |---|---|---|
 | 0 | **Stock census.** Correct the picture count, patch size and rates above against real flags and doors | the PC with the game |
-| 1 | **Kit block** for a moving layer: pictures, position, size, `z`, ticks a picture, loop / back and forth / once, first picture. Shares its overlay numbering with `[[gauge]]`; the 256 check applies to every room; the docstring in rule 1 is fixed | cloud or PC |
-| 2 | **Bench:** the tower's pennant in a scratch copy of the room (a `30xxx` id), not in 31713. Check: it loops, survives a battle and a reload, no flash on entry | build in the cloud, look on the PC |
-| 3 | **Into the real tower**, then the code flags and the Yard's two, then the Gate pennant and the Shrine rag | patches in the cloud, renders on the PC |
+| 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Owed on the PC: one test that needs the game's templates, and `py -m ff9mapkit._regen_fieldschema --check` | done in the cloud |
+| 2 | **Bench:** the tower's pennant in a scratch copy of the room (a `30xxx` id), not in 31713. Check: it loops, survives a battle and a reload, no flash on entry | the PC (the pictures and the row are ready: `preview_pennant.py`) |
+| 3 | **Into the real tower**, then the code flags and the Yard's two, then the Gate pennant and the Shrine rag | patches in the cloud, renders and builds on the PC |
 | 4 | **The gate.** `[[mechanism]] anim` works only on forked stock rooms today; open it to our own. Five poses of the leaves from Blender, one animation for each depth slice, the walkmesh shut and opened with them | mostly the PC |
 
-Rung 1 does not wait for rung 0: the block takes any count and rate.
+Rung 0 can still change a default (the rate, how many pictures a flag wants), not the block.
+
+Known gap: the Workspace's Place tab draws `[[layers]]` only, so a moving flag is not in its picture of the room.
 
 ## What needs the PC
 
@@ -117,7 +140,7 @@ Rung 1 does not wait for rung 0: the block takes any count and rate.
 |---|---|
 | the stock census (reads the game's own files) | the kit block and its tests |
 | Blender renders: a clean plate over timber, the gate's poses | the pennant's pictures and its patch |
-| deploying, and looking at it in the game | mock-ups like the one above |
+| building any room (its script starts from the game's own template), deploying, looking at it in the game | mock-ups like the one above |
 
 On the PC, from the `ff9mapkit` folder (read-only; numbers and names, no art):
 
@@ -134,6 +157,7 @@ knows which stock rooms have a waving flag will find them faster by naming the i
 
 - Checked: the engine rules (read in the source; the timing in rules 5 and 6 replayed step by step), the ripple numbers
   (projected through the room's own camera), the patch and the eight pictures (looked at), the census's reading of a
-  scene and a compiled script built with known answers.
+  scene and a compiled script built with known answers. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a
+  room and plays its files through a transcription of the engine's rules, on a stand-in script with no game data.
 - Not checked: anything in the game. The mock-up is a GIF at 30 ticks a second, not a playtest, and its colours are
   slightly reduced by the format. The census has never read a real field.
