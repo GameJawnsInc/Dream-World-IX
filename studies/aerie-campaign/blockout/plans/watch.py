@@ -134,6 +134,8 @@ P.piece(11, "mirror", MIRROR)
 P.piece(12, "cutting", (675.0, Z_STEPS - STEPS_HW - 6.0))
 # (the art pass's follow-up: the sentry's stool, out on the floor by the windbreak's west leg where the camera sees it)
 P.piece(13, "stool", (706.0, 318.0))
+# (the scale pass: the squared blocks at the top landing's south-west corner, over the rim)
+P.piece(14, "pier", (X_WALL - 60.0, TOP_S - 50.0))
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

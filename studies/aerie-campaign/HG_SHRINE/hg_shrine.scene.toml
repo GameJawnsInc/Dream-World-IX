@@ -110,41 +110,239 @@ position = [217, 217]
 size = [21, 25]
 z = 1697
 
-[[layers]]               # front piece 12: rag, depth slice 1 of 5
+[[layers]]               # front piece 12: rag, depth slice 1 of 4
 image = "art/front_rag__00.png"
-position = [98, 230]
-size = [14, 18]
-z = 1516
+position = [96, 206]
+size = [15, 19]
+z = 1495
 
-[[layers]]               # front piece 12: rag, depth slice 2 of 5
+[[layers]]               # front piece 12: rag, depth slice 2 of 4
 image = "art/front_rag__01.png"
-position = [99, 229]
-size = [21, 30]
-z = 1526
+position = [97, 206]
+size = [21, 42]
+z = 1505
 
-[[layers]]               # front piece 12: rag, depth slice 3 of 5
+[[layers]]               # front piece 12: rag, depth slice 3 of 4
 image = "art/front_rag__02.png"
-position = [99, 228]
-size = [30, 42]
-z = 1535
+position = [87, 205]
+size = [41, 43]
+z = 1514
 
-[[layers]]               # front piece 12: rag, depth slice 4 of 5
+[[layers]]               # front piece 12: rag, depth slice 4 of 4
 image = "art/front_rag__03.png"
-position = [100, 227]
-size = [30, 53]
-z = 1545
+position = [87, 204]
+size = [42, 41]
+z = 1524
 
-[[layers]]               # front piece 12: rag, depth slice 5 of 5
-image = "art/front_rag__04.png"
-position = [100, 273]
-size = [9, 14]
-z = 1554
+[[layers]]               # front piece 13: brow, depth slice 1 of 27
+image = "art/front_brow__00.png"
+position = [84, 246]
+size = [25, 28]
+z = 1490
+
+[[layers]]               # front piece 13: brow, depth slice 2 of 27
+image = "art/front_brow__01.png"
+position = [76, 243]
+size = [43, 29]
+z = 1499
+
+[[layers]]               # front piece 13: brow, depth slice 3 of 27
+image = "art/front_brow__02.png"
+position = [72, 240]
+size = [57, 29]
+z = 1508
+
+[[layers]]               # front piece 13: brow, depth slice 4 of 27
+image = "art/front_brow__03.png"
+position = [73, 237]
+size = [65, 45]
+z = 1518
+
+[[layers]]               # front piece 13: brow, depth slice 5 of 27
+image = "art/front_brow__04.png"
+position = [94, 234]
+size = [51, 54]
+z = 1527
+
+[[layers]]               # front piece 13: brow, depth slice 6 of 27
+image = "art/front_brow__05.png"
+position = [99, 231]
+size = [56, 65]
+z = 1537
+
+[[layers]]               # front piece 13: brow, depth slice 7 of 27
+image = "art/front_brow__06.png"
+position = [96, 228]
+size = [66, 78]
+z = 1546
+
+[[layers]]               # front piece 13: brow, depth slice 8 of 27
+image = "art/front_brow__07.png"
+position = [93, 225]
+size = [76, 48]
+z = 1555
+
+[[layers]]               # front piece 13: brow, depth slice 9 of 27
+image = "art/front_brow__08.png"
+position = [93, 268]
+size = [29, 48]
+z = 1555
+
+[[layers]]               # front piece 13: brow, depth slice 10 of 27
+image = "art/front_brow__09.png"
+position = [115, 222]
+size = [60, 51]
+z = 1565
+
+[[layers]]               # front piece 13: brow, depth slice 11 of 27
+image = "art/front_brow__10.png"
+position = [91, 267]
+size = [31, 52]
+z = 1565
+
+[[layers]]               # front piece 13: brow, depth slice 12 of 27
+image = "art/front_brow__11.png"
+position = [91, 221]
+size = [48, 54]
+z = 1574
+
+[[layers]]               # front piece 13: brow, depth slice 13 of 27
+image = "art/front_brow__12.png"
+position = [133, 219]
+size = [47, 27]
+z = 1574
+
+[[layers]]               # front piece 13: brow, depth slice 14 of 27
+image = "art/front_brow__13.png"
+position = [91, 269]
+size = [32, 56]
+z = 1574
+
+[[layers]]               # front piece 13: brow, depth slice 15 of 27
+image = "art/front_brow__14.png"
+position = [117, 216]
+size = [70, 53]
+z = 1583
+
+[[layers]]               # front piece 13: brow, depth slice 16 of 27
+image = "art/front_brow__15.png"
+position = [93, 264]
+size = [30, 53]
+z = 1583
+
+[[layers]]               # front piece 13: brow, depth slice 17 of 27
+image = "art/front_brow__16.png"
+position = [118, 213]
+size = [74, 55]
+z = 1593
+
+[[layers]]               # front piece 13: brow, depth slice 18 of 27
+image = "art/front_brow__17.png"
+position = [115, 302]
+size = [7, 18]
+z = 1593
+
+[[layers]]               # front piece 13: brow, depth slice 19 of 27
+image = "art/front_brow__18.png"
+position = [116, 211]
+size = [83, 109]
+z = 1602
+
+[[layers]]               # front piece 13: brow, depth slice 20 of 27
+image = "art/front_brow__19.png"
+position = [119, 208]
+size = [80, 80]
+z = 1612
+
+[[layers]]               # front piece 13: brow, depth slice 21 of 27
+image = "art/front_brow__20.png"
+position = [121, 223]
+size = [78, 75]
+z = 1621
+
+[[layers]]               # front piece 13: brow, depth slice 22 of 27
+image = "art/front_brow__21.png"
+position = [167, 220]
+size = [36, 85]
+z = 1630
+
+[[layers]]               # front piece 13: brow, depth slice 23 of 27
+image = "art/front_brow__22.png"
+position = [167, 220]
+size = [37, 89]
+z = 1640
+
+[[layers]]               # front piece 13: brow, depth slice 24 of 27
+image = "art/front_brow__23.png"
+position = [169, 246]
+size = [37, 68]
+z = 1649
+
+[[layers]]               # front piece 13: brow, depth slice 25 of 27
+image = "art/front_brow__24.png"
+position = [170, 245]
+size = [37, 69]
+z = 1659
+
+[[layers]]               # front piece 13: brow, depth slice 26 of 27
+image = "art/front_brow__25.png"
+position = [183, 245]
+size = [19, 66]
+z = 1668
+
+[[layers]]               # front piece 13: brow, depth slice 27 of 27
+image = "art/front_brow__26.png"
+position = [187, 295]
+size = [14, 15]
+z = 1677
+
+[[layers]]               # front piece 14: pier, depth slice 1 of 7
+image = "art/front_pier__00.png"
+position = [50, 314]
+size = [21, 20]
+z = 1472
+
+[[layers]]               # front piece 14: pier, depth slice 2 of 7
+image = "art/front_pier__01.png"
+position = [45, 309]
+size = [31, 33]
+z = 1481
+
+[[layers]]               # front piece 14: pier, depth slice 3 of 7
+image = "art/front_pier__02.png"
+position = [45, 305]
+size = [32, 48]
+z = 1491
+
+[[layers]]               # front piece 14: pier, depth slice 4 of 7
+image = "art/front_pier__03.png"
+position = [45, 304]
+size = [33, 59]
+z = 1500
+
+[[layers]]               # front piece 14: pier, depth slice 5 of 7
+image = "art/front_pier__04.png"
+position = [45, 327]
+size = [33, 47]
+z = 1510
+
+[[layers]]               # front piece 14: pier, depth slice 6 of 7
+image = "art/front_pier__05.png"
+position = [47, 338]
+size = [32, 34]
+z = 1519
+
+[[layers]]               # front piece 14: pier, depth slice 7 of 7
+image = "art/front_pier__06.png"
+position = [49, 347]
+size = [30, 21]
+z = 1528
 
 [[layers]]               # the shrine's light, added over what lies behind it
 image = "art/light_shrine.png"
-position = [118, 127]
-size = [64, 48]
-z = 1955
+position = [122, 129]
+size = [61, 34]
+z = 1952
 shader = "PSX/FieldMap_Abr_1"
 
 [player]
@@ -158,7 +356,7 @@ face = 192
 
 [[player.arrival]]       # entrance 2: from HG_WINDPIPE
 entrance = 2
-pos = [-182.6, -1869.0]
+pos = [-153.0, -1841.5]
 face = 0
 
 [[gateway]]              # to HG_LEDGE (The Gale Walk, the Long Ledge)
@@ -171,7 +369,7 @@ zone = [[-1380, -300], [-1380, -900], [-1050, -900], [-1050, -300]]
 name = "to_windpipe"
 to = 31707
 entrance = 1
-zone = [[-163, -989], [-503, -989], [-503, -1379], [-163, -1379]]
+zone = [[-103, -961], [-503, -961], [-503, -1351], [-103, -1351]]
 
 [[event]]
 name = "offerings"

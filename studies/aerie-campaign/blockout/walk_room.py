@@ -119,7 +119,7 @@ SPOTS = {
     # between them. A PLAYER walks through it to the prow's east end (288, -1069) and back out (held right, then left:
     # the art pass's probe, .harness-runs/20261210-145944-neck_probe), but this walk's ROUTER, once the walker stood in
     # the neck, could not plan him out again, twice (he stayed at (247, -1056) and every later walk and press failed)
-    "shrine": {"spots": [(-1150, -1100), (-1000, -1050), (-200, -750), (70, -1040), (-550, -250), (-812, 90), (-130, 280),
+    "shrine": {"spots": [(-1150, -1100), (-1000, -1050), (-200, -750), (70, -1040), (-550, -250), (-812, 90), (-88, 280),
                          (150, -1240), (150, -1070), (150, -930), (-590, -1440), (-760, -1560), (-599, -1884), (100, -1750),
                          (380, -1810), (-333, -1570)],
                "events": [("pulley", (42, -1576), "east"), ("bridge", (90, -1070), "east"),

@@ -161,6 +161,9 @@ def fv(x, n):
 # --------------------------------------------------------------------------- the land's lines (plan; the Shrine's frame)
 LF = from_watch(WP.LIP[-2])                              # the far lip's last plan point north (650, 2500 at the plans' shift)
 HEAD = (LF[0] - 400.0, LF[1] + 1060.0)                   # the gorge's head: where its two lips meet
+# (the scale pass: the wall between the flight's cutting and the drop was 22 thick, a sheet with a torn end. The lip is
+# drawn 60 further out than the plan's floor there, so it is a wall of rock 82 thick)
+LIP_U = -100.0
 # THIS SIDE'S LIP, walked with the drop on the right: the path's lip in from the Long Ledge, the saddle's front-left
 # lip, down the lower shelf's west end, along its front, back up its east end, the face's last stretch to the prow,
 # round the prow, north up the saddle's east edge and on under the massif to the gorge's head
@@ -171,15 +174,18 @@ if LAY == "shrine":
 else:
     _a, _h = np.array([5.0, 470.0]), np.array([HEAD[0], HEAD[1] - 80.0])
     UP1, UP2 = tuple(map(float, _a + 0.35 * (_h - _a) + (-50.0, 0.0))), tuple(map(float, _a + 0.72 * (_h - _a) + (-60.0, 0.0)))
-NEAR_LIP = [(-3600.0, -1000.0), (-1500.0, -962.0), (-1380.0, -950.0), (-1100.0, -1600.0), F(-40.0, -320.0), F(-40.0, 0.0), F(-40.0, 700.0),
+NEAR_LIP = [(-3600.0, -1000.0), (-1500.0, -962.0), (-1380.0, -950.0), (-1100.0, -1600.0), F(LIP_U, -320.0), F(LIP_U, 0.0), F(LIP_U, 700.0),
             F(930.0, 700.0), F(930.0, 0.0), SP.K, (PE, PS), (PE, PN), (-20.0, PN), (-80.0, -620.0), (-20.0, 0.0), (0.0, 380.0), (5.0, 470.0),
             UP1, UP2, (HEAD[0], HEAD[1] - 80.0), (HEAD[0] + 170.0, HEAD[1]), (HEAD[0] + 510.0, HEAD[1] + 100.0)]
 # THE MASSIF's foot, walked with the face on the right: in from the west (it looks south-south-east there, 18 degrees
 # off the sun's way: lit at a grazing angle, so it throws no shadow on the saddle; a wall along the plan's own back
 # edge looked east of south and shaded the shrine), along the saddle's back a ledge's width behind the floor (the flag
 # pole stands on that ledge), up the gorge and round its head
-NICHE = (-1000.0, -120.0, 440.0, 1250.0)                # the shrine's niche in it: from east, to east, its depth, its top (up)
+NICHE = (-1030.0, -90.0, 440.0, 1340.0)                # the shrine's niche in it: from east, to east, its depth, its top (up)
 BACK_N = 470.0
+# the shrine under it, as both rooms draw it (the scale pass: a third larger; the niche 90 higher and 60 wider with it)
+SHRINE_N, SHRINE_HALF = 328.0, (335.0, 196.0)
+SHRINE_SIZE = dict(plinth=60.0, step=None, posts=420.0, post=(22.0, 18.0), inset=40.0, cap=205.0, scale=44.0, finial=36.0)
 MASSIF = [(-3600.0, -360.0), (-1250.0, 392.0), (-1200.0, BACK_N), (5.0, BACK_N), UP1, UP2, (HEAD[0] - 80.0, HEAD[1] + 140.0),
           (HEAD[0] + 170.0, HEAD[1] + 440.0), (HEAD[0] + 650.0, HEAD[1] + 590.0), (HEAD[0] + 1250.0, HEAD[1] + 440.0)]
 # THE FAR LIP (plans/watch.py: LIP, the ledge, the rim), walked with the drop on the right: south down the gorge from
@@ -227,7 +233,7 @@ def gap():
 
 def near_top(x, n):
     """This side's lip's height: the shelf's along the shelf's three lips, the saddle's everywhere else."""
-    return np.where((fv(x, n) > 22.0) & (fu(x, n) > -90.0) & (fu(x, n) < 960.0), H_SHELF, HS)
+    return np.where((fv(x, n) > 22.0) & (fu(x, n) > LIP_U - 50.0) & (fu(x, n) < 960.0), H_SHELF, HS)
 
 
 def far_top(x, n):
@@ -493,7 +499,7 @@ class Gorge:
             u = fu(x, n)
             lean = 0.1 * np.clip(h, 0.0, HS)                  # the cleft's walls lean back: its mouth is 80 wider at the saddle than at the shelf
             return ~(((x > SP.CLEFT_X0 - lean + 5.0) & (x < SP.CLEFT_X1 + lean - 5.0)) | ((u > u0) & (u < u1)))
-        self._standing("se", 2, [F(-70.0), F(1040.0)], H_SHELF, HS, batter=0.08, relief=30.0, facets=(240.0, 600.0), pin_top=40.0, keep=keep_se if cuts else None,
+        self._standing("se", 2, [F(LIP_U - 30.0), F(1040.0)], H_SHELF, HS, batter=0.08, relief=30.0, facets=(240.0, 600.0), pin_top=40.0, keep=keep_se if cuts else None,
                        strata=dict(band=(90.0, 240.0), crack_step=14.0, flutes=0.2), **fk.get("se", {}))
         # the massif, with the shrine's niche: a rock shelter 880 wide, 340 to 440 deep and 550 (at its sides) to 850
         # high, cut back under beds that stay flush over it. 327 of overhang shade a back 850 high under this sun (the rays fall 2.6 for each unit
@@ -522,6 +528,100 @@ class Gorge:
         self._near_floors(court)
         return self.faces
 
+    # ---- THIS SIDE: what a person goes by (the scale pass)
+    @_other_side
+    def outcrop(self, k, outline, foot, top, *, beds=None, step=9.0, piece=0, batter=0.03, relief=10.0, corner=16.0, under=None, value=1.0, strata=None):
+        """A block of the bedrock standing by itself: a ring of the cliff's own beds round ``outline`` (plan points,
+        CLOCKWISE seen from above, the first one at the back, where the ring's seam is), its top the bed, bare; ``under``
+        a colour for its underside (a slab lying across two others), None = it stands on the ground."""
+        rng = self.rng(k)
+        o = [tuple(map(float, p)) for p in outline]
+        a, b = np.asarray(o[-1]), np.asarray(o[0])
+        ring = [tuple((a + b) / 2)] + o + [tuple((a + b) / 2)]
+        st = (beds or K.gale_strata)(rng, top - foot + 30.0, length_of(ring), z0=foot, **dict(BED, **dict(dict(band=(70.0, 190.0), flutes=0.0, crack_step=8.0, proud=0.15), **(strata or {}))))
+        f = K.cliff(self.mb, rng, ring, foot, top, side="left", st=st, batter=batter, relief=relief, facets=(140.0, 320.0), corner=corner, step=step, lichen=0.12,
+                    streaks=0.5, value=value, piece=piece)
+        hi = [tuple(f.at(s, top)[0][:2] + 3.0 * f.at(s, top)[1][:2]) for s in f.s[:-1]]
+        c0 = B.pick(rng, K.LIME_BEDS, 1, 0.03)[0] * 1.02 * value
+        K.plan_floor(self.mb, hi, lambda X, N: top - 2.0 + 9.0 * (B.fbm(X / 70.0 + k, N / 70.0, 2, 61) - 0.5),
+                     lambda X, N: c0 * (0.92 + 0.16 * B.fbm(X / 90.0, N / 90.0 + k, 3, 19))[..., None], step=12.5, piece=piece)
+        if under is not None:
+            lo = [tuple(f.at(s, foot)[0][:2]) for s in f.s[:-1]]
+            K.plan_floor(self.mb, lo, foot, np.asarray(under, float), step=25.0, piece=piece)
+        return f
+
+    @_other_side
+    def flight(self, *, piece=0):
+        """The flight cut down the face to the Windpipe's shelf (the Shrine's brief, item 7: lit treads, shaded risers):
+        the monks' old steps, rough, worn up the middle; its upper 300 a cutting in the saddle, its lower 400 standing
+        on the shelf. Eight treads (the scale pass: six were 67 a rise, more than STYLE.md's 55 to 65). (18 wider each side than the plan's walkable strip: the audit found the cutting's west wall over
+        the legs of whoever climbs along it.)"""
+        K.rock_steps(self.mb, np.random.default_rng(317061), SP.STAIR[1], SP.STAIR[0], H_SHELF, HS, FLIGHT_HW, steps=8, dress=0.15, wear=0.75, stripe=0.4, kerb=None, cut_to=HS,
+                     cut_from=380.0)
+        # the end of the wall on its west side, where the drop's lip and the face come together: a pier of the bed, square
+        rng, um = self.rng(94), (LIP_U + float(SP.STAIR_U) - FLIGHT_HW) / 2
+        edges = np.array([-14.0, 96.0, 176.0, 282.0, 352.0, HS + 6.0])
+        mid = [F(um + rng.uniform(-3, 3), -16.0 + rng.uniform(-6, 6)) for _ in edges[1:]]
+        K.stones(self.mb("rock", piece), [(q[0], q[1], (h0 + h1) / 2) for q, h0, h1 in zip(mid, edges[:-1], edges[1:])],
+                 [(96.0 + rng.uniform(-4, 6), 132.0 + rng.uniform(-10, 10), h1 - h0 - 5.0) for h0, h1 in zip(edges[:-1], edges[1:])],
+                 float(np.arctan2(FD[1], FD[0])) + rng.normal(0, 0.03, len(mid)), B.pick(rng, K.LIME_BEDS, len(mid), 0.04), rng, chip=0.07, top=1.05)
+
+    @_other_side
+    def cleft(self, *, beds=None, piece=0):
+        """THE WINDPIPE'S MOUTH: a slot running due north into the saddle from the face, its walls in the face's own beds
+        going dark as they go in, its floor the shelf's bed, and over it THE BROW (the scale pass): an outcrop each side
+        of it standing up through the saddle's rim and a slab wedged across them, its underside ``SP.BROW_H`` over the
+        shelf. The saddle is 400 over the shelf and a person is 530, so without the brow whoever stood in the mouth stood
+        a head taller than it, before a black slot with no top. ``piece`` the brow's pass index."""
+        rng = np.random.default_rng(317062)
+        black = B.hexc("#020203")        # (at #15161a the sky's fill made the slot a saturated blue panel in the game's frame)
+        x0, x1, mid = float(SP.CLEFT_X0), float(SP.CLEFT_X1), float(SP.MOUTH[0])
+        far_n = float(SP.CLEFT_END) + 150.0
+
+        def dark(n):
+            """How far gone into the dark, by how far in (the brief: black a few steps in)."""
+            return sm((np.asarray(n, float) - (float(SP.MOUTH[1]) + 30.0)) / 300.0)
+        for line in ([(x0, float(SP.face_z(x0)) - 30.0), (x0, far_n)], [(x1, far_n), (x1, float(SP.face_z(x1)) - 30.0)]):
+            st = (beds or K.gale_strata)(rng, HS - H_SHELF + 30.0, far_n - float(SP.face_z(x0)), z0=H_SHELF - 14.0,
+                                         **dict(BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
+            tmp = B.MB()
+            K.cliff(lambda _m, _p=0: tmp, rng, line, H_SHELF - 14.0, HS, side="right", st=st, batter=0.1, relief=12.0, facets=(160.0, 380.0), corner=10.0, lichen=0.05,
+                    streaks=0.8, pin_top=30.0)
+            V, C = np.concatenate(tmp.V).astype(float), np.concatenate(tmp.C).astype(float)
+            d = dark(V[:, 1])[:, None]
+            self.mb("rock").add(V, C * (1 - d) + black * d, quads=np.concatenate(tmp.Q), uv=np.concatenate(tmp.UV), smooth=True)
+
+        def floor_col(X, N):
+            c, g = K.limestone_floor(X, N, seed=7, turn=16.0, pale=0.1, joints=0.9)
+            d = dark(N)[..., None]
+            return (c * 0.9) * (1 - d) + black * d, g
+        K.plan_floor(self.mb, [(x0 - 12.0, float(SP.face_z(x0)) - 70.0), (x1 + 12.0, float(SP.face_z(x1)) - 70.0), (x1 + 12.0, far_n), (x0 - 12.0, far_n)],
+                     lambda X, N: H_SHELF - 2.0 - 9.0 * floor_col(X, N)[1], lambda X, N: floor_col(X, N)[0], step=12.5)
+        # the Windpipe: nothing behind the slot's end but the dark; and dark over the slot behind the slab, so no sight
+        # line comes down through the open saddle
+        A.box(self.mb("dark"), (mid, far_n + 30.0, 180.0), (x1 - x0 + 76.0, 30.0, 400.0), black)
+        # the brow's two feet, from the shelf up; the west one stands a little lower, as a bed breaks
+        bw, be = [tuple(p) for p in SP.BROW_W], [tuple(p) for p in SP.BROW_E]
+        lintel = float(H_SHELF + SP.BROW_H)
+        self.outcrop(91, [bw[3], bw[0], bw[1], bw[2]], H_SHELF - 14.0, lintel + 12.0, beds=beds, piece=piece)
+        self.outcrop(92, [be[3], be[0], be[1], be[2]], H_SHELF - 14.0, lintel + 8.0, beds=beds, piece=piece)
+        # the slab across them, one bed of the cliff, lying a little out of the face's line
+        p0, p1 = np.array([x0 - 128.0, float(SP.face_z(x0 - 128.0))]), np.array([x1 + 118.0, float(SP.face_z(x1 + 118.0))])
+        d = K.unit(p1 - p0)
+        out = np.array([d[1], -d[0]])
+        q = [p0 - out * 150.0, p0 + out * 6.0 + d * 24.0, p0 + (p1 - p0) * 0.45 + out * 34.0, p1 + out * 16.0, p1 - out * 118.0 - d * 20.0]
+        self.outcrop(93, [q[4], q[3], q[2], q[1], q[0]], lintel, lintel + 118.0, beds=beds, piece=piece, batter=0.05, relief=14.0, under=black * 2.0,
+                     strata=dict(band=(50.0, 74.0), proud=0.0))
+        return {"lintel": lintel, "slab": (p0, p1), "mid": np.array([mid, float(SP.MOUTH[1]), lintel])}
+
+    @_other_side
+    def shrine_roof(self, rng):
+        """THE SHRINE's plinth, posts, roof and cairn, at the size both rooms draw it (the scale pass: a person of 530
+        looks in under its eave; before, the eave stood at the shoulder and the offerings at the shin)."""
+        sh = K.roofed_shrine(self.mb, rng, (float(SP.SHRINE[0]), SHRINE_N, HS), SHRINE_HALF, **SHRINE_SIZE)
+        K.cairn(self.mb, rng, sh["at"](0.0, 84.0), height=275.0, r=104.0, rag=False, colours=K.MONK_STONE)
+        return sh
+
     def court_colour(self, X, N, court=True):
         """The saddle's floor: (colour for 'paving' with uv.x 0, its height below the saddle's level, how worn)."""
         worn = np.clip(1 - (np.minimum.reduce([K.path_dist(X, N, w) for w in WAYS]) - 60.0) / 190.0, 0, 1) * (0.6 + 0.8 * B.fbm(X / 210.0, N / 210.0 + 7, 2, 23))
@@ -548,7 +648,7 @@ class Gorge:
         near, se, massif = self.faces["near"], self.faces["se"], self.faces["massif"]
         lip = near.line + OVER * near.nrm
         tops = near_top(near.line[:, 0], near.line[:, 1])
-        i_a = int(np.argmin(np.hypot(near.line[:, 0] - F(-40.0, 0.0)[0], near.line[:, 1] - F(-40.0, 0.0)[1])))      # where the lip goes down to the shelf
+        i_a = int(np.argmin(np.hypot(near.line[:, 0] - F(LIP_U, 0.0)[0], near.line[:, 1] - F(LIP_U, 0.0)[1])))      # where the lip goes down to the shelf
         i_b = int(np.argmin(np.hypot(near.line[:, 0] - F(930.0, 0.0)[0], near.line[:, 1] - F(930.0, 0.0)[1])))      # and comes back up
         i_c = int(np.argmin(np.hypot(near.line[:, 0] - (HEAD[0] + 170.0), near.line[:, 1] - HEAD[1])))                # the gorge's head
         # the saddle: the lip from the west to the shelf's corner, the face's top edge, the lip on round the prow and north
@@ -556,7 +656,7 @@ class Gorge:
         back = K.offset_line(MASSIF[:8], 150.0)                    # 150 under the massif's foot
         deep = [(p[0] - 0.0, p[1]) for p in back[::-1]]
         u_se = fu(se.line[:, 0], se.line[:, 1])
-        poly = [tuple(p) for p in lip[:i_a]] + [tuple(p) for p in se_top[(u_se > -36.0) & (u_se < 925.0)]] + [tuple(p) for p in lip[i_b + 2:i_c]] + deep
+        poly = [tuple(p) for p in lip[:i_a]] + [tuple(p) for p in se_top[(u_se > LIP_U + 4.0) & (u_se < 925.0)]] + [tuple(p) for p in lip[i_b + 2:i_c]] + deep
         nb = self.parts["niche"]
         cut = SP.CLEFT_X0 - 40.0, SP.CLEFT_X1 + 40.0
         holes = [[(cut[0], float(SP.face_z(cut[0])) - 60.0), (cut[1], float(SP.face_z(cut[1])) - 60.0), (cut[1], SP.CLEFT_END + 40.0), (cut[0], SP.CLEFT_END + 40.0)],
@@ -576,7 +676,7 @@ class Gorge:
                      lambda X, N: HS - 16.0 + 10.0 * (B.fbm(X / 200.0, N / 200.0, 2, 53) - 0.5), lambda X, N: K.limestone_floor(X, N, seed=43, joints=0.9)[0] * 0.9,
                      step=25.0)
         # the lower shelf: bare bed, a little damp and dark along the face's foot
-        shelf = [tuple(p) for p in lip[i_a + 2:i_b - 1]] + [F(960.0, -130.0), F(-70.0, -130.0)]
+        shelf = [tuple(p) for p in lip[i_a + 2:i_b - 1]] + [F(960.0, -130.0), F(LIP_U - 30.0, -130.0)]
 
         def shelf_col(X, N):
             w = np.clip(1 - (K.path_dist(X, N, [F(150.0, 400.0), F(520.0, 330.0), F(830.0, 260.0)]) - 50.0) / 150.0, 0, 1)
