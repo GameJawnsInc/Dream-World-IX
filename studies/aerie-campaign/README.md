@@ -3757,12 +3757,19 @@ renders it; with `plate_nomirror.png` it is the logic pass's).
   Re-run it after every re-render of the plate that leaves the mirror alone; render the pair again if one moves it.
 - Rows 0 to 223 were looked at once, at half size. Third polish pass, at full size: a dull steel-blue sky with flat
   white cloud that reads more as floes than cumulus; seen by nobody (from the deck the window starts at row 170, Mist).
+- ~~The cliff under the lip reads as rounded rolls.~~ Fourth polish pass: `SlabBeds` (the Roost's, copied) gives each bed a
+  square face, a dark parting 10 high and 28 deep at its foot (`--slab_notch`/`--slab_cut`; `--slab 0` = hard beds).
+  At game size the face's median value 126 (135), its row-to-row step 48.8 (40.7): level slabs with dark partings.
+- The smoke's lumps behind the wheel's top still read a little like small grey stones (minor); thinning the base
+  (the lumps at the brazier, behind Lotte) was tried on a test and dropped: those are not the ones that read so.
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
 three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot). The second
 polish pass: one half-size and five full-size tests, two finals (the first showed the dark slivers that led to the cause), two walks.
 The third: three full-size tests, one final, one walk (`.harness-runs/20261220-143217-walk_room`, 32 of 32); check as
 before (no row outside the band, lights -5.1), audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 54,911 kept, no seam seen.
+The fourth: one full-size test, one final, one walk (`.harness-runs/20261220-185914-walk_room`, 32 of 32); check as before,
+audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 55,142 kept, no seam seen. The third pass's pinnacles judged in the game and kept.
 
 ## How it gets made
 

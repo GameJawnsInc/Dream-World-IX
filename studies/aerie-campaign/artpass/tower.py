@@ -71,7 +71,8 @@ CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
         "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3,
-        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6}
+        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6,
+        "slab": 1.0, "slab_notch": 10.0, "slab_cut": 28.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -171,12 +172,42 @@ class HardBeds(K.GaleStrata):
         return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, Hh / 110.0, 4, 77) - 0.5)
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass; the Roost's ``SlabBeds``, copied, not imported, with a smaller parting for
+    these thinner beds). Hard beds still keep a third of the village's undercut over the bed's lower quarter and a
+    worn top: under the lip, at the game's size, each bed read as a rounded roll. This takes the village's profile out
+    whole and gives each bed a square face with a narrow dark parting ``notch`` high and ``cut`` deep at its foot, a
+    small ``bevel`` at its top, less ``rough``. The same beds at the same heights (nothing more is drawn from any
+    stream). ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = ARGS["slab_notch"], ARGS["slab_cut"], 4.0, 9.0
+
+    def offset(self, X, Hh):
+        if ARGS["slab"] <= 0:
+            return super().offset(X, Hh)
+        X, Hh = np.broadcast_arrays(np.asarray(X, float), np.asarray(Hh, float))
+        o = K.GaleStrata.offset(self, X, Hh)
+        k, p = self.bed(X, Hh)
+        fb = B.fbm
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, Hh / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
 def build_faces():
     """Under the lip: THE SUN IS BEHIND THE CAMERA, so this face is in the sun (the brief's 'in shade' is for a sun the
     room does not have): thin hard beds standing a little further out as they fall, each throwing its own hairline of
     shadow. The canvas ends 130 under the front lip: 17 rows of it are ever shown. (A proud bed with the face set back
     under it, the path's shelf, drew a dark band and under it a pale strip that read as a lower ledge.)"""
-    st = HardBeds(np.random.default_rng(31713110), 2700.0, length_of(LIP), z0=F - 2600.0, proud_out=(14.0, 34.0), flutes=0.3, out=(-14.0, 20.0), rain=0.9,
+    # (the fourth polish: square slabs, SlabBeds, the same beds at the same heights; ``slab 0`` = the hard beds)
+    st = SlabBeds(np.random.default_rng(31713110), 2700.0, length_of(LIP), z0=F - 2600.0, proud_out=(14.0, 34.0), flutes=0.3, out=(-14.0, 20.0), rain=0.9,
                   joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, unjointed=1.0, band=(34.0, 120.0), cracks=0.6, proud=0.2)
     st.hard = ARGS["hard"]
     FACES["front"] = K.cliff(mb, np.random.default_rng(31713101), LIP, F - 2600.0, fhf, side="right", hang=True, st=st, batter=0.07, relief=22.0,
