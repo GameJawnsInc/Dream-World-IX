@@ -208,6 +208,8 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
   strung from the bell tower to the cliff; wind-bent pines growing out of the walls; moss only where the
   nets drip.
 - Kit: the training ledges are jumps (`[[jump]]`); the bell and the flags swing (`[[prop]] motion`).
+  Flags painted into the picture can move too, picture by picture: [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)
+  (a plan, not built).
 
 **M3. The Rain Hall** (int)
 - The old monks' hall, now a dormitory, built round the rain-shrine: a stone basin under a line of drips
