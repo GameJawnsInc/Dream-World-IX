@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_lift.scene.toml,
 # written by ../blockout/hm.py wire from ../blockout/plans/lift.py; the build overlays it on this file by name.
-# Art: a BLOCKOUT (../blockout/scenes/lift.py) awaiting the brief and the art pass.
+# Art: the art pass (../artpass/lift.py), cut into the plate and front pieces under art/; the blockout was ../blockout/scenes/lift.py.
 #
 # The campaign starts here (New Game lands on the jetty, off the basket): this room sets the party, Freya and
 # Steiner, and Freya leads at the Burmecian end (the plan's checks proved both in the game). The arrival scene

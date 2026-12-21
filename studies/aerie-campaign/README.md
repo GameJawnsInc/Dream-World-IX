@@ -1243,20 +1243,24 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
 
 **Weak**
 - **It is the greyest room so far** (see the check): a pale picture, with no saturated thing larger than the gate's
-  cap.
+  cap. (The stronger pass added Burmecian blue in the bay and on the store's step: typical saturation 12.7, was 12.0;
+  the grade's saturation match is at its end, and a stronger sky fill made it greyer, 8.7.)
 - **The tower of vapour**: see the follow-up below (the first pass's was a pile of round heads, taken down by the
   review as a heap of snowballs).
-- **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
-  follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.
+- ~~**The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
+  follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.~~ (the
+  stronger pass: median `#bebbcb` away from silhouettes, swells with lavender troughs round the pinnacles.)
 - ~~**The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.~~ (the second
   polish pass: broad columns broken flat at the top.)
-- **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
-  bedding is on the front lip under the picture's bottom edge.
+- ~~**The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
+  bedding is on the front lip under the picture's bottom edge.~~ (the stronger pass: square slabs, cooler and darker
+  toward the Mist.)
 - **The banner's bell** is a grey mark at game size. ~~Its ghost of blue is a cool tint; its tails touch the gate
   front's left edge in the picture.~~ (the third polish pass: the banner 60 west, about 7 game pixels of wall between
   it and the gate's cap; the folds' blue a step stronger.)
-- **The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
-  pale stub. The rope's tail on the floor is a thin line, lost in places.
+- ~~**The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
+  pale stub.~~ (the stronger pass: 55 wide, a bigger drum, the bedroll Burmecian blue.) The rope's tail on the floor is
+  a thin line, lost in places.
 - **The counterweights' iron rings** are a dark dot each.
 - **The keeper's hut** is a slab of teal roof at the picture's right edge; its door cannot be read.
 - **The worn way** is a step paler after the second polish pass (below), but still paler flags, not a path one
@@ -1417,6 +1421,39 @@ gate's cap with a strip of wall between, its folds a cool blue-grey; nothing dar
 What is left on the list is not cheap: the gate's bell and the banner's bell lie in the lamp layer's box (a lamps
 pair), the hut's door and the bay want new geometry, the jetty end wants the gantry's piece re-cut, and the room's
 greyness is the grade's saturation match, already at its end. The field file has no faults.
+
+**The stronger pass: the rock in slabs, the Mist in swells, blue in the bay.** The fourth pass judged first, in the
+third pass's walk: nothing worse. Then, with a lamps pair spent (both renders, two finals) and the lamps-out render once
+more (the third):
+- **The rock in square slabs.** The lip's and the back wall's beds were the village's profile, which seen from this
+  camera draws each bed as a rounded roll: the back wall over the bay a stack of pillows, the east cliff rounded blocks,
+  the front lip soft ledges. `slabs()` (the Flag Stair's, copied) gives each bed a square face and a dark parting at its
+  foot, from the same beds and joints. The cliff under the rim cools further toward the shade (0.85, was 0.6): it goes
+  blue-grey into the Mist and the drop reads deeper.
+- **The Mist in swells.** The sea's tops and creases are stronger (`crease` 0.55, `top` 0.28, `form` 0.6, were 0.3,
+  0.14, 0.4), and the sea is held calm for one radius round each pinnacle, not two: at two it was calm for 1,650 round
+  each, and the middle of the Mist the gate shows was one flat field. Puffs 1.7 times larger were tried and dropped
+  (one smoother field again). By the lamps-out render's depth, away from silhouettes: median `#bebbcb`, lightest
+  twentieth `#dedcec`, darkest twentieth `#9795a8`, blue the largest channel on all of it. In the game's frame from the
+  gate (the open Mist under the lower pinnacle) median `#bab7c8`, its middle nine tenths `#9b99a9` to `#d8d5e5` (was
+  `#b3b1c2`, `#a6a3b3` to `#c3c0d3`).
+- **Blue in the bay and on the step.** The bay is 500 by 720 (was 420 by 640: 55 game pixels wide, was 46), the drum
+  140 in radius (was 118); Old Pell's bedroll is Burmecian blue (the kit's pick had drawn it undyed) with a paler blue
+  blanket on it; two sun-faded blue blankets lie folded on the store's step, the opening frame's one new colour.
+- **The wisps under the jetty** are each two long lumps along the wind: on the bluer rock one lump read as a pale disc.
+  Three thin ones were tried and read as a wiggle.
+- Tried and dropped: a stronger sky fill for bluer shade (`sunlight(sky_strength=1.2)`) took typical saturation from
+  12.2 to 8.7 and the Mist darker.
+
+The pair's piece index is the same on every pixel and its depth differs on 82 render pixels (the flame); the third
+final changed depth only round the wisps, its index the same as the pair's on every pixel. Seams 0 on both renders; the
+audit flags none of 1,560; the lamp's layer 102 by 127 game pixels, the ashlar beside the niche `#6e685c` as before.
+`art.py check`: typical saturation 12.7, the strongest 20.8, warm hues 70.1, flat blocks 19.5 (was 21.9), red minus blue
+1.9 in the lights. Lint clean; the probe's one warning is the blockout's. The field file's header still called its art a
+blockout: corrected. Redeployed at 31700 and walked **29/29** (`.harness-runs/20261220-220113-walk_room` in the polish
+worktree; `lift-arrive-e1.png` for the Mist, the slabs and the bay, `lift-arrive-e0.png` for the store's blankets and the
+wisp, `lift-spot4.png` for the cliff under the jetty). Still weak, beside the list above: the tower of vapour is a step
+quieter against the livelier sea; the pinnacles' broken tops still read a little carved from the gate.
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
