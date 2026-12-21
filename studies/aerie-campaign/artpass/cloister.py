@@ -54,8 +54,10 @@ import kit as K  # noqa: E402
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
+sm = K.smooth
 
-ARGS = {"cloud": 1.0}
+# the stronger pass's changes, each with a switch that gives back the fourth pass's (``--slab 0 --form 0 --bell 0 --frieze 0``)
+ARGS = {"cloud": 1.0, "slab": 1.0, "form": 1.0, "bell": 1.0, "frieze": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -193,21 +195,57 @@ def s_near(face, x, n):
     return float(face.s[int(np.argmin(np.hypot(face.line[:, 0] - x, face.line[:, 1] - n)))])
 
 
+def slabs(st, notch=0.08, cut=40.0, bevel=6.0, rough=10.0):
+    """The same bedding (the same beds, joints and colours: nothing more is drawn from its stream) with each bed's face
+    square: no lean back, no undercut swelling over its lower quarter, no worn round top, only a narrow ``notch`` (share
+    of the bed) ``cut`` deep at its foot and a small ``bevel`` at its top, and less ``rough``. With the village's profile
+    the back wall read in the game as stacked pillows and the lip under the lower court as rounded rolls. (The Lift
+    Landing's ``slabs()``, copied, not imported; the stronger pass. ``--slab 0`` gives the rolls back.)"""
+    if ARGS["slab"] <= 0:
+        return st
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            o = self.out[k] - cut * (1 - sm(p / notch)) - bevel * sm((p - 0.9) / 0.1)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
+def own_strata(rng, line, foot, top, corner, step=18.0):
+    """The bedding ``kit.cliff`` would make for itself from ``rng`` (the same call at the same point of the stream), so a
+    face that took the default can be given ``slabs()`` with every later draw as it was."""
+    P, s = K._round_line(line, step, corner)
+    ft = np.asarray(foot(P[:, 0], P[:, 1]) if callable(foot) else foot, float)
+    tp = np.asarray(top(P[:, 0], P[:, 1]) if callable(top) else top, float)
+    return K.strata(rng, float(np.max(tp)) - float(np.min(ft)), float(s[-1]))
+
+
 def build_cliffs():
     rng = np.random.default_rng(317011)
     # the low face east of the lower and middle courts, up to the shelf
     K.cliff(mb, rng, [(2285, -2480), (2285, -700)], lambda x, n: np.where(n < W12, LOW, MID) - 12.0,
             SHELF + 24, side="left", batter=0.10, relief=42.0, facets=(240.0, 700.0), corner=40.0, lichen=0.5, streaks=0.7, pin_top=150.0,
-            st=K.strata(rng, 720.0, 1900.0, out=(-26.0, 32.0), band=(110.0, 260.0)))
-    # the tall faces: east of the shelf, behind the Rain Hall's front, north of the upper court, behind the high ledges
+            st=slabs(K.strata(rng, 720.0, 1900.0, out=(-26.0, 32.0), band=(110.0, 260.0))))
+    # the tall faces: east of the shelf, behind the Rain Hall's front, north of the upper court, behind the high ledges.
+    # (The stronger pass: square slabs, slabs(). In the game the wall over the tower's foot was a stack of pillows)
     line = [(2800, -2480), (2800, -760), (2880, -600), (2690, 150), (2570, 310), (1500, 320), (1480, 1070), (-2110, 1070)]
-    f2 = K.cliff(mb, rng, line, lambda x, n: np.where((n > 500) & (x < 1700), HIGH, np.where(n < -700, SHELF, UPC)) - 12.0, 3000.0,
+    foot2 = lambda x, n: np.where((n > 500) & (x < 1700), HIGH, np.where(n < -700, SHELF, UPC)) - 12.0  # noqa: E731
+    f2 = K.cliff(mb, rng, line, foot2, 3000.0,
                  side="left", batter=0.15, benches=(1620.0, 2330.0), bench_w=(120.0, 300.0), relief=85.0, facets=(340.0, 900.0),
-                 corner=110.0, lichen=0.45, streaks=0.6)
+                 corner=110.0, lichen=0.45, streaks=0.6, st=slabs(own_strata(rng, line, foot2, 3000.0, 110.0)))
     # below the lower court's lip: the south-west face in the sun, the front face, cooling toward the Mist
-    K.cliff(mb, rng, [(-2135, -1480), (-2135, -1975), (-1722, -2335), (2305, -2335)], MIST + 420.0, -4.0, side="right", hang=True,
+    line3 = [(-2135, -1480), (-2135, -1975), (-1722, -2335), (2305, -2335)]
+    K.cliff(mb, rng, line3, MIST + 420.0, -4.0, side="right", hang=True,
             batter=0.12, benches=(-420.0, -980.0), bench_w=(60.0, 180.0), relief=65.0, facets=(300.0, 800.0), corner=50.0,
-            shade=(-40.0, -900.0, 0.5), mist=K.mist_fade(MIST), lichen=0.3, streaks=0.5)
+            shade=(-40.0, -900.0, 0.5), mist=K.mist_fade(MIST), lichen=0.3, streaks=0.5,
+            st=slabs(own_strata(rng, line3, MIST + 420.0, -4.0, 50.0)))
     # the lower court's edge: a course of the monks' stone on the natural lip
     K.masonry(mb, rng, (-2128, -1972), (-1716, -2333), -82.0, -2.0, course=(76.0, 84.0), lichen=0.4)
     K.masonry(mb, rng, (-1716, -2333), (2305, -2333), -82.0, -2.0, course=(76.0, 84.0), lichen=0.4)
@@ -218,8 +256,34 @@ def build_cliffs():
 
 
 # --------------------------------------------------------------------------- the walls of two ages, the flights
+def _figure(mb_, o, right, up, out, w, h, colour, rel=5.0):
+    """One of the monks' worn hooded figures for the lower wall's frieze (the stronger pass; drawn in place of
+    ``kit._hooded`` for this room only, which draws nothing from the stream). The kit's is a pointed hood over sloped
+    shoulders in the block's own colour: at the game's size, 10 pixels high, the frieze read as a row of carved points.
+    Here each figure stands in a sunk panel a third darker, the hood is round over a head on square shoulders, the
+    robe widens to its foot, and the face is a deeper shadow: a lighter figure on dark ground."""
+    if ARGS["frieze"] <= 0:
+        return K._hooded_kit(mb_, o, right, up, out, w, h, colour, rel)
+    pw = 0.62 * w                                                # the panel: as wide as the figure's slot, sunk into the block
+    pv = [o - right * pw + out * 0.6, o + right * pw + out * 0.6, o + right * pw + up * 1.02 * h + out * 0.6, o - right * pw + up * 1.02 * h + out * 0.6]
+    mb_.add(pv, colour * 0.66, quads=[(0, 1, 2, 3)], smooth=False)
+    prof = np.array([(-0.44, 0.0), (-0.40, 0.36), (-0.36, 0.55), (-0.24, 0.62), (-0.24, 0.72), (-0.2, 0.84), (-0.11, 0.94), (0.0, 0.97),
+                     (0.11, 0.94), (0.2, 0.84), (0.24, 0.72), (0.24, 0.62), (0.36, 0.55), (0.40, 0.36), (0.44, 0.0)])
+    P = o + right * (prof[:, 0:1] * w) + up * (prof[:, 1:2] * h)
+    k = len(P)
+    rr = rel * 1.6
+    v = np.vstack([P + out * rr, P, [o + up * 0.45 * h + out * rr]])
+    mb_.add(v, colour * 1.04, tris=[(i, i + 1, 2 * k) for i in range(k - 1)], quads=[(k + i, k + i + 1, i + 1, i) for i in range(k - 1)],
+            smooth=False)
+    f = o + up * 0.78 * h + out * (rr + 1.0)                     # the face, deep in the hood
+    mb_.add([f - right * 0.12 * w, f - up * 0.12 * h, f + right * 0.12 * w, f + up * 0.1 * h], colour * 0.45, quads=[(0, 1, 2, 3)])
+
+
 def build_walls():
     rng = np.random.default_rng(317012)
+    if not hasattr(K, "_hooded_kit"):
+        K._hooded_kit = K._hooded
+    K._hooded = _figure                                          # the frieze's figures (kit.masonry draws them through this name)
     walls = ((W12, LOW, MID, -2085.0, 2305.0, PLN.FLIGHT_A[0][0]), (W23, MID, UPC, -2085.0, 2330.0, PLN.FLIGHT_B[0][0]),
              (W34, UPC, HIGH, -2085.0, 1485.0, PLN.FLIGHT_C[0][0]))
     wet = {W12: [(NET_LO[0][0] - 40, NET_LO[1][0] + 30, 1.0), (60.0, 190.0, 1.0), (RUNNEL_X - 60, RUNNEL_X + 60, 1.0)],
@@ -351,7 +415,9 @@ def build_bells():
     g = (LIFT_X - 40.0, -1750.0, LOW)
     K.keel_arch(mb, rng, g, (1.0, 0.0), 440.0, 820.0, jamb=86.0, depth=46.0, reveal=120.0, fill_to=960.0, piece=p)   # open: the Mist shows through
     K.tile_cap(mb, rng, (g[0] - 36.0, g[1], 955.0), (84.0, 320.0), 150.0, box=6.0, scale=30.0, piece=p)
-    K.bell(mb, rng, (g[0] - 30.0, g[1], 812.0), mouth=200.0, piece=p)
+    # bell 5 hangs in the band's east face, not 30 behind the wall's: this camera sees the gate from the south-east along
+    # its opening, and in the game the north jamb's reveal hid all but the bell's west edge (the stronger pass)
+    K.bell(mb, rng, (g[0] + (36.0 if ARGS["bell"] > 0 else -30.0), g[1], 812.0), mouth=200.0, piece=p)
     # the gale gate (bell 6 on its east post): two posts of the monks' stone under the Burmecians' caps
     p = PIECE["galegate"]
     for sx in (-1, 1):
@@ -514,15 +580,23 @@ def build_west():
 
 # where rock stands in the Mist (x, n, radius): the far pinnacles, the jump posts, the two pine stacks, the west and
 # south-west faces' feet. mist_sea holds its surface level and plain there, and each rock fades to that colour above it
+# (the stronger pass: calm for 1.1 radii round each far pinnacle, not 2.2; with the fade's 1.5 more, the 2.2 held the
+# whole middle of the Mist this picture shows level and plain, as on the Lift Landing)
+CALM = 1.1 if ARGS["form"] > 0 else 2.2
 FAR = [((-11500.0, 16000.0), -700.0, 540.0, 0.82), ((-10650.0, 16900.0), -1650.0, 300.0, 0.84), ((-13000.0, 24000.0), -1500.0, 620.0, 0.88)]
-FEET = ([(x, n, 2.2 * r) for (x, n), _t, r, _f in FAR]
+FEET = ([(x, n, CALM * r) for (x, n), _t, r, _f in FAR]
         + [(-2500.0, -1900.0, 650.0), (-2550.0, -1100.0, 600.0), (-2600.0, -300.0, 600.0), (-2700.0, 450.0, 600.0)])
+# the sea's tones (kit.mist_sea). The fourth pass's were the kit's defaults (crease 0.5, top 0.25, form 0.45, the air's
+# haze from 12,000 to 46,000): seen 15,000 to 40,000 off, more than half of each puff's tone went into the haze and the
+# Mist read as a quiet lavender field (away from silhouettes its darkest and lightest twentieths were hex aaa8bc and
+# hex cbc8d9). The stronger pass gives the puffs their sunward tops and lee creases and holds the haze further off
+SEA = (dict(crease=0.75, top=0.45, form=0.9, far=(20000.0, 60000.0), puff=(6000.0, 2500.0)) if ARGS["form"] > 0 else dict(puff=(4800.0, 2000.0)))
 
 
 def build_mist():
     rng = np.random.default_rng(317021)
-    K.mist_sea(mb, rng, MIST, (-38000.0, -8000.0, 5000.0, 50000.0), eye=(0.0, -5032.0), feet=FEET, puff=(4800.0, 2000.0),
-               towers=[(-9000, 3000, 2600, 500), (-17000, 15000, 4200, 1100), (-13000, 30000, 5000, 1500), (-25000, 9000, 4000, 1000)])
+    K.mist_sea(mb, rng, MIST, (-38000.0, -8000.0, 5000.0, 50000.0), eye=(0.0, -5032.0), feet=FEET,
+               towers=[(-9000, 3000, 2600, 500), (-17000, 15000, 4200, 1100), (-13000, 30000, 5000, 1500), (-25000, 9000, 4000, 1000)], **SEA)
     # three FAR pinnacles (a pair and one further off): mostly the colour of far rock in the air, sunk in the Mist with vapour round their feet
     mist = K.mist_fade(MIST)
     for (x, n), top, r, far in FAR:
@@ -604,6 +678,7 @@ def main():
         # a cloud's shadow across the top-left (the training ledge and the upper wall), so the light gathers on the two
         # middle terraces; a lighter one high on the east cliff, the largest lit surface in the picture
         K.cloud_shadow([(-1250.0, 540.0, HIGH, 1350.0, 720.0, 0.72 * ARGS["cloud"]), (2700.0, 500.0, 2000.0, 1000.0, 800.0, 0.5 * ARGS["cloud"])])
+    S.sc.cycles.transparent_max_bounces = 32                  # the plumes and the hearth's smoke are lumps behind lumps (the stronger pass)
     S.render()
 
 

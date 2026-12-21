@@ -5975,7 +5975,7 @@ def _inside_dist(X, N, poly):
 
 
 def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, over=700.0, rough=0.2, drop=0.4, lean=(0.0, 0.0),
-              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock"):
+              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock", beds=0.2, shade=0.0):
     """One STEP of far cliffs standing in the Mist, seen from a height across it at 40 to 80 units to the game pixel: a
     crag with a BROKEN outline and an UNEVEN top (a height field, not a block: no level top, no rim, no upright
     joints), lit by the sun, most of it gone into the air's colour, its foot gone into the Mist's. Call it once per
@@ -5995,7 +5995,9 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
     into its edge; ``flat`` [(x, n, radius)] places held at ``top`` and level (where something stands on it: the
     Signal Tower); ``bed`` (min, max) its beds' thickness, kept as faint level lines on its sides; ``step`` the mesh;
     ``tone`` scales its rock: a number, or (r, g, b) to cool it (warm limestone in the sun at ``far`` 0.5 came out with red
-    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does.
+    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does; ``beds`` how
+    dark its beds' lines go (0.2, faint); ``shade`` 0..1 darkens its gullies and the walls that face away east, in the
+    rock's own colour (0: none; the Bell Loft's stronger pass: at ``far`` 0.6 a wall was two tones).
     Returns {'feet': [(x, n, radius)] for the Mist's ``feet``, 'size', 'top': (x, n, up) its highest point}."""
     p = np.asarray(outline, float)[:, :2]
     c0 = p.mean(0)
@@ -6034,7 +6036,10 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
     C = lerp(B.hexc(LIME_BEDS[0]), B.hexc(LIME_BEDS[3]), m) * (0.92 + 0.16 * B.fbm(X / 260.0, N / 260.0 + 3, 2, seed + 1))[..., None]
     bt = float(rng.uniform(*bed))
     line = (0.5 + 0.5 * np.cos(2 * math.pi * (Z + 60.0 * (B.fbm(X / 1200.0, N / 1200.0, 2, seed + 2) - 0.5)) / bt)) ** 6
-    C = C * (1.0 - 0.2 * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    C = C * (1.0 - beds * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    if shade:
+        east = np.clip(np.gradient(Z, xs, axis=1) / 1.5, 0.0, 1.0)            # a wall falling east: away from the sun
+        C = C * (1.0 - shade * np.clip(0.55 * gully * (d < 2.5 * w) + 0.6 * east, 0.0, 0.85))[..., None]
     z_rock, z_mist = mist_fade(level, swell, over=over)
     f = 1.0 - smooth(np.clip((Z - z_mist) / (z_rock - z_mist), 0, 1))          # 1 in the Mist, 0 clear of it
     uv = np.stack([air * (1.0 - f), far + (1.0 - far) * f], -1)
@@ -6046,7 +6051,7 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
 
 def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), cell=(5200.0, 9000.0), crease=0.3, top=0.2,
              thin=(34000.0, 70000.0), faint=0.3, band=2.5, far=(30000.0, 72000.0), pale=0.6, step=260.0, haze="#cfd0e2", value=1.0,
-             mat="mist"):
+             mat="mist", relief=0.0, ridge=0.0):
     """The Mist's surface seen MILES off at a grazing angle (through an opening, from a tower: the Bell Loft's arches): a
     level floor of cloud with broad, soft, irregular swells PAINTED on it, drawn out sideways and fainter with
     distance (bands at the top of the opening), paler with distance. No puffs: ``mist_sea``'s round puffs, each with
@@ -6061,6 +6066,10 @@ def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), c
     darkest twentieth within a dozen levels of the median: 0.3 and 0.2); ``thin`` (from, to) the distances over which
     the swells fade to ``faint`` of their strength and are drawn out ``band`` times sideways; ``far`` (from, to) the
     distances over which it goes ``pale`` of the way to ``haze``; ``step`` the mesh east-west; ``value`` scales it.
+    ``relief`` (0: none, the default) SHADES the swells as rolls (the Bell Loft's stronger pass: painted alone they
+    were a quiet floor): the swell field taken as a height, its faces toward the camera (south) lit and its backs
+    darker, ``relief`` of the way, so each swell is a pale front over a lavender trough; ``ridge`` 0..1 sharpens the
+    swells' tops into crests (1 - |2a - 1|).
     Returns {'level', 'foot', 'fade'} as ``mist_sea`` does."""
     x0, n0, x1, n1 = box
     t = np.linspace(0, 1, int(120 + (n1 - n0) / 300.0))
@@ -6075,7 +6084,14 @@ def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), c
     sx = cell[0] * (1.0 + (band - 1.0) * g)
     a = B.fbm((X + wx) / sx + seed, (N + wn) / cell[1], 3, seed)
     b = B.fbm((X - wx) / (0.42 * sx) + 5, (N - wn) / (0.5 * cell[1]) + seed, 2, seed + 3)
-    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1) * (1.0 - (1.0 - faint) * g)
+    if ridge:
+        a = (1.0 - ridge) * a + ridge * (1.0 - np.abs(2.0 * a - 1.0))
+    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1)
+    if relief:
+        face = -np.gradient(0.72 * a + 0.28 * b, ns, axis=0) * cell[1]       # its fall toward the camera, per swell
+        face = face / max(float(np.percentile(np.abs(face), 90)), 1e-6)
+        tone = np.clip((1.0 - relief) * tone + relief * np.clip(face, -1, 1), -1, 1)
+    tone = tone * (1.0 - (1.0 - faint) * g)
     calm = np.zeros(X.shape)
     for (fx, fn, fr) in feet:
         calm = np.maximum(calm, smooth(np.clip(1 - (np.hypot(X - fx, N - fn) - fr) / (1.5 * fr), 0, 1)))

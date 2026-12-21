@@ -95,7 +95,7 @@ z = 1796
 [[layers]]               # front piece 11: pine, depth slice 1 of 15
 image = "art/front_pine__00.png"
 position = [82, 286]
-size = [12, 10]
+size = [11, 10]
 z = 1578
 
 [[layers]]               # front piece 11: pine, depth slice 2 of 15
@@ -106,13 +106,13 @@ z = 1587
 
 [[layers]]               # front piece 11: pine, depth slice 3 of 15
 image = "art/front_pine__02.png"
-position = [83, 237]
-size = [48, 49]
+position = [82, 237]
+size = [49, 49]
 z = 1587
 
 [[layers]]               # front piece 11: pine, depth slice 4 of 15
 image = "art/front_pine__03.png"
-position = [45, 227]
+position = [44, 227]
 size = [96, 66]
 z = 1596
 
@@ -124,27 +124,27 @@ z = 1606
 
 [[layers]]               # front piece 11: pine, depth slice 6 of 15
 image = "art/front_pine__05.png"
-position = [100, 221]
-size = [52, 42]
+position = [100, 220]
+size = [52, 43]
 z = 1606
 
 [[layers]]               # front piece 11: pine, depth slice 7 of 15
 image = "art/front_pine__06.png"
 position = [58, 221]
-size = [89, 105]
+size = [88, 105]
 z = 1615
 
 [[layers]]               # front piece 11: pine, depth slice 8 of 15
 image = "art/front_pine__07.png"
 position = [60, 218]
-size = [94, 62]
-z = 1625
+size = [95, 62]
+z = 1624
 
 [[layers]]               # front piece 11: pine, depth slice 9 of 15
 image = "art/front_pine__08.png"
-position = [57, 274]
-size = [48, 63]
-z = 1625
+position = [57, 275]
+size = [48, 62]
+z = 1624
 
 [[layers]]               # front piece 11: pine, depth slice 10 of 15
 image = "art/front_pine__09.png"
@@ -161,13 +161,13 @@ z = 1634
 [[layers]]               # front piece 11: pine, depth slice 12 of 15
 image = "art/front_pine__11.png"
 position = [65, 216]
-size = [84, 60]
+size = [83, 60]
 z = 1643
 
 [[layers]]               # front piece 11: pine, depth slice 13 of 15
 image = "art/front_pine__12.png"
-position = [74, 216]
-size = [75, 54]
+position = [78, 216]
+size = [72, 54]
 z = 1653
 
 [[layers]]               # front piece 11: pine, depth slice 14 of 15
@@ -191,7 +191,7 @@ z = 1694
 [[layers]]               # front piece 12: flags_w, depth slice 2 of 15
 image = "art/front_flags_w__01.png"
 position = [96, 114]
-size = [24, 7]
+size = [26, 7]
 z = 1703
 
 [[layers]]               # front piece 12: flags_w, depth slice 3 of 15
@@ -202,8 +202,8 @@ z = 1713
 
 [[layers]]               # front piece 12: flags_w, depth slice 4 of 15
 image = "art/front_flags_w__03.png"
-position = [88, 114]
-size = [13, 7]
+position = [86, 114]
+size = [16, 7]
 z = 1722
 
 [[layers]]               # front piece 12: flags_w, depth slice 5 of 15
@@ -221,7 +221,7 @@ z = 1741
 [[layers]]               # front piece 12: flags_w, depth slice 7 of 15
 image = "art/front_flags_w__06.png"
 position = [67, 114]
-size = [28, 7]
+size = [29, 7]
 z = 1750
 
 [[layers]]               # front piece 12: flags_w, depth slice 8 of 15
@@ -239,251 +239,257 @@ z = 1769
 [[layers]]               # front piece 12: flags_w, depth slice 10 of 15
 image = "art/front_flags_w__09.png"
 position = [43, 109]
-size = [25, 9]
+size = [26, 9]
 z = 1778
 
 [[layers]]               # front piece 12: flags_w, depth slice 11 of 15
 image = "art/front_flags_w__10.png"
 position = [33, 107]
-size = [37, 10]
+size = [38, 10]
 z = 1788
 
 [[layers]]               # front piece 12: flags_w, depth slice 12 of 15
 image = "art/front_flags_w__11.png"
-position = [23, 105]
-size = [34, 10]
+position = [21, 106]
+size = [36, 9]
 z = 1797
 
 [[layers]]               # front piece 12: flags_w, depth slice 13 of 15
 image = "art/front_flags_w__12.png"
-position = [9, 104]
-size = [33, 9]
+position = [8, 103]
+size = [34, 10]
 z = 1807
 
 [[layers]]               # front piece 12: flags_w, depth slice 14 of 15
 image = "art/front_flags_w__13.png"
 position = [0, 101]
-size = [39, 10]
+size = [40, 10]
 z = 1816
 
 [[layers]]               # front piece 12: flags_w, depth slice 15 of 15
 image = "art/front_flags_w__14.png"
-position = [5, 102]
-size = [18, 9]
+position = [6, 102]
+size = [17, 9]
 z = 1825
 
-[[layers]]               # front piece 13: flags_nw, depth slice 1 of 36
+[[layers]]               # front piece 13: flags_nw, depth slice 1 of 37
 image = "art/front_flags_nw__00.png"
+position = [109, 110]
+size = [13, 11]
+z = 1703
+
+[[layers]]               # front piece 13: flags_nw, depth slice 2 of 37
+image = "art/front_flags_nw__01.png"
 position = [104, 106]
 size = [19, 16]
 z = 1712
 
-[[layers]]               # front piece 13: flags_nw, depth slice 2 of 36
-image = "art/front_flags_nw__01.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 3 of 37
+image = "art/front_flags_nw__02.png"
 position = [103, 104]
 size = [16, 9]
 z = 1731
 
-[[layers]]               # front piece 13: flags_nw, depth slice 3 of 36
-image = "art/front_flags_nw__02.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 4 of 37
+image = "art/front_flags_nw__03.png"
 position = [102, 103]
 size = [19, 9]
 z = 1740
 
-[[layers]]               # front piece 13: flags_nw, depth slice 4 of 36
-image = "art/front_flags_nw__03.png"
-position = [101, 100]
-size = [20, 10]
+[[layers]]               # front piece 13: flags_nw, depth slice 5 of 37
+image = "art/front_flags_nw__04.png"
+position = [100, 99]
+size = [21, 11]
 z = 1750
 
-[[layers]]               # front piece 13: flags_nw, depth slice 5 of 36
-image = "art/front_flags_nw__04.png"
-position = [100, 98]
-size = [11, 11]
+[[layers]]               # front piece 13: flags_nw, depth slice 6 of 37
+image = "art/front_flags_nw__05.png"
+position = [99, 97]
+size = [12, 12]
 z = 1768
 
-[[layers]]               # front piece 13: flags_nw, depth slice 6 of 36
-image = "art/front_flags_nw__05.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 7 of 37
+image = "art/front_flags_nw__06.png"
 position = [99, 96]
 size = [14, 13]
 z = 1778
 
-[[layers]]               # front piece 13: flags_nw, depth slice 7 of 36
-image = "art/front_flags_nw__06.png"
-position = [98, 94]
-size = [16, 9]
+[[layers]]               # front piece 13: flags_nw, depth slice 8 of 37
+image = "art/front_flags_nw__07.png"
+position = [97, 94]
+size = [18, 9]
 z = 1787
 
-[[layers]]               # front piece 13: flags_nw, depth slice 8 of 36
-image = "art/front_flags_nw__07.png"
-position = [96, 91]
-size = [20, 13]
+[[layers]]               # front piece 13: flags_nw, depth slice 9 of 37
+image = "art/front_flags_nw__08.png"
+position = [95, 91]
+size = [21, 12]
 z = 1797
 
-[[layers]]               # front piece 13: flags_nw, depth slice 9 of 36
-image = "art/front_flags_nw__08.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 10 of 37
+image = "art/front_flags_nw__09.png"
 position = [94, 89]
 size = [15, 11]
 z = 1815
 
-[[layers]]               # front piece 13: flags_nw, depth slice 10 of 36
-image = "art/front_flags_nw__09.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 11 of 37
+image = "art/front_flags_nw__10.png"
 position = [93, 87]
 size = [19, 13]
 z = 1825
 
-[[layers]]               # front piece 13: flags_nw, depth slice 11 of 36
-image = "art/front_flags_nw__10.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 12 of 37
+image = "art/front_flags_nw__11.png"
 position = [92, 85]
 size = [20, 15]
 z = 1834
 
-[[layers]]               # front piece 13: flags_nw, depth slice 12 of 36
-image = "art/front_flags_nw__11.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 13 of 37
+image = "art/front_flags_nw__12.png"
 position = [91, 83]
 size = [15, 11]
 z = 1843
 
-[[layers]]               # front piece 13: flags_nw, depth slice 13 of 36
-image = "art/front_flags_nw__12.png"
-position = [89, 81]
-size = [20, 14]
+[[layers]]               # front piece 13: flags_nw, depth slice 14 of 37
+image = "art/front_flags_nw__13.png"
+position = [89, 80]
+size = [19, 14]
 z = 1853
 
-[[layers]]               # front piece 13: flags_nw, depth slice 14 of 36
-image = "art/front_flags_nw__13.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 15 of 37
+image = "art/front_flags_nw__14.png"
 position = [88, 78]
 size = [20, 14]
 z = 1862
 
-[[layers]]               # front piece 13: flags_nw, depth slice 15 of 36
-image = "art/front_flags_nw__14.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 16 of 37
+image = "art/front_flags_nw__15.png"
 position = [85, 74]
 size = [17, 15]
 z = 1872
 
-[[layers]]               # front piece 13: flags_nw, depth slice 16 of 36
-image = "art/front_flags_nw__15.png"
-position = [84, 72]
-size = [14, 9]
+[[layers]]               # front piece 13: flags_nw, depth slice 17 of 37
+image = "art/front_flags_nw__16.png"
+position = [83, 71]
+size = [15, 10]
 z = 1890
 
-[[layers]]               # front piece 13: flags_nw, depth slice 17 of 36
-image = "art/front_flags_nw__16.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 18 of 37
+image = "art/front_flags_nw__17.png"
 position = [82, 69]
 size = [19, 12]
 z = 1900
 
-[[layers]]               # front piece 13: flags_nw, depth slice 18 of 36
-image = "art/front_flags_nw__17.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 19 of 37
+image = "art/front_flags_nw__18.png"
 position = [80, 66]
-size = [21, 12]
+size = [20, 11]
 z = 1909
 
-[[layers]]               # front piece 13: flags_nw, depth slice 19 of 36
-image = "art/front_flags_nw__18.png"
-position = [78, 64]
-size = [15, 12]
+[[layers]]               # front piece 13: flags_nw, depth slice 20 of 37
+image = "art/front_flags_nw__19.png"
+position = [78, 63]
+size = [14, 13]
 z = 1919
 
-[[layers]]               # front piece 13: flags_nw, depth slice 20 of 36
-image = "art/front_flags_nw__19.png"
-position = [77, 61]
-size = [19, 15]
+[[layers]]               # front piece 13: flags_nw, depth slice 21 of 37
+image = "art/front_flags_nw__20.png"
+position = [76, 61]
+size = [19, 14]
 z = 1928
 
-[[layers]]               # front piece 13: flags_nw, depth slice 21 of 36
-image = "art/front_flags_nw__20.png"
-position = [75, 59]
+[[layers]]               # front piece 13: flags_nw, depth slice 22 of 37
+image = "art/front_flags_nw__21.png"
+position = [74, 58]
 size = [21, 16]
 z = 1937
 
-[[layers]]               # front piece 13: flags_nw, depth slice 22 of 36
-image = "art/front_flags_nw__21.png"
-position = [73, 55]
-size = [20, 16]
+[[layers]]               # front piece 13: flags_nw, depth slice 23 of 37
+image = "art/front_flags_nw__22.png"
+position = [72, 55]
+size = [20, 15]
 z = 1947
 
-[[layers]]               # front piece 13: flags_nw, depth slice 23 of 36
-image = "art/front_flags_nw__22.png"
-position = [71, 53]
-size = [20, 16]
+[[layers]]               # front piece 13: flags_nw, depth slice 24 of 37
+image = "art/front_flags_nw__23.png"
+position = [70, 52]
+size = [21, 17]
 z = 1956
 
-[[layers]]               # front piece 13: flags_nw, depth slice 24 of 36
-image = "art/front_flags_nw__23.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 25 of 37
+image = "art/front_flags_nw__24.png"
 position = [68, 49]
 size = [14, 14]
 z = 1966
 
-[[layers]]               # front piece 13: flags_nw, depth slice 25 of 36
-image = "art/front_flags_nw__24.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 26 of 37
+image = "art/front_flags_nw__25.png"
 position = [66, 46]
 size = [18, 17]
 z = 1975
 
-[[layers]]               # front piece 13: flags_nw, depth slice 26 of 36
-image = "art/front_flags_nw__25.png"
-position = [64, 43]
+[[layers]]               # front piece 13: flags_nw, depth slice 27 of 37
+image = "art/front_flags_nw__26.png"
+position = [63, 42]
 size = [20, 20]
 z = 1984
 
-[[layers]]               # front piece 13: flags_nw, depth slice 27 of 36
-image = "art/front_flags_nw__26.png"
-position = [61, 40]
-size = [22, 18]
+[[layers]]               # front piece 13: flags_nw, depth slice 28 of 37
+image = "art/front_flags_nw__27.png"
+position = [61, 39]
+size = [21, 19]
 z = 1994
 
-[[layers]]               # front piece 13: flags_nw, depth slice 28 of 36
-image = "art/front_flags_nw__27.png"
-position = [59, 36]
+[[layers]]               # front piece 13: flags_nw, depth slice 29 of 37
+image = "art/front_flags_nw__28.png"
+position = [58, 35]
 size = [22, 17]
 z = 2003
 
-[[layers]]               # front piece 13: flags_nw, depth slice 29 of 36
-image = "art/front_flags_nw__28.png"
-position = [56, 33]
-size = [20, 17]
+[[layers]]               # front piece 13: flags_nw, depth slice 30 of 37
+image = "art/front_flags_nw__29.png"
+position = [55, 32]
+size = [20, 18]
 z = 2012
 
-[[layers]]               # front piece 13: flags_nw, depth slice 30 of 36
-image = "art/front_flags_nw__29.png"
-position = [54, 29]
-size = [21, 19]
+[[layers]]               # front piece 13: flags_nw, depth slice 31 of 37
+image = "art/front_flags_nw__30.png"
+position = [53, 28]
+size = [22, 19]
 z = 2022
 
-[[layers]]               # front piece 13: flags_nw, depth slice 31 of 36
-image = "art/front_flags_nw__30.png"
-position = [51, 25]
+[[layers]]               # front piece 13: flags_nw, depth slice 32 of 37
+image = "art/front_flags_nw__31.png"
+position = [50, 24]
 size = [22, 14]
 z = 2031
 
-[[layers]]               # front piece 13: flags_nw, depth slice 32 of 36
-image = "art/front_flags_nw__31.png"
-position = [48, 20]
-size = [20, 16]
+[[layers]]               # front piece 13: flags_nw, depth slice 33 of 37
+image = "art/front_flags_nw__32.png"
+position = [47, 20]
+size = [21, 15]
 z = 2041
 
-[[layers]]               # front piece 13: flags_nw, depth slice 33 of 36
-image = "art/front_flags_nw__32.png"
-position = [45, 17]
-size = [23, 18]
+[[layers]]               # front piece 13: flags_nw, depth slice 34 of 37
+image = "art/front_flags_nw__33.png"
+position = [43, 15]
+size = [21, 18]
 z = 2050
 
-[[layers]]               # front piece 13: flags_nw, depth slice 34 of 36
-image = "art/front_flags_nw__33.png"
-position = [41, 12]
-size = [23, 21]
+[[layers]]               # front piece 13: flags_nw, depth slice 35 of 37
+image = "art/front_flags_nw__34.png"
+position = [40, 11]
+size = [20, 16]
 z = 2059
 
-[[layers]]               # front piece 13: flags_nw, depth slice 35 of 36
-image = "art/front_flags_nw__34.png"
-position = [38, 7]
-size = [22, 20]
+[[layers]]               # front piece 13: flags_nw, depth slice 36 of 37
+image = "art/front_flags_nw__35.png"
+position = [37, 6]
+size = [23, 21]
 z = 2069
 
-[[layers]]               # front piece 13: flags_nw, depth slice 36 of 36
-image = "art/front_flags_nw__35.png"
+[[layers]]               # front piece 13: flags_nw, depth slice 37 of 37
+image = "art/front_flags_nw__36.png"
 position = [36, 6]
 size = [19, 15]
 z = 2078
@@ -593,7 +599,7 @@ z = 1847
 [[layers]]               # front piece 14: flags_n, depth slice 18 of 39
 image = "art/front_flags_n__17.png"
 position = [145, 77]
-size = [14, 15]
+size = [14, 16]
 z = 1856
 
 [[layers]]               # front piece 14: flags_n, depth slice 19 of 39
@@ -610,8 +616,8 @@ z = 1875
 
 [[layers]]               # front piece 14: flags_n, depth slice 21 of 39
 image = "art/front_flags_n__20.png"
-position = [150, 69]
-size = [14, 16]
+position = [150, 70]
+size = [14, 14]
 z = 1884
 
 [[layers]]               # front piece 14: flags_n, depth slice 22 of 39
@@ -664,20 +670,20 @@ z = 1959
 
 [[layers]]               # front piece 14: flags_n, depth slice 30 of 39
 image = "art/front_flags_n__29.png"
-position = [162, 43]
-size = [14, 17]
+position = [162, 42]
+size = [14, 18]
 z = 1969
 
 [[layers]]               # front piece 14: flags_n, depth slice 31 of 39
 image = "art/front_flags_n__30.png"
-position = [162, 39]
-size = [13, 19]
+position = [163, 39]
+size = [12, 19]
 z = 1978
 
 [[layers]]               # front piece 14: flags_n, depth slice 32 of 39
 image = "art/front_flags_n__31.png"
 position = [163, 36]
-size = [14, 21]
+size = [13, 21]
 z = 1987
 
 [[layers]]               # front piece 14: flags_n, depth slice 33 of 39
@@ -701,7 +707,7 @@ z = 2016
 [[layers]]               # front piece 14: flags_n, depth slice 36 of 39
 image = "art/front_flags_n__35.png"
 position = [166, 20]
-size = [15, 19]
+size = [15, 18]
 z = 2025
 
 [[layers]]               # front piece 14: flags_n, depth slice 37 of 39
@@ -790,20 +796,20 @@ z = 1789
 
 [[layers]]               # front piece 15: flags_e, depth slice 12 of 43
 image = "art/front_flags_e__11.png"
-position = [146, 98]
-size = [14, 14]
+position = [146, 99]
+size = [14, 13]
 z = 1798
 
 [[layers]]               # front piece 15: flags_e, depth slice 13 of 43
 image = "art/front_flags_e__12.png"
 position = [149, 97]
-size = [14, 12]
+size = [14, 13]
 z = 1808
 
 [[layers]]               # front piece 15: flags_e, depth slice 14 of 43
 image = "art/front_flags_e__13.png"
-position = [152, 95]
-size = [14, 14]
+position = [152, 96]
+size = [14, 13]
 z = 1817
 
 [[layers]]               # front piece 15: flags_e, depth slice 15 of 43
@@ -892,8 +898,8 @@ z = 1948
 
 [[layers]]               # front piece 15: flags_e, depth slice 29 of 43
 image = "art/front_flags_e__28.png"
-position = [192, 66]
-size = [12, 17]
+position = [192, 67]
+size = [12, 16]
 z = 1958
 
 [[layers]]               # front piece 15: flags_e, depth slice 30 of 43
@@ -916,8 +922,8 @@ z = 1986
 
 [[layers]]               # front piece 15: flags_e, depth slice 33 of 43
 image = "art/front_flags_e__32.png"
-position = [201, 56]
-size = [13, 14]
+position = [201, 57]
+size = [13, 13]
 z = 1995
 
 [[layers]]               # front piece 15: flags_e, depth slice 34 of 43
@@ -929,7 +935,7 @@ z = 2005
 [[layers]]               # front piece 15: flags_e, depth slice 35 of 43
 image = "art/front_flags_e__34.png"
 position = [205, 51]
-size = [12, 16]
+size = [11, 16]
 z = 2014
 
 [[layers]]               # front piece 15: flags_e, depth slice 36 of 43
@@ -946,7 +952,7 @@ z = 2033
 
 [[layers]]               # front piece 15: flags_e, depth slice 38 of 43
 image = "art/front_flags_e__37.png"
-position = [211, 41]
+position = [211, 42]
 size = [15, 16]
 z = 2042
 
@@ -1060,8 +1066,8 @@ z = 1906
 
 [[layers]]               # the door's light, added over what lies behind it
 image = "art/light_door.png"
-position = [53, 3]
-size = [112, 86]
+position = [53, 17]
+size = [110, 72]
 z = 2182
 shader = "PSX/FieldMap_Abr_1"
 
