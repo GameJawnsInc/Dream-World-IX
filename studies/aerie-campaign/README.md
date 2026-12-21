@@ -3526,16 +3526,45 @@ red 12,382 pixels in the flat picture, median `#b21b1f`; the far sea `#b2afc3`; 
 offending render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-174519-walk_room`). On
 an arena rebake the knee and the shoulder would come as slabs too (the battle was not rebuilt).
 
-**Weak** (after both follow-ups; the polish passes' changes marked). ~~The shoulder is still rounded steps~~ (the fourth
-polish pass: square slabs; the fallen blocks on its step tops are still the kit's rounded rubble): ~~mesh at 18~~
+**The stronger pass** (one final, 160 samples, the finish line above; four full-size tests). Six things in
+`artpass/roost.py`, each an option whose 0 gives the fourth pass back; `kit.py`, the plan and `hg_roost.field.toml`
+untouched:
+- **the rest of the rock in square slabs** (`back`): the back cliffs, the pillar's drum and the two low faces (the
+  red step's and the bay's before the pillar) take the shoulder's `SlabBeds`; the pillar and the low faces on a mesh
+  of 9 (was 18). In the game the wall behind the great nest, the east wall along the shelf and the curved bay face
+  were stacks of rounded rolls; now flat slab fronts with dark partings (`roost-event-great_nest.png`,
+  `roost-arrive-e2.png`). The same beds and draws: no nest, wash or bench moved but the one below;
+- **the faces under the front lip in slabs too** (`hang`; the level lip's on a mesh of 9): from the floor's south
+  half they were thick rounded rolls;
+- **the arch in ring stones** (`ring`; the Windpipe's `build_ring`, copied, its far mouth being this mouth's twin):
+  eleven squared voussoirs, the key longer, in place of a ring of pale lumps (`roost-arrive-e1.png`);
+- **the fallen blocks squarish** (`blocks`; scene-local, `kit.rubble` is shared): `rock_block` near square (10), a
+  bedding plane across the top, five cuts, a little darker. Clean boxes were tried first and read as a castellated
+  wall, with one sunlit face graded white;
+- **the east cliff's nest sits on its shelf** (`perch`): the upper bench there lies over the face's top (983); the
+  nest at (2696, -218) hung 170 over the land with its shadow apart, top right of the east arrival's frame. Now on
+  the lower bench at 653, in the cloud's shade, its lime under it;
+- `transparent_max_bounces` 32 (`bounce`) for the gorge's wisps.
+
+Checks: `seams` 0; the audit 0 spots of 4,829, the worst 0.4%, 704 offending render pixels (was 604); `check`: no row
+outside the band; the far sea `#b2afc4` (lightest twentieth `#bdbbce`, blue the largest on 100%); the red 12,005
+pixels in the flat picture (was 12,382), median `#b61c1f`; the mouth's front piece 76 slices. Redeployed at 31708 and
+walked **34/34** first time (`.harness-runs/20261221-023750-walk_room` in the stronger-pass worktree).
+
+**Weak** (after both follow-ups; the polish passes' and the stronger pass's changes marked). ~~The shoulder is still rounded steps~~ (the fourth
+polish pass: square slabs; ~~the fallen blocks on its step tops are still the kit's rounded rubble~~ the stronger pass: squarish): ~~mesh at 18~~
 finer partings now; ~~the knee's big soft beds still read as stacked pillows beside it~~ (the second polish pass: the
 knee and the mouth in hard beds). ~~The red is a fifth
-lighter than the first final's~~ (the polish pass: `#b31c1f`). The bank in the gorge's head is the first final's
-blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade. The red nest is
+lighter than the first final's~~ (the polish pass: `#b31c1f`). ~~The back cliffs, the pillar, the low faces and the
+faces under the lip in rounded rolls; the arch a ring of lumps; a nest floating over the east cliff~~ (the stronger
+pass). The bank in the gorge's head is the first final's
+blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade (not tried again:
+`#9b9ec3` darkest twentieth now). The spire's nest in the gorge is a pale drum, seen from 3% of the floor. The red nest is
 twigs on rock in half light: its red piece reads at once, ~~the nest itself less~~ (the third polish pass: red
 woven round its front). ~~The plain box behind the
 south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
-feathers are below the lip). No final is left.
+feathers are below the lip). The Stormroc's arena (BBG_B320) was not rebuilt from any polish (the scene is shared:
+an arena rebake would bring the slabs and the ring). Two of the stronger pass's three finals are left.
 
 ### The Spur Gate (31710): the Drill Yard over its wall at its real place, a ridge for the crest's shade, woven hurdles
 
