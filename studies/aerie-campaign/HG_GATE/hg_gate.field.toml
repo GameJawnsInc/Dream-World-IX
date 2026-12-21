@@ -42,7 +42,7 @@ message = "A great painted crest, Alexandria's arms, torn down and leaned face t
 name = "planks"
 trigger = "action"
 once = false
-message = "Hull planks, set upright in the rock: rows of rivets, red paint faded to pink.\nOne still carries a painted thistle, and the end of a name: ...STLE."
+message = "Hull planks, set upright in the rock: rows of rivets, red paint faded to pink.\nAcross them a name board: a painted thistle, and the end of a name: ...STLE."
 
 [[event]]
 name = "platform"

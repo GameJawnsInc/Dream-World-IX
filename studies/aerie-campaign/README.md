@@ -3737,8 +3737,34 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
   behind a missing section is in plain view: the yard's ground there is this scene's own and plain (swept earth, the
   Yard's front kerb is not drawn). The pieces keep their indices: 10 the wall, 11 the leaves.
 
+**The stronger pass: the cliff in slabs, the Yard's reed screens, the gateway's ground tan** (one final at 160;
+`-- --cliffslab 0 --reeds 0 --near 1` gives back the fourth pass's picture). The fourth pass judged first, in its walk
+(`20261220-180621`): the shoulder's two tiers in slabs hold at game size; kept. Then:
+- **The cliff under the lips in square slabs.** In the frame from the path the front cliff, the largest surface there
+  and the bottom of every forecourt frame, was a stack of rounded rolls. The front face, its deep hem and the east and
+  north flanks take the shoulder's `SlabBeds` (`cliff_strata`): the same beds from the same streams, so the kerb, the
+  cloud's second spot and the Mist are where they were. At game size 28 in a hundred of the front cliff's pixels moved
+  by more than 10 levels, its row-to-row step 13.6 for 11.5, its median the same (79); the east flank 16 in a hundred.
+- **The Yard's own reed screens** (`kit.windbreak`) on the east lip and the platform, in place of the scene's woven
+  hurdles, which read in the game as a lattice. The lip's are drawn north to south so their rails stand on the far
+  side and the camera sees reeds; the old hurdles still draw their numbers into a throwaway, so the thistles, tufts,
+  ladder and pennant keep their streams. The lip's straw median at game size `#c9a87d` (was `#c4a67f`), the
+  platform's lighter (median value 123 for 114).
+- **The gateway's ground tan, not lavender** (`near`, 0.3): the camp's share of the air's colour runs from 0.3 of the
+  wall's at the passage's end to the whole by 2,150 behind the wall, where the view over its top begins. The ground a
+  few paces through the gate `#c6a590` for `#c4acb2` (the Yard's own is tan); the band of rows over the wall the same
+  (mean 120.8, 105.8, 112.2, was 120.1, 105.5, 112.4).
+- `transparent_max_bounces = 32` (the camp's stovepipe smoke); the planks' look-at no longer says the name is on a
+  plank: "Across them a name board: a painted thistle, and the end of a name: ...STLE."
+- Seams 0, the audit 0 of 1,665 (`--inset 80`), `check` no row outside the band (typical saturation 21.7, red minus
+  blue in the lights 18.6), the Mist median `#aeafcb` (was `#acaeca`), blue the largest on all of it; fresh red not
+  more. Lint clean, the probe without warnings, redeployed in place at 31710. Walked **34 of 34** on the first try
+  (`.harness-runs/20261221-033509-walk_room`).
+
 **Weak**
-- **The picture's far subject is missing**: no Signal Tower, no smoke over the wall (above).
+- **The picture's far subject is missing**: no Signal Tower, no smoke over the wall (above). (Stronger pass, judged
+  again: every smoke the camp has is over row 45, the cabin's stovepipe's at rows 32 to 45 and shown only from the
+  door, the hull's and the forge's over the canvas's top; a nearer source would be a new thing in the Yard too. Left.)
 - **From the ramp's head the wall's top is the window's top row**: the sentry's scene is the wall, the gate to its
   posts' shoulders and nothing of the camp. The camp comes into view as the player walks in.
 - **The camp is strongest from the gateway**, where the story does not stop.
@@ -3756,8 +3782,8 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
   (the cloud's second spot was set on their beds). At game size the first tier's face row-to-row step 35.3 for 27.6,
   its median value 133 for 147 (a little less sand beside the earth); in the game's frame from the ramp's head 13.5
   for 10.9. The faces are still warm.
-- **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
-  greyer than the Yard's. (Third polish pass: the sheet inside every hurdle's weave is reed in shade, 0.8 of the
+- ~~**The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
+  greyer than the Yard's.~~ (Stronger pass: the Yard's own `kit.windbreak` on both, above.) (Third polish pass: the sheet inside every hurdle's weave is reed in shade, 0.8 of the
   reed's mean, not 0.62 of its darkest, so a course passing behind a stake no longer leaves a dark hole; the
   platform's two hurdles have courses 10 high, not 17, near flat in tone (`shade=(0.96, 1.0)`): at the game's size
   the rungs are gone to faint lines. Still greyer than the Yard's, and the front one's west half is in shade.)
@@ -3778,7 +3804,8 @@ one walk; the third polish pass three full-size tests, one final and one walk (3
 `.harness-runs/20261220-134848-walk_room`; `check` in band, seams 0, the audit 0; fresh red unchanged); the fourth
 polish pass (the third pass's cloud spot and hurdles judged in the game's frames and kept) one full-size test, one
 final and one walk (34 of 34, `.harness-runs/20261220-180621-walk_room`; `check` in band, seams 0, the audit 0 of
-1,665; fresh red unchanged). The second
+1,665; fresh red unchanged); the stronger pass one dry run, three full-size tests, one final and one walk (34 of
+34, `.harness-runs/20261221-033509-walk_room`). The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
