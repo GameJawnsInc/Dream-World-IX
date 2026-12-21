@@ -126,7 +126,11 @@ PLN = S.room.plan()                 # the plan module: the shared shapes
 PIECE = {name: pid for pid, (name, _foot) in S.plan.pieces.items()}
 FRONT, BACK, WEST, EAST = PLN.FRONT, PLN.BACK, PLN.WEST, PLN.EAST
 STUB, PASS, PASS_H = PLN.STUB_H, PLN.PASS, PLN.PASS_H
-SHELF, ARCH, DEPTH = PLN.ALCOVE
+SHELF, ARCH, SHALLOW = PLN.ALCOVE
+# HOW DEEP AN ALCOVE GOES (the scale pass). The plan's 260 with a 300 opening holds no one: a person is 530 tall, and the
+# pallets in them were 192 to 250 long. A sleeper lies feet to the room, so the recess is 580 deep and a pallet 560; the
+# two back alcoves that hold rolled bedding only keep the plan's 260 (SHALLOW)
+DEPTH, BED = 580.0, 560.0
 BX0, BN0, BX1, BN1 = PLN.BASIN
 WALL_TOP = 1750.0                   # the walls run off the top of the picture (row 0 is 1,560 up the back wall)
 FAR_W = -1560.0                     # how far west the passage is built: past the picture's left edge
@@ -261,6 +265,37 @@ def wall_damp(x, n, up):
     return np.clip(np.maximum.reduce([foot, low, 0.7 * corner, 0.6 * ja, 0.6 * jb, 0.6 * slot]), 0, 1)
 
 
+def runs(k, top, length, width, out, *, density=0.55, strength=0.2, run=(110.0, 260.0), wide=(2.5, 6.0), lo=-1e9, within=None, colour="#39424a", wall="#a9a295",
+         mat="dressed", piece=0):
+    """WATER'S RUNS DOWN A WALL, the scale pass's. ``kit.wall_runs`` lays its streaks where they fall, all in one plane:
+    where two lay over each other the render could not tell which was in front and drew the overlap BLACK, so the back
+    wall's upper right wore a dozen hard black bars (one the frieze's whole height). Here no streak is laid over another,
+    each starts and ends in a point, there are half as many, and they are fainter. ``lo`` the lowest a run may reach,
+    ``within`` (s0, s1) how far to each side of ``top`` they may stray."""
+    rng = rs(k)
+    top = np.asarray(top, float)
+    ou = K.unit(np.array([out[0], out[1], 0.0]))
+    al = np.cross(UP, ou)
+    laid = []
+    for _ in range(int((8 + length / 26.0) * density) * 3):
+        if len(laid) >= int((8 + length / 26.0) * density):
+            break
+        f = rng.uniform(0, 1) ** 0.7
+        s, h, w = rng.normal() * width * (0.12 + 0.4 * f), rng.uniform(*run), rng.uniform(*wide)
+        z1 = top[2] - f * length
+        z0 = max(z1 - h, lo)
+        tone = strength * (1.0 - 0.6 * f) * rng.uniform(0.7, 1.0)
+        if z1 - z0 < 50.0 or (within is not None and not within[0] < s < within[1]):
+            continue
+        if any(abs(s - a) < w + b + 3.0 and z0 < d1 + 6.0 and z1 > d0 - 6.0 for (a, b, d0, d1) in laid):
+            continue
+        laid.append((s, w, z0, z1))
+        t = np.array([0.0, 0.18, 0.5, 0.8, 1.0])
+        ww = w * np.array([0.15, 0.8, 1.0, 0.7, 0.1])
+        mid = np.array([top[0], top[1], 0.0]) + ou * 1.2 + al * s + UP * (z1 + (z0 - z1) * t)[:, None]
+        K.quad_grid(mb(mat, piece), np.stack([mid - al * ww[:, None], mid + al * ww[:, None]], 1), K.lerp(hexc(wall), hexc(colour), tone))
+
+
 # --------------------------------------------------------------------------- the walls: the monks' squared stone, the alcoves
 def head_plate(fr, reach=270.0):
     """``arcade_wall`` cuts the course that starts at an opening's spring back to the opening's full width, and closes
@@ -318,13 +353,21 @@ def build_walls():
     # damp: the stone itself darker and cooler along every foot, in the corners and under the roof's two joints (the
     # blocks keep their tones and their joints), and on it the water's runs: under each joint, under the slot's mouth
     K.dampen([mb("dressed")], wall_damp)
-    rk = dict(run=(90.0, 240.0), wide=(3.0, 8.0), strength=0.4)                                        # long and thin: water running
-    K.wall_runs(mb, rs(9), (464.0, BACK - 10.5, 1740.0), 700.0, 150.0, (0.0, -1.0), density=0.9, **rk)       # JOINT_A meets the back wall
-    K.wall_runs(mb, rs(20), (464.0, BACK - 22.0, 1010.0), 330.0, 120.0, (0.0, -1.0), density=0.9, **rk)      # and runs on down across the frieze
-    K.wall_runs(mb, rs(21), (EAST - 10.5, 301.0, 1740.0), 1040.0, 150.0, (-1.0, 0.0), density=0.9, **rk)     # JOINT_B meets the east wall
-    K.wall_runs(mb, rs(22), (WEST + 13.5, -367.0, SLIT[2] - 4.0), 520.0, 70.0, (1.0, 0.0), density=0.9, **rk)   # under the slot's mouth
-    K.wall_runs(mb, rs(23), (WEST + 60.0, BACK - 10.5, 1500.0), 1100.0, 110.0, (0.0, -1.0), density=0.6, **rk)  # the north-west corner
-    K.wall_runs(mb, rs(24), (EAST - 60.0, BACK - 10.5, 1400.0), 1000.0, 110.0, (0.0, -1.0), density=0.6, **rk)  # the north-east corner
+    runs(9, (464.0, BACK - 10.5, 1740.0), 640.0, 150.0, (0.0, -1.0), lo=FRIEZE[1] + 16.0)                    # JOINT_A meets the back wall
+    runs(20, (464.0, BACK - 22.0, 1000.0), 190.0, 100.0, (0.0, -1.0), run=(60.0, 160.0), lo=FRIEZE[0])       # and runs on down across the frieze
+    runs(21, (EAST - 10.5, 301.0, 1740.0), 1040.0, 150.0, (-1.0, 0.0))                                       # JOINT_B meets the east wall
+    runs(22, (WEST + 13.5, -367.0, SLIT[2] - 4.0), 520.0, 70.0, (1.0, 0.0))                                  # under the slot's mouth
+    # (the corners' runs keep to the 40 between the wall's end and the frieze's: laid over the frieze they were in its plane)
+    runs(23, (WEST + 20.0, BACK - 10.5, 1500.0), 1100.0, 60.0, (0.0, -1.0), within=(-14.0, 14.0))            # the north-west corner
+    runs(24, (EAST - 20.0, BACK - 10.5, 1400.0), 1000.0, 60.0, (0.0, -1.0), within=(-14.0, 14.0))            # the north-east corner
+    # THE SILLS' ROLLED EDGES ARE CLOSED (the scale pass). ``arcade_wall`` caps a sill's roll with a smooth-shaded fan on
+    # the roll's own ring of points: from this camera the south ends came out black, open pipes. A flat stone disc on each
+    for fr in back + west + east:
+        for sg in (-1.0, 1.0):
+            e = np.asarray(fr["c"], float) + np.asarray(fr["right"], float) * sg * (fr["w"] + 35.8) + np.asarray(fr["out"], float) * 22.0 - UP * 42.0 * 0.42
+            th = np.linspace(0.0, 2 * math.pi, 13)[:-1]
+            V = e + np.asarray(fr["out"], float) * (18.8 * np.cos(th))[:, None] + UP * (18.8 * np.sin(th))[:, None]
+            mb("dressed").add(V, hexc(K.MONK_STONE[0]) * 0.95, tris=[(0, q, q + 1) for q in range(1, 11)], smooth=False)
     return back, west, east
 
 
@@ -340,16 +383,16 @@ def build_alcoves(back, west, east):
         f = K.bowl_lamp(mb, rs(k), at, r=r, lit=LAMPS)
         flames.append((name, f, UP * 70.0, foot))
 
-    # ---- the four in the back wall (ALC_BACK): 260 deep, the shelf 140 up; the middle two 220 wide, the outer two 120
+    # ---- the four in the back wall (ALC_BACK): the shelf 140 up; the middle two 220 wide, the outer two 120
     for i, fr in enumerate(back):
         x = float(fr["c"][0])
         r = rs(40 + i)
-        soot = {2: (-50.0, 330.0), 3: (16.0, 320.0)}.get(i)
-        K.alcove_back(mb, rs(50 + i), fr, DEPTH, soot=soot)
+        soot = {2: (-30.0, 292.0), 3: (16.0, 320.0)}.get(i)
+        K.alcove_back(mb, rs(50 + i), fr, DEPTH if i in (0, 2) else SHALLOW, soot=soot)
         foot = (x, BACK - 15.0)
         if i == 0:        # one sleeper: a pallet laid head to the back under a blue blanket, a grey cloak on its peg, a brass lamp on the sill
-            K.pallet(mb, r, (x - 6.0, BACK + 142.0, SHELF), (0.0, 1.0), 220.0, 96.0, blanket=hexc(K.BLUE_CLOTH[0]), cover=(0.0, 0.66), pillow=hexc(K.UNDYED[1]))
-            K.cloak_on_peg(mb, rs(60), (x - 24.0, BACK + DEPTH - 2.0, 560.0), (0.0, -1.0), length=290.0, width=100.0)
+            K.pallet(mb, r, (x - 6.0, BACK + 8.0 + BED / 2, SHELF), (0.0, 1.0), BED, 100.0, blanket=hexc(K.BLUE_CLOTH[0]), cover=(0.0, 0.66), pillow=hexc(K.UNDYED[1]))
+            K.cloak_on_peg(mb, rs(60), (x - 24.0, BACK + DEPTH - 2.0, 500.0), (0.0, -1.0), length=290.0, width=100.0)
             bowl("alcove_b0", 70, (x - 30.0, BACK - 6.0, SHELF + 1.0), foot, r=22.0)
         elif i == 1:      # three sleepers: their bedrolls rolled for the day, a basket of washing, a brass lamp on the shelf's edge
             K.bedroll(mb, r, (x - 30.0, BACK + 190.0, SHELF), length=176.0, r=40.0, yaw=0.06)
@@ -362,17 +405,17 @@ def build_alcoves(back, west, east):
             # again the bowl was drawn by its own lamp's layer alone and was not in the plate.
             bowl("alcove_b1", 71, (x - 50.0, BACK - 6.0, SHELF + 1.0) if ARGS["b1"] else (x + 60.0, BACK + 168.0, SHELF), foot)
         elif i == 2:      # an old woman: a pallet under undyed wool, a sage shawl folded at its head, two jars, the lamp in a niche
-            K.pallet(mb, r, (x + 8.0, BACK + 120.0, SHELF), (-1.0, 0.0), 192.0, 150.0, blanket=hexc(K.UNDYED[3]), cover=(0.1, 1.0))
-            K.folded_blanket(mb, r, (x - 62.0, BACK + 200.0, SHELF + 24.0), size=(66.0, 54.0), folds=2, colour=hexc("#7f9a6e"))
-            K.jar(mb, r, (x + 70.0, BACK + 216.0, SHELF), h=96.0)
-            K.jar(mb, r, (x + 24.0, BACK + 226.0, SHELF), h=70.0, lid=True)
-            niche("alcove_b2", 72, (x - 50.0, BACK + DEPTH - 2.0, 300.0), (0.0, -1.0), foot)
+            K.pallet(mb, r, (x - 30.0, BACK + 8.0 + BED / 2, SHELF), (0.0, 1.0), BED, 140.0, blanket=hexc(K.UNDYED[3]), cover=(0.0, 0.7))
+            K.folded_blanket(mb, r, (x - 34.0, BACK + 470.0, SHELF + 24.0), size=(96.0, 70.0), folds=2, colour=hexc("#7f9a6e"))
+            K.jar(mb, r, (x + 74.0, BACK + 190.0, SHELF), h=96.0)
+            K.jar(mb, r, (x + 76.0, BACK + 90.0, SHELF), h=70.0, lid=True)
+            niche("alcove_b2", 72, (x - 30.0, BACK + DEPTH - 2.0, 262.0), (0.0, -1.0), foot)
         else:             # a family's things, stacked for the day: three bedrolls, a small blue cloak on its peg, the lamp in a niche
             K.bedroll(mb, r, (x + 6.0, BACK + 70.0, SHELF), length=100.0, r=36.0, yaw=0.04)
             K.bedroll(mb, r, (x + 8.0, BACK + 142.0, SHELF), length=100.0, r=36.0, yaw=-0.05)
             K.bedroll(mb, r, (x + 7.0, BACK + 106.0, SHELF + 60.0), length=96.0, r=32.0, yaw=0.02)
-            K.cloak_on_peg(mb, rs(61), (x + 34.0, BACK + DEPTH - 2.0, 592.0), (0.0, -1.0), length=170.0, width=76.0, colours=K.BLUE_CLOTH[:2])
-            niche("alcove_b3", 73, (x + 16.0, BACK + DEPTH - 2.0, 290.0), (0.0, -1.0), foot, w=36.0, h=66.0)
+            K.cloak_on_peg(mb, rs(61), (x + 34.0, BACK + SHALLOW - 2.0, 592.0), (0.0, -1.0), length=170.0, width=76.0, colours=K.BLUE_CLOTH[:2])
+            niche("alcove_b3", 73, (x + 16.0, BACK + SHALLOW - 2.0, 290.0), (0.0, -1.0), foot, w=36.0, h=66.0)
     # ---- the three in the east wall and the one in the west: seen from the side. What shows is the north cheek's first
     #      90 and the shelf's north-front corner: the lamp's niche is in that cheek, and what matters lies at that corner
     for i, fr in enumerate(east):
@@ -382,8 +425,8 @@ def build_alcoves(back, west, east):
         foot = (EAST - 20.0, n0 + 150.0)
         niche(f"alcove_e{i}", 74 + i, (EAST + 56.0, n0 + 149.0, 300.0), (0.0, -1.0), foot, w=46.0, h=76.0)
         if i == 1:        # THE GUEST'S: a pallet laid ready, a blanket folded at its foot, and a child's toy spear left on it
-            K.pallet(mb, r, (EAST + 100.0, n0 - 10.0, SHELF), (0.0, -1.0), 250.0, 140.0, ticking=hexc(K.UNDYED[0]), cover=(0.0, 0.0))
-            K.folded_blanket(mb, r, (EAST + 58.0, n0 + 92.0, SHELF + 24.0), size=(76.0, 66.0), folds=3, yaw=0.1, colour=hexc(K.UNDYED[2]))
+            K.pallet(mb, r, (EAST + 14.0 + BED / 2, n0 + 30.0, SHELF), (1.0, 0.0), BED, 200.0, ticking=hexc(K.UNDYED[0]), cover=(0.0, 0.0))
+            K.folded_blanket(mb, r, (EAST + 66.0, n0 + 74.0, SHELF + 24.0), size=(84.0, 92.0), folds=3, yaw=0.1, colour=hexc(K.UNDYED[2]))
             # the spear lies along the sill's lip, in the room: all of it is seen (on the shelf the jamb hides its south half)
             K.toy_spear(mb, r, (EAST - 14.0, n0 - 128.0, SHELF + 7.0), (EAST - 9.0, n0 + 122.0, SHELF + 10.0), tassel=K.BLUE_CLOTH[2])
         elif i == 0:      # the front one, where the Weaver airs a bedroll: one roll left, a basket, a blue blanket over the sill
@@ -391,15 +434,15 @@ def build_alcoves(back, west, east):
             K.basket(mb, r, (EAST + 48.0, n0 + 100.0, SHELF), h=70.0, r=38.0, full=hexc(K.UNDYED[0]))
             K.drape(mb, r, (EAST - 6.0, n0 - 120.0), (EAST - 6.0, n0 + 30.0), SHELF - 2.0, (-1.0, 0.0), over=30.0, drop=(60.0, 100.0), colours=[K.BLUE_CLOTH[0], K.UNDYED[1]])
         else:             # the back one: a pallet under sage wool, a jar at the corner
-            K.pallet(mb, r, (EAST + 104.0, n0 - 6.0, SHELF), (0.0, 1.0), 250.0, 140.0, blanket=hexc("#7f9a6e"), cover=(0.25, 1.0))
-            K.jar(mb, r, (EAST + 40.0, n0 + 104.0, SHELF + 24.0), h=92.0, lid=True)
+            K.pallet(mb, r, (EAST + 14.0 + BED / 2, n0 - 34.0, SHELF), (1.0, 0.0), BED, 200.0, blanket=hexc("#7f9a6e"), cover=(0.0, 0.75))
+            K.jar(mb, r, (EAST + 40.0, n0 + 108.0, SHELF), h=92.0, lid=True)
     for i, fr in enumerate(west):
         n0 = float(fr["c"][1])
         r = rs(48 + i)
         K.alcove_back(mb, rs(58 + i), fr, DEPTH)
         niche(f"alcove_w{i}", 78 + i, (WEST - 52.0, n0 + 149.0, 300.0), (0.0, -1.0), (WEST + 20.0, n0 + 150.0), w=40.0, h=72.0)
-        K.pallet(mb, r, (WEST - 112.0, n0 - 6.0, SHELF), (0.0, 1.0), 250.0, 140.0, blanket=hexc(K.BLUE_CLOTH[3]), cover=(0.2, 1.0))
-        K.basket(mb, r, (WEST - 40.0, n0 + 64.0, SHELF), h=66.0, r=36.0, full=hexc(K.UNDYED[1]))
+        K.pallet(mb, r, (WEST - 14.0 - BED / 2, n0 - 46.0, SHELF), (-1.0, 0.0), BED, 190.0, blanket=hexc(K.BLUE_CLOTH[3]), cover=(0.0, 0.75))
+        K.basket(mb, r, (WEST - 40.0, n0 + 96.0, SHELF), h=66.0, r=36.0, full=hexc(K.UNDYED[1]))
     return flames
 
 
@@ -410,7 +453,7 @@ def _figure(mb_, o, right, up, out, w, h, colour, rel=5.0):
     as a row of pale pointed hoods. Here each figure stands in a sunk panel a third darker, the hood is round over a head
     on square shoulders, the robe widens to its foot, and the face is a deeper shadow: a lighter figure on dark ground.
     It draws nothing from the stream, so every figure stands where it stood and the rain's lines cross the same ones."""
-    pw = 0.62 * w
+    pw = 0.5 * w                  # (the scale pass: at 0.62 two neighbours' panels lay over each other in one plane, and the overlap came out black)
     pv = [o - right * pw + out * 0.6, o + right * pw + out * 0.6, o + right * pw + up * 1.02 * h + out * 0.6, o - right * pw + up * 1.02 * h + out * 0.6]
     mb_.add(pv, colour * 0.66, quads=[(0, 1, 2, 3)], smooth=False)
     prof = np.array([(-0.44, 0.0), (-0.40, 0.36), (-0.36, 0.55), (-0.24, 0.62), (-0.24, 0.72), (-0.2, 0.84), (-0.11, 0.94), (0.0, 0.97),
@@ -446,7 +489,7 @@ def build_carving():
     # the green the pipe leaves: down the wheel under the boss, and on down the wall to the floor (the pipe hides the
     # first of it from this camera; the wall under the wheel shows it)
     K.bronze_stain(mb, rs(12), (cx, n - 15.0, up - 30.0), 170.0, 70.0, (0.0, -1.0), strength=0.7)
-    K.bronze_stain(mb, rs(27), (cx, BACK - 11.0, up - r + 6.0), 470.0, 100.0, (0.0, -1.0), strength=0.5)
+    runs(27, (cx, BACK - 11.0, up - r + 6.0), 470.0, 100.0, (0.0, -1.0), density=0.8, strength=0.4, run=(70.0, 190.0), wide=(4.0, 9.0), colour="#6f9c8a")
 
 
 # --------------------------------------------------------------------------- the rain-shrine (front piece 11)
@@ -477,11 +520,12 @@ def build_shrine():
     for i, x in enumerate((-250.0, 310.0)):
         B.lathe(mb("clay", p), [(13.0, 0.0), (19.0, 6.0), (22.0, 36.0), (24.0, 44.0), (20.0, 44.0), (17.0, 8.0)], (x, BN1 - 35.0, 111.0),
                 pick(rs(25 + i), K.CLAY, 1, 0.04)[0], segs=12)
-    # the pipe from the wheel's boss to the trough's middle: bronze gone green; where it empties, green down the trough
+    # the pipe from the wheel's boss to the trough's middle: bronze gone green; it empties into the trough
     cx, up, _r = WHEEL
     pipe = [(cx, BACK - PROUD - 22.0, up), (cx, BACK - 70.0, up - 1.0), (cx, 330.0, up - 3.0), (cx, 92.0, up - 5.0), (cx, 42.0, up - 8.0), (cx, 18.0, TROUGH + 70.0)]
     K.bronze_pipe(mb, rs(28), pipe, r=15.0, collars=(1, 2, 3))
-    K.bronze_stain(mb, rs(29), (cx, -56.5, TROUGH + 60.0), 60.0, 40.0, (0.0, -1.0), strength=0.6, wall="#6f6a62", mat="wood", piece=p)
+    # (the green down the trough's face under it is gone, the scale pass: its runs went 60 past the trough's underside and hung
+    # in the air across the bell's hook, which came out in pieces)
     return posts, tr
 
 
@@ -563,22 +607,51 @@ def build_slot():
         # in the sawn rock. Now it runs from the warm white of the sunlit day at its outer end to the room's dim at its
         # mouth, so it reads as a window the shaft comes in by
         lit, dim = hexc("#fff0d6") * 0.5 * ARGS["sky"] * ARGS["slot"], hexc("#6f7b93") * 0.07 * ARGS["slot"]
+    # A HOLE THROUGH BUILT STONE (the scale pass). Its north side was one smooth card, white over half its length, and with
+    # the cloth it read as plates hung in the air. Now the light falls off fast from the outer end, as a tunnel's does;
+    # the side is laid in four courses of blocks whose joints run in along the slot; and where the rock is sawn a lining of
+    # the monks' squared stone, cut through with it, follows the slot over and under: a window seen in section
     m = mb("daylit")
-    if ARGS["sky"] > 0:
-        # the north side in twelve strips: the day only at its outer end (the light falls off as a tunnel's does), the rest
-        # the dim of a hole in rock; a straight ramp from end to end was one even pale card
-        ts = np.linspace(0.0, 1.0, 13)
-        V = [mouth[1] + (back[1] - mouth[1]) * t for t in ts] + [mouth[2] + (back[2] - mouth[2]) * t for t in ts]
-        C = [dim + (lit - dim) * t ** 3 for t in ts] * 2
-        m.add(V, np.array(C), quads=[(k, 13 + k, 14 + k, k + 1) for k in range(12)])
-    else:
-        m.add([mouth[1], mouth[2], back[2], back[1]], np.array([dim, dim, lit, lit]), quads=[(0, 1, 2, 3)])            # the north side
-    m.add([mouth[0], mouth[1], back[1]], np.array([dim * 0.7, dim * 0.7, lit * 0.8]), tris=[(0, 1, 2)])                 # the floor
-    m.add([mouth[3], mouth[2], back[2]], np.array([dim * 0.6, dim * 0.6, lit * 0.7]), tris=[(0, 1, 2)])                 # the roof
+    rb = rs(33)
+    ts, hs = np.linspace(0.0, 1.0, 49), np.linspace(0.0, 1.0, 25)
+    T, Hh = np.meshgrid(ts, hs, indexing="ij")
+    lo_, hi_ = mouth[1], mouth[2]
+    V = lo_ + (hi_ - lo_) * Hh[..., None] + (back[1] - mouth[1]) * T[..., None]
+    fall = (0.04 + 0.96 * T ** 5) * (0.72 + 0.28 * Hh)                      # (the sky is over it: its foot is the darker)
+    C = dim + (lit * 0.62 - dim) * fall[..., None]
+    ci = np.minimum((Hh * 3).astype(int), 2)
+    shift = np.array([0.0, 0.5, 0.2])[ci]
+    u = T * 3.2 + shift
+    C = C * np.array(rb.uniform(0.82, 1.06, 24))[(np.floor(u).astype(int) * 5 + ci * 7) % 24][..., None]
+    C = C * np.where((np.abs(u - np.round(u)) < 0.035) | (np.abs(Hh * 3 - np.round(Hh * 3)) < 0.06) & (Hh > 0.02) & (Hh < 0.98), 0.5, 1.0)[..., None]
+    K.quad_grid(m, V, C)
+    m.add([mouth[0], mouth[1], back[1]], np.array([dim * 0.7, dim * 0.7, lit * 0.34]), tris=[(0, 1, 2)])                # the floor
+    m.add([mouth[3], mouth[2], back[2]], np.array([dim * 0.6, dim * 0.6, lit * 0.3]), tris=[(0, 1, 2)])                 # the roof
+    for (a, b, sg) in ((back[1], mouth[1], -1.0), (back[2], mouth[2], 1.0)):                                             # the lining, sawn
+        a, b = np.array([a[0], PASS[1], a[2]]), np.array([b[0], PASS[1], b[2]])
+        cuts = np.concatenate([[0.0], np.sort(rb.uniform(-0.05, 0.05, 2) + np.array([0.34, 0.67])), [1.0]])
+        for t0, t1 in zip(cuts[:-1], cuts[1:]):
+            q0, q1 = a + (b - a) * (t0 + 0.012), a + (b - a) * (t1 - 0.012)
+            w = UP * sg * 62.0
+            o = np.array([0.0, -3.0, 0.0])
+            mb("dark").add([q0 + o, q1 + o, q1 + o + w, q0 + o + w], pick(rb, K.MONK_STONE, 1, 0.05)[0] * 0.5, quads=[(0, 1, 2, 3)], smooth=False)
     # the cloth: a strip of undyed wool tied across the mouth, its ends streaming in on the wind (the wind blows the way the
     # light travels: the slot faces into it). The one thing in the room that the wind moves
     B.tube(mb("rope"), [(WEST + 3.0, n0 + 4.0, h0 + 96.0), (WEST + 3.0, n1 - 2.0, h0 + 84.0)], 3.5, K.PALE_ROPE * 0.8, sides=5)
-    K.blue_rag(mb, rs(31), (WEST + 6.0, 0.5 * (n0 + n1), h0 + 90.0), length=270.0, width=36.0, tails=2, colours=K.UNDYED, piece=PIECE.get("streamer", 0))
+    # (the scale pass: ``kit.blue_rag``'s tails were 270 long, 36 wide and seven points each, two flat boards; these are three
+    # torn strips 22 to 26 wide, 95 to 165 long, each tied at a place of its own along the line (from one knot they were a white
+    # bird in flight), with a wave in it, sinking as the wind lets go of it)
+    rc = rs(31)
+    knot = np.array([WEST + 6.0, 0.5 * (n0 + n1), h0 + 90.0])
+    wool = pick(rc, K.UNDYED, 3, 0.05) * 0.64
+    w_ = K.unit(np.array([K.WIND[0], K.WIND[1], 0.0]))
+    side = np.cross(UP, w_)
+    for i, (ln, wd, drop, veer) in enumerate(((165.0, 26.0, 0.75, 0.02), (125.0, 24.0, 1.25, -0.06), (95.0, 22.0, 2.1, 0.08))):
+        t = np.linspace(0.0, 1.0, 22)
+        d = K.unit(w_ + side * veer)
+        pts = knot + np.array([0.0, (-22.0, 2.0, 25.0)[i], (3.0, 0.0, -3.0)[i]]) + d * (ln * t)[:, None] + UP * (-drop * ln * 0.62 * t ** 1.7 + ln * 0.06 * np.sin(t * 9.0 + i) * t)[:, None] + side * (ln * 0.08 * np.sin(t * 8.0 + 2 * i) * t)[:, None]
+        turn = 0.3 * np.sin(t * 7.0 + 1.3 * i)
+        K.ribbon(mb("cloth"), pts, wd, UP * np.cos(turn)[:, None] + side * np.sin(turn)[:, None], (wool[i] * (0.86 + 0.2 * np.cos(t * 7.0 + 1.3 * i))[:, None]), taper=0.85)
     return mouth, back
 
 
@@ -820,7 +893,7 @@ def main():
     # on the screen (its lowest row is 180, and a walker's head at z -300 is at row 181 or lower).
     # (``--beam``: the stronger pass's 1.35 times the first pass's 0.25, now that the drops in it shine: 88 levels at its median,
     # 117 at most, and the west post keeps its joints and its blue under it; no render: a dry run rewrites shafts.json)
-    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.25 * ARGS["beam"], ref=60.0, edge=11.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
+    spec = K.shaft_spec(mouth, SUN_DIR, length=1300.0, gain=0.25 * ARGS["beam"], ref=60.0, edge=20.0, fade=50.0, streak=0.55, foot=(-300.0, -130.0),
                         strips={"shaft_w": {"cols": (0, 122), "foot": (-560.0, -450.0)}}, seed=7)
     (S.room.out / "shafts.json").write_text(json.dumps({"shaft": spec}, indent=1), encoding="utf-8")
     if ARGS["mirror"] > 0:
@@ -833,7 +906,12 @@ def main():
     for (name, f, _off, foot) in flames:
         post = name.startswith("post")
         at = [float(f[0]), float(f[1]) - 160.0, float(f[2])] if post else [float(v) for v in f]      # a post's pool lies 200 south of its flame
-        lights[name] = {"at": at, "reach": [270.0, 460.0] if post else [190.0, 320.0], "foot": [float(foot[0]), float(foot[1])]}
+        reach = [270.0, 460.0] if post else [190.0, 320.0]
+        if name == "alcove_b0":              # (the scale pass) the two back recesses are 580 deep now, and their lamps light all of it: the
+            reach = [300.0, 520.0]           # bowl on b0's sill as far as the pallet's head; the niche at b2's far end as far as its foot
+        elif name == "alcove_b2":
+            at, reach = [at[0], BACK + 300.0, at[2] - 60.0], [330.0, 470.0]
+        lights[name] = {"at": at, "reach": reach, "foot": [float(foot[0]), float(foot[1])]}
     (S.room.out / "lights.json").write_text(json.dumps(lights, indent=1), encoding="utf-8")
     print("SLOT: the hole in the box at n %.0f..%.0f, up %.0f..%.0f" % (hole[0][1], hole[2][1], hole[0][2], hole[2][2]))
     S.sc.cycles.transparent_max_bounces = 16
