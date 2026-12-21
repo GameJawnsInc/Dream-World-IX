@@ -240,3 +240,92 @@ def test_a_second_id_under_a_name_the_folder_already_has_is_refused(tmp_path, wo
     assert (world["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8") == before
     assert _deploy(world, _field(a, name="TRNO_NATIVE", fid=4200), 4200, name="TRNO_NATIVE")["rc"] == 0, \
         "a redeploy of the SAME id under its own name still goes through"
+
+
+# ---- a revert acts on the game folder its deploy wrote to ---------------------------------------------------
+def _tree(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+@pytest.fixture
+def two_games(tmp_path, world):
+    """``world``'s game is the machine's DEFAULT install ($FF9_GAME_PATH, here and in every subprocess);
+    ``other`` is a second game folder, reached only by naming it (``--game``)."""
+    other = tmp_path / "other_game"
+    live = other / FOLDER
+    live.mkdir(parents=True)
+    (live / "DictionaryPatch.txt").write_text(FOREIGN + "\n", encoding="utf-8", newline="\n")
+    return world, {**world, "game": other, "live": live}
+
+
+def test_the_revert_of_a_game_x_deploy_undoes_game_x_not_the_default_install(tmp_path, two_games):
+    """The generated revert called find_game_path() with no argument, so undoing a deploy into another game
+    folder edited the DEFAULT install (2026-12: it wrote into the owner's live game)."""
+    default, other = two_games
+    toml = _field(tmp_path)
+    assert _deploy(default, toml, 30500)["rc"] == 0                   # the default install has its own copy
+    (default["rv"] / "revert_deploy_30500.py").unlink()               # (its undo is not what is tested here)
+    before = _tree(default["game"])
+    rep = _deploy(other, toml, 30500)
+    r = _run_revert(rep["revert"])
+    assert r.returncode == 0, r.stderr
+    assert _tree(default["game"]) == before, "the undo edited the default install"
+    assert "FieldScene 30500" not in (other["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    assert not list(other["live"].rglob("EVT_TEST30500.eb.bytes"))
+
+
+def test_a_redeploy_into_game_x_leaves_the_default_install_alone(tmp_path, two_games):
+    """The incident's path: the second deploy of the slot ran the first one's revert as its prelude."""
+    default, other = two_games
+    toml = _field(tmp_path)
+    assert _deploy(default, toml, 30500)["rc"] == 0
+    (default["rv"] / "revert_deploy_30500.py").unlink()
+    before = _tree(default["game"])
+    assert _deploy(other, toml, 30500)["rc"] == 0
+    assert _deploy(other, toml, 30500, name="ROOM2")["rc"] == 0
+    assert _tree(default["game"]) == before
+    assert {p.name for p in other["live"].rglob("EVT_*.eb.bytes")} == {"EVT_ROOM2.eb.bytes"}, \
+        "the prelude still undoes the slot's previous deploy in ITS folder"
+
+
+def test_a_deploy_into_game_x_neither_runs_nor_loses_the_default_installs_undo(tmp_path, two_games, capsys):
+    default, other = two_games
+    toml = _field(tmp_path)
+    assert _deploy(default, toml, 30500)["rc"] == 0
+    main = default["rv"] / "revert_deploy_30500.py"
+    undo, before = main.read_bytes(), _tree(default["game"])
+    assert _deploy(other, toml, 30500)["rc"] == 0
+    assert _tree(default["game"]) == before, "the default install's deploy was reverted by a deploy elsewhere"
+    kept = list(default["rv"].glob("kept_revert_30500_*.py"))
+    assert len(kept) == 1 and kept[0].read_bytes() == undo and kept[0].name in capsys.readouterr().out
+
+    assert _deploy(default, toml, 30500, name="ROOM2")["rc"] == 0     # back home: its own undo runs again
+    assert {p.name for p in default["live"].rglob("EVT_*.eb.bytes")} == {"EVT_ROOM2.eb.bytes"}
+    assert "FieldScene 30500 " in (other["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+
+
+def test_an_older_revert_with_no_recorded_folder_never_runs_for_another_game(tmp_path, two_games):
+    """The scripts already on disk look the default install up when they run."""
+    default, other = two_games
+    default["rv"].mkdir()
+    ran = tmp_path / "ran"
+    main = default["rv"] / "revert_deploy_30500.py"
+    old = f"from pathlib import Path\nBK=1; _GAME=find_game_path()\n"
+    main.write_text(f"open({str(ran)!r}, 'w').close()\n#" + old.replace("\n", "\n#"), encoding="utf-8")
+    assert _deploy(other, _field(tmp_path), 30500)["rc"] == 0
+    assert not ran.exists() and (default["rv"] / "kept_revert_30500_unrecorded.py").is_file()
+
+    main.write_text(f"open({str(ran)!r}, 'w').close()\n", encoding="utf-8")
+    assert _deploy(default, _field(tmp_path), 30500)["rc"] == 0
+    assert ran.exists(), "for the default install it is still the slot's undo"
+
+
+def test_a_revert_whose_game_folder_is_gone_says_so_and_writes_nothing(tmp_path, two_games):
+    import shutil
+    default, other = two_games
+    rep = _deploy(other, _field(tmp_path), 30500)
+    shutil.rmtree(other["game"])
+    before = _tree(default["game"])
+    r = _run_revert(rep["revert"])
+    assert r.returncode != 0 and "is gone" in r.stderr
+    assert not other["game"].exists() and _tree(default["game"]) == before

@@ -285,7 +285,7 @@ def _render_revert_template():
     embedded in tools/deploy_field.py, scraped + eval'd here; it now lives in a real function we just call.)"""
     from ff9mapkit.reverttmpl import build_revert_script
     return build_revert_script(
-        kit=r"C:\kit", mod_folder="FF9CustomMap", stamp="20260718-013000", backup_dir=r"C:\bk", fid=4003,
+        game=r"C:\game", kit=r"C:\kit", mod_folder="FF9CustomMap", stamp="20260718-013000", backup_dir=r"C:\bk", fid=4003,
         fbg="FBG_N00_TESTROOM", name="TESTROOM", text_block=1073, repo=r"C:\gd\Dream-World-IX")
 
 

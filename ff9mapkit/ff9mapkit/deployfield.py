@@ -147,6 +147,10 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
     else:
         tb = B.default_text_block(FID)
     prior = revert_script_path(reverts_dir, FID)
+    try:                                               # the deploy runs only a revert for ITS game folder
+        ours = prior.is_file() and _revert._same_folder(_revert.revert_game(prior)[0], find_game_path(game))
+    except Exception:                                  # noqa: BLE001 -- no install resolves: as above
+        ours = False
     print(f"field '{proj.name}' (id {proj.id})  ->  field {FID} as {slot_name}, in the SHARED mod folder "
           f"'{mod_folder}'  ({where})")
     if slot_name != proj.name or FID != proj.id:
@@ -154,8 +158,8 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
               f"untouched). Pass --name {proj.name} --id {proj.id} to deploy under its own identity.")
     print(f"  text block: {tb}{'  (overridden)' if text_block is not None else ''}")
     print(f"  prior deploy of field {FID}: "
-          + (f"{prior.name} found -- it is reverted FIRST, after a successful build" if prior.is_file()
-             else "none recorded here"))
+          + (f"{prior.name} found -- it is reverted FIRST, after a successful build" if ours
+             else "none recorded here for this game folder"))
     print("  merges into the folder by id: the DictionaryPatch lines this field owns are replaced, every other "
           "field/battle/session keeps its registration; BattlePatch/TextPatch splice under this field's markers")
     print(f"  undo: {prior}  (written by the deploy)")
@@ -281,8 +285,10 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
             print(f"note: {MOD_FOLDER} had field {_p[4]} at id {FID}; this deploy replaces it with {name}. "
                   f"If {_p[4]} is another room you still want, give one of them another id and deploy it again.")
 
-    prior = OUT / f"revert_deploy_{FID}.py"
-    if prior.exists():
+    # Only a revert that acts on THIS game folder: the reverts dir is shared, and running another folder's undo
+    # edits an install this deploy was not pointed at.
+    prior = _revert.claim_prior_revert(OUT, FID, GAME)
+    if prior is not None:
         _flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0   # no console flash when called by the GUI
         # A revert pins the kit of the checkout that deployed it. Scripts written before reverttmpl learned its
         # fallback die at `import ff9mapkit` once that worktree is removed -- before touching anything -- and the
@@ -923,7 +929,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # alone inject into -- the generated script; the *_revert_code fragments are trusted generated code spliced in
     # verbatim (they dedent out of the `for L in LANGS` loop and run once after it).
     revert = _revert.build_revert_script(
-        kit=KIT, backup_dir=BK, stamp=STAMP, mod_folder=MOD_FOLDER, fid=FID, name=name,
+        game=GAME, kit=KIT, backup_dir=BK, stamp=STAMP, mod_folder=MOD_FOLDER, fid=FID, name=name,
         fbg=FBG, text_block=text_block, repo=checkout,
         mint_ids=mint_ids, mint_anim_keys=mint_anim_keys, mes_blocks=message_blocks, mes_fresh=mes_fresh,
         csv_revert_code=csv_revert_code, bp_revert_code=bp_revert_code,

@@ -114,6 +114,7 @@ def test_suggest_button_stays_out_of_the_swap_drawer(app):
     doc = _doc()
     assert doc.rooms_btn not in doc.swap_drawer.findChildren(QPushButton)
     assert doc.rooms_btn.text() == "Suggest a test room…"
+    assert "one camera" not in doc.rooms_btn.toolTip(), "a suggestion can have two (find_rooms never filters)"
 
 
 def test_walk_as_drawer_comes_back_when_a_swap_is_set(app):
@@ -193,3 +194,9 @@ def test_rooms_ready_error_warns_and_restores_the_button(app):
     assert warned, "a sweep error is surfaced, not swallowed"
     assert doc.rooms_btn.isEnabled() and doc.rooms_btn.text() == "Suggest a test room…", "the button is restored"
     assert doc._rooms_cache is None, "a failed sweep is not cached"
+
+
+def test_the_verbatim_hint_covers_a_fork_entered_from_a_save():
+    from ff9mapkit.workspace import importdoc
+    hint = importdoc._MODE_HINTS[True]
+    assert "New Game" in hint and "from a save" in hint

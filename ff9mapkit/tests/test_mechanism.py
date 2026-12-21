@@ -608,9 +608,9 @@ def test_lint_multi_camera_reads_the_donor_scene(tmp_path):
 
 def test_lint_logic_counts_a_pulled_mechanism_as_setting_its_flag(tmp_path):
     gate = '\n[[gateway]]\nto = 4000\nrequires_flag = "lever"\nzone = [[-100, -900], [100, -900], [100, -990], [-100, -990]]\n'
-    assert not any("no event sets it" in s for s in build.lint_logic(_project(tmp_path, _bridge() + gate)))
+    assert not any("nothing here sets it" in s for s in build.lint_logic(_project(tmp_path, _bridge() + gate)))
     unpulled = _bridge().replace("zone = [[-900, -600], [-700, -600], [-700, -800], [-900, -800]]\n", "")
-    assert any("no event sets it" in s for s in build.lint_logic(_project(tmp_path, unpulled + gate)))
+    assert any("nothing here sets it" in s for s in build.lint_logic(_project(tmp_path, unpulled + gate)))
 
 
 def test_lint_flags_shared_or_written_elsewhere(tmp_path):

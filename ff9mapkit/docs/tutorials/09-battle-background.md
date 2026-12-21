@@ -92,12 +92,11 @@ variable, which must be listed in `Memoria.ini`.
    a field's id into **Trigger field (optional):**. That field's random encounters then start your
    battle. A plain map replacement ignores the box. Check two things about the field first:
    - It has random battles, with one scene in all four slots (an **Encounter** made in the Editor is
-     like this). If not, the deploy stops with an error after the map and the scene are already in the
-     mod folder, and **Revert battle** cannot undo that part.
+     like this). If not, the deploy stops with an error before it changes anything.
    - It is deployed in the same mod folder. If not, the box is skipped with a warning in the Output
      console.
 2. Click **Build / Deploy battle** and confirm. Files the deploy replaces are backed up first.
-   **Revert battle** puts the folder back as it was.
+   **Revert battle** puts the folder back as it was, the new scene's registration included.
 
 You can also start the battle from a field of your own. Open the field's **Encounter** section in the
 Editor, set **Battle scene** to the **Mint scene id**, and redeploy the field.

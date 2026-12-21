@@ -240,6 +240,7 @@ def test_the_celebration_card_is_nonblocking_and_names_the_warp(win):
     dlg = next(d for d in win.findChildren(QDialog) if d.windowTitle() == "It's in your game")
     labels = " ".join(lb.text() for lb in dlg.findChildren(QLabel))
     assert "4003" in labels and "~" in labels, labels
+    assert "Relaunch the game once" in labels, "a first-ever deploy is always a new registration"
     dlg.close()
 
 

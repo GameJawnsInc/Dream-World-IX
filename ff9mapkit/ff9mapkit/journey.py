@@ -2022,6 +2022,11 @@ def _record_link_receipts(plan, game_root, results, *, mod_folder_override=None)
     return written
 
 
+# What a merged journey's ModDescription.xml says it is. pack.unfinished_mod_warnings keys on it: the merge copies
+# one campaign's build record, which describes that campaign and not the merged folder.
+MERGED_DESCRIPTION = "Merged journey (single folder) by ff9mapkit"
+
+
 def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     """Union built mod dists into ONE merged dist at ``out`` -- the single-folder journey install (one stacked
     ``FolderNames`` entry instead of one per campaign). The journey GUARANTEES id / FBG-scene / EVT / text-block
@@ -2069,7 +2074,7 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     (out / "ModDescription.xml").write_text(
         f"<Mod>\n    <Name>{folder_name}</Name>\n    <Author></Author>\n"
         f"    <InstallationPath>{folder_name}</InstallationPath>\n    <Category></Category>\n"
-        f"    <Description>Merged journey (single folder) by ff9mapkit</Description>\n</Mod>\n",
+        f"    <Description>{MERGED_DESCRIPTION}</Description>\n</Mod>\n",
         encoding="utf-8", newline="\n")
     n_fields = sum(1 for line in "\n".join(parts.get("DictionaryPatch.txt", [])).splitlines()
                    if line.strip().startswith("FieldScene"))

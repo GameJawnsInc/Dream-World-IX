@@ -123,6 +123,48 @@ def renamed_mod_description(xml: str, name: str) -> str:
     return xml
 
 
+def require_mod_folder(mod_root) -> None:
+    """Raise ``ValueError`` when a folder holds nothing the game reads as a mod, or is the game's own folder.
+
+    A mod's content is ``StreamingAssets/``, ``FF9_Data/`` or a root ``*Patch.txt``: a model- or world-only
+    folder has no DictionaryPatch.txt and is still a mod."""
+    root = Path(mod_root)
+    if (root / "FF9_Launcher.exe").is_file():
+        raise ValueError(f"{root} is the game's own folder, not a mod. Pick one mod folder inside it.")
+    if not (any((root / d).is_dir() for d in ("StreamingAssets", "FF9_Data"))
+            or any(p.is_file() for p in root.glob("*Patch.txt"))):
+        raise ValueError(f"{root} is not a built mod folder: it has no StreamingAssets, FF9_Data or "
+                         "DictionaryPatch.txt. Build first, then pack the folder the build wrote.")
+
+
+def unfinished_mod_warnings(mod_root) -> "list[str]":
+    """What makes a mod folder look like a build that did not finish; ``[]`` for a complete one.
+
+    A build writes ModDescription.xml near its end, so a folder without one is a build that stopped part-way,
+    or loose files the launcher will not list. A folder that was built before keeps that file, so there the
+    build's own content record (:func:`ff9mapkit.stamp.verify`) is what tells."""
+    from . import stamp
+    from .journey import MERGED_DESCRIPTION
+    root = Path(mod_root)
+    warns = []
+    md = root / "ModDescription.xml"
+    if md.is_file() and MERGED_DESCRIPTION in md.read_text(encoding="utf-8-sig", errors="replace"):
+        return warns                     # a merged journey carries one campaign's record, which cannot match it
+    if not md.is_file():
+        warns.append("no ModDescription.xml, so the Memoria launcher will not list this mod. If a build stopped "
+                     "part-way, build again before you share it.")
+    rep = stamp.verify(root)
+    # an install renames ModDescription.xml for its folder, so that file differing means nothing
+    # (and a .bak never reaches the zip)
+    drift = [f for f in (*rep.missing, *rep.changed, *rep.extra)
+             if f != "ModDescription.xml" and not f.endswith(".bak")]
+    if drift:
+        warns.append(f"{len(drift)} file(s) are not as the last finished build left them "
+                     f"({', '.join(drift[:3])}{', ...' if len(drift) > 3 else ''}). If a build "
+                     "stopped part-way, build again before you share it.")
+    return warns
+
+
 def pack_mod(mod_root, out_path, *, name=None) -> Path:
     """Zip a built mod folder for distribution. Returns the zip path.
 
@@ -130,7 +172,7 @@ def pack_mod(mod_root, out_path, *, name=None) -> Path:
     it). ``name`` overrides the folder name INSIDE the zip — Memoria identifies a mod by that
     folder name (``Memoria.ini FolderNames``), so a campaign staged at the default ``dist/``
     should be packed with the real mod name, not shipped as a folder called ``dist``. Skips
-    ``*.bak`` and editor leftovers.
+    ``*.bak`` and editor leftovers. Refuses a folder that is not a mod (:func:`require_mod_folder`).
     """
     mod_root = Path(mod_root).resolve()
     if not mod_root.is_dir():
@@ -138,6 +180,7 @@ def pack_mod(mod_root, out_path, *, name=None) -> Path:
     top = (str(name).strip() if name else "") or mod_root.name    # whitespace-only -> the folder's own name
     if "/" in top or "\\" in top:
         raise ValueError(f"--name must be a bare folder name, not a path: {top!r}")
+    require_mod_folder(mod_root)                 # before the zip is opened: a refusal leaves no file behind
     out_path = Path(out_path)
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(mod_root.rglob("*")):

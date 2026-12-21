@@ -33,7 +33,7 @@ def test_siege_example_lints_without_false_positives():
     p = FieldProject.load(SIEGE)
     logic = lint_logic(p)
     # the hire rows' requires_flag are POOL HIREABLE flags, published by the ticker
-    assert not [w for w in logic if "no event sets it" in w], logic
+    assert not [w for w in logic if "nothing here sets it" in w], logic
     # pooled units park at the 9000 band on purpose -- never a placement complaint
     report = lint_all(p)
     assert not [w for w in report.placement if "far off the walkmesh" in w], \

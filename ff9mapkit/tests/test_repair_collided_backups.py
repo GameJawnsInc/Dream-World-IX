@@ -92,7 +92,7 @@ def _world(root, *, journal=None, journal_fids=(30831, 30832, 30833), mints=None
         csv = (f'\nshutil.copyfile(BK/f"JournalPatch.txt.preDEPLOY.{{STAMP}}", Path({str(jp)!r}))'
                if journal and fid in journal_fids else "")
         (out / f"revert_deploy_{fid}.py").write_text(build_revert_script(
-            kit=KIT, backup_dir=bk, stamp=stamp, mod_folder="MF", fid=fid, name=NAMES[fid], fbg=f"FBG_{NAMES[fid]}",
+            game=game, kit=KIT, backup_dir=bk, stamp=stamp, mod_folder="MF", fid=fid, name=NAMES[fid], fbg=f"FBG_{NAMES[fid]}",
             text_block=47, repo="r", mint_ids={str(g) for g in mints.get(fid, ())}, csv_revert_code=csv,
             fork_revert_code=_fork_fragment(fid)), encoding="utf-8")
     return game, bk, out, live

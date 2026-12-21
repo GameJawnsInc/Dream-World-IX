@@ -79,7 +79,8 @@ press **F9**.
 ## Reverting
 
 Each deploy prints the path of its `revert_deploy_<id>.py`. Run that script to undo the deploy. Other
-ids are not affected.
+ids are not affected. The script acts on the game folder that deploy wrote to, whatever
+`$FF9_GAME_PATH` says later.
 
 On a repo checkout the scripts are in `tools\scroll_out\`, where `revert_deploy.py` undoes the latest
 deploy. On an installed copy they are in your user cache. In the Workspace, the **Deployed here** box on

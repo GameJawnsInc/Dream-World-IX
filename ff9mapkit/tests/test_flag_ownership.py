@@ -8,7 +8,7 @@ rule was right and the chest was then forgotten by everything that enforces it:
   (compiled behavior state, the ferry word, the co-op cells) built clean -- the same number through a
   ``[[flag]]`` row was refused.
 * ``build.lint_logic`` had the chest in neither of its sets: the documented pair (a chest sets the flag, an
-  NPC appears on it) warned "no event sets it", and a chest sitting on an automatic once-flag raised no
+  NPC appears on it) warned "nothing here sets it", and a chest sitting on an automatic once-flag raised no
   clash. A cutscene's automatic flag was filed as an authored one, so nothing landing on it clashed either.
 * ``campaign.lint_campaign`` held the campaign's own table clear of the members' blocks and never looked
   at a member's file -- and read ``set_flag = [index, value]`` (the documented shape) as no setter at all.
@@ -240,7 +240,7 @@ def test_a_chest_sets_its_flag_so_the_documented_pair_is_clean(tmp_path):
     assert flag_warnings(tmp_path, named) == []
     # ...and the check it silences can still fire: with no chest, nothing sets the flag
     alone = flag_warnings(tmp_path, NPC_ON.format(8720), tag="alone")
-    assert any("no event sets it" in s for s in alone), alone
+    assert any("nothing here sets it" in s for s in alone), alone
 
 
 def test_two_chests_on_one_flag_are_named(tmp_path):

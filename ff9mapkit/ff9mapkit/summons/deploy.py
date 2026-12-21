@@ -83,6 +83,10 @@ ABSENT_EF_IDS = frozenset({
     448, 449, 450, 451, 452, 453, 454, 455, 456, 488,
 })
 
+#: The order :func:`alloc_private_ef` tries them. 80 / 84 / 91 behave as an ordinary cast; 18 is last, because the
+#: engine's legacy handling of it applies the effect instantly (docs/SUMMONS.md).
+PRIVATE_EF_ORDER = (80, 84, 91, *sorted(ABSENT_EF_IDS - {18, 80, 84, 91}), 18)
+
 HOST_SEQ_NAME = "PlayerSequence.seq"      # the ``.seq`` a battle command actually authors against
 DEFAULT_MANIFEST_NAME = "creature_manifest.sfxmodel"   # the FileList ``Model`` target (rung-7 proven)
 
@@ -1013,9 +1017,9 @@ def validate_private_ef(private_ef: int, donor: int, *, game=None, mod_root=None
 
 
 def alloc_private_ef(game, mod_root, donor: int) -> int:
-    """The first stock-absent id (ascending) that has no native effect in the install AND no populated
+    """The first stock-absent id (in :data:`PRIVATE_EF_ORDER`: 80, 84, 91, ... and 18 last) that has no native effect in the install AND no populated
     ``ef{id:D3}/`` folder in ``mod_root`` (DESIGN section 1.3). Raises if the whole pool is occupied."""
-    for ef_id in sorted(ABSENT_EF_IDS):
+    for ef_id in PRIVATE_EF_ORDER:
         if ef_id == donor:
             continue
         try:
@@ -2277,7 +2281,7 @@ def _resolve_ids(spec: dict, mod_root, game, *, out=print) -> dict:
             # after the primary) -- always a legal candidate barring pool exhaustion, and it reproduces the
             # bench precedent (84 -> 91, the rung-3/7 fresh id).
             #
-            # MUST-FIX 2 (review 2026-07-24): unlike `alloc_private_ef`'s ascending SCAN (which picks a
+            # MUST-FIX 2 (review 2026-07-24): unlike `alloc_private_ef`'s SCAN (which picks a
             # genuinely different free id if its first pick is occupied -- appropriate for a search), this
             # default is a DETERMINISTIC function of `private_ef` alone -- redeploying the SAME block with
             # a PINNED `private_ef` recomputes the exact same `short_private_ef` every time. Validating it

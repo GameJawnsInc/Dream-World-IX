@@ -106,7 +106,7 @@ fork-report: fbg_n06_vgdl_map103_dl_shp_0  (field 354, EVT_DALI_V_DL_SHP)
   Verdict: a STORY-EVENT field -- a fork is a high-fidelity diorama, not a faithful slice (rotating cast / cutscene actors); 4 of 4 NPC(s) keep their interactions. Recommended: --verbatim (carries story-gated cast/logic, party-gated scenes, item/shop grants...) + a [startup] beat (else it boots scenario-zero) + a [party] seed for the beat's cast (it gates scenes on party membership).
 
   Suggested authoring:
-    ff9mapkit import fbg_n06_vgdl_map103_dl_shp_0 --native --graft-player-funcs --carry-text
+    ff9mapkit import fbg_n06_vgdl_map103_dl_shp_0 --verbatim
     [startup]
     scenario = 2600   # Dali
 ```

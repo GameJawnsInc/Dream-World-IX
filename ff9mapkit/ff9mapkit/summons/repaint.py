@@ -1494,7 +1494,7 @@ def reading_models(blob: bytes, channels: Sequence[str] = EDIT_CHANNELS,
 @dataclass(frozen=True)
 class CellWriter:
     """One uploader of one VRAM cell. Two or more of these on one cell IS the co-transform hazard --
-    34 corpus cells in 5 containers, **0 of 156 writer pairs byte-identical**."""
+    34 corpus cells in 5 containers, **2 of 156 writer pairs byte-identical** (both on ef381, Ark)."""
     tag: str
     chunk: str
     slot: int
@@ -5530,8 +5530,8 @@ def scaffold_text(effect: int, stock_sha: str, entries: Sequence[dict], *,
         if len(e["writers"]) > 1:
             L += ["# CO-TRANSFORM: %d writers upload this VRAM cell.  Name EVERY one with its own"
                   % len(e["writers"]),
-                  "#   art and say `acknowledge_cotransform = true`; 0 of the corpus's 156 writer",
-                  "#   pairs is byte-identical, so repainting one leaves the others stock and the",
+                  "#   art and say `acknowledge_cotransform = true`; only 2 of the corpus's 156 writer",
+                  "#   pairs are byte-identical, and repainting one leaves the others stock, so the",
                   "#   cast flickers between two pictures.  The writers:"]
             L += ["#     %s  @%#08x  (%d B)" % (w["tag"], w["offset"], w["bytes"])
                   for w in e["writers"]]
@@ -6023,9 +6023,9 @@ def _gate_collisions(blob: bytes, page: TexelPage) -> None:
     hits = others.get(page.vram, [])
     if hits:
         raise RepaintError(
-            "CO-TRANSFORM REFUSAL on %s: VRAM cell %s is ALSO written by %s.  Every multi-writer page "
-            "pair in the corpus is genuinely different art shown at different cast phases (0 of 156 "
-            "pairs is byte-identical), so repainting one writer leaves the others stock and the cast "
+            "CO-TRANSFORM REFUSAL on %s: VRAM cell %s is ALSO written by %s.  Nearly every multi-writer page "
+            "pair in the corpus is genuinely different art shown at different cast phases (2 of 156 "
+            "pairs are byte-identical), and repainting one writer leaves the others stock, so the cast "
             "flickers between two pictures.  This is a CREATURE page, whose corpus answer is 0 "
             "collisions over 24 packages / 93 pages -- the multi-writer REMEDY (name every writer, "
             "art for each, `acknowledge_cotransform = true`) is the scenery lane's, and an id-4 page "
@@ -6111,8 +6111,8 @@ def _gate_cotransform(blob: bytes, targets: Sequence["TexelTarget"]) -> Dict[str
     its own art and the row says ``acknowledge_cotransform = true``.
 
     The hazard, measured: 34 corpus page-cells in 5 containers are uploaded by more than one writer,
-    and **0 of the 156 writer pairs is byte-identical** -- the closest (ef381 x512 y384, ``s2`` vs
-    ``s4``) still differs in 1.03% = 168 bytes. They are genuinely different pictures shown at
+    and **only 2 of the 156 writer pairs are byte-identical** (ef381 x448 y256 and x512 y256, ``s2`` vs
+    ``s4``); the closest of the rest (ef381 x512 y384) differs in 5.06% = 829 bytes. Those are pictures shown at
     different cast phases, so repainting one and leaving the others stock makes the cast flicker
     between the new art and the old, which is a mid-cast symptom only a playtest catches.
 
@@ -6124,7 +6124,7 @@ def _gate_cotransform(blob: bytes, targets: Sequence["TexelTarget"]) -> Dict[str
 
     **There is deliberately no "same art for all writers" shorthand.** A key that broadcast one PNG to
     N writers would be the tool asserting that the N uploads are interchangeable, which the corpus says
-    they are not on 156 of 156 pairs. Two rows MAY name the same file -- that is an authored decision
+    they are not on 154 of 156 pairs. Two rows MAY name the same file -- that is an authored decision
     to unify the flicker -- and it is disclosed rather than silently accepted.
 
     Returns ``{target name: the disclosure line}``; raises naming the missing writers otherwise.
@@ -6143,13 +6143,13 @@ def _gate_cotransform(blob: bytes, targets: Sequence["TexelTarget"]) -> Dict[str
         if missing:
             raise RepaintError(
                 "THE CO-TRANSFORM REMEDY, %s: VRAM cell %s is uploaded by %d writers and this spec "
-                "names %d of them (%s).  LEFT STOCK: %s.  0 of the corpus's 156 multi-writer pairs is "
-                "byte-identical -- they are different pictures shown at different cast phases -- so "
-                "repainting one leaves the others stock and the cast flickers between two pictures.  "
+                "names %d of them (%s).  LEFT STOCK: %s.  Only 2 of the corpus's 156 multi-writer pairs "
+                "are byte-identical -- the rest are different pictures shown at different cast phases -- and "
+                "repainting one leaves the others stock, so the cast flickers between two pictures.  "
                 "Add a [[reskin.texel]] row for %s with its OWN art, and say "
                 "`acknowledge_cotransform = true` on every row of the cell.  There is no \"same art "
-                "for all writers\" shorthand, on purpose: the closest corpus pair still differs in "
-                "1.03%% of its bytes."
+                "for all writers\" shorthand, on purpose: 154 of the corpus's 156 pairs are "
+                "not interchangeable."
                 % (", ".join(t.name for t in rows), str(cell), len(writers), len(named),
                    ", ".join(sorted(named)),
                    "; ".join("%s @%#x (%d B)" % (w.tag, w.off, w.nbytes) for w in missing),

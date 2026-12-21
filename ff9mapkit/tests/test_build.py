@@ -1016,7 +1016,7 @@ def _lint(tmp_path, body):
 def test_lint_dangling_requires_flag(tmp_path):
     lints = _lint(tmp_path, '[[npc]]\nname="g"\npreset="vivi"\npos=[0,-200]\n'
                             'dialogue="hi"\nrequires_flag=300\n')
-    assert any("requires flag 300" in m and "no event sets it" in m for m in lints)
+    assert any("requires flag 300" in m and "nothing here sets it" in m for m in lints)
 
 
 def test_lint_satisfied_flag_is_clean(tmp_path):
@@ -1037,7 +1037,7 @@ def test_lint_auto_once_skips_an_authored_flag_in_the_auto_band(tmp_path):
                   f'requires_flag={EVENT_FLAG_BASE}\n'
                   '[[event]]\nname="e"\nzone=[[100,-100],[200,-100],[200,-200],[100,-200]]\nmessage="x"\n')
     assert not any("clash" in m for m in lints)
-    assert any("no event sets it" in m and str(EVENT_FLAG_BASE) in m for m in lints)
+    assert any("nothing here sets it" in m and str(EVENT_FLAG_BASE) in m for m in lints)
 
 
 def test_flag_alloc_single_field_bands_sit_in_the_safe_band():
@@ -1842,3 +1842,10 @@ def test_build_mod_preserve_existing_keeps_other_forks_donor_lines(tmp_path):
     assert sorted(rows) == ["30110 1860", "4009 600"]
     build.build_mod([proj], out, preserve_existing=True)                                 # idempotent
     assert [l for l in fdp.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")] == rows
+
+
+def test_lint_dangling_flag_names_every_kind_of_setter(tmp_path):
+    lints = _lint(tmp_path, '[[npc]]\nname="g"\npreset="vivi"\npos=[0,-200]\n'
+                            'dialogue="hi"\nrequires_flag=300\n')
+    msg = next(m for m in lints if "requires flag 300" in m)
+    assert all(w in msg for w in ("chest (flag = 300)", "event", "choice", "cutscene", "set_flag = [300, 1]"))

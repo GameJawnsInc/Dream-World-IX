@@ -941,13 +941,21 @@ class BuildDoc(QWidget):
         if not root or not Path(root).is_dir():
             self._warn("No mod folder", "Pick the BUILT mod folder to zip (run Build / Deploy first).")
             return
+        from .. import pack as _pack
+        try:
+            _pack.require_mod_folder(root)
+        except ValueError as e:
+            self._warn("Not a mod folder", str(e))
+            return
+        warns = _pack.unfinished_mod_warnings(root)
         name = name or Path(root).name
         out, _ = QFileDialog.getSaveFileName(self, "Save the release zip as",
                                              str(Path(root).parent / f"{name}.zip"), "Zip (*.zip)")
         if not out:
             return
         self._stream(jobs.pack_argv(root, out, name=name), cwd=self.kit_cwd, subject="Package",
-                     ok_headline="Packed — ready to share",
+                     ok_headline="Packed, but check the warning before you share it" if warns
+                                 else "Packed — ready to share",
                      ok_next=f"Share {out} — unzipping it next to FF9_Launcher.exe installs the mod "
                              f"(folder '{name}'; add it to Memoria.ini FolderNames AND Priorities, or the launcher "
                              f"undoes a FolderNames-only edit).")
@@ -1091,6 +1099,12 @@ class BuildDoc(QWidget):
         return (jobs.deploy_field_pkg_argv(field, field_id=field_id, mod_folder=self.mod_folder, name=name,
                                            text_block=text_block), self.kit_cwd)
 
+    @staticmethod
+    def _reach_line(reach):
+        """How to see a field deploy. The id's (or, in place, the script name's) first deploy registers it, and
+        the game reads registrations only at launch."""
+        return f"The first time, relaunch the game, then {reach}. After that, ~ → Reload field."
+
     def _go_field(self, field):
         if self._inplace_available and self.rb_inplace.isChecked():
             t = self.inplace_target
@@ -1104,7 +1118,7 @@ class BuildDoc(QWidget):
                 self._stream(argv, cwd=cwd,
                              subject=f"Deploy in place on field {t['donor']}",
                              ok_headline=f"Deployed in place on field {t['donor']} ({self.mod_folder})",
-                             ok_next=f"In-game: reach it the normal way, or ~ → Warp {t['donor']}.",
+                             ok_next=self._reach_line(f"reach it the normal way, or ~ → Warp to field {t['donor']}"),
                              field_id=t["donor"])
             return
         if self.rb_test.isChecked():
@@ -1118,7 +1132,7 @@ class BuildDoc(QWidget):
                 self._stream(argv, cwd=cwd,
                              subject=f"Deploy to test field {tid}",
                              ok_headline=f"Deployed to test field {tid} ({self.mod_folder})",
-                             ok_next=f"In-game: {reach}.", field_id=tid)
+                             ok_next=self._reach_line(reach), field_id=tid)
         elif self.rb_own.isChecked():
             own = self.field_id
             nm = self.field_name or Path(field).stem
@@ -1127,7 +1141,8 @@ class BuildDoc(QWidget):
             self._stream(argv, cwd=cwd,
                          subject=f"Deploy to field {own}",
                          ok_headline=f"Deployed field {own} ({self.mod_folder})",
-                         ok_next=f"In-game: ~ → Warp to field {own}. Undo this deploy any time.", field_id=own)
+                         ok_next=self._reach_line(f"~ → Warp to field {own}") + " Undo this deploy any time.",
+                         field_id=own)
         elif self.rb_game.isChecked():
             if not self.game_mod:                      # rb_game is disabled without an install; belt-and-braces
                 return self._warn("No game install", "No game install was found, so there is no mod folder "
