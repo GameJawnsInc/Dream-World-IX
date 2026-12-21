@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, event zones, markers) is hg_shrine.scene.toml,
 # written by ../blockout/hm.py wire from ../blockout/plans/shrine.py; the build overlays it on this file by name.
-# Art: a BLOCKOUT (../blockout/scenes/shrine.py) awaiting the brief and the art pass.
+# Art: the art pass (../artpass/shrine.py, with ../artpass/gorge.py; README, *The Offering Shrine*).
 #
 # The Gale Walk's third stretch: a rocky saddle (400) at the gorge the bridge used to cross. The roofed stone cairn of
 # the offering shrine at the back against the cliff; the prow at the right where the bridge was anchored, its walkway

@@ -41,6 +41,9 @@ eye slit and face opening toward the camera; ``--helm 0`` is the old dome), with
 the map's city standing, towers with scalloped eaves and pointed spires (``--city 1``; ``--city 0 --curl 13 --cfall 16``
 is the old map), curled the vellum more and set its ink on the curl (``--red`` 1.52 keeps the ink's measured red); one
 draw from R per tower as per roof, on front piece 11, so a new lamps pair (the eighth and ninth finals).
+THE STRONGER PASS, a new lamps pair (the tenth and eleventh finals): the shoulder behind the wreck in slabs (``--slabs``,
+its own stream), the stove's fire stronger (``--stove 2.5 --grate 1.0``, and finish ``--glow-gain 1.8``), the yard's daylight
+on the threshold (``--door 4``), the yard's stones greyed after their draws (``--stones 0.55``).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -64,10 +67,11 @@ A, B = K.A, K.B
 hexc = B.hexc
 UP = K.UP
 
-ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
+ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 4.0, "out": 1.0, "stove": 2.5,
         "red": 1.52, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
         "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42,
-        "city": 1.0, "curl": 24.0, "cfall": 22.0}
+        "city": 1.0, "curl": 24.0, "cfall": 22.0, "slabs": 1.0, "stones": 0.55, "grate": 1.0}
+# (the stronger pass: ``--slabs 0 --stones 1 --grate 0.62 --stove 1 --door 1`` is the scene before it)
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -184,7 +188,7 @@ def build_outside():
         return (e0 * (1 - t) + e1 * t) * (0.78 + 0.44 * B.fbm(X / 70.0, N / 70.0, 4, 5))[..., None]
     K.plan_floor(mb, [(-2700, ZC - 2300), (2700, ZC - 2300), (2700, ZC + 1500), (-2700, ZC + 1500)], -50.0, ecol, step=22.0, mat="clay")
     for (x, v, s_) in ((-520.0, -830.0, 60.0), (230.0, -900.0, 46.0), (690.0, -790.0, 54.0), (1150.0, -320.0, 70.0), (1020.0, 420.0, 90.0)):
-        BB.rock(mb("clay"), (x, v + ZC, -50.0), (s_ * 1.5, s_, s_ * 0.7), pk(K.DRY_STONE) * 0.8, R)
+        BB.rock(mb("clay"), (x, v + ZC, -50.0), (s_ * 1.5, s_, s_ * 0.7), pk(K.DRY_STONE) * 0.8 * ARGS["stones"], R)
     for k in range(10):                                                   # rubble banked against the sunk west side
         BB.rock(mb("clay"), (R.uniform(-1160, -1040), STERN - 60 + k * 130.0 + ZC, R.uniform(-30, 110)),
                 (R.uniform(150, 260), R.uniform(120, 200), R.uniform(160, 260)), pk(K.DRY_STONE) * 0.7, R)
@@ -199,8 +203,56 @@ def build_outside():
         joint = np.clip(1.0 - np.abs((((X + 37.0 * np.floor(zb / 190.0)) / 430.0) % 1.0) - 0.5) * 30.0, 0, 1)
         t = (0.36 + 0.05 * B.fbm(X / 400.0, Z / 60.0, 3, 9)) * (1.0 - 0.3 * part) * (1.0 - 0.22 * joint)
         return (lo * (1 - bed[..., None]) + hi * bed[..., None]) * t[..., None]
+
+    # (the stronger pass) THE SHOULDER IN SQUARE SLABS. The rock above read in the game as big rounded bricks: one bed
+    # every 190, a joint every 430 stepped 37 a bed (a running bond), each line 27 wide and soft (the sheet's vertices
+    # were 15 apart, and its colour is theirs). Now beds of uneven thickness (95 to 240), slabs of uneven length (260 to
+    # 820) on each, each slab its own value, partings and joints 6 to 8 wide and sharp, the top of a bed a lit shelf where
+    # the bed above steps back and shaded where it overhangs, and a few joints that run through several beds. Same blues,
+    # same plainness (every mark within a sixth of the old range). The sheet is 4 by 5 apart where the canvas shows it
+    # (x -1420 to 1420, up to 1700: the projection), 15 by 12 beyond. Its own stream; no draw from R. ``--slabs 0``: the old.
+    rs = np.random.default_rng(317123)
+    nbed = 40
+    edges = np.concatenate([[-400.0], -400.0 + np.cumsum(rs.uniform(95.0, 240.0, nbed))])
+    b_len, b_off = rs.uniform(260.0, 820.0, nbed), rs.uniform(0.0, 5000.0, nbed)
+    b_val, b_mix = rs.uniform(0.93, 1.06, nbed), rs.uniform(0.0, 1.0, nbed)
+    shelf = rs.uniform(0.0, 1.0, nbed + 1) < 0.5
+    masters = rs.uniform(-1500.0, 1500.0, 7)
+    m_lo, m_hi = rs.uniform(0, nbed - 4, 7).astype(int), rs.integers(2, 5, 7)
+
+    b_lean = rs.uniform(-0.35, 0.35, nbed)
+
+    def rcol_slabs(X, Z):
+        zb = Z + 45.0 * np.sin(X / 900.0) + 14.0 * np.sin(X / 310.0 + 1.3) + 34.0 * (B.fbm(X / 260.0, Z / 520.0, 2, 4) - 0.5)
+        k = np.clip(np.searchsorted(edges, zb) - 1, 0, nbed - 1)
+        fz, hz = zb - edges[k], edges[k + 1] - zb
+        xs = (X + b_off[k] + b_lean[k] * fz) / b_len[k]
+        xs = xs + 0.16 * np.sin(xs * 2.3 + k * 1.7)
+        j = np.floor(xs)
+        jd = np.minimum(xs - j, j + 1.0 - xs) * b_len[k]
+        hsh = B._hash(j.astype(np.int64) + 1000, k.astype(np.int64), 31712)
+        joint = np.clip(1.0 - (jd - 3.0) / 3.0, 0, 1)
+        part = np.clip(1.0 - (fz - 4.0) / 4.0, 0, 1)
+        sh_ = shelf[k + 1]
+        top_lit = np.where(sh_, np.clip(1.0 - (hz - 2.0) / 12.0, 0, 1), 0.0)
+        top_dark = np.where(sh_, 0.0, np.clip(1.0 - hz / 26.0, 0, 1))
+        mj = np.zeros_like(X)
+        for mx, a, n in zip(masters, m_lo, m_hi):
+            on = (k >= a) & (k < a + n)
+            xm = mx + 30.0 * np.sin(Z / 140.0 + mx)
+            mj = np.maximum(mj, on * np.clip(1.0 - (np.abs(X - xm) - 3.0) / 3.0, 0, 1))
+        t = (0.36 * b_val[k] * (0.95 + 0.1 * hsh) * (0.96 + 0.06 * B.fbm(X / 260.0, Z / 90.0, 3, 9) + 0.04 * B.fbm(X / 45.0, Z / 380.0, 2, 6))
+             * (1.0 - 0.3 * np.maximum(joint, 0.8 * mj)) * (1.0 - 0.34 * part) * (1.0 + 0.16 * top_lit) * (1.0 - 0.14 * top_dark))
+        bm = (0.5 * b_mix[k] + 0.5 * hsh)[..., None]
+        return (lo * (1 - bm) + hi * bm) * t[..., None]
     nb = ZC + BULK + 420.0
-    sheet(mb("pane"), lambda X, Z: np.stack([X, np.full_like(X, nb) + 0.12 * (Z - 600.0), Z], -1), np.linspace(-3200, 3200, 420), np.linspace(-80, 3600, 300), rcol)
+    if ARGS["slabs"] > 0:
+        us = np.concatenate([np.linspace(-3200, -1435, 116), np.arange(-1420, 1420.1, 4.0), np.linspace(1435, 3200, 116)])
+        ws = np.concatenate([np.arange(-80, 1700.1, 5.0), np.linspace(1712, 3600, 154)])
+        cfun = rcol_slabs
+    else:
+        us, ws, cfun = np.linspace(-3200, 3200, 420), np.linspace(-80, 3600, 300), rcol
+    sheet(mb("pane"), lambda X, Z: np.stack([X, np.full_like(X, nb) + 0.12 * (Z - 600.0), Z], -1), us, ws, cfun)
 
 
 # --------------------------------------------------------------------------- the crew's deck, the threshold, the step
@@ -662,7 +714,7 @@ def build_stove():
     wbox(mt, scx + 88, scv - 58, scx + 96, scv + 58, 96, 236, iron * 0.7)                             # the door, its grate
     gl = mb("flame" if LAMPS else "dark")
     for hh in (124.0, 152.0, 180.0):
-        wbox(gl, scx + 96, scv - 42, scx + 98, scv + 42, hh, hh + 13, hexc("#ff8a3a") * (0.62 if LAMPS else 0.06))
+        wbox(gl, scx + 96, scv - 42, scx + 98, scv + 42, hh, hh + 13, hexc("#ff8a3a") * (ARGS["grate"] if LAMPS else 0.06))
     wbox(mt, scx + 96, scv - 6, scx + 106, scv + 6, 204, 222, pk(K.BRASS) * 0.7)                      # its latch
     B.lathe(mt, [(40, 0), (46, 18), (42, 52), (26, 66), (10, 70)], tuple(Wp(scx + 24, scv + 48, 414)), hexc("#4c4d54"), segs=12, close_top=True)   # a kettle
     B.tube(mt, [Wp(scx + 62, scv + 48, 446), Wp(scx + 92, scv + 48, 472)], [8.0, 5.0], hexc("#6e6f76"), sides=5)

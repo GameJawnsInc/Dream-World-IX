@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
 # hg_watch.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/watch.py; the build overlays it on this
-# file by name. Art: a BLOCKOUT (../blockout/scenes/watch.py) awaiting the brief and the art pass.
+# file by name. Art: ../artpass/watch.py (on ../artpass/gorge.py, the gorge it shares with the Offering Shrine).
 #
 # The last stretch of the Gale Walk, across the gorge from the Offering Shrine: the bridge end on the rim (350), where
 # the cut bridge's far anchor post stands, cut from this side; below the rim the winch ledge (0), the deserters' winch
@@ -96,4 +96,4 @@ message = "A windbreak of dry stone, every course level, every joint tight.\nWho
 name = "mirror"
 trigger = "action"
 once = false
-message = "A signal mirror on a tall post, turned back the way you came.\nThe crank that tilts it is greased, and the cover is off."
+message = "A signal mirror on a tall post, turned back the way you came.\nThe lever that tilts it is greased, and the cover is off."

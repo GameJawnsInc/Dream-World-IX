@@ -58,6 +58,11 @@ Everything tall stands past the floor's edge, as the plan says. Mothie's barrel 
 the front kerb's line south of every walker: a front piece. On the art the audit flagged one thing, the cabin's stern
 gallery: the floor runs 20 from the stern, and a gallery 150 deep stood in front of a walker there. It is 76 deep now
 (kit.stern_cabin(gallery=)), and the audit flags nothing.
+
+THE STRONGER PASS (one lamps pair; ``-- --pave 0 --sea 0 --red 0`` gives back the fourth pass's picture, less the smoke's
+transparent bounces): the spur's top behind the camp in limestone breaking through the soil (build_pavement), the two
+pennants' red glowing (red_cloth: 'pane', the Gate's recipe), the Mist in swells with its calm held only where the rock
+goes in (SEA_FEET, SEA).
 """
 import json
 import math
@@ -101,7 +106,11 @@ STRIP = None                        # the share of the hull stripped to the ribs
 STACKS = []                         # [(x, n, yaw degrees, count)]: hull planks taken off and stacked (HG_YARD_E)
 EXTRA = None                        # a function (mb, S) -> None that adds one more piece (HG_YARD_H: the airship)
 
-ARGS = {"cloud": 1.0, "lamps": 1.0, "strip": -1.0, "slab": 1.0}
+ARGS = {"cloud": 1.0, "lamps": 1.0, "strip": -1.0, "slab": 1.0,
+        # the stronger pass (0 gives back the fourth pass's picture): the spur's top behind the camp in limestone breaking
+        # through ("pave"), the Mist in swells with smaller calm round the rock's feet ("sea"), the two pennants' red glowing
+        # (the Gate's recipe: 'pane', ALX_RED mixed "grey" toward its own grey, times "red"; "red" 0 = the lit cloth)
+        "pave": 1.0, "sea": 1.0, "red": 3.8, "grey": 0.35}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -669,11 +678,21 @@ def build_mothie():
     K.quad_grid(mb("cloth", p), np.stack([ctr - UP * (24 * (1 - s))[:, None], ctr + UP * (24 * (1 - s))[:, None]], 1), hexc("#e8d88e"))   # pale yellow: a moogle's, not the army's (saffron in this shade graded to a red-brown)
 
 
+def red_cloth():
+    """The palette's fresh red for cloth that GLOWS ('pane'), the Gate's and the Roost's recipe: mixed ``grey`` toward its
+    own grey, times ``red``. Lit, as the kit's 'cloth', the pennants streamed edge-on to the sun and the warm grade took
+    them to the gamut's edge at a dark crimson (median #550004 in the plate, #560107 in the walk's frames)."""
+    c = hexc(K.ALX_RED)
+    return K.lerp(c, np.full(3, float(c @ np.array([0.2126, 0.7152, 0.0722]))), ARGS["grey"]) * ARGS["red"]
+
+
 def build_north():
     """The way north: the two signal poles with the room's only fresh red, the stores, the tower on the spur's tip."""
     rng = np.random.default_rng(317119)
+    glow = ARGS["red"] > 0
+    pmb = (lambda mat, piece=0: mb("pane" if mat == "cloth" else mat, piece)) if glow else mb
     for px in (PM.PATH[0][0] - PM.PATH_HW - 80.0, PM.PATH[0][0] + PM.PATH_HW + 80.0):
-        K.signal_pennant(mb, rng, (px, BACK + 150.0, 0.0), height=1350.0, length=500.0)
+        K.signal_pennant(pmb, rng, (px, BACK + 150.0, 0.0), height=1350.0, length=500.0, colour=red_cloth() if glow else None)
     # stores past the floor's back-left corner, squared up: crates, a water butt, sacks
     for (x, n, s_, z) in ((-190.0, 1470.0, 150, 0), (-40.0, 1480.0, 140, 0), (-190.0, 1630.0, 150, 0), (-180.0, 1480.0, 120, 150)):
         A.crate(B, mb, rng, (x, n, z), float(s_), yaw=0.0, colours=K.SHIP_TIMBER + K.SILVER)
@@ -724,17 +743,98 @@ def build_plants(H):
     K.rubble(mb, rng, [(x, n, z) for x, n, z in th[::9]], size=(24.0, 60.0))
 
 
+PAVE_TURN = 18.0                    # the joints' run, degrees north of east (kit.limestone_floor's ``turn``)
+
+
+def build_pavement(H):
+    """THE SPUR'S TOP BEHIND THE CAMP (the stronger pass): the bed it stands on breaking through the thin soil in patches,
+    low flat-topped slabs (clints) split along two sets of joints, the main set ``PAVE_TURN`` off east-west, with soil
+    and the thistles between them. At the game's size that ground was a flat beige field with thistles spaced over it
+    like a planted crop, from every frame that looks north. Off the camp only (the floor, the hull, the cabin, the forge,
+    the stores, the tower path and the tower's own kerbed square are kept clear), past the shoulder's foot and short of
+    the lip. Its own stream of random numbers: nothing else moves. ``pave 0`` leaves it out."""
+    if ARGS["pave"] <= 0:
+        return
+    rng = np.random.default_rng(317122)
+    th = math.radians(PAVE_TURN)
+    ex, en = np.array([math.cos(th), math.sin(th)]), np.array([-math.sin(th), math.cos(th)])
+
+    def clear(x, n):
+        if float(dist_at(x, n)) < 160.0:
+            return False
+        ha = (x - PM.HULL_X) * H.ex[0] + (n - PM.HULL_N0) * H.ex[1]
+        hl = (x - PM.HULL_X) * H.ey[0] + (n - PM.HULL_N0) * H.ey[1]
+        if abs(ha) < PM.HULL_BEAM + 200 and -260 < hl < PM.HULL_LEN + 260:
+            return False
+        fx0, fz0, fx1, fz1 = PM.FORGE
+        if fx0 - 200 < x < fx1 + 160 and fz0 - 80 < n < fz1 + 180:
+            return False
+        if -330 < x < 140 and 1350 < n < 1950:                      # the stores
+            return False
+        if abs(x - 350.0) < 400 and n > BACK:                       # the tower path and its kerbs
+            return False
+        if abs(x - TOWER[0]) < 760 and abs(n - TOWER[1]) < 760:      # the tower's kerbed square
+            return False
+        if x > float(lip_x(n)) - 160 or n > 6300:                   # short of the lip
+            return False
+        return bool(inside(x, n, LAND)) and not bool(inside(x, n, PA)) and float(K.path_dist(x, n, SH_ALL)) > 140.0
+    tmp = B.MB()
+    centres, sizes, yaws, cols = [], [], [], []
+    step = 250.0
+    for gx in np.arange(-2600.0, 2600.0, step):
+        for gn in np.arange(1500.0, 6400.0, step):
+            x, n = gx + rng.uniform(-90, 90), gn + rng.uniform(-90, 90)
+            patch = float(B.fbm(np.array([x / 1500.0 + 4.0]), np.array([n / 1500.0]), 3, 41)[0])
+            keep = rng.uniform(0, 1) < np.clip((patch - 0.45) * 3.0, 0, 1)
+            if not keep or not clear(x, n):
+                continue
+            along, across, high = rng.uniform(200, 470), rng.uniform(170, 400), rng.uniform(46, 90)
+            z = ground_z(x, n) - high / 2 + rng.uniform(6, 28)                                       # its top 6-28 proud
+            centres.append((x, n, z))
+            sizes.append((along, across, high))
+            yaws.append(th + (math.pi / 2 if rng.uniform(0, 1) < 0.3 else 0.0) + math.radians(rng.normal(0, 12)))   # a third split along the cross joints
+            cols.append(pick(rng, K.LIME_BEDS[2:], 1, 0.05)[0] * 0.9)       # weathered: a tone under the shelves' rock
+    if not centres:
+        return
+    K.stones(tmp, centres, sizes, yaws, np.array(cols), rng, chip=0.14, top=1.0)
+    V = np.concatenate(tmp.V)
+    fr = far_of(V[:, 0], V[:, 1])
+    mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([(fr > 0).astype(float), fr], -1))
+    # loose flakes broken off the slabs' edges, and tufts in the joints between them
+    sp = [(c[0] + rng.uniform(-260, 260), c[1] + rng.uniform(-200, 200)) for c in centres[::3]]
+    sp = [(x, n) for x, n in sp if clear(x, n)]
+    K.rubble(mb, rng, [(x, n, ground_z(x, n)) for x, n in sp], size=(26.0, 70.0))
+    tp = []
+    for c, sz in zip(centres[::2], sizes[::2]):
+        p = np.array(c[:2]) + ex * rng.choice([-1.0, 1.0]) * (0.5 * sz[0] + 20.0) + en * rng.uniform(-0.4, 0.4) * sz[1]
+        if clear(*p):
+            tp.append((p[0], p[1], ground_z(*p)))
+    K.tufts(mb, rng, tp, size=(40.0, 90.0))
+
+
 # where rock stands in the Mist (x, n, radius): the far pinnacles, the Heights' face north of the spur, the tip
 # two far pinnacles, unlike in size and distance (three evenly spaced read as a row): ((x, n), top, radius, far)
 FAR = [((5600.0, 12500.0), -900.0, 600.0, 0.8), ((10600.0, 21500.0), -1600.0, 760.0, 0.88)]
 FEET = ([(x, n, 2.2 * r) for (x, n), _t, r, _f in FAR]
         + [(-2400.0, n, 1100.0) for n in np.arange(8000.0, 50001.0, 2400.0)] + [(-1200.0, 7400.0, 1000.0), (300.0, 6900.0, 900.0), (1500.0, 5700.0, 900.0)])
+# THE MIST IN SWELLS (the stronger pass; ``sea 0`` gives back the fourth pass's). The calm round each foot (held level and
+# plain out to its radius, fading over 1.5 radii more) was 1,100 round points 300 to 1,200 out from the far face and 900
+# to 1,000 round the tip's: together a plain band 2,500 and more wide right behind the Signal Tower. Here each foot is
+# held only where the rock goes in (the far face's foot 400 out from its line, the tip's where its lip's cliff meets
+# the Mist), and the puffs' tops, creases and sunward sides are drawn stronger, as the Shrine's and the Watch Steps'
+_FACE_X = lambda n: float(np.interp(n, [p[1] for p in SH_FAR], [p[0] for p in SH_FAR]))   # noqa: E731
+SEA_FEET = ([(x, n, 1.5 * r) for (x, n), _t, r, _f in FAR]
+            + [(_FACE_X(n) + 400.0, n, 700.0) for n in np.arange(8000.0, 50001.0, 2400.0)]
+            + [(-1200.0, 7400.0, 600.0), (300.0, 6900.0, 450.0), (1500.0, 5700.0, 550.0)])
+SEA = dict(crease=0.65, top=0.4, form=0.7)
 
 
 def build_mist():
     rng = np.random.default_rng(317121)
-    K.mist_sea(mb, rng, MIST, (-7000.0, -9000.0, 46000.0, 62000.0), eye=EYE, feet=FEET, puff=(3800.0, 1600.0),
-               towers=[(7000, 6000, 2600, 500), (15000, 16000, 4200, 1100), (6000, 30000, 5000, 1400), (24000, 9000, 4000, 1000)])
+    sea = ARGS["sea"] > 0
+    K.mist_sea(mb, rng, MIST, (-7000.0, -9000.0, 46000.0, 62000.0), eye=EYE, feet=SEA_FEET if sea else FEET, puff=(3800.0, 1600.0),
+               towers=[(7000, 6000, 2600, 500), (15000, 16000, 4200, 1100), (6000, 30000, 5000, 1400), (24000, 9000, 4000, 1000)],
+               **(SEA if sea else {}))
     # (No vapour along the far Heights' foot. The first picture had a ring of lumps every 1,500 along it, 174 lumps up to
     # 2,300 across: seen end-on they stood in front of the face as one white bank, and where a sight line crossed more
     # than four of them it came out dark. The face has no line where it goes in without them: build_far_heights' fade
@@ -758,6 +858,7 @@ def main():
     build_mothie()
     build_north()
     build_plants(H)
+    build_pavement(H)
     build_mist()
     if EXTRA is not None:
         EXTRA(mb, S)
@@ -776,6 +877,7 @@ def main():
     # layer its depth (the hearth's front: every walker is nearer the camera than that, and is not lit by the layer)
     lights = {"forge": {"at": [float(v) for v in fire], "reach": [330.0, 620.0], "foot": [HEARTH[0], HEARTH[1] - 190.0]}}
     (S.room.out / "lights.json").write_text(json.dumps(lights, indent=1), encoding="utf-8")
+    S.sc.cycles.transparent_max_bounces = 32                  # the stovepipes' and the chimney's smoke are lumps behind lumps (the stronger pass)
     S.render()
 
 

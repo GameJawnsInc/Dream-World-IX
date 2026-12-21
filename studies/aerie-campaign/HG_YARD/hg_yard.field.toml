@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
 # hg_yard.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/yard.py; the build overlays it on this
-# file by name. Art: a BLOCKOUT (../blockout/scenes/yard.py) awaiting the brief and the art pass.
+# file by name. Art: the art pass (../artpass/yard.py, cut into art/ by artpass/art.py finish).
 #
 # The deserters' hub, on the back of Thistle Spur through the gate: a swept yard, neat as a parade ground, made of a
 # wrecked ship. The Thistle's hull lies keel up as the barracks, its near end stripped to the ribs (the porch, the
