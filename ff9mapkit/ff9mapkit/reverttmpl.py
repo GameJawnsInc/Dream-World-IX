@@ -16,6 +16,11 @@ the optional channels (start-state CSVs, BattlePatch, TextPatch, ForkDonorPatch)
 They begin with ``\\n`` + column-0 (unindented) code on purpose, so they dedent out of the ``for L in LANGS``
 loop and run ONCE after it -- keep that splice position exactly.
 
+The script acts on the GAME FOLDER the deploy wrote to (``game``), recorded as an absolute path. It used to call
+``find_game_path()`` with no argument, so the undo of a ``--game X`` deploy edited the DEFAULT install -- and the
+next deploy of that slot ran it. :func:`claim_prior_revert` is the prelude's half of the same rule: a slot's prior
+revert runs only when it belongs to the game folder being deployed to.
+
 The script imports the kit of the checkout that deployed it, and FALLS BACK to the kit beside ``backup_dir``
 (the main repo's) when that checkout is gone -- a worktree is ephemeral, the deploy it left behind is not.
 
@@ -28,18 +33,79 @@ game per txid, so a leftover goes on overwriting that location's dialogue after 
 """
 from __future__ import annotations
 
+import ast
+import hashlib
+import os
 from pathlib import Path
 
 
-def build_revert_script(*, kit, backup_dir, stamp, mod_folder, fid, name, fbg, text_block, repo,
+def _same_folder(a, b) -> bool:
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def revert_game(script) -> "tuple[Path | None, bool]":
+    """``(game folder a generated revert acts on, whether the script records it)``.
+
+    A script from before the recorded path resolves the DEFAULT install when it runs, so that is its answer
+    (``None`` when no install resolves). Read from the source; the script is never executed."""
+    try:
+        tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        tree = ast.Module(body=[], type_ignores=[])
+    for n in tree.body:
+        if (isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "_GAME"
+                and isinstance(n.value, ast.Call) and getattr(n.value.func, "id", None) == "Path"
+                and n.value.args and isinstance(n.value.args[0], ast.Constant)):
+            return Path(n.value.args[0].value), True
+    from .config import ConfigError, find_game_path
+    try:
+        return find_game_path(), False
+    except ConfigError:
+        return None, False
+
+
+def _kept_revert(reverts_dir, fid, game) -> Path:
+    """Where a slot's revert for ANOTHER game folder waits. Not a ``revert_deploy_*`` name, so nothing that
+    looks up or lists the slot's undo picks it up."""
+    key = hashlib.sha256(os.path.normcase(os.path.realpath(game)).encode("utf-8")).hexdigest()[:10]
+    return Path(reverts_dir) / f"kept_revert_{int(fid)}_{key}.py"
+
+
+def claim_prior_revert(reverts_dir, fid, game) -> "Path | None":
+    """The slot's prior revert, for a deploy into ``game`` to run as its prelude; ``None`` when there is none.
+
+    The reverts dir is shared by every game folder. A revert that acts on another one is moved aside, neither run
+    (it would edit an install this deploy was not pointed at) nor overwritten (it is that install's only undo). It
+    comes back when a deploy targets its own folder again. A script with no recorded folder does not come back by
+    itself: which folder it was written for is unknown."""
+    main = Path(reverts_dir) / f"revert_deploy_{int(fid)}.py"
+    if main.exists():
+        theirs, recorded = revert_game(main)
+        if theirs is not None and _same_folder(theirs, game):
+            return main
+        kept = (_kept_revert(reverts_dir, fid, theirs) if recorded
+                else Path(reverts_dir) / f"kept_revert_{int(fid)}_unrecorded.py")
+        os.replace(main, kept)
+        print(f"note: field {int(fid)}'s last deploy here went to another game folder ({theirs or 'not found'}), so "
+              f"its undo was not run. It is kept as {kept}")
+    mine = _kept_revert(reverts_dir, fid, game)
+    if mine.exists():
+        os.replace(mine, main)
+        return main
+    return None
+
+
+def build_revert_script(*, game, kit, backup_dir, stamp, mod_folder, fid, name, fbg, text_block, repo,
                         mint_ids=(), mint_anim_keys=(), mes_blocks=(), mes_fresh=None,
                         csv_revert_code="", bp_revert_code="", tp_revert_code="", fork_revert_code="") -> str:
     """Return the text of a field deploy's revert script. See the module docstring for the data-vs-code split.
 
+    ``game`` is the resolved game folder the deploy wrote to (required: there is no safe default);
     ``kit`` / ``backup_dir`` / ``repo`` may be str or Path (coerced); ``fid`` / ``text_block`` are ints;
     ``mes_fresh`` maps each language whose ``.mes`` the deploy wrote with NO backup to the sha256 hex of the
     bytes it wrote (the revert deletes those files while they still match);
     the ``*_revert_code`` fragments are trusted generated code (spliced verbatim)."""
+    game = str(game)
     kit = str(kit)
     backup_dir = str(Path(backup_dir))
     repo = None if repo is None else str(repo)        # None: an installed copy -- no checkout to name in the ledger
@@ -69,13 +135,16 @@ _KIT = Path({kit!r})
 if not (_KIT / "ff9mapkit").is_dir():
     _KIT = Path({backup_dir!r}).parent / "ff9mapkit"
 sys.path.insert(0, str(_KIT))
-from ff9mapkit.config import find_game_path, ModLayout, LANGS
+from ff9mapkit.config import ModLayout, LANGS
 from ff9mapkit.fsutil import atomic_write_text, locked_mod_folder, locked_sidecar
 from ff9mapkit import dictpatch as _dp
 from ff9mapkit import deploylog as _dlog   # NEEDED by the ledger call at the bottom -- a missing import here
 #                                            NameErrors every generated revert, and a deploy RUNS the revert
 #                                            as its prelude, so that would break deploying outright.
-STAMP={stamp!r}; BK=Path({backup_dir!r}); _GAME=find_game_path(); live=ModLayout(_GAME/{mod_folder!r})
+STAMP={stamp!r}; BK=Path({backup_dir!r}); _GAME=Path({game!r}); live=ModLayout(_GAME/{mod_folder!r})
+# The folder this deploy wrote to, never one looked up now: gone means nothing to undo, not another install.
+if not _GAME.is_dir():
+    sys.exit(f"The game folder this deploy wrote to is gone: {{_GAME}}. Nothing was changed.")
 # FOLDER LOCK (M8, folder THEN sidecar): <game>/<folder>.ff9lock -- OUTSIDE the folder, so a wholesale
 # campaign/journey install (snapshot -> rmtree -> copytree) shares it: without it this revert's rewrites
 # could land between that installer's snapshot and rmtree and be silently destroyed. An ExitStack, not a

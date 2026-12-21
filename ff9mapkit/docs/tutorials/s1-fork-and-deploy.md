@@ -53,8 +53,8 @@ A *fork* copies one real FF9 screen — art, walkable floor, camera — into an 
 (The numbered markers are drawn on the pictures on the docs site; each step also names its control.)
 
 1. Open the **Fields ▸ Import** tab.
-2. Click **Suggest a test room…** and take a suggestion — they are small rooms with one camera
-   that fork cleanly. Some still run story logic of their own (set story flags, hand out items):
+2. Click **Suggest a test room…** and take a suggestion — they are small rooms that fork
+   cleanly (a few have two cameras). Some still run story logic of their own (set story flags, hand out items):
    **Preview fidelity** says so on its *Story writes* and *Items* lines. Donor names and ids both
    work in the field box (①).
 3. **Preview fidelity** (②) shows what the fork will and won't reproduce, before anything is
@@ -89,14 +89,14 @@ that deploy. All five work on an installed copy of Dream World IX and from a sou
 **For this track, pick Deploy at its own id** (or Install to game): [S3](s3-gateways.md) connects
 two rooms by their ids, so each needs to live at its own.
 
-Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a field at a new
-id needs one game relaunch (it registers the id). Ordinary edits after that need only
+Press **Build / Deploy** (or **Deploy** at the right end of the bar above the tabs, **F9**). The Output console shows the build. The first deploy of a field, at a new
+id or in place, needs one game relaunch (it registers the field). Ordinary edits after that need only
 **~ → Reload field**; the later steps say when something else needs a relaunch.
 
 ## 4. Verify in-game
 
 In the game, press **~** (tilde) to open the debug menu → **Warp to field** → your field's id (the
-Build tab's destination line shows it; an in-place deploy needs no warp — enter the room normally).
+Build tab's destination line shows it; after an in-place deploy you can also just enter the room normally).
 
 **What you should see:** the forked room renders under your id, and the party walks the same
 floor the original did. If the screen is black, the id was never registered — relaunch once, and

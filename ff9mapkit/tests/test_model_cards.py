@@ -877,3 +877,30 @@ def test_a_closed_card_popup_is_freed(app, pin_cache):
         assert dlg.result == "kept", "the caller still reads its answer after the close"
         QApplication.sendPostedEvents(dlg, QEvent.Type.DeferredDelete)
     assert not [c for c in parent.children() if isinstance(c, QDialog)], "a closed popup survived"
+
+
+def test_the_mint_and_clip_dump_messages_say_what_the_next_step_needs(app, pin_cache, tmp_path, monkeypatch):
+    """Mint said the animations came along (a minted id brings none, and the field build stops on it); the clip
+    dump claimed files it may not have written and sent every edit through a relaunch."""
+    from PySide6.QtWidgets import QFileDialog
+    d, runs = _recording_doc(monkeypatch)
+    d.mdl_mod.setText(str(tmp_path))
+    d.mdl_mint_id.setText("6005")
+    d.on_model_mint()
+    said = runs[-1][1]["ok_next"]
+    assert "came along" not in said and "brings none" in said and d.copy_anims_btn.text() in said
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path))
+    d._busy(False)
+    d.on_model_anim()
+    said = runs[-1][1]["ok_next"]
+    assert "Output lists" in said and "Reload + animations" in said and "StreamingAssets" in said
+
+
+def test_the_character_id_hint_says_what_blank_means():
+    from ff9mapkit.content import playable
+    from ff9mapkit.battle import characterdelta
+    from ff9mapkit.editor import forms
+    hint = next(f.help for f in forms.PLAYABLE_SPEC if f.key == "id")
+    assert characterdelta.CUSTOM_CHAR_MIN == 12
+    spec = playable.parse_all([{"name": "A", "borrow": "Vivi"}])[0]
+    assert spec["id"] == 12 and "blank = 12" in hint and "auto" not in hint

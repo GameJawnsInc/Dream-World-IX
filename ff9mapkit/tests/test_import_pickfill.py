@@ -114,6 +114,7 @@ def test_suggest_button_stays_out_of_the_swap_drawer(app):
     doc = _doc()
     assert doc.rooms_btn not in doc.swap_drawer.findChildren(QPushButton)
     assert doc.rooms_btn.text() == "Suggest a test room…"
+    assert "one camera" not in doc.rooms_btn.toolTip(), "a suggestion can have two (find_rooms never filters)"
 
 
 def test_walk_as_drawer_comes_back_when_a_swap_is_set(app):

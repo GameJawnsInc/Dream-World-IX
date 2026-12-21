@@ -465,3 +465,16 @@ def test_a_no_warp_deploy_never_installs_a_dists_new_game_entry(tmp_path):
                                  backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
     assert rep["applied"] is True
     assert not any(p.exists() for p in newgame.override_paths(game / "FF9CustomMap-ng"))
+
+
+def test_the_plan_names_the_folder_it_installs_into(tmp_path, capsys):
+    """`deploy-campaign --mod-folder X` printed the campaign's own folder on the InstallationPath line, while
+    the install writes X (the test above)."""
+    game = tmp_path / "game"
+    game.mkdir()
+    dist = _minimal_campaign(tmp_path, "FF9CustomMap-ow")
+    deploy.deploy_campaign(dist, game=game, mod_folder="FF9CustomMap-ice",
+                           backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r")
+    line = next(ln for ln in capsys.readouterr().out.splitlines() if "InstallationPath" in ln)
+    assert line.endswith("= FF9CustomMap-ice"), line
+    assert any(x.endswith("= " + _plan().mod_folder) for x in deploy.expected_dist_summary(_plan()))

@@ -147,8 +147,8 @@ class ImportDoc(QWidget):
         # off the GUI thread). Kept OUT of the advanced Walk-as drawer (chair ruling) and beside the id box it
         # fills, so both pick-and-fill entry points sit together.
         self.rooms_btn = QPushButton("Suggest a test room…")
-        self.rooms_btn.setToolTip("Searches every field for small rooms that fork cleanly (one camera, one playable "
-                                  "character) and lets you pick one; its id fills the box. About 45 s the first "
+        self.rooms_btn.setToolTip("Searches every field for small rooms that fork cleanly (one playable character, "
+                                  "a close camera; a few have two) and lets you pick one; its id fills the box. About 45 s the first "
                                   "time, then remembered.")
         self.rooms_btn.clicked.connect(self.on_suggest_rooms)
         row.addWidget(self.field, 1)

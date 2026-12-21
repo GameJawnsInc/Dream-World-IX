@@ -67,7 +67,7 @@ entry is already a working character, named `Newhero`, cloned from Vivi and set 
 - **Recruit at field load** — checked, the build puts a real party-add at the start of the field's
   script, so the character joins the moment the field loads. Unchecked, the character exists but
   never joins.
-- **Character id** — leave it blank for your first custom character: blank always means `12`.
+- **Character id** — leave it blank for your first custom character: blank means `12`.
   Give a second Playable `13`, a third `14`, and so on. From the id, the kit allocates every band
   (stats rows, presets, commands) so custom characters never collide.
 

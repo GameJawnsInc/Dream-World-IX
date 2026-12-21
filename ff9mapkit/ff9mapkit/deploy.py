@@ -94,8 +94,10 @@ def _emit(verbose: bool):
 
 
 # --------------------------------------------------------------------------- pure helpers (portable)
-def expected_dist_summary(plan) -> list[str]:
-    """What the built dist will contain, derived from the manifest (no build needed) -- for the dry-run."""
+def expected_dist_summary(plan, mod_folder=None) -> list[str]:
+    """What the installed mod will contain, derived from the manifest (no build needed) -- for the dry-run.
+    ``mod_folder`` is the folder it installs into (the install renames ModDescription.xml for it); None = the
+    campaign's own."""
     scene_members = [m.name for m in plan.members if m.mode in ("native", "editable")]
     return [
         f"DictionaryPatch.txt  -- {len(plan.members)} FieldScene lines (ids "
@@ -103,7 +105,7 @@ def expected_dist_summary(plan) -> list[str]:
         f"EVT_<name>.eb.bytes  -- 7 langs x {len(plan.members)} members",
         f"FieldMaps/FBG_*      -- {len(scene_members)} member scene dir(s)" + (
             f" ({', '.join(scene_members)})" if scene_members else ""),
-        "ModDescription.xml   -- InstallationPath = " + plan.mod_folder,
+        "ModDescription.xml   -- InstallationPath = " + (mod_folder or plan.mod_folder),
     ]
 
 
@@ -299,7 +301,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     route = f"New Game -> field 70 override -> Field({entry_id})  (direct retarget)"
     out(f"  route: {'(skipped --no-warp)' if no_warp else route}")
     out("  dist will contain:")
-    for line in expected_dist_summary(plan):
+    for line in expected_dist_summary(plan, mod_folder):
         out("    " + line)
     if no_promote_csv:
         csv_note = "skipped (--no-promote-csv)"

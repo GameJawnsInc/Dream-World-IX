@@ -12220,11 +12220,13 @@ class Workspace(QMainWindow):
 
     def _deployed_line(self, fid):
         """The spine's receipt for the last deploy, naming where it actually went: an in-place fork replaces the
-        real field (a Reload shows it); a new id only registers when the game launches, so it says to relaunch."""
+        real field. Either way the first deploy registers a new script name, which the game reads only at launch,
+        so it says to relaunch; after that a Reload shows each deploy."""
         kind = (self._deployed_dest or ("test",))[0]
         if kind == "inplace":
             where = f"field {fid}" if fid is not None else "the real field"
-            return f"Deployed in place of {where} — in your game, press ~ → Reload field (or Warp to it)."
+            return (f"Deployed in place of {where} — the first time, relaunch the game, then go there; "
+                    f"after that, ~ → Reload field.")
         if fid is None:
             return "Deployed — relaunch the game to load it."
         return (f"Deployed to field {fid} — the first time, relaunch the game, then ~ → Warp to field → {fid}; "
@@ -14076,9 +14078,10 @@ class Workspace(QMainWindow):
         head = QLabel("Your first deploy is in.")
         head.setProperty("role", "head")
         lay.addWidget(head)
-        walk = (f"press ~ (tilde) → Warp to field → {field_id}" if field_id is not None
-                else "press ~ (tilde) → Reload field")
-        body = QLabel(f"In the game, {walk} to walk it. From here the loop is edit → Deploy (F9) → ~. "
+        walk = (f"then press ~ (tilde) → Warp to field → {field_id} to walk it" if field_id is not None
+                else "then walk it")
+        body = QLabel(f"Relaunch the game once so it registers the field, {walk}. "
+                      "From here the loop is edit → Deploy (F9) → ~ → Reload field. "
                       "Revert on Build & Deploy undoes a test deploy in one click.")
         body.setWordWrap(True)
         lay.addWidget(body)

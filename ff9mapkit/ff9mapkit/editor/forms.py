@@ -346,7 +346,7 @@ PLAYABLE_SPEC = [
     # stats / params / names / abilities / command1 / command2 / status / script -- are deliberately
     # NOT here: the editor's save keeps unknown keys verbatim (shell._commit pops only spec keys),
     # so an ability kit authored in TOML survives a form edit untouched.
-    Field("id", "Character id", OPTINT, "the new CharacterId — 12 or higher (blank = auto)"),
+    Field("id", "Character id", OPTINT, "the new CharacterId — 12 or higher (blank = 12); give each further character its own"),
     Field("name", "Name", STR, "the menu/battle name (no ';' or '#')"),
     Field("borrow", "Borrow from", STR,
           "the base character whose kit/rig this clones — a name Zidane…Beatrix or an id 0-11"),

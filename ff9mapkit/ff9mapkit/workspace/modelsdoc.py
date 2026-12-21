@@ -1100,8 +1100,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         if not d:
             return
         self._kit(["model-anim", token, "--out", d], subject="Dump clips",
-                  ok_next=f"Wrote editable .anim JSON under {d}. Edit values, then copy the file into a mod "
-                          "folder's StreamingAssets/Assets/Resources/Animations/<id>/ and RELAUNCH.")
+                  ok_next=f"The Output lists the clips written, under {d}/StreamingAssets. Edit the numbers, then "
+                          "copy that StreamingAssets folder into your mod folder. See it with ~ → Reload + "
+                          "animations, or relaunch the game.")
 
     def on_model_import(self):
         glb = self.mdl_glb.text().strip().strip('"')
@@ -1199,8 +1200,10 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         # importing the edited .glb onto it (the mint box itself steps off the id once it is taken).
         self._kit(["model-mint", token, "--id", mid, "--deploy", mod], subject="Mint model",
                   ok_next=f"Minted id {mid} + registered it in DictionaryPatch.txt. To put an edited mesh on "
-                          f"it, Import model onto id {mid}. RELAUNCH FF9, then place it by setting an "
-                          f"NPC's Model to {mid} (its animations came along from the source).",
+                          f"it, Import model onto id {mid}. RELAUNCH FF9 to register it. To place it, "
+                          f"set an NPC's Model to {mid} and give it the source's clips: a minted id brings none "
+                          f"of its own. Copy movement clips, with {token} selected, gives the line for the "
+                          f"NPC's [[npc]] block.",
                   then=lambda: self.mdl_import_id.setText(mid))
 
     def on_model_textures(self):

@@ -63,7 +63,8 @@ this loop is **Play ▸ Build & Deploy** → **Test slot** or **Deploy at its ow
 
 ## When a relaunch is still required
 
-- the **first deploy of a new field id** (registers its `DictionaryPatch` line);
+- the **first deploy of a new field id**, or the first one **in place** of a real field (registers its
+  `DictionaryPatch` line);
 - a **`BattlePatch.txt`** change (battle tuning, per-encounter BGM);
 - **start-state CSVs** (`InitialItems`, `DefaultEquipment`, `BaseStats`, `Leveling`) or
   **`TextPatch.txt`** item names — read at startup / New Game;
@@ -72,7 +73,8 @@ this loop is **Play ▸ Build & Deploy** → **Test slot** or **Deploy at its ow
 ## Reverting
 
 Each deploy prints the path of its `revert_deploy_<id>.py`; running it undoes that id's deploy
-and drops only that id's lines. On a repo checkout the scripts are in `tools\scroll_out\`
+and drops only that id's lines. It acts on the game folder that deploy wrote to, whatever
+`$FF9_GAME_PATH` says later. On a repo checkout the scripts are in `tools\scroll_out\`
 (`revert_deploy.py` there undoes the latest deploy); on an installed copy they are in the per-user
 cache. In the Workspace, the **Deployed here** box on **Play ▸ Build & Deploy** lists them, and
 **Revert selected…** runs one.

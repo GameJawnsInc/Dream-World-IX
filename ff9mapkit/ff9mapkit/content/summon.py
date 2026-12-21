@@ -294,12 +294,11 @@ def lint_notes(blocks) -> list[str]:
                          "several abilities; both are required to discriminate which one is casting) -- "
                          "this block MUST NOT edit Actions.csv or hand-edit AbilityFeatures.txt.")
         if block.get("sequence") and block.get("private_ef") is None:
-            # THE AUTO-ALLOC TRAP: alloc_private_ef walks the absent set ASCENDING and lands on 18, whose
-            # documented legacy semantics are "Would apply effect instantly" -- not what an authored
-            # 30-second cast wants. An original summon should pin its host id.
-            notes.append(f"{tag}: an authored `sequence` with no `private_ef` will auto-allocate the "
-                         f"FIRST free stock-absent id (18). Pin `private_ef` explicitly -- the mild "
-                         f"'would run casting animation & apply effect' ids are 80 / 84 / 91.")
+            # alloc_private_ef skips an id the folder already holds, so each deploy of an unpinned block takes
+            # another one and leaves the ability's vfx1 on the old host.
+            notes.append(f"{tag}: an authored `sequence` with no `private_ef` auto-allocates a free "
+                         f"stock-absent id (80, 84 or 91 first), and another one on the next deploy. Pin "
+                         f"`private_ef` to the id the deploy prints, so the ability's `vfx1` stays right.")
         if lane == "hybrid":
             stray = sorted(k for k in ("clips", "staging", "particles", "manifest") if k in block)
             if stray:

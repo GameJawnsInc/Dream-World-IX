@@ -192,6 +192,7 @@ def test_the_deploy_receipt_names_the_destination():
     fake._deployed_dest = ("inplace", 100)
     line = shell.Workspace._deployed_line(fake, 100)
     assert "in place of field 100" in line and "Reload field" in line
+    assert "first time, relaunch the game" in line, "a first in-place deploy registers a new script name"
     fake._deployed_dest = ("own", 4300)
     line = shell.Workspace._deployed_line(fake, 4300)
     assert "field 4300" in line and "relaunch" in line and "test slot" not in line

@@ -92,7 +92,8 @@ must be listed in `Memoria.ini`).
 1. If the project has a battle scene of its own (the Map node shows a **Mint scene id**), you can
    type a deployed field's id into **Trigger field (optional):** to point that field's random
    encounter at the new scene. The field must be deployed in the same mod folder and already have
-   random battles (an **Encounter** with one scene in all four slots); otherwise the deploy stops.
+   random battles (an **Encounter** with one scene in all four slots); otherwise the deploy stops
+   before it changes anything.
    A plain map override ignores the box.
 2. Click **Build / Deploy battle** and confirm. Files the deploy replaces are backed up first, and
    **Revert battle** puts the folder back as it was, the new scene's registration included.
@@ -146,6 +147,7 @@ The reversible deploy the Build tab runs:
 ff9mapkit battle-deploy my_fight\battle.toml --trigger-field 4003   # the trigger needs a forked scene
 ```
 
-`--trigger-field` repoints a deployed field's encounter at a forked scene for testing, and
+`--trigger-field` takes the id of a deployed **field** (not the new scene's id) and repoints its
+encounter at the forked scene for testing;
 `--mod-folder` picks the folder. It prints the path of a revert script that undoes the deploy. From
 a source checkout, `py tools\deploy_battle.py` does the same into the checkout's pinned folder.

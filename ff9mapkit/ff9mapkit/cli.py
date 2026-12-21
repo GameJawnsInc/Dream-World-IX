@@ -2850,7 +2850,8 @@ def _cmd_battle_import(args: argparse.Namespace) -> int:
           f"{' + scene/' if meta.get('scene') else ''})")
     nxt = ("edit %s.fbx in Blender / repaint PNGs, then: ff9mapkit battle-build %s" % (meta['bbg'], toml))
     if meta.get("scene"):
-        nxt += "  then  ff9mapkit battle-deploy %s --trigger-field 5000  (relaunch + walk)" % toml
+        nxt += ("  then  ff9mapkit battle-deploy %s --trigger-field <field id>  (a deployed field with random "
+                "battles, not the scene id; relaunch + walk)" % toml)
     print(f"Next: {nxt}")
     return 0
 

@@ -53,8 +53,8 @@ revert = f'''#!/usr/bin/env python3
 import sys, shutil
 from pathlib import Path
 sys.path.insert(0, r"{KIT}")
-from ff9mapkit.config import find_game_path, ModLayout, LANGS
-BK=Path(r"{BK}"); live=ModLayout(find_game_path()/"FF9CustomMap")
+from ff9mapkit.config import ModLayout, LANGS
+BK=Path(r"{BK}"); live=ModLayout(Path({str(live.root)!r}))
 for L in LANGS:
     shutil.copyfile(BK/f"{{L}}-{EB}.preFASTWARP.{STAMP}", live.eb_path(L,"{EB}"))
 print("reverted Alexandria fast-warp: door + New-Game spawn restored.")

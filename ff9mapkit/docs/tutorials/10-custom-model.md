@@ -111,7 +111,7 @@ first.
 A minted id is a model like any other: to place it in a field, set an NPC's **Model** to `6000`
 in the Editor (under **Advanced options** in Guided mode). The field also needs the clips the NPC
 plays, because a minted id brings none of its own: select the source model on the Models tab and
-press **Copy anims= snippet**, then paste the line it copies into that NPC's `[[npc]]` block in the
+press **Copy movement clips**, then paste the line it copies into that NPC's `[[npc]]` block in the
 `.field.toml` (or type the same five clip ids into the NPC's **Movement clips**). Without them the
 build stops with "no animations resolved". It can also be a custom playable
 character's battle model ([tutorial 15](15-playable-character.md)).
