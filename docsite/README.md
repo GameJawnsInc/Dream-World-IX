@@ -32,8 +32,9 @@ py docsite/shots.py --check    # re-render to scratch and report drift vs the co
 ```
 
 `shots.toml` declares every figure; `assets/shots/` holds the committed PNGs plus JSON sidecars
-(widget-anchored annotation rects resolved at grab time — the site draws the callouts as SVG, so
-the pixels stay clean and diffable). After a Workspace reskin or relayout, re-run `--all` and
+(where each callout sits, resolved from the widget at grab time). The rings and numbers are painted
+into the PNG, so they show on GitHub and in the Studio preview as well as on the site. Figures
+always render at 100% display scaling, whatever this PC's screen is set to. After a Workspace reskin or relayout, re-run `--all` and
 every tutorial figure updates; a callout whose widget vanished fails the run instead of silently
 mis-pointing. Shot surfaces render from kit-authored fixtures only — no game install is read and
 no Square-Enix pixels enter the repository.

@@ -50,9 +50,8 @@ label = "Field BGM song id"
 widget = "form:music.song"
 ```
 
-[S1](s1-fork-and-deploy.md) forks a quiet room and moves on. This tutorial stays with one busy
-room, a Lindblum street with townspeople whose lines change as the story moves (field 552), and
-works through every decision a remix asks of you:
+[S1](s1-fork-and-deploy.md) forks a quiet room and moves on. This tutorial stays with one busy room:
+field 552, a Lindblum street whose people say different things as the story moves. You will:
 
 1. read the room before you fork it;
 2. choose how much of the original to keep;
@@ -62,12 +61,10 @@ works through every decision a remix asks of you:
 6. send its doors somewhere new;
 7. choose where it deploys.
 
-Each step ends with what you should see.
-
 **Starting from:** Dream World IX set up ([Setup](../../../SETUP.md) §2–§3) with the engine
-patches installed — a forked room needs them (**Settings** (sliders icon, top right) ▸ **Setup &
-health…** ▸ **Install engine patches…**). The S1 → S2 loop (fork, deploy, **~ → Reload field**)
-should feel familiar; this page does not repeat it.
+patches installed, which a forked room needs (**Settings** (sliders icon, top right) ▸ **Setup &
+health…** ▸ **Install engine patches…**). You should also have done S1 and S2, because this page
+doesn't repeat how to fork, deploy and use **~ → Reload field**.
 
 > **Play a fork on a spare save.** A forked room runs the original room's script, and that script
 > writes story progress into the save you play it on. A Startup beat (step 3) also sets the story
@@ -77,32 +74,32 @@ should feel familiar; this page does not repeat it.
 
 Open **Fields ▸ Import** and type `552` in the field box (or pick it with **Find…**).
 
-Click **Preview fidelity**. Nothing is written yet; the Output console shows the report. The lines
-that matter for a remix:
+Click **Preview fidelity**. Nothing is written; the report shows in the Output console. Look for these
+lines:
 
-- **Roster** — what stands in the room: here 7 NPCs and 2 props, and the verdict *STORY-EVENT*:
-  the cast changes as the story moves on.
-- **Interactions** — which of them still respond when you talk to them or push them. *Fully
-  interactive* ones work in any fork. *Render-only* ones (6 here) are drawn, but their talk runs
-  the room's own shared script, so only a Verbatim fork (step 2) keeps them talking.
-- **Dialogue** — how many lines the cast speaks (24 here). Both fork modes carry them, in every
+- **Roster** — what stands in the room: here 7 NPCs and 2 props. The verdict *STORY-EVENT* means the
+  cast changes as the story moves on.
+- **Interactions** — which of those 9 still respond when you talk to them or push them. The 3 *fully
+  interactive* ones work in any fork. The 6 *render-only* ones (5 NPCs and a prop) are drawn, but
+  their talk runs the room's own shared script, so only a Verbatim fork (step 2) keeps it.
+- **Dialogue** — how many lines the cast speaks (24 here). Both kinds of fork carry them, in every
   language the game has.
-- **Story gating** — the story beats the room checks: 3115 to 3180, all in Lindblum. A room that
-  checks beats shows different people, lines or doors at each one.
-- **Home beat** — a suggested starting beat (the earliest one it checks). Step 3 uses it.
-- **Story writes** — the story flags the room sets as you play it (12 here). A Verbatim fork runs
-  them, which is why the spare-save note above matters.
-- **Lost on mint** — anything the engine ties to the room's real id, which a fork at a new id
-  loses unless the engine patches stand in for it (step 7).
+- **Story gating** — the story beats the room checks: 3115 to 3180, all in Lindblum. A *beat* is the
+  number the game uses for how far the story has got. The room can show different people, lines or
+  doors at each one.
+- **Home beat** — a suggested starting beat, the earliest one it checks.
+- **Story writes** — the story flags the room sets as you play it (12 here). A Verbatim fork sets them
+  too, which is why you want a spare save.
+- **Lost on mint** — anything the game ties to the room's real id. A fork at a new id loses it unless
+  the engine patches replace it (step 7).
 
-Tick **+ explain NPC logic** and click **Preview fidelity** again: each NPC's talk is decoded
-into what it says, gives and runs. A render-only NPC's entry points into the room's shared logic
-(*runs shared field logic*), which is the logic only a Verbatim fork ships.
+Tick **+ explain NPC logic** and click **Preview fidelity** again. The report now says what each NPC's
+talk says, gives and runs. A render-only NPC's entry says *runs shared field logic*.
 
 **Study logic…** opens the room's whole script as a read-only map: every routine, the lines it
 shows, the items it gives, the flags it sets and the fields its doors lead to.
 
-**What you should see:** a report that names 7 NPCs, 6 render-only, and five Lindblum beats.
+**What you should see:** a report that names 7 NPCs, 2 props and five Lindblum beats.
 
 ## 2. Choose how much of the original to keep
 
@@ -114,12 +111,12 @@ The **Fork mode** choice decides what you get:
 | Its NPCs and props | all of them, each talking as in the game | carried as entries you can move and rewrite; the render-only ones lose their talk |
 | Its doors | the original doors, each arriving at its own spot | written as editable gateways; per-door arrival spots only where the import can work them out |
 | Its cutscenes | play, as in the game | a cutscene that plays on entering the room is dropped (re-author it) |
-| Art | the native scene, seamless | you choose: Native, BG-borrow or Editable scene |
+| Art | the original scene | you choose: Native, BG-borrow or Editable scene |
 | What you change | add on top (step 4) and edit values in place (step 5) | anything, as forms |
 
 Re-authorable also offers **Close every exit (the player is turned back until you open it)**,
-which writes each door closed until you point it somewhere. A Verbatim fork's doors stay the
-original's; step 6 re-routes them instead.
+which writes each door closed until you point it somewhere. In a Verbatim fork you re-route the
+original's doors in step 6.
 
 (*Walk as a different character*, folded below the mode, swaps who you control. It always forks
 Verbatim, and on a story room the swapped character's scripted gestures can glitch.)
@@ -129,62 +126,60 @@ For this room, keep **Verbatim**. In **Field id:** type `4300`, in **Name (optio
 
 **What you should see:** the Output console reports a VERBATIM fork with 8 exits. The new room's
 row in the left-hand tree reads **· verbatim**, and its **NPCs** and **Gateways** lists are empty.
-That is by design: the cast and doors live in the original script, which the
-**Script (verbatim .eb)** node at the bottom of the room's tree shows.
+That is correct: the cast and doors are in the original script, under the **Script (verbatim .eb)**
+node at the bottom of the room's tree.
 
 ## 3. Choose which moment of the story it plays
 
 This step is for a fork at **its own id** (4300 here), reached by a warp or by doors of your own.
-A fork deployed **in place** of the real room (step 7) needs none of it: players reach it in
-ordinary play, and their own story progress decides what the room shows.
+Skip it for a fork deployed **in place** of the real room (step 7), where the player's own story
+progress decides what the room shows.
 
-A fork at its own id knows nothing of where your save is in the story. It starts as if the game had just begun
-(beat 0), so a room that checks beats plays whatever it shows before any of them. For this
-street that may be the wrong people, or nobody at all.
+Without a beat of its own, the fork uses the story point of the save you warp from. On a new game that
+is beat 0, before any beat this room checks, and the street may show the wrong people, or nobody.
 
 Click the room's **Startup beat** node (dim until you set it). In **Scenario beat**, type `3160`
-(or use its picker to browse the named beats), and **Ctrl-S**. The room now sets that beat every
-time it loads, before the original script decides who appears. It really sets it: the beat is
-written into the game's story state, not just shown in this room. That's why it belongs only on a
-fork at its own id.
+(or use its picker to browse the named beats), and press **Ctrl-S**. The room now sets that beat every
+time it loads, before the original script decides who appears. The beat is written into the save's story
+state and stays set after you leave the room. Use it only on a fork at its own id.
 
 **Set story flags** does the same for individual flags the room checks (the report's *Story
-gating* and the explain lines name them); this room doesn't need any.
+gating* and the explain lines name them). This room doesn't need any.
 
-Deploy at its own id (**Play ▸ Build & Deploy** ▸ **Deploy at its own id**; with a Startup beat set,
-the tab no longer picks In-place for you), relaunch the game
-once to register 4300, and warp there: **~** ▸ **Warp to field** ▸ `4300`.
+Deploy at its own id: **Play ▸ Build & Deploy** ▸ **Deploy at its own id**. Relaunch the game once to
+register 4300, then warp there: **~** → **Warp to field** → `4300`.
 
-**What you should see:** the street as the story has it at that beat, its people talking. Change
-**Scenario beat** to `3115`, deploy, and **~ → Reload field**: who stands there and what they say
-can differ from beat to beat. Pick the beat whose street you want to remix.
+**What you should see:** the street as it is at that beat, its people talking. Change **Scenario
+beat** to `3115`, deploy, and **~ → Reload field**: the people and their lines can differ. Pick the
+beat whose street you want to remix.
 
 ## 4. Add things of your own
 
-New entries you add are placed alongside the original script, so they work together. On a
-Verbatim fork you can add:
+What you add runs alongside the original script. On a Verbatim fork you can add:
 
 - **NPCs**, with their own **Dialogue**, as in [S2](s2-add-an-npc.md);
 - **Gateways** of your own: a new exit zone, as in [S3](s3-gateways.md);
 - **Events** and chests that fire from a zone;
 - a **Choice** menu, when it belongs to an NPC you added (set its NPC);
-- a cutscene with a cast (the first one only);
+- a cutscene with a cast (if you add several, only the first one is used);
 - **Music**: **Field BGM song id** replaces the room's own track (the room has to have one);
 - props, including readable ones.
 
-Some entries can't be added to a Verbatim fork, because the original script would have to make
-room for them. These are markers, ladders, jumps, moving platforms, save points, ATEs, objects
-and beds, plus a cutscene with no cast and a **Choice** with no NPC. Random encounters can't be
-added either; a Verbatim fork keeps the room's own, and an Encounter entry only sets their battle
-music. Arrival spots, facing and the player's model come from the original script too. The
-**Problems** console names any of these you add, and the build skips them. For any of them, fork
+You can't add these to a Verbatim fork:
+
+- markers, ladders, jumps, moving platforms, save points, ATEs, objects and beds;
+- a cutscene with no cast, or a **Choice** with no NPC;
+- random encounters. The room keeps its own, and an Encounter entry only sets their battle music;
+- arrival spots, facing or the player's model, which come from the original script.
+
+The **Problems** panel names any of these you add, and the build skips them. If you need one, fork
 Re-authorable instead.
 
-Try two: place an NPC near the entrance with a line of your own in **Dialogue**, and on the
-**Music** node set **Field BGM song id** to `3` (**Browse…** lists the songs by name).
+Try two. Place an NPC near the entrance with a line of your own in **Dialogue**. Then, on the
+**Music** node, set **Field BGM song id** to `3` (**Browse…** lists the songs by name).
 
 **What you should see** after a deploy and **~ → Reload field**: your NPC among the original
-townspeople, both answering when you talk to them, and the street playing the song you picked.
+townspeople, all of them answering when you talk to them, and the street playing the song you picked.
 
 ## 5. Change the original's own lines and rewards
 
@@ -197,21 +192,20 @@ with an **Edit…** button:
 - the field a warp leads to (*warps to field …*);
 - the story flag it reads or sets.
 
-Change a line and **Ctrl-S**. The change is saved as an edit in the room's `.field.toml` and
-applied at build time; the forked script itself is never rewritten. Each edit remembers the value
-it replaced. If the original ever differs from that, the build stops and says so instead of
-patching the wrong spot. A changed line is written for every language the room ships.
+Change a line and press **Ctrl-S**. The change is saved in the room's `.field.toml` and applied when
+you build; the forked script file stays as it was. A changed line is written for every language the room
+ships. Each edit also remembers the value it replaced, and if the original ever differs from that, the
+build stops and says so.
 
-What a Verbatim fork can't do is take something out or move it: the original's NPCs stand where
-the original script puts them. To rearrange the cast, fork Re-authorable.
+You can't remove or move anything the original script placed. To rearrange the cast, fork
+Re-authorable.
 
 **What you should see:** the NPC whose line you changed says your words, in the original window.
 
 ## 6. Send its doors somewhere new
 
-The room's 8 original exits still lead into the real game, to real fields, at whatever point the
-story is at. They work, which makes them a quick way back into the game, but it may not be what
-your remix wants. To send one of them to a field of your own:
+The room's 8 original exits still lead into the real game, at whatever point the story is at. To send
+one of them to a field of your own:
 
 - **In the file.** Open `LBSTREET.field.toml` (in the folder you forked into) in a text editor.
   Under `[verbatim_eb]` a comment lists the room's exits, and below it is a commented
@@ -222,27 +216,28 @@ your remix wants. To send one of them to a field of your own:
 - **In the app**, one door at a time: in **Script (verbatim .eb)**, find the routine that shows
   *warps to field 553* and change it with **Edit…**.
 
-Which door is which: **Study logic…** (step 1) names the field each exit leads to.
+**Study logic…** (step 1) shows which field each exit leads to.
 
 **What you should see:** after a deploy and a reload, walking out through that door lands you in
-your own room instead of the real game.
+your own room.
 
 ## 7. Choose where it deploys
 
 **Play ▸ Build & Deploy** offers the same destinations as in [S1](s1-fork-and-deploy.md#3-deploy).
-For a remix, two of them matter:
+Two of them matter here:
 
 - **In-place on the real field** — your remix replaces the original street in the game. Players
-  reach it the normal way, and anything the engine ties to the real id (the report's *Lost on
-  mint* line; here an ATE trophy) keeps working. **Remove the Startup beat first** (right-click
-  its node ▸ **Remove startup beat**): in place, it would rewrite the story progress of every save that walks
-  onto the street. The tab's destination line, the deploy and lint all warn about it.
+  reach it the normal way, and anything on the report's *Lost on mint* line keeps working. **Remove
+  the Startup beat first** (right-click its node ▸ **Remove startup beat**). In place, it would
+  rewrite the story progress of every save that walks onto the street. The tab's destination line,
+  the deploy and lint all warn about it.
 - **Deploy at its own id** — the remix sits beside the original at 4300, reached by a warp or by
-  your own doors. The engine patches stand in for most of what *Lost on mint* lists.
+  your own doors. The engine patches replace most of what *Lost on mint* lists. For this room that is
+  a trophy for watching ATEs, and the patches cover it.
 
-The room keeps the original's text block (`text_block` in its `.field.toml`: 276, Lindblum's).
-That keeps its voice acting and every language working, and your added lines go after the
-original ones. Leave it as the import wrote it.
+The room keeps the original's text block (`text_block` in its `.field.toml`: 276, Lindblum's). Leave it
+as the import wrote it. The voice acting and every language depend on it, and your added lines go after
+the original ones.
 
 ## Command line
 

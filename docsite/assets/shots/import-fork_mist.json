@@ -12,32 +12,32 @@
   {
    "widget": "import_field.field",
    "label": "1",
-   "kind": "ring",
+   "corner": "right",
    "rect": [
     245,
-    404,
-    470,
+    369,
+    473,
     35
    ]
   },
   {
    "widget": "import_field.preview_btn",
    "label": "2",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
-    447,
-    115,
+    412,
+    113,
     33
    ]
   },
   {
    "widget": "import_field.mode_verbatim",
    "label": "3",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     262,
-    530,
+    495,
     744,
     26
    ]
@@ -45,11 +45,11 @@
   {
    "widget": "import_field.import_btn",
    "label": "4",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
-    928,
-    840,
-    95,
+    930,
+    773,
+    93,
     33
    ]
   }

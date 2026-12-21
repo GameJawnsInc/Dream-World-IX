@@ -5,12 +5,12 @@
 track = "C"
 step = 2
 builds_on = ["c1-cli-fork-edit-deploy"]
-goal = "Read and write the project file directly — the file every form and command has been editing."
+goal = "Read and edit the project file that the forms and commands write."
 requires = ["game", "assets"]
 ```
 
-A field project is one TOML file. The Workspace forms, `ff9mapkit edit`, and the Blender add-on
-all write the same file this step reads and edits by hand.
+A field project is one TOML file, plus the art, camera and floor files it names. The Workspace forms
+and `ff9mapkit edit` write that file. On this page you edit it by hand.
 
 **Starting from:** C1's fork (`myroom\MYROOM.field.toml`). Any field project works.
 
@@ -20,37 +20,34 @@ Open `myroom\MYROOM.field.toml`. The parts every field has:
 
 ```toml
 [field]
-id = 4100             # the custom field id (>= 4000; scratch band 30000+; avoid 9000-9012 -- reserved for the engine's world-map dispatchers; keep <= 32767, the fldMapNo Int16 ceiling)
-name = "MYROOM"       # names the script + background folder
-area = 11             # must be >= 10 (the loader reads exactly two digits)
+id = 4100             # your field's id: 4000 to 32767, except 9000-9012 (the world map uses those)
+name = "MYROOM"       # names the script and the background folder
+area = 36             # 10 to 99 (the game reads exactly two digits)
 ```
 
-C1's import didn't pass `--id`, so the file holds the free id the import picked (it printed
-`field id: N` — 4100 on an install with no other custom fields); C1's `deploy --id 30001`
-overrides the slot at deploy time without changing this line.
+C1's import didn't pass `--id`, so the import picked a free id and printed it as `field id: N`. That
+is 4100 on an install with no other custom fields. C1's `deploy --id 30001` used a different id for
+that deploy only. It did not change this line.
 
-A verbatim fork also carries a `[verbatim_eb]` block — its link to the donor's real event
-script. Leave it alone; your content layers on top of it.
+A verbatim fork also has a `[verbatim_eb]` block, which points at the donor's real event script. Leave
+it alone. Your content is added on top of it.
 
-`[field]`, plus a camera and a walkmesh (carried by the fork's sidecars), is a complete,
-buildable field. Everything else is optional blocks.
+`[field]`, a camera and a walkmesh (the walkable floor) make a complete field that builds. Every other
+block is optional.
 
 ## 2. The one syntax rule that matters
 
-TOML has two block shapes and the kit uses both:
+TOML has two kinds of block, and the kit uses both:
 
-- `[encounter]` — single brackets: **one per field** (a table). Writing it twice is an error.
-- `[[npc]]` — double brackets: **repeatable** (an array of tables). Each `[[npc]]` block is one
-  more NPC.
+- `[encounter]`, in single brackets, appears once per field. Writing it twice is an error.
+- `[[npc]]`, in double brackets, can repeat. Each `[[npc]]` block is one more NPC.
 
-Which shape a block takes is in its reference heading — [`FORMAT.md`](../FORMAT.md) writes
-`[[npc]]` and `[encounter]` exactly as you must.
+The headings in [`FORMAT.md`](../FORMAT.md) show which kind each block is.
 
 ## 3. The core track, as text
 
-Everything the core track built through forms (S2–S6) is these blocks. What follows is a
-reference specimen, not a walked exercise — [S3](s3-gateways.md)–[S6](s6-encounters.md) remain
-the walkthrough for any block that misbehaves. A compact field carrying all of it:
+These are the blocks the core track builds with forms in S2–S6. Use them as a reference. If one
+doesn't behave, [S3](s3-gateways.md)–[S6](s6-encounters.md) build each of them step by step.
 
 ```toml
 [[npc]]
@@ -58,21 +55,21 @@ name = "Guide"
 preset = "vivi"
 pos = [600, -450]
 dialogue = "This line is not in the original game."
-requires_flag = "chest_potion"     # S4's gate: appears only after the chest
+requires_flag = "chest_potion"     # S4: appears only after the chest is opened
 
 [[gateway]]
-to = 30002                         # S3: walk-out warp to the second room
+to = 30002                         # S3: exit to the second room
 entrance = 0
 zone = [[300, -400], [700, -400], [700, -800], [300, -800]]
 
 [[chest]]
 pos = [0, 80]
 item = ["Potion", 1]
-flag = "chest_potion"              # S4: the save-persistent opened-bit
+flag = "chest_potion"              # S4: remembers the chest was opened, kept in the save
 
 [[flag]]
 name = "chest_potion"
-index = 8720                       # safe band [8712, 16048)
+index = 8720                       # yours: 8712 to 14663 (the kit's own flags start at 14664)
 
 [cutscene]                         # S5: three steps, control locked, plays once
 once = true
@@ -90,38 +87,46 @@ freq = 64
 song = 9                           # S5: field BGM (9 = Vivi's Theme)
 ```
 
-Pasted into C1's room, which is a **verbatim** fork, this builds, but `lint` warns that two blocks do
-nothing there: the narration `[cutscene]` (a verbatim fork plays only a cast scene, with `actors`) and
-`[encounter]` (it only sets the battle music; the donor's own encounters still play). The donor's
-script runs as it is, so add those two to a re-authorable fork or a new field ([S5](s5-cutscene-and-music.md),
-[S6](s6-encounters.md)). The other blocks layer on top.
+C1's room already has the Guide, so leave out the first block if you paste these there. The result
+builds, but C1's room is a verbatim fork, and `lint` warns about two of the blocks:
 
-Reading a block cold: look its name up in the [reference](../FORMAT.md) — every key, default,
-and constraint is documented per block.
+- `[cutscene]` is ignored. A verbatim fork plays only a scene with a cast, set with `actors`.
+- `[encounter]` adds no battles. It only sets the battle music, and the donor's own encounters still
+  play.
+
+Use those two in a re-authorable fork or a new field ([S5](s5-cutscene-and-music.md),
+[S6](s6-encounters.md)). The other blocks work on a verbatim fork.
+
+To find out what a block does, look its name up in the [reference](../FORMAT.md). It lists each block's
+keys, defaults and limits.
 
 ## 4. Edit, lint, deploy
 
-Hand edits go through the same pipeline as everything else:
+Check and deploy a hand edit the same way as any other:
 
 ```powershell
 ff9mapkit lint myroom\MYROOM.field.toml
 ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply
 ```
 
-`lint` catches the mistakes hand editing invites — off-walkmesh positions, a flag index in a
-reserved band, a `requires_flag` nothing sets, a malformed zone — before the game runs. And the
-round trip holds: open the file in the Workspace and the forms show your hand edits; save a
-form and the TOML changes under you.
+`lint` catches common hand-editing mistakes: a position off the floor, a flag number the game already
+uses, a `requires_flag` that nothing sets, a zone with the wrong number of points.
+
+If you open the file in the Workspace, the forms show your hand edits. Saving a form writes back to
+the same file.
 
 ## 5. The optional scene split
 
-One file is the default. For Blender-heavy work a project can split into `<x>.scene.toml`
-(spatial: cameras, walkmesh, layers, positions — owned and overwritten by the add-on) and
-`<x>.field.toml` (logic: dialogue, conditions, events — yours). `build` overlays scene onto
-logic by entity `name`, so a re-export never clobbers a script. Details:
+One file is the default. If you work in Blender, a project can be two files:
+
+- `<x>.scene.toml` holds the cameras, walkmesh, layers and positions. The Blender add-on writes it and
+  overwrites it on each export.
+- `<x>.field.toml` holds the dialogue, conditions and events. You write it.
+
+`build` joins the two by each entity's `name`, so exporting again never overwrites your logic. See
 [the split in the reference](../FORMAT.md#two-files-scene-spatial--field-logic).
 
 ## Next
 
-- [C3 — Deploy automation](c3-deploy-automation.md): slots, reverts, relaunch rules.
-- The complete block-by-block reference: [`FORMAT.md`](../FORMAT.md).
+- [C3 — Deploy automation](c3-deploy-automation.md): slots, reverts and when to relaunch.
+- [`FORMAT.md`](../FORMAT.md): the reference for every block.

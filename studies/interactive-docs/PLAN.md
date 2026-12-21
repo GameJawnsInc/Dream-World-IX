@@ -210,6 +210,8 @@ used_by  = ["tutorials/06-gui-field.md"]
 **WIDGET-ANCHORED ANNOTATIONS — the load-bearing idea.** Callouts name widget identity, never
 pixels. At grab time the runner resolves each widget to its rect and writes a JSON **sidecar** next
 to the clean PNG; the SITE draws the rings/labels as SVG overlays. Consequences, each deliberate:
+(**SUPERSEDED 2026-12-21:** `shots.py` paints the rings and numbers into the PNG. The overlay existed
+only on the site, so on GitHub the steps cited numbers the pictures did not have.)
 - a reskin or relayout re-anchors every callout correctly on re-run — the promise the whole
   feature makes;
 - the PNG stays clean and pixel-diffable (no baked arrows to churn);
