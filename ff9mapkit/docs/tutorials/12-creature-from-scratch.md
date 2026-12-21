@@ -7,93 +7,94 @@ goal = "An original mesh, rig, and animset on a minted id, placed as an NPC."
 requires = ["game", "assets"]
 ```
 
-Author a **wholly-original creature** — its mesh, rig, weights, texture, and animation all yours,
-zero FF9-derived bytes — and place it in a field as a talking, idling NPC. All of it runs on
-**stock Memoria** (loose-FBX loader + loose `.anim` clips + DictionaryPatch registrations).
+Make a creature that contains no FF9 data: your own mesh, bones, weights, texture and animation. Then
+place it in a field as an NPC that talks and plays its own idle animation. All of it runs on
+**stock Memoria**.
 
-The worked example is [`examples/boletta/`](../../examples/boletta/) — Boletta, a knee-high
-mushroom sprite, in-game proven. This page walks her pipeline; the same steps carry any creature.
+The worked example is [`examples/boletta/`](../../examples/boletta/): Boletta, a knee-high mushroom
+sprite. This page follows her files, and the same steps work for any creature.
 
-> **This tutorial is mostly command-line.** Building a model from Python, minting it, and authoring its
-> animset run in a terminal ([CLI.md](../CLI.md)). Placing the finished creature is ordinary
-> Workspace work: an NPC in the Editor whose **Model** (under **Advanced options**) is the mint's
-> id, `6300`. (The minted name is not accepted there; the id is.)
+> **This tutorial is mostly command-line.** You build the model with Python scripts and a terminal
+> ([CLI.md](../CLI.md)). Placing the finished creature can be done in the Workspace: set an NPC's
+> **Model** (under **Advanced options**) to the creature's id, `6300`. Its name is not accepted there.
 
-**Prerequisites:** a repo checkout (the Boletta example is not in the installed package) and
-the kit set up with UnityPy. If you'd rather sculpt in Blender than write
-geometry in Python, see the alternative in §6 — the mint + animset steps are identical.
+**Prerequisites:** a repo checkout, because the installed package does not include the Boletta example,
+and the kit set up with UnityPy. If you would rather sculpt in Blender than write geometry in Python,
+read §6 first. It replaces step 1, and the later steps are the same.
 
 ## 1. Build the model as data
 
-A model is just the kit's Model struct: bones, one mesh (verts / normals / per-vertex UVs /
-triangles / weights), a material, a texture image. `make_creature.py` generates Boletta's
-procedurally and hands the struct to the same emitter every model edit uses:
+The model is a Python structure: bones, one mesh (vertices, normals, UVs, triangles, weights), a
+material and a texture image. `make_creature.py` generates Boletta's and writes it out as an FBX file.
+Run it from the checkout's root:
 
 ```powershell
-py ff9mapkit/examples/boletta/make_creature.py        # paths from a repo checkout's root
+py ff9mapkit/examples/boletta/make_creature.py
 ```
 
-Rules that apply to **any** from-scratch model (all encoded in the example's comments):
+These rules apply to any model you build this way. The example's comments show each one in code:
 
-- **Model space is the engine's:** Y-DOWN (ground at `y=0`, head at the most-negative `y`),
-  FF9 units — a knee-high critter is ~300 tall, adult characters ~400-500.
-- **Bones are `bone000…boneNNN`** with `bone000` the root, authored at rest; ≤4 weights per
-  vertex. Animations bind by these names.
-- **One merged mesh.** A tiny standalone renderer can be one-shot disabled by the field's
-  character-show pass — fold every part into a single mesh.
-- **Calibrate, don't assume.** Triangle winding is measured from a real model
-  (`calibrate_winding`; FF9's cutout materials can cull backfaces), and texture-V orientation is
-  checked by eye: the struct's `v=0` is the image **bottom**, so a strip's image-top rows must map
-  to the model's top.
-- **Look before you deploy.** `preview.render_model(struct)` software-renders the struct — the
-  example writes `boletta_preview_*.png`. If the previewer shows it, the geometry, UVs, and
-  texture are coherent; what remains for the game is the FBX import and skinning.
+- **Y points down.** The ground is `y=0` and the head has the most negative `y`. A knee-high creature is
+  about 300 units tall. Adult characters are about 400 to 600.
+- **Name the bones `bone000`, `bone001` and so on,** with `bone000` as the root. Animations find bones by
+  these names. Build the mesh around the bones in their rest position, with at most 4 weights per
+  vertex.
+- **Use one mesh.** The game can switch off a small separate part when the character appears, so merge
+  every part into a single mesh.
+- **Check the triangle winding.** FF9 materials can hide a triangle's back side, so a mesh wound the
+  wrong way is invisible in the game. `calibrate_winding` measures the right direction from a real
+  model.
+- **Check the texture's direction.** `v=0` is the bottom of the image. If the preview shows the texture
+  upside down, flip `v`.
+- **Look at the preview before you deploy.** The script writes `boletta_preview_*.png`. They show
+  mistakes in the geometry, UVs and texture. They do not test the FBX import or the skinning, which
+  only the game can show.
 
-The emitter (`emit_skinned_fbx`) self-validates against a port of the engine's FBX tokenizer — a
-malformed FBX cannot reach disk.
+The script checks the FBX before it saves it, and stops with an error if the game could not read it.
 
 ## 2. Mint the model id
 
-The creature ships as a `[[mint]]` with the `fbx=` form — a brand-new GEO id (band ≥ 6000) with a
-novel name whose GROUP sets the model type and path:
+Minting gives the creature a new model id of its own, 6000 or higher. You do it with a `[[mint]]` block
+in the `field.toml`. The part of the name after `GEO_` (here `NPC`) sets the model type and its folder:
 
 ```toml
 [[mint]]
 id = 6300
 name = "GEO_NPC_F1_M300"
-fbx = "creature/6300.fbx"     # the generator's output; adjacent PNGs ship automatically
+fbx = "creature/6300.fbx"     # the script's output; PNGs beside it ship automatically
 ```
 
-Deploy the field once now, so the mod folder has the mint's `3DModel` line (step 3's script adds
-the line itself if it is missing, so this mainly lets you see the model early):
+Deploy the field once, so that the mod folder knows the new id:
 
 ```powershell
-ff9mapkit deploy ff9mapkit/examples/boletta/boletta.field.toml --id 4003 --apply
+ff9mapkit deploy ff9mapkit/examples/boletta/boletta.field.toml --id 4004 --apply
 ```
+
+`4004` is the example field's own id. The deploy replaces any field you already have there.
 
 ## 3. Author its animset
 
-Field NPCs need at least a `stand` clip. `make_creature_anims.py` builds Boletta's idle from
-curves (`new_clip`) and mints it onto her id (`deploy_new_anim`):
+An NPC needs at least a `stand` clip. `make_creature_anims.py` builds Boletta's idle from curves and
+adds it to the mod folder. Give it the full path of the folder you deployed into:
 
 ```powershell
 py ff9mapkit/examples/boletta/make_creature_anims.py "C:\...\FINAL FANTASY IX\FF9CustomMap"
 # -> clip ANH_NPC_F1_M300_IDLE key 60000
 ```
 
-The key is the first free one in that mod folder, so yours may differ (the example's own field
-file says 60001, the key it got on the machine it was made on). Note the number it prints: step 4
-uses it.
+Note the key it prints, because step 4 uses it. The script takes the first free key in that folder, so
+yours may differ. The example's field file says 60001.
 
-What the kit handles for you, and why it matters:
+If you write clips of your own:
 
-- **Field anim keys are 16-bit** end to end (.eb args + engine actor slots are u16) — keys mint in
-  the **60000–65535** band. A larger key silently truncates and the clip never attaches.
-- **The whole skeleton gets keyed**: unkeyed bones are filled with static rest-pose channels, like
-  every real FF9 clip. (Playback only resets keyed bones, and the engine composes its head-focus
-  look offset onto the neck every frame — an unkeyed neck accumulates it into a spinning head.)
-- **Position curves replace `localPosition`** — carry the bone's rest offset in the curve.
-- The clip lands in `Animations/<mintId>/<key>.anim` and registers via a `3DModelAnimation` line.
+- **Keep the key between 60000 and 65535.** The kit picks one in that range. The game cannot use a
+  larger number for a field animation.
+- **A position curve replaces the bone's position,** so include the bone's rest offset in it.
+- **Bones you leave out are held in their rest pose.** The kit adds those channels for you. Without them,
+  the game's own head-turning would add up on every frame and spin the head.
+
+The clip is saved as `Animations/<model id>/<key>.anim` and registered with a `3DModelAnimation` line in
+the folder's `DictionaryPatch.txt`.
 
 ## 4. Place it
 
@@ -102,46 +103,47 @@ What the kit handles for you, and why it matters:
 name = "Boletta"
 model = 6300
 pos = [-220, -350]
-speaker = "Boletta"           # the dialogue-window name tag (`name` is only the object name)
+speaker = "Boletta"           # the name shown in the dialogue window
 dialogue = "Grew here all by myself!"
 anims = { stand = 60000 }     # the key step 3 printed
 ```
 
-Redeploy, **relaunch** (new `3DModel` + anim keys register at startup), ~ → warp to the field.
+Run step 2's deploy again and **relaunch**, because the game reads new model ids and animation keys at
+startup. Then go to the field. With the engine bundle, that is **~** → **Go** → **Warp to field** →
+`4004`.
 
 ## 5. Redeploys keep your anim registration
 
-The deploy reverts the slot's prior deploy before applying the new one, but its revert/re-apply
-now touches **only** the DictionaryPatch lines that deploy owns (this field's `FieldScene`, its minted
-`3DModel` ids, its own `3DModelAnimation` keys) — matched by exact id/key. A clip you registered
-**between** deploys (step 3's script, or `model-anim-new`) is foreign to the field build, so it's preserved
-across redeploys; you don't need to re-run step 3 each time. (It stays idempotent if you do: same clip
-name → same key.) If you ever see the creature frozen in rest pose after a relaunch, check that its
-`3DModelAnimation <key>` line is still in the mod folder's DictionaryPatch.
+You do not need to run step 3 again after each deploy. A deploy replaces only the `DictionaryPatch.txt`
+lines that belong to its own field, so the clip's line stays. Running the script again is harmless: the
+same clip keeps the same key.
+
+If the creature is ever frozen after a relaunch, check that its `3DModelAnimation <key>` line is still in
+the mod folder's `DictionaryPatch.txt`.
 
 ## 6. Blender instead of Python
 
-Prefer sculpting? This replaces step 1:
+This replaces step 1:
 
-1. Export a model as a starting skeleton: `ff9mapkit model-gltf GEO_MAIN_F0_VIV --out start.glb`.
-   Its bones are labeled (`bone012_R_hand`); `--plain-bones` gives raw `bone012` names. Either
-   round-trips.
-2. Replace the geometry in Blender, keep the armature, and export a `.glb`.
-3. Convert it at the mint's id: `ff9mapkit model-import yours.glb --like GEO_MAIN_F0_VIV --id 6300
-   --deploy <a scratch folder>`. `--like` names the model whose rig you started from (6300 is not
-   one of the game's ids, so it can't be worked out). It writes `6300.fbx` under
-   `Models/<type>/6300/` in that folder.
-4. Point step 2's `[[mint]] fbx =` at that `6300.fbx`. Steps 3 and 4 are unchanged.
+1. Export a model whose skeleton you want to use:
+   `ff9mapkit model-gltf GEO_MAIN_F0_VIV --out start.glb`. The bones have readable names
+   (`bone012_R_hand`). Add `--plain-bones` for `bone012`. Both import back.
+2. In Blender, replace the geometry, keep the armature, and export a `.glb`.
+3. Import it at the new id: `ff9mapkit model-import yours.glb --like GEO_MAIN_F0_VIV --id 6300
+   --deploy <a scratch folder>`. Give the folder's full path, because a bare name means a mod folder
+   inside your game. `--like` names the model whose skeleton you started from. The command prints where
+   it wrote `6300.fbx`.
+4. Point step 2's `[[mint]] fbx =` at that `6300.fbx`. Steps 3 and 4 stay the same.
 
-`model-anim-new` (new clips from a Blender action) works on the game's own models, not on a mint;
-for a mint, author clips the step-3 way.
+`model-anim-new` makes clips from a Blender action, but only for the game's own models. For a minted
+model, write the clips as in step 3.
 
 ## Troubleshooting
 
 | Symptom | Meaning |
 |---|---|
-| invisible + field hiccup | the FBX import was rejected — check `Memoria.log` (game root) for the importer exception |
-| visible but frozen in rest pose | the clip didn't attach — anim key unregistered (see §5) or not 16-bit |
-| only the head moves (spins) | no clip is sampling the skeleton — same as frozen, plus head-focus feedback |
-| distorted / exploded geometry | skinning: weights reference wrong bone numbers, or verts not authored in rest space |
-| renders in preview, invisible in game | winding/culling — re-check `calibrate_winding` ran against a real install |
+| invisible, and the field stutters | the game rejected the FBX: check `Memoria.log` in the game folder for the import error |
+| visible but frozen in rest pose | the clip didn't attach: its key isn't registered (see §5) or is above 65535 |
+| only the head moves (spins) | no clip is playing, as above, and the game's head-turning adds up |
+| distorted or exploded geometry | the weights point at the wrong bones, or the mesh wasn't built around the rest position |
+| fine in the preview, invisible in the game | the triangles are wound the wrong way: check that `calibrate_winding` could read your install |

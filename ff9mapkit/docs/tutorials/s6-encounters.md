@@ -6,7 +6,7 @@ track = "S"
 step = 6
 builds_on = ["s5-cutscene-and-music"]
 goal = "Random battles in your field — choose what spawns and how often, and win one."
-requires = ["game", "gui", "assets"]
+requires = ["game", "gui", "assets", "engine-bundle"]
 
 [[tutorial.ui]]
 label = "Battle scene"
@@ -25,52 +25,56 @@ label = "Suggest a test room…"
 widget = "import_field.rooms_btn"
 ```
 
-This step arms random encounters, using the weakest battle pool in the game so a starter party
-can win.
+This step adds random battles. It uses the Goblin and Fang fights from Evil Forest, which a starter
+party can win.
 
-**Starting from:** a room that runs the kit's own script, not the donor's. The rooms from S1-S5
-are **Verbatim** forks, which ship the real field's script whole: on them the **Encounter** section
-only sets the battle music, the donor's own battles (if any) still play, and **Check** says so. To
-add battles, fork a vetted room (**Suggest a test room…**) on **Fields ▸ Import** with the fork mode
-set to **Re-authorable — editable content; you rebuild the logic (advanced)**, give it its own
-**Field id:** (say `4202`) and **Name (optional):** (say `MYROOM3`), and deploy it at its own id
-([S1](s1-fork-and-deploy.md)). A New Field ([tutorial 03](03-original-art-field.md)) works too.
-To make it part of the build, give it a gateway to one of your other rooms and one back, as in
-[S3](s3-gateways.md); S7 then packages all three.
+**Starting from:** a re-authorable fork. The rooms from S1–S5 are **Verbatim** forks, which run the
+real field's own script. On those, the **Encounter** section only sets the battle music, any battles
+the donor had still play, and **Check** says so. To add battles, make a third room:
+
+1. On **Fields ▸ Import**, pick a suggested room (**Suggest a test room…**).
+2. Set the fork mode to **Re-authorable — editable content; you rebuild the logic (advanced)**.
+3. Give it its own **Field id:** (say `4202`) and **Name (optional):** (say `MYROOM3`).
+4. Import it and deploy it at its own id ([S1](s1-fork-and-deploy.md)).
+
+A New Field ([tutorial 03](03-original-art-field.md)) works too. To make the room part of the build,
+add a gateway from it to one of your other rooms and one back, as in [S3](s3-gateways.md). S7 then
+packages all three.
 
 ## 1. Arm the field
 
-In the Editor, open the **Encounter** section. A re-authorable fork brings its donor's own
-encounter with it, if the donor had one, so the section may already be filled in; change it to
-the values below:
+In the Editor, open the **Encounter** section. If the donor room had random battles, a re-authorable
+fork brings them along and the section is already filled in. Change it to these values:
 
 ![The encounter form — battle scene by name, frequency, battle music](../../../docsite/assets/shots/editor-encounter_mist.png)
 
-- **Battle scene** — which monsters spawn: an id or a `BSC_` name; **Browse…** lists them.
-  `BSC_EF_R007` is Evil Forest's pool — the first and weakest battles in FF9.
-- **Frequency (0-255)** — how often walking triggers a battle. The default 255 triggers very
-  often; `64` is a low rate.
-- **Battle music id** — blank keeps the normal battle theme. A value is set on the battle
-  scene, not the room, so it applies wherever that scene is fought in your mod — including the
-  real Evil Forest, while the mod is installed.
+- **Battle scene** — which monsters appear: an id or a `BSC_` name. **Browse…** lists them. Use
+  `BSC_EF_R007`, the Evil Forest fights.
+- **Frequency (0-255)** — how often walking starts a battle. The default, 255, is very often. `64` is
+  a low rate.
+- **Battle music id** — leave it blank for the normal battle theme. The music belongs to the battle
+  scene, so a value here also applies in the real Evil Forest while your mod is installed.
 
-One thing the form does silently but is worth knowing: adding an encounter also adds the
-**after-battle re-entry handler** the field needs — without one, a field freezes when the battle
-returns.
+In the app, **The fight** card under the form fills with a picture of the battle. The screenshot was
+taken without the game's art, so its card is still empty.
+
+The build also adds the code that restarts the field after a battle. Without it, the game would
+freeze when the battle ends.
 
 ## 2. Verify in-game
 
-Deploy, **~ → Reload field**, and walk. (If you set a **Battle music id**, relaunch the game once:
-that line goes into `BattlePatch.txt`, which the game reads only at startup.) **What you should see:** within a stretch of walking, a battle
-starts against Evil Forest monsters; win it, and the party returns to the room, walkable, with
-the field music resumed.
+Deploy, then relaunch the game. The battle music is saved in `BattlePatch.txt`, even when you leave
+the box blank, and the game reads that file only at startup. Warp to the room and walk around.
 
-If battles trigger too often or too rarely, adjust **Frequency** — one change, one deploy, one
-walk: the S2 loop.
+**What you should see:** after some walking, a battle starts against Goblins or Fangs. Win it, and you
+return to the room, can walk again, and hear the field music resume.
+
+If battles come too often or too rarely, change **Frequency**, deploy, and press **~ → Reload field**.
+You need another relaunch only if you change the battle scene or its music.
 
 ## Next
 
 - [S7 — Package a campaign](s7-package-a-campaign.md).
-- Scene pools, per-scene boss music, battle tuning: [`[encounter]`](../FORMAT.md#encounter-optional)
-  · [`[[battle_bgm]]`](../FORMAT.md#battle_bgm-optional-array-of-tables) ·
+- Using several battle scenes: [`[encounter]`](../FORMAT.md#encounter-optional). Music for one battle:
+  [`[[battle_bgm]]`](../FORMAT.md#battle_bgm-optional-array-of-tables). Tuning enemies:
   [BATTLE_DESIGN.md](../BATTLE_DESIGN.md).

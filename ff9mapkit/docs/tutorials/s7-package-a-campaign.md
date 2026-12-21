@@ -21,90 +21,97 @@ label = "Package (zip)…"
 widget = "build_deploy.pack_btn"
 ```
 
-This step bundles the rooms into a campaign: deployable as a unit, entered from New Game, and
-packageable as a zip for players who don't have the toolkit.
+A **campaign** is a set of connected fields you deploy together. This step puts your rooms into one,
+starts New Game in it, and packs it as a zip for players who don't have the toolkit.
 
-**Starting from:** your connected, deployed rooms — the S3 pair and S6's battle room, each with
-its own id and name. This step genuinely needs connected rooms, not a stand-in. To recreate it
-cold: fork two suggested rooms ([S1](s1-fork-and-deploy.md) twice, each deployed under its own id
-and name) and wire a gateway pair between them ([S3](s3-gateways.md)).
+**Starting from:** your connected, deployed rooms: the S3 pair and S6's battle room, each with its own
+id and name. To start fresh, you need at least two connected rooms. Fork two suggested rooms, each
+with its own id and name ([S1](s1-fork-and-deploy.md)), and add a gateway each way
+([S3](s3-gateways.md)).
 
 ## 1. Create the campaign
 
-**Toolbar → Campaign → New Campaign…**: a **Name**, a **Folder** for the campaign, a **Mod folder**
-and a **First field id** (any free value will do: rooms you add keep their own ids, and this is
-only where a brand-new blank room would be numbered). Leave **Mod folder** on `FF9CustomMap`, where your two rooms are already
-deployed: a campaign deploy replaces that whole folder with the campaign, so anything else you
-deployed there is removed (the zip in step 3 gets its own name).
+Choose **Campaign ▸ New Campaign…** in the toolbar and fill in the form:
 
-Then bring the two rooms in: right-click the campaign at the top of the left-hand tree and choose
-**Add existing field…** (or **Ctrl-K** → *Add existing field to campaign…*), and pick the first
-room's `.field.toml`. Do the same for the other rooms. Each room is copied into the campaign folder
-and keeps its own **Field ID**, so S3's gateways still lead where they did; from now on, edit the
-copies the campaign opens. The first room you add is the campaign's entry. A room whose id another
-member already has is refused, as is a room that shares its folder with another project (give it a
-folder of its own first).
+- **Name** — what to call the campaign.
+- **Folder** — where to keep it.
+- **Mod folder** — leave it on `FF9CustomMap`, where your rooms are already deployed. Deploying a
+  campaign replaces that whole folder, so **anything else you deployed there is removed**.
+- **First field id** — the number a new blank room would get. Any free value will do, because the
+  rooms you add keep their own ids.
 
-The **Map** tab shows the result: each member as a card, the entry marked, and the gateways
-between your rooms drawn as connections (Add existing field reads them from each room). **Check campaign** on **Play ▸ Build & Deploy** checks the whole campaign; a door to an id no member has is an error,
-because walking through it would load a black screen.
+Then bring in the rooms:
+
+1. Right-click the campaign at the top of the left-hand tree and choose **Add existing field…**
+   (or press **Ctrl-K** and pick *Add existing field to campaign…*).
+2. Pick the first room's `.field.toml`. The first room you add is the campaign's entry.
+3. Do the same for the other rooms.
+
+Each room is copied into the campaign folder and keeps its own **Field ID**, so S3's gateways still
+work. From now on, edit the copies the campaign opens. A room is refused if another room in the
+campaign has the same id or name. It is also refused if it shares its folder with another project, so
+give it a folder of its own first.
+
+**Maps ▸ Map** shows each room as a card, with the entry marked and your gateways drawn between them.
+Press **Check campaign** on **Play ▸ Build & Deploy** to check all the rooms at once. A gateway to a
+custom id that no room in the campaign has is an error, because walking through it would load a black
+screen.
 
 ## 2. Point New Game at it
 
-On **Play ▸ Build & Deploy**, with the `campaign.toml` open, keep **Deploy to game (reversible)**,
-tick **Wire New Game entry (experimental)**, and press **Build / Deploy campaign**. The deploy
-points New Game at the entry room (the first one you added). A campaign deploy replaces the whole
-folder, New Game entry included, so on a later deploy without the box ticked (it starts unticked
-each session) the Workspace asks first: **Deploy & re-wire** puts the entry back. **Revert
-campaign** undoes the deploy.
+On **Play ▸ Build & Deploy**, with the campaign open:
 
-Relaunch the game: the deploy registers the campaign's fields, and New Game is read at startup.
+1. Keep **Deploy to game (reversible)** selected.
+2. Tick **Wire New Game entry (experimental)**.
+3. Press **Build / Deploy campaign**.
+4. Relaunch the game, so it registers the campaign's fields.
 
-**What you should see:** from the title screen, **New Game** starts in your first room — no warp
-menu, no debug key.
+**What you should see:** after the opening movie, **New Game** starts in your first room.
+
+The box starts unticked each session, and every campaign deploy replaces the whole mod folder,
+including the New Game entry. If you deploy again without the box ticked, the Workspace asks first.
+Choose **Deploy & re-wire** to put the entry back. **Revert campaign** undoes the deploy.
 
 ## 3. Package a zip
 
-Select **Build only — compile every member to the campaign's dist/**, keep **Wire New Game entry
-(experimental)** ticked, press **Build / Deploy campaign**, then **Package (zip)…**. With the box
-ticked, the build puts the New Game entry into `dist/` too: an ordinary mod file (a copy of the
-game's opening script that ends in your first room), which stock Memoria reads. Untick it and the
-zip has no entry; a player would then need the Dream World IX engine's **~ → Go → Warp to field**
-to reach your rooms. In the dialog, **Mod folder:** is the built `dist/` folder;
-set **Folder name in the zip:** to a name of your own (not `FF9CustomMap`, which players already
-use for other mods). The result is a plain mod folder in a zip: a player unzips it into their FF9
-install, adds its name to `Memoria.ini`'s `FolderNames` **and** `Priorities` (same order — a
-`FolderNames`-only edit is silently reverted by the launcher; see
-[Troubleshooting](../TROUBLESHOOTING.md#a-memoriaini-foldernames-edit-keeps-reverting)), and
-New Game starts in your first room — no toolkit on their machine.
+1. Select **Build only — compile every member to the campaign's dist/**.
+2. Keep **Wire New Game entry (experimental)** ticked. The build then puts the New Game entry into
+   `dist/` as an ordinary mod file, which works on stock Memoria. Without it, players would need the
+   Dream World IX engine's **~ → Warp to field** to reach your rooms.
+3. Press **Build / Deploy campaign**, then **Package (zip)…**.
+4. In the dialog, **Mod folder:** is the built `dist/` folder. Set **Folder name in the zip:** to a
+   name of your own. Don't use `FF9CustomMap`: a player may already have that folder for other mods,
+   and the zip would overwrite files in it.
+5. Press **Pack…** and choose where to save the zip.
 
-Two things to know before you share it:
+The player unzips it into their FF9 install and adds its folder name to `FolderNames` **and**
+`Priorities` in `Memoria.ini`, in the same order. If they edit only `FolderNames`, the launcher undoes
+it ([Troubleshooting](../TROUBLESHOOTING.md#a-memoriaini-foldernames-edit-keeps-reverting)). New Game
+then starts in your first room. They don't need the toolkit.
 
-- **One New Game entry wins.** Another mod that also replaces the opening script competes with
-  yours; whichever folder comes first in `FolderNames` decides where New Game goes.
-- **It holds game files.** A forked room ships the game's own art and script for that room, and the
-  New Game entry is the game's opening script with one destination changed, so the zip holds
-  Square Enix data. [PROVENANCE.md](../PROVENANCE.md) explains what the kit itself never ships;
-  whether you share such a zip is your call.
+Before you share the zip:
 
-Your verbatim forks also need the Dream World IX engine bundle for full in-game fidelity
-(letterbox, some after-battle fixes) — point your friend at [ENGINE.md](../ENGINE.md).
+- **Only one mod can own New Game.** If another mod also replaces the game's opening script, the
+  folder listed first in `FolderNames` wins.
+- **The zip holds game files.** A forked room ships the game's own art and script for that room, and
+  the New Game entry is the game's opening script with a new destination. That is Square Enix data.
+  Whether you share it is your call. [PROVENANCE.md](../PROVENANCE.md) explains what the kit itself
+  never ships.
+- **Verbatim forks need the Dream World IX engine** to look and behave fully like the original
+  (letterboxing, some after-battle fixes). Point your players at [ENGINE.md](../ENGINE.md).
 
-**The core track ends here.** The finished mod has connected rooms, an NPC, persistent story
-state, an entry scene, a soundtrack, battles, a New Game entry, and a distributable zip — one pass
-through most of the toolkit's core mechanisms. Two recognizable ones are still untouched: a
-`[[savepoint]]` (see [SAVEPOINT.md](../SAVEPOINT.md)) and branching `[[choice]]` dialogue (see
-[tutorial 08](08-dialogue-cutscene.md)). The rest of the documentation assumes this much.
+The core track ends here. Your mod has connected rooms, an NPC, a chest that remembers being opened,
+a cutscene, music, battles and a New Game entry. Two common features it doesn't use are save points
+([SAVEPOINT.md](../SAVEPOINT.md)) and dialogue choices ([tutorial 08](08-dialogue-cutscene.md)).
 
 ## Where to next
 
-- **Going deeper** — pick a track: [worlds — a custom continent, tutorial 16](16-custom-continent.md),
-  click-authoring from a picture ([tutorial 03](03-original-art-field.md)'s painted-BG path), NPC
-  behavior and minigames ([BEHAVIOR.md](../BEHAVIOR.md), no numbered tutorial yet),
-  [models and characters](10-custom-model.md) (including
-  [a new playable character, tutorial 15](15-playable-character.md)),
-  [battle design](09-battle-background.md), or forking FF9
-  itself ([tutorial 07](07-gui-journey.md) territory).
-- **The CLI track** — everything the core track did, terminal-native: start at
-  [C1 — The CLI: fork, edit, deploy](c1-cli-fork-edit-deploy.md).
-- **The reference** — [`field.toml`](../FORMAT.md), block by block.
+- [Fork a larger part of FF9](07-gui-journey.md) (tutorial 07).
+- [Make a field with your own art](03-original-art-field.md) (tutorial 03).
+- [Edit a character model](10-custom-model.md) (tutorial 10) or
+  [add a playable character](15-playable-character.md) (tutorial 15).
+- [Make a battle background](09-battle-background.md) (tutorial 09).
+- [Put a continent on the world map](16-custom-continent.md) (tutorial 16).
+- [Give NPCs behavior, or build a minigame](../BEHAVIOR.md) (reference, no tutorial yet).
+- [Do the core track from the terminal](c1-cli-fork-edit-deploy.md) (C1).
+- [Look up `field.toml`](../FORMAT.md), block by block.

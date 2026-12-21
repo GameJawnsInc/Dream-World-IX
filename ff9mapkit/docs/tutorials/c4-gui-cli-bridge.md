@@ -5,7 +5,7 @@
 track = "C"
 step = 4
 builds_on = ["c1-cli-fork-edit-deploy"]
-goal = "Map every Workspace action to its CLI verb, using the Output console as the reference."
+goal = "Find the command behind each main Workspace action, using the Output console."
 requires = ["game", "gui", "assets"]
 
 [[tutorial.ui]]
@@ -17,53 +17,51 @@ label = "Point New Game here"
 widget = "build_deploy.set_ng"
 ```
 
-The Workspace and the CLI are one engine with two front doors. This step makes the mapping
-explicit, so either surface can be used where it is strongest — forms for browsing catalogs and
-positions, the terminal for repetition and scripting.
+The Workspace and the command line run the same code on the same files. The Workspace is easier for
+browsing and placing things. The terminal is easier for repeated work and scripts. This page shows
+which command matches each Workspace action.
 
-**Starting from:** C1's fork open in the Workspace — any field project works.
+**Starting from:** C1's fork, open in the Workspace. Any field project works.
 
 ## 1. The console is the reference
 
-Every job the Workspace runs as a command — fork, build, deploy — streams into the **Output**
-console with a timestamped head line. (**Check** is the exception: it runs inside the app and
-writes to the **Problems** panel.) Watching it while clicking is the authoritative mapping: the
-console shows what actually ran, on the current version, for the exact buttons pressed.
+When the Workspace forks, builds or deploys, it runs a command and shows it in the **Output** console.
+Each job starts with a line giving the time and the job's name. The next line, starting with `$`, is
+the command. **Check** is different: it runs inside the app and writes to the **Problems** panel.
 
-Working with it: **Ctrl+F** searches the log; the **Jobs** menu lists past jobs newest-first and
-jumps to one, selecting its span — so the Copy button copies just that job's output. A job's
-output pasted next to its CLI equivalent is the bridge in one screen.
+Press **Ctrl+F** to search the log. The **Jobs** menu lists past jobs, newest first. Picking one
+selects its output, so the Copy button copies only that job.
 
-Do the round trip once, concretely: on **Play ▸ Build & Deploy**, pick **Test slot** and press
-**Build / Deploy**, then read the job the Output console just logged — its head line is the
-command it ran, on your file. Then run the CLI twin as a dry run:
+Try it once. On **Play ▸ Build & Deploy**, pick **Test slot** and press **Build / Deploy**. Read the
+`$` line in the Output console. On a repo checkout it runs `tools\deploy_field.py`, which is the same
+deploy as `ff9mapkit deploy`. Then ask for the same deploy in the terminal as a dry run:
 
 ```powershell
 ff9mapkit deploy myroom\MYROOM.field.toml --id 4003
 ```
 
-**What you should see:** the plan for the same deploy (slot 4003, the same name and folder) —
-the page's claim verified rather than asserted.
+**What you should see:** a plan for the same deploy, with slot 4003, the name `TESTROOM` and the same
+mod folder. Nothing is written.
 
 ## 2. The mapping
 
-The core actions, GUI → terminal:
+The main actions. "Deploy page" means **Play ▸ Build & Deploy**:
 
 | Workspace action | CLI |
 |---|---|
 | Fields ▸ Import → **Import field** | `ff9mapkit import <donor> --out <dir> --verbatim` |
 | Editor forms + **Ctrl-S** | editing the `field.toml` directly ([C2](c2-field-toml-by-hand.md)) |
-| **Check** (toolbar) or **Check logic** (Build tab) → Problems | `ff9mapkit lint <field.toml>` — a superset: it adds unknown-key, flag-band, walkmesh and camera checks |
-| Build tab → **Test slot** + **Build / Deploy** | `ff9mapkit deploy <field.toml> --id <N> --apply` (dry-run without `--apply`; a repo checkout's `py tools\deploy_field.py <field.toml> --id <N>` is the same deploy) |
-| Build tab → **Deploy at its own id** | `ff9mapkit deploy <field.toml> --id <its id> --name <its name> --apply` |
-| Build tab → **In-place on the real field** | `ff9mapkit deploy <fork.field.toml> --id <donor id> --name <its name> --text-block <donor's block> --apply` |
-| Build tab → **Install to game** | `ff9mapkit build <field.toml> --out <game>\FF9CustomMap --mod-name FF9CustomMap --preserve-existing` (the tab snapshots the folder first) |
-| Build tab → **Point New Game here** | `ff9mapkit newgame <id>` |
-| Campaign deploy | `ff9mapkit deploy-campaign <campaign.toml> --apply` |
-| Journey deploy | `ff9mapkit deploy-journey <journeys.toml> --apply` |
+| **Check logic** (Deploy page), or **Check** on the toolbar with a single field open | `ff9mapkit lint <field.toml>`. The toolbar's **Lint** button runs this command and shows it in Output |
+| Deploy page → **Test slot** + **Build / Deploy** | `ff9mapkit deploy <field.toml> --id <N> --apply` |
+| Deploy page → **Deploy at its own id** | `ff9mapkit deploy <field.toml> --id <its id> --name <its name> --apply` |
+| Deploy page → **In-place on the real field** | `ff9mapkit deploy <fork.field.toml> --id <donor id> --name <its name> --text-block <donor's block> --apply` |
+| Deploy page → **Install to game** | `ff9mapkit build <field.toml> --out <game>\FF9CustomMap --mod-name FF9CustomMap --preserve-existing`. The Workspace backs up the folder first; the command does not |
+| Deploy page → **Point New Game here** | `ff9mapkit newgame <id>` |
+| Campaign deploy | `ff9mapkit deploy-campaign <campaign.toml> --apply`. Add `--no-warp` to match an unticked **Wire New Game entry (experimental)** |
+| Journey deploy | `ff9mapkit deploy-journey <journeys.toml> --apply`. Add `--newgame hub` or `--newgame entry` to change New Game |
 | Form editor outside the Workspace | `ff9mapkit edit <field.toml>` |
 
-Spot checks, runnable as-is:
+Try these on C1's fork:
 
 ```powershell
 ff9mapkit lint myroom\MYROOM.field.toml
@@ -71,23 +69,20 @@ ff9mapkit deploy myroom\MYROOM.field.toml --id 30001
 ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply
 ```
 
-The deploy verbs are dry-run by default — the first `deploy` prints what would change, the
-`--apply` writes it. The full flag set for any verb: `ff9mapkit <verb> -h`, or the generated
-CLI reference.
+The first `deploy` only prints the plan. The second one, with `--apply`, writes it. For all the
+options of a command, run `ff9mapkit <command> -h`.
 
 ## 3. Round-tripping is safe
 
-Both surfaces edit the same files, so mixing them is normal: fork in the terminal, position the
-NPC in the Workspace (drag it on the room drawn beside its form), then script batch deploys in the terminal.
-A file changed outside the Workspace shows up on reopen — the file is the truth, not either
-front end.
+Both edit the same files, so you can switch between them. For example, fork in the terminal, drag the
+NPC into place on the room drawn beside its form in the Workspace, then deploy from a script. If you
+change a file outside the Workspace, reopen it there to see the change.
 
-**Track C ends here.** The competence is the same as the core track's; the surface is
-interchangeable.
+This is the last page of Track C.
 
 ## Where to next
 
-- Deeper feature tracks: [the tutorials index](README.md) lists the how-tos and what each needs.
-- The complete verb list, generated from the parser: the CLI reference ([CLI.md](../CLI.md#command-reference) in the repo,
+- More features: [the tutorials index](README.md) lists the how-tos and what each one needs.
+- Every command: the CLI reference ([CLI.md](../CLI.md#command-reference) in the repo,
   `reference/cli/` on the site).
-- Automation depth — slots, reverts, relaunch rules: [C3](c3-deploy-automation.md).
+- Slots, reverts and when to relaunch: [C3](c3-deploy-automation.md).

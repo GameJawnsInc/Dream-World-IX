@@ -3,125 +3,123 @@
 ```toml
 [tutorial]
 track = "D"
-goal = "Wear a stock summon's real bones and camera with your own model."
+goal = "Put your own model on a stock summon's bones and camera."
 requires = ["game", "blender"]
 ```
 
-Wear a stock FF9 summon's real cast — its live bones, its native camera, its damage timing — with
-your **own** model, instead of the donor creature. This is the experimental, engine-adjacent
-sibling of tutorial 10 (character models): same round-trip shape (export → edit in Blender →
-bring it back), a different, higher-stakes payload. Design notes + the full key reference:
-[SUMMONS.md](../SUMMONS.md) / [FORMAT.md — `[[summon]]`](../FORMAT.md#summon-optional-repeatable).
+This tutorial replaces the creature in a stock FF9 summon with your own model. The summon keeps its
+motion, its camera and its damage timing. As in [tutorial 10](10-custom-model.md), you export, edit in
+Blender and bring the result back. Design notes: [SUMMONS.md](../SUMMONS.md). Every key:
+[FORMAT.md — `[[summon]]`](../FORMAT.md#summon-optional-repeatable).
 
-> **This tutorial is command-line and experimental.** The Workspace has no transplant controls yet;
-> run these commands in a terminal ([CLI.md](../CLI.md)). To *look* at a summon first, the
-> Workspace's **Battles ▸ Summons** tab shows its pages and exports its cast for Blender.
+> **This tutorial is command-line and experimental.** The Workspace has no transplant controls yet,
+> so run these commands in a terminal ([CLI.md](../CLI.md)). To look at a summon first, use the
+> Workspace's **Battles ▸ Summons** tab. It shows the texture pages and exports the cast for Blender.
 
-**Prerequisites:** the kit set up with UnityPy; Blender 4.2+; the FF9 install. For the **hybrid**
-lane (recommended, real motion) you also need the custom `memoria-patches` engine bundle built
-with the s58 `SfxHybridDrive` feature — `summon-deploy --arm` will refuse otherwise. The
-**overlay** lane needs nothing but stock Memoria; see the lane table in [SUMMONS.md](../SUMMONS.md#the-two-lanes)
-before you start skinning.
+**Prerequisites:** the kit set up with UnityPy, Blender 4.2+, and the FF9 install. Then pick a lane:
+
+- **hybrid** (recommended): your model follows the summon's own bones live. It needs the
+  [Dream World IX engine bundle](../ENGINE.md) and the Steam version of the game's effect plugin.
+  Arming it (step 5) is refused without both.
+- **overlay**: works on stock Memoria.
+
+Compare them in [Lane choice](#lane-choice-at-a-glance) before you start skinning.
 
 ## 1. Export the rig reference
 
-Both commands below take Bahamut's effect number, `227`. The kit reads that effect out of your
-install's `resources.assets` and keeps a copy, `ef227.bytes`, in its local-only summon folder,
-`%LOCALAPPDATA%\ff9mapkit\summons` on Windows; the overlay lane reads its donor from there too.
-You can also pass a path to an `ef###.bytes` you already have. To keep that folder somewhere else,
-set the `FF9MAPKIT_SUMMON_DIR` environment variable to the folder you want.
+Both commands below take Bahamut's effect number, `227`. The kit reads that effect from your install
+and keeps a copy, `ef227.bytes`, in its summon folder, `%LOCALAPPDATA%\ff9mapkit\summons` on Windows.
+You can also pass a path to an `ef###.bytes` you already have. To use another folder, set the
+`FF9MAPKIT_SUMMON_DIR` environment variable to it.
 
 ```powershell
 ff9mapkit summon-rig-ref 227 --out "$env:LOCALAPPDATA\ff9mapkit\summons\bahamut_rig.glb"
 ```
 
-This is a **skeleton only** — `bone000..bone09N`, no mesh, no clips — the armature to skin your
-own mesh onto. Like `summon-export`/`summon-rig-ref` in general, the output is **local-only by
-design**: a stock summon's rig is still Square-Enix-derived, so the command refuses to write into
-the repo, a mod folder, or the FF9 install (no `--force`). If you want to *see* the donor's motion
-while you work (to judge silhouette/scale, not to copy its geometry), also pull the full creature:
+This is a **skeleton only**, with bones named `bone000`, `bone001` and so on. It is the armature you
+skin your mesh onto.
+
+To see how the summon moves while you work, export the whole creature too:
 
 ```powershell
 ff9mapkit summon-export 227 --out "$env:LOCALAPPDATA\ff9mapkit\summons\bahamut_full.glb" --anims all
 ```
 
-That one is **textured**: the creature's own texture pages and palettes are decoded and embedded as
-one PNG per material part (Bahamut: 6), so what opens in Blender is the dragon as the game draws it
-— useful for judging your own art against the donor's. Pass `--no-textures` for geometry + rig only.
-The decoded pixels are stock content like the rest of the export: same local-only rule, no `--force`.
+That one has the creature's own textures, so you can judge your art against it. Pass `--no-textures`
+to leave them out.
+
+Both files hold Square Enix's data, so keep them on your own machine. The commands refuse to write
+into the repository, a mod folder or the FF9 install, and no flag overrides that.
 
 ## 2. Skin your mesh in Blender
 
-Open `bahamut_rig.glb`. Skin your mesh onto its armature. Three rules carry the whole transplant:
+Open `bahamut_rig.glb` and skin your mesh onto its armature.
 
-- **Keep the bone names and hierarchy exactly.** `bone000..bone09N`, same parent tree
-  `summon-rig-ref` exported. Unity binds an `AnimationClip`'s curves by **hierarchy path**, so a
-  renamed or reparented bone silently stops receiving the donor's motion. Import refuses a renamed
-  bone, a gap in the numbering or a second root, but it does **not** compare the parent tree with
-  the donor's: a reparented bone gets through, so don't move one.
-- **Smooth (multi-bone) weights are fine for your mesh.** The donor creature itself is rigid —
-  exactly one bone per vertex, FF9's own convention — but that's a property of *their* mesh, not a
-  constraint on yours: the engine's skin math (`world_v = boneWorld[k]·inverseBind[k]·v`) doesn't
-  care how many bones influence a vertex.
-- **Bind-pose-is-the-fit-pose.** Whichever pose the armature is in *when you skin* becomes the pose
-  your mesh renders **whole** at — the hybrid drive writes each bone's *absolute* world matrix
-  every frame, and Unity's skin math cancels out exactly at the bind pose. `summon-rig-ref`
-  ships the rig at the **identity rest** by default (`--rest identity`) — for most donors this
-  already *is* their neutral pose (verify against `bahamut_full.glb`'s own clip-0/frame-0
-  silhouette before assuming otherwise). Bind at rest unless you deliberately want your model to
-  read "whole" mid-flight instead of standing still.
+- **Keep the bone names and the hierarchy exactly as exported.** A renamed or reparented bone stops
+  receiving the summon's motion. The import refuses a renamed bone, a gap in the numbering or a
+  second root. It does **not** notice a bone you moved to another parent, so don't move one.
+- **Smooth weights are fine.** The stock creature uses one bone per vertex. Your mesh doesn't have to.
+- **The pose you skin in is the pose your mesh looks whole in.** The rig comes in its rest pose, which
+  is the neutral pose for most summons. Check it against the first frame of `bahamut_full.glb`. Skin
+  at rest unless you want the model to look right in some other pose.
 
-Texture note: keep material texture paths as **bare filenames** (e.g. `Thomas_d.png`, no folder) —
-the deployed FBX resolves textures relative to its own folder, and a bare name is what
-`summon-import`/`summon-deploy` validate for (they also accept an explicit `--textures` list if
-your PNGs don't sit next to the model file).
+**Textures.** Use a bare file name in the material (`Thomas_d.png`, no folder). Textures inside a
+`.glb` are extracted for you. For a ready `.fbx`, put the PNGs beside it, or list them with
+`--textures`.
 
-**The raw-unit export.** `summon-rig-ref`/`summon-export` emit their `.glb` at the same
-Blender-friendly `DEFAULT_SCALE = 0.01` every ordinary model export uses (FF9's hundreds-of-units
-models → a few metres) — good for working in Blender, wrong for the engine, which reads FBX
-vertex/bind data as **raw FF9 units** verbatim. The kit's ordinary model round-trip
-(`model-gltf`/`model-import`) already closes this gap for you: the exported `.glb` carries a scale
-stamp, and the return trip reads it back out with no extra flags (`docs/CUSTOM_MODELS.md`).
-`summon-import` follows the same convention (`--scale`, default `0.01` — the `summon-rig-ref`
-export scale, `models/gltf.py:DEFAULT_SCALE`); if your Blender export ever comes back the wrong
-size in-game, that's the flag to check.
+**Scale.** The rig is exported at 0.01 of the game's size, so it opens a few metres tall in Blender.
+`summon-import` scales a `.glb` back up. If your model comes out the wrong size in the game, change
+its `--scale` (default `0.01`). A ready `.fbx` ships as it is, so its mesh must already be in the
+game's own units.
 
 ## 3. Bring it back — `summon-import`
 
 ```powershell
-ff9mapkit summon-import thomas_skinned.glb --donor 227 --lane hybrid --mod-folder FF9CustomMap
+ff9mapkit summon-import thomas_skinned.glb --donor 227 --lane hybrid --private-ef 84 --mod-folder FF9CustomMap
 ```
 
-Accepts either a Blender `.glb`/`.gltf` (converted through the model pillar's glTF importer) or a
-ready `.fbx` (validated + deployed as-is). Checks the bone names and the single root (see the rules
-above) and stages your model at `Models/<type>/<id>/<id>.fbx` in the given mod folder. **Hybrid lane:** that's the whole model
-deploy — no clips, the drive supplies all motion from the live donor bones. **Overlay lane:** it
-additionally exports the donor's decoded clips as `.anim` (the kit's existing
-`models/anim.py:clip_to_anim_json` writer — no new clip format) plus the `.sfxmodel` manifest and
-`FileList.txt` that reference them. `--dry-run` stages everything under the local summon folder
-(`%LOCALAPPDATA%\ff9mapkit\summons\m2_import_stage\<mod folder>`) instead of touching the live mod folder.
-Every deploy writes `revert_summon_<id>.py` into the mod folder's `.summon-revert\` folder; run it
-with Python to undo that deploy (it needs the kit installed).
+`--private-ef` is the effect number your summon is cast under. Use `80`, `84` or `91`, which the game
+leaves empty. If you leave the option out, the kit takes the lowest free number, `18`, and the game may
+then apply the damage at once.
+
+It takes a Blender `.glb` or `.gltf`, or a ready `.fbx`. It checks the bone names and the single root,
+then writes your model into the mod folder, at `Models/<type>/<id>/<id>.fbx`. The overlay lane also
+exports the summon's motion as animation clips and writes the files that list them.
+
+- Add `--dry-run` to write into
+  `%LOCALAPPDATA%\ff9mapkit\summons\m2_import_stage\<mod folder>` and leave the live mod folder
+  alone.
+- Every deploy writes `revert_summon_<id>.py` into the mod folder's `.summon-revert\` folder. Run it
+  with Python to undo that deploy. It needs the kit installed.
 
 ## 4. Author the `[[summon]]` block
+
+Add this to a field's `.field.toml`:
 
 ```toml
 [[summon]]
 donor = 227                    # Bahamut
-model = "thomas_skinned.glb"    # a Blender .glb is converted, as summon-import does; an .fbx ships as is
-lane  = "hybrid"                # or "overlay" for a DLL-free build
+model = "thomas_skinned.glb"    # a .glb is converted, as summon-import does; an .fbx ships as is
+lane  = "hybrid"                # or "overlay" for stock Memoria
+private_ef = 84                 # the effect number your ability will cast
 ```
 
-`ff9mapkit build`/`lint` validate this block (bad lane, a `private_ef` that collides with the
-donor, an unresolvable `donor`, a missing model file, etc. are all caught offline) and print the
-cast-trigger reminder below — `--from-toml your_field.toml` on either CLI verb reads the block
-straight out of the file instead of repeating its keys as flags. Building the field itself only
-*validates* this block; step 3 (`summon-import`) or step 5 (`summon-deploy`) is what actually
-stages the model/`.seq`/DictionaryPatch line.
+For a summon other than Bahamut on the hybrid lane, also set `hide_mask` and `node_count`. Their
+defaults (`"0x3"` and `93`) are Bahamut's; see
+[FORMAT.md](../FORMAT.md#summon-optional-repeatable).
 
-Point your summoning ability's `vfx1` at the block's `private_ef` id (the deploy verbs print which
-id they picked, or set one yourself) — this is the ordinary `authoring-ff9-battles` step, not
-something `[[summon]]` does for you.
+On the overlay lane, nothing hides the summon's own creature for you. List its mesh keys in
+`hide_meshes` to hide it; the same section of FORMAT.md describes the key.
+
+`ff9mapkit lint` and `ff9mapkit build` check this block and catch a wrong lane, an unknown donor or a
+missing model file. They don't deploy the summon. `summon-import` (step 3) and `summon-deploy`
+(step 5) do that. Both can read the block with `--from-toml your_field.toml`, but `summon-import` still
+needs the model file on its command line.
+
+Last, point your summoning ability at the new effect. Set the ability's `vfx1` to the block's
+`private_ef` number (`84` here). Nothing sets it for you, and until it is set, casting the ability
+doesn't play your summon. Abilities are `[[battle_action]]` blocks:
+[BATTLE_DESIGN.md](../BATTLE_DESIGN.md).
 
 ## 5. Arm the hybrid lane (hybrid only) and cast
 
@@ -129,52 +127,51 @@ something `[[summon]]` does for you.
 ff9mapkit summon-deploy --from-toml my_field.toml --arm
 ```
 
-Step 3 and this step each deploy the model. If you ran step 3, first copy the `id`, `name` and
-`private_ef` it printed into the `[[summon]]` block; otherwise this step mints a second copy at the
-next free id.
+Step 3 and this step each deploy the model. If you ran step 3, first copy the `id` and `name` it
+printed into the `[[summon]]` block. Otherwise this step makes a second copy at the next free id.
 
-Does the asset deploy (rows 1/1b/2 — same as step 3) and, because `--arm` is present, writes/
-updates `Memoria.ini [SfxHybrid]` — backed up first, diff printed — **after** confirming the
-deployed engine actually contains the s58 `SfxHybridDrive` feature (a stock engine gets a clear
-refusal, not a silent no-op). Omit `--arm` to stage the assets and print the `[SfxHybrid]` block
-without writing it — the confirm-first shape every engine-config mutation in this kit uses.
-Arming is the one relaunch-gated step; the model/`.seq` themselves are recast-only (~ → Reload
-field, or a fresh cast, picks them up with no relaunch). After the arm: relaunch once, cast the
-ability, and watch your model fly the donor's real cast. Overlay-lane builds skip the arm entirely
-— nothing to arm on a stock engine.
+`--arm` switches the hybrid lane on in `Memoria.ini`, in a `[SfxHybrid]` section. It backs the file up
+first and prints what changed. It refuses if your engine doesn't have the hybrid feature, or if your
+game's `FF9SpecialEffectPlugin.dll` isn't the Steam build. In either case, use the overlay lane.
+Without `--arm`, the command deploys the model and prints the section for you to read.
+
+On the overlay lane, run the same command without `--arm`. There is nothing to switch on.
+
+**Relaunch the game once**, on either lane: a new model id and the `[SfxHybrid]` section are both read
+at launch. After that, later changes to the model or its motion show on the next cast, with no
+relaunch. Cast the ability.
+
+**What you should see:** your model flying the summon's own cast, under its camera.
 
 ## Design-risk flag — read before you invest hours in skinning
 
-A mesh can pose **perfectly** — every bone lands exactly where the donor's bone lands — and still
-**look wrong**, because your silhouette and the donor's silently disagree (a boxy vehicle's flat
-panels riding a dragon's flex; a two-legged biped riding a four-legged gait). This is a judgment
-call the kit cannot make for you. Before committing to final art, scrub your retarget against the
-full donor clip set (`summon-export --anims all` from step 1) and picture your mesh moving through
-each one.
+A model can follow every bone perfectly and still look wrong, because its shape doesn't suit the
+motion. A boxy vehicle looks odd bending like a dragon, and so does a two-legged figure on a
+four-legged walk. The kit can't judge that for you. Before you finish the art, play through every clip
+in `bahamut_full.glb` and picture your model in each one.
 
 ## Lane choice, at a glance
 
 | | hybrid (default) | overlay |
 |---|---|---|
-| Motion | the donor's real live bones | the donor's motion, decoded once to `.anim` clips in your mod folder |
-| Camera / big staging (fly-by, scale sweep) | inherited for free | the donor's, by default (`staging = "donor"` nests the donor cast), or hand-authored curves |
-| Engine | custom `memoria-patches` build (s58) required | stock Memoria |
-| Fidelity | the proven ceiling — real articulation + real camera | flapping motion only unless you also supply staging |
+| Motion | follows the summon's real bones as it plays | the summon's motion, copied once into animation clips in your mod folder |
+| Camera and big moves (fly-by, growing and shrinking) | the summon's own | the summon's own by default (`staging = "donor"`), or curves you write |
+| Engine | the Dream World IX engine bundle, with the Steam effect plugin | stock Memoria |
+| Closeness to the original | closest | the body moves as in the original; its travel comes from the staging |
 
 ## Provenance, one more time
 
-Everything a stock summon's own bytes touch stays local (`summon-export`/`summon-rig-ref` refuse
-any path under the repo, a mod folder, or the install — no `--force`). Your own retargeted model,
-and everything `summon-import`/`summon-deploy` stage from it, land in **your own** mod folder and
-are yours — the same footing as any other verbatim-fork carry.
+Anything exported from a stock summon stays on your machine. Your own model, and what
+`summon-import` and `summon-deploy` make from it, goes into your own mod folder. On the overlay lane
+that folder also holds motion clips taken from the stock summon.
 
 ## Command map
 
 | step | command |
 |---|---|
 | rig only (to skin) | `summon-rig-ref` |
-| rig + mesh + clips (to preview the donor's motion) | `summon-export` |
-| validate the `[[summon]]` block | `ff9mapkit build`/`lint` (`content/summon.py`) |
-| bring your retarget back | `summon-import` |
-| deploy assets + arm the hybrid engine feature | `summon-deploy [--arm]` |
-| wire the cast trigger | an ordinary `vfx1` on the summoning ability (`authoring-ff9-battles`) |
+| rig, mesh and clips (to see the motion) | `summon-export` |
+| check the `[[summon]]` block | `ff9mapkit lint` or `ff9mapkit build` |
+| bring your model back | `summon-import` |
+| deploy, and switch on the hybrid lane | `summon-deploy [--arm]` |
+| make an ability cast it | `vfx1` on the ability ([BATTLE_DESIGN.md](../BATTLE_DESIGN.md)) |

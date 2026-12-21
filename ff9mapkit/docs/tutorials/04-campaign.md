@@ -2,18 +2,20 @@
 
 ```toml
 [tutorial]
-goal = "import-chain a connected slice of FF9 into one mod."
+goal = "Fork a connected region of FF9 into one mod with import-chain."
 requires = ["game", "assets"]
 ```
 
 > **This is the command-line route.** In the Workspace, **Fields ▸ Import ▸ Browse FF9 regions…**
-> forks a region into a campaign, and [07 — Fork FF9 in the Workspace](07-gui-journey.md) walks the
-> whole flow from fork to New Game. Use this page for scripting or expert use.
+> forks a region into a campaign, and [07 — Fork FF9 in the Workspace](07-gui-journey.md) goes from
+> fork to New Game. Use this page if you want to script it.
 
-`import-chain` walks FF9's door graph from a seed field and forks the whole connected slice —
-fields, gateways, encounters, music — into one multi-field mod with a single `campaign.toml`.
-This example forks the Ice Cavern (fields 300–311; 312 sits in the next zone and is reported as
-an exit seam).
+A **campaign** is a set of connected fields built and installed as one mod. `import-chain` starts at one
+field, follows its doors, and forks every field it reaches, with their exits, encounters and music. It
+writes one `campaign.toml` that lists them.
+
+This example forks the Ice Cavern, fields 300 to 311. Field 312 is in the next zone, so it is reported
+as an exit.
 
 **Prerequisites:** the kit set up with UnityPy ([SETUP.md](../../../SETUP.md)).
 
@@ -23,41 +25,55 @@ an exit seam).
 ff9mapkit import-chain 300 --zones iccv --max-fields 20 --dry-run
 ```
 
-Prints the adjacency list before anything is written: the member fields, the spine and branches,
-story-flag gating, termini (worldmap exits), and seams that cross out of the selected zone.
+This writes nothing. It prints each field with the fields its doors lead to, its encounters and its
+music, and marks doors that depend on the story. Below that it lists doors that leave the zone, warps
+made by the scripts, and exits to the world map.
 
-Scoping levers:
+To choose what gets forked:
 
-- `--zones <codes>` — stay inside the named zone(s).
-- `--whole-zone` — the seed's entire zone.
-- `--ids <ranges>` (e.g. `--ids 100-117`) — an exact id set. A place's story revisits are separate
-  id clusters sharing one zone, so this scopes the fork to **one story-state visit**. The region
-  catalog (the Workspace's *Browse FF9 regions…* picker, backed by `data/region_catalog.toml`) is
-  organized this way.
-- `--verbatim` — fork each member with its real script and text (see [tutorial 01](01-first-fork.md)).
+- `--zones <codes>` stays inside the zones you name.
+- `--whole-zone` takes every field in the starting field's zone, including rooms no door leads to.
+- `--ids <ranges>` (e.g. `--ids 100-117`) takes exactly those fields. When the story returns to a place,
+  FF9 uses a separate set of ids for it, so this lets you fork a single visit. The Workspace's
+  **Browse FF9 regions…** list is split the same way.
+
+Add `--verbatim` to copy each field's real script and text (see [tutorial 01](01-first-fork.md)). It
+goes on the fork command in the next step.
 
 ## 2. Fork
 
 ```powershell
-ff9mapkit import-chain 300 --zones iccv --id-base 4100 --campaign-name ICE_CAVERN --out campaign\ice
+ff9mapkit import-chain 300 --zones iccv --id-base 4100 --campaign-name ICE_CAVERN --mod-folder FF9CustomMap-ice --out campaign\ice
 ```
 
-Writes one project directory per member (`campaign\ice\IC_*\`), each a normal single-field project,
-plus `campaign\ice\campaign.toml` — the manifest with members, retargeted in-chain gateways, and
-the seams left to author. In-chain doors already point at the new ids.
+The forked fields get ids 4100 to 4111. If you already use any of those, give `--id-base` another number.
+The ids a fork gets by itself also start at 4100. Each one is a normal field project in its own folder
+(`campaign\ice\IC_*\`). `campaign\ice\campaign.toml` lists the fields, the doors between them, the
+exits that leave the region, and the mod folder to install into. Doors inside the region already point
+at the new ids.
 
-A fresh fork still comes with lint warnings — about a dozen on the Ice Cavern. Typical ones: an
-exit that is story-conditional in the real game (all its branches arm at once on a fork until you
-give each a `requires_flag`), a door whose entrance number the destination room has no arrival
-spot for, an object whose text the fork didn't carry (re-import with `--carry-text`). Each warning
-names its fix; read them with `lint-campaign` (§4) before you deploy.
+A new fork comes with lint warnings, about a dozen on the Ice Cavern. Read them with `lint-campaign`
+(§4) before you deploy. Common ones:
+
+- Two exits in the same spot. In the real game the story decides which one is open. In the fork both
+  are open until you give each a `requires_flag`.
+- A door whose entrance number has no arrival spot in the next room. The player appears at that room's
+  default spawn instead.
+- A door to a field you didn't fork. With `--verbatim` it takes the player into the real game. Without it
+  the door is left out (§3).
+- A warp in a cutscene to a field you didn't fork. If it runs, the player ends up in the real game, and a
+  scene they can't skip can get stuck there.
 
 ## 3. Edit members
 
-Each member's `field.toml` is editable exactly as in tutorials [01](01-first-fork.md)/[03](03-original-art-field.md):
-add NPCs, chests, a `[[savepoint]]`, retarget the printed seam gateways (exits that led outside
-the forked slice), repaint editable layers. Campaign-scoped story flags go in `campaign.toml`
-(see [FORMAT.md](../FORMAT.md#story-flags--branching)).
+Edit each field's `field.toml` as in tutorials [01](01-first-fork.md) and
+[03](03-original-art-field.md): add NPCs, chests or a `[[savepoint]]`.
+
+In a fork made without `--verbatim`, doors that led outside the region are `SEAM` comments in the field
+files. To use one, write a `[[gateway]]` there with a target of your own.
+
+Story flags shared by the whole campaign go in `campaign.toml` (see
+[FORMAT.md](../FORMAT.md#story-flags--branching)).
 
 ## 4. Build and validate
 
@@ -66,31 +82,36 @@ ff9mapkit lint-campaign campaign\ice\campaign.toml
 ff9mapkit build-all campaign\ice\campaign.toml --out dist\ice
 ```
 
-`build-all` compiles every member into **one** mod folder: a single `DictionaryPatch` with all the
-field ids, a merged `BattlePatch`, and a `ModDescription.xml`. Cross-field lint verifies every
-edge resolves, ids are distinct and ≥ 4000, and text blocks don't collide.
+`lint-campaign` checks that every door leads to a real field, and that the fields' ids are valid and all
+different. `build-all` builds every field into one mod folder. Use it to check the build or to make a
+folder to share. The deploy below does its own build.
 
 ## 5. Deploy and wire New Game
 
 ```powershell
-ff9mapkit deploy-campaign campaign\ice\campaign.toml --mod-folder FF9CustomMap-ice --entry IC_ENT
-ff9mapkit deploy-campaign campaign\ice\campaign.toml --mod-folder FF9CustomMap-ice --entry IC_ENT --apply
+ff9mapkit deploy-campaign campaign\ice\campaign.toml
+ff9mapkit deploy-campaign campaign\ice\campaign.toml --apply
 ```
 
-Member names derive from the FBG map token (`fbg_n05_iccv_map085_ic_ent_0` → `IC_ENT`); omitting
-`--entry` uses the manifest's entry. Dry-run first (the default) — it prints the full plan.
-`--apply` snapshots the target folder, installs the campaign, re-points New Game at the entry
-field (recreating the New Game override from the stock file if there is none yet), and writes a
-revert script. If the campaign sets the party's starting state (start-state CSVs), those go
-into your highest-priority mod folder (usually `FF9CustomMap`), not the campaign's own folder,
-since the game reads them from there; the dry-run names the folder, and the revert restores it.
+The first command only prints the plan. With `--apply`, the deploy backs up the mod folder, replaces
+everything in it with the campaign, makes New Game start in the entry field, and writes a revert script.
 
-Add the mod folder to `Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order — the
-launcher rewrites `FolderNames` from `Priorities`) and relaunch once so the new ids register.
-New Game now lands on the entry field; with the engine bundle, **~ → Go → Warp** reaches any
-member directly thereafter.
+The entry is the field you started from, here `IC_ENT`. To start somewhere else, add `--entry` with
+another field's name. Names come from the field's background folder
+(`fbg_n05_iccv_map085_ic_ent_0` → `IC_ENT`).
+
+If the campaign sets the party's starting state, that part goes into your highest-priority mod folder
+(usually `FF9CustomMap`), because the game reads it from there. The dry run names the folder, and the
+revert restores it.
+
+Add `FF9CustomMap-ice` to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the
+same order. Put it above any other folder that changes New Game, because the first one in the list wins.
+The launcher rewrites `FolderNames` from `Priorities`.
+
+Then relaunch the game so the new ids register. New Game now starts in the entry field. With the engine
+bundle, **~ → Go → Warp to field** takes you to any of the forked fields.
 
 ## Next
 
-- Chain several campaigns into a selectable arc: [05 — Assemble a journey](05-journey.md)
+- Put campaigns behind a menu the player picks from: [05 — Assemble a journey](05-journey.md)
 - What a fork does and doesn't reproduce: [FORK_FIDELITY.md](../FORK_FIDELITY.md)

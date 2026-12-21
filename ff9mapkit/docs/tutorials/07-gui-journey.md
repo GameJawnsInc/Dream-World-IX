@@ -2,98 +2,101 @@
 
 ```toml
 [tutorial]
-goal = "Fork a multi-arc slice of the game in the Workspace, edit a line, deploy."
+goal = "Fork several regions of the game in the Workspace, change a line of dialogue, and play the result."
 requires = ["game", "gui", "assets"]
 ```
 
-Fork a multi-arc slice of *Final Fantasy IX* into a journey, change one line of its real dialogue,
-deploy it, and play it back — the full **fork → edit → deploy → play** loop at game scale,
-entirely in the Workspace GUI.
+On this page you copy the opening of *Final Fantasy IX* into a mod, change one line of its dialogue,
+install it and play it, all in the Workspace. A copied region is called a **campaign**. Campaigns
+played one after another make a **journey**.
 
-**Starting from:** Dream World IX installed and set up ([SETUP.md](../../../SETUP.md)), with the
-engine patches installed for fork fidelity — the installer's default, or **Settings** ▸
-**Setup & health…** ▸ **Install engine patches…** ([ENGINE.md](../ENGINE.md)). Open
-**Dream World IX (Workspace)** from the Start menu (or run `ff9mapkit-workspace` in a terminal; from
-a source checkout, `py apps\ff9_workspace.pyw` with the `gui` and `assets` extras installed).
+**Starting from:** Dream World IX installed and set up ([SETUP.md](../../../SETUP.md)), with its engine
+patches. Copied fields need the patches to behave like the originals. The installer adds them by default.
+If you skipped them, use **Settings** ▸ **Setup & health…** ▸ **Install engine patches…**
+([ENGINE.md](../ENGINE.md)).
 
-Start with a small slice — one or two arcs; regions can be added at any time.
+Open **Dream World IX (Workspace)** from the Start menu, or run `ff9mapkit-workspace` in a terminal.
+From a source checkout, run `py apps\ff9_workspace.pyw` with the `gui` and `assets` extras installed.
 
 ## 1. Create the journey
 
-1. Toolbar → **Journey** → **New Journey**.
-2. **Type:** *Multi-campaign arc*.
-3. Fill **Hub name**, **First journey id**, and **First journey name** (any identifiers), and pick
-   an empty working **folder**.
-4. Click **Pick FF9 regions…** and tick a starting slice. The opening, from the theater ship to
-   Evil Forest, is five rows: *Prima Vista* [tshp], *A. Castle*, *Alexandria*, *Prima Vista*
-   [bshp] and *Evil Forest*. Each region you tick becomes its own forked campaign; **Add
-   selected** adds them.
-5. **OK** writes a `journeys.toml` into the folder and opens it in the **Editor** tab.
+1. On the toolbar, open **Journey** and choose **New Journey…**.
+2. Under **Type**, pick **Multi-campaign arc**.
+3. Type a **Hub name** and a **First journey name**. **First journey id** can hold only letters, digits
+   and underscores. Set **Folder** to an empty folder.
+4. Click **Pick FF9 regions…** and tick the regions to copy. The opening, from the theater ship to
+   Evil Forest, is five rows: *Prima Vista [tshp]*, *A. Castle*, *Alexandria*, *Prima Vista [bshp]* and
+   *Evil Forest*. Click **Add selected**. Each region becomes its own campaign. You can start with one or
+   two and add more later.
+5. Click **OK**. The Workspace writes a `journeys.toml` into the folder and opens it in the **Editor**
+   tab.
 
-![The FF9 region catalog — every forkable zone by story-state visit, with seed ids and field counts. Shown here as the Import tab opens it; the New Journey picker lists the same regions](../../../docsite/assets/shots/fork-regions_mist.png)
+![The list of FF9 regions, one row per visit in the story, with each region's starting field id and number of fields. This is the list as the Import tab opens it. The New Journey list has the same regions](../../../docsite/assets/shots/fork-regions_mist.png)
 
 ## 2. Fork the game data
 
-If base templates are not yet extracted, the Import tab's **Regenerate base templates** button
-does it (the toolkit ships no Square Enix data; everything is derived from the local install).
+The toolkit contains no game data. It copies what it needs from your own install. If setup hasn't
+extracted the base templates yet, click **Regenerate base templates** on the Import tab first.
 
-1. Click **Fork all missing**. Each selected region is forked from the game's own files — expect
-   a few minutes for the opening's five regions. To restart with a different selection, delete the
-   journey directory and recreate it.
-2. The working folder now holds one directory per zone, one per field inside it. Per field:
-   `<NAME>.field.toml` (the project file, e.g. `PRIM_TH_CGR.field.toml`), `atlas.png` (the background texture atlas), `sps/` (particle
-   effects), plus the script/text sidecars.
-3. Click **Fill entry from forks** to wire the journey entry to the forked opening field.
+1. On the journey's page in the Editor tab, click **Fork all missing**. The Workspace copies each region
+   from your game files. The opening's five regions take a few minutes. To start over with other regions,
+   delete the journey's folder and create it again.
+2. The folder now holds one folder per region, with one folder per field inside it. Each field has
+   `<NAME>.field.toml` (the project file, e.g. `PRIM_TH_CGR.field.toml`), `atlas.png` (the background
+   art), and its script and text files. Fields with particle effects also have an `sps` folder.
+3. Click **Fill entry from forks**. This sets the journey to start in the opening field.
 
 ## 3. Edit a line of real dialogue
 
 1. In the tree, double-click (or select and press Enter) **prima_vista** to open it, then its
    opening field (**PRIM_TH_CGR**).
-2. Open its **Script (verbatim .eb)** node.
+2. Open **Script (verbatim .eb)** under it.
 3. Open **entry 17: player GEO_MAIN_F0_ZDN** → **Player idle loop · tag 1**.
 4. Find the line `"Sure is dark..."`, click the **Edit…** button on its row, and change the text.
-5. **Ctrl-S** (or the editor's **Save** button). The edit is saved as a `[[logic_edit]]` entry in
-   that field's `.field.toml` and applied when the field builds; the forked script itself is not
-   rewritten.
+5. Press **Ctrl-S** or click **Save**. The change is saved in the field's `.field.toml` as a
+   `[[logic_edit]]` block and applied when the field is built. The copied script file is not changed.
 
 ## 4. Check the logic
 
-1. Go back to the journey: double-click (or Enter) the journey's row at the top of the tree. A
-   single click is not enough — while you were inside *prima_vista*, Build & Deploy pointed at
-   that campaign, and returning to the journey points it back at `journeys.toml`. Then open the
-   **Build & Deploy** tab and check its buttons read **Check journey** and **Build / Deploy
-   journey**.
-2. With the deploy mode on **Preview deploy playbook (dry-run)**, click **Check journey**.
-3. Warnings list fields the fork slice references but does not carry (e.g. field 652, Qu's Marsh,
-   used by a post-Evil-Forest ATE). These are playable-up-to gaps, not blockers: the journey runs
-   until the missing beat, then hands back to the base game. Fix them now (step 5) or later.
+1. Go back to the journey: double-click its row at the top of the tree, or select it and press Enter. A
+   single click doesn't open it.
+2. Open the **Build & Deploy** tab. Its buttons should read **Check journey** and **Build / Deploy
+   journey**. If they don't, the tab still points at *prima_vista*, so open the journey's row again.
+3. Click **Check journey**. The results appear in the Problems panel.
+
+With the five opening regions, expect one warning: *evil_forest* has forced warps to fields 652, 1201
+and 1205, which you didn't copy. A forced warp takes the player out of your journey and into the real
+game, and a cutscene the player can't skip can get stuck there. You can deploy and play up to that point.
+To copy the missing fields too, do step 5.
 
 ## 5. Patch coverage gaps (optional)
 
-1. In the journey's page in the Editor, click **Add region to arc…**.
-2. Check the regions containing the reported field ids (regions are listed by seed id — e.g.
-   *Marsh (seed 650)* covers 652), then **Add selected**.
-3. **Fork all missing** again to fetch the new regions. Repeat as coverage warnings surface.
+1. On the journey's page in the Editor tab, click **Add region to arc…**.
+2. Tick the regions that contain the reported fields, then click **Add selected**. Each row shows the id
+   its region starts from: *Marsh (seed 650)* contains 652, and *A. Castle (ids 1200+)* contains 1201 and
+   1205.
+3. Click **Fork all missing** again to copy the new regions, then check the journey again. New regions can
+   bring new warnings.
 
 ## 6. Deploy
 
-1. In **Deploy journey**, switch the mode to **Deploy journey to game (one-shot: campaigns →
+1. On **Build & Deploy**, under **Deploy journey**, pick **Deploy journey to game (one-shot: campaigns →
    links → hub, reversible)**.
 2. Under **New Game landing**, select **Wire New Game → straight into the opening (no menu; keeps
    the real FMV)**.
-3. Optional: check **Single mod folder** to merge the whole journey into one `FolderNames` entry
-   (a re-deploy then re-merges the whole journey). Unchecked, each region gets its own folder.
-4. Click **Build / Deploy journey**. The Problems panel should end with the deploy summary.
-5. Register the printed mod folder name(s) in `Memoria.ini [Mod] FolderNames` **and** `Priorities`
-   (same order — the launcher rewrites `FolderNames` from `Priorities` at every Play click), or use
-   the Memoria launcher itself. Folder order does not affect dialogue — each forked region owns its
-   text blocks.
+3. Optional: tick **Single mod folder** to put the whole journey in one mod folder. You then have to
+   deploy the whole journey again after each change. Unticked, each region gets its own folder.
+4. Click **Build / Deploy journey** and confirm. When it finishes, the Problems panel says whether it
+   worked, and the end of the Output console lists the mod folders to turn on.
+5. Turn on those folders, in the order listed. Use the Memoria launcher, or add them to both
+   `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the same order. The launcher
+   rewrites `FolderNames` from `Priorities` each time you click Play.
+6. Relaunch the game if it is running. New field ids register only at startup.
 
-Compatibility note: the toolkit is tested alongside Moguri Mod (+ Moguri Video); keep backups of
-any other mod folders before stacking.
+The toolkit is tested alongside Moguri Mod and Moguri Video. If you use other mods, back up their folders
+first.
 
 ## 7. Verify
 
-Launch the game → **New Game**. The opening FMV plays, and the first spoken line is the edited
-text. From here the forked slice plays like the original game — every further edit is a re-deploy
-away.
+Launch the game and choose **New Game**. The opening movie plays, and the first spoken line is the one
+you changed. After any further edit, deploy again.
