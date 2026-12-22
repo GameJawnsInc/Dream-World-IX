@@ -75,8 +75,9 @@ class Picture:
         self.rgb[:] = np.where(((rows < self.eye.horizon + 5) & (self.eye.horizon > 0))[:, None, None], rgb(top) * (1 - t) + rgb(low) * t, self.rgb)
 
     def dark(self, ambient=0.12):
-        """A room lit by its lamps alone: call it first, then ``lamp``."""
+        """A room lit by its lamps alone, and black where nothing is drawn: call it first, then ``lamp``."""
         self.ambient, self.sunlit = ambient, 0.0
+        self.rgb[self.depth == 0] = 0.03
 
     def lamp(self, at, color="#ff9a35", power=1.5, reach=500.0):
         """A light at (east, north, up) for all that is drawn after it; ``reach`` is where it has fallen to half."""

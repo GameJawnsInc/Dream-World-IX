@@ -1,0 +1,46 @@
+# A first look, before anything is agreed: Vivi and Quina at level 22 against the antlion the Lodger will be copied from. It answers one
+# question: is the stock fight anywhere near a boss for this pair? The gear is a placeholder (shop gear of that part of the game).
+#
+#   cd ff9mapkit
+#   py -m ff9mapkit battle-sim ../studies/glasswick/balance/first-look.toml
+#
+# READ THIS FIRST: the simulator cannot compute a blow with a fork (Weapons.csv gives them formula 5) and its careful player heals with
+# potions only, so Quina does no damage here and never casts White Wind. No number for this pair is worth agreeing before both are in.
+
+label = "Glasswick, a first look at the boss: level 22 against the stock antlion"
+tries = 400
+seed = 1
+
+[timing]
+mode = "together"
+
+[bag]
+Potion = 10
+"Hi-Potion" = 5
+"Phoenix Down" = 3
+
+[[party]]
+who = "vivi"
+level = 22
+equipment = { weapon = "OakStaff", head = "MagusHat", wrist = "MagicArmlet", body = "SilkShirt" }
+moves = ["Attack", "Fira", "Blizzara", "Thundara"]
+
+[[party]]
+who = "quina"
+level = 22
+equipment = { weapon = "NeedleFork", head = "MagusHat", wrist = "MagicArmlet", body = "SilkShirt" }
+moves = ["Attack", "White Wind", "Matra Magic"]
+
+[[fight]]
+label = "the antlion as the stock script plays it (it ends the fight with 10,000 of its 13,938 HP left)"
+scene = "CY_E018"
+formation = 0
+[fight.retune.Antlion]
+max_hp = 3938
+
+[[fight]]
+label = "the same with 12,000 HP"
+scene = "CY_E018"
+formation = 0
+[fight.retune.Antlion]
+max_hp = 12000

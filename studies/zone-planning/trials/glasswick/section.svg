@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 610" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#26292b">
+  <!-- Heights are to scale, 10 units a pixel, height 0 (Low Street) at y = 370. Distances along the ground are not. The numbers are README.md's, *Heights and tides*. -->
+  <rect width="1180" height="610" fill="#f7f5ef"/>
+  <text x="20" y="28" font-size="18" font-weight="600">Glasswick in section, from the Works out to sea</text>
+  <text x="20" y="49" fill="#5c6266">Heights to scale, distances not. The numbers are heights over Low Street; Vivi and Quina stand in the street for size.</text>
+
+  <!-- the water: tonight's, then the ordinary high water up to the Line -->
+  <path d="M206,255 H1180 V300 H564 L547,280 H470 V270 H206 Z" fill="#2f7f8a" opacity="0.16"/>
+  <path d="M564,300 H1180 V556 L1085,530 H960 L790,370 H618 Z" fill="#2f7f8a" opacity="0.34"/>
+
+  <!-- the ground -->
+  <path d="M0,610 V245 H200 V270 H466 V280 H548 v11 h9 v11 h9 v12 h9 v11 h9 v11 h9 v12 h9 v11 h9 v11 H790 L960,530 H1085 L1180,556 V610 Z" fill="#d3c7b0"/>
+  <path d="M0,245 H200 V270 H466 V280 H548 v11 h9 v11 h9 v12 h9 v11 h9 v11 h9 v12 h9 v11 h9 v11 H790 L960,530 H1085 L1180,556" fill="none" stroke="#8b7c62" stroke-width="2"/>
+
+  <!-- the ash pits and the drain -->
+  <path d="M284,300 L306,340 L640,440 L948,526" fill="none" stroke="#7d5b4a" stroke-width="15" stroke-linejoin="round"/>
+  <path d="M284,300 L306,340 L640,440 L948,526" fill="none" stroke="#3b2f2a" stroke-width="9" stroke-linejoin="round"/>
+  <rect x="264" y="270" width="40" height="30" fill="#3b2f2a" stroke="#7d5b4a" stroke-width="3"/>
+
+  <!-- above the Line: the Works, brick -->
+  <path d="M40,245 V178 L112,152 L186,178 V245 Z" fill="#8a6256"/><rect x="150" y="136" width="16" height="36" fill="#8a6256"/>
+  <path d="M212,270 L262,72 H306 L356,270 Z" fill="#8a6256"/>
+  <path d="M272,270 v-24 a12,12 0 0 1 24,0 v24 Z" fill="#bff5dc"/>
+  <path d="M288,68 q10,-8 26,-5 q14,2 30,-3" fill="none" stroke="#8fc9b2" stroke-width="7" stroke-linecap="round"/>
+  <path d="M400,270 l22,-34 l24,34 Z" fill="#3f8f9a"/><path d="M372,270 l16,-26 l18,26 Z" fill="#3768b5"/>
+  <path d="M458,270 V200 M476,280 V200 M450,198 H484" stroke="#5e4b37" stroke-width="6" fill="none"/>
+  <path d="M514,280 V212 M536,280 V212 M508,212 H542" stroke="#5e4b37" stroke-width="4" fill="none"/><path d="M518,240 q7,-26 14,0 Z" fill="#9a8f55"/>
+
+  <!-- below the Line: Low Street, gray stone up to the Line and brick over it -->
+  <rect x="652" y="300" width="84" height="70" fill="#8f958f"/><rect x="652" y="225" width="84" height="75" fill="#8a6256"/>
+  <rect x="664" y="246" width="60" height="34" fill="#b9a988"/><path d="M668,246 V228 M720,246 V228" stroke="#5e4b37" stroke-width="2"/>
+  <rect x="682" y="310" width="24" height="60" fill="#23282b"/>
+  <g stroke="#5e6664" stroke-width="5"><path d="M636,370 V320 M778,370 V320"/></g>
+  <g fill="#7df0bd" stroke="#2c6b55"><rect x="630" y="309" width="12" height="12"/><rect x="772" y="309" width="12" height="12"/></g>
+  <path d="M746,370 l3,-22 h8 l3,22 Z M745,348 h16 l-7,-13 Z" fill="#3f62a8"/>
+  <path d="M764,370 l5,-33 h10 l5,33 Z M768,337 h12 v-13 h-12 Z" fill="#cf7a6a"/>
+
+  <!-- the first glasshouse -->
+  <path d="M985,530 A45,115 0 0 1 1075,530 Z" fill="#ffd9a6" stroke="#34444a" stroke-width="3"/>
+  <path d="M1004,530 Q1006,446 1030,416 M1056,530 Q1054,446 1030,416 M1030,508 V416" stroke="#34444a" stroke-width="1.5" fill="none"/>
+  <circle cx="1030" cy="517" r="9" fill="#ff8a1f"/>
+
+  <!-- the levels -->
+  <g fill="none" stroke-width="2">
+    <path d="M206,255 H1180" stroke="#1d5b66" stroke-dasharray="9 5"/>
+    <path d="M564,300 H1180" stroke="#1d5b66"/>
+    <path d="M833,410 H1180" stroke="#1d5b66" stroke-dasharray="3 5"/>
+    <path d="M1122,540 H1180" stroke="#1d5b66" stroke-dasharray="9 5"/><path d="M1158,543 V580" stroke="#1d5b66" stroke-width="1"/>
+  </g>
+  <g text-anchor="end" fill="#154650">
+    <text x="1170" y="248" font-weight="600">tonight's high water, +1,150</text>
+    <text x="1170" y="293" font-weight="600">the Line: an ordinary high water, +700</text>
+    <text x="1170" y="404">an ordinary low water, &#8722;400</text>
+    <text x="1170" y="596" font-weight="600">tonight's low water, the Long Ebb, &#8722;1,700</text>
+  </g>
+
+  <!-- names -->
+  <g text-anchor="middle">
+    <text x="112" y="122">the Cooling House</text><text x="112" y="234" fill="#fff">+1,250</text>
+    <text x="196" y="86">the Cone</text>
+    <text x="410" y="150">Cullet Yard</text><text x="410" y="168">+1,000</text>
+    <text x="528" y="182">the Tide Stair</text><text x="528" y="200">+900</text>
+    <text x="694" y="196">the Hoist House</text><text x="694" y="214">in Low Street, 0</text>
+    <text x="470" y="432">the Ash Drain</text>
+    <text x="1018" y="560">the First Glasshouse, &#8722;1,600</text>
+  </g>
+</svg>
