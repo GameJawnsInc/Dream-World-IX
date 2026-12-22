@@ -849,12 +849,15 @@ def build_campaign_argv(path, *, newgame=False):
     return a + ["--newgame"] if newgame else a
 
 
-def pack_argv(mod_root, out_zip, *, name=None):
+def pack_argv(mod_root, out_zip, *, name=None, moguri=None):
     """``ff9mapkit pack`` -- zip a built mod folder for distribution. ``name`` = the mod-folder name
-    INSIDE the zip (what Memoria.ini FolderNames will call it) when the staged folder is a dist/."""
+    INSIDE the zip (what Memoria.ini FolderNames will call it) when the staged folder is a dist/. ``moguri`` =
+    who it is for (``"both"`` writes a zip for each kind of player)."""
     a = [sys.executable, "-m", "ff9mapkit", "pack", str(mod_root), "--out", str(out_zip)]
     if name:
         a += ["--name", str(name)]
+    if moguri:
+        a += ["--moguri", str(moguri)]
     return a
 
 

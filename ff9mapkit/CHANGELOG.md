@@ -5,10 +5,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
-### Added — the kit says when a forked room's background will be scrambled
+### Added — a zip for players with Moguri Mod and one for players without
 
-- A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. A deploy
-  now warns when your rooms don't match your install, and `pack` says which players a zip is for.
+- A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. **Package
+  (zip)…** now makes two zips when your mod has forked rooms, one for each kind of player (`pack --moguri both`).
+  Your built folder is not changed.
+- A deploy warns when your rooms don't match your install.
 
 ### Fixed — a journey can be deployed a second time
 

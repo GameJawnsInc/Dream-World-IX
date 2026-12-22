@@ -165,7 +165,62 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     return warns
 
 
-def pack_mod(mod_root, out_path, *, name=None) -> Path:
+def _converted_atlases(mod_root: Path, tile_size: int) -> dict:
+    """``{file: bytes to ship instead}`` for a zip whose rooms are packed at ``tile_size``: each forked room's
+    atlas that is not already, and the build record brought into step. A room that cannot be converted raises --
+    a zip that claims to be for these players must not hold a scrambled room."""
+    import hashlib
+    import json
+
+    from . import stamp
+    from .scene.tilesize import repack_room
+    out: dict = {}
+    for atlas in sorted(mod_root.glob("StreamingAssets/assets/resources/FieldMaps/FBG_*/atlas.png")):
+        scene = next(atlas.parent.glob("*.bgs.bytes"), None)
+        if scene is None:
+            continue
+        old = atlas.read_bytes()
+        try:
+            new = repack_room(old, scene.read_bytes(), tile_size)
+        except Exception as e:                             # noqa: BLE001 -- PIL / struct errors, named by room
+            raise ValueError(f"{atlas.parent.name}: its background could not be converted ({e})") from e
+        if new is not old:
+            out[atlas] = new
+    record = stamp.stamp_path(mod_root)
+    if out and record.is_file():
+        try:
+            doc = json.loads(record.read_text(encoding="utf-8"))
+            files = doc["files"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return out                                     # no usable record: nothing to keep in step
+        for p, data in out.items():
+            rel = p.relative_to(mod_root).as_posix()
+            if rel in files:
+                files[rel] = hashlib.sha256(data).hexdigest()[:stamp._DIGEST_CHARS]
+        out[record] = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+    return out
+
+
+#: ``pack --moguri``: which players a zip is for -> (tile size, what the file name gains)
+AUDIENCES = {"with": (64, "-with-moguri"), "without": (32, "-without-moguri")}
+
+
+def pack_for(mod_root, out_path, audience: str, *, name=None) -> "list[tuple[Path, str]]":
+    """Zip a mod for players ``"with"`` Moguri Mod, ``"without"`` it, or ``"both"`` (two zips, named
+    ``<out>-with-moguri.zip`` and ``<out>-without-moguri.zip``; the mod folder inside has one name). Returns
+    ``[(zip, audience)]``. A mod with no forked backgrounds of its own suits everyone: one plain zip, audience
+    ``"everyone"``."""
+    from .deploystack import native_tile_sizes
+    out_path = Path(out_path)
+    if Path(mod_root).is_dir() and not native_tile_sizes(mod_root):
+        return [(pack_mod(mod_root, out_path, name=name), "everyone")]
+    if audience != "both":
+        return [(pack_mod(mod_root, out_path, name=name, tile_size=AUDIENCES[audience][0]), audience)]
+    return [(pack_mod(mod_root, out_path.with_name(out_path.stem + tail + (out_path.suffix or ".zip")),
+                      name=name, tile_size=size), who) for who, (size, tail) in AUDIENCES.items()]
+
+
+def pack_mod(mod_root, out_path, *, name=None, tile_size=None) -> Path:
     """Zip a built mod folder for distribution. Returns the zip path.
 
     The archive contains the mod folder itself (so unzipping next to FF9_Launcher.exe installs
@@ -173,6 +228,10 @@ def pack_mod(mod_root, out_path, *, name=None) -> Path:
     folder name (``Memoria.ini FolderNames``), so a campaign staged at the default ``dist/``
     should be packed with the real mod name, not shipped as a folder called ``dist``. Skips
     ``*.bak`` and editor leftovers. Refuses a folder that is not a mod (:func:`require_mod_folder`).
+
+    ``tile_size`` (32 or 64) ships every forked room's background packed for a game set to that size
+    (:mod:`scene.tilesize`), and the build record with it, so ``verify-build`` still knows the player's copy.
+    The folder on disk is not changed.
     """
     mod_root = Path(mod_root).resolve()
     if not mod_root.is_dir():
@@ -182,11 +241,15 @@ def pack_mod(mod_root, out_path, *, name=None) -> Path:
         raise ValueError(f"--name must be a bare folder name, not a path: {top!r}")
     require_mod_folder(mod_root)                 # before the zip is opened: a refusal leaves no file behind
     out_path = Path(out_path)
+    swapped = _converted_atlases(mod_root, tile_size) if tile_size else {}      # before the zip is opened, too
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(mod_root.rglob("*")):
             if p.is_dir() or p.suffix in (".bak",) or p.name.endswith(".prefix.bak"):
                 continue
             arc = str(Path(top) / p.relative_to(mod_root))
+            if p in swapped:
+                zf.writestr(arc, swapped[p])
+                continue
             if p.parent == mod_root and p.name == "ModDescription.xml":      # named for the folder it ships as
                 zf.writestr(arc, renamed_mod_description(p.read_text(encoding="utf-8-sig"), top))
                 continue

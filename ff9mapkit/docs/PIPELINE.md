@@ -189,6 +189,7 @@ in the `dwix-custom-memoria-*.zip` engine bundle, installable via the Windows in
 
 ```bash
 ff9mapkit pack dist/MyMod --out MyMod.zip      # to share it (refuses a folder that is not a built mod)
+ff9mapkit pack dist/MyMod --out MyMod.zip --moguri both   # with forked rooms: a zip for players with Moguri Mod, one without
 ```
 
 If the field black-screens, or a change doesn't show after a redeploy, see

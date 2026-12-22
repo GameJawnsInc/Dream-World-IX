@@ -918,6 +918,7 @@ class BuildDoc(QWidget):
             d = QFileDialog.getExistingDirectory(dlg, "Built mod folder (a dist/ or a deployed mod folder)")
             if d:
                 root_edit.setText(d)
+                _rooms_changed()
         b1.clicked.connect(_pick_root)
         row1.addWidget(b1)
         v.addLayout(row1)
@@ -928,16 +929,33 @@ class BuildDoc(QWidget):
                              "ship as a folder literally named 'dist'.")
         row2.addWidget(name_edit, 1)
         v.addLayout(row2)
+        both = QCheckBox("Make two zips: for players with and without Moguri Mod")
+        v.addWidget(both)
+
+        def _rooms_changed():
+            """Offer the two zips only for a folder whose forked rooms need them; ticked, since one zip would
+            look scrambled to half the players."""
+            from ..deploystack import native_tile_sizes
+            root = root_edit.text().strip().strip('"')
+            need = bool(root) and Path(root).is_dir() and bool(native_tile_sizes(root))
+            both.setEnabled(need)
+            both.setChecked(need)
+            both.setToolTip("The rooms you forked store their background one way for games with Moguri Mod and "
+                            "another for games without, and look scrambled in the wrong one." if need else
+                            "This mod has no forked room that depends on Moguri Mod, so one zip suits everyone.")
+        root_edit.editingFinished.connect(_rooms_changed)
+        _rooms_changed()
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.button(QDialogButtonBox.StandardButton.Ok).setText("Pack…")
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         v.addWidget(bb)
         widgets.fit_dialog(dlg, ch=84)                 # the mod-folder PATH is this form's whole subject
-        got = widgets.exec_and_free(dlg, lambda: (root_edit.text().strip().strip('"'), name_edit.text().strip()))
+        got = widgets.exec_and_free(dlg, lambda: (root_edit.text().strip().strip('"'), name_edit.text().strip(),
+                                                  both.isChecked()))
         if got is None:
             return
-        root, name = got
+        root, name, two = got
         if not root or not Path(root).is_dir():
             self._warn("No mod folder", "Pick the BUILT mod folder to zip (run Build / Deploy first).")
             return
@@ -953,10 +971,13 @@ class BuildDoc(QWidget):
                                              str(Path(root).parent / f"{name}.zip"), "Zip (*.zip)")
         if not out:
             return
-        self._stream(jobs.pack_argv(root, out, name=name), cwd=self.kit_cwd, subject="Package",
+        stem = str(Path(out).with_suffix(""))
+        share = f"{stem}-with-moguri.zip and {stem}-without-moguri.zip" if two else out
+        self._stream(jobs.pack_argv(root, out, name=name, moguri="both" if two else None), cwd=self.kit_cwd,
+                     subject="Package",
                      ok_headline="Packed, but check the warning before you share it" if warns
                                  else "Packed — ready to share",
-                     ok_next=f"Share {out} — unzipping it next to FF9_Launcher.exe installs the mod "
+                     ok_next=f"Share {share} — unzipping one next to FF9_Launcher.exe installs the mod "
                              f"(folder '{name}'; add it to Memoria.ini FolderNames AND Priorities, or the launcher "
                              f"undoes a FolderNames-only edit).")
 

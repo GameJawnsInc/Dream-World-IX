@@ -404,8 +404,8 @@ def tile_size_share_note(mod_root) -> list[str]:
     for size, names in sorted(native_tile_sizes(mod_root).items()):
         who = "do not use Moguri Mod" if size > 32 else "use Moguri Mod"
         art = "Moguri Mod's art" if size > 32 else "the game's standard art"
-        out.append(f"{_rooms(names)} carry {art}. Players who {who} will see their backgrounds scrambled, so say so "
-                   f"where you share this.")
+        out.append(f"{_rooms(names)} carry {art}. Players who {who} will see their backgrounds scrambled. Pack "
+                   f"with --moguri both to make a zip for each kind of player.")
     return out
 
 
