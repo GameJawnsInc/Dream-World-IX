@@ -96,6 +96,42 @@ def press_lip(part, band=90.0):
     return dict(part, pos=P)
 
 
+def skirt(floor, rect, depth=26.0, step=20.0):
+    """The front lip's own thickness. The floor is a sheet and the face under it starts a little lower and a little back:
+    from the opening's low camera the sky showed through that slit, flickering along the whole lip. A strip hung from the
+    floor's edge, in the floor's colour a little way in (at the edge itself the paving's dark joints
+    drew it as a row of stripes)."""
+    face0, fd = np.array([-743.0, -1950.0]), np.array([0.7328, 0.6804])
+    fn = np.array([fd[1], -fd[0]])
+    P = np.asarray(floor["pos"], float).reshape(-1, 3, 3)
+    d = P[:, :, :2] - face0
+    u, v, h = d @ fd, d @ fn, P[:, :, 2]
+    edge = []
+    for u0 in np.arange(-40.0, 1060.0, step):
+        best = None
+        for t in np.nonzero((u.min(1) <= u0) & (u.max(1) >= u0) & (v.max(1) > -400.0))[0]:
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                if (u[t, i] - u0) * (u[t, j] - u0) <= 0 and u[t, i] != u[t, j]:
+                    k = (u0 - u[t, i]) / (u[t, j] - u[t, i])
+                    q = (v[t, i] + k * (v[t, j] - v[t, i]), h[t, i] + k * (h[t, j] - h[t, i]))
+                    best = q if best is None or q[0] > best[0] else best
+        edge.append(None if best is None or best[0] > 90.0 else (u0, *best))
+    pos, uv = [], []
+    for a, b in zip(edge, edge[1:]):
+        if a is None or b is None:
+            continue
+        (A, B), t = [face0 + fd * q[0] + fn * q[1] for q in (a, b)], [((face0 + fd * q[0] + fn * (q[1] - 90.0)) - rect[:2]) / rect[2] for q in (a, b)]
+        c = [[*A, a[2]], [*B, b[2]], [*B, b[2] - depth], [*A, a[2] - depth]]
+        w = [t[0], t[1], t[1], t[0]]
+        n = np.cross(np.subtract(c[1], c[0]), np.subtract(c[2], c[0]))
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            tri = tri if n[:2] @ fn > 0 else tri[::-1]
+            pos += [c[i] for i in tri]
+            uv += [list(w[i]) for i in tri]
+    print(f"  the lip's skirt: {len(pos) // 6} pieces")
+    return {"pos": pos, "uv": uv, "normal": [[fn[0], fn[1], 0.0]] * len(pos)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exposure", type=float, default=1.0)
@@ -115,6 +151,7 @@ def main():
     data = json.loads((OUT / "arena.json").read_text(encoding="utf-8"))
     data["rock"] = press_lip(data["rock"])
     drop = stray(data["rock"])
+    data["skirt"] = skirt(data["floor"], np.asarray(json.loads((OUT / "scene.json").read_text(encoding="utf-8"))["floor_rect"], float))
     data = {k: turn(v) for k, v in data.items()}
     groups = [A.sky(A.SKY_R)]
     groups += V.groups_for(data["floor"], "Group_2", A.T_FLOOR, 0.0, 0.0, SCALE)
@@ -122,6 +159,7 @@ def main():
     for g in deep:
         g["verts"] = [[v[0], v[1] - UNDER, v[2]] for v in g["verts"]]
     groups += deep
+    groups += V.groups_for(data["skirt"], "Group_0", A.T_FLOOR, 0.0, 0.0, SCALE)
     groups += V.groups_for(data["rock"], "Group_0", A.T_ROCK, 0.0, 0.0, SCALE, drop=drop)
     groups += A.two_sided(V.groups_for(data["props"], "Group_0", A.T_PROPS, 0.0, 0.0, SCALE))
 

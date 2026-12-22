@@ -2,7 +2,7 @@
 """A room's flags, taken out of its painting and cut into the pictures the game plays.
 
     py studies/aerie-campaign/artpass/flags.py --room tower                       # after `art.py finish` (and tower_nomirror.py, if run)
-    py studies/aerie-campaign/artpass/flags.py --room yard --bare <a plate.png>   # after `art.py finish`; --bare: see below
+    py studies/aerie-campaign/artpass/flags.py --room yard --bare <a plate.png>   # after `art.py finish`; --bare: see below. Also gate, shrine
     ... --look DIR      write nothing in the room: only a sheet to judge by, in DIR
 
 `finish` paints the flags into the plate. This reads them from there, writes eight pictures a group (``art/<group>_0.png`` to
@@ -10,18 +10,23 @@
 out of the plate. Run it once after every new finish: a plate with no flags in it is refused, so a second run changes nothing.
 As in the stock game a group is one patch with all its flags, and every flag in it has its own moment of the wave.
 
-What is left behind a flag. Where only Mist is behind (all of the tower's) the Mist beside it is drawn across. The Yard's left
-pennant has the timber tower behind it, so there the room is painted once more without the cloth and patched from that:
+What is left behind a flag. Where only Mist is behind (all of the tower's) the Mist beside it is drawn across. Elsewhere there
+is timber, the camp or a rock floor behind, so the room is painted once more without the cloth and patched from that:
 
-    py studies/aerie-campaign/artpass/art.py render --room yard --tag noflags --lamps 0 --flags 0
+    py studies/aerie-campaign/artpass/art.py render --room yard --tag noflags --lamps 0 --flags 0        (shrine the same; gate without --lamps 0)
     py studies/aerie-campaign/artpass/art.py finish --room yard --tag noflags <the room's options, without --unlit>
     (keep that plate.png aside, then `git checkout` the room's art: finish writes over it)
+
+A flag on a front piece (the Gate's pennant on the palisade, the Shrine's rag on its stick) is taken out of the piece's slices
+too. One layer at one depth is enough for each: nobody can be seen where the Gate's hangs, and at the front of the rag's own
+depth every walker sorts right but for a sliver of a head from 7 of 1,800 places. The rag's knot stays on the stick as painted.
 
 Why a flag waves the way it does: studies/drawn-motion/PLAN.md. The tower's red pennant has a script of its own,
 tower_pennant.py (cut the way the owner saw it and said "Looks right"): run that one first, then this."""
 import argparse
 import math
 import sys
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -39,15 +44,16 @@ LUM = np.array([0.299, 0.587, 0.114])
 class Flag:
     """One painted flag. ``box``: a loose box round its cloth, picture px. ``hoist``: the column where it is made fast.
     ``way``: +1 it streams right of it, -1 left. ``at``: its moment of the wave, radians. ``waves``: radians of wave along
-    it. ``lift``, ``slip``: how far its free end goes up and down, and along, picture px each way."""
+    it. ``lift``, ``slip``: how far its free end goes up and down, and along, picture px each way. ``dye``: "red", "blue", or
+    "code" for the square signal flags of any colour."""
 
-    def __init__(self, box, hoist, way, at, waves=6.5, lift=10.4, slip=6.4, shade=0.16):
-        self.box, self.hoist, self.way, self.at = box, hoist, way, at
+    def __init__(self, box, hoist, way, at, waves=6.5, lift=10.4, slip=6.4, shade=0.16, dye="red"):
+        self.box, self.hoist, self.way, self.at, self.dye = box, hoist, way, at, dye
         self.waves, self.lift, self.slip, self.shade = waves, lift, slip, shade
 
 
 def code(box, hoist, at):
-    return Flag(box, hoist, -1, at, waves=3.4, lift=4.6, slip=2.6, shade=0.13)
+    return Flag(box, hoist, -1, at, waves=3.4, lift=4.6, slip=2.6, shade=0.13, dye="code")
 
 
 ROOMS = {
@@ -61,6 +67,10 @@ ROOMS = {
     "yard": {"dir": "HG_YARD", "plates": ("plate.png",), "groups": {
         "pennants": [Flag((1562, 200, 1744, 262), 1565, 1, 0.0, lift=11.0, slip=6.0),
                      Flag((1784, 200, 1940, 262), 1787, 1, 2.6, lift=11.0, slip=6.0)]}},
+    "gate": {"dir": "HG_GATE", "plates": ("plate.png",), "slices": "front_palisade__*.png", "z": 1862, "groups": {
+        "pennant": [Flag((1380, 322, 1526, 378), 1385, 1, 0.0, lift=11.0, slip=6.0)]}},
+    "shrine": {"dir": "HG_SHRINE", "plates": ("plate.png",), "slices": "front_rag__*.png", "z": 1494, "groups": {
+        "rag": [Flag((396, 816, 512, 868), 410, 1, 0.0, waves=5.2, lift=8.0, slip=5.0, dye="blue")]}},
 }
 
 
@@ -70,15 +80,18 @@ def cloth(im, fl):
     x0, y0, x1, y1 = fl.box
     a = np.asarray(im, float)[y0:y1, x0:x1]
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    if fl.way > 0:                      # the red pennants, over pink timber too: long tails with a notch between, kept as they are
+    if fl.dye == "red":                 # the pennants, over pink timber too: long tails with a notch between, kept as they are
         m = r - np.maximum(g, b) > 62
+    elif fl.dye == "blue":              # the rag; what is left of its hoist is the knot, which stays
+        m = b - r > 45
+        m[:, :fl.hoist - x0] = False
     else:
         m = ndimage.binary_opening((r - b > 34) | ((b - r > 22) & (a @ LUM < 105)), iterations=1)
     lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=1))
     if n > 1:                           # only the flag itself: the largest piece, and what nearly touches it
         size = ndimage.sum(m, lab, range(1, n + 1))
         m &= lab == 1 + int(np.argmax(size))
-    if fl.way > 0:
+    if fl.dye != "code":
         return a, m
     # a square flag is whole cloth: the paint is pale where two colours of a flag meet; and no wisps of the brush past its edge
     g = np.pad(m, 6)
@@ -91,8 +104,8 @@ def pictures(im, flags):
     pad = 12
     gx0 = (min(f.box[0] for f in flags) - pad) // K
     gy0 = (min(f.box[1] for f in flags) - pad) // K
-    gx1 = -(-(max(f.box[2] for f in flags) + pad) // K)
-    gy1 = -(-(max(f.box[3] for f in flags) + pad) // K)
+    gx1 = min(-(-(max(f.box[2] for f in flags) + pad) // K), im.width // K)       # never past the canvas
+    gy1 = min(-(-(max(f.box[3] for f in flags) + pad) // K), im.height // K)
     H, W = (gy1 - gy0) * K, (gx1 - gx0) * K
     out = [np.zeros((H, W, 4)) for _ in range(N)]
     for fl in flags:
@@ -105,7 +118,7 @@ def pictures(im, flags):
         core = ndimage.binary_erosion(full > 0, iterations=2)
         near = ndimage.distance_transform_edt(~core, return_distances=False, return_indices=True)
         body = np.where(core[..., None], body, body[near[0], near[1]])
-        soft = np.clip(ndimage.gaussian_filter(full, 1.1 if fl.way > 0 else 0.7), 0, 1)
+        soft = np.clip(ndimage.gaussian_filter(full, 0.7 if fl.dye == "code" else 1.1), 0, 1)
         X, Y = np.meshgrid(np.arange(W, dtype=float), np.arange(H, dtype=float))
         hoist = fl.hoist - gx0 * K
         xs = np.nonzero(full.any(0))[0]
@@ -141,9 +154,9 @@ def out_of_plate(im, flags, bare=None):
         _a, m = cloth(im, fl)
         x0, y0, x1, y1 = fl.box
         g = 14
-        X0, Y0, X1, Y1 = x0 - g, y0 - g, x1 + g, y1 + g
+        X0, Y0, X1, Y1 = x0 - g, y0 - g, min(x1 + g, im.width), min(y1 + g, im.height)
         full = np.zeros((Y1 - Y0, X1 - X0), bool)
-        full[g:-g, g:-g] = m
+        full[g:g + m.shape[0], g:g + m.shape[1]] = m
         w = ndimage.binary_dilation(full, iterations=8)                         # the cloth and the painter's halo round it
         cols = (np.arange(X0, X1) - fl.hoist) * fl.way
         w[:, cols < 3] = False                                                  # the pole's or the rope's own paint stays
@@ -170,16 +183,33 @@ def out_of_plate(im, flags, bare=None):
     return Image.fromarray(np.clip(a, 0, 255).round().astype(np.uint8))
 
 
+def out_of_slice(im, at, flags, plate):
+    """A front slice (``im``, its corner ``at`` in picture px) without the cloth: those pixels let the picture behind show.
+    The pole's own side, and a dark lashing over the cloth's corner, stay."""
+    a = np.asarray(im.convert("RGBA")).copy()
+    for fl in flags:
+        _a, m = cloth(plate, fl)
+        big = np.zeros((plate.height, plate.width), bool)
+        big[fl.box[1]:fl.box[3], fl.box[0]:fl.box[2]] = m
+        big = ndimage.binary_dilation(big, iterations=4)
+        cols = (np.arange(plate.width) - fl.hoist) * fl.way
+        big[:, cols < 3] = False
+        near = big & (cols < 10)[None]
+        big &= ~(near & (np.asarray(plate, float) @ LUM < 45))
+        a[..., 3][big[at[1]:at[1] + a.shape[0], at[0]:at[0] + a.shape[1]]] = 0
+    return Image.fromarray(a, "RGBA")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--room", required=True, choices=sorted(ROOMS))
-    ap.add_argument("--bare", help="the room's plate painted without the cloth (the Yard)")
+    ap.add_argument("--bare", help="the room's plate painted without the cloth (every room but the tower)")
     ap.add_argument("--look", metavar="DIR", help="write only the sheet to judge by, here, and leave the room alone")
     a = ap.parse_args()
     room = ROOMS[a.room]
     art = HERE.parent / room["dir"] / "art"
-    if a.room == "yard" and not a.bare:
-        ap.error("the Yard's left pennant has timber behind it: --bare <the plate painted with --flags 0>")
+    if a.room != "tower" and not a.bare:
+        ap.error("there is more than Mist behind this room's flags: --bare <the plate painted with --flags 0>")
     bare = Image.open(a.bare).convert("RGB") if a.bare else None
     plates = {n: Image.open(art / n).convert("RGB") for n in room["plates"]}
     for n, im in plates.items():
@@ -193,6 +223,15 @@ def main():
     cut = {g: pictures(plates["plate.png"], flags) for g, flags in room["groups"].items()}
     everything = [f for flags in room["groups"].values() for f in flags]
     out = {n: out_of_plate(im, everything, bare) for n, im in plates.items()}
+    scene = tomllib.loads(next((HERE.parent / room["dir"]).glob("*.scene.toml")).read_text(encoding="utf-8"))["layers"]
+    corner = {Path(la["image"]).name: [v * K for v in la.get("position", (0, 0))] for la in scene}
+    for f in sorted(art.glob(room["slices"])) if "slices" in room else ():
+        was = Image.open(f)
+        now = out_of_slice(was, corner[f.name], everything, plates["plate.png"])
+        gone = int((np.asarray(was.convert("RGBA"))[..., 3] != np.asarray(now)[..., 3]).sum())
+        if gone:
+            print(f"{f.name}: {gone} px of cloth taken out")
+            out[f.name] = now
     if a.look:
         d = Path(a.look)
         d.mkdir(parents=True, exist_ok=True)
@@ -219,7 +258,7 @@ def main():
             for k, p in enumerate(pics):
                 p.save(art / f"{g}_{k}.png")
     for g, (pics, box) in cut.items():
-        print(f'{g}: position = [{box[0]}, {box[1]}]   size = [{box[2]}, {box[3]}]')
+        print(f'{g}: position = [{box[0]}, {box[1]}]   size = [{box[2]}, {box[3]}]   z = {room.get("z", 3990)}')
 
 
 if __name__ == "__main__":

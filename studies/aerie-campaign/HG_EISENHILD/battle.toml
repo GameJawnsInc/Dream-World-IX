@@ -1,13 +1,109 @@
 # HG_EISENHILD (battle scene 31721) -- Commander Eisenhild's fight at the Offering Shrine (HG_SHRINE, 31706), story.toml S21.
 #
-# THE ARENA IS BUILT, THE FIGHT IS NOT: this is a plain fork of the stock Beatrix's third battle (AC_E077, scene 73), the
-# one BALANCE.md section 5 copies. Her name, numbers, turns and ending are the fight's own step.
+# The numbers are BALANCE.md's, as agreed (sections 5 and 7): a fork of the stock Beatrix's third battle (AC_E077, scene
+# 73), level 26, 14,000 HP to take off, speed 24, strength and magic 13, magic defence 12; Attack 28, Thunder Slash 34,
+# Shock 52; nothing paid (the credits follow); no running away.
+#
+# HOW IT ENDS. Her stock script closes the battle itself, as a win, when 10,000 of her HP are left: so 24,000 here is
+# 14,000 to take off. Her turns are the stock script's own: Attack half the time, Thunder Slash a quarter, Shock a quarter; Cura
+# once, on her first turn under half of what there is to take off (it reads that from her HP, so it follows the new number).
+#
+# FIVE THINGS IN HER STOCK SCRIPT ARE CHANGED (the first two are BALANCE.md's; the rest were found on building it):
+#   1. it closed the fight after her tenth turn whatever her HP;
+#   2. her last act was Climhazzard, the party left on 1 HP: wrong for a fight the party has won. Her "Talk" stands in;
+#   3. it set the game's NEXT FIELD to 1225, Alexandria Castle: a won fight would have left the campaign;
+#   4. "Talk" said "Never step into this land again.": she says nothing now (her words are S22's);
+#   5. her name.
 #
 # The map is her own: BBG_B321, built from the Shrine's art scene by artpass/eisenhild_arena.py (which forks the scene,
 # bakes the map and builds this file). The forked scene is the user's own game data and is never committed.
+# A new BattleScene id and every BattlePatch line need a game relaunch.
+#
+# checks/play_eisenhild.py plays it: `real` (does it start as agreed), `weak` (the win and where it leads).
 
 [battlemap]
 bbg = "BBG_B321"
 fbx = "BBG_B321.fbx"
 scene_id = 31721
 scene_name = "HG_EISENHILD"
+
+[scene]
+# Her own opening (Beatrix's spent it on the open sky): from behind the pair, the shrine in its niche before them and
+# her in front of it, round to the shot the fight is played in. Keyframes are offsets from that shot.
+camera = 0
+ap = 0
+
+[[scene.camera_keyframes]]
+yaw = -45
+pitch = 6
+zoom = 1.5
+
+[[scene.camera_keyframes]]
+yaw = -14
+zoom = 1.15
+move = 45
+ease = "in"
+
+[[scene.camera_keyframes]]
+move = 30
+ease = "out"
+
+[[scene.enemy]]
+slot = 0
+type = 0
+hp = 24000                # 14,000 to take off: her script ends the fight at 10,000 left
+level = 26
+speed = 24                # 30 until her attacks were timed in the game and proved quicker than the simulator's guess (BALANCE.md)
+strength = 13
+magic = 13
+mag_def = 12
+exp = 0
+gil = 0
+
+[[scene.text]]            # entry 0 is the enemy's name
+index = 0
+text = "Eisenhild"
+
+[[battle_patch]]
+scene = 31721
+can_escape = false
+
+[[battle_patch.attack]]   # Attack
+index = 0
+power = 28
+[[battle_patch.attack]]   # Thunder Slash
+index = 3
+power = 34
+[[battle_patch.attack]]   # Shock
+index = 6
+power = 52
+
+# 1. the turn limit: "fewer than 10 turns" becomes a number her one-byte counter never reaches
+[[scene.ai_patch]]
+at = 813
+old = 10
+new = 1000
+
+# 2. the last act: attack 5 (Climhazzard) -> 7 (Talk), which touches nobody
+[[scene.ai_patch]]
+at = 872
+old = 5
+new = 7
+
+# 3. "next field = 1225" (battle code 37) -> "add 0 gil" (38): the battle returns to the room that started it
+[[scene.ai_patch]]
+at = 242
+old = 37
+new = 38
+[[scene.ai_patch]]
+at = 243
+old = 1225
+new = 0
+
+# 4. Talk without its line. It is played twice as the fight closes: as her last turn, and once more when the menus are gone
+[[scene.seq_replace]]
+seq = 7
+source = """
+Wait(frames=15)
+End()
+"""
