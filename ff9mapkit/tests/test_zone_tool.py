@@ -569,6 +569,25 @@ def test_a_room_that_changes_twice_is_turned_to_in_the_storys_order(tmp_path):
     assert registry.turns(z, "cave", "hub_after") == ["hub_last"] and registry.turns(z, "hub", "hub_after") == []
 
 
+def test_the_built_doors_lead_where_the_plan_says(tmp_path):
+    """From zone.toml to the script the game runs: tread on a door under each set of the story's flags. (Skipped where the kit's templates are missing.)"""
+    pytest.importorskip("scipy")
+    from .test_gateway_later import _door, _walk
+
+    from ff9mapkit.build import FieldProject, build_mod
+    from ff9mapkit.config import ModLayout
+    from ff9mapkit.eb import EbScript
+    z = _scaffolded(tmp_path, _twice())
+    flood, dawn = 12101, 12102
+    for key, door, leads in (("start", 32001, {(): (32001, 1), (flood,): (32003, 1), (dawn,): (32004, 1), (flood, dawn): (32004, 1)}),
+                             ("cave", 32001, {(): (32001, 2), (flood,): (32003, 2), (flood, dawn): (32004, 2)}),
+                             ("hub_after", 32000, {(flood,): (32000, 1), (flood, dawn): (32000, 1)})):
+        _tool(z, "blockout/hm.py", "wire", "--room", key)
+        build_mod([FieldProject.load(z.file(key, "toml"))], tmp_path / "mod" / key, mod_name="FF9CustomMap")
+        eb = EbScript.from_bytes(ModLayout(tmp_path / "mod" / key).eb_path("us", f"EVT_{z.rooms[key]['name']}.eb.bytes").read_bytes())
+        assert {flags: _walk(eb, _door(eb, door), flags)[:2] for flags in leads} == leads, key
+
+
 def test_a_later_room_has_the_doors_of_the_room_it_was(tmp_path):
     """Each to what the next room has become by the same flag; its own when it says so, and none when it says none."""
     both = SOUND.replace('[[beat]]\nid = "S01"', '[[room]]\nkey = "start_after"\nid = 32004\nstate_of = "start"\nfrom = "flood"\nchanges = "wet"\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)
