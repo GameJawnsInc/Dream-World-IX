@@ -90,6 +90,14 @@ def test_a_flag_user_points_back_at_the_flag():
     assert ("sets on arrival", "flag:0") in _ties("startup")
 
 
+def test_a_doors_later_row_is_tied_to_its_flag():
+    data = {"flag": [{"name": "bells_down", "index": 8720}],
+            "gateway": [{"name": "street", "to": 1, "later": [{"requires_flag": 8720, "to": 2}]}]}
+    assert _ties("gateway:0", data) == {("leads elsewhere when set", "flag:0")}
+    assert _ties("flag:0", data) == {("when set, turns", "gateway:0")}
+    assert [r.note for r in fr.connections(data, "gateway:0")] == ["later #0"]
+
+
 def test_a_name_that_matches_nothing_is_not_a_tie():
     """A campaign can declare the flag in another file. Not a link -- and not a complaint."""
     assert _ties("npc:2") == set()

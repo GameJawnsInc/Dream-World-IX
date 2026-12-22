@@ -36,7 +36,7 @@ Grounded against the live codebase (citations inline) and a **live byte-trace of
   field ids** — a separate "leave to overworld" marker, never a graph node. Only **~2.9%** of region exits are story-conditional
   (FF9 uses stacked same-zone gateways or `if(flag){A}else{B}`; it NEVER computes a warp target from a flag — pattern (B) = 0 occurrences).
   So the walk: follows walk-in by default, lists scripted as **seams** (opt-in `--follow-scripted`), treats overworld as a terminus, and
-  flags same-zone-duplicate exits `STORY-COND` for `requires_flag` re-authoring.
+  flags same-zone-duplicate exits `STORY-COND`: one `[[gateway]]` whose `later` rows hold the other exits.
 - **Zone model + menu/non-field classification.** The "zone" is **segment 2 of the FBG folder** (`fbg_n01_**alxt**_map016_...` → `alxt`) — Square's own
   4-char area mnemonic, read verbatim. Not a curated hierarchy: **52 tokens over 676 fields, median 10 each, max 70** (`ldbm` = all of Lindblum);
   5 tokens exceed the default `--max-fields` (`ldbm` 70, `alxc` 61, `alxt` 38, `cysw` 33, `fslr` 26), where the loud truncation is the safety valve.
@@ -76,8 +76,8 @@ Grounded against the live codebase (citations inline) and a **live byte-trace of
 - **P5 — campaign lint + flag scanners: DONE (2026-06-09; per-member flag auto-allocation deferred).** `ff9mapkit lint-campaign
   <campaign.toml>` validates a campaign without building, and `build-all` auto-lints (errors abort, warnings print). `campaign.lint_campaign`
   checks (errors): ids non-empty/distinct/[4000,32767], every `[[edge]]` from/to resolves to a member, `entry_field` is a member, `[[seam]]`
-  to_real is int|WORLDMAP, member field.tomls exist; (warnings): stale seam to_member, needs_export members, **ungated stacked story-conditional
-  doors**, and explicit cross-field flag deps (a `requires_flag` no member sets = permanently locked; a `flag` written by ≥2 members = collision).
+  to_real is int|WORLDMAP, member field.tomls exist; (warnings): stale seam to_member, needs_export members, **story-conditional doors that
+  reach only one of their exits**, and explicit cross-field flag deps (a `requires_flag` no member sets = permanently locked; a `flag` written by ≥2 members = collision).
   New GLOB **flag scanners** in eventscan (`_glob_var_token`, `scan_flags_set`, `scan_required_flags`, `scan_edge_flag_gates`) — raw-byte, GLOB-only
   (MAP 0xC5/0xE5 excluded as transient), round-trip the kit's own `region.set_var`/`flag_gate` and detect real-field writes/gates (probe-confirmed
   on Gizamaluke 703 idx 191/3816 + Dali 402). Verified: real Ice Cavern lints OK with the IC_STA stacked-door warning; 9 new tests; 487 kit tests pass.
@@ -246,8 +246,8 @@ entrance = 0
 from              = "IC_STA"
 to                = "IC_WAF"
 entrance          = 7
-story_conditional = true              # a stacked same-zone exit: gate each door with requires_flag
-                                      #   in the member's field.toml
+story_conditional = true              # one door, several exits: `later` on the member's [[gateway]]
+                                      #   turns it once a story flag is set
 
 # Seams: connections that are NOT live gateways, surfaced for the author.
 [[seam]]
@@ -445,8 +445,8 @@ ff9mapkit import-chain 300 --zones iccv,vgdl --id-base 4100 --campaign-name ICE_
        retargeted." + "2 STORY-COND edge(s) flagged" + "5 seam(s): 3 overworld, 2 scripted"
       (with --verbatim: real script + dialogue per member, 23 gateways retargeted)
 
-# 3. EDIT: author the seams (308's exit, 306's Marsh warp, the overworld exits); gate IC_STA's
-#    two waterfall doors with requires_flag; optionally add NPCs/chests per member field.toml
+# 3. EDIT: author the seams (308's exit, 306's Marsh warp, the overworld exits); give IC_STA's
+#    waterfall door its `later` flag; optionally add NPCs/chests per member field.toml
 #    (empty rooms otherwise). Set a save point on IC_MEN, the hub.
 
 # 4. Build the whole campaign into one staged mod

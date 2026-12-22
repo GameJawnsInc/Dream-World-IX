@@ -1,0 +1,126 @@
+# Later doors bench, the hub -- `[[gateway]] later` and `[[cutscene]] then_entrance` (docs/FORMAT.md). A bare room.
+#   north : to 30972 by entrance 2; to 30973 once "bells_down" is set (same entrance), by entrance 4 once "dawn" is
+#   east  : locked until "gate_key" ("It's locked."), writes "passed" on the way out, turns with "bells_down" too
+#   west  : THE OLD FORM, wrong on purpose (Check warns): two doors on one spot under opposite gates on "old_form".
+#           The control for "a shut door still answers": with the flag set, neither leads anywhere.
+#   south-west : a scene that ends in 30973 at entrance 3, the one it names
+#   south-east : the same scene naming none: it lands where the last door used points
+# Barrels mark the zones. Walked by studies/later-doors/later_doors_check.py. Deploy:
+#   py tools/deploy_field.py studies/later-doors/bench/hub.field.toml   --id 30971 --mod-folder FF9CustomMap
+#   py tools/deploy_field.py studies/later-doors/bench/first.field.toml --id 30972 --mod-folder FF9CustomMap
+#   py tools/deploy_field.py studies/later-doors/bench/later.field.toml --id 30973 --mod-folder FF9CustomMap
+[field]
+id = 30971
+name = "LATERHUB"
+area = 11
+
+[camera]
+pitch = 45
+
+[walkmesh]
+quad = [[-1000, -100], [1000, -100], [1000, -1600], [-1000, -1600]]
+
+[player]
+spawn = [0, -800]
+
+[[flag]]
+name = "bells_down"
+index = 8991
+
+[[flag]]
+name = "dawn"
+index = 8992
+
+[[flag]]
+name = "gate_key"
+index = 8993
+
+[[flag]]
+name = "passed"
+index = 8994
+
+[[flag]]
+name = "old_form"
+index = 8995
+
+[[gateway]]
+name = "north"
+to = 30972
+entrance = 2
+zone = [[-200, -100], [200, -100], [200, -350], [-200, -350]]
+later = [
+  { requires_flag = "bells_down", to = 30973 },
+  { requires_flag = "dawn", to = 30973, entrance = 4 },
+]
+
+[[gateway]]
+name = "east"
+to = 30972
+entrance = 1
+zone = [[1000, -1000], [1000, -700], [750, -700], [750, -1000]]
+requires_flag = "gate_key"
+blocked = true
+blocked_say = "It's locked."
+set_flags = [{ flag = "passed", value = 1 }]
+later = [{ requires_flag = "bells_down", to = 30973 }]
+
+[[gateway]]
+name = "west (old form, before)"
+to = 30972
+entrance = 1
+zone = [[-1000, -700], [-1000, -1000], [-750, -1000], [-750, -700]]
+requires_flag_clear = "old_form"
+
+[[gateway]]
+name = "west (old form, after)"
+to = 30973
+entrance = 1
+zone = [[-1000, -700], [-1000, -1000], [-750, -1000], [-750, -700]]
+requires_flag = "old_form"
+
+[[cutscene]]
+name = "names its arrival"
+actors = ["player"]
+trigger = { zone = [[-700, -1350], [-400, -1350], [-400, -1550], [-700, -1550]] }
+once = false
+steps = [ { actor = "player", say = "This scene names entrance three." } ]
+then_warp = 30973
+then_entrance = 3
+
+[[cutscene]]
+name = "names none"
+actors = ["player"]
+trigger = { zone = [[400, -1350], [700, -1350], [700, -1550], [400, -1550]] }
+once = false
+steps = [ { actor = "player", say = "This scene names none." } ]
+then_warp = 30973
+
+[[prop]]
+name = "north-l"
+prop = "barrel"
+pos = [-330, -160]
+
+[[prop]]
+name = "north-r"
+prop = "barrel"
+pos = [330, -160]
+
+[[prop]]
+name = "east-post"
+prop = "barrel"
+pos = [880, -580]
+
+[[prop]]
+name = "west-post"
+prop = "barrel"
+pos = [-880, -580]
+
+[[prop]]
+name = "scene-l"
+prop = "barrel"
+pos = [-850, -1450]
+
+[[prop]]
+name = "scene-r"
+prop = "barrel"
+pos = [850, -1450]

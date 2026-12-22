@@ -1,0 +1,42 @@
+# Later doors bench: the street as it is at first. One arrival row per way in, and a door back to the hub that writes entrance 4.
+[field]
+id = 30972
+name = "LATERONE"
+area = 11
+
+[camera]
+pitch = 45
+
+[walkmesh]
+quad = [[-1000, -100], [1000, -100], [1000, -1600], [-1000, -1600]]
+
+[player]
+spawn = [0, -900]
+
+[[player.arrival]]
+entrance = 1
+pos = [-700, -500]
+
+[[player.arrival]]
+entrance = 2
+pos = [700, -500]
+
+[[player.arrival]]
+entrance = 3
+pos = [-700, -1350]
+
+[[player.arrival]]
+entrance = 4
+pos = [700, -1350]
+
+[[npc]]
+name = "Vivi"
+preset = "vivi"
+pos = [0, -1300]
+dialogue = "The street, as it is at first."
+
+[[gateway]]
+name = "back"
+to = 30971
+entrance = 4
+zone = [[-200, -100], [200, -100], [200, -350], [-200, -350]]

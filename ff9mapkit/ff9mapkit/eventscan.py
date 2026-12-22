@@ -30,6 +30,7 @@ WORLDMAP_OP = 0xB6         # WorldMap(loc)            -- leave to the overworld;
                            #                            LOCATION id (e.g. 9000-9012), NOT a field id
 SHARED_MENU_WARPS = frozenset(range(2950, 2956))  # chocobo/mognet shared menu warps -- not geography
 SETREGION_OP = 0x29        # SetRegion(points)        -- the trigger polygon
+INITREGION_OP = 0x08       # InitRegion(slot, uid)    -- arms a region entry
 MJPOS_OP = 0xA4            # CalculateExitPosition -- the player projected onto the region's first edge -> SYSVAR 10/11
 SET_RANDOM_BATTLES = 0x3C  # SetRandomBattles(slot, s1..s4)
 SET_BATTLE_FREQ = 0x57     # SetRandomBattleFrequency(freq)
@@ -104,7 +105,7 @@ def _entrance_at(data: bytes, off: int):
 
 
 def scan_gateways(eb_bytes) -> list:
-    """Exit gateways in the script. Returns ``[{to, entrance, zone, region, face_gate, entry}]``, one per ``Field``.
+    """Exit gateways in the script. Returns ``[{to, entrance, zone, region, face_gate, entry, off}]``, one per ``Field``.
 
     A gateway is an entry that holds BOTH a ``SetRegion`` (the trigger polygon) and a ``Field``
     (the destination) -- the walk-into-a-zone exit pattern. A bare ``Field`` with no region (e.g. a
@@ -128,8 +129,10 @@ def scan_gateways(eb_bytes) -> list:
         when no such gate guards this warp -- including a row on the ungated branch of a region whose other
         branch is gated, a warp outside the tag 2, and the class-3 fixed-window doors, which are not modelled.
       * ``entry``     -- the region's entry index (its object slot), so rows can be matched to the script.
+      * ``off``       -- where its ``Field()`` sits in the script (:func:`exits_at_start` asks whether it is reached).
 
-    ``region``, ``face_gate`` and ``entry`` are additive: ``zone`` is unchanged, and consumers read rows by key."""
+    ``region``, ``face_gate``, ``entry`` and ``off`` are additive: ``zone`` is unchanged, and consumers read rows by
+    key."""
     eb = EbScript.from_bytes(eb_bytes)
     out = []
     for e in eb.entries:
@@ -157,8 +160,67 @@ def scan_gateways(eb_bytes) -> list:
             gates = _face_gates(eb, e)
             for tgt, entrance, off in fields:
                 out.append({"to": int(tgt), "entrance": int(entrance), "zone": zone, "region": region,
-                            "face_gate": gates.get(off), "entry": e.index})
+                            "face_gate": gates.get(off), "entry": e.index, "off": off})
     return out
+
+
+def _reached_at_start(eb, func) -> "set | None":
+    """The offsets ``func`` can reach in a save where nothing has happened yet: a branch whose condition is settled
+    with every Global (save) variable at 0 and the player in control goes one way, any other goes every way it can.
+    None when its control flow does not decode."""
+    from .eb.cfg import CfgError, FuncFlow
+    from .eb.disasm import instr_expr_tokens, jump_target
+    from .eb.pressclosure import USERCONTROL_SYSVAR, eval3
+
+    def zero(o, v, _arg):
+        if o == _T_SYSVAR:
+            return 1 if v == USERCONTROL_SYSVAR else None
+        return 0 if o >= 0xC0 and o & 3 == 0 else None               # source 0 = Global (eb.cfg.Cond)
+
+    try:
+        flow = FuncFlow.build(eb.data, func.abs_start, func.abs_end)
+    except CfgError:
+        return None
+    seen, todo = set(), [flow.entry] if flow.blocks else []
+    while todo:
+        b = todo.pop()
+        if b is None or b in seen:                                   # None: the jump leaves the function
+            continue
+        seen.add(b)
+        ins, value = flow.blocks[b].instrs, None
+        jump = ins[-1]
+        if jump.op in (_JMP_FALSE, _JMP_TRUE) and len(ins) > 1 and ins[-2].op == SETVAR_EXPR_OP:
+            value = eval3(instr_expr_tokens(eb.data, ins[-2])[0], zero)
+        if value is None:
+            todo += [s for s, _conds in flow.blocks[b].succs]
+        else:
+            todo.append(flow.block_at(jump_target(jump) if bool(value) == (jump.op == _JMP_TRUE) else jump.end))
+    return {i.off for b in seen for i in flow.blocks[b].instrs}
+
+
+def exits_at_start(eb_bytes, rows) -> list:
+    """Which of ONE doorway's exits (its :func:`scan_gateways` rows) it can lead to in a save where nothing has
+    happened yet: those whose ``Field()`` is reached then (:func:`_reached_at_start`), in a region that is armed then
+    -- a door may be two regions on one spot, of which ``Main_Init`` arms one by the story (350's). One row: the door
+    leads there. Several: the script also asks something a scan cannot answer (where the player stands, a variable the
+    room sets). None: the door is shut at the start. Of stock's 83 doorways with several exits (the ones ``import``
+    does not carry whole) 36 are settled, 4 are shut and 43 are open questions."""
+    eb = EbScript.from_bytes(eb_bytes)
+    cache: dict = {}
+
+    def runs(func, off) -> bool:
+        if func.abs_start not in cache:
+            cache[func.abs_start] = _reached_at_start(eb, func)
+        got = cache[func.abs_start]
+        return got is None or off in got
+
+    slots, armed = {g["entry"] for g in rows}, set()
+    if len(slots) > 1:
+        calls = [(i.imm(0), f, i.off) for e in eb.entries if not e.empty for f in e.funcs
+                 for i in eb.instrs(f) if i.op == INITREGION_OP and i.imm(0) in slots]
+        armed = {s for s, f, off in calls if runs(f, off)} | (slots - {s for s, _f, _off in calls})
+    return [g for g in rows if (g["entry"] in armed or len(slots) == 1) and
+            any(runs(f, g["off"]) for f in eb.entry(g["entry"]).funcs if f.abs_start <= g["off"] < f.abs_end)]
 
 
 def scan_gateway_entries(eb_bytes) -> list:
@@ -1566,8 +1628,8 @@ def scan_all_warps(eb_bytes) -> dict:
       * ``walk_in``         -- a ``SetRegion``+``Field`` region exit (from :func:`scan_gateways`); the
         player walks into a zone. Each carries the extra ``story_conditional`` flag: True when >=2
         edges share a BYTE-IDENTICAL zone polygon but reach DIFFERENT destinations -- FF9's stacked /
-        ``if(flag){A}else{B}`` story-conditional door (only one active per story state; re-author with
-        ``requires_flag`` on each). ~2.9% of real region exits; the rest are plain unconditional doors.
+        ``if(flag){A}else{B}`` story-conditional door (only one taken per story state; re-author it as ONE
+        ``[[gateway]]`` with ``later``). ~2.9% of real region exits; the rest are plain unconditional doors.
       * ``scripted``        -- ``[{to, entrance, host_entry, host_tag, trigger}]`` for a bare ``Field()``
         whose entry has NO region (cutscene / teleport / post-battle warp), and for every ``ChangeDisc``
         (its 14-bit field; those rows add ``via = "ChangeDisc"``). Target + entrance are

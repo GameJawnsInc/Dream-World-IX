@@ -26,6 +26,7 @@ STR, INT, OPTINT, BOOL, PRESET, COORD, PAIR, ZONE, ITEMCOUNT, FLAGREF, FLAGPAIR,
 # [startup] kinds: a scenario beat (number or area name), and the two list-of-table levers it carries
 SCENARIOREF, FLAGDICTLIST, BYTEDICTLIST = "scenarioref", "flagdictlist", "bytedictlist"
 ARRIVALLIST = "arrivallist"   # [[player.arrival]] rows: "entrance, x, z[, face]" per row (the dict-list idiom)
+LATERLIST = "laterlist"       # [[gateway]] later rows: "flag, field id[, entrance]" per row, in story order
 FLOAT = "float"        # an OPTIONAL float (e.g. battle camera tweak offsets); empty -> None, like OPTINT
 # CATINT -- an Info Hub reference the BUILD resolves to a numeric id: a number -> int, a catalog NAME -> the
 # name string (kept verbatim in the .toml, exactly like FLAGREF/SCENARIOREF). Its Browse picker still fills
@@ -184,6 +185,10 @@ GATEWAY_SPEC = [
           catalog="flag"),
     Field("requires_flag_clear", "Opens when flag clear", FLAGREF, "only usable while this flag is unset",
           catalog="flag"),
+    Field("later", "Later leads to", LATERLIST,
+          "where it leads instead once a story flag is set: 'flag, field id' or 'flag, field id, entrance'. "
+          "Several rows (split by ';') go in story order; the last one whose flag is set wins",
+          placeholder="flag, field id"),
     # a CLOSED exit (build._gateway_block_branches): stock Dali's turn-back. The tick is the one switch -- the
     # three keys under it only shape what happens, so unticking really opens the exit and keeps the line.
     Field("blocked", "Closed", BOOL,
@@ -402,6 +407,8 @@ CUTSCENE_SPEC = [
     Field("then_warp", "Then warp to field", OPTINT,
           "when the scene ends, fade out and go to this field (its id)",
           catalog="field"),
+    Field("then_entrance", "Arrive at entrance", OPTINT,
+          "which entrance of that field the party comes in by; blank = wherever the last door they used points"),
     Field("flag", "Once-flag override", OPTINT,
           "advanced: the save bit that remembers this scene has played — filled in when the scene is "
           "added (blank = the build numbers it by scene order; a campaign member's 2nd+ scene needs "
@@ -1123,6 +1130,29 @@ def format_arrivallist(v):
     return "; ".join(rows)
 
 
+def parse_laterlist(s):
+    """[[gateway]] later rows: semicolon/newline rows, each ``"flag, field id"`` or ``"flag, field id, entrance"``
+    (the flag a name or a number) -> a list of ``{requires_flag, to[, entrance]}`` dicts in the same (story)
+    order. Empty -> None. Round-trips with :func:`format_laterlist`."""
+    out = []
+    for row in re.split(r"[;\n]+", _str(s)):
+        if not row.strip():
+            continue
+        parts = [p.strip() for p in row.split(",")]
+        if len(parts) not in (2, 3) or not parts[0] or not all(_is_int(p) for p in parts[1:]):
+            raise ValueError(f"row {row.strip()!r}: expected 'flag, field id' or 'flag, field id, entrance'")
+        d = {"requires_flag": parse_flagref(parts[0]), "to": int(parts[1])}
+        if len(parts) == 3:
+            d["entrance"] = int(parts[2])
+        out.append(d)
+    return out or None
+
+
+def format_laterlist(v):
+    return "; ".join(f"{d['requires_flag']}, {int(d['to'])}"
+                     + (f", {int(d['entrance'])}" if d.get("entrance") is not None else "") for d in v)
+
+
 def parse_bytedictlist(s):
     """[startup] words/bytes: semicolon/newline rows, each ``"byte, value"`` -> a list of ``{byte, value}``
     dicts (both whole numbers). Empty -> None. Round-trips with :func:`format_bytedictlist`."""
@@ -1270,6 +1300,8 @@ def _parse_field(kind, raw, choices=None):
         return parse_bytedictlist(raw)
     if kind == ARRIVALLIST:
         return parse_arrivallist(raw)
+    if kind == LATERLIST:
+        return parse_laterlist(raw)
     if kind == ANIMSET:
         return parse_animset(raw)
     raise ValueError(f"unknown field kind {kind!r}")
@@ -1347,6 +1379,8 @@ def _format_value(f, v, entity):
         return format_bytedictlist(v)
     if f.kind == ARRIVALLIST:
         return format_arrivallist(v)
+    if f.kind == LATERLIST:
+        return format_laterlist(v)
     if f.kind == ANIMSET:
         return format_animset(v)                 # a DICT -- str() would write "{'stand': 560}" into the widget
     return str(v)                                # FLAGREF/SCENARIOREF (int or name), STR, INT, OPTINT, PRESET

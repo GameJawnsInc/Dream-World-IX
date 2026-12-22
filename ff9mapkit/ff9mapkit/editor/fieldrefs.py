@@ -220,6 +220,11 @@ def _sites(data) -> list:
                 if isinstance(it, dict):
                     item_flags(section, section if single else f"{section}:{i}", it,
                                f"scene #{i}" if single and len(val) > 1 else "")
+    for gi, i, row in _flags.gateway_later_rows(data):  # a door's later destinations
+        for k in _flags._LATER_FLAG_KEYS:
+            if k in row:
+                out.append(_Site(f"gateway:{gi}", "flag", row[k], _key_put(row, k),
+                                 "leads elsewhere when set", "when set, turns", f"later #{i}"))
     startup = data.get("startup")
     sflags = startup.get("flags") if isinstance(startup, dict) else None
     for d in (sflags if isinstance(sflags, list) else []):

@@ -5,6 +5,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a door that leads elsewhere later, and a scene that names its arrival
+
+- `later` on a `[[gateway]]` is where the door leads instead once a story flag is set, for as many turns of the story as
+  you need: `later = [{ requires_flag = "bells_down", to = 4015 }]`. The flag is read as the player walks in, so a flag
+  raised in the room turns the door without a reload. It works with `requires_flag`, `blocked`, `set_flags` and
+  `set_scenario` on the same door.
+- `then_entrance` beside a scene's `then_warp` is the entrance the party arrives at. Without it they still arrive where
+  the last door they used points.
+
+### Fixed — two doors on one spot
+
+- The docs, **Check** and imported rooms told you to put two gateways on one spot and give each a `requires_flag`. The
+  game asks only one of them, and a shut gate still answers, so the other never opened. **Check** now warns about any
+  two rows with the same corners, gated or not, and names `later`.
+- Importing a room without `--verbatim` wrote each exit of a story-dependent door as its own gateway, all on one spot
+  (in 89 of the game's fields). It now writes one gateway, with the other exits as a commented `later`. Where the script
+  settles it, the door leads where the real one does at the start of the story.
+
 ### Added — a zip for players with Moguri Mod and one for players without
 
 - A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. **Package

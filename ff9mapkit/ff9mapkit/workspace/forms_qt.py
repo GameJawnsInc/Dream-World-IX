@@ -40,7 +40,7 @@ from ..editor.theme import _mix, derive
 # A form field whose value is a story-flag / scenario reference gets a "?" concept badge derived from its
 # KIND (so every flag/scenario field is covered without tagging each Field); an explicit Field.concept wins.
 _KIND_CONCEPT = {forms.FLAGREF: "story-flag", forms.FLAGPAIR: "story-flag",
-                 forms.FLAGDICTLIST: "story-flag", forms.SCENARIOREF: "scenario"}
+                 forms.FLAGDICTLIST: "story-flag", forms.LATERLIST: "story-flag", forms.SCENARIOREF: "scenario"}
 
 # Guided beginner mode (Phase 7): build_form tucks the expert fields of each spec into a per-form 'Advanced
 # options' drawer. Global (not threaded through the many call sites); the shell sets it at startup + on toggle

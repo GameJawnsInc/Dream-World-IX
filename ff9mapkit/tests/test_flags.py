@@ -351,6 +351,23 @@ def test_resolve_project_flags_rewrites_and_is_noop_when_numeric():
     assert repr(numeric) == before
 
 
+def test_resolve_project_flags_reaches_a_doors_later_rows_and_no_other_later():
+    raw = {
+        "flag": [{"name": "bells_down", "index": 8720}],
+        "gateway": [{"to": 1, "later": [{"requires_flag": "bells_down", "to": 2}, {"requires_flag": 8721, "to": 3}]},
+                    {"to": 4, "later": "half typed"}, "half typed"],
+        "npc": [{"name": "g", "later": [{"requires_flag": "bells_down"}]}],       # no such key there: left for lint
+    }
+    assert [(g, i, r["to"]) for g, i, r in flags.gateway_later_rows(raw)] == [(0, 0, 2), (0, 1, 3)]
+    flags.resolve_project_flags(raw)
+    assert [r["requires_flag"] for r in raw["gateway"][0]["later"]] == [8720, 8721]
+    assert raw["npc"][0]["later"][0]["requires_flag"] == "bells_down"
+    with pytest.raises(ValueError, match="unknown flag name"):
+        flags.resolve_project_flags({"gateway": [{"to": 1, "later": [{"requires_flag": "bels_down", "to": 2}]}]})
+    for odd in (None, {}, {"gateway": 5}, {"gateway": {"to": 1, "later": [{"requires_flag": 9, "to": 2}]}}):
+        assert len(flags.gateway_later_rows(odd)) == (1 if odd and isinstance(odd.get("gateway"), dict) else 0)
+
+
 def test_resolve_project_flags_campaign_names():
     raw = {"npc": [{"name": "g", "requires_flag": "shared"}]}       # name from the campaign, not local
     flags.resolve_project_flags(raw, {"shared": 8800})

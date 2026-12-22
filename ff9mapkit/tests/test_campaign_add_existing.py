@@ -212,3 +212,19 @@ def test_the_rooms_own_gateways_show_on_the_map(tmp_path):
     g = C.campaign_graph(C.load_campaign(camp / "campaign.toml"))
     assert g.unreachable == ["ROOM3"], "ROOM2 is reached through ROOM1's door; ROOM3 has no door in"
     assert C.sync_gateway_edges(plan, camp) == 0, "a second sync adds nothing"
+
+
+def test_a_room_only_a_doors_later_row_leads_to_is_on_the_map(tmp_path):
+    """``[[gateway]] later``: the street's damaged twin is reached through the same door, once the bells are down. The
+    Map must draw that way in, or the twin reads as unreachable."""
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001, to=30002)
+    a.write_text(a.read_text(encoding="utf-8") + "later = [{ requires_flag = 8720, to = 30003, entrance = 4 }]\n",
+                 encoding="utf-8")
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    for p in (a, _room(tmp_path / "ROOM2", "ROOM2", 30002), _room(tmp_path / "ROOM3", "ROOM3", 30003)):
+        C.add_existing_field(plan, camp, p)
+    loaded = C.load_campaign(camp / "campaign.toml")
+    edges = {(e["frm"], e["to"], int(e["entrance"]), bool(e["story_conditional"])) for e in loaded.edges}
+    assert edges == {("ROOM1", "ROOM2", 0, False), ("ROOM1", "ROOM3", 4, True)}
+    assert C.campaign_graph(loaded).unreachable == []

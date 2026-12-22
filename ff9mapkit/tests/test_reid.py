@@ -255,8 +255,13 @@ def test_reid_and_lint_cover_the_SAME_id_sites(tmp_path):
     elevator at a retired id and the lint certified it clean. For every door site in the shared table:
     reid must move it, AND lint must reject it when it names a non-member."""
     from ff9mapkit import idsites
+    door = "\n[[gateway]]\nto = 100\nentrance = 0\n"             # a door into the real game: never moved
     blocks = {
         "gateway": '\n[[gateway]]\nto = {v}\nentrance = 0\n',
+        "gateway.later": door + "later = [{{ requires_flag = 8720, to = 6000 }}, {{ requires_flag = 8721, to = {v} }}]\n",
+        "gateway.later, a row per line": door + "later = [\n  # the street at dawn\n  {{ requires_flag = 8720, to = {v}, "
+                                                "entrance = 1 }},\n]\n",
+        "gateway.later, long form": door + "\n[[gateway.later]]\nrequires_flag = 8720\nto = {v}\n",
         "ladder": '\n[[ladder]]\ntop_field = {v}\n',
         "cutscene": '\n[[cutscene]]\nthen_warp = {v}\n',
         "platform": '\n[[platform]]\nwarp_to = {v}\n',
@@ -264,7 +269,7 @@ def test_reid_and_lint_cover_the_SAME_id_sites(tmp_path):
         "verbatim_eb": '\n[verbatim_eb]\nbin = "a.eb"\nretarget = {{ 300 = {v} }}\n',
         "gateway_carry": '\n[[gateway_carry]]\nbin = "g.bin"\nretarget = {{ 300 = {v} }}\n',
     }
-    door_blocks = {p[0] for (p, k) in idsites.OUR_ID_SITES if (p, k) != (("field",), "id")}
+    door_blocks = {".".join(p) if k else p[0] for (p, k) in idsites.OUR_ID_SITES if (p, k) != (("field",), "id")}
     assert door_blocks <= set(blocks), f"shared table grew a block with no coverage here: {door_blocks - set(blocks)}"
 
     for block, tmpl in blocks.items():

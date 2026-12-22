@@ -33,6 +33,7 @@ SECTION_VALUES = "section"   # the same table written long-form as [a.b] -- ever
 OUR_ID_SITES = {
     (("field",), "id"): SCALAR,                  # the member's own identity (not a door)
     (("gateway",), "to"): SCALAR,                # declarative door           build.py:1385-1395
+    (("gateway", "later"), "to"): SCALAR,        # where that door leads once a flag is set (rows inside the row)
     (("ladder",), "top_field"): SCALAR,          # navigable ladder exit      build.py:1611-1614
     (("cutscene",), "then_warp"): SCALAR,        # auto-return destination    build.py:2654
     (("platform",), "warp_to"): SCALAR,          # elevator/platform exit     build.py:1693-1695
@@ -59,6 +60,20 @@ def _rows(raw, key):
     return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
 
 
+def _tables(raw, path):
+    """``(label, row)`` for every table a site's ``path`` names: the rows of ``[[a]]`` (or the one ``[a]``), and
+    for a two-part path the rows nested in each of them (``[[gateway]] later = [{...}]``, or the same rows
+    written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row)."""
+    head, *rest = path
+    single = raw.get(head)
+    out = [(f"[[{head}]]", r) for r in _rows(raw, head)]
+    if isinstance(single, dict):                   # the same block written as a single [table]
+        out.append((f"[{head}]", single))
+    for key in rest:
+        out = [(f"{label} {key}", r) for label, row in out for r in _rows(row, key)]
+    return out
+
+
 def _int(v):
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
@@ -76,15 +91,11 @@ def dest_ids(raw) -> list:
             continue
         block = path[0]
         if kind == SCALAR:
-            for i, row in enumerate(_rows(raw, block)):
+            for label, row in _tables(raw, path):
                 if block == "logic_edit" and row.get("kind") != "field":
                     continue                       # `new` is only a field id on a kind="field" row
                 if _int(row.get(key)):
-                    out.append((f"[[{block}]] {key}", int(row[key])))
-            sub = raw.get(block)                   # the same block written as a single [table]
-            if isinstance(sub, dict) and _int(sub.get(key)):
-                if not (block == "logic_edit" and sub.get("kind") != "field"):
-                    out.append((f"[{block}] {key}", int(sub[key])))
+                    out.append((f"{label} {key}", int(row[key])))
         elif kind == TABLE_VALUES:
             holders = _rows(raw, block)
             single = raw.get(block)

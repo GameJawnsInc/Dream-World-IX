@@ -2221,9 +2221,10 @@ def _cmd_import(args: argparse.Namespace) -> int:
             print(f"  warning: {ic['spawn_flash']} carried object(s) spawn at a different pose than they rest -- they "
                   "may visibly snap to rest on a fork (the source field's entrance fade hides it). (docs/SAVEPOINT.md)")
         if ic.get("story_branch"):
-            print(f"  warning: {ic['story_branch']} STORY-BRANCH door(s) share a zone (the real field selects one by "
-                  "story flag).\n           Gate each with requires_flag in the field.toml, else both arm and you "
-                  "hit the wrong exit. (FORK_FIDELITY.md #2)")
+            print(f"  warning: {ic['story_branch']} STORY-BRANCH door(s): one doorway, several exits, picked by a "
+                  "condition this import\n           does not carry. Each is one [[gateway]] to one of them; the "
+                  "commented `later` under it turns the\n           door to another once a story flag is set. "
+                  "(FORK_FIDELITY.md #2)")
         if ic.get("gateway_gated_seam"):
             print(f"  warning: {ic['gateway_gated_seam']} story-gated door(s) reference sibling/cutscene logic and "
                   "couldn't be carried --\n           left as ungated seams (the gate is dropped); those refs ARE the "
@@ -2325,7 +2326,9 @@ def _print_campaign_summary(plan, out_dir, *, verbatim=False):
     print(f"{n} fields forked [{mode}] into {out_dir} (ids {ids}); "
           f"{len(plan.edges)} in-chain gateways retargeted.")
     if sc:
-        print(f"  {sc} STORY-COND edge(s) flagged -- add requires_flag (see campaign.toml).")
+        print(f"  {sc} STORY-COND edge(s) flagged (one door, several exits) -- "
+              + ("the donor's own script picks." if verbatim
+                 else "`later` on the member's [[gateway]] turns it (see campaign.toml)."))
     if plan.seams:
         kinds = {}
         for s in plan.seams:

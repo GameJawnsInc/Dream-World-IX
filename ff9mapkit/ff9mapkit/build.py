@@ -1839,7 +1839,7 @@ def validate(project: FieldProject) -> list[str]:
                                 f"region key; default 62 = the generic-return arm: 9009 + arrive "
                                 f"where the player stood. 0/un-cased keys DO NOT WARP -- the "
                                 f"cascade's switch default is a bare return).")
-            for bad in ("entrance", "ate", "requires_flag", "requires_flag_clear"):
+            for bad in ("entrance", "ate", "requires_flag", "requires_flag_clear", "later"):
                 if bad in gw:
                     problems.append(f"[[gateway]] to=\"worldmap\" does not take '{bad}' (the exit "
                                     f"cascade owns the transition).")
@@ -1883,6 +1883,7 @@ def validate(project: FieldProject) -> list[str]:
         if str(gw.get("to")).strip().lower() != "worldmap":   # worldmap already rejects both keys outright above
             _validate_gate_exclusive(gw, "[[gateway]]", problems)
         _validate_gateway_blocked(project, gw, problems)
+        _validate_gateway_later(gw, problems)
     # THE PER-FRAME WRITER LAW (roll streams): a roll draws once per EXECUTION of its branch, and the branch
     # is selected while its edge flag is set -- so nothing may rewrite that flag every frame. roll_edge_flags
     # runs a throwaway build: computed lazily, once, and only for a field that has a writer to check.
@@ -3768,6 +3769,13 @@ def validate(project: FieldProject) -> list[str]:
             if not (isinstance(tw, int) and not isinstance(tw, bool) and tw > 0):
                 problems.append(f"{lbl} then_warp {tw!r} must be a field id (a positive int) -- the "
                                 f"field to auto-return to when the scene ends (Field warp).")
+        te = cs.get("then_entrance")                       # which way in that warp arrives by (event.warp's entrance)
+        if te is not None and "then_warp" not in cs:
+            problems.append(f"{lbl} then_entrance needs then_warp -- it says by which entrance the party arrives "
+                            f"in the field the scene ends in.")
+        elif te is not None and not (isinstance(te, int) and not isinstance(te, bool) and 0 <= te <= 0x7FFF):
+            problems.append(f"{lbl} then_entrance must be 0..32767 (got {te!r}) -- the entrance number of a "
+                            f"[[player.arrival]] row in the field then_warp names.")
     if len(_cs_blocks) > 1:
         # the DISPATCH rule: several scenes on one field must be a real beat dispatch -- pairwise-DISTINCT
         # story gates, else two control-locking scenes fire on the same load. (Several CAST scenes are fine:
@@ -4067,6 +4075,11 @@ def lint_logic(project: FieldProject) -> list[str]:
             who = e.get("name") or e.get("to") or f"#{i}"
             if gs:
                 need_set.append((gf, f"{label} {who!r}"))
+    for _gi, _i, _row in _flags.gateway_later_rows(raw):   # a door's later destinations. No setter is asked for:
+        if isinstance(_row.get("requires_flag"), int):     # until the flag is set the door leads to its own `to`,
+            explicit.add(int(_row["requires_flag"]))       # so nothing is out of reach, and the setter is mostly a
+    #                                                        scene in another room (lint_campaign does ask)
+    out.extend(_lint_gateway_later(raw))
     for c, ch in enumerate(raw.get("choice", [])):     # a choice option hidden until its flag is SET
         for oi, o in enumerate(ch.get("options", [])):
             if "requires_flag" in o:
@@ -4151,21 +4164,17 @@ def lint_logic(project: FieldProject) -> list[str]:
                 out.append(f"duplicate {label} name {nm!r} ({c}x) -- the scene<->field merge by name "
                            f"will be ambiguous; give each a unique name.")
 
-    # #2 (FORK_FIDELITY.md): collapsed story-branch doors. The scanner flattens a real
-    # if(flag){Field(A)}else{Field(B)} into 2+ [[gateway]] blocks at the SAME zone; ungated they ALL arm in the
-    # fork, so the player hits whichever fires first (usually the wrong branch). Warn unless each is gated.
-    by_zone = {}
-    for gw in raw.get("gateway", []):
-        z = tuple(tuple(p) for p in gw.get("zone", []))
-        if z:
-            by_zone.setdefault(z, []).append(gw)
-    for group in by_zone.values():
-        if len(group) > 1 and any(_gate_of(g)[0] is None for g in group):
-            tos = ", ".join(str(g.get("to")) for g in group)
-            out.append(f"{len(group)} gateways share one zone (exits to {tos}) but not all are gated -- they "
-                       f"will ALL arm and the player hits the wrong branch. This is a collapsed story-branch "
-                       f"door; gate each with requires_flag / requires_flag_clear so only the right one fires "
-                       f"per story beat. (FORK_FIDELITY.md #2)")
+    # #2 (FORK_FIDELITY.md): two doors on ONE spot -- a real if(flag){Field(A)}else{Field(B)} door written out as
+    # 2+ [[gateway]] rows. Gates do not help: TreadQuad hands the tread to the first region that holds the player,
+    # open or shut, so every row but one is dead (this used to ADVISE gating each). `later` is the form that works.
+    for group in _gw.one_spot_groups(raw.get("gateway")):
+        tos = ", ".join(str(g.get("to")) for _i, g in group)
+        dead = "the other is" if len(group) == 2 else "the others are"
+        out.append(f"{len(group)} gateways share one zone (exits to {tos}) -- the game asks only one door per spot, "
+                   f"whether its gate is open or shut, so {dead} dead and opposite requires_flag / "
+                   f"requires_flag_clear gates do not help. Write one [[gateway]]: `to` is where it leads first, and "
+                   f"later = [{{ requires_flag = <flag>, to = <field id> }}] where it leads once a flag is set. "
+                   f"(FORK_FIDELITY.md #2)")
 
     # #5 (FORK_FIDELITY.md): a carried TALKABLE object whose donor dialogue isn't carried -> WRONG/missing
     # text in the fork. A plain import (no --carry-text) keeps a self-contained talk handler (a bare
@@ -4470,6 +4479,8 @@ def lint_flag_bands(project: FieldProject) -> list[str]:
         gf, _gs = _gate_of(gw)
         if gf is not None:
             _read(gf, f"gateway -> {gw.get('to')}")
+        for _g, _i, row in _flags.gateway_later_rows({"gateway": [gw]}):
+            _read(row.get("requires_flag"), f"gateway -> {gw.get('to')} later -> {row.get('to')}")
         for i, p in enumerate(gw.get("set_flags", []) or []):   # on-exit story advance (set/clear bits)
             if isinstance(p, dict) and "flag" in p:
                 _write(p["flag"], f"gateway -> {gw.get('to')} set_flags #{i}")
@@ -4593,11 +4604,20 @@ def lint_region_overlaps(project: FieldProject) -> list[str]:
     so overlapping tread regions (gateways, walk-events, walk-choices, [[coop]] plates/zones)
     silently STARVE each other: whichever arms earlier in the scan wins every frame it contains the
     player. Advisory + lint-only; the judgment itself is :func:`region_overlap_pairs` (shared with
-    the Workspace's live region canvas)."""
-    return [f"{ka[2]} and {kb[2]} OVERLAP -- the engine fires ONE tread region per frame "
-            f"(first active match wins), so the later-armed one is silently starved "
-            f"wherever they overlap. Separate the zones."
-            for ka, kb in region_overlap_pairs(project.raw)]
+    the Workspace's live region canvas). Two gateways on exactly ONE spot are :func:`lint_logic`'s finding,
+    which says what to write instead, so they are not reported a second time here."""
+    one_spot = [{i for i, _gw_row in group} for group in _gw.one_spot_groups(project.raw.get("gateway"))]
+    out = []
+    for ka, kb in region_overlap_pairs(project.raw):
+        doors = ka[0] == kb[0] == "gateway"
+        if doors and any({ka[1], kb[1]} <= spot for spot in one_spot):
+            continue
+        fix = ("Separate the zones -- or, for one door that leads elsewhere once a flag is set, write one "
+               "[[gateway]] with `later`." if doors else "Separate the zones.")
+        out.append(f"{ka[2]} and {kb[2]} OVERLAP -- the engine fires ONE tread region per frame "
+                   f"(first active match wins), so the later-armed one is silently starved "
+                   f"wherever they overlap. {fix}")
+    return out
 
 
 def lint_edited_lines(project: FieldProject) -> list[str]:
@@ -4687,7 +4707,7 @@ def lint_donor_door_overlaps(project: FieldProject) -> list[str]:
         if zone is None:
             continue
         for d in doors:
-            if kind == "gateway" and set(d["to"].values()) == {row.get("to")}:
+            if kind == "gateway" and set(d["to"].values()) == _gateway_dests(row):
                 continue
             if not _floorplan.polys_overlap(zone, _hull([tuple(p) for p in d["region"]])):
                 continue
@@ -4864,7 +4884,9 @@ def lint_player_arrivals(project: FieldProject) -> list:
       composition ships the donor ``.eb`` whole (its own real arrival table) and never reads them.
     - a SELF-LOOP gateway (``to`` = this field's own id, the ARRTEST test-field idiom) whose ``entrance``
       has no arrival row silently falls through to the default spawn -- almost always a typo when the
-      field bothered to author rows at all."""
+      field bothered to author rows at all.
+    - a SCENE that ends in this very room and names an entrance (``then_entrance``) no row serves: naming one
+      is deliberate, so this one is reported even where there are no rows at all."""
     out = []
     player = project.raw.get("player") or {}
     rows = player.get("arrival") or []
@@ -4884,17 +4906,26 @@ def lint_player_arrivals(project: FieldProject) -> list:
                        "verbatim fork's player at import time with `ff9mapkit import <field> --swap-player <char>`")
         return out
     fid = project.field.get("id")
+    covered = {int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
     if rows and fid is not None:
-        covered = {int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
-        for gw in project.raw.get("gateway") or []:
-            to = gw.get("to")
+        ways = []
+        for gw in _toml_rows(project.raw, "gateway"):
+            own = gw.get("entrance", 0)
+            ways.append((gw.get("to"), own))
+            ways += [(r.get("to"), r.get("entrance", own)) for _g, _i, r in _flags.gateway_later_rows({"gateway": [gw]})]
+        for to, ent in ways:
             try:
-                ent = int(gw.get("entrance", 0) or 0)
+                ent = int(ent or 0)
             except (TypeError, ValueError):
                 continue                                   # malformed entrance is validate()'s problem
             if isinstance(to, int) and to == int(fid) and ent not in covered:
                 out.append(f"self-loop gateway (to = {to}, entrance {ent}) has no [[player.arrival]] row -- "
                            f"re-entering through it lands on the default [player] spawn. (advisory)")
+    for cs in _cutscene.blocks(project.raw.get("cutscene")):
+        ent = cs.get("then_entrance")
+        if fid is not None and cs.get("then_warp") == int(fid) and isinstance(ent, int) and ent not in covered:
+            out.append(f"the scene that ends in this room again (then_warp = {fid}, then_entrance {ent}) has no "
+                       f"[[player.arrival]] row for it -- the party lands on the default [player] spawn. (advisory)")
     return out
 
 
@@ -7592,6 +7623,81 @@ def _gateway_blocked(gw: dict) -> bool:
     return gw.get("blocked") is True
 
 
+def _gateway_later(gw: dict) -> list:
+    """A ``[[gateway]]``'s later destinations for :func:`content.gateway.inject_gateway`: ``[(flag index, field id,
+    entrance), ...]`` in the author's story order (the last row whose flag is set wins). A row without an
+    ``entrance`` arrives by the door's own: a room that comes back changed is entered by the same door."""
+    own = int(gw.get("entrance", 0))
+    return [(int(r["requires_flag"]), int(r["to"]), int(r.get("entrance", own))) for r in gw.get("later") or []]
+
+
+def _gateway_dests(gw: dict) -> set:
+    """Everywhere a ``[[gateway]]`` can lead: its ``to`` and its later rows'."""
+    return {gw.get("to")} | {r.get("to") for _g, _i, r in _flags.gateway_later_rows({"gateway": [gw]})}
+
+
+def _validate_gateway_later(gw: dict, problems: list) -> None:
+    """``later`` -- where a door leads instead once a story flag is set: rows of ``requires_flag`` + ``to`` + an
+    optional ``entrance``, on an ordinary field door (a world exit and a forced ATE own their transition)."""
+    if "later" not in gw:
+        return
+    lbl = "[[gateway]]" + (f" {gw['name']!r}" if gw.get("name") else f" -> {gw.get('to')}")
+    rows = gw["later"]
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+        problems.append(f"{lbl} later must be a list of rows, in story order -- "
+                        f"later = [{{ requires_flag = \"<flag>\", to = <field id>, entrance = <n> }}]")
+        return
+    if gw.get("ate"):
+        problems.append(f"{lbl} a forced-ATE exit (ate = true) leads to one scene, so it can't take later "
+                        f"destinations. Drop one of the two.")
+    for i, r in enumerate(rows):
+        row = f"{lbl} later #{i}"
+        to = r.get("to")
+        if to is None:
+            problems.append(f"{row} needs a `to` -- the field id the door leads to once the flag is set.")
+        elif not isinstance(to, int) or isinstance(to, bool) or not (0 < to <= 32767):
+            problems.append(f"{row} to = {to!r} must be a field id, 1..32767 (only the door's own `to` can be "
+                            f"\"worldmap\"): no other destination ever loads, so the door would black-screen.")
+        rf = r.get("requires_flag")
+        if "requires_flag_clear" in r:
+            problems.append(f"{row} takes requires_flag, not requires_flag_clear: a later destination is where the "
+                            f"door leads once a flag is SET. What it leads to until then is the door's own `to`.")
+        elif rf is None:
+            problems.append(f"{row} needs requires_flag -- the story flag (a name or an index) that turns the door "
+                            f"to field {to}.")
+        elif not isinstance(rf, int) or isinstance(rf, bool):
+            problems.append(f"{row} requires_flag must be a gEventGlobal bit index or a [[flag]] name (got {rf!r})")
+        ent = r.get("entrance")
+        if ent is not None and not (isinstance(ent, int) and not isinstance(ent, bool) and 0 <= ent <= 0x7FFF):
+            problems.append(f"{row} entrance must be 0..32767 (got {ent!r}); left out, it is the door's own.")
+
+
+def _lint_gateway_later(raw: dict) -> list[str]:
+    """A destination nobody can reach by its door: a later row on the flag that SHUTS the door, a ``to`` behind a
+    door that opens on the very flag that turns it, a row whose flag a later row waits for too (the last wins)."""
+    out = []
+    for gw in _toml_rows(raw, "gateway"):
+        rows = [(r["requires_flag"], r.get("to")) for _g, _i, r in _flags.gateway_later_rows({"gateway": [gw]})
+                if isinstance(r.get("requires_flag"), int)]
+        if not rows:
+            continue
+        who = f"gateway {gw['name']!r}" if gw.get("name") else f"gateway -> {gw.get('to')}"
+        for k, (flag, to) in enumerate(rows):
+            if any(f == flag for f, _t in rows[k + 1:]):
+                out.append(f"{who}: two later rows wait for flag {flag}, and the last one wins -- it never leads to "
+                           f"{to}. Give each row its own flag.")
+        gate, when_set = _gate_of(gw)
+        hit = [to for flag, to in rows if flag == gate]
+        if hit and not when_set:
+            out.append(f"{who} shuts when flag {gate} is set (requires_flag_clear), and that is the flag that would "
+                       f"turn it to {hit[-1]} -- nobody gets there by it. Drop requires_flag_clear: `later` already "
+                       f"says where the door leads once the flag is set.")
+        elif hit:
+            out.append(f"{who} opens when flag {gate} is set (requires_flag), and the same flag turns it to "
+                       f"{hit[-1]} -- it never leads to {gw.get('to')}. Make {hit[-1]} its `to`, or use two flags.")
+    return out
+
+
 def _gateway_block_window(gw: dict):
     """``(min, max)`` of a closed exit's beat window (``blocked_scenario_min`` inclusive, ``_max`` exclusive,
     int or area name), each ``None`` when absent."""
@@ -7688,6 +7794,12 @@ def _gateway_back_point(project, gw: dict, zone, walkmesh, warnings: list, label
         _warn_once(warnings, f"{label} the walk-back point {list(back)} is INSIDE the exit's own zone -- the "
                              f"player is turned back again the moment he arrives. Put blocked_back outside the zone.")
     return back
+
+
+def _then_entrance(cs: dict) -> "int | None":
+    """The arrival a scene's closing warp names (``then_entrance``), or None: the warp then writes none, and the
+    party arrives where the last door they used points."""
+    return None if cs.get("then_entrance") is None else int(cs["then_entrance"])
 
 
 def _cutscene_story_bits(cs: dict) -> tuple:
@@ -9296,7 +9408,7 @@ def _inject_verbatim_conductor(project: FieldProject, eb: bytes, npc_slots: dict
         warmup=int(cs.get("warmup", _cutscene.DEFAULT_WARMUP)),
         owns_control=bool(cs.get("owns_control", True)),
         lock_menu=bool(cs.get("lock_menu")), stay_locked=bool(cs.get("stay_locked")),
-        then_warp=(int(cs["then_warp"]) if cs.get("then_warp") else None),
+        then_warp=(int(cs["then_warp"]) if cs.get("then_warp") else None), then_entrance=_then_entrance(cs),
         ate_mode=_ate_mode,
         tag_calls=tag_calls, join_tags=join_tags, reserve_party_band=True,
         gate=cs_gate, end_writes=cs_end, watchdog_flag=_wd)
@@ -9357,7 +9469,7 @@ def _inject_verbatim_gateways(project: FieldProject, eb: bytes, *, warnings) -> 
     ``reserve_party_band``). Adds a brand-new region the donor didn't have -- the kit authors the whole
     warp logic, so there is no #14-style entanglement. Useful for stitching custom content into a forked
     base-game field (a door from a real room into your own field). ``gate_flag`` / ``set_scenario`` /
-    ``set_flags`` work as on the synthesize path. Returns the new bytes."""
+    ``set_flags`` / ``later`` work as on the synthesize path. Returns the new bytes."""
     gateways = project.raw.get("gateway", []) or []
     if not gateways:
         return eb
@@ -9374,7 +9486,8 @@ def _inject_verbatim_gateways(project: FieldProject, eb: bytes, *, warnings) -> 
         gf, gs = _gate_of(gw)
         eb = _gw.inject_gateway(eb, int(gw["to"]), entrance=int(gw.get("entrance", 0)),
                                 zone=[tuple(p) for p in zone], gate_flag=gf, gate_require_set=gs,
-                                on_exit_body=_gateway_on_exit_body(gw, names), reserve_party_band=True)
+                                on_exit_body=_gateway_on_exit_body(gw, names), reserve_party_band=True,
+                                later=_gateway_later(gw))
     return eb
 
 
@@ -10042,7 +10155,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         eb = _gw.inject_gateway(eb, int(gw["to"]), entrance=int(gw.get("entrance", 0)),
                                 zone=[tuple(p) for p in zone], gate_flag=gf, gate_require_set=gs,
                                 on_exit_body=_gateway_on_exit_body(gw, gw_names) + _timer_disarm,
-                                blocked_body=blocked_body)
+                                blocked_body=blocked_body, later=_gateway_later(gw))
 
     # multi-camera switch zones (area model): each zone owns the floor area where its camera is
     # active; crossing into it cuts the active background camera + re-tunes movement for that camera's
@@ -10306,7 +10419,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             warmup=int(cs.get("warmup", _cutscene.DEFAULT_WARMUP)),
             owns_control=bool(cs.get("owns_control", True)),
             lock_menu=bool(cs.get("lock_menu")), stay_locked=bool(cs.get("stay_locked")),
-            then_warp=(int(cs["then_warp"]) if cs.get("then_warp") else None),
+            then_warp=(int(cs["then_warp"]) if cs.get("then_warp") else None), then_entrance=_then_entrance(cs),
             say_flags=cs_say_flags, ate_mode=cs_ate_mode,
             tag_calls=tag_calls, join_tags=join_tags,
             gate=cs_gate, end_writes=cs_end, watchdog_flag=_wd_flag, talk_bits=_talk_bits.get(_k))
@@ -10329,7 +10442,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         if cs.get("after_battle"):                         # armed again on the return from a battle
             _after_battle_rearm += opcodes.init_code(EbScript.from_bytes(eb).first_free_slot(), 0)
         eb = _cutscene.inject_cutscene(eb, steps, once_flag=cs_once_flag, ate_mode=cs_ate_mode,
-                                       then_warp=then_warp, gate=cs_gate, end_writes=cs_end,
+                                       then_warp=then_warp, then_entrance=_then_entrance(cs),
+                                       gate=cs_gate, end_writes=cs_end,
                                        owns_control=bool(cs.get("owns_control", True)),
                                        lock_menu=bool(cs.get("lock_menu")),
                                        stay_locked=bool(cs.get("stay_locked")),
