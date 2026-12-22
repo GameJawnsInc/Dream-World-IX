@@ -4294,8 +4294,7 @@ The owner's split for this campaign (project memory `feedback-campaign-art-model
 ## Commander Eisenhild's arena
 
 Battle 31721 is fought in the Offering Shrine at the cut bridge (story.toml, S21). The arena (BBG_B321) is the Shrine's own
-art scene baked into a battle map by `artpass/eisenhild_arena.py`. **The fight itself is not built**: the scene is a plain
-fork of the stock Beatrix's third battle (AC_E077), the one BALANCE.md section 5 copies.
+art scene baked into a battle map by `artpass/eisenhild_arena.py`. The fight is a fork of the stock Beatrix's third battle (AC_E077), as BALANCE.md section 5 has it: *Her fight*, below.
 
 **How the stock game sizes a battle** (the owner's question; measured 2026-12-21 over the 187 stock battle maps, the 562 battle
 scenes and 30 fields that start a battle of their own):
@@ -4333,6 +4332,27 @@ then chosen for that camera. This is the stand-in's camera (Beatrix's third batt
 
 `battle_bake.py` gained `--level`, `--ground`, `--drop`, `--floor_mat` and `--floor_box`; their defaults are the Roost's.
 Looked at in the game with `checks/look_eisenhild_arena.py` (24 frames, `.harness-runs/20261222-*-look_eisenhild_arena`): the opening,
-two blows, a Shock. **Weak:** the lip's broken corner at the bottom right of the frame, partly under the party's window; the
-opening sweep is Beatrix's and spends most of its time on sky (the fight's own step should write one, as the Stormroc's has);
+two blows, a Shock. **Weak:** the lip's broken corner at the bottom right of the frame, partly under the party's window;
 a camera straight behind the enemy looks through the cliff and sees a few of its ledges hanging; dark joints on the cliff's corner.
+
+### Her fight (`HG_EISENHILD/battle.toml`)
+
+BALANCE.md's numbers, on Beatrix's own script: Attack half her turns, Thunder Slash a quarter, Shock a quarter, Cura once under half.
+The script closes the fight itself, as a win, at 10,000 HP left, so her HP is 24,000 and 14,000 of it is taken off.
+**What had to go from the stock script** (each a one-number patch, in all seven languages):
+
+- **the turn limit**: it closed the fight after her tenth turn, whatever her HP;
+- **the last act**: Climhazzard, the party left on 1 HP. Her "Talk" stands in, with its line ("Never step into this land again.") taken out;
+- **THE NEXT FIELD** (not in BALANCE.md, found on building it): the battle's opening code sets the game's next field to 1225,
+  Alexandria Castle (battle code 37). A won fight would have left the campaign. **Read `battle-ai` for `RunBattleCode(37, ...)`
+  before forking any story battle.**
+
+**Her opening** (`camera_keyframes`): from behind the pair, the shrine in its niche before them and her in front of it, round past the
+posts to the shot the fight is played in.
+
+**Played** (`checks/play_eisenhild.py`, `.harness-runs/*-play_eisenhild`): *harmless*, 14 of her turns and the fight goes on with her HP
+whole; *weak*, it closes as a win, nobody hurt by the closing, and the Shrine comes back; *real*, 24,000 HP at level 26, a New Game's
+Zidane falls to her, and that is a Game Over. Not played: the real fight by Freya and Steiner at level 26. The harness starts
+it: S21, which leads into it, is the room's own step.
+
+**She still looks like Beatrix** (the stock model, as agreed for a stand-in); a recolour is supported.

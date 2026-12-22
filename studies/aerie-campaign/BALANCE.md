@@ -1710,8 +1710,20 @@ Carried on 2026-12-09.
   1 time in 3 and Eisenhild about 1 in 7. The simulator's Regen has been laid beside a recording since
   (2026-12-09) and is the game's.
 - **Eisenhild's 14,000 HP rests on four skill lengths timed from one to three uses each** (section 7, *After
-  the Regen check*). Her own three attacks still run on estimates of 4 and 8 seconds. If a later recording moves
-  either, her HP is the number to look at again.
+  the Regen check*). Her own three attacks ran on estimates of 4 and 8 seconds.
+  **Timed on 2026-12-22 on the built fight, and they move it** (14 of her turns, `checks/play_eisenhild.py`): Attack 49 battle
+  ticks (3.3 s; 57 before), Thunder Slash 81 and Shock 84 (5.4 and 5.6 s; 125 before). She acts about an eighth more
+  often. 600 tries a row (`balance/eisenhild_timed.py`, `balance/evidence/eisenhild-timed.txt`), careful, commands together:
+
+  | Eisenhild | Starting bag | Full bag | Length, turns each |
+  |---|---|---|---|
+  | as agreed on the estimates (14,000 HP, speed 30) | 79% | 96% | about 3 min 25 s, 13 |
+  | **the same numbers, her real lengths** | **46%** | 78% | 4 min 10 s, 14 |
+  | 11,000 HP, speed 30 | 75% | 92% | 2 min 45 s, 11 |
+  | **14,000 HP, speed 24** | **78%** | 97% | 3 min 20 s, 13 |
+
+  Speed 24 gives back the fight as it was agreed: the same HP, the same blows, the same length. In the stock setting it is 90% and
+  99% (90% before). **Proposed to the owner 2026-12-22; not answered: the built fight still has speed 30.**
 - **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the agreed tail
   change (56% over more tries, once the skills were timed). The simulator's stock setting has no recording
   beside it.
