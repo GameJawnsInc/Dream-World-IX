@@ -1,5 +1,5 @@
 place	kind	field	also	width	height	cameras	pitch	yaw	doors	scripts	rides	world	people	new_people	looks	save	shop	boxes	finds	random	battles	ladders	jumps	floor_range	person_rows
-Dali, the village	settlement	350		448	576	1	49.7	-2.1	351 353 354 355 356 358 450	352 353 358	352 358	1	4	4	2	0	0	0	1	0	0	0	0	230	37.7
+Dali, the village	settlement	350		448	576	1	49.7	-2.1	351 353 354 355 356 450	352 353 358	352 358	1	4	4	2	0	0	0	1	0	0	0	0	230	37.7
 Dali, the village	settlement	351		480	336	1	27.7	-0.3	350 352	352	352	0	1	1	1	1	0	0	0	0	0	0	0	45	60.7
 Dali, the village	settlement	352		480	336	2	33.3	0.9	351	350 355		0	1	0	1	0	0	2	0	0	0	0	0	0	78.2
 Dali, the village	settlement	353		416	288	1	28.8	14.6	350 356	350 356		0	1	1	1	0	0	0	0	0	0	2	0	242	62.0
@@ -21,7 +21,7 @@ Cleyra, the settlement	settlement	1058		400	352	1	-14.0	1.8	1054 1057 1059	1051	
 Cleyra, the settlement	settlement	1059		528	304	1	10.2	-21.7	1058 1060			0	2	2	0	0	0	0	1	0	0	0	0	490	62.2
 Cleyra, the settlement	settlement	1060		672	224	1	5.4	-0.1	1059			0	0	0	0	0	0	0	0	0	0	0	0	105	69.2
 Black Mage Village	settlement	1450		480	320	1	28.6	16.2	1451 1456 1458 1460			1	1	1	0	0	0	0	1	0	0	0	0	252	47.8
-Black Mage Village	settlement	1451		432	224	1	14.1	42.8	1450 1452 1455 1460			0	1	1	0	0	0	0	0	0	0	0	0	277	58.6
+Black Mage Village	settlement	1451		432	224	1	14.1	42.8	1450 1452 1455 1460			0	2	2	0	0	0	0	0	0	0	0	0	277	58.6
 Black Mage Village	settlement	1452	1453	384	224	1	4.8	-54.9	1451	1450		0	2	2	0	0	0	0	0	0	0	0	0	259	85.2
 Black Mage Village	settlement	1454		512	288	1	10.7	-1.1	1460	1461 1462	1462	0	2	2	2	0	0	0	1	0	0	0	0	22	75.7
 Black Mage Village	settlement	1455		320	352	1	8.3	29.4	1451	1457	1457	0	1	1	0	0	1	1	0	0	0	2	0	1560	72.7
@@ -33,8 +33,8 @@ Black Mage Village	settlement	1460		512	352	1	10.2	-7.5	1450 1451 1454			0	1	1	0
 Black Mage Village	settlement	1461		448	224	2	0.9	-18.9		1452		0	0	0	0	0	0	0	0	0	0	0	0	247	48.3
 Black Mage Village	settlement	1462		320	336	2	-8.6	-15.3		1461		0	0	0	0	0	0	0	0	0	0	0	0	246	35.3
 Conde Petie	settlement	1500		336	288	1	-8.0	21.2	1501	1501		1	0	0	1	0	0	0	0	0	0	0	0	2079	28.6
-Conde Petie	settlement	1501		528	320	1	39.2	-13.8	1500 1502 1507			0	2	2	1	0	0	0	1	0	0	0	0	235	43.8
-Conde Petie	settlement	1502		416	224	1	3.2	29.0	1501 1509			0	1	1	1	0	0	0	1	0	0	0	0	16	66.2
+Conde Petie	settlement	1501		528	320	1	39.2	-13.8	1500 1502 1507			0	2	2	0	0	0	0	1	0	0	0	0	235	43.8
+Conde Petie	settlement	1502		416	224	1	3.2	29.0	1501 1509			0	2	2	0	0	0	0	0	0	0	0	0	16	66.2
 Conde Petie	settlement	1503		416	240	1	5.4	31.5	1504 1509			0	3	3	0	0	1	0	0	0	0	0	0	4	98.8
 Conde Petie	settlement	1504		512	320	1	45.2	54.3	1503 1505 1550			0	0	0	0	0	0	0	0	0	0	0	0	4254	21.9
 Conde Petie	settlement	1505		512	480	1	42.0	-16.2	1504 1507 1509	1506		0	5	5	1	0	0	0	1	0	0	0	0	1979	25.8
@@ -60,7 +60,7 @@ Esto Gaza	settlement	2304		512	320	1	11.9	-8.2	2301 2305			0	4	0	0	1	0	0	0	0	0	0
 Esto Gaza	settlement	2305		320	528	1	19.9	-2.6	2304 2350			0	0	0	0	0	0	0	0	104	0	0	0	1178	45.2
 Daguerreo	settlement	2800		512	320	1	2.5	-12.2	2801 2802 2803			1	5	5	0	0	0	0	3	0	0	0	0	1708	27.4
 Daguerreo	settlement	2801		480	384	1	62.2	32.8	2800 2803			0	3	2	0	1	1	0	0	0	0	0	0	938	50.0
-Daguerreo	settlement	2802		480	448	1	38.1	-22.3	2800 2803			0	4	3	1	0	1	0	0	0	0	0	0	3145	51.1
+Daguerreo	settlement	2802		480	448	1	38.1	-22.3	2800 2803			0	4	3	0	0	1	0	0	0	0	0	0	3145	51.1
 Daguerreo	settlement	2803		496	256	1	17.2	13.0	2800 2801 2802			0	6	5	1	0	1	0	0	0	0	0	0	981	36.7
 Evil Forest	trail	250		480	256	1	36.5	-5.1	206 251			0	0	0	0	0	0	0	0	128	0	0	0	816	35.1
 Evil Forest	trail	251		384	448	1	31.5	11.3	250 252			0	0	0	0	0	0	0	0	176	2	0	0	3600	42.9
@@ -99,7 +99,7 @@ Dali, the underground	trail	408		448	288	1	32.7	42.3	403 407			0	0	0	0	0	0	2	0	8
 Gizamaluke's Grotto	trail	701		320	432	1	0.0	-180.0	702	702		1	2	2	0	0	0	0	0	0	0	0	0	249	26.1
 Gizamaluke's Grotto	trail	702		624	384	1	9.2	-86.5	701 703			0	1	1	0	0	0	0	0	104	0	0	0	0	89.0
 Gizamaluke's Grotto	trail	703		576	368	1	23.9	-11.8	702 704	704		0	1	0	0	0	0	0	1	28	1	0	0	1123	28.7
-Gizamaluke's Grotto	trail	704		576	432	1	17.8	-24.2	703 705 706 707			0	0	0	0	0	0	1	2	60	0	0	0	2224	45.2
+Gizamaluke's Grotto	trail	704		576	432	1	17.8	-24.2	703 706 707			0	0	0	0	0	0	1	2	60	0	0	0	2224	45.2
 Gizamaluke's Grotto	trail	705		384	256	1	0.0	27.7		704		0	0	0	0	0	0	0	0	0	0	0	0	162	60.9
 Gizamaluke's Grotto	trail	706		448	368	1	26.5	-40.2	704			1	1	1	0	1	0	0	0	0	0	2	0	0	76.5
 Gizamaluke's Grotto	trail	707		480	368	1	4.6	-21.0	704			1	0	0	0	0	0	0	0	0	1	0	0	245	54.7

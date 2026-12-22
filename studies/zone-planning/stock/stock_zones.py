@@ -24,7 +24,8 @@ people, finds and shops are in the counts too. The columns:
                     398 by 224 (what our tools reckon with)
     cameras         how many cameras the room has. Everything seen here is seen by the first
     pitch, yaw      degrees. Pitch 0 looks level, above 0 down, below 0 up
-    doors           fields that a door zone leads to, in the place or out of it. Two doors to one field are one
+    doors           fields that a door zone leads to, in the place or out of it. Two doors to one field are one. A
+                    zone that only starts a scene is none: its room has no door back, and its script carries him back
     scripts         rooms of the place that a script moves the player to: ladders, rides, falls, scenes. A script that
                     names more than three rooms is a menu, or the way back from one, and is left out
     rides           those of them that he sets out for himself, by a press or a step onto a zone
@@ -35,11 +36,12 @@ people, finds and shops are in the counts too. The columns:
                     whoever only speaks in a scene are not. Every story moment is counted, so fewer stand there at
                     one time
     new_people      those of them that no earlier room of the place had. Their sum is the people of the place
-    looks           spots where a press shows words and nothing else happens: no gift, price, question, door, climb,
-                    fight or fade, nothing in the picture moves, and the story counter stays
+    looks           spots where a press shows words and nothing else happens: nobody answers, no gift, price,
+                    question, door, climb, fight or fade, nothing in the picture moves, the story counter stays
     save, shop      1 = a save moogle; a shop, also one that a save moogle keeps
     boxes           treasure boxes, also those that hold a fight
-    finds           spots to search that count for the treasure hunter's rank. Key items lying about are left out
+    finds           spots to search that count for the treasure hunter's rank, key items too (coins, coffee). What
+                    does not count for it is left out, as the Mountain Path's four stones
     random          the script's number for how often random fights come (255 the most), 0 = none
     battles         how many different scripted fights the room can start
     ladders, jumps  the player's functions that climb a ladder, and that hop (hops inside scenes are counted too)
@@ -260,7 +262,8 @@ def script_facts(field):
         # a save moogle sells if the number of its shop, its own byte 1, is set to more than 0
         f["shop"] |= saves and any((s.source, s.index) == (2, 1) and (s.value or 0) > 0 for s in sets)
         fights |= {i.imm(1 if i.op == ES.BATTLE_OP else 2) for i in code if i.op in (ES.BATTLE_OP, ES.BATTLE_EX_OP)}
-        if e.index in script.players:
+        person = name.startswith(("GEO_NPC", "GEO_SUB")) and e.func_by_tag(PRESS) is not None
+        if e.index in script.players and not person:    # (1451 and 1502: people whom one scene walks about)
             found |= flags                              # a spot he searches with a function of his own
             for fn in e.funcs:
                 ops, ladder = ES._func_ops(eb, e.index, fn.tag)
@@ -278,8 +281,9 @@ def script_facts(field):
                 f["nameless"] += not who
         elif e.index:
             found |= flags
-            names |= speakers(windows, words)           # a keeper answers when his counter is pressed
-            f["looks"] += bool(windows) and ES._entry_has_region(eb, e) and only_words(script, press)
+            who = speakers(windows, words)              # a keeper answers when his counter is pressed
+            names |= who
+            f["looks"] += bool(windows) and not who and ES._entry_has_region(eb, e) and only_words(script, press)
     return f, {"doors": {d["to"] for d in warps["walk_in"] if d["entry"] in script.placed}, "names": names,
                "scripts": set().union(*moves.values()), "rides": own_moves(script, moves), "boxed": boxed,
                "finds": found - boxed - given, "battles": {b & ES.BATTLE_SCENE_MASK for b in fights - {None}}}
@@ -311,6 +315,10 @@ def measure_place(place):
         row["floor_range"], row["person_rows"] = floor_facts(room, c)
         met |= ids["names"]
         rows.append(row)
+    at = {row["field"]: row for row in rows}
+    for row in rows:        # a room that has no door back, and whose own script carries him back, only plays a scene
+        row["doors"] = [i for i in row["doors"] if i not in at or row["field"] in at[i]["doors"] + at[i]["rides"]
+                        or row["field"] not in at[i]["scripts"]]
     return rows
 
 
