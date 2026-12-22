@@ -23,7 +23,10 @@ note = """
 
 [[verdict]]
 id = "S04"
-note = "- The biggest one. \"It must be that the deserters residing on the spur want nothing but to help...\" gives away S10 and S13, and Freya hasn't met them yet. It also contradicts \"May be anything\" in S03 and her talk in B1, where she warns him they may have marched on Burmecia. Cut it, or try \"First, let us see who they are.\""
+note = """
+- The biggest one. "It must be that the deserters residing on the spur want nothing but to help..." gives away S10 and S13, and Freya hasn't met them yet. It also contradicts "May be anything" in S03 and her talk in B1, where she warns him they may have marched on Burmecia. Cut it, or try "First, let us see who they are."
+- She also says it in front of the Elder, one scene after hiding it from Ondine. By nightfall the whole cloister would know.
+- "When Burmecia fell, I was in Alexandria" doesn't fit the game: he was on the road with Dagger, and he called it a foreign matter in Lindblum. Try "When Burmecia fell, I was on the road with the princess.\""""
 
 [[verdict]]
 id = "S05"
@@ -32,10 +35,6 @@ note = "- The stair's sentry already says \"keep a hand on the rock\" a few step
 [[verdict]]
 id = "S06"
 note = "- The last line says the cables are still there twice. Let her wonder instead, and S07 answers it: \"But not the two big cables. I wonder why.\""
-
-[[verdict]]
-id = "S07"
-note = "- (Draft) \"I don't know\" is also Freya's answer in B2, where it matters more. Try \"Perhaps they want something for it.\" Corvin asks the same thing in S20."
 
 [[verdict]]
 id = "S09"
@@ -67,43 +66,10 @@ note = """
 - "We cut the bridge to lessen their fears": the Burmecians don't know who cut it, so it can't have calmed them. "We cut the bridge so nobody could ever order us across it" matches Freya's guess in S10.
 - Freya goes from the confession to the outpost very fast. A pause after "Why are you telling me this?" would help.
 - "whilst" is British.
-- Steiner says nothing about the confession, and it was his own queen's army. S04 gives him the line: "...And I called it a foreign matter."
-- (Draft) Hilde explains Rill in four windows running. Freya could ask "Who?" and "And Corvin knows nothing of this?" to break it up."""
+- Steiner's answer to the confession is now in the draft lines after yours: "I once called Burmecia a foreign matter." It would hit harder up here, right after Freya's "My people...\""""
 
 [[verdict]]
 id = "S14"
 note = """
 - Your three lines are untouched: the first two and "Friendly." The rest is new.
 - The game doesn't use a hyphen as a pause. Try "I've only been logging their light signals... never messaging back.\""""
-
-[[verdict]]
-id = "S17"
-note = """
-- (Draft) Eisenhild talks too long for someone giving orders. Try "We searched for a year. In the end we only had to follow you."
-- (Draft) Two lines in capitals is one too many. Keep NO ONE."""
-
-[[verdict]]
-id = "S18"
-note = "- (Draft) S18, S19, S24 and S25 all end on Steiner saluting. This one could end on Hilde's \"I'm glad you were here when they did.\""
-
-[[verdict]]
-id = "S19"
-note = "- (Draft) \"They will not be using THIS!\" doesn't need the capitals."
-
-[[verdict]]
-id = "S20"
-note = """
-- (Draft) Freya never raises her voice here, and it's her city. "I will not!" with the exclamation mark, or "Hold!" when the spears come up.
-- Keep it to 22 windows: a retry at Eisenhild plays it again."""
-
-[[verdict]]
-id = "S21"
-note = "- (Draft) \"You will not lay a HAND on these people!\" doesn't need the capitals."
-
-[[verdict]]
-id = "S25"
-note = "- (Draft) Could end on Hilde's \"But it's nice to know I could go.\" and drop the salute."
-
-[[verdict]]
-id = "B3"
-note = "- (Draft) \"They prayed to a monster?\" is funnier without the capitals."
