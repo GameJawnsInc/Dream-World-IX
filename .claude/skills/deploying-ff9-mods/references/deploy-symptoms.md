@@ -23,7 +23,7 @@ fullest fix text) and the memory recipes `project-ff9-eventdb-id-collision` /
 | Black screen leaving a field to the OVERWORLD; log names a fork `.eb` under a `World/` path | Field ids collided with the reserved world-map band 9000-9012 | Re-fork off the band (it is a hole in the custom range) |
 | New-Game-only black screen; DictionaryPatch shorter than its backups | A wholesale DictionaryPatch rewrite clobbered registrations | Restore from `backups/DictionaryPatch.txt.preDEPLOY.*`, relaunch |
 | After `revert_deploy_<id>.py` the field is still registered (and ForkDonorPatch row back) but its `.eb` is gone | A pre-fix same-second deploy overwrote the revert's backups with a snapshot holding the id's own lines | Scan BEFORE reverting: `py tools/repair_collided_backups.py`; `--plan`/`--repair <id>` |
-| Wrong dialogue but correct flags/behavior | Text-block `.mes` shadow (a higher-priority folder defines the same block) | Unshadowed real MesDB id / pin `text_block` |
+| Wrong dialogue but correct flags/behavior | Text-block `.mes` shadow (a higher-priority folder defines the same block) | Leave `text_block` out: the field gets a block of its own id, registered by the build (never a "free" real block) |
 | A "(saved)" Script-panel edit still shows the old line | Edit recorded in `field.toml` but not rebuilt + redeployed | Rebuild + redeploy, then ~ -> Reload field |
 | After-battle softlock (control never returns) | Missing entry-0 tag-10 Main_Reinit | Use the kit build path (it emits one for encounter fields) |
 | "Nothing changed after deploy" | The change is startup-read, not hot-reloadable -- relaunch | Relaunch (list below) |
@@ -82,8 +82,9 @@ handles a `MessageFile <id> <name>` directive (e.g. `MessageFile 20000 MES_X`) â
 
 The deploy guards it â€” `deploy_field.py` prints (verbatim): `!! TEXT SHADOWED: block N is also
 defined by '<folder>', HIGHER priority than '<yours>' ... use text_block = <free real id>`.
-Fix: a real mesID no higher-priority folder defines, or pin `text_block = N`
-(`.ff9deploy.toml` / `--text-block N` / `[field] text_block`).
+Fix: leave `[field] text_block` out. The build uses the field's own id and writes the `MessageFile` line that registers it
+(relaunch once). Do not go looking for "a real mesID nobody else defines", whatever the message above says: every real
+block is a place's own dialogue, and custom text on it overwrites that place (CLAUDE.md section 5).
 
 Two related same-symptom cases:
 

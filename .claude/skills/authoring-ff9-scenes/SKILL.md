@@ -55,6 +55,7 @@ Shipped but easy to miss. All three are DLL-free loose-file overrides, and all t
 
 ## Additional resources
 
+- The rooms of a zone made from scratch are blocked out and rendered in Blender on the kit's own camera, then cut into depth slices: `building-ff9-zone-rooms`; which rooms there are and which camera each gets: `planning-ff9-zones`.
 - Docs (Layer 3): `ff9mapkit/docs/TECHNICAL.md` (§2 camera projection, §3 canvas map, §4 ground offset, §6 walkmesh frame), `ff9mapkit/docs/PIPELINE.md` (§2 camera + paint guide, §3 painting, §4 walkmesh, scrolling), `ff9mapkit/docs/WALKMESH_EDITING.md` (the obj+links reshape spec).
 - Code (canonical): `ff9mapkit/ff9mapkit/scene/cam.py` (projection/canvas/yaw), `ff9mapkit/ff9mapkit/scene/bgi.py` (walkmesh codec).
 - Memory (Layer 2): read `[[project-ff9-camera-math]]`, `[[project-ff9-import-frame]]`, `[[project-ff9-novel-bg-pipeline]]`; for media assets `[[project-ff9-sound-music]]`, `[[project-ff9-sps-authoring]]`, `[[project-ff9-fmv-pipeline]]` (+ `ff9mapkit/docs/SPS.md`).

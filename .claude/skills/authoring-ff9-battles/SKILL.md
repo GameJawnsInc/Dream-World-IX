@@ -78,6 +78,8 @@ All three in-game proven 2026-07-11. → `references/scripts-dll-overload.md`.
 
 This skill owns ENGINE formulas (`[BattleScript]`), battle backgrounds/tuning/AI/choreography, and `[difficulty]`/`[rebalance]`/`[deathrules]`. A playable character's `[[playable]]` ability KIT (CharacterPresetId, minted commands, custom active abilities, statuses attached to a character's spells, portraits, battle models/animsets) belongs to `creating-ff9-characters`.
 
+How many fights a new zone needs, where its bosses and saves stand, and how its numbers are agreed: `planning-ff9-zones` (references/fights-and-rests.md); the tool is `ff9mapkit battle-sim` (`ff9mapkit/docs/BATTLE_SIM.md`).
+
 ## Additional resources
 
 - Docs (Layer 3): `ff9mapkit/docs/BATTLE_DESIGN.md` (lever map, formats, roadmap), `ff9mapkit/docs/SCRIPTS_DLL.md` (formulas, Overload, toolchain, troubleshooting), `ff9mapkit/docs/SUMMONS.md` (the `[[summon]]` transplant procedure — the canonical summon page).

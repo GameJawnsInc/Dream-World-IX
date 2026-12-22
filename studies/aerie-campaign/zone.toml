@@ -135,6 +135,14 @@ changes = "the hull is being stripped"
 leader = "steiner"
 light = "dawn"
 
+# ---- the hour of the scenes that play in a room painted for another one (story.toml owns the scenes; SCRIPT.md, *Whose lines are
+# whose*, has the clock: S13 to S22 one afternoon, the epilogue nine days later at dawn)
+[[beat]]
+id = "S27"
+room = "cloister"
+light = "dawn"
+what = "All nine bells are rung, and the terraces hear them. The Cloister has only its afternoon picture."
+
 # ---- what separates the two towns
 [[gap]]
 room = "shrine"

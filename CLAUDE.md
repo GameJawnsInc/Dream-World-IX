@@ -182,7 +182,8 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
 
 Authoring surfaces: the declarative `field.toml`; the scene.toml (spatial) / field.toml (logic) split; the
 form editor `ff9mapkit edit`; the Blender add-on; Info Hub catalogs.
-Offline validation (I can't see the game): `ff9mapkit lint <toml>` · `ff9mapkit walkmesh verify <path>`.
+Offline validation (I can't see the game): `ff9mapkit lint <toml>` · `ff9mapkit walkmesh verify <path>` ·
+`py tools/zone.py check <zone folder>` (a zone of from-scratch rooms: its plan, doors, gaps, views, floors).
 Which skill owns which domain: read the auto-injected roster — it is not repeated here.
 
 ---
@@ -286,7 +287,8 @@ number in exactly one owner.**
 ⚠ The memory store is **not under version control** and is **shared by every concurrent session** —
 snapshot before bulk edits and prefer surgical edits to rewrites.
 
-Read-first gates worth honoring: `authoring-ff9-overworld` before ANY coast/world work (bad geometry under
+Read-first gates worth honoring: `planning-ff9-zones` before planning or handing out ANY zone of rooms made from
+scratch · `authoring-ff9-overworld` before ANY coast/world work (bad geometry under
 the spawn bricks the save silently) · `laying-out-ff9-fields` before placing content or narrating a
 direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 lines) before coast edits.
 
@@ -315,6 +317,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - The scene ladder — ★ rungs 0-3c ALL owner-confirmed: rig cinema + THE FERRY VOYAGE, symmetric origin-port departures + the s69 minimap bracket → `studies/overworld-topography/scene-ladder/`
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
+- Highgale Heights (the second from-scratch zone, 14 rooms) — painted and walked; its story is being wired into them → `py tools/zone.py status studies/aerie-campaign`
 - In-game 100%-completion Journal — ★★ catalog LIVE, marks owner-confirmed in play; d1.prima-vista authored; worksheets + editor built; next = more sections → `studies/completion-journal/PLAN.md`
 - Field painting guide — Photoshop method + targets measured from the Moguri art + brief/check tools; written, not yet used by a painter → `studies/field-painting/GUIDE.md`
 - Interactive docs (docsite/) — ★ LIVE at jawnston.com/ff9docs via `docsite/deploy.ps1`, noindex inherited; gates green, S1-S7 playtest pending, critique #1-4 CLOSED, What-can-I-do catalog shipped → `studies/interactive-docs/PLAN.md`

@@ -64,9 +64,10 @@ grep every stacked folder's `DictionaryPatch.txt` for the duplicate id. A BG-bor
 
 The engine reads a field's `.mes` from the highest-priority `FolderNames` folder that defines it ->
 a lower folder's dialogue is SHADOWED (wrong text, right flags — ~ -> Flags is the reliable proof).
-Fix: pick an unshadowed real `MesDB` id, or pin `text_block=N` in `.ff9deploy.toml` (arbitrary ids
-don't load; a DictionaryPatch `MessageFile` line registers a custom mesID — read memory
-`[[reference-ff9-mesid-registration]]`). `deploy_field.py` warns via `deploystack.py`.
+Fix: leave `text_block` out. A new field's text then goes in a block of its own id, which the build registers
+(a `MessageFile` line, `[[reference-ff9-mesid-registration]]`; relaunch once); a fork keeps its donor's block. Never
+pick a real block because no higher folder defines it: there is no free one, and your text overwrites that place's
+dialogue in the game (CLAUDE.md section 5). `deploy_field.py` warns via `deploystack.py`.
 
 ## Reverting a deploy
 
@@ -80,9 +81,10 @@ Revert buttons work from any tree.
 
 ## Re-wiring New Game
 
-A `deploy-campaign` wholesale-replace WIPES the field-70 override -> re-run
-`py tools/wire_newgame_from_stock.py 6000` after every opening/campaign re-deploy. Detail: read
-memory `[[project-ff9-new-game-entry]]`.
+A `deploy-campaign` wholesale-replace wipes the field-70 override and then puts it back itself, from stock when
+nothing is left to retarget (`deploy.wire_new_game_after_install`). Run
+`py tools/wire_newgame_from_stock.py <entry-id>` by hand only when that deploy prints a WARNING, or after another
+tool's edit. Detail: read memory `[[project-ff9-new-game-entry]]`.
 
 ## Handoff
 

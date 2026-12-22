@@ -175,9 +175,10 @@ def check_rooms(zone):
                                           "second screenful is for")
 
 
-def check_beats(zone):
-    """The story's rows against the rooms they play in."""
-    got, told = set(), set()
+def check_beats(zone, story=None):
+    """The story's rows against the rooms they play in. Once there is a story.toml, a scene in a room counts as a beat there."""
+    by_name, told = {r["name"]: k for k, r in zone.rooms.items()}, set()
+    got = {by_name.get(part.get("room")) for scene in (story or {}).get("scene", []) for part in scene.get("part", [])}
     for i, b in enumerate(zone.beats):
         where, room = f"beat {b.get('id', i + 1)}", b.get("room")
         if b.get("id") in told:
@@ -196,9 +197,9 @@ def check_beats(zone):
             if flag not in _flags_before(zone.beats, i):
                 yield Finding("error", where, f"needs {flag}, and no beat before it sets that")
     if zone.beats:
-        for key in zone.rooms:
-            if key not in got:
-                yield Finding("note", key, "no beat plays here: what is the room for?")
+        for key, r in zone.rooms.items():
+            if key not in got and not r.get("fights") and not r.get("save"):
+                yield Finding("note", key, "no beat, no fight and no save here: what is the room for?")
 
 
 def _list(v):
@@ -561,7 +562,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None):
                     out.append(Finding("error", key, f"its plan does not run: {type(e).__name__}: {e}"))
         return drawn[key]
     out += [*check_ids(zone, live, others, camps), *check_doors(zone), *check_flags(zone, camps), *check_campaign(zone), *check_rooms(zone),
-            *check_beats(zone), *check_gaps(zone), *check_pairs(zone), *check_states(zone, flags_set(story)), *check_rests(zone),
+            *check_beats(zone, story), *check_gaps(zone), *check_pairs(zone), *check_states(zone, flags_set(story)), *check_rests(zone),
             *check_leaders(zone), *check_story(zone, story), *check_shows(zone, plan_of)]
     for key in (only or zone.order) if plans else ():
         P = plan_of(key)

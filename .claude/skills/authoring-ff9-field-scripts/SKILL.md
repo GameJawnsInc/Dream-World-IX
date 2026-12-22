@@ -63,6 +63,7 @@ Canonical doc → **`ff9mapkit/docs/BEHAVIOR.md`** (+ `FORMAT.md` §`[behavior]`
 
 ## Additional resources
 
+- Staging a written scene of an original zone (marks, triggers, walks, poses, boss scenes, the replay that proves it): `writing-ff9-zone-stories`.
 - Docs (Layer 3): `ff9mapkit/docs/FORMAT.md` (field.toml schema), `DIALOGUE.md`, `ATE_SYSTEM.md`, `SAVEPOINT.md`, `BEHAVIOR.md` (the `[behavior]` tree surface), `GLOBAL_RESOURCES.md`.
 - Memory (Layer 2): `[[project-ff9-eb-script-tooling]]` (the `.eb` bible), `[[project-ff9-story-flags]]` (incl. flag scopes), `[[project-ff9-gateway-regions]]` (incl. region arming), `[[project-ff9-encounters]]` (incl. the song-0 fork battle-BGM fix), `[[project-ff9-moving-platforms-elevators]]`, `[[project-ff9-behavior-trees]]`, `[[project-ff9-fort-condor-rts]]`.
 - Sibling skill: `laying-out-ff9-fields` — axes/cardinals/facing/scale + the offline layout probe. Read it BEFORE placing any content or route marker, and before narrating a direction.

@@ -60,7 +60,7 @@ The screen mapping above holds **only at yaw 0**. Real fields ship yaws up to +/
 | Player controller radius | **80u** (`cam.COLLISION_RADIUS_W` = `routes.WALL_CLEARANCE_W` = `floorplan.R_WALK`) | The player CENTRE can never get within 80u of a walkmesh edge; extend the mesh 80u past painted floor edges the player should reach. ⚠ Was 48 until measured in-game 2026-07-30 — one literal still lags, see the split note below. |
 | Object<->object collision | **each model's own** (`SetObjectLogicalSize` collRad x4): the player **96u** (`cam.OBJECT_COLLISION_W`); Vivi, the moogles, most NPCs and props **56u**; a bigger rig 80u; a chest **160u** -- read off a built script | Two rows jam when closer than their reaches added: two vivis **< 112u**, an NPC and the player **< 152u**, the player and a chest < 256u. `ff9mapkit lint` and the Workspace's Check name every jammed pair (`ff9mapkit/crowding.py`). The old "two characters jam under 192" is the PLAYER's reach twice -- a kit NPC is no longer a player clone. The layout probe, the Behavior/Cutscene drag guides and the build's cutscene walk check use the same per-row reaches. |
 | Standing-NPC spacing | **>= 300u** | What real fields use; 192-300u is walkable but reads cramped. Conversation partners: ~250-400u. |
-| Human height / width | **560u / ~100u** | Moogle 440, chest 300, tent 680, ladder 700 (`paint.HEIGHT_BY_NAME`). |
+| Human height / width | **530u** to the hat's tip, body ~100u, 230u in a cloak | Measured in walk frames (Freya 510-552, Steiner 498-530: `studies/aerie-campaign/artpass/people.py`). `paint.py` still pads for 560, a screen reading of +-15%. Moogle 440, chest 300, tent 680, ladder 700 (`paint.HEIGHT_BY_NAME`). Doors, rails, seats and roofs built round a person: `building-ff9-zone-rooms`. |
 | Canonical room | **~2400-2800 x 1600-2200u** | Scaffold camera: pitch 48, distance 4500, fov 42.2, canvas 384x448. A room is ~25 character-widths across -- 5 NPCs is roomy, not crowded. |
 | Gateway edge strips | **~170-600u deep** | Wide enough the player can't skirt them; never under the spawn/arrival point. |
 | Facing-arrow sanity | face 0 looks at the viewer | An NPC "greeting the player entering from the front door" faces 0 (south), not 128. |
@@ -188,6 +188,7 @@ of its own with no edge to the floor -- the player can never reach it, and it st
 
 ## Cross-links
 
+- `building-ff9-zone-rooms`: doors, rails, seats, stairs and roofs sized round a person, when a room is made from scratch.
 Camera/walkmesh construction math -> the `authoring-ff9-scenes` skill + memory
 `[[project-ff9-camera-math]]`. Event logic / TurnInstant / walk opcodes -> `authoring-ff9-field-scripts`.
 Off-mesh + reachability build warnings -> `ff9mapkit lint` (the probe complements, not replaces, it).

@@ -85,6 +85,10 @@ DEPLOYED assets — from `project-ff9-world-hub`:
 
 ## 6. THE RE-WIRE TRAP — `deploy-campaign` wipes the override
 
+**Closed in the kit since this was written:** `deploy_campaign` re-wires New Game itself after the replace, and recreates the
+override from stock when it is gone (`ff9mapkit/ff9mapkit/deploy.py`, `wire_new_game_after_install`). The steps below are for
+the case where it prints a WARNING, or where another tool wiped the folder.
+
 > every `deploy_campaign` wholesale-replace of
 > FF9CustomMap WIPES the override → after a fresh campaign deploy there is NOTHING to retarget, so
 > deploy_campaign's New-Game wiring just WARNS + skips and New Game boots the STOCK opening (not the fork).
