@@ -65,7 +65,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "sun": 0.0, "lamps": 1.0, "lamp": 1.0, "sky": 1.0, "lime": 1.0,
+ARGS = {"flags": 1.0, "cloud": 1.0, "fill": 1.0, "mist": 0.0, "sun": 0.0, "lamps": 1.0, "lamp": 1.0, "sky": 1.0, "lime": 1.0,
         # the stronger pass (0 gives back the fourth pass's): every face of the gorge in square slabs, the Mist in swells
         "slab": 1.0, "hard": 1.0, "form": 1.0,
         # the wisp: two tests drew it and both read as a small pale figure in the gorge, so it is off (``--wisp 1`` draws it)
@@ -248,7 +248,8 @@ def build_things():
     # (410 tall: at 310 the rag flew against the cleft's black, blue on blue-black, and the grade left a dark red fringe
     # under it, the picture's only saturated red; from here it flies against the saddle's lit floor)
     B.tube(mb("wood", pr), [p - UP * 20, p + UP * 130 + (5.0, 2.0, 0.0), p + UP * 260 + (14.0, 6.0, 0.0)], [13.0, 11.0, 7.0], pick(rng, K.POLE, 1, 0.05)[0] * 0.9, sides=6, rng=rng)
-    K.blue_rag(mb, rng, p + UP * 240 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
+    # (``flags 0``: the picture flags.py patches from, without the rag, all else the same)
+    K.blue_rag(mb if ARGS["flags"] > 0 else lambda mat, piece=0: B.MB(), rng, p + UP * 240 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
     K.stones(mb("rock", pr), [p + (-30.0, 12.0, 8.0), p + (26.0, -18.0, 6.0), p + (8.0, 30.0, 5.0)], [(64.0, 50.0, 34.0), (52.0, 44.0, 28.0), (44.0, 40.0, 24.0)], rng.uniform(0, 3, 3),
              pick(rng, K.LIME_BEDS, 3, 0.05), rng, chip=0.2)
     # fallen blocks on the apron at the massif's foot west of the flag pole (the plan's floor ends short of the wall there)
