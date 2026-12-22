@@ -18,6 +18,8 @@ still means something, and changes how the picture is made:
               and lies softly against the rock. ``--air near,far,amount``: far things pale a little
     light     ``--bloom``: bright places spill a little light round them
     surface   no strokes. ``--smooth``: a little edge-keeping smoothing, the last of a render's hardness
+    twins     ``--like <tag>`` grades this render with the very curves the finish of <tag> settled on: the same room without its
+              flags, with its doors half open, without its mirror, comes out the same everywhere but there
     a test    ``--flat 1`` writes out/<key>/flat_<tag>.png and nothing else
 
 ``develop`` takes the place of the Vivi study's in the village's finish; nothing else of that file changes.
@@ -30,7 +32,7 @@ from scipy import ndimage
 
 PS = (2, 10, 25, 50, 75, 90, 98)
 OPTIONS = {"slope": 2.2, "grain": 1.0, "form": 0.3, "bloom": 0.2, "navy": 0.5, "sea": "", "air": "", "smooth": 0.0, "split": 0.35, "accent": 0.35,
-           "crisp": 0.3}
+           "crisp": 0.3, "like": ""}
 SET = dict(OPTIONS)
 FLAT = False                                   # --flat 1: write out/<key>/flat_<tag>.png and stop (a test leaves the room's art alone)
 ROOM = None                                    # the room being finished (its camera, for the air): art.py puts it here
@@ -85,7 +87,9 @@ def noise(x, y, octaves=4, seed=0):
 def value_curve(base, targets, slope):
     """The one curve that takes the broad values' percentiles toward the mood band, no steeper than ``slope`` and with no
     corner in it, exact at the median."""
-    cur = np.percentile(base[::3, ::3], PS)
+    b = base[::3, ::3].ravel()
+    lit = b[b > 0.03]                                         # what a room is cut away from (black, or nearly) is not part of the picture's light
+    cur = np.percentile(lit if len(lit) > 0.3 * len(b) else b, PS)
     want = np.array([sum(targets[f"v{p:02d}"]["mood"]) / 200.0 for p in PS])
     xs = np.concatenate([[0.0], cur, [1.0]])
     ys = np.concatenate([[max(0.0, want[0] - 0.05)], want, [min(1.0, want[-1] + 0.08)]])
@@ -98,10 +102,11 @@ def value_curve(base, targets, slope):
     return X, np.clip(Y, 0, 1)
 
 
-def grade_values(VF, img, targets, form=True):
+def grade_values(VF, img, targets, form=True, curve=None):
+    """``img`` with its broad values on the band. Returns ``(picture, curve)``; a ``curve`` given is used as it is."""
     v = VF.lum(img)
-    base = guided(v, max(8, int(40 * img.shape[1] / 1536.0)), 0.0025)
-    X, Y = value_curve(base, targets, SET["slope"])
+    base = guided(v, max(8, int(40 * min(img.shape[1], 1536) / 1536.0)), 0.0025)
+    X, Y = curve if curve is not None else value_curve(base, targets, SET["slope"])
     slope = np.interp(base, X, np.gradient(Y, X))
     out = np.interp(base, X, Y) + (v - base) * np.clip(slope, 0.6, 1.35) * SET["grain"]
     if form and SET["form"] > 0:
@@ -109,7 +114,7 @@ def grade_values(VF, img, targets, form=True):
         out = out + (near - guided(near, 60, 0.02)) * SET["form"]
     out = np.clip(out, 0, 1)
     pic = img * ((out + 0.006) / (v + 0.006))[..., None]
-    return (pic / np.maximum(pic.max(-1, keepdims=True), 1.0)).clip(0, 1)
+    return (pic / np.maximum(pic.max(-1, keepdims=True), 1.0)).clip(0, 1), (X, Y)
 
 
 # --------------------------------------------------------------------------- colour
@@ -161,7 +166,7 @@ def _world(depth):
     return loc[None, None, :] + z[..., None] * D, z
 
 
-WARP, FALL, SLOPE, HOLLOW = 0.5, 0.56, 0.2, 1.7           # how far the cloud's heads are drawn out of round; how much each smaller size
+WARP, FALL, SLOPE, HOLLOW = 0.35, 0.62, 0.12, 2.2          # how far the cloud's heads are drawn out of round; how much each smaller size
                                                           # keeps of the last; the weight of the sun's side; of the hollows
 
 
@@ -185,16 +190,20 @@ def billow(x, n, foot, octaves=6, seed=0):
     return tot / norm
 
 
-def sea(VF, img, depth):
-    """THE MIST AS A SEA OF CLOUD: ``--sea level,height,scale,gain[,thick[,quiet]]``. The render gives where it lies and its broad
+def sea(VF, img, depth, spec):
+    """THE MIST AS A SEA OF CLOUD: ``--sea level,height,scale,gain[,thick[,quiet[,keep[,from[,to]]]]]``. The render gives where it lies and its broad
     light (blue in a gorge, pale in the open); its form is painted here, in the ground's own perspective: heads ``height`` high
     and about ``scale`` across, lit from the sun's side, standing on ``level`` (the Mist's own level in the scene). It lies against
     rock softly, up to ``thick`` above the cloud's top there (height by default), so no puff cuts a cliff in a hard line. ``gain``
-    how strong the light and shade is (0.3); ``quiet`` how far off, in world units, it goes calm (none)."""
-    p = [float(v) for v in str(SET["sea"]).split(",")]
+    how strong the light and shade is (0.3); ``quiet`` how far off, in world units, it goes calm (0: nowhere); ``keep`` how much of the scene's own puffs shows
+    through (0: none; the Watch Steps' are good ones). ``from``, ``to``: only what lies that far from the camera (a room that shows
+    a bank close under it and the open sea far below gives two, with a ``/`` between)."""
+    p = [float(v) for v in spec.split(",")]
     level, high, scale, gain = p[:4]
     thick = p[4] if len(p) > 4 and p[4] > 0 else high
     quiet = p[5] if len(p) > 5 else 0.0
+    keep = p[6] if len(p) > 6 else 0.0
+    here, there = p[7] if len(p) > 7 else 0.0, p[8] if len(p) > 8 else 1e12
     P, z = _world(depth)
     H, W = z.shape
     h, w = img.shape[:2]
@@ -208,26 +217,35 @@ def sea(VF, img, depth):
     D = F[None, None, :] + r[None, :, None] * R[None, None, :] + v[:, None, None] * V[None, None, :]
     down = np.minimum(D[..., 2], -0.004)
     up = np.where(np.isfinite(P[..., 2]), P[..., 2], -1e9)
+    dist = np.nan_to_num(z, nan=1e11)
+    up = np.where((dist >= here) & (dist < there), up, 1e9)              # (out of its reach: as if it stood high above it)
     surface = up < level + 1.6 * high                                    # the Mist, and rock that has gone into it
     if surface.mean() < 0.002:
         return img
     near = ndimage.binary_dilation(up < level + high + thick * 1.1, iterations=6)      # worked out where it can be seen, no further
-    dx, dn, dz = D[..., 0][near], D[..., 1][near], down[near]
     pix = gw / W / cam["proj"]                                           # what a pixel covers, along the ground and across it
 
-    def at(t):
+    def at(t, dx, dn, dz):
         return (loc[0] + dx * t) / scale, (loc[1] + dn * t) / scale, np.sqrt((t * pix) * (t * pix / np.maximum(-dz, 0.02))) / scale
-    t = (level + 0.6 * high - loc[2]) / dz
-    for _ in range(4):                                                   # to where the sight line meets the big heads' tops
-        x, n, foot = at(t)
-        t = 0.5 * t + 0.5 * (level + high * billow(x, n, foot, 2) - loc[2]) / dz
-    x, n, foot = at(t)
-    cc = billow(x, n, foot)
+    # what is smooth is worked out on every second pixel each way: where the sight line meets the big heads' tops, and the slope
+    # of those toward the sun
+    few = ndimage.binary_dilation(near, iterations=3)[::2, ::2]
+    d3 = [D[::2, ::2, 0][few], D[::2, ::2, 1][few], down[::2, ::2][few]]
+    t = (level + 0.6 * high - loc[2]) / d3[2]
+    for _ in range(4):
+        x, n, foot = at(t, *d3)
+        t = 0.5 * t + 0.5 * (level + high * billow(x, n, foot, 2) - loc[2]) / d3[2]
+    x, n, foot = at(t, *d3)
     d = np.maximum(0.05, 1.5 * foot)
     q = np.hypot(0.55, 0.30)
-    slope = (billow(x + 0.55 / q * d, n + 0.30 / q * d, foot, 5) - billow(x - 0.55 / q * d, n - 0.30 / q * d, foot, 5)) / (2 * d)     # rising away from the sun: lit
-    wide = noise(x * 0.33 + 5.0, n * 0.33, 2, 91) - 0.5
-    l = SLOPE * slope + HOLLOW * (cc - 0.6) + 0.7 * wide
+    rise = (billow(x + 0.55 / q * d, n + 0.30 / q * d, foot, 4) - billow(x - 0.55 / q * d, n - 0.30 / q * d, foot, 4)) / (2 * d)     # rising away from the sun: lit
+    wide = SLOPE * rise + 0.7 * (noise(x * 0.33 + 5.0, n * 0.33, 2, 91) - 0.5)
+    T, G = (level + 0.6 * high - loc[2]) / down[::2, ::2], np.zeros(few.shape)
+    T[few], G[few] = t, wide
+    t, wide = _to(T, W, H)[near], _to(G, W, H)[near]
+    x, n, foot = at(t, D[..., 0][near], D[..., 1][near], down[near])
+    cc = billow(x, n, foot)
+    l = wide + HOLLOW * (cc - 0.6)
     if quiet > 0:
         l = l * np.clip(1.25 - t / quiet, 0.12, 1)
     lit, c = np.zeros((H, W)), np.full((H, W), 0.6)
@@ -244,10 +262,15 @@ def sea(VF, img, depth):
     v = VF.lum(body)[..., None]
     q = np.clip((v - 0.35) / 0.4, 0, 1)
     hue = (1 - q) * np.array([0.557, 0.565, 0.678]) / 0.575 + q * np.array([0.788, 0.776, 0.847]) / 0.788
-    body = 0.25 * body + 0.75 * v * hue
+    body = 0.3 * body + 0.7 * v * (1 + 1.2 * (hue - 1))      # (a little stronger: the light and shade painted on it takes some away)
     k = lit[..., None]
     room = 1.0 - body                                                    # a light goes part of the way to white, a dark part of the way down
     cloud = np.where(k > 0, body + k * gain * 1.1 * room * np.array([1.0, 0.985, 0.95]), body * (1 + k * gain * np.array([1.0, 0.95, 0.72])))
+    if keep > 0:
+        own = VF.lum(small)[..., None]
+        own = own * ((1 - np.clip((own - 0.35) / 0.4, 0, 1)) * np.array([0.557, 0.565, 0.678]) / 0.575 + np.clip((own - 0.35) / 0.4, 0, 1) * np.array([0.788, 0.776, 0.847]) / 0.788)
+        m = (keep * ndimage.gaussian_filter(pure, 2.0) * pure)[..., None]
+        cloud = cloud * (1 - m) + own.clip(0, 1) * m
     top = level + high * c
     a = np.clip((top + thick - up) / thick, 0, 1)
     a = ndimage.gaussian_filter(a * a * (3 - 2 * a), 0.8)
@@ -283,35 +306,43 @@ def bloom(VF, img, amount, start=0.62):
 def develop(VF, lin, depth, brief, a, index=None, frozen=None):
     """One render -> one picture. The same call and the same return as the Vivi study's ``develop``."""
     tg = brief["targets"]
+    old = {}
+    if SET["like"]:
+        with np.load(ROOM.out / f"look_{SET['like']}.npz") as z:
+            old = {k: z[k] for k in z.files}
     img = np.clip(VF.tone(lin, a.exposure), 0, 1)
     if a.haze > 0:
         img = VF.haze(img, depth, a.haze_near, a.haze_far, (0.36, 0.52, 0.47), a.haze)
     if a.vignette > 0:
         img = VF.vignette(img, a.vignette)
     img = VF.split_tone(img, (1.0 + a.warm, 1.0, 1.0 - a.warm * 1.6), (1.0 + a.warm * 0.15, 1.0, 1.0 - a.warm * 0.1))
-    img = grade_values(VF, img, tg)
+    img, c1 = grade_values(VF, img, tg, curve=old.get("c1"))
     if SET["split"] > 0:
         img = split(VF, img, SET["split"])
-    img, _k = VF.saturation_to(img, sum(tg["s50"]["mood"]) / 2 + a.sat_bias, warm_gain=a.warm_gain, green_gain=a.green_gain)
+    img, sat = VF.saturation_to(img, sum(tg["s50"]["mood"]) / 2 + a.sat_bias, warm_gain=a.warm_gain, green_gain=a.green_gain,
+                                k=float(old["sat"]) if old else None)
     if SET["accent"] > 0:
         img = accents(VF, img, SET["accent"])
     if SET["navy"] > 0:
         img = quiet_darks(VF, img, SET["navy"])
     if SET["air"]:
         img = air(VF, img, depth)
-    if SET["sea"]:
-        img = sea(VF, img, depth)
+    for spec in [q for q in str(SET["sea"]).split("/") if q.strip()]:
+        img = sea(VF, img, depth, spec)
     if SET["smooth"] > 0:
         img = img * (1 - SET["smooth"]) + VF.kuwahara(img, max(2, int(round(3 * img.shape[1] / 1536.0)) if img.shape[1] < 1536 else 3)) * SET["smooth"]
     if SET["bloom"] > 0:
         img = bloom(VF, img, SET["bloom"])
-    img = grade_values(VF, img, tg, form=False)               # where the values stand after all that, put on the band once more
+    img, c2 = grade_values(VF, img, tg, form=False, curve=old.get("c2"))      # where the values stand after all that, put on the band once more
     if SET["crisp"] > 0:                                      # and an edge a game pixel wide, on the value alone: no coloured line
         v = VF.lum(img)
         fine = v - ndimage.gaussian_filter(v, 3.2 * min(img.shape[1], 1536) / 1536.0)
         nv = np.clip(v + np.clip(fine, -0.12, 0.12) * SET["crisp"], 0, 1)
         img = img * ((nv + 0.006) / (v + 0.006))[..., None]
         img = img / np.maximum(img.max(-1, keepdims=True), 1.0)
+    tag = getattr(a, "tag", None)
+    if tag and not old:
+        np.savez(ROOM.out / f"look_{tag}.npz", c1=np.array(c1), c2=np.array(c2), sat=sat)
     return np.clip(img, 0, 1), {}
 
 

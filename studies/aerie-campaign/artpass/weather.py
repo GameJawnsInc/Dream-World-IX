@@ -28,10 +28,12 @@ room. Everything is in world space and depends on nothing random, so two renders
 lamps-out renders carry the same marks.
 """
 import sys
+import time
 
 import kit as K
 
 B = K.B
+BEGAN = time.time()
 
 
 def _asked(name, default):
@@ -40,8 +42,10 @@ def _asked(name, default):
     return float(a[a.index("--" + name) + 1]) if "--" + name in a else default
 
 
-if _asked("weather", 1.0) > 0:
-    import growth
+ON = _asked("weather", 1.0) > 0
+import growth  # noqa: E402  -- (its ``along`` and ``scatter`` put plants where a room is bare)
+
+if ON:
     growth.install(K)                          # the pines' needles, the cushion plants and the loose stones, redrawn (growth.py)
     K.FINER = _asked("finer", 3.0)                           # and the floors' joints are drawn as lines, not as rows of dashes (kit.plan_floor)
 
@@ -123,9 +127,9 @@ class _Net:
             self._flat = self.ramp(self.up, 0.35, 0.8)
         return self._flat
 
-    def ao(self, reach, inside=False, samples=2):
+    def ao(self, reach, inside=False, samples=1):
         """How shut in a point is (0 open .. 1 shut), looking ``reach`` world units round it. ``inside`` looks into the
-        body instead: there an edge or a corner is what stands out. (Two rays a sample: the picture's own samples average
+        body instead: there an edge or a corner is what stands out. (One ray a sample: the picture's own samples average
         them.)"""
         n = self.node("ShaderNodeAmbientOcclusion")
         n.samples, n.inside, n.only_local = samples, inside, inside
@@ -250,18 +254,34 @@ def _age(mat, *, dirt=0.0, wear=0.0, round=0.0, hue=0.0, stains=0.0, cracks=0.0,
     return True
 
 
-def age(MATS, only=None, **scale):
+def _quiet(mat, by, lo=0.3, hi=1.6):
+    """The marks a kit material multiplies its colour with (its map ranges round 1), ``by`` as strong. The old finish needed
+    them loud; in this one the wood's grain was frayed rope and the broom's arcs on swept earth were corduroy, each sweep's
+    edge a line across the yard."""
+    for n in mat.node_tree.nodes:
+        if n.type != "MAP_RANGE":
+            continue
+        a, b = n.inputs["To Min"], n.inputs["To Max"]
+        if lo <= a.default_value <= hi and lo <= b.default_value <= hi:
+            a.default_value, b.default_value = 1 + (a.default_value - 1) * by, 1 + (b.default_value - 1) * by
+
+
+def age(MATS, only=None, grain=0.8, arcs=0.3, **scale):
     """Weather every material of ``MATS`` this file knows. A keyword scales that amount for the room (``moss=0`` none,
-    ``lichen=1.5`` half as much again); ``only`` names the materials to do, all of ``AGE`` otherwise."""
+    ``lichen=1.5`` half as much again); ``only`` names the materials to do, all of ``AGE`` otherwise. ``grain`` how strong the
+    wood's own grain stays, ``arcs`` the marks of the broom on swept earth."""
     all_ = _asked("weather", 1.0)
     if all_ <= 0:
         return MATS
     done = []
+    for name, by in (("wood", grain), ("earth", arcs)):
+        if name in MATS and (only is None or name in only):
+            _quiet(MATS[name], by)
     for name, spec in AGE.items():
         if name not in MATS or (only is not None and name not in only):
             continue
         s = {k: v * float(scale.get(k, 1.0)) * all_ for k, v in spec.items()}
         if _age(MATS[name], **s):
             done.append(name)
-    print("weathered: " + ", ".join(done))
+    print(f"weathered: {', '.join(done)} (the scene took {time.time() - BEGAN:.0f} s to build)")
     return MATS

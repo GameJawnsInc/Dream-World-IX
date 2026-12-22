@@ -426,6 +426,9 @@ def main():
     sh, flame, base = build_shrine()
     build_flags(sh)
     build_things()
+    if weather.ON:                                            # the seventh pass: grass and stones in the crack at the saddle's back wall
+        weather.growth.along(K, mb, 3170601, G.faces["massif"], HS, every=105.0, grass=0.6, cushion=0.2, stone=0.2,
+                             keep=lambda x, n: not (abs(x - SX) < 420.0 and n < SN + 60.0))
     build_wisp()
     for key in ("posts", "pulley", "far_post", "winch", "basket"):
         part = G.parts.get(key)

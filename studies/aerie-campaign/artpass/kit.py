@@ -3651,11 +3651,16 @@ def plan_floor(mb, poly, z, colour, *, holes=(), step=25.0, uv=None, mat="rock",
     idx = np.arange(W * Hn).reshape(Hn, W)
     q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1)
     kq = (ok[:-1, :-1] & ok[:-1, 1:] & ok[1:, 1:] & ok[1:, :-1]) & ((sd[:-1, :-1] > 0) | (sd[:-1, 1:] > 0) | (sd[1:, 1:] > 0) | (sd[1:, :-1] > 0))
+    q = q[kq]
+    if FINER != 1.0:                                           # a fine grid is worked out where there is floor, and nowhere else
+        use, q = np.unique(q, return_inverse=True)
+        q = q.reshape(-1, 4)
+        X, N = X.ravel()[use], N.ravel()[use]
     Z = np.broadcast_to(np.asarray(z(X, N) if callable(z) else z, float), X.shape)
     C = np.asarray(colour(X, N) if callable(colour) else colour, float)
     C = np.broadcast_to(C, X.shape + (3,))
     U = None if uv is None else np.broadcast_to(np.asarray(uv(X, N), float), X.shape + (2,)).reshape(-1, 2)
-    A.add_quads(mb(mat, piece), np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q[kq], uv=U, smooth=True)
+    A.add_quads(mb(mat, piece), np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q, uv=U, smooth=True)
 
 
 def limestone_floor(X, N, *, worn=None, damp=None, pale=0.0, joints=1.0, rows=(230.0, 0.34), cross=(330.0, 0.45), turn=18.0, seed=7):

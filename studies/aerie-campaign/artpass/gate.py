@@ -101,7 +101,7 @@ CAMP_STRIP = None                   # the share of the hull stripped to its ribs
 # (a warm trapezoid in the game's frame from the path; third polish pass). It falls on nothing walkable
 CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55), (720.0, -1380.0, -430.0, 330.0, 170.0, 0.75)]
 
-ARGS = {"flags": 1.0, "swing": -1.0, "cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.7, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0, "slab": 1.0, "cliffslab": 1.0, "reeds": 1.0, "near": 0.3}
+ARGS = {"flags": 1.0, "swing": -1.0, "cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.36, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0, "slab": 1.0, "cliffslab": 1.0, "reeds": 1.0, "near": 0.3}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:

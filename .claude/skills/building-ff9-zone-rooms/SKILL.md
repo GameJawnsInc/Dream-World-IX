@@ -80,15 +80,18 @@ default without looking: some are kept small so that finished rooms do not chang
 3. Compose without light: `art.py dry --room <key> --npz`, then `occlusion` and `seams` with `--tag dry`.
 4. Test small (`render --spp 24 --res 50 --tag test`), then **one full-size test** (`--spp 48 --res 100 --tag test`) through the
    whole finish. **Always name the tag**: without it a test is called `art` and overwrites the last final's render, which is not
-   in git. Take the finish options from ARTPASS.md, step 4, or the room's section in the README; the bare defaults are a
-   lamp-lit village's. Judge rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides
+   in git. In Highgale the renders, the finish options and all that follows a finish are one row a room in
+   `artpass/final.py` (`--list`), and `finish --look 2 --flat 1 --tag test` tries options without touching the room's art. For
+   a new zone start from ARTPASS.md, step 4, and have the scenes `import weather` (`look.py`, `weather.py`, `growth.py`): that
+   gives natural stone. Without them the finish paints brush strokes, which on pale stone came out as worms. Judge rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides
    them all.
 5. **Walk the room on that test's plate before a final is spent.** Several finals went on faults such a walk shows. Afterwards
    put the room's `art/` and scene.toml back from git, delete any extra `front_*__NN.png`, and delete the test's
    `out/<key>/pieces.json` and `light_layers.json`, or the next `rewire` writes them into the room.
-6. Finals at 160 samples: **three a room at most**. A lamp that lights the picture costs two, so finish all that stands near a
-   lamp first. Write the render and finish options in the commit.
-7. After every finish, first `art.py shaft --room <key>` if the scene has shafts of light or a flare, then the moving flags
+6. Finals at 64 samples (160 look the same once finished), **three a room at most**. A lamp that lights the picture costs two,
+   so finish all that stands near a lamp first. Write the render and finish options in the commit.
+7. `artpass/final.py --room <key> --only finish` does the finish and all of this step up to the probe, in order. By hand: after
+   every finish, first `art.py shaft --room <key>` if the scene has shafts of light or a flare, then the moving flags
    (below): the finish has wiped both. Then `check`, `seams`, `occlusion --tag art --inset 80`, `people.py`;
    `run.py --room <key> --only rewire,build,lint,probe`; deploy; walk; read the frames.
 8. Read every look-at text and every line that names something against the finished picture. Change the text, or the picture.

@@ -94,6 +94,7 @@ and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `to
 
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
+| The Mist is flat, striped, or ends on a torn or straight line against the rock | It is a mesh, and a mesh has an edge wherever it meets another. | Paint it in the finish from the render's depth: `--sea level,height,scale,gain[,thick]`. Set `level` + 0.6 `height` at or a little over the scene's own Mist, or patches of that show; `scale` about 1300 for a near bank, 2600 to 5200 for the far sea; two seas with a `/` between. | `look.py` (`sea`), the lines in `final.py` |
 | **Owner:** a grayish mist meets a whitish one along a jagged line | A mask built on a polygon falls from 1 to 0 on the polygon's open side. | Blend by distance from that side, over 900. Over 1,500 the open Mist lost its color. | `gorge.py` (`in_gorge`) |
 | A drop looks shallow | The rock turns into the pale Mist too high up, so the wall gets lighter as it goes down. | Sink the Mist, keep the rock as rock to about 150 over it, and make the wall darker and bluer with depth. | `roost.py` (`FADE`, `FOOT`), `gorge.py` (`fade_of`, `deep_of`) |
 | The Mist, or a cliff's sunlit foot, looks like snow | Small puffs with hard creases; rock already the Mist's color but still in the sun. | Draw longer swells with half the light and shade, every edge soft. Shade a foot before it fades (`kit.cliff(shade=)`). | `ledge.py` (`SEA`, `soft`), `flagstair.py` (`build_faces`) |
@@ -121,6 +122,8 @@ and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `to
 
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
+| Short curling worms, burnt patches or navy lines on pale stone; the Mist in whirls of colored dashes | The finish's value curve is steep where a pale room's values lie, so faint grain becomes the strongest thing there is, and the brush strokes then draw it. | `art.py finish --look 2`: broad light and shade moved gently, no strokes. Then give the surfaces something real to show. | `look.py`, `weather.py`; Highgale README, *The finish and the weather* |
+| What a room is cut out of is a big brown or violet slab | It is lit by the room's own fill, and the grade lifts whatever is large. | Make it nearly black in the scene (raw light under 0.005), not in the finish. | `bellloft.py` (`--cut`), `windpipe.py` (`--sawn`), `rainhall.py` (`--out`) |
 | Everything is ochre or orange | The defaults of `finish` are a lamp-lit village's. | Start from ARTPASS.md's lines: one for outdoors, with the Cloister's three more options, and one for caves and interiors. | ARTPASS.md, step 4 and the note under it |
 | Red cloth is maroon, or neon | It streams with the wind, edge-on to the sun; then the grade lifts it. | Let it glow in the 'pane' material, mixed about a third toward gray, and measure it on a full-size test finish. In a new zone blow the wind 45 degrees or more off the sun's way. | `red_cloth` in `yard.py`, `gate.py`, `tower.py`; [style-and-briefs.md](style-and-briefs.md), the wind |
 | A color you had accepted moved, though nobody touched it | The grade pulls the whole picture toward its mood rooms, the stock rooms it is matched to. | Measure the accepted colors again on every full-size test, and write the finish options in the commit. | Highgale README, *The Roost*, the follow-up |

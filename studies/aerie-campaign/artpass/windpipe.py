@@ -85,7 +85,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
+ARGS = {"sawn": 0.13, "cool": 0.55, "fill": 0.8, "top": 1.0, "front": 1.0, "bounce": 1.0, "mouth": 1.0, "entry": 1.0, "crack": 1.0, "sun": 1.0, "out": 1.0, "flat": 0.0,
         "sun_r": 0.88, "sun_g": 0.92, "vapour": 0.04, "vbank": 800.0, "vgap": 0.5,
         "vthin": 1.0, "vstep": 50.0, "vlong": 1.7,
         # the stronger pass (each 0 gives the fourth pass's back): square slabs, the land under the floor's edge, slots cut
@@ -669,6 +669,10 @@ def land_top(X, N):
 
 def land_colour(X, N, H):
     C = SAWN * (0.8 + 0.4 * B.fbm(X / 380.0 + 9.0, N / 380.0, 3, 41))[..., None] * (0.9 + 0.2 * B.fbm(X / 60.0, N / 60.0 + 3.0, 2, 43))[..., None]
+    # (the seventh pass: SAWN's violet, lit by the room's blue light, was a bright navy slab over a third of the picture. Rock cut
+    # through is nearly black and has no colour of its own; ``--sawn 1`` the old)
+    k = ARGS["sawn"]
+    C = C * k if k >= 1.0 else K.lerp(C, np.array([0.06, 0.056, 0.058]) * (C.mean(-1, keepdims=True) / float(np.mean(SAWN))), 0.75) * k
     return C * np.clip(1.15 - H / 5200.0, 0.5, 1.15)[..., None]
 
 
@@ -1159,7 +1163,9 @@ SUN_COLOUR = (ARGS["sun_r"], ARGS["sun_g"], 1.0)
 def build_lights():
     K.sunlight(S, energy=5.8 * ARGS["sun"], lift=SUN_LIFT, colour=SUN_COLOUR)      # daylight, not lamplight: paler than the outdoor rooms'
     fill = ARGS["fill"]
-    cool = (0.40, 0.56, 1.0)                                   # the room's own light is what makes the limestone blue-black
+    cool = tuple(K.lerp(np.array([0.40, 0.56, 1.0]), np.array([0.82, 0.88, 1.0]), ARGS["cool"]))      # (0.40, 0.56, 1.0) until the seventh pass:
+                                                               # the limestone came out slate blue; ``--cool 0``
+    #                                   # the room's own light is what makes the limestone blue-black
     top_light("FillTop", (-100.0, -250.0, LID - 60.0), 5200.0 * ARGS["top"] * fill, cool, 118.0, blend=0.85)
     down_light("FillFront", (0.0, -2500.0, 1000.0), 2400.0, 190.0 * ARGS["front"] * fill, cool, aim=(0.0, 0.6, -0.8), size_y=900.0)
     # what the floor throws back up the walls: a light the floor's size just over it, shining UP. It lights no floor; the

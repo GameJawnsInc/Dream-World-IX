@@ -649,7 +649,7 @@ def paint_lime():
     take it: widest and whitest at the shelf's lip, running down in soft streaks a mesh column or two wide, thinning to
     nothing over a length that differs from column to column; under it, wider and longer, the old stain gone grey. No
     geometry: it has no thickness, no edge and no foot."""
-    white, grey = hexc("#ffffff") * 1.12, hexc("#7d7973")     # (the palette's off-white painted into lit limestone was not seen at all: brighter, on a darker old stain)
+    white, grey = (hexc("#d6d1c4") if weather.ON else hexc("#ffffff") * 1.12), hexc("#7d7973")     # (the seventh pass: at 1.12 it was a glare) (the palette's off-white painted into lit limestone was not seen at all: brighter, on a darker old stain)
     for name, tmp in HELD.items():
         face = FACES[name]
         V = np.concatenate(tmp.V).astype(float)
@@ -672,7 +672,7 @@ def paint_lime():
                 new = np.exp(-0.8 * dx[near] ** 2) * top * np.clip(1.0 - d_ / reach, 0, 1) ** 1.1 * run
                 old = np.exp(-0.55 * dx[near] ** 2) * top * np.clip(1.0 - d_ / (1.6 * reach), 0, 1) ** 1.2 * (0.5 + 0.5 * B.fbm(x_ / 40.0 + ph + 3, d_ / 500.0, 2, 7))
                 c = K.lerp(C[near], grey, (0.6 * np.clip(1.6 * old, 0, 1))[:, None])
-                C[near] = K.lerp(c, white, np.clip(3.6 * new, 0, 1)[:, None])
+                C[near] = K.lerp(c, white, np.clip((2.2 if weather.ON else 3.6) * new, 0, 0.8 if weather.ON else 1)[:, None])
         kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
         if tmp.T:
             kw["tris"] = np.concatenate(tmp.T)
@@ -1027,6 +1027,9 @@ def main():
     if not BATTLE:                  # the arena draws its own sky and Mist all round (battle_arena.py)
         build_mist()
     paint_lime()
+    if weather.ON and not BATTLE:                             # the seventh pass: the bare plateau behind the shelf, at the picture's upper right
+        weather.growth.scatter(K, mb, 3170801, [(1800.0, -330.0), (3650.0, -600.0), (3750.0, 780.0), (1850.0, 600.0)], lambda x, n: top_back(np.array([x])),
+                               stones=26, tufts=46, cushions=16, size=(34.0, 150.0))
     MATS = K.materials()
     deep = K.lerp(K.col("mist"), K.col("mist_deep") * GORGE_ADJ, ARGS["gorge"])
     MATS["rock"] = K.mat_limestone("rock", mist=deep * MIST_VALUE, far=deep * MIST_VALUE)

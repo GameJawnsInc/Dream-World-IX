@@ -124,7 +124,8 @@ FOOT = -1750.0                      # the lower faces' foot: under the bank of M
 NEAR, SWELL = -1350.0, 90.0         # the bank of Mist in the bay (sunk SINK into the cleft: sink_of)
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, seen only through the cleft's notch
 MIST_VALUE = ARGS["mist"] or 0.93   # the Mist's colour, scaled so that this room's grade lands it on the palette's (measured)
-FADE_ROWS = (302.0, 342.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second
+FADE_ROWS = (345.0, 385.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second (302, 342 until the
+                                    # seventh pass, which paints the cloud over it: gone that soon it was a flat pale band under each lip)
 FADE_EAST = 12.0                    # ... and that many rows sooner east of the cleft (the east landing's window ends 25 rows higher)
 FADE_Z = (-520.0, -1180.0)          # and by depth: itself above the first height, the Mist's from the second
 OVER = 5.0                          # how far a floor laps the lip of the face below it
@@ -873,6 +874,11 @@ def main():
     build_bridge(G)
     build_things()
     build_life()
+    if weather.ON:                                            # the seventh pass: grass and stones in the crack at each wall's foot
+        G_ = weather.growth
+        G_.along(K, mb, 3170501, FACES["upe"], floor_h, every=130.0, grass=0.62, cushion=0.18, stone=0.2, keep=lambda x, n: x > -60.0 and n < 40.0)
+        G_.along(K, mb, 3170502, FACES["upw"], floor_h, every=130.0, grass=0.6, cushion=0.2, stone=0.2)
+        G_.along(K, mb, 3170503, FACES["uph"], TERR, every=110.0, grass=0.6, cushion=0.25, stone=0.15)
     build_mist()
     MATS = K.materials()
     # this room's rock goes into the Mist as this room draws it, and inside the cleft into the Mist a gorge holds (uv.x)

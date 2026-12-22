@@ -4,6 +4,7 @@
                 size the pines read as laurel
     cushions    a low mound of small leaves with a little grass in it; the kit's are smooth balls, and read as limes
     rubble      stones broken along flat faces; the kit's are lumps, and the pale ones read as eggs or loaves
+    bird_lime   many thin runs, some broken, nearer the stone's own colour; the kit's few wide ones read as strips of paper
 
 Each takes the kit's own arguments. It first lets the kit's builder draw into nothing, so every random number after it is the
 one the room had before and nothing else in the picture moves; what it draws itself comes from a stream of its own, made from
@@ -27,12 +28,23 @@ def _nothing(B):
 
 
 def install(K):
-    """Put the three builders in the kit's place, once."""
+    """Put these builders in the kit's place, once."""
     if getattr(K, "GROWN", False):
         return
     K.GROWN = True
     B, UP, unit = K.B, K.UP, K.unit
-    kit_pine, kit_cushions, kit_rubble = K.bent_pine, K.cushions, K.rubble
+    kit_pine, kit_cushions, kit_rubble, kit_lime = K.bent_pine, K.cushions, K.rubble, K.bird_lime
+
+    def bird_lime(mb, rng, face, s, h, *, spread=70.0, count=(4, 8), length=(90.0, 320.0), width=(9.0, 19.0), out=3.5, colour=K.BIRD_LIME, mat="whitewash",
+                  piece=0):
+        heads = kit_lime(_nothing(B), rng, face, s, h, spread=spread, count=count, length=length, width=width, out=out, colour=colour, mat=mat, piece=piece)
+        r = _own((s, h, spread), 74)
+        c = K.lerp(B.hexc(colour), B.hexc("#a8a196"), 0.42)
+        for k, (n, long, wide) in enumerate(((count, 0.55, 0.5), ((2 * count[0], 2 * count[1]), 0.3, 0.3))):      # a few longer runs, twice as many short thin ones
+            kit_lime(mb, r, face, s, h - 6.0 * k, spread=spread * (1.0 + 0.35 * k), count=n, length=(length[0] * long, length[1] * long),
+                     width=(width[0] * wide, width[1] * wide), out=out * 0.5, colour="#%02x%02x%02x" % tuple(int(round(255 * (v ** (1 / 2.2)))) for v in np.clip(c * (1 - 0.12 * k), 0, 1)),
+                     mat=mat, piece=piece)
+        return heads
 
     def bent_pine(mb, rng, base, height, *, wind=K.WIND, lean=0.7, boughs=5, piece=0, needle="needle", bark="bark"):
         pads = []
@@ -117,4 +129,72 @@ def install(K):
             c = B.pick(r, K.LIME_BEDS, 1, 0.07)[0] * r.uniform(0.86, 1.0)
             B.MB.add(mb(mat, piece), w, c, tris=tr, quads=qd, uv=np.zeros((len(w), 2)), smooth=False)
 
-    K.bent_pine, K.cushions, K.rubble = bent_pine, cushions, rubble
+    K.bent_pine, K.cushions, K.rubble, K.bird_lime = bent_pine, cushions, rubble, bird_lime
+    # the thistles, the camp's emblem: a shade lighter (at the game's size a dark green stem with a dark purple head was a black mark)
+    for name, to, by in (("THISTLE_LEAF", "#a8bf8c", 0.4), ("THISTLE_HEAD", "#b48bdc", 0.45)):
+        setattr(K, name, ["#%02x%02x%02x" % tuple(int(round((1 - by) * int(c.lstrip("#")[i:i + 2], 16) + by * int(to[1 + i:3 + i], 16))) for i in (0, 2, 4)) for c in getattr(K, name)])
+
+
+# --------------------------------------------------------------------------- more of it, where a room is bare
+def along(K, mb, seed, face, z, *, every=110.0, reach=(8.0, 46.0), span=(0.0, 1.0), grass=0.55, cushion=0.3, stone=0.15, size=(34.0, 74.0), colours=None,
+          keep=None, piece=0):
+    """Grass, a cushion plant or a broken stone in the crack at a cliff's foot (STYLE.md: in the cracks, none on open floor):
+    about one every ``every`` along ``face`` (kit.cliff's), ``reach`` out from it, on a floor ``z`` high (a number or a function of
+    x, n). ``span`` which part of its length; ``keep(x, n)`` False where there should be none."""
+    r = np.random.default_rng(seed)
+    L = float(face.s[-1])
+    tuft, cush, rock = [], [], []
+    for s in np.arange(span[0] * L + 40.0, span[1] * L - 40.0, every):
+        s = s + r.uniform(-0.45, 0.45) * every
+        h = z if not callable(z) else None
+        q, nn = face.at(s, (h if h is not None else 0.0) + 8.0, out=float(r.uniform(*reach)))
+        if h is None:
+            h = float(np.asarray(z(q[0], q[1])).reshape(-1)[0])
+        if keep is not None and not keep(float(q[0]), float(q[1])):
+            continue
+        u, n_ = r.uniform(), int(r.integers(1, 4))
+        spots = [(q[0] + r.normal(0, 16.0), q[1] + r.normal(0, 9.0), h - 2.0) for _ in range(n_)]
+        (tuft if u < grass else cush if u < grass + cushion else rock if u < grass + cushion + stone else []).extend(spots)
+    green = colours or ["#a9a274", "#8f9660", "#9da06c", "#b3a87c"]
+    if tuft:
+        K.tufts(mb, r, tuft, size=size, blades=13, colours=green, piece=piece)
+    if cush:
+        K.cushions(mb, r, cush, size=(13.0, 27.0), piece=piece)
+    if rock:
+        K.rubble(mb, r, rock, size=(14.0, 34.0), piece=piece)
+
+
+def scatter(K, mb, seed, poly, z, *, stones=0, tufts=0, cushions=0, size=(30.0, 120.0), piece=0):
+    """Boulders, grass and cushion plants over bare ground nobody walks on: a cliff's top, a far shelf. In drifts, not evenly:
+    each kind gathers round a few places."""
+    r = np.random.default_rng(seed)
+    p = np.asarray(poly, float)
+
+    def inside(x, n):
+        hit = False
+        for (ax, an), (bx, bn) in zip(p, np.roll(p, -1, axis=0)):
+            if (an > n) != (bn > n) and x < ax + (n - an) * (bx - ax) / (bn - an):
+                hit = not hit
+        return hit
+
+    def spots(k):
+        got, homes = [], []
+        while len(homes) < max(2, k // 5):
+            q = r.uniform(p.min(0), p.max(0))
+            if inside(*q):
+                homes.append(q)
+        for _ in range(k * 20):
+            if len(got) >= k:
+                break
+            q = homes[int(r.integers(len(homes)))] + r.normal(0, 130.0, 2) if r.uniform() < 0.75 else r.uniform(p.min(0), p.max(0))
+            if inside(*q):
+                got.append((q[0], q[1], float(np.asarray(z(q[0], q[1]) if callable(z) else z).reshape(-1)[0]) - 3.0))
+        return got
+    if stones:
+        big = spots(stones)
+        K.rubble(mb, r, big[: max(1, stones // 4)], size=(0.6 * size[1], size[1]), piece=piece)
+        K.rubble(mb, r, big[max(1, stones // 4):], size=(size[0], 0.5 * size[1]), piece=piece)
+    if tufts:
+        K.tufts(mb, r, spots(tufts), size=(36.0, 80.0), blades=13, colours=["#a9a274", "#8f9660", "#9da06c", "#b3a87c"], piece=piece)
+    if cushions:
+        K.cushions(mb, r, spots(cushions), size=(15.0, 32.0), piece=piece)
