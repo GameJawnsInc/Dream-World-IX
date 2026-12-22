@@ -313,6 +313,15 @@ def build_flights():
     qx = float(PLN.X_WALL) + 2.0
     K.stones(mb("dressed", pc), [(qx, n_s - 47.0, HT - 122.0), (qx, n_s - 47.0, HT - 39.0)], [(92.0, 50.0, 84.0), (90.0, 46.0, 82.0)], [math.pi / 2, math.pi / 2],
              pick(rng, K.DRY_STONE, 2, 0.04), rng, chip=0.08)
+    if weather.ON:
+        # (the seventh pass) THE CUTTING'S NORTH SIDE, FACED. The module's wall stands 40 back under the landing's floor, and that
+        # floor's edge is cut on a grid: behind the last treads there was a ragged black slot. Two courses of dressed blocks flush
+        # with the opening, the upper one's tops a hair over the floor's edge
+        rf, x0, length = np.random.default_rng(317096), float(PLN.X_WALL), float(bx - PLN.X_WALL)
+        for z0, z1, count in ((HT - 158.0, HT - 70.0, 2), (HT - 69.0, HT + 2.0, 3)):
+            w = length / count
+            K.stones(mb("dressed"), [(x0 + w * (k + 0.5), an + hw + 24.0, (z0 + z1) / 2) for k in range(count)], [(w - 3.0, 52.0, z1 - z0)] * count, 0.0,
+                     pick(rf, K.DRY_STONE, count, 0.04), rf, chip=0.02)
     # THE WINCH FLIGHT'S WEST SIDE: the rim's face over the ledge stops a hand short of the flight's flank (a cliff's
     # line is drawn in at its ends) and the far air showed through, a pale strip from the rim to the ledge. Rock behind it
     wfx = float(PLN.WINCH_FLIGHT[0][0]) - 130.0

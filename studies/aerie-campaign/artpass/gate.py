@@ -1115,6 +1115,15 @@ def main():
         # THE SUNLIT FORECOURT'S LIGHT THROWN BACK AT THE WALL: the wall looks south and the sun only rakes it; what
         # lights a wall over pale swept earth is the earth. One soft warm light, low, before the wall, looking at it
         S.area("CourtBounce", (GX, -560.0, H + 40.0), 1900.0, colour=(1.0, 0.9, 0.76), power=1100.0 * ARGS["fill"], aim=(0.0, 0.93, 0.36))
+        if weather.ON:
+            # (the seventh pass) and not on the earth itself: so near the ground, its own plane was a straight line across the
+            # forecourt, light on one side of it and dark on the other
+            import bpy
+            lamp, lit = bpy.data.objects["CourtBounce"], bpy.data.collections.new("CourtBounceLights")
+            for ob in bpy.data.objects:
+                if ob.type == "MESH" and not ob.name.startswith("earth"):
+                    lit.objects.link(ob)
+            lamp.light_linking.receiver_collection = lit
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
     S.sc.cycles.transparent_max_bounces = 32                  # the camp's stovepipe smoke is lumps behind lumps (the stronger pass)
     S.render()

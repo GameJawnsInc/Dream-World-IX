@@ -1,5 +1,5 @@
 # HG_FLAGSTAIR -- The Gale Walk, the Flag Stair. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/flagstair.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/flagstair.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room flagstair.
 # The logic (dialogue, flags, encounters) is hg_flagstair.field.toml, joined to these rows by name.
 
 [camera]
@@ -83,7 +83,7 @@ z = 1777
 [[layers]]               # front piece 10: flagpost, depth slice 12 of 13
 image = "art/front_flagpost__11.png"
 position = [109, 211]
-size = [19, 18]
+size = [18, 18]
 z = 1787
 
 [[layers]]               # front piece 10: flagpost, depth slice 13 of 13
@@ -92,95 +92,107 @@ position = [105, 215]
 size = [23, 12]
 z = 1796
 
-[[layers]]               # front piece 11: pine, depth slice 1 of 15
+[[layers]]               # front piece 11: pine, depth slice 1 of 17
 image = "art/front_pine__00.png"
-position = [75, 289]
-size = [12, 9]
-z = 1572
+position = [72, 255]
+size = [44, 46]
+z = 1568
 
-[[layers]]               # front piece 11: pine, depth slice 2 of 15
+[[layers]]               # front piece 11: pine, depth slice 2 of 17
 image = "art/front_pine__01.png"
-position = [33, 260]
-size = [49, 35]
-z = 1581
+position = [33, 280]
+size = [31, 15]
+z = 1578
 
-[[layers]]               # front piece 11: pine, depth slice 3 of 15
+[[layers]]               # front piece 11: pine, depth slice 3 of 17
 image = "art/front_pine__02.png"
-position = [76, 238]
-size = [50, 50]
-z = 1581
+position = [77, 237]
+size = [48, 31]
+z = 1578
 
-[[layers]]               # front piece 11: pine, depth slice 4 of 15
+[[layers]]               # front piece 11: pine, depth slice 4 of 17
 image = "art/front_pine__03.png"
-position = [38, 229]
-size = [96, 66]
-z = 1591
+position = [34, 235]
+size = [101, 60]
+z = 1587
 
-[[layers]]               # front piece 11: pine, depth slice 5 of 15
+[[layers]]               # front piece 11: pine, depth slice 5 of 17
 image = "art/front_pine__04.png"
-position = [47, 248]
-size = [52, 50]
-z = 1600
+position = [44, 249]
+size = [54, 47]
+z = 1597
 
-[[layers]]               # front piece 11: pine, depth slice 6 of 15
+[[layers]]               # front piece 11: pine, depth slice 6 of 17
 image = "art/front_pine__05.png"
-position = [94, 223]
-size = [52, 42]
-z = 1600
+position = [92, 227]
+size = [55, 53]
+z = 1597
 
-[[layers]]               # front piece 11: pine, depth slice 7 of 15
+[[layers]]               # front piece 11: pine, depth slice 7 of 17
 image = "art/front_pine__06.png"
-position = [52, 223]
-size = [89, 105]
-z = 1610
+position = [52, 226]
+size = [91, 94]
+z = 1606
 
-[[layers]]               # front piece 11: pine, depth slice 8 of 15
+[[layers]]               # front piece 11: pine, depth slice 8 of 17
 image = "art/front_pine__07.png"
-position = [53, 220]
-size = [95, 65]
-z = 1619
+position = [51, 218]
+size = [97, 117]
+z = 1615
 
-[[layers]]               # front piece 11: pine, depth slice 9 of 15
+[[layers]]               # front piece 11: pine, depth slice 9 of 17
 image = "art/front_pine__08.png"
-position = [50, 280]
-size = [34, 66]
-z = 1619
+position = [54, 244]
+size = [49, 40]
+z = 1625
 
-[[layers]]               # front piece 11: pine, depth slice 10 of 15
+[[layers]]               # front piece 11: pine, depth slice 10 of 17
 image = "art/front_pine__09.png"
-position = [56, 217]
-size = [88, 61]
-z = 1628
+position = [97, 218]
+size = [49, 59]
+z = 1625
 
-[[layers]]               # front piece 11: pine, depth slice 11 of 15
+[[layers]]               # front piece 11: pine, depth slice 11 of 17
 image = "art/front_pine__10.png"
-position = [49, 326]
-size = [15, 13]
-z = 1628
+position = [48, 278]
+size = [47, 66]
+z = 1625
 
-[[layers]]               # front piece 11: pine, depth slice 12 of 15
+[[layers]]               # front piece 11: pine, depth slice 12 of 17
 image = "art/front_pine__11.png"
-position = [59, 217]
-size = [84, 61]
-z = 1638
+position = [58, 214]
+size = [85, 63]
+z = 1634
 
-[[layers]]               # front piece 11: pine, depth slice 13 of 15
+[[layers]]               # front piece 11: pine, depth slice 13 of 17
 image = "art/front_pine__12.png"
-position = [72, 217]
-size = [72, 55]
-z = 1647
+position = [49, 271]
+size = [57, 63]
+z = 1634
 
-[[layers]]               # front piece 11: pine, depth slice 14 of 15
+[[layers]]               # front piece 11: pine, depth slice 14 of 17
 image = "art/front_pine__13.png"
-position = [66, 217]
-size = [73, 53]
-z = 1656
+position = [65, 216]
+size = [78, 61]
+z = 1643
 
-[[layers]]               # front piece 11: pine, depth slice 15 of 15
+[[layers]]               # front piece 11: pine, depth slice 15 of 17
 image = "art/front_pine__14.png"
-position = [89, 240]
-size = [22, 8]
-z = 1675
+position = [62, 216]
+size = [78, 58]
+z = 1653
+
+[[layers]]               # front piece 11: pine, depth slice 16 of 17
+image = "art/front_pine__15.png"
+position = [85, 216]
+size = [42, 37]
+z = 1662
+
+[[layers]]               # front piece 11: pine, depth slice 17 of 17
+image = "art/front_pine__16.png"
+position = [87, 241]
+size = [17, 9]
+z = 1672
 
 [[layers]]               # front piece 12: flags_w, depth slice 1 of 15
 image = "art/front_flags_w__00.png"
@@ -1024,50 +1036,50 @@ z = 1763
 
 [[layers]]               # front piece 17: bigpine, depth slice 1 of 7
 image = "art/front_bigpine__00.png"
-position = [53, 84]
-size = [33, 19]
+position = [48, 83]
+size = [36, 25]
 z = 1850
 
 [[layers]]               # front piece 17: bigpine, depth slice 2 of 7
 image = "art/front_bigpine__01.png"
-position = [13, 82]
-size = [72, 42]
+position = [13, 83]
+size = [73, 42]
 z = 1859
 
 [[layers]]               # front piece 17: bigpine, depth slice 3 of 7
 image = "art/front_bigpine__02.png"
-position = [13, 81]
-size = [75, 44]
+position = [13, 82]
+size = [74, 44]
 z = 1869
 
 [[layers]]               # front piece 17: bigpine, depth slice 4 of 7
 image = "art/front_bigpine__03.png"
-position = [22, 85]
-size = [64, 62]
+position = [22, 83]
+size = [61, 64]
 z = 1878
 
 [[layers]]               # front piece 17: bigpine, depth slice 5 of 7
 image = "art/front_bigpine__04.png"
-position = [24, 87]
-size = [64, 68]
+position = [23, 83]
+size = [63, 72]
 z = 1887
 
 [[layers]]               # front piece 17: bigpine, depth slice 6 of 7
 image = "art/front_bigpine__05.png"
-position = [25, 89]
-size = [58, 65]
+position = [23, 89]
+size = [52, 65]
 z = 1897
 
 [[layers]]               # front piece 17: bigpine, depth slice 7 of 7
 image = "art/front_bigpine__06.png"
-position = [29, 96]
-size = [54, 55]
+position = [29, 92]
+size = [54, 59]
 z = 1906
 
 [[layers]]               # the door's light, added over what lies behind it
 image = "art/light_door.png"
 position = [53, 17]
-size = [110, 72]
+size = [110, 71]
 z = 2182
 shader = "PSX/FieldMap_Abr_1"
 

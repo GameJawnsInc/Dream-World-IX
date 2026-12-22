@@ -15,7 +15,9 @@ still means something, and changes how the picture is made:
     colour    as before; sunlight a breath warm and shade a breath blue (``--split``), cloth and tiles and plants fuller than the
               stone (``--accent``); the darkest tones lose part of their colour (``--navy``), so a gap is dark and not blue
     air       ``--sea level,height,scale,gain``: the Mist is painted as a sea of cloud where the render's own depth says it lies,
-              and lies softly against the rock. ``--air near,far,amount``: far things pale a little
+              and lies softly against the rock; several seas stand with a ``/`` between them (``sea`` below has the rest of what each
+              takes). ``--air near,far,amount``: far things pale a little
+    holes     a pixel or two where the scene does not quite close takes its neighbours' colour (``close``)
     light     ``--bloom``: bright places spill a little light round them
     surface   no strokes. ``--smooth``: a little edge-keeping smoothing, the last of a render's hardness
     twins     ``--like <tag>`` grades this render with the very curves the finish of <tag> settled on: the same room without its
@@ -191,13 +193,15 @@ def billow(x, n, foot, octaves=6, seed=0):
 
 
 def sea(VF, img, depth, spec):
-    """THE MIST AS A SEA OF CLOUD: ``--sea level,height,scale,gain[,thick[,quiet[,keep[,from[,to]]]]]``. The render gives where it lies and its broad
+    """THE MIST AS A SEA OF CLOUD: ``--sea level,height,scale,gain[,thick[,quiet[,keep[,from[,to[,low]]]]]]``. The render gives where it lies and its broad
     light (blue in a gorge, pale in the open); its form is painted here, in the ground's own perspective: heads ``height`` high
     and about ``scale`` across, lit from the sun's side, standing on ``level`` (the Mist's own level in the scene). It lies against
     rock softly, up to ``thick`` above the cloud's top there (height by default), so no puff cuts a cliff in a hard line. ``gain``
     how strong the light and shade is (0.3); ``quiet`` how far off, in world units, it goes calm (0: nowhere); ``keep`` how much of the scene's own puffs shows
     through (0: none; the Watch Steps' are good ones). ``from``, ``to``: only what lies that far from the camera (a room that shows
-    a bank close under it and the open sea far below gives two, with a ``/`` between)."""
+    a bank close under it and the open sea far below gives two, with a ``/`` between). ``low``: and nothing of the scene that lies
+    lower than this (a bank in the head of a cleft, over a deeper sea already painted: without it the cleft's two sides stood as
+    straight lines in the sea in front of them)."""
     p = [float(v) for v in spec.split(",")]
     level, high, scale, gain = p[:4]
     thick = p[4] if len(p) > 4 and p[4] > 0 else high
@@ -285,6 +289,9 @@ def sea(VF, img, depth, spec):
         thin = ndimage.gaussian_filter(np.clip((odd - 0.04) / 0.08, 0, 1), 3.0)
         solid = ndimage.binary_dilation(ndimage.binary_erosion(a < 0.05, iterations=2), iterations=2)
         a = np.where(solid, a, a * (1 - thin) + ndimage.gaussian_filter(a, 5.0) * thin)
+    if len(p) > 9:
+        f = np.clip((up - p[9]) / 250.0, 0, 1)
+        a = a * f * f * (3 - 2 * f)
     a = ndimage.gaussian_filter(a, 0.8)
     a = _to(a, w, h)[..., None]
     cloud = np.stack([_to(cloud[..., q], w, h) for q in range(3)], -1)
@@ -315,6 +322,29 @@ def bloom(VF, img, amount, start=0.62):
 
 
 # --------------------------------------------------------------------------- the whole of it
+def close(lin, depth, most=40):
+    """Where two pieces of a scene do not quite meet, a pixel or two shows what is behind the world: a light fleck at the foot of a dark
+    wall. A hole that small takes the colour and the depth of what stands round it. (``art.py seams`` counts them; none, nothing is done.)"""
+    lab, n = ndimage.label(~(depth < 1e8), structure=np.ones((3, 3)))
+    if not n:
+        return lin, depth
+    size = np.bincount(lab.ravel())
+    size[0] = most + 1
+    hole = (size <= most)[lab]
+    if not hole.any():
+        return lin, depth
+    edge = ndimage.binary_dilation(hole, iterations=2)        # the render's own filter has mixed the hole into what is next to it
+    keep = (~edge).astype(np.float32)
+    w = ndimage.gaussian_filter(keep, 2.0) + 1e-6
+    lin, depth = lin.copy(), depth.copy()
+    for c in range(3):
+        lin[..., c] = np.where(edge, ndimage.gaussian_filter(lin[..., c] * keep, 2.0) / w, lin[..., c])
+    i = ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True)
+    depth[hole] = depth[i[0][hole], i[1][hole]]
+    print(f"    closed {int(hole.sum())} open pixels")
+    return lin, depth
+
+
 def develop(VF, lin, depth, brief, a, index=None, frozen=None):
     """One render -> one picture. The same call and the same return as the Vivi study's ``develop``."""
     tg = brief["targets"]
@@ -322,6 +352,7 @@ def develop(VF, lin, depth, brief, a, index=None, frozen=None):
     if SET["like"]:
         with np.load(ROOM.out / f"look_{SET['like']}.npz") as z:
             old = {k: z[k] for k in z.files}
+    lin, depth = close(lin, depth)
     img = np.clip(VF.tone(lin, a.exposure), 0, 1)
     if a.haze > 0:
         img = VF.haze(img, depth, a.haze_near, a.haze_far, (0.36, 0.52, 0.47), a.haze)
