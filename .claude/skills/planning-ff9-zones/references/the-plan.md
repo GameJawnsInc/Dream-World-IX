@@ -153,19 +153,29 @@ the most afterwards:
   back changed, the other has to change with it: the check asks (`unseen` in the row answers that the change cannot be seen from
   there).
 - **A room that comes back in another light, or with much of it changed, is a room**: a row with `state_of`, its own id, its own
-  picture. Its doors are the old room's, each to what the next room is by then; write `exits` only when it has others, and then
-  all it has (`{}` for a room that is one scene long). One gate or one lamp can be a painted piece that a flag switches instead:
+  picture and people, and a `save` of its own if it still has one. Its doors are the old room's, and each leads to what the room
+  behind it has become by then. Write `exits` only when its doors differ, and then list all of them (`{}` for a room that only
+  one scene uses). One gate or one lamp can be a painted piece that a flag switches instead:
   [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint
   each in the same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors
   for that stretch, with a line that says why, is cheaper than painting them all again.
 - **Every door that leads to the old room turns to the new one** once the flag in `from` is set, by the same entrance. The plan
   needs no second door and the ground plan no second zone: in the game it is one `[[gateway]]` with a `later` row
   ([what-a-room-can-do.md](what-a-room-can-do.md), *Ways through*). `zone.py rooms` writes the rows into new rooms' files; in
-  rooms that have theirs you add them by hand, and the check names the doors. A room can change more than once: each later state
-  has a flag of its own that stays set, and the order of the beats decides which comes last. One that only a scene enters says
+  rooms that have theirs you add them by hand, and the check names the doors.
+- **The check finds them by walking your story**: where can the player stand after each beat, and does every open door lead to
+  what the room behind it is by then? So give each beat its room and the flags it sets. When a room changes twice, they also say
+  which change comes last (where the beats leave such a flag out, `story.toml` says it; where nobody does, the order of the rows
+  counts, and the check tells you).
+- **Two things do not follow by themselves**, and the check reports both. A gate: the row that shuts a door until some flag is set
+  stands in the old room's file, and the later room needs its own. And a warp: a scene or a menu row leads to the very room it
+  names, so name the room as it is by then.
+- **A doorway that is not there before** names the later room itself (`over = ["shrine_e", 3]`), and `zone.py rooms` writes it
+  shut until the flag is set. A new room behind such a doorway needs nothing special. A later room that only a scene enters says
   `by_scene = true`, and no door turns to it.
-- **A scene that takes the party to another room says where they come in** (`then_entrance`: the same page, section
-  9, 2). An entrance that no door uses goes into that room's `scene_entrances`, or its ground plan has no spot for it.
+- **A scene that takes the party to another room says where they come in** (`then_entrance`:
+  [what-a-room-can-do.md](what-a-room-can-do.md), section 9, 2). An entrance that no door uses goes into that room's
+  `scene_entrances`, or its ground plan has no spot for it.
 
 ## 9. Before you show it
 

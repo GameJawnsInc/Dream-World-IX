@@ -113,7 +113,7 @@ Staging is `writing-ff9-zone-stories`, references/scenes-in-rooms.md. What the p
 | what the story remembers | `[[flag]]` | both zones | Yes or no. Numbers: `ff9mapkit/docs/GLOBAL_RESOURCES.md` |
 | a painted piece that comes or goes with the story | `[[layers]]`, and a `[[mechanism]]` with a `flag` and nothing to press | test room, as a lever's state after a reload | It changes when the room next loads. Cheaper than a second room for a gate or a lamp; no use for another hour of the day |
 | a thing that stands there only for a while | a still `[[prop]]` with a flag gate | test room | The cheapest change there is: like a person, it takes one flag, read as the room loads |
-| a room that comes back changed | a room of its own | none: Highgale has four planned | An id, a painting, an art pass and a walk each, and a second row at every door that leads there. If only the leader, the music, a save or a shop differ it costs no paint: a second room file in the same folder, with its own id and the same pictures (built only) |
+| a room that comes back changed | a room of its own | none: Highgale has four planned | An id, a painting, an art pass and a walk each, and a `later` row on every door that leads there (section 2). If only the leader, the music, a save or a shop differ it costs no paint: a second room file in the same folder, with its own id and the same pictures (built only) |
 | a count or a score | `[behavior]` tables, with `persist = true` to keep them | test room | Kept in Memoria's extra save file, so whatever the plot depends on is a flag as well |
 | who is in the party, their levels and gear | `[party]`; `[[on_entry]]` with `levels`, `equip`, `items`, `gil` | `[party]`: Highgale; `items` and `gil`: village (nobody looked in the bag); `levels` and `equip`: test room | `[party]` runs at every entry to its room, with no gate |
 | a small game | `[[qte]]` (buttons), `[[numeric_input]]` (a number), `[siege]` (a defense) | test room | `[siege]` and `[[qte]]` allow no `[behavior]` of yours beside them, so nobody else there can patrol; a number cannot be asked for beside a `[[behavior.hud]]` |
@@ -135,9 +135,10 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
    with `then_warp` into the same room (HM_ELDER). Doors, `[[event]]` words and menu rows read their flag when used. An
    `[[event]]` that sets a flag also brings in, at once, the people who wait for it (read in the code, tried in neither zone);
    those who should leave stay until the next load, so end a swap with a reload. A scene that ends in another room
-   (`then_warp`) says where the party comes in with `then_entrance`. Without it the number of the last door they used still
-   stands, and in that room it means another spot or none; the same goes for a menu row's `warp` and its `entrance`. Both are
-   checked, and an entrance that no door uses wants its place in that room's `scene_entrances`.
+   (`then_warp`) says where the party comes in with `then_entrance`. Without it the entrance number that the last door wrote
+   still stands: in that room it is another door's spot or, if the room has no such number, the default one. The same goes for a
+   menu row's `warp` and its `entrance`. And a warp does not turn as a door does: name the room as it is by then. `zone.py check`
+   looks at all of this. An entrance that no door uses wants its place in that room's `scene_entrances`.
 3. **One leader a room, on every visit, and only the leader on the field.** `[player] model` has no gate. Change leaders at
    a door, and write the leader into every room (thirteen of Highgale's drew Zidane until `9f51abac0`).
 4. **A scene moves people, the view and words, and starts fights.** It cannot give anything, ask a question, pull a

@@ -1,12 +1,11 @@
 # A zone's fights, bosses, saves, shops and rests
 
-Open this while the rooms are still rows in `zone.toml`, to settle which rooms fight, where a party rests and who the
-boss is; and again to work out the numbers and build the boss. `balance/`, `artpass/`, `checks/` and `HG_ROOST/` are
-in `studies/aerie-campaign`, and "BALANCE 4" is section 4 of its `BALANCE.md`. Only Highgale was worked out like this,
-as a New Game of its own: a rule with no other source rests on that one case and a simulator
-(`ff9mapkit/docs/BATTLE_SIM.md`). Highgale has two bosses: the Stormroc in the Roost (`020edae24`) and Commander
-Eisenhild in the Shrine (her arena `2992eb844`; her fight `275b7021f`, on another branch on 2026-12-22). Neither has been
-fought through yet by the party it is meant for, and no scene starts hers.
+Open this while the rooms are still rows in `zone.toml`, to settle which rooms fight, where a party rests and who the boss is; and
+again to work out the numbers and build the boss. `balance/`, `artpass/`, `checks/` and `HG_ROOST/` are in
+`studies/aerie-campaign`, and "BALANCE 4" is section 4 of its `BALANCE.md`. Only Highgale was worked out like this, as a New Game
+of its own: a rule with no other source rests on that one case and a simulator (`ff9mapkit/docs/BATTLE_SIM.md`). Highgale has two
+bosses: the Stormroc in the Roost (`020edae24`) and Commander Eisenhild in the Shrine (her arena `2992eb844`; her fight
+`275b7021f`). Neither has been fought through yet by the party it is meant for, and no scene starts hers.
 
 `ff9mapkit ...` below is `py -m ff9mapkit ...` run from `ff9mapkit/`; `tools/` and `studies/` scripts run from the repo
 root. A "careful player" heals, guards and picks skills; a "careless" one only attacks (the simulator's two).
@@ -75,7 +74,9 @@ Memoria.ini, at their usual values here). On average:
   (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag; or it ends
   by loading its room again, so that the game's own save stands after it (then give the player a moment to use a Tent
   first).
-- **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs.
+- **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs. A later
+  state does not take over its base room's `save`: say it again in its row. The check counts only saves that are there when the
+  boss's beats play.
 
 ## 4. Choosing the boss
 

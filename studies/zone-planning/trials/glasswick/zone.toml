@@ -89,8 +89,7 @@ title = "The Tide Stair"
 kind = "exterior"
 camera = "shore"
 exits = { to_street = ["street", 3], to_yard = ["yard", 1] }
-scene_entrances = [3]          # S03 is meant to end here, by the roof. A scene cannot name an entrance yet (../README.md): until it can, the party
-                               # comes in where the last door they used points
+scene_entrances = [3]          # S03 ends here, by the roof: no door uses this entrance, the scene names it (then_entrance = 3)
 subject = "the edge of the sea: Low Street from above, dry at low water, and at high water drowned to its roofs with its lamps still burning"
 leader = "vivi"
 light = "forenoon"

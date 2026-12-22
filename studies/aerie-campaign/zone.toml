@@ -121,6 +121,7 @@ name = "HG_SHRINE_E"
 state_of = "shrine"
 from = "bridge_rebuilt"
 changes = "the bridge is whole, and it is a door straight across to the Watch Steps"
+note = "the door over the bridge is not in this table yet: write exits, all three, once the Watch Steps have a later room"
 leader = "freya"
 light = "dawn"
 

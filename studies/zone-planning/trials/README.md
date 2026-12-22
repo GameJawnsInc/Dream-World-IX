@@ -52,7 +52,7 @@ behind the third furnace.
   only watches. `zone.py check` says so since a beat can name what the player does.
 - **An antlion lives in the sea** here and nobody explains it. Its fight has no design beyond "healed by fire, weak to ice".
 - **S03 lands on the Tide Stair "by entrance 3"**, and a scene cannot name an entrance: the pair would stand at the stair's
-  foot, on the floor that the tide has just closed.
+  foot, on the floor that the tide has just closed. (It can since then: `then_entrance`.)
 - **The lamps under the sea and the far light are first seen at midday.** Nobody has asked whether they read by day.
 - **The Long Ebb is hardly a floor.** Through its 6-degree camera the walk to the light, drawn for real, is 14 of the picture's
   448 rows high: it reads as a line.

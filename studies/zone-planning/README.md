@@ -32,9 +32,9 @@ and mended or answered; the mends for these last two have tests and were not rea
 
 - **Two doors on one spot under opposite flags are dead.** The first version recommended them for a room that comes back
   changed. The engine asks only the first zone that holds the player, open or shut (`EventEngine.TreadQuad`), and the kit tests
-  the flag inside that zone's own function. The check now calls it an error. The first way round it was a second door
-  behind the first; then the kit was given the original game's own form, one door with a `later` row, and the plan, the check
-  and the scaffold use that.
+  the flag inside that zone's own function. The check now calls it an error in a ground plan, and `lint` warns
+  of it in a room's file. The first way round it was a second door behind the first; then the kit was given the original game's
+  own form, one door with a `later` row, and the plan, the check and the scaffold use that.
 - **530 is Freya's and Steiner's height, not everybody's.** `zone.py sizes` reads any cast off the game's models.
 - **A scene already has its second condition**: it can wait for one flag and carry another as its own. Only the people who stand
   there for it need a helper flag.
@@ -64,6 +64,12 @@ Highgale, with everything the readers corrected.
 Two things came out of the trial and into the method: `zone.py sketch`, which began as one planner's own drawing of every room
 as plain blocks through its camera; and the questions under *Is it a place to play?* in references/the-plan.md.
 
+When the doors were changed over to `later` rows, three more went over that change: one planned a zone with it and changed their
+mind five times, one tried to break the code, one read every changed sentence. Three others tried to refute what they reported.
+Of 42 findings none was wrong altogether and five were half right. The serious ones had one cause: the check judged the doors of
+changed rooms without asking *when* the player comes to them. It walks the story now (`registry.stretches`), and
+`ff9mapkit/tests/test_zone_doors.py` plays random towns door by door and compares.
+
 ## The original game's places
 
 `stock/stock_zones.py` measures them again from the install; `stock/rooms.tsv` is its output, one line a room. What a planner
@@ -85,6 +91,8 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
 
 ## Left to do
 
+- **The room walk does not follow a turned door**: `walk_room.py` expects every door at the room it leads to first, and raises the
+  flags of the scenes in the rooms it tries. Until it reads the `later` rows, turned doors are walked by hand.
 - **The fight simulator does not know Quina**: it has no formula for forks and no healer who casts White Wind.
 - **`[ate]` rows take a flag's number only**: with a name `lint` passes and `build` stops (`_FLAG_SECTIONS` in
   `ff9mapkit/ff9mapkit/flags.py`). Two `[[choice]]` menus on one spot leave one dead, and `lint` says nothing.

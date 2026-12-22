@@ -151,10 +151,11 @@ stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
 - **If the story moves somebody, add a second row under the opposite gate and reload the room**: `then_warp` to its
   own id. An entry scene then needs `once = false` and a gate that its own `set_flags` closes. With `once` it would
   reload forever, and lint is silent (read in `build_body`, `ff9mapkit/ff9mapkit/content/conductor.py`; not played).
-- **Say where the party comes in when a scene ends in another room**: `then_entrance` beside `then_warp`. Without it the number
-  that the last door wrote still stands, and in that room it means another spot or none (both walked on room 30971). `zone.py
-  check` asks for it. An entrance that no door uses goes into that room's `scene_entrances` in the plan, and gets a spot on its
-  floor.
+  If the scene turns the room into a later room of its own, warp to that one: a warp does not turn as a door does.
+- **Say where the party comes in when a scene ends in another room**: `then_entrance` beside `then_warp`. Without it the
+  entrance number that the last door wrote still stands: in the next room that is another door's spot (walked, from room 30971)
+  or, if the room has no such number, its default one. `zone.py check` asks for it. An entrance that no door uses goes into that
+  room's `scene_entrances` in the plan, and gets a spot on its floor.
 - **Read the residents' own lines after the scene.** Three still spoke cut lines or repeated the scene's (541339d04).
 - **A scene the party is not in has no clean form yet** (S15): the leader is drawn until a first `hide` step runs.
 - **The talk, `{ battle = 31720 }` and what follows are one scene.** Its trigger, flags and test copies:

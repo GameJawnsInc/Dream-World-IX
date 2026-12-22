@@ -43,7 +43,7 @@ light = "morning"              # the hour the picture is painted in
 # [[room]]
 # key = "start_after"
 # id = @ID2@
-# state_of = "start"           # its kind, camera and doors are that room's unless said otherwise
+# state_of = "start"           # its kind, camera and doors are that room's unless said otherwise (not its save: say that again)
 # from = "bridge_rebuilt"      # the flag that turns the room into this
 # changes = "the bridge is whole, the flags are up"
 # exits = { to_lane = ["lane", 1] }  # only when its doors are not the old room's: then all it has ({} for a room that is one scene long)

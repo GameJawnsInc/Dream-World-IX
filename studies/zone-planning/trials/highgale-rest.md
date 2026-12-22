@@ -10,9 +10,10 @@ owner has answered.
 ## What has changed since it was written
 
 - **The five doorways of section 3 need no second door**, and one question to the owner falls away with them: no doorway and no
-  floor that was walked changes. Each door takes one line in its room's `field.toml`, a `later` row (planning-ff9-zones,
-  references/what-a-room-can-do.md, *Ways through*). `zone.py check` names the doors to the later Shrine, Gate and Yard with
-  the line for each; the Roost's door joins them when the fifth room has its row.
+  floor that was walked changes. Each door takes a `[[gateway]]` row with its name and a `later` list in its room's `field.toml`,
+  and the file a `[[flag]]` row for `bridge_rebuilt` (planning-ff9-zones, references/what-a-room-can-do.md, *Ways through*).
+  `zone.py check` names four of the five, and the Watch Steps' door to the Gate as long as the fifth room has no row; then the
+  Roost's door takes its place.
 - **Pieces 1 and 2 of section 5 are in the kit** and were walked on test rooms (30971 to 30973): the door that leads elsewhere
   later, and a closing warp that names the arrival (`then_entrance`).
 - **Eisenhild's fight is on master**, so step 1 of her list in section 4 is done, and so are the Gate's pennant and the Shrine's rag.
