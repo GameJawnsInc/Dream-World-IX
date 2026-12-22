@@ -167,7 +167,7 @@ when the field sets battle music or battle tuning).
 - **zero-area triangles** (dead zones);
 - a **broken seam** (you moved a connecting edge);
 - a **repainted layer whose aspect ratio no longer matches** its size (it would stretch);
-- a **camera pitch** outside FF9's real range.
+- a **camera pitch** outside 0 to 50 degrees (advice only: 207 of the game's own 674 backgrounds lie outside).
 
 Read the warnings before you playtest — they catch the mistakes that otherwise only
 show up in-game.

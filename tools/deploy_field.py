@@ -69,9 +69,9 @@ _ap.add_argument("--mod-folder", dest="mod_folder", default=_def_folder,
                  help="Memoria mod folder to deploy into (per-worktree isolation; default from "
                       ".ff9deploy.toml / $FF9_MOD_FOLDER / FF9CustomMap)")
 _ap.add_argument("--text-block", dest="text_block", type=int, default=_cfg.get("text_block"),
-                 help="override the field's dialogue .mes block (mesID). Pin a worktree-unique block in "
-                      ".ff9deploy.toml (text_block = N) to avoid the shared-1073 text-shadow collision when "
-                      "several worktree mod folders stack in Memoria.ini FolderNames.")
+                 help="override the field's dialogue .mes block (mesID). Leave it out, here and in .ff9deploy.toml: "
+                      "a new field's text goes in a block of its own id, a fork's in its donor's. A pinned block makes "
+                      "every room deployed from this checkout overwrite the words of the one before.")
 _args = _ap.parse_args()
 FID = _args.id if _args.id is not None else _def_id
 if _args.id is None:

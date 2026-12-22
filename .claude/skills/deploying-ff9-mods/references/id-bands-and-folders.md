@@ -7,8 +7,8 @@ rots the moment §3 is edited, which is exactly what happened to the copy that u
 
 ## The layout in three facts (the ones this skill actually needs)
 
-- **The deploy target is pinned per checkout** in a gitignored `.ff9deploy.toml` (`mod_folder` +
-  a scratch-band `id`); override with `--mod-folder` / `$FF9_MOD_FOLDER`.
+- **The deploy target is pinned per checkout** in a gitignored `.ff9deploy.toml` (`mod_folder`, and `campaign_id_base` when
+  you compose a set; never `id`, see its keys below); override with `--mod-folder` / `$FF9_MOD_FOLDER`.
 - **`Memoria.ini [Mod] FolderNames` stacks the mod folders**, and each folder's OWN
   DictionaryPatch/BattlePatch is read at launch (reorder rules: THE LAUNCHER LAW, below).
 - **Distinct ids are required even ACROSS folders** — EventDB/SceneData are GLOBAL, so the same id
@@ -50,9 +50,11 @@ before deploying anywhere but the two live targets. Reach any deployed id via ~ 
 Gitignored, per checkout — pins the deploy target so checkouts never clobber each other:
 
 - `mod_folder` — the target Memoria mod folder (override: `--mod-folder` flag / `$FF9_MOD_FOLDER`).
-- `id` — the default deploy id, scratch band 30000-32767 (override: `--id N`).
-- `text_block` — pin an unshadowed real MesDB id (override: `--text-block N`); see the
-  deploy-symptoms reference file for the shadow mechanism.
+- `campaign_id_base` — where `import-chain` and friends start a set's ids.
+- `id` — read, but do NOT set it: it also becomes the owner's default test slot in the Workspace's Build tab, and their
+  next deploy lands on it (CLAUDE.md section 3). Pass `--id N` on every deploy instead.
+- `text_block` — leave it out: a field's text goes in a block of its own id. See the deploy-symptoms reference file for
+  the shadow mechanism.
 
 ## The EventDB/SceneData GLOBAL rule
 

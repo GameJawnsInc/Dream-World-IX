@@ -60,7 +60,7 @@ def build(key, scene_args):
                         T=np.concatenate(self.T) if self.T else np.zeros((0, 3), np.int64), Q=np.concatenate(self.Q) if self.Q else np.zeros((0, 4), np.int64)))
         return MagicMock()
     B.MB.build = record
-    for mod in (K, K.A, B):                                     # the node trees are Blender's business: a mock cannot run them
+    for mod in (K, K.A, B, *([K.H] if hasattr(K, "H") else [])):        # the node trees are Blender's business: a mock cannot run them
         for nm in dir(mod):
             if nm.startswith("mat_"):
                 setattr(mod, nm, lambda *a, **k: MagicMock())
@@ -115,7 +115,7 @@ def draw(rec, cam, scale, tall):
         ax0, ax1, ay0, ay1 = max(x0[i], 0), min(x1[i], W - 1), max(y0[i], 0), min(y1[i], H - 1)
         if ax1 < ax0 or ay1 < ay0:
             continue
-        X, Y = np.meshgrid(np.arange(ax0, ax1 + 1) + 0.5, np.arange(ay0, ay1 + 1) + 0.5)
+        X, Y = np.arange(ax0, ax1 + 1) + 0.5, (np.arange(ay0, ay1 + 1) + 0.5)[:, None]      # a row and a column: numpy lays them out
         (xa, xb, xc), (ya, yb, yc) = px[i], py[i]
         den = (yb - yc) * (xa - xc) + (xc - xb) * (ya - yc)
         if abs(den) < 1e-9:

@@ -1,0 +1,810 @@
+# Glasswick: the plan as data. This file owns the rooms, the doors, the beats and what each picture must show;
+# README.md owns the prose. How to fill it in: the skill planning-ff9-zones, references/the-plan.md.
+#
+#   py tools/zone.py check  studies/glasswick     every fault a program can see in the plan, and in the rooms made from it
+#   py tools/zone.py sketch studies/glasswick     every room as plain blocks through its own camera (sketch.py says what stands where)
+#   py tools/zone.py rooms  studies/glasswick     once the owner has agreed the plan: the files each room starts from
+#   py tools/zone.py status studies/glasswick     how far each room is
+#
+# Points are [east, north, up] in world units. North is into the picture, and out to sea. Floor heights are each room's own;
+# README.md, *Heights and tides*, has the one table that ties them together (the Line is 700 above Low Street).
+
+[zone]
+title = "Glasswick"
+prefix = "GW"                  # a room is called GW_<KEY> in the game
+entry = "strand"
+person = 455                   # Quina, the taller of the two who lead (README.md, *Sizes*)
+flag_base = 10800              # each room's own story flags, 8 a room, in the order of the rows below
+flags_per_room = 8
+story_flags = 11000            # the flags the whole zone shares: the [[flag]] rows at the end
+sun = [-0.45, 0.55, -0.70]     # a forenoon sun from the south-east: the upper town's shadow lies on Low Street, and south faces take 0.55
+
+# ---- cameras of this zone's own, to be walked on scratch rooms before anything is built on them (README.md, *Cameras*)
+[camera.flat]                  # Highgale's walked "low" (same angle, distance and lens) on the wide canvas: the horizon is on it
+pitch = 6.0
+distance = 9000
+fov = 22.0
+range = [768, 448]
+window_width = 384
+scroll = { enabled = true }
+
+[camera.shore]                 # 14 degrees, wide: no horizon from a floor at 0, about 45 rows of sky from a floor at 900
+pitch = 14.0
+distance = 7500
+fov = 29.0
+range = [768, 448]
+window_width = 384
+scroll = { enabled = true }
+
+[camera.hall]                  # the same angle and lens on one screen: a wall 1,300 behind the walker is seen to 1,240
+pitch = 14.0
+distance = 7500
+fov = 29.0
+
+[camera.hearth]                # the same angle from nearer: the one room that draws people large
+pitch = 14.0
+distance = 4500
+fov = 28.0
+
+# ---- the rooms, in the order of play, the later state last
+[[room]]
+key = "strand"
+id = 31000
+title = "The Post Road"
+kind = "exterior"
+camera = "flat"
+exits = { to_street = ["street", 1] }
+subject = "a line of lamp posts across an empty flat, and at its end a small town under a tall brick cone that smokes"
+leader = "vivi"
+light = "forenoon"
+wide_because = "the walk along the posts is the room: the first half has only posts and sky, the town comes in with the second"
+
+[[room]]
+key = "street"
+id = 31001
+title = "Low Street"
+kind = "exterior"
+camera = "ext"
+exits = { to_strand = ["strand", 1], to_hoist = ["hoist", 1], to_stair = ["stair", 1] }
+subject = "a wet street whose walls are bare and barnacled up to one level line, well over everybody's head"
+leader = "vivi"
+light = "forenoon"
+fights = "set"
+
+[[room]]
+key = "hoist"
+id = 31002
+title = "The Hoist House"
+kind = "interior"
+camera = "int"
+exits = { to_street = ["street", 2] }
+subject = "a bare stone room with all its furniture hanging overhead on one winch"
+leader = "vivi"
+note = "S03 takes the party out by the roof: a scene, not a door. It lands them on the Tide Stair by entrance 3"
+
+[[room]]
+key = "stair"
+id = 31003
+title = "The Tide Stair"
+kind = "exterior"
+camera = "shore"
+exits = { to_street = ["street", 3], to_yard = ["yard", 1] }
+scene_entrances = [3]          # S03 is meant to end here, by the roof. A scene cannot name an entrance yet (../README.md): until it can, the party
+                               # comes in where the last door they used points
+subject = "the edge of the sea: Low Street from above, dry at low water, and at high water drowned to its roofs with its lamps still burning"
+leader = "vivi"
+light = "forenoon"
+wide_because = "the left half is the street and the sea over it, the right half the terrace with the bell, the tide house and the gate"
+note = "one picture with the sea as a painted layer that the flag tide_in shows, not a second room (README.md, *How the tide is made*)"
+
+[[room]]
+key = "yard"
+id = 31004
+title = "Cullet Yard"
+kind = "exterior"
+camera = "high"
+exits = { to_stair = ["stair", 2], to_cone = ["cone", 1], to_lehr = ["lehr", 1] }
+subject = "heaps of broken glass, sorted by color, at the foot of the Cone"
+leader = "vivi"
+light = "forenoon"
+
+[[room]]
+key = "cone"
+id = 31005
+title = "The Cone"
+kind = "interior"
+camera = "hall"
+exits = { to_yard = ["yard", 2], to_lehr = ["lehr", 2], to_drain = ["drain", 1] }
+subject = "three furnaces burning sea-green under a brick cone too tall to see the top of"
+leader = "vivi"
+
+[[room]]
+key = "lehr"
+id = 31006
+title = "The Cooling House"
+kind = "interior"
+camera = "int"
+exits = { to_yard = ["yard", 3], to_cone = ["cone", 2] }
+subject = "a long low oven with glass cooling at one end and supper baking at the other"
+leader = "quina"
+save = true
+
+[[room]]
+key = "drain"
+id = 31007
+title = "The Ash Drain"
+kind = "cave"
+camera = "cave"
+exits = { to_cone = ["cone", 3], to_ebb = ["ebb", 1] }
+subject = "a brick culvert hung with drips of old glass, and the evening at its far end"
+leader = "quina"
+save = true
+fights = "set"
+
+[[room]]
+key = "ebb"
+id = 31008
+title = "The Long Ebb"
+kind = "exterior"
+camera = "flat"
+exits = { to_drain = ["drain", 2], to_first = ["first", 1] }
+subject = "a dome of glass on the bare sea floor at dusk, lit orange from inside, and something large dug in at its foot"
+leader = "vivi"
+light = "dusk"
+fights = "boss"
+wide_because = "this is the picture the zone was made for: the walk out over the sea bed is one half, the lit dome and the fight the other"
+
+[[room]]
+key = "first"
+id = 31009
+title = "The First Glasshouse"
+kind = "interior"
+camera = "hearth"
+exits = { to_ebb = ["ebb", 2] }
+subject = "one small fire on an old hearth, and somebody in a pointed hat sitting by it with his back to the door"
+leader = "vivi"
+
+[[room]]
+key = "cone_dark"
+id = 31010
+state_of = "cone"
+from = "fires_out"
+changes = "the three furnaces are cold and black, the floor is wet and shines, and the only light is one orange lamp on the middle bench"
+by_scene = true
+leader = "vivi"
+note = "one scene long: S14 brings the party in and S15 cuts from here to the cone with its fires lit again. Doors have no part in it"
+
+# ---- the story, one row a beat, in the order of play
+[[beat]]
+id = "S01"
+room = "strand"
+leader = "vivi"
+light = "forenoon"
+what = "They come in along the lamp posts with the tide out. A bell starts in the town, and a girl runs out to meet them. She stops in front of Vivi: he is not who she thought."
+does = "walks in along the lamp posts and can read three of the names on them"
+sets = ["arrived"]
+needed = true
+
+[[beat]]
+id = "S02"
+room = "street"
+leader = "vivi"
+light = "forenoon"
+what = "All of Low Street is out to welcome Noll, and goes quiet. The tide reeve looks at the half letter for a long time. The sea took Noll in the autumn, he says; a child here writes to him in bottles, and this is one of hers come back. A funnel in the sand at the street's end is roped off."
+does = "can ask six people about Noll, look at the roped funnel, and open the cellar hatch: two Clippers"
+needs = ["arrived"]
+sets = ["noll_named"]
+needed = true
+
+[[beat]]
+id = "S03"
+room = "hoist"
+leader = "vivi"
+what = "The bottle is Tegen's, the fifth she sent. The letter in it is not. She shows them Noll's hammock, the stave from his cask, and the lamp he lit, which nobody has filled in half a year and which still burns. He is at the light, she says. The bell goes, the sea comes in under the door, and they follow the furniture up and out by the roof."
+needs = ["noll_named"]
+sets = ["tide_in"]
+needed = true
+
+[[beat]]
+id = "S04"
+room = "stair"
+leader = "vivi"
+light = "forenoon"
+what = "The sea has come in over the street. Its lamps burn on under the water, green, and one more burns a long way past the last of them, orange. Everybody says it is the first hearth, which never went out, and that the first fire was that color. No boat has gone near it since the winter and stayed whole. Quina says it is a fish. Up in the Works they have heard only that a pointed hat has come in, and the gate is opened."
+does = "walks the terrace to the parapet; the post with the dated marks and the peg under the gate can be read"
+needs = ["tide_in"]
+sets = ["gate_open"]
+needed = true
+
+[[beat]]
+id = "S05"
+room = "yard"
+leader = "vivi"
+light = "forenoon"
+what = "The upper town stops work when the hat comes through the gate. Kerra the cullet woman says why: they let him feed their fires and sent him below the Line to sleep."
+does = "crosses a yard that has gone silent; the notice, and Kerra's table to buy from"
+needs = ["gate_open"]
+sets = ["yard_seen"]
+needed = true
+
+[[beat]]
+id = "S06"
+room = "cone"
+leader = "vivi"
+what = "Gaffer Morwen drops what she is holding. Reeve Perran comes after them: tonight's tide will be over the sill, and sea water in a hot furnace bursts it. She will not draw the fires. Noll is to find his way home by them."
+needs = ["yard_seen"]
+sets = ["fires_refused"]
+needed = true
+
+[[beat]]
+id = "S07"
+room = "lehr"
+leader = "quina"
+what = "Quina follows the smell of supper and finds out what the fish had been eating: this kitchen's crusts, which go down the Ash Drain to Noll in Tegen's bottles. There was no light out there, Tegen says, before he went, and the reeve writes every light down."
+needs = ["fires_refused"]
+sets = ["crusts_told"]
+needed = true
+
+[[beat]]
+id = "S08"
+room = "stair"
+leader = "vivi"
+light = "forenoon"
+what = "The player opens the tide log at the night Noll was lost and finds one line about a light, and Perran is standing in the door. He saw it begin, and has told nobody. This evening the sea goes out far enough to walk there. He will ring when it turns, and then they are to leave whatever they are doing."
+does = "opens the tide log and has to turn to the right one of three nights"
+needs = ["crusts_told"]
+sets = ["log_read"]
+needed = true
+
+[[beat]]
+id = "S09"
+room = "lehr"
+leader = "quina"
+what = "They eat, and sleep until the ebb. When they wake, the room is full of Low Street: its children, its bedding, its tubs. The yard is shut for the carrying, and Denzil has the grille of the Ash Drain open for them."
+does = "sleeps, saves, and goes down the drain: three fights, the wheel that empties the sump, a chest, a save"
+needs = ["log_read"]
+sets = ["evening"]
+needed = true
+
+[[beat]]
+id = "S10"
+room = "ebb"
+leader = "vivi"
+light = "dusk"
+what = "The sea has gone out of sight. The first glasshouse stands on the sea bed with a fire in it, and what has been holing the boats, the Lodger, has dug itself in beside the door for the warmth. The boss."
+does = "walks out over the sea bed to the light, and fights the Lodger"
+needs = ["evening"]
+sets = ["lodger_down"]
+needed = true
+
+[[beat]]
+id = "S11"
+room = "first"
+leader = "vivi"
+what = "Noll sits by the hearth with his back to them. Vivi speaks to him, and then goes round to the front. He has stopped, and his fire has not."
+does = "goes round to the front of him; then has the room alone, with the bottles to count"
+needs = ["lodger_down"]
+sets = ["noll_found"]
+needed = true
+
+[[beat]]
+id = "S12"
+room = "first"
+leader = "vivi"
+what = "The bell rings for the turn of the tide while Noll's letters are being read, and Vivi does not get up. When he does, the drain is under and the sea is at the door. Quina cooks a claw of the Lodger on the hearth and lays three places, and then swims for the town with one of Noll's letters, dry in its bottle."
+does = "reads his letters, and it is the player who reads on while the bell rings"
+needs = ["noll_found"]
+sets = ["quina_gone"]
+needed = true
+
+[[beat]]
+id = "S13"
+room = "lehr"
+leader = "quina"
+what = "Both halves of the town are sitting out the tide in the one dry room. The Gaffer reads the letter, puts on her gloves and goes to draw the fires. Perran says in front of everybody what he saw in the autumn, and takes the boat."
+needs = ["quina_gone"]
+sets = ["fires_out"]
+needed = true
+
+[[beat]]
+id = "S14"
+room = "first"
+leader = "vivi"
+what = "Vivi sits by the fire with the sea over the glass, and does not see at once that there is a green lamp in the dark above him. A line comes down from it with a stone and a float. He sets Noll's hat straight, and takes the fire up with him in Noll's own lamp."
+needs = ["fires_out"]
+sets = ["fetched"]
+needed = true
+
+[[beat]]
+id = "S15"
+room = "cone_dark"
+leader = "vivi"
+what = "The sea comes in over the sill, runs down into the cold ash pits, and nothing bursts. When it has gone, the Gaffer will not touch the lamp on the bench. She has Tegen put it to the wood."
+needs = ["fires_out", "fetched"]
+sets = ["relit"]
+clears = ["fires_out", "tide_in", "evening"]
+needed = true
+
+[[beat]]
+id = "S16"
+room = "cone"
+leader = "vivi"
+what = "The cut from the dark is the relighting: orange at the wick, and green as the wood takes. Three furnaces burn from Noll's fire, and Low Street has come up over the Line to look."
+needs = ["relit"]
+sets = ["fires_seen"]
+needed = true
+
+[[beat]]
+id = "S17"
+room = "street"
+leader = "vivi"
+light = "forenoon"
+what = "Low water, and the tide has left the Lodger in the street. The beam with the old rule on it has been taken down from the gate and laid on trestles, and both halves of the town are eating off it."
+does = "walks the open town once more: everybody has something new to say"
+needs = ["fires_seen"]
+sets = ["table_met"]
+needed = true
+
+[[beat]]
+id = "S18"
+room = "strand"
+leader = "vivi"
+light = "forenoon"
+what = "There is a new post at the end of the road, with a name on it and an orange lamp. Quina is given a glass frog and does not bite it. Vivi takes the name home. The bell rings until they are off the flat."
+does = "walks out past the new post and can read the name on it"
+needs = ["table_met"]
+sets = ["left_town"]
+needed = true
+
+# ---- what a picture must show, and from where. sketch.py draws the same places
+[[show]]
+room = "strand"
+what = "the nearest lamp post, with a name cut in it"
+at = [-900, -150, 300]
+high = 560
+from = [[-1350, -600, 300], [-700, -500, 300]]
+faces = "south"
+
+[[show]]
+room = "strand"
+what = "the town: the Cone and its smoke over the roofs"
+at = [9500, 50100, 300]
+high = 3900
+from = [[300, -600, 300], [1300, -600, 300]]
+faces = "south"
+
+[[show]]
+room = "strand"
+what = "the new post with the orange lamp (after relit)"
+at = [1250, -150, 300]
+high = 560
+from = [[1300, -600, 300], [300, -600, 300]]
+faces = "south"
+
+[[show]]
+room = "street"
+what = "the Line on the wall over the Hoist House's door"
+at = [460, 378, 640]
+high = 120
+from = [[-650, -700], [0, -650], [700, -650]]
+faces = "south"
+
+[[show]]
+room = "street"
+what = "the door of the Hoist House"
+at = [460, 378, 0]
+high = 620
+from = [[-650, -700], [0, -650]]
+faces = "south"
+
+[[show]]
+room = "street"
+what = "the roped funnel at the street's end"
+at = [-480, 70, 0]
+from = [[-650, -700], [0, -650]]
+faces = "up"
+
+[[show]]
+room = "street"
+what = "the table made of the gate's beam (after relit)"
+at = [-150, -330, 0]
+high = 280
+from = [[-650, -700], [0, -800]]
+faces = "south"
+
+[[show]]
+room = "hoist"
+what = "the furniture on the hoist, over head height"
+at = [20, -520, 600]
+high = 240
+from = [[0, -700], [-300, -300]]
+faces = "south"
+
+[[show]]
+room = "hoist"
+what = "Noll's lamp, the one orange light in the lower town"
+at = [-610, 246, 300]
+high = 140
+from = [[0, -700], [-300, -300]]
+faces = "south"
+
+[[show]]
+room = "hoist"
+what = "the stave with No 11 on it"
+at = [600, 288, 330]
+high = 180
+from = [[0, -700], [500, -250]]
+faces = "south"
+
+[[show]]
+room = "hoist"
+what = "the wash tub with a glass pushed down in it, upside down, and a paper boat dry inside"
+at = [-560, -560, 0]
+high = 340
+from = [[0, -700], [-300, -300]]
+
+[[show]]
+room = "stair"
+what = "the lamps of Low Street under the water"
+at = [-1660, 1400, 0]
+high = 560
+from = [[-1120, -260, 900], [-600, 200, 900]]
+faces = "south"
+
+[[show]]
+room = "stair"
+what = "the one light far beyond the last of them"
+at = [-9900, 40000, 700]
+high = 800
+from = [[-1120, -260, 900], [-600, 200, 900]]
+faces = "south"
+
+[[show]]
+room = "stair"
+what = "the marks above the Line on the stair's post, each with a date"
+at = [-985, 268, 900]
+high = 530
+from = [[-1120, -260, 900], [-600, 200, 900]]
+faces = "south"
+
+[[show]]
+room = "stair"
+what = "the tide bell"
+at = [70, 326, 900]
+high = 800
+from = [[-600, 200, 900], [400, 150, 900]]
+faces = "south"
+
+[[show]]
+room = "stair"
+what = "the door of the tide house, with the log on its desk inside"
+at = [785, 418, 900]
+high = 550
+from = [[400, 150, 900], [785, 150, 900]]
+faces = "south"
+
+[[show]]
+room = "stair"
+what = "the gate, the beam over it with the rule on it, and the low peg beside it"
+at = [1680, 400, 900]
+high = 800
+from = [[785, 150, 900], [1500, 150, 900]]
+faces = "south"
+
+[[show]]
+room = "yard"
+what = "the heap of blue glass"
+at = [-640, 330, 0]
+high = 360
+from = [[-650, -350], [0, -150]]
+faces = "south"
+
+[[show]]
+room = "yard"
+what = "the arch into the Cone"
+at = [-150, 806, 0]
+high = 640
+from = [[0, 100], [-150, 350]]
+faces = "south"
+
+[[show]]
+room = "yard"
+what = "the notice about letting the furnaces go out"
+at = [-865, 700, 180]
+high = 220
+from = [[-600, 200]]
+faces = "south"
+
+[[show]]
+room = "cone"
+what = "the mouth of the middle furnace"
+at = [330, 528, 200]
+high = 240
+from = [[0, -1000], [0, -550], [330, -200]]
+faces = "south"
+
+[[show]]
+room = "cone"
+what = "the middle furnace whole"
+at = [330, 530, 0]
+high = 1020
+from = [[0, -550]]
+faces = "south"
+
+[[show]]
+room = "cone"
+what = "Noll's stool, with a glass float tied to it"
+at = [720, 60, 0]
+high = 185
+from = [[0, -550], [650, -250]]
+faces = "south"
+
+[[show]]
+room = "cone"
+what = "the arch down to the Ash Drain"
+at = [-1295, 1055, 0]
+high = 680
+from = [[0, -550], [-900, 300]]
+faces = "south"
+
+[[show]]
+room = "lehr"
+what = "the long oven"
+at = [70, 120, 0]
+high = 500
+from = [[0, -1000], [0, -650], [70, -300]]
+faces = "south"
+
+[[show]]
+room = "lehr"
+what = "the row of glass frogs on the shelf"
+at = [-550, 350, 600]
+high = 100
+from = [[-200, -450], [-400, -200]]
+faces = "south"
+
+[[show]]
+room = "drain"
+what = "the mouth of the drain, with the dusk in it"
+at = [270, 440, 0]
+high = 640
+from = [[0, -500], [200, 100]]
+faces = "south"
+
+[[show]]
+room = "drain"
+what = "the wheel of the sluice"
+at = [-560, -330, 0]
+high = 300
+from = [[-300, -600], [0, -500]]
+faces = "south"
+
+[[show]]
+room = "ebb"
+what = "the first glasshouse, whole"
+at = [500, 1500, 300]
+high = 1150
+from = [[-300, -650, 300], [350, -650, 300], [1100, -600, 300]]
+faces = "south"
+
+[[show]]
+room = "ebb"
+what = "the Lodger"
+at = [-420, -60, 300]
+high = 860
+from = [[-900, -650, 300], [350, -650, 300]]
+faces = "south"
+
+[[show]]
+room = "ebb"
+what = "the two moons over the horizon"
+at = [33000, 200000, 9000]
+high = 6500
+from = [[350, -650, 300], [1100, -600, 300]]
+faces = "south"
+
+[[show]]
+room = "first"
+what = "Noll by the hearth, from behind"
+at = [-190, 40, 0]
+high = 480
+from = [[0, -750], [90, -430]]
+faces = "south"
+
+[[show]]
+room = "first"
+what = "the hearth and its orange fire"
+at = [60, 240, 0]
+high = 400
+from = [[0, -750], [90, -430]]
+faces = "south"
+
+[[show]]
+room = "first"
+what = "Tegen's bottles in a row: four open, three still stoppered"
+at = [620, 210, 290]
+high = 110
+from = [[90, -430], [450, -250]]
+faces = "south"
+
+[[show]]
+room = "first"
+what = "the green lamp of the boat, through the glass (after fires_out)"
+at = [-380, 800, 620]
+high = 90
+from = [[90, -430], [0, -600]]
+faces = "south"
+
+[[show]]
+room = "cone_dark"
+what = "the orange lamp on the middle bench"
+at = [330, -45, 240]
+high = 150
+from = [[0, -550], [-500, -400]]
+faces = "south"
+
+# ---- every drop a walker stands beside
+[[gap]]
+room = "stair"
+what = "Low Street, 900 below the head of the stair: from the parapet to the houses across it"
+width = 1290
+cross = "no"
+
+# ---- rooms that show each other
+[[pair]]
+rooms = ["street", "stair"]
+what = "Low Street from above: its two rows of lamps, the funnel, the Hoist House's roof, the wall with the Line"
+first = "street"
+one_way = true
+
+[[pair]]
+rooms = ["stair", "strand"]
+what = "the town's outline from the flat: the stair, the tide house with its bell, the roofs of Low Street, the Cone"
+first = "stair"
+one_way = true
+
+[[pair]]
+rooms = ["ebb", "stair"]
+what = "the light in the first glasshouse: one orange point, in line with the lamps of Low Street"
+first = "ebb"
+one_way = true
+
+[[pair]]
+rooms = ["ebb", "first"]
+what = "the dome: its twelve ribs, its door, the patch of newer glass at its crown, and where the hearth stands in it"
+first = "first"
+
+[[pair]]
+rooms = ["cone", "yard"]
+what = "the Cone's arch and the thickness of its wall"
+first = "yard"
+one_way = true
+unseen = ["fires_out"]
+
+[[pair]]
+rooms = ["lehr", "yard"]
+what = "the Cooling House's door and chimney"
+first = "yard"
+one_way = true
+
+# ---- battles of its own: copies of stock fights with other numbers, one list of ids with the rooms'
+[[battle]]
+id = 31020
+name = "GW_LODGER"
+room = "ebb"
+note = "copies CY_E018, the antlion of Cleyra's sandpit"
+
+[[battle]]
+id = 31021
+name = "GW_CLIPPERS"
+room = "street"
+note = "copies WM_0232; optional, in a cellar. Quina learns Aqua Breath from it"
+
+[[battle]]
+id = 31022
+name = "GW_TOADS"
+room = "drain"
+note = "copies KM_R002, the Gigan Toad. Quina learns Frog Drop from it"
+
+[[battle]]
+id = 31023
+name = "GW_SAHAGIN"
+room = "drain"
+note = "copies KM_R000. Quina learns Aqua Breath from it"
+
+[[battle]]
+id = 31024
+name = "GW_ANEMONE"
+room = "drain"
+note = "copies KM_R003. Quina learns Bad Breath from it"
+
+# ---- the flags the whole zone shares: doors and painted switches read these, people read the story counter (README.md, *What the story remembers*)
+[[flag]]
+name = "arrived"
+index = 11000
+what = "S01 has played"
+
+[[flag]]
+name = "noll_named"
+index = 11001
+what = "the town has said who they took Vivi for"
+
+[[flag]]
+name = "tide_in"
+index = 11002
+what = "the water is over Low Street: shows the sea on the Tide Stair and closes the foot of the stair. S15 clears it"
+
+[[flag]]
+name = "gate_open"
+index = 11003
+what = "the gate over the Line stands open"
+
+[[flag]]
+name = "yard_seen"
+index = 11004
+what = "S05 has played"
+
+[[flag]]
+name = "fires_refused"
+index = 11005
+what = "the Gaffer will not draw the fires"
+
+[[flag]]
+name = "crusts_told"
+index = 11006
+what = "Quina knows what the fish ate, and Tegen has said that the light is new"
+
+[[flag]]
+name = "log_read"
+index = 11007
+what = "Perran has told Vivi"
+
+[[flag]]
+name = "evening"
+index = 11008
+what = "opens the Ash Drain and shuts the doors to the yard. S15 clears it"
+
+[[flag]]
+name = "lodger_down"
+index = 11009
+what = "the boss is beaten: set by the step after the battle"
+
+[[flag]]
+name = "noll_found"
+index = 11010
+what = "S11 has played. The door of the first glasshouse is shut from now on: the sea is behind it"
+
+[[flag]]
+name = "quina_gone"
+index = 11011
+what = "Vivi is alone in the first glasshouse"
+
+[[flag]]
+name = "fires_out"
+index = 11012
+what = "the furnaces are cold, and the boat's lamp shows over the glass. S15 clears it"
+
+[[flag]]
+name = "fetched"
+index = 11013
+what = "S14 has played"
+
+[[flag]]
+name = "relit"
+index = 11014
+what = "the next morning: the beam is off the gate, the table is in the street, the new post is on the road"
+
+[[flag]]
+name = "fires_seen"
+index = 11015
+what = "S16 has played"
+
+[[flag]]
+name = "table_met"
+index = 11016
+what = "S17 has played"
+
+[[flag]]
+name = "left_town"
+index = 11017
+what = "the end"

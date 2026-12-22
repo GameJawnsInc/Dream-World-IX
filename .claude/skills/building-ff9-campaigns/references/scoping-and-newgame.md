@@ -85,6 +85,11 @@ DEPLOYED assets — from `project-ff9-world-hub`:
 
 ## 6. THE RE-WIRE TRAP — `deploy-campaign` wipes the override
 
+**Closed in the kit since this was written:** `deploy_campaign` points New Game at its own campaign's entry after the replace, and
+makes the override from stock when it is gone (`ff9mapkit/ff9mapkit/deploy.py`, `wire_new_game_after_install`). The steps below
+are for the case where it prints a WARNING, where another tool wiped the folder, or where New Game should go back to another
+campaign.
+
 > every `deploy_campaign` wholesale-replace of
 > FF9CustomMap WIPES the override → after a fresh campaign deploy there is NOTHING to retarget, so
 > deploy_campaign's New-Game wiring just WARNS + skips and New Game boots the STOCK opening (not the fork).
@@ -127,5 +132,5 @@ same wholesale-replace wipe hits the cross-campaign link patches:
 > run **LAST** and be **re-run after ANY campaign re-deploy** — else the link patch is wiped and you land on the
 > REAL target id
 
-Both are one class of trap: a wholesale folder replace destroys every post-deploy byte-patch (the
-New-Game override, the link rewrites). Re-run those steps last, every time.
+Both are one class of trap: a wholesale folder replace destroys every byte-patch made after a deploy. `deploy_campaign` wires New
+Game again itself (for its own campaign). The link rewrites you re-run yourself, last, every time.

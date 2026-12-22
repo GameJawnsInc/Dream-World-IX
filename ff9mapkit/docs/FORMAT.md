@@ -164,7 +164,7 @@ Author a camera from a simple spec **or** borrow a real one.
 
 | key | meaning |
 |---|---|
-| `pitch` | downward tilt in degrees (real FF9 fields are `<= ~48`; steeper works but is out-of-range). |
+| `pitch` | downward tilt in degrees; below 0 the camera looks up. Of the game's own 674 backgrounds 467 lie between 0 and 50; 152 look up, by as much as 51 degrees, and 55 look down by more than 50, as far as straight down. The build warns outside 0 to 50, which is advice only. |
 | `distance` | camera distance from the origin (default `4500`). |
 | `fov` | horizontal field of view in degrees (default `42.2`). |
 | `yaw` | optional rotation about vertical (default `0`). |
@@ -1366,6 +1366,11 @@ A region the player walks into to warp to another field.
 > an actual walk-out (gated by `usercontrol`) and only when the exit is open (after any `requires_flag` gate),
 > committing to the save-backed `gEventGlobal` just before the warp. A write into a reserved flag band is
 > flagged by `lint`.
+
+**A door that leads elsewhere once a flag is set** is two rows: `requires_flag_clear` on the first, `requires_flag` on the
+second, and the second's zone right behind the first's (a shared edge is fine). On one spot the second never fires: the
+engine asks only the first zone that holds the player, and a shut gate still answers. (Read in the engine and tried on
+compiled scripts; not yet walked in the game.)
 
 **Two placements Check warns about.** On a fork, a zone that overlaps one of the original room's own doors: that door
 still works and can take the player first, so move the zone, or `retarget` that door to your room. (Walk-on `[[event]]`
@@ -2780,7 +2785,8 @@ text = "Leave it."                  # sets nothing -> still pullable
 The door it opens would then use `[[gateway]] requires_flag = 8720`. Once spent, the lever **fully
 disappears** — the consuming option removes the region (no leftover interaction prompt), and the Init
 won't re-create it on later visits while the flag is set. (Want an "it won't budge" message instead?
-Add a second interactable on the same spot gated `requires_flag = 8720`.)
+Add an `[[event]]` on the same spot gated `requires_flag = 8720`. Not a second `[[choice]]`: of two menus on one spot the one
+written last is asked first, open or shut, and the lever would never answer.)
 
 ---
 

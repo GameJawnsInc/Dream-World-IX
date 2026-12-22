@@ -49,16 +49,18 @@ def _worktree_cfg() -> dict:
         return {}
 
 
-def resolve_mod_folder(cli_value: str | None) -> str:
-    """--mod-folder > $FF9_MOD_FOLDER > .ff9deploy.toml mod_folder > FF9CustomMap (deploy_field precedence)."""
-    return cli_value or os.environ.get("FF9_MOD_FOLDER") or _worktree_cfg().get("mod_folder") or "FF9CustomMap"
+def resolve_mod_folder(cli_value: str | None) -> "str | None":
+    """--mod-folder > $FF9_MOD_FOLDER > .ff9deploy.toml mod_folder > None: the campaign's OWN folder (its manifest's
+    mod_folder), as ``ff9mapkit deploy-campaign`` does. It used to fall back to FF9CustomMap, so a campaign with a folder
+    of its own wholesale-replaced the one every session shares."""
+    return cli_value or os.environ.get("FF9_MOD_FOLDER") or _worktree_cfg().get("mod_folder")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Reversibly install a campaign mod + wire New Game (P4).")
     ap.add_argument("target", help="path to campaign.toml (built fresh) OR a prebuilt dist/ directory")
     ap.add_argument("--mod-folder", dest="mod_folder", default=None,
-                    help="Memoria mod folder to install into (default: .ff9deploy.toml / $FF9_MOD_FOLDER)")
+                    help="Memoria mod folder to install into (default: $FF9_MOD_FOLDER / .ff9deploy.toml / the campaign's own)")
     ap.add_argument("--entry", default=None, help="New-Game entry: member name, field id, or omit for the manifest entry")
     ap.add_argument("--stock", action="store_true", help=argparse.SUPPRESS)  # deprecated/no-op
     ap.add_argument("--out-dist", dest="out_dist", default=None, help="where to stage the build (default: temp)")

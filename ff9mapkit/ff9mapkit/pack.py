@@ -276,7 +276,7 @@ title = "{title}"
 
 [camera]
 entry_settle = "auto"   # computed hold: the camera settles behind the entry fade
-pitch = {pitch}          # downward tilt (degrees); real FF9 fields are <= ~48
+pitch = {pitch}          # downward tilt (degrees); below 0 looks up. Lint notes one outside 0 to 50, as a third of the game's are
 distance = 4500
 fov = 42.2
 [camera.frame]

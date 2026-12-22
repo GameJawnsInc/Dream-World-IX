@@ -2,6 +2,7 @@
 that is too low, a rail at the knee or a roof at the chin is SEEN before the room is walked.
 
     py studies/aerie-campaign/artpass/people.py --room shrine [--tag art] [--flat flat_art.png] [--raw] [--at x,n[,h] ...]
+                                                              [--tall 530] [--wide 230]
     py studies/aerie-campaign/artpass/people.py --room all
 
 The height is measured, not assumed: walk frames differenced against their plates put Freya (GEO_MAIN_F0_FRJ) at 510 to
@@ -9,7 +10,8 @@ The height is measured, not assumed: walk frames differenced against their plate
 (530) and wide as Freya's cloak (WIDE, 230). Each figure is a flat stand-in facing the camera, cut by the render's own
 depth pass where the picture stands in front of it. Green stands at a door's zone, blue at an arrival, orange at a
 look-at's middle, white at an NPC, magenta where ``--at`` says (east, north, and the floor's height unless given).
-``--raw`` draws them on the render itself (a test, before ``finish``). -> out/<key>/people.png.
+``--raw`` draws them on the render itself (a test, before ``finish``). ``--tall`` and ``--wide`` are for another cast than Freya and
+Steiner (``py tools/zone.py sizes vivi quina`` measures them). -> out/<key>/people.png.
 """
 import json
 import sys
@@ -25,14 +27,15 @@ import hm  # noqa: E402
 
 RM = hm.use_our_rooms()
 sys.argv = _argv
-PERSON, WIDE = 530.0, 230.0
-# half-widths of a cloaked figure by height (fractions of WIDE / 2 and of PERSON): feet, hem, waist, shoulders, neck, brim, hat
-SHAPE = [(0.0, 0.42), (0.10, 0.38), (0.13, 1.0), (0.36, 0.72), (0.58, 0.46), (0.64, 0.40), (0.67, 0.56), (0.80, 0.50), (0.86, 0.34), (1.0, 0.04)]
-COL = {"door": (60, 220, 90), "arrival": (70, 150, 255), "event": (255, 160, 40), "npc": (255, 255, 255), "at": (255, 60, 220)}
-
 
 def opt(name, default=None):
     return _argv[_argv.index(name) + 1] if name in _argv else default
+
+
+PERSON, WIDE = float(opt("--tall", 530.0)), float(opt("--wide", 230.0))
+# half-widths of a cloaked figure by height (fractions of WIDE / 2 and of PERSON): feet, hem, waist, shoulders, neck, brim, hat
+SHAPE = [(0.0, 0.42), (0.10, 0.38), (0.13, 1.0), (0.36, 0.72), (0.58, 0.46), (0.64, 0.40), (0.67, 0.56), (0.80, 0.50), (0.86, 0.34), (1.0, 0.04)]
+COL = {"door": (60, 220, 90), "arrival": (70, 150, 255), "event": (255, 160, 40), "npc": (255, 255, 255), "at": (255, 60, 220)}
 
 
 def project(cam, x, n, up):

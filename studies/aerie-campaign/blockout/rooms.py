@@ -6,8 +6,9 @@ pipeline tools this campaign runs unchanged through hm.py: they import ``rooms``
     py studies/aerie-campaign/blockout/rooms.py        # prints the room table and checks the graph
 
 Ids 31700-31713 are dev-scratch slots (band 30000-32767), unregistered in every live mod folder when the plan
-claimed them; re-read the live registrations before deploying. The four later-state rooms (31714-31717) and the
-two battles (31720-31721) join this registry when they are built (README, *The rooms*).
+claimed them; re-read the live registrations before deploying. The four later-state rooms (31714-31717) join this registry
+when they are built, each with ``"state_of": "<its base room>"``; until then they and the two battles (31720-31721) are
+planned in ../zone.toml (README, *The rooms*).
 """
 from pathlib import Path
 
@@ -144,15 +145,21 @@ def from_argv(argv, default=None):
     return Room(default)
 
 
+def base(key):
+    """The room itself, or the room it is a later state of."""
+    return ROOMS[key].get("state_of", key)
+
+
 def incoming(key):
-    """entrance -> (source room, exit name) for every door that arrives in ``key``."""
+    """entrance -> (source room, exit name) for every door that arrives in ``key``. A room and its later states may use one
+    entrance between them (a player only ever comes from the one that is there); two doors of one room may not."""
     got = {}
     for src, r in ROOMS.items():
         for ex, (dst, ent) in r["exits"].items():
             if dst == key:
-                if ent in got:
+                if ent in got and (got[ent][0] == src or base(got[ent][0]) != base(src)):
                     raise ValueError(f"{key}: entrance {ent} is written by both {got[ent]} and {(src, ex)}")
-                got[ent] = (src, ex)
+                got.setdefault(ent, (src, ex))
     return got
 
 

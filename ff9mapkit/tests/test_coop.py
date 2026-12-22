@@ -1050,20 +1050,26 @@ def _follow_host_help() -> str:
     return next(a.help for a in sub.choices["coop"]._actions if "--follow-host" in a.option_strings)
 
 
+def _tutorial_section(heading: str) -> str:
+    """One section of tutorial 17 (co-op), from its ``### heading`` to the next one."""
+    from pathlib import Path
+    tutorial = (Path(coop.__file__).resolve().parents[1] / "docs" / "tutorials" / "17-coop.md").read_text(encoding="utf-8")
+    found = re.search(rf"^### {re.escape(heading)}\n(.*?)(?=^##+ |\Z)", tutorial, re.M | re.S)
+    assert found, f"tutorial 17 has no section '### {heading}'"
+    return found[1]
+
+
 def test_the_guests_world_map_words_say_it_walks_and_what_stays_the_hosts(game, no_clip):
     """From s167 a following guest WALKS its own copy of the early world maps (9002, 9010, 9011) on foot, while going into places,
     vehicles and the full map's travel stay the host's, and it rejoins the host at the next stop; elsewhere on the world map (and while
     the host rides) it waits as before. Every surface that tells a guest what following means says so -- the Workspace's guest card
     (GUEST_TERMS), tutorial 17, the CLI's `--follow-host` help, coop.py's own docstring and `coop join`'s visitor lines -- and none keeps
     s144's blanket "on the world map the host drives"."""
-    from pathlib import Path
-    tutorial = (Path(coop.__file__).resolve().parents[1] / "docs" / "tutorials" / "17-coop.md").read_text(encoding="utf-8")
-    bullet = next(b for b in tutorial.split("\n- ") if "world map" in b and "on foot" in b)
     rc, lines = _coop(game, "join", "ff9-ABCD1234", follow_host="on")
     assert rc == 0
     visitor = " ".join(ln for ln in lines if "visitor:" in ln)
     doc = coop.__doc__.split("--follow-host on", 1)[1].split("(The battle diorama", 1)[0]
-    surfaces = (("GUEST_TERMS", _guest_terms()), ("tutorial 17", bullet), ("--follow-host help", _follow_host_help()),
+    surfaces = (("GUEST_TERMS", _guest_terms()), ("tutorial 17", _tutorial_section("The world map")), ("--follow-host help", _follow_host_help()),
                 ("coop.py's docstring", doc), ("the visitor lines", visitor))
     for name, text in surfaces:
         flat = " ".join(text.split())
@@ -1082,32 +1088,31 @@ def test_the_guests_world_map_words_say_it_walks_and_what_stays_the_hosts(game, 
 
 # ------------------------------------------------------------------------------------------- [ff9mapkit netsync s168] the guest's main menu
 def _menu_surfaces() -> tuple:
-    """The guest-facing words about the main menu: the Workspace's guest card (GUEST_TERMS) and tutorial 17's menu bullet."""
-    from pathlib import Path
-    tutorial = (Path(coop.__file__).resolve().parents[1] / "docs" / "tutorials" / "17-coop.md").read_text(encoding="utf-8")
-    bullets = [b for b in tutorial.split("\n- ") if "main menu" in b]
-    assert len(bullets) == 1, [b[:80] for b in bullets]
-    return ("GUEST_TERMS", _guest_terms()), ("tutorial 17", bullets[0])
+    """The guest-facing words about the main menu: the Workspace's guest card (GUEST_TERMS) and tutorial 17's section on it."""
+    return ("GUEST_TERMS", _guest_terms()), ("tutorial 17", _tutorial_section("The main menu"))
 
 
 def test_the_guests_main_menu_words_say_view_only_behind_the_caps_condition():
     """From s168 a following guest's Menu press opens the stock main menu over a VIEW-ONLY copy of the host's party -- but only when BOTH
     builds speak caps b3 (S168-DESIGN.md decisions 2 and 36): against an older partner the guest still has no main menu, s121 exactly.
-    Every surface that tells a guest what following means says so behind that condition ("when both builds have it"; the tutorial names the engine bundle, the card the latest engine patches), says
+    Every surface that tells a guest what following means says so behind that condition (the card: "when both builds have it", with the
+    latest engine patches; the tutorial: both PCs need the engine patches of a named release or newer), says
     view only and that nothing changes, keeps "no saving", and none keeps s121's blanket "no main menu and no saving" or claims the guest
     can change the party."""
     for name, text in _menu_surfaces():
         flat = " ".join(text.split())
         low = flat.lower()
-        assert "when both builds have it" in low, (name, flat)
-        # the condition in a player's words: the tutorial names the engine bundle, the Workspace card this kit's
-        # latest engine patches -- and the card no patch number (a player can't read one)
-        assert ("engine bundle" in low if name == "tutorial 17" else "latest engine patches" in low), (name, flat)
+        # the condition in a player's words: the tutorial names the release whose engine patches both PCs need, the Workspace
+        # card this kit's latest engine patches -- and the card no patch number (a player can't read one)
+        if name == "tutorial 17":
+            assert re.search(r"both pcs need the \S+ engine patches or newer", low), (name, flat)
+        else:
+            assert "when both builds have it" in low and "latest engine patches" in low, (name, flat)
         if name == "GUEST_TERMS":
             assert not re.search(r"\bs\d+\b", flat), (name, flat)
         assert "view only" in low, (name, flat)
         assert "host's party" in low, (name, flat)
-        assert re.search(r"no main menu", low) and re.search(r"older build on either side", low), (name, flat)  # the fallback, named
+        assert re.search(r"no main menu", low) and re.search(r"older build on either side|if either is older", low), (name, flat)  # the fallback, named
         assert not re.search(r"no main menu and no saving", low), (name, flat)                                 # s121's blanket, gone
         assert re.search(r"(not change anything|nothing you pick changes anything)", low), (name, flat)
         assert re.search(r"closes by itself", low), (name, flat)
@@ -1117,7 +1122,7 @@ def test_the_guests_main_menu_words_say_view_only_behind_the_caps_condition():
     from pathlib import Path
     whole = " ".join((Path(coop.__file__).resolve().parents[1] / "docs" / "tutorials" / "17-coop.md").read_text(
         encoding="utf-8").split()).lower()
-    assert "there is no saving." in whole and "there is no main menu and no saving" not in whole
+    assert "there is no saving while you're paired." in whole and "there is no main menu and no saving" not in whole
     # the tutorial names what is greyed and what stays readable (decision 14's EnabledSubMenus; GM0-LOCAL's sort)
     for word in ("order, party, card and config are greyed", "folklore", "key items", "sort the item list"):
         assert word in tutorial, word

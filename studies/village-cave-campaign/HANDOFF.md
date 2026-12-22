@@ -139,8 +139,8 @@ The campaign was also given its in-game name, Black Lantern Village, with the ow
 - The kit-level version of depth slices for hand-painted layers (no depth pass) is proposed in the depth-slice session's
   report but NOT built: a `[[layers]]` option with a foot and a height, cut into bands at build (`build.py` `build_overlays`
   and `scene/layerslice.py`); about a day; right for posts, trunks, spires, wrong for tables and arches.
-- The first-entry width offset of stock Memoria (about 22 screen px on a first entry after a room of another width) is fixed
-  by our engine patch `s174`. A release for stock Memoria would show it at the two wide rooms (the Square and Thornwood Trail).
+- The first-entry width offset (about 22 screen px on a first entry after a room of another width) was a bug of our own engine
+  patch `s23`, mended by `s174` (`memoria-patches/README.md`). Stock Memoria never had it.
 - Shipping: ids 31600-31611 are in the dev scratch band and should move to the shipped band (4000-9899, avoiding 9000-9012);
   the campaign's story flags share the live opening campaign's lane, so the two cannot be in one playthrough as they stand.
 - Not played end to end by the owner except in their own playthrough just now; the findings above are all they sent.
