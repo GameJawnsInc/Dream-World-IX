@@ -67,7 +67,7 @@ The handover in each direction happens at the same door (P5 to P6), and a scene 
 ## The scenes
 
 The scenes, the optional ATEs, the conversations along the path and the lines that change are in
-[`story.toml`](story.toml), the script's source: 27 scenes in five acts, each with where it plays, what starts
+[`story.toml`](story.toml), the script's source: 28 scenes in five acts, each with where it plays, what starts
 it, the flags it reads and sets, its cast, its staging and every line. Read them on the review page,
 `review/index.html` (rebuilt by `py studies/aerie-campaign/review/build_review.py`, which runs the kit's
 `ff9mapkit story review` with the README's story first), and check them with
@@ -128,7 +128,7 @@ build the missing kit feature rather than work around it.
    Biggest win for the least work.
 2. **BUILT: a scene started by talking or by a zone** (`trigger = { npc = "Hilde" }`, 12/12 in the game on bench
    31736, `checks/check_talk.py`; `trigger = { zone = [...], on = "walk" | "press" }`, 11/11 on bench 31737,
-   `checks/check_zone.py`). S13 starts on the talk and S05 on a walk zone. What follows is the
+   `checks/check_zone.py`). S13 starts on the talk, S05 on a walk zone and S07 on a press zone. What follows is the
    original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05
    stays as event text.
@@ -160,7 +160,8 @@ could walk back and tell them. The answer, the owner's idea: one Burmecian can r
 in the draft, is his spy on the spur and the spur's friend at the Bells. New NPC rows it needs: Rill in M4 (S15) and
 at the shrine (S20).
 
-**Whose lines are whose (2026-12-22).** The owner wrote S01 to S12, S13 up to "Then it's time we stopped letting the wind
+**Whose lines are whose (2026-12-22).** The owner wrote S01 to S12 (S07 aside: cut, then brought
+back in a new draft), S13 up to "Then it's time we stopped letting the wind
 speak for us", and three lines of S14. Everything after that, with the ATEs, the talks B1 to B9 and the lines that
 change, is **a draft for the owner to revise**, written to the owner's style as their own rewrites show it: people say
 what they mean, short windows, no clever comebacks, no narrator (stage directions and fades instead), American
