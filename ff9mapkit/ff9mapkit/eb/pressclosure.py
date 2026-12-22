@@ -1215,8 +1215,9 @@ _CMP3 = {24: lambda a, b: a < b, 25: lambda a, b: a > b, 26: lambda a, b: a <= b
 
 def eval3(toks, hyp) -> "int | None":
     """One expression's value under a HYPOTHESIS, three-valued. ``hyp(o, v, arg)`` names the value of a B_SYSVAR
-    (``o`` 0x7A, ``v`` its code) or of a key read (``o`` a KEY_OPS token, ``arg`` its mask when that is constant):
-    an int, or None when it does not know; every other leaf is unknown. The result is an int only when it holds for
+    (``o`` 0x7A, ``v`` its code), of a variable (``o`` its 0xC0+ token, ``v`` its index) or of a key read (``o`` a
+    KEY_OPS token, ``arg`` its mask when that is constant): an int, or None when it does not know; every other leaf is
+    unknown. The result is an int only when it holds for
     EVERY value of the unknowns -- ``0 && x`` and ``0 & x`` are 0, ``1 || x`` is 1, a comparison or ``!`` needs
     known operands -- else None. The stack walk is :func:`walk_expr`'s (each operator's true arity)."""
     st = []
@@ -1231,10 +1232,10 @@ def eval3(toks, hyp) -> "int | None":
         if o in (0x7D, 0x7E):
             st.append(s16(v) if o == 0x7D else v)
             continue
-        if o == 0x7A:
+        if o == 0x7A or o >= 0xC0:
             st.append(hyp(o, v, None))
             continue
-        if o >= 0xC0 or o in (0x78, 0x79, 0x29, 0x5F):
+        if o in (0x78, 0x79, 0x29, 0x5F):
             st.append(None)
             continue
         ar = OP_SEMANTICS.get(EXPR_OP_NAMES.get(o, f"op{o:02X}"), (0, "read"))[0]

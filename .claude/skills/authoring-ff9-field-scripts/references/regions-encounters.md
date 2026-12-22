@@ -18,6 +18,11 @@ The IsInQuad dead-zone law, quoted verbatim from CLAUDE.md §7:
 > 3 collinear points = a zero-area triangle = a DEAD ZONE. Use a convex quad with the last
 > vertex DOUBLED.
 
+**One spot, one door.** `TreadQuad` asks the FIRST armed region that holds the player and stops, and a flag gate sits
+inside that region's own function: a shut door still answers, and a second one on the same spot is dead whatever either
+is gated with. One door with a second destination under a flag is `[[gateway]] later` (`ff9mapkit/docs/FORMAT.md`,
+"A door that leads elsewhere later").
+
 Debug method (from `project-ff9-gateway-regions`): a spawn-covering test zone is the definitive "do triggers work here at all" probe; bisect the variables, don't theorize.
 
 ## Fade-before-Field()

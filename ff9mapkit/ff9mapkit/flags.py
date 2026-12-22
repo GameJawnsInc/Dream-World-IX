@@ -676,6 +676,22 @@ _PLAYABLE_FLAG_KEY = "available_when"
 # _FLAG_SECTIONS member every key the item walk probes (flag, set_flag, set_flags, options, steps) would be
 # harvested into the schema as legal on [encounter], and lint would stop catching them there.
 _ENCOUNTER_FLAG_KEYS = ("requires_flag", "requires_flag_clear")
+# ``[[gateway]] later``: a door's later destinations, each row with the ONE flag that turns the door to it. Read in
+# that section ALONE, for the same reason: as a third name beside options / steps every section's rows would be
+# probed for it, and a stray ``later`` on an [[npc]] would pass lint.
+_GATEWAY_LATER_KEY = "later"
+_LATER_FLAG_KEYS = ("requires_flag",)
+
+
+def gateway_later_rows(raw: dict) -> list:
+    """``(gateway index, row index, row)`` for every ``[[gateway]] later`` row of a field dict, tolerant of a
+    half-typed one (validate reports the shape)."""
+    val = raw.get("gateway") if isinstance(raw, dict) else None
+    out = []
+    for gi, gw in enumerate(val if isinstance(val, list) else [val]):
+        rows = gw.get(_GATEWAY_LATER_KEY) if isinstance(gw, dict) else None
+        out += [(gi, i, r) for i, r in enumerate(rows if isinstance(rows, list) else []) if isinstance(r, dict)]
+    return out
 
 
 def _playable_items(raw: dict) -> list:
@@ -791,8 +807,9 @@ def _fmt_bits(bits, names=None) -> str:
 
 def _iter_flag_refs(raw: dict):
     """Every value a field dict holds where a story-flag reference goes, OUTSIDE its ``[[flag]]`` table:
-    ``[startup].flags``, each content section's flag fields (recursing options/steps),
-    ``[[playable]] available_when`` and ``[encounter]``'s switch. Yields the values AS WRITTEN -- an index, or a name while the dict has
+    ``[startup].flags``, each content section's flag fields (recursing options/steps), a door's ``later``
+    destinations, ``[[playable]] available_when`` and ``[encounter]``'s switch. Yields the values AS WRITTEN
+    -- an index, or a name while the dict has
     not been through :func:`resolve_project_flags` -- so each caller filters for itself. ONE walk on
     purpose: the allocator's reservation net and the Workspace's "next free flag" must agree on which
     rows hold a flag, and two walks drift the day a section is added to one of them."""
@@ -824,6 +841,9 @@ def _iter_flag_refs(raw: dict):
         elif isinstance(val, list):
             for it in val:
                 yield from _walk(it)
+    for _gi, _i, row in gateway_later_rows(raw):
+        for k in _LATER_FLAG_KEYS:
+            yield row.get(k)
     for it in _playable_items(raw):
         yield it.get(_PLAYABLE_FLAG_KEY)
     enc = raw.get("encounter")
@@ -989,6 +1009,10 @@ def resolve_project_flags(raw: dict, extra_names: dict | None = None) -> dict:
             for it in val:
                 if isinstance(it, dict):
                     _resolve_item(it, name_map)
+    for _gi, _i, row in gateway_later_rows(raw):   # a door's later destinations
+        for k in _LATER_FLAG_KEYS:
+            if k in row:
+                row[k] = resolve(row[k], name_map)
     su = raw.get("startup")                        # [startup] is a single table; its `flags` presets carry names
     if isinstance(su, dict):
         _resolve_flag_dicts(su.get("flags"), name_map)

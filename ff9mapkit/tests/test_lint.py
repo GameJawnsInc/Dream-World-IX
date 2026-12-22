@@ -117,9 +117,10 @@ def test_lint_warns_on_model_bucket_encounter_scene(tmp_path):
 
 # ---------------------------------------------------------------- lint_logic: story-branch doors (#2)
 
-def test_lint_warns_on_ungated_co_zone_gateways(tmp_path):
-    # #2 (FORK_FIDELITY.md): a collapsed story-branch door = 2+ gateways at one zone. Ungated, they ALL arm
-    # in a fork -> the player hits the wrong branch. lint_logic warns until each is gated by requires_flag.
+def test_lint_warns_on_two_gateways_at_one_spot_gated_or_not(tmp_path):
+    # #2 (FORK_FIDELITY.md): a story-branch door written out as 2+ gateways at one zone. The engine asks only the
+    # first region that holds the player, open or shut, so the others are dead whatever they are gated with (this
+    # warning used to ADVISE gating each). One gateway with `later` is the form that works.
     from ff9mapkit.build import lint_logic
     Z = "[[300, -600], [700, -600], [700, -1000], [300, -1000], [300, -1000]]"
     base = ('[field]\nid = 4003\nname = "LR"\narea = 11\ntext_block = 1073\n\n'
@@ -133,9 +134,12 @@ def test_lint_warns_on_ungated_co_zone_gateways(tmp_path):
     # two exits sharing one zone, both ungated -> warns and names both destinations
     w = _warns(base + f'[[gateway]]\nto = 4100\nzone = {Z}\n\n[[gateway]]\nto = 4200\nzone = {Z}\n')
     assert len(w) == 1 and "4100" in w[0] and "4200" in w[0]
-    # each branch gated (one when SET, one when CLEAR) -> no warning (the fix the author is meant to apply)
-    assert _warns(base + f'[[gateway]]\nto = 4100\nzone = {Z}\nrequires_flag = 8001\n\n'
-                         f'[[gateway]]\nto = 4200\nzone = {Z}\nrequires_flag_clear = 8001\n') == []
+    # opposite gates do not save it: the shut door still answers for the spot
+    w = _warns(base + f'[[gateway]]\nto = 4100\nzone = {Z}\nrequires_flag = 8720\n\n'
+                      f'[[gateway]]\nto = 4200\nzone = {Z}\nrequires_flag_clear = 8720\n')
+    assert len(w) == 1 and "later = [" in w[0]
+    # the form it names -> no warning
+    assert _warns(base + f'[[gateway]]\nto = 4200\nzone = {Z}\nlater = [{{ requires_flag = 8720, to = 4100 }}]\n') == []
     # a single door at the zone -> nothing to disambiguate
     assert _warns(base + f'[[gateway]]\nto = 4100\nzone = {Z}\n') == []
 

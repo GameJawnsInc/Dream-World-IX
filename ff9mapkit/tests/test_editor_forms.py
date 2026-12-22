@@ -24,6 +24,23 @@ def test_parse_coord_and_pair_accept_comma_or_space():
         forms.parse_coord("1 2 3")
 
 
+def test_parse_laterlist_reads_rows_in_story_order():
+    assert forms.parse_laterlist("") is None and forms.parse_laterlist(" ; ") is None
+    assert forms.parse_laterlist("bells_down, 4015; 8721, 4016, 1") == [
+        {"requires_flag": "bells_down", "to": 4015}, {"requires_flag": 8721, "to": 4016, "entrance": 1}]
+    assert forms.parse_laterlist("a, 1\nb, 2") == [{"requires_flag": "a", "to": 1}, {"requires_flag": "b", "to": 2}]
+    for bad in ("4015", "bells_down", ", 4015", "bells_down, street", "bells_down, 4015, 1, 2"):
+        with pytest.raises(ValueError, match="flag, field id"):
+            forms.parse_laterlist(bad)
+
+
+def test_a_later_row_the_form_cannot_show_is_named_not_dropped():
+    """A hand-typed row without its `to`: opening the form says which field holds what. It must not come up blank,
+    or the next save would delete the row."""
+    with pytest.raises(ValueError, match="Later leads to: the file holds"):
+        forms.entity_to_values(forms.GATEWAY_SPEC, {"to": 1, "later": [{"requires_flag": "bells_down"}]})
+
+
 def test_parse_zone_requires_4_or_5_points():
     z = forms.parse_zone("-700 -2400; 700 -2400; 700 -1900; -700 -1900")
     assert z == [[-700, -2400], [700, -2400], [700, -1900], [-700, -1900]]
@@ -43,6 +60,10 @@ def test_parse_zone_requires_4_or_5_points():
     (forms.NPC_SPEC, {"name": "Inn", "model": 8, "anims": {"stand": 148}}),   # a partial set round-trips
     (forms.GATEWAY_SPEC, {"name": "door", "to": 4000, "entrance": 0,
                           "zone": [[-1100, -2400], [1100, -2400], [1100, -1750], [-1100, -1750]]}),
+    (forms.GATEWAY_SPEC, {"name": "street", "to": 4002, "entrance": 2,        # a row with an entrance, one without
+                          "later": [{"requires_flag": "bells_down", "to": 4015},
+                                    {"requires_flag": 8721, "to": 4016, "entrance": 0}]}),
+    (forms.CUTSCENE_SPEC, {"then_warp": 4015, "then_entrance": 0}),
     (forms.EVENT_SPEC, {"name": "chest", "message": "got it", "give_item": [232, 1], "gil": 1000,
                         "set_flag": [200, 1], "once": False,
                         "zone": [[-700, -2400], [700, -2400], [700, -1900], [-700, -1900]]}),

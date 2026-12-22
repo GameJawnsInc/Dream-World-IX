@@ -319,7 +319,8 @@ zone = [[-1100, -1900], [1100, -1900], [1100, -1600], [-1100, -1600]]
 # the scene field (id 4101)
 [cutscene]
 steps = [ { say = "The ship is late again." }, { wait = 30 } ]
-then_warp = 4100                 # back to where the player was
+then_warp = 4100                 # back to the room the player came from...
+then_entrance = 1                # ...at its [[player.arrival]] entrance = 1, set beside the zone
 ```
 A forced-ATE exit can't also be `blocked`. `ate_mode` / `ate_title` need `ate = true`.
 

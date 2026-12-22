@@ -584,6 +584,26 @@ def test_a_field_lists_the_doors_that_arrive_and_where_each_lands(campaign, app)
     assert "arrival 7: no door in this campaign arrives with entrance 7" in body
 
 
+def test_a_doors_card_says_everywhere_it_leads(campaign, app):
+    """``[[gateway]] later``: the card named the first destination alone, which is half of where the door goes. The
+    later ones are listed (a member as a link), each under its flag's own link, and one nobody owns is a warning."""
+    w = campaign
+    data = w._doc("GLADE").data
+    data["flag"] = [{"name": "bells_down", "index": 8720}]
+    data["gateway"][0]["later"] = [{"requires_flag": "bells_down", "to": 30100}]
+    w._goto_row("GLADE", "gateway:0")
+    _pump(app)
+    body = w.insp_body.text()
+    assert "gateway → " in body and "later #0 → " in body and ">GLADE</a>" in body, body
+    assert "leads elsewhere when set" in body and "bells_down" in body and "not in this campaign" not in body
+    data["gateway"][0]["later"].append({"requires_flag": 8721, "to": 9899})
+    w._goto_row("GLADE", "gateway:1")
+    w._goto_row("GLADE", "gateway:0")
+    _pump(app)
+    body = w.insp_body.text()
+    assert "later #1 → field 9899" in body and "not in this campaign" in body, body
+
+
 def test_the_player_card_writes_its_arrival_rows_in_words(campaign, app):
     """The card whose subject IS the arrival rows printed them as a Python literal cut off mid-row."""
     w = campaign

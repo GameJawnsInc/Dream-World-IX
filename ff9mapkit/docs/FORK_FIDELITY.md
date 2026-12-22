@@ -125,7 +125,7 @@ so the graft-tagged items (#9, #11, #12) are workable too (no longer deferred). 
 | # | Gap | Sev | Diff | Graft code | Status |
 |---|-----|-----|------|:---:|-----------|
 | 1 | ~~**Story-flag / scenario presets** — a fork boots at scenario-zero~~ | **blocker** | medium | no | **LANDED** — the `[startup]` block (boot in the right beat). |
-| 2 | ~~Story-branch **doors** collapsed (`if(flag){Field(A)}else{Field(B)}`)~~ | major | medium | no | **LANDED + IN-GAME PROVEN** — gated co-zone doors flagged + carried verbatim (see below). |
+| 2 | ~~Story-branch **doors** collapsed (`if(flag){Field(A)}else{Field(B)}`)~~ | major | medium | no | **LANDED + IN-GAME PROVEN** — self-contained gated doors carried verbatim; the others become one `[[gateway]]` with `later` (see below). |
 | 3 | ~~Scenario-counter doesn't advance on exit → chaining forks never progresses the story~~ | major | medium | no | **LANDED** — `[[gateway]]` `set_scenario` / `set_flags` on walk-out. |
 | 4 | ~~**BG-borrow black-screens area<10** (Alexandria area1, Cargo Ship area0)~~ | **blocker** | easy | no | **LANDED** — `import` auto-routes area<10 to `--native` (in-game proven). |
 | 5 | ~~Talkable-stub / dangling-player-tag **softlock / wrong-text on a plain (no-flag) import**~~ | major | medium | no | **LANDED** — build-blocking dangling-tag error + un-carried-text lint warn. |
@@ -142,9 +142,18 @@ so the graft-tagged items (#9, #11, #12) are workable too (no longer deferred). 
 
 **#2 — gated story-branch doors (LANDED + in-game proven).**
 
-*What the import flags.* Stacked story-branch doors (>1 distinct dest at one zone; ~43 real fields) get a
-note + a `requires_flag` stub per branch + a count/warning, and `lint_logic` warns on ungated co-zone
-gateways; gating is proven end-to-end (`requires_flag`→`gate_flag`).
+*What the import writes.* A doorway with several exits that is not carried whole (83 in the real fields) becomes ONE
+`[[gateway]]`, with a note, the other exits as a commented `later` row each, and a count/warning. It leads where the
+real door does before anything has happened: `eventscan.exits_at_start` runs the script's conditions on an empty save,
+which settles 36 of the 83. The rest also ask where the player stands or what a room variable holds; they get the last
+exit in the script. `later` turns the door to another exit once a story flag is set
+([FORMAT](FORMAT.md#a-door-that-leads-elsewhere-later-later)).
+
+*Never two gateways on one spot*, gated or not. The engine asks only the first armed region that holds the player
+(`EventEngine.TreadQuad` breaks out of its loop there), and a flag gate sits inside the region's own function, so a shut
+door still answers and the one under it is dead. Stock agrees: where two of its regions share a zone (23 places),
+`Main_Init` arms one of them by the story, and in the one field that arms both (1362) one of the two never fires.
+`lint_logic` and `lint_campaign` warn about rows that share a spot.
 
 *What is carried verbatim (#2b).* A real `if(flag)` door is a complex multi-flag state machine, not a
 simple gate, so it is carried **VERBATIM** — `scan_gateway_entries` classifies it, the import emits a

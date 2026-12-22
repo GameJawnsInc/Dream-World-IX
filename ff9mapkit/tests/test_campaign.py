@@ -36,8 +36,8 @@ def _fake_content(gateways, encounter=None):
 
 
 def test_imported_content_retarget(monkeypatch):
-    Z = [[0, 0], [1, 0], [1, 1], [0, 1]]
-    gws = [{"to": 301, "entrance": 1, "zone": Z}, {"to": 999, "entrance": 2, "zone": Z}]
+    Z, Z2 = [[0, 0], [1, 0], [1, 1], [0, 1]], [[5, 0], [6, 0], [6, 1], [5, 1]]      # two doorways (one spot with
+    gws = [{"to": 301, "entrance": 1, "zone": Z}, {"to": 999, "entrance": 2, "zone": Z2}]   # two exits: test_gateway_later)
     # encounter scene 301 == a field id on purpose: must NOT be retargeted (it's a battle scene)
     monkeypatch.setattr(extract.eventscan, "scan_content",
                         lambda eb: _fake_content(gws, encounter={"scenes": [301, 301, 301, 301], "freq": 40}))
@@ -695,12 +695,44 @@ def test_lint_missing_member_file(tmp_path):
     assert any("not found" in e for e in campaign.lint_campaign(plan, tmp_path)[0])
 
 
+_STACKED = [{"frm": "A", "to": "B", "entrance": 0, "story_conditional": True},
+            {"frm": "A", "to": "A", "entrance": 0, "story_conditional": True}]
+_SPOT = "zone = [[0, 0], [100, 0], [100, 100], [0, 100]]\n"
+
+
+def _stacked_warnings(tmp_path, content):
+    plan = _lint_plan(tmp_path, edges=_STACKED, member_content={"A": content})
+    return [w for w in campaign.lint_campaign(plan, tmp_path)[1] if "stacked same-zone" in w]
+
+
 def test_lint_ungated_stacked_door_warns(tmp_path):
-    plan = _lint_plan(tmp_path, edges=[
-        {"frm": "A", "to": "B", "entrance": 0, "story_conditional": True},
-        {"frm": "A", "to": "A", "entrance": 0, "story_conditional": True}])
-    _, warnings = campaign.lint_campaign(plan, tmp_path)
-    assert any("stacked same-zone" in w for w in warnings)
+    w = _stacked_warnings(tmp_path, "")                         # the file makes nothing of the real door's exits
+    assert len(w) == 1 and "nothing in its field.toml leads to B, A" in w[0] and "later = [" in w[0]
+    # one exit made, the other forgotten: only that one is named
+    w = _stacked_warnings(tmp_path, "[[gateway]]\nto = 6001\n" + _SPOT)
+    assert len(w) == 1 and "leads to A" in w[0] and "leads to B" not in w[0]
+    # both made, as two doors on the one spot -- which this warning used to ask for (gate each with requires_flag)
+    w = _stacked_warnings(tmp_path, "[[gateway]]\nto = 6001\nrequires_flag = 8720\n" + _SPOT
+                          + "[[gateway]]\nto = 6000\nrequires_flag_clear = 8720\n" + _SPOT)
+    assert len(w) == 1 and "stand on one spot" in w[0]
+
+
+def test_lint_a_stacked_door_made_with_later_is_settled(tmp_path):
+    assert _stacked_warnings(tmp_path, "[[gateway]]\nto = 6001\n" + _SPOT
+                             + "later = [{ requires_flag = 8720, to = 6000 }]\n") == []
+    # or as two doors in two places, or as a door carried whole out of the donor's script
+    assert _stacked_warnings(tmp_path, "[[gateway]]\nto = 6001\n" + _SPOT + "[[gateway]]\nto = 6000\n"
+                             + "zone = [[500, 0], [600, 0], [600, 100], [500, 100]]\n") == []
+    assert _stacked_warnings(tmp_path, '[[gateway_carry]]\nbin = "g.bin"\nretarget = { 300 = 6000, 301 = 6001 }\n') == []
+
+
+def test_a_later_flag_nobody_sets_is_asked_about_across_the_campaign(tmp_path):
+    turn = "[[gateway]]\nto = 6001\n" + _SPOT + "later = [{ requires_flag = 8720, to = 6000 }]\n"
+    _, w = campaign.lint_campaign(_lint_plan(tmp_path, member_content={"A": turn}), tmp_path)
+    assert any("8720" in x for x in w), w
+    setter = '[[event]]\nname = "x"\nzone = [[0, 0]]\ngil = 1\nset_flag = [8720, 1]\n'
+    _, w = campaign.lint_campaign(_lint_plan(tmp_path, member_content={"A": turn, "B": setter}), tmp_path)
+    assert not any("8720" in x for x in w), w
 
 
 def test_lint_stacked_door_suppressed_for_verbatim(tmp_path):

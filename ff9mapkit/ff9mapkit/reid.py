@@ -59,6 +59,11 @@ _NUM_KV = re.compile(r"^(?P<pre>\s*(?P<key>\"?\d+\"?)\s*=\s*)(?P<val>-?\d+)(?P<p
 _TBL_KV = re.compile(r"^(?P<pre>\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*\{)"
                      r"(?P<body>[^{}#]*)(?P<post>\}\s*(?:#.*)?)$")
 _TBL_PAIR = re.compile(r"(?P<pre>\"?-?\d+\"?\s*=\s*)(?P<val>-?\d+)")
+# an array of inline tables: `later = [{ requires_flag = "x", to = 6001 }]`, on one line or over several. The
+# tokens that matter inside it: strings and a comment (skipped whole), the brackets, and `key = <int>` pairs.
+_ROWS_KV = re.compile(r"^\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*\[")
+_ROWS_TOKEN = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'|#.*$|(?P<open>[\[{])|(?P<shut>[\]}])"
+                         r"|(?P<pre>(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*)(?P<val>-?\d+)(?![\w.:\-])")
 
 
 class ReidError(ValueError):
@@ -103,6 +108,26 @@ def _rule_for(rules, section: tuple, key: str):
     return rules.get((section, None))
 
 
+def _rewrite_rows(line: str, keys: set, remap: dict, depth: int) -> "tuple[str, int, list]":
+    """One line of an array of inline tables: every ``key = <old id>`` whose key is in ``keys`` moved, and the
+    bracket depth after it (0 = the array closed on this line)."""
+    hits = []
+
+    def _sub(m):
+        nonlocal depth
+        if m.group("open"):
+            depth += 1
+        elif m.group("shut"):
+            depth -= 1
+        elif m.group("key") in keys and int(m.group("val")) in remap:
+            old = int(m.group("val"))
+            hits.append((old, remap[old]))
+            return f"{m.group('pre')}{remap[old]}"
+        return m.group(0)
+
+    return _ROWS_TOKEN.sub(_sub, line), depth, hits
+
+
 def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
                  index_filter=None) -> "tuple[str, list, list]":
     """Rewrite every OUR-id occurrence the rules point at, in place. Returns (new_text, changes, skipped).
@@ -119,6 +144,12 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
     out, changes, skipped = [], [], []
     section: tuple = ()
     aot_n: dict = {}                                  # array-of-tables path -> index of the CURRENT block
+    # a site inside rows that a key holds inline: {(section, key): the row keys that carry one of our ids}
+    rows_at: dict = {}
+    for (path, k), kind in rules.items():
+        if kind == SCALAR and len(path) > 1:
+            rows_at.setdefault((path[:-1], path[-1]), set()).add(k)
+    in_rows = None                                    # (label, keys, depth) while such an array is still open
 
     def _blocked(sec, key):
         """True when a rule is limited to certain [[block]] indices and this is not one of them."""
@@ -131,6 +162,17 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
         stripped = body.lstrip()
         if stripped.startswith("#") or not stripped:      # a comment is prose: never rewritten
             out.append(line)
+            continue
+        m = _ROWS_KV.match(body) if in_rows is None else None
+        if m and (section, m.group("key")) in rows_at:
+            in_rows = (f"{'.'.join(section)}.{m.group('key')}", rows_at[(section, m.group("key"))], 0)
+        if in_rows is not None:
+            label, keys, depth = in_rows
+            new_body, depth, hits = _rewrite_rows(body, keys, remap, depth)
+            in_rows = (label, keys, depth) if depth > 0 else None
+            out.append(new_body + nl)
+            if hits:
+                changes.append(f"{label}: " + ", ".join(f"{a} -> {b}" for a, b in hits))
             continue
         if _HEADER.match(body):
             section = _section_of(body, section)
@@ -276,6 +318,10 @@ _NOT_A_FIELD_ID = frozenset({
     # `to_real` -- a seam target is donor-by-default but CAN hold a sibling campaign's fork id, which
     # reid must never rewrite silently and must therefore surface for a human to judge.
 })
+
+
+_INLINE_NOT_AN_ID = re.compile(r"\b(?:" + "|".join(sorted(_NOT_A_FIELD_ID, key=len, reverse=True))
+                               + r")\s*=\s*-?\d+\s*,?")
 
 
 def _parse_mapping(pairs) -> dict:
@@ -482,6 +528,10 @@ def _residual_scan(root: Path, rp: ReidPlan) -> list:
             s = line.strip()
             if s.startswith("#") or sep not in s:
                 continue
+            if sep == "=" and "{" in s:                          # rows written inline: their own flag and
+                s = _INLINE_NOT_AN_ID.sub("", s)                 # entrance numbers are not ids either
+                if sep not in s:
+                    continue
             key = s.split(sep, 1)[0].strip().strip('"')
             if key in _NOT_A_FIELD_ID or key.isdigit():          # a retarget row's KEY is a donor id
                 continue

@@ -78,6 +78,7 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | Custom dialogue (own `.mes`, speaker tags, auto-wrap); view/import real dialogue | ✓ | Editor's NPC and Dialogue forms · Fields ▸ Import (View dialogue) | [DIALOGUE](DIALOGUE.md) |
 | Dialogue choices (`[[choice]]`) — NPC or zone triggered, item/gil/flag effects | ✓ | Editor's Choice form | [FORMAT](FORMAT.md#choice-optional-repeatable) |
 | Gateways (round-trip doors, walk-out direction) | ✓ | Editor's Gateway form | [FORMAT](FORMAT.md#gateway-optional-repeatable) |
+| A door that leads elsewhere once a story flag is set (`[[gateway]] later`) | ✓ | Editor's Gateway form | [FORMAT](FORMAT.md#a-door-that-leads-elsewhere-later-later) |
 | Ladders (`[[ladder]]`) and jumps (`[[jump]]`, from-scratch `to=` hops) | ✓ | field.toml | [FORMAT](FORMAT.md#ladder-optional-repeatable) |
 | Moving platforms / elevators — carried on verbatim forks, or authored declaratively (`[[platform]]`) | ✓ | field.toml | [FORMAT](FORMAT.md#platform-optional-repeatable) |
 | Levers, lamps and bells (`[[mechanism]]`) — layers shown/hidden, walkmesh opened/closed, a save flag, the end state kept on every entry | ✓ | field.toml | [FORMAT](FORMAT.md#mechanism-optional-repeatable--levers-lamps-and-bells-that-change-the-room) |

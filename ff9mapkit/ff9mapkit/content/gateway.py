@@ -26,6 +26,7 @@ from . import region as _region
 
 # offsets within the 272-byte region template
 REL_PTS, REL_ENTRANCE, REL_FIELD = 13, 263, 269
+REL_RANGE = 34              # its Range function: the usercontrol guard, the exit itself, then one RETURN
 
 
 def quad_zone(corners) -> list:
@@ -34,6 +35,22 @@ def quad_zone(corners) -> list:
     if len(pts) != 4:
         raise ValueError("quad_zone needs 4 corners")
     return pts + [pts[-1]]
+
+
+def one_spot_groups(gateways) -> list:
+    """The ``[[gateway]]`` rows that stand on ONE spot, as lists of ``(index, row)`` of two or more: the same
+    corners, whichever comes first, with or without the doubled last one. Only one row of such a group can ever
+    answer (:func:`later_exits` says why, and is the form that works). Never raises on a half-typed zone."""
+    spots: dict = {}
+    for i, gw in enumerate(gateways if isinstance(gateways, list) else []):
+        zone = gw.get("zone") if isinstance(gw, dict) else None
+        try:
+            key = frozenset((float(p[0]), float(p[1])) for p in zone or [])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if key:
+            spots.setdefault(key, []).append((i, gw))
+    return [g for g in spots.values() if len(g) > 1]
 
 
 # --- THE BLOCKED EXIT (``[[gateway]] blocked``) ----------------------------------------------------------
@@ -203,11 +220,54 @@ def inject_turn_back(eb_bytes, tag: int, back, text_id: int | None = None) -> by
     return edit.add_function(eb_bytes, pe, int(tag), turn_back_body(back, text_id))
 
 
+# --- LATER DESTINATIONS (``[[gateway]] later``) -----------------------------------------------------------
+# One door that leads elsewhere once the story has moved. Two regions on one spot under opposite gates cannot
+# do it: EventEngine.TreadQuad hands the tread to the FIRST armed region that contains the player and stops,
+# and a gate is tested inside the region's own function -- so a shut door still answers, and the one under it
+# is never asked. Stock keeps it to one armed region. In 66 region entries the Range itself branches:
+# ``ifnot usercontrol return; if (condition) { the whole exit -> A } the whole exit -> B; return``, the exit
+# macro written out twice (field 2753 entry 15 on a story bit, 2300 entry 16 on a beat window and a bit). In
+# about twenty more places two regions share a zone and Main_Init arms one of them (350: ``if (SC >= 2990)
+# InitRegion(21) else InitRegion(20)``), which is settled at load -- so the branch is the form built here: it
+# reads the flag when the player walks in, and a flag raised in the room itself turns the door at once.
+
+def exit_code(target: int, entrance: int = 0) -> bytes:
+    """One whole exit as the template has it -- the walk-out, the fade, the sounds, the arrival entrance and
+    ``Field(target)`` -- without the usercontrol guard in front or the RETURN behind. Every jump inside it is
+    relative and lands inside it, so it runs the same wherever it stands in a Range function."""
+    tpl = bytearray(data.region_template())
+    struct.pack_into("<H", tpl, REL_ENTRANCE, int(entrance))
+    struct.pack_into("<H", tpl, REL_FIELD, int(target))
+    guard = len(_region.MOVEMENT_GATE)
+    if tpl[REL_RANGE:REL_RANGE + guard] != _region.MOVEMENT_GATE or tpl[-1:] != opcodes.RETURN:
+        raise ValueError("the exit template is not 'guard, exit, RETURN' where it should be")
+    return bytes(tpl[REL_RANGE + guard:-1])
+
+
+def later_exits(later, on_exit_body: bytes = b"") -> bytes:
+    """The Range prologue of a door with later destinations: ``ifnot usercontrol return`` then, per
+    destination, ``if (flag) { on-exit writes; the whole exit -> it; return }``. The template's own exit (the
+    door's ``to``) stands behind it as the ``else``. ``b""`` with no rows.
+
+    ``later`` = ``[(flag, target, entrance), ...]`` in STORY ORDER, and the last row whose flag is set wins --
+    story flags stay set, so by the second change the first one's flag is set as well. They are therefore
+    tested last row first. The flags are read BEFORE the door's own on-exit writes, which each branch carries:
+    a door that raises the very flag it turns on leads to ``to`` that once, and elsewhere from then on."""
+    rows = list(later)
+    if not rows:
+        return b""
+    out = _region.MOVEMENT_GATE
+    for flag, target, entrance in reversed(rows):
+        out += _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, int(flag)),
+                                on_exit_body + exit_code(target, entrance) + opcodes.RETURN)
+    return out
+
+
 def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int | None = None,
                    spawn_wait_n: int = 2, spawn_wait_occurrence: int = 0,
                    gate_flag: int | None = None, gate_require_set: bool = True,
                    on_exit_body: bytes = b"", reserve_party_band: bool = False,
-                   blocked_body: bytes = b"") -> bytes:
+                   blocked_body: bytes = b"", later=()) -> bytes:
     """Inject an exit gateway to ``Field(target)`` arriving at ``entrance``. Returns new bytes.
 
     ``gate_flag`` (a GlobBool index) locks the exit behind a story flag: the region's trigger returns
@@ -223,7 +283,11 @@ def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int 
     transition. Empty -> no change (the gateway builds byte-identically to before).
 
     ``blocked_body`` (:func:`blocked_prologue`) turns the player back while the exit is closed. It goes in
-    FRONT of the flag gate, so a closed gate speaks and walks the player out instead of doing nothing."""
+    FRONT of the flag gate, so a closed gate speaks and walks the player out instead of doing nothing.
+
+    ``later`` (``[(flag, target, entrance), ...]``, :func:`later_exits`) = where the door leads instead once a
+    story flag is set. It stands BEHIND the flag gate -- a shut door is shut whatever it would lead to -- and in
+    front of the on-exit writes, a copy of which goes with each destination. No rows -> byte-identical."""
     zone = list(zone)
     if len(zone) != 5:
         raise ValueError("zone must be 5 points (convex quad + doubled last vertex); see quad_zone()")
@@ -237,10 +301,14 @@ def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int 
     out, slot = _object.seat_entry(eb_bytes, bytes(tpl), reserve_party_band=reserve_party_band, slot=slot)
     out = edit.activate(out, opcodes.init_region(slot, 0), spawn_wait_n=spawn_wait_n,
                         spawn_wait_occurrence=spawn_wait_occurrence)
-    # Order matters: prepend the on-exit writes first, then the flag gate, so the final Range reads
-    # [flag gate] -> [usercontrol guard + writes] -> [template warp]. (Each prepend goes to Range's start.)
+    # Order matters: prepend the on-exit writes first, then the later destinations, then the flag gate, so the
+    # final Range reads [flag gate] -> [later destinations] -> [usercontrol guard + writes] -> [template warp].
+    # (Each prepend goes to Range's start.)
     if on_exit_body:
         out = _region.prepend_range_gate(out, slot, _region.MOVEMENT_GATE + on_exit_body)
+    later_body = later_exits(later, on_exit_body)
+    if later_body:
+        out = _region.prepend_range_gate(out, slot, later_body)
     if gate_flag is not None:
         out = _region.prepend_range_gate(out, slot, _region.flag_gate(
             _region.GLOB_BOOL, gate_flag, require_set=gate_require_set))

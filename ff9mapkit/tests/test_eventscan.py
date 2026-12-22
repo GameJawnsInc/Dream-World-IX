@@ -262,15 +262,43 @@ def test_scan_player_arrivals_recovers_the_per_entrance_table():
 
 
 @pytest.mark.skipif(not _game_ready(), reason="needs the FF9 install + UnityPy")
-def test_import_flags_stacked_story_branch_doors(tmp_path):
-    # #2 (FORK_FIDELITY.md): a real field with a stacked if(flag){Field(A)}else{Field(B)} door (>1 DISTINCT
-    # destination at one zone) must be surfaced so the author gates each branch -- else both arm in the fork.
-    # Alexandria Castle 3F (ALXC_MAP040) has such a door; ~43 real fields do.
+def test_import_writes_a_story_branch_door_as_one_gateway(tmp_path):
+    # #2 (FORK_FIDELITY.md): a real field with an if(flag){Field(A)}else{Field(B)} door comes back as ONE [[gateway]]
+    # with the other exits as a commented `later` -- one row per Field() would be several doors on one spot, of which
+    # the engine asks only one. Alexandria Castle 3F (ALXC_MAP040) has three such doors.
+    import tomllib
     from ff9mapkit import extract
+    from ff9mapkit.content.gateway import one_spot_groups
     eb = extract.extract_event_script("fbg_n02_alxc_map040_ac_h3f_0")
     blocks, _cd, summary = extract._imported_content_toml(eb, name="CONDT", out_dir=tmp_path)
-    assert summary["story_branch"] >= 2                 # both branches of the stacked door flagged
-    assert "STORY-BRANCH door" in blocks and "# requires_flag =" in blocks
+    assert summary["story_branch"] == blocks.count("STORY-BRANCH door") == blocks.count("# later = [{") >= 1
+    live = tomllib.loads(blocks)["gateway"]
+    assert one_spot_groups(live) == [] and "# requires_flag =" not in blocks
+    # nothing the scan found is lost: every exit is a live `to` or stands in a `later` comment
+    exits = {(g["to"], g["entrance"]) for g in eventscan.scan_gateways(eb)}
+    said = {(g["to"], g["entrance"]) for g in live}
+    for ln in blocks.splitlines():
+        if ln.startswith("# later = "):
+            said |= {(r["to"], r["entrance"]) for r in tomllib.loads(ln[2:])["later"]}
+    carried = {e for x in eventscan.scan_gateway_entries(eb) if x["story_gated"] and x["self_contained"] for e in x["fields"]}
+    assert exits == said | carried
+
+
+@pytest.mark.skipif(not _game_ready(), reason="needs the FF9 install + UnityPy")
+def test_an_imported_door_leads_where_the_real_one_does_at_the_start():
+    """Ten real doors whose script settles it on a save where nothing has happened (eventscan.exits_at_start): some take
+    the FIRST exit written there (`if (beat < N) A else B`), some the LAST (`if (beat == N) A else B`)."""
+    from ff9mapkit.extract import EventBundle
+    bundle = EventBundle()
+    want = {(402, 9): 400, (759, 11): 761, (804, 4): 805, (810, 11): 812, (1653, 3): 1651, (2508, 4): 2512,
+            (307, 10): 309, (1904, 11): 1910, (2160, 4): 2164, (2201, 6): 2203}
+    got = {}
+    for fid, entry in want:
+        raw = bundle.eb_for_id(fid)
+        rows = [g for g in eventscan.scan_gateways(raw) if g["entry"] == entry]
+        assert len({g["to"] for g in rows}) > 1, (fid, entry)
+        got[(fid, entry)] = {g["to"] for g in eventscan.exits_at_start(raw, rows)}
+    assert got == {k: {v} for k, v in want.items()}
 
 
 @pytest.mark.skipif(not _game_ready(), reason="needs the FF9 install + UnityPy")
