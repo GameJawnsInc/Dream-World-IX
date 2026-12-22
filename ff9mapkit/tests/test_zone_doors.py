@@ -173,6 +173,8 @@ def test_a_scene_in_two_rooms_has_two_beats(tmp_path):
         assert not any("sets it too" in g for g in got), got
     early = _told(tmp_path / "early", beats, [scenes[0], ("S9", "start", []), *scenes[1:]], FLAG.format("dawn"))[0]
     assert [s.id for s in early.told[:4]] == ["S01", "S9", "S02", "S02, second half"]                               # what comes before it stands in front of both
+    halves = [beats[0], (*beats[1], 'sets = ["dawn"]'), *beats[2:3], (4, "hub_dawn")]
+    assert not any("is a guess" in g for g in _told(tmp_path / "sure", halves, [scenes[0], ("S9", "cave", ["flood"]), *scenes[1:2]], FLAG.format("dawn"))[1])     # ... and that is no guess
     own = _told(tmp_path / "own", [beats[0], beats[1], beats[2], beats[3]], [("S01", "start", []), ("S02", "cave", ["flood"]), ("S02, second half", "lane", []), ("S04", "hub", ["dawn"])])[0]
     assert [(s.id, s.sets) for s in own.told[1:3]] == [("S02", ["flood"]), ("S02, second half", [])]                # the script has two scenes itself: each is its own beat's
 
@@ -217,6 +219,8 @@ def test_a_scene_is_asked_what_a_beat_is_asked(tmp_path):
                                        (("S01b", "lane_flood", ["flood"]), None), (("S03", "hub_dream", []), None))):
         got = [g for g in _told(tmp_path / str(n), beats, [scene])[1] if "scene S0" in g and "plays in" in g]
         assert (len(got) == 1 and said in got[0]) if said else got == [], got
+    late = [("S01", "start", ["arrived"]), ("S9", "cave", ["flood"]), ("S3", "lane", []), ("S04", "hub_flood", ["dawn"])]
+    assert any("scene S3: plays in lane, which has been lane_flood" in g for g in _told(tmp_path / "late", [beats[0], beats[2]], late)[1])     # a number out of order: the script says where it stands
     for n, sets in enumerate((["flood"], [])):                                                                  # its own flag makes the lane what it plays in
         got = _told(tmp_path / f"own{n}", [(1, "start"), (3, "hub_flood")], [("S01", "start", []), ("S02", "lane_flood", sets), ("S03", "hub_flood", [])], FLAG.format("flood"))[1]
         assert not any("scene S02: plays in lane_flood" in g for g in got), got                                 # and so may a fight that only a [[flag]] row names (set_by)

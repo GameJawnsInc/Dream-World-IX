@@ -190,7 +190,7 @@ class Zone:
             step = beat(sid, sets, last)
             if step is None:
                 stop = next((s for i, _rooms, flags in self.script[n + 1:] for s in [beat(i, flags, first)] if s), None)
-                while at < len(out) and out[at] is not stop and out[at].beat is not None and _ranked(out[at].id) < _ranked(sid):
+                while at < len(out) and out[at] is not stop and _ranked(out[at].id) < _ranked(sid):
                     at += 1
                 step = Step(None, sid, set(), [], [])
                 out.insert(at, step)
