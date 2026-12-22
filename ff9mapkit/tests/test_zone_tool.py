@@ -9,6 +9,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -454,7 +455,7 @@ CASES = [
      "nobody says when it is set: no beat does, and no scene of story.toml, and hub_after waits for it"),
     ("a state whose flag the script forgot", _files({"story.toml": _story()["story.toml"].replace('"arrived", "flood"', '"arrived"')}), "warning", "nothing in story.toml sets it, and hub_after waits for it"),
     ("a change of which nobody says when it comes", _files(_story(rest=_scene("Dawn", "cave", "dawn")), _twice().replace('sets = ["dawn"]\n', "")), "warning",
-     "the scene Dawn of story.toml sets it and has no beat, and nothing says whether that comes before or after the beat S03: the order of the changes is a guess"),
+     "nothing says whether the scene Dawn comes before or after S03 of the plan's beats, and rooms change there: the order is a guess, in the doors' rows too"),
     ("a story that begins in a room nobody comes into yet", _edit('subject = "the way in"', 'subject = "the way in"\nfrom = "flood"'), "error",
      "the story begins here, so it cannot wait for the flag flood"),
     ("a door from the evening into the morning", _files({}), "note",
@@ -808,18 +809,16 @@ def test_the_story_and_the_plan_say_the_same(tmp_path):
     d = _zone(tmp_path)
     story = ('[story]\ntitle = "Try"\n[[character]]\nname = "Vivi"\n[[act]]\nid = "I"\ntitle = "One"\n[[scene]]\nid = "S01"\nact = "I"\ntitle = "In"\n'
              'room = "ZT_START"\nplayer = "Vivi"\ncast = ["Vivi"]\nsets = ["arrived"]\nlines = [\n  { who = "Vivi", say = "Um..." },\n]\n[[flag]]\nname = "flood"\nset_by = "the fight"\n')
-    path = d / "story.toml"
-    path.write_text(story, encoding="utf-8")
-    z = registry.load(d)
-    assert not [str(f) for f in checks.run(z, live={}, others=[], repo=tmp_path) if f.level != "note"]
-    path.write_text(story.replace('player = "Vivi"', 'player = "Quina"'), encoding="utf-8")
-    assert any(f.level == "error" and "has Quina as the player" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
-    path.write_text(story.replace('room = "ZT_START"', 'room = "ZT_CAVE"'), encoding="utf-8")
-    assert any("the plan's beat is in start" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
-    path.write_text(story.replace('sets = ["arrived"]', 'sets = ["arrived", "flood"]'), encoding="utf-8")            # the plan has the flood in S03
-    assert any("is set by the beat S03 (cave), says the plan, and the scene S01 of story.toml sets it too" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
-    path.write_text(story.replace('[[flag]]\nname = "flood"\nset_by = "the fight"\n', ""), encoding="utf-8")
-    assert any("nothing in story.toml sets it, and hub_after waits for it" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
+
+    def said(old="", new=""):
+        assert old in story
+        (d / "story.toml").write_text(story.replace(old, new) if old else story, encoding="utf-8")
+        return [str(f) for f in checks.run(registry.load(d), live={}, others=[], repo=tmp_path) if f.level != "note"]
+    assert said() == []
+    assert any(g.startswith("error") and "has Quina as the player" in g for g in said('player = "Vivi"', 'player = "Quina"'))
+    assert any("the plan's beat is in start" in g for g in said('room = "ZT_START"', 'room = "ZT_CAVE"'))
+    assert any("is set by the beat S03 (cave), says the plan, and the scene S01 of story.toml sets it too" in g for g in said('sets = ["arrived"]', 'sets = ["arrived", "flood"]'))     # the plan has it in S03
+    assert any("nothing in story.toml sets it, and hub_after waits for it" in g for g in said('[[flag]]\nname = "flood"\nset_by = "the fight"\n'))
 
 
 # --------------------------------------------------------------------------- the floor
@@ -1156,7 +1155,7 @@ import json, os, sys, types
 os.environ.update(HG_ROOM="start", HG_ONLY="doors")
 sys.path.insert(0, "blockout")
 import walk_room as W
-CASES = json.loads(sys.stdin.read())                            # [the files' texts, door -> [[flag or 0, the room's id], ...]: what the game does, the ids it has]
+CASES = json.loads(sys.stdin.read())                            # [the files' texts, door -> [[flag or 0, the room's id], ...]: what the game does, the ids it has, flags already set]
 
 class Game:
     game_path, flags, checks = ".", set(), []
@@ -1180,11 +1179,11 @@ W.region_goal = lambda wm, zone: (0, 0)
 W.registered_ids = lambda g: g.ids
 W.height_reading = lambda g, st, plan, what: (0, 0)
 said = []
-for files, leads, ids in CASES:
+for files, leads, ids, already in CASES:
     for path, text in files.items():
         open(path, "w", encoding="utf-8").write(text)
     g = Game()
-    g.flags, g.checks, g.leads, g.ids = set(), [], leads, {*ids}
+    g.flags, g.checks, g.leads, g.ids = {*already}, [], leads, {*ids}
     W.run(g)
     said.append({"checks": g.checks, "left": sorted(g.flags), "doors": json.load(open(W.RM.Room("start").out / "walk_doors.json"))["doors"]})
 print(json.dumps(said))
@@ -1200,19 +1199,20 @@ def test_the_room_walk_goes_through_a_door_in_each_of_its_turns(tmp_path):
     start, hub = (z.file(k, "toml").read_text(encoding="utf-8") for k in ("start", "hub"))
     turns, stays, shut = {"to_hub": [[0, 32001], [flood, 32003]]}, {"to_hub": [[0, 32001]]}, f"requires_flag_clear = {flood}\n"
 
-    def case(leads, gate="", more="", ids=every):
-        texts = start.replace('name = "to_hub"\n', 'name = "to_hub"\n' + gate), hub + "\n" + more
-        return [{z.file(k, "toml").relative_to(z.dir).as_posix(): t for k, t in zip(("start", "hub"), texts)}, leads, ids]
+    def case(leads, gate="", more="", ids=every, already=(), turns=True):
+        texts = (start if turns else re.sub(r"later = .*\n", "", start)).replace('name = "to_hub"\n', 'name = "to_hub"\n' + gate), hub + "\n" + more
+        return [{z.file(k, "toml").relative_to(z.dir).as_posix(): t for k, t in zip(("start", "hub"), texts)}, leads, ids, already]
     scene = f"[[cutscene]]\nrequires_flag_clear = {flood}\nsteps = []\n"
-    right, dead, absent, by_flag, locked, by_scene, both, entry = json.loads(_tool(z, "-c", WALK, stdin=json.dumps([
+    right, dead, absent, by_flag, locked, by_scene, both, alone, entry, wet = json.loads(_tool(z, "-c", WALK, stdin=json.dumps([
         case(turns), case(stays), case(stays, ids=every[:3]), case(stays, shut), case(stays, 'blocked = true\nblocked_say = "Locked."\n'), case(turns, more=scene),
-        case(stays, shut, scene), case(turns, more='[[on_entry]]\nflag = 12015\nmessage = "Wet."\n')])).splitlines()[-1])
+        case(stays, shut, scene), case(stays, shut, scene, turns=False), case(turns, more='[[on_entry]]\nflag = 12015\nmessage = "Wet."\n'), case(turns, already=[flood])])).splitlines()[-1])
     assert right["checks"] == [[True, "start door to_hub: lands in ZT_HUB on its entrance-1 arrival"], [True, f"start door to_hub flag {flood}: lands in ZT_HUB_AFTER on its entrance-1 arrival"]]
     assert right["left"] == [] and [(d["to"], d["flags"]) for d in right["doors"]] == [(32001, []), (32003, [flood])]
+    assert wet == right                                                                                           # a room behind another door had set the flag
     assert [ok for ok, _what in dead["checks"]] == [True, False]                                                  # a door that does not turn in the game
     assert [[d.get("skipped") for d in got["doors"]] for got in (absent, by_flag, locked)] == [[None, "not deployed"], [None, "shut by then"], ["shut", "shut"]]
     assert [(d["to"], d["field"]) for d in by_scene["doors"]] == [(32003, 32003)] and all(ok for ok, _what in by_scene["checks"]) and by_scene["left"] == [flood]       # its own scene raises it,
-    assert [d.get("skipped") for d in both["doors"]] == ["shut by then"] and entry["left"] == [12015]             # and that may shut the door; an entry row is kept out by its own flag
+    assert [d.get("skipped") for got in (both, alone) for d in got["doors"]] == ["shut by then"] * 2 and entry["left"] == [12015]      # and that may shut the door; an entry row is kept out by its own flag
 
 
 def test_a_door_that_changed_its_name_can_be_wired_again(tmp_path):

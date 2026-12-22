@@ -203,6 +203,17 @@ class Zone:
         return out
 
     @cached_property
+    def guessed(self):
+        """{the id of a scene: the ids of the beats}: which of the two comes first is a guess, and it matters. The beat turns a room, and the scene turns one too
+        or plays in one that changes."""
+        turning, changing, out = {*self.turning}, {self.base(k) for k, r in self.rooms.items() if r.get("from")}, {}
+        for step in self._steps:
+            beats = [s.id or f"in {' and '.join(sorted(s.rooms))}" for s in step.unsaid if turning & {*s.sets, *s.clears}]
+            if beats and (turning & {*step.sets} or changing & {self.base(k) for k in step.rooms}):
+                out[step.id] = beats
+        return out
+
+    @cached_property
     def placed(self):
         """The flags that have a place in the story: a beat or a scene sets them."""
         return {f for step in self._steps for f in step.sets}

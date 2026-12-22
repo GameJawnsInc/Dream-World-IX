@@ -565,7 +565,7 @@ def check_turns(zone, files, walked, others=(), camps=()):
                     continue
                 plan, built = R.leads(zone, dst, flags), doors.leads(ex, dst, flags)
                 then = R.leads(zone, dst, (flags | {doors.flag(f) for f in _named(g.get("set_flags"))}) - {doors.flag(f) for f in _named(g.get("set_flags"), on=False)})
-                if gate is False and plan == built and then not in (built, None):
+                if plan == built and then not in (built, None):
                     wrong.setdefault("itself", (then, built))
                 if plan is None:
                     if gate is False:                               # one that waits for a lever or a chest may wait long enough
@@ -766,7 +766,7 @@ def check_beats(zone, story=None):
         elif now not in (room, None) and not R.there(zone, room, flags):
             yield Finding("warning", where, f"plays in {room}, which has been {now} since {zone.rooms[now].get('from')} was set")
     for step, flags in zip(zone.told, zone.begins):
-        for room in sorted(step.rooms) if step.beat is None else ():                              # it may play in what it makes of its room itself
+        for room in sorted(step.rooms) if step.beat is None and step.id not in zone.guessed else ():             # it may play in what it makes of its room itself
             if not R.there(zone, room, (flags | {*step.sets}) - {*step.clears}):
                 yield from misplaced(f"scene {step.id}", room, flags, flags)
     got = {by_name.get(part.get("room")) for scene in (story or {}).get("scene", []) for part in scene.get("part", [])}
@@ -860,11 +860,6 @@ def check_states(zone, walked, story_flags_set=None):
                                                      f"last of all, and the doors of the room where that happens are not looked at. Write a [[beat]] with its room and sets = [\"{flag}\"]")
         elif story_flags_set is not None and flag not in story_flags_set:
             yield Finding("warning", f"flag {flag}", f"nothing in story.toml sets it, and {wait}")
-        for step in (step for step in zone.told if flag in step.sets):
-            unsaid = [s.id or f"in {' and '.join(s.rooms)}" for s in step.unsaid if {*s.sets, *s.clears} & {*zone.turning}]
-            if unsaid:
-                yield Finding("warning", f"flag {flag}", f"the scene {step.id} of story.toml sets it and has no beat, and nothing says whether that comes before or after the beat{'s' * (len(unsaid) > 1)} "
-                                                         f"{', '.join(unsaid)}: the order of the changes is a guess. Give a scene and its beat one id, or write a [[beat]] for this one")
         if _norm(flag) not in numbered and not all(zone.rooms[k].get("by_scene") for k in rooms):
             yield Finding("warning", f"flag {flag}", f"has no number yet ([[flag]]), and {wait}: `zone.py rooms` would write the rows of those doors switched off, so a door goes on leading to the "
                                                      "old room and a doorway to a room that is not there yet stands open. And a door that names the flag by a number alone is not checked")
@@ -1430,6 +1425,11 @@ def check_story(zone, story):
     by_name = {r["name"]: (k, r.get("leader")) for k, r in zone.rooms.items()}
     beats, place = {b.get("id"): b.get("room") for b in zone.beats}, {zone.scene_of(b.get("id")): n for n, b in reversed(list(enumerate(zone.beats)))}
     both = [sid for sid, _rooms, _sets in zone.script if sid in place]
+    if zone.guessed:
+        scenes, them = [*zone.guessed], list(dict.fromkeys(b for beats in zone.guessed.values() for b in beats))
+        yield Finding("warning", "story.toml", f"nothing says whether the scene{'s' * (len(scenes) > 1)} {', '.join(scenes[:4])}{', ...' * (len(scenes) > 4)} {'come' if len(scenes) > 1 else 'comes'} before "
+                                               f"or after {', '.join(them[:4])}{', ...' * (len(them) > 4)} of the plan's beats, and rooms change there: the order is a guess, in the doors' rows too. Give "
+                                               "a scene and its beat one id, or write a [[beat]] for a scene that has none")
     for one, two in [(one, two) for one, two in zip(both, both[1:]) if place[two] < place[one]][:1]:
         yield Finding("warning", "story.toml", f"has the scene {one} before {two}, and the plan has those beats the other way round. The doors are judged by the plan: make them say the same")
     for scene in story["scene"]:
