@@ -28,6 +28,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - Adding an existing room to a campaign drew only the doors written whole in its `field.toml`. A door whose place and
   destination stand in the room's `scene.toml` is now drawn too.
 
+### Fixed — a door, person or trigger written with one bracket
+
+- `[gateway]`, `[npc]`, `[event]` or `[marker]` in a `field.toml` where `[[gateway]]` was meant was dropped without a word as
+  soon as the room had a `scene.toml`: the door never turned, the person was not there. The file is refused now, with the
+  table's name.
+
 ### Fixed — a menu row that leads to a room nobody has
 
 - `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign

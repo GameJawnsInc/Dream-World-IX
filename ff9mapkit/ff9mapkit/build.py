@@ -411,6 +411,10 @@ class FieldProject:
                 raise
             raise FieldTomlError(e, hint) from e
         _fileformat.upgrade(base, "field", where=p.name)
+        for key in _ENTITY_LISTS:                  # one table where a list goes: the join below would drop it without a word
+            if isinstance(base.get(key), dict):
+                raise ValueError(f"{p.name}: [{key}] is written with one bracket. Write [[{key}]]: a field can have "
+                                 f"several of them.")
         scene = _find_scene(p, base)
         raw = _merge_scene(base, scene) if scene is not None else base
         if _load_instrument is not None:
