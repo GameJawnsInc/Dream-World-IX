@@ -84,7 +84,9 @@ def bake(rebake):
     if rebake or not blend.is_file():
         if not (STUDY / "out" / "roost" / "cam.json").is_file():
             raise SystemExit("the Roost's plan is not built: run  py blockout/run.py --room roost  first")
-        last = sh([BLENDER, "-b", "--factory-startup", "-P", HERE / "roost.py", "--", "--battle", "1"]).strip().splitlines()
+        # (``--finer 1``: the rooms' floors are drawn on a grid three times as fine since the seventh pass, for their joints; a battle
+        # map cannot spend the triangles, and its texture is baked from the same surfaces)
+        last = sh([BLENDER, "-b", "--factory-startup", "-P", HERE / "roost.py", "--", "--battle", "1", "--finer", "1"]).strip().splitlines()
         print("  " + next((ln for ln in last if ln.startswith("battle scene")), last[-1]))
         rebake = True
     if rebake or not (OUT / "arena.json").is_file():

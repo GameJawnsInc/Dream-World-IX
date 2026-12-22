@@ -259,7 +259,10 @@ def sea(VF, img, depth, spec):
         col = col + k * np.stack([ndimage.gaussian_filter(small[..., q] * pure, sg) for q in range(3)], -1)
     body = col / np.maximum(wgt, 1e-6)[..., None]
     # its hue is the palette's lavender whatever the grade did to it (STYLE.md: body #c9c6d8, deep #8e90ad, sunlit top #e9e6ee)
+    # (and never nearly white: there is no light left to paint with, and the open sea of a sunny room came out as cotton)
     v = VF.lum(body)[..., None]
+    low = np.where(v > 0.72, 0.72 + 0.35 * (v - 0.72), v)
+    body, v = body * low / np.maximum(v, 1e-6), low
     q = np.clip((v - 0.35) / 0.4, 0, 1)
     hue = (1 - q) * np.array([0.557, 0.565, 0.678]) / 0.575 + q * np.array([0.788, 0.776, 0.847]) / 0.788
     body = 0.3 * body + 0.7 * v * (1 + 1.2 * (hue - 1))      # (a little stronger: the light and shade painted on it takes some away)

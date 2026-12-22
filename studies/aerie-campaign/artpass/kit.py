@@ -3656,6 +3656,11 @@ def plan_floor(mb, poly, z, colour, *, holes=(), step=25.0, uv=None, mat="rock",
         use, q = np.unique(q, return_inverse=True)
         q = q.reshape(-1, 4)
         X, N = X.ravel()[use], N.ravel()[use]
+
+        def four(f):                                           # the mean of four places in the cell: a joint thinner than the grid was a row of dashes
+            d = 0.27 * step
+            return lambda x, n: sum(np.asarray(f(x + i * d, n + j * d), float) for i, j in ((-1, -0.4), (0.4, -1), (1, 0.4), (-0.4, 1))) / 4.0
+        z, colour = four(z) if callable(z) else z, four(colour) if callable(colour) else colour
     Z = np.broadcast_to(np.asarray(z(X, N) if callable(z) else z, float), X.shape)
     C = np.asarray(colour(X, N) if callable(colour) else colour, float)
     C = np.broadcast_to(C, X.shape + (3,))

@@ -55,7 +55,9 @@ UNDER = 6.0                              # battle units
 def bake(rebake):
     blend = OUT / "scene_battle.blend"
     if rebake or not blend.is_file():
-        log = A.sh([A.BLENDER, "-b", "--factory-startup", "-P", HERE / "shrine.py", "--", "--battle", "1"])
+        # (``--finer 1``: the rooms' floors are drawn on a grid three times as fine since the seventh pass, for their joints; a battle
+        # map cannot spend the triangles, and its texture is baked from the same surfaces)
+        log = A.sh([A.BLENDER, "-b", "--factory-startup", "-P", HERE / "shrine.py", "--", "--battle", "1", "--finer", "1"])
         if "battle scene saved" not in log:
             raise SystemExit(log[-3000:])
         rebake = True
