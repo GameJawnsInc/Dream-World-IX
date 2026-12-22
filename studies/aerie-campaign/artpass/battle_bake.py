@@ -49,6 +49,12 @@ def args():
     ap.add_argument("--tex", type=int, default=4096)
     ap.add_argument("--tex_props", type=int, default=2048)
     ap.add_argument("--samples", type=int, default=96)
+    # (the Shrine's arena, eisenhild_arena.py; the defaults are the Roost's)
+    ap.add_argument("--level", type=float, default=0.0)       # the fight floor's height in the scene: written out as 0
+    ap.add_argument("--ground", default="rock")               # materials whose objects hold the floor and the cliffs
+    ap.add_argument("--drop", default="11")                   # front pieces left out (the Roost's 11: its ribcage)
+    ap.add_argument("--floor_mat", default="")                # only faces of this material are floor ("" = any of the ground's)
+    ap.add_argument("--floor_box", type=float, nargs=4, default=None)   # x0 x1 n0 n1: no face outside it is floor
     return ap.parse_args(argv)
 
 
@@ -114,7 +120,8 @@ def main():
         if o.type == "CAMERA":
             bpy.data.objects.remove(o, do_unlink=True)
     # front piece 11 is the ribcage with its spear and helmet: it lies where the party stands in the battle
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith("_11")]:
+    drop = tuple("_" + p for p in a.drop.split(",") if p)
+    for o in [o for o in bpy.data.objects if o.type == "MESH" and drop and o.name.endswith(drop)]:
         bpy.data.objects.remove(o, do_unlink=True)
     meshes = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith(SKIP)]
     bpy.ops.object.select_all(action="DESELECT")
@@ -126,7 +133,7 @@ def main():
     cx, cz, R = a.cx * STAGE_SCALE, a.cz * STAGE_SCALE, a.radius * STAGE_SCALE
     by = {}
     for o in meshes:
-        k = "ground" if o.name.startswith("rock") else "stone" if o.name.startswith(ROCK) else "props"
+        k = "ground" if o.name.startswith(tuple(a.ground.split(","))) else "stone" if o.name.startswith(ROCK) else "props"
         # (the props are cut 250 short of the rock: a nest whose shelf was cut away hung in the sky)
         if crop(o, cx, cz, R if k != "props" else R - 250 * STAGE_SCALE) == 0:
             bpy.data.objects.remove(o, do_unlink=True)
@@ -141,8 +148,16 @@ def main():
     up, nz = a.floor_up * STAGE_SCALE, a.floor_nz
     # the floor: what faces up at the bowl's height, AND the claw scores cut into it (their sloping sides, down to
     # 120 under it). Left with the rock they are under the floor's level, are dropped, and the sky shows through
+    box = [v * STAGE_SCALE for v in a.floor_box] if a.floor_box else None
+    mats = {i for i, m in enumerate(ground.data.materials) if m.name.startswith(a.floor_mat)}
+
     def floor_face(f):
-        z = f.calc_center_median().z
+        if a.floor_mat and f.material_index not in mats:
+            return False
+        c = f.calc_center_median()
+        if box and not (box[0] <= c.x <= box[1] and box[2] <= c.y <= box[3]):
+            return False
+        z = c.z - a.level * STAGE_SCALE
         # (the paving joints' sloping sides too: left with the rock they were decimated, and drew in the game as
         # white specks along every joint)
         # (down from 8 over the floor only: up to 40 it took the cliffs' sloping feet too, which then drew as dark
@@ -156,7 +171,7 @@ def main():
     lap, edge = set(), {f.index for f in bm.faces if f.index not in is_floor}
     for _ in range(a.rings):
         nxt = {g.index for f in bm.faces if f.index in edge for v in f.verts for g in v.link_faces
-               if g.index in is_floor and g.index not in lap and g.calc_center_median().z > -2 * STAGE_SCALE}
+               if g.index in is_floor and g.index not in lap and g.calc_center_median().z > (a.level - 2) * STAGE_SCALE}
         lap |= nxt
         edge = nxt
     print(f"the wall laps {len(lap)} floor faces at the foot")
@@ -254,7 +269,7 @@ def main():
         for t in me.loop_triangles:
             for li in t.loops:
                 v = me.vertices[me.loops[li].vertex_index].co
-                P.append([v.x / STAGE_SCALE, v.y / STAGE_SCALE, v.z / STAGE_SCALE])
+                P.append([v.x / STAGE_SCALE, v.y / STAGE_SCALE, v.z / STAGE_SCALE - a.level])
                 U.append([uv[li].uv.x, uv[li].uv.y])
                 n = t.normal
                 N.append([n.x, n.y, n.z])
