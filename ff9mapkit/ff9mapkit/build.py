@@ -6433,14 +6433,19 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
             p.append(f"{where}: {both[0]!r} is in both show and hide -- an overlay is visible in one state")
     anims = row.get("anim", [])
     if not isinstance(anims, list):
-        p.append(f"{where}: anim must be a list of {{ index, range = [first, last] }} tables")
+        p.append(f"{where}: anim must be a list of {{ name = ... }} or {{ index, range = [first, last] }} tables")
         anims = []
+    fld = raw.get("field") if isinstance(raw.get("field"), dict) else {}
+    donor = "verbatim_eb" in raw or bool(fld.get("bgs") or fld.get("borrow_bg"))   # it draws the game's scene, not ours
     for a in anims:
         rng = a.get("range") if isinstance(a, dict) else None
-        if not (isinstance(a, dict) and isinstance(a.get("index"), int) and not isinstance(a.get("index"), bool)
+        if isinstance(a, dict) and "name" in a:
+            p += [f"{where}: {why}" for why in _own_anim_problems(raw, a, donor)]
+        elif not (isinstance(a, dict) and isinstance(a.get("index"), int) and not isinstance(a.get("index"), bool)
                 and a["index"] >= 0 and isinstance(rng, list) and len(rng) == 2
                 and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in rng)):
-            p.append(f"{where}: anim rows are {{ index = <anim>, range = [first, last] }} (frames 0-255)")
+            p.append(f"{where}: anim rows are {{ name = <a [[tile_animation]]> }} in a room with its own art, or "
+                     f"{{ index = <anim>, range = [first, last] }} (frames 0-255) for the donor's on a --native fork")
             continue
         bad = sorted(set(a) - set(_mechanism.ANIM_KEYS))
         if bad:
@@ -6458,6 +6463,10 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
     if len(idx) != len(set(idx)):
         p.append(f"{where}: anim {sorted({i for i in idx if idx.count(i) > 1})} listed twice -- the second play "
                  f"replaces the first, whose stop marker is never read")
+    named_anims = [a["name"] for a in anims if isinstance(a, dict) and isinstance(a.get("name"), str)]
+    if len(named_anims) != len(set(named_anims)):
+        p.append(f"{where}: anim {sorted({n for n in named_anims if named_anims.count(n) > 1})} listed twice -- the "
+                 f"second play replaces the first, whose stop marker is never read")
     for key in _MECH_PICKS:
         pk = row.get(key)
         if pk is None:
@@ -6484,10 +6493,9 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
     if "verbatim_eb" in raw:
         p.append(f"{where}: a verbatim fork ships the donor's script whole -- not supported yet (fork it --native "
                  f"or --editable)")
-    fld = raw.get("field") or {}
-    if anims and not fld.get("bgs"):
-        p.append(f"{where}: anim plays a DONOR tile animation, which only a --native fork's scene carries; on another "
-                 f"field use show / hide")
+    if any(isinstance(a, dict) and "index" in a and "name" not in a for a in anims) and not fld.get("bgs"):
+        p.append(f"{where}: anim = {{ index = ... }} plays a DONOR tile animation, which only a --native fork's scene "
+                 f"carries; a room with its own art names one of its [[tile_animation]] rows: {{ name = ... }}")
     named = [x for k in ("show", "hide") for x in (row.get(k) or []) if isinstance(x, str)] \
         if all(isinstance(row.get(k, []), list) for k in ("show", "hide")) else []
     if named and (fld.get("borrow_bg") or fld.get("bgs")):
@@ -6504,8 +6512,34 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
     return p
 
 
+def _own_anim_problems(raw: dict, a: dict, donor: bool) -> list:
+    """What is wrong with ``anim = { name = ... }``: the room's own ``[[tile_animation]]``, played once by the mechanism."""
+    name = a["name"]
+    if not isinstance(name, str) or not name:
+        return [f"anim name = {name!r} -- the `name` of one of the room's [[tile_animation]] rows"]
+    p = [f"anim {name!r} takes a name OR an index, not both"] if "index" in a else []
+    if donor:
+        return p + [f"anim {name!r}: this field draws the game's own scene, which has no [[tile_animation]] of yours -- "
+                    f"give the donor's animation by index"]
+    rows = raw.get("tile_animation")
+    row = next((r for r in rows if isinstance(r, dict) and r.get("name") == name), None) if isinstance(rows, list) else None
+    if row is None:
+        return p + [f"anim {name!r} names no [[tile_animation]]"]
+    n = len(row["images"]) if isinstance(row.get("images"), list) else 0     # its own shape is reported there
+    rng = a.get("range", [0, n - 1])
+    if not (isinstance(rng, list) and len(rng) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in rng)):
+        return p + [f"anim {name!r}: range = [first, last], two of its pictures (left out: all of them, in order)"]
+    st = a.get("settle", "last")
+    out = [v for v in rng + ([st] if isinstance(st, int) and not isinstance(st, bool) else []) if n and not 0 <= v < n]
+    if out:
+        p.append(f"anim {name!r}: picture {out[0]} -- it has {n}, 0 to {n - 1} (the engine reads past the list unchecked "
+                 f"and throws)")
+    return p
+
+
 def _mechanism_refs(raw: dict) -> list:
-    """``(where, name, option)`` for every option that pulls a mechanism: [[choice]] options and [ate] options. Never
+    """``(where, name, row)`` for everything that pulls a mechanism: [[choice]] and [ate] options, and a scene's
+    ``{ mechanism = "<name>" }`` step. Never
     raises on a malformed table (lint's never-crash contract): a non-list ``options`` is skipped, a non-string name is
     returned as is for :func:`_validate_mechanisms` to report."""
     def opts(tbl):
@@ -6520,7 +6554,19 @@ def _mechanism_refs(raw: dict) -> list:
     for oi, opt in enumerate(opts(raw.get("ate"))):
         if isinstance(opt, dict) and "mechanism" in opt:
             out.append((f"[ate] option {oi}", opt["mechanism"], opt))
+    for ci, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        steps = cs.get("steps")
+        for si, s in enumerate(steps if isinstance(steps, list) else []):
+            if isinstance(s, dict) and "mechanism" in s:
+                out.append((f"[[cutscene]] #{ci} step {si}", s["mechanism"], s))
     return out
+
+
+def _resolve_mechanism_steps(steps, bodies: dict) -> list:
+    """A scene's ``{ mechanism = "<name>" }`` steps with that mechanism's own bytes in them (``_code``): what pulling it
+    from a menu or its press zone runs, in the scene's locked entry."""
+    return [{**s, "_code": bodies[s["mechanism"]]} if isinstance(s, dict) and s.get("mechanism") in bodies else s
+            for s in steps]
 
 
 def _option_flag_writes(opt: dict) -> dict:
@@ -6565,6 +6611,17 @@ def _validate_mechanisms(project: FieldProject, problems: list) -> None:
                 problems.append(f"{where}: writes flag {flag_of[ref]} AND pulls [[mechanism]] {ref!r}, whose state that "
                                 f"flag is -- the write lands first, so the pull sees it already set and never runs. "
                                 f"Drop the set_flag: the pull sets it")
+    for ci, cs in enumerate(_cutscene.blocks(project.raw.get("cutscene"))):
+        written = set()                                    # flags this scene has already set by the time it pulls
+        for si, s in enumerate(cs.get("steps") if isinstance(cs.get("steps"), list) else []):
+            if not isinstance(s, dict):
+                continue
+            ref = s.get("mechanism")
+            if isinstance(ref, str) and flag_of.get(ref) in written:
+                problems.append(f"[[cutscene]] #{ci} step {si}: pulls [[mechanism]] {ref!r}, but an earlier step sets flag "
+                                f"{flag_of[ref]}, which is its state -- the pull sees it already set and nothing moves. "
+                                f"Drop that set_flag: the pull sets it")
+            written |= set(_option_flag_writes(s))
     choices = project.raw.get("choice")
     for ci, ch in enumerate(choices if isinstance(choices, list) else []):
         if not isinstance(ch, dict) or (ch.get("trigger") or "action") != "walk" or "flag" not in ch:
@@ -6579,11 +6636,12 @@ def _validate_mechanisms(project: FieldProject, problems: list) -> None:
     for r in rows:
         if isinstance(r, dict) and isinstance(r.get("anim"), list):
             for a in r["anim"]:
-                if isinstance(a, dict) and isinstance(a.get("index"), int):
-                    by_anim.setdefault(a["index"], []).append(str(r.get("name")))
-    for idx, names in sorted(by_anim.items()):
+                key = (a["name"] if isinstance(a.get("name"), str) else a.get("index")) if isinstance(a, dict) else None
+                if isinstance(key, (str, int)):
+                    by_anim.setdefault(key, []).append(str(r.get("name")))
+    for idx, names in sorted(by_anim.items(), key=lambda kv: str(kv[0])):
         if len(set(names)) > 1:
-            problems.append(f"[[mechanism]] {', '.join(map(repr, sorted(set(names))))} all play anim {idx} -- one "
+            problems.append(f"[[mechanism]] {', '.join(map(repr, sorted(set(names))))} all play anim {idx!r} -- one "
                             f"animation has one resting frame and one stop marker; give it to one mechanism")
 
 
@@ -6637,7 +6695,8 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
     """Every ``[[mechanism]]`` resolved to a :class:`content.mechanism.Mechanism` against ``wmesh`` (resolved here when
     None): layer images -> overlay indices, ``open`` / ``close`` pickers -> triangle ids on the BUILT mesh (a ``floor`` /
     ``zone`` picks by centroid exactly as [[surface]] does; ``tris`` are ids, checked against the mesh), donor animations
-    checked against a --native .bgs (index, every frame of the range, a frame ``settle``), and the scene's load state.
+    checked against a --native .bgs (index, every frame of the range, a frame ``settle``), the room's own by their
+    ``[[tile_animation]]`` name (its id from :func:`tile_animation_layout`), and the scene's load state.
     Raises BuildError on anything the engine would throw on."""
     rows = project.raw.get("mechanism") or []
     if not rows:
@@ -6663,6 +6722,7 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
                    else None if project.field.get("borrow_bg") else frozenset())
     load_closed = (frozenset(i for i, t in enumerate(mesh.tris) if not t.tri_flags & 1) if mesh is not None
                    else frozenset())
+    own = {t.name: (i, len(t.frames)) for t, i, _base in tile_animation_layout(project)}
     out = []
     for row in rows:
         where = f"[[mechanism]] {row['name']!r}"
@@ -6693,6 +6753,12 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
             picks[key] = sorted(picked)
         anims = []
         for a in row.get("anim", []) or []:
+            if "name" in a:
+                idx, n = own[a["name"]]
+                first, last = (int(v) for v in a.get("range", (0, n - 1)))
+                anims.append(_mechanism.Anim(idx, first, last, int(a.get("speed", _mechanism.DEFAULT_SPEED)),
+                                             a.get("settle", "last"), own=True))
+                continue
             idx, (first, last) = int(a["index"]), (int(a["range"][0]), int(a["range"][1]))
             hold = 1
             if scene is not None:
@@ -6876,7 +6942,8 @@ def _lint_mechanism_flags(raw: dict) -> list:
     """Logic notes on a mechanism's flag (no walkmesh needed): two mechanisms on ONE flag replay each other's ON state
     (pulling either shows both on the next entry), and another writer of the flag (an [[event]], a [[choice]] option's
     set_flag, a [[chest]], a cutscene step) changes the room only on the NEXT entry -- the replay draws it, but nothing
-    plays the change now. Pull the mechanism from a [[choice]] option instead (`mechanism = "<name>"`)."""
+    plays the change now. Pull the mechanism from a [[choice]] option instead (`mechanism = "<name>"`), or from the scene itself (a ``mechanism``
+    step); a scene that does so may name the flag as its own too."""
     out, by_flag = [], {}
     rows = raw.get("mechanism")
     for row in rows if isinstance(rows, list) else []:
@@ -6919,13 +6986,14 @@ def _lint_mechanism_flags(raw: dict) -> list:
                 writers += set_flags_of(o, f"[[choice]] #{c} option {oi}")
     for k, chest in enumerate(rows_of("chest")):
         writers += [(flag_of(chest.get("flag")), f"[[chest]] #{k}")]
+    state_of = {str(r["name"]): r.get("flag") for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)}
     for cs in _cutscene.blocks(raw.get("cutscene")):
-        for j, st in enumerate(cs.get("steps", []) or []):
-            if isinstance(st, dict):
-                writers += [(flag_of(st.get("set_flag")), f"cutscene step #{j}")]
-        if cs.get("once", True):
-            writers += [(flag_of(cs.get("flag")), "cutscene (its once flag)")]
-        writers += set_flags_of(cs, "cutscene")
+        steps = [st for st in (cs.get("steps") if isinstance(cs.get("steps"), list) else []) if isinstance(st, dict)]
+        here = {state_of.get(st["mechanism"]) for st in steps if isinstance(st.get("mechanism"), str)}   # it pulls them
+        for j, st in enumerate(steps):
+            writers += [(flag_of(st.get("set_flag")), f"cutscene step #{j}")]
+        ends = [(flag_of(cs.get("flag")), "cutscene (its once flag)")] if cs.get("once", True) else []
+        writers += [w for w in ends + set_flags_of(cs, "cutscene") if w[0] not in here]
     for k, h in enumerate(rows_of("on_entry")):
         writers += set_flags_of(h, f"[[on_entry]] #{k}")
         if h.get("once", True):
@@ -10403,6 +10471,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             continue
         c_steps = _resolve_conductor_steps(cs["steps"], project, cast=[str(a) for a in cast],
                                            walkmesh=walkmesh, beat=_scene_beat(cs))
+        c_steps = _resolve_mechanism_steps(c_steps, _mech_bodies)
         c_fclass, c_fidx = _cutscene.once_flag_for(cs, _k)     # GLOB (once ever) or MAP (per-visit)
         if "flag" not in cs and cs.get("once", True):
             c_fidx = _auto.cutscene(_k)        # single-field: safe-band auto (skips authored flags);
@@ -10435,7 +10504,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         cs_once_flag = None
         if cs.get("once", True):
             cs_once_flag = int(cs["flag"]) if "flag" in cs else _auto.cutscene(_k)
-        steps = [_cutscene.compile_steps(_resolve_camera_steps(cs["steps"], project), _cs_slices[_k],
+        steps = [_cutscene.compile_steps(_resolve_mechanism_steps(_resolve_camera_steps(cs["steps"], project),
+                                                                  _mech_bodies), _cs_slices[_k],
                                           say_flags=cs_say_flags)]
         then_warp = int(cs["then_warp"]) if cs.get("then_warp") else None
         _, cs_gate, cs_end = _cutscene_story_bits(cs)      # the director gate + story advance (#13)

@@ -6,7 +6,8 @@ Layers under test:
   * validate -- the pictures exist, two files never ship under one name, and a novel scene stays inside 256 overlays;
   * build_field -- the .bgx and the .eb of a built room TOGETHER, played through ``_Engine``: a transcription of the
     engine's load, tile ops and animation service. It says what the game shows on every tick, which neither file says
-    alone.
+    alone;
+  * a DOOR -- the same pictures named by a ``[[mechanism]]``, played once when it is pulled -- through the same model.
 
 The build half needs a field script to inject into, and the kit's own comes from the user's game. ``_blank`` is a
 stand-in written here (no game bytes) with just the anchors the builder looks for, so these run on any checkout; the last
@@ -20,6 +21,7 @@ import pytest
 from PIL import Image
 
 from ff9mapkit import build
+from ff9mapkit.content import mechanism as M
 from ff9mapkit.content import npc as N
 from ff9mapkit.content import tile_animation as T
 from ff9mapkit.eb import EbScript, opcodes
@@ -213,7 +215,10 @@ def _blank(lang="us") -> bytes:
                              + opcodes.encode(0x1D, 0, 0) + opcodes.encode(0x2C)
                              + opcodes.encode(N.SET_HEAD_FOCUS_MASK, 0, 0) + opcodes.RETURN),
                             (1, opcodes.wait(1) + opcodes.RETURN)])
-    entries = [main, player] + [b""] * 10
+    return _script([main, player] + [b""] * 10)
+
+
+def _script(entries) -> bytes:
     head = bytearray(0x80)
     head[0:2], head[3] = b"EV", len(entries)
     table, blob = bytearray(), bytearray()
@@ -266,12 +271,19 @@ class _Engine:
                 self.visible[t] = False
             shown = an["cur"] >> 8
             self.visible[an["targets"][shown]] = True
+            if an["hold"][shown] < 0:                                      # the stop marker of a play-once range
+                an["hold"][shown] = an["counter"] = 0
+                an["flags"] &= ~self.UNFINISHED
+                break                                                      # ``return 1``: the later ones miss this tick
             an["counter"] += 1
             if an["counter"] >= an["hold"][shown]:
                 an["counter"] = 0
                 an["cur"] += an["rate"]
                 if an["cur"] >> 8 >= len(an["targets"]):
                     an["cur"] = 0
+                    an["flags"] &= ~self.UNFINISHED
+                elif an["cur"] < 0:
+                    an["cur"] = len(an["targets"]) - 1 << 8
                     an["flags"] &= ~self.UNFINISHED
         return [self.overlays[i].image for i, on in self.visible.items() if on]     # what is on screen, by file name
 
@@ -366,3 +378,166 @@ def test_the_real_template_starts_it_first_in_main_init(tmp_path):
     assert T.resolve(p.raw)[0].ops(0) in raw[f.abs_start:f.abs_end]
     ops = [op for op, _a in _ops(raw, 0)]
     assert ops.index(0x5F) < ops.index(0xEC)                               # before the first fade
+
+
+# ============================================================================ a door: the same pictures, played once
+
+DOOR = FLAG.replace('"flag"', '"gate"').replace("[100, 60]", "[40, 60]").replace("art/f", "art/d")
+PULL = """
+[[mechanism]]
+name = "gate"
+flag = 8800
+mode = "toggle"
+zone = [[-900, -600], [-700, -600], [-700, -800], [-900, -800]]
+anim = [{ name = "gate", speed = 128, settle = "hidden" }]
+show = ["front.png"]
+open = { zone = [[0, -50], [1200, -50], [1200, -1000], [0, -1000]] }
+"""
+
+
+def _door_room(tmp_path, extra="", pull=PULL):
+    (tmp_path / "art").mkdir(exist_ok=True)
+    for i in range(4):
+        _png(tmp_path / "art" / f"d{i}.png", (64, 32))
+    return _project(tmp_path, DOOR + extra + pull)
+
+
+class _Stage(_Engine):
+    """The model with the ops a mechanism uses as well (``FieldMap.EBG_*``), run from its bytes: a Wait is that many
+    ticks, and ``seen`` is the screen on each of them."""
+
+    def op(self, op, a):
+        a = [v - 65536 if v >= 32768 else v for v in a]
+        if op == 0x5B:                                                     # ShowTile
+            self.visible[a[0]] = bool(a[1])
+        elif op == 0x63:                                                   # SetTileAnimationPause
+            self.anims[a[0]]["hold"][a[1]] = a[2]
+        elif op == 0x65:                                                   # RunTileAnimationEx
+            an = self.anims[a[0]]
+            an.update(flags=an["flags"] | self.ANIMATE | self.UNFINISHED, cur=a[1] << 8, counter=0)
+            an["hold"][a[2]] = -1
+            if (an["rate"] > 0 and a[2] < a[1]) or (an["rate"] < 0 and a[2] > a[1]):
+                an["rate"] = -an["rate"]
+        elif op in (0xE7, 0xCA):                                           # SetTileAnimationFrame, ResetTileAnimation
+            an, shown = self.anims[a[0]], (a[1] if op == 0xE7 else 0 if a[1] else -1)
+            an["flags"] = self.SINGLE
+            if op == 0xCA:
+                an.update(cur=0, rate=256, counter=0)
+            for i, target in enumerate(an["targets"]):
+                self.visible[target] = i == shown
+        elif op != 0x9A:                                                   # EnablePathTriangle: the floor, not the screen
+            super().op(op, a)
+
+    def run(self, code) -> list:
+        s = EbScript.from_bytes(_script([pack_entry(0, [(0, code + opcodes.RETURN)])]))
+        seen = []
+        for i in s.instrs(s.entry(0).func_by_tag(0)):
+            if i.op == 0x22:
+                seen += [self.tick() for _ in range(i.args[0])]
+            elif i.op != 0x04:
+                self.op(i.op, list(i.args))
+        return seen
+
+
+def _staged(p, tmp_path):
+    scene, ebs = _build(p, tmp_path)
+    (m,) = build.resolve_mechanisms(p)
+    return m, _Stage(scene.read_text(encoding="utf-8")), ebs[0].read_bytes()
+
+
+def _on(e) -> list:
+    return [e.overlays[i].image for i, on in e.visible.items() if on]
+
+
+def test_a_door_is_shut_on_entry_and_the_open_one_is_hidden(tmp_path, standin):
+    p = _door_room(tmp_path)
+    m, e, raw = _staged(p, tmp_path)
+    assert len(_on(e)) == 6                                                # a .bgx loads all of it visible at once
+    f = EbScript.from_bytes(raw).entry(0).func_by_tag(0)
+    assert M.replay_block(m) in raw[f.abs_start:f.abs_end]                 # and the entry draws one state or the other
+    e.run(M.settle(m, False))
+    assert _on(e) == ["base.png", "d0.png"] == e.tick()
+    e = _staged(p, tmp_path)[1]                                            # a later entry, the flag set
+    e.run(M.settle(m, True))
+    assert _on(e) == ["base.png", "front.png"] == e.tick()
+
+
+def test_a_door_opens_once_picture_by_picture_and_ends_as_a_later_entry_finds_it(tmp_path, standin):
+    p = _door_room(tmp_path)
+    m, e, _raw = _staged(p, tmp_path)
+    e.run(M.settle(m, False))
+    seen = e.run(M.transition(m, True))
+    assert seen == [["base.png", f"d{min(t // 2, 3)}.png"] for t in range(7)]     # two ticks each, never none, never two
+    after = _on(e)
+    assert after == ["base.png", "front.png"] == e.tick()
+    fresh = _staged(p, tmp_path)[1]
+    fresh.run(M.settle(m, True))
+    assert _on(fresh) == after
+
+
+def test_a_toggled_door_shuts_backwards_with_the_open_one_already_gone(tmp_path, standin):
+    p = _door_room(tmp_path)
+    m, e, _raw = _staged(p, tmp_path)
+    e.run(M.settle(m, True))
+    seen = e.run(M.transition(m, False))
+    # the engine's own arithmetic, stock's doors too: half a picture back from 3.0 is 2.5, which shows picture 2
+    assert seen == [["base.png", f"d{max(3 - (t + 1) // 2, 0)}.png"] for t in range(7)]
+    assert _on(e) == ["base.png", "d0.png"] == e.tick()
+    assert e.run(M.transition(m, True)) == [["base.png", f"d{min(t // 2, 3)}.png"] for t in range(7)]     # and again
+
+
+def test_a_door_gets_the_highest_number_and_costs_a_flag_nothing(tmp_path, standin):
+    """The service returns early on the tick a play-once animation ends, so every later one would miss it: a door the
+    author wrote BEFORE a flag still comes after it."""
+    p = _door_room(tmp_path, FLAG)
+    assert [(t.name, i, t.once) for t, i, _b in build.tile_animation_layout(p)] == [("flag", 0, False), ("gate", 1, True)]
+    m, e, raw = _staged(p, tmp_path)
+    assert m.anims[0].index == 1
+    f = EbScript.from_bytes(raw).entry(0).func_by_tag(0)
+    starts = T.resolve(p.raw)[0].ops(0)
+    assert raw[f.abs_start:f.abs_end].count(starts) == 1 and T.resolve(p.raw)[1].ops(1) == b""
+    e.run(starts + M.settle(m, False))
+    flag = [s[1] for s in e.run(M.transition(m, True)) + [e.tick() for _ in range(5)]
+            for s in [[x for x in s if x == "base.png" or x.startswith("f") and x != "front.png"]]]
+    assert flag == [f"f{t // 2 % 4}.png" for t in range(12)]
+
+
+def _mech_problems(p):
+    out = []
+    build._validate_mechanisms(p, out)
+    return out
+
+
+@pytest.mark.parametrize("anim, says", [
+    ('{ name = "gat" }', "names no [[tile_animation]]"),
+    ('{ name = "" }', "the `name` of one of"),
+    ('{ name = "gate", index = 0 }', "a name OR an index"),
+    ('{ name = "gate", range = [0, 4] }', "picture 4 -- it has 4, 0 to 3"),
+    ('{ name = "gate", range = [0] }', "range = [first, last]"),
+    ('{ name = "gate", settle = 9 }', "picture 9"),
+    ('{ name = "gate", rate = 128 }', "anim key(s) 'rate'"),
+    ('{ name = "gate" }, { name = "gate" }', "listed twice"),
+    ('{ index = 0, range = [0, 3] }', "a room with its own art names one"),
+])
+def test_a_door_row_is_checked(tmp_path, anim, says):
+    p = _door_room(tmp_path, pull=PULL.replace('{ name = "gate", speed = 128, settle = "hidden" }', anim))
+    assert any(says in x for x in _mech_problems(p)), _mech_problems(p)
+
+
+def test_a_good_door_is_silent_and_a_donor_scene_has_none(tmp_path):
+    p = _door_room(tmp_path)
+    assert _mech_problems(p) == [] == T.problems(p.raw)
+    p.raw["field"]["borrow_bg"] = "alxt_map016_at_mrs_0"
+    assert any("the game's own scene" in x for x in _mech_problems(p))
+
+
+def test_a_doors_speed_is_the_mechanisms(tmp_path):
+    p = _door_room(tmp_path)
+    p.raw["tile_animation"][0].update(rate=64, start=1)
+    (why,) = T.problems(p.raw)
+    assert "rate and start" in why and "[[mechanism]] 'gate' plays it once" in why
+
+
+def test_two_mechanisms_cannot_share_a_door(tmp_path):
+    p = _door_room(tmp_path, pull=PULL + PULL.replace('name = "gate"\nflag = 8800', 'name = "other"\nflag = 8801'))
+    assert any("all play anim 'gate'" in x for x in _mech_problems(p)), _mech_problems(p)

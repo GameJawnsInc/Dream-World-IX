@@ -24,6 +24,10 @@ Engine facts this rests on (Memoria v2026.11.09):
 * THE INDEX IS A BYTE: overlay 256 would replace overlay 0, the whole picture. The build counts a novel scene's overlays.
 
 A picture named twice in ``images`` is one overlay shown twice, as a stock frame list may name an overlay twice.
+
+A DOOR IS THE SAME PICTURES PLAYED ONCE. A row that a ``[[mechanism]]`` names (``anim = [{ name = "gate" }]``) is not
+started here: the mechanism plays it when it is pulled and draws its resting picture on every entry. Those rows get the
+highest animation numbers, because the service skips every higher-numbered animation on the tick a play-once one ends.
 """
 from __future__ import annotations
 
@@ -55,6 +59,7 @@ class TileAnimation:
     start: int = 0
     shader: str | None = None
     camera: int = 0
+    once: bool = False                   # a [[mechanism]] plays it: no loop, nothing started on entry
 
     def rows(self) -> list:
         """The pictures as ``[[layers]]`` rows: they are ordinary overlays, laid out and checked as any other."""
@@ -72,7 +77,9 @@ class TileAnimation:
         return [overlay_base + f for f in self.frames]
 
     def ops(self, anim_id: int) -> bytes:
-        """The three ops that start it (Main_Init and the after-battle handler)."""
+        """The three ops that start it (Main_Init and the after-battle handler); none for a mechanism's own."""
+        if self.once:
+            return b""
         return (opcodes.encode(RUN_TILE_ANIMATION, anim_id, self.start)
                 + opcodes.encode(SET_TILE_ANIMATION_FLAGS, anim_id, LOOP)
                 + opcodes.encode(SET_TILE_ANIMATION_SPEED, anim_id, self.rate))
@@ -84,6 +91,18 @@ def _int(v) -> bool:
 
 def _pair(v, low: int) -> bool:
     return isinstance(v, (list, tuple)) and len(v) == 2 and all(_int(n) and n >= low for n in v)
+
+
+def played_by_mechanism(raw: dict) -> dict:
+    """``{animation name: mechanism name}``: the rows a ``[[mechanism]]`` plays. Never raises on a malformed table."""
+    out = {}
+    rows = raw.get("mechanism")
+    for m in rows if isinstance(rows, list) else []:
+        anims = m.get("anim") if isinstance(m, dict) else None
+        for a in anims if isinstance(anims, list) else []:
+            if isinstance(a, dict) and isinstance(a.get("name"), str):
+                out.setdefault(a["name"], m.get("name"))
+    return out
 
 
 def row_problems(row, i: int) -> list:
@@ -135,11 +154,16 @@ def problems(raw: dict) -> list:
         return ["[[tile_animation]] must be an array of tables ([[tile_animation]] rows)"]
     if not rows:
         return []
-    out, names = [], set()
+    out, names, played = [], set(), played_by_mechanism(raw)
     for i, row in enumerate(rows):
         out += row_problems(row, i)
         name = row.get("name") if isinstance(row, dict) else None
         if isinstance(name, str):
+            loop_only = [k for k in ("rate", "start") if k in row] if name in played else []
+            if loop_only:
+                out.append(f"[[tile_animation]] {name!r}: {' and '.join(loop_only)} -- [[mechanism]] {played[name]!r} "
+                           f"plays it once, so its speed and its pictures are set there (anim = [{{ name = {name!r}, "
+                           f"speed = 128, range = [first, last] }}])")
             if name in names:
                 out.append(f"[[tile_animation]] {name!r}: two rows share the name")
             names.add(name)
@@ -153,16 +177,19 @@ def problems(raw: dict) -> list:
 
 
 def resolve(raw: dict) -> list:
-    """The rows as :class:`TileAnimation`, in order. Animation ids are their positions; the overlays follow the
-    ``[[layers]]`` (``build.tile_animation_layout``). Raises ValueError on a bad row (a build that skipped validate)."""
+    """The rows as :class:`TileAnimation`: the loops in order, then the ones a ``[[mechanism]]`` plays (rule: a door's
+    last tick costs every higher-numbered animation a tick, so a door comes last). Animation ids are their positions; the
+    overlays follow the ``[[layers]]`` (``build.tile_animation_layout``). Raises ValueError on a bad row (a build that
+    skipped validate)."""
     bad = problems(raw)
     if bad:
         raise ValueError("; ".join(bad))
-    out = []
-    for row in raw.get("tile_animation") or []:
+    out, played = [], played_by_mechanism(raw)
+    for row in sorted(raw.get("tile_animation") or [], key=lambda r: r["name"] in played):       # stable
         art = tuple(dict.fromkeys(row["images"]))
         out.append(TileAnimation(
             name=row["name"], art=art, frames=tuple(art.index(s) for s in row["images"]),
             position=tuple(row["position"]), size=tuple(row["size"]), z=row["z"], rate=row.get("rate", STOCK_RATE),
-            start=row.get("start", 0), shader=row.get("shader"), camera=row.get("camera", 0)))
+            start=row.get("start", 0), shader=row.get("shader"), camera=row.get("camera", 0),
+            once=row["name"] in played))
     return out

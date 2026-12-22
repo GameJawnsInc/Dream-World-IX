@@ -78,6 +78,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   game's own flip-book, started with the same three script ops, on every entry and after a battle, at the rate the game's
   loops use most (15 pictures a second). For fields that ship their own art. Seen in the game on a
   test copy of a room: it loops at the same speed as the game's own flag and is back after a reload and a battle.
+- A painted door in a room of your own: `[[mechanism]]` plays a `[[tile_animation]]` once when it is pulled
+  (`anim = [{ name = "gate" }]`), opens the floor behind it, and draws the door open or shut on every later entry. Until now
+  only a `--native` fork could play a door, and only the game's own.
 - `build` and `lint` refuse a scene of more than 256 overlays. The game numbers them in one byte, so the 257th silently
   replaced the first layer, the whole picture. Before, only a room with a `[[gauge]]` was checked.
 

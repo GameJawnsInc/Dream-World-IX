@@ -319,6 +319,9 @@ z = 3990                          # just in front of a plate at 4000
   more, because the game numbers them in one byte and the next one would replace the first layer.
 - Once started it runs by itself: dialogue and cutscenes do not stop it. It starts again on every entry and after a
   battle.
+- **A door is the same pictures, played once.** Name the row in a [`[[mechanism]]`](#mechanism-optional-repeatable--levers-lamps-and-bells-that-change-the-room)
+  (`anim = [{ name = "gate" }]`) and it no longer runs by itself: it shows its first picture until the mechanism is pulled,
+  plays through, and stays where the mechanism leaves it. `rate` and `start` are the loop's keys and are refused there.
 - Put the row in the `field.toml`, not the `scene.toml`. It is for fields that ship their own art (novel and `--editable`):
   a `--native`, BG-borrow or verbatim fork draws the game's own scene, and is refused.
 
@@ -2609,21 +2612,21 @@ reply = "The Lantern Quay it is!"    # optional line before the fade
 
 ## `[[mechanism]]` (optional, repeatable) — levers, lamps and bells that change the room
 
-A switch that changes the room **visibly** (tile layers shown or hidden; on a `--native` fork, the donor's own tile
-animation) and **physically** (walkmesh triangles opened or closed), sets a save flag, and **keeps its end state on
+A switch that changes the room **visibly** (tile layers shown or hidden, a painted door played open; on a `--native`
+fork, the donor's own tile animation) and **physically** (walkmesh triangles opened or closed), sets a save flag, and **keeps its end state on
 every later entry**. This is how FF9's own doors and switches work (the Ice Cavern's melting wall, the Gizamaluke bell
 doors, Fossil Roo's track switches).
 
 | key | meaning |
 |---|---|
-| `name` | required: the name a `[[choice]]` option's `mechanism = "…"` uses |
+| `name` | required: the name a `[[choice]]` option's, or a scene step's, `mechanism = "…"` uses |
 | `flag` | required: a `[[flag]]` name or an index — the **save** bit that holds the state (set = ON) |
 | `mode` | `"once"` (default: pulled once, it stays) or `"toggle"` (each pull flips it; an animation plays backwards to go back) |
-| `zone` | optional: 4 `[x, z]` corners — the mechanism's own press region (walk up, press Confirm). Without one, only a `[[choice]]` option pulls it. A `once` mechanism's zone **retires** with its flag: the zone ends the moment it is pulled (its "!" goes with it), and later visits create no zone at all (stock's rule for a solved puzzle) |
+| `zone` | optional: 4 `[x, z]` corners — the mechanism's own press region (walk up, press Confirm). Without one, only a `[[choice]]` option or a [scene's step](#cutscene--cutscene-optional) pulls it. A `once` mechanism's zone **retires** with its flag: the zone ends the moment it is pulled (its "!" goes with it), and later visits create no zone at all (stock's rule for a solved puzzle) |
 | `bubble` | optional (needs a `zone`): the kit's "!" bubble in the zone. Without it the engine may still show its own "!" over the zone (as over any press region) |
 | `show` | overlays visible only when ON: `[[layers]]` images (`"bridge.png"`, by file name or the path as written) or overlay indices. On a `--native` or BG-borrow field, indices only (the donor's overlays are not `[[layers]]`) |
 | `hide` | overlays visible only when OFF |
-| `anim` | `--native` forks only: donor tile animations, `{ index, range = [first, last], speed = 256, settle = "last" }`. `range` may run either way (`[4, 0]` plays backwards); every frame must exist in that animation. `speed` is 16–256 (256 = one frame a tick; stock plays at 80–256): a faster rate can skip the frame the animation must stop on, and a slower one can stall outright under the speed booster, either way it never stops. One animation belongs to one mechanism, and the animation draws its own frames: a `show` / `hide` overlay may not be one of them (use `settle`). `settle` is the ON resting state: `"last"`, `"hidden"` (every frame hidden — for a last frame that is the open doorway, as in 704) or a frame number |
+| `anim` | pictures played once on the pull. In a room with its own art, `{ name = "gate", speed = 128, settle = "hidden" }`: `name` is a `[[tile_animation]]` row, and `range` may be left out (all its pictures, in order). On a `--native` fork, the donor's: `{ index, range = [first, last], speed = 256, settle = "last" }`. `range` may run either way (`[4, 0]` plays backwards); every frame must exist in that animation. `speed` is 16–256 (256 = one frame a tick; stock plays at 80–256): a faster rate can skip the frame the animation must stop on, and a slower one can stall outright under the speed booster, either way it never stops. One animation belongs to one mechanism, and the animation draws its own frames: a `show` / `hide` overlay may not be one of them (use `settle`). `settle` is the ON resting state: `"last"`, `"hidden"` (every frame hidden — for a last frame that is the open doorway, as in 704) or a frame number |
 | `open` | walkmesh triangles walkable only when ON: `{ floor = …, zone = [[x, z], …] }` (picked by centre, exactly as `[[surface]]` picks) or `{ tris = [ids] }` |
 | `close` | walkmesh triangles walkable only when OFF (same pickers) |
 | `sfx` | optional sound id played on the pull (`ff9mapkit sfx-list`) |
@@ -2652,7 +2655,7 @@ any warp.
 throws in-game. An overlay index must be below the layer count (novel and `--editable` fields), the `.bgs` header's
 count (`--native`), or `[field] borrow_scene_counts = [overlays, anims]` (BG-borrow, where it is required). Triangle
 ids are checked against the built walkmesh; an animation's index, every frame of its `range` and a frame `settle`
-against the `.bgs`. `walkmesh verify` and `lint` report a refused index as an error too. Pick triangles with `floor` /
+against the `.bgs`, and a named one against its `images`. `walkmesh verify` and `lint` report a refused index as an error too. Pick triangles with `floor` /
 `zone` where you can: ids change when the walkmesh is rebuilt. Not supported on a verbatim fork yet (the donor's
 script ships whole).
 
@@ -2676,7 +2679,31 @@ prompt = "Lower the bridge?"
 options = [{ text = "Lower it", mechanism = "bridge" }, { text = "Not now" }]
 ```
 
-The example assumes the rest of the room: an `[[npc]]` named `Keeper`, an `obj` walkmesh with a floor named
+**A painted door.** FF9's doors are mostly five opaque pictures of the doorway at its own depth, played once at 256 (a sixth
+of a second) or 128 (a third). Paint the shut door and the ones on the way as a `[[tile_animation]]`, and let the open door
+be what the room already has: ordinary `[[layers]]` a player can walk between.
+
+```toml
+[[tile_animation]]
+name = "gate"
+images = ["art/gate_0.png", "art/gate_1.png", "art/gate_2.png", "art/gate_3.png"]   # shut, then three on the way
+position = [183, 100]
+size = [76, 88]
+z = 2022                          # behind the door posts, in front of the plate
+
+[[mechanism]]
+name = "gate"
+flag = "gate_open"
+zone = [[80, -240], [420, -240], [420, 100], [80, 100]]
+anim = [{ name = "gate", speed = 128, settle = "hidden" }]
+show = ["leaf_west.png", "leaf_east.png"]                       # the open leaves, hidden while it is shut
+open = { zone = [[80, 112], [420, 112], [420, 600], [80, 600]] }   # the floor through the gate
+```
+
+While it is shut nobody can be behind it, so one layer is enough for the moving pictures however deep the door swings. A
+`toggle` going back takes the open door away first and then plays the pictures in reverse.
+
+The first example assumes the rest of the room: an `[[npc]]` named `Keeper`, an `obj` walkmesh with a floor named
 `bridge` (`o bridge`), and `bridge.png` and `gap.png` as `[[layers]]`.
 
 The build warns when the player's spawn, an arrival or an NPC stands on a triangle a mechanism closes in either state
@@ -3223,6 +3250,7 @@ steps = [
 | `camera` | **move the camera** to look at a place: a `[[marker]]` or `[[npc]]` name, or `[x, z]`. Optional `frames` = how long the move takes (1-255, default 30) and `height` = how far above the floor to look (world units; the floor is the walkmesh's, under the place, so a room built at another height aims right). The camera eases there and **stays** until the next `camera` step; `camera = "player"` glides it back to following the player. A scene that ends with the camera still away brings it home itself (16 frames) before the player gets control back. The view can only go where the room's camera can scroll: the build clamps the target to the camera's box (`viewport`, or the painting's scroll bounds), so in a one-screen room a pan barely moves. In a cast scene a `camera` step can run `with_prev` beside a walk. Photo mode's engine laws (`MoveCamera` takes and holds the view, `ReleaseCamera` gives it back). |
 | `draw` / `sheathe` | `true` — show / hide what the actor **holds** (`[[npc]] holds`, one prop; with `sheathed = true` it starts hidden). Instant; put `draw` beside the stance that goes with it (`{ actor = "Steiner", draw = true }`, then `stand = "kamae_swd_2", via = "kamae_swd_1"`). The kit attaches held props again after a battle, as stock's after-battle handler does, so a drawn sword is still in the hand when the room comes back. |
 | `battle` | **start a fight** in the middle of the scene: a battle scene's id (a forked scene's own, or a stock one). The game's own swirl takes the screen, and when the fight is **won** the scene goes on with its next step, still holding control, with its cast where they stood: the talk before a boss, the boss, and the talk after it are one scene. A lost fight never returns (a Game Over, or `[deathrules] on_defeat`); use a scene that cannot be fled, or the steps after it also follow a flight. The room gets its after-battle handler from this step alone. |
+| `mechanism` | **work one of the room's [`[[mechanism]]`](#mechanism-optional-repeatable--levers-lamps-and-bells-that-change-the-room) rows**, by its `name`: a door swings open, a lamp lights. It does what pulling it from its zone or a menu does: its sound, its pictures, its floor, and its flag, which this step sets. The scene goes on when it has stopped moving. It is told once: a `once` mechanism whose flag is already set does nothing, so do not set that flag yourself before the step (`lint` refuses it). One flag can hold the scene and the door together: `requires_flag_clear = "gate_met"` on the scene, `flag = "gate_met"` on the mechanism, and no `set_flags`. |
 | `sound` | play a sound effect by id (`ff9mapkit sfx-list` lists them). Fire and forget: the scene goes on at once, so put it just before the line or the move it goes with. The same sound op the kit's chests and inns play. |
 
 The scene auto-locks control (`DisableMove`…`EnableMove`) unless `owns_control = false`; with

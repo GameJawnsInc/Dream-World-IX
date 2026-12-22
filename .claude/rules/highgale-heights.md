@@ -11,6 +11,7 @@ paths:
 - One sun, `(0.55, 0.30, -0.78)`. Red is Alexandria's: west of the Roost it is seen once, on the far pennant.
 - The gorge and the crack are more than two persons wide. The Shrine and the Watch Steps each keep their own lay of the gorge.
 - The lift stays still for now; a moving one is a later pass. Door runways are parked. A lost boss fight is a plain Game Over.
+- The Spur Gate is shut until S11 is over and open from then on. `gate_met` is both; never give the gate a flag of its own.
 - S07 plays by itself on the shrine's lower shelf. The Bells' signal reader is a double agent.
 - Set fights on the path, random ones only on top. The two bosses' size.
 - S12: "It sounds like you doubted ever encountering me here." stays as it is (asked twice).

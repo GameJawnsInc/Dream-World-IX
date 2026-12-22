@@ -1,5 +1,5 @@
 """``[[mechanism]]`` -- switch-driven world state: a lever, lamp or bell that changes the room VISIBLY (tile layers shown /
-hidden, a donor tile animation played) and PHYSICALLY (walkmesh triangles opened / closed), sets a flag, and keeps the
+hidden, a tile animation played) and PHYSICALLY (walkmesh triangles opened / closed), sets a flag, and keeps the
 end state on every later entry. The pure emitters; ``build.py`` resolves the toml (layer names -> overlay indices, zones
 -> triangle ids, the donor scene's frame counts and load state) and wires them in. Study: ``studies/mechanism/PLAN.md``.
 
@@ -22,6 +22,12 @@ THE STOCK SHAPES this carries (studies/mechanism census of the 817 field scripts
   tiles, open what opens, set the flag (704: RunTileAnimationEx(0,0,4) + SetTileAnimationSpeed(0,256) ...
   EnablePathTriangle(212,1) last; 302: ... Wait(6); ResetTileAnimation(0,0)). A TOGGLE (Fossil Roo's track switches,
   1418-1420) flips the flag and plays the animation backwards to go back (``(4,0)`` at -80).
+
+A ROOM'S OWN DOOR (``anim = [{ name = "gate" }]``, a ``[[tile_animation]]`` the room ships) plays through the same ops.
+One thing differs: a ``.bgx`` loads EVERY picture visible, where a donor's ``.bgs`` loads only the first. So the shut state
+is not the load state and is drawn (``SetTileAnimationFrame``), and on the way back a toggle's tiles are swapped before the
+pictures play, as the mirror of the way there: the open door may be ordinary layers (``show``), and they would stand over
+the closing one.
 
 Engine traps the build guards (no op bounds-checks its index -- a bad overlay / animation / frame / triangle THROWS):
 ``ShowTile`` 0x5B (overlay, on); ``RunTileAnimationEx`` 0x65 (anim, start, end -- plays once and holds ``end``; it
@@ -62,7 +68,7 @@ FLAG_CLASS = _event.EVENT_FLAG_CLASS          # save-persistent bool: the state 
 MODES = ("once", "toggle")
 SETTLES = ("last", "hidden")
 KEYS = ("name", "flag", "mode", "zone", "bubble", "show", "hide", "anim", "open", "close", "sfx")
-ANIM_KEYS = ("index", "range", "speed", "settle")
+ANIM_KEYS = ("name", "index", "range", "speed", "settle")
 
 
 @dataclass
@@ -79,6 +85,7 @@ class Anim:
     hold: int = 1
     first_hold: int = 1                       # the donor's own hold of frame ``first`` / ``last`` (rewritten each play)
     last_hold: int = 1
+    own: bool = False                         # a [[tile_animation]] of the room's: every picture loads visible
 
     def play(self, forward: bool = True) -> bytes:
         """Both endpoints' holds restored (clears a stale stop marker -- see the module doc), then ``RunTileAnimationEx``
@@ -101,9 +108,10 @@ class Anim:
     def rest(self, on: bool) -> bytes:
         """The resting frame of state ``on``, set directly. OFF with ``first == 0`` is the LOAD state and emits nothing,
         as stock 704's shut branch does: which frames show at load is the donor .bgs's own Active bits (704 ships frames
-        1..n hidden; 2214 ships all four visible), and ``SetTileAnimationFrame(a, 0)`` would hide the rest."""
+        1..n hidden; 2214 ships all four visible), and ``SetTileAnimationFrame(a, 0)`` would hide the rest. A room's OWN
+        pictures all load visible, so there the first one is always set."""
         if not on:
-            return b"" if self.first == 0 else opcodes.encode(SET_TILE_ANIMATION_FRAME, self.index, self.first)
+            return b"" if self.first == 0 and not self.own else opcodes.encode(SET_TILE_ANIMATION_FRAME, self.index, self.first)
         if self.settle == "hidden":
             return opcodes.encode(RESET_TILE_ANIMATION, self.index, 0)
         frame = self.last if self.settle == "last" else int(self.settle)
@@ -182,15 +190,21 @@ def transition(m: Mechanism, on: bool) -> bytes:
     """The visible change from the other state to ``on``: sound, close what closes FIRST, play the animation and wait it
     out (one extra tick per animation: an animation that reads its stop marker ends that tick's service early, so the
     ones after it lose the tick), settle each animation as the replay would (302's Wait + ResetTileAnimation), swap the
-    tiles both ways, open what opens LAST (stock's order -- 704 opens triangle 212 after the door has moved)."""
+    tiles both ways, open what opens LAST (stock's order -- 704 opens triangle 212 after the door has moved). Back OFF
+    with the room's own pictures, the tiles are swapped FIRST: the mirror of the way there."""
     out = _event_sfx(m.sfx)
     out += _tris(m.close_tris if on else m.open_tris, False)
+    swap = _tiles(m.show, on) + _tiles(m.hide, not on)
+    first = not on and any(a.own for a in m.anims)
+    if first:
+        out += swap
     if m.anims:
         out += b"".join(a.play(forward=on) for a in m.anims)
         out += wait(max(a.ticks() for a in m.anims) + len(m.anims) - 1)
         if on:
             out += b"".join(a.rest(True) for a in m.anims if a.settle != "last")
-    out += _tiles(m.show, on) + _tiles(m.hide, not on)
+    if not first:
+        out += swap
     out += _tris(m.open_tris if on else m.close_tris, True)
     return out
 
