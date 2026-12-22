@@ -5,6 +5,7 @@ done again after a finish, in the order it has to be done.
     py studies/aerie-campaign/artpass/final.py --room lift                    # everything
     py studies/aerie-campaign/artpass/final.py --room lift --only finish      # the renders are there: from the finish on
     py studies/aerie-campaign/artpass/final.py --room lift --only render      # the renders alone
+    py studies/aerie-campaign/artpass/final.py --room watch --fix 1690,540,2010,760     # one small place of the scene was changed: only it is rendered
     py studies/aerie-campaign/artpass/final.py --list                         # the table
     ... --spp 64      samples (the renders are denoised; 64 and 160 cannot be told apart in the finished picture)
     ... --turn FILE   run each render through this program first (a queue for the one graphics card)
@@ -102,6 +103,8 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--jobs", action="store_true", help="print the room's renders as \"room tag spp scene options\", a line each, and stop")
     ap.add_argument("--scene", default="", help="more options for every one of the room's renders (\"--cloud 0\")")
+    ap.add_argument("--fix", help="x0,y0,x1,y1 in picture pixels (4 to a game pixel): the scene was changed there and nowhere else, light and all. "
+                    "Only that window is rendered and laid into the renders the room has; a twin whose own window meets it is rendered again")
     a = ap.parse_args()
     if a.list or not a.room:
         for k, r in ROOMS.items():
@@ -114,9 +117,20 @@ def main():
         print("\n".join(f"{k} {tag} {a.spp} {more}".strip() for tag, more in jobs))
         return
     if a.only != "finish":
+        fix = tuple(int(v) for v in a.fix.split(",")) if a.fix else None
         for tag, more in jobs:
             head = [a.turn, sys.executable] if a.turn else []
-            run([*head, ART, "render", "--room", k, "--tag", tag, "--spp", a.spp, "--", *more.split(), *a.scene.split()], grep=("rendered",))
+            own = tag not in r.get("twins", {})
+            if fix and not own:
+                w = r["twins"][tag][1]
+                if min(w[2], fix[2]) <= max(w[0], fix[0]) or min(w[3], fix[3]) <= max(w[1], fix[1]):
+                    continue
+            if fix and own:
+                more = f"{more} --window {window(out, fix)}"
+            run([*head, ART, "render", "--room", k, "--tag", "fix" if fix and own else tag, "--spp", a.spp, "--", *more.split(), *a.scene.split()], grep=("rendered",))
+            if fix and own:
+                lay_over(out, "fix", tag, fix)
+                os.replace(out / "render_fix.npz", out / f"render_{tag}.npz")
         if a.only == "render":
             return
     opts = r["finish"].split()

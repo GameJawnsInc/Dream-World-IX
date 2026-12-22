@@ -80,6 +80,8 @@ everything that has to be done again after a finish are one row of `final.py`:
 
     py studies/aerie-campaign/artpass/final.py --list
     py studies/aerie-campaign/artpass/final.py --room <key>                     (all of it; --only render, --only finish for half)
+    py studies/aerie-campaign/artpass/final.py --room <key> --fix x0,y0,x1,y1   (one small place of the scene was changed, no light with it: only
+                                                                                that window is rendered, in picture pixels, and laid into the rest)
     py studies/aerie-campaign/artpass/art.py finish --room <key> --tag test --look 2 --flat 1 <its options>     (a test: only out/<key>/flat_test.png)
 
 64 samples do: the same scene at 64 and at 160 differs by 1.4 levels of 255 in the finished picture, and no eye finds where.
