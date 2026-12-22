@@ -52,7 +52,8 @@ later = [{ requires_flag = "bridge_rebuilt", to = 31715 }]        # HG_SHRINE_E,
 |---|---|---|---|
 | words about a thing | `[[event]]` | both zones | Keep its zone 400 and more from anybody who talks, or the person answers (one case, Ondine and the telescope: Highgale's README). Where two zones overlap, the first takes every press, so two of these on one spot cannot take turns (section 10 has a way round) |
 | a question with answers | `[[choice]]` | village | On a person or a spot. A row can also give or take an item or gil, warp, pull a lever, open the save menu, or change the party (`ff9mapkit/docs/JOURNEYS.md`). One gate a row |
-| a lever, a lamp, a drawbridge | `[[mechanism]]` | test room | Both states are painted, each as `[[layers]]` of its own, and the floor that opens is cut to match: settle it before the blockout. Worked from its own spot, a `[[choice]]` row or an `[ate]` row, never by a scene |
+| a lever, a lamp, a drawbridge | `[[mechanism]]` | test room | Both states are painted, each as `[[layers]]` of its own, and the floor that opens is cut to match: settle it before the blockout. Worked from its own spot, a `[[choice]]` row, an `[ate]` row or a scene's step (`{ mechanism = "<name>" }`). The pull sets its flag |
+| a door that is seen to open | a `[[tile_animation]]` that a `[[mechanism]]` plays once | Highgale (the Spur Gate, at the end of S11) | A few pictures of the whole doorway in one layer: shut, and on the way. Open, it is the room as painted. So the leaves are a front piece of their own, the floor through the door is a strip of its own, and the room is rendered once for each picture (`artpass/gate.py --swing`, then `gate_leaves.py`), all of it again after a new finish |
 | a chest | `[[chest]]` | test room; nobody has recorded opening the village's | One item or some gil, and one flag. It is solid: two chests stand 320 apart |
 | a find with no chest | `[[event]]` with `give_item` or `gil` | test room | A flag of its own, so that it is found once |
 | a save | `[[savepoint]]` | village; Highgale's two moogles have never been pressed | No flag gate: it is there from the first visit. Tent, party change and letters have been played on it; a shop on it is built only |
@@ -94,7 +95,7 @@ Staging is `writing-ff9-zone-stories`, references/scenes-in-rooms.md. What the p
 | plays when the player steps somewhere, or talks to somebody | `[[cutscene]]` with `trigger` | stepping: Highgale; talking: test room | 8 a room, both kinds together. It waits only if its gate was open when the room loaded (a scene that starts when a flag rises is built on another branch: section 9, 4) |
 | the view moves to something | step `camera` | Highgale | Only as far as the painting goes: section 9 |
 | the ground shakes; a flash; a sound | steps `shake`, `flash`, `sound` | Highgale; test room; built only | There is no record of anybody hearing a scene's sound, and Highgale's are still to be picked by ear |
-| an optional scene somewhere else | `[ate]` | test room | One menu a room, and its prompt shows from the first visit. A row of the menu can wait: `requires_flag = 8800`, the flag as a number (with a name `lint` passes and `build` stops) |
+| an optional scene somewhere else | `[ate]` | test room | One menu a room, and its prompt shows from the first visit. A row of the menu can wait for a flag (`requires_flag`) |
 | a scene elsewhere that the player must watch | `[[gateway]]` with `ate = true`, into a room whose scene ends in `then_warp` | test room | Starts where the player walks, not at the end of a scene. That room's leader is drawn for a moment, even if the scene hides them first. (`ate = true` on the scene itself is an older form that `lint` warns about) |
 
 ## 7. Movement and sound
@@ -174,7 +175,7 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
 | a climb for Freya, Quina, Eiko or Amarant | They have no climbing clip: one would have to be made | The plain ladder, which shows no climb |
 | a jump for a leader who is not Zidane | Everyone in the party has a jump clip, but `[[jump]]` has no key to name it | |
 | a lift that carries a companion or a load | It moves the player and one model | The owner left Highgale's painted basket still |
-| an optional scene that waits for a flag | The prompt of `[ate]` always shows. All three that Highgale has written wait for a flag | The row of its menu waits, by the flag's number; until then only the last row is there |
+| an optional scene that waits for a flag | The prompt of `[ate]` always shows. All three that Highgale has written wait for a flag | The row of its menu waits for the flag; until then only the last row is there |
 | a scene that pulls a lever, or changes how a prop moves | No such step | It can leave the lever pulled: limit 4 |
 | words about a thing that change with the story | Two `[[event]]`s on one spot cannot take turns, nor two `[[choice]]`s (village README, *What is left*) | The first words as a `[[choice]]` (two rows at least) with `requires_flag_clear`, the later ones as an `[[event]]` with `requires_flag` on the same spot: they change at the next load (built and read, not played). Or a person says them |
 | choosing the enemy group of a set fight | The battle's own odds choose; naming the group at the fight itself is small kit work | A battle of your own: `[scene] monster_count` puts one group into all its formations (the Stormroc's). Or set the odds of a stock one (`[[battle_patch.pattern]] rate`, built only) |

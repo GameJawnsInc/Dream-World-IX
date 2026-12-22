@@ -2,7 +2,7 @@
 
 Open this when a scene of `story.toml` goes into a room's `field.toml`, and for section 1 while the rooms are still
 plans. Steps and keys: `ff9mapkit/docs/FORMAT.md`, *[cutscene]* to *Cast scenes*. `S03` is a scene of
-`studies/aerie-campaign/story.toml`. Ten scenes are wired, nine in Highgale: most rules rest on one or two cases.
+`studies/aerie-campaign/story.toml`. Eleven scenes are wired, ten in Highgale: most rules rest on one or two cases.
 
 Contents: 1. What the room must already give. 2. What starts it, and its flag. 3. Who is on stage, and in what order.
 4. Walks. 5. Poses and the view. 6. Endings, fights, and voices alone. 7. Proving it, and the order of work.

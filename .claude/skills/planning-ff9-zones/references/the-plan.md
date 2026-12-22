@@ -160,15 +160,19 @@ the most afterwards:
   [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint
   each in the same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors
   for that stretch, with a line that says why, is cheaper than painting them all again. The check lists the open doors that lead
-  from the new light into the old.
+  from the new light into the old, and says until which flag.
 - **Every door that leads to the old room turns to the new one** once the flag in `from` is set, by the same entrance. The plan
   needs no second door and the ground plan no second zone: in the game it is one `[[gateway]]` with a `later` row
   ([what-a-room-can-do.md](what-a-room-can-do.md), *Ways through*). `zone.py rooms` writes the rows into new rooms' files; in
   rooms that have theirs you add them by hand, and the check names the doors.
 - **The check finds them by walking your story**: where can the player stand after each beat, and does every open door lead to
   what the room behind it is by then? So give each beat its room and the flags it sets. When a room changes twice, they also say
-  which change comes last. A scene of `story.toml` belongs to the beat of its id: what it sets counts there. A flag that no beat
-  and no scene sets is taken to come last of all, and the check tells you.
+  which change comes last. A flag that no beat and no scene sets is taken to come last of all, and the check tells you.
+- **Beats and scenes of one story carry the same ids.** What the scene of a beat's id sets counts in that beat; a scene in two
+  rooms may have a beat for each (`S27`, and `S27, second half`). A scene without a beat stands where the script has it. When the
+  ids of the two files have nothing in common, nobody can say which change comes first: the check says that it guesses.
+- **Once every room has its file, the check also asks whether the party gets there**: from where one beat leaves it to the room of
+  the next, by the doors that are open and the scenes that carry it. A door shut for a time and never opened again shows here.
 - **Two things do not follow by themselves**, and the check reports both. A gate: the row that shuts a door until some flag is set
   stands in the old room's file, and the later room needs its own. And a warp leads to the very room it names. A scene plays
   once: name the room as it is by then. A menu can have a row for each time, shown and hidden by flags; a row takes one flag, so a

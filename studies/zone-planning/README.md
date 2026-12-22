@@ -100,8 +100,7 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
 - **The room walk through a door that turns has not run in the game yet.** `walk_room.py` reads the `later` rows and walks such a
   door once for each turn; a test plays it against a stand-in for the game. The first room that gets such a door is the proof.
 - **The fight simulator does not know Quina**: it has no formula for forks and no healer who casts White Wind.
-- **`[ate]` rows take a flag's number only**: with a name `lint` passes and `build` stops (`_FLAG_SECTIONS` in
-  `ff9mapkit/ff9mapkit/flags.py`). Two `[[choice]]` menus on one spot leave one dead, and `lint` says nothing.
+- **Two `[[choice]]` menus on one spot leave one dead**, and `lint` says nothing.
 - **Move the shared room tools to a neutral place.** A new zone now borrows them from Highgale's folder
   (`tools/zonekit/borrow.py`), which borrows from the village's, which borrows from `studies/field-painting/vivi-house`. Do it
   when no session is working on Highgale; only `borrow.py` then changes for the zones made in between.
