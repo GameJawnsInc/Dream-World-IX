@@ -32,6 +32,12 @@ entry (`id`, `verdict`, `note`). The script never reads this file and editing th
 outline shows each verdict and filters by it. The review page (`ff9mapkit story review`) starts from this file;
 its Copy notes text comes back into it with the tab's Paste notes, and the tab's Copy notes writes the same text.
 
+Somebody else may write to that file while the tab is open. The tab reads it again at every save, keeps and shows what
+changed there, and names the scenes in the line under its title. A scene changed in both places keeps the tab's verdict
+and both notes, joined line by line, so put each remark on a line of its own. A file the tab cannot read is left alone:
+the marks stay in the tab, and **Reload** saves them once the file is fixed. To clear a review from outside, empty the
+file; one that is deleted is written again at the next save, unless you press **Reload** first.
+
 ## A short example
 
 ```toml

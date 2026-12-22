@@ -4779,7 +4779,8 @@ def _seed_console(win) -> list[dict]:
 
 
 SCREENPLAY_STATES = ("guide", "nostory", "scene", "multi", "problems", "changes", "narrow",
-                     "lines", "lines-narration", "details", "details-multi", "act", "edited", "review")
+                     "lines", "lines-narration", "details", "details-multi", "act", "edited", "review",
+                     "review-outside", "review-broken")
 _SCREENPLAY_SRC = REPO / "studies" / "aerie-campaign"     # a real story.toml + its 14 rooms (kit-authored text)
 
 
@@ -4805,7 +4806,7 @@ def _screenplay_campaign(state: str) -> Path:
             assert c in text, "screenplay:problems: S01's Sentry line moved -- snap void"   # act-1 rewrite moved it)
             text = text.replace(c, c.replace('"Sentry"', '"Lotte"'), 1)
         (root / "story.toml").write_text(text, encoding="utf-8")
-    if state == "review":                              # a review under way: three verdicts and two notes
+    if state.startswith("review"):                     # a review under way: three verdicts and two notes
         (root / "story.review.toml").write_text(
             '[[verdict]]\nid = "S01"\nverdict = "keep"\n\n'
             '[[verdict]]\nid = "S12"\nverdict = "rework"\nnote = "Steiner catches himself: check it reads as growth"\n\n'
@@ -4824,7 +4825,11 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
     with no speaker ('lines-narration'), S13's details ('details'), S15's, a
     two-part ATE scene ('details-multi'), Act III picked ('act'), and S13 after two edits, unsaved, Save lit
     ('edited'). Each grabs the centre column too. Rung 6: a review under way, S13 marked rework with its note,
-    the outline filtered to "Rework" ('review')."""
+    the outline filtered to "Rework" ('review').
+
+    The review file written by somebody else while the tab is open: a remark on S13, which the tab marks too, and
+    one on S02, then the tab's save ('review-outside'); and a slip that leaves the file no TOML, then a verdict the
+    tab cannot save ('review-broken'). Both print the status line whole."""
     if state not in SCREENPLAY_STATES:
         raise ValueError(f"unknown screenplay state {state!r} (know: {', '.join(SCREENPLAY_STATES)})")
     import copy as _copy
@@ -4878,6 +4883,25 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
         doc.show_beat(("scene", "S13"), hl=(0, 11))
         assert doc.verdict_btns["rework"].isChecked(), "screenplay:review: S13 is not marked -- snap void"
         print(f"      filter: {[doc.verdict_pick.itemText(i) for i in range(doc.verdict_pick.count())]}")
+    elif state in ("review-outside", "review-broken"):
+        path = doc.path.with_name("story.review.toml")
+        text = path.read_text(encoding="utf-8")
+        doc.show_beat(("scene", "S13"))
+        if state == "review-outside":                  # (S13's note is the tab's own plus two remarks under it)
+            old = 'note = "Freya\'s hard line lands; Hilde needs one more beat"\n'
+            assert old in text, "screenplay:review-outside: S13's note moved -- snap void"
+            path.write_text(text.replace(old, 'note = """\nFreya\'s hard line lands; Hilde needs one more beat\n'
+                                              '- Freya goes from the confession to the outpost very fast.\n'
+                                              '- "whilst" is British. The game is American."""\n')
+                            + '\n[[verdict]]\nid = "S02"\nnote = "- \\"diaspora\\" is a modern word for Corvin."\n',
+                            encoding="utf-8")
+        else:
+            path.write_text(text.replace('verdict = "keep"', 'verdict = keep'), encoding="utf-8")
+        doc.verdict_btns["cut"].click()
+        _settle(4)
+        want = "both kept: S13" if state == "review-outside" else "The review was not saved"
+        assert want in doc.note._full, f"screenplay:{state}: the status line says {doc.note._full!r} -- snap void"
+        print(f"      status: {doc.note._full!r}\n      note: {doc.verdict_note.text()!r}")
     elif state == "edited":
         doc.modes.set_current("lines")
         doc.show_beat(("scene", "S13"), hl=(0, 12))
@@ -4902,6 +4926,8 @@ def snap_screenplay(ctx: _Ctx, state: str) -> None:
         _grab(ctx, f"screenplay-{state}-page", doc.page)
     if state in ("lines", "lines-narration", "details", "details-multi", "act", "edited", "review"):
         _grab(ctx, f"screenplay-{state}-centre", doc.views)
+    if state.startswith("review-"):
+        _grab_strip(ctx, f"screenplay-{state}-status", doc.note, 2)
     _close(win)
 
 
