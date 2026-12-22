@@ -14,13 +14,12 @@ from pathlib import Path
 from . import borrow
 from . import checks as C
 from . import registry as R
+from .sizes import LEADERS
 
 HERE = Path(__file__).resolve().parent / "templates"
 GENERATED = "# Written by tools/zone.py rooms from zone.toml. Change the plan, not this file."
 FLAGS_FROM, FLAGS_TO = 8712, 14664              # the campaign lane (ff9mapkit/ff9mapkit/flags.py)
-# who the player walks as -> the model a room's [player] row names
-LEADERS = {"zidane": "ZDN", "vivi": "VIV", "garnet": "GRN", "dagger": "GRN", "steiner": "STN", "freya": "FRJ", "quina": "KUI",
-           "eiko": "EIK", "amarant": "SLM"}
+SUN = (0.55, 0.30, -0.78)                       # Highgale's, until the zone has one of its own
 
 
 def _template(name, **words):
@@ -44,7 +43,7 @@ def used_ids(repo, live):
     """Every field and battle id that somebody has: in the game, in a zone's plan, in a campaign."""
     ids = set(live or ())
     for z in R.zones(repo)[0].values():
-        ids |= {r["id"] for r in z.rooms.values()}
+        ids |= {r["id"] for r in z.rooms.values()} | {b["id"] for b in z.battles if isinstance(b.get("id"), int)}
     for _name, _a, _b, rows in C.campaigns(repo):
         ids |= set(rows)
     return ids
@@ -90,7 +89,7 @@ def new_zone(slug, title, prefix, repo=None, live=None):
         if z.prefix == prefix:
             raise R.ZoneError(f"the prefix {prefix} is {z.slug}'s: two rooms of one name load each other's files")
     first, flags = free_ids(repo, live), free_flags(repo)
-    words = dict(TITLE=title, SLUG=slug, PREFIX=prefix, ID=first, ID2=first + 30, FLAGS=flags, STORY=flags + 200)
+    words = dict(TITLE=title, SLUG=slug, PREFIX=prefix, ID=first, ID2=first + 30, ID3=first + 50, FLAGS=flags, STORY=flags + 200)
     done = []
     for name in ("zone.toml", "README.md"):
         _write(folder / name, _template(name, **words), done)
@@ -100,7 +99,7 @@ def new_zone(slug, title, prefix, repo=None, live=None):
 # --------------------------------------------------------------------------- step two: the rooms
 def _doors(zone, key):
     """The room's doorways: [(the exits through it, the entrances that arrive by it, where it leads)]. The doors to a room and to
-    its later states are one doorway."""
+    its later states are one doorway, cut in strips one behind the other: of two doors on one spot the engine asks only the first."""
     ways = {}
     for ex, (dst, _ent) in zone.rooms[key]["exits"].items():
         ways.setdefault(zone.base(dst), ([], []))[0].append(ex)
@@ -127,7 +126,8 @@ def plan_py(zone, key):
            "", "# ---- the walkable floor", f"P.walk.poly(L.rect({-half}, {south}, {half}, {north}))", "", "# ---- doors and arrivals",
            f'P.arrival(0, (0, {mid}), L.FACE["north"])             # New Game and a debug warp']
     for (exits, ents, dst), (side, centre, edge, at, face) in zip(_doors(zone, key), sides):
-        out += [f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, 250)({edge}))' for ex in exits]
+        deep, inward = 250 // len(exits), 1 if side in ("west", "south") else -1
+        out += [f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, {deep})({edge + inward * deep * i}))' for i, ex in enumerate(exits)]
         out += [f'P.arrival({ent}, {at}, L.FACE["{face}"])             # from {dst}' for ent in ents]
     out += ["", 'if __name__ == "__main__":', "    v, t, loops = P.walkmesh()", '    print(f"{P.key}: {len(v)} verts, {len(t)} tris")',
             "    for w in P.check(loops, v, t):", '        print("WARNING", w)', ""]
@@ -136,12 +136,15 @@ def plan_py(zone, key):
 
 def scene_py(zone, key):
     r = zone.rooms[key]
+    sun = f"S.sun(direction={tuple(zone.sun or SUN)}, energy=7.0, colour=(1.0, 0.92, 0.82), sky=\"#b7c3cb\", sky_strength=0.7)"
+    sun += "   # the zone's one sun (zone.toml)" if zone.sun else "   # Highgale's: zone.toml has no sun yet"
     return f'''"""{r["name"]} ({r["id"]}): {r["title"]}, blocked out in Blender on the field's exact camera.
 
 What the picture must show: {r.get("subject") or "..."}
 
-A STARTING SCENE written by tools/zone.py: bare ground and a sun. How a blockout is built: studies/aerie-campaign/
-blockout/BUILDING.md; two to read beside it: that folder's scenes/shrine.py and scenes/rainhall.py.
+A STARTING SCENE written by tools/zone.py: bare ground and the zone's sun. How a blockout is built: studies/aerie-campaign/
+blockout/BUILDING.md; two to read beside it: that folder's scenes/shrine.py and scenes/rainhall.py (but not its sun: every room of a
+zone has the same one, and three of Highgale's were blocked out under suns that the art pass could not use).
 """
 import sys
 from pathlib import Path
@@ -154,9 +157,37 @@ import bl_block as B  # noqa: E402
 
 S = B.Stage("{key}")
 S.ground(extent=(-6000, -4000, 6000, 9000))
-S.sun()
+{sun}
 S.render()
 '''
+
+
+def _door_gates(zone, key):
+    """The rows that shut a door to a room once its later state is there, and open the one behind it. Placement is the scene.toml's;
+    these rows join it by the door's name."""
+    number, out, named = {f.get("name"): f.get("index") for f in zone.flags}, [], []
+    for exits, _ents, base in _doors(zone, key):
+        states = [ex for ex in exits if zone.rooms[key]["exits"][ex][0] != base]
+        if not states or len(exits) == 1:
+            continue
+        out += ["", f"# Behind the door to {base} stands a second one, to what {base} has become. One flag shuts the first and opens the second. (Built so",
+                "# and read in the engine, not yet walked in the game: try it on a scratch room first.)"]
+        if len(states) > 1:
+            out += [f"# {base} comes back in {len(states)} later states. A door takes one flag: give this first one a flag that is set at the first change and",
+                    "# stays set, and each later one a flag of its own that the next change clears."]
+        first = zone.rooms[key]["exits"][states[0]][0]                      # the change that shuts the door to the room as it was
+        for ex in exits:
+            dst = zone.rooms[key]["exits"][ex][0]
+            flag = zone.rooms[first if dst == base else dst].get("from") or "..."
+            sure = len(states) == 1 and isinstance(number.get(flag), int)
+            if sure and flag not in named:
+                named.append(flag)
+            mark = "" if sure else "# "
+            out += [f"{mark}[[gateway]]", f'{mark}name = "{ex}"', f'{mark}{"requires_flag_clear" if dst == base else "requires_flag"} = "{flag}"']
+        if len(states) == 1 and not isinstance(number.get(flag), int):
+            out += [f"# (switched off until the flag has a number: a [[flag]] row for {flag} in zone.toml, and one here)"]
+    head = [line for f in named for line in ("", "[[flag]]", f'name = "{f}"', f"index = {number[f]}            # one of the zone's shared flags (zone.toml)")]
+    return head + out
 
 
 def field_toml(zone, key):
@@ -173,7 +204,8 @@ def field_toml(zone, key):
         body += ["[player]", f'model = "GEO_MAIN_F0_{LEADERS[who]}"        # {who} leads here, on every visit (zone.toml)', ""]
     elif who:
         body += [f"# [player] model = ...      {who} leads here (zone.toml): name the model, or the game draws Zidane", ""]
-    return "\n".join(head + body)
+    gates = _door_gates(zone, key)
+    return "\n".join(head + body + (gates[1:] + [""] if gates else []))
 
 
 def campaign_toml(zone):
@@ -207,7 +239,7 @@ def make_rooms(zone, keys=None):
     for rel in borrow.TOOLS:
         name = Path(rel).name
         _write(zone.dir / rel, _template("walk_room.py", SLUG=zone.slug) if name == "walk_room.py" else _template("tool.py", TOOL=name), done)
-    _write(zone.dir / "artpass" / "kit.py", _template("kit.py", TITLE=zone.title, SUN=tuple(zone.sun or (0.55, 0.30, -0.78))), done)
+    _write(zone.dir / "artpass" / "kit.py", _template("kit.py", TITLE=zone.title, SUN=tuple(zone.sun or SUN), PERSON=zone.person), done)
     for k in keys or zone.order:
         _write(zone.file(k, "plan"), plan_py(zone, k), done)
         _write(zone.file(k, "scene"), scene_py(zone, k), done)

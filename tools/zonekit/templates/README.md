@@ -1,8 +1,8 @@
 # @TITLE@
 
 *A plan, not yet agreed.* The rooms, doors, beats and flags are data in [`zone.toml`](zone.toml); this file holds what
-data cannot. How far each room is: `py tools/zone.py status studies/@SLUG@`. (The headings are the ones a zone's plan
-has needed so far: planning-ff9-zones, references/the-plan.md. Delete the questions as you answer them.)
+data cannot. How far each room is: `py tools/zone.py status studies/@SLUG@`. (What goes under each heading:
+planning-ff9-zones, references/the-plan.md. Delete the questions as you answer them.)
 
 ## What it is
 
@@ -23,12 +23,24 @@ their buildings, tools, clothes and habits answer it. What a player could tell, 
 
 Ten sentences, one a turning point. Under each: the simplest thing these people could do instead, and why they do not.
 
+## Laws
+
+Three or four sentences that hold in every room and can be checked by looking.
+
+| The sentence | Its reason in the story | Where it starts and stops | The one place it breaks | How to check it |
+|---|---|---|---|---|
+
 ## Who is here
 
 Two people who meet in a scene need two models, or one of them a recolored copy.
 
 | Name | Side | What they want | What they hide, and the clue to it | Stand-in model, and the gestures its clips have |
 |---|---|---|---|---|
+
+## Sizes
+
+How tall and how wide the leaders and the people they meet are (`py tools/zone.py sizes <names>`), and the doors, rails and ways that
+follow from it: building-ff9-zone-rooms, the size table, is for a person of 530.
 
 ## The rooms
 
@@ -47,3 +59,8 @@ How hard, for which party and which battle speed (the owner's answer). Where eac
 
 | Date | Question | Answer, with what was turned down |
 |---|---|---|
+
+## Warnings left standing
+
+| What `zone.py check` says | Why it stays |
+|---|---|

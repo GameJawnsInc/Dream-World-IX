@@ -11,12 +11,18 @@ notes each kept a status of their own, and by the end of its art passes all thre
                 how many [[npc]], [[event]] and [[cutscene]] rows the logic file has. A scene of story.toml counts as wired when
                 a comment in the logic file names it (``# S05 The Gust``), the habit both zones have
     in game     whether the id is registered in an installed mod folder
+
+Under the table: what is left, and the commits for this zone that stand on some branch and not in this checkout. (Two
+answers to the owner's notes on the village's boss were built on 2026-12-08 and never merged; the village's own
+documents still call them open.)
 """
 from __future__ import annotations
 
 import re
+import subprocess
 
 from . import checks as C
+from . import registry as R
 
 
 def story_scenes(zone):
@@ -65,6 +71,22 @@ def rows(zone, live=None):
                    live=None if live is None else live.get(fid, ("", ""))[1].upper() == name.upper())
 
 
+def elsewhere(zone, most=6):
+    """(commit, day, branch, subject) of the zone's commits that only other branches have, newest first."""
+    def git(*args):
+        try:
+            r = subprocess.run(["git", "-C", str(zone.dir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        return r.stdout.splitlines() if r.returncode == 0 else []
+    out = []
+    for line in git("log", "--branches", "--not", "HEAD", "--no-merges", f"--max-count={most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", "."):
+        sha, day, subject = line.split("\t", 2)
+        on = git("branch", "--contains", sha, "--format=%(refname:short)")
+        out.append((sha, day, on[0] if on else "?", subject))
+    return out
+
+
 def table(zone, live=None):
     """The status as text: the rooms, then what is left."""
     got = list(rows(zone, live))
@@ -84,4 +106,8 @@ def table(zone, live=None):
             ("scenes not wired", [f"{s} ({r['key']})" for r in got for s in r["scenes"] if s not in r["wired"]]),
             ("not registered in the game", [r["key"] for r in got if r["live"] is False and r["toml"]])]
     out += [""] + [f"  {what}: {', '.join(who)}" for what, who in left if who]
+    away = elsewhere(zone)
+    if away:
+        out += ["", "  on other branches only (look before you build it again, or deploy over it):"]
+        out += [f"    {sha}  {day}  {branch}: {subject if len(subject) < 100 else subject[:97] + '...'}" for sha, day, branch, subject in away]
     return "\n".join(out)

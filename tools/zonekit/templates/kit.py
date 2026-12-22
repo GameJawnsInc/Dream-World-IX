@@ -23,7 +23,7 @@ sys.modules["highgale_kit"] = H
 _spec.loader.exec_module(H)
 A, B = H.A, H.B
 
-PERSON = 530.0                                  # a person to the hat's tip
+PERSON = @PERSON@                                  # a person to the hat's tip: zone.toml's (py tools/zone.py sizes <who leads>)
 SUN = @SUN@                    # the way sunlight travels: zone.toml's, one for the whole zone
 
 
@@ -33,12 +33,14 @@ def _lit(turn):
     return -(n * SUN[0] - e * SUN[1]) * (1 if e > 0 else -1)
 
 
-# the wind blows 20 degrees off the way the sunlight travels (along it every flag is edge-on to the sun), to the side that shows the
-# camera a flag's lit face
+# the wind blows 45 degrees off the way the sunlight travels (along it every flag is edge-on to the sun; Highgale's Signal Tower turned
+# it 22, and its flags were still a quarter as bright as the ground), to the side that shows the camera a flag's lit face
 _way = math.atan2(SUN[1], SUN[0])
-_turn = max((_way - math.radians(20.0), _way + math.radians(20.0)), key=_lit)
+_turn = max((_way - math.radians(45.0), _way + math.radians(45.0)), key=_lit)
 WIND = np.array([math.cos(_turn), math.sin(_turn), 0.0])
 PAL = {}                                        # the style guide's colours as data: name -> "#rrggbb"
+H.PAL.update(PAL)                               # Highgale's builders look their colours up by name in H.PAL: a name of theirs in PAL
+                                                # (print(H.PAL)) gives them this zone's colour; every other they draw in Highgale's
 
 
 def materials(**kw):

@@ -10,8 +10,10 @@ description: Build one from-scratch room of a zone in Blender on the field's exa
 A room is made twice. The **blockout** puts the right floor at the right heights on the field's exact camera, with the room's
 shapes, doors, people and look-at spots, and is walked in the game. The **art pass** replaces the picture and nothing else. The full
 procedures are `studies/aerie-campaign/blockout/BUILDING.md` and `studies/aerie-campaign/artpass/ARTPASS.md`; this page is their
-order, the numbers they lack and what they learned too late. In a zone made with `tools/zone.py`, the same commands stand in that
-zone's own folder.
+order, the numbers they lack and what they learned too late. The pictures are rendered in Blender, not painted by hand.
+
+Every `blockout/...` and `artpass/...` command below is run from the repo root as `py studies/<zone>/blockout/...`. A zone made with
+`tools/zone.py` has the same commands in its own folder.
 
 ## Sizes, for a person 530 tall and 230 wide
 
@@ -20,9 +22,9 @@ without looking: some are kept small so that finished rooms do not change.
 
 | Thing | Size | Thing | Size |
 |---|---|---|---|
-| door or cave mouth | 300 to 340 wide, 620 to 660 high | table, counter | 280 to 300 |
+| door or cave mouth | 300 wide and 620 high at least; plain doors to 340 by 660, arches and gates to 440 by 880 | table, counter | 280 to 300 |
 | roof edge, awning, hung thing over floor | 600 and up, never under 580 | seat | 180 |
-| rail, parapet | 330 to 360 | bed | 550 long |
+| rail, parapet | 300 to 360 | bed | 550 long |
 | stair | risers 50 to 65, treads about 100 | a grip, a lever | no higher than 565 |
 | a way to walk | 200 wide and more | a gap nobody may cross | 1,060 and more |
 
@@ -30,56 +32,74 @@ without looking: some are kept small so that finished rooms do not change.
 
 1. Read the room's row in `zone.toml`, its paragraph in the zone's README, the rooms its doors lead to, and one finished room of
    the same kind ([references/kinds-of-room.md](references/kinds-of-room.md)).
-2. `py tools/zone.py rooms studies/<zone> <key>` writes a plan, a scene and a logic file that already hold together. Draw the
-   real floor in `blockout/plans/<key>.py`; run it until it prints no WARNING. Mark in it every spot the room's scenes need.
+2. `py tools/zone.py rooms studies/<zone> <key>` writes a plan, a scene and a logic file that already hold together. (Highgale and the
+   village keep their rooms in `blockout/rooms.py`, so there it refuses: see *A later state* below.) Draw the real floor in
+   `blockout/plans/<key>.py`; run it until it prints no WARNING. Mark in it every spot the room's scenes need.
 3. Name every front piece now: whatever a walker can pass behind, and **whatever is strung, roofed or hung over floor**.
-4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key>`: is the room's subject on screen from
-   the doors and from the place where it is looked at? Move it now if not.
+4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key> --at "subject:east,north,up"` (or a `[[show]]`
+   row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked at? Move it now
+   if not.
 5. Build the scene from the size table. `py tools/zone.py dry studies/<zone> <key>` draws it in seconds without Blender. Then
    `blockout/run.py --room <key>`, and look at `out/<key>/overlay.png`.
 6. Before you call it done:
    - `artpass/art.py occlusion --room <key> --tag blockout --inset 80`, and give each red spot a front piece, a lower thing or
      another place;
-   - `artpass/people.py --room <key> --tag blockout`, and look at a person in every door, under every roof, beside every rail;
+   - `artpass/people.py --room <key> --tag blockout`, and look at a person in every door. It stands them at doors, arrivals, look-at spots
+     and people; add `--at east,north` for a spot under each roof and beside each rail;
    - `py tools/zone.py check studies/<zone> --room <key>` (narrow ways, talk reach, doors, the leader).
-7. Deploy it to its own id, and walk it: every arrival, every spot, every press, every door both ways.
+7. Write the room's spots into `SPOTS` in `blockout/walk_room.py` (with none it tests no spot and no press, and still passes). Deploy the
+   room (`.claude/rules/zone-work.md` has the line) and walk it, `HG_ROOM=<key> py tools/play.py studies/<zone>/blockout/walk_room.py`:
+   every arrival, every spot, every press, every door both ways.
 
 ## Art pass
 
 1. Read the style guide and the brief. Put the brief's ranked items through its checks before building any of them
-   ([references/style-and-briefs.md](references/style-and-briefs.md)): most of Highgale's asked for light or a view that the sun
-   or the window could not give.
+   ([references/style-and-briefs.md](references/style-and-briefs.md)): most of Highgale's briefs asked somewhere for light or a view that
+   the sun or the window could not give. Make the room's paint brief once, for `finish` and `check` stop without it:
+   `py studies/field-painting/brief.py studies/<zone>/<NAME>/<name>.field.toml --mood <the brief's real rooms> --out
+   studies/<zone>/out/<key>/paint_brief`. It reads two files that are not in git; `studies/field-painting/measure.py` and
+   `studies/field-art-pastiche/census.py` write them from the installed game.
 2. Ask what exists: `py tools/zone.py builders <word>`. Read the last two rooms' notes. Give everything new its own random stream
    and a switch whose zero returns the old picture.
 3. Compose without light: `art.py dry --room <key> --npz`, then `occlusion` and `seams` with `--tag dry`.
-4. Test small (`render --spp 24 --res 50`), then **one full-size test** (`--spp 48 --res 100 --tag test`) through the whole
-   finish. Judge rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides them all.
-5. **Walk the room on that test's plate before a final is spent.** The faults that cost a final were ones only the game shows.
+4. Test small (`render --spp 24 --res 50 --tag test`), then **one full-size test** (`--spp 48 --res 100 --tag test`) through the whole
+   finish. **Always name the tag**: without it a test is called `art` and overwrites the last final's render, which is not in git. Take
+   the finish options from ARTPASS.md, step 4, or the room's section in the README; the bare defaults are a lamp-lit village's. Judge
+   rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides them all.
+5. **Walk the room on that test's plate before a final is spent.** Several finals went on faults such a walk shows. Afterwards put the
+   room's `art/` and scene.toml back from git, delete any extra `front_*__NN.png`, and delete the test's `out/<key>/pieces.json` and
+   `light_layers.json`, or the next `rewire` writes them into the room.
 6. Finals at 160 samples: **three a room at most**. A lamp that lights the picture costs two, so finish all that stands near a
    lamp first. Write the render and finish options in the commit.
-7. `check`, `seams`, `occlusion --tag art`, `people.py`; `run.py --only rewire,build,lint,probe`; deploy; walk; read the frames.
+7. After every finish, first `art.py shaft --room <key>` if the scene has shafts of light or a flare, then the moving flags (below):
+   the finish has wiped both. Then `check`, `seams`, `occlusion --tag art --inset 80`, `people.py`; `run.py --room <key> --only
+   rewire,build,lint,probe`; deploy; walk; read the frames.
 8. Read every look-at text and every line that names something against the finished picture. Change the text, or the picture.
 9. Write what this room taught into the zone's procedure and kit, not only into its notes.
 
 ## What bites
 
 - **`run.py` with no `--only` writes the blockout's picture over finished art.** A new zone's runner refuses; Highgale's and the
-  village's do not. A test finish overwrites the room's `art/` too: put it back from git afterwards.
-- **A change to a shared builder changes rooms already done.** Add an option whose default is the old look, and prove it with
-  `art.py kitcheck --room <key> --against <commit before the change>`. Without `--against`, a run after your commit compares the kit
-  with itself.
+  village's do not.
+- **A change to a shared builder changes rooms already done.** Add an option whose default is the old look, and prove it. For `kit.py`:
+  `art.py kitcheck --room <key> --against <commit before the change>` (without `--against`, a run after your commit compares the kit
+  with itself). It swaps that one file, so for `gorge.py`, `ringstones.py`, the village's `lib.py`, or Highgale's kit used from another
+  zone it always answers THE SAME: there compare `art.py dry --room <key> --scale 4 --npz` before and after, array by array.
 - **A cure copied into a room is not in the kit.** The square rock beds live in eleven Highgale scripts and in no library: put one
   copy in the new zone's kit before its first cliff.
 - **The layout probe ignores floor heights.** On a room with levels its off-screen warnings are wrong; use `overlay.png` and
   `art.py window`.
-- **A painted flag that moves is cut out of the plate after every finish** (`artpass/flags.py --room <key>`; the Signal Tower's red
-  pennant first, `artpass/tower_pennant.py`). Skip it and a still flag shows behind the moving one. Highgale's are in the tower
-  and the yard.
+- **A painted flag that moves is cut out of the plate after every finish**, or a still flag shows behind the moving one. The tower, after
+  `shaft`: `tower_nomirror.py`, `tower_pennant.py`, `flags.py --room tower`. The yard: `flags.py --room yard --bare <its plate painted with
+  --flags 0>`. The full lines stand at the head of each room's section in Highgale's README; "nothing done" can mean that the step
+  before was missed.
 - **The renderer stops after eight clear surfaces.** Set `S.sc.cycles.transparent_max_bounces = 32` wherever smoke, vapor or Mist
   overlap, or they come out black.
 - **Two rooms that show each other** draw the shared place from one module (`artpass/gorge.py` is the example), never twice by hand.
 - **A later state** is the same scene with some pieces changed and other light. Build the first so that those pieces come apart,
-  and render both in one sitting.
+  and render both in one sitting. In Highgale none is built yet: give the room its row in `blockout/rooms.py` (`state_of` names its
+  base) and a `[[field]]` block in `campaign.toml`, give each neighbor a second door behind the first one
+  (planning-ff9-zones, references/the-plan.md, *Gaps, views, later states*), and copy the base room's plan, scene and logic file.
 - **A room's battle arena** is baked from its finished art, and again after every repaint: `authoring-ff9-battles`, and
   planning-ff9-zones, references/fights-and-rests.md.
 - One Blender at a time, one game for everybody, `out/` is not in git.
@@ -92,7 +112,7 @@ without looking: some are kept small so that finished rooms do not change.
 - Seams 0, occlusion explained, lint clean, the walk passed after the last change of floor or front piece.
 - What is still weak is at most three things, each written as "the owner decides" or "never on screen".
 - The owner has walked it. Until then say so, and do not call it finished because the checks are green: they were green
-  before every fault in [references/looks-wrong.md](references/looks-wrong.md).
+  before nearly every fault in [references/looks-wrong.md](references/looks-wrong.md).
 
 ## Boundary
 

@@ -10,8 +10,9 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
   (`studies/village-cave-campaign`); the others are in Highgale (`studies/aerie-campaign`). Each has a `gate`.
 - A room's floor is `blockout/plans/<key>.py`, its scene `artpass/<key>.py` and its picture `H?_<KEY>/art/plate.png`.
   Its section in the zone's README has the numbers used here, unless another source is named.
-- Copy a finished plan's floor, doors and zones, not its numbers for things that are only drawn. The scenes of
-  `roost`, `rainhall`, `windpipe`, `cabin`, `shrine` and `watch` moved such things and the plans were not updated.
+- Copy a finished plan's floor, doors and zones, and take the place of anything that is only drawn from
+  `artpass/<key>.py`: at least ten Highgale scenes moved such things (`roost`, `rainhall`, `windpipe`, `cabin`, `shrine`,
+  `watch`, `ledge`, `gate`, `tower`, `lift`) and the plans were not updated.
 - Cameras are the presets in `blockout/rooms.py`. Rows are canvas rows counted from the top: of 448 the game shows
   224, following the player (`art.py window`; `studies/aerie-campaign/artpass/ARTPASS.md`).
 - A front piece is drawn over whoever stands behind it. The audit (`art.py occlusion`) flags floor where some other
@@ -71,8 +72,8 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 
 ## A ledge or bridge over a drop: open air beside the way
 - **Camera.** `ext_wide` for `ledge`, `cave` for `depths`, `ext` for the cut bridge at `shrine`.
-- **Floor plan.** Make the walk 300 to 440 wide, with a rail only on the side away from the camera.
-  `Stage.ground(deck=)` keeps the drop open under it. A gap nobody may cross is two persons wide, 1,060 and more: the
+- **Floor plan.** Make the walk 300 to 440 wide. A rail on the camera's side is a front piece of its own (`ledge`,
+  piece 10); a short jetty can have one on the far side only (`lift`). `Stage.ground(deck=)` keeps the drop open under it. A gap nobody may cross is two persons wide, 1,060 and more: the
   owner sent back 670 (`shrine`) and 400 (`windpipe`, f234f383f).
 - **Picture.** Keep the walk paler than all round it. A lip shows 40 to 70 rows of what is under it, never the bottom,
   and there is no sky, so fade the rock into the fog's color by canvas row.
@@ -103,7 +104,8 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Open.** `mouth`; `shrine` and `roost` for an opening in the side of another room.
 
 ## A cave passage: a way through with one obstacle
-- **Camera.** `cave`: in at the bottom of the picture, out through the back wall.
+- **Camera.** `cave`: in at the bottom of the picture and out through the back wall (`windpipe`), or the other way round
+  when the way goes down (`depths`).
 - **Floor plan.** Fix the gap's width first, because the plank, the lever and the look-at zones move with it
   (`windpipe`). A chest keeps the player 256 away, so a front piece nearer to it than that covers nobody (`depths`).
 - **Picture.** Without lamps, cut slots in the roof so that the sun lands on what the player must notice (`windpipe`:
@@ -133,7 +135,7 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
   him; stand nobody due south of him (`inn`).
 - **Picture.** A door in a side wall is 13 pixels wide, so saw a side passage open (`rainhall`) and hang whatever must
   be read on the back wall, low. Give each its own light: warm lamps in `inn`, cold dusk and one candle in `elder`.
-- **Went wrong.** `rainhall`'s arrival shows neither wheel nor bell. `cabin`'s crest had to shrink and move into the
+- **Went wrong.** From `rainhall`'s door the bell and the trough show and its great wheel does not. `cabin`'s crest had to shrink and move into the
   speakers' rows (178 to 401). `inn`'s side stall showed its keeper beside his counter until a half door closed it.
 - **Open.** `inn` for a shop, `elder` for a home, `cabin` for a room made for one scene, `rainhall` for a hall.
 
@@ -184,7 +186,7 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Floor plan.** Only tops and walls that look south show: a winch house cut into a west-facing cliff was a line, and
   became a bay in the back wall. Little stands in front of a walker (15 flagged spots of 1,560).
 - **Picture.** The floor is half the picture. Give it large uneven slabs, a worn way, damp places and one long shadow,
-  and end the paving in steps short of the ruled edge. Hang things well above a head (the banner's foot is 840 up).
+  and let the paving run past the floor's ruled edge and end in steps of whole flags, against bare rock a flag lower. Hang things well above a head (the banner's foot is 840 up).
 - **Went wrong.** Cloth flat on the back wall came out gray, so it hangs from a pole turned to the sun. The vignette
   grayed the Mist at the picture's edge; `--vignette 0.0` cured it.
 - **Open.** `lift`.

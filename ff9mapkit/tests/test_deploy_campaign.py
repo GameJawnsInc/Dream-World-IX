@@ -33,6 +33,11 @@ def test_resolve_mod_folder(monkeypatch):
     monkeypatch.setenv("FF9_MOD_FOLDER", "FROM_ENV")
     assert dc.resolve_mod_folder(None) == "FROM_ENV"                  # env next
     assert dc.resolve_mod_folder("CLI") == "CLI"
+    monkeypatch.delenv("FF9_MOD_FOLDER")
+    monkeypatch.setattr(dc, "_worktree_cfg", lambda: {"mod_folder": "PINNED"})
+    assert dc.resolve_mod_folder(None) == "PINNED"                    # the worktree's pin next
+    monkeypatch.setattr(dc, "_worktree_cfg", lambda: {})
+    assert dc.resolve_mod_folder(None) is None                        # then the campaign's OWN folder, never the shared one
 
 
 def test_malformed_deploy_pin_warns_instead_of_silently_sharing(tmp_path, capsys):

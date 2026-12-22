@@ -2,7 +2,7 @@
 
 A room's canvas is larger than the game's screen: 448 rows and more, of which the game shows 224 at a time, centred on
 the walker. So a thing can be on the canvas, look right in every render, and never be seen by a player. Highgale's Signal Tower
-and the view from its Bell Loft were first built that way, and eight of its fourteen briefs ranked something this cuts off.
+and the view from its Bell Loft were first built that way, and nine of its fourteen briefs ranked something this cuts off.
 
 The rule (measured in four Highgale rooms; studies/aerie-campaign/artpass/ARTPASS.md, *The game's window*): the window is
 398 x 224 game pixels, centred on the walker's feet raised 324 units, and it stops at the canvas's edges.
@@ -19,9 +19,12 @@ WINDOW = (398.0, 224.0)          # what the game shows of a canvas, in game pixe
 AIM_UP = 324.0                   # the point over the walker's feet it is centred on
 MARGIN = 10.0                    # a thing this close to the window's edge does not count as shown
 READS = 10.0                     # game pixels: under about this many nothing reads as itself
+_D = math.sqrt(0.5)
 FACES = {"south": (0.0, -1.0, 0.0), "north": (0.0, 1.0, 0.0), "east": (1.0, 0.0, 0.0), "west": (-1.0, 0.0, 0.0),
-         "up": (0.0, 0.0, 1.0)}  # (east, north, up)
+         "up": (0.0, 0.0, 1.0), "southeast": (_D, -_D, 0.0), "southwest": (-_D, -_D, 0.0), "northeast": (_D, _D, 0.0),
+         "northwest": (-_D, _D, 0.0)}  # (east, north, up)
 EDGE_ON = math.sin(math.radians(15.0))      # a face this near the line of sight is a line in the picture
+LIT = 0.4                                   # a face with less of the sun than this does not look sunlit
 
 
 class Eye:
@@ -35,8 +38,9 @@ class Eye:
         c = build._resolve_one_camera(None, camera, bool(camera.get("scroll", {}).get("enabled")))
         self.range = tuple(c.range)
         self._px = C.canvas_projector(c, depth=True)
-        e, u, n = C.decompose(c)["R_view"][2]                   # the engine's axes are (east, up, north)
-        self.forward = (e, n, u)
+        parts = C.decompose(c)                                  # the engine's axes are (east, up, north)
+        e, u, n = parts["R_view"][2]
+        self.forward, self.eye = (e, n, u), (parts["C"][0], parts["C"][2], parts["C"][1])
         self.horizon = C.horizon_canvas_y(c)                    # the canvas row of the horizon; below 0 there is no sky
 
     def at(self, p):
@@ -64,9 +68,15 @@ class Eye:
         a, b = self.at(p), self.at((p[0], p[1], p[2] + high))
         return 0.0 if a is None or b is None else abs(a[1] - b[1])
 
-    def turned(self, face):
-        """How squarely a face (a word of ``FACES``) looks at this camera: 1 square on, 0 edge-on, below 0 turned away."""
-        return -sum(a * b for a, b in zip(FACES[face], self.forward))
+    def turned(self, face, at=None):
+        """How squarely a face (a word of ``FACES``) looks at this camera: 1 square on, 0 edge-on, below 0 turned away. ``at`` is where
+        the thing stands: an east face near the west end of a wide canvas is seen a little, in the middle of the picture it is a line."""
+        along = self.forward
+        if at is not None:
+            way = [a - p for a, p in zip(at, self.eye)]
+            size = math.sqrt(sum(v * v for v in way)) or 1.0
+            along = [v / size for v in way]
+        return -sum(a * b for a, b in zip(FACES[face], along))
 
 
 def sun_on(sun, face):

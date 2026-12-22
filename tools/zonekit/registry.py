@@ -11,8 +11,9 @@ The blockout and art-pass tools (studies/village-cave-campaign, studies/aerie-ca
 zone.toml, so a new zone's ``blockout/rooms.py`` is a few lines and the two cannot disagree.
 
 A room that comes back changed (the bridge rebuilt, an airship on the yard) is a room of its own, because its picture is:
-a [[room]] row with ``state_of``. It takes its base room's kind and camera, and the doors that lead to the base need a
-second door to it, each under its own flag.
+a [[room]] row with ``state_of``. It takes its base room's kind and camera, and every door that leads to the base needs a
+second door to it, just BEHIND the first and never on the same spot: the engine asks only the first zone that holds the
+player (EventEngine.TreadQuad), open or shut, so of two doors on one spot the second is dead.
 
 The two zones that came first keep their rooms in ``blockout/rooms.py`` and ``campaign.toml``. ``load`` reads those as
 well, and such a zone may still have a zone.toml: with ``rooms_from = "blockout/rooms.py"`` its [[room]] rows add the
@@ -23,6 +24,7 @@ Runs in Blender's Python as well as ours: standard library only, nothing importe
 """
 from __future__ import annotations
 
+import difflib
 import importlib.util
 import os
 import sys
@@ -48,6 +50,19 @@ CAMERAS = {
 KINDS = ("exterior", "interior", "cave")
 PERSON = 530.0          # a person to the hat's tip, measured in the game (studies/aerie-campaign/artpass/people.py)
 OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a rooms.py owns when a zone has one
+# every table of a zone.toml and the keys that something reads (``note`` is free in all of them): a misspelled one would
+# otherwise switch its check off without a word
+COLUMNS = {
+    "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
+    "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes",
+    "beat": "id room leader light what needs sets needed",
+    "show": "room what at high from faces sunlit",
+    "gap": "room what width cross",
+    "pair": "rooms what first one_way unseen",
+    "battle": "id name room",
+    "flag": "name index what",
+    "camera": None,                             # [camera.<name>]: the kit's own [camera] keys
+}
 
 
 class ZoneError(ValueError):
@@ -72,6 +87,9 @@ class Zone:
     shows: list = field(default_factory=list)       # what a picture must show, and from where
     pairs: list = field(default_factory=list)       # rooms that show each other
     gaps: list = field(default_factory=list)        # every drop or chasm, and whether anyone may cross it
+    battles: list = field(default_factory=list)     # the ids its battles have or will have: one list with the rooms'
+    flags: list = field(default_factory=list)       # the numbers of the flags the whole zone shares
+    odd: list = field(default_factory=list)         # (table, key, the key it may have meant): written and read by nobody
     planned: bool = False                           # read from a zone.toml, so its planning columns are expected
 
     @property
@@ -118,6 +136,20 @@ def read_toml(path):
         return tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))
     except tomllib.TOMLDecodeError as e:
         raise ZoneError(f"{path}: {e}") from None
+
+
+def _odd(raw):
+    """The tables and keys of a zone.toml that nothing reads."""
+    out, near = [], lambda key, all_: next(iter(difflib.get_close_matches(key, all_, 1, 0.6)), None)
+    for table, rows in raw.items():
+        if table not in COLUMNS:
+            out.append(("zone.toml", table, near(table, list(COLUMNS))))
+            continue
+        known = (COLUMNS[table] or "").split()
+        for r in (rows if isinstance(rows, list) else [rows]) if known else []:
+            who = r.get("key") or r.get("id") or r.get("name") or r.get("what") or r.get("room") or ""
+            out += [(f"{table} {who}".strip(), k, near(k, known)) for k in r if k not in known and k != "note"]
+    return out
 
 
 def _exits(raw, key):
@@ -212,12 +244,13 @@ def from_toml(path):
         zone = Zone(dir=path.parent, source=path.name, title=z["title"], prefix=prefix, entry=z["entry"], rooms=_settle(rooms, path),
                     cameras=cams, flag_base=z.get("flag_base"), flags_per_room=int(z.get("flags_per_room", 8)))
     sun = z.get("sun")
-    if sun is not None and not (isinstance(sun, list) and len(sun) == 3 and any(sun)):
+    if sun is not None and not (isinstance(sun, list) and len(sun) == 3 and all(isinstance(v, (int, float)) for v in sun) and sun[2] < 0):
         raise ZoneError(f"{path}: sun = [east, north, up] is the way sunlight travels, so its last number is below 0")
     zone.story_flags, zone.person = z.get("story_flags"), float(z.get("person", PERSON))
     zone.sun = tuple(float(v) for v in sun) if sun else None
-    zone.beats, zone.shows, zone.pairs, zone.gaps = (list(raw.get(k, [])) for k in ("beat", "show", "pair", "gap"))
-    zone.planned = True
+    zone.beats, zone.shows, zone.pairs, zone.gaps, zone.battles, zone.flags = (
+        list(raw.get(k, [])) for k in ("beat", "show", "pair", "gap", "battle", "flag"))
+    zone.odd, zone.planned = _odd(raw), True
     return zone
 
 

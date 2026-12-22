@@ -4,9 +4,9 @@
 #
 # blockout/rooms.py owns the ids, cameras and doors; campaign.toml the flags; story.toml the scenes; brief/ what each picture
 # must show; README.md and BALANCE.md the reasons. This file adds what none of them holds as data: who leads in each room, where
-# the saves and fights are planned, which gaps nobody may cross, and the four rooms that come back changed. (Every key is
-# explained in tools/zonekit/templates/zone.toml.) When a later-state room is built, its row moves into rooms.py: take its id,
-# name and doors out here then.
+# the saves and fights are planned, which gaps nobody may cross, and the four rooms that come back changed. (The keys are
+# explained in tools/zonekit/templates/zone.toml; `rooms_from` and `name` in tools/zonekit/registry.py.) When a later-state room is
+# built, its row goes into rooms.py with `"state_of": "<its base room>"`: take its id and name out here then, and leave the rest.
 
 [zone]
 title = "Highgale Heights"
@@ -30,10 +30,12 @@ wide_because = "the hub at this end, crossed on every way to the other rooms"
 [[room]]
 key = "rainhall"
 leader = "freya"
+light = "afternoon"
 
 [[room]]
 key = "bellloft"
 leader = "freya"
+light = "afternoon"
 
 [[room]]
 key = "flagstair"
@@ -56,20 +58,24 @@ fights = "boss"                    # Commander Eisenhild (31721), at the standof
 [[room]]
 key = "windpipe"
 leader = "freya"
-save = true                        # a third save moogle at the Roost end: next door to both bosses (BALANCE.md, *What a wipe does*)
+light = "afternoon"
+save = true                        # a third save moogle at the Roost end, next door to both bosses: proposed in BALANCE.md (*What a
+                                   # wipe does*) as a working number, not agreed yet
 fights = "set"
 
 [[room]]
 key = "roost"
 leader = "freya"
 light = "afternoon"
-fights = "boss"                    # the Stormroc (31720), after the room's four set fights
+fights = ["set", "boss"]           # the Stormroc (31720). Four set fights are planned before her and four scouts on the way back; as
+                                   # wired, the scene on first entry runs straight into her, so the first four have no place yet
 wide_because = "a bowl wide enough for the bird, with the way in and the way out at its two ends"
 
 [[room]]
 key = "watch"
 leader = "steiner"
 light = "afternoon"
+fights = "set"                     # two of the return's six scout fights (BALANCE.md, section 4: working numbers)
 wide_because = "the gorge is two persons across, and an ordinary canvas cannot show its far side beside the rim"
 
 [[room]]
@@ -87,6 +93,7 @@ wide_because = "the hub at this end, and an airship lands on it"
 [[room]]
 key = "cabin"
 leader = "steiner"
+light = "afternoon"
 
 [[room]]
 key = "tower"
@@ -103,6 +110,7 @@ from = "hunters_landed"
 changes = "the hunters' airship stands on the drill square; high grey cloud, no cast shadows but the ship's"
 leader = "steiner"
 light = "overcast"
+save = true                        # Mothie still serves with the airship on the yard (BALANCE.md, *The rests*)
 fights = "set"
 
 [[room]]
@@ -138,10 +146,117 @@ light = "dawn"
 # ---- the hour of the scenes that play in a room painted for another one (story.toml owns the scenes; SCRIPT.md, *Whose lines are
 # whose*, has the clock: S13 to S22 one afternoon, the epilogue nine days later at dawn)
 [[beat]]
+id = "S25"
+room = "cabin"
+light = "dawn"
+needs = ["bridge_rebuilt"]
+what = "Hilde burns her orders. The cabin has only its afternoon picture, with the sun on its deck."
+
+[[beat]]
 id = "S27"
+room = "bellloft"
+light = "dawn"
+needs = ["bridge_rebuilt"]
+what = "The first half: Ondine and the bell. The loft is painted with the sun from the west."
+
+[[beat]]
+id = "S27, second half"
 room = "cloister"
 light = "dawn"
+needs = ["bridge_rebuilt"]
 what = "All nine bells are rung, and the terraces hear them. The Cloister has only its afternoon picture."
+
+# ---- the flags the whole zone shares (README.md, *Flags*, then SCRIPT.md, *Flags*, from corvin_met on). A room's own are in its block.
+[[flag]]
+name = "arrived"
+index = 10544
+
+[[flag]]
+name = "ondine_asked"
+index = 10545
+
+[[flag]]
+name = "cable_found"
+index = 10546
+
+[[flag]]
+name = "stormroc_down"
+index = 10547
+
+[[flag]]
+name = "hilde_confessed"
+index = 10548
+
+[[flag]]
+name = "peace_signal"
+index = 10549
+
+[[flag]]
+name = "bells_armed"
+index = 10550
+
+[[flag]]
+name = "hunters_landed"
+index = 10551
+
+[[flag]]
+name = "evacuated"
+index = 10552
+
+[[flag]]
+name = "standoff_done"
+index = 10553
+
+[[flag]]
+name = "eisenhild_down"
+index = 10554
+
+[[flag]]
+name = "bridge_rebuilt"
+index = 10555
+
+[[flag]]
+name = "named"
+index = 10556
+
+[[flag]]
+name = "corvin_met"
+index = 10557
+
+[[flag]]
+name = "konrad_met"
+index = 10558
+
+[[flag]]
+name = "evac_ordered"
+index = 10559
+
+[[flag]]
+name = "logbook_given"
+index = 10560
+
+[[flag]]
+name = "helmet_off"
+index = 10561
+
+[[flag]]
+name = "orders_burned"
+index = 10562
+
+[[flag]]
+name = "bells_rung"
+index = 10563
+
+# ---- the battles' ids: one list with the rooms', and a clash is a black screen
+[[battle]]
+id = 31720
+name = "HG_STORMROC"
+room = "roost"
+
+[[battle]]
+id = 31721
+name = "HG_EISENHILD"
+room = "shrine"
 
 # ---- rooms that show each other: what has to match is in brief/STYLE.md, *Rooms that see each other*. Here so that the check can
 # see which of them must change together when one comes back different.
@@ -184,7 +299,7 @@ one_way = true
 [[gap]]
 room = "shrine"
 what = "the gorge at the cut bridge"
-width = 1174                       # from the stub's end to the nearest rock across (README.md, the Shrine's scale pass)
+width = 1174                       # from the stub's end to the nearest rock across (README.md, The Offering Shrine, *The gap, widened*)
 cross = "no"
 
 [[gap]]
@@ -202,5 +317,5 @@ cross = "bridge"
 [[gap]]
 room = "ledge"
 what = "the fallen section"
-width = 624                        # between the two walkable edges; the plan's jump markers stand 160 back from each
+width = 700                        # between the two broken ends, B1 and D0 in plans/ledge.py (512 at their nearest corners)
 cross = "jump"

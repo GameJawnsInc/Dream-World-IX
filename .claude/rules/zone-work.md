@@ -13,13 +13,19 @@ These folders hold a zone: a place of connected rooms made from scratch. Load th
 `planning-ff9-zones` (rooms, doors, what is left, handing out work), `building-ff9-zone-rooms` (a room's floor, scene, picture),
 `writing-ff9-zone-stories` (scenes, lines, texts).
 
-- See where it stands with `py tools/zone.py status <folder>` and `py tools/zone.py check <folder>`. Hand-written status lines are behind.
+- See where it stands with `py tools/zone.py status <folder>` and `py tools/zone.py check <folder>`. Hand-written status lines are
+  behind. No errors is the bar; the warnings on a finished zone are known, and a floor is not changed because of one.
 - A person is 530 units tall. Files that say 560 are older.
 - On a room that has its art, never run `blockout/run.py` without `--only`, and never the step `finish`: it writes the blockout's
-  picture over the art. The village's and Highgale's runners do not stop you.
+  picture over the art. The village's and Highgale's runners do not stop you. Give every test render `--tag test`.
 - A floor, a door or a camera that has been wired and walked changes only on the owner's word.
-- A change to a shared builder must leave finished rooms as they are: new behavior behind an option, proved with `art.py kitcheck`.
-- Never `deploy-campaign` a zone whose `campaign.toml` names the shared folder `FF9CustomMap`. Deploy one room at a time with
-  `tools/deploy_field.py <room>.field.toml --id <id> --name <NAME>`.
+- Never two doors on one spot, not even under opposite flags: the engine asks only the first zone the player stands in. Put the second
+  behind the first.
+- A change to a shared builder must leave finished rooms as they are: new behavior behind an option, proved with `art.py kitcheck
+  --room <key> --against <commit before the change>` for `kit.py`, and for any other shared file with `art.py dry --room <key> --scale 4
+  --npz` before and after.
+- Deploy one room at a time: `py tools/deploy_field.py <room>.field.toml --id <id> --name <NAME> --mod-folder FF9CustomMap` (both zones'
+  rooms are registered in that folder, and the walk reads the deployed room from there). Never `deploy-campaign` Highgale or the
+  village: it would replace that whole folder, every other session's work with it.
 - Other sessions share the game, the graphics card and these files. One Blender, one game; commit only your own files.
-- Commit on your branch. Ask before merging to master. Never push.
+- Commit on your branch. Ask before merging to master (for a zone this goes before CLAUDE.md's "commit freely"). Never push.

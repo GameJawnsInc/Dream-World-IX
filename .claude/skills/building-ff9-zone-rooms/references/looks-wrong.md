@@ -21,17 +21,26 @@ planning-ff9-zones, references/what-was-done-twice.md.
   BUILDING.md are in `blockout/` beside it, STYLE.md is in `brief/`, and the Highgale README is one folder up. The
   village README and `artpass/lib.py` are in `studies/village-cave-campaign/`. Italics name a README's heading.
 - `kit.cliff` is a builder in `artpass/kit.py`, `lib.canopy` one in the village's `lib.py`. `py tools/zone.py rooms`
-  puts the same tools into a new zone's own folders.
+  gives a new zone the runner, `art.py`, `people.py`, `walk_room.py` and a thin `kit.py` of its own: there Highgale's
+  builders are `K.H.cliff` and so on, and `kit.sunlight` has no `lift=` until you add it. `battle_holes.py`,
+  `ringstones.py`, `gorge.py`, `flags.py` and the arena scripts stay in Highgale's folder.
+- In a fresh worktree `out/` is empty: `run.py --room <key> --only cams` is enough for `art.py window`; `people.py`,
+  `seams` and `occlusion` need a render as well.
 - `finish --x` is an option of `art.py finish`; any other `--x` is a scene's: `art.py render --room gate -- --fill 0`.
 
 ## Before you mend anything
 
-1. Judge the finished picture, not the bare render, at the size the game shows: a walk frame, or the picture at one
-   pixel for every four. A half-size test finish smears small things and shows no lamp pools at all (ARTPASS.md).
-2. Prove the cause by switching it off in a test render; each scene lists its switches in `ARGS`. At the Long Ledge a
-   fill light hid through four test renders that no sun reached the room's subject (ARTPASS.md).
-3. Try the cure on a full-size test (`art.py render --spp 48 --res 100 --tag test`, then `finish --tag test`), because
-   the grade answers the whole picture. That finish overwrites the room's `art/` folder: restore it with git after.
+1. Judge the finished picture, not the bare render, at the size the game shows: a walk frame, or the plate at about
+   80 percent (224 canvas rows fill 720 rows of the screen). One pixel in four is a second test, for whether a shape
+   reads at all; it hides stepped edges. A half-size test finish smears small things and shows no lamp pools (ARTPASS.md).
+2. Prove the cause by switching it off in a test render. Most scenes list their switches in `ARGS`, and one that is not
+   listed is ignored without a word: `--fill` does nothing in `lift`, `cloister`, `flagstair`, `yard`, `cabin` and `tower`.
+   So look there first, and see that the test differs. At the Long Ledge a fill light hid through four test renders that
+   no sun reached the room's subject (ARTPASS.md).
+3. Try the cure on a full-size test, because the grade answers the whole picture: `art.py render --room <key> --spp 48
+   --res 100 --tag test`, then the room's own finish line from its README section with `--tag test` (and `--unlit <tag>`
+   if it has lamps). The bare `finish` grades for a lamp-lit village. What to put back afterwards: [SKILL.md](../SKILL.md),
+   *Art pass*, step 5.
 4. Look for the same fault in every other room, and in the plans of rooms not built yet, on the same day. The Shrine's
    narrow gap was mended only there, and the owner then met it again in the Windpipe (commit f234f383f).
 
@@ -39,12 +48,12 @@ planning-ff9-zones, references/what-was-done-twice.md.
 
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
-| **Owner:** a doorway, or a prop in the background, looks small beside the character | It was drawn with nobody in the picture. The Shrine's cave mouth was 400 high. | Enlarge the thing; never rescale the actor. Run `people.py --room <key>` on the blockout (`--tag blockout`) and again on the art pass's first test, and look at `out/<key>/people.png`. The sizes to use are in [SKILL.md](../SKILL.md). | `gorge.py`: `Gorge.cleft` (now 340 by 620), `SHRINE_SIZE` |
+| **Owner:** a doorway, or a prop in the background, looks small beside the character | It was drawn with nobody in the picture. The Shrine's cave mouth was 400 high. | Enlarge the thing and leave the actors as the game draws them (so it was done in all 14 rooms). Run `people.py --room <key>` on the blockout (`--tag blockout`) and again on the art pass's first test, and look at `out/<key>/people.png`. The sizes to use are in [SKILL.md](../SKILL.md). | `gorge.py`: `Gorge.cleft` (now 340 by 620), `SHRINE_SIZE` |
 | **Owner:** a gap with a bridge over it looks as if anybody could jump it | The plan fitted both rims onto one narrow canvas, 670 and 400 apart. | Make it at least two persons wide, or let the story call it a jump. Where both rims are floor the plan has to change, so ask the owner first. | Highgale README, *The Offering Shrine* (now 1,174) and *The Windpipe* (now 1,160) |
 | An eave, an awning or a bell cuts through somebody's head | It hangs less than about 600 over floor. | Raise it. A hut's eave went from 512 to 800, a lean-to's from 491 to 621. | `lift.py` (`HUT_H`, `GATE_H`), `tower.py` (`LEAN_UP`), `cloister.py` (`build_stall`) |
 | A rail is at the knee; a table or a stove is at the chest | It was sized by eye, or for the old 560 person. | Take its height from the size table in SKILL.md, and move what stands on it too. | `yard.py` (`TAFFRAIL`, `FORGE_LOW`), `cabin.py` (`STOVE_H`), `tower.py` (`DESK_LOW`) |
 | A stair looks like a few broad slabs | Its treads are too deep for a camera that sees it from the side. | Give more steps. The Watch Steps' long flight went from 7 treads to 12, and is now 9, each rising 50. | `kit.rock_steps(steps=)`, `kit.stair(steps=)` |
-| A lone rock looks like a chess piece, a robed person or a tooth | Nothing beside it gives its size, and its top is too neat. | Leave it out first: the Long Ledge tried three stumps in its pinnacle's place, and each looked like some object. Otherwise break it up with `ledges`, `crown`, `beds`, five sides and `vapour=False`. | `kit.pinnacle` as `lift.py` calls it; `windpipe.py` (`build_beyond`, a cliff instead) |
+| A lone rock looks like a chess piece, a robed person or a tooth | Nothing beside it gives its size, and its top is too neat. | Leave it out first: the Long Ledge tried three stumps in its pinnacle's place, and each looked like some object. Otherwise break it up: `taper=0.7`, `ledges=0.5`, `beds=0.7`, five sides, `vapour=False`, and `flat_top=True` with two broken blocks on its head. A `crown` seen from above is a cut pie. | `lift.py` (`build_mist`, `broken_top`); `windpipe.py` (`build_beyond`, a cliff instead) |
 | A building cut off by the picture's edge looks like a heap | The outline is what names a building. | Show it whole or leave it out. | village README, *North Gate*, its follow-up pass |
 
 ## People hidden or drawn over things
@@ -53,7 +62,7 @@ planning-ff9-zones, references/what-was-done-twice.md.
 |---|---|---|---|
 | **Owner:** a walker's head and body stick out through the middle of a tall piece he stands behind | The whole piece was one layer at the depth of its foot. | Cut it into depth slices. `finish` does so by default now (`finish --slice-height 80`); finish an older room again. A hand-painted layer has no depth to cut by. | village README, *Depth-sliced front pieces* |
 | **Owner:** a shopkeeper is not behind his counter | The same fault, or the counter does not cross the camera's view of him. | Make the counter a sliced front piece 110 or more to his south, high enough to cover him to the belt. At 85 he was still drawn over it, and a half door 290 south of him was the cure (one case). | village README, *Lantern Inn*, its follow-up pass |
-| A walker is drawn over a post, a rail or hung cloth that should hide him | It is in the background plate, which is drawn under everybody. | Make it a front piece: `P.piece(index, name, foot)` in the plan, the same index in the scene, then `run.py --only wire`. Or move it, or lower it. `art.py occlusion --inset 80` finds such spots. | BUILDING.md; `cloister.py` and `flagstair.py` for things strung over floor |
+| A walker is drawn over a post, a rail or hung cloth that should hide him | It is in the background plate, which is drawn under everybody. | Make it a front piece: `P.piece(index, name, foot)` in the plan, the same index in the scene, `run.py --only wire`, render and finish, then `--only rewire,build,lint,probe`: only that last step writes the new layer. Or move it, or lower it. `art.py occlusion --inset 80` finds such spots. | BUILDING.md; `cloister.py` and `flagstair.py` for things strung over floor |
 | A flag, a pennant or a pane lies across somebody's face | No check tests for this. | Work out who stands in its column. On the 28 degree camera a point `h` up covers a walker `d` behind it at his height `h - 0.53 d`. Raise it, or leave those flags out. | `watch.py` (the mirror's post, 560 to 800); `kit.flag_streamer(gone=)` |
 | The player hides the thing he is looking at, or one person hides another | They stand one behind the other for a camera that looks north. | Draw the thing beside the zone's middle, or taller than he and his prompt (about 620), and leave the marker alone. Move one of two people in the plan. | `ledge.py` (`CAIRN`, 300 east), `gate.py` (the crest, 110 west) |
 | The thing he is looking at is not on the screen | The game shows 398 by 224 pixels round the walker, not the canvas. | Put every subject through `art.py window --room <key> --at "name:x,n,up"` before it is built. | `rainhall.py` (`WHEEL`, 1,270 lowered to 880), `bellloft.py` (`build_view`) |
@@ -75,14 +84,16 @@ planning-ff9-zones, references/what-was-done-twice.md.
 **The square beds** are a function `slabs()` in `cloister.py`, `flagstair.py`, `ledge.py`, `lift.py`, `windpipe.py`
 and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `tower.py` and `watch.py`. Copy
 `flagstair.py`'s for `kit.strata` (with `own_strata()` for a face that used the default bedding) and `roost.py`'s for
-`kit.gale_strata`, once, into the new zone's own `artpass/kit.py`. `--slab 0` draws the old rolls, to compare.
+`kit.gale_strata`, once, into the new zone's own `artpass/kit.py`. The class needs `HardBeds`, just above it, and reads
+`ARGS["slab"]` and `ARGS["hard"]`; the big faces take `step=9.0`. To compare, `--slab 0` draws the old rolls (with
+`--hard 0` as well in the five rooms that have the class).
 
 ## Mist, water and smoke
 
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
 | **Owner:** a grayish mist meets a whitish one along a jagged line | A mask built on a polygon falls from 1 to 0 on the polygon's open side. | Blend by distance from that side, over 900. Over 1,500 the open Mist lost its color. | `gorge.py` (`in_gorge`) |
-| **Owner:** a drop looks shallow | The rock turns into the pale Mist too high up, so the wall gets lighter as it goes down. | Sink the Mist, keep the rock as rock to about 150 over it, and make the wall darker and bluer with depth. | `roost.py` (`FADE`, `FOOT`), `gorge.py` (`fade_of`, `deep_of`) |
+| A drop looks shallow | The rock turns into the pale Mist too high up, so the wall gets lighter as it goes down. | Sink the Mist, keep the rock as rock to about 150 over it, and make the wall darker and bluer with depth. | `roost.py` (`FADE`, `FOOT`), `gorge.py` (`fade_of`, `deep_of`) |
 | The Mist, or a cliff's sunlit foot, looks like snow | Small puffs with hard creases; rock already the Mist's color but still in the sun. | Draw longer swells with half the light and shade, every edge soft. Shade a foot before it fades (`kit.cliff(shade=)`). | `ledge.py` (`SEA`, `soft`), `flagstair.py` (`build_faces`) |
 | The Mist is one flat field | The calm ring that `feet=` keeps round each rock covers all of it. | Hold the ring to about the rock's own radius, then raise `crease`, `top` and `form`. These are not the kit's defaults. | `SEA` in `cloister.py`, `lift.py`, `flagstair.py`, `yard.py` |
 | The Mist lies in even stripes or rows of dunes | Puffs are seen edge-on, or painted bands have one pitch. | Through an opening use `kit.far_mist`. From a low camera paint uneven bands in the camera's own frame. | `bellloft.py` (`build_view`), `tower.py` (`build_sea`, `--uneven`) |
@@ -132,7 +143,7 @@ and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `to
 |---|---|---|---|
 | Roots, posts or bars look like a portcullis, a cage or a fence; trees look like a plantation | They are alike, equally long and evenly spaced. | Use fewer and larger ones, uneven in size, spacing and lean, with some missing. | village README, *Glowworm Hall*, *Cliff Hollow*, *North Gate* |
 | Pebbles, flowers or dapples of light look like confetti | Many small single things are spread evenly. | Set drifts of one kind with bare ground between them, and a few big pools of light. | village README, *Old Road*, *Hollowmere Square*; `lib.canopy(sprinkle=)` |
-| A reed screen or a roof's underside looks like a lattice | An even weave, or battens lighter than what lies between them. | Use `kit.windbreak` (the Spur Gate went back to it from woven hurdles). Make the straw dark and let the rafters fan. | `gate.py` (`--reeds`); village README, *Lantern Inn* |
+| A reed screen or a roof's underside looks like a lattice | An even weave, or battens lighter than what lies between them. | Use `kit.windbreak`, drawn from the end that puts its rails on the far side from the camera (the Spur Gate went back to it from the woven hurdle that ARTPASS.md still recommends). Make the straw dark and let the rafters fan. | `gate.py` (`--reeds`); village README, *Lantern Inn* |
 
 ## Seams, holes and dark lines
 
@@ -158,10 +169,10 @@ and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `to
 
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
-| **Owner:** a post stands on one side of the bridge here and on the other side in the next room | Each room drew its own version of a shared place. | Draw a shared place in one module that both scenes import. These two rooms keep different lays by the owner's decision. | `gorge.py` (`WIDER_SHRINE`, `WIDER_WATCH`) |
-| **Owner:** the boss room and its battle arena are not one place | They were made apart, or the room was repainted since. | Bake the arena from the room's own scene, and again after each repaint. | `stormroc_arena.py --rebake` |
+| **Owner:** the same post stands far back in one room's picture and in the foreground of the next | Each room drew its own version of a shared place. | Draw a shared place in one module that both scenes import. These two rooms keep different lays: the owner was offered one gorge for both, with a farther camera, and did not take it up. | `gorge.py` (`WIDER_SHRINE`, `WIDER_WATCH`) |
+| The boss room and its battle arena are not one place | They were made apart, or the room was repainted since. | Bake the arena from the room's own scene, and again after each repaint. | `stormroc_arena.py --rebake` |
 | A door or a rail seen from the next room has another size | The numbers are typed by hand in both scripts. | Change both together. | `CABIN_DOOR, HULL_DOOR, TAFFRAIL, FORGE_LOW` in `yard.py` and `gate.py` |
-| A finished room's picture changed after work on another | A shared builder changed. | Give the builder a keyword whose default is the old way, then run `art.py kitcheck --room <key> --against <rev>` for each finished room. | ARTPASS.md |
+| A finished room's picture changed after work on another | A shared builder changed. | Give the builder a keyword whose default is the old way, then prove each finished room unchanged: `art.py kitcheck --room <key> --against <rev>` for `kit.py`, `art.py dry --scale 4 --npz` before and after for any other shared file. | ARTPASS.md; [SKILL.md](../SKILL.md), *What bites* |
 | The look-at's words describe something the picture does not show | The text was written from the brief. | Read every look-at against the finished picture, and change the words. | Highgale README, *The Roost* (the updraft) |
 
 ## Kit defaults that still draw a fault
@@ -184,7 +195,7 @@ small, and `people.py`, written that day, showed doors, roofs and furniture too 
 | `art.py check` | brightness, color and texture outside the range of the mood rooms | whether the picture is good (its own text says so) |
 | `art.py mist` | the Mist's color | its shape: a heap of snowballs and one flat field both passed |
 | `art.py window` | what the screen holds from each place to stand | what stands in front of it |
-| `art.py dry` | holes, hidden walkers and places on the canvas, in seconds | light, shadow and tone |
-| `art.py kitcheck` | whether a kit change moved a finished room | everything after a commit, unless you name an older revision (`--against`) |
+| `art.py dry` | holes, hidden walkers and places on the canvas, without Blender, in one to three minutes for an outdoor room (a small test render can be quicker when Blender is free) | light, shadow and tone |
+| `art.py kitcheck` | whether a change to `kit.py` moved a finished room | a change in any other shared file; and everything after a commit, unless you name an older revision (`--against`) |
 | lint, the probe, `walk_room.py` | arrivals, heights, doors, the right text at a press | how anything looks |
 | `people.py` | nothing by itself: it stands people in the picture for you to look at | whatever nobody looks for |

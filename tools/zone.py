@@ -9,6 +9,7 @@ Heights). The method is the skill ``planning-ff9-zones``; this is the part of it
     py tools/zone.py rooms  studies/<zone> [KEY ...]                             the files the rooms start from, plan agreed
     py tools/zone.py dry    studies/<zone> KEY [--png FILE]                      a blockout scene drawn flat, without Blender
     py tools/zone.py status studies/<zone>                                       how far each room is, read from its files
+    py tools/zone.py sizes  vivi quina old_man                                   how tall and wide these people are, off their models
     py tools/zone.py builders cliff ledge                                        the shared Blender builders that say those words
 
 Nothing here starts the game or Blender, and nothing writes outside the zone's own folder.
@@ -20,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from zonekit import builders, checks, registry, scaffold, status  # noqa: E402
+from zonekit import builders, checks, registry, scaffold, sizes, status  # noqa: E402
 
 
 def _show(findings):
@@ -52,6 +53,8 @@ def main(argv=None):
     p.add_argument("--png")
     p = sub.add_parser("status", help="how far each room is")
     p.add_argument("zone")
+    p = sub.add_parser("sizes", help="how tall and wide people are")
+    p.add_argument("name", nargs="+", help="a party member, a stand-in's name (py -m ff9mapkit archetypes), or a model (GEO_...)")
     p = sub.add_parser("builders", help="find a shared Blender builder")
     p.add_argument("word", nargs="*")
     a = ap.parse_args(argv)
@@ -69,6 +72,9 @@ def main(argv=None):
             for where, name, args, doc, _full, at in got:
                 print(f"{where}.{name}({args})\n    {doc}\n    {at}")
             print(f"{len(got)} builders")
+            return 0
+        if a.do == "sizes":
+            print(sizes.table(a.name))
             return 0
         zone = registry.load(a.zone)
         if a.do == "status":

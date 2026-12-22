@@ -1,7 +1,8 @@
 # Running the work on a zone
 
-Open this when a plan is about to become rooms: what order to work in, what must be true before each stage, how rooms are
-given to agents, what to ask the owner and when to stop. How one room is made is the skill `building-ff9-zone-rooms`.
+Open this when a plan is about to become rooms, or when you pick up a zone somebody else began: what order to work in, how
+rooms are given to agents, what to ask the owner and when to stop. How one room is made is the skill
+`building-ff9-zone-rooms`.
 
 Contents: 1. The order. 2. Giving rooms to agents. 3. Asking the owner. 4. Branches, the shared machine, long jobs.
 5. Picking up a zone half-way. 6. When to stop. 7. When a decision changes. 8. Done.
@@ -12,18 +13,20 @@ Contents: 1. The order. 2. Giving rooms to agents. 3. Asking the owner. 4. Branc
 |---|---|---|
 | 1. The plan | `README.md`, `zone.toml` | `zone.py check` has no errors; the owner has agreed the story, the rooms and who leads |
 | 2. Scratch rooms | an answer for everything not played before: a new camera at every corner of its floor, the party, each mechanic a room is drawn round | each worked, or the plan has changed. Highgale's took an hour and gave two cameras and four build rules |
-| 3. The scene list | one paragraph a scene in `story.toml`, no lines: cast with every extra counted, marks, the first view, hour, trigger, flag | the kit features it lacks are listed, by how many scenes wait on each, and started |
-| 4. Blockout | every room built and walked, `zone.py rooms` first | no check warns without a written reason; rooms that see each other were made one after the other |
-| 5. The owner plays it | the blockout with its doors, people, fights and scenes, from New Game to the end | the notes are done. This is the cheapest look at scale, gaps, pace and behavior there is |
-| 6. Style guide and briefs | `brief/STYLE.md`, built on the laws, sun, wind and sizes the plan has fixed; `brief/<key>.md` | every ranked item is a [[show]] row that passes |
+| 3. The scene list | one paragraph a scene in `story.toml`, no lines: everybody on stage counted, marks, the first view, hour, trigger, flag | the kit features it lacks are listed, by how many scenes wait on each, and started |
+| 4. Blockout | every room built and walked, `zone.py rooms` first. A later state is a copy of its base room with its own id, doors and people | no check warns without a written reason; rooms that see each other were made one after the other |
+| 5. The owner plays it | the blockout with its scenes wired in draft lines and stand-in fights, from New Game to the end | their notes are done. This is the cheapest look at scale, gaps, pace and behavior there is |
+| 6. Style guide and briefs | `brief/STYLE.md`, built on the laws, sun, wind and sizes the plan has fixed; `brief/<key>.md` | every ranked item is a `[[show]]` row that passes |
 | 7. Two pilot rooms | two finished rooms, one a side, with different cameras, and the shared kit | the owner has walked both, with people standing at their doors; what the look at them found is mended in the kit |
 | 8. The other rooms | one art pass each, later states in the same sitting | texts read again against the pictures |
 | 9. One review of all rooms side by side | a list of faults by kind | each kind mended once, at its source |
-| 10. Lines, scenes, balance | wired in the order of play, one scene a commit | each played in the game |
+| 10. Final lines, staging, balance | put into the scenes and fights that stand since step 5, one scene a commit | each played in the game |
 
-Steps 1 to 4 follow this order in both zones. Steps 5, 7 and 9 did not happen like this in either: they are what their
-records say would have saved the most. Highgale had its owner's first look at size after seven art passes; the village had its
-first playthrough after two.
+Both zones went from a plan to a blockout to art. **The rest of the order is a recommendation**, from what the records say
+would have saved the most: the scene list before the blockout (Highgale's came nine hours after it), the owner playing the
+blockout, two pilots walked before the kit is frozen, later states painted with their base room, one review of all rooms
+together. Highgale's owner met the first fault of size on a test render of the eighth room; the village had its first
+playthrough after two art passes on every room.
 
 **Do not move the final lines or the fine balance numbers earlier.** Both use the rooms: scenes drew on things already
 standing there, and the fights were worked out on real distances. What they need from the rooms (floor, marks, places for fights,
@@ -35,8 +38,9 @@ One agent a room, one room at a time, one commit a room. Rooms share one game, o
 once collide; overlap two only when the owner says the machine is free. Name the model for every agent.
 
 A room agent needs a written brief that says:
-- what to read, in order: the zone's README entry for the room, its row in `zone.toml`, its brief if it has one, two finished rooms
-  to copy from, the notes of the last room;
+- what to read, in order: the skill `building-ff9-zone-rooms` with its reference for the stage (it holds the sizes and the later
+  lessons, which BUILDING.md and ARTPASS.md lack); the zone's README entry for the room; its row in `zone.toml`; its brief if it has
+  one; two finished rooms to copy from; the notes of the last room;
 - what done means, as a list it can check;
 - what it may not change: the doors, the room table, other rooms, shared builders except by adding an option whose default is
   the old look;
@@ -49,30 +53,39 @@ six later passes reached ARTPASS.md, so a new room made from it alone would repe
 
 ## 3. Asking the owner
 
-They decide the setting, the story's turns, names, difficulty, every final line, what is parked, and every merge. They leave
-the room list, doors, cameras, ids, numbers and staging to you, and correct those from the game.
+They decide the setting, the story's turns, names, difficulty, every final line, what is parked, and every merge. Doors, ids, angles
+and staging they leave to you, within a wish they state ("1 or 2 low or high"), and correct from the game. Balance numbers they go
+through with you: one section at a time, one table, one question.
 
 - **End a report with one next step that a "yes" answers**, or two options with a recommendation and what each costs. These were
   answered within minutes.
 - **Several questions: ask them directly, four at most, each with a suggested answer.** Six questions left at the end of a script
   waited four hours; asked directly, they took two minutes.
-- **Give them something to look at or to edit**, not a list of weak points. Lists of weak points and of places to play were
-  almost never answered.
-- **Ask before** a floor changes in a room that is wired and walked; before a merge, a relaunch of the game, a run of several hours; at
-  the start, which model does which stage and how hard the fights are. **Do not ask** before mending your own faults, copying what
-  the original game does, or building a kit feature the zone needs.
+- **Mend what you would list as weak.** A list of weak points got one answer for all of it ("fix your issues", "Fix the Roost
+  first"). Name only what needs their word. Lists of places to play were almost never answered: give them one thing to look at.
+- **Ask before** a floor changes in a room that is wired and walked; before a merge; before pointing the install's New Game at the
+  zone, which every session shares; before closing a game they have open (the harness's own runs need no question); before a run of
+  several hours; at the start, which model does which stage and how hard the fights are. **Do not ask** before mending your own
+  faults, copying what the original game does, or whether to build a kit feature the zone needs. When several are missing, ask which
+  comes first.
 - **A short doubtful question means "justify it or change it".** Answer straight, and admit a fault where there is one.
-- Write down every answer, with what was turned down, in the README's table of decisions. What they did not answer is a working
-  number, not an agreement.
+- Write down every answer, with what was turned down, in the README's table of decisions (Highgale's stand in SCRIPT.md, *Owner
+  decisions*, in BALANCE.md and in `.claude/rules/highgale-heights.md`). What they did not answer is a working number, not an
+  agreement.
 
 ## 4. Branches, the shared machine, long jobs
 
-- Commit freely on your branch, before the first render and after every final, with the render's options in the message. Ask before
-  merging to master. Never push: the owner does.
-- Run the tests of the files you touched. The full suite is the nightly gate's.
-- The owner edits `story.toml` by hand in the main checkout, and may not have committed. Read `git diff` there before any story work.
-- Other sessions use the same game, graphics card and mod folder. Deploy a room to its own id with `--id`; never run
-  `deploy-campaign` for a zone whose `campaign.toml` names the shared `FF9CustomMap` folder: it replaces the whole folder.
+- Commit freely on your branch, before the first render and after every final, with the render's options in the message.
+- **Ask before merging to master.** For a zone this goes before CLAUDE.md's "commit freely": since 2026-12-11 the owner has given the
+  word for every merge of a zone's branch. Never push: the owner does.
+- Run the tests of the files you touched. If you changed the kit's build core, CLAUDE.md wants the full suite before the merge: ask,
+  and offer the narrowed set, which the owner chose on 2026-12-10.
+- The owner edits `story.toml` by hand in the main checkout, and may not have committed. Before any story work, and again before the
+  merge: `writing-ff9-zone-stories`, *First, whose words are on the page*.
+- Other sessions use the same game, graphics card and mod folder. Deploy a room with `--id <its id> --name <its name>`, both always:
+  without the name it is registered as TEST<id>, which needs the game started again.
+- **Never run `deploy-campaign` on Highgale or the village**: their `campaign.toml` names the shared `FF9CustomMap` folder, and it
+  replaces that whole folder. On any zone it also points the install's New Game at that zone.
 - `studies/<zone>/out/` holds the renders, is not in git, and is lost with the worktree: copy it, or render again.
 - Expect the machine, a usage limit or the owner to stop a long job. One commit a room makes that cheap. At a limit, finish the
   room in hand, commit, and write the prompt the next session starts from.
@@ -80,7 +93,7 @@ the room list, doors, cameras, ids, numbers and staging to you, and correct thos
 ## 5. Picking up a zone half-way
 
 1. `zone.py status` and `check`; `git log -15 --oneline -- studies/<zone>`; `git worktree list` and the list of sessions, for who else is
-   working on it. What they hold is not on master, and their files are not yours.
+   working on it. `status` also names commits for the zone that stand on other branches only. What others hold is not yours to change.
 2. Make one table of what is left, a row for each scene, room, fight and person, with what each waits for: a room in its later state,
    a door under a flag, a mark, floor to stand on, a step the kit lacks ([what-a-room-can-do.md](what-a-room-can-do.md)), a number, the
    owner's word.
@@ -106,9 +119,9 @@ owner asks for another pass, show them the sheet of rooms and the kinds of fault
 
 ## 7. When a decision changes
 
-Change every document that states it, in the same commit: the row in `zone.toml` first, then README, story, briefs, and the texts
-in the rooms. Search for the old value. Then ask which other rooms the same reason touches. Progress is not a
-document: `zone.py status` reads it from the files.
+Change every document that states it, in the same commit: the row in `zone.toml` first (for Highgale and the village, ids, cameras and
+doors are in `blockout/rooms.py`), then README, story, briefs, and the texts in the rooms. Search for the old value. Then ask which
+other rooms the same reason touches. Progress is not a document: `zone.py status` reads it from the files.
 
 ## 8. Done
 
