@@ -22,7 +22,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 [[npc]]
 name = "Elder"
 preset = "old_man"               # stand-in: an old Burmecian, standing at the basin's rim (a model cannot sit)
-dialogue = "Sit, sit. There is room in the drip for one more.[PAGE]It is only the fog off the nets.\nBut close your eyes, and it falls like the rain at home."
+dialogue = "It's only the fog off the nets.\nBut close your eyes, and it sounds like home."
 
 [[npc]]
 name = "Weaver"
