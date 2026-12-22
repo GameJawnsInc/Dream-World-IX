@@ -21,14 +21,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import preview_pennant as P  # noqa: E402
 
-ART = HERE.parent / "out" / "tower_pennant" / "art"
+ART = P.ROOM / "art"                                     # the scratch copy has the same art
 BOX = (97, 230, 139, 249)                                # the patch and a little round it, canvas px
 VIEW_TOP = 224                                           # the canvas row at the top of the screen in this room
 
 
 def expected():
     """{name: the room's patch as an array, canvas px x4} for each picture, for none, and for all at once."""
-    bare = Image.open(ART / "plate_nopennant.png").convert("RGB")
+    bare = Image.open(ART / "plate.png").convert("RGB")
     pics = [Image.open(ART / f"pennant_{k}.png").convert("RGBA") for k in range(P.N)]
     many = pics[0].copy()
     for p in pics[1:]:

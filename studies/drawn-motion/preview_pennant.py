@@ -1,10 +1,13 @@
-"""A MOCK of the Signal Tower's red pennant in the wind, made only from the room's committed picture. NOT in the game,
-and it changes no room: it reads HG_TOWER/art/ and writes GIFs to the folder you name.
+"""How the Signal Tower's red pennant is cut out of the painting and made to wave, and a MOCK of it to judge a wave by.
 
-It answers three questions before any kit work: can the flag be taken out of the plate without a re-render (a patch of
-Mist over it), does a small loop of whole-flag pictures read as cloth, and which of stock's rates suits it.
+``clean`` and ``frames`` are what ../aerie-campaign/artpass/tower_pennant.py puts into the room. Run by itself this changes
+no room: it writes GIFs to the folder you name. It was made before any kit work, to see whether the flag can be taken out of the
+plate without a re-render (a patch of Mist over it), whether a small loop of whole-flag pictures reads as cloth, and which
+of stock's rates suits it.
 
-    py studies/drawn-motion/preview_pennant.py <output folder>
+    py studies/drawn-motion/preview_pennant.py <output folder> <a plate.png with the pennant painted in it>
+
+The room's own plate no longer has it. The last that does: `git show 90e975073:studies/aerie-campaign/HG_TOWER/art/plate.png`.
 
 pennant_speeds.gif : the same 8 pictures held 2, 3 and 4 ticks each (rate 128, the game's commonest; 86; 64)
 pennant_room.gif   : the room as the screen frames it, at the game's rate
@@ -25,8 +28,9 @@ K = 4                                   # picture pixels per game pixel
 N = 8                                   # pictures in the loop
 BOX = (396, 928, 548, 988)              # the pictures' shared box, picture px, on whole game pixels
 Z = 3990                                # just in front of the plate (4000)
-PATCH = (396, 930, 539, 986)            # what the Mist is laid over: the painted pennant and its halo
-POLE = 539                              # where the pole's own paint starts: the patch stops here
+PATCH = (396, 930, 533, 986)            # what the Mist is laid over: the painted pennant and its halo, up to the pole's outline
+CLOTH = (944, 988)                      # the rows where the patch's pole side is cloth and halo, not Mist
+POLE = 539                              # where the pole's own paint starts
 HOIST, LENGTH = 537.0, 124.0            # the pole's edge and the pennant's length, picture px
 WAVE = 6.5                              # tower.py flag()'s own wave number along the cloth
 LIFT = 2.6 * K                          # the swing at the tip, up and down each way (see PLAN.md, the sideways ripple)
@@ -60,15 +64,17 @@ def cloth(im):
 
 def clean(im):
     """The picture without the pennant: the Mist just above it laid over it, and the difference at the patch's edges
-    (left, top, bottom) spread smoothly across it, so no edge shows. The pole's side is left free."""
+    (left, top, bottom, and the pole's side above the cloth) spread smoothly across it, so no edge shows. The strip of
+    painted cloth between the patch and the pole stays: the pictures always cover it."""
     x0, y0, x1, y1 = PATCH
     a, h = np.asarray(im, float), y1 - y0
     dst, src = a[y0:y1, x0:x1], a[y0 - h:y0, x0:x1]
     d = dst - src
     f = np.zeros_like(d)
-    f[0], f[-1], f[:, 0] = d[0], d[-1], d[:, 0]
+    f[0], f[-1], f[:, 0], f[:, -1] = d[0], d[-1], d[:, 0], d[:, -1]
+    r0, r1 = CLOTH[0] - y0, min(CLOTH[1] - y0, h - 1)
     for _ in range(4000):
-        f[1:-1, -1] = f[1:-1, -2]
+        f[r0:r1, -1] = f[r0:r1, -2]
         f[1:-1, 1:-1] = (f[:-2, 1:-1] + f[2:, 1:-1] + f[1:-1, :-2] + f[1:-1, 2:]) / 4
     out = a.copy()
     out[y0:y1, x0:x1] = src + f
@@ -79,7 +85,9 @@ def frames(im):
     """N pictures of the pennant, one whole wave apart from first to last + 1: (RGBA image) each, all in BOX."""
     a, red = cloth(im)
     h, w = red.shape
-    hoist = int(HOIST) - BOX[0] - 3     # the cloth runs one game pixel over the pole, so no pale sliver shows between
+    # the cloth runs one game pixel over the pole, so no pale sliver shows between; its last clean column is carried there
+    # (the paint within a few pixels of the pole has the painter's flecks in it)
+    hoist = int(HOIST) - BOX[0] - 8
     red = red.copy()
     red[:, hoist:] = red[:, hoist:hoist + 1]
     a = a.copy()
@@ -121,10 +129,10 @@ def save(path, ims):
     print(path, ims[0].size, f"{Path(path).stat().st_size / 1024:.0f} KB")
 
 
-def main(out):
+def main(out, painted):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    plate = Image.open(ROOM / "art" / "plate.png").convert("RGB")
+    plate = Image.open(painted).convert("RGB")
     bare, fr = clean(plate), frames(plate)
     ship = out / "pictures"
     ship.mkdir(exist_ok=True)
@@ -159,6 +167,6 @@ def main(out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(*sys.argv[1:])

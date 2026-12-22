@@ -1,15 +1,16 @@
-"""RUNG 2: the Signal Tower's red pennant, moving, in a SCRATCH COPY of the room. The real tower (31713) is only read.
+"""The Signal Tower's red pennant, moving: looked at in the real room (31713), or in a SCRATCH COPY that can have a fight.
+
+    py tools/play.py studies/drawn-motion/bench/pennant_bench.py                     # the real tower, deployed as usual
+    py studies/drawn-motion/bench/read_frames.py <the run's folder>                  # judge the frames
 
     py studies/drawn-motion/bench/pennant_bench.py                                   # write the copy
     py tools/deploy_field.py studies/drawn-motion/out/tower_pennant/tower_pennant.field.toml --id 30989
-    py tools/play.py studies/drawn-motion/bench/pennant_bench.py                     # look at it in the game
-    py studies/drawn-motion/bench/read_frames.py <the run's folder>                  # judge the frames
+    PENNANT_FIELD=30989 py tools/play.py studies/drawn-motion/bench/pennant_bench.py # the copy, with the fight
 
-The copy (``out/``, ignored by git) is HG_TOWER as it stands on this branch with three changes and no other:
-  * the plate is the one with the painted pennant patched out (preview_pennant.py, ``clean``);
-  * one ``[[tile_animation]]`` row, the pennant's eight pictures;
-  * ``[encounter]`` with rate 0: no random fights, but a room that can fight gets the kit's after-battle handler, which is
-    what starts the loop again. The real tower has no fights, and so no handler.
+The copy (``out/``, ignored by git) is HG_TOWER with another id and one more block, ``[encounter]`` with rate 0: no random
+fights, but a room that can fight gets the kit's after-battle handler, which is what starts the loop again. The real tower
+has no fights, and so no handler and no ``back`` or ``after`` below. (Rung 2 used a copy to try the pennant before the tower
+had it; since rung 3 the pennant is the tower's own.)
 
 The run takes frames from inside the engine, with the game slowed so that each picture stays up for many of them:
   entry    from the warp itself until the room has come up out of the black: is there ever more than one pennant, or none?
@@ -20,8 +21,8 @@ The run takes frames from inside the engine, with the game slowed so that each p
 Stock's own flags, for the timing, are the other script here: stock_flags.py.
 """
 import json
+import os
 import shutil
-import sys
 import time
 from pathlib import Path
 
@@ -29,32 +30,26 @@ HERE = Path(__file__).resolve().parent
 STUDY, ROOT = HERE.parent, HERE.parents[2]
 TOWER = ROOT / "studies" / "aerie-campaign" / "HG_TOWER"
 ROOM = STUDY / "out" / "tower_pennant"
-FIELD, FIGHT = 30989, 67                                 # 67: a lone Goblin a new party can beat
+COPY, FIGHT = 30989, 67                                  # 67: a lone Goblin a new party can beat
+FIELD = int(os.environ.get("PENNANT_FIELD", 31713))
 SLOW = 0.2
 
 
 def make():
-    import subprocess
     shutil.rmtree(ROOM, ignore_errors=True)
-    (ROOM / "art").mkdir(parents=True)
-    subprocess.run([sys.executable, str(STUDY / "preview_pennant.py"), str(ROOM / "mock")], check=True,
-                   stdout=subprocess.DEVNULL)
-    pics = ROOM / "mock" / "pictures"
+    shutil.copytree(TOWER / "art", ROOM / "art")
     scene = (TOWER / "hg_tower.scene.toml").read_text(encoding="utf-8")
     logic = (TOWER / "hg_tower.field.toml").read_text(encoding="utf-8")
 
     def swap(text, old, new):
         assert text.count(old) == 1, (old, text.count(old))
         return text.replace(old, new)
-    scene = swap(scene, 'image = "art/plate.png"', 'image = "art/plate_nopennant.png"')
-    logic = swap(logic, "id = 31713\n", f"id = {FIELD}\n")
-    logic = swap(logic, 'name = "HG_TOWER"\n', f'name = "TEST{FIELD}"\n')
-    logic += "\n[encounter]\nscene = 67\nfreq = 0\n\n" + (pics / "row.toml").read_text(encoding="utf-8")
+    logic = swap(logic, "id = 31713\n", f"id = {COPY}\n")
+    logic = swap(logic, 'name = "HG_TOWER"\n', f'name = "TEST{COPY}"\n')
+    logic += f"\n[encounter]\nscene = {FIGHT}\nfreq = 0\n"
     (ROOM / "tower_pennant.scene.toml").write_text(scene, encoding="utf-8")
     (ROOM / "tower_pennant.field.toml").write_text(logic, encoding="utf-8")
     shutil.copy(TOWER / "walkmesh.obj", ROOM)
-    for p in [*TOWER.glob("art/front_*.png"), *TOWER.glob("art/light_*.png"), *pics.glob("*.png")]:
-        shutil.copy(p, ROOM / "art")
     print(ROOM / "tower_pennant.field.toml")
 
 
@@ -106,7 +101,7 @@ def run(g):
     notes = {}
     # a first visit, so the entry below is a warp from a quiet room and not New Game's own
     st = g.warp(FIELD)
-    g.check(st.field_id == FIELD, "the scratch copy loads", f"field {st.field_id}")
+    g.check(st.field_id == FIELD, "the room loads", f"field {st.field_id}")
     g.wait_control(timeout=60.0)
     g.wait_frames(120)
     g.shot("room")
@@ -118,26 +113,32 @@ def run(g):
         g.wait_control(timeout=120.0)
         look(g, "reload", 72)
         g.timescale(1.0)
-        g.start_battle(FIGHT)
-        notes["fight"] = g.fight(finish=False)
-        for _ in range(400):                             # through the result pages, and stop the moment the fight is gone
-            if not g.state.in_battle:
-                break
-            g.send("press confirm 2", "wait 3")
-        g.timescale(SLOW)
-        notes["left"] = {"in_battle": g.state.in_battle, "ui": g.state.ui_state}
-        notes["back"] = watch_in(g, "back")
-        g.check(notes["back"]["first_lit"] is not None and not notes["left"]["in_battle"],
-                "the room is seen coming back out of the black after the fight", str({**notes["left"], **notes["back"]}))
-        g.wait_control(timeout=120.0)
-        st = g.state
-        g.check(st.field_id == FIELD and not st.in_battle, "back in the room after the fight", f"field {st.field_id}")
-        look(g, "after", 72)
-        g.timescale(1.0)
+        if FIELD == COPY:
+            fight(g, notes)
         look(g, "speed", 48, gap=1)                      # at the game's own speed, for a moving picture of it
     finally:
         g.timescale(1.0)
     print(json.dumps(notes))
+
+
+def fight(g, notes):
+    """A fight, won, and the room coming back; then the same look."""
+    g.start_battle(FIGHT)
+    notes["fight"] = g.fight(finish=False)
+    for _ in range(400):                             # through the result pages, and stop the moment the fight is gone
+        if not g.state.in_battle:
+            break
+        g.send("press confirm 2", "wait 3")
+    g.timescale(SLOW)
+    notes["left"] = {"in_battle": g.state.in_battle, "ui": g.state.ui_state}
+    notes["back"] = watch_in(g, "back")
+    g.check(notes["back"]["first_lit"] is not None and not notes["left"]["in_battle"],
+            "the room is seen coming back out of the black after the fight", str({**notes["left"], **notes["back"]}))
+    g.wait_control(timeout=120.0)
+    st = g.state
+    g.check(st.field_id == FIELD and not st.in_battle, "back in the room after the fight", f"field {st.field_id}")
+    look(g, "after", 72)
+    g.timescale(1.0)
 
 
 if __name__ == "__main__":
