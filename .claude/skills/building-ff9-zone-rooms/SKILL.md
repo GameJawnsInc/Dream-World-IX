@@ -46,16 +46,21 @@ default without looking: some are kept small so that finished rooms do not chang
 3. Name every front piece now: whatever a walker can pass behind, and **whatever is strung, roofed or hung over floor**.
 4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key> --at "subject:east,north,up"` (or a
    `[[show]]` row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked
-   at? Move it now if not.
-5. Build the scene from the size table. `py tools/zone.py dry studies/<zone> <key>` draws it in seconds without Blender. Then
-   `blockout/run.py --room <key>`, and look at `out/<key>/overlay.png`.
+   at? Move it now if not. Then give every person and look-at of the plan its row in `<NAME>/<name>.field.toml`, by the same
+   name: `[[npc]]` with a preset or a model and a line, `[[event]]` with `trigger = "action"`, `once = false` and a message. A
+   door that waits for a flag gets a `[[gateway]]` row with its name and the flag. Without these rows the build refuses the room
+   (BUILDING.md, step 2).
+5. Build the scene from the size table. `py tools/zone.py dry studies/<zone> <key>` draws it in seconds without Blender; with
+   `--npz` the first two checks of step 6 already work on that drawing, with `--tag dry`. Then `blockout/run.py --room <key>`,
+   and look at `out/<key>/overlay.png`.
 6. Before you call it done:
    - `artpass/art.py occlusion --room <key> --tag blockout --inset 80`, and give each red spot a front piece, a lower thing or
      another place;
    - `artpass/people.py --room <key> --tag blockout`, and look at a person in every door. It stands them at doors, arrivals,
      look-at spots and people; add `--at east,north` for a spot under each roof and beside each rail;
-   - `py tools/zone.py check studies/<zone> --room <key>`: spots off the floor, narrow ways, doors, how much of a look-at's
-     floor lies within a person's reach, the leader, and whether `scene.toml` still says what the plan says.
+   - `py tools/zone.py check studies/<zone> --room <key>`: spots and look-ats off the floor, a floor that leaves the picture,
+     narrow ways, doors and the flags on them, how much of a look-at's floor lies within a person's reach, the leader, and
+     whether `scene.toml` and `walkmesh.obj` still say what the plan says.
 7. Write the room's spots into `SPOTS` in `blockout/walk_room.py` (with none it tests no spot and no press, and still passes).
    Deploy the room (`.claude/rules/zone-work.md` has the line) and walk it,
    `HG_ROOM=<key> py tools/play.py studies/<zone>/blockout/walk_room.py`: every arrival, every spot, every press, every door

@@ -54,7 +54,8 @@ OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a 
 # otherwise switch its check off without a word
 COLUMNS = {
     "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
-    "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags",
+    "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags "
+            "scene_entrances",
     "beat": "id room leader light what does needs sets clears needed",
     "show": "room what at high from faces sunlit",
     "gap": "room what width cross",
@@ -92,6 +93,7 @@ HOLDS = {
                         "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what beat.does show.room show.what "
                         "show.faces gap.room gap.what gap.cross pair.what pair.first battle.name battle.room flag.name flag.what"),
     "a list of names": (_words, "room.one_way pair.rooms"),
+    "a list of entrance numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.scene_entrances"),
     "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets beat.clears pair.unseen"),
     "a list of the game's room numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.mood"),
     "a place, [east, north, up]": (_point, "show.at"),
@@ -393,6 +395,8 @@ def expose(rooms_file, ns):
         """One room: its row plus the paths of its files."""
 
         def __init__(self, key):
+            if key not in rooms:
+                raise SystemExit(f"no room is called {key}: --room one of {', '.join(rooms)}")
             r = rooms[key]
             self.key = key
             self.id, self.name, self.title, self.kind = r["id"], r["name"], r["title"], r["kind"]

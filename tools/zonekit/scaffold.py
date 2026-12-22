@@ -15,6 +15,7 @@ from pathlib import Path
 from . import borrow
 from . import checks as C
 from . import registry as R
+from . import views as V
 from .sizes import LEADERS
 
 HERE = Path(__file__).resolve().parent / "templates"
@@ -135,12 +136,17 @@ def plan_py(zone, key):
     r, half, ways = zone.rooms[key], 1600 if zone.wide(key) else 800, _doors(zone, key)
     south, north = {"high": (-1400, 700), "cave": (-1500, 400)}.get(r["camera"], (-1500, 300))
     mid = south + 1000
+    ups = [p[2] for s in zone.shows if s.get("room") == key for p in C._places(s.get("from")) if not isinstance(p, str) and len(p) > 2]
+    up, eye = max(set(ups), key=ups.count) if ups else 0, V.Eye(zone.cameras[r["camera"]])
+    while half > 500 and not 0 <= eye.at((-half, south, up))[0]:
+        half -= 50
     places = [("west", mid, -half), ("east", mid, half), ("north", -350, north), ("south", 350, south), ("north", 350, north)]
     out = [f'"""{r["name"]} ({r["id"]}): {_line(r["title"])}. The ground plan.', "", f"What the picture must show: {_line(r.get('subject'))}", "",
            "A STARTING FLOOR written by tools/zone.py: right doors, right arrivals, no thought. Draw the room's own.",
            '(east, north) world units; north is into the picture. The library is planlib.py; its docstring lists the shapes."""',
            *HEAD, "import planlib as L  # noqa: E402", "", f'P = L.Plan("{key}")', f"P.notes = [{_quoted(_line(r.get('subject')))}]",
-           "", "# ---- the walkable floor", f"P.walk.poly(L.rect({-half}, {south}, {half}, {north}))", "", "# ---- doors and arrivals",
+           "", "# ---- the walkable floor", f"P.terrace(L.rect({-half}, {south}, {half}, {north}), {up:g})" if up else f"P.walk.poly(L.rect({-half}, {south}, {half}, {north}))",
+           "", "# ---- doors and arrivals",
            f'P.arrival(0, (0, {mid}), L.FACE["north"])             # New Game and a debug warp']
     for (exits, ents, dst), (side, centre, edge) in zip(ways, places):
         # Several doors in one doorway stand one behind the other. The one to the room as it was is the first a walker comes to, so that nothing opens
@@ -162,16 +168,17 @@ def plan_py(zone, key):
 
 def _state_plan_py(zone, key):
     r, of = zone.rooms[key], zone.rooms[key]["state_of"]
-    gone = [ex for ex in zone.rooms[of]["exits"] if ex not in r["exits"]]
     new = [ex for ex in r["exits"] if ex not in zone.rooms[of]["exits"]]
-    lost, more = (set(R.incoming(zone, of)) - set(R.incoming(zone, key))), sorted(set(R.incoming(zone, key)) - set(R.incoming(zone, of)))
+    more = sorted(set(R.incoming(zone, key)) - set(R.incoming(zone, of)))
     out = [f'"""{r["name"]} ({r["id"]}): {_line(r["title"])}. The floor of {zone.rooms[of]["name"]}, which this room is a later state of.', "",
            f"What has changed: {_line(r.get('changes'))}", "",
            f"plans/{of}.py's floor, doors, arrivals, markers and front pieces are taken over as they stand, so the two rooms stay one place. Below goes only",
            'what the change moves. The people and the look-ats are this room\'s own."""',
-           *HEAD, "import planlib as L  # noqa: E402,F401", "import rooms  # noqa: E402", "", f'P = rooms.Room("{of}").plan().P', f'P.key = "{key}"',
-           f"P.notes = [{_quoted(_line(r.get('changes')))}]", "P.npcs.clear()", "P.events.clear()"]
-    out += [f'P.exits.pop("{ex}", None)' for ex in gone] + [f"P.arrivals.pop({ent}, None)" for ent in sorted(lost)]
+           *HEAD, "import planlib as L  # noqa: E402,F401", "import rooms  # noqa: E402", "", f'BASE = rooms.Room("{of}").plan()',
+           "globals().update({k: v for k, v in vars(BASE).items() if k not in globals()})          # P, and the shapes its scene reads", f'P.key = "{key}"',
+           f"P.notes = [{_quoted(_line(r.get('changes')))}]", "P.npcs.clear()", "P.events.clear()",
+           f'P.exits = {{ex: q for ex, q in P.exits.items() if ex in rooms.ROOMS["{key}"]["exits"]}}',
+           f'P.arrivals = {{ent: a for ent, a in P.arrivals.items() if ent in {{0, *rooms.incoming("{key}")}}}}']
     if new or more:
         out.append(f"# STILL TO PLACE: P.exit for {', '.join(new) or 'nothing'}, P.arrival for {', '.join(map(str, more)) or 'nothing'}")
     return "\n".join(out + TAIL)
@@ -209,7 +216,8 @@ def _door_gates(zone, key):
         if not states or len(exits) == 1:
             continue
         out += ["", f"# Behind the door to {base} stands a second one, to what {base} has become. One flag shuts the first and opens the second. (Built so",
-                "# and read in the engine, not yet walked in the game: try it on a scratch room first.)"]
+                "# and read in the engine, not yet walked in the game: try it on a scratch room first. Lint will say that nothing here sets the flag: another",
+                "# room does, so leave the rows as they are.)"]
         if len(states) > 1:
             out += [f"# {base} comes back in {len(states)} later states. A door takes one flag: give this first one a flag that is set at the first change and",
                     "# stays set, and each later one a flag of its own that the next change clears."]
@@ -244,6 +252,12 @@ def field_toml(zone, key):
         body += [f"# [player] model = ...      {who} leads here (zone.toml): name the model, or the game draws Zidane", ""]
     gates = _door_gates(zone, key)
     return "\n".join(head + body + (gates[1:] + [""] if gates else []))
+
+
+def written_here(zone):
+    """Whether the zone's campaign.toml is this program's own: then it is written again, and may be behind the plan until it is."""
+    f = zone.dir / "campaign.toml"
+    return f.is_file() and f.read_text(encoding="utf-8").startswith(GENERATED)
 
 
 def campaign_toml(zone):

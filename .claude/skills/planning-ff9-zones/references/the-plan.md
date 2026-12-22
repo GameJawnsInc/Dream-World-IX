@@ -102,12 +102,12 @@ One `[[room]]` row each, later states included, before any is built. The templat
 |---|---|
 | order | the order of play. It gives each room its flags and its place in the block of ids, so a room added in the middle later moves everybody's flags |
 | `subject` | the one thing this picture must show, in a line. A room with two is two rooms, or a wide one |
-| `exits` | a door and the entrance it arrives by, both ways; entrances count from 1. A settlement in the original game is a hub, a ring or a web; a trail is mostly a line, broken once by a hub, a ring or a door with no way back. Both our zones came out as lines, Highgale with a small hub at each end: [stock-zones.md](stock-zones.md) |
-| `camera` | `ext`, its wide form `ext_wide`, `int` and `cave` are the ones our tools know best, and 23 of our 25 rooms use them; the original game varies its angles far more inside one place, and the owner asked for one or two from high (48 degrees) or low (6). Any other angle, walk on a scratch room first |
+| `exits` | a door and the entrance it arrives by, both ways; entrances count from 1 (one that no door uses, only a menu row or a scene: `scene_entrances`). A settlement in the original game is a hub, a ring or a web; a trail is mostly a line, broken once by a hub, a ring or a door with no way back. Both our zones came out as lines, Highgale with a small hub at each end: [stock-zones.md](stock-zones.md) |
+| `camera` | `ext`, its wide form `ext_wide`, `int` and `cave` are the ones our tools know best, and 23 of our 25 rooms use them; the original game varies its angles far more inside one place, and the owner asked for one or two from high (48 degrees) or low (6). A low one shows a horizon and hardly any floor: 1,000 of depth are 8 to 12 rows of the picture (55 on `ext`, 71 on `int`, 75 on `cave`, 84 on `high`), so its walk has to run across. Any other angle, walk on a scratch room first |
 | `wide_because` | a wide canvas is two screenfuls to draw, and each needs a subject. Good reasons: a hub crossed often; a view across a gap; a walk that is the point of the room |
 | `leader`, `light` | see *Beats* |
 | `save`, `fights` | a save next door to every boss; set fights at named spots, not random ones: [fights-and-rests.md](fights-and-rests.md) |
-| `[[flag]]`, `[[battle]]` | the numbers of the flags the whole zone shares, and the ids its battles will have. The check holds both against the rooms' files, the other zones and the game |
+| `[[flag]]`, `[[battle]]` | the numbers of the flags the whole zone shares, and the ids its battles will have. The check holds both against the rooms' files and the other zones, and the ids against the game too |
 
 Then write one paragraph a room in the README: what the room is for in a sentence that says how it should feel ("walking in
 should feel like trespass"), what the player does there, and what floor must stay open for a scene or a fight. Give each room

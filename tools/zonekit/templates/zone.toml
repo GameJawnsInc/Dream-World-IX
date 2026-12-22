@@ -46,6 +46,7 @@ light = "morning"              # the hour the picture is painted in
 # from = "bridge_rebuilt"      # the flag that turns the room into this
 # changes = "the bridge is whole, the flags are up"
 # exits = { to_lane = ["lane", 1] }  # all its doors, written out again
+# scene_entrances = [3]        # an entrance no door uses: a menu row's warp names it (a scene's then_warp cannot yet), and the ground plan needs its spot
 # by_scene = true              # only a scene brings the party here, so no door has to lead to it
 # no_flags = true              # for a room added late: it uses the shared flags only, so its block may run into them
 # leader = "zidane"

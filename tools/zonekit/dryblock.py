@@ -6,6 +6,7 @@ a different one.) It answers where things are on the canvas and whether the pict
 """
 from __future__ import annotations
 
+import json
 import runpy
 import sys
 from pathlib import Path
@@ -14,7 +15,9 @@ from unittest.mock import MagicMock
 from . import registry as R
 
 
-def draw(zone, key, png=None):
+def draw(zone, key, png=None, npz=False):
+    """The picture, and with ``npz`` a render's file as well (out/<key>/render_dry.npz, twice as fine and slower): ``art.py occlusion`` and
+    ``people.py`` read it with ``--tag dry``."""
     import numpy as np
     from PIL import Image
     if key not in zone.rooms:
@@ -24,6 +27,9 @@ def draw(zone, key, png=None):
     for f, how in ((scene, f"py tools/zone.py rooms studies/{zone.slug}"), (cam, "blockout/hm.py cams --room"), (plan, "blockout/hm.py wire --room")):
         if not f.is_file():
             raise R.ZoneError(f"{f} is not there yet ({how} {key} makes it)")
+    shot, want = json.loads(cam.read_text(encoding="utf-8")), zone.cameras[zone.rooms[key]["camera"]]
+    if abs(shot["pitch"] - want["pitch"]) > 0.05 or list(shot["range"]) != list(want.get("range", (384, 448))):
+        raise R.ZoneError(f"{cam} was written for another camera than the plan's {zone.rooms[key]['camera']}: run blockout/hm.py wire and cams --room {key}")
     for name in ("bpy", "mathutils", "bmesh"):
         sys.modules[name] = MagicMock()
     studies = R.REPO / "studies"
@@ -47,14 +53,18 @@ def draw(zone, key, png=None):
         runpy.run_path(str(scene), run_name="__main__")
     finally:
         sys.argv = argv
-    import json
-    img, depth, pieces = dryrun.draw(got, json.loads(cam.read_text(encoding="utf-8")), 2, False)
+    img, depth, pieces = dryrun.draw(got, shot, 4 if npz else 2, npz)
     px = (np.clip(img, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)
     empty = np.isinf(depth)
     px[empty] = (255, 0, 255)
     out = Path(png) if png else zone.dir / "out" / key / "dry_blockout.png"
-    Image.fromarray(px, "RGB").save(out)
+    Image.fromarray(px, "RGB").resize([2 * v for v in shot["range"]], Image.NEAREST).save(out)
     print(f"{key}: {sum(len(g['T']) + len(g['Q']) for g in got)} faces; {int(empty.sum())} of {empty.size} pixels show nothing (magenta); "
           f"front pieces drawn: {sorted(set(int(v) for v in np.unique(pieces)) - {0}) or 'none'}")
     print(f"wrote {out}")
+    if npz:
+        out = zone.dir / "out" / key / "render_dry.npz"
+        np.savez_compressed(out, rgb=np.clip(img, 0, 4).astype(np.float32), index=pieces.astype(np.float32),
+                            depth=np.where(empty, 1e10, depth * shot["scale"]).astype(np.float32))
+        print(f"wrote {out}: artpass/art.py occlusion --room {key} --tag dry --inset 80, artpass/people.py --room {key} --tag dry")
     return 0

@@ -260,7 +260,8 @@ class Plan:
         self.exits = {}                 # name -> zone quad [(x, z) * 4], walk-out edge first
         self.arrivals = {}              # entrance -> ((x, z), face); entrance 0 = [player] spawn
         self.npcs = {}                  # name -> ((x, z), face)
-        self.events = {}                # name -> zone quad (an [[event]]/[[choice]] zone, logic in field.toml)
+        self.events = {}                # name -> zone quad of an [[event]], its logic in field.toml. A question ([[choice]]) is not joined by
+                                        # name: write its zone in the field.toml, and mark the place here with P.marker
         self.markers = {}               # name -> (x, z): spots the field.toml uses (chest, save moogle, boss)
         self.pieces = {}                # object pass index (>= 10) -> (name, (x, z) the piece stands on)
         self.islands = []               # [((x, z), r, why)]: floor patches cut off from the walk, for NPCs to stand on
@@ -504,11 +505,9 @@ class Plan:
             elif d(p) < WALK_RADIUS + 20:
                 w.append(f"arrival {ent} at {p} is only {d(p):.0f} from the floor's edge (want >= 100)")
             for name, zone in self.exits.items():
-                zx = [q[0] for q in zone]
-                zz = [q[1] for q in zone]
                 if _inside_poly(np.array([p[0]]), np.array([p[1]]), zone)[0]:
                     w.append(f"arrival {ent} at {p} is INSIDE exit {name}: arriving would leave again at once")
-                elif (min(zx) - 120 <= p[0] <= max(zx) + 120) and (min(zz) - 120 <= p[1] <= max(zz) + 120):
+                elif min(float(_point_seg_dist(p[0], p[1], zone[i], zone[(i + 1) % len(zone)])) for i in range(len(zone))) < 120:
                     w.append(f"arrival {ent} at {p} is within 120 of exit {name}: one step and it fires")
         for name, zone in self.exits.items():
             z = np.asarray(zone)
@@ -564,7 +563,8 @@ class Plan:
             if comps != want_comps:
                 w.append(f"the walkmesh is in {comps} separate pieces, want {want_comps} (the floor"
                          + (f" + {len(self.islands)} island(s)" if self.islands else "")
-                         + "): every floor spot must connect, and an island must not touch the floor")
+                         + "): every floor spot must connect, and an island must not touch the floor. The smallest lie near "
+                         + ", ".join(f"({l[:, 0].mean():.0f}, {l[:, 1].mean():.0f})" for l in sorted((l for l in loops if _area(l) > 0), key=_area)[:max(comps - 1, 1)]))
             if len(tris) > 900:
                 w.append(f"{len(tris)} walkmesh triangles is a lot (real fields run 40-400)")
             if self.heights:

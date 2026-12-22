@@ -13,6 +13,7 @@ are for people; the skill has those questions.
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import math
 import re
@@ -210,9 +211,27 @@ def check_campaign(zone):
                                                "other session's work with it. Deploy the rooms one at a time (tools/deploy_field.py --id)")
 
 
+def _started(raw):
+    """The numbers of the battles a room's file starts, wherever they stand: a scene's step, an enemy's touch, random fights."""
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if k in ("battle", "scene") and isinstance(v, int):
+                yield v
+            yield from _started(v)
+    elif isinstance(raw, list):
+        for v in raw:
+            yield from _started(v)
+
+
 def check_files(zone):
     """What each room's logic file repeats of the plan. ``zone.py rooms`` writes it once and never again, so a change of the plan does
     not reach it."""
+    if zone.planned:                                            # what a room that was taken out, or got another key, leaves behind
+        names = {r["name"] for r in zone.rooms.values()} | {b.get("name") for b in zone.battles}
+        left = [f for sub in ("plans", "scenes") for f in sorted((zone.dir / "blockout" / sub).glob("*.py")) if f.stem not in zone.rooms]
+        left += [d for d in sorted(zone.dir.glob(f"{zone.prefix}_*")) if d.is_dir() and d.name not in names]
+        if left:
+            yield Finding("warning", "files", f"no room or battle of the plan owns {', '.join(f.relative_to(zone.dir).as_posix() for f in left)}: left from one that is gone?")
     for key, r in zone.rooms.items():
         path = zone.file(key, "toml")
         if not path.is_file():
@@ -225,6 +244,19 @@ def check_files(zone):
         for col in ("id", "name", "title"):
             if got.get(col) is not None and got[col] != r[col]:
                 yield Finding("warning" if col == "title" else "error", key, f"{path.name} has the {col} {got[col]!r}, and the plan {r[col]!r}")
+        raw, win = _toml(path), zone.flag_window(key)
+        own = {b.get("id"): b.get("name") for b in zone.battles}
+        for n in sorted({n for n in _started(raw) if n >= 4000 and n not in own}) if zone.planned else ():        # below that they are the game's
+            yield Finding("error", key, f"{path.name} starts the battle {n}, and the plan has {', '.join(f'{i} {name}' for i, name in own.items()) or 'none'} ([[battle]])")
+        for g in raw.get("gateway", []):
+            if g.get("name") and g.get("to") is None and g["name"] not in r["exits"]:
+                yield Finding("error", key, f"{path.name} has a [[gateway]] {g['name']} that is no door of this room: its flag shuts nothing, and the build refuses the row")
+        for f in raw.get("flag", []):
+            n = f.get("index")
+            holds = next((k for k in zone.rooms for w in [zone.flag_window(k)] if w and isinstance(n, int) and w[0] <= n <= w[1]), key)
+            if zone.planned and holds != key and f.get("name") not in [o.get("name") for o in _toml(zone.file(holds, "toml")).get("flag", [])]:
+                yield Finding("error", key, f"{path.name} uses the flag {n} ({f.get('name')}), which lies in the block of {holds}, and that room does not know it"
+                                            + (f" (this room's own: {win[0]}-{win[1]})" if win else "") + ". A room put in or taken out moves the block of every later one")
 
 
 def check_gates(zone):
@@ -514,7 +546,7 @@ def check_shows(zone, plan_of=lambda key: None, floors=True):
     """Each [[show]] row through its room's camera: is the thing in the game's window from there, big enough to read, on a face
     this camera sees, in light the sun gives. ``floors=False``: the plans were not read, so named spots have no place."""
     from . import views as V
-    eyes, passed = {}, 0
+    eyes, passed, hung = {}, 0, {}
     for s in zone.shows:
         room, where, face = s.get("room"), f"{s.get('room', '?')}, {s.get('what', 'a thing')}", s.get("faces")
         if room not in zone.rooms:
@@ -543,6 +575,10 @@ def check_shows(zone, plan_of=lambda key: None, floors=True):
                     continue
                 if plan is not None and not isinstance(spot, str) and not _on_floor(plan, *feet[:2]):
                     yield Finding("warning", where, f"is looked at from {tuple(spot)}, which is off the floor of {room}: nobody stands there")
+                elif plan is not None and not isinstance(spot, str) and len(spot) > 2:
+                    floor = float(plan.floor_height(*feet[:2])[0])
+                    if abs(floor - feet[2]) > 25.0:
+                        hung.setdefault(room, []).append((tuple(spot), floor))
                 why = _unseen(eye, foot, top, feet)
                 if why:
                     yield Finding("warning", where, f"not shown whole from {spot if isinstance(spot, str) else tuple(spot)}: {why}")
@@ -564,6 +600,9 @@ def check_shows(zone, plan_of=lambda key: None, floors=True):
         elif s.get("sunlit") and V.sun_on(zone.sun, face) < V.LIT:
             yield Finding("warning", where, f"is promised sun and faces {face}: the zone's sun gives that side {V.sun_on(zone.sun, face):.0%} of its "
                                             "light (Highgale's south walls had 30% and needed an extra light)")
+    for room, spots in hung.items():
+        yield Finding("warning", room, f"{len(spots)} places its [[show]] rows are looked at from do not lie on its floor: {spots[0][0]}, and the floor stands at {spots[0][1]:.0f} "
+                                       "there. So those rows are not proved: draw the floor at that height, or write [east, north] and the plan's own is taken")
     if passed:
         yield Finding("note", "show", f"{passed} {'place that is' if passed == 1 else 'places that are'} named after a spot of a plan (\"arrival 1\") were not "
                                       "looked up: that needs a run without --no-floors")
@@ -616,7 +655,34 @@ def load_plan(zone, key):
     spec = importlib.util.spec_from_file_location(f"zone_plan_{zone.slug.replace('-', '_')}_{key}", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.P
+    return _asked_once(mod.P)
+
+
+def _asked_once(plan):
+    """The plan with its raster and its mesh kept after the first time: a dozen questions need them, and each takes most of a second."""
+    kept = {}
+
+    def once(fn):
+        def ask(*a, **kw):
+            key = (fn.__name__, a, tuple(sorted(kw.items())))
+            if key not in kept:
+                kept[key] = fn(*a, **kw)
+            return copy.deepcopy(kept[key])                     # whoever asks may write into what they get
+        return ask
+    plan.rasterize, plan.walkmesh = once(plan.rasterize), once(plan.walkmesh)
+    return plan
+
+
+def _raster(plan):
+    """The floor as a grid of cells, (mask[north, east], x0, z0), with 200 of nothing round it. It is cut from the grid the mesh is made on, so that a
+    floor is laid out once for all the questions about it."""
+    cell = planlib().CELL
+    mask, x0, z0 = plan.rasterize()
+    if not mask.any():
+        return mask, x0, z0
+    (kz, kx), rim = mask.nonzero(), int(200 / cell)
+    a, b = max(int(kz.min()) - rim, 0), max(int(kx.min()) - rim, 0)
+    return mask[a:kz.max() + rim + 1, b:kx.max() + rim + 1].copy(), x0 + b * cell, z0 + a * cell
 
 
 def narrow_ways(plan, turn=TURN, squeeze=SQUEEZE, pocket=POCKET):
@@ -628,7 +694,7 @@ def narrow_ways(plan, turn=TURN, squeeze=SQUEEZE, pocket=POCKET):
     import numpy as np
     from scipy import ndimage
     L = planlib()
-    mask, x0, z0 = plan.rasterize(pad=200.0)
+    mask, x0, z0 = _raster(plan)
     d = ndimage.distance_transform_edt(mask) * L.CELL
     into, room = d >= squeeze / 2, d > turn / 2 - L.CELL        # a raster cell of slack: a way of 200 is wide enough
     if not room.any():
@@ -653,11 +719,31 @@ def narrow_ways(plan, turn=TURN, squeeze=SQUEEZE, pocket=POCKET):
     return one
 
 
+def wide_parts(plan, turn=TURN):
+    """The middles of the parts a floor falls into when only the places with room for a disc ``turn`` across count: more than one, and somewhere
+    the only way between two of them is narrower than that."""
+    import numpy as np
+    from scipy import ndimage
+    L = planlib()
+    mask, x0, z0 = _raster(plan)
+    room = ndimage.distance_transform_edt(mask) * L.CELL > turn / 2 - L.CELL
+    if not room.any():
+        return []
+    lab, _n = ndimage.label(mask, np.ones((3, 3)))
+    parts, k = ndimage.label(room & (lab == np.argmax(np.bincount(lab[room]))), np.ones((3, 3)))
+    out = []
+    for i in range(1, k + 1):
+        kz, kx = np.nonzero(parts == i)
+        if len(kz) * L.CELL ** 2 > turn * turn / 4:
+            out.append((float(x0 + (kx.mean() + 0.5) * L.CELL), float(z0 + (kz.mean() + 0.5) * L.CELL)))
+    return out
+
+
 def talk_share(plan, quad, at, reach=TALK):
     """The share of a look-at's floor that lies within a person's reach: pressed there, the button may go to the person instead."""
     import numpy as np
     L = planlib()
-    mask, x0, z0 = plan.rasterize(pad=0.0)
+    mask, x0, z0 = _raster(plan)
     kz, kx = np.nonzero(mask)
     x, z = x0 + (kx + 0.5) * L.CELL, z0 + (kz + 0.5) * L.CELL
     inside = L._inside_poly(x, z, quad)
@@ -695,7 +781,7 @@ def check_plan(zone, key, P):
     for ex in sorted(set(P.exits) - want):
         yield Finding("error", key, f"the plan draws a door {ex} that the zone does not have")
     try:
-        need = {0, *R.incoming(zone, key)}
+        need = {0, *R.incoming(zone, key), *zone.rooms[key].get("scene_entrances", [])}
     except ValueError:
         need = {0}
     for ent in sorted(need - set(P.arrivals)):
@@ -710,9 +796,24 @@ def check_plan(zone, key, P):
     for text in P.check(loops, v, t):                           # what hm.py wire prints: spots off the floor, doors nobody can reach, a floor in pieces
         if not text.startswith("no entrance-0"):
             yield Finding("warning", key, text)
+    from . import views as V
+    eye, up = V.Eye(zone.cameras[zone.rooms[key]["camera"]]), P.floor_height(v[:, 0], v[:, 1])
+    seen = [eye.at((x, n, h)) for (x, n), h in zip(v, up)]
+    if any(p is None or not (0 <= p[0] <= eye.range[0] and 0 <= p[1] <= eye.range[1]) for p in seen):
+        yield Finding("warning", key, "the floor leaves the painted canvas: the player would walk off the picture")
+    L = planlib()
+    mask, x0, z0 = _raster(P)
+    kz, kx = mask.nonzero()
+    fx, fz = x0 + (kx + 0.5) * L.CELL, z0 + (kz + 0.5) * L.CELL
+    for n, quad in P.events.items():
+        if not L._inside_poly(fx, fz, quad).any():
+            yield Finding("warning", key, f"the look-at {n} lies off the floor: nobody can stand in it")
     for g in narrow_ways(P):
         yield Finding("warning", key, f"about {g['width']:.0f} wide near ({g['x']:.0f}, {g['z']:.0f}): a walker can push in {g['past']:.0f} past "
                                       f"the last place with room to turn. Widen it to {TURN:.0f} or cut it out of the floor")
+    parts = wide_parts(P)
+    if len(parts) > 1:
+        yield Finding("warning", key, f"between the parts of the floor round {' and '.join(f'({x:.0f}, {z:.0f})' for x, z in parts)} the only way is narrower than {TURN:.0f}")
     for ev, quad in P.events.items():
         for who, (at, _face) in P.npcs.items():
             if any(math.dist(at, c) <= r for c, r, _why in P.islands):
@@ -747,6 +848,16 @@ def check_placement(zone, key, P):
             a, b = mine.get(n), there.get(n)
             if a is None or not b or math.dist(*((_mid(p) if col == "zone" else p[:2]) for p in (a, b))) > 2.0:
                 stale.append(f"{what} {n}")
+    want, have = zone.cameras.get(zone.rooms[key]["camera"]) or {}, raw.get("camera") or {}
+    if any(have.get(k) != v for k, v in want.items() if not isinstance(v, dict)):
+        stale.append("the camera, so run cams as well")
+    obj = zone.file(key, "scene_toml").with_name("walkmesh.obj")
+    if obj.is_file():
+        there = [tuple(float(v) for v in line.split()[1:4]) for line in obj.read_text(encoding="utf-8").splitlines() if line.startswith("v ")]
+        v, _t, _loops = P.walkmesh()
+        mine = [(x, -h, z) for (x, z), h in zip(v, P.floor_height(v[:, 0], v[:, 1]))]
+        if len(there) != len(mine) or any(math.dist(a, b) > 1.0 for a, b in zip(there, mine)):
+            stale.append("the floor")
     if stale:
         yield Finding("warning", key, f"{zone.file(key, 'scene_toml').name} is older than the plan ({', '.join(stale)}): run blockout/hm.py wire "
                                       f"--room {key}")

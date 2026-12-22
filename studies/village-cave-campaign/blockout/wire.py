@@ -132,7 +132,8 @@ def layer_boxes(room):
 
 def scene_toml(room, plan, pieces, cam0, lights=None):
     L = [f"# {room.name} -- {room.title}. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py",
-         "# from plans/" + room.key + ".py and rooms.py. Do not edit: change the plan and re-run wire.py.",
+         "# from plans/" + room.key + ".py and rooms.py. Do not edit: change the plan and re-run "
+         + ("wire.py." if RM.OUT.parent == HERE.parent else f"this zone's blockout/hm.py wire --room {room.key}."),
          f"# The logic (dialogue, flags, encounters) is {room.toml.name}, joined to these rows by name.", ""]
     L.append("[camera]")
     for k, v in room.camera.items():
@@ -183,6 +184,8 @@ def scene_toml(room, plan, pieces, cam0, lights=None):
         L += [f"[[player.arrival]]       # entrance {ent}: {why}", f"entrance = {ent}", f"pos = {fmt([x, z])}",
               f"face = {f}", ""]
     for name, zone in plan.exits.items():
+        if name not in room.exits:                      # wire() warns of it
+            continue
         dst, ent = room.exits[name]
         L += [f"[[gateway]]              # to {RM.ROOMS[dst]['name']} ({RM.ROOMS[dst]['title']})",
               f"name = {fmt(name)}", f"to = {RM.ROOMS[dst]['id']}", f"entrance = {ent}", f"zone = {fmt(quad_ints(zone))}", ""]
@@ -336,7 +339,7 @@ def wire(room, quiet=False):
         if ent not in plan.arrivals:
             warnings.append(f"entrance {ent} (from {RM.ROOMS[inc[ent][0]]['name']}) has no arrival spot in the plan")
     for ent in plan.arrivals:
-        if ent and ent not in inc:
+        if ent and ent not in inc and ent not in RM.ROOMS[room.key].get("scene_entrances", []):
             warnings.append(f"arrival {ent} is never written by any door")
     vh = plan.floor_height(verts[:, 0], verts[:, 1])
     write_obj(room.dir / "walkmesh.obj", verts, tris, f"{room.name} ({room.title})", vh)

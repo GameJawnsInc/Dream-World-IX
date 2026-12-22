@@ -422,7 +422,7 @@ the room to cut if ten are too many.
 **6. The Cone.** *Opening an oven door.* Three furnaces in a half ring with green mouths, a floor that shines, and brick going
 up out of the picture. In front of the middle one the bench, and beside it Noll's stool with a glass float tied to it. Back left
 the arch and the grille of the Ash Drain; on the right the oven's tunnel goes through the wall into the Cooling House. The
-front, 1,000 by 600, stays open for S06 and S16. A gap behind the third furnace hides a find.
+front, 1,000 by 600, stays open for S06 and S16. A gap between the second furnace and the third hides a find.
 
 **7. The Cooling House.** *The one room where nobody is from above or from below.* An oven the length of the back wall: glass
 cools at one end and supper bakes at the other. A table, a bed, Mizzle by the warm bricks, six glass frogs on a shelf. S07, S09

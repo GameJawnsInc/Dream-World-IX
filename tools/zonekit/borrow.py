@@ -62,4 +62,11 @@ def borrow(file, ns):
         raise SystemExit(f"{src} is not there: a zone's folder must stand right under studies/, beside {SOURCE}")
     if rel in ("blockout/run.py", "blockout/hm.py") and ns.get("__name__") == "__main__":
         _spare_the_art(here.parents[1], sys.argv)
-    exec(compile(src.read_text(encoding="utf-8"), str(src), "exec"), ns)       # noqa: S102 -- our own tool, by a fixed path
+    try:
+        exec(compile(src.read_text(encoding="utf-8"), str(src), "exec"), ns)   # noqa: S102 -- our own tool, by a fixed path
+    except FileNotFoundError as e:
+        name = Path(str(e.filename or "")).name
+        how = next((h for start, h in (("render_", "a render: blockout/run.py --room <key>, or artpass/art.py render"), ("cam.json", "blockout/hm.py cams --room <key>"),
+                                       ("plan.npz", "blockout/hm.py wire --room <key>"), ("brief.json", "studies/field-painting/brief.py, art pass step 1")) if name.startswith(start)), None)
+        raise SystemExit(f"{rel}: " + (f"{e.filename} is not there yet" + (f" ({how} makes it)" if how else "") if e.filename else
+                                       "a program it starts is not there: Blender, by $BLENDER or on the PATH")) from None

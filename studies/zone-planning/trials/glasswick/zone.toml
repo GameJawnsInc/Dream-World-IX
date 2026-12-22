@@ -89,6 +89,7 @@ title = "The Tide Stair"
 kind = "exterior"
 camera = "shore"
 exits = { to_street = ["street", 3], to_yard = ["yard", 1] }
+scene_entrances = [3]          # S03 ends here: out of the Hoist House by the roof
 subject = "the edge of the sea: Low Street from above, dry at low water, and at high water drowned to its roofs with its lamps still burning"
 leader = "vivi"
 light = "forenoon"
@@ -460,7 +461,7 @@ faces = "south"
 [[show]]
 room = "stair"
 what = "the marks above the Line on the stair's post, each with a date"
-at = [-985, 58, 900]
+at = [-985, 268, 900]
 high = 530
 from = [[-1120, -260, 900], [-600, 200, 900]]
 faces = "south"

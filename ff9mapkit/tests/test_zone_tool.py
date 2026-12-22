@@ -225,7 +225,7 @@ def _story(scene="", rest=""):
                           'sets = ["arrived", "flood"]\n' + scene + 'lines = [\n  { who = "Vivi", say = "Um..." },\n]\n' + rest}
 
 
-GATES = ('[[flag]]\nname = "flood"\nindex = 12001\n[[gateway]]\nname = "to_hub"\nrequires_flag_clear = "flood"\n'
+GATES = ('[[flag]]\nname = "flood"\nindex = 12101\n[[gateway]]\nname = "to_hub"\nrequires_flag_clear = "flood"\n'
          '[[gateway]]\nname = "to_hub_after"\nrequires_flag = "flood"\n')
 OTHER = ('[zone]\ntitle = "O"\nprefix = "OO"\nentry = "a"\n[[room]]\nkey = "a"\nid = 32002\n[[battle]]\nid = 32001\nname = "OO_FIGHT"\n')
 NEAR = '[zone]\ntitle = "O"\nprefix = "ZT"\nentry = "hub"\nflag_base = 12100\n[[room]]\nkey = "hub"\nid = 32900\n'
@@ -305,6 +305,19 @@ CASES = [
      "is there only after flood"),
     ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "which has been hub_after since an earlier beat set flood"),
     ("beats in which the player only watches", _edit('\ndoes = "asks round"', ""), "note", "nobody says what the player does"),
+    ("files of a room that is gone", _files({"blockout/plans/well.py": "", "ZT_WELL/zt_well.field.toml": ""}), "warning",
+     "no room or battle of the plan owns blockout/plans/well.py, ZT_WELL"),
+    ("a gate on a door that is gone", _files(_room("start", GATES + '[[gateway]]\nname = "to_well"\nrequires_flag = "flood"\n')), "error",
+     "has a [[gateway]] to_well that is no door of this room"),
+    ("a fight the plan does not know", _files(_room("cave", '[[cutscene]]\nsteps = [{ battle = 31999 }]\n[encounter]\nscene = 22\n')), "error",
+     "starts the battle 31999, and the plan has "),
+    ("a flag out of another room's block", _files(_room("hub", '[[flag]]\nname = "mine"\nindex = 12001\n')), "error", "which lies in the block of start"),
+    ("a view from a height where there is no floor", _files(_drawn("start"), SOUND.replace("from = [[0, -500]]", "from = [[0, -500, 300]]")), "warning",
+     "do not lie on its floor: (0, -500, 300), and the floor stands at 0"),
+    ("a floor that runs off the picture", _files(_drawn("start", "P.walk.poly(L.rect(-3000, -1500, 3000, 400))")), "warning", "leaves the painted canvas"),
+    ("a look-at nobody can stand in", _files(_drawn("start", 'P.event("well", L.rect(2000, 2000, 2100, 2100))')), "warning", "the look-at well lies off the floor"),
+    ("two halves of a room joined by a crack", _files(_drawn("start", "P.walk.cut_poly(L.rect(-100, -1600, 100, -560))", "P.walk.cut_poly(L.rect(-100, -440, 100, 500))")),
+     "warning", "the only way is narrower than 200"),
     ("a second door nobody put a flag on", _files(_room("start")), "error", "the door to_hub leads to hub and has no requires_flag_clear"),
     ("a second door that opens on another flag", _files(_room("start", GATES.replace('requires_flag = "flood"', "requires_flag = 12005"))), "error",
      "the door to_hub_after leads to hub_after and has requires_flag = 12005"),
@@ -458,10 +471,18 @@ def test_a_flag_that_a_beat_clears_gives_the_room_back(tmp_path):
 
 def test_two_doors_that_wait_for_the_plans_flag_are_right(tmp_path):
     """By name or by number; and the room that is itself a later state has one door and needs no flag on it."""
-    for n, rows in enumerate((GATES, GATES.replace('= "flood"\n[[gateway]]', "= 12001\n[[gateway]]"))):
+    for n, rows in enumerate((GATES, GATES.replace('= "flood"\n[[gateway]]', "= 12101\n[[gateway]]"))):
         (tmp_path / str(n)).mkdir()
         got = _files({**_room("start", rows), **_room("hub_after")})(tmp_path / str(n))
         assert not [f for f in got if "requires_flag" in f.text], got
+
+
+def test_an_entrance_that_only_a_scene_uses_needs_its_place_too(tmp_path):
+    pytest.importorskip("scipy")
+    text = SOUND.replace('subject = "the boss\'s ground"', 'subject = "the boss\'s ground"\nscene_entrances = [7]')
+    for n, (rows, missing) in enumerate((((), True), (("P.arrival(7, (300, -500), 0)",), False))):
+        got = _files(_drawn("cave", *rows), text)(tmp_path / str(n))
+        assert any("nobody has a place to arrive by entrance 7" in f.text for f in got) == missing, got
 
 
 def test_sun_is_promised_only_where_it_falls(tmp_path):
@@ -783,11 +804,11 @@ def _scaffolded(tmp_path, text=SOUND):
     return z
 
 
-def _tool(zone, *args):
+def _tool(zone, *args, fails=False):
     env = {**os.environ, "PYTHONPATH": str(ROOT / "ff9mapkit"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
     r = subprocess.run([sys.executable, *map(str, args)], cwd=zone.dir, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
-    assert r.returncode == 0, (r.stdout + r.stderr)[-1500:]
-    return r.stdout
+    assert (r.returncode != 0) == fails, (r.stdout + r.stderr)[-1500:]
+    return r.stdout + r.stderr if fails else r.stdout
 
 
 def test_a_starting_floor_passes_its_own_checks(tmp_path):
@@ -870,6 +891,90 @@ def test_a_new_zones_rooms_go_through_the_real_tools(tmp_path):
     _tool(z, "artpass/art.py", "dry", "--room", "hub")
 
 
+def test_a_dry_blockout_is_enough_to_look_behind_things_and_into_doors(tmp_path):
+    """Who is hidden, who stands in a door, and all rooms on one sheet: without a render."""
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    for tool in ("wire", "cams"):
+        _tool(z, "blockout/hm.py", tool, "--room", "hub")
+    _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", "--npz")
+    assert (z.dir / "out" / "hub" / "render_dry.npz").is_file()
+    _tool(z, "artpass/art.py", "occlusion", "--room", "hub", "--tag", "dry", "--inset", "80")
+    _tool(z, "artpass/people.py", "--room", "hub", "--tag", "dry")
+    _tool(z, "blockout/hm.py", "sheet")
+    assert (z.dir / "out" / "hub" / "people.png").is_file() and (z.dir / "out" / "sheet_rooms.png").is_file()
+    seen = _tool(z, "artpass/art.py", "window", "--room", "hub", "--at", "the gate: its beam:0,-200,300")
+    assert "the gate: its beam" in seen and "WARNING" not in seen
+    plan = z.dir / "zone.toml"                                                  # another camera: the old picture is refused, the table says so
+    plan.write_text(plan.read_text(encoding="utf-8").replace('camera = "ext_wide"', 'camera = "cave"'), encoding="utf-8")
+    assert "run blockout/hm.py wire and cams" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", fails=True)
+    assert "WARNING" in _tool(z, "artpass/art.py", "window", "--room", "hub")
+
+
+def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    for args, words in ((("blockout/hm.py", "wire", "--room", "nosuch"), "no room is called nosuch: --room one of start, hub, cave, hub_after"),
+                        (("artpass/art.py", "window"), "no room is called None"),
+                        (("artpass/art.py", "window", "--room", "hub"), "blockout/hm.py cams --room <key> makes it"),
+                        (("blockout/walk_room.py",), "HG_ROOM is one of start, hub, cave, hub_after")):
+        said = _tool(z, *args, fails=True)
+        assert words in said and "Traceback" not in said, said
+
+
+def test_a_door_that_changed_its_name_can_be_wired_again(tmp_path):
+    """The check says wire: then wire must say what is wrong with the plan, not stop at the first name it does not know. And a later state goes by the
+    doors of today, with the shapes its base's scene reads."""
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    base = z.file("hub", "plan")
+    base.write_text(base.read_text(encoding="utf-8").replace("P = L.Plan(", "BENCH = (80, -40, 580, 120)\nP = L.Plan(", 1), encoding="utf-8")
+    plan = z.dir / "zone.toml"
+    plan.write_text(plan.read_text(encoding="utf-8").replace('to_cave = ["cave", 1]', 'to_grotto = ["cave", 1]'), encoding="utf-8")
+    said = _tool(z, "blockout/hm.py", "wire", "--room", "hub")
+    assert "to_cave" in said and "to_grotto" in said
+    base.write_text(base.read_text(encoding="utf-8").replace('"to_cave"', '"to_grotto"'), encoding="utf-8")
+    assert "to_cave" not in _tool(z, "blockout/hm.py", "wire", "--room", "hub")
+    code = "import sys; sys.path.insert(0, 'blockout'); import hm; R = hm.use_our_rooms(); m = R.Room('hub_after').plan(); print(sorted(m.P.exits), m.BENCH, m.P.key)"
+    assert _tool(z, "-c", code).strip() == "['to_grotto', 'to_start'] (80, -40, 580, 120) hub_after"
+
+
+def test_the_campaign_file_follows_the_plan(tmp_path):
+    """It is written by the program, so an old one must not stop the program from writing it again; somebody's own file is left alone and complained about."""
+    z = registry.load(_zone(tmp_path))
+    scaffold.make_rooms(z)
+    plan, camp = z.dir / "zone.toml", z.dir / "campaign.toml"
+    plan.write_text(plan.read_text(encoding="utf-8").replace("id = 32002", "id = 32009"), encoding="utf-8")
+    for f in (z.file("cave", "toml"),):
+        f.write_text(f.read_text(encoding="utf-8").replace("id = 32002", "id = 32009"), encoding="utf-8")
+    moved = registry.load(z.dir)
+    assert scaffold.written_here(moved) and any("at id 32002" in f.text for f in checks.run(moved, live={}, others=[], repo=tmp_path, plans=False))
+    assert camp in scaffold.make_rooms(moved) and "id = 32009" in camp.read_text(encoding="utf-8")
+    camp.write_text("# mine\n" + camp.read_text(encoding="utf-8"), encoding="utf-8")
+    assert not scaffold.written_here(moved)
+
+
+def test_a_starting_floor_lies_where_the_views_are_taken_from(tmp_path):
+    pytest.importorskip("scipy")
+    z = registry.load(_zone(tmp_path, SOUND.replace("from = [[0, -500]]", "from = [[0, -500, 300], [100, -500, 300]]")))
+    assert "P.terrace(L.rect(-800, -1500, 800, 300), 300)" in scaffold.plan_py(z, "start") and "P.walk.poly(" in scaffold.plan_py(z, "cave")
+
+
+def test_a_slanted_doors_neighborhood_is_the_door_and_not_the_box_round_it():
+    pytest.importorskip("scipy")
+    L = checks.planlib()
+
+    def said(at):
+        P = L.Plan("x")
+        P.walk.poly(L.rect(-1500, -1500, 1500, 1500))
+        P.arrival(0, (900, -900), 0)
+        P.arrival(1, at, 0)
+        P.exit("slant", [(-1200, 400), (-400, 1200), (-540, 1340), (-1340, 540)])
+        v, t, loops = P.walkmesh()
+        return [w for w in P.check(loops, v, t) if "within 120" in w]
+    assert said((-480, 480)) == [] and said((-720, 760)) != []
+
+
 def test_a_placement_file_older_than_the_plan(tmp_path):
     pytest.importorskip("scipy")
     L = checks.planlib()
@@ -882,13 +987,23 @@ def test_a_placement_file_older_than_the_plan(tmp_path):
     f = z.file("cave", "scene_toml")
     f.parent.mkdir(parents=True)
     zone = [list(p) for p in P.exits["to_hub"]]
+    camera = "".join(f"{k} = {json.dumps(v)}\n" for k, v in z.cameras["cave"].items() if not isinstance(v, dict))
     text = f'[player]\nspawn = [0, 0]\n[[gateway]]\nname = "to_hub"\nto = 32001\nentrance = 2\nzone = {zone}\n' \
-           f'[[gateway]]\nname = "to_hub_after"\nto = 32003\nentrance = 2\nzone = {zone}\n'
+           f'[[gateway]]\nname = "to_hub_after"\nto = 32003\nentrance = 2\nzone = {zone}\n[camera]\n{camera}'
     f.write_text(text, encoding="utf-8")
     assert list(checks.check_placement(z, "cave", P)) == []
     for old, new in (("spawn = [0, 0]", "spawn = [0, 50]"), ("to = 32001", "to = 32000"), ("entrance = 2", "entrance = 3")):
         f.write_text(text.replace(old, new, 1), encoding="utf-8")
         assert "older than the plan" in next(iter(checks.check_placement(z, "cave", P))).text
+    f.write_text(text.replace(f"pitch = {json.dumps(z.cameras['cave']['pitch'])}", "pitch = 11"), encoding="utf-8")
+    assert "(the camera, so run cams as well)" in next(iter(checks.check_placement(z, "cave", P))).text
+    f.write_text(text, encoding="utf-8")
+    mesh, (v, _t, _loops) = f.with_name("walkmesh.obj"), P.walkmesh()
+    for up, words in ((0, None), (90, "(the floor)")):                          # Heights are stored negated, as wire.py writes them.
+        mesh.write_text("".join(f"v {x:.3f} {-up:.3f} {n:.3f}\n" for x, n in v), encoding="utf-8")
+        got = list(checks.check_placement(z, "cave", P))
+        assert (words in got[0].text) if words else got == []
+    mesh.unlink()
     P.npc("Moss", (300, -900), 0)
     P.marker("stone", (100, 100))
     P.event("well", L.rect(-300, -300, -200, -200))

@@ -493,10 +493,13 @@ def window(argv):
     RM = hm.use_our_rooms()
     room = RM.Room(opt(argv, "--room"))
     cam = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
+    if abs(cam["pitch"] - room.camera["pitch"]) > 0.05 or list(cam["range"]) != list(room.camera.get("range", cam["range"])):
+        print(f"WARNING: {room.out / 'cam.json'} was written for another camera than the room has now ({room.camera_preset}): run blockout/hm.py wire and cams first")
     if opt(argv, "--range"):                                    # the same camera on another canvas (e.g. 768x448), before the room is switched
         cam["range"] = [int(v) for v in opt(argv, "--range").lower().split("x")]
     P = room.plan().P
     gw, gh = cam["range"]
+    wide = min(WINDOW[0], gw)                                   # an ordinary canvas is narrower than the window
     margin = float(opt(argv, "--margin", "10"))
 
     def h_at(x, n):
@@ -526,25 +529,25 @@ def window(argv):
         up = h_at(x, n)
         left, top, fc, fr = window_of(cam, x, n, up)
         rows.append((name, left, top))
-        print(f"  {name:24s} {f'({x:.0f}, {n:.0f}, {up:.0f})':>22s}  {f'{fc:.0f},{fr:.0f}':>12s}  {f'{left:.0f}-{left + WINDOW[0] - 1:.0f}':>13s}  "
+        print(f"  {name:24s} {f'({x:.0f}, {n:.0f}, {up:.0f})':>22s}  {f'{fc:.0f},{fr:.0f}':>12s}  {f'{left:.0f}-{left + wide - 1:.0f}':>13s}  "
               f"{f'{top:.0f}-{top + WINDOW[1] - 1:.0f}':>10s}")
     W = np.array([window_of(cam, a, b, c)[:2] for a, b, c in zip(fx, fn, fh)])
     print(f"  from anywhere on the floor: rows {W[:, 1].min():.0f} to {W[:, 1].max() + WINDOW[1] - 1:.0f} are shown from somewhere "
-          f"(rows 0-{max(W[:, 1].min() - 1, 0):.0f} and {min(W[:, 1].max() + WINDOW[1], gh):.0f}-{gh - 1} never), "
-          f"columns {W[:, 0].min():.0f} to {W[:, 0].max() + WINDOW[0] - 1:.0f}")
+          f"({W[:, 1].min():.0f} rows at the top and {gh - W[:, 1].max() - WINDOW[1]:.0f} at the bottom never), "
+          f"columns {W[:, 0].min():.0f} to {W[:, 0].max() + wide - 1:.0f}")
     things = opt(argv, "--at")
     if things:
         f = cam["ff9"]
         pos, Rt, Vt, Fw = (np.array(f[k_], float) for k_ in ("pos", "right", "vertical", "forward"))
         print(f"  what must be shown ({margin:g} game pixels and more inside the window's edge):")
         for item in [t for t in things.split(";") if t.strip()]:
-            nm, _, xyz = item.partition(":")
+            nm, _, xyz = item.rpartition(":")
             x, n, up = (float(v) for v in xyz.split(","))
             rel = np.array([x, up, n]) - pos
             t = rel @ Fw
             c, r = gw / 2.0 + cam["proj"] * (rel @ Rt) / t, gh / 2.0 - cam["proj"] * cam["k"] * (rel @ Vt) / t
-            seen = [s for s, left, top in rows if left + margin <= c <= left + WINDOW[0] - 1 - margin and top + margin <= r <= top + WINDOW[1] - 1 - margin]
-            any_ = ((W[:, 0] + margin <= c) & (c <= W[:, 0] + WINDOW[0] - 1 - margin) & (W[:, 1] + margin <= r) & (r <= W[:, 1] + WINDOW[1] - 1 - margin))
+            seen = [s for s, left, top in rows if left + margin <= c <= left + wide - 1 - margin and top + margin <= r <= top + WINDOW[1] - 1 - margin]
+            any_ = ((W[:, 0] + margin <= c) & (c <= W[:, 0] + wide - 1 - margin) & (W[:, 1] + margin <= r) & (r <= W[:, 1] + WINDOW[1] - 1 - margin))
             where = ""
             if any_.any():
                 where = f"; on the floor from east {fx[any_].min():.0f} to {fx[any_].max():.0f} ({100.0 * any_.mean():.0f}% of it)"

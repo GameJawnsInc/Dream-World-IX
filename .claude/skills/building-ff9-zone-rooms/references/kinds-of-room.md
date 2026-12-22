@@ -174,7 +174,8 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Open.** `yard`. Its later states, `HG_YARD_H` and `HG_YARD_E`, are planned, not built.
 
 ## A tower on the low camera: height, seen from its foot
-- **Camera.** `low`: pitch 6, 9,000 away, fov 22; at 4,500 the engine clipped the player. `tower` is the only case.
+- **Camera.** `low`: pitch 6, 9,000 away, fov 22; at 4,500 the engine clipped the player. `tower` is the only case. The
+  floor is a thin band: 1,000 of depth are 12 rows of the picture (55 on `ext`), so let the walk run across it.
 - **Floor plan.** Stand the whole room at -1,400, so that the game shows rows 224 to 447 from everywhere, the tower
   whole. At 0 the mirror was never on the screen (32313e88c). A ladder needs floor at its top; `tower` has none.
 - **Picture.** That frame has no sky (the horizon is row 127), so Mist or land fills it behind the tower. If the room

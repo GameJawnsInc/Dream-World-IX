@@ -8,7 +8,7 @@ Heights). The method is the skill ``planning-ff9-zones``; this is the part of it
     py tools/zone.py check  studies/<zone> [--room KEY] [--no-floors]            every fault it can see; exit 1 on an error
     py tools/zone.py sketch studies/<zone> [KEY ...] [--png FILE]                every room as plain blocks through its camera, on one sheet
     py tools/zone.py rooms  studies/<zone> [KEY ...]                             the files the rooms start from, plan agreed
-    py tools/zone.py dry    studies/<zone> KEY [--png FILE]                      a blockout scene drawn flat, without Blender
+    py tools/zone.py dry    studies/<zone> KEY [--npz] [--png FILE]              a blockout scene drawn flat, without Blender
     py tools/zone.py status studies/<zone>                                       how far each room is, read from its files
     py tools/zone.py sizes  vivi quina old_man                                   how tall and wide these people are, off their models
     py tools/zone.py builders cliff ledge                                        the shared Blender builders that say those words
@@ -58,6 +58,7 @@ def main(argv=None):
     p.add_argument("zone")
     p.add_argument("key")
     p.add_argument("--png")
+    p.add_argument("--npz", action="store_true", help="write a render's file too, for artpass/art.py occlusion and artpass/people.py with --tag dry (slower)")
     p = sub.add_parser("status", help="how far each room is")
     p.add_argument("zone")
     p = sub.add_parser("sizes", help="how tall and wide people are")
@@ -89,7 +90,7 @@ def main(argv=None):
             return 0
         if a.do == "dry":
             from zonekit import dryblock
-            return dryblock.draw(zone, a.key, a.png)
+            return dryblock.draw(zone, a.key, a.png, a.npz)
         if a.do == "sketch":
             from zonekit import sketch
             print(f"wrote {sketch.draw(zone, a.key, a.png)}")
@@ -99,7 +100,7 @@ def main(argv=None):
                 if key not in zone.rooms:
                     raise registry.ZoneError(f"no room is called {key}: one of {', '.join(zone.order)}")
             return _show(checks.run(zone, live=checks.live_ids(), plans=not a.no_floors, only=a.room))
-        findings = checks.run(zone, live=checks.live_ids(), plans=False)
+        findings = [f for f in checks.run(zone, live=checks.live_ids(), plans=False) if f.where != "campaign.toml" or not scaffold.written_here(zone)]
         if any(f.level == "error" for f in findings):
             _show(findings)
             print("nothing written: the plan has errors")

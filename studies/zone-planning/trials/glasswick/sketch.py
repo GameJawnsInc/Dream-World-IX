@@ -168,14 +168,14 @@ def stair__low_water(p):
         p.prism([(a, n0), (b, n1), (b - 1500, n1), (a - 1500, n0)], 0, high, wall, SOOT)
         p.box(a - 620, a - 330, n0 + 260, n0 + 540, high, high + 330, BRICK)                                  # each with its roof door
     p.prism([(-1250, 0), (6000, 0), (6000, 2600), (500, 2600), (500, 1050), (-1250, 1050)], 0, 900, wall, SAND)
-    p.box(-1250, -1000, -480, 0, 0, 900, wall, SAND)                        # the head of the stair, over the street
-    p.stairs(-1000, -200, -900, -480, 0, 450, 8, STONE), p.box(-200, 220, -900, -60, 0, 450, wall, STONE)
-    p.stairs(-200, -1000, -480, -60, 450, 900, 8, STONE)
+    p.box(-1250, -760, -480, 0, 0, 900, wall, SAND)                         # the head of the stair, over the street
+    p.stairs(-760, 40, -900, -480, 0, 450, 8, STONE), p.box(40, 460, -900, -60, 0, 450, wall, STONE)
+    p.stairs(40, -760, -480, -60, 450, 900, 8, STONE)
     p.box(-1250, -1190, -480, 1050, 900, 1160, STONE)                       # the parapet
     p.box(-620, -300, 560, 860, 900, 1260, BRICK), door(p, -560, -360, 558, 900, 300)                         # the Hoist House's roof door
-    p.box(-1020, -950, 60, 120, 900, 1430, TIMBER)                          # the post with the dated marks
+    p.box(-1020, -950, 270, 330, 900, 1430, TIMBER)                         # the post with the dated marks, clear of the way up
     for i in range(6):
-        p.box(-1014, -956, 57, 60, 960 + 72 * i, 984 + 72 * i, CRUST)
+        p.box(-1014, -956, 267, 270, 960 + 72 * i, 984 + 72 * i, CRUST)
     p.box(-86, -34, 300, 352, 900, 1700, TIMBER), p.box(174, 226, 300, 352, 900, 1700, TIMBER), p.box(-90, 230, 294, 358, 1640, 1700, TIMBER)
     p.drum(70, 326, 120, 62, 1370, 1600, "#9c9a6e")                         # the bell
     p.box(480, 1080, 420, 1000, 900, 1500, BRICK, SOOT), door(p, 640, 930, 418, 900, 550)                     # the tide house
@@ -214,7 +214,7 @@ def yard(p):
     p.stand = (0, -150, 0)
 
 
-FURNACES = ((-420, 760), (330, 840), (1080, 760))
+FURNACES = ((-420, 760), (330, 840), (1240, 730))      # the third against the wall: the gap with the find lies between it and the second
 
 
 def cone_walls(p, floor, mouths):
