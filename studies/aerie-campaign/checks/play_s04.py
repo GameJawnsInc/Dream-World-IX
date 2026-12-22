@@ -22,7 +22,7 @@ ROOM, LOFT = 31702, 31703
 OUT = HERE / "out" / "play_s04.json"
 LINES = [
     "room in the drip", "About our home", "never ceased", "afraid to go and see", "mustn't let fear",
-    "Lady Freya...", "a foreign matter", "I know.", "deliver your pardon", "deserters residing", "granddaughter's puddle",
+    "Lady Freya...", "a foreign matter", "I know.", "You are here now", "who is on that spur", "granddaughter's puddle",
     "beg your pardon",
 ]
 

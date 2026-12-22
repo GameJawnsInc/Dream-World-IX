@@ -22,13 +22,6 @@ note = """
 - Ondine has five windows in a row. After the grain, Freya could ask "Who leaves it?\""""
 
 [[verdict]]
-id = "S04"
-note = """
-- The biggest one. "It must be that the deserters residing on the spur want nothing but to help..." gives away S10 and S13, and Freya hasn't met them yet. It also contradicts "May be anything" in S03 and her talk in B1, where she warns him they may have marched on Burmecia. Cut it, or try "First, let us see who they are."
-- She also says it in front of the Elder, one scene after hiding it from Ondine. By nightfall the whole cloister would know.
-- "When Burmecia fell, I was in Alexandria" doesn't fit the game: he was on the road with Dagger, and he called it a foreign matter in Lindblum. Try "When Burmecia fell, I was on the road with the princess.\""""
-
-[[verdict]]
 id = "S05"
 note = "- The stair's sentry already says \"keep a hand on the rock\" a few steps away. \"Lean into it!\" could be enough."
 

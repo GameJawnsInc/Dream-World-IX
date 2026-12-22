@@ -73,10 +73,10 @@ steps = [
   { actor = "Steiner", say = "Lady Freya...", speaker = "[STNR]" },
   { actor = "player", stand = "idle", via = "hiza_3" },  # up again, before she turns
   { actor = "player", turn = 228 },                      # round to him
-  { actor = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing.", speaker = "[STNR]" },
+  { actor = "Steiner", say = "When Burmecia fell, I was on the road with the princess. I called it a foreign matter. I did nothing.", speaker = "[STNR]" },
   { actor = "player", say = "I know.", speaker = "[FRYA]" },
-  { actor = "player", say = "I know your intentions well, Steiner. We will deliver your pardon.", speaker = "[FRYA]" },
-  { actor = "player", say = "It must be that the deserters residing on the spur want nothing but to help the Burmecians they've scourged.", speaker = "[FRYA]" },
+  { actor = "player", say = "I know your intentions well, Steiner. You are here now.", speaker = "[FRYA]" },
+  { actor = "player", say = "First, let us see who is on that spur.", speaker = "[FRYA]" },
   { actor = "Elder", turn = 237 },                       # to Steiner
   { actor = "Elder", say = "Young man. You're standing in my granddaughter's puddle.", speaker = "Elder" },
   { actor = "Steiner", animation = "look_surprised_1" },
