@@ -72,9 +72,10 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 
 ## A ledge or bridge over a drop: open air beside the way
 - **Camera.** `ext_wide` for `ledge`, `cave` for `depths`, `ext` for the cut bridge at `shrine`.
-- **Floor plan.** Make the walk 300 to 440 wide. A rail on the camera's side is a front piece of its own (`ledge`, piece 10); a
-  short jetty can have one on the far side only (`lift`). `Stage.ground(deck=)` keeps the drop open under it. A gap nobody may
-  cross is two persons wide, 1,060 and more: the owner sent back 670 (`shrine`) and 400 (`windpipe`, f234f383f).
+- **Floor plan.** Make the walk 300 to 440 wide. A rail on the camera's side is a front piece of its own (`ledge`, piece
+  10); a short jetty can have one on the far side only (`lift`). `Stage.ground(deck=)` keeps the drop open under it. A gap
+  nobody may cross is two persons wide, 1,060 and more: the owner sent back 670 (`shrine`) and 400 (`windpipe`,
+  f234f383f).
 - **Picture.** Keep the walk paler than all round it. A lip shows 40 to 70 rows of what is under it, never the bottom,
   and there is no sky, so fade the rock into the fog's color by canvas row.
 - **Went wrong.** The wall behind the planks shaded them, and a fill light hid that until a render without it. A lone
@@ -124,9 +125,9 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Went wrong.** Crystals at `hall`'s walls stood in front of up to 25 percent of a walker. `lair`'s arch was at head
   height (its crown is 765 now). `roost`'s nest on a pillar of 1,100 was above the frame from everywhere (820 now). A
   prize painted into the plate glows on after it is taken (`lair`).
-- **Open.** `lair` for a boss, `hall` for a cave to cross, `roost` for a boss out of doors. A boss room's scene is built again
-  with `--battle 1` for its battle map (village README, "The boss arena"). The staged entrance the owner asked for is on a
-  branch that was never merged (3a3caafd3; village `HANDOFF.md`, note 2). Saves: planning-ff9-zones,
+- **Open.** `lair` for a boss, `hall` for a cave to cross, `roost` for a boss out of doors. A boss room's scene is built
+  again with `--battle 1` for its battle map (village README, "The boss arena"). The staged entrance the owner asked for
+  is on a branch that was never merged (3a3caafd3; village `HANDOFF.md`, note 2). Saves: planning-ff9-zones,
   references/fights-and-rests.md.
 
 ## A cut-away interior: a home, shop or hall where people stand close
@@ -137,14 +138,14 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Picture.** A door in a side wall is 13 pixels wide, so saw a side passage open (`rainhall`) and hang whatever must
   be read on the back wall, low. Give each its own light: warm lamps in `inn`, cold dusk and one candle in `elder`.
 - **Went wrong.** From `rainhall`'s door the bell and the trough show and its great wheel does not. `cabin`'s crest had to
-  shrink and move into the speakers' rows (178 to 401). `inn`'s side stall showed its keeper beside his counter until a half
-  door closed it.
+  shrink and move into the speakers' rows (178 to 401). `inn`'s side stall showed its keeper beside his counter until a
+  half door closed it.
 - **Open.** `inn` for a shop, `elder` for a home, `cabin` for a room made for one scene, `rainhall` for a hall.
 
 ## A loft or room that looks out: where the story goes next, seen from inside
 - **Camera.** `int`, the floor at 330 so that the stair can run down at the front. `bellloft` is the only case.
-- **Floor plan.** Hang the big thing clear of the view (the bell covers one of three arches). Keep a look-at spot over
-  410 from anybody who talks: at 396 the person answered instead of the telescope.
+- **Floor plan.** Hang the big thing clear of the view (the bell covers one of three arches). Keep a look-at spot 400
+  and more from anybody who talks: at 396 the person answered instead of the telescope.
 - **Picture.** There is no sky, as the horizon is 75 rows above the canvas. Place the far thing with `art.py window
   --at`: the tower stood in rows 28 to 46, cut off at the telescope, and now stands nearer, in rows 63 to 85.
 - **Went wrong.** The brief wanted sun through arches that look north, which get none. A patch of light whose opening
@@ -187,9 +188,9 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
   references/stock-zones.md). `lift` is the only case.
 - **Floor plan.** Only tops and walls that look south show: a winch house cut into a west-facing cliff was a line, and
   became a bay in the back wall. Little stands in front of a walker (15 flagged spots of 1,560).
-- **Picture.** The floor is half the picture. Give it large uneven slabs, a worn way, damp places and one long shadow, and let
-  the paving run past the floor's ruled edge and end in steps of whole flags, against bare rock a flag lower. Hang things well
-  above a head (the banner's foot is 840 up).
+- **Picture.** The floor is half the picture. Give it large uneven slabs, a worn way, damp places and one long shadow, and
+  let the paving run past the floor's ruled edge and end in steps of whole flags, against bare rock a flag lower. Hang
+  things well above a head (the banner's foot is 840 up).
 - **Went wrong.** Cloth flat on the back wall came out gray, so it hangs from a pole turned to the sun. The vignette
   grayed the Mist at the picture's edge; `--vignette 0.0` cured it.
 - **Open.** `lift`.

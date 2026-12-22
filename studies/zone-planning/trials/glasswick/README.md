@@ -4,7 +4,9 @@
 > seen it. What two readers found in it: [`../README.md`](../README.md).
 
 *A plan, not yet agreed. Nothing is built.* Ten rooms, one of which comes back changed, and one boss; Vivi and Quina on a side
-quest. In the repository this file is `studies/glasswick/README.md`.
+quest. The commands here and in `zone.toml` say `studies/glasswick`, where a real zone would stand; for this copy write
+`studies/zone-planning/trials/glasswick`. Its ids and flags are not reserved: the next real zone gets the same ones, and from then on
+the check on this copy says so.
 
 The rooms, doors, beats, flags and what each picture must show are data in [`zone.toml`](zone.toml), and `py tools/zone.py check
 studies/glasswick` holds them to the rules. The tables of beats and rooms below are copies for reading: where the two differ,

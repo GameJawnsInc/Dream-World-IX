@@ -44,11 +44,11 @@ Memoria.ini, at their usual values here). On average:
   Highgale's three fighting rooms give 0.8 random fights a crossing at the highest rate, where twelve had been counted
   on (BALANCE 4). Measured along the floor for this file it is 1.3, or 0.7 at the working rate of 128. Black Lantern
   Village's four rooms give 0.6 at the rates they have, 32 to 64.
-- **Give each a row in the README's table under *Fights and rests***: a spot on open floor, a trigger across the whole way,
-  the battle it copies, a flag. (Highgale's are in BALANCE 4; its README's *Battles* is out of date.) A room gets 8 flags,
-  and the Roost's eight fights and two scenes need ten: raise `flags_per_room` before the first room is wired, for it is one
-  number for the zone and changing it later moves every later room's flags. After that take the extra ones from the shared
-  flags.
+- **Give each a row in the README's table under *Fights and rests***: a spot on open floor, a trigger across the whole
+  way, the battle it copies, a flag. (Highgale's are in BALANCE 4; its README's *Battles* is out of date.) A room gets 8
+  flags, and the Roost's eight fights and two scenes need ten: raise `flags_per_room` before the first room is wired, for
+  it is one number for the zone and changing it later moves every later room's flags. After that take the extra ones from
+  the shared flags.
 - **Play one or two before promising more**: none of Highgale's eighteen is built. The parts have been played: a scene
   with a `battle` step, a trigger on the floor (at most 8 a room, talk scenes counted), a `[behavior]` unit with `battle`
   and `after`.
@@ -60,20 +60,21 @@ Memoria.ini, at their usual values here). On average:
 ## 3. Saves and rests
 
 - **A save no more than one door from every boss, and no fight between them on any visit.** `py tools/zone.py check` warns
-  when the nearest is further, and notes one that lies behind the boss. It does not see a fight in between: walk each visit
-  on the doors yourself. The village's last save is three doors from its boss; Highgale's first plan had
-  five to each of two, and one room between them can serve both (BALANCE 1).
+  when the nearest is further, and notes one that lies behind the boss. It does not see a fight in between: walk each
+  visit on the doors yourself. The village's last save is three doors from its boss; Highgale's first plan had five to
+  each of two, and one room between them can serve both (BALANCE 1).
 - **Start the boss a few steps into the room, not at the door.** The game also saves by itself on entering a room, and
   Continue after a Game Over loads that, with the HP, MP and bag the party walked in with (`EventEngine.StartEvents`,
   `TitleUI.LoadAutosave`; read, not tried). If the fight starts at once, a worn-out party cannot walk out to rest.
-- **A free full rest in a hub (`[[bed]]`, not played yet), a paid half rest at the boss's door (a Tent; two make a full one, and
-  Highgale's bosses are tuned for two: 81 wins in 100, 58 with one).** Tune the boss for a rested party: on half MP Highgale's
-  two fell from 90 to 66 and from 81 to 46 wins in 100 (BALANCE 5).
+- **A free full rest in a hub (`[[bed]]`, not played yet), a paid half rest at the boss's door (a Tent; two make a full
+  one, and Highgale's bosses are tuned for two: 81 wins in 100, 58 with one).** Tune the boss for a rested party: on half
+  MP Highgale's two fell from 90 to 66 and from 81 to 46 wins in 100 (BALANCE 5).
 - **Mark saves, beds, counters and fight spots in the ground plans the day they are decided.** The Windpipe's save was
   proposed on 2026-12-09, the room was painted from 2026-12-11, and its plan still has no spot for it.
 - **Keep the talk before a boss short: every loss plays it again.** Highgale's last boss has 27 windows before her
-  (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag; or it ends by
-  loading its room again, so that the game's own save stands after it (then give the player a moment to use a Tent first).
+  (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag; or it ends
+  by loading its room again, so that the game's own save stands after it (then give the player a moment to use a Tent
+  first).
 - **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs.
 
 ## 4. Choosing the boss
@@ -81,16 +82,16 @@ Memoria.ini, at their usual values here). On average:
 1. **A body in both places.** About 30 monster models exist for the field (`ff9mapkit models --field -g MON`; by name,
    `ff9mapkit archetypes`). The village's boss was a Prison Cage in its room and Gizamaluke in battle, and the owner
    noticed on the first playthrough (`studies/village-cave-campaign/HANDOFF.md`, note 3).
-2. **Beatable by the party that arrives.** No New Game party could beat that Gizamaluke, so the repairs to what follows the
-   win were first checked on a copy of the room with another battle. A Prison Cage that a level-1 Zidane beats, won in the
-   real room, is on a branch that was never merged (`d72acda67`) and is what the game holds now: build on that one, and do
-   not deploy HM_WARDEN from master.
-3. **A stock fight you have read** (`ff9mapkit battle-scene <donor>`, `battle-ai <donor>`): a copy keeps all you do not change.
-   Beatrix's third fight (`AC_E077`) closes itself as a win at 10,000 HP left or after her tenth turn, both times with the party
-   on 1 HP, and its opening sends the game to field 1225, Alexandria Castle, afterwards: a won copy leaves the zone. Look for
-   `RunBattleCode(37` in `battle-ai` before copying a story fight (`275b7021f` takes all of it out). The Prison Cage's
-   (`EF_E007`) is built round a captive. A Griffin heals once when nearly beaten; a Zuu can swallow its attacker. The Stormroc,
-   a copied Griffin, keeps its drops: her file sets no `drop`.
+2. **Beatable by the party that arrives.** No New Game party could beat that Gizamaluke, so the repairs to what follows
+   the win were first checked on a copy of the room with another battle. A Prison Cage that a level-1 Zidane beats, won in
+   the real room, is on a branch that was never merged (`d72acda67`) and is what the game holds now: build on that one,
+   and do not deploy HM_LAIR or HM_WARDEN from master.
+3. **A stock fight you have read** (`ff9mapkit battle-scene <donor>`, `battle-ai <donor>`): a copy keeps all you do not
+   change. Beatrix's third fight (`AC_E077`) closes itself as a win at 10,000 HP left or after her tenth turn, both times
+   with the party on 1 HP, and its opening sends the game to field 1225, Alexandria Castle, afterwards: a won copy leaves
+   the zone. Look for `RunBattleCode(37` in `battle-ai` before copying a story fight (`275b7021f` takes all of it out).
+   The Prison Cage's (`EF_E007`) is built round a captive. A Griffin heals once when nearly beaten; a Zuu can swallow its
+   attacker. The Stormroc, a copied Griffin, keeps its drops: her file sets no `drop`.
 4. **Copied and retuned, nobody added** (`battle-import --fork-scene`, a formation the stock battle already has, with
    `--ship-as`, `--id` from the zone's block and `--name`: the header of `HG_STORMROC/battle.toml` has a whole line). For
    a level-22 pair everything under level 15 was no fight and two level-19 Mistodons a wall (BALANCE, *A first look*).
@@ -141,7 +142,8 @@ one character's HP a fight, and a boss that a careful player simply wins.
   stretch is tuned for: the Stormroc's pay went from 1,500 to 3,000 for that (BALANCE 6).
 - **Expect a full bag at the boss** (99 and 98 wins in 100). A far tighter purse did not prevent it (BALANCE 6, 7).
 - **Decide early whether the zone gets its own mod folder.** Prices, item stats, `[start_inventory]`, `[[equipment]]`,
-  `[[learn]]` and `[deathrules]` reach everything in the folder; what `[[on_entry]]` gives (levels, gear, items, gil) does not.
+  `[[learn]]` and `[deathrules]` reach everything in the folder; what `[[on_entry]]` gives (levels, gear, items, gil) does
+  not.
 - **Wire levels, gear and bag into the first room before the first boss.** Highgale's pair still arrives at level 1.
 
 ## 8. The simulator's limits
@@ -168,9 +170,9 @@ one character's HP a fight, and a boss that a careful player simply wins.
   yours `trigger = { zone = [four corners] }` a few steps inside, as S05 has in `HG_FLAGSTAIR/hg_flagstair.field.toml`.
   Coming back from a battle is not entering the room, so a separate scene for the win waits for the next visit unless it
   has `after_battle = true`. Marks and steps: writing-ff9-zone-stories, `references/scenes-in-rooms.md`.
-- **The win sets the story flag.** A behavior's `after` writes it as the battle returns; a scene's `set_flags` only when the
-  scene ends, so put a `set_flag` step right after the `battle` step. Nobody may flee (`can_escape = false`). The village
-  first set it further on, and its boss could be fought twice (`dd4005138`).
+- **The win sets the story flag.** A behavior's `after` writes it as the battle returns; a scene's `set_flags` only when
+  the scene ends, so put a `set_flag` step right after the `battle` step. Nobody may flee (`can_escape = false`). The
+  village first set it further on, and its boss could be fought twice (`dd4005138`).
 - **The trigger lies across the whole way in, control is held from the first step, and a press on the boss does
   nothing** (the village's HANDOFF.md, note 2). A branch not on master has all that and the boss theme (`3a3caafd3`).
 - **Bake the battle map from the room, after its last art pass.** All three bosses so far have one, and two fell
@@ -183,10 +185,10 @@ one character's HP a fight, and a boss that a careful player simply wins.
 - **Look round it** at eye level (`artpass/battle_look.py`), then for holes and missing backs in the built map
   (`artpass/battle_holes.py`), then in the game (`checks/look_arena.py`). Found: sky through the cliffs' feet, cloth
   gone from one side, black patches (`16c41592e`), copied opening cameras that show mostly sky (`e7bc0b7d2`).
-- **Keep three copies to deploy.** `py studies/aerie-campaign/checks/_fight_copy.py harmless|weak|real` does it for the Stormroc
-  only (it needs `out/stormroc_battle/project`, which `artpass/stormroc_arena.py` makes): write one like it for your boss.
-  Harmless is for looking at the arena, weak (60 HP) for playing the win and what follows, real for seeing it start as agreed;
-  put the real one back each time. A new scene id or BattlePatch line needs the game started again.
+- **Keep three copies to deploy.** `py studies/aerie-campaign/checks/_fight_copy.py harmless|weak|real` does it for the
+  Stormroc only (it needs `out/stormroc_battle/project`, which `artpass/stormroc_arena.py` makes): write one like it for
+  your boss. Harmless is for looking at the arena, weak (60 HP) for playing the win and what follows, real for seeing it
+  start as agreed; put the real one back each time. A new scene id or BattlePatch line needs the game started again.
 
 ## 10. Highgale's figures
 

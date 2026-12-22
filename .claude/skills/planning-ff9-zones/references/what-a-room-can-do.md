@@ -24,12 +24,30 @@ or a bed. The first zone to want one tries it on a scratch room, with its own le
 |---|---|---|---|
 | a door to another room | `[[gateway]]` | both zones | Each direction is its own row, with a `[[player.arrival]]` at the far end. One flag gate a row; a door to the overworld takes none |
 | a door that is shut and says so | `[[gateway]]` with `blocked` and `blocked_say` | test room | Turns the player back until a flag opens it. The village shut its gate with a person standing in it instead (HM_GATE) |
-| a door that leads elsewhere later | two `[[gateway]]` rows with opposite gates, one zone right behind the other | built only | Needed at every door into a room that comes back changed. Never on one spot: the engine asks only the first zone that holds the player, open or shut, and the other is dead. `zone.py rooms` writes both for a room that has no files yet; in a finished room cut the door's strip in two in its ground plan and write the two gates into its `field.toml` by hand |
+| a door that leads elsewhere later | two `[[gateway]]` rows with opposite gates, one zone right behind the other | built only | Needed at every door into a room that comes back changed: [the-plan.md](the-plan.md), section 8. The rows stand below this table |
 | levels and stairs | the floor itself | Highgale (the Cloister climbs four terraces, 0 to 960) | A rise of 330 wants a run of 550 (`studies/aerie-campaign/blockout/BUILDING.md`). Two floors join only at the ends of a stair |
 | a ladder | `[[ladder]]` | test room | Floor at both ends, unless its top leaves the room. The climbing form (`navigable`) uses Zidane's clips unless you name others, and of the party only Zidane, Vivi, Garnet and Steiner have any. The plain form (`top`, `bottom`) shows no climb and puts any leader at the other end at a press |
 | a jump over a gap | `[[jump]]` | test room | One row each way, and the gap left out of the floor. It plays Zidane's clip whoever leads. `lint` does not check that the landing is on floor |
 | a lift that is seen to move | `[[platform]]` | test room | It carries the player and nobody else. What moves is a 3D model, 4 a room at most; paint cannot. A long ride hides the player: keep it short, or end it in another room (`warp_to`) |
 | floor for people in scenes, not for the player | `[[surface]]` with `blocks = "player"` | test room | It marks whole triangles, so its edge is cut into the floor. No flag or lever lifts it |
+
+The two doors of a room that comes back changed, in the neighbor's `field.toml` (`zone.py rooms` writes them for a room that has
+no files yet; in a finished room do it by hand: one more exit in the plan, the doorway's strip cut in two, one behind the other,
+in `blockout/plans/<key>.py`, then `hm.py wire`). Their names are the two exits', and `zone.py check` looks for the flags:
+
+```toml
+[[flag]]
+name = "bridge_rebuilt"
+index = 10555
+
+[[gateway]]
+name = "to_shrine"                        # the front strip: the room as it was
+requires_flag_clear = "bridge_rebuilt"
+
+[[gateway]]
+name = "to_shrine_e"                      # the strip behind it: the room as it has become
+requires_flag = "bridge_rebuilt"
+```
 
 ## 3. Things to press
 
@@ -51,7 +69,7 @@ or a bed. The first zone to want one tries it on a scratch room, with its own le
 | Wish | Block | Played | What it costs the plan |
 |---|---|---|---|
 | somebody who stands and talks | `[[npc]]` | both zones | One row for each state of the story in which they say something else or stand elsewhere |
-| a crowd | `[[npc]]` rows | Highgale: six people and a moogle | A test room ran 27 fighters (`studies/fort-condor/PLAN.md`). Two people jam closer than their two reaches added: 56 for a party member, a moogle or a child, 80 for soldiers, 104 for `old_man`, `black_mage` and `sand_oracle`, 128 for `innkeeper`, 96 for the player. Two soldiers need 160, a soldier and the player 176; `lint` names each pair |
+| a crowd | `[[npc]]` rows | Highgale: six people and a moogle | A test room ran 27 fighters (`studies/fort-condor/PLAN.md`). Two people jam closer than their two reaches added: two soldiers need 160, a soldier and the player 176. `lint` names each pair; the list of reaches is in writing-ff9-zone-stories, references/scenes-in-rooms.md, *Walks* |
 | a companion who steps out of the leader, acts, and folds back in | `[[npc]]` with `hidden`; steps `out_of` and `into` | Highgale | Between scenes only the leader is on the field |
 | somebody who holds a tool or draws a sword | `[[npc]]` with `holds`, `sheathed`; steps `draw`, `sheathe` | Highgale | Not the leader, who can hold nothing that a scene shows |
 | somebody behind a counter | `[[npc]]` on a patch of floor of their own | village, never pressed | The talk has to reach across: the prompt shows at 310 (the stall) and at 260 (the counter, though it may have been a bystander's), village README |

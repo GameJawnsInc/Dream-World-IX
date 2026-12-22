@@ -227,6 +227,36 @@ def check_files(zone):
                 yield Finding("warning" if col == "title" else "error", key, f"{path.name} has the {col} {got[col]!r}, and the plan {r[col]!r}")
 
 
+def check_gates(zone):
+    """The two doors into a room that comes back changed: the one to the room as it was shuts on the flag that opens the one behind it. ``zone.py
+    rooms`` writes both [[gateway]] rows into a new room's file; in a room that was built before they are written by hand, and to ``lint`` a room
+    without them is clean: the first door always opens, and nobody ever sees the other room."""
+    for key, r in zone.rooms.items():
+        raw = _toml(zone.file(key, "toml"))
+        ways = {}
+        for ex, (dst, ent) in r["exits"].items() if raw else ():
+            ways.setdefault((zone.base(dst), ent), []).append(ex)
+        number = {f.get("name"): f.get("index") for f in (*zone.flags, *raw.get("flag", []))}
+        rows = {g.get("name"): g for g in raw.get("gateway", [])}
+        for (base, _ent), exits in ways.items():
+            later = [ex for ex in exits if r["exits"][ex][0] != base]
+            if not later or len(later) == len(exits):           # one door, or doors to what the room has become alone
+                continue
+            for ex in exits:
+                dst = r["exits"][ex][0]
+                col, other = ("requires_flag_clear", "requires_flag") if dst == base else ("requires_flag", "requires_flag_clear")
+                # with two later states each door has a flag of its own, and only the person who wrote them knows which
+                want = zone.rooms[r["exits"][later[0]][0]].get("from") if len(later) == 1 else None
+                got = rows.get(ex, {}).get(col)
+                if got is None:
+                    has = rows.get(ex, {}).get(other)
+                    yield Finding("error", key, f"the door {ex} leads to {dst} and has no {col} in {zone.file(key, 'toml').name}" + (f" (it has {other} = {has!r})" if has is not None
+                                                else "") + f": of the two doors on this way one waits for {want or 'the flag'} and the other shuts on it, or the first is always "
+                                                           "open and the second never seen")
+                elif _said(want) and number.get(got, got) != number.get(want, want):
+                    yield Finding("error", key, f"the door {ex} leads to {dst} and has {col} = {got!r} in {zone.file(key, 'toml').name}, and the plan turns {base} by {want}")
+
+
 # --------------------------------------------------------------------------- the planning rows of a zone.toml
 def _who(name):
     """One name for one person: Garnet and Dagger are the same model."""
@@ -306,7 +336,7 @@ def check_beats(zone, story=None):
                  if k != room and zone.base(k) == zone.base(room) and f in order and (flag not in order or order.index(f) > order.index(flag))]
         if since:
             yield Finding("warning", where, f"plays in {room}, which has been {max(since)[1]} since an earlier beat set {max(since)[2]}")
-    if any(_said(b.get("does")) for b in zone.beats):           # a plan that says it somewhere says it everywhere
+    if story is None or any(_said(b.get("does")) for b in zone.beats):      # once the scenes are written, only a plan that uses the column is asked
         idle = []
         for b in [*zone.beats, {"does": "the end"}]:
             if not _said(b.get("does")):
@@ -815,7 +845,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None):
             out.append(Finding("error", where or check.__name__.removeprefix("check_"), f"this check stopped ({type(e).__name__}: {e}): is a row written as "
                                                                                         "tools/zonekit/templates/zone.toml has it?"))
     for check, *args in ((check_columns, zone), (check_ids, zone, live, others, camps), (check_doors, zone), (check_flags, zone, camps, others),
-                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), (check_rooms, zone), (check_beats, zone, story),
+                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), (check_gates, zone), (check_rooms, zone), (check_beats, zone, story),
                          (check_gaps, zone), (check_pairs, zone), (check_states, zone, flags_set(story)), (check_rests, zone), (check_leaders, zone),
                          (check_story, zone, story), (check_shows, zone, plan_of, plans)):
         ask(check, *args)

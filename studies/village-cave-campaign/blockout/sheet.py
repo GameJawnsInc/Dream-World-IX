@@ -3,9 +3,11 @@
 
     py studies/village-cave-campaign/blockout/sheet.py
 
-Writes out/sheet_rooms.png (each room's overlay at a readable size, labelled, in the order of play) and
-out/map.png (the rooms as boxes, laid out roughly as the world is, with every door and the entrance it
-lands on). The map is drawn from rooms.py, so it shows the topology the build will ship.
+Writes out/sheet_rooms.png (each room at a readable size, labelled, in the order of play: with its people if
+artpass/people.py has drawn them, else the overlay) and out/map.png (the rooms as boxes, laid out roughly as the
+world is, with every door and the entrance it lands on). The map is drawn from rooms.py, so it shows the topology
+the build will ship. Another zone that borrows this file (its blockout/hm.py sheet) gets the first picture only:
+the boxes' places are the village's.
 """
 import sys
 from pathlib import Path
@@ -31,10 +33,8 @@ def sheet():
     tiles = []
     for k in RM.ORDER:
         r = RM.Room(k)
-        src = r.out / "overlay.png"
-        if not src.is_file():
-            src = r.out / "flat_blockout.png"
-        if not src.is_file():
+        src = next((r.out / n for n in ("people.png", "overlay.png", "flat_blockout.png") if (r.out / n).is_file()), None)
+        if src is None:
             continue
         im = Image.open(src).convert("RGB")
         h = 520
@@ -116,5 +116,6 @@ def world_map():
 
 if __name__ == "__main__":
     RM.OUT.mkdir(parents=True, exist_ok=True)
-    world_map()
+    if set(RM.ROOMS) <= set(MAP_POS):
+        world_map()
     sheet()

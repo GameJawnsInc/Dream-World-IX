@@ -26,10 +26,12 @@ voices only, ROOST (S08, S09) holds a fight. One that reloads its room:
   (`"arrival 1"`, `"marker bridge_end"` or `[east, north]`). With one for S03, `py tools/zone.py check studies/<zone>`
   says that Ondine stands at rows 116 to 185 and the game shows 148 to 371, so the scene opens by moving the view to her.
   Keep people off the line from the camera to whoever is spoken to (in S04 Steiner first hid the Elder).
-- **A trigger zone across the whole way**, for a scene that starts mid-room; S05's is 250 deep. Prove it from
-  `ff9mapkit/` with `py -X utf8`. This prints a way through, then `None` with the zone closed:
+- **A trigger zone across the whole way**, for a scene that starts mid-room; S05's is 250 deep. Prove it: save this in a
+  scratch folder and run it from `ff9mapkit/` with `py -X utf8 <file>`. It prints a way through, then `None` with the zone
+  closed:
 
 ```python
+import sys; sys.path.insert(0, ".")
 from ff9mapkit import build; from ff9mapkit.content import pathfind as pf
 p = build.FieldProject.load("../studies/aerie-campaign/HG_FLAGSTAIR/hg_flagstair.field.toml")
 floor, zone = build.behavior_walkmesh(p), [[450, -700], [700, -700], [700, -2320], [450, -2320]]

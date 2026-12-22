@@ -70,7 +70,7 @@ def main(argv=None):
             live = checks.live_ids()
             folder, done = scaffold.new_zone(a.name, a.title, a.prefix, live=live)
             print("\n".join(f"wrote {f}" for f in done))
-            print("the ids and flags are free in this checkout" + (" and in the installed game" if live is not None else "; there is no game install to read, so check the ids "
+            print("the ids and flags are free in this checkout" + (", and the ids in the installed game as well" if live is not None else "; there is no game install to read, so check the ids "
                   "against every FF9*/DictionaryPatch.txt before the first deploy") + ": a zone that another branch has just started is not seen, so commit the plan soon")
             print(f"next: fill in zone.toml, then py tools/zone.py check studies/{folder.name}")
             return 0

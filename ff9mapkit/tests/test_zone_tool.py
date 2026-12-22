@@ -89,6 +89,7 @@ sets = ["arrived"]
 id = "S02"
 room = "hub"
 what = "They meet the keeper."
+does = "asks round"
 
 [[beat]]
 id = "S03"
@@ -224,6 +225,8 @@ def _story(scene="", rest=""):
                           'sets = ["arrived", "flood"]\n' + scene + 'lines = [\n  { who = "Vivi", say = "Um..." },\n]\n' + rest}
 
 
+GATES = ('[[flag]]\nname = "flood"\nindex = 12001\n[[gateway]]\nname = "to_hub"\nrequires_flag_clear = "flood"\n'
+         '[[gateway]]\nname = "to_hub_after"\nrequires_flag = "flood"\n')
 OTHER = ('[zone]\ntitle = "O"\nprefix = "OO"\nentry = "a"\n[[room]]\nkey = "a"\nid = 32002\n[[battle]]\nid = 32001\nname = "OO_FIGHT"\n')
 NEAR = '[zone]\ntitle = "O"\nprefix = "ZT"\nentry = "hub"\nflag_base = 12100\n[[room]]\nkey = "hub"\nid = 32900\n'
 CAMP = '[campaign]\nname = "Try"\nmod_folder = "{0}"\nflag_base = {1}\nflags_per_field = {2}\n[[field]]\nname = "{3}"\nid = 32000\n'
@@ -301,7 +304,10 @@ CASES = [
     ("a beat in a room that is not there yet", _edit('room = "hub"\nwhat = "They meet', 'room = "hub_after"\nwhat = "They meet'), "warning",
      "is there only after flood"),
     ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "which has been hub_after since an earlier beat set flood"),
-    ("beats in which the player only watches", _edit('what = "They come in."', 'what = "They come in."\ndoes = "walks in"'), "note", "do they only watch?"),
+    ("beats in which the player only watches", _edit('\ndoes = "asks round"', ""), "note", "nobody says what the player does"),
+    ("a second door nobody put a flag on", _files(_room("start")), "error", "the door to_hub leads to hub and has no requires_flag_clear"),
+    ("a second door that opens on another flag", _files(_room("start", GATES.replace('requires_flag = "flood"', "requires_flag = 12005"))), "error",
+     "the door to_hub_after leads to hub_after and has requires_flag = 12005"),
     ("a room nothing happens in", _edit('id = "S01"\nroom = "start"', 'id = "S01"\nroom = "hub"'), "note", "what is the room for?"),
     # gaps and pairs
     ("a gap in no room", _edit('room = "cave"\nwhat = "the chasm"', 'room = "well"\nwhat = "the chasm"'), "error", "no room is called 'well'"),
@@ -448,6 +454,14 @@ def test_a_flag_that_a_beat_clears_gives_the_room_back(tmp_path):
     assert any("which has been hub_after since" in f.text for f in _run(tmp_path, back.replace('\nclears = ["flood"]', "")))
     late = back.replace('what = "Dry again."', 'what = "Dry again."\nneeds = ["flood"]')
     assert any("no beat before it sets that, for good: one clears it again" in f.text for f in _run(tmp_path, late))
+
+
+def test_two_doors_that_wait_for_the_plans_flag_are_right(tmp_path):
+    """By name or by number; and the room that is itself a later state has one door and needs no flag on it."""
+    for n, rows in enumerate((GATES, GATES.replace('= "flood"\n[[gateway]]', "= 12001\n[[gateway]]"))):
+        (tmp_path / str(n)).mkdir()
+        got = _files({**_room("start", rows), **_room("hub_after")})(tmp_path / str(n))
+        assert not [f for f in got if "requires_flag" in f.text], got
 
 
 def test_sun_is_promised_only_where_it_falls(tmp_path):

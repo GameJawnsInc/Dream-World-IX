@@ -13,7 +13,7 @@
 title = "Glasswick"
 prefix = "GW"                  # a room is called GW_<KEY> in the game
 entry = "strand"
-person = 505                   # Quina, the taller of the two who lead (README.md, *Sizes*)
+person = 455                   # Quina, the taller of the two who lead (README.md, *Sizes*)
 flag_base = 10800              # each room's own story flags, 8 a room, in the order of the rows below
 flags_per_room = 8
 story_flags = 11000            # the flags the whole zone shares: the [[flag]] rows at the end

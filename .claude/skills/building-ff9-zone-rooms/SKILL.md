@@ -27,7 +27,7 @@ default without looking: some are kept small so that finished rooms do not chang
 
 | Thing | Size | Thing | Size |
 |---|---|---|---|
-| door or cave mouth | 300 wide and 620 high at least; plain doors to 340 by 660, arches and gates to 440 by 880 | table, counter | 280 to 300 |
+| door | 300 wide and 620 high at least, to 340 by 660; an arch to 440 by 880; a cave mouth from 340 by 620; a gate 500 to 600 between its posts | table, counter | 280 to 300 |
 | roof edge, awning, hung thing over floor | 600 and up, never under 580 | seat | 180 |
 | rail, parapet | 300 to 360 | bed | 550 long |
 | stair | risers 50 to 65, treads about 100 | a grip, a lever | no higher than 565 |
@@ -41,7 +41,8 @@ default without looking: some are kept small so that finished rooms do not chang
    state's plan takes over its base room's floor. It writes a file once: what changes in `zone.toml` afterwards you carry over
    yourself, and `zone.py check` names what no longer agrees. (Highgale and the village keep their rooms in `blockout/rooms.py`,
    so there it refuses: see *A later state* below.) Draw the real floor in `blockout/plans/<key>.py`. Mark in it every spot the
-   room's scenes need.
+   room's scenes need, and let the floor go on past each door's zone: ours stop the player dead, and the owner noticed
+   ([references/looks-wrong.md](references/looks-wrong.md), *Walking, doors and arrivals*).
 3. Name every front piece now: whatever a walker can pass behind, and **whatever is strung, roofed or hung over floor**.
 4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key> --at "subject:east,north,up"` (or a
    `[[show]]` row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked
@@ -85,7 +86,8 @@ default without looking: some are kept small so that finished rooms do not chang
    (below): the finish has wiped both. Then `check`, `seams`, `occlusion --tag art --inset 80`, `people.py`;
    `run.py --room <key> --only rewire,build,lint,probe`; deploy; walk; read the frames.
 8. Read every look-at text and every line that names something against the finished picture. Change the text, or the picture.
-9. Write what this room taught into the zone's procedure and kit, not only into its notes.
+9. Write what this room taught into the zone's procedure and kit, not only into its notes (`studies/<zone>/rooms/<key>.md` in a
+   new zone; in Highgale and the village the room's section of the README).
 
 ## What bites
 
@@ -110,9 +112,9 @@ default without looking: some are kept small so that finished rooms do not chang
   hand.
 - **A later state** is the same scene with some pieces changed and other light. Build the first so that those pieces come apart,
   and render both in one sitting. In Highgale none is built yet: give the room its row in `blockout/rooms.py` (`state_of` names
-  its base) and a `[[field]]` block in `campaign.toml`, give each neighbor a second door behind the first one
-  (planning-ff9-zones, references/the-plan.md, *Gaps, views, later states*), and copy the base room's plan, scene and logic
-  file.
+  its base), take its `id` and `name` out of `zone.toml` (the tool refuses the zone while both state them), add a `[[field]]`
+  block to `campaign.toml`, give each neighbor a second door behind the first one (planning-ff9-zones, references/the-plan.md,
+  *Gaps, views, later states*), and copy the base room's plan, scene and logic file.
 - **A room's battle arena** is baked from its finished art, and again after every repaint: `authoring-ff9-battles`, and
   planning-ff9-zones, references/fights-and-rests.md.
 - One Blender at a time, one game for everybody, `out/` is not in git.
@@ -122,7 +124,8 @@ default without looking: some are kept small so that finished rooms do not chang
 - From each door, and from each place where something is looked at, the room's subject is in the window.
 - A stranger shown a game frame can name every prop. Nothing is the wrong size for the person beside it.
 - Every text agrees with the picture. A room that shows this one, or is shown in it, agrees with it.
-- Seams 0, occlusion explained, lint clean, the walk passed after the last change of floor or front piece.
+- Seams 0, occlusion explained, lint clean but for its warning that a flag which another room sets is never set here (every
+  second door has it, and it is right), the walk passed after the last change of floor or front piece.
 - What is still weak is at most three things, each written as "the owner decides" or "never on screen".
 - The owner has walked it. Until then say so, and do not call it finished because the checks are green: they were green
   before nearly every fault in [references/looks-wrong.md](references/looks-wrong.md).

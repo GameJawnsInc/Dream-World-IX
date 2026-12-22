@@ -5,6 +5,8 @@ paths:
   - "studies/*/zone.toml"
   - "studies/*/blockout/**"
   - "studies/*/artpass/**"
+  - "studies/*/brief/**"
+  - "studies/*/*_*/*.field.toml"
 ---
 
 # Working in a zone's folder
@@ -15,7 +17,7 @@ These folders hold a zone: a place of connected rooms made from scratch. Load th
 
 - See where it stands with `py tools/zone.py status <folder>` and `py tools/zone.py check <folder>`. Hand-written status lines
   are behind. No errors is the bar; the warnings on a finished zone are known, and a floor is not changed because of one.
-- A person is 530 units tall (Freya, Steiner; others: `py tools/zone.py sizes`). Files that say 560 are older.
+- A person is 530 units tall (Freya, Steiner; others: `py tools/zone.py sizes vivi quina`). Files that say 560 are older.
 - On a room that has its art, never run `blockout/run.py` without `--only`, and never the step `finish`: it writes the
   blockout's picture over the art. The village's and Highgale's runners do not stop you. Give every test render `--tag test`.
 - A floor, a door or a camera that has been wired and walked changes only on the owner's word.
@@ -28,4 +30,6 @@ These folders hold a zone: a place of connected rooms made from scratch. Load th
   (both zones' rooms are registered in that folder, and the walk reads the deployed room from there). Never `deploy-campaign`
   Highgale or the village: it would replace that whole folder, every other session's work with it.
 - Other sessions share the game, the graphics card and these files. One Blender, one game; commit only your own files.
+- Never deploy HM_LAIR or HM_WARDEN from master: later versions of both stand on branches that were never merged
+  (`zone.py status` names the commits).
 - Commit on your branch. Ask before merging to master (for a zone this goes before CLAUDE.md's "commit freely"). Never push.

@@ -61,7 +61,8 @@ From the owner's commit c6e2c754a and the draft before it. `\u2500` stands for t
 - Let humor come from where people stand and what they want, and keep it rare. The owner kept the puddle (S04) and the
   gate sentry's form (S11) and cut the clever answers.
 - Where one person speaks four windows running, let somebody ask a question, as the draft of S13 now does (afb204986).
-  Watch the words a draft leans on: "Then" opened 17 of the script's 336 lines, against one in 300 in the game.
+  Watch the words a draft leans on: "Then" opened 17 of the script's 336 lines before that commit, against one in 300 in
+  the game.
 
 ## Marks and spelling
 
@@ -70,7 +71,7 @@ From the owner's commit c6e2c754a and the draft before it. `\u2500` stands for t
   never writes "--", an em dash or a hyphen between spaces in speech.
 - For trailing off, a pause or a late start, use three dots. "..." can be a whole window (Steiner in S13).
 - Write a shouted question "!?", not "?!" (508 spoken lines in the game against one).
-- Put a word in capitals rarely: 3 of the owner's 103 windows, 69 of the game's 12,127 lines.
+- Put a word in capitals rarely: 3 of the owner's 108 windows, 69 of the game's 12,127 lines.
 - Spell the American way, as the game's US text does: armor, color, honor, rumor, gray, traveled, while (not whilst).
 - Leave out asterisks, the speaker's name and quotes round speech: the kit adds the name and the quotes, but only where
   the step or the `[[npc]]` row has a `speaker` (`ff9mapkit/docs/FORMAT.md`). Give every standing line one: none of

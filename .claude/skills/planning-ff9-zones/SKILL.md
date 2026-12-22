@@ -25,7 +25,7 @@ checks it before the first room exists.
 From the repo root:
 
 ```
-py tools/zone.py new mill-valley --title "The Mill Valley" --prefix MV     # README.md and zone.toml, with ids and flags free here and in the game
+py tools/zone.py new mill-valley --title "The Mill Valley" --prefix MV     # README.md and zone.toml, with ids free here and in the game, flags free here
 py tools/zone.py check studies/mill-valley                                 # run it after every change
 py tools/zone.py sketch studies/mill-valley                                # every room as plain blocks through its own camera, on one sheet
 py tools/zone.py rooms studies/mill-valley                                 # after the owner agrees: files for each room, ready to wire
@@ -58,7 +58,7 @@ older READMEs are out of date), then follow *Picking up a zone half-way* in
 7. **Build in the order of [running-the-work.md](references/running-the-work.md)**: scratch rooms, scene list, blockout, the
    owner plays it, briefs, two pilots, the rest, one review, lines and scenes.
 
-Steps 2 to 5 in full, with Highgale as the example: [the-plan.md](references/the-plan.md).
+Steps 1 to 6 in full, with Highgale as the example: [the-plan.md](references/the-plan.md).
 
 ## What a plan must settle, because it was dear to settle later
 

@@ -28,11 +28,9 @@ and dark in nine (Village, *Follow-up pass*).
    what it lacks ([the-plan.md](../../planning-ff9-zones/references/the-plan.md)). Highgale's is a dry wind: the
    monks' side combs water out of fog with nets, the deserters' side lives behind reed windbreaks. So one object can
    say who was there: tarred rope on the monks' pale posts says that soldiers rigged the pulley (`brief/shrine.md`).
-2. **The laws: three or four sentences that hold in every room.** For each: the sentence, the story's reason, where it
-   starts and stops, the one place it breaks on purpose, how it is checked. Highgale's best is that red belongs to
-   Alexandria: west of the Roost it appears once, on a far pennant, and it is counted in the game's frames (README,
-   The Roost). It came after the blockouts, which had a third of the prayer flags red. What no guide says gets broken:
-   in the village only the inn is lit, and two huts had lit windows (Village, Pond Lane, North Gate).
+2. **The laws**, from the zone's README (how to write one: [the-plan.md](../../planning-ff9-zones/references/the-plan.md),
+   section 5). Red, Highgale's best one, is counted in the game's frames (README, The Roost). What no guide says gets
+   broken: in the village only the inn is lit, and two huts had lit windows (Village, Pond Lane, North Gate).
 3. **One sun for every outdoor room and every window**: the way its light travels, what it gives each facing (section 2),
    and how far a room may tilt its height (10 degrees at Highgale; nobody turns its direction; a new zone's `kit.sunlight`
    has no `lift=` until you add it). The Rain Hall, the Windpipe and the Captain's Quarters were blocked out with suns of
@@ -107,9 +105,49 @@ Fifty to seventy lines, in this order. *Seen from* and *Texts* are parts that Hi
 
 ## 4. The checks before a brief is handed over
 
-Put every ranked item and every sentence about light through these. Highgale's briefs were written a day before the
-window could be printed as a table (bf6f8cc71, 4dda3d64e). **Ten of the fourteen asked for light that this sun does
-not give where they asked for it, and nine asked for something that the window or the canvas cuts:**
+Put every ranked item and every sentence about light through these.
+
+1. **Is it in the window from the place where it should be seen?** Give it a `[[show]]` row in the zone's `zone.toml`
+   (`at`, `high`, `from`, `faces`, `sunlit`; the third number of `at` is a height in the plan, not over the level it
+   stands on) and run `py tools/zone.py check studies/<zone>`. Once the room has a plan and its camera file
+   (`run.py --room <key> --only cams`, again in every new worktree, since `out/` is not in git),
+   `py studies/<zone>/artpass/art.py window --room <key> --at "name:east,north,up; ..."` lists every standing place. A
+   thing on a wall can hang lower; a far thing must come nearer or stand lower; otherwise strike it.
+2. **Is there sky, and how many game pixels high is the thing?** The horizon lies 88 rows above the canvas on `ext`,
+   75 on `int`, 177 on `cave` and 427 on `high`; only `low` has it on the canvas, at row 127. At mid floor 100 units
+   of height are 9 pixels on `ext` and `cave`, 12 on `int`, 7 on `high`, 10 on `low`. Under about 10 pixels a thing
+   does not read as itself: a hand-length feather was 4, a painted thistle 7 (README, The Long Ledge, The Drill Yard).
+3. **Which way does the side that must be read face?** To a camera that looks north, an east or west face is a line in the
+   middle of the picture, and a third to a half of its width near the ends of a wide canvas (the captain's door is one, 18
+   pixels wide, and reads): axe notches on a post's east side had to be turned, a tally on an arch's jamb was 7 pixels
+   wide, a sword on the west wall was a hilt at the picture's edge (README, The Watch Steps, The Bell Loft, The Captain's
+   Quarters).
+4. **Does the sun reach it?** Take the facing from section 2, then lay the shadows of taller things on the plan. A clean
+   check is no approval of the light: the tool knows facings and not shadows, and passes a patch of sun promised on a
+   floor that no opening lights. (Of the ten in the table below it would have found two: the Long Ledge's wall and the
+   hull.) If the light cannot be had, darken the rest with one broad cloud's shadow, as at the Spur Gate, but never leave
+   a lone pool of light that nothing in the picture explains (the owner sent the Bell Loft back for one); or move the
+   opening, reshape land beyond the floor (the Roost's notch, the Long Ledge's terrace), or ask for other light.
+5. **Does a person of 530 fit?** The Shrine's cave door was 400 high, the captain's door 244 by 450, a lever's grip
+   780 up; a gorge 670 wide and a crack 400 wide were both meant to stop the party (README, those rooms).
+6. **What stands in front of it, and what is it in front of?** The rain shrine's posts hid two alcoves, and the great
+   bell hides one of three arches. The player covers what is straight behind the look-at spot: the cairn, the red nest
+   and the lookout's desk all moved sideways. Anything strung or roofed in the air over floor must be a front piece:
+   name it in *Keep* (the Flag Stair and the Cloister each gained six).
+7. **Is the far ground visible past the land?** Under a front lip the camera shows 40 to 70 rows of the cliff's own
+   face, never a sea (`artpass/ARTPASS.md`, *Found on the Long Ledge*). Far ground shows only beside the land or over
+   its back edge: 1,875 below the Flag Stair, the Mist was 9,000 of 2.7 million picture pixels.
+8. **Does the brief agree with itself and with the text?** The Long Ledge's ranked Mist at the bottom second, and its
+   *Leave out* says the window does not reach the bottom fifth. The Windpipe's turned the monks' backs to the wind,
+   and their look-at had them bowed into it for eleven days more (7fb65c277).
+9. **Does it ask a person to be part of the picture?** People are models drawn over it: they cannot sit in a basin or
+   throw a painted shadow (README, The Rain Hall, The Captain's Quarters).
+
+### What Highgale's briefs asked for in vain
+
+They were written a day before the window could be printed as a table (bf6f8cc71, 4dda3d64e). **Ten of the fourteen asked
+for light that this sun does not give where they asked for it, and nine asked for something that the window or the canvas
+cuts:**
 
 | Brief | Light it cannot have there | What the window or the canvas cuts |
 |---|---|---|
@@ -129,42 +167,6 @@ not give where they asked for it, and nine asked for something that the window o
 (Each room's section of the README; the rows worked out again from the plans at 69d52bb0c.) The Rain Hall and the
 Windpipe got their shafts of light only after a window and a lever had moved, and the Lift Landing's white banner,
 flat on a wall that faces south, came out gray. Only the Cloister's brief asked for nothing of the kind.
-
-1. **Is it in the window from the place where it should be seen?** Give it a `[[show]]` row in the zone's `zone.toml`
-   (`at`, `high`, `from`, `faces`, `sunlit`; the third number of `at` is a height in the plan, not over the level it
-   stands on) and run `py tools/zone.py check studies/<zone>`. Once the room has a plan and its camera file
-   (`run.py --room <key> --only cams`, again in every new worktree, since `out/` is not in git),
-   `py studies/<zone>/artpass/art.py window --room <key> --at "name:east,north,up; ..."` lists every standing place. A
-   thing on a wall can hang lower; a far thing must come nearer or stand lower; otherwise strike it.
-2. **Is there sky, and how many game pixels high is the thing?** The horizon lies 88 rows above the canvas on `ext`,
-   75 on `int`, 177 on `cave` and 427 on `high`; only `low` has it on the canvas, at row 127. At mid floor 100 units
-   of height are 9 pixels on `ext` and `cave`, 12 on `int`, 7 on `high`, 10 on `low`. Under about 10 pixels a thing
-   does not read as itself: a hand-length feather was 4, a painted thistle 7 (README, The Long Ledge, The Drill Yard).
-3. **Which way does the side that must be read face?** To a camera that looks north, an east or west face is a line in the
-   middle of the picture, and a third to a half of its width near the ends of a wide canvas (the captain's door is one, 18
-   pixels wide, and reads): axe notches on a post's east side had to be turned, a tally on an arch's jamb was 7 pixels
-   wide, a sword on the west wall was a hilt at the picture's edge (README, The Watch Steps, The Bell Loft, The Captain's
-   Quarters).
-4. **Does the sun reach it?** Take the facing from section 2, then lay the shadows of taller things on the plan. A clean
-   check is no approval of the light: the tool knows facings and not shadows, and passes a patch of sun promised on a
-   floor that no opening lights. (Of the ten in the table it would have found two: the Long Ledge's wall and the hull.) If
-   the light cannot be had, darken the rest with one broad cloud's shadow, as at the Spur Gate, but never leave a lone
-   pool of light that nothing in the picture explains (the owner sent the Bell Loft back for one); or move the opening,
-   reshape land beyond the floor (the Roost's notch, the Long Ledge's terrace), or ask for other light.
-5. **Does a person of 530 fit?** The Shrine's cave door was 400 high, the captain's door 244 by 450, a lever's grip
-   780 up; a gorge 670 wide and a crack 400 wide were both meant to stop the party (README, those rooms).
-6. **What stands in front of it, and what is it in front of?** The rain shrine's posts hid two alcoves, and the great
-   bell hides one of three arches. The player covers what is straight behind the look-at spot: the cairn, the red nest
-   and the lookout's desk all moved sideways. Anything strung or roofed in the air over floor must be a front piece:
-   name it in *Keep* (the Flag Stair and the Cloister each gained six).
-7. **Is the far ground visible past the land?** Under a front lip the camera shows 40 to 70 rows of the cliff's own
-   face, never a sea (`artpass/ARTPASS.md`, *Found on the Long Ledge*). Far ground shows only beside the land or over
-   its back edge: 1,875 below the Flag Stair, the Mist was 9,000 of 2.7 million picture pixels.
-8. **Does the brief agree with itself and with the text?** The Long Ledge's ranked Mist at the bottom second, and its
-   *Leave out* says the window does not reach the bottom fifth. The Windpipe's turned the monks' backs to the wind,
-   and their look-at had them bowed into it for eleven days more (7fb65c277).
-9. **Does it ask a person to be part of the picture?** People are models drawn over it: they cannot sit in a basin or
-   throw a painted shadow (README, The Rain Hall, The Captain's Quarters).
 
 ## 5. One brief in short form
 

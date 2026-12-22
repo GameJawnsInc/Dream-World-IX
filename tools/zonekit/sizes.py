@@ -61,4 +61,5 @@ def table(names):
     for name, token, (tall, wide) in zip(names, tokens, measure(tokens)):
         out.append(f"{name:<14} {token:<18} model {tall:4.0f} tall, {wide:4.0f} wide;  person about {SHOWN * tall:3.0f}" + (f"   ({SEEN[token]})" if token in SEEN else ""))
     return "\n".join([*out, "The model stands with arms and hat; in the game's pictures a person reads a tenth shorter: that number is for `person` in zone.toml, the size",
-                      "table and people.py --tall. Doors: 90 more than the tallest `person` who walks through, and 70 more than the widest model."])
+                      "table and people.py --tall. Doors: 90 more than the tallest `person` who walks through, and 70 more than the widest person",
+                      "(Freya and Steiner, 311 and 305 here with their arms out, show 230 in the game, so theirs start at 300; for anybody else take the width above)."])

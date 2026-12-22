@@ -386,7 +386,8 @@ def draw(zone, keys=(), png=None):
         if r["camera"] not in zone.cameras:
             raise R.ZoneError(f"{key}: no camera is called {r['camera']}")
         note = f"{r['camera']}, {zone.cameras[r['camera']]['pitch']:.0f} degrees; {r.get('leader') or 'nobody'} leads"
-        cells.append((picture(zone, key, fn, own.get("leader")).image(), f"{r['title']}{f' ({more})' if more else ''}", note))
+        said = more or (f"after {r['from']}" if r.get("state_of") and r.get("from") else "")    # a later state has its base's title
+        cells.append((picture(zone, key, fn, own.get("leader")).image(), r["title"] + (f" ({said})" if said else ""), note))
     rows, wide = [[]], 0
     for c in cells:                                             # as many side by side as two wide canvases
         if rows[-1] and wide + c[0].width > 1536:

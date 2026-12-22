@@ -111,8 +111,9 @@ One `[[room]]` row each, later states included, before any is built. The templat
 
 Then write one paragraph a room in the README: what the room is for in a sentence that says how it should feel ("walking in
 should feel like trespass"), what the player does there, and what floor must stay open for a scene or a fight. Give each room
-one job. Check every mechanic it wants against [what-a-room-can-do.md](what-a-room-can-do.md), and list those that have not been
-played anywhere yet: each gets a scratch room before the blockout.
+one job. Check every mechanic it wants against [what-a-room-can-do.md](what-a-room-can-do.md), and list those that no
+painted room has used yet, even if a test room has (the README's table *Not yet played anywhere*): each gets a scratch room
+before the blockout.
 
 ## 7. What each picture must show
 

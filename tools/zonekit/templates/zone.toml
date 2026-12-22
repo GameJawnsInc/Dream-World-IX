@@ -2,6 +2,7 @@
 # README.md owns the prose. How to fill it in: the skill planning-ff9-zones, references/the-plan.md.
 #
 #   py tools/zone.py check  studies/@SLUG@     every fault a program can see in the plan, and in the rooms made from it
+#   py tools/zone.py sketch studies/@SLUG@     every room as plain blocks through its own camera, before the owner sees the plan
 #   py tools/zone.py rooms  studies/@SLUG@     once the owner has agreed the plan: the files each room starts from
 #   py tools/zone.py status studies/@SLUG@     how far each room is
 #

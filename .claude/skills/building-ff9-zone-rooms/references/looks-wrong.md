@@ -24,7 +24,8 @@ planning-ff9-zones, references/what-was-done-twice.md.
   gives a new zone the runner, `art.py`, `people.py`, `walk_room.py` and a thin `kit.py` of its own: there Highgale's
   builders are `K.H.cliff` and so on, and `kit.sunlight` has no `lift=` until you add it. `battle_holes.py`,
   `ringstones.py`, `gorge.py`, `flags.py` and the arena scripts stay in Highgale's folder.
-- In a fresh worktree `out/` is empty: `run.py --room <key> --only cams` is enough for `art.py window`; `people.py`,
+- In a fresh worktree run `py -m ff9mapkit extract-templates` once from `ff9mapkit/` (ten seconds), or `run.py` stops at
+  its build step. `out/` is empty there: `run.py --room <key> --only cams` is enough for `art.py window`; `people.py`,
   `seams` and `occlusion` need a render as well.
 - `finish --x` is an option of `art.py finish`; any other `--x` is a scene's: `art.py render --room gate -- --fill 0`.
 
@@ -34,13 +35,13 @@ planning-ff9-zones, references/what-was-done-twice.md.
    80 percent (224 canvas rows fill 720 rows of the screen). One pixel in four is a second test, for whether a shape
    reads at all; it hides stepped edges. A half-size test finish smears small things and shows no lamp pools (ARTPASS.md).
 2. Prove the cause by switching it off in a test render. Most scenes list their switches in `ARGS`, and one that is not
-   listed is ignored without a word: `--fill` does nothing in `lift`, `cloister`, `flagstair`, `yard`, `cabin` and `tower`.
-   So look there first, and see that the test differs. At the Long Ledge a fill light hid through four test renders that
-   no sun reached the room's subject (ARTPASS.md).
-3. Try the cure on a full-size test, because the grade answers the whole picture: `art.py render --room <key> --spp 48
-   --res 100 --tag test`, then the room's own finish line from its README section with `--tag test` (and `--unlit <tag>`
-   if it has lamps). The bare `finish` grades for a lamp-lit village. What to put back afterwards: [SKILL.md](../SKILL.md),
-   *Art pass*, step 5.
+   listed is ignored without a word: `--fill` does nothing in `lift`, `cloister`, `flagstair`, `yard`, `cabin` and
+   `tower`. So look there first, and see that the test differs. At the Long Ledge a fill light hid through four test
+   renders that no sun reached the room's subject (ARTPASS.md).
+3. Try the cure on a full-size test, because the grade answers the whole picture:
+   `art.py render --room <key> --spp 48 --res 100 --tag test`, then the room's own finish line from its README section
+   with `--tag test` (and `--unlit <tag>` if it has lamps). The bare `finish` grades for a lamp-lit village. What to put
+   back afterwards: [SKILL.md](../SKILL.md), *Art pass*, step 5.
 4. Look for the same fault in every other room, and in the plans of rooms not built yet, on the same day. The Shrine's
    narrow gap was mended only there, and the owner then met it again in the Windpipe (commit f234f383f).
 
