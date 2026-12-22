@@ -83,14 +83,15 @@ deserters lost the war, and the pardon means nothing. They find the Heights by *
 
 **The double agent (owner, 2026-12-21).** Rill, Sir Corvin's trainee on the terraces, is posted at the shrine at
 night to spy on the spur. Rill met the soldiers there over the grain, has helped them unload it ever since, and
-started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would attack over the cable if
-he knew of it. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
+started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would cut the
+basket down if he knew of it, and there would be no more grain. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
 never told Rill that her company marched on Burmecia.
 
-**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Her
-lookout signals ahead, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
-fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. Then the hunters land and
-drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
+**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Freya
+cannot fetch the Abbess, because Corvin is waiting for her report, and he will not wait until Rill is next at the
+shrine, that night. So the lookout signals ahead from the tower, where everyone can see it, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
+fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. The hunters, who have
+followed Steiner this far, see the mirror too. They land and drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
 standoff.
 
 ### The path of play

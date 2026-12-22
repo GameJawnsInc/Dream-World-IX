@@ -1,7 +1,8 @@
 # The dialogue, measured
 
 An analysis of Highgale's script (`../story.toml`) and of the lines standing in its rooms, made 2026-12-22. Nothing here
-changes a line. The scene-by-scene suggestions are pointers in `../story.review.toml`, which the Screenplay tab shows
+changes a line. (Later that day the owner had the suggestions applied to the draft scenes, so the figures for the draft
+are from before that.) The scene-by-scene suggestions are pointers in `../story.review.toml`, which the Screenplay tab shows
 under each scene; this note holds what runs across scenes.
 
 **How it was measured.** Every spoken line of the scenes, ATEs and path talks, against every distinct line the same
