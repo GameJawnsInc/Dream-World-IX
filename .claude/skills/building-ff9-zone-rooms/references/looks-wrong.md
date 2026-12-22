@@ -26,8 +26,8 @@ planning-ff9-zones, references/what-was-done-twice.md.
   `ringstones.py`, `gorge.py`, `flags.py` and the arena scripts stay in Highgale's folder.
 - In a fresh worktree run `py -m ff9mapkit extract-templates` once from `ff9mapkit/` (ten seconds), or `run.py` stops at
   its build step. `out/` is empty there: `run.py --room <key> --only cams` is enough for `art.py window`; `people.py`,
-  `seams` and `occlusion` need a render as well, or a dry drawing and `--tag dry`: `run.py --room <key> --only wire,cams`, then
-  `art.py dry --room <key> --npz` (for a blockout `py tools/zone.py dry studies/<zone> <key> --npz`).
+  `seams` and `occlusion` need a render as well, or a dry drawing and `--tag dry`: `run.py --room <key> --only wire,cams`,
+  then `art.py dry --room <key> --npz` (for a blockout `py tools/zone.py dry studies/<zone> <key> --npz`).
 - `finish --x` is an option of `art.py finish`; any other `--x` is a scene's: `art.py render --room gate -- --fill 0`.
 
 ## Before you mend anything

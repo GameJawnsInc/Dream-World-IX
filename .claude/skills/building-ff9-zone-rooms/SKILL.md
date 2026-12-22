@@ -38,11 +38,12 @@ default without looking: some are kept small so that finished rooms do not chang
 1. Read the room's row in `zone.toml`, its paragraph in the zone's README, the rooms its doors lead to, and one finished room of
    the same kind ([references/kinds-of-room.md](references/kinds-of-room.md)).
 2. `py tools/zone.py rooms studies/<zone> <key>` writes a plan, a scene and a logic file that already hold together; a later
-   state's plan takes over its base room's floor. It writes a file once: what changes in `zone.toml` afterwards you carry over
-   yourself, and `zone.py check` names what no longer agrees. (Highgale and the village keep their rooms in `blockout/rooms.py`,
-   so there it refuses: see *A later state* below.) Draw the real floor in `blockout/plans/<key>.py`. Mark in it every spot the
-   room's scenes need, and let the floor go on past each door's zone: ours stop the player dead, and the owner noticed
-   ([references/looks-wrong.md](references/looks-wrong.md), *Walking, doors and arrivals*).
+   state's plan takes over its base room's floor. It writes a file once (only `campaign.toml` again each time): what changes in
+   `zone.toml` afterwards you carry over yourself, and `zone.py check` names what no longer agrees. (Highgale and the village
+   keep their rooms in `blockout/rooms.py`, so there it refuses: see *A later state* below.) Draw the real floor in
+   `blockout/plans/<key>.py`. Mark in it every spot the room's scenes need, and let the floor go on past each door's zone: ours
+   stop the player dead, and the owner noticed ([references/looks-wrong.md](references/looks-wrong.md), *Walking, doors and
+   arrivals*).
 3. Name every front piece now: whatever a walker can pass behind, and **whatever is strung, roofed or hung over floor**.
 4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key> --at "subject:east,north,up"` (or a
    `[[show]]` row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked

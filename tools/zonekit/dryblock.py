@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from . import checks as C
 from . import registry as R
 from . import views as V
 
@@ -24,6 +25,8 @@ def draw(zone, key, png=None, npz=False):
     from PIL import Image
     if key not in zone.rooms:
         raise R.ZoneError(f"no room is called {key}: one of {', '.join(zone.order)}")
+    if zone.rooms[key]["camera"] not in zone.cameras:
+        raise R.ZoneError(f"{key}: no camera is called {zone.rooms[key]['camera']}")
     scene = zone.file(key, "scene")
     cam, plan = (zone.dir / "out" / key / f for f in ("cam.json", "plan.npz"))
     for f, how in ((scene, f"py tools/zone.py rooms studies/{zone.slug}"), (cam, "blockout/hm.py cams --room"), (plan, "blockout/hm.py wire --room")):
@@ -33,6 +36,10 @@ def draw(zone, key, png=None, npz=False):
     there = [(eye.at((x, n, up)), p["canvas"]) for p in shot["check"] for x, up, n in [p["world"]]]            # the points cams.py wrote beside it
     if list(shot["range"]) != list(eye.range) or any(q is None or math.dist(q, was) > 0.5 for q, was in there):
         raise R.ZoneError(f"{cam} was written for another camera than the plan's {zone.rooms[key]['camera']}: run blockout/hm.py wire and cams --room {key}")
+    was, P = np.load(plan, allow_pickle=True), C.load_plan(zone, key)
+    v = P.walkmesh()[0]
+    if len(was["verts"]) != len(v) or abs(was["verts"] - v).max() > 1.0 or abs(was["vh"] - P.floor_height(v[:, 0], v[:, 1])).max() > 1.0:
+        raise R.ZoneError(f"{plan} is older than plans/{key}.py: run blockout/hm.py wire --room {key}")
     for name in ("bpy", "mathutils", "bmesh"):
         sys.modules[name] = MagicMock()
     studies = R.REPO / "studies"
@@ -61,6 +68,7 @@ def draw(zone, key, png=None, npz=False):
     empty = np.isinf(depth)
     px[empty] = (255, 0, 255)
     out = Path(png) if png else zone.dir / "out" / key / "dry_blockout.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(px, "RGB").resize([2 * v for v in shot["range"]], Image.NEAREST).save(out)
     print(f"{key}: {sum(len(g['T']) + len(g['Q']) for g in got)} faces; {int(empty.sum())} of {empty.size} pixels show nothing (magenta); "
           f"front pieces drawn: {sorted(set(int(v) for v in np.unique(pieces)) - {0}) or 'none'}")

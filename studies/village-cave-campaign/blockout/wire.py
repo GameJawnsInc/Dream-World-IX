@@ -139,7 +139,7 @@ def scene_toml(room, plan, pieces, cam0, lights=None):
     for k, v in room.camera.items():
         if k == "scroll":
             continue
-        L.append(f"{k} = {fmt(v)}")
+        L.append(f"{k} = {f'{v:g}' if isinstance(v, float) else fmt(v)}")       # not rounded: 29.25 stays 29.25
     if "scroll" in room.camera:
         L.append("[camera.scroll]")
         for k, v in room.camera["scroll"].items():
@@ -324,6 +324,8 @@ def wire(room, quiet=False):
     plan = room.plan().P
     room.out.mkdir(parents=True, exist_ok=True)
     room.dir.mkdir(parents=True, exist_ok=True)
+    if 0 not in plan.arrivals:
+        raise SystemExit(f"{room.key}: the plan has no P.arrival(0, ...): New Game and a debug warp need a place to land")
     mask, x0, z0 = plan.rasterize()
     verts, tris, loops = plan.walkmesh()
     warnings = plan.check(loops, verts, tris)

@@ -103,7 +103,7 @@ def main(argv=None):
         findings = [f for f in checks.run(zone, live=checks.live_ids(), plans=False, gates=False) if f.where != "campaign.toml" or not scaffold.written_here(zone)]
         if any(f.level == "error" for f in findings):
             _show(findings)
-            print("nothing written: the plan has errors")
+            print("nothing written: mend these errors first")
             return 1
         done = scaffold.make_rooms(zone, a.key)
         print("\n".join(f"wrote {f}" for f in done) or "nothing to write: every file is already there")

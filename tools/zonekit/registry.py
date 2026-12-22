@@ -62,7 +62,7 @@ COLUMNS = {
     "pair": "rooms what first one_way unseen",
     "battle": "id name room",
     "flag": "name index what",
-    "camera": None,                             # [camera.<name>]: the kit's own [camera] keys
+    "camera": "pitch distance fov yaw range window_width scroll proj depth_offset viewport center_offset borrow control_direction entry_settle",    # the kit's own
 }
 
 
@@ -150,11 +150,11 @@ class Zone:
 
     @property
     def flag_span(self):
-        """(first, last) of all the rooms' own blocks, as far as the last room that has flags of its own; None without a flag_base."""
+        """(first, last) of all the rooms' own blocks, as far as the last room that has flags of its own; None without a flag_base or such a room."""
         if self.flag_base is None:
             return None
         rooms = max((n for n, r in enumerate(self.rooms.values(), 1) if not r.get("no_flags")), default=0)
-        return self.flag_base, self.flag_base + self.flags_per_room * rooms - 1
+        return (self.flag_base, self.flag_base + self.flags_per_room * rooms - 1) if rooms else None
 
     def flag_claims(self):
         """[(first, last, what)]: the flags this zone holds: its rooms' blocks, and its shared ones from the first to the last."""
@@ -222,8 +222,8 @@ def _odd(raw):
             out.append(("zone.toml", table, near(table, list(COLUMNS))))
             continue
         known = (COLUMNS[table] or "").split()
-        for r in (rows if isinstance(rows, list) else [rows]) if known else []:
-            out += [(f"{table} {_name_of(r)}".strip(), k, near(k, known)) for k in r if k not in known and k != "note"]
+        named = [(f"camera.{n}", r) for n, r in rows.items()] if table == "camera" else [(f"{table} {_name_of(r)}".strip(), r) for r in (rows if isinstance(rows, list) else [rows])]
+        out += [(where, k, near(k, known)) for where, r in named for k in r if k not in known and k != "note"]
     return out
 
 
@@ -494,7 +494,7 @@ def door_problems(zone):
                 out.append(f"{key}.{ex}: {dst} has no door back to {key}")
     if zone.entry not in zone.rooms:
         return out + [f"the entry room {zone.entry!r} is not one of the rooms"]
-    near = doors_from(zone, zone.entry)
+    near = {k for start in (zone.entry, *(k for k, r in zone.rooms.items() if r.get("by_scene"))) for k in doors_from(zone, start)}
     lost = [k for k in zone.rooms if k not in near and not zone.rooms[k].get("state_of")]
     if lost:
         out.append(f"no way from the entry ({zone.entry}) to: {', '.join(lost)}")

@@ -115,11 +115,12 @@ def _doors(zone, key):
     """The room's doorways: [(the exits through it, the entrances that arrive by it, where it leads)]. The doors to a room and to
     its later states are one doorway, cut in strips one behind the other: of two doors on one spot the engine asks only the first."""
     ways = {}
-    for ex, (dst, _ent) in sorted(zone.rooms[key]["exits"].items(), key=lambda e: e[1][0] in zone.states):         # the room as it was first
-        ways.setdefault(zone.base(dst), ([], []))[0].append(ex)
+    for ex, (dst, ent) in sorted(zone.rooms[key]["exits"].items(), key=lambda e: e[1][0] in zone.states):         # the room as it was first
+        ways.setdefault((zone.base(dst), ent), ([], []))[0].append(ex)
     for ent, (src, _ex) in sorted(R.incoming(zone, key).items()):
-        ways.setdefault(zone.base(src), ([], []))[1].append(ent)
-    return [(exits, ents, dst) for dst, (exits, ents) in ways.items()]
+        back = [w for w in ways if w[0] == zone.base(src)]                                      # two doorways to one room: an arrival each
+        ways.setdefault(min(back, key=lambda w: len(ways[w][1]), default=(zone.base(src), None)), ([], []))[1].append(ent)
+    return [(exits, ents, dst) for (dst, _ent), (exits, ents) in ways.items()]
 
 
 HEAD = ["import sys", "from pathlib import Path", "", "sys.path.insert(0, str(Path(__file__).resolve().parents[1]))", "import hm  # noqa: E402", "",
@@ -128,18 +129,28 @@ TAIL = ["", 'if __name__ == "__main__":', "    v, t, loops = P.walkmesh()", '   
         "    for w in P.check(loops, v, t):", '        print("WARNING", w)', ""]
 
 
+def start_floor(zone, key):
+    """(half, south, north, middle, up) of the plain floor a room starts with, and the sketch draws while there is no ground plan: what a camera of its kind
+    shows, narrower and shorter where this one cannot hold that, at the height most of the room's [[show]] rows are looked at from."""
+    r = zone.rooms[key]
+    half, (south, north) = 1600 if zone.wide(key) else 800, {"high": (-1400, 700), "cave": (-1500, 400)}.get(r["camera"], (-1500, 300))
+    ups = [p[2] for s in zone.shows if s.get("room") == key for p in C._places(s.get("from")) if not isinstance(p, str) and len(p) > 2]
+    up, eye = max(set(ups), key=ups.count) if ups else 0, V.Eye(zone.cameras[r["camera"]])
+
+    def held(e, n):
+        at = eye.at((e, n, up))
+        return at is not None and 0 <= at[0] <= eye.range[0] and 0 <= at[1] <= eye.range[1]
+    while not held(-half, south) and (half > 500 or south < north - 1000):
+        half, south = (half - 50, south) if half > 500 else (half, south + 50)
+    return half, south, north, int(max(south + min(1000, (north - south) / 2), south + 400)), up
+
+
 def plan_py(zone, key):
     """A ground plan that passes its own checks: one plain floor, a door on each side in turn, somewhere to arrive by each. A later state gets its
     base room's floor instead."""
     if zone.rooms[key].get("state_of"):
         return _state_plan_py(zone, key)
-    r, half, ways = zone.rooms[key], 1600 if zone.wide(key) else 800, _doors(zone, key)
-    south, north = {"high": (-1400, 700), "cave": (-1500, 400)}.get(r["camera"], (-1500, 300))
-    mid = south + 1000
-    ups = [p[2] for s in zone.shows if s.get("room") == key for p in C._places(s.get("from")) if not isinstance(p, str) and len(p) > 2]
-    up, eye = max(set(ups), key=ups.count) if ups else 0, V.Eye(zone.cameras[r["camera"]])
-    while half > 500 and not 0 <= eye.at((-half, south, up))[0]:
-        half -= 50
+    r, ways, (half, south, north, mid, up) = zone.rooms[key], _doors(zone, key), start_floor(zone, key)
     places = [("west", mid, -half), ("east", mid, half), ("north", -350, north), ("south", 350, south), ("north", 350, north)]
     out = [f'"""{r["name"]} ({r["id"]}): {_line(r["title"])}. The ground plan.', "", f"What the picture must show: {_line(r.get('subject'))}", "",
            "A STARTING FLOOR written by tools/zone.py: right doors, right arrivals, no thought. Draw the room's own.",
@@ -219,9 +230,10 @@ def _door_gates(zone, key):
         if not states or len(exits) == 1:
             continue
         out += ["", f"# Behind the door to {base} stands a second one, to what {base} has become. One flag shuts the first and opens the second. (Built so",
-                "# and read in the engine, not yet walked in the game: try it on a scratch room first. Lint will say that nothing here sets the flag: another",
-                "# room does, so leave the rows as they are.)"]
-        if len(states) > 1:
+                "# and read in the engine, not yet walked in the game: try it on a scratch room first.)"]
+        if len(states) == 1:
+            out.append("# (Lint will say that nothing here sets the flag: another room does. Leave the rows as they are.)")
+        else:
             out += [f"# {base} comes back in {len(states)} later states. A door takes one flag: give this first one a flag that is set at the first change and",
                     "# stays set, and each later one a flag of its own that the next change clears."]
         first = zone.rooms[key]["exits"][states[0]][0]                      # the change that shuts the door to the room as it was

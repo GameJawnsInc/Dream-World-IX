@@ -33,10 +33,10 @@ from pathlib import Path
 
 from . import checks as C
 from . import registry as R
+from . import scaffold
 from . import views as V
 
 FINE = 2                                                # drawn this many times larger, then reduced
-FLOORS = {"high": (-1400, 700), "cave": (-1500, 400)}    # south and north end of a starting floor; the others -1500 to 300 (scaffold.plan_py)
 GROUND = {"exterior": "#a59a86", "interior": "#8d7c6d", "cave": "#74685f"}
 
 
@@ -238,8 +238,8 @@ class Picture:
         row = self.zone.rooms[self.key]
         color, plan = color or GROUND.get(row["kind"], "#8d7c6d"), _plan(self.zone, self.key)
         if plan is None:
-            half, (south, north) = 1600 if self.zone.wide(self.key) else 800, FLOORS.get(row["camera"], (-1500, 300))
-            return self.flat(-half, half, south, north, float((*_first_spot(self.zone, self.key), 0.0)[2]), color)
+            half, south, north, _middle, up = scaffold.start_floor(self.zone, self.key)
+            return self.flat(-half, half, south, north, float(up), color)
         v, t, _loops = plan.walkmesh()
         up = plan.floor_height(v[:, 0], v[:, 1])
         self.n += 1
@@ -340,8 +340,10 @@ def _first_spot(zone, key):
                 return C._spot(plan, key, C._places(s.get("from"))[0])
             except ValueError:                                  # a named spot, and no plan yet
                 pass
-    south, _north = FLOORS.get(zone.rooms[key]["camera"], (-1500, 300))
-    return C._spot(plan, key, "arrival 0") if plan is not None and 0 in plan.arrivals else (0.0, south + 1000.0, 0.0)
+    if plan is not None and 0 in plan.arrivals:
+        return C._spot(plan, key, "arrival 0")
+    _half, _south, _north, middle, up = scaffold.start_floor(zone, key)
+    return 0.0, float(middle), float(up)
 
 
 def _own(zone):

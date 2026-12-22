@@ -125,8 +125,8 @@ speck, or stand behind the player. With one function a room in `studies/<zone>/s
 and light (the shapes: `tools/zonekit/sketch.py`), which is the cheapest look at size and mood there is. Until a room has a
 plan, take its floor to lie from 800 west to 800 east (1,600 each way on a wide canvas) and from 1,500 south to 300 north of the
 middle (`cave` to 400; `high` from 1,400 south to 700 north): `zone.py rooms` starts every room there, narrower where its camera
-cannot hold that much, and at the height most of its `[[show]]` rows are looked at from (0 without one). What it catches cost the
-most afterwards:
+cannot hold that much, and at the height most of its `[[show]]` rows are looked at from (0 without one). What it catches cost
+the most afterwards:
 
 - **The game shows 224 of a picture's 448 rows**, centred on the walker. On an interior's back wall, from 1,200 away, the check
   passes nothing above about 550 to 650, and less the nearer the wall stands to the camera. In its warnings rows count down from

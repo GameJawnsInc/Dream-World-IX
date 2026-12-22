@@ -26,8 +26,9 @@ Eleven readers went through every skill, rule, reference and module, each with o
 at the source: the code, the engine, the commits, the game's own files. They reported 250 findings, 16 of them serious. Then
 three more, after the corrections: one measured the original game's places again with code of its own (14 findings), one read
 all pages in one go as somebody who had never seen them (30, one serious), and one *used* them, taking the example below from
-its plan to wired rooms in a copy (22, five serious). Every finding was looked at and mended or answered. The ones that changed
-the method:
+its plan to wired rooms in a copy (22, five serious). Two more went over those corrections: one read every changed sentence
+against its source (18, two serious), one used the tool again on the same rooms (33, two serious). Every finding was looked at
+and mended or answered; the mends for these last two have tests and were not read again. The ones that changed the method:
 
 - **Two doors on one spot under opposite flags are dead.** The first version recommended them for a room that comes back
   changed. The engine asks only the first zone that holds the player, open or shut (`EventEngine.TreadQuad`), and the kit tests

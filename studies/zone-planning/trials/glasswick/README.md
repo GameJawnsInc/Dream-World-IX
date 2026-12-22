@@ -4,10 +4,10 @@
 > seen it. What two readers found in it: [`../README.md`](../README.md).
 
 *A plan, not yet agreed. Nothing is built.* Ten rooms, one of which comes back changed, and one boss; Vivi and Quina on a side
-quest. The commands here and in `zone.toml` say `studies/glasswick`, where a real zone would stand; for `check`, `status` and `sketch` on
-this copy write `studies/zone-planning/trials/glasswick`. To go on from there (`rooms` and the room tools) copy the folder to
-`studies/glasswick` first: they work only right under `studies/`. Its ids and flags are not reserved: the next real zone gets the same ones, and from then on
-the check on this copy says so.
+quest. The commands here and in `zone.toml` say `studies/glasswick`, where a real zone would stand; for `check`, `status` and
+`sketch` on this copy write `studies/zone-planning/trials/glasswick`. To go on from there (`rooms` and the room tools) copy the
+folder to `studies/glasswick` first: they work only right under `studies/`. Its ids and flags are not reserved: the next real
+zone gets the same ones, and from then on the check on this copy says so.
 
 The rooms, doors, beats, flags and what each picture must show are data in [`zone.toml`](zone.toml), and `py tools/zone.py check
 studies/glasswick` holds them to the rules. The tables of beats and rooms below are copies for reading: where the two differ,
@@ -551,7 +551,8 @@ pair means anything until that is mended.
 ## Not yet played anywhere
 
 Each gets a scratch room before any real room is blocked out. Vivi has been walked as the leader on a bench before, Quina never.
-(The skill now asks for one more column, *It has worked if*: by what one sees that the test has passed. This plan is older and has none.)
+(The skill now asks for one more column, *It has worked if*: by what one sees that the test has passed. This plan is older and
+has none.)
 
 | What the plan wants | Room | Scratch room | If it fails |
 |---|---|---|---|

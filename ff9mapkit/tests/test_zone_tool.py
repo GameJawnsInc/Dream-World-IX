@@ -268,10 +268,17 @@ CASES = [
     ("two shared flags, one number", _edit("index = 12101", "index = 12100"), "error", "already arrived's"),
     ("a shared flag in a room's block", _edit("index = 12101", "index = 12009"), "error", "lies in the rooms' own blocks"),
     ("a room that numbers a shared flag its own way", _files(_room("cave", '[[flag]]\nname = "flood"\nindex = 12017\n')), "error", "the plan has flood at 12101"),
-    ("two rooms that number a flag apart", _files({**_room("cave", '[[flag]]\nname = "x"\nindex = 12016\n'),
-                                                    **_room("hub", '[[flag]]\nname = "x"\nindex = 12017\n')}), "error", "has it at"),
+    ("two rooms that number a flag apart", _files({**_room("cave", '[[flag]]\nname = "x"\nindex = 12050\n'),
+                                                    **_room("hub", '[[flag]]\nname = "x"\nindex = 12051\n')}), "error", "has it at"),
+    ("one number under two names", _files({**_room("cave", '[[flag]]\nname = "x"\nindex = 12050\n'),
+                                           **_room("hub", '[[flag]]\nname = "y"\nindex = 12050\n')}), "error", "one number is one flag"),
+    ("a flag in nobody's block", _files(_room("cave", '[[flag]]\nname = "mine"\nindex = 12050\n')), "error", "uses the flag 12050 (mine), which lies in no room's block"),
+    ("a room's file that still names its old block", _files(_room("cave", "# This room's own flags are 12000-12007; none used yet.\n")), "warning",
+     "says that this room's own flags are 12000-12007, and the plan gives it 12016-12023"),
     ("a room that uses a shared number for something else", _files(_room("cave", '[[flag]]\nname = "mine"\nindex = 12101\n')), "error", "the plan has flood there"),
     # campaign.toml
+    ("a campaign file with a merge mark in it", _files({"campaign.toml": "<<<<<<< HEAD\n"}), "error", "cannot be read"),
+    ("a campaign file of ours that is older than the plan", _files({"campaign.toml": scaffold.GENERATED + "\n"}), "warning", "is older than the plan: py tools/zone.py rooms"),
     ("a campaign with a room the plan lacks", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12000, 8, "ZT_ATTIC")}), "error", "lists ZT_ATTIC"),
     ("a campaign with another id", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12000, 8, "ZT_HUB")}), "error", "has ZT_HUB at id 32000, and the plan at 32001"),
     ("a campaign that starts elsewhere", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12000, 8, "ZT_START").replace("[[field]]", 'entry_field = "ZT_HUB"\n[[field]]')}),
@@ -305,6 +312,24 @@ CASES = [
      "is there only after flood"),
     ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "which has been hub_after since an earlier beat set flood"),
     ("beats in which the player only watches", _edit('\ndoes = "asks round"', ""), "note", "nobody says what the player does"),
+    ("a placement file with a merge mark in it", _files({**_drawn("start"), "ZT_START/zt_start.scene.toml": "<<<<<<< HEAD\n"}), "error", "zt_start.scene.toml cannot be read"),
+    ("a person the logic file does not know", _files({**_drawn("start", 'P.npc("Moss", (300, -900), 0)'), **_room("start", GATES)}), "error",
+     "the plan places the person Moss, and zt_start.field.toml has no [[npc]] of that name"),
+    ("a person the ground plan does not place", _files({**_drawn("start"), **_room("start", GATES + '[[npc]]\nname = "Moss"\npreset = "old_man"\n')}), "error",
+     "has a [[npc]] Moss that the plan does not place"),
+    ("a floor that is too narrow everywhere", _files({"blockout/plans/start.py": 'import planlib as L\nP = L.Plan("start")\nP.walk.poly(L.rect(-80, -1500, 80, 400))\n'
+                                                                                  "P.arrival(0, (0, -500), 0)\n"}), "warning", "nowhere wide enough to turn round in"),
+    ("a thing sunk in a floor that was raised", _files(_drawn("start", "P.terrace(L.rect(-300, 100, 300, 400), 150)")), "warning",
+     "its foot stands at 0, and the floor of start lies at 150 there"),
+    ("a look-at on the very rim", _files(_drawn("start", 'P.event("well", L.rect(740, -400, 790, -300))')), "warning", "within 80 of the floor's edge"),
+    ("random fights out of four the plan does not know", _files(_room("cave", "[encounter]\nscenes = [31999, 31999, 31998, 31998]\n")), "error", "starts the battle 31998"),
+    ("a gate that waits for a name its file does not have", _files(_room("start", "[[gateway]]" + GATES.split("[[gateway]]", 1)[1])), "error",
+     "waits for 'flood', and zt_start.field.toml has no [[flag]] row of that name"),
+    ("a leader written as a number", _files(_room("start", '[player]\nmodel = 5489\n' + GATES, who=None)), "error", "makes the player GEO_MAIN_F0_STN"),
+    ("a misspelled word in a camera of the zone's own", _edit("[[gap]]", "[camera.near]\npitch = 20\ndistanse = 4000\n[[gap]]"), "warning",
+     "nothing reads 'distanse': is it 'distance'?"),
+    ("a beat too early, with the script written", _files(_story(), SOUND.replace('what = "They meet the keeper."', 'what = "They meet the keeper."\nneeds = ["flood"]')), "error",
+     "needs flood, and no beat before it sets that"),
     ("files of a room that is gone", _files({"blockout/plans/well.py": "", "ZT_WELL/zt_well.field.toml": ""}), "warning",
      "no room or battle of the plan owns blockout/plans/well.py, ZT_WELL"),
     ("a gate on a door that is gone", _files(_room("start", GATES + '[[gateway]]\nname = "to_well"\nrequires_flag = "flood"\n')), "error",
@@ -905,22 +930,27 @@ def test_a_dry_blockout_is_enough_to_look_behind_things_and_into_doors(tmp_path)
     pytest.importorskip("scipy")
     z = _scaffolded(tmp_path)
     for tool in ("wire", "cams"):
-        _tool(z, "blockout/hm.py", tool, "--room", "hub")
-    _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", "--npz")
-    assert (z.dir / "out" / "hub" / "render_dry.npz").is_file()
-    _tool(z, "artpass/art.py", "occlusion", "--room", "hub", "--tag", "dry", "--inset", "80")
-    _tool(z, "artpass/people.py", "--room", "hub", "--tag", "dry")
+        _tool(z, "blockout/hm.py", tool, "--room", "start")
+    _tool(z, TOOLS / "zone.py", "dry", z.dir, "start", "--npz")
+    assert (z.dir / "out" / "start" / "render_dry.npz").is_file()
+    _tool(z, "artpass/art.py", "occlusion", "--room", "start", "--tag", "dry", "--inset", "80")
+    _tool(z, "artpass/people.py", "--room", "start", "--tag", "dry")
     _tool(z, "blockout/hm.py", "sheet")
-    assert (z.dir / "out" / "hub" / "people.png").is_file() and (z.dir / "out" / "sheet_rooms.png").is_file()
-    seen = _tool(z, "artpass/art.py", "window", "--room", "hub", "--at", "the gate: its beam:0,-200,300")
+    assert (z.dir / "out" / "start" / "people.png").is_file() and (z.dir / "out" / "sheet_rooms.png").is_file()
+    seen = _tool(z, "artpass/art.py", "window", "--room", "start", "--at", "the gate: its beam:0,-200,300")
     assert "the gate: its beam" in seen and "WARNING" not in seen
-    plan, was = z.dir / "zone.toml", z.cameras["ext_wide"]                      # another camera: the old picture is refused, the table says so
+    plan, was = z.dir / "zone.toml", z.cameras["ext"]                           # a camera of the same angle, farther off: the old picture is refused
     text = plan.read_text(encoding="utf-8")
-    farther = "\n[camera.far]\n" + "".join(f"{k} = {json.dumps(v + 900 if k == 'distance' else v)}\n" for k, v in was.items() if not isinstance(v, dict))
-    for name, row in (("cave", ""), ("far", farther)):                          # by its angle and canvas, and by its distance alone
-        plan.write_text(text.replace('camera = "ext_wide"', f'camera = "{name}"') + row, encoding="utf-8")
-        assert "run blockout/hm.py wire and cams" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", fails=True)
-        assert "WARNING" in _tool(z, "artpass/art.py", "window", "--room", "hub")
+    farther = "\n[camera.far]\n" + "".join(f"{k} = {json.dumps(v + 900 if k == 'distance' else 29.25 if k == 'fov' else v)}\n" for k, v in was.items() if not isinstance(v, dict))
+    plan.write_text(text.replace('camera = "ext"', 'camera = "far"') + farther, encoding="utf-8")
+    assert "run blockout/hm.py wire and cams" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "start", fails=True)
+    assert "WARNING" in _tool(z, "artpass/art.py", "window", "--room", "start")
+    _tool(z, "blockout/hm.py", "wire", "--room", "start")                       # the lens has two decimals, and scene.toml must keep them
+    assert "fov = 29.25" in z.file("start", "scene_toml").read_text(encoding="utf-8")
+    plan.write_text(text, encoding="utf-8")
+    ground = z.file("start", "plan")
+    ground.write_text(ground.read_text(encoding="utf-8").replace("P.walk.poly(", "P.walk.poly(L.rect(-300, 250, 300, 500))\nP.walk.poly(", 1), encoding="utf-8")
+    assert "is older than plans/start.py: run blockout/hm.py wire --room start" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "start", fails=True)
 
 
 def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
@@ -960,10 +990,43 @@ def test_the_campaign_file_follows_the_plan(tmp_path):
     for f in (z.file("cave", "toml"),):
         f.write_text(f.read_text(encoding="utf-8").replace("id = 32002", "id = 32009"), encoding="utf-8")
     moved = registry.load(z.dir)
-    assert scaffold.written_here(moved) and any("at id 32002" in f.text for f in checks.run(moved, live={}, others=[], repo=tmp_path, plans=False))
+    assert scaffold.written_here(moved) and any("is older than the plan" in f.text for f in checks.run(moved, live={}, others=[], repo=tmp_path, plans=False))
     assert camp in scaffold.make_rooms(moved) and "id = 32009" in camp.read_text(encoding="utf-8")
-    camp.write_text("# mine\n" + camp.read_text(encoding="utf-8"), encoding="utf-8")
-    assert not scaffold.written_here(moved)
+    assert not any(f.where == "campaign.toml" for f in checks.run(moved, live={}, others=[], repo=tmp_path, plans=False))
+    camp.write_text("# mine\n" + camp.read_text(encoding="utf-8").replace("id = 32009", "id = 32002"), encoding="utf-8")
+    assert not scaffold.written_here(moved) and any("at id 32002" in f.text for f in checks.run(moved, live={}, others=[], repo=tmp_path, plans=False))
+
+
+def test_a_zone_without_flag_blocks_and_one_whose_rooms_use_none(tmp_path):
+    for n, text in enumerate((SOUND.replace("flag_base = 12000\n", ""), SOUND.replace("flag_base = 12000", "flag_base = 8712").replace("[[room]]\n", "[[room]]\nno_flags = true\n"))):
+        z = registry.load(_zone(tmp_path / str(n), text))
+        scaffold.make_rooms(z)
+        got = [str(f) for f in checks.run(z, live={}, others=[], repo=tmp_path / str(n), plans=False) if f.level == "error"]
+        assert got == [], got
+
+
+def test_a_room_only_a_scene_reaches_need_not_be_a_later_state(tmp_path):
+    dream = '[[room]]\nkey = "dream"\nid = 32007\ntitle = "Try, a dream"\nexits = {}\nby_scene = true\nleader = "vivi"\n\n[[beat]]\nid = "S01"'
+    z = registry.load(_zone(tmp_path, SOUND.replace('[[beat]]\nid = "S01"', dream, 1)))
+    assert not [f for f in checks.check_doors(z) if "no way from the entry" in f.text]
+
+
+def test_two_doors_between_the_same_rooms_are_two_doorways(tmp_path):
+    text = SOUND.replace('to_cave = ["cave", 1] }\nsubject = "the square"', 'to_cave = ["cave", 1], to_cave_low = ["cave", 5] }\nsubject = "the square"')
+    pytest.importorskip("scipy")
+    P = checks.load_plan(_scaffolded(tmp_path, text), "hub")
+    a, b = (checks._mid(P.exits[ex]) for ex in ("to_cave", "to_cave_low"))
+    assert checks.math.dist(a, b) > 1000
+
+
+def test_a_starting_floor_fits_a_camera_that_stands_near(tmp_path):
+    for n, (pitch, distance, fov) in enumerate(((12, 1400, 60), (28, 2500, 42))):
+        z = registry.load(_zone(tmp_path / str(n), SOUND.replace('camera = "ext"', 'camera = "near"') + f"\n[camera.near]\npitch = {pitch}\ndistance = {distance}\nfov = {fov}\n"))
+        half, south, north, middle, up = scaffold.start_floor(z, "start")
+        eye = views.Eye(z.cameras["near"])
+        assert 500 <= half <= 800 and south < middle < north and up == 0
+        assert n == 0 or all(0 <= eye.at(p)[i] <= eye.range[i] for p in ((-half, south, 0), (half, north, 0)) for i in (0, 1))
+        compile(scaffold.plan_py(z, "start"), "start.py", "exec")
 
 
 def test_a_base_room_that_lost_its_name_does_not_hide_the_other_findings(tmp_path):
@@ -1048,6 +1111,11 @@ def test_a_placement_file_older_than_the_plan(tmp_path):
     for other in (text.replace(f"pitch = {json.dumps(z.cameras['cave']['pitch'])}", "pitch = 11"), text + "range = [768, 448]\n"):      # a wide one before
         f.write_text(other, encoding="utf-8")
         assert "(the camera, so run cams as well)" in next(iter(checks.check_placement(z, "cave", P))).text
+    narrow = [[x, n / 2] for x, n in zone]
+    for other, words in ((text + f'[[gateway]]\nname = "to_gone"\nto = 32009\nentrance = 1\nzone = {zone}\n', "(door to_gone)"), (text.replace(str(zone), str(narrow), 1), "(door to_hub)"),
+                         (text.replace("spawn = [0, 0]", "spawn = [0, 0]\nface = 64"), "(arrival 0)")):
+        f.write_text(other, encoding="utf-8")
+        assert words in next(iter(checks.check_placement(z, "cave", P))).text
     f.write_text(text, encoding="utf-8")
     mesh, (v, _t, _loops) = f.with_name("walkmesh.obj"), P.walkmesh()
     for up, words in ((0, None), (90, "(the floor)")):                          # Heights are stored negated, as wire.py writes them.
