@@ -135,6 +135,11 @@ stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
 - **Hold a pose with `stand`, and enter it with `via` in the same step**: `stand = "hiza_2", via = "hiza_1"` kneels,
   `stand = "idle", via = "hiza_3"` rises. An `animation` plays once and falls back to the idle, and as two steps the
   idle showed for a frame (cdb9f4754). Give the leader her idle back before the end.
+- **A scene can open a door or work a lever**: `{ mechanism = "gate" }`, the name of a `[[mechanism]]` in the room (S11). Its
+  pull sets its flag, so let the scene wait on that same flag (`requires_flag_clear`) and leave `set_flags` out: with a flag
+  each, a mismatch would shut somebody out for good.
+- **A line said while somebody else moves**: `open` it in a window of its own (`window = 1`), let the others move, then
+  `{ wait_window = 1 }` (S11, the sentry running about under Steiner's "will you STAND STILL").
 - **The view moves only where the painting is larger than the window**: 224 rows up and down on a 448-row canvas, sideways
   only on a 768-wide one. A target further off is cut back to the edge without a word. S16's rising airship gets 75 of the
   tower's 224 rows only because its step says `height = 1200`: 3000 would reach the top of the painting. Plan a long look

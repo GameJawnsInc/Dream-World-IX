@@ -155,6 +155,9 @@ The six questions of the draft, each answered as drafted:
 6. **How much is too much:** all 27 scenes are built; the owner decides any cuts at the playtest (the candidates were
    S04, S06, S23 and ATE-C).
 
+**The Spur Gate (2026-12-22).** Shut when the party first comes up the Walk; it opens at the end of S11, after the form, and
+stays open. One flag, `gate_met`, holds the scene and the gate, so the two can never disagree and lock somebody out.
+
 **The double agent (2026-12-21).** The owner asked why the spur would send a coded signal nobody can read when Freya
 could walk back and tell them. The answer, the owner's idea: one Burmecian can read it. Corvin's trainee, named Rill
 in the draft, is his spy on the spur and the spur's friend at the Bells. New NPC rows it needs: Rill in M4 (S15) and

@@ -110,7 +110,8 @@ default without looking: some are kept small so that finished rooms do not chang
   `art.py window`.
 - **A painted flag that moves is cut out of the plate after every finish**, or a still flag shows behind the moving one. The
   tower, after `shaft`: `tower_nomirror.py`, `tower_pennant.py`, `flags.py --room tower`. The yard:
-  `flags.py --room yard --bare <its plate painted with --flags 0>`. The full lines stand at the head of each room's section in
+  `flags.py --room yard --bare <its plate painted with --flags 0>`. The gate: its flag the same way, then `gate_leaves.py`,
+  the pictures of its doors opening. The full lines stand at the head of each room's section in
   Highgale's README; "nothing done" can mean that the step before was missed.
 - **The renderer stops after eight clear surfaces.** Set `S.sc.cycles.transparent_max_bounces = 32` wherever smoke, vapor or
   Mist overlap, or they come out black.
