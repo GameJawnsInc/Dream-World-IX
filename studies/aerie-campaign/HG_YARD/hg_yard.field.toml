@@ -34,31 +34,37 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 name = "Margit"
 preset = "alexandria_soldier"    # stand-in: Sergeant Margit, the quartermaster, at her forge
 dialogue = "Sergeant Margit, quartermaster. If it's steel, I made it, mended it, or signed for it.\nThe blades are Alexandrian pattern. I only know the one."
+speaker = "Sergeant Margit"
 
 [[npc]]
 name = "Konrad"
 preset = "pluto_knight"
 dialogue = "Sir Konrad, Knights of Pluto. Retired, you might say.\nA knight keeps his helmet bright, whatever else he has let tarnish."
+speaker = "Sir Konrad"
 
 [[npc]]
 name = "Corporal"
 preset = "alexandria_soldier"
 dialogue = "Guard! Cut! Recover! ...Again!\nThe captain says we drill every morning, so we stay soldiers. Nobody's told us what for."
+speaker = "Corporal"
 
 [[npc]]
 name = "DrillA"
 preset = "alexandria_soldier"
 dialogue = "Hup! Hah!\nThe dummy's winning. Don't tell the corporal."
+speaker = "Soldier"
 
 [[npc]]
 name = "DrillB"
 preset = "alexandria_soldier"
 dialogue = "We used to drill against the spear dummies too.\nNobody wanted to, after a while. Nobody said why."
+speaker = "Soldier"
 
 [[npc]]
 name = "OneArm"
 preset = "alexandria_soldier"
 dialogue = "Big Hen had the arm, last summer, out on the Walk.\nI can still peg a line of washing faster than anyone on this rock."
+speaker = "Soldier"
 
 [[savepoint]]                    # Mothie, right of the way in (plans/yard.py: SAVE_ZONE, marker "save")
 zone = [[640, -2210], [1060, -2210], [1060, -1790], [640, -1790]]

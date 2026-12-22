@@ -527,6 +527,7 @@ STEP_KIND = {
     "battle": INT,                                              # any cutscene (a fight mid-scene)
     "shake": INT, "sound": INT, "flash": INT,                   # any cutscene (screen and sound)
     "camera": POINT,                                            # any cutscene (the view)
+    "mechanism": STR,                                           # any cutscene (a door, a lever, a lamp)
 }
 # What a step does, as the type box says it: an action in words. What to type for it (a frame
 # count, a 0-255 angle, "name, value") is the value box's label and STEP_HELP's hint, not the name.
@@ -543,14 +544,14 @@ STEP_LABEL = {
     "stand": "Hold a pose", "battle": "Start a battle",
     "draw": "Draw what is held", "sheathe": "Put away what is held",
     "shake": "Shake the screen", "sound": "Play a sound effect", "flash": "Flash the screen",
-    "camera": "Move the camera",
+    "camera": "Move the camera", "mechanism": "Work a door or a lever",
 }
 # The step types in the groups an author looks for them in (the Cutscene tab's type box). STEP_KIND
 # keeps its own order: other lists index it. Every kind is in exactly one group (fenced).
 STEP_GROUPS = (
     ("Talk", ("say", "open")),
     ("Move", ("walk", "path", "teleport", "turn", "face_player", "animation", "stand", "hide", "show", "draw", "sheathe")),
-    ("Timing and story", ("wait", "set_flag", "battle")),
+    ("Timing and story", ("wait", "set_flag", "battle", "mechanism")),
     ("Camera, screen and sound", ("camera", "shake", "flash", "sound")),
     ("Windows (advanced)", ("close", "wait_window", "raise", "set_signal", "wait_signal")),
 )
@@ -595,9 +596,11 @@ STEP_HELP = {
              "It then fades back just as long.",
     "camera": "A named place, an NPC, or \"x, z\" to look at; player glides back to the player. It takes "
               "a second; it stays there until moved again.",
+    "mechanism": "The name of one of this room's [[mechanism]] rows: a door, a lever, a lamp. It moves here, as if "
+                 "it had been pulled, and the scene waits until it has stopped. It stays that way on later visits.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
-                "raise", "set_signal", "wait_signal", "shake", "sound", "flash", "camera", "battle")
+                "raise", "set_signal", "wait_signal", "shake", "sound", "flash", "camera", "battle", "mechanism")
 ACTOR_STEPS = ("walk", "path", "teleport", "animation", "turn", "face_player", "hide", "show", "stand", "draw", "sheathe")
 # The kinds that carry an authored LINE, so they consume a text id and deserve the dialogue box +
 # the on-screen wrap preview. Mirrors ``content.cutscene.TEXT_STEP_KINDS`` (which the build's txid

@@ -26,11 +26,13 @@ model = "GEO_MAIN_F0_FRJ"        # Freya
 name = "Old_Pell"
 preset = "burmecian_soldier"     # stand-in: an old Burmecian lift-keeper
 dialogue = "Up you come, up you come. Mind your feet on the boards; the wind likes to take a step out from under you."
+speaker = "Old Pell"
 
 [[npc]]
 name = "Sentry"
 preset = "burmecian_soldier"
 dialogue = "Go on up, Lady Freya.\n...And you, Alexandrian."
+speaker = "Sentry"
 
 [[flag]]
 name  = "arrived"

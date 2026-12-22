@@ -342,6 +342,7 @@ _DOES = {
     "flash": ("The screen flashes, lighting up over", "The screen flashes, lighting up over"),
     "camera": ("The camera moves to", "The camera moves to"),
     "battle": ("A battle starts:", "A battle starts:"),
+    "mechanism": ("This moves:", "This moves:"),
     "set_flag": ("Set flag", "Set flag"),
     "close": ("Close window", "Close window"),
     "wait_window": ("Wait for window", "Wait for window"),

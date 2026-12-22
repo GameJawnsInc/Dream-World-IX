@@ -12,7 +12,8 @@ note = """
 - "renders smoke and light signals": try "There's smoke at the far end of the aerie. And lights, every night."
 - "diaspora" is a modern word for Corvin. Try "If you want our trust, start there."
 - Spelling: "armor" and "rumors" are American, "travelled" is British. The game is American.
-- Corvin has four windows in a row at the end. Let Freya cut in: "How long have they been there?\""""
+- Corvin has four windows in a row at the end. Let Freya cut in: "How long have they been there?"
+- Lore: nobody up here has had news for a year either. Before "Queen Garnet seeks to atone", Freya could give it plainly: "Brahne is dead, and the war is over.\""""
 
 [[verdict]]
 id = "S03"
@@ -45,9 +46,9 @@ note = "- Leave this one alone. The form is the best joke in the script, and S24
 id = "S12"
 note = """
 - "You have a personal relationship with this man, Steiner?" is modern. Try "You know this man, Steiner?"
-- "It sounds like you doubted ever encountering me here." Try "You didn't expect to find me here."
 - Konrad says "our orders were unforgivable" in front of Freya and she lets it pass. If she asks "What orders?" and he turns away, S13 is set up.
-- Steiner is very calm for someone finding his boyhood hero among deserters. A question would do it: "Sir... what are you doing here?\""""
+- Steiner is very calm for someone finding his boyhood hero among deserters. A question would do it: "Sir... what are you doing here?"
+- Lore: these soldiers ran before Cleyra, so nobody here knows that Brahne is dead or that the war is over. Konrad would stop at the name: "Queen Garnet? Then Brahne is dead?" It's where Hilde's "The war's over" in S17 comes from."""
 
 [[verdict]]
 id = "S13"

@@ -6,16 +6,13 @@
 #
 # The deserters' front door, on the neck of Thistle Spur: the path up from the Watch Steps climbs the spur's south
 # flank as a ramp (0 -> 300) onto the forecourt, and across the back a palisade of the Thistle's own hull planks
-# (riveted, Alexandrian red faded to pink) shuts the spur off, braced on a rubble footing. In it the gate, its two
-# leaves standing open; the watch platform above the palisade east of the gate; a torn-down Alexandrian crest leaned
+# (riveted, Alexandrian red faded to pink) shuts the spur off, braced on a rubble footing. In it the gate, shut until the
+# sentry has written her form (S11) and open from then on; the watch platform above the palisade east of the gate; a torn-down Alexandrian crest leaned
 # face to the stone near its west end; reed windbreaks along the east lip; the gate sentry, one of the deserters.
 # The way back down is to_watch; through the gate the camp (to_yard, the Drill Yard).
 #
-# Left to the logic pass: the first visit (the sentry sees Steiner's armour and panics, sure he has come to arrest
-# them all; the marker "ramp_head" is where the party stands when she sees them), the hunters holding the gate from
-# hunters_landed until eisenhild_down, a gate shut by the bar (the open leaves are their own layer, front piece 11),
-# and the epilogue's HG_GATE_E (the palisade half torn down, from this room's scene). This room's flag block is
-# 10480-10487 (member 10); none used yet.
+# Left to the logic pass: the hunters holding the gate from hunters_landed until eisenhild_down, and the epilogue's
+# HG_GATE_E (the palisade half torn down, from this room's scene). This room's flag block is 10480-10487 (member 10).
 
 [field]
 id = 31710
@@ -30,7 +27,69 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 [[npc]]
 name = "Sentry"
 preset = "alexandria_soldier"
-dialogue = "Halt! Name, unit and business, in that order, please!\nI-- sorry. Nobody comes up the Walk. I have to write it down. There's a form."
+dialogue = "You can go in, Captain. I've filled out the rest for you."     # after S11, which plays on the way in: nobody can talk to her before it
+speaker = "Sentry"
+
+[[npc]]                  # Freya walks behind Steiner, out of view; the scene has her step out of him
+name = "Freya"
+preset = "freya"
+hidden = true
+pos = [40, -580]         # beside him, before the gate (she is not here until the scene)
+face = 183
+dialogue = "..."
+
+[[flag]]
+name  = "gate_met"
+index = 10480            # SCRIPT.md, Flags: this room's first bit. The scene and the gate share it: set = the form is written and the gate open
+
+[[marker]]               # where Steiner announces himself: before the gate, a little east of its middle
+name = "steiner_gate"
+pos = [330, -520]
+
+# S11 "There's a form" (story.toml). First entry; it opens the gate, and the gate's pull sets `gate_met`. The sentry stands
+# by her desk, not up on the watch platform (its deck has no floor to stand on). While Steiner's second line is up she is still running.
+[[cutscene]]
+actors = ["Sentry", "Freya", "player"]
+once = false
+requires_flag_clear = "gate_met"
+steps = [
+  { camera = "Sentry", frames = 40 },                    # she is above the first view
+  { actor = "Sentry", animation = "jump" },
+  { actor = "Sentry", say = "They've sent a knight to arrest us!", speaker = "Sentry" },
+  { camera = "player", frames = 30 },
+  { actor = "player", path = [[-140, -1460], "steiner_gate"] },   # up the ramp
+  { actor = "player", turn = 182 },                      # to her
+  { actor = "player", animation = "salute" },
+  { actor = "player", say = "Soldiers of Alexandria! I come by order of Queen Garnet Til Alexandros─", speaker = "[STNR]" },
+  { actor = "Sentry", path = [[960, -300]], speed = 45 },   # she backs off
+  { actor = "Sentry", turn = 50 },
+  { actor = "Sentry", say = "By order! He said BY ORDER!", speaker = "Sentry" },
+  { actor = "player", open = "...bearing Her Majesty's own... will you STAND STILL─", speaker = "[STNR]", window = 1 },
+  { actor = "Sentry", path = [[985, -640]], speed = 45 },
+  { actor = "player", turn = 199, with_prev = true },
+  { actor = "Sentry", turn = 71 },
+  { wait_window = 1 },
+  { actor = "Freya", walk = [40, -580], out_of = "player" },
+  { actor = "Freya", turn = 195 },
+  { actor = "Freya", say = "He has a pardon.", speaker = "[FRYA]" },
+  { actor = "Sentry", say = "...A what?", speaker = "Sentry" },
+  { actor = "Freya", say = "A royal pardon from Queen Garnet, for any and every soldier here.", speaker = "[FRYA]" },
+  { actor = "Sentry", path = [[720, -420]] },            # back to her desk
+  { actor = "player", turn = 182, with_prev = true },
+  { actor = "Sentry", turn = 54 },
+  { wait = 60 },
+  { actor = "Sentry", say = "Name, unit and business, in that order, please. I have to write it down. There's a form.", speaker = "Sentry" },
+  { actor = "player", stand = "gakkuri_loop", via = "gakkuri" },   # he slumps, and says it slumped (held as the stock game holds it)
+  { actor = "player", say = "...Adelbert Steiner. Knights of Pluto. Pardoning.", speaker = "[STNR]" },
+  { wait = 20 },
+  { actor = "player", stand = "idle", via = "gakkuri_idle" },
+  { actor = "Sentry", turn = 100 },                      # to the gate
+  { actor = "Sentry", animation = "salute" },
+  { mechanism = "gate" },                                # it opens
+  { actor = "player", turn = 123 },
+  { actor = "Sentry", turn = 32, with_prev = true },
+  { actor = "Freya", walk = "@player", into = true },
+]
 
 [[event]]
 name = "crest"
@@ -65,3 +124,20 @@ images = ["art/pennant_0.png", "art/pennant_1.png", "art/pennant_2.png", "art/pe
 position = [342, 77]
 size = [42, 21]
 z = 1862
+
+# The gate. Shut, and three pictures of it on the way, each the whole gateway in one layer, cut by ../artpass/gate_leaves.py (to be
+# run again after every new finish); open, it is the room's own painted leaves. Nobody can be north of it while it is shut.
+[[tile_animation]]
+name = "gate"
+images = ["art/gate_0.png", "art/gate_1.png", "art/gate_2.png", "art/gate_3.png"]
+position = [178, 87]
+size = [84, 107]
+z = 2022
+
+[[mechanism]]
+name = "gate"
+flag = "gate_met"
+sfx = 633                # the sound the stock game's own wooden doors open with
+anim = [{ name = "gate", speed = 128, settle = "hidden" }]
+show = ["art/front_leaves__00.png", "art/front_leaves__01.png", "art/front_leaves__02.png", "art/front_leaves__03.png", "art/front_leaves__04.png", "art/front_leaves__05.png", "art/front_leaves__06.png", "art/front_leaves__07.png", "art/front_leaves__08.png", "art/front_leaves__09.png", "art/front_leaves__10.png", "art/front_leaves__11.png", "art/front_leaves__12.png", "art/front_leaves__13.png", "art/front_leaves__14.png"]
+open = { zone = [[80, 112], [420, 112], [420, 600], [80, 600]] }      # the passage, from just before the leaves

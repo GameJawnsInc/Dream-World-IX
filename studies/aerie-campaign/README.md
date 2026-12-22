@@ -461,7 +461,8 @@ plan's and scene's docstrings):
   deck (at -700) for the climb to land on, and a tilted-mirror layer needs a plate rendered without the mirror (`finish.py`
   cuts pieces and plate from one render).
 - **Mechanisms drawn in one state:** the Windpipe's plank (down) and lever, the Signal Tower's mirror, the Spur Gate's
-  leaves (open). Each is its own front piece; the other state is a re-render of that piece.
+  leaves (open; since 2026-12-22 they are shut until S11 and swing open at its end). Each is its own front piece; the other
+  state is a re-render of that piece.
 - Every room's player is the default; the logic pass sets Freya or Steiner per room (*Checks* item 1).
 
 ## The brief
@@ -3734,6 +3735,7 @@ gone, and the buttress runs on behind the lip. Sunlight no longer leaks into the
 
     py studies/aerie-campaign/artpass/art.py finish --room gate --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85
     py studies/aerie-campaign/artpass/flags.py --room gate --bare studies/aerie-campaign/out/gate/plate_noflags.png      # the red pennant moves: cut it again after every finish (how to paint the bare plate: flags.py)
+    py studies/aerie-campaign/artpass/gate_leaves.py      # the gate opens (S11): its four pictures, cut again after every finish (how to paint the four plates: gate_leaves.py)
     py studies/aerie-campaign/blockout/run.py --room gate --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_GATE/hg_gate.field.toml --id 31710 --name HG_GATE
     HG_ROOM=gate py tools/play.py studies/aerie-campaign/blockout/walk_room.py
