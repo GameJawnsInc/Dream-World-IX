@@ -128,7 +128,7 @@ build the missing kit feature rather than work around it.
    Biggest win for the least work.
 2. **BUILT: a scene started by talking or by a zone** (`trigger = { npc = "Hilde" }`, 12/12 in the game on bench
    31736, `checks/check_talk.py`; `trigger = { zone = [...], on = "walk" | "press" }`, 11/11 on bench 31737,
-   `checks/check_zone.py`). S13 starts on the talk, S05 on a walk zone and S07 on a press zone. What follows is the
+   `checks/check_zone.py`). S13 starts on the talk, S05 and S07 on walk zones. What follows is the
    original note.
    Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05
    stays as event text.
