@@ -34,6 +34,12 @@ is in [`dialogue-analysis.md`](dialogue-analysis.md).
 - **Only the regent's steam engine flies without it** [22, 276]. Steiner's reaction to that idea is that it is impossible.
 - Alexandria's great airship is the *Red Rose* [22, 276], so the *Thistle* is well named.
 
+## Who knows what, up here
+
+Nobody on the cliff has had news for a year. Hilde's company ran before Cleyra, so they know nothing of Cleyra's fall,
+Brahne's death or the end of the war until Steiner arrives; the Burmecians know nothing of Cleyra until S03. A name such
+as "Queen Garnet" is news in itself.
+
 ## Words and titles
 
 | say | not | from |
@@ -50,6 +56,11 @@ is in [`dialogue-analysis.md`](dialogue-analysis.md).
   Highgale's ranks are its own, and nothing in the game contradicts them.
 - **The Knights of Pluto are nine, by number,** and the whole castle thinks they are hopeless [3]. Konrad is not on the
   roll, so "formerly" is right.
+- **Alexandria Castle is reached by boat** [33], never a ferry.
+- **Burmecians make their promises before Master Gizamaluke** [51, 77], a great beast who guards their border. He went mad
+  and was killed during the war.
+- **When somebody is spoken to, their name stands over their words.** A `[[npc]]` row needs a `speaker` for that.
+- **A shouted question is "!?"**, never the other way round.
 - **Moogle letters** open with who they are from and to, not "Dear", and drop "Kupo!" in as a sentence of its own [18, 22, 33].
 
 ## Freya, Beatrix and forgiveness

@@ -23,16 +23,19 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 name = "Elder"
 preset = "old_man"               # stand-in: an old Burmecian, standing at the basin's rim (a model cannot sit)
 dialogue = "It's only the fog off the nets.\nBut close your eyes, and it sounds like home."
+speaker = "Elder"
 
 [[npc]]
 name = "Weaver"
 preset = "burmecian_woman"
 dialogue = "The monks who cut these alcoves slept one to a shelf. We sleep three.\nNobody complains. The rock is dry, and nothing up here burns."
+speaker = "Weaver"
 
 [[npc]]
 name = "Child"
 preset = "burmecian_child"
 dialogue = "Don't step in it! That's my puddle.\nGrandfather says if it gets big enough, it'll remember how to rain."
+speaker = "Child"
 
 [[flag]]
 name  = "drip_talk"

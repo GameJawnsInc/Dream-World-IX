@@ -30,6 +30,7 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 name = "Hilde"
 preset = "alexandria_soldier"    # stand-in: Captain Hilde Arnholt, at the stern windows, looking out over her camp
 dialogue = "Captain Hilde Arnholt. I know what you are here to ask.\nThe answer will keep while you look around. It has kept this long."
+speaker = "Captain Hilde"
 
 [[event]]
 name = "map_table"
