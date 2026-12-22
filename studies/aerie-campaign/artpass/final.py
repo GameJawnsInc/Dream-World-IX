@@ -34,8 +34,8 @@ BELLS = "--exposure 1.1 --haze 0 --vignette 0 --warm 0.0 --warm-gain 1.2 --green
 SPUR = "--exposure 1.1 --haze 0 --vignette 0 --warm 0.035 --warm-gain 1.45 --green-gain 0.95"
 ROOMS = {
     "lift": dict(lamps=True, finish=BELLS + " --split 0.25 --sea -3450,460,1300,0.38,650 --glow-gain 0.9"),
-    "cloister": dict(finish=BELLS + " --split 0.25 --sea -2750,460,1300,0.36,700"),
-    "rainhall": dict(lamps=True, shaft=True, finish=BELLS + " --split 0.0 --bloom 0.3 --value-pos 0.5,0.1,0.3,0.35,0.35,0.4,0.6 --glow-gain 1.1"),
+    "cloister": dict(finish=BELLS + " --split 0.25 --sea -2750,460,1300,0.36,700/-1500,420,2200,0.34,900,0,0,29200"),
+    "rainhall": dict(lamps=True, shaft=True, finish=BELLS + " --split 0.0 --bloom 0.3 --sat-bias -9 --value-pos 0.5,0.1,0.3,0.35,0.35,0.4,0.6 --glow-gain 1.1"),
     "bellloft": dict(lamps=True, finish=BELLS + " --split 0.0 --sea -7900,900,4200,0.45,900 --value-pos 0.5,0.5,0.5,0.5,0.5,0.2,0.4 --glow-gain 0.9"),
     "flagstair": dict(lamps=True, finish=BELLS + " --split 0.2 --sea -900,180,600,0.38,320 --glow-gain 0.9"),
     "ledge": dict(finish=BELLS + " --split 0.25 --sea -820,260,620,0.38,400"),
