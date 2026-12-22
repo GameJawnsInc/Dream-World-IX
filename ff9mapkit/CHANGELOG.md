@@ -28,6 +28,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - Adding an existing room to a campaign drew only the doors written whole in its `field.toml`. A door whose place and
   destination stand in the room's `scene.toml` is now drawn too.
 
+### Fixed — a menu row that leads to a room nobody has
+
+- `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign
+  has; picking that row in the game is a black screen. It is an error now, as it is for a door or a scene. `reid` moves these
+  rows to the new ids with everything else; it used to list them as left over.
+
 ### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
 
 - The tab read the review once and wrote its own copy back at every Keep, Rework, Cut or note, so a remark somebody

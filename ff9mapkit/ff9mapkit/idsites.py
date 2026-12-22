@@ -35,6 +35,8 @@ OUR_ID_SITES = {
     (("gateway",), "to"): SCALAR,                # declarative door           build.py:1385-1395
     (("gateway", "later"), "to"): SCALAR,        # where that door leads once a flag is set (rows inside the row)
     (("ladder",), "top_field"): SCALAR,          # navigable ladder exit      build.py:1611-1614
+    (("choice", "options"), "warp"): SCALAR,     # a menu row that leads to another room (rows inside the menu)
+    (("ate", "options"), "warp"): SCALAR,        # the same, in the Active Time Event menu
     (("cutscene",), "then_warp"): SCALAR,        # auto-return destination    build.py:2654
     (("platform",), "warp_to"): SCALAR,          # elevator/platform exit     build.py:1693-1695
     # `new` is OURS but ONLY on a kind="field" row; `old` is the donor literal (logic_edit.py:115).
