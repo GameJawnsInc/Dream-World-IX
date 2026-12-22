@@ -21,6 +21,9 @@ is; the return's six scout fights, two on the Watch Steps and four in the Roost;
 **In the draft the owner is still revising** (S13's second half to S28): S13 to S22 are one afternoon in daylight, as the rooms
 are painted; the epilogue is nine days later, at dawn. The brief gives the later rooms gray cloud for the hunters, then dawn.
 
+**What is left.** `py tools/zone.py status studies/aerie-campaign` and `check`. An order of work, made on trial and not agreed with
+the owner, with what its readers corrected: `studies/zone-planning/trials/highgale-rest.md`.
+
 **Who owns what.** Ids, cameras, doors: `blockout/rooms.py`. Saves, fights, leaders, later states: `zone.toml`. Scenes and
 lines: `story.toml`. Numbers: `BALANCE.md`. The look: `brief/`. The owner's answers: SCRIPT.md, *Owner decisions*, and here.
 Reasons: `README.md`.
