@@ -56,7 +56,7 @@ fights = "boss"                    # Commander Eisenhild (31721), at the standof
 [[room]]
 key = "windpipe"
 leader = "freya"
-save = true                        # a third save moogle at the Roost end: next door to both bosses (BALANCE.md, *Losing a boss fight*)
+save = true                        # a third save moogle at the Roost end: next door to both bosses (BALANCE.md, *What a wipe does*)
 fights = "set"
 
 [[room]]
@@ -142,6 +142,43 @@ id = "S27"
 room = "cloister"
 light = "dawn"
 what = "All nine bells are rung, and the terraces hear them. The Cloister has only its afternoon picture."
+
+# ---- rooms that show each other: what has to match is in brief/STYLE.md, *Rooms that see each other*. Here so that the check can
+# see which of them must change together when one comes back different.
+[[pair]]
+rooms = ["shrine", "watch"]
+what = "the gorge, the bridge's posts and ropes, the winch ledge"
+first = "shrine"
+
+[[pair]]
+rooms = ["yard", "gate"]
+what = "the camp over the palisade: the hull, the stern, the terraces"
+first = "yard"
+one_way = true
+
+[[pair]]
+rooms = ["tower", "yard"]
+what = "the signal tower over the yard's far end"
+first = "tower"
+one_way = true
+
+[[pair]]
+rooms = ["cabin", "yard"]
+what = "the stern cabin from outside: its door, its five windows, its lean"
+first = "yard"
+one_way = true
+
+[[pair]]
+rooms = ["tower", "bellloft"]
+what = "the spur and its tower across the Mist"
+first = "tower"
+one_way = true
+
+[[pair]]
+rooms = ["bellloft", "cloister"]
+what = "the bell tower's arches and bell"
+first = "bellloft"
+one_way = true
 
 # ---- what separates the two towns
 [[gap]]

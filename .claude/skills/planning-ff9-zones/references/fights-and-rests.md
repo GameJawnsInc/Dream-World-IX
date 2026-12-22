@@ -5,24 +5,23 @@ boss is; and again to work out the numbers and build the boss. `balance/`, `artp
 in `studies/aerie-campaign`, and "BALANCE 4" is section 4 of its `BALANCE.md`. Only Highgale was worked out like this,
 as a New Game of its own: a rule with no other source rests on that one case and a simulator
 (`ff9mapkit/docs/BATTLE_SIM.md`). Highgale has two bosses: the Stormroc in the Roost, built but not yet fought through
-(`020edae24`), and Commander Eisenhild, not built.
+(`020edae24`), and Commander Eisenhild in the Shrine, of whom only the arena is built (`2992eb844`).
 
 Contents: 1. Ask the owner. 2. Fights on the path. 3. Saves and rests. 4. Choosing the boss. 5. The seven sections. 6.
-Targets. 7. Levels, gear, money, shops. 8. The simulator's limits. 9. Building the boss. 10. Highgale's figures.
+Targets. 7. Levels, gear, money, shops. 8. The simulator's limits. 9. The boss as one scene. 10. Highgale's figures.
 
 ## 1. Ask the owner
 
 - **How hard**, for every zone: "actually challenging" was said of Highgale only (BALANCE 1).
 - **Which battle speed to tune for.** It is the player's Memoria setting (`[Battle] Speed`), so the release notes must
   name it. Highgale took 5, commands play together: `[timing] mode = "together"` in the simulator, whose default is
-  the other. Fight each finished boss in both. One command at a time, long spells hold everybody's turn, and wins over
-  the Stormroc fell from 92 in 100 to 30, until she cast less (BALANCE 7).
+  the other. Fight each finished boss in both. One command at a time, long spells hold everybody's turn: wins over the
+  Stormroc fell from 92 in 100 to 30, and came back only to 54 when she cast less (BALANCE 7).
 - **What a wipe does**: a Game Over, one second chance a battle, or waking in a safe room (`[deathrules]`,
   `ff9mapkit/docs/FORMAT.md`). A Game Over needs nothing built but a save beside every boss (BALANCE 1).
 - **Then one question in each balance section**, the one that decides most, alone and with your recommendation. The
-  rest are working numbers, not agreed ones: from BALANCE 2 to 6 every smaller question went unanswered. Offer both
-  where both can be had (BALANCE 4). Say in the first draft what a party set straight to a level misses in stat
-  growth, and whether the player can grind; the owner had to ask (BALANCE 2, 7).
+  rest are working numbers, not agreed ones: from BALANCE 2 to 6 every smaller question went unanswered. Say unasked
+  what a party set straight to a level misses in stat growth, and whether the player can grind (BALANCE 2, 7).
 
 ## 2. Fights on the path
 
@@ -37,10 +36,10 @@ chance climbs (`EventEngine.ProcessEncount`; `balance/encounter_rate.py`). On av
 | units walked for each fight | 7,900 | 6,000 | 4,600 |
 
 - **Carry the zone on set fights at named spots.** They always happen, so levels and gil can be planned on them.
-  Highgale's three fighting rooms give about one random fight a crossing at the highest rate, where twelve had been
-  counted on (BALANCE 4); Black Lantern Village's four give 0.6 on the way to its boss (worked out for this file).
+  Highgale's three fighting rooms give 0.8 random fights a crossing at the highest rate, where twelve had been counted
+  on (BALANCE 4). Measured along the floor for this file it is 1.3, and 0.6 for Black Lantern Village's four.
 - **Give each a row under the README's *Fights and rests***: a spot on open floor, a trigger across the whole way, the
-  battle it copies, a flag. A room gets 8 flags (`flags_per_room`); the Roost's eight fights and two scenes want ten.
+  battle it copies, a flag. A room gets 8 flags (`flags_per_room`); the Roost's eight fights and two scenes need ten.
 - **Play one or two before promising more**: none of Highgale's eighteen is built. The parts have been played: a scene
   with a `battle` step, a trigger on the floor (at most 8 a room), a `[behavior]` unit with `battle` and `after`.
 - **The boss's trigger comes after the room's other fights.** The Roost's scene runs from the door into the Stormroc,
@@ -61,7 +60,7 @@ chance climbs (`EventEngine.ProcessEncount`; `balance/encounter_rate.py`). On av
 - **Mark saves, beds, counters and fight spots in the ground plans the day they are decided.** The Windpipe's save was
   proposed on 2026-12-09, the room was painted from 2026-12-11, and its plan still has no spot for it.
 - **Keep the talk before a boss short: every loss plays it again.** Highgale's last boss has 27 windows before her
-  (`story.toml`, S20 and S21). A long talk goes one room earlier, behind its own flag.
+  (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag.
 - **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs.
 
 ## 4. Choosing the boss
@@ -140,7 +139,7 @@ one character's HP a fight, and a boss that a careful player simply wins.
   command at a time have no recording beside them (BATTLE_SIM.md).
 - At 200 tries less than 10 points is noise (BALANCE 2). Highgale ran 600 for the number it asked the owner to agree.
 
-## 9. Building the boss
+## 9. The boss as one scene, its arena, its test copies
 
 - **Approach, talk, fight and aftermath are one `[[cutscene]]` with a `battle` step**, as in
   `HG_ROOST/hg_roost.field.toml`. Coming back from a battle is not entering the room, so a separate scene for the win
@@ -148,15 +147,17 @@ one character's HP a fight, and a boss that a careful player simply wins.
 - **The battle's return sets the story flag** (`set_flags` on that scene, or a behavior's `after`), so nobody may flee
   (`can_escape = false`). The village first set it further on, and its boss could be fought twice (`dd4005138`).
 - **The trigger lies across the whole way in, control is held from the first step, and a press on the boss does
-  nothing** (HANDOFF.md, note 2). A branch not on master has all that and the boss theme (`3a3caafd3`).
-- **Make the battle map from the room**: the owner has asked for that for all three bosses so far. In the plan, keep
-  bare floor where the party stands, and put what the fight is seen against to the north, behind the boss.
-- **Bake it after the last art pass**, from a battle version of the scene, since a room is an open shell for one
-  camera that looks down. Highgale's was baked on 2026-12-13 and again on 12-21 (`363c8f4d0`). How:
-  authoring-ff9-battles, `references/battle-backgrounds.md`.
+  nothing** (the village's HANDOFF.md, note 2). A branch not on master has all that and the boss theme (`3a3caafd3`).
+- **Bake the battle map from the room, after its last art pass.** All three bosses so far have one, and two fell
+  behind their rooms: the Stormroc's was baked on 2026-12-13 and again on 12-21 (`363c8f4d0`). In the plan, keep bare
+  floor where the party stands. How: authoring-ff9-battles, `references/battle-backgrounds.md`.
+- **Size and turn it as the game does.** People keep their field size. The ground grows until the floor is about 3,500
+  from its middle to its edge, 5,800 at most (2.7 times the room for Eisenhild); what people use grows 1.5 times. Turn
+  the map to the fight's own camera, which one deploy shows: her first was made for a view from behind the party, and
+  the game showed posts and an empty sky (README, *Commander Eisenhild's arena*).
 - **Look round it** at eye level (`artpass/battle_look.py`), then for holes and missing backs in the built map
-  (`artpass/battle_holes.py`), then in the game (`checks/look_arena.py`). Found so far: sky through the cliffs' feet,
-  cloth gone from one side, black patches (`16c41592e`), and a copied opening camera on empty sky (`e7bc0b7d2`).
+  (`artpass/battle_holes.py`), then in the game (`checks/look_arena.py`). Found: sky through the cliffs' feet, cloth
+  gone from one side, black patches (`16c41592e`), copied opening cameras that show mostly sky (`e7bc0b7d2`).
 - **Keep three copies to deploy**: `py studies/aerie-campaign/checks/_fight_copy.py harmless|weak|real`. Harmless is
   for looking at the arena, weak (60 HP) for playing the win and what follows, real for seeing it start as agreed; put
   the real one back each time. A new scene id or BattlePatch line needs the game started again.

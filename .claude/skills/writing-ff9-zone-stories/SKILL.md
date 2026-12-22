@@ -52,7 +52,7 @@ machine; the state of the room; the hour; what the player knows afterwards. Then
 
 - Mark the scenes that carry a fact the plot needs. They play by themselves, in a zone across the whole way.
 - Walk the list on the door graph in the order of play. Is the player in that room while the scene's flag is open? Does it close?
-- Check each gesture against the stand-in model's own clips (`py -m ff9mapkit animations <name>`).
+- Check each gesture against the stand-in model's own clips, and that people who meet do not share one model.
 - List what the kit cannot do yet, by how many scenes wait on it, with a fallback each, and let the owner choose what is built.
 - A scene between the last save and a boss is seen again after every loss: keep it short.
 

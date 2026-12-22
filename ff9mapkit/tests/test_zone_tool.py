@@ -119,9 +119,9 @@ width = 400
 cross = "jump"
 
 [[pair]]
-rooms = ["start", "hub"]
-what = "the hub's roofs"
-first = "hub"
+rooms = ["start", "cave"]
+what = "the cave's mouth, across the marsh"
+first = "cave"
 '''
 
 
@@ -177,7 +177,8 @@ FAULTS = [
     ("a gap one could jump", "width = 1200", "width = 670", "warning", "1.3 persons"),
     ("a jump longer than the chasm", "width = 400", "width = 1300", "warning", "the party jumps 1300"),
     ("a gap nobody decided on", 'cross = "jump"', "", "error", "say how it is crossed"),
-    ("a pair with no first", 'first = "hub"', "", "warning", "first = which"),
+    ("a pair with no first", 'first = "cave"', "", "warning", "first = which"),
+    ("a view of a room that changes", 'rooms = ["start", "cave"]', 'rooms = ["start", "hub"]', "warning", "start shows it and does not change"),
     ("a state that changes nothing", 'changes = "water stands in the square"', "", "warning", "say what changes"),
     ("a door past a later state", ', to_hub_after = ["hub_after", 1] }', " }", "warning", "start.to_hub (entrance 1)"),
     ("a boss far from a save", "save = true\n", "", "warning", "no save anywhere"),
@@ -194,6 +195,13 @@ def test_one_fault_is_found_and_named(tmp_path, name, old, new, level, words):
     assert old in SOUND, "the test's own edit no longer applies"
     got = _run(tmp_path, SOUND.replace(old, new, 1))
     assert any(f.level == level and words in f.text for f in got), [str(f) for f in got]
+
+
+def test_a_view_that_goes_one_way_only_asks_the_room_that_looks(tmp_path):
+    seen = SOUND.replace('rooms = ["start", "cave"]', 'rooms = ["hub", "start"]').replace('first = "cave"', 'first = "hub"\none_way = true')
+    assert any("start shows it and does not change" in f.text for f in _run(tmp_path, seen))
+    looks = seen.replace('rooms = ["hub", "start"]', 'rooms = ["start", "hub"]')
+    assert not any("does not change" in f.text for f in _run(tmp_path, looks))
 
 
 def test_sun_is_promised_only_where_it_falls(tmp_path):

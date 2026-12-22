@@ -73,8 +73,9 @@ light = "morning"              # the hour the picture is painted in
 # width = 1174                 # between the two walkable edges
 # cross = "no"                 # "no", "jump" or "bridge"
 
-# ---- rooms that show each other: whatever is seen from both must stand in the same place.
+# ---- rooms that show each other: whatever is seen from both must stand in the same place, and change together.
 # [[pair]]
 # rooms = ["start", "lane"]
 # what = "the tower, from below"
 # first = "lane"               # drawn first: the other takes its numbers from it
+# one_way = true               # only the first room is seen from the second, not the other way round

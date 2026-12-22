@@ -124,7 +124,7 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
   prize painted into the plate glows on after it is taken (`lair`).
 - **Open.** `lair` for a boss, `hall` for a cave to cross, `roost` for a boss out of doors. A boss room's scene is
   built again with `--battle 1` for its battle map (village README, "The boss arena"). The staged entrance the owner
-  asked for is not built (village `HANDOFF.md`, note 2). Saves: planning-ff9-zones, references/fights-and-rests.md.
+  asked for is on a branch that was never merged (3a3caafd3; village `HANDOFF.md`, note 2). Saves: planning-ff9-zones, references/fights-and-rests.md.
 
 ## A cut-away interior: a home, shop or hall where people stand close
 - **Camera.** `int`, the front wall sawn to a stub; the light still needs wall and roof (`S.mb(..., camera=False)`).
@@ -179,7 +179,8 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Open.** `tower`, the lower half of its picture.
 
 ## A high camera: looking down past an edge
-- **Camera.** `high`, pitch 48. The game's own steepest is about 49.6 (`blockout/rooms.py`). `lift` is the only case.
+- **Camera.** `high`, pitch 48, the steepest of ours that has been walked (the game's own go to 90: planning-ff9-zones,
+  references/stock-zones.md). `lift` is the only case.
 - **Floor plan.** Only tops and walls that look south show: a winch house cut into a west-facing cliff was a line, and
   became a bay in the back wall. Little stands in front of a walker (15 flagged spots of 1,560).
 - **Picture.** The floor is half the picture. Give it large uneven slabs, a worn way, damp places and one long shadow,

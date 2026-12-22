@@ -25,6 +25,8 @@ Ten sentences, one a turning point. Under each: the simplest thing these people 
 
 ## Who is here
 
+Two people who meet in a scene need two models, or one of them a recolored copy.
+
 | Name | Side | What they want | What they hide, and the clue to it | Stand-in model, and the gestures its clips have |
 |---|---|---|---|---|
 

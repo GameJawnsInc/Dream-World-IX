@@ -52,7 +52,7 @@ Steps 2 to 5 in full, with Highgale as the example: [the-plan.md](references/the
 - A person is **530** units tall. Doors are 620 high and more, ways 200 wide and more, and a gap nobody may cross 1,060 and more.
 - The game shows **224 of 448 rows** of a picture, following the walker; no sky on the usual cameras; only faces that look south.
 - **One leader a room, one hour a room, one flag a row.** Who stands in a room is read once, when it loads.
-- **A save next door to every boss.** Fights at named spots: three rooms of walking give less than one random fight a crossing.
+- **A save next door to every boss.** Fights at named spots: three rooms of walking give about one random fight a crossing.
 - **Two zones' ids or flags never meet.** One block of ids for rooms, later states, battles and test rooms together.
 - **The owner sees the scale early**: the blockout, with people standing in it, before any room is painted.
 

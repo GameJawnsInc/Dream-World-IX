@@ -242,6 +242,12 @@ def check_pairs(zone):
             yield Finding("warning", where, "say what is seen of one from the other: it has to stand in the same place in both pictures")
         if s.get("first") not in rooms:
             yield Finding("warning", where, "first = which of the two is drawn first: the other takes its numbers from it")
+        after = {r: {zone.rooms[k].get("from"): k for k in zone.states if zone.rooms[k]["state_of"] == r} for r in rooms}
+        for seen, by in (rooms,) if s.get("one_way") else (rooms, rooms[::-1]):
+            for flag, later in after[seen].items():
+                if flag not in after[by]:
+                    yield Finding("warning", where, f"{seen} comes back as {later} after {flag}, and {by} shows it and does not change: give {by} a later "
+                                                    "state too, or shut its doors from then on")
 
 
 def check_states(zone, story_flags_set=None):

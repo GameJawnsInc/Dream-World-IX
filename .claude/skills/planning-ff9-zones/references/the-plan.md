@@ -79,7 +79,7 @@ One `[[room]]` row each, later states included, before any is built. The templat
 | order | the order of play. It gives each room its flags and its place in the block of ids, so a room added in the middle later moves everybody's flags |
 | `subject` | the one thing this picture must show, in a line. A room with two is two rooms, or a wide one |
 | `exits` | a door and the entrance it arrives by, both ways. A settlement in the original game is a hub, a ring or a web; a trail is a line. Both our zones came out as lines, Highgale with a small hub at each end: [stock-zones.md](stock-zones.md) |
-| `camera` | `ext`, `int` and `cave` for most rooms, and one or two that look from high (48 degrees) or low (6): the owner asked for that variety. Any other angle, walk on a scratch room first |
+| `camera` | `ext`, `int` and `cave` are the ones our tools know best, and 23 of our 25 rooms use them; the original game varies its angles far more inside one place, and the owner asked for one or two from high (48 degrees) or low (6). Any other angle, walk on a scratch room first |
 | `wide_because` | a wide canvas is two screenfuls to draw, and each needs a subject. Good reasons: a hub crossed often; a view across a gap; a walk that is the point of the room |
 | `leader`, `light` | see *Beats* |
 | `save`, `fights` | a save next door to every boss; set fights at named spots, not random ones: [fights-and-rests.md](fights-and-rests.md) |
@@ -110,10 +110,12 @@ camera. It needs no drawing, only numbers you choose, and it catches what cost t
 - **`[[gap]]`, every drop a walker stands beside.** One the party is not supposed to cross is at least two persons wide (1,060),
   and wider than anything they jump elsewhere in the zone.
 - **`[[pair]]`, every two rooms that show each other.** Name what is seen and which is drawn first. Two ordinary canvases cannot
-  both show the far side of a gap that wide: make one room wide, or say which gives up the view.
+  both show the far side of a gap that wide: make one room wide, or say which gives up the view. When one of the two comes back
+  changed, the other has to change with it: the check asks.
 - **A room that comes back changed is a room**, with `state_of`, its own id, picture and doors. The doors that led to the first
   need a second door on the same spot, each under its own flag; the check lists them. Decide early how many the story can
-  afford, and paint each in the same sitting as its base room.
+  afford, and paint each in the same sitting as its base room. A new hour of the day changes every room the party can still enter:
+  shutting doors for that stretch, with a line that says why, is cheaper than painting them all again.
 
 ## 9. Before you show it
 
