@@ -267,6 +267,15 @@ def test_a_narrow_pocket_is_found_and_a_wide_one_is_not():
     assert checks.narrow_ways(_floor()) == []
 
 
+def test_the_pocket_line_stays_where_it_catches_both_real_traps():
+    """The Offering Shrine's floor before 9d99a3915 had two pockets the test walk could not leave, 143 and 267 past the last turning
+    spot. A corner that a walker can only lean into (a short stub) is no pocket."""
+    pytest.importorskip("scipy")
+    assert checks.POCKET <= 143 and checks.SQUEEZE <= 125
+    assert len(checks.narrow_ways(_floor(((900, 0), (1270, 0), 80)))) == 1
+    assert checks.narrow_ways(_floor(((900, 0), (1090, 0), 80))) == []
+
+
 def test_a_shopkeepers_island_is_not_a_pocket():
     pytest.importorskip("scipy")
     P = _floor()

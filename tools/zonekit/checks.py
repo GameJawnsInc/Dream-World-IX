@@ -26,8 +26,8 @@ SCRATCH = range(30000, 32768)               # dev-scratch ids; the engine's fiel
 CONTENT = range(4000, 9900)                 # shipped custom ids, but for the hole below
 RESERVED = range(9000, 9013)                # the engine's own world-map locations
 TURN = 200.0                                # a way this wide lets a walker turn round
-SQUEEZE = 100.0                             # ... and he can push into one this wide
-POCKET = 170.0                              # how far past the last turning spot counts as a pocket, not a corner
+SQUEEZE = 110.0                             # ... and he can push into one this wide (the narrowest that has trapped one was 125)
+POCKET = 140.0                              # how far past the last turning spot counts as a pocket (the two real traps: 143, 267)
 TALK = 400.0                                # a person answers a press from about this far (Bell Loft: 396 yes, 402 no)
 GAP_PERSONS = 2.0                           # a drop the story calls uncrossable is at least this many persons wide
 
@@ -171,8 +171,8 @@ def check_rooms(zone):
             yield Finding("warning", key, "no leader: who does the player walk as here? The model is set per room, and a room that does "
                                           "not set it draws Zidane")
         if zone.wide(key) and not later and not _said(r.get("wide_because")):
-            yield Finding("warning", key, "a wide canvas with no wide_because: it is about twice an ordinary room's work, so say what the "
-                                          "second screenful is for")
+            yield Finding("warning", key, "a wide canvas with no wide_because: it is two screenfuls to draw, each with a subject of its own, "
+                                          "so say what the second one is for")
 
 
 def check_beats(zone, story=None):
@@ -427,7 +427,7 @@ def narrow_ways(plan, turn=TURN, squeeze=SQUEEZE, pocket=POCKET):
     L = planlib()
     mask, x0, z0 = plan.rasterize(pad=200.0)
     d = ndimage.distance_transform_edt(mask) * L.CELL
-    into, room = d > squeeze / 2, d > turn / 2
+    into, room = d > squeeze / 2, d > turn / 2 - L.CELL         # a raster cell of slack: a way of 200 is wide enough
     if not room.any():
         return [dict(x=float(x0), z=float(z0), width=float(2 * d.max()), past=math.inf)]
     lab, _n = ndimage.label(mask, np.ones((3, 3)))

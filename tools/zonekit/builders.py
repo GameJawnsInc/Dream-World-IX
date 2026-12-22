@@ -7,7 +7,6 @@ the files with ``ast``, never runs them, and prints each builder's name, argumen
 from __future__ import annotations
 
 import ast
-import re
 
 from . import registry as R
 

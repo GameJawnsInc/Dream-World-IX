@@ -72,6 +72,9 @@ without looking: some are kept small so that finished rooms do not change.
   copy in the new zone's kit before its first cliff.
 - **The layout probe ignores floor heights.** On a room with levels its off-screen warnings are wrong; use `overlay.png` and
   `art.py window`.
+- **A painted flag that moves is cut out of the plate after every finish** (`artpass/flags.py --room <key>`; the Signal Tower's red
+  pennant first, `artpass/tower_pennant.py`). Skip it and a still flag shows behind the moving one. Highgale's are in the tower
+  and the yard.
 - **The renderer stops after eight clear surfaces.** Set `S.sc.cycles.transparent_max_bounces = 32` wherever smoke, vapor or Mist
   overlap, or they come out black.
 - **Two rooms that show each other** draw the shared place from one module (`artpass/gorge.py` is the example), never twice by hand.

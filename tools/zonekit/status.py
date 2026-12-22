@@ -17,7 +17,6 @@ from __future__ import annotations
 import re
 
 from . import checks as C
-from . import registry as R
 
 
 def story_scenes(zone):

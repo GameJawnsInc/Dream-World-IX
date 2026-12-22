@@ -80,7 +80,7 @@ One `[[room]]` row each, later states included, before any is built. The templat
 | `subject` | the one thing this picture must show, in a line. A room with two is two rooms, or a wide one |
 | `exits` | a door and the entrance it arrives by, both ways. A settlement in the original game is a hub, a ring or a web; a trail is a line. Both our zones came out as lines, Highgale with a small hub at each end: [stock-zones.md](stock-zones.md) |
 | `camera` | `ext`, `int` and `cave` for most rooms, and one or two that look from high (48 degrees) or low (6): the owner asked for that variety. Any other angle, walk on a scratch room first |
-| `wide_because` | a wide canvas is about twice the work. Good reasons: a hub crossed often; a view across a gap; a walk that is the point of the room |
+| `wide_because` | a wide canvas is two screenfuls to draw, and each needs a subject. Good reasons: a hub crossed often; a view across a gap; a walk that is the point of the room |
 | `leader`, `light` | see *Beats* |
 | `save`, `fights` | a save next door to every boss; set fights at named spots, not random ones: [fights-and-rests.md](fights-and-rests.md) |
 
