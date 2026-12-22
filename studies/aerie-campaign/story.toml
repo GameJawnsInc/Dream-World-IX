@@ -429,7 +429,7 @@ player = "Freya"
 lines = [
   {who = "Steiner", do = "walks to the red nest"},
   {who = "Steiner", say = "Freya. That cloth in the nest is an Alexandrian tabard."},
-  {who = "Freya", say = "And that one's a Burmecian banner. And that's the rim of the pulley's basket."},
+  {who = "Freya", say = "And that one's a Burmecian banner. And that's the rim of a lift basket."},
   {who = "Freya", say = "She has taken from both of them."},
   {who = "Steiner", say = "Then they have both lost people here. To the same bird."},
   {who = "Freya", do = "kamae_1", say = "Steiner! Your sword!"},

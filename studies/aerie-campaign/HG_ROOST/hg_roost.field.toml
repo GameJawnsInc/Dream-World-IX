@@ -67,7 +67,7 @@ steps = [
   { actor = "player", path = ["freya_nest"] },
   { actor = "player", turn = 141 },                      # up at the nest
   { camera = [950, 220], frames = 60 },                  # the great nest on its pillar, across the bowl
-  { actor = "player", say = "And that one's a Burmecian banner. And that's the rim of the pulley's basket.", speaker = "[FRYA]" },
+  { actor = "player", say = "And that one's a Burmecian banner. And that's the rim of a lift basket.", speaker = "[FRYA]" },
   { camera = "player", frames = 45 },
   { actor = "player", say = "She has taken from both of them.", speaker = "[FRYA]" },
   { actor = "Steiner", say = "Then they have both lost people here. To the same bird.", speaker = "[STNR]" },

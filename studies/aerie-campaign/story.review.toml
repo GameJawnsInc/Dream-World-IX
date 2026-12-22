@@ -32,10 +32,6 @@ id = "S06"
 note = "- The last line says the cables are still there twice. Let her wonder instead, and S07 answers it: \"But not the two big cables. I wonder why.\""
 
 [[verdict]]
-id = "S08"
-note = "- \"the pulley's basket\" can't be right: S07 has just shown that basket still hanging on the cable. Try \"And that's the rim of a lift basket.\" The player rode one in S01, and the Stormroc is known for wrecking them."
-
-[[verdict]]
 id = "S09"
 note = "- The Burmecians aren't hiding from the bird, they just can't use the path. Try \"That's one less reason for both sides to keep off this path.\""
 
