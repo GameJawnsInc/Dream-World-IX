@@ -41,6 +41,8 @@ The fourth plan, for Highgale without the skills, is not kept: what it had over 
   roof, and tying on to a float is how Low Street has always left a drowned house.
 - **The bottles do not add up.** Three came after he had stopped, so nobody was alive to stand them in the row; and the plan does not say how
   bottles, letters and Quina pass the door of a dome that lies deep under water with a dry floor.
+- **Little to do after the fight.** Eight of its eighteen beats come after the boss, and in four of them, S13 to S16, the player only
+  watches. `zone.py check` says so since a beat can name what the player does.
 - **An antlion lives in the sea** here and nobody explains it. Its fight has no design beyond "healed by fire, weak to ice".
 - **S03 lands on the Tide Stair "by entrance 3"**, and a scene cannot name an entrance: the pair would stand at the stair's foot, on the
   floor that the tide has just closed.

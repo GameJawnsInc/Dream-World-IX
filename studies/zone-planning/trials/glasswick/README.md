@@ -12,23 +12,25 @@ studies/glasswick` holds them to the rules. The tables of beats and rooms below 
 
 Glasswick and every name in it are working names. (A wick is an old word for a village, and it is what a lamp burns.)
 
-Contents: [What it is](#what-it-is) · [The fact the place rests on](#the-fact-the-place-rests-on) · [Heights and
-tides](#heights-and-tides) · [What the original game says](#what-the-original-game-says) · [The story](#the-story) · [Laws](#laws)
-· [Who is here](#who-is-here) · [Sizes](#sizes) · [The rooms](#the-rooms) · [Cameras](#cameras) · [How the tide is
-made](#how-the-tide-is-made) · [What the story remembers](#what-the-story-remembers) · [Fights and rests](#fights-and-rests) ·
-[Not yet played anywhere](#not-yet-played-anywhere) · [How it gets made](#how-it-gets-made) · [Four answers no program can
-give](#four-answers-no-program-can-give) · [Open questions](#open-questions) · [What the owner decided](#what-the-owner-decided) ·
+Contents: [What it is](#what-it-is) · [The fact the place rests on](#the-fact-the-place-rests-on) ·
+[Heights and tides](#heights-and-tides) · [What the original game says](#what-the-original-game-says) · [The story](#the-story)
+· [Laws](#laws) · [Who is here](#who-is-here) · [Sizes](#sizes) · [The rooms](#the-rooms) · [Cameras](#cameras) ·
+[How the tide is made](#how-the-tide-is-made) · [What the story remembers](#what-the-story-remembers) ·
+[Fights and rests](#fights-and-rests) · [Not yet played anywhere](#not-yet-played-anywhere) ·
+[How it gets made](#how-it-gets-made) · [Four answers no program can give](#four-answers-no-program-can-give) ·
+[Open questions](#open-questions) · [What the owner decided](#what-the-owner-decided) ·
 [Warnings left standing](#warnings-left-standing)
 
 ## What it is
 
-On the coast of the Mist Continent, where a salt flat meets the sea, a small town makes glass. Twice a day the tide comes in over
-the lower half of it, higher than anybody's head; the people there hoist their furniture, leave by the roof and wait. The upper
-half keeps three furnaces that have never been let go out. It is about a year since the Mist went, and some months before the
-game's ending. Vivi and Quina come because Quina caught a fish, there was a bottle in the fish, and in the bottle was half a
-letter with a pointed hat drawn on it. The town takes Vivi for Noll, a black mage it lost to the sea in the autumn. Far out under
-the water there is a light that everybody can explain and nobody has been to look at. When the two leave, the beam with the rule
-that kept the halves apart has become a table, the furnaces burn from Noll's fire, and a lamp post on the flat has his name on it.
+On the coast of the Mist Continent, where a salt flat meets the sea, a small town makes glass. Twice a day the tide comes in
+over the lower half of it, higher than anybody's head; the people there hoist their furniture, leave by the roof and wait. The
+upper half keeps three furnaces that have never been let go out. It is about a year since the Mist went, and some months before
+the game's ending. Vivi and Quina come because Quina caught a fish, there was a bottle in the fish, and in the bottle was half a
+letter with a pointed hat drawn on it. The town takes Vivi for Noll, a black mage it lost to the sea in the autumn. Far out
+under the water there is a light that everybody can explain and nobody has been to look at. When the two leave, the beam with
+the rule that kept the halves apart has become a table, the furnaces burn from Noll's fire, and a lamp post on the flat has his
+name on it.
 
 ![Every picture of the zone as plain blocks, through its own camera](sketch.png)
 
@@ -56,8 +58,8 @@ Everything that glass is made of lies on the flat: sand, shells for lime, the as
 had to be brought. So neither half can make a bottle without the other, and each believes that glass begins with its own work.
 
 **Why the furnaces never go out.** The town lay at the bottom of the Mist, and a great fire kept the Mist off its streets. (That
-is our invention; nothing in the game's text speaks against it.) Then the Mist went, and the reason went with it. The town has not
-agreed on a new one.
+is our invention; nothing in the game's text speaks against it.) Then the Mist went, and the reason went with it. The town has
+not agreed on a new one.
 
 **What one object says about who left it.** Salt on it: Low Street. Soot on it: the Works. Only Noll's things have both.
 
@@ -133,92 +135,93 @@ never mentioned there, and none of our names appears.
 | Ships hardly come any more, since there are airships | 605, 620 | why nobody has come to this town from the sea |
 | The ending: some time later, Vivi's farewell and his sons | 3000 to 3008 | the latest the story can be. Vivi may know what is coming; nobody else says it |
 
-**Ours, not the game's:** that fire keeps Mist off; that a mage's fire burns on nothing and outlives him; that this town's fire is
-sea-green. The first two are what the whole story turns on.
+**Ours, not the game's:** that fire keeps Mist off; that a mage's fire burns on nothing and outlives him; that this town's fire
+is sea-green. The first two are what the whole story turns on.
 
 ## The story
 
 ### Before it begins
 
-A year ago the Mist went, and a few days later the queen's fleet burned. In the week when the Mist came back, a cask drifted in on
-the tide with a black mage in it. The stave said "No 11". **Gaffer Morwen**, who runs the furnaces, read it as a name, and he was
-**Noll** from then on. He fed her fires all summer with his own. The Works still sent him below the Line to sleep, because of the
-old rule cut into the beam over their gate: nothing that comes out of the Mist comes in. In Low Street he had a hammock in the
-Hoist House, and a friend, **Tegen**, who is nine.
+A year ago the Mist went, and a few days later the queen's fleet burned. In the week when the Mist came back, a cask drifted in
+on the tide with a black mage in it. The stave said "No 11". **Gaffer Morwen**, who runs the furnaces, read it as a name, and he
+was **Noll** from then on. He fed her fires all summer with his own. The Works still sent him below the Line to sleep, because
+of the old rule cut into the beam over their gate: nothing that comes out of the Mist comes in. In Low Street he had a hammock
+in the Hoist House, and a friend, **Tegen**, who is nine.
 
 In the autumn **Reeve Perran**, who keeps the tide tables, put up a notice. There was no Mist, and the sea was coming higher:
-should the furnaces be let go out? A town without furnaces has no use for Noll. Tegen had told him what every child here is told,
-that the first hearth, in the first town, the one the sea took, has never gone out. The next evening was the Long Ebb. He walked
-out to fetch the one fire that nobody could vote on, found it dead, and lit it himself. While he did that the tide shut the door.
+should the furnaces be let go out? A town without furnaces has no use for Noll. Tegen had told him what every child here is
+told, that the first hearth, in the first town, the one the sea took, has never gone out. The next evening was the Long Ebb. He
+walked out to fetch the one fire that nobody could vote on, found it dead, and lit it himself. While he did that the tide shut
+the door.
 
-The town saw a light far out in the sea and said the old story had been true all along. Only Perran, who writes down every night,
-had seen it begin. He told nobody. Noll lived about ten weeks out there, on crusts that came down to him in a child's bottles.
-Then he stopped, as they do. His fire did not.
+The town saw a light far out in the sea and said the old story had been true all along. Only Perran, who writes down every
+night, had seen it begin. He told nobody. Noll lived about ten weeks out there, on crusts that came down to him in a child's
+bottles. Then he stopped, as they do. His fire did not.
 
 So there are two fires, each kept in for somebody at the other one: the Gaffer's, for Noll to steer home by, and Noll's, for
 whoever might come. In half a year nobody has crossed.
 
-**The letter.** What is left of it is a drawn hat and three or four words, about somebody like him, and the fire. Vivi reads it as
-a call. He wrote the same letter for every bottle, and by the hearth there are whole copies. It is to the Gaffer. He can see her
-light from where he is; she need not keep it in for him, because he is by a fire too; and if another one like him ever comes in on
-the tide, let that one sleep upstairs. The player has had half of it since the first scene.
+**The letter.** What is left of it is a drawn hat and three or four words, about somebody like him, and the fire. Vivi reads it
+as a call. He wrote the same letter for every bottle, and by the hearth there are whole copies. It is to the Gaffer. He can see
+her light from where he is; she need not keep it in for him, because he is by a fire too; and if another one like him ever comes
+in on the tide, let that one sleep upstairs. The player has had half of it since the first scene.
 
 ### In thirteen turns
 
 Under each, the simplest thing these people could do instead, and why they do not.
 
-1. **Half a letter** (S01). Quina caught a fish that tasted of good bread, cut it open, found the bottle, and took it to the only
-   person who looks like the drawing. The bottle has Glasswick's mark in its foot, so they come in along the lamp posts.
+1. **Half a letter** (S01). Quina caught a fish that tasted of good bread, cut it open, found the bottle, and took it to the
+   only person who looks like the drawing. The bottle has Glasswick's mark in its foot, so they come in along the lamp posts.
    - *Why not write back?* There is no name left on it, and no place but the mark.
 2. **The wrong hat** (S02). The bell rings, Low Street runs out to meet Noll, and it is Vivi. The sea took Noll in the autumn,
    Perran says, and the letter is one of Tegen's, come back.
-   - *Why does nobody wonder about it?* A child has been writing letters to the dead for half a year. They think it is kinder not
-     to.
+   - *Why does nobody wonder about it?* A child has been writing letters to the dead for half a year. They think it is kinder
+     not to.
 3. **The wrong letter** (S03). The bottle is Tegen's, the fifth she sent. The writing is not. So somebody opened it.
    - *Why does she not tell them?* She does, on the spot. She is nine, and they think she wrote it.
 4. **The light** (S04). The sea comes in over the street, the lamps burn on under it, green, and far past the last of them one
    more burns, orange.
    - *Why has nobody been to look?* They know what it is, so nobody saw a reason to. Tegen begged all autumn to be rowed out.
-     Since the winter something under the water has holed every boat that went near. On foot it can be reached at the Long Ebb and
-     at no other time, and this is the first since.
+     Since the winter something under the water has holed every boat that went near. On foot it can be reached at the Long Ebb
+     and at no other time, and this is the first since.
    - *Does nobody remember that it was dark there all summer?* They do. Since the Mist went, they say, one sees a little farther
      every month.
-   - *Does nobody know that color?* Tegen does. The others say that the first fire was orange as well, before the town burned wood
-     out of the sea; it is in the story.
+   - *Does nobody know that color?* Tegen does. The others say that the first fire was orange as well, before the town burned
+     wood out of the sea; it is in the story.
 5. **Two fires** (S06). Tonight's tide will be over the sill of the Cone, and sea water in a hot furnace bursts it. The Gaffer
    will not draw the fires, because Noll is to find his way home by them.
    - *Why not sandbag the door?* The sea comes up by the ash drain and through the floor as well. Sacks stop a wave, not an hour
      of standing water.
-   - *Why not draw them tonight and light them tomorrow?* She has three answers: pots crack when they cool, the Mist did come back
-     once, and Noll. The first two are true. Only the third is the reason.
+   - *Why not draw them tonight and light them tomorrow?* She has three answers: pots crack when they cool, the Mist did come
+     back once, and Noll. The first two are true. Only the third is the reason.
    - *Why does nobody overrule her?* It takes her crew two hours, and not one of them wants to be the one who put out Noll's
      light.
-6. **What the reeve saw** (S07, S08). Quina finds out that the fish was fed on this town's crusts. Tegen puts a bottle with crusts
-   and a letter down the Ash Drain at every spring tide, and the last of the ebb takes it out to him. There was no light before he
-   went, she says, and the reeve writes every light down. The player opens his log at the right night, finds the one line, and
-   Perran is standing in the door.
+6. **What the reeve saw** (S07, S08). Quina finds out that the fish was fed on this town's crusts. Tegen puts a bottle with
+   crusts and a letter down the Ash Drain at every spring tide, and the last of the ebb takes it out to him. There was no light
+   before he went, she says, and the reeve writes every light down. The player opens his log at the right night, finds the one
+   line, and Perran is standing in the door.
    - *Why has he not told the Gaffer?* She would ask how he knows. It was his notice that sent the boy out.
    - *Why not in the autumn?* He told himself that it could not be reached before the spring. That is not true, and he knows it
      (11).
    - *Why does he not go himself tonight?* He has the bell, and a town to get upstairs. And he does not want to be the one who
      opens that door.
-7. **The walk** (S09, S10). They eat, sleep, and go out at dusk through the Ash Drain. The Lodger, an antlion nearly twice as tall
-   as Quina, came for the warmth in the winter, and has dug itself in beside the first glasshouse.
+7. **The walk** (S09, S10). They eat, sleep, and go out at dusk through the Ash Drain. The Lodger, an antlion nearly twice as
+   tall as Quina, came for the warmth in the winter, and has dug itself in beside the first glasshouse.
    - *Why the drain and not the beach?* By now the flat beyond the street is all funnels. The drain has a brick floor and comes
      out in the first town, close to the glasshouse. It is the way the bottles go.
    - *Why not walk round it?* It lies between them and the only door, and it has felt their steps.
 8. **Noll** (S11). He sits by the hearth with his back to them. Vivi speaks to him, and then goes round to the front.
    - *Why did he not walk home the next day?* No tide between then and now has gone low enough to clear the door.
-9. **Supper** (S12). The bell rings, and Vivi does not get up. When he does, the drain is under and the sea is at the door. Quina
-   cooks a claw of the Lodger on the hearth and lays three places, because one can eat with the imagination (Quan taught that),
-   and then swims for the town with one of the whole letters.
+9. **Supper** (S12). The bell rings, and Vivi does not get up. When he does, the drain is under and the sea is at the door.
+   Quina cooks a claw of the Lodger on the hearth and lays three places, because one can eat with the imagination (Quan taught
+   that), and then swims for the town with one of the whole letters.
    - *Why do they not leave at the bell?* They were told to. It rings while the letters are being read, and it is the player who
      reads on. Then Vivi does not want to leave Noll by himself again.
-   - *Why does Quina not take him along?* It is a long way in the dark, over and under cold water. Only a Qu could do it, and not
-     with somebody to hold up.
+   - *Why does Quina not take him along?* It is a long way in the dark, over and under cold water. Only a Qu could do it, and
+     not with somebody to hold up.
    - *What do they breathe?* The dome is the glass in Tegen's washtub, and this fire uses no air.
-10. **The letter** (S13). Everybody is in the one dry room, both halves of the town for the first time. The Gaffer reads it, puts
-    on her gloves and goes to draw the fires. Then Perran says what he did.
+10. **The letter** (S13). Everybody is in the one dry room, both halves of the town for the first time. The Gaffer reads it,
+    puts on her gloves and goes to draw the fires. Then Perran says what he did.
     - *Why now?* She does not ask how he knows. She has it from Noll.
 11. **The boat** (S14). A green lamp comes over the dome, and a line comes down with a stone and a float. One ties on, cuts the
     stone away and goes up: that is how Low Street has always left a drowned house.
@@ -226,9 +229,9 @@ Under each, the simplest thing these people could do instead, and why they do no
       Tonight the Lodger is dead, and Perran proves it by doing it.
     - *So did his silence kill him?* No. Mages stop. It cost Noll his last ten weeks among people.
     - *What becomes of Noll?* Vivi sets his hat straight and takes the fire. The glasshouse goes dark and is his.
-12. **One tide without a fire** (S15, S16). The sea comes in over the sill, runs down into cold ash pits, and nothing bursts. Then
-    Tegen puts Noll's lamp to the wood. It burns orange, and as the wood takes, green. The old story is true from that night on:
-    the town's fire is the one from the first hearth.
+12. **One tide without a fire** (S15, S16). The sea comes in over the sill, runs down into cold ash pits, and nothing bursts.
+    Then Tegen puts Noll's lamp to the wood. It burns orange, and as the wood takes, green. The old story is true from that
+    night on: the town's fire is the one from the first hearth.
     - *Did the fires have to go out at all?* It is the one time the town's oldest sentence is broken, and nothing is lost by it.
 13. **One table, one post more** (S17, S18). The tide has left the Lodger in Low Street. The beam with the rule is laid on
     trestles and the whole town eats off it. On the road there is a new post. Quina is given a glass frog and does not bite it.
@@ -236,9 +239,9 @@ Under each, the simplest thing these people could do instead, and why they do no
 
 ### Beat by beat
 
-Eighteen beats, and the plot needs every one, so none can be walked past. Two wait for the player: S08 starts at the right page of
-the tide log, S12 at Noll's letters (or at the door, for whoever does not read them). What may be missed is small: a fight in a
-cellar, four finds, and what people say.
+Eighteen beats, and the plot needs every one, so none can be walked past. Two wait for the player: S08 starts at the right page
+of the tide log, S12 at Noll's letters (or at the door, for whoever does not read them). What may be missed is small: a fight in
+a cellar, four finds, and what people say.
 
 | Beat | Room | Leads | Hour | What the player finds out | What they want next |
 |---|---|---|---|---|---|
@@ -279,11 +282,12 @@ Three sentences that hold in every room, and one count.
 | **Every post on the road has a name on it**, somebody the flat has taken | the town puts one up for each of its own | the Post Road only; the lamps in the street have none | the last one: for the first time, somebody who was not born here | walk the road and read |
 | *The bottles count.* Thirteen sent, one each spring tide, two a month | Tegen writes the number into the foot | thirteen strokes scratched into the wall by Noll's lamp; the fifth bottle in Vivi's pocket; the first four and three later ones by the hearth | | strokes and bottles, in both pictures |
 
-The player meets the second law first as one odd lamp on a wall, then as a light under the sea, and by the time they see it on the
-hearth they know whose it is without being told. What the characters themselves wear is not counted (Vivi's hat stays as it is).
+The player meets the second law first as one odd lamp on a wall, then as a light under the sea, and by the time they see it on
+the hearth they know whose it is without being told. What the characters themselves wear is not counted (Vivi's hat stays as it
+is).
 
-**What changes steadily from the first room to the last:** it gets wetter underfoot. Dry crust, a wet street, weed, drips, the sea
-bed, and then the sea overhead.
+**What changes steadily from the first room to the last:** it gets wetter underfoot. Dry crust, a wet street, weed, drips, the
+sea bed, and then the sea overhead.
 
 ## Who is here
 
@@ -321,8 +325,8 @@ that tenth off.
 | The Lodger | | 800 tall, 1,240 wide |
 
 - **Doors stay 620 to 660 high and become 560 wide.** The height is the kit's own, and what two of Dali's doors measure with a
-  ruler laid on the picture (an opening about 640 high and 490 wide, fields 351 and 353). The width is for Quina, who would brush
-  both posts of a door of 300.
+  ruler laid on the picture (an opening about 640 high and 490 wide, fields 351 and 353). The width is for Quina, who would
+  brush both posts of a door of 300.
 - **450 between drawn things** wherever Quina walks or stands. The kit's minimum is 200.
 - **Tables stay 280, seats 180:** the townspeople use them, and Vivi looks small beside them, as he does in the game.
 - **Parapets 260**, not the usual 300 to 360: a wall of 320 on the Tide Stair would hide Vivi's face.
@@ -360,8 +364,8 @@ The whole block of a hundred was free when this was written. Read the live regis
 
 A line with one ring in its middle, where the town is, and a second way round that opens once. The town itself is four doors
 across; the drain and the sea bed add three. Low Street runs north, straight at the far light. The stair climbs east out of it,
-the gate leads east into the yard, and the Cone and the Cooling House stand side by side behind that. The drain goes down from the
-Cone and out to sea.
+the gate leads east into the yard, and the Cone and the Cooling House stand side by side behind that. The drain goes down from
+the Cone and out to sea.
 
 | Door | Shut while | What the player is told |
 |---|---|---|
@@ -373,77 +377,78 @@ Cone and out to sea.
 | First Glasshouse to Long Ebb | from S11 (`noll_found`) | the sea is behind it |
 
 After S16 the whole town is open again at low water, with new things to say everywhere and the sea gone from the stair. That is
-the walk back to S17 and S18. Walked on paper in the order of the beats, with every gate above: each scene can be reached from the
-one before it, no room goes unused, and at the end the town is open and the way out to sea is shut.
+the walk back to S17 and S18. Walked on paper in the order of the beats, with every gate above: each scene can be reached from
+the one before it, no room goes unused, and at the end the town is open and the way out to sea is shut.
 
 ### Room by room
 
 **1. The Post Road.** *Being small under a great deal of sky, on ground that is only lent.* The player walks east on a raised
-strip of cobbles, past the posts, with pools on both sides. The first half has nothing in it but posts and sky; the town comes in
-with the second. The posts stand north of the strip so that their name boards face the walker, and three can be read. S01 plays
-two thirds of the way along and S18 at the east end, both on open floor 900 by 500 round (700, -600). A pool hides a find. The new
-post is a painted piece that appears with `relit`.
+strip of cobbles, past the posts, with pools on both sides. The first half has nothing in it but posts and sky; the town comes
+in with the second. The posts stand north of the strip so that their name boards face the walker, and three can be read. S01
+plays two thirds of the way along and S18 at the east end, both on open floor 900 by 500 round (700, -600). A pool hides a find.
+The new post is a painted piece that appears with `relit`.
 
-**2. Low Street.** *Standing on the bottom of the sea while it is out.* The Line runs along every wall at 700, half as high again
-as Quina. Back right is the Hoist House, set into the foot of the terrace; on the right the first steps of the Tide Stair; at the
-back left the street runs out over the sand between two rows of lamps. The roped funnel is where the paving stops. The middle,
-1,200 by 600, stays open: six people and the pair stand there in S02, and the long table in S17 (painted, with its floor closed,
-by `relit`). Front right, a cellar hatch in the paving, with two Clippers under it for whoever wants a fight.
+**2. Low Street.** *Standing on the bottom of the sea while it is out.* The Line runs along every wall at 700, half as high
+again as Quina. Back right is the Hoist House, set into the foot of the terrace; on the right the first steps of the Tide Stair;
+at the back left the street runs out over the sand between two rows of lamps. The roped funnel is where the paving stops. The
+middle, 1,200 by 600, stays open: six people and the pair stand there in S02, and the long table in S17 (painted, with its floor
+closed, by `relit`). Front right, a cellar hatch in the paving, with two Clippers under it for whoever wants a fight.
 
 **3. The Hoist House.** *A home that has been emptied upward.* Everything the family owns hangs at head height on one platform,
-and Jory is still cranking. What is left below stands under water twice a day: the winch, a washtub with an upturned glass in it,
-and on the back wall Noll's lamp on its bracket, thirteen strokes scratched beside it, and the stave with its number. S03 plays on
-arrival. It ends in the dark with the sound of water under the door, and the next picture is the terrace. A net on the wall hides
-a find. On the last morning the bracket is empty.
+and Jory is still cranking. What is left below stands under water twice a day: the winch, a washtub with an upturned glass in
+it, and on the back wall Noll's lamp on its bracket, thirteen strokes scratched beside it, and the stave with its number. S03
+plays on arrival. It ends in the dark with the sound of water under the door, and the next picture is the terrace. A net on the
+wall hides a find. On the last morning the bracket is empty.
 
 **4. The Tide Stair.** *The edge.* From the street the stair climbs in two flights, 0 to 450 to 900, to a terrace with a low
 parapet on its west side. Along the terrace, from left to right: the post with the dated marks, the Hoist House's roof door, a
-holed boat, the tide bell, the tide house with the log on its desk, and the gate under its beam, with one low peg beside it where
-Noll had to hang his apron every evening. S04 plays at the parapet. It ends by loading the room again, and the man who stood in
-the gate is gone. In the tide house lies the log. Until S07 Perran sits over it himself; after that it asks which night to turn
-to: a summer night (clear, nothing to see), the last spring tide, or the night of the autumn ebb. The right one loads the room
-again with S08 waiting. Anybody who climbs up before S03 sees the street dry and the gate barred. Low Street lies 900 below and
-1,290 across.
+holed boat, the tide bell, the tide house with the log on its desk, and the gate under its beam, with one low peg beside it
+where Noll had to hang his apron every evening. S04 plays at the parapet. It ends by loading the room again, and the man who
+stood in the gate is gone. In the tide house lies the log. Until S07 Perran sits over it himself; after that it asks which night
+to turn to: a summer night (clear, nothing to see), the last spring tide, or the night of the autumn ebb. The right one loads
+the room again with S08 waiting. Anybody who climbs up before S03 sees the street dry and the gate barred. Low Street lies 900
+below and 1,290 across.
 
-**5. Cullet Yard.** *The most colorful place in the zone, and nobody says good morning.* Seen from high up: a white yard, heaps of
-blue, sea-green, clear and bottle-green glass, and no amber. The gate is in the west wall, the Cone's arch and the Cooling House's
-door at the back, Kerra's table in front, the notice on the wall to the left. She sells what the queen's fleet has washed in,
-which is why a glass town has staffs and armor. S05 plays a few steps inside the gate. The heaps stand 450 apart. The player
-crosses it four times, and each time it is another yard: silent; then full of talk about tonight's tide; then with Low Street's
-first bundles coming through the gate; and on the last morning empty, because everybody is down in the street. This is the room to
-cut if ten are too many.
+**5. Cullet Yard.** *The most colorful place in the zone, and nobody says good morning.* Seen from high up: a white yard, heaps
+of blue, sea-green, clear and bottle-green glass, and no amber. The gate is in the west wall, the Cone's arch and the Cooling
+House's door at the back, Kerra's table in front, the notice on the wall to the left. She sells what the queen's fleet has
+washed in, which is why a glass town has staffs and armor. S05 plays a few steps inside the gate. The heaps stand 450 apart. The
+player crosses it four times, and each time it is another yard: silent; then full of talk about tonight's tide; then with Low
+Street's first bundles coming through the gate; and on the last morning empty, because everybody is down in the street. This is
+the room to cut if ten are too many.
 
-**6. The Cone.** *Opening an oven door.* Three furnaces in a half ring with green mouths, a floor that shines, and brick going up
-out of the picture. In front of the middle one the bench, and beside it Noll's stool with a glass float tied to it. Back left the
-arch and the grille of the Ash Drain; on the right the oven's tunnel goes through the wall into the Cooling House. The front,
-1,000 by 600, stays open for S06 and S16. A gap behind the third furnace hides a find.
+**6. The Cone.** *Opening an oven door.* Three furnaces in a half ring with green mouths, a floor that shines, and brick going
+up out of the picture. In front of the middle one the bench, and beside it Noll's stool with a glass float tied to it. Back left
+the arch and the grille of the Ash Drain; on the right the oven's tunnel goes through the wall into the Cooling House. The
+front, 1,000 by 600, stays open for S06 and S16. A gap behind the third furnace hides a find.
 
 **7. The Cooling House.** *The one room where nobody is from above or from below.* An oven the length of the back wall: glass
 cools at one end and supper bakes at the other. A table, a bed, Mizzle by the warm bricks, six glass frogs on a shelf. S07, S09
 and S13 play here. From S09 on it is full: the same room with Low Street's people and bundles in it, six of them and the cook.
 
-**8. The Ash Drain.** *Quina's larder.* A brick culvert, whitewashed by ash, hung with drips of old glass that have run down from
-the furnaces for two hundred years. Three creatures out of Quina's own home marsh live in it, at three fixed spots, and Quina can
-learn something from each. Halfway, a wheel on the left: it empties the sump, and that is the only way across. What was sitting in
-the sump is the third fight. On the shelf above it is a chest. Then the sill, Mundy, and the evening. No fight between that save
-and the boss.
+**8. The Ash Drain.** *Quina's larder.* A brick culvert, whitewashed by ash, hung with drips of old glass that have run down
+from the furnaces for two hundred years. Three creatures out of Quina's own home marsh live in it, at three fixed spots, and
+Quina can learn something from each. Halfway, a wheel on the left: it empties the sump, and that is the only way across. What
+was sitting in the sump is the third fight. On the shelf above it is a chest. Then the sill, Mundy, and the evening. No fight
+between that save and the boss.
 
-**9. The Long Ebb.** *The picture the zone was made for.* The drain comes out at the left edge, in a bank of old brick. The first
-half is a walk over wet sand between the stubs of the first town's walls, with the lit dome ahead and its light lying toward the
-walker. The sea is out of sight; two moons stand over where it went. Then the Lodger's funnel, across the way. S10 starts some 700
-before it, on a strip that cannot be walked round. The floor is bare for 3,000 by 900, because the battle's ground will be made
-from it. When the fight is won the room loads again and the creature is gone, with one claw standing out of the sand (painted, by
-`lodger_down`): nobody stands about after losing.
+**9. The Long Ebb.** *The picture the zone was made for.* The drain comes out at the left edge, in a bank of old brick. The
+first half is a walk over wet sand between the stubs of the first town's walls, with the lit dome ahead and its light lying
+toward the walker. The sea is out of sight; two moons stand over where it went. Then the Lodger's funnel, across the way. S10
+starts some 700 before it, on a strip that cannot be walked round. The floor is bare for 3,000 by 900, because the battle's
+ground will be made from it. When the fight is won the room loads again and the creature is gone, with one claw standing out of
+the sand (painted, by `lodger_down`): nobody stands about after losing.
 
-**10. The First Glasshouse.** *Small, warm, and too quiet.* The nearest camera in the zone: people are drawn nearly twice as tall
-as in the Cone, from the same angle, so that it reads as the same room grown small. The hearth, Noll from behind, his letters on a
-chest at the left, the bottles on a ledge at the right, the glass going up into the dark. The door is behind the player. After S11
-the player has the room to themselves: the bottles can be counted and the letters read, and the reading is what S12 waits for. S14
-is Vivi alone, and when it starts there is a green lamp above the glass that was not there before (painted, by `fires_out`).
+**10. The First Glasshouse.** *Small, warm, and too quiet.* The nearest camera in the zone: people are drawn nearly twice as
+tall as in the Cone, from the same angle, so that it reads as the same room grown small. The hearth, Noll from behind, his
+letters on a chest at the left, the bottles on a ledge at the right, the glass going up into the dark. The door is behind the
+player. After S11 the player has the room to themselves: the bottles can be counted and the letters read, and the reading is
+what S12 waits for. S14 is Vivi alone, and when it starts there is a green lamp above the glass that was not there before
+(painted, by `fires_out`).
 
-**11. The Cone, the fires out.** One scene long. The same floor and the same camera, and a picture with one light in it. The floor
-is wet from the start: the water itself is heard and told, not seen to come. The cut from here back to the Cone is the relighting,
-because a scene cannot light a painted furnace.
+**11. The Cone, the fires out.** One scene long. The same floor and the same camera, and a picture with one light in it. The
+floor is wet from the start: the water itself is heard and told, not seen to come. The cut from here back to the Cone is the
+relighting, because a scene cannot light a painted furnace.
 
 ## Cameras
 
@@ -461,54 +466,55 @@ looking a little upward to looking down at 54. This zone uses 6, 14, 27, 28, 36 
 | `cave` | 36 | one screen | the Ash Drain | Vivi 32 to 36 | played in both zones |
 | `high` | 48 | one screen | Cullet Yard | the heaps are a pattern only from above. Vivi 23 to 25, the smallest he gets | played at Highgale (the Lift Landing) |
 
-**If a new one fails on its scratch room.** `flat` falls back to Highgale's `low` on one screen, and the walk gets shorter. `hall`
-and `hearth` fall back to `int`, and the Cone loses its height. **`shore` has no good way back:** from 28 degrees there is no
-horizon and so no far light, and the light would need a picture of its own. So `shore` is tried first.
+**If a new one fails on its scratch room.** `flat` falls back to Highgale's `low` on one screen, and the walk gets shorter.
+`hall` and `hearth` fall back to `int`, and the Cone loses its height. **`shore` has no good way back:** from 28 degrees there
+is no horizon and so no far light, and the light would need a picture of its own. So `shore` is tried first.
 
-**Three wide canvases** (Highgale has five): the walk in, the edge of the sea, and the walk out to the boss. Each second half has
-its own subject, written in its row.
+**Three wide canvases** (Highgale has five): the walk in, the edge of the sea, and the walk out to the boss. Each second half
+has its own subject, written in its row.
 
-**What had to be moved while planning.** The check puts every subject through its camera. It caught the hoisted furniture (cut off
-at the top), the lamps under the water and the glass frogs (cut off at the edge of the window), and the far light (8 pixels high,
-too small to be seen as itself). All are moved or enlarged.
+**What had to be moved while planning.** The check puts every subject through its camera. It caught the hoisted furniture (cut
+off at the top), the lamps under the water and the glass frogs (cut off at the edge of the window), and the far light (8 pixels
+high, too small to be seen as itself). All are moved or enlarged.
 
 ## How the tide is made
 
 Half the town goes under in one picture, the Tide Stair, seen from above. No room is flooded with the player in it, and no room
 below the Line is painted twice: nobody can be there.
 
-1. The room is painted at low water. The same scene is rendered again with the sea at 700 over the street, and what differs is cut
-   out as layers that lie behind everybody on the terrace.
+1. The room is painted at low water. The same scene is rendered again with the sea at 700 over the street, and what differs is
+   cut out as layers that lie behind everybody on the terrace.
 2. A `[[mechanism]]` with the flag `tide_in` and nothing to press shows those layers and closes the floor at the foot of the
    stair. It is replayed on every entry, so it holds through saving and loading.
 3. S03 sets the flag in the Hoist House, and the stair is the next room to load. The player never sees a picture change.
 4. S15 clears it, and the next morning the street lies there again.
 
-This is the cheap way: one room, one id, no second set of doors. The kit has it, and it has worked on test rooms (30965 and 30967)
-but never in a painted one. **Its price is that the sea stands still:** a painted loop cannot be made to wait for a flag. If a
-still sea looks dead on the scratch room, the high tide becomes a room of its own (31011), with moving water, a second id and a
-second door behind the first in the yard.
+This is the cheap way: one room, one id, no second set of doors. The kit has it, and it has worked on test rooms (30965 and
+30967) but never in a painted one. **Its price is that the sea stands still:** a painted loop cannot be made to wait for a flag.
+If a still sea looks dead on the scratch room, the high tide becomes a room of its own (31011), with moving water, a second id
+and a second door behind the first in the yard.
 
-The same means makes six smaller changes without a new room: the claw in the sand, the green lamp over the glass, and on the last
-morning the beam off the gate, the table in the street, the empty bracket and the new post. If the block should fail, each of them
-can be told by a line of text, except the table, which would have to be left out.
+The same means makes six smaller changes without a new room: the claw in the sand, the green lamp over the glass, and on the
+last morning the beam off the gate, the table in the street, the empty bracket and the new post. If the block should fail, each
+of them can be told by a line of text, except the table, which would have to be left out.
 
-What a flag changes is seen when a room loads. So where a room has to change with the party standing in it (S04, S10, and the page
-of the log before S08), the scene ends by loading the same room again, under a fade. Black Lantern Village does that in HM_ELDER.
+What a flag changes is seen when a room loads. So where a room has to change with the party standing in it (S04, S10, and the
+page of the log before S08), the scene ends by loading the same room again, under a fade. Black Lantern Village does that in
+HM_ELDER.
 
 ## What the story remembers
 
 The zone is a New Game of its own, like the other two. So the game's story counter is free, and people read it: S01 sets it to
-100, S02 to 200, and so on up to 1,800. A person's row can take only one flag, but a first and a last number, and in a town where
-everybody has something new to say after each tide that saves a flag for every pair of lines. Doors, painted pieces and scenes
-read flags: the 18 shared ones in `zone.toml`, from 11000 up. Finds, fights and the sluice use the 8 that each room has, from
-10800 up. Neither of our zones uses the counter yet (`examples/stolen-ember` does), so it is on the list of things to try.
+100, S02 to 200, and so on up to 1,800. A person's row can take only one flag, but a first and a last number, and in a town
+where everybody has something new to say after each tide that saves a flag for every pair of lines. Doors, painted pieces and
+scenes read flags: the 18 shared ones in `zone.toml`, from 11000 up. Finds, fights and the sluice use the 8 that each room has,
+from 10800 up. Neither of our zones uses the counter yet (`examples/stolen-ember` does), so it is on the list of things to try.
 
 ## Fights and rests
 
 **Working settings, as at Highgale:** hard; tuned for battle speed 5, where commands play together; a lost fight is a Game Over,
-back to the last save. Set fights at named spots and no random ones: none can start in the first 2,400 units after a door, and few
-of these rooms are longer. Levels and HP below are the stock fights' own; the copies get theirs in this zone's `BALANCE.md`.
+back to the last save. Set fights at named spots and no random ones: none can start in the first 2,400 units after a door, and
+few of these rooms are longer. Levels and HP below are the stock fights' own; the copies get theirs in this zone's `BALANCE.md`.
 
 | Fight, save, bed or shop | Room, and the spot | What starts it | The battle it copies | Flag |
 |---|---|---|---|---|
@@ -532,12 +538,12 @@ of these rooms are longer. Levels and HP below are the stock fights' own; the co
   Wind, which this pair would have from the start (a cost of 0 in Quina's learn list; the kit can write that, and nobody has
   played it).
 
-**A first look, not a proposal** ([`balance/first-look.toml`](balance/first-look.toml), 400 tries each). Both at level 22 in shop
-gear, in the kit's fight simulator. Against the stock antlion Vivi alone ends the fight with three Blizzaras, in 46 seconds. Given
-12,000 HP it still loses every time, in about 160 seconds, and by then Vivi has spent 96 of his 106 MP. So more HP is not the way
-to make this a boss: it needs sharper teeth, and the fight needs work for Quina. **Quina did no damage in either:** the simulator
-does not know the formula for forks, and its careful player heals only with potions. No number for this pair means anything until
-that is mended.
+**A first look, not a proposal** ([`balance/first-look.toml`](balance/first-look.toml), 400 tries each). Both at level 22 in
+shop gear, in the kit's fight simulator. Against the stock antlion Vivi alone ends the fight with three Blizzaras, in 46
+seconds. Given 12,000 HP it still loses every time, in about 160 seconds, and by then Vivi has spent 96 of his 106 MP. So more
+HP is not the way to make this a boss: it needs sharper teeth, and the fight needs work for Quina. **Quina did no damage in
+either:** the simulator does not know the formula for forks, and its careful player heals only with potions. No number for this
+pair means anything until that is mended.
 
 ## Not yet played anywhere
 
@@ -560,15 +566,15 @@ Each gets a scratch room before any real room is blocked out. Vivi has been walk
 
 **What the kit lacks, in the order it is needed:**
 
-1. *The fight simulator:* the damage formula of forks, a careful player who casts White Wind, the antlion's Sandstorm. After that
-   Vivi's and Quina's spells are timed in the game, as Freya's and Steiner's were.
-2. *Footsteps* for a leader who is not Zidane. The kit hangs them on his walk; from its code Vivi and Quina would walk in silence.
-   Nobody has listened yet.
+1. *The fight simulator:* the damage formula of forks, a careful player who casts White Wind, the antlion's Sandstorm. After
+   that Vivi's and Quina's spells are timed in the game, as Freya's and Steiner's were.
+2. *Footsteps* for a leader who is not Zidane. The kit hangs them on his walk; from its code Vivi and Quina would walk in
+   silence. Nobody has listened yet.
 3. *The art runner:* render a room twice, with one thing in it switched, and cut the difference into layers.
 
-**What the art has to build new.** Nothing in the shared builders makes brick, a furnace, blown glass, open water with things seen
-through it, wet sand and salt crust, walls with shells and weed up to a line, or heaps of broken glass. Rope, barrels, a winch,
-stone steps, a bell in its frame, still water in a basin and an upturned hull are there.
+**What the art has to build new.** Nothing in the shared builders makes brick, a furnace, blown glass, open water with things
+seen through it, wet sand and salt crust, walls with shells and weed up to a line, or heaps of broken glass. Rope, barrels, a
+winch, stone steps, a bell in its frame, still water in a basin and an upturned hull are there.
 
 ## How it gets made
 
@@ -591,8 +597,8 @@ the blockout, the owner playing the blockout, two pilots before the kit is froze
 | 10 | Final lines, staging, balance, one scene a commit | the zone | Opus, with the owner's words | the owner walks it from New Game to the ending |
 
 - **Blockout order:** Low Street, the Hoist House, the yard, the Cone (its dark state is a copy, wired at once), the Cooling
-  House, the drain, the First Glasshouse, the Long Ebb, the Tide Stair, the Post Road. Of two rooms that show each other, the one
-  that settles the shared thing comes first (the `[[pair]]` rows).
+  House, the drain, the First Glasshouse, the Long Ebb, the Tide Stair, the Post Road. Of two rooms that show each other, the
+  one that settles the shared thing comes first (the `[[pair]]` rows).
 - **Art order after the pilots:** the Tide Stair first, because both sides meet in it and it holds the sea; the dark Cone in the
   same sitting as the Cone; the Long Ebb once the water and the glass have been through three rooms, and not last.
 - **One agent a room**, one room at a time, with a written brief. Fights and balance go to one agent for the whole zone, and to
@@ -607,17 +613,19 @@ the blockout, the owner playing the blockout, two pilots before the kit is froze
 - **What will the player remember?** A glass dome lit from inside, on the bare sea floor at dusk. And supper in it, three places
   laid, with the tide going over the roof.
 - **What do they know at the end that they could have guessed at the start?** That the light was Noll's. The lamp nobody fills,
-  the log and the number on the bottle all said so. And what the other half of the letter says: that she can let the fire go out.
+  the log and the number on the bottle all said so. And what the other half of the letter says: that she can let the fire go
+  out.
 - **Which room is it all for?** The Long Ebb. It has a wide canvas, the most open floor, the only dusk and the only boss.
-- **Which room could be cut?** Cullet Yard. The gate would lead straight into the Cone, and the zone would lose its shop, its one
-  view from above and the cold welcome.
+- **Which room could be cut?** Cullet Yard. The gate would lead straight into the Cone, and the zone would lose its shop, its
+  one view from above and the cold welcome.
 
 **Beside a real place.** A settlement in the original game has about ten rooms, two ways round, four doors from end to end, 18
-people, one save and two shops. Glasswick has ten rooms, one way round and a second that opens once, 15 people, two saves and one
-shop. It is seven doors long, because it is a town with a road out to sea at its end, and the second save stands beside the boss.
+people, one save and two shops. Glasswick has ten rooms, one way round and a second that opens once, 15 people, two saves and
+one shop. It is seven doors long, because it is a town with a road out to sea at its end, and the second save stands beside the
+boss.
 
-**What keeps it from being the lantern village again.** That story is about a light that is gone and has to be brought back. This
-one is about a fire that nobody dares to put out.
+**What keeps it from being the lantern village again.** That story is about a light that is gone and has to be brought back.
+This one is about a fire that nobody dares to put out.
 
 ## Open questions
 
@@ -641,5 +649,11 @@ townspeople who speak plainly, without a dialect.
 
 ## Warnings left standing
 
-`py tools/zone.py check` on this plan: 0 errors, 0 warnings, 0 notes. (It gave one when the plan was handed in: that S16 plays in the
-Cone after the fires went out. S15 lights them again, and the check could not be told that; a beat has a `clears` for it since.)
+`py tools/zone.py check` on this plan: 0 errors, 0 warnings, 1 note.
+
+| What it says | Why it stands |
+|---|---|
+| S13 to S16: nobody says what the player does in them, do they only watch? | They do. Four scenes follow each other between the supper and the morning, and the player walks in none. One reader of the trial called S11 to S16 "close to one long scene", and the other found "little to do after the fight". Whoever takes this plan up has to mend it first, for instance by letting the player draw the three fires as the Gaffer's hands, or row out with Perran |
+
+(Two columns of a beat are younger than the plan and were filled in afterwards from its own paragraphs: `does`, and `clears`,
+without which the check held that S16 plays in the Cone after the fires went out.)
