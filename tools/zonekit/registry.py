@@ -54,7 +54,7 @@ OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a 
 # otherwise switch its check off without a word
 COLUMNS = {
     "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
-    "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes",
+    "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags",
     "beat": "id room leader light what needs sets needed",
     "show": "room what at high from faces sunlit",
     "gap": "room what width cross",
@@ -109,9 +109,17 @@ class Zone:
     def slug(self):
         return self.dir.name
 
+    @property
+    def flag_span(self):
+        """(first, last) of all the rooms' own blocks, as far as the last room that has flags of its own; None without a flag_base."""
+        if self.flag_base is None:
+            return None
+        rooms = max((n for n, r in enumerate(self.rooms.values(), 1) if not r.get("no_flags")), default=0)
+        return self.flag_base, self.flag_base + self.flags_per_room * rooms - 1
+
     def flag_window(self, key):
         """The room's own block of flags, by its place in the order (the campaign's rule): (first, last) or None."""
-        if self.flag_base is None:
+        if self.flag_base is None or self.rooms[key].get("no_flags"):
             return None
         lo = self.flag_base + self.order.index(key) * self.flags_per_room
         return lo, lo + self.flags_per_room - 1

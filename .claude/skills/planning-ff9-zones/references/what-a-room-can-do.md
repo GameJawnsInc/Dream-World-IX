@@ -107,8 +107,10 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
 
 1. **A row takes one flag: set, or clear, not both.** Twelve of the 28 scenes in Highgale's `story.toml` need both.
    Give such a scene one flag that means "it may play now": the scene before sets it, the scene itself clears it
-   (`drip_ready` in the Rain Hall, `cdb9f4754`). Beside a flag, a row can ask only for the game's story counter
-   (`requires_scenario`, `scenario_min`, `scenario_max`), which neither zone uses.
+   (`drip_ready` in the Rain Hall, `cdb9f4754`). Beside a flag, a row can ask only for the game's story counter: a scene
+   takes `requires_scenario` and `set_scenario`, a person `scenario_min` and `scenario_max`; doors and look-at words read
+   flags only. A zone that is a New Game of its own can count its whole story with it, as `examples/stolen-ember` does with
+   100, 200, 300 (the engine itself looks at the number from 3170 up). Neither zone uses it yet.
 2. **Who stands in a room, and which scenes wait there, is settled when it loads.** End a scene that changes who is there
    with `then_warp` into the same room (HM_ELDER). Doors, `[[event]]` words and menu rows read their flag when used. An
    `[[event]]` that sets a flag also brings in, at once, the people who wait for it (read in the code, tried in neither zone).

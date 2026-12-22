@@ -108,6 +108,7 @@ name = "HG_YARD_H"
 state_of = "yard"
 from = "hunters_landed"
 changes = "the hunters' airship stands on the drill square; high grey cloud, no cast shadows but the ship's"
+by_scene = true                    # S16 brings the party here from the Signal Tower; no door does
 leader = "steiner"
 light = "overcast"
 save = true                        # Mothie still serves with the airship on the yard (BALANCE.md, *The rests*)

@@ -126,7 +126,7 @@ def check_flags(zone, camps=()):
     if zone.flag_base is None:
         yield Finding("warning", "flags", "no flag_base: every room needs its own block of story flags, clear of other campaigns'")
         return
-    lo, hi = zone.flag_base, zone.flag_base + zone.flags_per_room * len(zone.rooms) - 1
+    lo, hi = zone.flag_span
     if zone.story_flags is not None and lo <= zone.story_flags <= hi:
         yield Finding("error", "flags", f"story_flags starts at {zone.story_flags}, inside the rooms' own blocks ({lo}-{hi})")
     for name, a, b, _ids in camps:
@@ -138,7 +138,7 @@ def check_flags(zone, camps=()):
 def check_shared_flags(zone):
     """The flags the whole zone shares have one number each, here and in every room that names them."""
     number, taken = {}, {}
-    lo, hi = (None, None) if zone.flag_base is None else (zone.flag_base, zone.flag_base + zone.flags_per_room * len(zone.rooms) - 1)
+    lo, hi = zone.flag_span or (None, None)
     for f in zone.flags:
         name, n = f.get("name"), f.get("index")
         if not _said(name) or not isinstance(n, int):
@@ -321,7 +321,7 @@ def check_states(zone, story_flags_set=None):
             yield Finding("warning", key, f"no beat sets the flag {flag}")
         single = [f"{src}.{ex} (entrance {ent})" for src, room in zone.rooms.items() for ex, (dst, ent) in room["exits"].items()
                   if dst == of and zone.base(src) != of and (key, ent) not in room["exits"].values()]
-        if single:
+        if single and not r.get("by_scene"):
             yield Finding("warning", key, f"these doors lead to {of} whatever has happened: {', '.join(single)}. Each needs a second door just behind "
                                           f"it, to {key} by the same entrance: the first shut and the second open once {flag or 'the flag'} is set. Never on "
                                           "one spot: the engine asks only the first zone the player stands in, and the other is dead")

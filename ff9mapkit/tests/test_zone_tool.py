@@ -212,6 +212,7 @@ def _story(scene="", rest=""):
 
 OTHER = ('[zone]\ntitle = "O"\nprefix = "OO"\nentry = "a"\n[[room]]\nkey = "a"\nid = 32002\n[[battle]]\nid = 32001\nname = "OO_FIGHT"\n')
 CAMP = '[campaign]\nname = "Try"\nmod_folder = "{0}"\nflag_base = {1}\nflags_per_field = {2}\n[[field]]\nname = "{3}"\nid = 32000\n'
+BEHIND = '[[room]]\nkey = "well"\nid = 32005\ntitle = "Try, the well"\nexits = { to_cave = ["cave", 3] }\nsubject = "water"\nleader = "vivi"\nsave = true\n'
 TWO_STATES = ('[[beat]]\nid = "S01"', '[[room]]\nkey = "hub_last"\nid = 32004\nstate_of = "hub"\nfrom = "flood"\nchanges = "dry again"\nexits = '
                                      '{ to_start = ["start", 1], to_cave = ["cave", 1] }\nleader = "vivi"\n\n[[beat]]\nid = "S01"')
 
@@ -291,6 +292,8 @@ CASES = [
     ("a boss and no save", _edit("save = true\n", ""), "warning", "no save anywhere"),
     ("a boss two doors from the save", _files({}, SOUND.replace("save = true\n", "").replace('subject = "the way in"', 'subject = "the way in"\nsave = true')),
      "warning", "the nearest save is 2 doors away (start)"),
+    ("a save behind the boss", _files({}, SOUND.replace("save = true\n", "").replace('to_hub_after = ["hub_after", 2] }', 'to_hub_after = ["hub_after", 2], '
+                                                                                     'to_well = ["well", 1] }') + BEHIND), "note", "(well) lies behind it"),
     ("a save the room's file lacks", _files(_room("hub")), "note", "the room's file has none yet"),
     # what the pictures must show
     ("a thing in no room", _edit('[[show]]\nroom = "start"', '[[show]]\nroom = "attic"'), "error", "no room is called 'attic'"),
@@ -375,6 +378,18 @@ def test_a_view_that_goes_one_way_only_asks_the_room_that_looks(tmp_path):
     assert not any("does not change" in f.text for f in _run(tmp_path, seen.replace("one_way = true", 'one_way = true\nunseen = ["flood"]')))
     looks = seen.replace('rooms = ["hub", "start"]', 'rooms = ["start", "hub"]')
     assert not any("does not change" in f.text for f in _run(tmp_path, looks))
+
+
+def test_a_room_only_a_scene_reaches_and_a_room_without_flags(tmp_path):
+    shut = SOUND.replace(', to_hub_after = ["hub_after", 1] }', " }").replace(', to_hub_after = ["hub_after", 2] }', " }")
+    assert any("second door just behind it" in f.text for f in _run(tmp_path, shut))
+    assert not any("second door" in f.text for f in _run(tmp_path, shut.replace('from = "flood"', 'from = "flood"\nby_scene = true')))
+    full = SOUND.replace("story_flags = 12100", "story_flags = 12024").replace("index = 12100", "index = 12024").replace("index = 12101", "index = 12025")
+    assert any("inside the rooms' own blocks (12000-12031)" in f.text for f in _run(tmp_path, full))
+    late = full.replace('from = "flood"', 'from = "flood"\nno_flags = true')
+    assert not [str(f) for f in _run(tmp_path, late) if f.level == "error"]
+    z = registry.load(_zone(tmp_path, late))
+    assert z.flag_span == (12000, 12023) and z.flag_window("hub_after") is None and z.flag_window("cave") == (12016, 12023)
 
 
 def test_sun_is_promised_only_where_it_falls(tmp_path):
