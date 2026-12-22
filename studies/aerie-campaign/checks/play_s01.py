@@ -19,9 +19,9 @@ ROOM = 31700
 OUT = HERE / "out" / "play_s01.json"
 
 LINES = [
-    "there we go", "get many v", "Halt! That armor", "Knights of Pluto", "Alexandros XVII", "after what you lot",
+    "there we go", "get many v", "Halt! That armor", "Knights of Pluto", "Garnet Til Alexandros", "after what you lot",
     "He is with me", "Dragon Knights of Burmecia", "Lady Freya", "Forgive me", "rumors were true",
-    "oversaw this exodus", "Up the stair", "small group", "Alexandrian scourge", "values of Alexandria",
+    "oversaw this exodus", "Up the stair", "fled to Cleyra", "small group", "Alexandrian scourge", "values of Alexandria",
     "blinded by my duty", "means you no harm",
 ]
 
