@@ -7,6 +7,8 @@ Main_Init wiring (ATE + avail-flag + InitCode). No game required -- the .eb roun
 """
 from __future__ import annotations
 
+import pytest
+
 from ff9mapkit import data
 from ff9mapkit.content import ate, choice, region
 from ff9mapkit.eb import EbScript, disasm, edit, opcodes
@@ -125,6 +127,26 @@ def test_declarative_ate_builds_into_field(tmp_path):
     ws = [i for e in eb.entries if not e.empty for f in e.funcs
           for i in eb.instrs(f) if i.name == "WindowSync" and i.imm(1) == ate.WIN_ATE]
     assert ws and ws[0].imm(2) == ate_txids["prompt"]       # the winATE menu points at the collected prompt txid
+
+
+def test_a_row_names_its_flags(tmp_path):
+    """A row of the menu waits for a flag and sets one, by the names of [[flag]] rows: the same script as with the numbers. A name nobody defined is refused at load."""
+    from ff9mapkit.build import FieldProject, build_mod
+    from ff9mapkit.config import ModLayout
+    flags = '[[flag]]\nname = "bells_down"\nindex = 8800\n[[flag]]\nname = "watched"\nindex = 8801\n'
+    row = '{ text = "Watch A", reply = "You watched A.", requires_flag = %s, set_flag = [%s, 1] }'
+    eb = []
+    for n, names in enumerate((('"bells_down"', '"watched"'), (8800, 8801))):
+        p = tmp_path / f"{n}.field.toml"
+        p.write_text(_ATE_TOML.replace('{ text = "Watch A", reply = "You watched A." }', row % names) + flags, encoding="utf-8")
+        project = FieldProject.load(p)
+        assert project.raw["ate"]["options"][0]["requires_flag"] == 8800 and project.raw["ate"]["options"][0]["set_flag"] == [8801, 1]
+        build_mod([project], tmp_path / f"mod{n}", mod_name="FF9CustomMap")
+        eb.append(ModLayout(tmp_path / f"mod{n}").eb_path("us", "EVT_ATEROOM.eb.bytes").read_bytes())
+    assert eb[0] == eb[1]
+    p.write_text(p.read_text(encoding="utf-8").replace("requires_flag = 8800", 'requires_flag = "bels_down"'), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown flag name 'bels_down'. Did you mean: bells_down"):
+        FieldProject.load(p)
 
 
 def test_no_ate_block_is_byte_identical(tmp_path):

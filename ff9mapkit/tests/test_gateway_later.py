@@ -380,6 +380,7 @@ def test_overlapping_doors_that_are_not_one_spot_are_still_reported(tmp_path):
     ('requires_flag_clear = "bells_down"\nlater = [{ requires_flag = "bells_down", to = 30006 }]\n', "shuts when flag"),
     ('requires_flag = "bells_down"\nlater = [{ requires_flag = "bells_down", to = 30006 }]\n', "never leads to 30005"),
     ("later = [{ requires_flag = 8801, to = 30006 }, { requires_flag = 8801, to = 30007 }]\n", "never leads to 30006"),
+    ('requires_flag = "bells_down"\nlater = [{ requires_flag = "bells_down", to = 30005 }]\n', "to 30005, where it leads anyway. That row does nothing"),
 ])
 def test_check_names_a_destination_nobody_can_reach(tmp_path, extra, needle):
     setter = '\n[[event]]\nname = "e"\nset_flag = ["bells_down", 1]\nzone = [[600, -600], [800, -600], [800, -800], [600, -800]]\n'

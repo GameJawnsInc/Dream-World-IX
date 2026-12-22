@@ -983,6 +983,22 @@ def test_scene_multicam_keeps_the_field_camera_logic_on_camera_0():
     assert "entry_settle" not in cam[0] and cam[0]["control_direction"] == 2
 
 
+
+@pytest.mark.parametrize("table", ["npc", "gateway", "event", "marker"])
+def test_a_list_table_in_one_bracket_is_refused_not_lost(tmp_path, table):
+    # with a scene.toml beside it the join walked over the table's KEYS, found no row and dropped it without a word (a door that
+    # never turned, a person who was not there); without one, validate stopped on "'str' object has no attribute 'get'"
+    f = tmp_path / "a.field.toml"
+    f.write_text(f'[field]\nid = 30011\nname = "A"\narea = 11\n[{table}]\nname = "x"\n', encoding="utf-8")
+    for scene in (False, True):
+        if scene:
+            (tmp_path / "a.scene.toml").write_text(f'[[{table}]]\nname = "x"\npos = [0, 0]\n', encoding="utf-8")
+        with pytest.raises(ValueError, match=rf"a.field.toml: \[{table}\] is written with one bracket. Write \[\[{table}\]\]"):
+            FieldProject.load(f)
+    f.write_text(f.read_text(encoding="utf-8").replace(f"[{table}]", f"[[{table}]]"), encoding="utf-8")
+    assert [r["name"] for r in FieldProject.load(f).raw[table]] == ["x"]
+
+
 def test_explicit_scene_file_reference(tmp_path):
     s = tmp_path; _png(s / "floor.png")
     (s / "logic.field.toml").write_text(_LOGIC + '\n[scene]\nfile = "myscene.toml"\n', encoding="utf-8")

@@ -191,8 +191,9 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
 - The lift in M1 is not a door out: the party never goes back down.
 - The Windpipe opens from the shrine's saddle, below the cut bridge, and comes out at the Roost.
 - **Epilogue:** HG_SHRINE_E's bridge is a door straight across to P6, the short way at last.
-- Later-state rooms replace their room in the door graph once their flag is set (HG_YARD_H from
-  `hunters_landed` until `evacuated`; the `_E` rooms from `bridge_rebuilt`).
+- The `_E` rooms replace theirs from `bridge_rebuilt` on: the doors that lead there get a `later` row each
+  (`py tools/zone.py check studies/aerie-campaign` names them). HG_YARD_H is entered by S16's scene alone, and no
+  door leads to it (`zone.toml`, `by_scene`).
 
 ### Room by room
 

@@ -23,17 +23,18 @@ or a bed. The first zone to want one tries it on a scratch room, with its own le
 | Wish | Block | Played | What it costs the plan |
 |---|---|---|---|
 | a door to another room | `[[gateway]]` | both zones | Each direction is its own row, with a `[[player.arrival]]` at the far end. One flag gate a row; a door to the overworld takes none |
-| a door that is shut and says so | `[[gateway]]` with `blocked` and `blocked_say` | test room | Turns the player back until a flag opens it. The village shut its gate with a person standing in it instead (HM_GATE) |
-| a door that leads elsewhere later | two `[[gateway]]` rows with opposite gates, one zone right behind the other | built only | Needed at every door into a room that comes back changed: [the-plan.md](the-plan.md), section 8. The rows stand below this table |
+| a door that is shut and says so | `[[gateway]]` with `blocked` and `blocked_say` | test room | Turns the player back until a flag opens it. A room nobody may enter before a flag is set says so in the plan (`from`: [the-plan.md](the-plan.md), section 8). The village shut its gate with a person standing in it instead (HM_GATE) |
+| a door that leads elsewhere later | `[[gateway]]` with `later` | test room (30971) | One door with one zone, and a list of flags and rooms in the order of the story: of the rows whose flag is set the last wins. The flag is read as the player walks in, so one that rises in this room turns the door at once. Every door into a room that comes back changed needs it: [the-plan.md](the-plan.md), section 8. The row stands below this table |
 | levels and stairs | the floor itself | Highgale (the Cloister climbs four terraces, 0 to 960) | A rise of 330 wants a run of 550 (`studies/aerie-campaign/blockout/BUILDING.md`). Two floors join only at the ends of a stair |
-| a ladder | `[[ladder]]` | test room | Floor at both ends, unless its top leaves the room. The climbing form (`navigable`) uses Zidane's clips unless you name others, and of the party only Zidane, Vivi, Garnet and Steiner have any. The plain form (`top`, `bottom`) shows no climb and puts any leader at the other end at a press |
+| a ladder | `[[ladder]]` | test room | Floor at both ends, unless its top leaves the room (into one that never comes back changed: a ladder cannot turn as a door does). The climbing form (`navigable`) uses Zidane's clips unless you name others, and of the party only Zidane, Vivi, Garnet and Steiner have any. The plain form (`top`, `bottom`) shows no climb and puts any leader at the other end at a press |
 | a jump over a gap | `[[jump]]` | test room | One row each way, and the gap left out of the floor. It plays Zidane's clip whoever leads. `lint` does not check that the landing is on floor |
-| a lift that is seen to move | `[[platform]]` | test room | It carries the player and nobody else. What moves is a 3D model, 4 a room at most; paint cannot. A long ride hides the player: keep it short, or end it in another room (`warp_to`) |
+| a lift that is seen to move | `[[platform]]` | test room | It carries the player and nobody else. What moves is a 3D model, 4 a room at most; paint cannot. A long ride hides the player: keep it short, or end it in another room (`warp_to`; one that never comes back changed) |
 | floor for people in scenes, not for the player | `[[surface]]` with `blocks = "player"` | test room | It marks whole triangles, so its edge is cut into the floor. No flag or lever lifts it |
 
-The two doors of a room that comes back changed, in the neighbor's `field.toml` (`zone.py rooms` writes them for a room that has
-no files yet; in a finished room do it by hand: one more exit in the plan, the doorway's strip cut in two, one behind the other,
-in `blockout/plans/<key>.py`, then `hm.py wire`). Their names are the two exits', and `zone.py check` looks for the flags:
+The door to a room that comes back changed, in the `field.toml` of the room the door stands in (`zone.py rooms` writes it for a
+room that has no files yet; in a finished room add it by hand). Its name is the exit's. Where it leads first, its entrance and its
+zone stay in the `scene.toml`, so the ground plan and the walked doorway do not change. `zone.py check` holds the row against the
+plan:
 
 ```toml
 [[flag]]
@@ -41,12 +42,8 @@ name = "bridge_rebuilt"
 index = 10555
 
 [[gateway]]
-name = "to_shrine"                        # the front strip: the room as it was
-requires_flag_clear = "bridge_rebuilt"
-
-[[gateway]]
-name = "to_shrine_e"                      # the strip behind it: the room as it has become
-requires_flag = "bridge_rebuilt"
+name = "to_shrine"
+later = [{ requires_flag = "bridge_rebuilt", to = 31715 }]        # HG_SHRINE_E, by the same entrance
 ```
 
 ## 3. Things to press
@@ -55,7 +52,8 @@ requires_flag = "bridge_rebuilt"
 |---|---|---|---|
 | words about a thing | `[[event]]` | both zones | Keep its zone 400 and more from anybody who talks, or the person answers (one case, Ondine and the telescope: Highgale's README). Where two zones overlap, the first takes every press, so two of these on one spot cannot take turns (section 10 has a way round) |
 | a question with answers | `[[choice]]` | village | On a person or a spot. A row can also give or take an item or gil, warp, pull a lever, open the save menu, or change the party (`ff9mapkit/docs/JOURNEYS.md`). One gate a row |
-| a lever, a lamp, a drawbridge | `[[mechanism]]` | test room | Both states are painted, each as `[[layers]]` of its own, and the floor that opens is cut to match: settle it before the blockout. Worked from its own spot, a `[[choice]]` row or an `[ate]` row, never by a scene |
+| a lever, a lamp, a drawbridge | `[[mechanism]]` | test room | Both states are painted, each as `[[layers]]` of its own, and the floor that opens is cut to match: settle it before the blockout. Worked from its own spot, a `[[choice]]` row, an `[ate]` row or a scene's step (`{ mechanism = "<name>" }`). The pull sets its flag |
+| a door that is seen to open | a `[[tile_animation]]` that a `[[mechanism]]` plays once | Highgale (the Spur Gate, at the end of S11) | A few pictures of the whole doorway in one layer: shut, and on the way. Open, it is the room as painted. So the leaves are a front piece of their own, the floor through the door is a strip of its own, and the room is rendered once for each picture (`artpass/gate.py --swing`, then `gate_leaves.py`), all of it again after a new finish |
 | a chest | `[[chest]]` | test room; nobody has recorded opening the village's | One item or some gil, and one flag. It is solid: two chests stand 320 apart |
 | a find with no chest | `[[event]]` with `give_item` or `gil` | test room | A flag of its own, so that it is found once |
 | a save | `[[savepoint]]` | village; Highgale's two moogles have never been pressed | No flag gate: it is there from the first visit. Tent, party change and letters have been played on it; a shop on it is built only |
@@ -97,7 +95,7 @@ Staging is `writing-ff9-zone-stories`, references/scenes-in-rooms.md. What the p
 | plays when the player steps somewhere, or talks to somebody | `[[cutscene]]` with `trigger` | stepping: Highgale; talking: test room | 8 a room, both kinds together. It waits only if its gate was open when the room loaded (a scene that starts when a flag rises is built on another branch: section 9, 4) |
 | the view moves to something | step `camera` | Highgale | Only as far as the painting goes: section 9 |
 | the ground shakes; a flash; a sound | steps `shake`, `flash`, `sound` | Highgale; test room; built only | There is no record of anybody hearing a scene's sound, and Highgale's are still to be picked by ear |
-| an optional scene somewhere else | `[ate]` | test room | One menu a room, and its prompt shows from the first visit. A row of the menu can wait: `requires_flag = 8800`, the flag as a number (with a name `lint` passes and `build` stops) |
+| an optional scene somewhere else | `[ate]` | test room | One menu a room, and its prompt shows from the first visit. A row of the menu can wait for a flag (`requires_flag`) |
 | a scene elsewhere that the player must watch | `[[gateway]]` with `ate = true`, into a room whose scene ends in `then_warp` | test room | Starts where the player walks, not at the end of a scene. That room's leader is drawn for a moment, even if the scene hides them first. (`ate = true` on the scene itself is an older form that `lint` warns about) |
 
 ## 7. Movement and sound
@@ -116,7 +114,7 @@ Staging is `writing-ff9-zone-stories`, references/scenes-in-rooms.md. What the p
 | what the story remembers | `[[flag]]` | both zones | Yes or no. Numbers: `ff9mapkit/docs/GLOBAL_RESOURCES.md` |
 | a painted piece that comes or goes with the story | `[[layers]]`, and a `[[mechanism]]` with a `flag` and nothing to press | test room, as a lever's state after a reload | It changes when the room next loads. Cheaper than a second room for a gate or a lamp; no use for another hour of the day |
 | a thing that stands there only for a while | a still `[[prop]]` with a flag gate | test room | The cheapest change there is: like a person, it takes one flag, read as the room loads |
-| a room that comes back changed | a room of its own | none: Highgale has four planned | An id, a painting, an art pass and a walk each, and a second row at every door that leads there. If only the leader, the music, a save or a shop differ it costs no paint: a second room file in the same folder, with its own id and the same pictures (built only) |
+| a room that comes back changed | a room of its own | none: Highgale has four planned | An id, a painting, an art pass and a walk each, and a `later` row on every door that leads there (section 2). If only the leader, the music, a save or a shop differ it costs no paint: a second room file in the same folder, with its own id and the same pictures (built only) |
 | a count or a score | `[behavior]` tables, with `persist = true` to keep them | test room | Kept in Memoria's extra save file, so whatever the plot depends on is a flag as well |
 | who is in the party, their levels and gear | `[party]`; `[[on_entry]]` with `levels`, `equip`, `items`, `gil` | `[party]`: Highgale; `items` and `gil`: village (nobody looked in the bag); `levels` and `equip`: test room | `[party]` runs at every entry to its room, with no gate |
 | a small game | `[[qte]]` (buttons), `[[numeric_input]]` (a number), `[siege]` (a defense) | test room | `[siege]` and `[[qte]]` allow no `[behavior]` of yours beside them, so nobody else there can patrol; a number cannot be asked for beside a `[[behavior.hud]]` |
@@ -138,8 +136,10 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
    with `then_warp` into the same room (HM_ELDER). Doors, `[[event]]` words and menu rows read their flag when used. An
    `[[event]]` that sets a flag also brings in, at once, the people who wait for it (read in the code, tried in neither zone);
    those who should leave stay until the next load, so end a swap with a reload. A scene that ends in another room
-   (`then_warp`) cannot say by which entrance: the party arrives where the last door they used points. Number the arrivals
-   round it, or build the key first.
+   (`then_warp`) says where the party comes in with `then_entrance`. Without it the entrance number that the last door wrote
+   still stands: in that room it is another door's spot or, if the room has no such number, the default one. The same goes for a
+   menu row's `warp` and its `entrance`. And a warp does not turn as a door does: name the room as it is by then. `zone.py check`
+   looks at all of this. An entrance that no door uses wants its place in that room's `scene_entrances`.
 3. **One leader a room, on every visit, and only the leader on the field.** `[player] model` has no gate. Change leaders at
    a door, and write the leader into every room (thirteen of Highgale's drew Zidane until `9f51abac0`).
 4. **A scene moves people, the view and words, and starts fights.** It cannot give anything, ask a question, pull a
@@ -175,7 +175,7 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
 | a climb for Freya, Quina, Eiko or Amarant | They have no climbing clip: one would have to be made | The plain ladder, which shows no climb |
 | a jump for a leader who is not Zidane | Everyone in the party has a jump clip, but `[[jump]]` has no key to name it | |
 | a lift that carries a companion or a load | It moves the player and one model | The owner left Highgale's painted basket still |
-| an optional scene that waits for a flag | The prompt of `[ate]` always shows. All three that Highgale has written wait for a flag | The row of its menu waits, by the flag's number; until then only the last row is there |
+| an optional scene that waits for a flag | The prompt of `[ate]` always shows. All three that Highgale has written wait for a flag | The row of its menu waits for the flag; until then only the last row is there |
 | a scene that pulls a lever, or changes how a prop moves | No such step | It can leave the lever pulled: limit 4 |
 | words about a thing that change with the story | Two `[[event]]`s on one spot cannot take turns, nor two `[[choice]]`s (village README, *What is left*) | The first words as a `[[choice]]` (two rows at least) with `requires_flag_clear`, the later ones as an `[[event]]` with `requires_flag` on the same spot: they change at the next load (built and read, not played). Or a person says them |
 | choosing the enemy group of a set fight | The battle's own odds choose; naming the group at the fight itself is small kit work | A battle of your own: `[scene] monster_count` puts one group into all its formations (the Stormroc's). Or set the odds of a stock one (`[[battle_patch.pattern]] rate`, built only) |

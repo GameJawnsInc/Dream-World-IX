@@ -37,20 +37,24 @@ light = "morning"              # the hour the picture is painted in
 # wide_because = "..."         # wanted on a wide canvas: what the second screenful is for
 # one_way = ["to_lane"]        # doors with no way back on purpose
 
-# A room that comes back in another light, or with much of it changed, is a room of its own, with its own id, picture and doors (one gate
-# or one lamp can be a painted piece that a flag switches). Each neighbor gets one more exit, to_start_after = ["start_after", 1].
+# A room that comes back in another light, or with much of it changed, is a room of its own, with its own id, picture and people (one gate
+# or one lamp can be a painted piece that a flag switches). Every door that leads to start leads here once the flag is set, by the same
+# entrance: write no second door for it.
 # [[room]]
 # key = "start_after"
 # id = @ID2@
-# state_of = "start"           # its kind and camera are that room's unless said otherwise
+# state_of = "start"           # its kind, camera and doors are that room's unless said otherwise (not its save: say that again)
 # from = "bridge_rebuilt"      # the flag that turns the room into this
 # changes = "the bridge is whole, the flags are up"
-# exits = { to_lane = ["lane", 1] }  # all its doors, written out again
-# scene_entrances = [3]        # an entrance no door uses: a menu row's warp names it (a scene's then_warp cannot yet), and the ground plan needs its spot
-# by_scene = true              # only a scene brings the party here, so no door has to lead to it
+# exits = { to_lane = ["lane", 1] }  # only when its doors are not the old room's: then all it has ({} for a room that is one scene long)
+# scene_entrances = [3]        # an entrance no door uses: a scene's then_entrance or a menu row's entrance names it, and the ground plan needs its spot
+# by_scene = true              # only a scene brings the party here, so no door leads to it
 # no_flags = true              # for a room added late: it uses the shared flags only, so its block may run into them
 # leader = "zidane"
 # light = "evening"
+
+# A new room that nobody gets into before something has happened is an ordinary row with from = "<flag>" and no state_of: `zone.py rooms`
+# writes every doorway into it shut until the flag is set.
 
 # A camera of the zone's own, in the kit's [camera] keys (ff9mapkit/docs/FORMAT.md): walk it on a scratch room before anything rests on it.
 # [camera.tall]
@@ -78,8 +82,9 @@ light = "morning"              # the hour the picture is painted in
 # does = "climbs the winch stair and finds the cut rope"   # what the player does in it: walks, finds, chooses, presses, fights
 # needs = []                   # flags an earlier beat sets; a beat in a changed room needs that room's flag
 # sets = ["arrived"]
-# clears = []                  # flags that are off again after it: the tide goes out, the room is itself again
-# needed = true                # the plot cannot do without it: it plays by itself, where nobody can walk round it
+# clears = []                  # flags that are off again after it: the tide goes out, the room is itself again (its room's file has to clear them)
+# needed = true                # the plot cannot do without it: it plays by itself, where nobody can walk round it. (The check takes every
+                               # beat as played, needed or not)
 
 # ---- what a picture must show, and from where: every clue, sign, landmark and way on.
 # [[show]]

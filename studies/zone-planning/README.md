@@ -32,8 +32,9 @@ and mended or answered; the mends for these last two have tests and were not rea
 
 - **Two doors on one spot under opposite flags are dead.** The first version recommended them for a room that comes back
   changed. The engine asks only the first zone that holds the player, open or shut (`EventEngine.TreadQuad`), and the kit tests
-  the flag inside that zone's own function. The check now calls it an error, and the scaffold puts one door behind the other.
-  Built and read, not yet walked in the game.
+  the flag inside that zone's own function. The check now calls it an error in a ground plan, and `lint` warns
+  of it in a room's file. The first way round it was a second door behind the first; then the kit was given the original game's
+  own form, one door with a `later` row, and the plan, the check and the scaffold use that.
 - **530 is Freya's and Steiner's height, not everybody's.** `zone.py sizes` reads any cast off the game's models.
 - **A scene already has its second condition**: it can wait for one flag and carry another as its own. Only the people who stand
   there for it need a helper flag.
@@ -63,6 +64,24 @@ Highgale, with everything the readers corrected.
 Two things came out of the trial and into the method: `zone.py sketch`, which began as one planner's own drawing of every room
 as plain blocks through its camera; and the questions under *Is it a place to play?* in references/the-plan.md.
 
+When the doors were changed over to `later` rows, three more went over that change: one planned a zone with it and changed their
+mind five times, one tried to break the code, one read every changed sentence. Three others tried to refute what they reported.
+Of 42 findings none was wrong altogether and five were half right. Most of the serious ones had one cause: the check judged the
+doors of changed rooms without asking *when* the player comes to them. It walks the story now (`registry.stretches`), and
+`ff9mapkit/tests/test_zone_doors.py` plays random towns door by door and compares.
+
+Three others then went over that walk. One wrote a simulator of its own from the pages and played 5,000 random zones: it named
+exactly the doors that the check names. What the three found lay outside the walk, 36 findings, three of them half right. The
+serious ones: a story told half in the beats and half in `story.toml` (now one list, joined by the scenes' ids); a bed that ends
+the night, called wrong; a flag that the plan and a room's file set in two places. And the plan had no place for a new room that
+opens later: it has one now, `from` in that room's row.
+
+Two more looked at what those cures had brought. One planned a drowned abbey from the pages, built its twelve rooms, trod on every
+door and then made 164 small slips in it; the other told random stories, half in the beats and half in the script. Twelve
+findings, one of them half right, all worked in. The one to remember: the check's own advice, to shut a door for a time, had
+locked the party in for good, and nobody said so. Now it says until which flag, and once every room has its file it asks whether
+the party can get from one beat to the next.
+
 ## The original game's places
 
 `stock/stock_zones.py` measures them again from the install; `stock/rooms.tsv` is its output, one line a room. What a planner
@@ -76,23 +95,18 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
   painted with their base room, and all rooms are reviewed side by side once. Those come from what their absence cost, not from
   having been tried.
 - The scaffold's rooms have been wired, drawn without Blender, linted and (five of them) built, not rendered, deployed or
-  walked. The second door behind the first has not been walked either.
+  walked. A door with a `later` row and a scene that names its arrival were walked on test rooms (30971 to 30973,
+  `studies/later-doors`), not in a zone.
 - The trial compared plans, not zones, and four of them. The skills were still being corrected while the second pair of planners
   read them.
 - Rules marked in the references as one case rest on one room.
 
 ## Left to do
 
-- **A door with a second destination under a flag**, as the original game builds it: one zone, one function, an if. Then no
-  strip behind another is needed. What `import` writes for a real room's branched door, and what `lint` advises for it ("gate
-  each", FORK_FIDELITY.md, 2), are two gated doors on one spot, of which one is dead by the same rule; the same change would
-  mend that. Highgale needs it, or a walk of the strips, before its first later room.
-- **A scene that closes with a warp cannot say where the party arrives.** `then_warp` takes a field id only, though the function
-  behind it takes an entrance (`event.warp`): the party lands where the last door they used points. Both plans of the trial's
-  second pair, and Highgale's rest (after S15, S17, S20, S23 and S27), chain scenes from room to room and need it.
+- **The room walk through a door that turns has not run in the game yet.** `walk_room.py` reads the `later` rows and walks such a
+  door once for each turn; a test plays it against a stand-in for the game. The first room that gets such a door is the proof.
 - **The fight simulator does not know Quina**: it has no formula for forks and no healer who casts White Wind.
-- **`[ate]` rows take a flag's number only**: with a name `lint` passes and `build` stops (`_FLAG_SECTIONS` in
-  `ff9mapkit/ff9mapkit/flags.py`). Two `[[choice]]` menus on one spot leave one dead, and `lint` says nothing.
+- **Two `[[choice]]` menus on one spot leave one dead**, and `lint` says nothing.
 - **Move the shared room tools to a neutral place.** A new zone now borrows them from Highgale's folder
   (`tools/zonekit/borrow.py`), which borrows from the village's, which borrows from `studies/field-painting/vivi-house`. Do it
   when no session is working on Highgale; only `borrow.py` then changes for the zones made in between.

@@ -494,8 +494,7 @@ below the Line is painted twice: nobody can be there.
 
 This is the cheap way: one room, one id, no second set of doors. The kit has it, and it has worked on test rooms (30965 and
 30967) but never in a painted one. **Its price is that the sea stands still:** a painted loop cannot be made to wait for a flag.
-If a still sea looks dead on the scratch room, the high tide becomes a room of its own (31011), with moving water, a second id
-and a second door behind the first in the yard.
+If a still sea looks dead on the scratch room, the high tide becomes a room of its own (31011), with moving water and a second id.
 
 The same means makes six smaller changes without a new room: the claw in the sand, the green lamp over the glass, and on the
 last morning the beam off the gate, the table in the street, the empty bracket and the new post. If the block should fail, each

@@ -262,6 +262,9 @@ def test_reid_and_lint_cover_the_SAME_id_sites(tmp_path):
         "gateway.later, a row per line": door + "later = [\n  # the street at dawn\n  {{ requires_flag = 8720, to = {v}, "
                                                 "entrance = 1 }},\n]\n",
         "gateway.later, long form": door + "\n[[gateway.later]]\nrequires_flag = 8720\nto = {v}\n",
+        "choice.options": '\n[[choice]]\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\noptions = [{{ text = "Up", warp = {v} }}, {{ text = "Stay" }}]\n',
+        "choice.options, long form": '\n[[choice]]\n[[choice.options]]\ntext = "Up"\nwarp = {v}\n',
+        "ate.options": '\n[ate]\noptions = [\n  {{ text = "Meanwhile", warp = {v}, entrance = 1 }},\n]\n',
         "ladder": '\n[[ladder]]\ntop_field = {v}\n',
         "cutscene": '\n[[cutscene]]\nthen_warp = {v}\n',
         "platform": '\n[[platform]]\nwarp_to = {v}\n',

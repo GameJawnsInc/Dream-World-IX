@@ -151,12 +151,13 @@ def base(key):
 
 
 def incoming(key):
-    """entrance -> (source room, exit name) for every door that arrives in ``key``. A room and its later states may use one
-    entrance between them (a player only ever comes from the one that is there); two doors of one room may not."""
+    """entrance -> (source room, exit name) for every door that arrives in ``key``. A door into a room is also a door into what
+    the room becomes (a ``later`` row in the field.toml turns it). A room and its later states may use one entrance between
+    them (a player only ever comes from the one that is there); two doors of one room may not."""
     got = {}
     for src, r in ROOMS.items():
         for ex, (dst, ent) in r["exits"].items():
-            if dst == key:
+            if dst == key or (dst == base(key) and base(src) != dst):
                 if ent in got and (got[ent][0] == src or base(got[ent][0]) != base(src)):
                     raise ValueError(f"{key}: entrance {ent} is written by both {got[ent]} and {(src, ex)}")
                 got.setdefault(ent, (src, ex))
@@ -177,7 +178,7 @@ def check_graph():
         for ex, (dst, _ent) in r["exits"].items():
             if dst not in ROOMS:
                 problems.append(f"{key}.{ex}: leads to an unknown room {dst!r}")
-            elif not any(d2 == key for d2, _ in ROOMS[dst]["exits"].values()):
+            elif not any(base(d2) == base(key) for d2, _ in ROOMS[dst]["exits"].values()):
                 problems.append(f"{key}.{ex}: {dst} has no door back to {key}")
     ids = [r["id"] for r in ROOMS.values()]
     if len(set(ids)) != len(ids):
