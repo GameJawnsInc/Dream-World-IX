@@ -335,9 +335,9 @@ Memoria. See the CLI worked example `../examples/scroll-demo/`.
     viewport, for deep fields.** Left as-is deliberately: fixing the viewport would risk the proven
     editable-fork export round-trip.
 - **Supported pitch range (advisory).** The in-game camera *and* the paint guide are exact at any
-  angle — the projection is pure scale-1 math, with no per-pitch calibration. The ~0–50° range (the
-  steepest shipped FF9 camera is ~49.6°) is an *authenticity* note, not a math limit: steeper angles
-  render correctly but look non-vanilla, and at very steep pitches the player's collision radius
+  angle — the projection is pure scale-1 math, with no per-pitch calibration. The ~0–50° range (where
+  two thirds of the game's own backgrounds lie; the others look up or reach straight down) is an
+  *authenticity* note, not a math limit. At very steep pitches the player's collision radius
   (~48u, which the character's centre can't cross) shows up as a visible inset along the
   foreshortened back edge. The panel warns but never blocks. If alignment ever looks off in-game,
   confirm with one in-game grid check; the paint guide is the source of truth.

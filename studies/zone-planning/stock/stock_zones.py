@@ -4,11 +4,11 @@
     py studies/zone-planning/stock/stock_zones.py --table studies/zone-planning/stock/rooms.tsv
     py studies/zone-planning/stock/stock_zones.py --cameras
 
-The first measures all the rooms (half a minute, six processes), writes them down and prints a table by place. The second
-prints that table again from the file, without the game. The third measures the camera of every background there is. All
-of it is read from the install through the kit (UnityPy needed), and only the file you name is written: numbers and field
-ids, none of the game's words, art or bytes. While this script stands outside the repository, ``--kit <repository>`` says
-where the kit is.
+The first measures all the rooms (half a minute, six processes), writes them down and prints a table by place. The
+second prints that table again from the file, without the game. The third measures the camera of every background there
+is. All of it is read from the install through the kit (UnityPy needed), and only the file you name is written: numbers
+and field ids, none of the game's words, art or bytes. To measure another place, add its line to PLACES. While this
+script stands outside the repository, say where the repository is with ``--kit``.
 
 One line a room. Two field ids of a place whose first cameras agree number for number are one room at two story moments:
 one line, with the second id under ``also`` and what both hold put together. The columns:
@@ -22,8 +22,8 @@ one line, with the second id under ``also`` and what both hold put together. The
     scripts         rooms of the place that a script moves the player to: ladders, rides, falls, scenes. A script that
                     names more than three rooms is a menu, or the way back from one, and is left out
     world           1 = the script can leave for the world map
-    people          characters, moogles too, who have something to say; the save moogle is left out. Every story moment of
-                    the visit is counted, so fewer stand there at one time
+    people          characters, moogles too, who have something to say; the save moogle is left out. Every story moment
+                    of the visit is counted, so fewer stand there at one time
     looks           spots where a press shows words and gives nothing, opens no door and climbs nothing
     save, shop      1 = a save moogle; a shop
     boxes           treasure boxes, also those that hold a fight
@@ -65,18 +65,20 @@ PLACES = [                              # the first visit to each; an id that do
     ("Mount Gulug", "trail", 2350, 2365),
     ("Ipsen's Castle", "trail", 2500, 2513),
 ]
-COLUMNS = ("place kind field also width height cameras pitch yaw doors scripts world people looks save shop boxes finds "
-           "random battles ladders jumps floor_range person_rows").split()
+COLUMNS = ("place kind field also width height cameras pitch yaw doors scripts world people looks save shop boxes "
+           "finds random battles ladders jumps floor_range person_rows").split()
 LISTS = ("also", "doors", "scripts")    # the columns that hold several ids, with a space between
 PERSON = 530.0                          # measured in the game: studies/aerie-campaign/artpass/people.py
 WINDOW = 320 * 224
-TREASURE = range(896 * 8, 976 * 8)      # the save's treasure flags (ff9mapkit/flags.py TH_POINT_RANGES, with its gap)
+TREASURE = range(896 * 8, 976 * 8)      # the save's treasure flags (TH_POINT_RANGES in ff9mapkit/flags.py, and its gap)
 
 
 def use_kit(repo):
     """Load the kit of this repository, and no other one that is installed. Runs once in every process."""
     global extract, ES, FR, MODELS, parse_set, EbScript, bgs, cam
     package = Path(repo).resolve() / "ff9mapkit"
+    if not (package / "ff9mapkit" / "extract.py").is_file():
+        raise SystemExit(f"no kit in {package}: give --kit <the repository>")
     sys.path.insert(0, str(package))
     from ff9mapkit import eventscan as ES, extract, forkreport as FR
     from ff9mapkit._modeldb import MODELS
@@ -84,10 +86,10 @@ def use_kit(repo):
     from ff9mapkit.eb.model import EbScript
     from ff9mapkit.scene import bgs, cam
     if not Path(extract.__file__).resolve().is_relative_to(package):
-        raise SystemExit(f"not the kit of {repo}: {extract.__file__}")
+        raise SystemExit(f"another kit got in the way: {extract.__file__}")
 
 
-# ---- one field -------------------------------------------------------------------------------------------------------
+# ---- one field -----------------------------------------------------------------------------------------------------
 @functools.lru_cache
 def scripts():
     return extract.EventBundle()
@@ -105,7 +107,7 @@ def camera_key(c):
 def floor_facts(field, c):
     """(floor_range, person_rows), over the floor triangles whose middle lies inside the picture."""
     mesh = extract.stock_walkmesh(field)
-    # the file holds heights upside down: the engine negates them before it draws (WalkMesh.cs; compose_background)
+    # heights are stored negated: the engine turns them over before it draws (WalkMesh.cs; extract.compose_background)
     verts = [(x, -y, z) for x, y, z in mesh.world_verts()]
     project = cam.canvas_projector(c, depth=True)
     heights, sizes = [], []
@@ -115,12 +117,13 @@ def floor_facts(field, c):
         column, row, depth = project(x, y, z)
         if depth > 0 and 0 <= column <= c.range[0] and 0 <= row <= c.range[1]:
             heights += [v[1] for v in p]
-            area = abs((p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2])) / 2
+            (x0, _, z0), (x1, _, z1), (x2, _, z2) = p
+            area = abs((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)) / 2
             sizes.append((abs(row - project(x, y + PERSON, z)[1]), area))
-    seen, all_of_it = 0.0, sum(area for _size, area in sizes)
+    seen, whole = 0.0, sum(area for _size, area in sizes)
     for size, area in sorted(sizes):
         seen += area
-        if seen >= all_of_it / 2 > 0:
+        if seen >= whole / 2 > 0:
             return round(max(heights) - min(heights)), round(size, 1)
     return None, None
 
@@ -134,7 +137,8 @@ def pressed(eb, players):
             runs[here] = {i.op for i in eb.instrs(fn)}
             for i in eb.instrs(fn):
                 if i.op in ES.DISPATCH_OPS and i.imm(1) is not None:
-                    starts[here] |= {(t, i.imm(2)) for t in ES.resolve_uid(i.imm(1), e.index, players, eb.entry_count)[1]}
+                    _kind, reached = ES.resolve_uid(i.imm(1), e.index, players, eb.entry_count)
+                    starts[here] |= {(entry, i.imm(2)) for entry in reached}
     for entry, tag in runs:
         if tag == 3:
             chain = [(entry, tag)]
@@ -145,7 +149,7 @@ def pressed(eb, players):
 
 
 def script_facts(data):
-    """What the field's script holds: ways out, people, treasure, fights."""
+    """What the field's script holds, as (counts, sets of ids): ways out, people, treasure, fights."""
     eb = EbScript.from_bytes(data)
     warps, fights = ES.scan_all_warps(data), ES.scan_encounter(data)
     moves = defaultdict(set)
@@ -155,6 +159,8 @@ def script_facts(data):
                 random=fights["freq"] if fights else 0)
     players = ES.resolve_player_entries(eb)
     press = pressed(eb, players)
+    more_than_words = {ES.FIELD_OP, ES.WORLDMAP_OP, FR.ADD_ITEM_OP, FR.ADD_GIL_OP, FR.MENU_OP, ES.SETUP_JUMP,
+                       ES.ADD_CHAR_ATTR}
     boxed, given, found = set(), set(), set()           # treasure flags, by what sets them
     for e in eb.entries:
         if e.empty:
@@ -182,14 +188,13 @@ def script_facts(data):
             f["people"] += words and not saves and not name.startswith("GEO_MAIN")
         elif e.index:
             found |= flags
-            f["looks"] += words and ES._entry_has_region(eb, e) and not press[e.index] & {
-                ES.FIELD_OP, ES.WORLDMAP_OP, FR.ADD_ITEM_OP, FR.ADD_GIL_OP, FR.MENU_OP, ES.SETUP_JUMP, ES.ADD_CHAR_ATTR}
+            f["looks"] += words and ES._entry_has_region(eb, e) and not press[e.index] & more_than_words
     return f, {"doors": {d["to"] for d in warps["walk_in"]}, "finds": found - boxed - given,
                "scripts": {to for some in moves.values() if len(some) <= 3 for to in some},
                "battles": set(ES.scan_battle_scenes(data))}
 
 
-# ---- one place -------------------------------------------------------------------------------------------------------
+# ---- one place -----------------------------------------------------------------------------------------------------
 def measure_place(place):
     name, kind, first, last = place
     first_id, room_of, cameras, facts = {}, {}, {}, defaultdict(list)
@@ -201,14 +206,14 @@ def measure_place(place):
     rows = []
     for room, cams in cameras.items():
         c = cams[0]
-        row = {k: max(int(counts[k]) for counts, _sets in facts[room]) for k in COLUMNS}
-        sets = {k: set().union(*(s[k] for _counts, s in facts[room])) for k in ("doors", "scripts", "finds", "battles")}
+        row = {k: max(int(counts[k]) for counts, _ids in facts[room]) for k in COLUMNS}
+        ids = {k: set().union(*(s[k] for _counts, s in facts[room])) for k in ("doors", "scripts", "finds", "battles")}
         for k in ("doors", "scripts"):
-            sets[k] = sorted({room_of.get(i, i) for i in sets[k]} - {room})
+            ids[k] = sorted({room_of.get(i, i) for i in ids[k]} - {room})
         row.update(place=name, kind=kind, field=room, also=[i for i in room_of if room_of[i] == room != i],
                    width=c.range[0], height=c.range[1], cameras=len(cams), pitch=round(cam.pitch_deg(c), 1),
-                   yaw=round(cam.yaw_deg(c), 1), doors=sets["doors"], finds=len(sets["finds"]),
-                   scripts=[i for i in sets["scripts"] if i in cameras], battles=len(sets["battles"]))
+                   yaw=round(cam.yaw_deg(c), 1), doors=ids["doors"], finds=len(ids["finds"]),
+                   scripts=[i for i in ids["scripts"] if i in cameras], battles=len(ids["battles"]))
         row["floor_range"], row["person_rows"] = floor_facts(room, c)
         rows.append(row)
     return rows
@@ -230,7 +235,7 @@ def read_rows(path):
     return rows
 
 
-# ---- the table by place ----------------------------------------------------------------------------------------------
+# ---- the table by place --------------------------------------------------------------------------------------------
 def distances(start, near):
     """How many doors every room is from this one."""
     far = {start: 0}
@@ -242,11 +247,11 @@ def distances(start, near):
 
 
 def joined(rows):
-    """loops: ways round, by doors alone. walk: the most doors between two rooms by the shortest way; a script counts as a
-    door if one leads back. apart: rooms with no such way in, that only the story opens."""
+    """rings: ways round, by doors alone. across: the most doors between two rooms by the shortest way; a script counts
+    as a door if one leads back. apart: rooms with no such way in, that only the story opens."""
     ids = {r["field"] for r in rows}
-    leads = {(r["field"], to) for r in rows for to in r["doors"] if to in ids}
-    moves = leads | {(r["field"], to) for r in rows for to in r["scripts"]}
+    doors = {(r["field"], to) for r in rows for to in r["doors"] if to in ids}
+    moves = doors | {(r["field"], to) for r in rows for to in r["scripts"]}
 
     def largest(links):
         near = defaultdict(set)
@@ -254,24 +259,23 @@ def joined(rows):
             near[a].add(b)
             near[b].add(a)
         return max(({*distances(i, near)} for i in ids), key=len), near
-    main, near = largest(leads)
-    loops = sum(len(near[i]) for i in main) // 2 - len(main) + 1
-    whole, near = largest(leads | {(a, b) for a, b in moves if (b, a) in moves})
-    return {"loops": loops, "walk": max(max(distances(i, near).values()) for i in whole), "apart": len(ids - whole)}
+    main, near = largest(doors)
+    rings = sum(len(near[i]) for i in main) // 2 - len(main) + 1
+    whole, near = largest(doors | {(a, b) for a, b in moves if (b, a) in moves})
+    return {"rings": rings, "across": max(max(distances(i, near).values()) for i in whole), "apart": len(ids - whole)}
 
 
 def by_place(rows):
-    places = defaultdict(list)
+    places, table, median = defaultdict(list), [], statistics.median
     for r in rows:
         places[r["place"], r["kind"]].append(r)
-    table = []
     for (place, kind), rs in places.items():
-        exits = [len(r["doors"]) for r in rs if r["doors"]]
-        line = {"place": place, "kind": kind, "rooms": len(rs), "doors": statistics.median(exits), "most": max(exits),
-                **joined(rs), "screens": round(statistics.median(r["width"] * r["height"] / WINDOW for r in rs), 1)}
-        for k, short in (("pitch", "pitch"), ("person_rows", "person")):
+        ways = [len(r["doors"]) for r in rs if r["doors"]]
+        line = {"place": place, "kind": kind, "rooms": len(rs), "ways": median(ways), "most": max(ways), **joined(rs),
+                "windows": round(median(r["width"] * r["height"] / WINDOW for r in rs), 1)}
+        for k, name in (("pitch", "pitch"), ("person_rows", "person")):
             v = [r[k] for r in rs if r[k] is not None]
-            line |= {short + "_low": round(min(v)), short + "_mid": round(statistics.median(v)), short + "_high": round(max(v))}
+            line |= {f"{name}_low": round(min(v)), f"{name}_mid": round(median(v)), f"{name}_high": round(max(v))}
         line |= {k: int(sum(r[k] for r in rs)) for k in ("people", "looks", "boxes", "finds")}
         line |= {k: sum(r[k] > 0 for r in rs) for k in ("save", "shop", "random", "battles", "ladders", "jumps")}
         table.append(line | {"climb": sum((r["floor_range"] or 0) >= PERSON for r in rs)})
@@ -282,20 +286,20 @@ def print_table(rows):
     table = by_place(rows)
     for kind in ("settlement", "trail"):
         some = [r for r in table if r["kind"] == kind]
-        table.append({k: statistics.median(r[k] for r in some) if k not in ("place", "kind") else kind if k == "kind"
-                      else f"the middle of {len(some)}" for k in table[0]})
+        table.append({"place": f"median of {len(some)}", "kind": kind}
+                     | {k: statistics.median(r[k] for r in some) for k in table[0] if k not in ("place", "kind")})
     cells = [list(table[0])] + [[v if isinstance(v, str) else f"{v:g}" for v in r.values()] for r in table]
     wide = [max(map(len, column)) for column in zip(*cells)]
     for line in cells:
         print("  ".join(v.ljust(w) if n < 2 else v.rjust(w) for n, (v, w) in enumerate(zip(line, wide))))
     floors = [r["floor_range"] for r in rows if r["floor_range"] is not None]
-    print(f"\nsave to jumps: the number of rooms with one. climb: rooms whose floor rises by a person's height or more.\n"
-          f"{len(rows)} rooms. The floor of {len(floors)} is in the picture: it rises by a person's height or more in "
+    print(f"\nsave to jumps: the number of rooms with one. climb: rooms whose floor rises by a person's height or more."
+          f"\n{len(rows)} rooms. The floor of {len(floors)} is in the picture: it rises by a person's height or more in "
           f"{sum(h >= PERSON for h in floors)}, by 50 or less in {sum(h <= 50 for h in floors)}, by "
-          f"{statistics.median(floors):g} in the middle. Pitch 25 to 37 in {sum(25 <= r['pitch'] <= 37 for r in rows)}.")
+          f"{statistics.median(floors):g} in the median room. Pitch 25 to 37 in {sum(25 <= r['pitch'] <= 37 for r in rows)}.")
 
 
-# ---- every background ------------------------------------------------------------------------------------------------
+# ---- every background ----------------------------------------------------------------------------------------------
 def first_cameras(folders):
     ids = {folder: field for field, folder in extract.ID_TO_FBG.items()}
     return [(camera_key(cams[0]), len(cams), tuple(cams[0].range), cam.pitch_deg(cams[0]))
@@ -314,13 +318,14 @@ def print_cameras(pool):
 
     def quarters(v):
         return " / ".join(f"{q:.1f}" for q in statistics.quantiles(v, n=4))
-    print(f"{len(keys)} backgrounds, {len(set(keys))} different first cameras, {sum(n > 1 for n in counts)} with more than one\n"
-          f"pitch: quartiles {quarters(pitch)}, from {min(pitch):.1f} to {max(pitch):.1f}; looking up (under -1) "
-          f"{share(lambda p: p < -1)}; 10 or less {share(lambda p: p <= 10)}; 25 to 37 {share(lambda p: 25 <= p <= 37)}; "
-          f"over 50 {share(lambda p: p > 50)}\n"
-          f"picture, in windows of 320 x 224: quartiles {quarters([w * h / WINDOW for w, h in sizes])}; the window's own size "
-          f"{sizes.count((320, 224))}; 480 wide or more {sum(w >= 480 for w, _h in sizes)}, of those 336 high or more "
-          f"{sum(w >= 480 and h >= 336 for w, h in sizes)}; 384 x 448 {sizes.count((384, 448))}; as large as 768 x 448 "
+    wide = [h for w, h in sizes if w >= 480]
+    print(f"{len(keys)} backgrounds, {len(set(keys))} different first cameras, {sum(n > 1 for n in counts)} with more "
+          f"than one\npitch: quartiles {quarters(pitch)}, from {min(pitch):.1f} to {max(pitch):.1f}; under -1 "
+          f"{share(lambda p: p < -1)}; 10 or less {share(lambda p: p <= 10)}; 25 to 37 "
+          f"{share(lambda p: 25 <= p <= 37)}; over 50 {share(lambda p: p > 50)}; outside 0 to 50 "
+          f"{share(lambda p: not 0 <= p <= 50)}\npicture, in windows of 320 x 224: quartiles "
+          f"{quarters([w * h / WINDOW for w, h in sizes])}; the window's own size {sizes.count((320, 224))}; "
+          f"480 wide or more {len(wide)}, of those under 336 high {sum(h < 336 for h in wide)}; as large as 768 x 448 "
           f"{sum(w * h >= 768 * 448 for w, h in sizes)}")
 
 
