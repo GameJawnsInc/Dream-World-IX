@@ -1,0 +1,72 @@
+[[verdict]]
+id = "S01"
+note = """
+- "betrayed by my incompetence": incompetence can't betray him. Try "I was blinded by my duty. I should have seen it sooner."
+- He confesses to a stranger here, which takes some of the weight off his confession in S04. One line may be enough.
+- "Who oversaw this exodus from Burmecia?" sounds like a report. Try "Who leads you here?\""""
+
+[[verdict]]
+id = "S02"
+note = """
+- Best place to plant Rill. After "waiting for orders", something like "My trainee, Rill, watches them from the shrine at night."
+- "renders smoke and light signals": try "There's smoke at the far end of the aerie. And lights, every night."
+- "diaspora" is a modern word for Corvin. Try "If you want our trust, start there."
+- Spelling: "armor" and "rumors" are American, "travelled" is British. The game is American."""
+
+[[verdict]]
+id = "S03"
+note = """
+- "The wind is rumored to leave it": say who says so. "Rill swears the wind leaves it" is a second plant, and it pays off in S15.
+- "He hopes something, Mother. So do I." is left over from the old draft and a bit neat. Try "He has a guess, Mother. I'd like to be sure first.\""""
+
+[[verdict]]
+id = "S04"
+note = "- The biggest one. \"It must be that the deserters residing on the spur want nothing but to help...\" gives away S10 and S13, and Freya hasn't met them yet. It also contradicts \"May be anything\" in S03 and her talk in B1, where she warns him they may have marched on Burmecia. Cut it, or try \"First, let us see who they are.\""
+
+[[verdict]]
+id = "S05"
+note = "- The stair's sentry already says \"keep a hand on the rock\" a few steps away. \"Lean into it!\" could be enough."
+
+[[verdict]]
+id = "S06"
+note = "- The last line says the cables are still there twice. With S07 gone it's also the only cable clue, so let her wonder: \"But not the two big cables. I wonder why.\""
+
+[[verdict]]
+id = "S08"
+note = "- \"the pulley's basket\": nobody has seen a basket on the pulley, because S07 showed it. Try \"the rim of a lift basket\". The player rode one in S01."
+
+[[verdict]]
+id = "S09"
+note = "- The Burmecians aren't hiding from the bird, they just can't use the path. Try \"That's one less reason for both sides to keep off this path.\""
+
+[[verdict]]
+id = "S10"
+note = "- \"Not by Corvin. Not by the Burmecians at all.\" repeats what Steiner just said. Without it the next line hits harder."
+
+[[verdict]]
+id = "S11"
+note = """
+- Steiner drops the "Queen" here: "by order of Garnet Til Alexandros XVII". He has it in S01.
+- Otherwise leave this one alone. The form is the best joke in the script, and S24 now brings it back."""
+
+[[verdict]]
+id = "S12"
+note = """
+- "You have a personal relationship with this man, Steiner?" is modern. Try "You know this man, Steiner?"
+- "It sounds like you doubted ever encountering me here." Try "You didn't expect to find me here."
+- Konrad says "our orders were unforgivable" in front of Freya and she lets it pass. If she asks "What orders?" and he turns away, S13 is set up."""
+
+[[verdict]]
+id = "S13"
+note = """
+- Your part ends at "letting the wind speak for us". The lines after it are new.
+- "We stormed the north gate in Burmecia, with the two stone dragons" sounds as if the dragons helped. Try "We stormed the north gate of Burmecia. The one with the two stone dragons."
+- "We cut the bridge to lessen their fears": the Burmecians don't know who cut it, so it can't have calmed them. "We cut the bridge so nobody could ever order us across it" matches Freya's guess in S10.
+- Freya goes from the confession to the outpost very fast. A pause after "Why are you telling me this?" would help.
+- "whilst" is British."""
+
+[[verdict]]
+id = "S14"
+note = """
+- Your three lines are untouched: the first two and "Friendly." The rest is new.
+- The game doesn't use a hyphen as a pause. Try "I've only been logging their light signals... never messaging back.\""""

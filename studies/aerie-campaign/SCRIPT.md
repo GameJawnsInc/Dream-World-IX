@@ -157,8 +157,15 @@ The six questions of the draft, each answered as drafted:
 
 **The double agent (2026-12-21).** The owner asked why the spur would send a coded signal nobody can read when Freya
 could walk back and tell them. The answer, the owner's idea: one Burmecian can read it. Corvin's trainee, named Rill
-in the draft, is his spy on the spur and the spur's friend at the Bells. S13, S14, S15, S18 and S20 are redrafted
-round that, **a draft for the owner to edit**. New NPC rows it needs: Rill in M4 (S15) and at the shrine (S20).
+in the draft, is his spy on the spur and the spur's friend at the Bells. New NPC rows it needs: Rill in M4 (S15) and
+at the shrine (S20).
+
+**Whose lines are whose (2026-12-22).** The owner wrote S01 to S12, S13 up to "Then it's time we stopped letting the wind
+speak for us", and three lines of S14. Everything after that, with the ATEs, the talks B1 to B9 and the lines that
+change, is **a draft for the owner to revise**, written to the owner's style as their own rewrites show it: people say
+what they mean, short windows, no clever comebacks, no narrator (stage directions and fades instead), American
+spelling as in the game. S13 to S22 are one afternoon in daylight, as the rooms are painted; the epilogue is nine days
+later at dawn. The pointers on the owner's own scenes are notes in `story.review.toml` (the Screenplay tab shows them).
 
 ## How it gets wired (later)
 
