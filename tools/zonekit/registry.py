@@ -36,7 +36,6 @@ import tomllib
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import NamedTuple
 
 REPO = Path(__file__).resolve().parents[2]
 KIT = REPO / "ff9mapkit"
@@ -114,14 +113,15 @@ class ZoneError(ValueError):
     """The zone folder or its zone.toml cannot be read as a zone."""
 
 
-class Step(NamedTuple):
+@dataclass(eq=False)
+class Step:
     """One step of the story: a beat of the plan with what story.toml's scene of the same id adds, or a scene that has no beat."""
     beat: int | None                                # its place among the plan's beats
     id: str
     rooms: set                                      # where it plays
     sets: list                                      # the flags it sets
     clears: list
-    unsaid: list = ()                               # the plan's beats of which nobody says whether they come before this scene
+    scene: str = ""                                 # the id of its scene in story.toml
 
 
 @dataclass
@@ -179,38 +179,37 @@ class Zone:
     def _steps(self):
         """A ``Step`` for every beat of the plan, and between them the scenes of story.toml that have no beat. A scene belongs to the beat of its id, or else to
         the next one that sets the same turning flag; what it sets beyond the beats counts there. One without a beat stands where the script has it: behind
-        the scene before it, and before the next that has a beat. Between those two the ids say which of the plan's other beats come first, if both files
-        number their rows in one order."""
+        the scene before it, and before the next that has a beat. Between those two the ids say which of the plan's other beats come first (``unsaid``)."""
         out = [Step(n, str(b.get("id") or ""), {b.get("room")} & self.rooms.keys(), _listed(b.get("sets")), _listed(b.get("clears"))) for n, b in enumerate(self.beats)]
         first, last = ({self.scene_of(s.id): s for s in steps if s.id} for steps in (out[::-1], out[:]))
-        setter, scenes, at, since = {f: s for s in reversed(out) for f in s.sets}, self.script, 0, (0, 0)       # since: behind the last scene that has a beat, here and in the script
+        setter, at = {f: s for s in reversed(out) for f in s.sets}, 0
 
         def beat(sid, sets, named):
             return named.get(sid) or next((setter[f] for f in sets if f in self.turning and f in setter and out.index(setter[f]) >= at), None)
-        for n, (sid, rooms, sets) in enumerate(scenes):
+        for n, (sid, rooms, sets) in enumerate(self.script):
             step = beat(sid, sets, last)
             if step is None:
-                m, stop = next(((m, s) for m, (i, _rooms, flags) in enumerate(scenes[n + 1:], n + 1) for s in [beat(i, flags, first)] if s), (len(scenes), None))
-                end = out.index(stop, at) if stop in out[at:] else len(out)
-                there = [s.id for s in out[max(since[0] - 1, 0):end + 1] if s.beat is not None], [i for i, _rooms, _flags in scenes[max(since[1] - 1, 0):m + 1]]   # with the two neighbors
-                known = all(_in_order(ids) for ids in (*there, sorted({sid, *there[0]}, key=_ranked)))
-                step = Step(None, sid, set(), [], [], [] if known else [s for s in out[since[0]:end] if s.beat is not None])
-                out.insert(next((m for m in range(at, end) if out[m].beat is None or not _ranked(out[m].id) < _ranked(sid)), end), step)
+                stop = next((s for i, _rooms, flags in self.script[n + 1:] for s in [beat(i, flags, first)] if s), None)
+                while at < len(out) and out[at] is not stop and out[at].beat is not None and _ranked(out[at].id) < _ranked(sid):
+                    at += 1
+                step = Step(None, sid, set(), [], [])
+                out.insert(at, step)
+            step.scene = first.get(sid, step).scene = sid
             step.rooms.update(rooms)
             step.sets.extend(f for f in sets if f not in setter or step.beat is None)
             at = out.index(step) + 1
-            since = since if step.beat is None else (at, n + 1)
         return out
 
     @cached_property
-    def guessed(self):
-        """{the id of a scene: the ids of the beats}: which of the two comes first is a guess, and it matters. The beat turns a room, and the scene turns one too
-        or plays in one that changes."""
-        turning, changing, out = {*self.turning}, {self.base(k) for k, r in self.rooms.items() if r.get("from")}, {}
-        for step in self._steps:
-            beats = [s.id or f"in {' and '.join(sorted(s.rooms))}" for s in step.unsaid if turning & {*s.sets, *s.clears}]
-            if beats and (turning & {*step.sets} or changing & {self.base(k) for k in step.rooms}):
-                out[step.id] = beats
+    def unsaid(self):
+        """{the id of a scene without a beat: [the beats without a scene beside it]}, where nothing says which of them comes first. Between two steps that both
+        files have, the ids say it, if they are of one kind and stand in their order."""
+        out, steps = {}, self._steps
+        both = [-1, *(n for n, s in enumerate(steps) if s.beat is not None and s.scene), len(steps)]
+        for a, b in zip(both, both[1:]):
+            beats = [s for s in steps[a + 1:b] if s.beat is not None]
+            if beats and not _in_order([s.id for s in steps[max(a, 0):b + 1]]):
+                out.update({s.id: beats for s in steps[a + 1:b] if s.beat is None})
         return out
 
     @cached_property

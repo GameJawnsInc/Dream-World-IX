@@ -756,7 +756,7 @@ def check_beats(zone, story=None):
     """The story's rows against the rooms they play in. Once there is a story.toml, a scene in a room counts as a beat there."""
     by_name, told, set_by_story = {r["name"]: k for k, r in zone.rooms.items()}, set(), (flags_set(story) or set()) - zone.placed         # those have their place in the story
     begins = {step.beat: flags for step, flags in zip(zone.told, zone.begins) if step.beat is not None}
-    unsaid = {f for step in zone.told if step.unsaid for f in step.sets}                           # nobody says whether they come before a beat, so nobody can say that they come too late
+    unsaid = {f for step in zone.told if step.id in zone.unsaid for f in step.sets}                # nobody says whether they come before a beat, so nobody can say that they come too late
 
     def misplaced(where, room, flags, before):
         """A beat or a scene in a room that is something else by then, or that is not there yet."""
@@ -767,7 +767,7 @@ def check_beats(zone, story=None):
         elif now not in (room, None) and not R.there(zone, room, flags):
             yield Finding("warning", where, f"plays in {room}, which has been {now} since {zone.rooms[now].get('from')} was set")
     for step, flags in zip(zone.told, zone.begins):
-        for room in sorted(step.rooms) if step.beat is None and step.id not in zone.guessed else ():             # it may play in what it makes of its room itself
+        for room in sorted(step.rooms) if step.beat is None and step.id not in zone.unsaid else ():              # it may play in what it makes of its room itself
             if not R.there(zone, room, (flags | {*step.sets}) - {*step.clears}):
                 yield from misplaced(f"scene {step.id}", room, flags, flags | set_by_story | unsaid)
     got = {by_name.get(part.get("room")) for scene in (story or {}).get("scene", []) for part in scene.get("part", [])}
@@ -1428,8 +1428,11 @@ def check_story(zone, story):
     by_name = {r["name"]: (k, r.get("leader")) for k, r in zone.rooms.items()}
     beats, place = {b.get("id"): b.get("room") for b in zone.beats}, {zone.scene_of(b.get("id")): n for n, b in reversed(list(enumerate(zone.beats)))}
     both = [sid for sid, _rooms, _sets in zone.script if sid in place]
-    if zone.guessed:
-        scenes, them = [*zone.guessed], list(dict.fromkeys(b for beats in zone.guessed.values() for b in beats))
+    turning, changing = {*zone.turning}, {zone.base(k) for k, r in zone.rooms.items() if r.get("from")}
+    pairs = [(step.id, b.id or f"the one in {' and '.join(sorted(b.rooms))}") for step in zone.told for b in zone.unsaid.get(step.id, ()) if turning & {*b.sets, *b.clears}
+             and (turning & {*step.sets} or changing & {zone.base(k) for k in step.rooms})]
+    if pairs:
+        scenes, them = (list(dict.fromkeys(names)) for names in zip(*pairs))
         yield Finding("warning", "story.toml", f"nothing says whether the scene{'s' * (len(scenes) > 1)} {', '.join(scenes[:4])}{', ...' * (len(scenes) > 4)} {'come' if len(scenes) > 1 else 'comes'} before "
                                                f"or after {', '.join(them[:4])}{', ...' * (len(them) > 4)} of the plan's beats, and rooms change there: the order is a guess, in the doors' rows too. Give "
                                                "a scene and its beat one id, or write a [[beat]] for a scene that has none")
