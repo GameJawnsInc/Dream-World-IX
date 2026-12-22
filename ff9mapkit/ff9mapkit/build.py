@@ -6538,7 +6538,8 @@ def _own_anim_problems(raw: dict, a: dict, donor: bool) -> list:
 
 
 def _mechanism_refs(raw: dict) -> list:
-    """``(where, name, option)`` for every option that pulls a mechanism: [[choice]] options and [ate] options. Never
+    """``(where, name, row)`` for everything that pulls a mechanism: [[choice]] and [ate] options, and a scene's
+    ``{ mechanism = "<name>" }`` step. Never
     raises on a malformed table (lint's never-crash contract): a non-list ``options`` is skipped, a non-string name is
     returned as is for :func:`_validate_mechanisms` to report."""
     def opts(tbl):
@@ -6553,7 +6554,19 @@ def _mechanism_refs(raw: dict) -> list:
     for oi, opt in enumerate(opts(raw.get("ate"))):
         if isinstance(opt, dict) and "mechanism" in opt:
             out.append((f"[ate] option {oi}", opt["mechanism"], opt))
+    for ci, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
+        steps = cs.get("steps")
+        for si, s in enumerate(steps if isinstance(steps, list) else []):
+            if isinstance(s, dict) and "mechanism" in s:
+                out.append((f"[[cutscene]] #{ci} step {si}", s["mechanism"], s))
     return out
+
+
+def _resolve_mechanism_steps(steps, bodies: dict) -> list:
+    """A scene's ``{ mechanism = "<name>" }`` steps with that mechanism's own bytes in them (``_code``): what pulling it
+    from a menu or its press zone runs, in the scene's locked entry."""
+    return [{**s, "_code": bodies[s["mechanism"]]} if isinstance(s, dict) and s.get("mechanism") in bodies else s
+            for s in steps]
 
 
 def _option_flag_writes(opt: dict) -> dict:
@@ -6598,6 +6611,17 @@ def _validate_mechanisms(project: FieldProject, problems: list) -> None:
                 problems.append(f"{where}: writes flag {flag_of[ref]} AND pulls [[mechanism]] {ref!r}, whose state that "
                                 f"flag is -- the write lands first, so the pull sees it already set and never runs. "
                                 f"Drop the set_flag: the pull sets it")
+    for ci, cs in enumerate(_cutscene.blocks(project.raw.get("cutscene"))):
+        written = set()                                    # flags this scene has already set by the time it pulls
+        for si, s in enumerate(cs.get("steps") if isinstance(cs.get("steps"), list) else []):
+            if not isinstance(s, dict):
+                continue
+            ref = s.get("mechanism")
+            if isinstance(ref, str) and flag_of.get(ref) in written:
+                problems.append(f"[[cutscene]] #{ci} step {si}: pulls [[mechanism]] {ref!r}, but an earlier step sets flag "
+                                f"{flag_of[ref]}, which is its state -- the pull sees it already set and nothing moves. "
+                                f"Drop that set_flag: the pull sets it")
+            written |= set(_option_flag_writes(s))
     choices = project.raw.get("choice")
     for ci, ch in enumerate(choices if isinstance(choices, list) else []):
         if not isinstance(ch, dict) or (ch.get("trigger") or "action") != "walk" or "flag" not in ch:
@@ -6918,7 +6942,8 @@ def _lint_mechanism_flags(raw: dict) -> list:
     """Logic notes on a mechanism's flag (no walkmesh needed): two mechanisms on ONE flag replay each other's ON state
     (pulling either shows both on the next entry), and another writer of the flag (an [[event]], a [[choice]] option's
     set_flag, a [[chest]], a cutscene step) changes the room only on the NEXT entry -- the replay draws it, but nothing
-    plays the change now. Pull the mechanism from a [[choice]] option instead (`mechanism = "<name>"`)."""
+    plays the change now. Pull the mechanism from a [[choice]] option instead (`mechanism = "<name>"`), or from the scene itself (a ``mechanism``
+    step); a scene that does so may name the flag as its own too."""
     out, by_flag = [], {}
     rows = raw.get("mechanism")
     for row in rows if isinstance(rows, list) else []:
@@ -6961,13 +6986,14 @@ def _lint_mechanism_flags(raw: dict) -> list:
                 writers += set_flags_of(o, f"[[choice]] #{c} option {oi}")
     for k, chest in enumerate(rows_of("chest")):
         writers += [(flag_of(chest.get("flag")), f"[[chest]] #{k}")]
+    state_of = {str(r["name"]): r.get("flag") for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)}
     for cs in _cutscene.blocks(raw.get("cutscene")):
-        for j, st in enumerate(cs.get("steps", []) or []):
-            if isinstance(st, dict):
-                writers += [(flag_of(st.get("set_flag")), f"cutscene step #{j}")]
-        if cs.get("once", True):
-            writers += [(flag_of(cs.get("flag")), "cutscene (its once flag)")]
-        writers += set_flags_of(cs, "cutscene")
+        steps = [st for st in (cs.get("steps") if isinstance(cs.get("steps"), list) else []) if isinstance(st, dict)]
+        here = {state_of.get(st["mechanism"]) for st in steps if isinstance(st.get("mechanism"), str)}   # it pulls them
+        for j, st in enumerate(steps):
+            writers += [(flag_of(st.get("set_flag")), f"cutscene step #{j}")]
+        ends = [(flag_of(cs.get("flag")), "cutscene (its once flag)")] if cs.get("once", True) else []
+        writers += [w for w in ends + set_flags_of(cs, "cutscene") if w[0] not in here]
     for k, h in enumerate(rows_of("on_entry")):
         writers += set_flags_of(h, f"[[on_entry]] #{k}")
         if h.get("once", True):
@@ -10445,6 +10471,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             continue
         c_steps = _resolve_conductor_steps(cs["steps"], project, cast=[str(a) for a in cast],
                                            walkmesh=walkmesh, beat=_scene_beat(cs))
+        c_steps = _resolve_mechanism_steps(c_steps, _mech_bodies)
         c_fclass, c_fidx = _cutscene.once_flag_for(cs, _k)     # GLOB (once ever) or MAP (per-visit)
         if "flag" not in cs and cs.get("once", True):
             c_fidx = _auto.cutscene(_k)        # single-field: safe-band auto (skips authored flags);
@@ -10477,7 +10504,8 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         cs_once_flag = None
         if cs.get("once", True):
             cs_once_flag = int(cs["flag"]) if "flag" in cs else _auto.cutscene(_k)
-        steps = [_cutscene.compile_steps(_resolve_camera_steps(cs["steps"], project), _cs_slices[_k],
+        steps = [_cutscene.compile_steps(_resolve_mechanism_steps(_resolve_camera_steps(cs["steps"], project),
+                                                                  _mech_bodies), _cs_slices[_k],
                                           say_flags=cs_say_flags)]
         then_warp = int(cs["then_warp"]) if cs.get("then_warp") else None
         _, cs_gate, cs_end = _cutscene_story_bits(cs)      # the director gate + story advance (#13)
