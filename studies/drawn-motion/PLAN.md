@@ -164,3 +164,28 @@ knows which stock rooms have a waving flag will find them faster by naming the i
   room and plays its files through a transcription of the engine's rules, on a stand-in script with no game data.
 - Not checked: anything in the game. The mock-up is a GIF at 30 ticks a second, not a playtest, and its colours are
   slightly reduced by the format. The census has never read a real field.
+
+## On the PC: the census, start to finish
+
+For a Claude session on the owner's PC. The owner should have nothing to do but start it.
+
+1. **Get this branch in a worktree of its own**: fetch `claude/stoic-sagan-3th73v`, then `git worktree add --detach`. Leave
+   the main checkout as it is; other sessions share it.
+2. **Run it**: `census.py --self-test`, then `census.py --all` in the background. It has only ever run on a made-up
+   install, so if a real field breaks it, fix the script and run again.
+3. **Sort the pictures yourself.** Make labelled contact sheets from `out/*.gif` (a few frames of each), save them in
+   `out/`, and look at every loop and every play-once animation. List the flags and cloth, and the doors. Ask the owner
+   only about ones that really are unclear, a few at most.
+4. **Write down what stock does**, in *How the stock game does it* above: for its flags, how many pictures, how long each
+   is held, the rate, the patch size, the depth; for all its loops, how many start with the kit's three ops in the
+   kit's order, and how many at rate 128. Do the same for the doors.
+5. **Correct whatever stock contradicts**: the defaults in `ff9mapkit/ff9mapkit/content/tile_animation.py` (with its tests
+   and docs), the pennant's recipe above, and *Held back*. Faithful first: no enhancements.
+6. **Pay the two debts** from the cloud: `py -m ff9mapkit._regen_fieldschema --check` from `ff9mapkit/`, and
+   `tests/test_tile_animation.py` where the templates are, so its last test really runs.
+7. **Commit `census.tsv` and the text, never anything in `out/`** (the game's art; this repo is public), and push with
+   `git push origin HEAD:claude/stoic-sagan-3th73v`. No pull request.
+
+Not part of this: making or changing any room, deploying anything, touching an engine file. Finish by telling the owner,
+in a few lines, what a stock flag is and what changed because of it, and ask whether to try the pennant in a scratch copy
+of the Signal Tower.
