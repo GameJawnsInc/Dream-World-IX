@@ -23,6 +23,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   (in 89 of the game's fields). It now writes one gateway, with the other exits as a commented `later`. Where the script
   settles it, the door leads where the real one does at the start of the story.
 
+### Fixed — doors placed in Blender were missing from the Map
+
+- Adding an existing room to a campaign drew only the doors written whole in its `field.toml`. A door whose place and
+  destination stand in the room's `scene.toml` is now drawn too.
+
 ### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
 
 - The tab read the review once and wrote its own copy back at every Keep, Rework, Cut or note, so a remark somebody
