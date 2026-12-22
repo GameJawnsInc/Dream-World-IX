@@ -134,6 +134,14 @@ def test_one_door_wrong(tmp_path, key, body, said):
     assert len(got) == len(said) and all(w in g for w, g in zip(sorted(said), sorted(got))) or all(any(w in g for g in got) for w in said) and len(got) == len(said), got
 
 
+def test_nobody_asks_for_a_door_behind_shut_ones(tmp_path):
+    """The flood shuts every way into the lane, so the doors of the flooded lane lead nobody wrong. With one of them open again, they do."""
+    shut = _door("to_lane", ("flood", "lane_flood"), gate='requires_flag_clear = "flood"\n')
+    files = {"start": HUB + shut, "hub_flood": shut, "hub_dawn": shut, "lane_flood": ""}
+    assert not any("lane_flood.to_hub" in g for g in _town(tmp_path, **files))
+    assert any("lane_flood.to_hub" in g for g in _town(tmp_path / "open", **{**files, "hub_dawn": LANE}))
+
+
 def test_a_half_written_file_hides_nothing(tmp_path):
     """The kit writes set_flag as [flag, 1], and a hand may write the same here: that row is named, and the other rooms are looked at as before."""
     for n, row in enumerate(('requires_flag = ["flood", 1]', "requires_flag_clear = [12200]", 'later = "flood"', 'later = [{ requires_flag = ["flood"], to = [1] }]', "later = [3]")):
@@ -201,6 +209,15 @@ def test_a_bridge_that_falls_is_no_fault(tmp_path):
     assert set(registry.incoming(z, "lane_flood")) == {1} and checks._entrances(z, "hub_dawn") == {0, 1}
     there = _load(tmp_path / "there", fallen.replace(_beat(2, "cave", 'sets = ["flood"]'), _beat(2, "lane", 'sets = ["flood"]')))       # it falls while he stands beside it
     assert [(src, ex, to) for src, ex, to, _flags in registry.later_dead_ends(there)] == [("lane", "to_hub", "hub_flood")]
+    meant = _load(tmp_path / "meant", fallen.replace(_beat(2, "cave", 'sets = ["flood"]'), _beat(2, "lane", 'sets = ["flood"]')).replace(
+        'to_hub = ["hub", 2] }', 'to_hub = ["hub", 2] }\none_way = ["to_hub"]'))
+    assert registry.later_dead_ends(meant) == []
+
+
+def test_a_door_without_a_way_back_is_named_once(tmp_path):
+    """The cave never led back to the hub. The plan's own check of the doors says so, and the walk through the story has nothing to add."""
+    z = _load(tmp_path, TOWN.replace('one_way = ["drop"]\n', ""))
+    assert "hub.drop: cave has no door back to hub" in registry.door_problems(z) and registry.later_dead_ends(z) == []
 
 
 def test_a_room_that_only_a_scene_enters_replaces_nothing(tmp_path):
@@ -216,6 +233,7 @@ def test_a_room_that_only_a_scene_enters_replaces_nothing(tmp_path):
     ("cave", "then_warp = 32001\nthen_entrance = 2\nset_flags = [{ flag = \"flood\" }]\nsteps = []", "leads to hub, which is hub_flood by then: write 32005"),
     ("cave", "then_warp = 32001\nthen_entrance = 2\nsteps = [{ set_flag = [\"flood\", 1] }]", "leads to hub, which is hub_flood by then: write 32005"),
     ("cave", "then_warp = 32001\nthen_entrance = 2\nset_flags = [{ flag = \"flood\", value = 0 }]\nsteps = []", None),
+    ("cave", "then_warp = 32001\nthen_entrance = 2\nsteps = [{ set_flag = [\"flood\", 0] }]", None),
     ("cave", "then_warp = 32001\nthen_entrance = 2\nrequires_flag = \"dawn\"\nsteps = []", "leads to hub, which is hub_dawn by then: write 32004"),
     ("cave", "then_warp = 32005\nthen_entrance = 2\nset_flags = [{ flag = \"flood\" }]\nsteps = []", None),
     ("cave", "then_warp = 32001\nthen_entrance = 2\nsteps = []", None),                            # it may play before the flood
@@ -260,6 +278,13 @@ def test_a_save_counts_when_it_is_there(tmp_path, saves, said):
         text = text.replace(f"id = {IDS[k]}\n", f"id = {IDS[k]}\nsave = true\n")
     got = [str(f) for f in _files({}, text)(tmp_path) if "a boss" in f.text and f.level != "note"]
     assert (len(got) == 1 and said in got[0]) if said else got == [], got
+
+
+def test_the_boss_waits_in_the_first_room_come_back_by_night(tmp_path):
+    """The party set out from this very room, so the save next door lies on its way and not behind the fight."""
+    text = TOWN.replace("save = true\n", "").replace("id = 32004\n", "id = 32004\nsave = true\n").replace(FLAGS, "") + _row(
+        "start_night", 'from = "flood"', 'fights = "boss"', of="start", fid=32009) + _beat(5, "start_night") + FLAGS
+    assert [str(f) for f in _files({}, text)(tmp_path) if "a boss" in f.text] == []
 
 
 def test_a_save_that_a_night_took_away_is_there_again(tmp_path):
