@@ -569,9 +569,12 @@ if __name__ == "__main__":
     else:
         RM = hm.use_our_rooms()
         sys.argv[0] = str(VILLAGE_ART / f"{tool}.py")
-        sys.path.insert(0, str(HERE))
-        import look
-        if tool == "finish" and look.take(sys.argv):          # --look 2: our own picture-making in the village's finish
+        look = None
+        if tool == "finish":                                  # (a zone that borrows this tool has look.py from this folder, unless it has its own)
+            sys.path.insert(0, str(HERE))
+            sys.path.append(str(HERE.parents[1] / "aerie-campaign" / "artpass"))
+            import look
+        if look and look.take(sys.argv):                      # --look 2: our own picture-making in the village's finish
             import importlib.util
             sys.path.insert(0, str(VILLAGE_ART))
             spec = importlib.util.spec_from_file_location("village_finish", VILLAGE_ART / "finish.py")
