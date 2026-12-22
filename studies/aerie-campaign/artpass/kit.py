@@ -1292,7 +1292,7 @@ def scallop_coping(mb, rng, a, b, top, *, slab=30.0, lobe=80.0, proud=26.0, back
 
 
 def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40.0, 46.0), cheek_cap=None, age="monk",
-          mat="dressed", piece=0):
+          mat="dressed", piece=0, one_cheek=False):
     """A flight of stone steps that reads as a stair: a lit tread, a darker riser with a line of shade under each nosing,
     a worn pale stripe up the middle (STYLE.md, *The rock*). Every room with steps.
 
@@ -1300,7 +1300,10 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
     arguments, so the treads lie along the ramp the walkmesh climbs (each tread's top is the ramp's height at its
     middle). ``steps`` how many treads (default: a rise of about 62); ``base`` how far down the block is solid (default
     40 below the lower end); ``cheek`` (width, height above the nosings) of the side walls, or None; ``cheek_cap`` the
-    height the cheeks never pass (the floor beside a flight cut into a terrace, so they end flush with it)."""
+    height the cheeks never pass (the floor beside a flight cut into a terrace, so they end flush with it).
+    ``one_cheek``: each side's cheek is one stone along the flight (one tone), not a block per step. A cheek on a deep
+    ``base`` seen from the side drew a tall slab of its own shade under every step: a fluted block (the Cloister's lift
+    stair, third polish pass). Off by default; the rng draws are the same either way."""
     a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
     run = b - a
     L = float(np.linalg.norm(run))
@@ -1311,6 +1314,7 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
     pal = MONK_STONE if age == "monk" else BUR_STONE
     o = np.array([a[0], a[1], 0.0])
     m = mb(mat, piece)
+    cheek_tone, cheek_run = {}, {}
     us = np.array([-1.0, -0.42, 0.42, 1.0]) * half_width
     for i in range(k):
         t0, t1 = i / k, (i + 1) / k
@@ -1333,13 +1337,45 @@ def stair(mb, rng, a, b, h0, h1, half_width, *, steps=None, base=None, cheek=(40
             ctop = top + chh if cheek_cap is None else min(top + chh, cheek_cap)
             for sgn in (-1, 1):
                 cc = B.pick(rng, pal, 1, 0.06)[0]
+                if one_cheek:
+                    cheek_tone.setdefault(sgn, cc)
+                    cheek_run.setdefault(sgn, []).append((t0 * L, t1 * L, ctop))
+                    continue
                 A.box(m, o + d * ((t0 + t1) / 2 * L) + sd * sgn * (half_width + cw / 2) + UP * ((lo + ctop) / 2), (L / k + 1.0, cw, ctop - lo),
                       cc * 0.98, R=np.stack([d, sd, UP], -1))
+    for sgn, run_ in cheek_run.items():                                # one_cheek: one stepped stone, faces only
+        _stepped_cheek(m, o, d, sd * sgn, half_width, cheek[0], lo, run_, cheek_tone[sgn] * 0.98)
     last = h0 + (h1 - h0) * (k - 0.5) / k                              # the last riser, up to the floor the flight reaches
     c = B.pick(rng, pal, 1, 0.05)[0]
     m.add([o + d * L + sd * u + UP * z for z in (last - 2, h1 - 9, h1) for u in (-half_width, half_width)],
           np.vstack([[c * 0.74] * 2, [c * 0.6] * 2, [c * 0.5] * 2]), quads=[(0, 1, 3, 2), (2, 3, 5, 4)], smooth=False)
     return k
+
+
+def _stepped_cheek(m, o, d, out, inner, width, lo, run_, col):
+    """``stair(one_cheek=True)``'s cheek on one side: a single stepped stone of faces that meet edge to edge. A box per
+    step, each overlapping the next, drew a dark hairline down the cheek's whole height at every step (the boxes'
+    buried end faces), even in one tone. ``run_`` [(s0, s1, top)] along ``d`` from ``o``; ``out`` the side's unit vector
+    (away from the flight), the cheek between ``inner`` and ``inner + width`` along it, down to ``lo``."""
+    def P(s, w, z):
+        return o + d * s + out * w + UP * z
+
+    def quad(pts, normal):
+        pts = np.asarray(pts, float)
+        if np.dot(np.cross(pts[1] - pts[0], pts[2] - pts[0]), normal) < 0:
+            pts = pts[::-1]
+        m.add(pts, col, quads=[(0, 1, 2, 3)], uv=pts[:, :2] / 100.0, smooth=False)
+    w0, w1 = inner, inner + width
+    for i, (s0, s1, top) in enumerate(run_):
+        for w, nrm in ((w1, out), (w0, -out)):                                 # the outer and inner faces
+            quad([P(s0, w, lo), P(s1, w, lo), P(s1, w, top), P(s0, w, top)], nrm)
+        quad([P(s0, w0, top), P(s1, w0, top), P(s1, w1, top), P(s0, w1, top)], UP)
+        nxt = run_[i + 1][2] if i + 1 < len(run_) else lo                      # the riser up to the next step, or the end
+        if abs(nxt - top) > 1e-6:
+            quad([P(s1, w0, min(top, nxt)), P(s1, w1, min(top, nxt)), P(s1, w1, max(top, nxt)), P(s1, w0, max(top, nxt))],
+                 d if top > nxt else -d)
+    s0, _, top0 = run_[0]
+    quad([P(s0, w0, lo), P(s0, w1, lo), P(s0, w1, top0), P(s0, w0, top0)], -d)
 
 
 def kerb(mb, rng, a, b, top, *, inner=34.0, outer=34.0, stone=(120.0, 230.0), thick=10.0, age="monk", mat="dressed", piece=0):
@@ -4159,7 +4195,7 @@ BLEACHED = ["#e6e1d4", "#dfdacd", "#ebe6da"]                   # cloth the sun h
 
 
 def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, grime=None, low=0.13, dry=(), sunk=(),
-               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5):
+               puddle=(40.0, 60.0, 150.0), turn=0.0, seed=5, wet_ring=None):
     """The monks' flagstones AS SEEN FROM ABOVE (the high camera: the floor is most of the picture): big squared flags
     laid in rows of uneven depth, no two the same length, each its own tone and a little out of level, their corners
     knocked off, dark open joints; here and there one has sunk and holds a puddle. For the 'paving' material with uv.x 0
@@ -4172,7 +4208,9 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     floor's outline cuts holds a puddle with a straight edge) and ``sunk`` points whose flags have, whatever ``low`` says
     (so a room chooses where its water lies: the flag a point is in, whole); ``puddle``
     (inset, wander, across): the water's edge lies ``inset`` in from a sunk flag's edge and up to ``wander`` more, that
-    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise).
+    wandering ``across`` wide (keep it over about 12 game pixels' worth: finer is a ragged edge, which reads as noise);
+    ``wet_ring`` (width, rest) or None: a sunk flag is wet-dark only within ``width`` of its water, fading out, and
+    ``rest`` of that elsewhere on it (None, the default: the whole flag wet-dark, which from above reads as a dark tile).
     Returns ``(colour (..., 3), groove (...), rise (...), pool (...))``: the vertex colour; 0..1 how deep in a joint a
     point is; how far the flag's top stands above the floor's level there (give the floor's height ``z + rise - 9 * groove``:
     the sun then draws every joint and the flags' tilt); and where water lies in a sunk flag: above 0.5 it is water,
@@ -4229,6 +4267,10 @@ def flagstones(X, N, *, size=(430.0, 300.0), worn=None, wear=0.08, damp=None, gr
     dr = (np.maximum(du, 1e-3) ** -2.5 + np.maximum(dv, 1e-3) ** -2.5) ** (-1 / 2.5)          # in from the flag's edge, its corners rounded
     pool = sunk * (dr - puddle[0] - puddle[1] * B.fbm(X / puddle[2] + 3 * seed, N / puddle[2], 2, seed + 21)) / 12.0
     wet = np.clip(sunk * np.clip((d - 8.0) / 30.0, 0, 1) * 0.75, 0, 1)
+    if wet_ring is not None:                                              # wet-dark round the water only, not the whole flag
+        out = np.maximum(0.5 - pool, 0.0) * 12.0                          # how far out from the water's edge
+        ring = np.clip(1 - out / wet_ring[0], 0, 1)
+        wet = wet * (wet_ring[1] + (1 - wet_ring[1]) * ring * ring * (3 - 2 * ring))
     if damp is not None:
         wet = np.maximum(wet, np.clip(damp, 0, 1))
     c = lerp(c, B.hexc("#4c5452"), (0.62 * wet)[..., None])
@@ -5933,7 +5975,7 @@ def _inside_dist(X, N, poly):
 
 
 def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, over=700.0, rough=0.2, drop=0.4, lean=(0.0, 0.0),
-              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock"):
+              wall=(240.0, 620.0), notch=0.5, flat=(), bed=(240.0, 520.0), step=110.0, tone=1.0, value=1.0, mat="rock", beds=0.2, shade=0.0):
     """One STEP of far cliffs standing in the Mist, seen from a height across it at 40 to 80 units to the game pixel: a
     crag with a BROKEN outline and an UNEVEN top (a height field, not a block: no level top, no rim, no upright
     joints), lit by the sun, most of it gone into the air's colour, its foot gone into the Mist's. Call it once per
@@ -5953,7 +5995,9 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
     into its edge; ``flat`` [(x, n, radius)] places held at ``top`` and level (where something stands on it: the
     Signal Tower); ``bed`` (min, max) its beds' thickness, kept as faint level lines on its sides; ``step`` the mesh;
     ``tone`` scales its rock: a number, or (r, g, b) to cool it (warm limestone in the sun at ``far`` 0.5 came out with red
-    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does.
+    its largest channel: far rock keeps blue largest); ``value`` scales it as the room's Mist value does; ``beds`` how
+    dark its beds' lines go (0.2, faint); ``shade`` 0..1 darkens its gullies and the walls that face away east, in the
+    rock's own colour (0: none; the Bell Loft's stronger pass: at ``far`` 0.6 a wall was two tones).
     Returns {'feet': [(x, n, radius)] for the Mist's ``feet``, 'size', 'top': (x, n, up) its highest point}."""
     p = np.asarray(outline, float)[:, :2]
     c0 = p.mean(0)
@@ -5992,7 +6036,10 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
     C = lerp(B.hexc(LIME_BEDS[0]), B.hexc(LIME_BEDS[3]), m) * (0.92 + 0.16 * B.fbm(X / 260.0, N / 260.0 + 3, 2, seed + 1))[..., None]
     bt = float(rng.uniform(*bed))
     line = (0.5 + 0.5 * np.cos(2 * math.pi * (Z + 60.0 * (B.fbm(X / 1200.0, N / 1200.0, 2, seed + 2) - 0.5)) / bt)) ** 6
-    C = C * (1.0 - 0.2 * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    C = C * (1.0 - beds * line * 4.0 * prof * (1.0 - prof))[..., None] * np.asarray(tone, float) * value
+    if shade:
+        east = np.clip(np.gradient(Z, xs, axis=1) / 1.5, 0.0, 1.0)            # a wall falling east: away from the sun
+        C = C * (1.0 - shade * np.clip(0.55 * gully * (d < 2.5 * w) + 0.6 * east, 0.0, 0.85))[..., None]
     z_rock, z_mist = mist_fade(level, swell, over=over)
     f = 1.0 - smooth(np.clip((Z - z_mist) / (z_rock - z_mist), 0, 1))          # 1 in the Mist, 0 clear of it
     uv = np.stack([air * (1.0 - f), far + (1.0 - far) * f], -1)
@@ -6004,7 +6051,7 @@ def far_crags(mb, rng, outline, level, top, *, far=0.7, air=1.0, swell=340.0, ov
 
 def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), cell=(5200.0, 9000.0), crease=0.3, top=0.2,
              thin=(34000.0, 70000.0), faint=0.3, band=2.5, far=(30000.0, 72000.0), pale=0.6, step=260.0, haze="#cfd0e2", value=1.0,
-             mat="mist"):
+             mat="mist", relief=0.0, ridge=0.0):
     """The Mist's surface seen MILES off at a grazing angle (through an opening, from a tower: the Bell Loft's arches): a
     level floor of cloud with broad, soft, irregular swells PAINTED on it, drawn out sideways and fainter with
     distance (bands at the top of the opening), paler with distance. No puffs: ``mist_sea``'s round puffs, each with
@@ -6019,6 +6066,10 @@ def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), c
     darkest twentieth within a dozen levels of the median: 0.3 and 0.2); ``thin`` (from, to) the distances over which
     the swells fade to ``faint`` of their strength and are drawn out ``band`` times sideways; ``far`` (from, to) the
     distances over which it goes ``pale`` of the way to ``haze``; ``step`` the mesh east-west; ``value`` scales it.
+    ``relief`` (0: none, the default) SHADES the swells as rolls (the Bell Loft's stronger pass: painted alone they
+    were a quiet floor): the swell field taken as a height, its faces toward the camera (south) lit and its backs
+    darker, ``relief`` of the way, so each swell is a pale front over a lavender trough; ``ridge`` 0..1 sharpens the
+    swells' tops into crests (1 - |2a - 1|).
     Returns {'level', 'foot', 'fade'} as ``mist_sea`` does."""
     x0, n0, x1, n1 = box
     t = np.linspace(0, 1, int(120 + (n1 - n0) / 300.0))
@@ -6033,7 +6084,14 @@ def far_mist(mb, rng, level, box, *, eye=(0.0, -5000.0), swell=340.0, feet=(), c
     sx = cell[0] * (1.0 + (band - 1.0) * g)
     a = B.fbm((X + wx) / sx + seed, (N + wn) / cell[1], 3, seed)
     b = B.fbm((X - wx) / (0.42 * sx) + 5, (N - wn) / (0.5 * cell[1]) + seed, 2, seed + 3)
-    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1) * (1.0 - (1.0 - faint) * g)
+    if ridge:
+        a = (1.0 - ridge) * a + ridge * (1.0 - np.abs(2.0 * a - 1.0))
+    tone = np.clip(3.2 * (0.72 * a + 0.28 * b - 0.5), -1, 1)
+    if relief:
+        face = -np.gradient(0.72 * a + 0.28 * b, ns, axis=0) * cell[1]       # its fall toward the camera, per swell
+        face = face / max(float(np.percentile(np.abs(face), 90)), 1e-6)
+        tone = np.clip((1.0 - relief) * tone + relief * np.clip(face, -1, 1), -1, 1)
+    tone = tone * (1.0 - (1.0 - faint) * g)
     calm = np.zeros(X.shape)
     for (fx, fn, fr) in feet:
         calm = np.maximum(calm, smooth(np.clip(1 - (np.hypot(X - fx, N - fn) - fr) / (1.5 * fr), 0, 1)))
@@ -7159,7 +7217,7 @@ def grit(mb, rng, pts, *, width=46.0, per=0.09, size=(4.0, 15.0), colours=None, 
 
 
 def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0, thick=24.0, gap=6.0, new=(), split=0.25, broken=0.0, joist=250.0,
-               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, piece=0):
+               reach=44.0, into=80.0, wall=None, strut=460.0, peg_up=54.0, colours=None, struts=None, piece=0):
     """A PLANK WALK PEGGED INTO A FACE (STYLE.md, *The Gale Walk's kit*): boards across two runners, the runners on joists
     driven into the rock, a raking strut under each joist back to the face, an iron-capped peg in the face over each
     joist and at each strut's foot. Grey, split, patched with newer boards. It may SLOPE: ``plank_jetty`` is the level
@@ -7176,6 +7234,10 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
     feet go (give ``lambda p, h: face.at(s_near(face, *p), h)``); without it they stand ``into`` behind the deck's
     back edge. ``strut`` how far below the deck a strut's foot is; ``peg_up`` how far above the deck the upper pegs are
     (they are what the player sees from the deck: the joists are under it). No rail: ``rope_rail`` on the drop side.
+    ``struts`` None (every strut alike) or one (depth, shift, kept) per joist: its foot ``depth`` times ``strut`` down,
+    moved ``shift`` along the walk, and ``kept`` of its length there (1 whole, under 1 snapped, 0 gone; its lower peg
+    stays). Five struts of one shape read as a row of zigzags (the Long Ledge): give them their own (no draws from
+    ``rng``, so the rest of the walk is as it was).
     Returns {'along', 'left' (unit vectors, plan), 'at': (distance along, across to the left, up) -> point,
     'joists': distances along, 'boards': [(distance along, is it new)], 'length'}."""
     a, b = np.asarray(a, float)[:2], np.asarray(b, float)[:2]
@@ -7231,7 +7293,8 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         timber(w, [at(t, sg * half_width, -thick - 27.0) for t in ts], 42.0, 54.0, dark * rng.uniform(0.92, 1.06), rng=rng)
     js = np.arange(start + joist * 0.35, run_end - 30.0, joist)
     iron = mb("metal", piece)
-    for s in js:
+    for ji, s in enumerate(js):
+        dep, shf, kept = (1.0, 0.0, 1.0) if struts is None else struts[ji % len(struts)]
         zj = -thick - 54.0 - 27.0
         back, front = at(s, half_width + into, zj), at(s, -(half_width + reach), zj)
         timber(w, [back, front], 40.0, 46.0, dark * rng.uniform(0.9, 1.08), rng=rng)
@@ -7239,16 +7302,19 @@ def plank_walk(mb, rng, a, b, half_width, z, *, start=0.0, end=None, plank=72.0,
         p_back = a + al2 * s + lf[:2] * half_width
         if wall is not None:
             up_p, up_n = wall(p_back, zf(a + al2 * s) + peg_up)
-            lo_p, lo_n = wall(p_back, zf(a + al2 * s) - strut)
+            lo_p, lo_n = wall(p_back + al2 * shf, zf(a + al2 * s) - strut * dep)
         else:
             up_p, up_n = at(s, half_width + into, peg_up), -lf
-            lo_p, lo_n = at(s, half_width + into * 0.6, -strut), -lf
+            lo_p, lo_n = at(s + shf, half_width + into * 0.6, -strut * dep), -lf
         for (pp, nn, r) in ((up_p, up_n, 16.0), (lo_p, lo_n, 18.0)):        # the pegs: a stout pin in the rock, an iron cap
             nn = unit(np.asarray(nn, float))
             B.tube(w, [pp - nn * 30.0, pp + nn * 34.0], r * 0.72, B.pick(rng, POLE, 1, 0.05)[0] * 0.8, sides=6)
             B.tube(iron, [pp + nn * 30.0, pp + nn * 46.0], r, B.pick(rng, IRON_CAP, 1, 0.05)[0], sides=6)
         top = at(s, -0.62 * half_width, zj - 20.0)
-        timber(w, [top, np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0], 30.0, 36.0, dark * rng.uniform(0.86, 1.05), up=al, rng=rng)
+        foot = np.asarray(lo_p, float) + unit(np.asarray(lo_n, float)) * 16.0
+        shade = dark * rng.uniform(0.86, 1.05)
+        if kept > 0:
+            timber(w, [top, top + (foot - top) * kept], 30.0, 36.0, shade, up=al, rng=rng)
     return {"along": al, "left": lf, "at": at, "joists": [float(s) for s in js], "boards": boards, "length": L}
 
 

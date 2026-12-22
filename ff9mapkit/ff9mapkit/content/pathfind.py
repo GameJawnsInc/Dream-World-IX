@@ -355,23 +355,45 @@ def _simplify(wmesh, pts, obstacles, clearance, obstacle_r, avoid=(), leave_wall
     return out
 
 
-def _nearest_free_cell(free_cell, gi, gj, span=6):
-    """A free grid cell near (gi, gj) (the exact goal may sit within a margin of a wall/obstacle)."""
-    if free_cell(gi, gj):
+#: How far round a goal :func:`route` looks for a free cell to stand in for it, world units: six cells of the default
+#: 64 grain -- the reach it always had there -- at EVERY grain. Counted in cells it shrank as route_avoiding refined
+#: (48u at 8), so a goal whose nearby free cells were all refused could never be found by the finer grids.
+GOAL_REACH_W = 384.0
+
+
+def _goal_cell(wmesh, free_cell, cell_xz, gi, gj, goal, span):
+    """The grid cell :func:`route`'s A* aims at for ``goal`` -- the cell the route's last leg leaves for the exact goal
+    -- or None. ``(gi, gj)`` is the goal's own cell; ``span`` how many rings round it to look.
+
+    The goal may sit nearer a wall than the clearance (no cell near it is free), so the route ends at the nearest free
+    cell and walks the last leg straight -- the one leg nothing else checks: the string-pull cannot see past a goal
+    inside the wall band, and the A* is floor-blind. That cell may lie on ANOTHER floor that only touches the goal's in
+    plan view, and the leg then walks through a wall: the Watch Steps (31709) planned spot 7, 30u off the winch flight's
+    slot wall on the rim, down the flight below to (-22, -1022) and west across the slot, where he stood pressing.
+    So the leg must walk the floor triangle to triangle (:func:`_steps_linked`), and a stand-in is held to the goal's
+    floor: the nearest free cell (ring by ring, as ever) sharing a floor with the goal whose leg links; failing every
+    one within ``span``, the nearest whose leg crosses onto the goal's floor by a real seam. The goal's own cell, when
+    free and linked, is no stand-in and is taken on any floor, as it always was."""
+    floors = _routes._floors_fn(wmesh)
+    gfl = set(floors(*goal)) if floors is not None else set()
+
+    def links(c):
+        return _steps_linked(wmesh, cell_xz(*c), goal)
+
+    if free_cell(gi, gj) and links((gi, gj)):
         return (gi, gj)
+    seams = []
     for ring in range(1, span + 1):
-        best = None
-        for di in range(-ring, ring + 1):
-            for dj in range(-ring, ring + 1):
-                if max(abs(di), abs(dj)) != ring:
-                    continue
-                if free_cell(gi + di, gj + dj):
-                    d = di * di + dj * dj
-                    if best is None or d < best[0]:
-                        best = (d, (gi + di, gj + dj))
-        if best:
-            return best[1]
-    return None
+        ringc = sorted(((di * di + dj * dj, (gi + di, gj + dj))
+                        for di in range(-ring, ring + 1) for dj in range(-ring, ring + 1)
+                        if max(abs(di), abs(dj)) == ring and free_cell(gi + di, gj + dj)), key=lambda t: t[0])
+        for _d, c in ringc:
+            if not gfl or floors is None or gfl & set(floors(*cell_xz(*c))):
+                if links(c):
+                    return c
+            else:
+                seams.append(c)                         # another floor: only if the goal's own has none
+    return next((c for c in seams if links(c)), None)
 
 
 class RouteLegError(ValueError):
@@ -476,7 +498,11 @@ def route(wmesh, start, goal, obstacles=(), *, cell=64.0, clearance=None, obstac
         never turns it into a walk along the wall.
 
     Once out, the route never comes back in (a free cell only steps to free cells). Without ``leave_wall`` -- the
-    build's callers -- or from a start already ``clearance`` clear, the route is exactly what it was."""
+    build's callers -- or from a start already ``clearance`` clear, the route is exactly what it was.
+
+    THE GOAL'S LAST LEG: a goal nearer a wall than ``clearance`` is no free cell, so the route ends at a free cell
+    near it and walks the rest straight. That cell is held to the goal's floor and its leg to walk triangle to
+    triangle (:func:`_goal_cell`), never through a wall onto a floor the goal only touches in plan view."""
     clearance = cam.COLLISION_RADIUS_W if clearance is None else clearance
     obstacle_r = OBSTACLE_R_W if obstacle_r is None else obstacle_r
     sx, sz = float(start[0]), float(start[1])
@@ -527,7 +553,8 @@ def route(wmesh, start, goal, obstacles=(), *, cell=64.0, clearance=None, obstac
         return v
 
     start_c = (0, 0)
-    goal_c = _nearest_free_cell(free_cell, round((gx - sx) / cell), round((gz - sz) / cell))
+    goal_c = _goal_cell(wmesh, free_cell, cell_xz, round((gx - sx) / cell), round((gz - sz) / cell), (gx, gz),
+                        max(1, int(-(-GOAL_REACH_W // cell))))
     if goal_c is None:
         return None
     if start_c == goal_c:
@@ -608,6 +635,14 @@ class _Remembered:
         key = ("wall", x, z)
         if key not in self.memo:
             self.memo[key] = self.mesh.distance_to_boundary(x, z)
+        return self.memo[key]
+
+    def floors_at(self, x, z):
+        """The mesh's floors under (x, z) -- :func:`_goal_cell` holds a goal's stand-in to them -- or the one floor
+        :meth:`point_on_walkmesh` names, for a mesh that keeps no floors."""
+        key = ("floors", x, z)
+        if key not in self.memo:
+            self.memo[key] = list(_routes._floors_fn(self.mesh)(x, z))
         return self.memo[key]
 
 

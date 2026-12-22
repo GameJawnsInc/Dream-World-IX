@@ -159,7 +159,7 @@ z = 1672
 [[layers]]               # front piece 12: cutting, depth slice 1 of 5
 image = "art/front_cutting__00.png"
 position = [464, 174]
-size = [30, 8]
+size = [30, 9]
 z = 1714
 
 [[layers]]               # front piece 12: cutting, depth slice 2 of 5

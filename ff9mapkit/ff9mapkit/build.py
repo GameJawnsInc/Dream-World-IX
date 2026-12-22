@@ -3984,7 +3984,7 @@ def lint_logic(project: FieldProject) -> list[str]:
             counter += 1
     # A CHEST LATCHES ITS OPENED-FLAG WHEN IT IS LOOTED, so it is a setter like any once-event, and its flag
     # is an authored one. It was in neither set: the documented pair (a chest sets the flag, an NPC appears on
-    # it) warned "no event sets it", and a chest whose flag IS an automatic once-flag was never seen.
+    # it) warned "nothing here sets it", and a chest whose flag IS an automatic once-flag was never seen.
     chest_latch = {}                               # flag -> the chests that latch it
     for _k, _ch in enumerate(raw.get("chest", []) or []):
         _f = _ch.get("flag") if isinstance(_ch, dict) else None
@@ -4043,7 +4043,7 @@ def lint_logic(project: FieldProject) -> list[str]:
     # its own flags every pass -- the public_flags an author declares, and each pool's
     # `hireable` gate that a hire row's requires_flag reads. They are written by compiled
     # `.eb`, not by an [[event]], so without this every generated hire menu (i.e. EVERY
-    # [siege]) false-positives as "no event sets it".
+    # [siege]) false-positives as "nothing here sets it".
     from .content import behaviortoml as _bt
     settable |= _bt.published_flags(raw)        # already exception-safe
     # ... and so is a battle's `after` table: the story flags its dispatch body writes when the battle returns
@@ -4103,8 +4103,9 @@ def lint_logic(project: FieldProject) -> list[str]:
     out.extend(_lint_mechanism_flags(raw))
     for flag, who in need_set:
         if flag not in settable:
-            out.append(f"{who} requires flag {flag}, but no event sets it -- it can never appear/fire. "
-                       f"Add an event with set_flag = [{flag}, 1] (or fix the flag index).")
+            out.append(f"{who} requires flag {flag}, but nothing here sets it -- it can never appear/fire. "
+                       f"Set it with a chest (flag = {flag}), an event, a choice option or a cutscene step "
+                       f"(set_flag = [{flag}, 1]), or fix the flag index.")
     # The allocator already SKIPS flags the reservation net collects (flags.collect_safe_flag_indices);
     # this catches the lanes outside that net (e.g. a [[coop]] gate's set_flag) landing in an auto band.
     clash = sorted(explicit & auto_once)

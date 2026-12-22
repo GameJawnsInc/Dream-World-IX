@@ -13,7 +13,7 @@ pin = [
   { widget = "import_field.out", text = "C:\\FF9Projects\\imported" },
 ]
 annotate = [
-  { widget = "import_field.field",         label = "1" },
+  { widget = "import_field.field",         label = "1", corner = "right" },
   { widget = "import_field.preview_btn",   label = "2" },
   { widget = "import_field.mode_verbatim", label = "3" },
   { widget = "import_field.import_btn",    label = "4" },
@@ -108,6 +108,6 @@ annotate = [
   { widget = "coop_doc.rb_host",     label = "1" },
   { widget = "coop_doc.rb_relay",    label = "2" },
   { widget = "coop_doc.cb_slots.1",  label = "3" },
-  { widget = "coop_doc.combo_ghost", label = "4" },
+  { widget = "coop_doc.combo_ghost", label = "4", corner = "right" },
   { widget = "coop_doc.btn_start",   label = "5" },
 ]

@@ -60,6 +60,20 @@ and is lit (they were stepped slabs of one glowing colour); the bollard's flag i
 next flag east; the bollard's loose end is one curve. Everything else is built from the same random numbers as before
 (the first tower's and the first rope end's are still drawn, into nothing), so the first pass's lamps-on render still
 gives the lamp's light and the front pieces' cut: ``--lamps 0`` alone was rendered again.
+
+THE POLISH PASS: a sunk flag is wet-dark only round its water (WET_RING; the whole flag dark read from above as a dark
+tile) and the water a step greyer (POOL_TONE). Again ``--lamps 0`` alone was rendered; depth and index unchanged.
+
+THE SECOND POLISH PASS: the way is paler (``wear`` 0.24, was 0.13: colour only, the joints and levels as they were),
+and the two pinnacles are broad columns broken flat at the top (they read as a chess piece and a hooded figure).
+
+THE STRONGER PASS (a new lamps pair, then the lamps-out render once more): the lip's and the back wall's beds are square
+slabs with a dark parting (``slabs()``: the village's profile drew rolls and pillows), and the cliff under the rim cools
+further toward the shade (LIP_SHADE); the sea's puffs have their tops and creases (SEA) and are held calm for one
+radius round each pinnacle, not two (PIN_CALM: the middle of the Mist the gate shows was one flat field); the winch bay
+is wider and taller with a bigger drum, Old Pell's bedroll is Burmecian blue with a blanket on it, and two blue blankets
+lie on the store's step; the two wisps under the jetty are each two long lumps along the wind (one lump read as a pale
+disc on the bluer rock). ``--slab 0 --form 0 --bay 0 --calm 2`` gives back the fourth pass's rock, sea and bay.
 """
 import json
 import math
@@ -83,7 +97,8 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "lamps": 1.0, "tower": 1.0}      # (--tower 0: no tower of vapour, to measure it against)
+ARGS = {"cloud": 1.0, "lamps": 1.0, "tower": 1.0,      # (--tower 0: no tower of vapour, to measure it against)
+        "slab": 1.0, "form": 1.0, "bay": 1.0, "puff": 1.0, "calm": 1.0}          # the stronger pass: 0 gives back the fourth pass's rock, Mist, bay
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -103,9 +118,12 @@ BED = -12.0                         # the bare rock round the paving: a flag's t
 DECK = 4.0                          # the jetty's boards
 LAMP = 700.0                        # the gate lamp's light
 SUN_LIFT = -9.0                     # the sun 9 degrees lower (of the 10 a room may): the wheel's shadow is a third longer
+LIP_SHADE = 0.85 if ARGS["slab"] > 0 else 0.6   # how far the cliff under the rim cools toward the shade (the stronger pass: 0.6 went grey-lavender, not blue)
 CLIFF_FADE = 2300.0                 # the cliff under the rim is rock down to 1,250 below it, and then goes into the Mist's colour
 BAY = (-350.0, 420.0, 640.0, 400.0)   # the winch bay: its middle (east), width, height, depth
-BANNER_X, BANNER_TOP, BANNER_W, BANNER_L = -345.0, 1670.0, 236.0, 830.0   # the banner's pole (where it leaves the wall), the cloth's head, its size  #                    # the banner, on the wall east of the bay
+if ARGS["bay"] > 0:
+    BAY = (-330.0, 500.0, 720.0, 400.0)   # the stronger pass: it was 46 game pixels wide, the drum a striped cylinder in a dark square
+BANNER_X, BANNER_TOP, BANNER_W, BANNER_L = -405.0, 1670.0, 236.0, 830.0   # the banner's pole (where it leaves the wall), the cloth's head, its size  #                    # the banner, on the wall east of the bay
 GATE_W, GATE_H = 420.0, 800.0       # the gate's opening
 GX0, GX1, GN = 232.0, 788.0, 768.0  # the gate front: its two ends and its plane
 HUT = (1328.0, -735.0, -150.0)      # the keeper's hut: its west wall's plane, its south and north ends
@@ -118,6 +136,8 @@ BOLLARD = (150.0, -1250.0)          # the mooring bollard (the plan's third hole
 DRY = [BOLLARD, (-250.0, -700.0), (1100.0, -650.0), (-250.0, -1380.0)]
 SUNK = [(623.0, -1179.0), (700.0, 60.0)]
 PUDDLE = (10.0, 170.0, 170.0)       # the water's edge in a sunk flag: this far in, up to this much more, wandering this wide
+WET_RING = (50.0, 0.1)              # a sunk flag is wet-dark within this of its water, and this much of that elsewhere (the polish: the whole flag dark read as a dark tile)
+POOL_TONE = dict(shallow="#8e95a2", deep="#737d93", glint="#cdd3de")   # the water (the polish: kit's #858b9b..#5f6a86 graded to a navy cut-out)
 MBS = {}
 _el = math.atan2(-K.SUN[2], math.hypot(K.SUN[0], K.SUN[1])) + math.radians(SUN_LIFT)
 SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -math.sin(_el))     # the way this room's sunlight travels (kit.sunlight's)
@@ -172,15 +192,38 @@ def wall_n(x, h, n=592.0):
 
 
 # --------------------------------------------------------------------------- the faces
+def slabs(st, notch=0.08, cut=40.0, bevel=6.0, rough=10.0):
+    """The same bedding (the same beds, joints and colours: nothing more is drawn from its stream) with each bed's face
+    square: no lean back, no undercut swelling over its lower quarter, no worn round top, only a narrow ``notch`` (share
+    of the bed) ``cut`` deep at its foot and a small ``bevel`` at its top, and less ``rough``. Seen from this camera the
+    village's profile made every bed a rounded roll, the back wall a stack of pillows and the front lip soft rounded
+    ledges. (The Flag Stair's ``slabs()``, copied, not imported; the stronger pass. ``--slab 0`` gives the rolls back.)"""
+    if ARGS["slab"] <= 0:
+        return st
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            o = self.out[k] - cut * (1 - sm(p / notch)) - bevel * sm((p - 0.9) / 0.1)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
 def build_faces():
     def rng(k):                                               # a stream to each face: changing one leaves the others as they were
         return np.random.default_rng(31700100 + k)
     mist = K.mist_fade(MIST, SWELL, over=CLIFF_FADE)
     # below the rim: the lip, ledge under ledge, down into shade and blue, and into the Mist. This camera stands east of
     # the west rim and looks north: of that stretch it sees the LEDGES' TOPS, each lower one further out
-    st = K.strata(rng(11), 4500.0, 13000.0, band=(120.0, 340.0), out=(-50.0, 70.0))
+    st = slabs(K.strata(rng(11), 4500.0, 13000.0, band=(120.0, 340.0), out=(-50.0, 70.0)))
     FACES["lip"] = K.cliff(mb, rng(1), LIP, MIST - 420.0, BED, side="right", hang=True, batter=0.15, benches=(-380.0, -1000.0, -1800.0),
-                           bench_w=(120.0, 330.0), relief=70.0, facets=(300.0, 800.0), corner=46.0, st=st, shade=(-150.0, -1300.0, 0.6),
+                           bench_w=(120.0, 330.0), relief=70.0, facets=(300.0, 800.0), corner=46.0, st=st, shade=(-150.0, -1300.0, LIP_SHADE),
                            mist=mist, lichen=0.3, streaks=0.6, pin=120.0)
 
     def no_openings(x, n, h):                                 # the bay, the gate front and the hut stand in the rock's place
@@ -188,7 +231,7 @@ def build_faces():
         gate = (x > GX0 + 6.0) & (x < GX1 - 6.0) & (n > 700.0) & (h < 1070.0)
         hut = (x > 1200.0) & (n > HUT[1] + 8.0) & (n < HUT[2] - 8.0) & (h < 520.0) & (x < 1560.0)
         return ~(bay | gate | hut)
-    stw = K.strata(rng(12), 2500.0, 8000.0, band=(120.0, 330.0), out=(-34.0, 46.0))
+    stw = slabs(K.strata(rng(12), 2500.0, 8000.0, band=(120.0, 330.0), out=(-34.0, 46.0)))
     FACES["wall"] = K.cliff(mb, rng(2), WALL, BED - 2.0, 2450.0, side="right", batter=0.14, benches=(1760.0,), bench_w=(110.0, 260.0),
                             relief=46.0, facets=(330.0, 880.0), corner=60.0, st=stw, lichen=0.45, streaks=0.7, keep=no_openings)
 
@@ -206,8 +249,8 @@ def flags(X, N):
     wr = ways(X, N)
     gr = B.fbm(X / 160.0 + 11, N / 160.0, 3, 29)
     grime = np.clip(0.3 + (gr - 0.5) * 3.0, 0, 1) * (1 - wr)                  # off the way the flags are duller: the way reads as the pale one
-    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.13, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, dry=DRY, sunk=SUNK,
-                        puddle=PUDDLE, turn=-7.0, seed=5)
+    return K.flagstones(X, N, size=(440.0, 310.0), worn=wr, wear=0.24, damp=0.75 * damp_at(X, N), grime=grime, low=0.11, dry=DRY, sunk=SUNK,
+                        puddle=PUDDLE, turn=-7.0, seed=5, wet_ring=WET_RING)
 
 
 def water(X, N):
@@ -248,7 +291,7 @@ def build_floors():
     K.plan_floor(mb, bed, lambda X, N: BED - 10.0 * bed_colour(X, N)[1], lambda X, N: bed_colour(X, N)[0], step=20.0)
     # ---- the monks' flags
     K.plan_floor(mb, PAVE, pave_z, lambda X, N: flags(X, N)[0], step=12.5, mat="paving", uv=lambda X, N: np.zeros(np.shape(X) + (2,)))
-    K.pool_sheet(mb, water, pave_z, (-560.0, -1600.0, 1340.0, 600.0), step=6.0, lift=2.5, sun=SUN_DIR)
+    K.pool_sheet(mb, water, pave_z, (-560.0, -1600.0, 1340.0, 600.0), step=6.0, lift=2.5, sun=SUN_DIR, **POOL_TONE)
 
 
 # --------------------------------------------------------------------------- the jetty, the gantry, the basket, the rope down
@@ -289,15 +332,39 @@ def build_winch(G):
 
 
 # --------------------------------------------------------------------------- the winch bay, the drum, the banner
+def bedroll_blue(rng, pos, *, length, r, yaw):
+    """kit.bedroll in Burmecian blue, with a folded blanket of a paler blue laid across it (the kit's own picks its
+    colour from undyed, blue and green: here it came out undyed). Draws what kit.bedroll draws, in its order."""
+    d = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    p = np.asarray(pos, float) + UP * r
+    B.pick(rng, K.UNDYED + K.BLUE_CLOTH[:2] + ["#7f9a6e"], 1, 0.06)
+    c = hexc(K.BLUE_CLOTH[1]) * 0.95
+    B.tube(mb("cloth"), [p - d * length / 2, p, p + d * length / 2], [r, r * 1.04, r], c, sides=10, rng=rng)
+    for f in (-0.3, 0.3):
+        B.tube(mb("rope"), [p + d * (length * f - 5), p + d * (length * f + 5)], r * 1.05, K.col("rope_pale") * 0.8, sides=10, cap=False)
+    side = np.cross(UP, d)
+    q = np.asarray(pos, float) + side * (r * 2.4)
+    R = np.stack([d, side, UP], -1)
+    A.box(mb("cloth"), q + UP * 10.0, (length * 0.62, r * 2.3, 20.0), hexc(K.BLUE_CLOTH[2]) * 1.05, R=R)
+    A.box(mb("cloth"), q + UP * 26.0 + d * 8.0, (length * 0.58, r * 2.1, 12.0), hexc(K.BLUE_CLOTH[3]) * 1.1, R=R)
+
+
 def build_bay():
     rng = np.random.default_rng(317003)
     x0, x1 = BAY[0] - BAY[1] / 2, BAY[0] + BAY[1] / 2
     n = min(wall_n(x, h) for x in np.linspace(x0 - 80.0, x1 + 80.0, 9) for h in (60.0, 330.0, 600.0, 720.0)) - 4.0     # the frame stands clear of the rock
     bay = K.rock_bay(mb, rng, (BAY[0], n, BED + 12.0), (0.0, -1.0), BAY[1], BAY[2], BAY[3], back=150.0)
-    K.rope_drum(mb, rng, bay["at"](20.0, 165.0, 205.0), (1.0, 0.0), r=118.0, length=270.0, ground=BED + 12.0)
-    K.rope_coil(mb, rng, bay["at"](-140.0, 48.0, 0.0), r=62.0, turns=4, layers=3)
-    # Old Pell's bed is in the bay's mouth, beside the drum
-    K.bedroll(mb, rng, bay["at"](150.0, 40.0, 0.0), yaw=0.35, length=150.0, r=34.0)
+    if ARGS["bay"] > 0:
+        K.rope_drum(mb, rng, bay["at"](10.0, 150.0, 225.0), (1.0, 0.0), r=140.0, length=330.0, ground=BED + 12.0)
+        K.rope_coil(mb, rng, bay["at"](-170.0, 50.0, 0.0), r=66.0, turns=4, layers=3)
+        # Old Pell's bed is in the bay's mouth, beside the drum: Burmecian blue (the brief: "a refugee's bedroll by the
+        # winch, Burmecian blue cloth"; the kit's pick came out undyed, a pale stub), and his blanket folded on it
+        bedroll_blue(rng, bay["at"](175.0, 46.0, 0.0), yaw=0.3, length=200.0, r=40.0)
+    else:
+        K.rope_drum(mb, rng, bay["at"](20.0, 165.0, 205.0), (1.0, 0.0), r=118.0, length=270.0, ground=BED + 12.0)
+        K.rope_coil(mb, rng, bay["at"](-140.0, 48.0, 0.0), r=62.0, turns=4, layers=3)
+        # Old Pell's bed is in the bay's mouth, beside the drum
+        K.bedroll(mb, rng, bay["at"](150.0, 40.0, 0.0), yaw=0.35, length=150.0, r=34.0)
     # the banner: bleached, a ghost of blue, a faint bell. It hangs from a long pole that stands out of the wall above the
     # bay, turned to the south-west. The back wall looks south: the sun rakes along it, and a cloth flat on it was grey
     # (the first two tries). Turned so, the cloth takes the sun square on, this camera still sees its face at seven
@@ -317,7 +384,7 @@ def build_bay():
     hb = root_h - 330.0
     B.tube(mb("wood"), [root + along * (0.5 * span) + UP * 20.0, (BANNER_X + 50.0, wall_n(BANNER_X + 50.0, hb) + 24.0, hb)], 9.0, pc * 0.9, sides=6, rng=rng)
     B.blobs(mb("metal"), [tip], (13.0, 13.0, 13.0), hexc(K.IRON[0]) * 1.3, rng, lump=0.05, rings=5, segs=8)
-    K.banner(mb, rng, head, BANNER_W, BANNER_L, face=(face[0], face[1]), swing=5.0, ghost_amount=0.6,
+    K.banner(mb, rng, head, BANNER_W, BANNER_L, face=(face[0], face[1]), swing=5.0, ghost_amount=0.9,
              cords=[head - along * (BANNER_W / 2) + UP * 40.0, head + along * (BANNER_W / 2) + UP * 50.0])
     return bay
 
@@ -387,6 +454,16 @@ def build_east():
     K.rope_coil(mb, rng, (x0 + 110.0, n0 + 330.0, h), r=86.0, turns=5, layers=3, piece=p)
     K.rope_coil(mb, rng, (x0 + 236.0, n0 + 210.0, h), r=70.0, turns=4, layers=2, piece=p)
     K.jar(mb, rng, (x0 + 150.0, n1 - 70.0, h), h=132.0, lid=True, piece=p)
+    if ARGS["bay"] > 0:
+        # the stronger pass: blankets of Burmecian blue folded on the step, kept dry for whoever comes up in the basket
+        # (the opening frame had no colour but the hut's roof and the basket's rag). A stream of its own
+        g = np.random.default_rng(3170061)
+        R = np.stack([K.unit(np.array([0.97, 0.24, 0.0])), K.unit(np.array([-0.24, 0.97, 0.0])), UP], -1)
+        z = h
+        for i, (w, d, t) in enumerate(((156.0, 120.0, 18.0), (144.0, 110.0, 16.0))):
+            c = hexc(K.BLUE_CLOTH[(i + 2) % 4]) * g.uniform(1.25, 1.4)      # sun-faded a little: at the kit's own blue it read as a navy box
+            A.box(mb("cloth", p), (x1 - 96.0 + g.uniform(-8, 8), n1 - 190.0 + g.uniform(-8, 8), z + t / 2), (w, d, t), c, R=R)
+            z += t
 
 
 # --------------------------------------------------------------------------- what lies about: rope, weights, the bollard, the drain
@@ -486,11 +563,18 @@ def build_plants():
 
 
 # --------------------------------------------------------------------------- the Mist, the pinnacles, the tower of vapour, the wisps
+# how far round each pinnacle the sea is held calm, in its radii (the stronger pass: at 2, calm for 1,650 round each, the
+# middle of the Mist that the gate shows, where both pinnacles stand, was one flat field with no swell in it)
+PIN_CALM = ARGS["calm"]
 PINS = [((-2760.0, 3750.0), -2550.0, 330.0, 0.5), ((-2900.0, 6300.0), -2350.0, 300.0, 0.85)]
 # the tower of vapour: it stands in the swells out from the cliff, west of the jetty's end, and leans with the wind toward
 # the cliff; its head is 2,100 below the deck, under the basket in the picture, and the whole of it is in the picture
 TOWER_FOOT = (-2150.0, -560.0, -3800.0)
 TOWER_RISE, TOWER_LEAN, TOWER_R = 1700.0, 680.0, 270.0
+# the sea's tones (kit.mist_sea): the fourth pass's 0.3 / 0.14 / 0.4 drew a quiet pale field whose swells could not be
+# found at game size (the Mist read faint); the stronger pass gives the puffs their sunward tops and lee creases
+SEA = (dict(crease=0.55, top=0.28, form=0.6, puff=(1000.0 * ARGS["puff"], 430.0 * ARGS["puff"])) if ARGS["form"] > 0 else
+       dict(crease=0.3, top=0.14, form=0.4, puff=(1000.0, 430.0)))
 TOWER = dict(core=8, flank=14, small=16, wisps=3, veil=3, haze=4, body=0.15, crest=0.3, lee=0.03)     # kit.mist_tower
 
 
@@ -513,16 +597,21 @@ def build_mist():
     for sv in np.arange(0.0, float(lipf.s[-1]), 420.0):       # where the rock goes in: along the cliff's foot
         q, _n = lipf.at(sv, zs)
         feet.append((float(q[0]), float(q[1]), 260.0))
-    feet += [(x, n, 2.0 * r) for (x, n), _t, r, _f in PINS]
+    feet += [(x, n, PIN_CALM * r) for (x, n), _t, r, _f in PINS]
     wh = K.unit(np.array([K.WIND[0], K.WIND[1], 0.0]))
     t_foot = np.array(TOWER_FOOT)
     t_top = t_foot + wh * TOWER_LEAN + UP * TOWER_RISE
-    K.mist_sea(mb, rng, MIST, (-9500.0, -4200.0, 3600.0, 15500.0), eye=EYE, swell=SWELL, puff=(1000.0, 430.0), step=120.0, feet=feet,
+    K.mist_sea(mb, rng, MIST, (-9500.0, -4200.0, 3600.0, 15500.0), eye=EYE, swell=SWELL, step=120.0, feet=feet,
                towers=[(-4200.0, 3400.0, 1500.0, 500.0), (-2600.0, 9000.0, 2200.0, 700.0)],
-               crease=0.3, top=0.14, form=0.4, sun=SUN_DIR, value=MIST_VALUE)
+               sun=SUN_DIR, value=MIST_VALUE, **SEA)
+    # (the second polish: taper 0.3, ledges 0.8, crown 0.6 and a ring of vapour round each foot drew a narrow neck under a
+    # pointed top on a round white base: from the gate they read as a chess piece and a hooded figure. Now a broad
+    # column broken flat at its top, the sea's own feet (above) its meeting with the Mist; the vapour's numbers are
+    # still drawn, into nothing, so the wisps under the jetty are as they were)
     for (x, n), top, r, far in PINS:
-        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.3, sides=6, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=26,
-                   ledges=0.8, crown=0.6, beds=0.7)
+        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.7, sides=5, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=40, vapour=False,
+                   ledges=0.5, crown=0.4, beds=0.7)
+        K.mist_foot(lambda _m, _p=0: B.MB(), rng, (x, n, mist[1]), r)
     # the tower of vapour (kit.mist_tower): soft lumps of three sizes with no outline, up a leaning axis out of the swells
     # (no mound under it: a mound's lee side is a dark band beside the tower); its head is torn into wisps drawn off
     # downwind, toward the cliff. Its own random stream
@@ -533,8 +622,14 @@ def build_mist():
     # wisps round the jetty's end: two, thin, under its boards and in front of the cliff, where no walker can be behind
     # one. In the Mist's colour AS THIS ROOM DRAWS IT (the kit's own, unscaled, is darker than the scaled sea behind
     # it: the first wisps here were grey streaks)
-    K.mist_wisps(mb, rng, [(-1040.0, -1060.0, -150.0), (-900.0, -1230.0, -520.0)], size=(90.0, 140.0), shape=(1.0, 0.8, 0.45),
-                 colour=K.lerp(K.col("mist"), K.col("mist_top"), 0.1) * MIST_VALUE, mat="mist_thin")
+    # (the stronger pass: each was one lump 90 to 140 across, and once the cliff behind went blue it read in the opening
+    # frame as a pale disc on the rock. Now each is two long lumps drawn out along the wind, the second a little
+    # higher downwind: a soft streak lifted off the Mist, not a disc; three thin ones read as a wiggle)
+    wc = K.lerp(K.col("mist"), K.col("mist_top"), 0.1) * MIST_VALUE
+    wd = np.array([K.WIND[0], K.WIND[1], 0.0])
+    for at in ((-1040.0, -1060.0, -150.0), (-900.0, -1230.0, -520.0)):
+        row = [np.array(at) + wd * (90.0 * (i - 0.5)) + UP * (25.0 * i) for i in range(2)]
+        K.mist_wisps(mb, rng, row, size=(105.0, 135.0), shape=(1.0, 0.5, 0.34), colour=wc, mat="mist_thin")
 
 
 def main():

@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pytest
 
+import _run_temp                      # beside this file, whose folder pytest puts on sys.path to import it
 from ff9mapkit import provision
 
 _SKIP_REASON = ("FF9 base templates/fixtures not extracted -- run `ff9mapkit extract-templates` "
@@ -155,6 +156,9 @@ def _isolate_user_config(tmp_path, monkeypatch):
 
 
 def pytest_configure(config):
+    # THE RUN'S OWN TEMP FOLDER (_run_temp.py), before anything here makes one: whatever the tests and the processes
+    # they start leave in the temp folder goes when the run ends, a failed file's folders excepted.
+    _run_temp.install(config)
     # THE STOCK CACHE (world/extract.py) writes a pack of the install's world meshes under the checkout's
     # .ff9mapkit-cache/ the first time a stock read misses: off for the whole suite, and for every job a test
     # spawns (they inherit the environment), so no test writes the developer's cache. Its own tests

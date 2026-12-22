@@ -532,13 +532,15 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         brow.addWidget(self.pa_export_btn)
         self.pa_edit_btn = QPushButton("Route edited .glb…")
         self.pa_edit_btn.setToolTip("Puts the edited clips on the character's own copy of the animations; "
-                                    "the donor model stays untouched. Relaunch the game to see it.")
+                                    "the donor model stays untouched. Relaunch the game to see it, or with the engine "
+                                    "bundle use ~ ▸ Go ▸ Reload + animations.")
         self.pa_edit_btn.clicked.connect(self.on_pa_edit)
         brow.addWidget(self.pa_edit_btn)
         brow.addStretch(1)
         v.addLayout(brow)
         hint = QLabel("Tick Custom battle animset in the field editor's Playables section first. "
-                      "Your edits are kept across re-deploys.")
+                      "To keep your edits, also set Animset edits (.glb) there to the edited file; "
+                      "without it, the field's next deploy puts the original motions back.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -583,8 +585,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             return
         self._kit(["playable-anims", field, "--edit", glb, "--deploy", mod], subject="Route animset edits",
                   ok_next="Edited clips spliced onto the character's OWN animset (donor untouched). "
-                          "RELAUNCH FF9 to see them; add anim_edits = \"<the .glb>\" to the [[playable]] "
-                          "block so re-deploys keep the edit.")
+                          "Relaunch FF9 to see them, or with the engine bundle use ~ ▸ Go ▸ Reload + animations. Set "
+                          "Animset edits (.glb) in the Playables section to the edited file, or the field's next "
+                          "deploy puts the original motions back.")
 
     def _deployed_box(self):
         """What's actually deployed model-wise in the 'Deploy into' folder -- overrides / reskins /
@@ -1100,8 +1103,9 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         if not d:
             return
         self._kit(["model-anim", token, "--out", d], subject="Dump clips",
-                  ok_next=f"Wrote editable .anim JSON under {d}. Edit values, then copy the file into a mod "
-                          "folder's StreamingAssets/Assets/Resources/Animations/<id>/ and RELAUNCH.")
+                  ok_next=f"The Output lists the clips written, under {d}/StreamingAssets. Edit the numbers, then "
+                          "copy that StreamingAssets folder into your mod folder. See it with ~ → Reload + "
+                          "animations, or relaunch the game.")
 
     def on_model_import(self):
         glb = self.mdl_glb.text().strip().strip('"')
@@ -1199,8 +1203,10 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         # importing the edited .glb onto it (the mint box itself steps off the id once it is taken).
         self._kit(["model-mint", token, "--id", mid, "--deploy", mod], subject="Mint model",
                   ok_next=f"Minted id {mid} + registered it in DictionaryPatch.txt. To put an edited mesh on "
-                          f"it, Import model onto id {mid}. RELAUNCH FF9, then place it by setting an "
-                          f"NPC's Model to {mid} (its animations came along from the source).",
+                          f"it, Import model onto id {mid}. RELAUNCH FF9 to register it. To place it, "
+                          f"set an NPC's Model to {mid} and give it the source's clips: a minted id brings none "
+                          f"of its own. Copy movement clips, with {token} selected, gives the line for the "
+                          f"NPC's [[npc]] block.",
                   then=lambda: self.mdl_import_id.setText(mid))
 
     def on_model_textures(self):

@@ -75,7 +75,8 @@ UP = K.UP
 sm = K.smooth
 
 BATTLE = "--battle" in sys.argv     # the Stormroc's battle map (battle_arena.py): the same scene saved, not rendered
-ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0}
+RED_FIELD = 0.9                     # (the polish: the grade lifted the red to c81f22 at 1.0, a fifth over the palette; the battle map keeps 1.0)
+ARGS = {"cloud": 1.0, "fill": 0.4, "mist": 0.0, "red": 1.0 if BATTLE else RED_FIELD, "grey": 0.2, "lime": 1.0, "flat": 0.0, "far": 0.0, "pin": 0.7, "gorge": 1.0, "bay": 1.0, "wisp": 1.0, "hard": 1.0, "part": 1.0, "fine": 1.0, "knee": 1.0, "weave": 1.0, "slab": 1.0, "back": 1.0, "ring": 1.0, "blocks": 1.0, "bounce": 1.0, "hang": 1.0, "perch": 1.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -243,6 +244,61 @@ def hard_strata(rng, height, length, hard_from=None, **kw):
     return st
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass, for the shoulder and the knee: the Flag Stair's ``slabs()``). Hard beds
+    still keep a third of the village's undercut, smoothed over the bed's lower quarter, the last fifth of its lean,
+    and a proud bed's top worn back over its upper 40%: on the shoulder's steps, seen from the floor, each bed was a
+    rounded roll. This takes the village's profile out whole and gives each bed a square face with a narrow dark
+    parting ``notch`` high and ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed
+    keeps its proud with a square top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing
+    more is drawn from any stream), so no nest, rubble or wash moves. ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def offset(self, X, H):
+        if ARGS["slab"] <= 0:
+            return super().offset(X, H)
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = K.GaleStrata.offset(self, X, H)
+        k, p = self.bed(X, H)
+        fb = B.fbm
+        # the village's profile, out whole (Strata.offset's terms, less what GaleStrata's ``sheer`` already took)
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        # a proud bed's worn-back top, square: its bevel only in the top tenth
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        # the parting: square, narrow, dark at each bed's foot
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
+def slab_strata(rng, height, length, hard_from=None, **kw):
+    st = SlabBeds(rng, height, length, **kw)
+    st.hard, st.hard_from = ARGS["hard"], hard_from
+    return st
+
+
+# THE MOUTH IN HARD BEDS TOO (the second polish pass): the knee beside the mouth was left soft when the shoulder went
+# hard, and the buttress either side of the opening was the village's beds on a mesh of 18: stacked pillows beside the
+# shoulder's ruled partings. The same beds at the same heights; ``knee 0`` gives the old faces back
+MOUTH_STRATA = hard_strata if ARGS["knee"] > 0 else (lambda rng, height, length, **kw: K.gale_strata(rng, height, length, **kw))
+MOUTH_STEP = 9.0 if ARGS["knee"] > 0 and ARGS["fine"] > 0 else 18.0
+
+# THE BACK CLIFFS, THE PILLAR AND THE TWO LOW FACES IN SQUARE SLABS TOO (the stronger pass). The knee and the shoulder
+# went to slabs in the fourth polish pass; in the game the cliffs behind the great nest and along the shelf, the pillar's
+# drum and the curved low face before it were still stacks of rounded rolls (``roost-event-great_nest.png``). The same
+# beds at the same heights, the same draws: no bench, nest or wash moves. The pillar and the low faces (a mesh of 18
+# till now) on a mesh of 9 as the back face. ``back 0`` gives the hard beds and the soft low faces back
+BACK_STRATA = slab_strata if ARGS["back"] > 0 else hard_strata
+LOW_STRATA = slab_strata if ARGS["back"] > 0 else (lambda rng, height, length, **kw: K.gale_strata(rng, height, length, **kw))
+BACK_STEP = 9.0 if ARGS["back"] > 0 else 18.0
+
+
 CLIFF_VALUE = 0.88                           # the cliffs a little under the floor (the brief: the floor paler than the cliffs)
 FADE = K.mist_fade(NEAR, SWELL, over=150.0)  # rock is rock to 150 over the Mist's surface (the owner: a drop reads as deep)
 GORGE_ADJ = np.array([0.91, 0.91, 0.87])     # the gorge's Mist came out of the grade hex 9c9fc7 for STYLE.md's 8e90ad: less blue, a little darker
@@ -277,9 +333,11 @@ def build_faces():
     # ---- under the lips: the floor's own bed standing proud, the face in its shadow, darker and bluer with depth
     # (in TWO faces: the lip is level as far as the shelf's foot; along the shelf it climbs, and a face's top edge is drawn in
     # rows as high as its step: at 18 the shelf's outer edge was sawn in teeth. The shelf's own face has a step of 6)
-    for name, line, step, k in (("low", LIP_A, 18.0, 1), ("lowe", LIP_B, 6.0, 9)):
+    # (the stronger pass: in square slabs too, the level lip's face on a mesh of 9; in the game the faces under the
+    # floor's front lip were thick rounded rolls from every spot on its south half. ``hang 0`` gives them back)
+    for name, line, step, k in (("low", LIP_A, 9.0 if ARGS["hang"] > 0 else 18.0, 1), ("lowe", LIP_B, 6.0, 9)):
         prof = K.shelf_profile(line, floor_h, bed=118.0, back=(140.0, 240.0), step=step, corner=46.0, seed=4 + k)
-        st = K.gale_strata(rng(10 + k), HE - FOOT, length_of(line), z0=FOOT, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
+        st = (slab_strata if ARGS["hang"] > 0 else K.gale_strata)(rng(10 + k), HE - FOOT, length_of(line), z0=FOOT, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
                            joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
         FACES[name] = K.cliff(mb, rng(k), line, FOOT, floor_h, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=step,
                               pin=42.0, lichen=0.1, streaks=0.6, shade=(40.0, -1700.0, 0.8), mist=FADE, value=CLIFF_VALUE)
@@ -290,18 +348,19 @@ def build_faces():
         u, _v = UV(x, n)
         return np.where(u > -600.0, -14.0, FOOT)           # (it runs on 100 past the floor's corner, behind the lip's face: a sight line passed between them)
     for piece, keep in ((0, lambda x, n, h: ~in_piece(x, n, h)), (P10, in_piece)):
-        st = K.gale_strata(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
+        st = MOUTH_STRATA(rng(12), TALL - FOOT + 20.0, length_of(swl), z0=FOOT, proud_out=(40.0, 84.0), **BED)
         f = K.cliff(mb, rng(2), swl, foot_sw, TALL, side="right", batter=0.05, relief=70.0, facets=(300.0, 800.0),
-                    corner=30.0, st=st, lichen=0.1, streaks=1.0, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE, keep=keep, piece=piece)
+                    corner=30.0, st=st, lichen=0.1, streaks=1.0, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE, keep=keep, piece=piece,
+                    step=MOUTH_STEP)
     f.st = st
     FACES["sw"] = f
     # ---- over the opening (the same face: front piece 10 to 1,450, the plate above)
     lin = [F(-360.0), F(360.0)]
     for piece, keep in ((P10, lambda x, n, h: ~opening(x, n, h) & in_piece(x, n, h) & (np.abs(UV(x, n)[0]) < W0 + 45.0)),
                         (0, lambda x, n, h: (h >= 1450.0) & (np.abs(UV(x, n)[0]) < W0 + 45.0))):
-        st = K.gale_strata(rng(13), TALL + 20.0, length_of(lin), z0=-14.0, proud_out=(40.0, 84.0), **dict(BED, cracks=0.0))
+        st = MOUTH_STRATA(rng(13), TALL + 20.0, length_of(lin), z0=-14.0, proud_out=(40.0, 84.0), **dict(BED, cracks=0.0))
         K.cliff(mb, rng(3), lin, -14.0, TALL, side="right", batter=0.05, relief=20.0, facets=(300.0, 800.0), corner=10.0, st=st, lichen=0.1, streaks=1.0,
-                value=CLIFF_VALUE, keep=keep, piece=piece)
+                value=CLIFF_VALUE, keep=keep, piece=piece, step=MOUTH_STEP)
     # ---- north-east of the mouth: the passage's north-east wall running out into the knee, the knee's front, the
     # face on to U_END at its full height, then THE SHOULDER stepping down to the red step
     nel = [M(-660.0, PLN.PASS_HW), M(187.0, PLN.PASS_HW), F(500.0, 226.0), F(818.0, 26.0), F(1480.0, 26.0)]
@@ -310,12 +369,15 @@ def build_faces():
         u, v = UV(x, n)                                        # (inside the rock the passage's wall stops at its roof: at full height it
         return np.where(v < -260.0, 900.0, np.where(u < U_END, TALL, gap_h(x, n)))   # stood in the notch's rays, by the ray cast)
     for piece, keep in ((0, lambda x, n, h: ~in_knee(x, n, h)), (P10, in_knee)):
-        st = hard_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=length_of(nel[:4]) + 100.0, z0=-14.0, proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only)
+        st = slab_strata(rng(14), TALL + 20.0, length_of(nel), hard_from=None if ARGS["knee"] > 0 else length_of(nel[:4]) + 100.0, z0=-14.0,
+                         proud_out=(40.0, 84.0), **BED)   # (hard: the shoulder only, till the second polish: the knee too;
+        #                                                   the fourth polish: square slabs, SlabBeds; ``slab 0`` = hard beds)
         FACES["ne"] = K.cliff(mb, rng(4), nel, -14.0, top_ne, side="right", batter=0.05, relief=60.0, facets=(280.0, 700.0),
-                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece)
+                              corner=40.0, st=st, lichen=0.1, streaks=1.0, value=CLIFF_VALUE, keep=keep, piece=piece,
+                              step=9.0 if ARGS["fine"] > 0 else 18.0)   # (the polish: the shoulder's beds, as the back face's; both pieces, so no seam)
     FACES["ne"].st = st
     # ---- the back cliffs: one line from the notch's north wall to the east edge, two benches of shelves
-    st = hard_strata(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
+    st = BACK_STRATA(rng(15), TOPW + 40.0, length_of(BACKL), z0=-14.0, proud_out=(40.0, 84.0), **BED)
     bat = 0.1
     fb = K.cliff(held("back"), rng(5), BACKL, foot, top_back, side="right", batter=bat, benches=(600.0, 1120.0), bench_w=(130.0, 260.0), relief=96.0, facets=(300.0, 900.0),
                  corner=60.0, st=st, lichen=0.12, streaks=1.1, value=CLIFF_VALUE, step=9.0 if ARGS["fine"] > 0 else 18.0)
@@ -331,12 +393,12 @@ def build_faces():
                  lambda X, N: K.limestone_floor(X, N, pale=0.3, joints=0.8, seed=29, turn=9.0)[0] * CLIFF_VALUE, step=25.0)
     # ---- the red step's face and the pillar ledge's (low faces on the floor's back edge), and their tops
     stf = STEP_FRONT + [(-462.0, 318.0)]
-    st = K.gale_strata(rng(16), STEP_H + 30.0, length_of(stf), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
+    st = LOW_STRATA(rng(16), STEP_H + 30.0, length_of(stf), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
     FACES["step"] = K.cliff(held("step"), rng(6), stf, -14.0, STEP_H, side="right", batter=0.06, relief=26.0, facets=(160.0, 420.0), corner=40.0, st=st, lichen=0.05, streaks=0.4,
-                            pin_top=40.0, value=CLIFF_VALUE)
-    st = K.gale_strata(rng(17), BAY_H + 30.0, length_of(BAY_FRONT), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
+                            pin_top=40.0, value=CLIFF_VALUE, step=BACK_STEP)
+    st = LOW_STRATA(rng(17), BAY_H + 30.0, length_of(BAY_FRONT), z0=-14.0, **dict(BED, band=(70.0, 150.0), cracks=1.2, crack_step=14.0, crack_depth=20.0, proud=0.0, flutes=0.0))
     FACES["bay"] = K.cliff(mb, rng(7), BAY_FRONT, -14.0, BAY_H, side="right", batter=0.06, relief=26.0, facets=(160.0, 420.0), corner=50.0, st=st, lichen=0.05,
-                           streaks=0.4, pin_top=40.0, value=CLIFF_VALUE)
+                           streaks=0.4, pin_top=40.0, value=CLIFF_VALUE, step=BACK_STEP)
 
     def ledge_col(X, N):
         c, g = K.limestone_floor(X, N, pale=0.35, joints=0.8, seed=37, turn=-12.0)
@@ -351,9 +413,9 @@ def build_faces():
     # ---- the pillar: the same beds, round (a face on a closed line), and its top
     ang = np.radians(np.arange(-200.0, 215.0, 24.0))
     ring = [(QX + 292.0 * math.cos(a) * (1.0 + 0.1 * math.sin(3 * a)), QN + 280.0 * math.sin(a) * (1.0 + 0.08 * math.cos(2 * a))) for a in ang]
-    st = hard_strata(rng(18), PILLAR_TOP - BAY_H + 40.0, length_of(ring), z0=BAY_H - 14.0, proud_out=(26.0, 54.0), **dict(BED, band=(90.0, 240.0), cracks=3.0, crack_step=22.0))
+    st = BACK_STRATA(rng(18), PILLAR_TOP - BAY_H + 40.0, length_of(ring), z0=BAY_H - 14.0, proud_out=(26.0, 54.0), **dict(BED, band=(90.0, 240.0), cracks=3.0, crack_step=22.0))
     FACES["pillar"] = K.cliff(held("pillar"), rng(8), ring, BAY_H - 14.0, PILLAR_TOP, side="right", batter=0.045, relief=30.0, facets=(140.0, 300.0), corner=60.0, st=st, lichen=0.1,
-                              streaks=1.2, value=CLIFF_VALUE)
+                              streaks=1.2, value=CLIFF_VALUE, step=BACK_STEP)
     FACES["pillar"].st = st
     for nm in ("back", "step", "pillar"):
         FACES[nm].name = nm
@@ -365,8 +427,13 @@ def build_faces():
     mb("dark").add([(a[0], a[1], TALL), (b[0], b[1], TALL), tuple(np.append(b - SUNH * 5200.0, TALL)), tuple(np.append(np.array(F(-4500.0, -4200.0)), TALL))],
                    hexc("#0a0a0c"), quads=[(0, 1, 2, 3)])
     # plain dark rock behind the floor's south-west corner, where the lip's face and the buttress's meet (59 pixels of nothing)
+    # (the polish: that box, flat blue-grey #7b7d90, read as a post from the Windpipe's arrival. Now a short face of
+    # the buttress's own beds, shade and fade on the box's front, the box left behind it, in the cliff's shaded colour, as its backing)
     cx, cn = F(-660.0, -34.0)
-    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#7b7d90"), R=np.stack([FD3, FN3, UP], -1))
+    A.box(mb("stone"), (cx, cn, -760.0), (260.0, 40.0, 1500.0), hexc("#8d877b") * CLIFF_VALUE * 0.75, R=np.stack([FD3, FN3, UP], -1))
+    st = K.gale_strata(rng(19), -14.0 - FOOT + 20.0, 280.0, z0=FOOT, proud_out=(12.0, 30.0), **BED)
+    K.cliff(mb, rng(19), [F(-800.0, -12.0), F(-520.0, -12.0)], FOOT, -14.0, side="right", batter=0.0, relief=40.0, facets=(120.0, 300.0),
+            corner=10.0, st=st, lichen=0.05, streaks=0.6, mist=FADE, shade=(-40.0, -1300.0, 0.5), value=CLIFF_VALUE)
     # THE SHOULDER'S STEP TOPS, BROKEN (the follow-up: flat pale shelves with ruled edges): fallen blocks along each step's
     # lip and foot
     rr = np.random.default_rng(31708190)
@@ -375,7 +442,10 @@ def build_faces():
         u, v = rr.uniform(U_END + 10.0, 1460.0), -rr.uniform(-6.0, 230.0) * rr.uniform(0.3, 1.0)
         x, n = F(u, v)
         pts.append((x, n, float(gap_h(x, n)) - 6.0))
-    K.rubble(mb, rr, pts, size=(34.0, 105.0))
+    if ARGS["blocks"] > 0:
+        fallen(rr, pts, size=(34.0, 105.0))
+    else:
+        K.rubble(mb, rr, pts, size=(34.0, 105.0))
     # the notch's risers (they look east-north-east, away from the camera, but a sight line passed under each step)
     perp = np.array([-SUNH[1], SUNH[0]])
     yaw = math.atan2(perp[1], perp[0])
@@ -419,6 +489,64 @@ def build_floor():
 
 
 # --------------------------------------------------------------------------- the mouth (front piece 10)
+def build_ring():
+    """(The stronger pass) THE ARCH IN RING STONES (the Windpipe's ``build_ring``, copied, its far mouth being this
+    mouth's twin: the same opening, 205 across the half, springing at 540, 330 high). Eleven rough squared stones
+    laid round the opening's head, each turned to the curve, the key a little longer, each a little out of true and set
+    in or out by a few units. In the game the old ring of round blocks was a row of pale lumps over the dark
+    (``roost-arrive-e1.png``); the brief asks for a dressed monks' arch. Their own rng: nothing else moves."""
+    r = np.random.default_rng(3170839)
+    depth = 115.0
+    a, b = W0 + depth / 2, ARCH_R + depth / 2
+    ths = np.linspace(math.radians(15.0), math.radians(165.0), 400)
+    lat, up = a * np.cos(ths), ARCH_S + b * np.sin(ths)
+    arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(lat), np.diff(up)))])
+    n, gap = 11, 10.0
+    each = arc[-1] / n
+    for k in range(n):
+        th = float(np.interp((k + 0.5) * each, arc, ths))
+        nl, nh = math.cos(th) / a, math.sin(th) / b
+        nn = math.hypot(nl, nh)
+        nl, nh = nl / nn, nh / nn
+        tw = math.radians(float(r.uniform(-5.0, 5.0)))               # a little out of true
+        nl, nh = nl * math.cos(tw) - nh * math.sin(tw), nl * math.sin(tw) + nh * math.cos(tw)
+        rad = FD3 * nl + UP * nh
+        tan = FD3 * -nh + UP * nl
+        dep = FN3.copy()
+        if np.linalg.det(np.stack([tan, dep, rad], -1)) < 0:
+            dep = -FN3
+        rl = depth * (1.2 if k == n // 2 else 1.0) + float(r.uniform(-22.0, 22.0))
+        inset = float(r.uniform(-12.0, 12.0))
+        e = np.append(MC + FD * (a * math.cos(th)) + FN * 40.0, ARCH_S + b * math.sin(th))
+        cen = e + rad * (inset + (rl - depth) / 2)
+        col = hexc(K.LIME_BEDS[int(r.integers(len(K.LIME_BEDS)))]) * float(r.uniform(0.74, 0.88))
+        A.box(mb("dressed", P10), cen, (each - gap + float(r.uniform(-12.0, 8.0)), 120.0 + float(r.uniform(-24.0, 16.0)), rl), col,
+              R=np.stack([tan, dep, rad], -1))
+
+
+def _srgb(lin):
+    lin = np.clip(np.asarray(lin, float), 0, 1)
+    c = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
+    return "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in c)
+
+
+FALLEN_GREYS = [_srgb(hexc(c) * 0.82 * CLIFF_VALUE) for c in K.LIME_BEDS]     # (linear: as the faces' value)
+
+
+def fallen(rng, pts, size=(34.0, 105.0)):
+    """(The stronger pass) FALLEN SLABS, NOT LUMPS: the shoulder's step tops broken by squarish pieces of its own beds,
+    flat on top, a few planes chipped off each. ``kit.rubble`` draws the village's ``rock_block`` round (squareness 4,
+    nine cuts): on the slab face's steps, from the floor, they were pale pillows (``roost-event-red_nest.png``). Clean
+    boxes read as a castellated wall (the first test), so the same ``rock_block`` near square (10), a bedding plane
+    across its top, five cuts, a smaller chip, in the cliff's own greys a little darker (a sunlit facet came out of the
+    grade white). Scene-local (``kit.rubble`` is shared); the same points, the same sizes drawn first. ``blocks 0``
+    gives the lumps back."""
+    for p in pts:
+        sz = rng.uniform(*size)
+        A.rock_block(B, mb, rng, (p[0], p[1], p[2] + sz * 0.22), (sz * 0.85, sz * 0.85 * rng.uniform(0.6, 1.0), sz * rng.uniform(0.35, 0.55)),
+                     colours=FALLEN_GREYS, mat="rock", cuts=5, chip=0.05, flat_top=0.6, box=10.0)
+
+
 def build_mouth():
     r = np.random.default_rng(317081)
     Rm = np.stack([FD3, FN3, UP], -1)
@@ -432,9 +560,14 @@ def build_mouth():
             zz += hh
         o = np.append(c + FN * 77.0, 150.0)
         K._hooded(mb("dressed", P10), o, FD3, UP, FN3, 104.0, 330.0, hexc(K.MONK_STONE[4]) * 0.9, rel=7.0)
+    ring = ARGS["ring"] > 0
     for th in np.linspace(math.radians(8.0), math.radians(172.0), 13):     # the rough arch: the cliff's own blocks round the opening's head
         c = MC + FD * (W0 + 35.0) * math.cos(th) + FN * 30.0
-        A.rock_block(B, mb, r, (c[0], c[1], ARCH_S + 16.0 + (ARCH_R + 20.0) * math.sin(th)), (50.0, 62.0, 42.0), piece=P10, colours=K.LIME_BEDS, cuts=9, flat_top=0.9, mat="rock")
+        # (with the stronger pass's ring stones these are drawn and thrown away, so the stream lands where it did)
+        A.rock_block(B, (lambda _m, _p=0: B.MB()) if ring else mb, r, (c[0], c[1], ARCH_S + 16.0 + (ARCH_R + 20.0) * math.sin(th)), (50.0, 62.0, 42.0),
+                     piece=P10, colours=K.LIME_BEDS, cuts=9, flat_top=0.9, mat="rock")
+    if ring:
+        build_ring()
     # inside: the dark where the passage turns away
     e = np.array(M(-PLN.PASS_IN - 70.0))
     yaw = math.atan2(PO[1], PO[0])
@@ -583,6 +716,11 @@ def build_nests():
         for jj in (j, 1 - j) if len(face.benches) > 1 else (0,):
             for ds in (0.0, 90.0, -90.0, 180.0, -180.0):
                 p = face.ledge(jj, s + ds, inset=0.5)
+                # (the stronger pass: on the low east cliff the upper bench lies over the face's own top, 983 there:
+                # the nest at (2696, -218) hung 170 over the land with its shadow apart from it, in the east arrival's
+                # frame. A bench over the top is no shelf. ``perch 0`` gives the floating nest back)
+                if p is not None and ARGS["perch"] > 0 and face is back and p[2] > float(top_back(p[0])) - 30.0:
+                    p = None
                 if p is not None:
                     s += ds
                     break
@@ -602,6 +740,19 @@ def build_nests():
     # ---- THE RED NEST, on its step; its long piece down the step's face, east of the look-at zone
     rx, rn = NEST_R
     nest(rng, (rx, rn, STEP_H - 8.0), 205.0, PLAIN, red=0.6, twigs=190, strips=14)
+    if ARGS["weave"] > 0:             # (the third polish: the rim's red strips lay under the twigs or behind the bowl: from
+        wr = np.random.default_rng(31708)     # the floor the nest read as twigs. Red woven over and under the twigs on
+        r_, z_ = 205.0, STEP_H - 8.0          # the side the camera sees; its own rng, so nothing else in the scene moves)
+        ac = math.atan2(EYE[1] - rn, EYE[0] - rx)
+        for k in range(int(round(5 * ARGS["weave"]))):
+            a0 = ac + (k - 2) * 0.5 + wr.uniform(-0.18, 0.18) - 0.35
+            span, ph = wr.uniform(0.5, 0.8), np.linspace(0, 3 * math.pi, 9) + wr.uniform(0, 3)
+            aa = a0 + np.linspace(0, span, 9)
+            rad = r_ * (1.03 + 0.03 * np.sin(ph))                # round the bowl's outer wall, in and out of the twigs
+            hh = z_ + r_ * (0.28 + 0.05 * k / 4 + 0.04 * np.sin(ph))
+            pts = np.stack([rx + np.cos(aa) * rad, rn + np.sin(aa) * rad, hh], -1)
+            K.ribbon(mb("pane"), pts, r_ * wr.uniform(0.16, 0.2), UP * 0.85 + np.array([math.cos(a0 + span / 2), math.sin(a0 + span / 2), 0.0]) * 0.5,
+                     RED * wr.uniform(0.88, 1.0))
     stp = FACES["step"]
     s0 = s_near(stp, -742.0, 292.0)
     a, na = stp.at(s0 - 46.0, STEP_H + 4.0, out=16.0)
@@ -882,6 +1033,8 @@ def main():
     MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * FAR_VALUE * 0.8)
     K.build(MBS, MATS)
     K.sunlight(S)
+    if ARGS["bounce"] > 0:
+        S.sc.cycles.transparent_max_bounces = 32              # the gorge's wisps are lumps behind lumps (the stronger pass)
     if ARGS["cloud"] > 0:
         # ONE cloud's shadow, ON THE WALL ABOVE THE SHELF (the header: what the sun cannot do). A wall point z up lies
         # 0.385 (z - 350) north of the ellipse's middle: nothing on the shelf's own floor, full from 270 over it up

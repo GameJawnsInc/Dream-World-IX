@@ -7,9 +7,12 @@ pinned prefs, modal stubs, deterministic fixtures) and every surface-state pin; 
 declares WHICH surfaces the docs show (shots.toml) and adds the two docs-specific mechanisms:
 
   * WIDGET-ANCHORED ANNOTATIONS -- a callout names a widget by attribute path, resolved to a rect
-    AT GRAB TIME and written to a JSON sidecar; the site draws the rings as SVG over the clean
-    PNG. A reskin re-anchors every callout on re-run; a widget that VANISHED fails the run loudly
+    AT GRAB TIME. The ring and its number are painted INTO the PNG, so they show everywhere the
+    picture does (GitHub, the Studio preview, the site); the JSON sidecar records where they are.
+    A reskin re-anchors every callout on re-run; a widget that VANISHED fails the run loudly
     (that failure is documentation-drift detection working, not an inconvenience).
+  * ONE PIXEL PER PIXEL -- _load_gui_snap pins Qt to 100% display scaling before Qt starts, or a
+    PC on a 4K screen renders every figure two or three times too large (and clamps the dialogs).
   * PIN EVERY PAINTED PATH -- a surface that paints a machine path (the Import tab's "Write to:")
     gets that box pinned to a neutral value, or every machine's run diffs in its most prominent
     line.
@@ -29,6 +32,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -58,6 +62,52 @@ ALLOWED_FAMILIES = {"tab", "home", "form", "dlg", "script", "console", "drift", 
 # gui_snap's _child_named drives them by.
 ADAPTER_FAMILIES = {"tab", "home", "dlg", "coop"}
 
+# The callout ink per theme: (ring and disc, number). Read by the painter and by the integrity test,
+# which looks for the disc in the committed pixels.
+STAMP_INK = {"light": ("#b4552d", "#ffffff"), "mist": ("#e0885d", "#10151a")}
+STAMP_R = 13                # the numbered disc's radius, px
+RING_PAD = 5                # the ring sits this far outside its control
+
+
+def stamp_center(note: dict, size: list[int]) -> tuple[int, int]:
+    """Where a callout's numbered disc goes: on the ring's top-left corner (top-right with
+    `corner = "right"`, for a control whose left corner touches text), nudged inside the image."""
+    w, h = size
+    rx, ry, rw, _rh = note["rect"]
+    x = rx + rw + RING_PAD + 2 if note.get("corner") == "right" else rx - RING_PAD - 2
+    return (min(max(x, STAMP_R + 1), w - STAMP_R - 1),
+            min(max(ry - RING_PAD - 2, STAMP_R + 1), h - STAMP_R - 1))
+
+
+def draw_stamps(img, notes: list[dict], theme: str) -> None:
+    """Paint every callout (rounded ring + numbered disc) into the grabbed QImage."""
+    if not notes:
+        return
+    from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+    from PySide6.QtGui import QColor, QFont, QPainter, QPen
+    ring, ink = (QColor(c) for c in STAMP_INK[theme])
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for n in notes:                                 # every ring first: no ring may cross a number
+        x, y, w, h = n["rect"]
+        p.setPen(QPen(ring, 2.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(x - RING_PAD, y - RING_PAD, w + 2 * RING_PAD, h + 2 * RING_PAD), 8, 8)
+    font = QFont("Segoe UI")
+    font.setPixelSize(16)
+    font.setBold(True)
+    p.setFont(font)
+    for n in notes:
+        cx, cy = stamp_center(n, [img.width(), img.height()])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(ring)
+        p.drawEllipse(QPoint(cx, cy), STAMP_R, STAMP_R)
+        p.setPen(ink)
+        p.drawText(QRect(cx - STAMP_R, cy - STAMP_R, 2 * STAMP_R, 2 * STAMP_R),
+                   Qt.AlignmentFlag.AlignCenter, n["label"])
+    p.end()
+
+
 THEME_PAIR = {"light": "light", "dark": "mist"}   # the committed pair; the site swaps by theme
 
 
@@ -76,6 +126,8 @@ def load_manifest(path: Path | None = None) -> dict:
         for a in s.get("annotate", []):
             if "widget" not in a:
                 errors.append(f"{name}: an annotation without a widget path")
+            if not a.get("label"):
+                errors.append(f"{name}: an annotation without a label (its number)")
     if errors:
         raise SystemExit("shots.toml errors:\n  " + "\n  ".join(errors))
     return shots
@@ -91,6 +143,9 @@ def kit_version() -> str:
 def _load_gui_snap():
     """Import tools/gui_snap.py by path. Its module-level side effects ARE the wanted setup:
     scratch-pinned LOCALAPPDATA, native QApplication, thumbs off, offscreen refused."""
+    # Before Qt starts: this PC's display scaling must not decide the size of the figures.
+    os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "0"
+    os.environ["QT_FONT_DPI"] = "96"
     spec = importlib.util.spec_from_file_location("gui_snap", REPO / "tools" / "gui_snap.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules["gui_snap"] = mod
@@ -142,7 +197,7 @@ def render_shot(gs, name: str, shot: dict, theme: str, out_dir: Path) -> dict:
                 win = gs._make_win(ctx)
                 got: list[dict] = []
                 with capture_next_dialog(gs, lambda d: got.append(
-                        _pin_grab_dialog(gs, d, shot, png, QPoint))):
+                        _pin_grab_dialog(gs, d, shot, png, QPoint, theme))):
                     gs.DIALOG_OPENERS[state](win)
                 assert got, f"{name}: {surface} opened no dialog"
                 meta.update(got[0])
@@ -153,7 +208,7 @@ def render_shot(gs, name: str, shot: dict, theme: str, out_dir: Path) -> dict:
                                    if state in ("veteran", "open") else None)
                 win._refresh_home_status()
                 gs._settle(12)
-                meta.update(_pin_grab(gs, win, shot, png, QPoint))
+                meta.update(_pin_grab(gs, win, shot, png, QPoint, theme))
         elif fam == "coop":
             # gui_snap's pinned fake install for this co-op state -- never this machine's real
             # [Netsync] (tab:coop is pinned-only for exactly that reason)
@@ -164,7 +219,7 @@ def render_shot(gs, name: str, shot: dict, theme: str, out_dir: Path) -> dict:
                 doc.refresh_status()
                 win.tabs.setCurrentWidget(doc)
                 gs._settle(6)
-                meta.update(_pin_grab(gs, win, shot, png, QPoint))
+                meta.update(_pin_grab(gs, win, shot, png, QPoint, theme))
         else:                                     # tab:<name>
             win = gs._make_win(ctx)
             if shot.get("open"):
@@ -180,7 +235,7 @@ def render_shot(gs, name: str, shot: dict, theme: str, out_dir: Path) -> dict:
                 win.build_deploy.set_target(str(proj))
                 gs._settle(6)
             win.tabs.setCurrentWidget(getattr(win, gs.TAB_ATTRS[state]))
-            meta.update(_pin_grab(gs, win, shot, png, QPoint))
+            meta.update(_pin_grab(gs, win, shot, png, QPoint, theme))
     else:
         scratch = Path(tempfile.mkdtemp(prefix="docshot_"))
         ctx = _ctx(gs, theme, shot, scratch)
@@ -258,7 +313,7 @@ def _child_by_label(dlg, label: str, kind: str | None = None):
     return hits[0]
 
 
-def _pin_grab_dialog(gs, dlg, shot: dict, png: Path, QPoint) -> dict:
+def _pin_grab_dialog(gs, dlg, shot: dict, png: Path, QPoint, theme: str) -> dict:
     """Pins + annotations + grab for a LIVE dialog (called inside the patched exec)."""
     for pin in shot.get("pin", []):
         w = _child_by_label(dlg, pin["widget"], pin.get("kind"))
@@ -276,18 +331,19 @@ def _pin_grab_dialog(gs, dlg, shot: dict, png: Path, QPoint) -> dict:
             f"annotation {a['widget']!r} is clipped at {rect} in the dialog"
         clip = _viewport_clip(w, dlg, QPoint)
         assert clip is None, f"annotation {a['widget']!r} is scrolled out of its {clip}"
-        notes.append({"widget": a["widget"], "label": a.get("label", ""),
-                      "kind": a.get("kind", "ring"), "rect": rect})
+        notes.append({"widget": a["widget"], "label": a["label"],
+                      "corner": a.get("corner", "left"), "rect": rect})
     img = dlg.grab().toImage()
     assert img.width() > 50, "grabbed nothing"
     sx = img.width() / dlg.width()
     for n in notes:
         n["rect"] = [round(v * sx) for v in n["rect"]]
+    draw_stamps(img, notes, theme)
     img.save(str(png))
     return {"size": [img.width(), img.height()], "annotations": notes}
 
 
-def _pin_grab(gs, win, shot: dict, png: Path, QPoint) -> dict:
+def _pin_grab(gs, win, shot: dict, png: Path, QPoint, theme: str) -> dict:
     """Apply painted-path pins, resolve annotation rects, grab the window, close it."""
     try:
         for pin in shot.get("pin", []):
@@ -331,13 +387,14 @@ def _pin_grab(gs, win, shot: dict, png: Path, QPoint) -> dict:
             assert clip is None, \
                 (f"annotation target {a['widget']} is scrolled out of its {clip} -- "
                  f"raise the shot height or drop the note")
-            notes.append({"widget": a["widget"], "label": a.get("label", ""),
-                          "kind": a.get("kind", "ring"), "rect": rect})
+            notes.append({"widget": a["widget"], "label": a["label"],
+                          "corner": a.get("corner", "left"), "rect": rect})
         img = win.grab().toImage()
         assert img.width() > 50, "grabbed nothing"
         sx = img.width() / win.width()            # devicePixelRatio: rects live in image coords
         for n in notes:
             n["rect"] = [round(v * sx) for v in n["rect"]]
+        draw_stamps(img, notes, theme)
         img.save(str(png))
         return {"size": [img.width(), img.height()], "annotations": notes}
     finally:
@@ -362,12 +419,16 @@ def run(names: list[str], out_dir: Path) -> None:
 
 def check() -> int:
     """Re-render everything to scratch IN A FRESH PROCESS (a warm process is not a clean room)
-    and byte-compare against the committed assets."""
+    and byte-compare against the committed assets. Four processes share the figures: each one owns
+    its scratch folder, and one process alone takes about two minutes."""
     scratch = Path(tempfile.mkdtemp(prefix="docshot_check_"))
-    r = subprocess.run([sys.executable, str(HERE / "shots.py"), "--all", "--out", str(scratch)],
-                       cwd=str(REPO))
-    if r.returncode:
-        return r.returncode
+    names = sorted(load_manifest())
+    procs = [subprocess.Popen([sys.executable, str(HERE / "shots.py"), *names[i::4],
+                               "--out", str(scratch)], cwd=str(REPO))
+             for i in range(min(4, len(names)))]
+    failed = [rc for rc in [p.wait() for p in procs] if rc]
+    if failed:
+        return failed[0]
     drift = []
     for f in sorted(scratch.glob("*.png")):
         committed = ASSETS / f.name

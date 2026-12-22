@@ -124,7 +124,7 @@ def _deploy(tmp_path, game, bk, fid, name, donor):
     eb.parent.mkdir(parents=True, exist_ok=True)
     eb.write_bytes(b"eb")
     script = tmp_path / f"revert_deploy_{fid}.py"
-    script.write_text(build_revert_script(kit=KIT, backup_dir=bk, stamp=stamp, mod_folder="MF", fid=fid, name=name,
+    script.write_text(build_revert_script(game=live.root.parent, kit=KIT, backup_dir=bk, stamp=stamp, mod_folder="MF", fid=fid, name=name,
                                           fbg=f"FBG_{name}", text_block=47, repo="r",
                                           fork_revert_code=_fork_fragment(fid)), encoding="utf-8")
     return script, stamp

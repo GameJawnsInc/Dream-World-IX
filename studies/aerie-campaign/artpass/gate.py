@@ -95,10 +95,12 @@ SUN_DIR = None                      # None = the campaign's sun. HG_GATE_E: dawn
 SUN = dict(energy=5.8, colour=(1.0, 0.94, 0.85), sky="#9db0f0", sky_strength=0.7)
 WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit takes it back out of the Mist. Change the two together
 CAMP_STRIP = None                   # the share of the hull stripped to its ribs; None = the Yard's plan (0.16)
-# one cloud's shadow [(x, n, up, rx, rn, strength)]: the forecourt's south-east and the cliff under it
-CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55)]
+# one cloud's shadow [(x, n, up, rx, rn, strength)]: the forecourt's south-east and the cliff under it; the second spot,
+# set at the front cliff's own height, is the same cloud's reach over one bed the corner's shadow and the lip left lit
+# (a warm trapezoid in the game's frame from the path; third polish pass). It falls on nothing walkable
+CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55), (720.0, -1380.0, -430.0, 330.0, 170.0, 0.75)]
 
-ARGS = {"cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 1.0, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0}
+ARGS = {"cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.7, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0, "slab": 1.0, "cliffslab": 1.0, "reeds": 1.0, "near": 0.3}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -167,10 +169,19 @@ def nearest_on(line, x, n):
     return bx, bn
 
 
+NEAR_N = (float(PM.PASS_N), float(PM.PZ) + 2150.0)   # the passage's end; where the view over the wall's top begins
+
+
 def camp_far(x, n):
-    """How far gone into the air a spot behind the wall is (this room's frame): a fifth at the wall, more with distance."""
-    d = np.hypot(np.asarray(x, float) - EYE[0], np.asarray(n, float) - EYE[1])
-    return ARGS["camp"] + 0.42 * np.clip((d - 7200.0) / 8000.0, 0, 1)
+    """How far gone into the air a spot behind the wall is (this room's frame): a fifth at the wall, more with distance.
+    THE STRONGER PASS: the ground framed by the gate is the yard's own, a few paces in, and it came out of the grade
+    snow-white lavender while the Yard's own picture has it tan: ``near`` of the wall's share at the passage's end, the
+    whole share by the first ground seen over the wall's top (``NEAR_N``), so the camp over the wall is as it was.
+    ``near 1`` gives the old."""
+    x, n = np.asarray(x, float), np.asarray(n, float)
+    d = np.hypot(x - EYE[0], n - EYE[1])
+    k = ARGS["near"] + (1.0 - ARGS["near"]) * sm((n - NEAR_N[0]) / (NEAR_N[1] - NEAR_N[0]))
+    return ARGS["camp"] * k + 0.42 * np.clip((d - 7200.0) / 8000.0, 0, 1)
 
 
 AIR = np.asarray(K.FAR_AIR, float) * (K.unwarm(WARM) if WARM else 1.0)
@@ -293,6 +304,54 @@ def hard_strata(rng, height, length, **kw):
     return st
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass, for the shoulder's two tiers; the Roost's ``SlabBeds``, copied, not
+    imported). Hard beds still keep a third of the village's undercut over the bed's lower quarter and a proud bed's top
+    worn back over its upper 40%: at the game's size the first tier beside the path and the ramp read as three or four
+    stacked rounded rolls. This takes the village's profile out whole: each bed a square face, a narrow dark parting
+    ``notch`` high and ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed keeps its
+    proud with a square top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing more is
+    drawn from any stream), so no stone, tuft or thistle moves. ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def offset(self, X, Hh):
+        if ARGS["slab"] <= 0 or self.hard <= 0:
+            return super().offset(X, Hh)
+        X, Hh = np.broadcast_arrays(np.asarray(X, float), np.asarray(Hh, float))
+        o = K.GaleStrata.offset(self, X, Hh)
+        k, p = self.bed(X, Hh)
+        fb = B.fbm
+        # the village's profile, out whole (Strata.offset's terms, less what GaleStrata's ``sheer`` already took)
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, Hh / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        # a proud bed's worn-back top, square: its bevel only in the top tenth
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        # the parting: square, narrow, dark at each bed's foot
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
+def slab_strata(rng, height, length, **kw):
+    st = SlabBeds(rng, height, length, **kw)
+    st.hard = ARGS["hard"]
+    return st
+
+
+def cliff_strata(rng, height, length, **kw):
+    """THE STRONGER PASS: the cliff under the lips (the front, its deep hem, the east and north flanks) in square slabs
+    too. Hard beds still read at game size as a stack of rounded rolls along the forecourt's front (the largest
+    surface in the frame from the path and in the bottom of every forecourt frame). The same beds from the same
+    stream (``SlabBeds`` draws nothing more), so the cloud's second spot, the kerb and the Mist stay where they were.
+    ``cliffslab 0`` gives the hard beds back."""
+    return (slab_strata if ARGS["cliffslab"] > 0 else hard_strata)(rng, height, length, **kw)
+
+
 def top_edge(face, top):
     """A standing face's own top edge in plan (its line moved back by what it leans), OVER past it: a shelf's lip."""
     tp = np.broadcast_to(np.asarray(top(face.line[:, 0], face.line[:, 1]) if callable(top) else top, float), (len(face.line),))
@@ -306,6 +365,9 @@ def rock_far(x, n):
 
 
 CLIFF_VALUE = 0.9
+# the shoulder's shelf tops (not its faces): the Spur's grade warms limestone to the swept earth's sand, and the
+# tops lie in the sun beside the forecourt; a little darker and a little cooler, they read as rock beside the earth
+SHELF_TINT = np.array([0.80, 0.83, 0.90])
 
 
 def build_faces():
@@ -314,7 +376,7 @@ def build_faces():
     # ---- under the lips: the floor's own bed standing proud, the face under it in the bed's shadow, darker and bluer
     # with depth (the canvas's bottom row is 1,100 under the forecourt's lip: the Mist is not seen under it)
     prof = K.shelf_profile(LIP_F, fh, bed=118.0, back=(140.0, 240.0), step=9.0, corner=46.0, seed=5)
-    st = hard_strata(rng(10), H + 1700.0, length_of(LIP_F), z0=-1700.0, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
+    st = cliff_strata(rng(10), H + 1700.0, length_of(LIP_F), z0=-1700.0, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
                      joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
     FACES["front"] = K.cliff(mb, rng(1), LIP_F, -1700.0, fh, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=9.0,
                              pin=42.0, lichen=0.1, streaks=0.6, shade=(H - 40.0, -1500.0, 0.8), value=CLIFF_VALUE)
@@ -322,14 +384,14 @@ def build_faces():
     # to the Mist (past that corner the camera looks under a face 1,700 deep, and the Mist's light showed there as a
     # white sliver: 0 on ``art.py seams``)
     deep = [(560.0, -1520.0), (1000.0, -1445.0), (1290.0, -1100.0), (1310.0, 40.0), (1335.0, 170.0)]
-    st = hard_strata(rng(17), 2700.0, length_of(deep), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9, joint=(320.0, 1500.0),
+    st = cliff_strata(rng(17), 2700.0, length_of(deep), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9, joint=(320.0, 1500.0),
                      joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
     K.cliff(mb, rng(7), deep, MIST - 400.0, -1420.0, side="right", hang=True, st=st, batter=0.05, relief=40.0, facets=(300.0, 900.0), corner=60.0, step=26.0, pin=42.0,
             lichen=0.0, streaks=0.4, shade=(H - 40.0, -1500.0, 0.8), mist=K.mist_fade(MIST, 340.0, over=300.0), value=CLIFF_VALUE)
     # ---- the spur's east flank behind the wall's east end: it stands in the open Mist. Rock nearly to the Mist's surface
     fade = K.mist_fade(MIST, 340.0, over=300.0)
     for name, line, step, k in (("east", LIP_E, 14.0, 2), ("north", LIP_N, 44.0, 3)):
-        st = hard_strata(rng(10 + k), H + 4200.0, length_of(line), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
+        st = cliff_strata(rng(10 + k), H + 4200.0, length_of(line), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
                          joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
         FACES[name] = K.cliff(mb, rng(k), line, MIST - 400.0, lambda x, n: yard_z(x, n) - 2.0, side="right", hang=True, st=st, batter=0.05, relief=40.0,
                               facets=(300.0, 900.0), corner=60.0, step=step, pin=42.0, lichen=0.1, streaks=0.6, shade=(H - 40.0, MIST + 500.0, 0.8), mist=fade,
@@ -338,14 +400,15 @@ def build_faces():
     A.box(mb("stone"), (1385.0, 190.0, -900.0), (130.0, 130.0, 2400.0), hexc("#6f7388"))
     A.box(mb("stone"), (2640.0, 1420.0, -900.0), (160.0, 160.0, 2400.0), hexc("#6f7388"))
     # ---- the shoulder's first tier
-    st = hard_strata(rng(14), T1 + H + 40.0, length_of(SH1), z0=-14.0, proud_out=(30.0, 64.0), **dict(BED, band=(30.0, 120.0), out=(-34.0, 40.0), proud=0.3, tones=0.2, cracks=0.25, crack_step=12.0))
+    # (the fourth polish: square slabs on both tiers, ``SlabBeds``; ``slab 0`` = hard beds)
+    st = slab_strata(rng(14), T1 + H + 40.0, length_of(SH1), z0=-14.0, proud_out=(30.0, 64.0), **dict(BED, band=(30.0, 120.0), out=(-34.0, 40.0), proud=0.3, tones=0.2, cracks=0.25, crack_step=12.0))
     f1 = K.cliff(mb, rng(4), SH1, lambda x, n: fh(x, n) - 14.0, lambda x, n: fh(x, n) + T1, side="right", batter=0.1, relief=30.0, facets=(260.0, 700.0), corner=10.0,
                  st=st, step=9.0, lichen=0.3, streaks=0.9, value=CLIFF_VALUE)
     FACES["sh1"] = f1
     e1 = top_edge(f1, lambda x, n: fh(x, n) + T1)
 
     def shelf_col(seed, pale=0.3):
-        return lambda X, N: K.limestone_floor(X, N, pale=pale, joints=0.8, seed=seed, turn=9.0)[0] * CLIFF_VALUE
+        return lambda X, N: K.limestone_floor(X, N, pale=pale, joints=0.8, seed=seed, turn=9.0)[0] * CLIFF_VALUE * SHELF_TINT
     poly = [tuple(p) for p in e1[::3]] + [(-1120.0, 300.0), (-1040.0, -20.0), (-930.0, -260.0), (-800.0, -740.0), (-1210.0, -960.0), (-1560.0, -1140.0), (-2600.0, -1140.0)]
     K.plan_floor(mb, poly, lambda X, N: shelf1(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=29, joints=0.8)[1], shelf_col(29), step=20.0)
     # ---- its second tier, the knob and the Yard's second tier behind it: one face
@@ -353,7 +416,7 @@ def build_faces():
     def foot2(x, n):
         x, n = np.asarray(x, float), np.asarray(n, float)
         return np.where(n < 160.0, shelf1(x, n) - 14.0, np.where(x > -2070.0, H - 14.0, TA - 14.0))
-    st = hard_strata(rng(15), T2 + 60.0, length_of(SH2), z0=0.0, proud_out=(30.0, 64.0), **BED)
+    st = slab_strata(rng(15), T2 + 60.0, length_of(SH2), z0=0.0, proud_out=(30.0, 64.0), **BED)
     f2 = K.cliff(mb, rng(5), SH2, foot2, top2, side="right", batter=0.07, relief=60.0, facets=(280.0, 800.0), corner=70.0, st=st,
                  step=12.0, lichen=0.25, streaks=1.0, value=CLIFF_VALUE, far=rock_far)
     FACES["sh2"] = f2
@@ -396,6 +459,16 @@ def build_faces():
         K.tufts(mb, rr, top[::2], size=(45.0, 95.0))
         K.rubble(mb, rr, top[1::4], size=(34.0, 90.0))
         K.thistles(mb, rr, top[3::4], size=(150.0, 230.0))
+    # the knob's top (the ridge over the crest): its own stream, so nothing else moves. Bare, it was one pale slab
+    rk = np.random.default_rng(31710191)
+    knob = np.array([(x_, n_, float(top2(x_, n_)) - 2.0) for x_, n_ in zip(rk.uniform(-1480.0, -960.0, 60), rk.uniform(-900.0, -60.0, 60))])
+    knob = np.array([p for p in knob if bool(inside(p[0], p[1], [tuple(q) for q in e2[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
+                     and float(np.hypot(*np.subtract(nearest_on(SH2, np.array(p[0]), np.array(p[1])), (p[0], p[1])))) > 110.0])
+    if len(knob):
+        K.tufts(mb, rk, knob[::3], size=(40.0, 85.0))
+        K.cushions(mb, rk, knob[1::8], size=(14.0, 26.0))
+        K.rubble(mb, rk, knob[2::5], size=(28.0, 70.0))
+        K.thistles(mb, rk, knob[4::9], size=(140.0, 210.0))
     # at the first tier's foot along the forecourt's west side and the nose (off the floor: inside the audit's inset)
     mg = [(-640.0, -1150.0), (-700.0, -1420.0), (-560.0, -1500.0), (-650.0, -820.0), (-750.0, -640.0), (-800.0, -380.0), (-470.0, -1330.0), (-610.0, -1290.0)]
     K.rubble(mb, rr, [(x, n, float(fh(x, n)) - 4.0) for x, n in mg], size=(22.0, 46.0))
@@ -456,13 +529,18 @@ def bolts(piece, pts, rng, r=9.0):
     B.blobs(mb("metal", piece), pts, (r, r, r), pick(rng, K.IRON, len(pts), 0.08), rng, lump=0.1, rings=4, segs=6)
 
 
-def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0):
+def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0, shade=(0.86, 1.04), sink=None):
     """A WOVEN REED HURDLE from plan point ``a`` to ``b``, standing on ``base``, ``height`` high (the brief, item 5: the
     blockout's reed screen read as a picket fence, and so does ``kit.windbreak`` nearer than the Yard sees it: upright
     reeds a game pixel wide with gaps). Stakes every ``stake``; between them COURSES of reed bundles ``course`` high
     laid level and woven before and behind alternate stakes, each course starting on the other side (a basket's
     weave: at the game's size, level lines broken at the stakes); a ragged fringe of reed ends along the top. The
-    reed is the kit's, a third of its yellow out (the Spur's grade took it to a cane yellow). The scene's own."""
+    reed is the kit's, a third of its yellow out (the Spur's grade took it to a cane yellow). ``shade`` = a course's
+    bottom and top edges' tone: far off (the platform, third polish pass) the default's stripe made every course a
+    ladder's rung; there it is near flat and the courses finer. The scene's own. ``sink`` (a throwaway mesh) draws
+    the same random numbers and builds nothing the picture keeps (the stronger pass: the reeds are the kit's now)."""
+    def M(mat):
+        return sink if sink is not None else mb(mat, piece)
     a2, b2 = np.asarray(a, float), np.asarray(b, float)
     L = float(np.linalg.norm(b2 - a2))
     dd = (b2 - a2) / L
@@ -474,7 +552,7 @@ def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0)
     o = np.array([a2[0], a2[1], float(base)])
     for i in range(ns + 1):
         q = o + al * gap * i
-        B.tube(mb("wood", piece), [q - UP * 16.0, q + tilt * (height + 24.0)], [9.0, 6.0], pick(rng, K.SILVER, 1, 0.06)[0] * 0.78, sides=5, rng=rng)
+        B.tube(M("wood"), [q - UP * 16.0, q + tilt * (height + 24.0)], [9.0, 6.0], pick(rng, K.SILVER, 1, 0.06)[0] * 0.78, sides=5, rng=rng)
     reed = np.array([K.lerp(hexc(c), np.full(3, float(hexc(c).mean())), 0.3) for c in K.REED])
     u = np.linspace(0.0, L, ns * 8 + 1)
     nc = int((height - 8.0) / course)
@@ -485,16 +563,20 @@ def hurdle(rng, a, b, base, height, piece=0, lean=0.04, stake=66.0, course=17.0)
         tone = reed[int(rng.integers(len(reed)))] * rng.uniform(0.98, 1.24)
         row = o[None, :] + al[None, :] * u[:, None] + side[None, :] * off[:, None]
         V = np.stack([row + tilt[None, :] * z0, row + tilt[None, :] * z1], 1)
-        C = tone[None, None, :] * (0.84 + 0.16 * (0.5 + 0.5 * np.sin(ph)))[:, None, None] * np.array([0.86, 1.04])[None, :, None]
-        K.quad_grid(mb("rope", piece), V, C)
-    for sgn in (-1.0, 1.0):                                           # a sheet inside the weave: nothing shows through it
+        C = tone[None, None, :] * (0.84 + 0.16 * (0.5 + 0.5 * np.sin(ph)))[:, None, None] * np.array(shade, float)[None, :, None]
+        K.quad_grid(M("rope"), V, C)
+    # a sheet inside the weave: nothing shows through it. It is reed in the stakes' shade, not a dark backing (third polish
+    # pass): where a course passes behind a stake the sheet is what shows, and at 0.62 of the darkest reed the weave read
+    # as a lattice of dark holes, darkest on the platform
+    sheet = reed.mean(0) * 0.8
+    for sgn in (-1.0, 1.0):
         q0, q1 = o + side * 0.5 * sgn, o + al * L + side * 0.5 * sgn
-        mb("rope", piece).add([q0 + tilt * 8.0, q1 + tilt * 8.0, q1 + tilt * (8.0 + nc * course), q0 + tilt * (8.0 + nc * course)], reed[0] * 0.62,
+        M("rope").add([q0 + tilt * 8.0, q1 + tilt * 8.0, q1 + tilt * (8.0 + nc * course), q0 + tilt * (8.0 + nc * course)], sheet,
                               quads=[(0, 1, 2, 3)] if sgn < 0 else [(3, 2, 1, 0)])
     kf = max(6, int(L / 7.0))
     s_ = rng.uniform(0.0, L, kf)
     p0 = o[None, :] + al[None, :] * s_[:, None] + tilt[None, :] * (8.0 + nc * course - 4.0)
-    B.planks(mb("rope", piece), p0, tilt[None, :] + rng.normal(0, 0.1, (kf, 3)), al, rng.uniform(8.0, 44.0, kf), 5.0, 2.5,
+    B.planks(M("rope"), p0, tilt[None, :] + rng.normal(0, 0.1, (kf, 3)), al, rng.uniform(8.0, 44.0, kf), 5.0, 2.5,
              reed[rng.integers(len(reed), size=kf)] * rng.uniform(0.82, 1.08, (kf, 1)), rng=rng)
 
 
@@ -559,7 +641,9 @@ def build_palisade():
                       piece=P10)
         bolts(P10, [(x, n_b - 4.0, z0 + f * wd) for x in (x0 + 22.0, -450.0, x1 - 30.0) for f in (0.09, 0.91)], rng, r=7.0)
         K.painted_thistle(mb, rng, (x0 + 62.0, n_b - 1.0, z0 + 22.0), (1.0, 0.0, 0.0), UP, 128.0, piece=P10)
-        run = K.lettering(mb, rng, "STLE", (x0 + 112.0, n_b - 1.0, z0 + 40.0), (1.0, 0.0, 0.0), UP, 86.0, wear=0.05, piece=P10)
+        # (second polish pass) no flaking and a little smaller: at the game's size a flaked cell broke the L's foot into
+        # a stop and the E's foot off ("STL.F"), and at 86 the E ran to the board's end against the post
+        run = K.lettering(mb, rng, "STLE", (x0 + 112.0, n_b - 1.0, z0 + 43.0), (1.0, 0.0, 0.0), UP, 80.0, wear=0.0, piece=P10)
         where("the name board's S", (x0 + 112.0, n_b, z0 + 85.0))
         where("the name board's E", (x0 + 112.0 + run, n_b, z0 + 85.0))
     for d in STACKS:
@@ -648,8 +732,17 @@ def build_platform():
     for x in (PX0 + 110.0, PX1 - 110.0):
         K.timber(wood, [(x, PN0 - 46.0, DECK), (x, PN0 - 46.0, RAIL)], 24.0, 24.0, pick(rng, K.SHIP_TIMBER, 1, 0.05)[0], rng=rng)
     # the hurdles: the west rail, and the front rail's west half
-    hurdle(rng, (PX0 - 52.0, PN1 + 20.0), (PX0 - 52.0, PN0 - 56.0), DECK + 4.0, 318.0, piece=P10, lean=0.03)
-    hurdle(rng, (PX0 - 44.0, PN0 - 60.0), (PX0 + 118.0, PN0 - 60.0), DECK + 4.0, 318.0, piece=P10, lean=0.03, stake=54.0)
+    # (the stronger pass) THE YARD'S OWN REED SCREENS (kit.windbreak): the woven courses read in the game as a lattice,
+    # paler and greyer than the Yard's. The old hurdles still draw their numbers (into a throwaway), so the ladder,
+    # the horn and the pennant keep their stream; ``reeds 0`` gives the woven hurdles back
+    pl = ((PX0 - 52.0, PN1 + 20.0), (PX0 - 52.0, PN0 - 56.0), 54.0 + 12.0), ((PX0 - 44.0, PN0 - 60.0), (PX0 + 118.0, PN0 - 60.0), 54.0)
+    rw = np.random.default_rng(317107221)
+    for (a, b, st_) in pl:
+        if ARGS["reeds"] > 0:
+            hurdle(rng, a, b, DECK + 4.0, 318.0, piece=P10, lean=0.03, stake=st_, course=10.0, shade=(0.96, 1.0), sink=B.MB())
+            K.windbreak(mb, rw, a, b, DECK + 4.0, height=300.0, bay=180.0, lean=0.03, piece=P10)
+        else:
+            hurdle(rng, a, b, DECK + 4.0, 318.0, piece=P10, lean=0.03, stake=st_, course=10.0, shade=(0.96, 1.0))
     for (x, n) in ((PX0 - 44.0, PN0 - 56.0), (PX0 + 112.0, PN0 - 56.0)):          # tarred lashings to the rail
         K.rope_lashing(mb, rng, (x, n, RAIL - 6.0), 24.0, turns=4, rope=5.0, colour=hexc(K.TAR[0]), piece=P10)
     K.horn_on_peg(mb, rng, (PX1 - 104.0, PN0 - 62.0, RAIL - 24.0), (0.0, -1.0), length=190.0, piece=P10)
@@ -711,9 +804,9 @@ def build_crest():
     rr_ = red_cloth() * (1.2 * ARGS["rim"] / ARGS["red"] if ARGS["rim"] > 0 else 1.0 / ARGS["red"])                 # in the knob's shade a lit red is a brown: the rim glows a little
     t = (lambda a, b_: (a, b_)) if back else (lambda a, b_: (-b_ - 44.0, -a - 44.0))
     prism(rim, SHIELD, co, cu, cv, cn, *t(-13.0, 0.0), hexc("#c9a24a") * g, centre=(0, 280))                      # the gold rim
-    prism(rim, SHIELD, co, cu, cv, cn, *t(-26.0, -13.0), rr_, scale=0.93, centre=(0, 280))             # the red field's edge
+    prism(rim, SHIELD, co, cu, cv, cn, *t(-26.0, -13.0), rr_, scale=0.955, centre=(0, 280))            # the red field's edge
     boards = pick(rng, K.SILVER, 1, 0.04)[0] * 1.2
-    prism(mb("wood"), SHIELD, co, cu, cv, cn, *t(-44.0, -26.0), boards, scale=0.86, centre=(0, 280))                 # its back: bare boards
+    prism(mb("wood"), SHIELD, co, cu, cv, cn, *t(-44.0, -26.0), boards, scale=0.91, centre=(0, 280))                 # its back: bare boards
     if not back:
         return
     R = np.stack([cu, -cn, cv], -1)
@@ -761,8 +854,17 @@ def build_court():
         A.box(mb("metal"), (sxp + dx, PM.COURT_N + 40.0, H + 26.0), (12.0, 16.0, 56.0), pick(rng, K.IRON, 1, 0.05)[0])
     A.box(mb("metal"), (sxp, PM.COURT_N + 40.0, H + 44.0), (80.0, 5.0, 26.0), pick(rng, K.IRON, 1, 0.05)[0])
     # reed windbreaks on the east lip's strip, the same hurdles
+    # (the stronger pass: the Yard's own reed screens, kit.windbreak, as on the platform; the old hurdles' numbers drawn
+    # into a throwaway, so the thistles and tufts at the wall's foot keep their stream)
+    rw = np.random.default_rng(317109221)
     for (n0, n1) in ((-1010.0, -690.0), (-590.0, -280.0), (-180.0, 30.0)):
-        hurdle(rng, (1304.0, n0), (1309.0, n1), H - 2.0, float(rng.uniform(250.0, 285.0)), lean=0.06, stake=78.0)
+        hh = float(rng.uniform(250.0, 285.0))
+        if ARGS["reeds"] > 0:
+            hurdle(rng, (1304.0, n0), (1309.0, n1), H - 2.0, hh, lean=0.06, stake=78.0, sink=B.MB())
+            # drawn north to south, so its rails and posts' frame is on the lip's far side and the camera sees the reeds
+            K.windbreak(mb, rw, (1309.0, n1), (1304.0, n0), H - 2.0, height=hh, bay=400.0, lean=0.06)
+        else:
+            hurdle(rng, (1304.0, n0), (1309.0, n1), H - 2.0, hh, lean=0.06, stake=78.0)
     # at the wall's foot, north of the floor's edge
     K.thistles(mb, rng, [(-250.0, PM.COURT_N + 70.0, H), (1010.0, PM.COURT_N + 74.0, H), (1250.0, PM.COURT_N + 80.0, H), (-520.0, PM.COURT_N + 76.0, H)], size=(140.0, 220.0))
     K.tufts(mb, rng, [(x, PM.COURT_N + 60.0 + rng.uniform(0, 30), H) for x in (-960.0, -480.0, -300.0, -210.0, 700.0, 960.0, 1100.0, 1200.0, 1290.0)], size=(40.0, 85.0))
@@ -775,6 +877,7 @@ TER_S, TER_N = -1350.0, 1100.0
 Y_HEARTH = (1300.0, 1640.0)
 DR = YP.DRILL
 TRACK = (DR[0] + 215.0, DR[1] + 215.0, DR[2] - 215.0, DR[3] - 215.0)
+YP_RUT = [(0, -2760), (30, -2100), (330, -1700), (1150, -1540), (1450, -1300), (1490, -200), (1470, 700), (1300, 1150), (1190, 1340)]   # artpass/yard.py's RUT
 Y_LIP = [(2350.0, -6000.0), (2350.0, -2400.0), (2450.0, -1500.0), (2700.0, -400.0), (2750.0, 600.0), (2550.0, 1800.0), (2250.0, 3200.0), (1700.0, 4500.0)]
 HULL_STRIP = YP.STRIP if CAMP_STRIP is None else CAMP_STRIP
 
@@ -834,6 +937,27 @@ def build_camp_ground():
     for sx in (-1, 1):
         K.white_kerb(cmb, rng, [(340 + sx * 250, Y_BACK + 140), (358 + sx * 250, 2750), (330 + sx * 250, 4000), (255 + sx * 250, 4900)],
                      z=lambda x, n: y_ground(x, n), size=(84.0, 58.0, 52.0))
+    # (second polish pass) THE YARD'S OWN WHEEL RUTS AND THE LOW KERB ALONG ITS WALK FROM THE GATE (artpass/yard.py:
+    # build_ground, its numbers): through the gate the ground was one plain pale sheet. Own streams, so nothing else moves.
+    # The ruts lie flush (just over the camp floor's level) and fade in from where the Yard starts them; the kerb only north
+    # of the passage's end (off the walkable floor)
+    rr = np.random.default_rng(31711021)
+    path = B.smooth_path(np.array(YP_RUT, float), 8)
+    for d in (-62.0, 62.0):
+        p = K.offset_line(path, d)
+        t = K.unit(np.gradient(p, axis=0))
+        ac = np.stack([-t[:, 1], t[:, 0], np.zeros(len(p))], -1)
+        P3 = np.stack([p[:, 0], p[:, 1], np.full(len(p), -1.6)], -1)
+        V = np.stack([P3 - ac * 10.0, P3 + ac * 10.0], 1)
+        ground = K.swept_colour(p[:, 0], p[:, 1], worn=np.full(len(p), 0.7))
+        rut = K.lerp(hexc(K.EARTH[1]), hexc(K.EARTH_DARK), rr.uniform(0.55, 0.7))
+        a = sm((p[:, 1] - YP_RUT[0][1]) / 200.0)[:, None]
+        C = np.repeat((ground + (rut[None, :] - ground) * a)[:, None, :], 2, 1)
+        far = camp_far(V[..., 0] + CAMP[0], V[..., 1] + CAMP[1])
+        K.quad_grid(cmb("earth"), V, C, uv=np.stack([np.zeros_like(far), far], -1))
+    for sx in (-1, 1):
+        K.white_kerb(cmb, rr, [(sx * 168, Y_FRONT + 20), (sx * 168, -1790)], size=(50.0, 34.0, 24.0), sink=0.35,
+                     keep=lambda x, n: n + CAMP[1] > PM.PASS_N + 90.0)
     # the terraces' tops and their dry-stone walls, the beds as rows of green, reed hurdles on the crest
     for k in range(3):
         lev = TER_STEP * (k + 1)
@@ -957,6 +1081,7 @@ def main():
         # lights a wall over pale swept earth is the earth. One soft warm light, low, before the wall, looking at it
         S.area("CourtBounce", (GX, -560.0, H + 40.0), 1900.0, colour=(1.0, 0.9, 0.76), power=1100.0 * ARGS["fill"], aim=(0.0, 0.93, 0.36))
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
+    S.sc.cycles.transparent_max_bounces = 32                  # the camp's stovepipe smoke is lumps behind lumps (the stronger pass)
     S.render()
 
 

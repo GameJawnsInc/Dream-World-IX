@@ -13,11 +13,11 @@ import pytest
 
 from ff9mapkit.reverttmpl import build_revert_script
 
-BENIGN = dict(kit=r"C:\kit", backup_dir=r"C:\bk", stamp="20260724-120000", mod_folder="FF9CustomMap",
+BENIGN = dict(game=r"C:\game", kit=r"C:\kit", backup_dir=r"C:\bk", stamp="20260724-120000", mod_folder="FF9CustomMap",
               fid=4003, name="TESTROOM", fbg="FBG_N4003_TESTROOM", text_block=4003, repo=r"C:\repo")
 
 # Fields that carry arbitrary path/name text into the generated script -- each must be inert as code.
-DATA_FIELDS = ["kit", "backup_dir", "stamp", "mod_folder", "name", "fbg", "repo"]
+DATA_FIELDS = ["game", "kit", "backup_dir", "stamp", "mod_folder", "name", "fbg", "repo"]
 
 # Strings that would break a naive quoted/raw interpolation, plus an outright code-injection attempt.
 PAYLOADS = [
@@ -46,7 +46,7 @@ def test_benign_script_is_valid_python_and_names_the_deploy():
     _compiles(src)
     consts = _string_constants(src)
     assert "FF9CustomMap" in consts and "FBG_N4003_TESTROOM" in consts
-    assert "find_game_path" in src and "_dlog.record" in src   # the load-bearing skeleton is intact
+    assert "_GAME=Path(" in src and "_dlog.record" in src   # the load-bearing skeleton is intact
 
 
 _BENIGN_NODES = _node_count(build_revert_script(**BENIGN))
@@ -144,8 +144,8 @@ def test_hostile_mes_fresh_entry_is_data_not_code(where, payload):
 
 def _run_revert(tmp_path, *, text_block, backed=(), fresh=None):
     """Render a field revert against a throwaway game root and RUN it the way the deploy prelude does (a
-    subprocess). ``FF9_GAME_PATH`` points at the tmp game, which exists, so ``find_game_path`` resolves to it
-    and never falls through to auto-detecting the real install. Returns (live layout, a zero-arg runner) so
+    subprocess). The script records the tmp game; ``FF9_GAME_PATH`` points there too, so nothing can fall
+    through to auto-detecting the real install. Returns (live layout, a zero-arg runner) so
     the caller can stage the live .mes files first."""
     import os, subprocess, sys
     import ff9mapkit
@@ -154,7 +154,7 @@ def _run_revert(tmp_path, *, text_block, backed=(), fresh=None):
     game.mkdir(); bk.mkdir()
     for L, data in backed:                            # the deploy's pre-existing-copy backups
         (bk / f"{L}-{text_block}.mes.preDEPLOY.{stamp}").write_bytes(data)
-    src = build_revert_script(**{**BENIGN, "kit": pathlib.Path(ff9mapkit.__file__).resolve().parents[1],
+    src = build_revert_script(**{**BENIGN, "game": game, "kit": pathlib.Path(ff9mapkit.__file__).resolve().parents[1],
                                  "backup_dir": bk, "stamp": stamp, "mod_folder": "MF",
                                  "text_block": text_block}, mes_fresh=fresh)
     script = tmp_path / "revert_deploy_4003.py"

@@ -379,7 +379,7 @@ def test_generated_field_revert_takes_the_folder_lock_before_any_mutation():
     outside the folder. A timeout PROPAGATES: the traceback fails the revert, and the prelude's checked
     exit code turns that into a loud deploy abort."""
     from ff9mapkit.reverttmpl import build_revert_script
-    src = build_revert_script(kit="k", backup_dir="b", stamp="s", mod_folder="M", fid=4003, name="T",
+    src = build_revert_script(game="g", kit="k", backup_dir="b", stamp="s", mod_folder="M", fid=4003, name="T",
                               fbg="F", text_block=4003, repo="r")
     compile(src, "<revert>", "exec")
     i_enter = src.index("enter_context(locked_mod_folder(live.root))")

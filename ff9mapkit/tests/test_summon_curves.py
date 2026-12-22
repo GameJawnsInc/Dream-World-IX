@@ -499,8 +499,8 @@ def test_donor_index_clips_are_not_path_checked(tmp_path):
 
 def test_lint_notes_flag_the_private_ef_auto_alloc_trap():
     notes = CS.lint_notes([{"model": "m.fbx", "sequence": "c.seq", "lane": "overlay"}])
-    assert any("auto-allocate the FIRST free stock-absent id (18)" in n for n in notes)
-    assert not any("auto-allocate" in n for n in
+    assert any("auto-allocates" in n and "Pin `private_ef`" in n for n in notes)
+    assert not any("auto-allocates" in n for n in
                    CS.lint_notes([{"model": "m.fbx", "sequence": "c.seq", "private_ef": 91}]))
 
 

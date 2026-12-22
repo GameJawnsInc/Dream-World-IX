@@ -548,6 +548,10 @@ Everything is idempotent; re-running any step is safe.
   gate ran it alone on the same commit and it did not pass there. A test that failed alone at 06:00
   and passes for you is either a deployed-state red (the mod folders changed since) or a test that
   flakes with no load at all; say which in the triage note.
+- **The files a failed test left** (a fake install, its `states-final.jsonl`) → under
+  `%TEMP%\ff9t-xxxxxxxx`, and the suite log's last lines name the folder. Every run's temp folder is
+  its own (`ff9mapkit/_run_temp.py`) and is emptied when the run ends, except what the failed test
+  files made; that goes after three days, and so does what a killed run left.
 - **`collect-short`** → provisioning regressed (a new gitignored asset class, like the
   stolen-ember sidecars were). Run `--smoke`, read its log; usually `extract-templates` in the
   gate worktree fixes it. Do **not** lower the floor to make it pass.

@@ -18,11 +18,11 @@ shoulder, into the picture and a little left. The wind blows the same way, turne
 
 The brief (brief/tower.md) in its own order:
   1. the Mist: a level floor of cloud PAINTED IN THE CAMERA'S OWN FRAME (``build_sea``): long swells drawn out across the
-     picture, each band thinner the further off, troughs a little toward the deep Mist, paling toward the window's top;
+     picture, each band thinner the further off, lit toward its crest and shaded at its foot (``--saw``), paling toward the window's top;
      two far pinnacles, unlike in size and distance, both right of the tower. No puffs, no ripples, no horizon in the window
   2. the tower: four ribs for legs, splayed, on stone pads with iron shoes; four bays of thin cross-braces of hull plank,
      pink and bare, an iron strap and a bolt at every crossing; the deck with a plank fascia and the cream stripe; the
-     ship's bulwark on three sides; the red swallowtail from the deck's pole, a hoist of three code flags under it
+     ship's bulwark on three sides; the red swallowtail from the deck's pole, a hoist of three code flags from a short yard under it
   3. the mirror (front piece 10): a disc of polished plating in an iron-bound rim on trunnions in a timber yoke on a
      turntable, a toothed quadrant on its right for the chains, a riveted patch, dents. It glows ('pane'): its upper part
      the sun thrown back, its lower half pale sky. The flare round it is a LAYER (out/tower/shafts.json, art.py shaft)
@@ -70,7 +70,10 @@ WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit 
 CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
-        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3}
+        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3, "saw": 0.45, "band": 0.13, "trough": 0.4, "crest": 0.35,
+        "yard": 230.0, "back_bleach": 1.0, "clear_smoke": 1.0,
+        "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6,
+        "slab": 1.0, "slab_notch": 10.0, "slab_cut": 28.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -170,12 +173,42 @@ class HardBeds(K.GaleStrata):
         return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, Hh / 110.0, 4, 77) - 0.5)
 
 
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass; the Roost's ``SlabBeds``, copied, not imported, with a smaller parting for
+    these thinner beds). Hard beds still keep a third of the village's undercut over the bed's lower quarter and a
+    worn top: under the lip, at the game's size, each bed read as a rounded roll. This takes the village's profile out
+    whole and gives each bed a square face with a narrow dark parting ``notch`` high and ``cut`` deep at its foot, a
+    small ``bevel`` at its top, less ``rough``. The same beds at the same heights (nothing more is drawn from any
+    stream). ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = ARGS["slab_notch"], ARGS["slab_cut"], 4.0, 9.0
+
+    def offset(self, X, Hh):
+        if ARGS["slab"] <= 0:
+            return super().offset(X, Hh)
+        X, Hh = np.broadcast_arrays(np.asarray(X, float), np.asarray(Hh, float))
+        o = K.GaleStrata.offset(self, X, Hh)
+        k, p = self.bed(X, Hh)
+        fb = B.fbm
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, Hh / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
 def build_faces():
     """Under the lip: THE SUN IS BEHIND THE CAMERA, so this face is in the sun (the brief's 'in shade' is for a sun the
     room does not have): thin hard beds standing a little further out as they fall, each throwing its own hairline of
     shadow. The canvas ends 130 under the front lip: 17 rows of it are ever shown. (A proud bed with the face set back
     under it, the path's shelf, drew a dark band and under it a pale strip that read as a lower ledge.)"""
-    st = HardBeds(np.random.default_rng(31713110), 2700.0, length_of(LIP), z0=F - 2600.0, proud_out=(14.0, 34.0), flutes=0.3, out=(-14.0, 20.0), rain=0.9,
+    # (the fourth polish: square slabs, SlabBeds, the same beds at the same heights; ``slab 0`` = the hard beds)
+    st = SlabBeds(np.random.default_rng(31713110), 2700.0, length_of(LIP), z0=F - 2600.0, proud_out=(14.0, 34.0), flutes=0.3, out=(-14.0, 20.0), rain=0.9,
                   joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, unjointed=1.0, band=(34.0, 120.0), cracks=0.6, proud=0.2)
     st.hard = ARGS["hard"]
     FACES["front"] = K.cliff(mb, np.random.default_rng(31713101), LIP, F - 2600.0, fhf, side="right", hang=True, st=st, batter=0.07, relief=22.0,
@@ -193,9 +226,9 @@ def build_floor():
         rock, g = K.limestone_floor(X, N, pale=0.4, joints=0.9, seed=11, turn=14.0)
         n1 = B.fbm(X / 210.0, N / 210.0 + 7, 2, 23)
         ways = np.minimum.reduce([K.path_dist(X, N, w) for w in WAYS])
-        worn = np.clip(1 - (ways - 60.0) / 170.0, 0, 1) * (0.45 + 0.7 * n1)
+        worn = np.clip(1 - (ways - 60.0) / 170.0, 0, 1) * (0.65 + 0.6 * n1)
         foot = np.clip(1.0 - np.hypot(X - TX, N + 700.0) / 520.0, 0, 1) * 0.6
-        band = sm((-560.0 - N) / 120.0) * (0.42 + 0.3 * B.fbm(X / 330.0 + 5, N / 330.0, 2, 41))       # the band itself: all of it is walked
+        band = sm((-560.0 - N) / 120.0) * (0.18 + 0.18 * B.fbm(X / 330.0 + 5, N / 330.0, 2, 41))       # the band itself: walked, but less than the ways (at 0.42 the track did not show)
         worn = np.clip(np.maximum.reduce([worn, foot, band]), 0, 1)
         d_lip = K.path_dist(X, N, LIP)
         dust = np.clip(1 - np.abs(N + 640.0) / 110.0, 0, 1) * 0.6
@@ -361,13 +394,17 @@ def build_tower():
     # the parapet: the ship's bulwark on the left, the back and the right; its rail
     par = 230.0
     pink = [("#%02x%02x%02x" % tuple(int(round(255 * min(1.0, v) ** (1 / 2.2))) for v in hexc(c_) * 1.12)) for c_ in K.HULL_PINK]
+    # (the stronger pass: the back one's inside, which we look at, is in the mirror's shadow and read dark brown behind
+    # the yoke; its paint is the sun-bleached pink, as the inside of a bulwark the lookout scrubs, ``--back_bleach``)
+    bleach = [("#%02x%02x%02x" % tuple(int(round(255 * min(1.0, v) ** (1 / 2.2))) for v in hexc(c_) * 1.12)) for c_ in K.HULL_BLEACH]
     for c1, c2 in FACE4[1:]:
         pa = np.array([TX + c1[0] * (DHW - 14), TZ + c1[1] * (DHW - 14), DK - 10.0])
         pb = np.array([TX + c2[0] * (DHW - 14), TZ + c2[1] * (DHW - 14), DK - 10.0])
         al = (pb - pa) / np.linalg.norm(pb - pa)
         for o_, a_ in ((pa, al), (pb, -al)):                    # both faces: we look at the back one's inside
+            inside = ARGS["back_bleach"] > 0 and (c1, c2) == FACE4[2] and a_ is not al
             K.hull_planks(mb, rng, o_, a_, UP, float(np.linalg.norm(pb - pa)), par, upright=True, plank=64.0, stripe="line", stripe_at=0.62, stripe_w=30.0,
-                          rivets=None, thick=8.0, colours=pink, bare=0.2)
+                          rivets=None, thick=8.0, colours=bleach if inside else pink, bare=0.08 if inside else 0.2)
         beam(pa + UP * (par + 8), pb + UP * (par + 8), 44.0, 30.0, one(rng, K.SHIP_TIMBER), rng=rng)
     fz = TZ - DHW + 14
     for sx in (-1, 1):                                             # the open rail at the front, where the ladder comes up
@@ -390,8 +427,20 @@ def build_tower():
     B.lathe(mb("metal"), [(4, 0), (13, 8), (9, 22), (2, 32)], tuple(top), one(rng, K.BRASS), segs=6, close_top=True)
     flag(rng, top - UP * 46.0, 400.0, 78.0, red_cloth(), tail=0.3, droop=0.12)
     B.tube(mb("rope"), [top - UP * 20, fp + UP * 250], 2.6, one(rng, K.TAR), sides=3, cap=False)
-    for j, cn in enumerate(("blue", "yellow", "white")):
-        flag(rng, top - UP * (140.0 + j * 88.0), 104.0, 76.0, code(cn), droop=0.1)
+    if ARGS["yard"] > 0:
+        # the stronger pass: the pole stands 5 game pixels inside the mirror's rim on the canvas (the long lens: no place
+        # on the deck is far enough left), so the hoist hung from the pole lay half behind the rim and the yoke's post.
+        # A short signal yard across the pole under the pennant carries it out over the deck's left side, clear of both
+        yr = top - UP * 120.0
+        ye = yr - np.array([1.0, 0.0, 0.0]) * ARGS["yard"]
+        B.tube(wood, [yr + np.array([40.0, 0.0, 0.0]), ye], [8, 6], one(rng, K.SPAR), sides=6, rng=rng)
+        B.tube(mb("rope"), [ye, fp + UP * 250], 2.6, one(rng, K.TAR), sides=3, cap=False)            # the halyard down to its cleat
+        for j, cn in enumerate(("blue", "yellow", "white")):
+            flag(rng, ye - UP * (30.0 + j * 84.0), 104.0, 72.0, code(cn), droop=0.1)
+        where("the signal yard's end", ye)
+    else:
+        for j, cn in enumerate(("blue", "yellow", "white")):
+            flag(rng, top - UP * (140.0 + j * 88.0), 104.0, 76.0, code(cn), droop=0.1)
     where("the pole's head", top)
 
 
@@ -610,6 +659,51 @@ def build_desk():
     where("the book", o)
 
 
+# --------------------------------------------------------------------------- the brazier's smoke
+SMOKE_TIERS = ("smoke", "smoke_mid", "smoke_far")     # its three thinnings: one material each, none casts a shadow
+PLUME = []                                            # its lumps [(middle, radius)], for build_plants
+
+
+def behind_smoke(pts, h):
+    """Which of these ground places (x, n) have a plant ``h`` tall whose head the camera sees THROUGH the plume's thicker
+    lumps (the stronger pass: a thistle head or a stone seen through the smoke's thick third (0.6) read in the game as small
+    grey stones in it). Projected: inside a lump's disc on the canvas (its radius grown by 2 game pixels) and behind it."""
+    if not PLUME or ARGS["clear_smoke"] <= 0 or not len(pts):
+        return np.zeros(len(pts), bool)
+    p = np.asarray(pts, float)[:, :2]
+    out = np.zeros(len(p), bool)
+    for hh in (0.0, 0.5 * h, h):
+        rel = np.column_stack([p, np.full(len(p), F + hh)]) - CPOS
+        t = rel @ CFW
+        cc, rr = PROJ * (rel @ CRT) / t, -PROJ * KK * (rel @ CVT) / t
+        for m, rad in PLUME:
+            mr = m - CPOS
+            tm = mr @ CFW
+            mc, mrow = PROJ * (mr @ CRT) / tm, -PROJ * KK * (mr @ CVT) / tm
+            out |= (np.hypot(cc - mc, (rr - mrow) / KK) < PROJ * rad / tm + 2.0 * ARGS["clear_smoke"]) & (t > tm)
+    return out
+
+
+def plume(at):
+    """Lotte's brazier's smoke, the room's own (the kit's dark lumps in a row, made longer and thicker, read in the game
+    as a grey log lying from the wheel to the deck's corner): pale lumps spaced unevenly, scattering wider
+    as they drift downwind (the wind's way, left and away), thinning in three steps and greying into the Mist; a few
+    of the far ones dropped so the plume breaks up before it ends."""
+    rng = np.random.default_rng(31713265)
+    n, length, size = 22, ARGS["smoke"], 44.0
+    f = np.sort(np.clip((np.arange(n) + rng.uniform(0.1, 0.9, n)) / n, 0.02, 1.0))
+    keep = (f < 0.45) | (rng.uniform(0, 1, n) > 0.3)                                  # the broken tail
+    P = (at + WIND * (length * f ** 1.15)[:, None] + UP * (length * ARGS["smoke_rise"] * f ** 0.5)[:, None]
+         + SIDE * (rng.normal(0, 1, n) * size * (0.3 + 2.0 * f))[:, None] + UP * (rng.normal(0, 1, n) * size * 0.5 * f)[:, None])
+    r = size * (0.7 + 2.8 * f) * rng.uniform(0.8, 1.2, n)
+    near, far = hexc("#c2bec0"), hexc("#d6d3dc")
+    PLUME[:] = [(P[k], r[k] * 1.25) for k in np.flatnonzero(keep & (f < 0.34))]      # the thick third, at the brazier (build_plants reads them)
+    for k in np.flatnonzero(keep):
+        c = K.lerp(near, far, min(1.0, f[k] * 1.3))
+        tier = SMOKE_TIERS[min(2, int(f[k] * 3.0))]
+        B.blobs(mb(tier), [P[k]], (r[k] * 1.25, r[k] * 1.1, r[k] * 0.95), c, rng, lump=0.1, rings=12, segs=18)
+
+
 # --------------------------------------------------------------------------- Lotte's lean-to, the brazier
 def build_leanto():
     rng = np.random.default_rng(31713260)
@@ -629,7 +723,7 @@ def build_leanto():
                one(rng, K.SHIP_TIMBER, 0.08), sides=6)
     at = BRAZIER + (F,)                                           # Lotte's brazier, by where she stands her watch: its smoke goes left and away
     fire = K.brazier(mb, rng, at, h=150.0, r=58.0, lit=False)
-    K.smoke(mb, rng, np.asarray(fire, float) + UP * 20, length=560.0, size=42.0, wind=WIND, rise=0.42, lumps=10, colour=hexc("#74727f"))
+    plume(np.asarray(fire, float) + UP * 20)
     K.whitewash_dab(mb, rng, (x0, n0 - 24.0, F + 500.0), (0.0, -1.0, 0.0), 30.0)
 
 
@@ -658,6 +752,10 @@ def build_plants():
     for p in BACK[2:]:
         for _ in range(3):
             rb.append((p[0] + rng.uniform(-260, 260), p[1] - rng.uniform(30, 150), F - 6.0))
+    n0 = len(th) + len(rb)
+    th = [q for q, b in zip(th, behind_smoke(th, 250.0)) if not b]
+    rb = [q for q, b in zip(rb, behind_smoke(rb, 120.0)) if not b]
+    print(f"plants: {n0 - len(th) - len(rb)} thistles and stones seen through the smoke left out")
     K.thistles(mb, rng, th, size=(150.0, 250.0), wind=WIND)
     K.tufts(mb, rng, tf, size=(45.0, 95.0), wind=WIND)
     K.rubble(mb, rng, rb, size=(40.0, 120.0))
@@ -699,8 +797,18 @@ def build_sea():
     calm = np.zeros(Cc.shape)
     for (px, pn), _h, pr, _f in PINNACLES:
         calm = np.maximum(calm, sm(np.clip(1 - (np.hypot(P[..., 0] - px, P[..., 1] - pn) - 1.5 * pr) / (4.0 * pr), 0, 1)))
+    if ARGS["saw"] > 0:
+        # the stronger pass: each swell a BAND lit toward its crest, its near foot in the trough's shade, the next one's
+        # crest standing out against it (with the sun behind the viewer the lit faces are the ones we see). The bands
+        # follow the log of the distance, so they thin going off; they wave and break along the columns
+        warp = 2.4 * (B.fbm(slant / 240.0 + 2.0, w / 0.3 + 7, 2, seed + 11) - 0.5) + 1.2 * (c - 0.5)
+        ph = w / ARGS["band"] + warp
+        s = ph - np.floor(ph)
+        saw = 2.0 * s ** 1.6 - 1.0
+        amp = 0.15 + 0.85 * sm(np.clip((B.fbm(slant / 120.0 + 5.0, np.floor(ph) * 0.37, 2, seed + 13) - 0.32) / 0.3, 0, 1))
+        tone = K.lerp(tone, saw * amp, ARGS["saw"]) * (1.0 - 0.45 * sm((T - 30000.0) / 60000.0))
     tone = (tone * (1 - calm))[..., None]
-    C = np.where(tone < 0, K.lerp(K.col("mist"), K.col("mist_deep"), 0.3 * -tone), K.lerp(K.col("mist"), K.col("mist_top"), 0.3 * tone))
+    C = np.where(tone < 0, K.lerp(K.col("mist"), K.col("mist_deep"), ARGS["trough"] * -tone), K.lerp(K.col("mist"), K.col("mist_top"), ARGS["crest"] * tone))
     f = np.clip((T - 24000.0) / (95000.0 - 24000.0), 0, 1)[..., None] ** 0.8
     C = K.lerp(C, hexc("#cfd0e2"), ARGS["pale"] * f)
     g = sm((T - 95000.0) / (FARD - 95000.0))[..., None]
@@ -725,9 +833,12 @@ HORIZON = hexc("#cdd3e4")
 
 def build_pinnacles():
     rng = np.random.default_rng(31713280)
+    # (the third polish: ledges 0.65 and crown 0.9 drew the near one in the game as a plain stepped tooth, flat-topped.
+    # Now more of its taper in ledges and its top broken deeper, --pin_ledges/--pin_crown. Its far was tried at 0.8 and
+    # 0.88 and kept at 0.74: in this grade far rock is no paler, the tone moved by 3 levels either way)
     for (x, n), top, r, far in PINNACLES:
         K.pinnacle(mb, rng, (x, n, MIST - 400.0), SEA + top, r, taper=0.5, sides=5, far=far, mist=K.mist_fade(MIST, SWELL, over=900.0),
-                   lean=(rng.uniform(-60, 120), 0.0), segs=40, vapour=False, ledges=0.65, crown=0.9, beds=0.7)
+                   lean=(rng.uniform(-60, 120), 0.0), segs=40, vapour=False, ledges=ARGS["pin_ledges"], crown=ARGS["pin_crown"], beds=0.7)
         where("a pinnacle's head", (x, n, SEA + top))
 
 
@@ -771,12 +882,18 @@ def main():
     MATS = K.materials(warm=WARM)
     air = K.unwarm(WARM) if WARM else 1.0
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
-    K.build(MBS, MATS)
+    for tier, o in zip(SMOKE_TIERS, (1.0, 0.62, 0.32)):                     # the plume thins as it drifts: the near third at --smoke_opacity
+        MATS[tier] = K.mat_wisp(tier, ARGS["smoke_opacity"] * o, 2.4)
+    K.build({k: v for k, v in MBS.items() if k[0] not in SMOKE_TIERS}, MATS)
+    for (mat, piece), m in MBS.items():
+        if mat in SMOKE_TIERS:
+            m.build(f"{mat}_{piece}", MATS[mat], pass_index=piece, shadow=False)
     d = SUN_T.copy()
     el = math.atan2(-d[2], math.hypot(d[0], d[1])) + math.radians(ARGS["lift"])
     h = d[:2] / np.linalg.norm(d[:2])
     sun = np.array([h[0] * math.cos(el), h[1] * math.cos(el), -math.sin(el)])
     S.sun(direction=tuple(sun), **SUN)
+    S.sc.cycles.transparent_max_bounces = 32                  # the smoke is lumps behind lumps: past eight clear surfaces a sight line came out dark (the log)
     if ARGS["bounce"] > 0:
         K.ground_bounce(S, energy=ARGS["bounce"], sun=sun)
     if ARGS["cloud"] > 0 and CLOUDS:

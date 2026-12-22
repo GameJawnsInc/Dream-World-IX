@@ -2,12 +2,12 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots) is hg_rainhall.scene.toml,
 # written by ../blockout/hm.py wire from ../blockout/plans/rainhall.py; the build overlays it on this file by name.
-# Art: a BLOCKOUT (../blockout/scenes/rainhall.py) awaiting the brief and the art pass.
+# Art: the art pass (../artpass/rainhall.py; the README's *The Rain Hall*).
 #
 # The old monks' hall carved into the rock east of the Cloister's upper court, now the refugees' dormitory, built
 # round the rain-shrine: a stone basin under a line of drips from a trough fed by the fog nets. One door, the passage
 # west to the Cloister. The rest point (the bedroll laid ready in the middle east alcove) and the quiet scene with
-# Freya are the logic pass's, not the blockout's. This room's flag block is 10416-10423 (member 2); none used yet.
+# Freya are the logic pass's, not the blockout's. This room's flag block is 10416-10423 (member 2); 10416-10417 used.
 
 [field]
 id = 31702
@@ -21,7 +21,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 
 [[npc]]
 name = "Elder"
-preset = "old_man"               # stand-in: an old Burmecian, sitting in the drip
+preset = "old_man"               # stand-in: an old Burmecian, standing at the basin's rim (a model cannot sit)
 dialogue = "Sit, sit. There is room in the drip for one more.[PAGE]It is only the fog off the nets.\nBut close your eyes, and it falls like the rain at home."
 
 [[npc]]

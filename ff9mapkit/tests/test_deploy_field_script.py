@@ -357,7 +357,7 @@ def test_generated_revert_fragments_compile_when_spliced():
         code = compile(ast.Expression(ast.fix_missing_locations(real[-1])), "<frag>", "eval")
         frags[name] = eval(code, {"FID": 4003})  # noqa: S307 -- evaluating our own source's literal
     from ff9mapkit.reverttmpl import build_revert_script
-    src = build_revert_script(kit="k", backup_dir="b", stamp="s", mod_folder="M", fid=4003, name="T",
+    src = build_revert_script(game="g", kit="k", backup_dir="b", stamp="s", mod_folder="M", fid=4003, name="T",
                               fbg="F", text_block=4003, repo="r",
                               bp_revert_code=frags["bp_revert_code"],
                               tp_revert_code=frags["tp_revert_code"],
@@ -486,7 +486,7 @@ def test_message_file_line_is_carried_into_the_live_dictionary_patch():
     # and the revert must drop its OWN block (scoped by block, so a co-resident folder's line survives) --
     # that scoping now lives in ff9mapkit.reverttmpl.build_revert_script; assert on its rendered output.
     from ff9mapkit.reverttmpl import build_revert_script
-    _rev = build_revert_script(kit="k", backup_dir="b", stamp="s", mod_folder="FF9CustomMap", fid=4003,
+    _rev = build_revert_script(game="g", kit="k", backup_dir="b", stamp="s", mod_folder="FF9CustomMap", fid=4003,
                                name="TESTROOM", fbg="FBG", text_block=1073, repo="r", mes_blocks=[1073])
     assert "_MES_BLOCKS" in _rev and "text_blocks=_MES_BLOCKS" in _rev
 
@@ -619,7 +619,7 @@ def test_backups_claim_a_unique_stamp_and_never_overwrite():
     label = claim.args[2].value
     from ff9mapkit.deploybackup import backup_name
     from ff9mapkit.reverttmpl import build_revert_script
-    rev = build_revert_script(kit="k", backup_dir="b", stamp="S", mod_folder="M", fid=4003, name="T", fbg="F",
+    rev = build_revert_script(game="g", kit="k", backup_dir="b", stamp="S", mod_folder="M", fid=4003, name="T", fbg="F",
                               text_block=4003, repo="r")
     assert f'BK/f"{backup_name(label, "{STAMP}")}"' in rev, "the claimed snapshot must be the one the revert reads"
     writes = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and _writes_into_bk(n)]
@@ -675,7 +675,7 @@ def test_a_revert_whose_worktree_is_gone_imports_the_kit_beside_the_backups(tmp_
     gone = tmp_path / "removed-worktree" / "ff9mapkit"
 
     def first_path(kit):
-        src = build_revert_script(kit=kit, backup_dir=main / "backups", stamp="s", mod_folder="M", fid=4003,
+        src = build_revert_script(game="g", kit=kit, backup_dir=main / "backups", stamp="s", mod_folder="M", fid=4003,
                                   name="T", fbg="F", text_block=4003, repo="r")
         compile(src, "<revert>", "exec")
         monkeypatch.setattr(sys, "path", list(sys.path))

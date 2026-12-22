@@ -782,6 +782,27 @@ def analyze_eb(eb_bytes, *, field_id: int = 0, fbg_name: str = "", event_name: s
 
 
 # --- rendering --------------------------------------------------------------------------------------
+def _verbatim_reasons(rep: ForkReport) -> "list[str]":
+    """Why this field wants ``--verbatim``: the story-bound state a synth rebuild drops (gated cast/logic, a
+    non-Zidane player, party/item grants, per-door arrival). Empty = ``--native`` is a clean diorama. The one
+    answer behind both the Verdict and the Suggested authoring command -- each used to decide for itself, and
+    a story field's report recommended --verbatim above a --native command."""
+    why = []
+    if rep.roster_class != "static-roster" or rep.sc_gates:
+        why.append("story-gated cast/logic")
+    if rep.non_zidane:
+        why.append("non-Zidane player")
+    if rep.party_adds or rep.party_removes or rep.party_reset or rep.party_recruit:
+        why.append("party changes")
+    if rep.party_required:
+        why.append("party-gated scenes")
+    if rep.item_gives or rep.item_var_give or rep.item_gil_any or rep.item_shops or rep.item_var_shop:
+        why.append("item/shop grants")
+    if rep.arrival_spots > 1:
+        why.append("per-door arrival")
+    return why
+
+
 def _verdict_line(rep: ForkReport) -> str:
     if rep.roster_class == "static-roster":
         head = "a CLEAN static-roster field -- a native fork renders the cast faithfully"
@@ -796,22 +817,8 @@ def _verdict_line(rep: ForkReport) -> str:
     else:
         inter = "no talkable NPCs"
     parts = [f"{head}; {inter}."]
-    # The synthesized BOTTOM LINE across every axis: which fork MODE, and why. --verbatim is the faithful mode
-    # whenever the field has story-bound state a synth rebuild drops (gated cast/logic, a non-Zidane player,
-    # party/item grants, per-door arrival); otherwise --native is a clean diorama.
-    why = []
-    if rep.roster_class != "static-roster" or rep.sc_gates:
-        why.append("story-gated cast/logic")
-    if rep.non_zidane:
-        why.append("non-Zidane player")
-    if rep.party_adds or rep.party_removes or rep.party_reset or rep.party_recruit:
-        why.append("party changes")
-    if rep.party_required:
-        why.append("party-gated scenes")
-    if rep.item_gives or rep.item_var_give or rep.item_gil_any or rep.item_shops or rep.item_var_shop:
-        why.append("item/shop grants")
-    if rep.arrival_spots > 1:
-        why.append("per-door arrival")
+    # The synthesized BOTTOM LINE across every axis: which fork MODE, and why.
+    why = _verbatim_reasons(rep)
     if why:
         reco = f"--verbatim (carries {', '.join(why[:3])}{'...' if len(why) > 3 else ''})"
         extras = []
@@ -1061,14 +1068,17 @@ def format_report(rep: ForkReport) -> str:
         lines.append("")
         for n in rep.notes:
             lines.append(f"   - {n}")
-    # suggested authoring -- a non-Zidane player forks faithfully only via --verbatim (it ships the donor
-    # player rig + anim packs + the field's own party/cutscene setup whole; the graft path drops them).
+    # suggested authoring -- the mode the Verdict recommends, as a command. (A non-Zidane player forks faithfully
+    # only via --verbatim: it ships the donor player rig + anim packs + the field's own party/cutscene setup whole;
+    # the graft path drops them.)
     fbg = rep.fbg_name or str(rep.field_id)
     lines += ["", "  Suggested authoring:"]
     if rep.non_zidane:
         who = "the non-Zidane PC(s)" if rep.multi_pc else rep.player_models[0][2]
         lines.append(f"    ff9mapkit import {fbg} --verbatim"
                      f"   # ships {who} + rig/anim/party-setup whole (non-Zidane)")
+    elif _verbatim_reasons(rep):
+        lines.append(f"    ff9mapkit import {fbg} --verbatim")
     else:
         lines.append(f"    ff9mapkit import {fbg} --native --graft-player-funcs --carry-text")
     if rep.suggested_scenario is not None:
@@ -1085,7 +1095,7 @@ def format_report(rep: ForkReport) -> str:
 # where the model's DETAIL is actually visible. Grounded in a 676-field calibration sweep:
 # FOV ALONE is not a detail proxy (FF9's projection is orthographic-like, k~0.93 -- a tiny "FOV" is
 # zoomed FAR OUT, not close), so a room is the AND of (single-PC) + (swap-clean) + a CLOSE 3/4
-# single-screen camera = bounded FOV AND a 3/4 pitch band AND a near-one-screen RANGE AND not a
+# camera = bounded FOV AND a 3/4 pitch band AND a near-one-screen visible HEIGHT (scrolling only ranks lower) AND not a
 # `_CS_` cutscene-staging field. Two-phase for speed (~45s): a cheap .eb-only prefilter, then the
 # expensive per-field camera read only on the survivors. (memory project-ff9-non-zidane-donors.)
 # ============================================================================================
@@ -1180,7 +1190,8 @@ def find_rooms(*, game=None, limit: int = 20, max_fov: float = ROOM_MAX_FOV,
 
 def format_room_table(sweep: RoomSweep) -> str:
     """Render a RoomSweep as a ranked ASCII table (cp1252-safe)."""
-    lines = ["swap/demo test rooms -- single-PC, swap-clean, a close 3/4 single-screen camera",
+    lines = ["swap/demo test rooms -- single-PC, swap-clean, a close 3/4 camera",
+             "('scroll' = the room is wider or taller than the screen; '2cam' = it has two cameras)",
              "(walk as a swapped character, or stage a visual test where the model's detail is visible)", ""]
     if not sweep.rooms:
         lines.append("  no rooms matched -- try a wider --max-fov, or --limit")

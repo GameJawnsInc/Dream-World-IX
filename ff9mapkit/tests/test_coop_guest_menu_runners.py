@@ -57,7 +57,11 @@ for leg in ch.PFX:
 fw = {"expect": {"why": "stall_cap", "why_s145": "host_world", "after_field": 0}}
 s168_doc = {"netsync": {"guestmenu": {}, "menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}
 s131_doc = {"netsync": {"menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}
-print(json.dumps({"legs": list(gm.LEGS), "levers": {k: list(v) for k, v in gm.LEG_LEVERS.items()}, "gm_field": gm.GM_FIELD,
+# [ff9mapkit netsync s179] the s168 runners pull the s168 levers: an s179-only lever (gm.S179_LEVERS, CR-1's `applyoff`) is the s179 round's
+# [ff9mapkit netsync s180] and an s180-only one (gm.S180_LEVERS, GM2-REGRESS's `applyoffeq`) the s180 round's
+print(json.dumps({"legs": list(gm.LEGS), "levers": {k: [x for x in v if x not in gm.S179_LEVERS + gm.S180_LEVERS]
+                                                    for k, v in gm.LEG_LEVERS.items()},
+                  "gm_field": gm.GM_FIELD,
                   "bag_field": getattr(gm, "BAG_FIELD", None),
                   "duo_legs": list(gmd.DUO_LEGS), "t_legs": list(gmd.T_LEGS),
                   "duo_levers": {k: list(v) for k, v in gmd.LEG_LEVERS.items()},
@@ -66,7 +70,10 @@ print(json.dumps({"legs": list(gm.LEGS), "levers": {k: list(v) for k, v in gm.LE
                   "span": [pb.span_why(fw, pb.engine_stage(s168_doc)), pb.span_why(fw, pb.engine_stage(s131_doc))],
                   "stages": [pb.engine_stage({"netsync": {"guestmenu": {}, "menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}),
                              pb.engine_stage({"netsync": {"menu_refusal": {}, "battle": {"peer": {"expired": {}}}}}),
-                             pb.engine_stage({"netsync": {"guestmenu": None}}), pb.engine_stage({})]}))
+                             pb.engine_stage({"netsync": {"guestmenu": None}}), pb.engine_stage({}),
+                             pb.engine_stage({"netsync": {"guestmenu": {"lever": {}, "host": {}, "sa": {}}, "menu_refusal": {}}})],
+                  "pred179": {f"{leg}|{tail}": sorted(ch._predicted(leg, 179, tail, None)[0]) == sorted(ch._predicted(leg, 168, tail, None)[0])
+                              for leg in ("s119", "s120-battle", "s121") for tail in (0, 100)}}))
 """
 
 
@@ -641,9 +648,11 @@ def test_the_stage_ladder_reads_s168_and_coop_cut_hold_predicts_it_as_s131(table
     coop_cut_hold makes is `>=` a lower stage or `==` s119, so an s168 guest's predictions equal an s131 one's for every leg and tail at a
     GIVEN over-verdict -- but the over-verdict itself moves: span_why's s145 law fires on s168 (a world-victory span wants host_world; an
     s131 guest stall_cap) -- its s121 leg UNCHANGED (GM0-CAPS-c, the fallback row: a capless v14 peer, the press refused as s121)."""
-    assert tables["stage_keys"][0] == [168, "netsync.guestmenu"]
+    assert tables["stage_keys"][0] == [179, "netsync.guestmenu.host"]        # [ff9mapkit netsync s179] the newest key at the head
+    assert tables["stage_keys"][1] == [168, "netsync.guestmenu"]
     assert [s for s, _k in tables["stage_keys"]] == sorted((s for s, _k in tables["stage_keys"]), reverse=True)
-    assert tables["stages"] == [168, 131, 168, 0]
+    assert tables["stages"] == [168, 131, 168, 0, 179]
+    assert all(tables["pred179"].values()), tables["pred179"]               # an s179 guest predicts as an s168 one (every caller is `>=`)
     assert tables["span"] == ["host_world", "stall_cap"]                  # span_why's s145 law: reached by s168, not by an s131 guest
     bad = {k: v for k, v in tables["pred"].items() if not v[0]}
     assert not bad, bad

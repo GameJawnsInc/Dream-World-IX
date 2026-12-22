@@ -2313,8 +2313,8 @@ def test_other_page_writers_consumes_page_cells_and_folds_the_id9_alternates_in(
 
 
 def test_a_CO_TRANSFORM_cell_appears_once_per_WRITER_and_each_names_the_others():
-    """Two writers of one VRAM cell are two DIFFERENT pictures shown at different cast phases (0 of
-    the corpus's 156 writer pairs is byte-identical), so the edit unit is the WRITER and the remedy is
+    """Two writers of one VRAM cell are two DIFFERENT pictures shown at different cast phases (only 2
+    of the corpus's 156 writer pairs are byte-identical), so the edit unit is the WRITER and the remedy is
     art for every one of them.  One record per cell would make the second upload invisible."""
     blob = build_scenery_container(id9=1)
     a, b = _cell(blob, 320, 256, "s0"), _cell(blob, 320, 256, "id9.s0")
@@ -3483,8 +3483,8 @@ def _cotransform_blob():
 
 
 def test_a_CO_TRANSFORM_cell_refuses_until_EVERY_writer_is_named_with_its_own_art(tmp_path):
-    """0 of the corpus's 156 multi-writer pairs is byte-identical (the closest still differs in 1.03%
-    of its bytes), so repainting one upload and leaving the other stock makes the cast flicker between
+    """Only 2 of the corpus's 156 multi-writer pairs are byte-identical (the closest of the rest differs in
+    5.06% of its bytes), so repainting one upload and leaving the other stock makes the cast flicker between
     two pictures -- a mid-cast symptom only a playtest catches."""
     blob = _cotransform_blob()
     a, b = _cell(blob, 320, 256, "s0"), _cell(blob, 320, 256, "id9.s0")
@@ -3531,7 +3531,7 @@ def test_the_CO_TRANSFORM_remedy_BUILDS_both_writers_and_the_self_check_RE_MEASU
 
 def test_two_writers_sharing_ONE_source_file_is_disclosed_rather_than_silently_accepted(tmp_path):
     """There is no shorthand that broadcasts one PNG to N writers -- that would be the TOOL asserting
-    the uploads are interchangeable, which 156 of 156 corpus pairs deny.  An AUTHOR may still decide
+    the uploads are interchangeable, which 154 of 156 corpus pairs deny.  An AUTHOR may still decide
     to unify them, and then it is said out loud."""
     blob = _cotransform_blob()
     a, b = _cell(blob, 320, 256, "s0"), _cell(blob, 320, 256, "id9.s0")

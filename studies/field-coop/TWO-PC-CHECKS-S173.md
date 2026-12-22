@@ -1018,6 +1018,191 @@ Then the host walks out onto 9011 again (the guest follows out).
 - **The version check (A14, B19, B25).** It needs an older engine on this Memoria, and there is none.
 - **The ferry (A10, B29).** It went with the world map reset.
 
+## Part C: the s179 steps (the guest changes support abilities)
+
+**Only with a package that carries s179 on BOTH machines.** This s173 package does not: skip Part C until Claude sends an s179
+package. With s179 the guest's Abilities screen is no longer view only for support abilities: each change the guest makes is
+sent to the host's game, which checks it, writes it to the host's party, and answers. The guest's copy then shows the host's
+answer. Everything else in the menu stays view only. Run Part C after Part B, on a field in Dali, the guest following.
+
+**The log lines Part C reads** (N is a number that rises by one with each change the guest sends; NAME a party member):
+- guest: `[NetSync] guest menu: support abilities for NAME sent to the host (+X) seq N at A1 -- ...` (A2 for the Special
+  button);
+- host: `[NetSync] guest menu: applied support abilities for NAME (+X) seq N` when it wrote the change;
+  `[NetSync] guest menu: support abilities for NAME already match (seq N) -- nothing written` when there was nothing to write;
+  `[NetSync] guest menu: support abilities for NAME refused (WHY) seq N` when it refused (WHY is a short word: stale, stones,
+  battle, ...);
+- guest: `[NetSync] guest menu: support abilities for NAME refused (WHY) seq N` for the answer it heard back.
+
+**C1. The look: the guest equips a support ability, the host sees it.**
+- **Do:** The host stays on the field with its menu shut. The guest opens Menu > Abilities > Steiner > Equip (the support
+  list), puts the cursor on a support ability that is lit and not yet on, and presses Confirm. Then the host opens its own
+  Menu > Abilities > Steiner > Equip. Then the guest presses Confirm on the same ability again (it comes off).
+- **Guest screen:** the ability turns on at once and stays on; no buzz, no line. The magic stones count goes down.
+- **Host screen:** for about 4 seconds, top right: *"FF9 co-op: Your partner equipped ABILITY on Steiner."* After the second
+  Confirm: *"FF9 co-op: Your partner removed ABILITY from Steiner."*
+- **Both screens agree:** with both on Steiner's support list, the same abilities are on, and the stones count is the same.
+  If the host's list was open when the guest's second change landed, it redraws by itself (the ability goes off there too).
+- **Guest log:** one `sent to the host` line per Confirm. **Host log:** one `applied support abilities for Steiner` line per
+  Confirm, with the same seq numbers.
+- **Red tells:** the host never shows the line; the two screens disagree; an ability that snaps back on the guest after 3 s
+  with *"FF9 co-op: Your change didn't reach your partner's game."*
+- **Record:** the ability, the seq numbers, a screenshot of both screens on Steiner's support list.
+
+**C2. A refused change: the buzz and the reason.**
+- **Do:** Both open Steiner's support list (guest first, then host). The host turns ON one lit ability (A). Then the guest,
+  whose screen still shows the old list, turns ON a different lit ability (B).
+- **Guest screen:** the buzz, then *"FF9 co-op: Your partner changed Steiner's abilities first. Try again."* top right;
+  Steiner's list snaps back to the host's set (A on, B off).
+- **Host screen:** A stays on; no line.
+- **Logs:** host `support abilities for Steiner refused (stale) seq N`; guest the same seq refused (stale).
+- **Then:** the host turns A off again (put back).
+- **Red tells:** B turns on on the host (the host's change was overwritten); no buzz; no line; A gone.
+- **Record:** the words shown, a screenshot of the guest's line.
+
+**C3. GM1-RESTART: the host's game restarts with a change in flight.**
+The bench cannot restart one side of a pair, so this row is only checked here.
+- **Do:**
+  1. Both on the field, the guest following. The guest opens Steiner's support list and makes two changes (one on, then the
+     same one off), so its seq number is past 1. Note both seq numbers in the guest log.
+  2. The guest puts the cursor on a lit ability that is off. Count down out loud: on "now" the guest presses Confirm and the
+     host closes FF9 at the same moment (Alt+F4, or the window's X).
+  3. Before starting the host's game again, copy the host's `Memoria.log` to `Memoria-desktop-C3-before.log`.
+  4. The host starts FF9 again, Continues from the same save, and walks back to the guest's field; the guest re-pairs as in
+     step 0 (if the guest's own game has ended the session and gone back to its own save, note it, re-pair, and go on).
+  5. The guest opens Steiner's support list again and turns one lit ability ON (one Confirm).
+- **What you should see:**
+  - The change from step 2 is written at most once: across `Memoria-desktop-C3-before.log` and the new host `Memoria.log`
+    there is never more than one `applied support abilities for Steiner` line for its seq. A second answer for it, if any, is
+    `already match` or `refused (stale)`. (If the host's game closed before the change arrived, no host line names that seq;
+    the guest then shows *"FF9 co-op: Your change didn't reach your partner's game."*)
+  - Step 5 is evaluated although its seq is past 1: the host shows *"FF9 co-op: Your partner equipped ABILITY on Steiner."*,
+    its new log has `applied support abilities for Steiner (+X) seq N` with N the guest log's seq for that press, and both
+    screens agree on Steiner's list.
+- **Red tells:** two `applied` lines for one seq; step 5 ignored (no host line, no host log line, the guest's ability snaps
+  back after 3 s with the didn't-reach line); the host log says the ledger waits for seq 1.
+- **Record:** every seq number, both host logs and the guest log, and whether the guest's session survived the host's restart.
+- **Then:** turn the abilities changed here off again (C1's way).
+
+## Part D: the s180 steps (the guest changes equipment)
+
+**Only with a package that carries s180 on BOTH machines** (D7 is the one exception: it needs an s179 laptop on purpose). Skip
+Part D until Claude sends an s180 package. With s180 the guest's Equip screen is no longer view only: an Equip, an Off, an
+Optimize, or (with Shift held, Memoria's `Shift Ability optimize`) the "for learning abilities" Optimize is sent to the host's
+game, which checks it, moves the pieces between its party and its bag, and answers. The guest's copy then shows the host's
+answer, the bag included. Items, Order, Card and Config stay view only. Run Part D after Part C, on a field in Dali, the guest
+following. Changes here are real: each step says how to put the host's party back.
+
+**The log lines Part D reads** (N a number that rises by one with each change the guest sends, shared with Part C's; NAME a
+party member; DIFF the slots that change, `slot S: OLD -> NEW` with item numbers, 255 for empty; slot 0 is the weapon, 1 the
+head, 2 the wrist, 3 the body, 4 the accessory):
+- guest: `[NetSync] guest menu: equipment for NAME sent to the host (DIFF) seq N at E1 -- ...` (`at E2` for Off, `at E3` for
+  Optimize; the "for learning abilities" Optimize adds `, flags 3` after DIFF);
+- host: `[NetSync] guest menu: applied equipment for NAME (DIFF) seq N` when it wrote the change;
+  `[NetSync] guest menu: equipment for NAME already matches (seq N) -- nothing written` when there was nothing to write;
+  `[NetSync] guest menu: equipment for NAME refused (WHY) seq N` when it refused (WHY: stale, gone, bag_full, not_equippable,
+  not_allowed, busy, battle, ...);
+- host, **red at any time:** `equipment for NAME TRIPPED`, `the ROLLBACK FAILED`, `the Equip screen's co-op redraw faulted`.
+
+**D1. The look: the guest equips a piece, the host sees it.**
+- **Do:** The host stays on the field with its menu shut. The guest opens Menu > Equip > Vivi, goes to the accessory slot,
+  picks a piece from the list (any accessory the host's bag holds), and confirms. Then the host opens its own Menu > Equip >
+  Vivi. Then the guest takes the same piece Off (Off on the bar, the accessory slot, Confirm).
+- **Guest screen:** the piece goes on at once and stays on; Vivi's numbers change; no buzz, no line. After the Off it comes
+  off and is back in the list.
+- **Host screen:** for about 4 seconds, top right: *"FF9 co-op: Your partner put PIECE on Vivi."* After the Off: *"FF9 co-op:
+  Your partner took PIECE off Vivi."*
+- **Both screens agree:** on Vivi's Equip screen, the same five slots and the same numbers; the piece's count in both bags
+  is the same (Items > Equipment).
+- **Logs:** one `sent to the host ... at E1` and one `at E2` line on the guest; one `applied equipment for Vivi` line per
+  change on the host, with the same seq numbers.
+- **Red tells:** the host never shows the line; the screens disagree; the piece is in the host's bag AND on Vivi (a copy made)
+  or in neither (a copy lost); the guest's change snaps back after 3 s with *"FF9 co-op: Your change didn't reach your
+  partner's game."*
+- **Record:** the piece, the seq numbers, a screenshot of both Equip screens.
+
+**D2. Optimize, both kinds (GM2-OPT, GM2-OPT-ABILITY).**
+- **Before:** on the guest, open Menu > Equip > Zidane and write down his five pieces (weapon, head, wrist, body, accessory),
+  or take a screenshot. This step changes the host's real Zidane, and the note is the only way back: a second Optimize does
+  not undo the first.
+- **Do:** The guest opens Menu > Equip > Zidane and presses Optimize. Then, still on Zidane, it holds Shift and presses
+  Optimize (Memoria's "for learning abilities" Optimize). The second one can also take pieces OFF (any worn piece that teaches
+  Zidane nothing goes back to the bag), so a slot may end up empty.
+- **Guest screen:** each time, several slots change at once; no buzz.
+- **Host screen:** *"FF9 co-op: Your partner optimized Zidane's equipment."*, then *"FF9 co-op: Your partner set Zidane's
+  equipment for learning abilities."*
+- **Logs:** ONE `sent to the host` line per press (`at E3`; the second with `, flags 3`), naming every slot that changed; one
+  `applied` line each on the host. A press that changes nothing sends nothing.
+- **Red tells:** one line per slot instead of one per press (the change went piece by piece); the host's slots differ from the
+  guest's after either press.
+- **Then:** the guest puts Zidane's pieces back one slot at a time from the note (Equip, the slot, the noted piece, Confirm;
+  an empty slot from the note: Off), then checks all five slots against the note on both screens. Each change is one more
+  `sent ... at E1` (or `at E2`) line and one more `applied` line: that is expected.
+
+**D3. GM2-STALE-SLOT: the host changes the same member first.**
+- **Do:** Both open Vivi's Equip screen (guest first, then host). The host takes Vivi's hat Off. Then the guest, whose screen
+  still shows the hat on, equips an accessory on Vivi.
+- **Guest screen:** the buzz, then *"FF9 co-op: Your partner changed Vivi's equipment first. Try again."*; Vivi's slots snap to
+  the host's (no hat, no accessory).
+- **Host screen:** the hat stays off; the accessory never appears; no line.
+- **Logs:** host `equipment for Vivi refused (stale) seq N`.
+- **Then:** the host puts the hat back on.
+- **Red tells:** the accessory lands on the host (the host's change overwritten); no buzz; the hat comes back on by itself.
+
+**D4. GM2-STALE-BAG: the last copy, taken by the host first.**
+- **Do:** Pick a piece the host's bag holds exactly ONE of, that two members can wear (a hat both Zidane and Vivi wear works).
+  The guest opens Menu > Equip > Vivi > the head slot's list and leaves the cursor on that piece. The host equips that piece
+  on Zidane from its own menu and closes it. Then the guest confirms.
+- **Guest screen:** the buzz, then *"FF9 co-op: Your partner's game no longer has that item."*; the list refreshes without
+  the piece.
+- **Host screen:** Zidane keeps it; nothing else changes.
+- **Logs:** host `equipment for Vivi refused (gone) seq N`.
+- **Red tells:** the piece on both Zidane and Vivi (a copy made), or the host's count of it going below 0.
+- **Then:** the host takes it off Zidane again.
+
+**D5. GM2-REDRAW-HOST and GM2-HOSTLIST: the host's own Equip screen during a guest change.**
+The bench cannot hold the host's list stale (no lever suppresses its redraw), so the guard half is only looked at here.
+- **Do:** The host opens Menu > Equip > Vivi, goes into the accessory list and leaves the cursor on a piece (note which). The
+  guest then equips that same piece on Vivi. Then the host presses Confirm on whatever row its cursor is on now.
+- **Host screen:** at the guest's change, the equipment, the numbers and the list redraw by themselves; the cursor stays on the
+  piece it was on if that piece is still in the list, else the screen steps back to the slot list. The Confirm then equips
+  exactly what the screen shows (or buzzes if the row is gone). Nothing is ever equipped that the list did not show.
+- **Red tells:** the list still shows the piece the guest took; a Confirm that equips a piece not shown, or one that is gone;
+  `the Equip screen's co-op redraw faulted` in the host log; the bag's count of the piece changes twice.
+- **Record:** a video of the host's screen for this step; the cursor's piece before and after.
+
+**D6. GM2-CASCADE: an Off that takes a support ability with it.**
+- **Do:** The guest opens Menu > Abilities > Zidane > Equip and turns Flee-Gil on (Part C's way; Zidane's Wrist teaches it).
+  Then the guest opens Menu > Equip > Zidane and takes the Wrist Off. Then both open Zidane's support list.
+- **What you should see:** Flee-Gil is off on both screens and its stones are back (the stones count is up by Flee-Gil's cost);
+  both screens agree. The host's line names the Wrist (*"FF9 co-op: Your partner took Wrist off Zidane."*).
+- **Red tells:** Flee-Gil still on (on either screen) with no piece teaching it; the stones not refunded; the two screens
+  disagree.
+- **Then:** the guest puts the Wrist back on and turns Flee-Gil off.
+
+**D7. True version skew: an s179 laptop against the s180 desktop.**
+The bench runs both games on one DLL, so this is only checked here. **Needs the laptop on the s179 package and the desktop on
+s180.**
+- **Do:** Pair as in step 0. The guest opens Menu > Equip > Vivi and equips any piece.
+- **Guest screen:** the stock buzz; the screen stays view only (s179 never sends equipment).
+- **Host:** nothing changes; no line.
+- **Then (the other way, if you have both packages at hand):** the laptop on s180, the desktop on s179. The guest's equip is
+  refused on the spot with *"FF9 co-op: Your partner's co-op build can't change equipment yet."*, nothing sent (no `sent to
+  the host` line in the guest log).
+- **Red tells:** either host's equipment changes; any `TRIPPED` line.
+
+**D8. The host's game restarts with an equipment change in flight (C3's check, for equipment).**
+- **Do:** C3's steps 1 to 5, with Vivi's accessory Equip and Off in place of the support-ability changes.
+- **What you should see:** C3's, with `applied equipment for Vivi` for `applied support abilities for Steiner`: never two
+  `applied` lines for one seq; the step-5 change applied (*"FF9 co-op: Your partner put PIECE on Vivi."*); the piece counted
+  once across the host's bag and Vivi.
+- **Red tells:** C3's, plus a piece counted twice or lost.
+- **Record:** every seq number, both host logs and the guest log.
+
+**Optional (an untested idea): the mixed lock.** With `[Battle] LockEquippedAbilities = 1` on the host only (its Memoria.ini)
+and 0 on the guest, repeat D6. Note what each screen shows. There is no right answer written down yet; it tells us whether the
+two sides should agree on the lock.
+
 ## Optional extras with other saves (A11 to A13, B31)
 
 Each needs a different save; the host's progress since its last save is lost when it loads one. Skip any that are not easy.

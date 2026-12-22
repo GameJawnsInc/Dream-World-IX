@@ -20,7 +20,6 @@ from pathlib import Path
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QComboBox, QPushButton
 
-from . import widgets
 from .worldforest import GATE_WORDS, CarryTool, kit_cwd
 
 FIGHTS_GATES = {**GATE_WORDS, "fights": "the fights' laws", "error": "the fights"}

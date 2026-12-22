@@ -1117,7 +1117,8 @@ def _sw_live_catch_tail() -> str:
     if _s166_live():                    # [ff9mapkit netsync s166] ...then A2's `wire_peer` at its sentinels, netsync's LAST key
         tail += ',"wire_peer":' + json.dumps(BW.WIRE_PEER_SENTINELS, separators=(",", ":"))
     if _s168_live():                    # [ff9mapkit netsync s168] ...then `guestmenu` at its sentinels, netsync's LAST key now
-        tail += ',"guestmenu":' + json.dumps(BW.GUEST_MENU_SENTINELS, separators=(",", ":"))
+        # [ff9mapkit netsync s179] BY STAGE: the s179 catch line's `guestmenu` adds lever apply / check and the `host` / `sa` blocks
+        tail += ',"guestmenu":' + json.dumps(_gm_sentinels_live(), separators=(",", ":"))
     return tail
 
 
@@ -6703,7 +6704,8 @@ def test_the_sitting_a_constants_and_names_are_the_stacks():
             if re.match(r'case Ovl\w+: return "(\w+)";', ln)} == set(BW.OVERLAY_NAMES) | (set(BW.OVERLAY_NAMES_S166) if _s166_a3_live()
                                                                                          else set()) \
         | (set(BW.OVERLAY_NAMES_S167) if _s167_live() else set()) \
-        | ({BW.OVERLAY_NAME_GUEST_MENU} if _s168_live() else set())   # [ff9mapkit netsync s166] W2: A3's five; [ff9mapkit netsync s167] round B's six; [ff9mapkit netsync s168] OverlayName(29)
+        | ({BW.OVERLAY_NAME_GUEST_MENU} if _s168_live() else set()) \
+        | ({BW.OVERLAY_NAME_HOST_MENU} if _s179_live() else set())   # [ff9mapkit netsync s166] W2: A3's five; [ff9mapkit netsync s167] round B's six; [ff9mapkit netsync s168] OverlayName(29); [ff9mapkit netsync s179] OverlayName(30)
     field = {v: k for k, v in BW.CS_FIELD_CONSTANTS.items()}
     for value, name in BW.MENU_KEY_NAMES.items():
         assert net_lines("NetSyncField.cs", re.escape(f'case {field[value]}: return "{name}";')), name
@@ -17622,9 +17624,12 @@ def test_the_rig_twin_is_the_engines_table_and_the_census():
     fp = {BW.SECTION_FP} if _s167_live() else set()
     # [ff9mapkit netsync s168] + 12 BY STAGE once its patch is live: the guest menu's block, host to guest (NetSyncState.SectionGuestMenu)
     gm = {BW.SECTION_GUEST_MENU} if _s168_live() else set()
-    assert used <= {0, 4, 5, 6, 7} | {1, 2, 3} | {9, 10} | fp | gm and BW.SECTION_DRESS not in used \
-        and BW.SECTION_DRESS not in (9, 10, BW.SECTION_FP, BW.SECTION_GUEST_MENU)
+    # [ff9mapkit netsync s179] + 13 BY STAGE once its patch is live: the menu answers, host to guest (NetSyncState.SectionGuestMenuAnswers)
+    ans = {BW.SECTION_MENU_ANSWERS} if _s179_live() else set()
+    assert used <= {0, 4, 5, 6, 7} | {1, 2, 3} | {9, 10} | fp | gm | ans and BW.SECTION_DRESS not in used \
+        and BW.SECTION_DRESS not in (9, 10, BW.SECTION_FP, BW.SECTION_GUEST_MENU, BW.SECTION_MENU_ANSWERS)
     assert ("public const Byte SectionGuestMenu = 12;" in state) == bool(gm) and BW.SECTION_GUEST_MENU == 12
+    assert ("public const Byte SectionGuestMenuAnswers = 13;" in state) == bool(ans) and BW.SECTION_MENU_ANSWERS == 13
     assert "public const Byte SectionChest = 9;" in state and BW.SECTION_CHEST == 9
     assert "public const Byte SectionSpeed = 10;" in state and BW.SECTION_SPEED == 10
     assert ("public const Byte SectionFp = 11;" in state) == bool(fp) and BW.SECTION_FP == 11
@@ -31627,6 +31632,29 @@ def _s168_live() -> bool:
     return any(n.startswith("s168-") and n not in msr.DEAD for n in msr.stack())
 
 
+def _s179_live() -> bool:
+    """[ff9mapkit netsync s179] Whether the LIVE patch stack carries an s179 patch (the guest menu's rung 1, support abilities). None yet:
+    the s179 engine is built in the shared clone, uncommitted and undeployed (the live game runs s178), so every by-stage pin reads its s168
+    branch until the patch is frozen onto memoria-patches/ -- then the s179 branch is the live one, with no edit here."""
+    return any(n.startswith("s179-") and n not in msr.DEAD for n in msr.stack())
+
+
+def _s180_live() -> bool:
+    """[ff9mapkit netsync s180] Whether the LIVE patch stack carries an s180 patch (the guest menu's rung 2, equipment). It does: the s180
+    engine is built in the shared clone (--no-deploy) and frozen as memoria-patches/s180-netsync-guest-menu-eq.patch, so every by-stage
+    pin reads its s180 branch (before the freeze they read s179's)."""
+    return any(n.startswith("s180-") and n not in msr.DEAD for n in msr.stack())
+
+
+def _gm_sentinels_live() -> dict:
+    """[ff9mapkit netsync s179] The catch literal's `guestmenu` BY STAGE: s179's (lever apply / check, the `host` and `sa` blocks LAST) once
+    an s179 patch is live, else s168's (FROZEN). [ff9mapkit netsync s180] s180's (lever apply_mask / shift / frame_policy, the fp words,
+    host last_kind / eq / conserve, `eq` LAST) once an s180 patch is live."""
+    if _s180_live():
+        return BW.GUEST_MENU_SENTINELS_S180
+    return BW.GUEST_MENU_SENTINELS_S179 if _s179_live() else BW.GUEST_MENU_SENTINELS_S168
+
+
 def test_s168_guestmenu_closes_netsync_at_the_catch_lines_sentinels_by_stage(game):
     """By stage: once the s168 patch is live the agent's catch line closes `netsync` with `guestmenu` (after `wire_peer`) at
     BW.GUEST_MENU_SENTINELS and the sub-verb list ends `|worldwalk|guestmenu`; before it (the deployed s167) neither the agent nor a
@@ -31636,7 +31664,7 @@ def test_s168_guestmenu_closes_netsync_at_the_catch_lines_sentinels_by_stage(gam
     subverbs = _agent_subverbs()
     if _s168_live():
         assert list(nothing)[-2:] == ["wire_peer", "guestmenu"], list(nothing)[-3:]
-        assert json.dumps(nothing["guestmenu"]) == json.dumps(BW.GUEST_MENU_SENTINELS)
+        assert json.dumps(nothing["guestmenu"]) == json.dumps(_gm_sentinels_live())   # [ff9mapkit netsync s179] by stage
         assert subverbs[-2:] == ("worldwalk", "guestmenu")
     else:
         assert "guestmenu" not in nothing and "guestmenu" not in subverbs
@@ -31678,3 +31706,39 @@ def test_s168_menu_refusal_now_reads_guest_and_a_refused_guest_press_audible(gam
     old._netsync(["selftest", "1"])
     old._netsync(["bench", "1"])
     assert old._menu_key_now() == "open"                                 # s167: the selftest role is not mirroring
+
+
+def test_s179_the_by_stage_pins_read_the_live_stack(game):
+    """[ff9mapkit netsync s179] The by-stage pins' switch: no s179 patch on the stack yet (the engine is built in the shared clone, undeployed),
+    so the catch tail, the overlay union and the section census read their s168 branch; the s179 sentinels are s168's plus `lever.apply` /
+    `lever.check` and the `host` / `sa` blocks LAST -- exactly what the opt-in s179 stand-in publishes -- and the s179 overlay and section
+    are claimed once (30 host_menu; 13 the menu answers)."""
+    assert _gm_sentinels_live() is (BW.GUEST_MENU_SENTINELS_S180 if _s180_live()    # [ff9mapkit netsync s180] a frozen s180 outranks
+                                    else BW.GUEST_MENU_SENTINELS_S179 if _s179_live() else BW.GUEST_MENU_SENTINELS_S168)
+    s168, s179 = BW.GUEST_MENU_SENTINELS_S168, BW.GUEST_MENU_SENTINELS_S179
+    assert list(s179) == list(s168) + ["host", "sa"] and list(s179["lever"]) == list(s168["lever"]) + ["apply", "check"]
+    f = FakeGame(game)
+    FG.guest_menu_sa_stand_in(f)
+    gm = f._netsync_doc()["guestmenu"]
+    assert list(gm) == list(s179) and list(gm["host"]) == list(s179["host"]) and list(gm["sa"]) == list(s179["sa"])
+    assert BW.OVERLAY_NAME_HOST_MENU not in BW.SESSION_OVERLAY_S168 and BW.SESSION_OVERLAY_S179[-1] == BW.OVERLAY_NAME_HOST_MENU
+    assert BW.SECTION_MENU_ANSWERS == 13 and BW.SECTION_MENU_ANSWERS not in (BW.SECTION_GUEST_MENU, BW.SECTION_FP, BW.SECTION_DRESS)
+
+
+def test_s180_the_by_stage_pins_read_the_live_stack(game):
+    """[ff9mapkit netsync s180] The by-stage switch for rung 2: the s180 sentinels are s179's plus `lever.apply_mask` / `shift` /
+    `frame_policy`, `fp.bag_unordered`, `seat_fp` / `host_fp`'s `bag_unordered`, `host.last_kind` / `eq` / `conserve`, and `eq` LAST -- exactly
+    what the opt-in s180 stand-in publishes; the s179 stand-in publishes none of them (no stage leaks into another)."""
+    assert _gm_sentinels_live() is (BW.GUEST_MENU_SENTINELS_S180 if _s180_live() else BW.GUEST_MENU_SENTINELS_S179 if _s179_live()
+                                    else BW.GUEST_MENU_SENTINELS_S168)
+    s179, s180 = BW.GUEST_MENU_SENTINELS_S179, BW.GUEST_MENU_SENTINELS_S180
+    assert list(s180) == list(s179) + ["eq"] and list(s180["lever"]) == list(s179["lever"]) + ["apply_mask", "shift", "frame_policy"]
+    assert list(s180["host"]) == list(s179["host"]) + ["last_kind", "eq", "conserve"]
+    assert list(s180["fp"]) == list(s179["fp"]) + ["bag_unordered"] and list(s180["host_fp"])[-1] == "bag_unordered"
+    f = FakeGame(game)
+    FG.guest_menu_eq_stand_in(f)
+    gm = f._netsync_doc()["guestmenu"]
+    assert list(gm) == list(s180) and list(gm["host"]) == list(s180["host"]) and list(gm["eq"]) == list(s180["eq"])
+    old = FakeGame(game)
+    FG.guest_menu_sa_stand_in(old)
+    assert list(old._netsync_doc()["guestmenu"]) == list(s179)

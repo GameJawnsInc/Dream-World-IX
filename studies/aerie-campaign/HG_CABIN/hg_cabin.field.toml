@@ -2,7 +2,7 @@
 #
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, event zones, markers) is
 # hg_cabin.scene.toml, written by ../blockout/hm.py wire from ../blockout/plans/cabin.py; the build overlays it on this
-# file by name. Art: a BLOCKOUT (../blockout/scenes/cabin.py) awaiting the brief and the art pass.
+# file by name. Art: the art pass (../artpass/cabin.py, cut into art/ by artpass/art.py finish).
 #
 # The Thistle's stern cabin, broken off in the crash and lying rolled toward the Heights' shoulder at the front-left of
 # the Drill Yard: Captain Hilde Arnholt's quarters. Seen cut away from the stern, as the yard sees it: the stern windows
@@ -41,7 +41,7 @@ message = "A campaign map of Burmecia, still pinned to the table: the city inked
 name = "orders_box"
 trigger = "action"
 once = false
-message = "An iron-bound dispatch box on the desk, the royal seal on its lid broken.\nHer orders for Burmecia are inside, folded square. She has kept them."
+message = "An iron-bound dispatch box on the desk, the royal seal on its hasp broken.\nHer orders for Burmecia are inside, folded square. She has kept them."
 
 [[event]]
 name = "stern_windows"

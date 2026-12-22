@@ -146,3 +146,5 @@ ff9mapkit/ff9mapkit/data/guest_traversal.json text eol=lf
 
 # Git hooks run under sh, which reads a CR as part of the command: always check them out LF.
 tools/git-hooks/* text eol=lf
+studies/field-coop/s179/wip/*.patch -text
+studies/field-coop/s180/wip/*.patch -text

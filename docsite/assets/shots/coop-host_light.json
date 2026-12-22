@@ -12,9 +12,9 @@
   {
    "widget": "coop_doc.rb_host",
    "label": "1",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
-    245,
+    251,
     588,
     778,
     26
@@ -23,10 +23,10 @@
   {
    "widget": "coop_doc.rb_relay",
    "label": "2",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
-    245,
-    797,
+    251,
+    781,
     778,
     26
    ]
@@ -34,10 +34,10 @@
   {
    "widget": "coop_doc.cb_slots.1",
    "label": "3",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
-    489,
-    1063,
+    493,
+    1047,
     40,
     26
    ]
@@ -45,10 +45,10 @@
   {
    "widget": "coop_doc.combo_ghost",
    "label": "4",
-   "kind": "ring",
+   "corner": "right",
    "rect": [
-    349,
-    1153,
+    354,
+    1137,
     310,
     31
    ]
@@ -56,10 +56,10 @@
   {
    "widget": "coop_doc.btn_start",
    "label": "5",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
-    228,
-    1402,
+    234,
+    1386,
     113,
     33
    ]

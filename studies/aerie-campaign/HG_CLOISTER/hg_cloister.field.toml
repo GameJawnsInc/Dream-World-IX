@@ -138,4 +138,4 @@ message = "One of the Nine Bells, green with age, hung in a stone frame.\nThe wi
 name = "spear_rack"
 trigger = "action"
 once = false
-message = "A rack with places for twelve spears.\nEvery place is empty."
+message = "A rack with places for twelve spears. Two are left.\nA strip of blue cloth is tied to each empty peg."

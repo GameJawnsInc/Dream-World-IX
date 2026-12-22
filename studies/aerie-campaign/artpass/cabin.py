@@ -30,7 +30,20 @@ The five windows' beams are layers too (out/cabin/shafts.json; ``art.py shaft --
 
 THE FINALS: the lamps-on render, and the lamps-out one twice. The second lamps-out render changed only things outside
 the stove's reach and no front piece (the lanterns' panes, the door's leaf, the east wall's climbing cut, the knees),
-each on a stream of its own with the first final's draws from R burned, so the pair is still one scene.
+each on a stream of its own with the first final's draws from R burned, so the pair is still one scene. The polish
+pass's fourth final, lamps-out again, changed the door's leaf alone (``--leaf 0.22 --lgrey 0.33``: the weathered pink). The second polish pass's
+fifth final, lamps-out again, weathered the stern stub's outer planks after their draws (``--spgrey 0.4 --ssil 0.6
+--sval 0.85``: the paint greyer, the bare wood's columns toward one silver) and took the leaf down to match
+(``--leaf 0.19 --lgrey 0.45``); the stub's colour is not its cut, and the stub is 750 from the stove. The third polish
+pass made the helmet on the sea chest a helmet, not a second kettle (``--helm 0.42``: steel, a flared rim, a dark T of
+eye slit and face opening toward the camera; ``--helm 0`` is the old dome), with no draws from R; it is on a front piece
+(12) inside the stove's reach, so it took a new lamps pair (the sixth and seventh finals). The fourth polish pass drew
+the map's city standing, towers with scalloped eaves and pointed spires (``--city 1``; ``--city 0 --curl 13 --cfall 16``
+is the old map), curled the vellum more and set its ink on the curl (``--red`` 1.52 keeps the ink's measured red); one
+draw from R per tower as per roof, on front piece 11, so a new lamps pair (the eighth and ninth finals).
+THE STRONGER PASS, a new lamps pair (the tenth and eleventh finals): the shoulder behind the wreck in slabs (``--slabs``,
+its own stream), the stove's fire stronger (``--stove 2.5 --grate 1.0``, and finish ``--glow-gain 1.8``), the yard's daylight
+on the threshold (``--door 4``), the yard's stones greyed after their draws (``--stones 0.55``).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
 import json
@@ -54,8 +67,11 @@ A, B = K.A, K.B
 hexc = B.hexc
 UP = K.UP
 
-ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 1.0, "out": 1.0, "stove": 1.0,
-        "red": 1.62, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0}
+ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 4.0, "out": 1.0, "stove": 2.5,
+        "red": 1.52, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
+        "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42,
+        "city": 1.0, "curl": 24.0, "cfall": 22.0, "slabs": 1.0, "stones": 0.55, "grate": 1.0}
+# (the stronger pass: ``--slabs 0 --stones 1 --grate 0.62 --stove 1 --door 1`` is the scene before it)
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -172,7 +188,7 @@ def build_outside():
         return (e0 * (1 - t) + e1 * t) * (0.78 + 0.44 * B.fbm(X / 70.0, N / 70.0, 4, 5))[..., None]
     K.plan_floor(mb, [(-2700, ZC - 2300), (2700, ZC - 2300), (2700, ZC + 1500), (-2700, ZC + 1500)], -50.0, ecol, step=22.0, mat="clay")
     for (x, v, s_) in ((-520.0, -830.0, 60.0), (230.0, -900.0, 46.0), (690.0, -790.0, 54.0), (1150.0, -320.0, 70.0), (1020.0, 420.0, 90.0)):
-        BB.rock(mb("clay"), (x, v + ZC, -50.0), (s_ * 1.5, s_, s_ * 0.7), pk(K.DRY_STONE) * 0.8, R)
+        BB.rock(mb("clay"), (x, v + ZC, -50.0), (s_ * 1.5, s_, s_ * 0.7), pk(K.DRY_STONE) * 0.8 * ARGS["stones"], R)
     for k in range(10):                                                   # rubble banked against the sunk west side
         BB.rock(mb("clay"), (R.uniform(-1160, -1040), STERN - 60 + k * 130.0 + ZC, R.uniform(-30, 110)),
                 (R.uniform(150, 260), R.uniform(120, 200), R.uniform(160, 260)), pk(K.DRY_STONE) * 0.7, R)
@@ -187,8 +203,56 @@ def build_outside():
         joint = np.clip(1.0 - np.abs((((X + 37.0 * np.floor(zb / 190.0)) / 430.0) % 1.0) - 0.5) * 30.0, 0, 1)
         t = (0.36 + 0.05 * B.fbm(X / 400.0, Z / 60.0, 3, 9)) * (1.0 - 0.3 * part) * (1.0 - 0.22 * joint)
         return (lo * (1 - bed[..., None]) + hi * bed[..., None]) * t[..., None]
+
+    # (the stronger pass) THE SHOULDER IN SQUARE SLABS. The rock above read in the game as big rounded bricks: one bed
+    # every 190, a joint every 430 stepped 37 a bed (a running bond), each line 27 wide and soft (the sheet's vertices
+    # were 15 apart, and its colour is theirs). Now beds of uneven thickness (95 to 240), slabs of uneven length (260 to
+    # 820) on each, each slab its own value, partings and joints 6 to 8 wide and sharp, the top of a bed a lit shelf where
+    # the bed above steps back and shaded where it overhangs, and a few joints that run through several beds. Same blues,
+    # same plainness (every mark within a sixth of the old range). The sheet is 4 by 5 apart where the canvas shows it
+    # (x -1420 to 1420, up to 1700: the projection), 15 by 12 beyond. Its own stream; no draw from R. ``--slabs 0``: the old.
+    rs = np.random.default_rng(317123)
+    nbed = 40
+    edges = np.concatenate([[-400.0], -400.0 + np.cumsum(rs.uniform(95.0, 240.0, nbed))])
+    b_len, b_off = rs.uniform(260.0, 820.0, nbed), rs.uniform(0.0, 5000.0, nbed)
+    b_val, b_mix = rs.uniform(0.93, 1.06, nbed), rs.uniform(0.0, 1.0, nbed)
+    shelf = rs.uniform(0.0, 1.0, nbed + 1) < 0.5
+    masters = rs.uniform(-1500.0, 1500.0, 7)
+    m_lo, m_hi = rs.uniform(0, nbed - 4, 7).astype(int), rs.integers(2, 5, 7)
+
+    b_lean = rs.uniform(-0.35, 0.35, nbed)
+
+    def rcol_slabs(X, Z):
+        zb = Z + 45.0 * np.sin(X / 900.0) + 14.0 * np.sin(X / 310.0 + 1.3) + 34.0 * (B.fbm(X / 260.0, Z / 520.0, 2, 4) - 0.5)
+        k = np.clip(np.searchsorted(edges, zb) - 1, 0, nbed - 1)
+        fz, hz = zb - edges[k], edges[k + 1] - zb
+        xs = (X + b_off[k] + b_lean[k] * fz) / b_len[k]
+        xs = xs + 0.16 * np.sin(xs * 2.3 + k * 1.7)
+        j = np.floor(xs)
+        jd = np.minimum(xs - j, j + 1.0 - xs) * b_len[k]
+        hsh = B._hash(j.astype(np.int64) + 1000, k.astype(np.int64), 31712)
+        joint = np.clip(1.0 - (jd - 3.0) / 3.0, 0, 1)
+        part = np.clip(1.0 - (fz - 4.0) / 4.0, 0, 1)
+        sh_ = shelf[k + 1]
+        top_lit = np.where(sh_, np.clip(1.0 - (hz - 2.0) / 12.0, 0, 1), 0.0)
+        top_dark = np.where(sh_, 0.0, np.clip(1.0 - hz / 26.0, 0, 1))
+        mj = np.zeros_like(X)
+        for mx, a, n in zip(masters, m_lo, m_hi):
+            on = (k >= a) & (k < a + n)
+            xm = mx + 30.0 * np.sin(Z / 140.0 + mx)
+            mj = np.maximum(mj, on * np.clip(1.0 - (np.abs(X - xm) - 3.0) / 3.0, 0, 1))
+        t = (0.36 * b_val[k] * (0.95 + 0.1 * hsh) * (0.96 + 0.06 * B.fbm(X / 260.0, Z / 90.0, 3, 9) + 0.04 * B.fbm(X / 45.0, Z / 380.0, 2, 6))
+             * (1.0 - 0.3 * np.maximum(joint, 0.8 * mj)) * (1.0 - 0.34 * part) * (1.0 + 0.16 * top_lit) * (1.0 - 0.14 * top_dark))
+        bm = (0.5 * b_mix[k] + 0.5 * hsh)[..., None]
+        return (lo * (1 - bm) + hi * bm) * t[..., None]
     nb = ZC + BULK + 420.0
-    sheet(mb("pane"), lambda X, Z: np.stack([X, np.full_like(X, nb) + 0.12 * (Z - 600.0), Z], -1), np.linspace(-3200, 3200, 420), np.linspace(-80, 3600, 300), rcol)
+    if ARGS["slabs"] > 0:
+        us = np.concatenate([np.linspace(-3200, -1435, 116), np.arange(-1420, 1420.1, 4.0), np.linspace(1435, 3200, 116)])
+        ws = np.concatenate([np.arange(-80, 1700.1, 5.0), np.linspace(1712, 3600, 154)])
+        cfun = rcol_slabs
+    else:
+        us, ws, cfun = np.linspace(-3200, 3200, 420), np.linspace(-80, 3600, 300), rcol
+    sheet(mb("pane"), lambda X, Z: np.stack([X, np.full_like(X, nb) + 0.12 * (Z - 600.0), Z], -1), us, ws, cfun)
 
 
 # --------------------------------------------------------------------------- the crew's deck, the threshold, the step
@@ -289,7 +353,8 @@ def build_sides():
     for _ in range(6):
         pk(FRESH)                                      # (the first final's leaf drew these from R: the pair must stay one scene)
     for k, va in enumerate(np.linspace(v0, v1, 5)[:-1]):
-        c = B.pick(r2, [K.PAL["alx_pink"], "#d49a90", "#cf948a"], 1, 0.04)[0] * 0.15
+        c = B.pick(r2, [K.PAL["alx_pink"], "#d49a90", "#cf948a"], 1, 0.04)[0] * ARGS["leaf"]
+        c = c * (1 - ARGS["lgrey"]) + float(c @ np.array([0.2126, 0.7152, 0.0722])) * ARGS["lgrey"]   # (the polish pass: was 0.15, ungreyed)
         on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, lw0, lw1, 102, 116, c)
         ws_ = lw0 + (lw1 - lw0) * 0.72
         on_side(mb("pane"), 1, va + 3, va + (v1 - v0) / 4 - 3, ws_, ws_ + 44, 100, 102, B.pick(r2, K.CREAM, 1, 0.02)[0] * 0.17)
@@ -310,6 +375,19 @@ def build_sides():
 
 
 # --------------------------------------------------------------------------- the stern stub (front piece 10)
+SILVER_MEAN = np.mean([hexc(c_) for c_ in K.SILVER], axis=0)
+
+
+def stub_weather(c, bare):
+    """The stub's outer planks, weathered (the second polish pass): the pink ``--spgrey`` of the way to its own grey, the
+    bare wood ``--ssil`` of the way to the silver's mean (its columns read as stripes), both times ``--sval``."""
+    if bare:
+        c = c * (1 - ARGS["ssil"]) + SILVER_MEAN * ARGS["ssil"]
+    else:
+        c = c * (1 - ARGS["spgrey"]) + float(c @ np.array([0.2126, 0.7152, 0.0722])) * ARGS["spgrey"]
+    return c * ARGS["sval"]
+
+
 def build_stern():
     paint, wood = mb("paint", PIECE["front"]), mb("wood", PIECE["front"])
     pinks = [pk([K.PAL["alx_pink"], "#d49a90", "#dba296"], 0.04) for _ in range(10)]
@@ -323,6 +401,7 @@ def build_stern():
                 continue
             bare = ((k * 5 + int(um // 420) * 3) % 7) in (0, 3)
             c = (pk(K.SILVER, 0.03) if bare else pinks[k] * R.uniform(0.96, 1.04))
+            c = stub_weather(c, bare)                  # (the second polish pass: after the draws, so the stream is held)
             paint.add([H(u, OUTER, a), H(u + 35, OUTER, a), H(u + 35, OUTER, b), H(u, OUTER, b)], c, quads=[(0, 1, 2, 3)])
         a, b = max(255 * PM.K, w_lo), min(285 * PM.K, w_cut)                   # the cream trim under the sills
         if b - a > 1:
@@ -425,31 +504,58 @@ def build_table():
     # THE MAP: vellum pinned at its corners with ship's tacks, its edges curled between them
     MX0, MV0, MX1, MV1 = X0 + 26, V0 + 30, X1 - 150, V1 - 22
     vel = hexc(VELLUM)
+    OLD = ARGS["city"] <= 0          # the third pass's map (with --curl 13 --cfall 16): its ink, pins and tacks at fixed heights
 
-    def MPt(Xm, Vm):
+    def lift(Xm, Vm):
         ex = np.minimum(Xm - MX0, MX1 - Xm)
         ev = np.minimum(Vm - MV0, MV1 - Vm)
-        mid_x = np.sin(np.pi * (Xm - MX0) / (MX1 - MX0)) ** 0.5
-        mid_v = np.sin(np.pi * (Vm - MV0) / (MV1 - MV0)) ** 0.5
-        curl = 13.0 * np.exp(-ev / 16.0) * mid_x + 13.0 * np.exp(-ex / 16.0) * mid_v
-        return np.stack([Xm, Vm + ZC, TH + 1.2 + curl], -1)
+        mid_x = np.sin(np.pi * np.clip((Xm - MX0) / (MX1 - MX0), 0.0, 1.0)) ** 0.5
+        mid_v = np.sin(np.pi * np.clip((Vm - MV0) / (MV1 - MV0), 0.0, 1.0)) ** 0.5
+        c = ARGS["curl"]
+        return c * np.exp(-ev / ARGS["cfall"]) * mid_x + c * np.exp(-ex / ARGS["cfall"]) * mid_v
+
+    def on_map(x, v, h_old, dz):
+        """A point on the vellum: the old fixed height, or ``dz`` over the curled sheet (the curl lifts its edges)."""
+        return Wp(x, v, h_old) if OLD else Wp(x, v, TH + 1.2 + float(lift(x, v)) + dz)
+
+    def MPt(Xm, Vm):
+        return np.stack([Xm, Vm + ZC, TH + 1.2 + lift(Xm, Vm)], -1)
 
     def MC(Xm, Vm):
         ex = np.minimum(np.minimum(Xm - MX0, MX1 - Xm), np.minimum(Vm - MV0, MV1 - Vm))
         return vel * (0.9 + 0.12 * B.fbm(Xm / 120.0, Vm / 120.0, 3, 3) - 0.1 * np.exp(-ex / 10.0))[..., None]
     sheet(cl, MPt, np.linspace(MX0, MX1, 40), np.linspace(MV0, MV1, 28), MC)
     for (px, pv) in ((MX0 + 9, MV0 + 9), (MX1 - 9, MV0 + 9), (MX0 + 9, MV1 - 9), (MX1 - 9, MV1 - 9)):
-        BB.cylinder(mt, tuple(Wp(px, pv, TH + 1)), 8, 4, hexc("#2c2c30"), segs=8)
+        BB.cylinder(mt, tuple(on_map(px, pv, TH + 1, -3.0)), 8, 4, hexc("#2c2c30"), segs=8)
     zi = TH + 3.0
     # Burmecia, in blue-grey: its wall, and the scalloped roofs inside it
     cxm, cvm = MX0 + (MX1 - MX0) * 0.27, MV0 + (MV1 - MV0) * 0.64
     blue, blue_d = hexc("#5f7890"), hexc("#44586c")
     ring = [(cxm + 78 * math.cos(a), cvm + 60 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 15)]
     for (a, b) in zip(ring[:-1], ring[1:]):
-        tbox(cl, Wp(a[0], a[1], zi), Wp(b[0], b[1], zi), 7.0, 1.0, blue_d)
-    for (dx, dv, r) in ((-34, -20, 20), (4, -26, 22), (38, -14, 19), (-44, 12, 18), (-8, 8, 24), (30, 16, 20), (-20, 36, 17), (14, 40, 16)):
-        arc = [Wp(cxm + dx + r * math.cos(a), cvm + dv + r * 0.9 * math.sin(a), zi + 0.6) for a in np.linspace(0, math.pi, 7)]
-        fan(cl, arc, blue * R.uniform(0.9, 1.08))
+        tbox(cl, on_map(a[0], a[1], zi, 1.8), on_map(b[0], b[1], zi, 1.8), 7.0, 1.0, blue_d)
+    if OLD:
+        for (dx, dv, r) in ((-34, -20, 20), (4, -26, 22), (38, -14, 19), (-44, 12, 18), (-8, 8, 24), (30, 16, 20), (-20, 36, 17), (14, 40, 16)):
+            arc = [Wp(cxm + dx + r * math.cos(a), cvm + dv + r * 0.9 * math.sin(a), zi + 0.6) for a in np.linspace(0, math.pi, 7)]
+            fan(cl, arc, blue * R.uniform(0.9, 1.08))
+    else:
+        # THE CITY DRAWN STANDING (the fourth polish pass): a skyline of towers in elevation, the map's north their up,
+        # inside the wall: each a plain shaft, a scalloped eave wider than it, and a tall pointed spire; the palace's the
+        # tallest, in the middle, over the wall. Pointed, not round: eight rounded roofs on a foreshortened table read
+        # as waves, and domes as a hill. One draw from R per tower, as the eight roofs drew: the stream after is the same.
+        base = cvm - 44.0
+        towers = ((-48, 9, 56), (-36, 10, 84), (-24, 10, 66), (-12, 11, 100), (0, 15, 132), (13, 11, 94), (25, 10, 72), (37, 9, 52))
+        for k, (dx, tw, th) in enumerate(towers):
+            col = blue * R.uniform(0.9, 1.08)
+            dz = 2.0 + 0.1 * k
+            xc, tb = cxm + dx, base + th * 0.58
+            fan(cl, [on_map(xc - tw / 2, base, 0, dz), on_map(xc + tw / 2, base, 0, dz), on_map(xc + tw / 2, tb, 0, dz),
+                     on_map(xc - tw / 2, tb, 0, dz)], col * 0.84)
+            eave = [on_map(xc - tw * 0.8 + 1.6 * tw * (1 - math.cos(t)) / 2, tb - th * 0.04 + th * 0.1 * math.sin(t), 0, dz + 0.04)
+                    for t in np.linspace(0, math.pi, 7)]
+            fan(cl, eave, col * 0.62)
+            fan(cl, [on_map(xc - tw * 0.6, tb + th * 0.03, 0, dz + 0.08), on_map(xc + tw * 0.6, tb + th * 0.03, 0, dz + 0.08),
+                     on_map(xc, base + th, 0, dz + 0.08)], col * 0.62)
     # three march routes in red ink, converging on it; an arrowhead on each
     for s0, wig in ((0.05, 34.0), (0.5, -28.0), (0.98, 22.0)):
         p0 = np.array([MX0 + (MX1 - MX0) * (0.5 + 0.44 * s0), MV0 + 16.0 + 70.0 * s0 * s0])
@@ -457,7 +563,7 @@ def build_table():
         pts = []
         for t in np.linspace(0, 1, 9):
             p = p0 + (tgt - p0) * t + np.array([0.0, wig * math.sin(t * math.pi)])
-            pts.append(Wp(p[0], p[1], zi + 1.0))
+            pts.append(on_map(p[0], p[1], zi + 1.0, 3.2))
         for a, b in zip(pts[:-1], pts[1:]):
             tbox(cl, a, b + (b - a) * 0.08, 16.0, 1.0, red_of(ARGS["red"], ARGS["grey"]))
         d = K.unit(pts[-1] - pts[-2])
@@ -466,11 +572,11 @@ def build_table():
     # pins along the routes (no red among them: the red is the ink), a pair of dividers left lying
     for k, (fx, fv) in enumerate(((0.52, 0.2), (0.44, 0.38), (0.62, 0.48), (0.74, 0.3), (0.86, 0.5), (0.9, 0.22), (0.36, 0.5))):
         px, pv = MX0 + (MX1 - MX0) * fx, MV0 + (MV1 - MV0) * fv
-        B.tube(mt, [Wp(px, pv, TH + 2), Wp(px, pv, TH + 26)], 2.4, hexc("#9a9aa0"), sides=4)
-        BB.blob(cl, tuple(Wp(px, pv, TH + 29)), (9, 9, 9), hexc(["#2f5f8f", "#e6e0d0", "#c59a3a", "#26262a"][k % 4]), R, lump=0.0)
+        B.tube(mt, [on_map(px, pv, TH + 2, 0.8), on_map(px, pv, TH + 26, 24.8)], 2.4, hexc("#9a9aa0"), sides=4)
+        BB.blob(cl, tuple(on_map(px, pv, TH + 29, 27.8)), (9, 9, 9), hexc(["#2f5f8f", "#e6e0d0", "#c59a3a", "#26262a"][k % 4]), R, lump=0.0)
     br = mb("brass", P11)
-    hinge = Wp(MX1 - 120, MV0 + 150, TH + 9)
-    for tip in (Wp(MX1 - 60, MV0 + 60, TH + 5), Wp(MX1 - 24, MV0 + 96, TH + 5)):
+    hinge = on_map(MX1 - 120, MV0 + 150, TH + 9, 7.8)
+    for tip in (on_map(MX1 - 60, MV0 + 60, TH + 5, 3.8), on_map(MX1 - 24, MV0 + 96, TH + 5, 3.8)):
         B.tube(br, [hinge, tip], [5.0, 2.5], pk(K.BRASS), sides=5)
     BB.cylinder(br, tuple(hinge - UP * 4), 8, 9, pk(K.BRASS), segs=8)
     # her chair behind the table's east half, facing the stern windows: plain, a leather seat
@@ -608,7 +714,7 @@ def build_stove():
     wbox(mt, scx + 88, scv - 58, scx + 96, scv + 58, 96, 236, iron * 0.7)                             # the door, its grate
     gl = mb("flame" if LAMPS else "dark")
     for hh in (124.0, 152.0, 180.0):
-        wbox(gl, scx + 96, scv - 42, scx + 98, scv + 42, hh, hh + 13, hexc("#ff8a3a") * (0.62 if LAMPS else 0.06))
+        wbox(gl, scx + 96, scv - 42, scx + 98, scv + 42, hh, hh + 13, hexc("#ff8a3a") * (ARGS["grate"] if LAMPS else 0.06))
     wbox(mt, scx + 96, scv - 6, scx + 106, scv + 6, 204, 222, pk(K.BRASS) * 0.7)                      # its latch
     B.lathe(mt, [(40, 0), (46, 18), (42, 52), (26, 66), (10, 70)], tuple(Wp(scx + 24, scv + 48, 414)), hexc("#4c4d54"), segs=12, close_top=True)   # a kettle
     B.tube(mt, [Wp(scx + 62, scv + 48, 446), Wp(scx + 92, scv + 48, 472)], [8.0, 5.0], hexc("#6e6f76"), sides=5)
@@ -636,8 +742,24 @@ def build_rack_chest():
         wbox(mtc, xx - 7, CV0 - 2, xx + 7, CV1 + 2, 0, 177, pk(K.IRON) * 1.2)
     K.tarred_rope(mb, R, Wp(CX1 + 2, CV0 + 36, 112), Wp(CX1 + 2, CV1 - 36, 112), sag=0.3, r=6.0, piece=P12)
     hc = Wp((CX0 + CX1) / 2 + 10, (CV0 + CV1) / 2, 174)
-    B.lathe(mb("clay", P12), [(50, 0), (53, 8), (47, 44), (33, 72), (7, 86), (0.5, 88)], tuple(hc), hexc("#3a3e46"), segs=12)
-    wbox(mb("clay", P12), hc[0] - 4, hc[1] - ZC - 50, hc[0] + 4, hc[1] - ZC + 50, 174 + 60, 174 + 96, hexc("#33363d"))          # its comb
+    if ARGS["helm"] <= 0:                          # the art pass's helmet: a dark dome with a comb, read in the game as a kettle
+        B.lathe(mb("clay", P12), [(50, 0), (53, 8), (47, 44), (33, 72), (7, 86), (0.5, 88)], tuple(hc), hexc("#3a3e46"), segs=12)
+        wbox(mb("clay", P12), hc[0] - 4, hc[1] - ZC - 50, hc[0] + 4, hc[1] - ZC + 50, 174 + 60, 174 + 96, hexc("#33363d"))      # its comb
+        return
+    # (the third polish pass) her helmet, not a second kettle: steel paler than the stove's iron, a flared rim, a dark T
+    # of eye slit and face opening toward the stern (the camera), the comb laid flat over the crown. No draws from R.
+    steel = hexc("#8e8a86") * ARGS["helm"]
+    prof = [(57, 0), (55, 5), (49, 13), (48, 44), (34, 72), (7, 86), (0.5, 88)]
+    B.lathe(mtc, prof, tuple(hc), steel, segs=16)
+    slit = hexc("#121316")
+    eye = [hc + np.array([49.0 * math.cos(t), 49.0 * math.sin(t), 46.0]) for t in np.radians(np.linspace(-130, -50, 9))]
+    B.tube(mtc, eye, 5.5, slit, sides=6)                                                                    # the eye slit
+    B.tube(mtc, [hc + np.array([0.0, -49.0, 44.0]), hc + np.array([0.0, -49.5, 28.0]), hc + np.array([0.0, -50.0, 14.0])],
+           6.5, slit, sides=6)                                                                              # the face opening
+    arc_ = [(41, 58), (34, 72), (20, 81), (7, 86)]
+    crest = ([hc + np.array([0.0, -(r + 3.0), h + 1.0]) for (r, h) in arc_] + [hc + np.array([0.0, 0.0, 91.0])]
+             + [hc + np.array([0.0, r + 3.0, h + 1.0]) for (r, h) in arc_[::-1] + [(48, 44)]])
+    B.tube(mtc, crest, 6.0, steel * 0.8, sides=6)                                                           # the comb, flat over the crown
 
 
 # --------------------------------------------------------------------------- the shell: seen by the light alone

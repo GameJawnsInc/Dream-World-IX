@@ -6,6 +6,8 @@ private_ef 84 validates; a synthetic donor .seq where an emit needs one) and mod
 
 from pathlib import Path
 
+import pytest
+
 from ff9mapkit.models import export as _mexport
 from ff9mapkit.summons import deploy as D
 
@@ -257,24 +259,24 @@ def test_dry_run_allocates_private_ef_against_the_live_occupancy(tmp_path, monke
     game = _game(tmp_path, folders=("FF9CustomMap", "B"))
     live = tmp_path / "FF9CustomMap"
     _register(live, "3DModel 6000 GEO_MON_B0_M000")
-    taken = live.joinpath(*_SFX, "ef018")                      # 18 = the first stock-absent id, ascending
+    taken = live.joinpath(*_SFX, "ef080")                      # 80 = the allocator's first choice
     taken.mkdir(parents=True)
     (taken / "PlayerSequence.seq").write_text("Turn: back\r\n", encoding="utf-8")
-    empty = live.joinpath(*_SFX, "ef037")                      # an EMPTY dir is not occupancy (alloc law)
+    empty = live.joinpath(*_SFX, "ef084")                      # an EMPTY dir is not occupancy (alloc law)
     empty.mkdir()
     mirror = D._dry_run_mirror(live, tmp_path / "scratch")
-    assert sorted(p.name for p in mirror.joinpath(*_SFX).iterdir()) == ["ef018"]
-    marker = list(mirror.joinpath(*_SFX, "ef018").iterdir())
+    assert sorted(p.name for p in mirror.joinpath(*_SFX).iterdir()) == ["ef080"]
+    marker = list(mirror.joinpath(*_SFX, "ef080").iterdir())
     assert len(marker) == 1 and marker[0].stat().st_size == 0     # a name, not the live bytes
     spec = D._resolve_ids(_spec(private_ef=None), mirror, game, out=lambda *a, **k: None)
-    assert spec["private_ef"] == 37                            # skipped the LIVE 18, like the real deploy
+    assert spec["private_ef"] == 84                            # skipped the LIVE 80, like the real deploy
     # end to end through deploy(dry_run=True): the receipt says what the live deploy would do
     from ff9mapkit.summons import export as _sexport
     monkeypatch.setattr(_sexport, "DEFAULT_OUT_DIR", tmp_path / "scratch2")
     res = D.deploy(_hybrid_block(tmp_path, game, private_ef=None), game=str(game), mod_root=str(live),
                    dry_run=True, out=lambda *a, **k: None)
-    assert res["dry_run"] and res["spec"]["private_ef"] == 37
-    assert [p.name for p in taken.iterdir()] == ["PlayerSequence.seq"]      # live ef018 untouched
+    assert res["dry_run"] and res["spec"]["private_ef"] == 84
+    assert [p.name for p in taken.iterdir()] == ["PlayerSequence.seq"]      # live ef080 untouched
 
 
 # ---- a name-pinned, id-less block redeploys onto the id the folder already registers under that name ----
@@ -311,3 +313,20 @@ def test_ledger_append_is_idempotent_on_a_bomd_registry(tmp_path):
     led = D._Ledger(tmp_path / "bk", mod_root=dp.parent)
     assert led.append_dict_line(dp, "3DModel 6201 GEO_MON_B0_M201") is False
     assert dp.read_bytes() == b"\xef\xbb\xbf3DModel 6201 GEO_MON_B0_M201\n"     # untouched, BOM and all
+
+
+def test_the_private_ef_allocator_prefers_the_mild_ids_and_takes_18_last(tmp_path):
+    """It walked the pool ascending and landed on 18, the one id SUMMONS.md warns off (its effect applies
+    instantly). 80 / 84 / 91 first, 18 only when nothing else is left."""
+    game, live = tmp_path / "game", tmp_path / "game" / "F"
+    live.mkdir(parents=True)
+    got = []
+    for _ in D.ABSENT_EF_IDS:
+        ef = D.alloc_private_ef(game, live, 227)
+        got.append(ef)
+        host = live.joinpath(*_SFX, f"ef{ef:03d}")
+        host.mkdir(parents=True)
+        (host / "PlayerSequence.seq").write_text("x", encoding="utf-8")
+    assert got[:3] == [80, 84, 91] and got[-1] == 18 and set(got) == D.ABSENT_EF_IDS
+    with pytest.raises(D.SummonDeployError, match="no free private effect id"):
+        D.alloc_private_ef(game, live, 227)

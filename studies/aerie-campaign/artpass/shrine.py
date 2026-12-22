@@ -34,6 +34,13 @@ THE SUN (gorge.py's header has the gorge's; ``gorge.SUN_LIFT``, the same in both
   - THE LOWER SHELF IS NOT IN THE SADDLE'S SHADOW (the brief asks for it): the face over it looks south-east, the sun
     travels east-north-east, and the face shades only a strip 80 to 105 wide along its own foot. The cleft is: its
     west wall shades the whole of its floor
+
+THE STRONGER PASS (one final: the plate; the lamps-on render beside it at 48 samples, as before). Every face of the
+gorge in this picture takes ``SlabBeds`` (the Watch Steps', copied) on a mesh of 9 through gorge.py's defaulted
+``faces=``/``hang``/``high_face``: the same beds at the same heights, square faces and dark partings, where the massif,
+the prow and both hanging faces read in the game as rounded rolls. The Mist in swells through ``gorge.mist(sea=)`` (the
+Long Ledge's and Flag Stair's settings). A wisp was tried twice and left off (``--wisp 1``). ``--slab 0 --form 0`` gives
+back the fourth pass's picture.
 """
 import json
 import math
@@ -58,7 +65,11 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "sun": 0.0, "lamps": 1.0, "lamp": 1.0, "sky": 1.0, "lime": 1.0}
+ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "sun": 0.0, "lamps": 1.0, "lamp": 1.0, "sky": 1.0, "lime": 1.0,
+        # the stronger pass (0 gives back the fourth pass's): every face of the gorge in square slabs, the Mist in swells
+        "slab": 1.0, "hard": 1.0, "form": 1.0,
+        # the wisp: two tests drew it and both read as a small pale figure in the gorge, so it is off (``--wisp 1`` draws it)
+        "wisp": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -76,6 +87,7 @@ SUN_DIR = (float(K.WIND[0] * math.cos(_el)), float(K.WIND[1] * math.cos(_el)), -
 F = PLN.F
 WX, WN = float(GG.WIDER[0]), float(GG.WIDER[1])       # how much further off the far side is drawn than the plans' shift has it
 MBS = {}
+SPAN, SPAN_MATS = "_span", ("rope", "paint", "wood", "metal", "cloth")    # the cableway's spans and basket (gorge.rigging's span_tag)
 
 
 def mb(mat, piece=0):
@@ -98,6 +110,68 @@ def canvas(x, n, up):
 def where(name, p):
     c, r = canvas(p[0], p[1], p[2])
     print(f"AT {name}: ({p[0]:.0f}, {p[1]:.0f}, {p[2]:.0f}) -> column {float(c):.0f}, row {float(r):.0f}")
+
+
+# --------------------------------------------------------------------------- the stronger pass: the rock in square slabs
+# In the game every face of this side read as ROUNDED ROLLS (the massif behind the shrine a stack of pale pillows, the
+# prow's face round the pulley big rounded lumps, the hanging faces under both lips bands of rolls): under
+# kit.gale_strata's beds is the village's profile, each bed leaning back, undercut over its lower quarter and worn round
+# on top. The Watch Steps' ``SlabBeds`` (the Roost's, copied there and here, not imported) keeps the same beds, joints,
+# proud beds, flutes, master joints and profile (the niche) at the same heights and makes each bed a square face with a
+# narrow dark parting at its foot, on a mesh of 9 (at 18 a parting is a gradient 36 high). The far lip and the high wall
+# take exactly what the Watch Steps gives its own (``hang``, ``high_face``), so the two rooms draw that rock alike.
+class HardBeds(K.GaleStrata):
+    """THIN BEDS ARE HARD (the Roost's ``HardBeds``, as the Watch Steps copied it). The village's bed has a foot weathered
+    back by 42 to 80, a top worn round by 18 and a swell of 30 across it; this takes ``ARGS["hard"]`` of those back out.
+    The same beds at the same heights as ``kit.gale_strata`` gives for the same stream."""
+
+    def offset(self, X, H):
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = super().offset(X, H)
+        w = ARGS["hard"]
+        if w <= 0:
+            return o
+        k, p = self.bed(X, H)
+        ledge = np.maximum(self.ledge_floor + 0.9 * B.fbm(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + w * 0.67 * np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - K.smooth(p / 0.24))
+        o = o + w * 18.0 * K.smooth((p - 0.82) / 0.18)
+        return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5)
+
+
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the Roost's ``SlabBeds``, as the Watch Steps copied it): each bed a square face, a narrow dark
+    parting ``notch`` high and ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed keeps
+    its proud with a square top. The same beds, joints, proud beds, flutes, cracks and profile at the same heights
+    (nothing more is drawn from any stream). ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def offset(self, X, H):
+        if ARGS["slab"] <= 0 or ARGS["hard"] <= 0:
+            return super().offset(X, H)
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = K.GaleStrata.offset(self, X, H)
+        k, p = self.bed(X, H)
+        fb, sm_ = B.fbm, K.smooth
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm_(p / 0.24))
+        o = o + 18.0 * sm_((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm_(p / 0.07)
+            o = o + pr * 0.45 * (sm_((p - 0.6) / 0.4) - sm_((p - 0.9) / 0.1))
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm_(p * th / self.notch)) - self.bevel * sm_((p - 0.9) / 0.1)
+
+
+SLAB = ARGS["slab"] > 0
+HARD = dict(beds=SlabBeds, step=9.0)
+# THE MIST IN SWELLS (the stronger pass): the open sea and the gorge's floor were one flat lavender field in the game's
+# frames (puffs 520 and 230, crease 0.2, top 0.05, form 0.2, calm for 150 round every foot in the open). The Long Ledge's
+# and the Flag Stair's settings: calm for less, deeper swells (the level lowered so it meets the rock where it did), the
+# puffs' sunward tops and lee creases stronger and larger. The gorge's own Mist reads its tones from the same surface
+SEA = dict(crease=0.65, top=0.4, form=0.85, puff=(650.0, 260.0), swell=170.0, foot=70.0) if ARGS["form"] > 0 else None
 
 
 # --------------------------------------------------------------------------- the flight down the face
@@ -131,7 +205,8 @@ def build_cleft():
     black = hexc("#020203")        # (at #15161a the sky's fill made the slot a saturated blue panel in the game's frame)
     far_n = C_END + 150.0
     for k, (line) in enumerate(([(CX0, float(PLN.face_z(CX0)) - 30.0), (CX0, far_n)], [(CX1, far_n), (CX1, float(PLN.face_z(CX1)) - 30.0)])):
-        st = K.gale_strata(rng, HS - H0 + 30.0, far_n - float(PLN.face_z(CX0)), z0=H0 - 14.0, **dict(GG.BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
+        st = (SlabBeds if SLAB else K.gale_strata)(rng, HS - H0 + 30.0, far_n - float(PLN.face_z(CX0)), z0=H0 - 14.0,
+                                                    **dict(GG.BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
         tmp = B.MB()
         K.cliff(lambda _m, _p=0: tmp, rng, line, H0 - 14.0, HS, side="right", st=st, batter=0.1, relief=12.0, facets=(160.0, 380.0), corner=10.0, lichen=0.05,
                 streaks=0.8, pin_top=30.0)
@@ -256,8 +331,48 @@ def build_things():
     # WHAT THE BIRDS LEAVE (the brief, item 6: white streaks on a ledge of the far wall): where the far wall is in the
     # massif's shadow, north of the bridge line (white on sunlit limestone does not show)
     if ARGS["lime"] > 0:
-        for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 250.0), (760.0, 1700.0, 360.0)):
-            K.bird_lime(mb, rng, far, GG.s_near(far, x + WX, n + WN), h, spread=70.0, count=(4, 7), length=(110.0, 320.0), width=(10.0, 20.0))
+        for (x, n, h) in ((830.0, 1050.0, 330.0), (790.0, 1350.0, 60.0), (760.0, 1700.0, 180.0)):
+            # a splashed crust under the perch (overlapping lumps, kit.pads), then two or three thin dribbles out of it,
+            # each from its own height: nine to thirteen broad strips hung in a row from the lip (the second polish pass)
+            # read in the game as a curtain over the bed's nose
+            s = GG.s_near(far, x + WX, n + WN)
+            m = int(rng.integers(24, 31))
+            crust = [far.at(s + rng.normal(0.0, 44.0), h - abs(rng.normal(0.0, 55.0)), out=6.0) for _ in range(m)]
+            K.pads(mb("lime"), [q for q, _ in crust], rng.uniform(30.0, 58.0, m), 3.0, crust[0][1], hexc(K.BIRD_LIME) * rng.uniform(0.9, 1.0, (m, 1)), rng,
+                   lump=0.45, rings=3, segs=7)
+            for _ in range(int(rng.integers(2, 4))):      # each dribble on its own, apart, from its own height
+                K.bird_lime(mb, rng, far, s + rng.uniform(-120.0, 120.0), h - rng.uniform(20.0, 110.0), spread=1.0, count=(1, 1), length=(200.0, 440.0),
+                            width=(18.0, 32.0), out=8.5, mat="lime")
+
+
+# --------------------------------------------------------------------------- the wisp (the stronger pass)
+def build_wisp():
+    """A WISP RISING (the brief, item 6; the stronger pass): vapour the wind lifts up the gorge's windward wall, north
+    of the bridge line where that wall is in the massif's shadow and has gone dark and blue with depth. Not a plume
+    (``gorge.mist(wisp=True)``, the first finals' try, stood in the gorge as a white figure): THIN (90 across at its
+    foot), climbing on a slant with the wind's north (the wall runs north, so on the picture it leans), its foot the
+    gorge's own deep Mist colour rising out of the Mist and its upper part the Mist's body colour, against dark rock
+    only; its top well under the rows where the bird lime is. OFF (``--wisp 1`` draws it): on both full-size tests its
+    foot was lost in the channel's Mist and its upper part read as a small pale figure standing in the gorge."""
+    if ARGS["wisp"] <= 0:
+        return
+    far = G.faces["far"]
+    rng = np.random.default_rng(317066)
+    a, _n = GG.on_face(far, 800.0 + WX, 1150.0 + WN, -1170.0, out=120.0)
+    b, _n = GG.on_face(far, 760.0 + WX, 1950.0 + WN, -560.0, out=30.0)
+    # (the first test, 90 across, 740 high and 370 north, was a pale upright column: a figure. Thinner, thin vapour all
+    # but its foot, and drawn out north so it leans on the picture)
+    steps = 16
+    f = (np.arange(steps) + 0.5) / steps
+    P = a + (b - a) * f[:, None] + rng.normal(0, 10.0, (steps, 3)) * np.array([1.0, 1.0, 0.0])
+    w = 64.0 * (1.1 - 0.6 * f)
+    dz = abs(b[2] - a[2]) / steps
+    lo, hi = GG.GORGE_BODY * 1.04, K.col("mist") * MIST_VALUE * 0.95
+    for k in range(steps):
+        c = K.lerp(lo, hi, float(sm((f[k] - 0.05) / 0.45)))
+        K.mist_wisps(mb, rng, [P[k]], size=(w[k], w[k]), shape=(1.0, 1.6, 1.3 * dz / w[k]), colour=c, mat="mist_wisp" if f[k] < 0.15 else "mist_thin")
+    where("the wisp's foot", a)
+    where("the wisp's top", b)
 
 
 # --------------------------------------------------------------------------- the light
@@ -282,17 +397,18 @@ def build_lights(flame):
 
 
 def main():
-    G.near_rock()
-    G.far_rock()
+    G.near_rock(faces={k: HARD for k in ("near", "se", "massif")} if SLAB else None)
+    G.far_rock(hang=HARD if SLAB else None, high_face=HARD if SLAB else None, faces={k: HARD for k in ("rim", "bank")} if SLAB else None)
     G.near_bridge()
     G.far_bridge()
-    G.rigging()
-    G.mist(value=MIST_VALUE)
+    G.rigging(span_tag=SPAN)
+    G.mist(value=MIST_VALUE, sea=SEA)
     build_flight()
     build_cleft()
     sh, flame, base = build_shrine()
     build_flags(sh)
     build_things()
+    build_wisp()
     for key in ("posts", "pulley", "far_post", "winch", "basket"):
         part = G.parts.get(key)
         if key == "posts":
@@ -308,7 +424,17 @@ def main():
             where("the basket's spreader", part["spreader"][0])
     print("THE GAP: %.0f from the stub's end to the far lip (a person is %.0f); the bridge's span was %.0f" % (GG.gap()[0], K.PERSON, GG.gap()[1]))
     MATS = GG.materials(K.materials(), MIST_VALUE)
+    # the birds' streaks are whitewash that throws no shadow: 8 off the face (so the beds' noses do not cut them), each
+    # strip shaded the face beside it from the sky, and the pale strips with a dark line down each read as folded cloth
+    MATS["lime"] = MATS["whitewash"]
+    # the cables' spans and the basket throw no shadow either (the fourth polish): from the lower shelf the basket's
+    # shadow was a navy block, and the cables' two dark lines, on the far ledge's sunlit foot under the winch
+    for m in SPAN_MATS:
+        MATS[m + SPAN] = MATS[m]
+    K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",) + tuple(m + SPAN for m in SPAN_MATS)
     K.build(MBS, MATS)
+    if ARGS["wisp"] > 0:
+        S.sc.cycles.transparent_max_bounces = 32              # the wisp is lumps behind lumps (the stronger pass)
     build_lights(flame)
     # the lamp's layer: its flame, how far its pool reaches, and the floor spot that gives the layer its depth (the
     # plinth's front edge: the pool lies on the plinth and the cairn, behind anybody who can stand before the shrine)

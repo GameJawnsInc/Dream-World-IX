@@ -105,7 +105,10 @@ An ordinary instance root junctions the engine's folders to the install, so it c
 `engine_root.py` builds one that can, at `C:/gd/ff9-inst/rebased`: 5.7 GB of real copies (the game's archives, and
 everything upstream's deploy list installs, taken from the build alone) plus junctions for the big shared folders. It
 keeps the instance tool's claim, armed launch, parked `[Netsync]` and teardown. `--mods` links the install's mod
-folders and keeps its `FolderNames`; without it the root runs the bare game. Drive it only through `boot` (a plain
+folders and keeps its `FolderNames`; without it the root runs the bare game.
+**Both roots (`rebased`, `rebased-guest`) were DELETED on 2026-12-19 to free disk (the move is done); `engine_parser_oracle.py`
+and the eb-container plan's case read them, so rebuild one with `engine_root.py` first.** Each held 14 junctions into the live install:
+unlink them non-recursively before deleting a root, or a recursive delete empties the live mod folders. Drive it only through `boot` (a plain
 `play.py --instance` refuses the root, by design). Tear it down ONLY with `engine_root.py teardown`.
 
 What the two boots showed, and no more than this: the harness agent answers on protocol 5, saves are sandboxed, the

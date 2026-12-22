@@ -78,6 +78,16 @@ THE CORNER. The path's face where the lip turns north (the picture's bottom-righ
 was the darkest thing in the picture, a hole at its edge (hex 2e354b). One soft light in the Mist's colour from out
 over the drop fills it (FILL): hex 5c5e74 in the picture, beside hex 656477 for the shaded face under the west lip at
 the same depth. Nothing else takes light from it (the path's floor 1.00 of what it was, the south face beside it 1.07).
+(Third polish pass: FILL 600 to 750, the corner's last game pixels hex 5e6075 to hex 636579.)
+
+THE STRONGER PASS (a fresh lamps pair from one paint). Every face but the block takes slabs() on its own beds, joints and
+benches, the slope's three faces, the middle level's front, the lip and the south face on rows 9 high (FINE): in the game
+the slope on the right was a row of white pillows under the moss and rounded rolls under the sentry, the tall wall top
+left a stack of rounded lumps, the path's face rounded bands. The Mist is held calm for 70 round each foot, not 150, with
+deeper swells (SEA_SWELL, its level lowered so it meets the rock where it did) and stronger, larger puffs (SEA): in the
+gap between the two faces it was one flat lavender field. What the door's builder draws after the lamp niche takes a
+stream of its own, so the lamps-on and lamps-out renders differ at the flame and nowhere else. ``--slab 0 --form 0
+--door 0`` gives back the fourth pass's rock, Mist and door.
 
 WHAT THE AUDIT DECIDED (occlusion.py on the blockout): every line from the post crosses in front of the top level, and
 the pole at the path's far end stood in front of floor. Each line is a front piece; the pole is gone (the lowest line
@@ -105,7 +115,8 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "lamps": 1.0}
+ARGS = {"cloud": 1.0, "lamps": 1.0,
+        "slab": 1.0, "form": 1.0, "door": 1.0}      # the stronger pass: 0 gives back the fourth pass's rock, Mist, door stream
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -126,7 +137,7 @@ KERB = 52.0                         # a flight's kerb: the flights' blocks are t
 S2Z, S3Z = 740.0, 1085.0            # the second and third shelves of the slope on the right
 BENCH = 730.0                       # the bench west of the middle level
 LAMP = 750.0                        # the door lamp's light: in the cliff's shade it must warm the gate front without bleaching it
-FILL = 600.0                        # the soft light that fills the path's face at the picture's bottom-right corner
+FILL = 750.0                        # the soft light that fills the path's face at the picture's bottom-right corner
 STREAM_H, STREAM_L = 555.0, 950.0   # the parted line's streaming half: its tie's height on the post, and the cord left
 STREAM_WIND = (math.cos(math.radians(10.0)), math.sin(math.radians(10.0)), 0.17)    # its own direction: a little north of east, climbing
 OVER = 5.0                          # how far a floor laps the lip of the face below it (so no sight line passes between them)
@@ -213,17 +224,20 @@ def rounded(line, step, corner, side):
     return P, np.stack([-T[:, 1], T[:, 0]], -1) * (1.0 if side == "left" else -1.0)
 
 
-def standing(rng, line, foot, top, *, batter, step=18.0, corner=90.0, pin_top=110.0, **kw):
+def standing(rng, line, foot, top, *, batter, step=18.0, corner=90.0, pin_top=110.0, slab=False, **kw):
     """A standing face (kit.cliff) whose TOP EDGE is known beforehand, so the shelf on top of it can be built to that
     edge: ``foot`` and ``top`` are functions (x, n); ``top`` is read at the top edge itself (the line moved back by the
     batter times the height). Returns (the Face, its top edge (K, 2), its tops (K,)); the edge it returns stands OVER
-    out past the face's own, so the shelf built to it laps the face and no sight line passes between the two."""
+    out past the face's own, so the shelf built to it laps the face and no sight line passes between the two.
+    ``slab``: its bedding (given, or the one kit.cliff would make for itself from ``rng``) in square slabs (slabs())."""
     P, Nn = rounded(line, step, corner, "right")
     ft = np.broadcast_to(np.asarray(foot(P[:, 0], P[:, 1]), float), (len(P),)).copy()
     tp = np.broadcast_to(np.asarray(top(P[:, 0], P[:, 1]), float), (len(P),)).copy()
     for _ in range(2):
         e = P - Nn * (batter * (tp - ft))[:, None]
         tp = np.broadcast_to(np.asarray(top(e[:, 0], e[:, 1]), float), (len(P),)).copy()
+    if slab:
+        kw["st"] = slabs(kw.get("st") or K.strata(rng, float(tp.max()) - float(ft.min()), float(K._round_line(line, step, corner)[1][-1])))
     f = K.cliff(mb, rng, line, lambda x, n: ft, lambda x, n: tp, side="right", batter=batter, step=step, corner=corner, pin_top=pin_top, **kw)
     return f, P - Nn * (batter * (tp - ft) - OVER)[:, None], tp
 
@@ -236,7 +250,49 @@ def anchor(face, x, n, h, out=10.0):
     return face.at(s_near(face, x, n), h, out=out)[0]
 
 
+def slabs(st, notch=0.1, cut=34.0, bevel=8.0, rough=12.0):
+    """The same bedding (the same beds, joints and colours: nothing more is drawn from its stream) with each bed's
+    face square: no lean back, no undercut swelling over its lower quarter, no worn round top, only a narrow ``notch``
+    (share of the bed) ``cut`` deep at its foot and a small ``bevel`` at its top, and less ``rough``. Seen end-on, the
+    village's profile makes every bed a rounded roll; this makes it a slab with a dark parting under it (fourth polish
+    pass, for the block's south end)."""
+    base = type(st)
+
+    class Slabs(base):
+        def offset(self, X, H):
+            X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+            k, p = self.bed(X, H)
+            fb = self.B.fbm
+            o = self.out[k] - cut * (1 - sm(p / notch)) - bevel * sm((p - 0.9) / 0.1)
+            jd, blk, dep = self._joints(X, H, k, p)
+            o = o + blk - self.jd * dep * np.clip(1 - jd / self.jw, 0, 1) ** 1.5
+            return o + rough * (fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5) + 4.0 * (fb(X / 33.0, H / 33.0 + self.seed, 2, 5) - 0.5)
+    st.__class__ = Slabs
+    return st
+
+
+def own_strata(rng, line, foot, top, corner, step=18.0):
+    """The bedding ``kit.cliff`` would make for itself from ``rng`` (the same call at the same point of the stream), so a
+    face that took the default can be given ``slabs()`` with every later draw as it was (the Cloister's, copied)."""
+    P, s = K._round_line(line, step, corner)
+    ft = np.asarray(foot(P[:, 0], P[:, 1]) if callable(foot) else foot, float)
+    tp = np.asarray(top(P[:, 0], P[:, 1]) if callable(top) else top, float)
+    return K.strata(rng, float(np.max(tp)) - float(np.min(ft)), float(s[-1]))
+
+
+def slab_if(st):
+    """slabs() when the stronger pass's rock is on (``--slab 0`` gives back the fourth pass's rolls)."""
+    return slabs(st) if SLAB else st
+
+
 # --------------------------------------------------------------------------- the faces
+# THE STRONGER PASS: every face but the block (already slabs) takes slabs() on its own beds, joints and benches from its own
+# stream. In the game the slope on the right was a row of white pillows under the moss and rounded rolls under the sentry,
+# the tall wall top left a stack of rounded lumps, and the path's face below the lip rounded bands
+SLAB = ARGS["slab"] > 0
+# the slope's three faces, the middle level's front, the lip and the south face on rows 9 high (ARTPASS.md: thin beds want
+# a fine mesh; at 18 a block on the slope was still a pillow and a bed under the lip a rounded band)
+FINE = 9.0 if SLAB else 18.0
 FACES = {}
 
 
@@ -245,26 +301,37 @@ def build_faces():
         return np.random.default_rng(31704100 + k)
     mist = K.mist_fade(MIST, SWELL, over=450.0)
     # below the path: the lip, then the face going into shade and blue, and into the Mist
-    FACES["lip"] = K.cliff(mb, rng(1), LIP, MIST - 400.0, 0.0, side="right", hang=True, batter=0.12, benches=(-330.0, -900.0, -1500.0),
+    r1 = rng(1)
+    FACES["lip"] = K.cliff(mb, r1, LIP, MIST - 400.0, 0.0, side="right", hang=True, batter=0.12, benches=(-330.0, -900.0, -1500.0),
                            bench_w=(50.0, 170.0), relief=60.0, facets=(280.0, 760.0), corner=46.0, shade=(0.0, -420.0, 0.8), mist=mist,
-                           lichen=0.25, streaks=0.5, pin=120.0)
-    # the massif's south face, west of the path: from the middle level's height down into the Mist
-    FACES["south"] = K.cliff(mb, rng(2), SFACE, MIST - 400.0, MID, side="left", hang=True, batter=0.12, benches=(-260.0, -820.0),
+                           lichen=0.25, streaks=0.5, pin=120.0, step=FINE, st=slab_if(own_strata(r1, LIP, MIST - 400.0, 0.0, 46.0, FINE)))
+    # the massif's south face, west of the path: from the middle level's height down into the Mist. In thin level beds
+    # like the block on it (third polish pass: on the cliff's own thick ones it read in the game as stacked pillows under
+    # the block's nose). The default bedding's draws are still made from its stream, into nothing, so its facets and
+    # benches' widths are drawn as before; the beds take a stream of their own
+    r2 = rng(2)
+    K.strata(r2, MID - (MIST - 400.0), float(K._round_line(SFACE, 18.0, 60.0)[1][-1]))
+    FACES["south"] = K.cliff(mb, r2, SFACE, MIST - 400.0, MID, side="left", hang=True, batter=0.12, benches=(-260.0, -820.0),
                              bench_w=(60.0, 200.0), relief=70.0, facets=(300.0, 800.0), corner=60.0, shade=(330.0, -300.0, 0.85), mist=mist,
-                             lichen=0.3, streaks=0.6, pin=120.0)
-    # the block above it, up to the bench
+                             lichen=0.3, streaks=0.6, pin=120.0, step=FINE,
+                             st=slab_if(K.strata(rng(17), MID - (MIST - 400.0), 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0))))
+    # the block above it, up to the bench: in thin level beds like the middle level's front beside it (second polish
+    # pass: on the cliff's own thick ones it read as rounded lumps in the game; the beds take a stream of their own).
+    # Fourth polish pass: its south end, end-on, still read as rolls: square slabs (slabs()) on rows 9 high
     fb, eb, tb = standing(rng(3), BLOCK, lambda x, n: np.full(np.shape(x), MID - 60.0), bench_z, batter=0.10, relief=32.0, facets=(220.0, 560.0),
-                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0)
+                          corner=30.0, lichen=0.5, streaks=0.5, pin_top=90.0, step=9.0,
+                          st=slabs(K.strata(rng(16), 560.0, 4400.0, out=(-22.0, 28.0), band=(80.0, 170.0)), notch=0.06, cut=40.0, bevel=4.0, rough=8.0))
     # the middle level's front: living rock, cut by the lower flight
     st = K.strata(rng(4), 380.0, 1100.0, out=(-20.0, 26.0), band=(70.0, 150.0))
-    FACES["midwall"] = K.cliff(mb, rng(4), MIDWALL, -12.0, MID, side="right", batter=0.08, relief=26.0, facets=(200.0, 520.0), corner=16.0, st=st,
-                               lichen=0.3, streaks=0.5, pin_top=100.0)
+    FACES["midwall"] = K.cliff(mb, rng(4), MIDWALL, -12.0, MID, side="right", batter=0.08, relief=26.0, facets=(200.0, 520.0), corner=16.0,
+                               st=slab_if(st), step=FINE, lichen=0.3, streaks=0.5, pin_top=100.0)
     f1, e1, t1 = standing(rng(5), F1, lambda x, n: np.full(np.shape(x), -12.0), s1z, batter=0.10, relief=38.0, facets=(220.0, 620.0), corner=70.0,
-                          lichen=0.25, streaks=0.4, st=K.strata(rng(15), 620.0, 2400.0, out=(-24.0, 30.0), band=(80.0, 180.0)))
+                          step=FINE,
+                          lichen=0.25, streaks=0.4, st=K.strata(rng(15), 620.0, 2400.0, out=(-24.0, 30.0), band=(80.0, 180.0)), slab=SLAB)
     f2, e2, t2 = standing(rng(6), F2, lambda x, n: np.where(x < 352.0, MID, s1z(x, n)) - 12.0, lambda x, n: np.full(np.shape(x), S2Z), batter=0.12,
-                          relief=52.0, facets=(260.0, 720.0), corner=90.0, lichen=0.3, streaks=0.5)
+                          step=FINE, relief=52.0, facets=(260.0, 720.0), corner=90.0, lichen=0.3, streaks=0.5, slab=SLAB)
     f3, e3, t3 = standing(rng(7), F3, lambda x, n: np.where((x < 0.0) & (n > 820.0), TOP, S2Z) - 12.0, lambda x, n: np.full(np.shape(x), S3Z),
-                          batter=0.12, relief=46.0, facets=(260.0, 720.0), corner=80.0, lichen=0.3, streaks=0.5)
+                          batter=0.12, step=FINE, relief=46.0, facets=(260.0, 720.0), corner=80.0, lichen=0.3, streaks=0.5, slab=SLAB)
     # the shoulder (low beside the middle level) and the tall wall: its south end, the back wall, the wall behind the net
 
     def w_foot(x, n):
@@ -273,10 +340,11 @@ def build_faces():
 
     def no_gate(x, n, h):                                    # the gate front stands in the alcove: no rock through it
         return ~((x > -1078.0) & (x < -522.0) & (n > 1300.0) & (h < TOP + 940.0))
-    f4 = K.cliff(mb, rng(8), F4, w_foot, 2600.0, side="right", batter=0.14, benches=(1560.0, 2080.0), bench_w=(110.0, 260.0), relief=80.0,
-                 facets=(330.0, 880.0), corner=78.0, lichen=0.45, streaks=0.6, keep=no_gate)
+    r8 = rng(8)
+    f4 = K.cliff(mb, r8, F4, w_foot, 2600.0, side="right", batter=0.14, benches=(1560.0, 2080.0), bench_w=(110.0, 260.0), relief=80.0,
+                 facets=(330.0, 880.0), corner=78.0, lichen=0.45, streaks=0.6, keep=no_gate, st=slab_if(own_strata(r8, F4, w_foot, 2600.0, 78.0)))
     fs, es, ts = standing(rng(9), SHOULDER, lambda x, n: np.full(np.shape(x), TOP - 12.0), lambda x, n: np.full(np.shape(x), SHOULDER_Z), batter=0.14,
-                          relief=70.0, facets=(300.0, 800.0), corner=78.0, lichen=0.45, streaks=0.6, pin_top=150.0)
+                          relief=70.0, facets=(300.0, 800.0), corner=78.0, lichen=0.45, streaks=0.6, pin_top=150.0, slab=SLAB)
     FACES.update(f1=f1, f2=f2, f3=f3, block=fb, wall=f4, shoulder=fs, e1=e1, e2=e2, e3=e3, ew=eb, e4=es)
 
 
@@ -416,6 +484,11 @@ def build_door():
     A.box(mb("dressed"), ((x0 + x1) / 2, n - 8.0, TOP + 160.0), (x1 - x0 + 44.0, 44.0, 20.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.05)
     K.bur_door(mb, rng, (DOOR[0], n - 18.0, TOP), (0.0, -1.0), width=420.0, height=680.0, open_deg=72.0, lamp=False)
     flame = K.lamp_niche(mb, rng, (DOOR[0], n - 4.0, TOP + 680.0 + 95.0), (0.0, -1.0), w=104.0, h=132.0, lit=LAMPS)
+    if ARGS["door"] > 0:
+        # (the stronger pass: kit.lamp_niche draws its flame from the stream only when lit, so what was drawn after it came
+        # out a little different in the lamps-on and lamps-out renders: a faint speckle on the tile cap in the lamp's layer.
+        # What follows takes a stream of its own, the same in both)
+        rng = np.random.default_rng(3170431)
     K.scallop_coping(mb, rng, (x0 - 16.0, n - 2.0), (x1 + 16.0, n - 2.0), top, lobe=72.0, proud=32.0, back=170.0)
     K.tile_cap(mb, rng, ((x0 + x1) / 2, n + 66.0, top - 4.0), (322.0, 150.0), 210.0, box=5.0, scale=38.0)
     # what the gate's keepers have left by it: a jar, a basket; cushion plants at the alcove's foot
@@ -605,19 +678,29 @@ def build_plants():
 
 
 # --------------------------------------------------------------------------- the Mist
+# THE STRONGER PASS: the fourth pass's sea (puffs 300 and 135, crease 0.15, top 0.1, form 0.3, held calm for 150 round
+# every 280 of both faces' feet) was one flat lavender field in the gap between the two faces: the calm round the feet
+# covered most of what the camera sees, and what was left had no form. Calm for less round each foot, and the puffs'
+# sunward tops and lee creases stronger and larger, so it reads as swells far down
+FOOT_R = 70.0 if ARGS["form"] > 0 else 150.0
+SEA_SWELL = 170.0 if ARGS["form"] > 0 else SWELL     # its swells deeper; its level lowered so that it meets the rock where it did
+SEA = (dict(crease=0.65, top=0.4, form=0.85, puff=(650.0, 260.0)) if ARGS["form"] > 0 else
+       dict(crease=0.15, top=0.1, form=0.3, puff=(300.0, 135.0)))
+
+
 def build_mist():
     rng = np.random.default_rng(317048)
     # where rock goes into it: along the feet of the massif's south face and of the path's own face
-    zs = MIST + 1.75 * SWELL
+    zs = MIST + 1.75 * SWELL                                 # (where the faces' fade holds the surface: unchanged)
     feet = []
-    for key, r in (("south", 150.0), ("lip", 150.0)):
+    for key, r in (("south", FOOT_R), ("lip", FOOT_R)):
         f = FACES[key]
         for sv in np.arange(0.0, min(float(f.s[-1]), 4200.0), 280.0):
             q, _n = f.at(sv, zs)
             feet.append((float(q[0]), float(q[1]), r))
     # (this camera sees only the corner of it west of the path, 6,000 off: small puffs, and a box no bigger than that)
-    K.mist_sea(mb, rng, MIST, (-3600.0, -3400.0, 200.0, 1400.0), eye=EYE, swell=SWELL, puff=(300.0, 135.0), step=32.0, feet=feet,
-               towers=[(-1900.0, -1250.0, 260.0, 150.0)], crease=0.15, top=0.1, form=0.3, value=MIST_VALUE)
+    K.mist_sea(mb, rng, MIST - 1.5 * (SEA_SWELL - SWELL), (-3600.0, -3400.0, 200.0, 1400.0), eye=EYE, swell=SEA_SWELL, step=32.0, feet=feet,
+               towers=[(-1900.0, -1250.0, 260.0, 150.0)], value=MIST_VALUE, **SEA)
 
 
 def main():

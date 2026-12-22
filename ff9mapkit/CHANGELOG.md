@@ -14,6 +14,46 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - `build` and `lint` refuse a scene of more than 256 overlays. The game numbers them in one byte, so the 257th silently
   replaced the first layer, the whole picture. Before, only a room with a `[[gauge]]` was checked.
 
+### Fixed — an undo script edits only the game folder its deploy wrote to
+
+- `revert_deploy_<id>.py` looked up the default install when it ran, so undoing a deploy made with `--game X` edited
+  the default install, and the next deploy of that slot ran it. The script now records its game folder, and stops
+  without writing if that folder is gone.
+- A deploy no longer runs a slot's earlier undo script when that script belongs to another game folder. The script is
+  kept as `kept_revert_<id>_<key>.py` and comes back when you deploy to its folder again. Undo scripts from before
+  this version do not record a folder; they still act on the default install, and run only for deploys there.
+
+### Fixed — deploy checks, commands and messages that were wrong
+
+- `battle-deploy --trigger-field` on a field whose encounter cannot be repointed stops before it changes anything. It
+  used to stop half way, with files and the scene registration in the game and no undo script.
+- `battle-import --fork-scene` told you to use `--trigger-field 5000`, the new scene's id. The option takes a field
+  id, and the message and the `battle.toml` header now say so. A plain import's `battle.toml` points at
+  `--fork-scene` for a new scene instead of saying the kit cannot make one.
+- The Workspace says that a field's first deploy, in place included, needs a game relaunch.
+- `deploy-campaign --mod-folder X` prints X on its InstallationPath line. The installed file was already right.
+- A `[[summon]]` with no `private_ef` gets 80, 84 or 91 first, and 18 (which applies the effect instantly) last.
+- The Character id hint says blank means 12. Mint from model says a minted id brings no clips of its own, and Dump
+  editable clips says where the files go. The Suggest a test room tooltip no longer promises one camera.
+
+### Fixed — two commands and nine messages the tutorial fact-check found
+
+- `pack` refuses a folder that is not a mod, and the game's own folder. It zipped anything and said "packed". It
+  still packs, with a warning, a folder with no `ModDescription.xml` and one that no longer matches its last finished
+  build; a build that stopped part-way leaves both.
+- `fork-report`'s Suggested authoring now gives the mode its Verdict recommends. A story field's report recommended
+  `--verbatim` above a `--native` command.
+- The Models tab said edits to a playable character's animset survive a re-deploy. They do only when **Animset edits
+  (.glb)** names the edited file, and the tab now says so.
+- The check for a flag that nothing sets names chests, choices and cutscenes as well as events.
+- `model-import`, `model-anim` and `playable-anims` name **~ → Go → Reload + animations** as well as a relaunch.
+- `world-terrain --help` says a world reload shows the edit; only a new mod folder needs a relaunch.
+- The Import tab, the Script tree and the logic map say a fork warped to from a save uses that save's story progress.
+- `find-rooms` no longer promises one screen per room, and explains its `scroll` and `2cam` marks.
+- The `journeys.toml` from `reference-arcs --emit` no longer asks you to fill in the link rows: warps between arcs
+  connect themselves at deploy.
+- `summon-reskin`'s texture messages said none of the 156 shared-cell pairs hold the same bytes. Two do, both on Ark.
+
 ### Added — a boat of your own on the world map
 
 - `world-boat --mod-folder F --at X,Z --name NAME` places a boardable boat (the Blue Narciss hull) on water by a

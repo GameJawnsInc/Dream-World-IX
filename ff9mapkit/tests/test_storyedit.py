@@ -258,7 +258,8 @@ def test_highgale_edits_round_trip_through_its_own_file(tmp_path):
     assert last >= 0
     ed.replace_line(s, "scene", "S05", 0, last, ed.make_line("say", who="Steiner", text="A Knight of Pluto does not lean!"))
     ed.insert_line(s, "talk", "B9", None, 2, ed.make_line("say", who="Steiner", text="Then run!"))
-    assert ed.move_beat(s, "scene", "S07", -1)
+    movable = next(b["id"] for b in s["scene"] if ed.can_move_beat(s, "scene", b["id"], -1))     # any: the owner cuts scenes too
+    assert ed.move_beat(s, "scene", movable, -1)
     ed.set_beat(s, "scene", "S13", "note", "the centre of the story (edited)")
     out = tmp_path / "story.toml"
     storyfile.save(out, s)

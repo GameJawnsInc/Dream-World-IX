@@ -34,8 +34,8 @@ z = 1891
 
 [[layers]]               # front piece 10: gate, depth slice 4 of 16
 image = "art/front_gate__03.png"
-position = [211, 62]
-size = [80, 44]
+position = [211, 63]
+size = [80, 43]
 z = 1906
 
 [[layers]]               # front piece 10: gate, depth slice 5 of 16
@@ -46,14 +46,14 @@ z = 1921
 
 [[layers]]               # front piece 10: gate, depth slice 6 of 16
 image = "art/front_gate__05.png"
-position = [214, 91]
-size = [71, 29]
+position = [214, 96]
+size = [71, 24]
 z = 1936
 
 [[layers]]               # front piece 10: gate, depth slice 7 of 16
 image = "art/front_gate__06.png"
-position = [214, 102]
-size = [70, 30]
+position = [214, 103]
+size = [70, 29]
 z = 1951
 
 [[layers]]               # front piece 10: gate, depth slice 8 of 16
@@ -64,8 +64,8 @@ z = 1966
 
 [[layers]]               # front piece 10: gate, depth slice 9 of 16
 image = "art/front_gate__08.png"
-position = [213, 112]
-size = [69, 28]
+position = [213, 116]
+size = [69, 24]
 z = 1981
 
 [[layers]]               # front piece 10: gate, depth slice 10 of 16
@@ -95,13 +95,13 @@ z = 2040
 [[layers]]               # front piece 10: gate, depth slice 14 of 16
 image = "art/front_gate__13.png"
 position = [213, 151]
-size = [63, 19]
+size = [62, 19]
 z = 2055
 
 [[layers]]               # front piece 10: gate, depth slice 15 of 16
 image = "art/front_gate__14.png"
-position = [213, 158]
-size = [61, 25]
+position = [214, 158]
+size = [59, 25]
 z = 2070
 
 [[layers]]               # front piece 10: gate, depth slice 16 of 16
@@ -317,7 +317,7 @@ z = 1886
 [[layers]]               # front piece 13: store, depth slice 7 of 8
 image = "art/front_store__06.png"
 position = [308, 224]
-size = [24, 30]
+size = [38, 30]
 z = 1901
 
 [[layers]]               # front piece 13: store, depth slice 8 of 8
@@ -328,8 +328,8 @@ z = 1915
 
 [[layers]]               # the gate's light, added over what lies behind it
 image = "art/light_gate.png"
-position = [200, 76]
-size = [103, 121]
+position = [200, 70]
+size = [102, 127]
 z = 1874
 shader = "PSX/FieldMap_Abr_1"
 

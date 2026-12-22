@@ -81,9 +81,17 @@ possible at the end.**
 **The hunters.** Alexandrian loyalists who never accepted Garnet, led by Commander Eisenhild. To them the
 deserters lost the war, and the pardon means nothing. They find the Heights by **following Steiner**.
 
-**The mistaken signal.** After she confesses, the captain has her lookout flash *"we mean you no harm"*
-toward the monastery in old Alexandrian mirror code. The Burmecians cannot read it, take it for an attack
-signal, and arm. A peace signal starts the standoff.
+**The double agent (owner, 2026-12-21).** Rill, Sir Corvin's trainee on the terraces, is posted at the shrine at
+night to spy on the spur. Rill met the soldiers there over the grain, has helped them unload it ever since, and
+started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would attack over the cable if
+he knew of it. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
+never told Rill that her company marched on Burmecia.
+
+**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Her
+lookout signals ahead, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
+fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. Then the hunters land and
+drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
+standoff.
 
 ### The path of play
 
@@ -91,11 +99,11 @@ signal, and arm. A peace signal starts the standoff.
 |---|---|---|---|
 | 1 | **Arrival.** The basket lift brings Freya and Steiner up out of the Mist. The sentry crosses spears at Steiner's armour; Freya vouches for him. | M1 | `arrived` |
 | 2 | **The monastery.** Freya brings the news of Burmecia. They do not trust it, and will not come down while "the outpost" watches the path. Sir Corvin wants to strike first. Mother Ondine asks Freya to find out what the soldiers want. | M2, M4 | `ondine_asked` |
-| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge (grease on the wheel). The long way round through the Windpipe and the Roost. | P1-P5 | `cable_found` |
+| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge. The long way round through the Windpipe and the Roost. | P1-P5 | `shrine_seen` |
 | 4 | **The Stormroc.** The flock scatters. | P5 | `stormroc_down` |
 | 5 | **Thistle Spur.** The sentry panics at Steiner's armour. Sir Konrad. The captain turns down the pardon: she will not go home forgiven while the people she wronged still hide. She admits she marched on Burmecia, with Freya standing in front of her. | P6, G1-G3 | `hilde_confessed` |
-| 6 | **The signal.** Lotte flashes the peace message. | G4 | `peace_signal` |
-| 7 | **ATE (Active Time Event).** At the Bells, Mother Ondine sees the flashes; Sir Corvin arms the knights. | M2 (shown from G4) | `bells_armed` |
+| 6 | **The signal.** Hilde will go over with Freya and tell them herself. Lotte flashes ahead to Rill, the one Burmecian who can read it. | G4 | `peace_signal` |
+| 7 | **ATE (Active Time Event).** At the Bells, Rill runs to fetch Mother Ondine and is found out; Sir Corvin arms the knights for the shrine. | M2 (shown from G4) | `bells_armed` |
 | 8 | **The hunters land.** Lotte spots their airship coming up out of the Mist; it lands on the drill yard. The first hunter fight. Captain Hilde orders the escape by the cable. | G4, G2 | `hunters_landed` |
 | 9 | **The return crossing.** The soldiers go by cable, a few at a time; the party goes back the long way, past hunter scouts. | P6-P1 | `evacuated` |
 | 10 | **The standoff.** At the shrine: armed Burmecians on one side, deserters coming off the cable on the other, the hunters behind them. Freya speaks for the soldiers; the Dragon Knights hold the shrine ledge beside them. | P3 | `standoff_done` |
@@ -301,7 +309,7 @@ fields still carry. **The campaign lane is shared by design** (the live opening 
 it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
 another campaign. Re-check against `flags.py` when the campaign file is written.
 
-Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
+Story flags, in the order they are set: `arrived`, `ondine_asked`, `stormroc_down`,
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
@@ -321,13 +329,14 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 | Steiner | party | Leads at the Spur end; carries Garnet's pardon |
 | Mother Ondine | M4 | The Abbess. Cautious and patient; has watched the spur since they came up |
 | Sir Corvin | M2 | Freya's old Dragon Knight teacher. Wants to strike first; goes home with Freya at the end |
+| Rill | M2 (the room's `Trainee`), M4 in the ATE, P3 at the standoff | Sir Corvin's trainee and the double agent: his spy on the spur, and the spur's friend at the Bells |
 | Old Pell | M1 | The lift-keeper. The first face you meet; comic and tired |
 | Mobell | M2 | Save moogle at the Bells. Writes to Mothie |
 | Captain Hilde Arnholt | G3 | Marched on Burmecia, deserted, cut the bridge |
 | Lotte | G4 | The lookout. Sends the peace signal, spots the hunters |
 | Sergeant Margit | G2 | Quartermaster; runs the forge |
 | Sir Konrad | G2 | A Knight of Pluto from before Steiner's time. Steiner looks up to him, and is horrified to find him here |
-| Mothie | G2 | Save moogle at the Spur. The two moogles are the only ones in the Heights who have been talking all along |
+| Mothie | G2 | Save moogle at the Spur. The two moogles and Rill are the only ones in the Heights who have been talking all along |
 | Commander Eisenhild | P3 | Leader of the loyalist hunters; the final boss |
 
 ---
@@ -526,7 +535,7 @@ for its follow-up (below).
 **What changed from the blockout**
 - **The plan has five more front pieces** (`plans/cloister.py`, 15 to 19; the floor and pieces 10 to 14 are untouched):
   the stall, the cistern, and the three flag lines that cross in front of floor. The blockout's audit flagged 1,716 of
-  5,477 spots; the art's flags none (the worst spot has 0.5% of a walker hidden). 157 front layers, 80 of height each.
+  5,477 spots; the art's flags none (the worst spot has 0.5% of a walker hidden). 158 front layers, 80 of height each.
 - **The fog nets** are the kit's: mesh on pegged pine frames, a gutter along the foot, a spout.
 - **The water can be followed:** the upper net's spout, a stepped runnel down the east flight's cheek, a rill across
   the middle court, a spout over its lip, the channel at the foot of the lower wall, the cistern. The lower net's
@@ -593,18 +602,50 @@ piece a walker can get near, half-way up two flights), the three press events ea
 four doors. In the frames a walker behind a net shows through its mesh, one behind the bell frame, a gate post, the
 cistern's rim or the awning is covered, and one in front of them is not.
 
+**The stronger pass** (one final render; `--slab 0 --form 0 --bell 0 --frieze 0` gives back the fourth pass's picture).
+- **The rock in square slabs.** In the game the wall over the tower's foot was a stack of pillows and the lip under
+  the lower court rounded rolls: all three faces now take `slabs()` (the Lift Landing's, copied), the same beds,
+  joints and benches drawn from the same stream (`own_strata`), each bed square with a dark parting at its foot.
+- **The Mist in swells.** It is held calm for 1.1 radii round each far pinnacle, not 2.2 (with the fade that had held
+  the whole middle of the Mist level and plain), its creases, tops and painted sun are stronger (0.75, 0.45, 0.9),
+  its puffs larger (6,000 and 2,500) and the air's haze starts at 20,000, not 12,000. Away from silhouettes its
+  darkest and lightest twentieths went from `#aaa8bc` and `#cbc8d9` to `#9191aa` and `#cbc9d7`, median `#bdbac9`,
+  blue the largest channel; in the picture a lee crease runs behind the bell frame and the swells show.
+- **Bell 5 shows.** It hangs in the lift gate's east face (66 further east): from this camera, south-east of the gate
+  and looking along its opening, the north jamb's reveal had hidden all but its west edge. Now its whole lip shows.
+- **The frieze reads as figures.** Each hooded figure (drawn by the room in place of `kit._hooded`) stands in a
+  darker sunk panel, with a round hood over square shoulders and a deep face: at the game's size a row of pale
+  hooded figures along a dark band, where the kit's pointed hoods in the block's own colour read as carved points.
+- The render sets `transparent_max_bounces = 32` (the plumes and the hearth's smoke are lumps behind lumps).
+- Checks as before (the same four marked rows, the same values within a few tenths); seams 0; the audit flags no
+  spot; 159 front layers (the gate has one slice more). Redeployed at 31701 and walked 63/63
+  (`.harness-runs/20261220-222050-walk_room`): in its frames the bell hangs in the gate, the frieze is a row of
+  figures, the back wall square beds and the Mist swells behind the bell frame.
+
 **Weak**
 - The lift gate is seen from the side and is cut by the picture's left edge: it reads as a blue-grey mass with a
-  tiled cap, and bell 5 in its head is mostly hidden. The lift stair beside it reads as a fluted block.
-- The awning hides most of the stall's goods and the brass scale from this camera.
-- The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.
-- The southern pine stack is pale: its sunlit face is lighter than the Mist behind it, and its beds do not show at
-  game size, so the pine reads better than the rock it stands on.
-- The plumes are slight; the one by the parapet shows as a paler column left of the bell frame.
-- The spear rack's blue strips are small on screen (the rack stands at the back, in the cloud's shadow).
-- The frieze of hooded figures reads as carved points, not as figures, at game size.
-- The middle terrace's rill and the spouts are thin: the water's route reads by its moss and its dark stone more
-  than by its water.
+  tiled cap. ~~Bell 5 in its head is mostly hidden.~~ Stronger pass: it hangs in the gate's east face, its lip shows. ~~The lift stair beside it reads as a fluted block.~~ Third
+  polish pass: that was its south cheek, a block per step on a base 1500 deep, each its own shade; `kit.stair(one_cheek=True)`
+  makes each cheek one stone. A stepped wall of one tone now; ~~its step edges still show as faint vertical lines.~~
+  Fourth polish pass: those were the per-step boxes' buried end faces, a dark hairline down the whole cheek at every
+  step even in the raw render; with `one_cheek` the cheek is now built of faces that meet edge to edge, no lines.
+- ~~The awning hides most of the stall's goods and the brass scale from this camera.~~ Second polish pass: its front
+  edge is 470 over the court (was 430), the scallops 32 deep (were 44); the back edge has not moved. From the camera's
+  28 degrees the row of goods and the scale show under it.
+- ~~The Mist's puffs are faint at this distance: it is a quiet lavender field more than a sea of separate clouds.~~
+  Stronger pass: calm half as far round the far pinnacles, stronger tones, larger puffs, the haze further off; it
+  shows swells and a lee crease. Still a sea of swells rather than of separate clouds at this distance.
+- ~~The pine stacks are pale, the parapet's plume a paler column left of the bell frame.~~ Polish pass: that column was
+  the plume standing in front of the northern stack (a dry run without it showed the stack); the plume now climbs east
+  of the stack and tops out under the upper court, and both stacks take `pinnacle(ledges=0.5, beds=0.8)`: the pine
+  stands on stepped, bedded grey rock. The southern plume is still slight.
+- ~~The spear rack's blue strips are small on screen.~~ Polish pass: 170 long and 36 wide (were 120 by 24), a blue band
+  along the rack's top bar at game size. Its look-at message said every place is empty; it now says two are left.
+- ~~The frieze of hooded figures reads as carved points, not as figures, at game size.~~ Stronger pass: pale figures
+  with round hoods in dark sunk panels; at game size a procession, though each figure is still only 10 pixels high.
+- ~~The middle terrace's rill and the spouts are thin.~~ Second polish pass: the three channels 60 wide (the kit's 46),
+  the two wall spouts' threads 18 (were 8) and the nets' falls 16 (the kit's 5, now drawn by the room): each fall reads
+  as a pale thread down its wall at game size.
 - A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
   the harness (a person walks out); the walk's spot there was moved beside the rim.
 
@@ -790,25 +831,78 @@ until they finished, and no second game was started.
   more. The painted thistle is seven game pixels tall.
 - **The ground is flat by the brief's own wish.** The check's flat-blocks mark is the swept earth and the Mist; the
   mood rooms' ground is trodden and stony. The broom arcs read at game size as fine hatching more than as arcs.
-- **The march's rectangle** reads as a pale band round a centre of ordinary earth; from some window positions the
-  centre can look like a mat.
-- **The pennants are a dark crimson**, not a bright red: a pennant streams downwind and the wind blows the way the
-  sunlight travels, so the sun is edge-on to every flag on this cliff.
+- ~~The march's rectangle read as a pale band round a centre of broom-swept earth, a mat laid on the square.~~ Polish
+  pass: everything inside the march's line is worn too (`fill`, 0.5 to 0.8 worn, almost no broom arcs), the line
+  still palest, its outer edge ragged: on the plate the centre went from `#c49f7b` (spread 14.4) to `#f0c79a` (9.3).
+- ~~The dummies are khaki more than straw.~~ Polish pass: their straw `#a89c7e`... is `#b4a074`...; on a test render
+  they came out at hue 45 degrees, saturation 0.48, where they were 47 and 0.42 (olive).
+- ~~**The pennants are a dark crimson**, not a bright red~~ (the sun is edge-on to every flag on this cliff, and the
+  grade takes a lit red this saturated to the gamut's edge: `#550004` in the plate, `#560107` in the walk's frames).
+  Stronger pass: they GLOW, the Gate's and the Roost's recipe (`'pane'`, `ALX_RED` mixed 0.35 toward its own grey,
+  times 3.8; `--red`, `--grey`): plate median `#ba2d2b`, in the game `#b92f2d` and `#be2b28` (the palette's `#b3262a`).
 - **The far Heights' beds are faint** (the review asked for faint): at game size they are soft bands running to the
   vanishing point with a few short dark nicks where a facet turns, and the face is a tone darker than the kit's
-  far-air colour (`#9896a9` against `#acabc3`).
-- **The Mist is lightest behind the Signal Tower** (median `#cfcee1` there, a little over the palette's body colour,
-  against `#aeadbe` in the top right corner, which the grade's vignette darkens): it is plain there, the level band
-  `mist_sea(feet=)` holds along the Heights' foot. It is a quiet field everywhere, as in the Cloister.
+  far-air colour (`#9896a9` against `#acabc3`). Stronger pass, tried and dropped: `far_heights` 0.68 where the spur
+  ends (for 0.8), and 0.30 as a probe, hardly moved the pale wedge over the hull at game size: what the camera sees
+  there is the face going into the Mist by height (`mist_fade(over=4200)`), not its distance. Left as it is.
+- ~~**The Mist is lightest behind the Signal Tower**: plain there, the level band `mist_sea(feet=)` holds along the
+  Heights' foot~~ (a calm 1,100 round points 300 to 1,200 out from the far face and 900 to 1,000 round the tip's, a
+  plain band 2,500 and more wide behind the tower). Stronger pass, the Mist in swells (`SEA_FEET`, `SEA`; `--sea 0`
+  gives back the old): each foot held only where the rock goes in (the far face's 400 out from its line, 700 round;
+  the tip's 450 to 600; the pinnacles' 1.5 radii for 2.2), the creases and tops drawn stronger (0.65 and 0.4, the
+  Shrine's and the Watch Steps'), the sunward sides 0.7. 16 back from every silhouette: median `#c3c2d1` (was
+  `#bfbdce` on a test of the old), lightest twentieth `#e4e2f1` (`#dddbec`), darkest `#848495`, blue the largest
+  channel on all of it.
 - **The near pinnacle's top** is one tall block beside a low one and reads as a slab stood on a stack; the far one is
-  darker than the near one, though further off.
-- **Red minus blue in the lights is 14.0**, just under the mood rooms' 14.7 to 19.2 (it was 18.6): a tenth of the
-  picture is now lavender where it was pink.
-- **The beans** read as small green cones; the netted bed's net is finer than a game pixel.
-- **Konrad's cuirass** is a small grey barrel on a stand at game size; the bare square on it does not show.
-- **The dummies** are khaki more than straw.
+  darker than the near one, though further off. Third polish pass, tried and dropped: the far one at `far` 0.94 (for
+  0.88) measured the same (`#79798b` against `#7a798a`): it is already the far-air colour, and the grade's vignette in
+  the top corner darkens it. The near one at `crown` 0.5 (for 0.9) keeps a narrow full-height block, only shorter:
+  the slab is the kit's crown (one sector always kept whole), not its height.
+- ~~Red minus blue in the lights is 14.0, just under the mood rooms' 14.7 to 19.2.~~ After the polish pass it is
+  15.4, inside the band (the worn square is a warm light); flat blocks 25.7, still high.
+- ~~The beans read as small green cones.~~ Second polish pass: each bean is a crossed pair of stakes under a ridge
+  pole with leaves climbing them in loose clumps and gaps (one long blob a stake read as a row of little cypresses);
+  the stakes show between the leaves on the plate (the cabbages and leeks draw from the same random stream and moved
+  a little; the check's rows the same to 0.1). The netted bed's net is still finer than a game pixel.
+- ~~Konrad's cuirass was a small grey barrel on a stand; the bare square did not show.~~ Second polish pass: a
+  breastplate's profile (skirt flared, waist in, chest out) with a darker fauld band, and the bare square, larger and
+  paler, faces the camera (it faced east, edge-on): on the plate a pale patch on the chest. Still only ~12 game
+  pixels across.
+- Third polish pass, no change. The second pass judged in its walk's frames (`.harness-runs/20261220-091214-walk_room`):
+  the beans read as staked rows with the stakes showing, the cuirass as a small grey breastplate on its stand, nothing
+  darker or odder than before. The two tries above (one half-size test render, no final) changed nothing at game size and were
+  reverted; what else is left needs the hull, the cabin or the ground rebuilt. The field file has no faults.
+- ~~The shoulder's three tiers read as stacked rounded rolls at game size~~ (the village's bed profile: lean, undercut
+  swell, worn-round top). Fourth polish pass: `slabs()` in `yard.py` (the Flag Stair's, copied, as the Roost, Watch Steps
+  and Spur Gate did) gives each tier square beds, a dark parting 55 deep at each bed's foot (22, 26, 36 high on the
+  three tiers), a 10 bevel at the top, coming in over a face's lowest 120 (cut in at the second tier's foot, it stood
+  off the first shelf's edge and showed sky: `seams` 77 pixels, now 15, as before). Same beds from the same stream at
+  the same point, so nothing else moved (piece index identical; depth changed only on the shoulder); `--slab 0` gives
+  the old beds back. At game size the top tier reads as level slabs; the first tier's face, in the walk's frames, as
+  bed lines (row-to-row step on the top wall 11.8 for 11.6, median 77 for 75). One final, the lamps-out plate (the
+  lamps-on render kept; the forge's layer within 2 levels); check the same rows; audit 0 of 5,585. Ruts and kerb
+  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E get the slabs on their next render.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
+- ~~The spur's top behind the camp was a flat beige field, its thistles spread over it like a planted crop~~, in
+  every frame that looks north. Stronger pass: `build_pavement` (its own stream; `--pave 0` leaves it out) breaks
+  the bed through the soil in patches: low flat-topped slabs split along two sets of joints (18 degrees off east-west,
+  a third along the cross set), 6 to 28 proud, a tone under the shelves' rock, loose flakes and tufts between, clear
+  of the floor, the hull, the forge, the stores, the tower path and the tower's square; 'rock', so they go into the
+  air with distance as the shelves do. Its first try, every slab on one heading and paler, read as boards laid out.
+
+**The stronger pass** (one lamps pair, two finals; `-- --pave 0 --sea 0 --red 0` gives back the fourth pass's picture,
+less the smoke). Judged first in the fourth pass's walk (`20261220-182941`): its slabs held; from every frame that
+looks north the spur's top was a flat field of evenly spaced thistles, the two pennants maroon, the Mist plain behind
+the tower. Three fixes (above): the spur's top in limestone breaking through, the pennants' red glowing, the Mist in
+swells; and the smoke rendered with `transparent_max_bounces` 32 (the kit's smoke, lumps behind lumps). Tried and
+dropped: the far Heights darker (above). Seven test renders (six at half size), the pair, one finish. `check`: every
+row as before but flat 4x4 blocks 24.3 (was 25.6), typical saturation 29.3 (29.1), red minus blue in the lights 15.2
+(15.4); `seams` 15 pixels in the same three places; audit 0 of 5,585 on both renders; the forge's layer within 3
+levels of the old. Ruts and kerb untouched. Deployed in place and walked 37/37
+(`.harness-runs/20261221-041020-walk_room`): the slabs, the red and the swells show in the frames from the porch, the
+hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E render from this scene and were not re-rendered:
+they get all three on their next render. The field file's header still called the art a blockout: fixed.
 
 ### The Flag Stair (31704): the first room of the path, the Gale Walk's kit
 
@@ -966,40 +1060,95 @@ flying half, and the door's lamp), `-arrive-e0.png`, `-arrive-e2.png` (the corne
 the near flags), `-spot3.png` (behind the far flag), `-spot6.png` (the top level), `-spot12.png` (behind the edge
 pine, the Mist in the corner).
 
-**Weak**
+**Weak** (the polish pass's changes marked)
 - **The Mist** is a small quiet lavender field with faint puffs, and near: it reads as cloud below the brink, not as
-  a sea far down. In the game it shows only from the path's west half.
+  a sea far down. In the game it shows only from the path's west half. Stronger pass: held calm for 70 round each
+  rock foot, not 150, on deeper swells with stronger, larger puffs; it shows swells now, not one flat field (the final
+  picture's lightest twentieth `#e8e5f4`, darkest `#918fa2`, median `#b6b4c3`; was `#dfdcef`, `#a3a0ae`, `#b4b2c1`).
+  Still near: it is as deep as the camera can see it.
 - **The parted line.** Its flying half's first two flags hang in front of the upper flight's lower treads, between
   the kerbs: a cord from this post to the east crosses the flight wherever it is tied. Its end is in front of a
   rock face, not over open floor, and 9 game pixels under that shelf's lip. Its far flags are a blue rag and a
   small saffron scrap; the snake in its far third is 5 game pixels from crest to trough. Its shadows are three
   small ones on the lower flight's top step and a thin line, not a string across the middle level. Its fallen half
   is four flags against the rock at the picture's right edge, seen in the game only from the path's east end.
-- **The lit stone is warmer than the Cloister's** (see the check): the two rooms meet at the door.
+- **The lit stone is warmer than the Cloister's** (see the check): the two rooms meet at the door. Polish pass,
+  measured on the flat pictures (the lightest tenth by value): red minus blue 38.0 here, 29.7 on the Cloister, 29.1
+  on the Long Ledge. A finish at `--warm-gain 1.05` took it only to 33.2 and the typical saturation to 13.5, out of
+  the game's band: the warmth is the paving's colour, not the grade's. Not mended; the plate is as it was.
 - **The picture is busy and pale**: the path is a third of it, bare by the brief's wish, and its joints, stains and
   the pine's shadow are all it has.
 - **The scalloped kerb** reads at game size as blue-grey blocks stepping up each side of the upper flight: a lobe is
   two or three game pixels. The worn stripe up both flights is faint.
-- **The bell's blue tie** is inside its mouth and behind it from this camera: not seen.
+- **The bell's blue tie** is inside its mouth and behind it from this camera: not seen. Polish pass: the flag
+  post's look-at says it now (below).
 - **The door's lamp** warms the gate front to a neutral warm grey, no more, and its niche is near white (15 in a
   hundred of the niche over 240). The pair still differs by more than the lamp: `kit.lamp_niche(lit=)` draws its
   flame from the scene's random stream only when lit, so what the door's builder draws after it (the coping's and
   the tile cap's colours, the jar, the basket, the cushion plants) comes out a little different in the two renders.
   In the light layer that is a faint speckle on the tile cap, 3 to 9 levels on a twentieth of it and 21 at most;
-  the jar, the basket and the plants lie outside the layer and are the plate's. Not mended: the finals were spent.
+  the jar, the basket and the plants lie outside the layer and are the plate's. Stronger pass: mended. What the door's
+  builder draws after the niche takes a stream of its own; the fresh pair differs at the flame (72 render pixels) and
+  nowhere else, and the light layer is 110 by 72 game pixels, not 112 by 86. The gate front and the niche are as they
+  were, within a level or two; the niche is still near white.
 - **The block west of the middle level** faces east and is seen along its length: lumpy rock with one dark notch,
-  its beds hardly shown.
+  its beds hardly shown. Second polish pass: it is laid in thin level beds like the middle level's front beside it
+  (`kit.strata(band=(80, 170), out=(-22, 28))` on a stream of its own); in the game it read as rounded lumps. Its
+  nose, seen end-on, is still lumpy. Third polish pass: what read in the game as the nose's pillows was mostly the
+  massif's south face under it, still on the cliff's own thick beds: it takes the same thin beds (`rng(17)`; its
+  stream still makes the old bedding's draws, so its facets and benches are as they were). In the game the left
+  edge is now one run of level beds from the block down to the brink. Fourth polish pass: in the game the block's own
+  south end at the far left still read as three or four rounded rolls: the village's bedding gives each bed a lean
+  back, a swelling undercut and a worn round top, and end-on that is a roll. Its beds are now square slabs with a
+  narrow dark parting (`slabs()` in the scene: the same beds, joints and colours, no draw added) on rows 9 high
+  (`step=9`). At game size the south end's value spread is 36.9 against 40.0, its median the same (`#a3998e`).
 - **The water's way home** is carried by the bamboo line along the net's shelf. The two falls, the second run of
   bamboo along the cliff's foot (behind the flag lines) and the trough's water are small.
 - **The sentry's things** are small, as the brief asks; the bedroll is hidden behind the windbreak.
 - **The edge pine's roots** hardly show; its trunk is plain.
-- **The top-left wall** is one dark mass in the cliff's shade, with a few ledges.
+- **The top-left wall** is one dark mass in the cliff's shade, with a few ledges. Stronger pass: its beds are square
+  slabs now (below), not rounded lumps; it is still one mass in the shade.
 - **The top level's west corner** is behind the big pine's crown and the west line: a walker there shows a head
   above the crown and feet below it (`flagstair-spot7.png`). That is drawn right (both are front pieces and he is
   behind them), so the audit has nothing to flag; it is only a corner where the player loses sight of himself.
 - **The path's face at the bottom-right corner** is filled but still a touch under the west lip's shaded face at
   the same depth (`#5c5e74` against `#656477`): the grade's vignette takes the difference back at the picture's
-  corner.
+  corner. Third polish pass: `FILL` 600 to 750; the corner's last game pixels `#5e6075` to `#636579`. Stronger pass:
+  the slabs' partings take it down a little (the last corner's median `#595c6d`, was `#606278`); `FILL` not raised.
+- Polish pass, the field file: the flag post's look-at said the flags were "faded nearly white" (the lines are
+  blue, white, saffron and sage; only the oldest are pale): now "the oldest faded pale", and a line for the last bell
+  and its blue tie, broken by hand so the window wraps it cleanly (five rows). The header's art status and flag notes
+  were stale. `blockout/walk_room.py` now also sets a cast scene's own once-flag before the walk: S05's walk zone
+  across the path took the first walk at spot 10. Walked 39/39 (`.harness-runs/20261220-034212-walk_room`).
+- Second polish pass: the look-at's line "Each one carries a name the wind is asked to remember" was new lore, not a
+  correction: taken out (three rows now, wrapped by hand). One lamps-out final for the block (above); the lamps-on
+  render is the follow-up's (the block is outside the lamp's layer). Against the old lamps-out render: piece index
+  the same on every pixel (and on every pixel against the lamps-on one), depth differs only at the block (picture x
+  0 to 251, y 593 to 996), colour beyond it on 32 pixels; the lamp's layer within 2 levels, every front layer's mask
+  the same; strokes laid again (4.5 levels at a game pixel). Seams 0, the audit clean, `art.py check` as before.
+  Walked 39/39 (`.harness-runs/20261220-071742-walk_room`; `flagstair-arrive-e1.png`, the block at the left).
+- Third polish pass: the second pass's block, judged in the game's frames, reads as beds and was kept. The south face
+  in thin beds and `FILL` 750 (above), in one lamps-out final; the lamps-on render is still the follow-up's. Against
+  the old lamps-out render: piece index the same on every pixel, depth differs only at the south face (picture x 0
+  to 246); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the Mist
+  median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-122619-walk_room`;
+  `flagstair-arrive-e2.png`, the left edge).
+- Fourth polish pass: the third pass's south face, judged in the game's frames, reads as beds and was kept. The block
+  in square slabs (above), in one lamps-out final; the lamps-on render is still the follow-up's. Against the third
+  pass's lamps-out render: piece index the same on every pixel, depth differs only at the block (picture x 0 to 251,
+  y 580 to 996); the lamp's layer within 2 levels, every front layer's mask the same. Seams 0, the audit clean, the
+  Mist median `#b5b3c2`, `art.py check` as before. Walked 39/39 (`.harness-runs/20261220-164931-walk_room`;
+  `flagstair-spot0.png` and `-arrive-e1.png`, the block at the left).
+- Stronger pass (a fresh lamps pair, two finals of three): judged in the game's frames, the fourth pass's block reads
+  as slabs and was kept. But the rest of the rock still read as rolls: the slope on the right a row of white pillows
+  under the moss and rounded rolls under the sentry, the tall wall top left rounded lumps, the path's face rounded
+  bands. Every face now takes the block's `slabs()` on its own beds, joints and benches, and the slope's three faces,
+  the middle level's front, the lip and the south face are on rows 9 high (at 18 a block was still a pillow). The Mist
+  and the door's stream (above). Against the fourth pass the flags, post, pines and people are where they were; the
+  west line to the wall gains one depth slice (its end on the slabbed wall), and the edge pine's layers move by a
+  game pixel. Seams 0 on both, the audit 0 of 2,556 on both, `art.py check` the same four marks. `--slab 0 --form 0
+  --door 0` gives back the fourth pass. Walked 39/39 (`.harness-runs/20261220-235448-walk_room`; `flagstair-arrive-e1.png`
+  for the slope, `-spot12.png` for the lip and the Mist).
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
@@ -1170,21 +1319,28 @@ front of it is not covered), `lift-event-winch.png` (in front of the wheel), `li
 
 **Weak**
 - **It is the greyest room so far** (see the check): a pale picture, with no saturated thing larger than the gate's
-  cap.
+  cap. (The stronger pass added Burmecian blue in the bay and on the store's step: typical saturation 12.7, was 12.0;
+  the grade's saturation match is at its end, and a stronger sky fill made it greyer, 8.7.)
 - **The tower of vapour**: see the follow-up below (the first pass's was a pile of round heads, taken down by the
   review as a heap of snowballs).
-- **The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
-  follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.
-- **The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.
-- **The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
-  bedding is on the front lip under the picture's bottom edge.
-- **The banner's bell and its ghost of blue** are a grey mark and a cool tint at game size; its tails touch the
-  gate front's left edge in the picture.
-- **The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
-  pale stub. The rope's tail on the floor is a thin line, lost in places.
+- ~~**The Mist** is in the band but low in it away from silhouettes (`#b4b1c2` in the first pass, `#b8b5c7` after the
+  follow-up; the band begins at `#b1afbf`), and its swells are faint: a quiet pale field with soft swirls.~~ (the
+  stronger pass: median `#bebbcb` away from silhouettes, swells with lavender troughs round the pinnacles.)
+- ~~**The pinnacles** are small stacks, the nearer with a faceted top a little like a chess piece.~~ (the second
+  polish pass: broad columns broken flat at the top.)
+- ~~**The cliff under the jetty** goes grey-lavender, not blue, and its strata are soft rounded ledges; the sharper
+  bedding is on the front lip under the picture's bottom edge.~~ (the stronger pass: square slabs, cooler and darker
+  toward the Mist.)
+- **The banner's bell** is a grey mark at game size. ~~Its ghost of blue is a cool tint; its tails touch the gate
+  front's left edge in the picture.~~ (the third polish pass: the banner 60 west, about 7 game pixels of wall between
+  it and the gate's cap; the folds' blue a step stronger.)
+- ~~**The winch bay** is 46 game pixels wide: the drum is a pale striped cylinder in a dark square, the bedroll a
+  pale stub.~~ (the stronger pass: 55 wide, a bigger drum, the bedroll Burmecian blue.) The rope's tail on the floor is
+  a thin line, lost in places.
 - **The counterweights' iron rings** are a dark dot each.
 - **The keeper's hut** is a slab of teal roof at the picture's right edge; its door cannot be read.
-- **The worn way** is faint: paler flags with closed joints, not a path one would trace.
+- **The worn way** is a step paler after the second polish pass (below), but still paler flags, not a path one
+  would trace from the jetty to the gate; by the gate it lies in the damp and the wheel's shadow and hardly shows.
 - **At the jetty's very end** a walker stands 15 behind the mast's foot in depth and 124 beside it: his sprite is
   drawn over the mast's lowest slice (`lift-spot0.png`).
 - **The pines on the back wall's ledge**, at the picture's top, are bare trunks with a few needles.
@@ -1294,9 +1450,86 @@ end was a zigzag). Nothing else in the scene was to change, and the grade's opti
   Its **wisps** are faint: one crosses the rope, one is a pale patch on the cliff under the jetty. It is **4 levels
   lighter** than the first tower (`#e7e4f5` in its lightest twentieth against `#e3e0f0`): under `#e9e6ee` in red,
   green and luminance (230.1 against 231.2), over it in blue, as the first was. The **two pools in the wheel's
-  shadow** are dark and small, hard to find; the **big puddle's blue** is the most saturated thing on the floor and
-  its glint a white line about a game pixel wide. The tower was final-rendered once: what the last tests showed is
-  what was spent.
+  shadow** are dark and small, hard to find; ~~the **big puddle's blue** is the most saturated thing on the floor and
+  its glint a white line about a game pixel wide~~ (the polish pass, below). The tower was final-rendered once: what
+  the last tests showed is what was spent.
+
+**The polish pass: the puddles' flags.** Each sunk flag was wet-dark from edge to edge, so from above a puddle read as a
+dark square tile with a navy cut-out in it (the opening frame's biggest fault on the floor). `kit.flagstones` takes
+`wet_ring=(width, rest)` (default None: as before, so the Rain Hall is unchanged): the flag is wet-dark within 50 of its
+water, fading out, and a tenth of that elsewhere (`WET_RING` in the scene). The water is a step greyer and its glint
+softer (`POOL_TONE`: `#8e95a2` to `#737d93`, glint `#cdd3de`, passed to `kit.pool_sheet`). One final, the lamps-out
+render alone (the lamps-on one still gives the lamp and the cut): depth and piece index the same on every pixel. In the
+plate the big puddle's flag away from the water is `#a59a8c` (it was `#6e685f`; the flag beside it `#baad9e`), its
+water median `#484d61` at saturation 0.25 (it was `#41485f` at 0.29). The grade, the Mist (median `#b8b6c7`, lightest
+twentieth `#d4d1e2` away from silhouettes), seams (0), the lamp's layer (within 2 levels) and `art.py check`'s four
+marks are as they were; the front layers keep their masks. Redeployed at 31700 and walked **29/29**
+(`.harness-runs/20261220-023942-walk_room` in the polish worktree; `lift-arrive-e0.png`, `lift-arrive-e1.png`).
+`walk_room.py` now sets the story flags that keep a walked room's first-entry scenes (and its doors' far rooms') from
+playing (`HG_SCENES=1` keeps them clear): S01 had taken control on entry and the walk could not start.
+
+**The second polish pass: the pinnacles and the way.** The first pass's puddles hold up at game size (no change). The
+two pinnacles had a narrow neck under a pointed, faceted top on a round white foot of vapour: from the gate they read as
+a chess piece and a hooded figure. Now `taper` 0.7 (was 0.3), `ledges` 0.5, `crown` 0.4, five sides and no vapour
+ring (the sea's own feet meet them; the ring's random numbers are still drawn, into nothing, so the wisps under the
+jetty are as they were): broad columns broken flat at the top. The way is paler (`wear` 0.24, was 0.13: colour
+only, the joints and the flags' levels as they were). One final, the lamps-out render: piece index the same on
+every pixel, depth changed only round the pinnacles. In the opening frame the way's flags are `#c5b7a7` (they were
+`#b2a596`), the floor round them `#9c9285` as before. The Mist away from silhouettes median `#b7b4c5`, lightest
+twentieth `#d3d0e2`; seams 0; the audit flags none of 1,560; `art.py check` as before but red minus blue in the
+lights 2.9 (it was 2.3; unmarked); the lamp's layer 102 by 117 game pixels (it was 103 by 121), 2 in a hundred
+less light. Redeployed at 31700 and walked **29/29**
+(`.harness-runs/20261220-061425-walk_room` in the polish worktree; `lift-arrive-e1.png` for the pinnacles,
+`lift-arrive-e0.png` for the way).
+
+**The third polish pass: the banner.** The second pass's pinnacles and way hold up in the game's frames (no change).
+The banner's tails touched the gate cap's left eave in the picture, and its blue did not show. Now `BANNER_X` -405 (was
+-345): a strip of wall about 7 game pixels wide between it and the gate front; `ghost_amount` 0.9 (was 0.6), the
+folds' hollows blue-grey. The banner is inside the lamp layer's box, so the old lamps-on render put the old banner
+into the light layer: one final (the lamps-out render) and a full-size 48-sample lamps-on test beside it, their piece
+index and depth the same on every pixel; the light layer is clean again, 103 by 126 game pixels (was 102 by 117),
+1 in a hundred more light. The Mist away from silhouettes median `#b5b3c4`; seams 0; the audit flags none of 1,560;
+`art.py check` as before. Redeployed at 31700 and walked **29/29** (`.harness-runs/20261220-113641-walk_room` in the
+polish worktree; `lift-arrive-e1.png`, `lift-spot10.png`).
+
+**The fourth polish pass: no change.** The third pass judged in that walk's frames: the banner hangs clear of the
+gate's cap with a strip of wall between, its folds a cool blue-grey; nothing darker, lighter or odder than before.
+What is left on the list is not cheap: the gate's bell and the banner's bell lie in the lamp layer's box (a lamps
+pair), the hut's door and the bay want new geometry, the jetty end wants the gantry's piece re-cut, and the room's
+greyness is the grade's saturation match, already at its end. The field file has no faults.
+
+**The stronger pass: the rock in slabs, the Mist in swells, blue in the bay.** The fourth pass judged first, in the
+third pass's walk: nothing worse. Then, with a lamps pair spent (both renders, two finals) and the lamps-out render once
+more (the third):
+- **The rock in square slabs.** The lip's and the back wall's beds were the village's profile, which seen from this
+  camera draws each bed as a rounded roll: the back wall over the bay a stack of pillows, the east cliff rounded blocks,
+  the front lip soft ledges. `slabs()` (the Flag Stair's, copied) gives each bed a square face and a dark parting at its
+  foot, from the same beds and joints. The cliff under the rim cools further toward the shade (0.85, was 0.6): it goes
+  blue-grey into the Mist and the drop reads deeper.
+- **The Mist in swells.** The sea's tops and creases are stronger (`crease` 0.55, `top` 0.28, `form` 0.6, were 0.3,
+  0.14, 0.4), and the sea is held calm for one radius round each pinnacle, not two: at two it was calm for 1,650 round
+  each, and the middle of the Mist the gate shows was one flat field. Puffs 1.7 times larger were tried and dropped
+  (one smoother field again). By the lamps-out render's depth, away from silhouettes: median `#bebbcb`, lightest
+  twentieth `#dedcec`, darkest twentieth `#9795a8`, blue the largest channel on all of it. In the game's frame from the
+  gate (the open Mist under the lower pinnacle) median `#bab7c8`, its middle nine tenths `#9b99a9` to `#d8d5e5` (was
+  `#b3b1c2`, `#a6a3b3` to `#c3c0d3`).
+- **Blue in the bay and on the step.** The bay is 500 by 720 (was 420 by 640: 55 game pixels wide, was 46), the drum
+  140 in radius (was 118); Old Pell's bedroll is Burmecian blue (the kit's pick had drawn it undyed) with a paler blue
+  blanket on it; two sun-faded blue blankets lie folded on the store's step, the opening frame's one new colour.
+- **The wisps under the jetty** are each two long lumps along the wind: on the bluer rock one lump read as a pale disc.
+  Three thin ones were tried and read as a wiggle.
+- Tried and dropped: a stronger sky fill for bluer shade (`sunlight(sky_strength=1.2)`) took typical saturation from
+  12.2 to 8.7 and the Mist darker.
+
+The pair's piece index is the same on every pixel and its depth differs on 82 render pixels (the flame); the third
+final changed depth only round the wisps, its index the same as the pair's on every pixel. Seams 0 on both renders; the
+audit flags none of 1,560; the lamp's layer 102 by 127 game pixels, the ashlar beside the niche `#6e685c` as before.
+`art.py check`: typical saturation 12.7, the strongest 20.8, warm hues 70.1, flat blocks 19.5 (was 21.9), red minus blue
+1.9 in the lights. Lint clean; the probe's one warning is the blockout's. The field file's header still called its art a
+blockout: corrected. Redeployed at 31700 and walked **29/29** (`.harness-runs/20261220-220113-walk_room` in the polish
+worktree; `lift-arrive-e1.png` for the Mist, the slabs and the bay, `lift-arrive-e0.png` for the store's blankets and the
+wisp, `lift-spot4.png` for the cliff under the jetty). Still weak, beside the list above: the tower of vapour is a step
+quieter against the livelier sea; the pinnacles' broken tops still read a little carved from the gate.
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
@@ -1654,29 +1887,81 @@ camera, on the near tip of the Spur.
 - **The telescope is not aimed again** (nothing inside the room was to change): it still points where the first
   pass's mirror was, canvas (277, 33), which is 0.2 degrees left of the tower's new place and 3.4 above it.
 
-**Weak** (after the follow-up)
-- **The pennant is `alx_red`'s value at the gamut's edge, not `alx_red`** (above). The recipe is tested; it wants
-  one more lamps-out final.
+**Weak** (after the follow-up; the polish pass's changes marked)
+- ~~The pennant is `alx_red`'s value at the gamut's edge~~ **Polish pass: mended.** The scene's defaults are now
+  `--grey 0.68 --red 0.51`, and one lamps-out final has them (the lamps-on render is the follow-up's: the pennant is
+  outside both light layers). The two lamps-out renders differ only at the pennant (156 render pixels, canvas x 278
+  to 283, rows 63 to 64); piece index and depth the same on every pixel. Row 63 at game size `#ae2d34 #c63b37 #c34544
+  #c24f50 #bd5d63`, was `#a0090f #ad0608 #b31f26 #b13c44 #b75a64`; in the walk's telescope frame it reads as a red
+  flag, its red pixels median `#c1302c`. Seams 0 on both renders, the audit as before, lint clean.
 - **The plate is not the first pass's pixel for pixel anywhere**: the grade was fitted again and the strokes laid
-  again (above). The room's palest stone is 9 levels lighter.
-- **The Mist's swells are quiet**: a smooth pale floor with faint mottling, a little paler up the arch (3 to 5
-  levels in the median). The paint's strokes in it turn with the arch's outline and read as faint arcs under the
-  arch's head. In the arches' crowns its blue is 5 over the band's lightest.
+  again (above). The room's palest stone is 9 levels lighter. The polish pass's finish laid them again: against the
+  follow-up's plate a median of 2.6 levels at a game pixel, more than 10 on 7.7 in a hundred of them, all over;
+  `art.py check` as before but the brightest value 86.3 (was 87.7, inside the band's slack); the Mist the same
+  (median `#c2bed5`).
+- ~~**The Mist's swells are quiet**: a smooth pale floor with faint mottling, a little paler up the arch (3 to 5
+  levels in the median).~~ **Stronger pass:** each swell shaded as a roll, a pale front over a lavender trough
+  (`kit.far_mist(relief=, ridge=)`, smaller swells, fainter fading): 16 picture pixels back from the silhouettes its
+  darkest twentieth is 23 levels under the median, was 8. The paint's strokes still turn with the arch's outline
+  under its head. In the arches' crowns its blue is 5 over the band's lightest.
 - **The cliffs' faces are plain**: the outlines are broken and the tops uneven, but each wall is two tones of one
-  colour in broad strokes. The third step and the two ghosts are faint; the Spur's rock under the tower is pale
-  and soft-edged, so the tower reads and the rock under it reads as a paler mass in the Mist.
+  colour in broad strokes. (Stronger pass: their gullies and east-facing walls are darker and the beds stronger,
+  `kit.far_crags(beds=, shade=)`, and the two near steps less gone to the air; at game size the walls show dark
+  gullies, still soft-edged.) The third step and the two ghosts are faint. ~~The Spur's rock under the tower is pale
+  and soft-edged~~ **Second polish pass:** at game size it was a pale smudge and the tower floated on it. The Spur is
+  `far` 0.5, `air` 1.0 now (was 0.78, 0.3: `--spurfar`, `--spurair`), as dark as the second step: in the walk's
+  telescope frame its median `#b3afc7` -> `#a3a0b8` against the Mist's `#bebbd2`, and the tower stands on a knob of
+  rock. Its edge is still soft and its face plain; it is now darker than the third step in front of it.
 - **There is no sun inside the room**: it stands on the west arches' own stones and the room is lit by the sky.
-  Flatter than the first pass; the bell's flank has no accent.
+  Stronger pass: the south-west arch's sun let in again on a test (`--sunin 1`) lit the curb's front, the well's
+  far inside and the bell's lip, light out of the well: left out. ~~The bell's flank has no accent~~: the west
+  arches' sky is 1.8 times and the fills 0.75, so the bell is lit from the west and shaded east (at game size its
+  west flank `#234c40` -> `#326f5b`, its east `#254742` -> `#203e3a`).
 - **The tally is eighteen days**, not seventy-eight, and the tripod crosses its last group.
-- **The telescope points 3.4 degrees above the tower.**
+- ~~**The telescope points 3.4 degrees above the tower.**~~ Stronger pass: aimed at the tower's mirror.
 - **No smoke and no cumulus.**
-- **The bell hides the left-hand arch**, the third of the view, and its shade side is dark green, not nearly black.
+- **The bell hides the left-hand arch**, the third of the view (the plan's), and its shade side is dark green, not
+  nearly black.
 - **The treads are bare slabs**: this camera sees the flight from its side, so no riser shows.
 - **The sawn section is still a blue-violet**: monks' stone at half value under a warm fill, and the cool grade
   takes it there; it is the picture's bottom fifth.
-- The candle is weak against the daylight from the east arch beside it; the cloak still has a figure's outline to a
+- ~~The candle is weak against the daylight from the east arch beside it~~ (stronger pass: the candle 260, was 150,
+  and the east arch's sky 0.6: where its layer adds more than 40 levels, 1,566 game pixels, was 1,247, the plate goes
+  `#718692` -> `#b3b4ae`, was `#5f7177` -> `#9fa398`; over 240 as before, flame, wax and dish); the cloak still has a figure's outline to a
   glance; the stain under the west arch and the wear on the boards are mostly behind the bell; the keystones'
   raindrops are in rows the game never shows.
+- Polish pass, the field file: the telescope's look-at said "a brass stand" (it is a pine tripod: now "a wooden
+  tripod"), the ledger's "Years of entries" broke the year since Burmecia ("A year of entries"). Walked 36/36
+  (`.harness-runs/20261220-032258-walk_room`). The probe's one warning (Steiner 209 from the spawn) is the logic
+  pass's: he stands there only until S03 has played.
+- Second polish pass: the first pass's pennant reads as a red flag in the game; kept. One lamps-out final for the
+  Spur (above); the lamps-on render is the follow-up's (the Spur is outside both light layers). Against the polish
+  pass's render the piece index and depth are the same on every pixel and the colour differs by more than 0.02 only
+  at the Spur (canvas x 259 to 287, rows 80 to 115). The finish laid the strokes again (a median 4.0 levels at a game
+  pixel against the old plate); `art.py check` as before (brightest 86.3, the same three marks), the Mist median
+  `#c3bfd6`, seams 0 on both renders, the audit none. Walked 36/36 (`.harness-runs/20261220-070307-walk_room`).
+- Third polish pass, no change. The second pass's Spur judged in the game: in the walk's telescope frame it is a knob
+  of rock under the tower, median `#a5a1b7` (mean 167) between the middle arch's two cliff masses (`#a7a3bd`, 172;
+  `#a29ebb`, 167), the Mist beside it `#c2bdd6`. Its order against the third step is broken by 0 to 5 levels across
+  a pier, which does not read at game size; kept. What is left on the list needs a render pair or a scene change
+  (the candle, the tally, the telescope's aim are inside or by the candle's layer); the field file has no faults.
+- Fourth polish pass, no change. The second pass's Spur judged again in the game (`.harness-runs/20261220-070307-walk_room`,
+  the telescope and arrival frames): the tower stands on rock, nothing odd at game size. On a crop at game size the
+  tally reads as scratched groups, the candle as a lit candle, the cloak as cloth on a peg; the telescope's 3.4
+  degrees do not show from behind. The rest of the list still needs a lamps pair or a scene change; the field file
+  has no faults. README only.
+- **Stronger pass: the Mist in swells, the cliffs' gullies, the bell lit from the west, the candle, the telescope.**
+  The second pass judged first in its walk: nothing odd. One lamps pair (two finals: the candle, the east arch's sky
+  and the telescope are in the candle's layer), twelve test renders (four at half size). `kit.far_mist` gains
+  `relief=`, `ridge=` and `kit.far_crags` `beds=`, `shade=`, defaulted to what they drew (`art.py kitcheck --room
+  ledge`: THE SAME). `MIST_VALUE` 0.31, was 0.29: the brighter west arches moved the grade. The Mist measured
+  (`art.py mist`) median `#c0bcd3`, lightest twentieth `#dcd7ec`, darkest `#a7a6c6`; 16 back `#c0bcd2`, `#ccc9d8`,
+  `#a9a8c9`; blue the largest channel on 99.9 and 100 in a hundred. Against the old pair the piece index is the same on
+  every pixel and the depth differs in the room only at the telescope; seams 0 on both, the audit 0 of 1,191 spots
+  over 2 in a hundred, `art.py check` every value row in the band (brightest 88.1, the same three marks: above 80 3.9,
+  warm hues 17.4, red minus blue in the lights -10.6). Two light layers moved (`hg_bellloft.scene.toml`). Walked
+  36/36 (`.harness-runs/20261220-232336-walk_room`): in the telescope frame the swells read as broken lavender bands
+  and the bell is round.
 
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
@@ -1685,7 +1970,7 @@ camera, on the near tip of the Spur.
     py studies/aerie-campaign/artpass/art.py seams  --room rainhall --tag dry                # and occlusion, and shaft, on the dry run
     py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 24 --res 50 --tag test    # tests (--spp 32 --res 100: full size)
     py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160                            # lamps on: ten lamps
-    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160 --tag unlit -- --lamps 0 --b1 0   # lamps out: the plate (--b1 0: *The tenth flame*)
+    py studies/aerie-campaign/artpass/art.py render --room rainhall --spp 160 --tag unlit -- --lamps 0          # lamps out: the plate (--b1 0 was the first pass's: *The tenth flame*)
     py studies/aerie-campaign/artpass/art.py finish --room rainhall --unlit unlit --glow-gain 1.2 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --value-pos 0.5,0.1,0.3,0.35,0.25,0.2,0.4
     py studies/aerie-campaign/artpass/art.py shaft  --room rainhall                          # the shaft's two layers: after EVERY finish, before rewire
     py studies/aerie-campaign/artpass/art.py check  --room rainhall
@@ -1958,25 +2243,80 @@ every alcove (three have one). `kit.great_bell` is a tower bell: `kit.hung_bell`
 
 **Weak**
 - **From the default arrival the game shows none of the wheel, the trough, the bell or the slot** (above).
-- **The plate and the lamps' light are not one scene**: the bowl on the left back alcove's sill is in its lamp's
-  layer and not in the plate (*The tenth flame*).
+- ~~**The plate and the lamps' light are not one scene**: the bowl on the left back alcove's sill is in its lamp's
+  layer and not in the plate (*The tenth flame*).~~ The stronger pass rendered the pair again with the bowl on its sill in
+  both: the pair's depth differs on 1,168 pixels in ten clusters, one a flame, and the index on none.
 - **The Elder stands at the rain, not in it**: the drops fall beyond him.
-- **The shaft is soft**: 65 levels on a room whose walls are `#3b4f61` to `#62829d`. It reads as a beam where it
-  crosses the west post and the dark wall under the left alcove, and less over the lamplit west alcove at its top.
-  Stronger, it whitened the post. It ends on the water as the sun's patch, three columns of drops in it; the drops
-  in it are no brighter than the others.
+- ~~**The shaft is soft**: 65 levels on a room whose walls are `#3b4f61` to `#62829d`. Stronger, it whitened the post.
+  The drops in it are no brighter than the others.~~ The stronger pass: the eleven columns of drops out of the sun are
+  dimmer and the three in it shine, so the beam has something to light, and the layer is 1.35 times as strong (`--beam`):
+  88 levels at its median, 117 at most; in the walk's frames a beam from the slot across the west post (its joints and its
+  blue kept) to the basin.
 - **The floor does not read as wet**: a light blue paved floor with dark joints, darker and shinier near the shrine
-  by a little; no wall or post is mirrored in a flag. The puddles carry the wet.
-- **The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.
-- **The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
-  most. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
-- **The hooded figures are hoods** (above).
+  by a little; no wall or post is mirrored in a flag. The puddles carry the wet. (The stronger pass: a wet flag is darker
+  by 0.35 of its wetness and the dry front the palest, so the wet round the shrine and under the roof's two joints is a
+  darker band: median north of the puddles `#4c6176` -> `#475b6c`. The flags shine harder (roughness 0.06, `--wet`) but
+  this camera looks down too steeply for them to mirror anything but the dark upper walls.)
+- ~~**The pebbles are pale blue beads**, lighter than anything near them; they want to be a third darker.~~ The polish
+  pass: `--pebble 0.8` (each sRGB channel of `kit.PEBBLE`, passed as `colours=`; the kit is untouched) and the lamps pair
+  again (the east puddle lies in a post's light). The rings' median `#86d2f2` -> `#5486c4`, luminance 198 -> 128, a
+  step over the flags round them (103); depth and index the same on every pixel; seams 0, audit clean, check as before
+  (flat blocks 30.6). Walked 38/38 (`.harness-runs/20261220-031416-walk_room` in the polish worktree).
+- ~~**The lamp niches' own stone is the Burmecians' pale stone and reads blue-white round each flame**, on the posts
+  most.~~ The stronger pass: the stone round each flame is sooted (`soot`, `kit.dampen` toward a warm black within 44 of a
+  flame, fading out by 154; `--soot`): the posts' niches median `#475878` -> `#2a3748` and `#4f5d70` -> `#333c46`, the middle
+  east alcove's lightest half-hundredth `#e2e6d2` -> `#b5a181`. In the game a warm frame round each flame, no icy
+  horseshoe. The posts' pools are a warm grey, not a warm glow; the alcoves hold their light better.
+- ~~**The hooded figures are hoods** (above).~~ The stronger pass draws them as the Cloister's stronger pass does (its
+  `_figure`, copied, `--frieze`): a round hood on square shoulders in a sunk panel a third darker; nothing else moved.
 - **The floor's middle is its lightest part** (`#92cbf8` at its peak, blue over 240 on 430 game pixels): the cone from
-  under the lid, with no opening over it to explain it.
-- **The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
-  side's section is brown rock; the sawn rock under the front edge is 83 in a hundred flat.
+  under the lid, with no opening over it to explain it. (The stronger pass: the room's three fill lights cast no shine,
+  `--spec`, and the dry front is the palest flag, `--dry`: the middle's median `#668bab` -> `#5e809d`, the front's
+  `#537695` -> `#587c9d`, and pixels over 200 in the middle 1,291 -> 137. Still a few levels over the front.)
+- ~~**The east wall's sawn end is a navy slab** ten game pixels wide down the picture's right edge, where the west
+  side's section is brown rock~~. The second polish pass: the shell's line stood on the wall's cut (x 975-992), so the
+  outside light never reached the strip the camera sees (x 900-975) and it took the room's cool light alone. The room is
+  now closed at the wall's inner face from the cut up (`build_shell`, `--cutlit`), and a thin warm light stands at the
+  cut's foot shining north up it (`OutCut`, power 60, `--cut`); the sawn top south of the room is behind it and unlit
+  by it. One lamps-out final with the first pass's lamps-on render (depth and index the same on every pixel; the pair
+  still differs in depth on 1,451); seams 0, audit clean, check as before (flat blocks 30.9). The strip in the walk's
+  frames: median `#1b283c` -> `#8b7c7d`, the cut rock's hue. Still a tone too light: it is lighter than the sawn top
+  under the front edge (`#535056`); `OutCut` at about 30 would match it (one lamps-out final). Walked 38/38
+  (`.harness-runs/20261220-064859-walk_room` in the polish worktree). The sawn rock under the front edge is 83 in a
+  hundred flat. The third polish pass: `OutCut` at 30 (`--cut` now defaults to 0.5). The strip in the walk's frames
+  `#867a7b` -> `#5c5354`, a few levels over the sawn top (`#4f4c54`): the same rock. It took the lamps PAIR: with the
+  lamps-out final alone, the old lamps-on render (made before the cut was closed off) put up to 8 levels of alcove e0's
+  light over the strip (its layer grew from 80 to 87 wide). The new lamps-on final matches the first pass's in depth and
+  index on every pixel; the pair differs on 1,451 as before. Seams 0, audit clean, flat blocks 30.5. Walked 38/38
+  (`.harness-runs/20261220-121242-walk_room` in the polish worktree).
 - The slot is a lit notch in a sawn section, which wants a moment to read as a window; the east wall's alcoves are
-  slots.
+  slots. (The stronger pass: its north side runs from the day's warm white at its outer end to the room's dim at its
+  mouth, `--sky`, cubed so only the end glows; it is still a card in the sawn rock.)
+- ~~**The drops were fourteen columns of white pins** at game size (the lamps' glints on a glossy white drop, carried by
+  the lamps' layers).~~ The stronger pass: the eleven columns out of the sun are `mat_drop_shade` (in the scene: clear,
+  a third of a stone's body, a softer shine, glowing 0.084 of their colour, their trails lifted so they are not dark
+  threads): pale blue on the wall, 0.43 -> 0.08 in the plate's linear light; the three in the shaft keep the kit's drop
+  at 1.6 times the glow, cream (`#fff0dc`).
+
+**The fourth polish pass: no change.** The third pass judged in that walk's frames (`rainhall-arrive-e0.png`,
+`rainhall-spot0.png`, `rainhall-arrive-e1.png`): the strip down the right edge is the sawn top's brown rock, no lighter,
+pinker or harder-edged; nothing regressed. The bowl on the left back alcove's sill reads whole at game size (lit brass
+and its flame, in the carving and Cloister-arrival frames): the plate's missing unlit side does not show, so the fourth
+final it would take is not spent. What is left needs a lamps pair (the niches' stone, the floor's middle), new
+geometry (the slot, the Elder in the drip) or was tried and dropped (the shaft). The field file has no faults.
+
+**The stronger pass** (one lamps pair, two finals; `-- --spec 0 --wet 0.14 --soot 0 --sundrop 0 --frieze 0 --shade 0 --dry 0
+--sky 0 --beam 1`, with `--b1 0` on the lamps-out one, gives back the fourth pass's scene). The fourth pass judged first, in
+its walk's frames: nothing regressed. Then, worst first at game size: the drops (white pins), the niches (icy horseshoes),
+the shaft (barely there in the game), the floor (one even pale blue), the frieze (pointed hoods) and the slot (an even
+card), each struck or reworded in the Weak list above with what it measured. The pair is one scene again (the bowl on
+alcove b1's sill in both). Six full-size test pairs (`--spp 32 --res 100`), each finished, before the finals. A lesson:
+**a drop's brightness in the picture was not its glow**: at a quarter of it the drops stayed white, because in the
+lamps-on render a glossy white drop near a lamp took the lamp's glint, and the lamps' layers added it; the body had to
+change, not the glow. Checks: seams 0 on both, the audit none of 1,789 spots on both, 70 front layers (36 + 34; the
+shrine's slices regrouped round the new drops), `art.py check` as before but flat 4-by-4 blocks 29.0 (30.5) and the shadow
+value 16.8 (16.4); red hue at saturation over 0.3, 2,169 -> 2,089 picture pixels. Redeployed in place at 31702 and walked
+38/38 (`.harness-runs/20261220-225651-walk_room` in the polish worktree).
 
 ### The Long Ledge (31705): the test of the cliff, the window as a table, the path's cliff
 
@@ -2172,29 +2512,89 @@ rail** (front piece 10) stands anyone on the planks: the frames at the first pos
 break show its posts and ropes over him. In front of it stands only a walker on the landing south of the first
 post, and he is not covered. On the stringer the feet land on the stubs' boards.
 
-**What is weak**
+**The stronger pass: the cleft's head no stair, the slot blue to its foot, the rock in slabs** (one final;
+`--slab 0 --form 0 --sill 0 --rain 0` gives back the fourth pass's picture). The fourth pass judged first, in its walk
+(`20261220-165906`): the flag and the bedded high wall read as meant, nothing worse. Then:
+- **The cleft's head read as a stair.** From the planks, the break and the stringer the sill's face, its beds lit on top
+  and dark under, filled the slot between the ledges on both walls from the stringer's row up to the saddle: a flight
+  of steps climbing to a pass, a floor, so no depth. The sill is rock only just under its saddle now and gone into the
+  gorge's deep Mist below (`head_fade`), the cleft's walls toward its head go into it from 160 down, and there and
+  anywhere in the slot below 1,500 the fade colour is STYLE.md's deep Mist (`#8e90ad`), not a quarter of the way to it
+  (`head_where`, `HEAD_K`); at the head it deepens as it goes down (`HEAD_DEEP`: all one blue it was a river in a
+  gorge). The sunk bank takes the same colour. On the plate, game rows 140 to 210 in the slot went from a median value
+  of 61 (the dark steps) to 141, blue the largest channel; under the break (rows 250 to 300) from 152 to 114, and the
+  slot's foot (343 to 353) from 154 to 116: the slot runs down blue from the notch off the frame's bottom.
+- **The rock in square slabs.** The east wall over the bare shelf was a stack of rounded rolls in the game, the tower
+  stacked pillows. Every face of the path's bedding takes `slabs()` (the Flag Stair's, copied, with `GaleStrata`'s proud
+  beds, flutes, master joints and profile kept): square beds with a dark parting at the foot, and each master joint a
+  square groove with its pier a plane standing proud (`PIER`; the kit's step fell away evenly over 520, so each block was
+  a slope). 43 in a hundred of the east wall's window pixels moved by more than 10 levels, 27 of the tower's.
+- **The bank in swells** (`FOOT_R`, `SEA_SWELL`, `SEA`: the Flag Stair's), held plain and low where it sinks into the
+  slot and in front of its mouth (with the stronger tops it drew a pale rim across the slot's foot again). Most of the
+  new form lies under the window: in the game's rows 8 in a hundred of the bay's pixels moved.
+- Seams 0, the audit flags none of 887 (the most 0.4 in a hundred of a walker, as before), `art.py mist --below -1200`
+  median `#b6b4c5`, darkest twentieth `#595b72` (the slot), blue the largest on all of it; in the window's rows its
+  lightest twentieth is `#b9b3c7`, as before. `check`: the same three marks. Red: 103 picture pixels, all near black
+  (value 43 at most). No other room is built from this scene. Redeployed in place at 31705 and walked **44/44**
+  (`.harness-runs/20261221-003228-walk_room`).
+
+**What is weak** (the polish pass's changes marked)
 - **The Mist reads from the west half only** (above), and nowhere as "a long way down": it is close under the
-  lips because the window is.
+  lips because the window is. ~~Under the bridge the bank was a floor a plank's length down~~ **Polish pass:** the
+  bank sinks 1,100 into the cleft from its mouth (`SINK`, `sink_of`), so the slot under the break goes on down into
+  the Mist's colour with no floor in any window; the bay's bank and its pinnacle are as they were. ~~From the west
+  landing's lip the bank's crest across the slot's foot shows in the frame's last rows, a little square.~~
+  **Second polish pass:** that square was the light bay bank's straight rim against the gorge's darker Mist behind
+  it. The sink's edges are ragged and wider (650 across, from 650 south of the mouth) and the bank takes the gorge's
+  tint as it sinks, so from the lip the slot runs off the frame's bottom: its last rows (canvas 343 to 353) went from
+  a median value of 183 to 138, light in 24 in a hundred of them for 56. Nothing else in the picture moved.
 - **The feather is only there**: a dark slash 15 screen pixels long across the yellow board. A hand-length feather
   is four game pixels; this one is 180 long and still not a feather to the eye. **The scores** are three dark
   lines on the stubs and three on the planks: found if looked for, and could be taken for gaps between boards.
   **The pegs in the wall** over the joists are not seen; the joists' iron-capped ends and the struts under the deck
   carry "pegged". **Readable at game size**: the white streaks, the yellow boards, the blue rag on the first post,
   the hanging stringer, the dangling plank, the cairn's rag (small).
-- **The cairn at the press**: the player still covers its west half (above); its rag and its own shadow on the
-  wall behind read together as a hook.
+- ~~**The cairn at the press**: the player still covers its west half~~ **Third polish pass:** at 118 east the
+  press frame showed only its stick and rag over his shoulder. It stands 300 east of the marker now, just past the
+  zone's east end, against the lit wall: from the zone's middle the whole stack is at his right shoulder, its base's
+  west edge touching his cloak. ~~Its rag and its own shadow on the wall behind still read together as a hook.~~
+  **Fourth polish pass:** the rag streamed north-east into the wall 60 behind, its tails cut to a wedge at the knot:
+  with its shadow, an axe's head on a handle. It streams along the wall now (east-south-east), knotted under the
+  stick's tip: in the press frame a blue flag with its own ribbon of shadow.
 - **The west massif is not the brief's lit face**: it is a terrace, and the wall behind the planks is in shade.
   The terrace is a floor the game shows and nobody reaches (it is 440 over the landing); a few fallen blocks lie
   on it.
-- **The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.
-  The west landing's floor and the terrace carry the Flag Stair's mottle, which is loud beside the bare shelf's
-  clean bed.
-- **The struts under the walk** are five dark zigzags of one shape.
+- ~~**The high wall behind the terrace is blocks**, the Flag Stair's habit at a cliff's scale: it may read as built.~~
+  **Fourth polish pass:** it did, dressed blocks in the frames from the planks. Its beds take the kit's hairline joints
+  (16 deep, 320 to 1500 apart, for 30 every 260 to 1000) and more master joints (4.2 for 3.4): long beds and piers,
+  not plain slabs; 42 in a hundred of its canvas pixels moved by more than 10 levels.
+  ~~The west landing's floor and the terrace carry the Flag Stair's mottle~~ **Polish pass:** both take the bare
+  shelf's clean bed ('paving', `floor_colour` with the bed's joints): the rock's broad mottle came out of the
+  paint-over as dark blotches. The landing's median at game size went from 153 to 224 in value.
+- ~~**The struts under the walk** are five dark zigzags of one shape~~ **Polish pass:** each has its own depth and
+  foot (`STRUTS`, `kit.plank_walk(struts=)`, default None: as before), the fourth snapped. Still five dark strokes.
 - **The cloud's shadow** has the darkness of any shade (`#404048`); in the frames it reads as a shadow that
   crosses the beds, but a reader could take its upper part for an overhang's.
-- **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief.
+- **Rain streaks are faint**: stains under the proud beds, not the long dark runs of the brief. (Stronger pass: 1.7 times
+  longer and half again darker, but most of them are on the high walls above the window.)
 - **At the stringer's south edge** some stubs stop short of the walkable strip's edge (the strip is 250 wide, the
   beam 86): a walker who hugs that edge stands a pixel or two off the wood. The jump will take the player over it.
+
+**The polish pass** changed the scene three ways (above) and spent one final. Seams 0; the audit flags none of 887
+spots (the most 0.4 in a hundred of a walker, behind the feather, as before); the Mist below -1200 median `#b6b3c5`,
+blue the largest channel on all of it; `art.py check` the same three marks. 6.7 in a hundred of game pixels moved by
+more than 10 levels. Redeployed at 31705 and walked **44/44** (`.harness-runs/20261220-040041-walk_room` in the polish
+worktree; `ledge-spot7.png` at the break, `ledge-event-mist.png` on the lip). **The second polish pass** changed
+the sink only (above): two full-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200
+median `#b6b3c4`, `check` the same three marks; redeployed and walked **44/44**
+(`.harness-runs/20261220-073746-walk_room`, `ledge-event-mist.png`). **The third polish pass** judged the second's
+sink in the game and kept it (the slot under the break runs off the frame, no square), and moved the cairn only
+(above): two half-size tests, one final. Seams 0, the audit flags none of 887, the Mist below -1200 median `#b6b3c4`,
+`check` the same three marks; redeployed and walked **44/44** (`.harness-runs/20261220-123824-walk_room`,
+`ledge-event-cairn.png`). **The fourth polish pass** judged the third's cairn in the game and kept it, and changed
+the cairn's rag and the high wall's joints (above): one half-size test, one final. Seams 0, the audit flags none of
+887, the Mist below -1200 median `#b6b3c5`, `check` the same marks; redeployed and walked **44/44**
+(`.harness-runs/20261220-165906-walk_room`, `ledge-event-cairn.png`, `ledge-spot7.png`).
 - **The bay's pinnacle is small**: from the planks only its top 20 rows are in the frame.
 - `art.py check` has three marks (above), all of them this cliff's.
 
@@ -2465,11 +2865,65 @@ panel); rubble inside the cleft (two eyes); the pulley under the stub; two posts
 heads); beaks 2.3 radii long (knobs); a jar in front of the flame; the rag against the cleft's black (blue on
 blue-black, and the grade left a dark red fringe under it).
 
+**The stronger pass: the rock in square slabs, the Mist in swells** (one final: the plate at 160, the lamps-on render
+at 48 beside it, as the budget above; `-- --slab 0 --form 0` gives back the fourth pass's picture). The fourth pass
+judged first, in its walk (`20261220-171817`): the basket hangs in the sun without a shadow but reads as held (its
+spreader ropes and both cables meet it, its inside is dark): kept. Then:
+- **The rock in square slabs.** In the game the massif behind the shrine was a stack of pale pillows, the prow's face
+  round the pulley three rounded lumps, the far wall's beds rolls. Every face of the gorge in this picture takes the
+  Watch Steps' `SlabBeds` (copied into `shrine.py`) on a mesh of 9: the same beds, joints, proud beds, niche and
+  master joints at the same heights, each bed a square face with a dark parting at its foot. The far lip and the high
+  wall take exactly the Watch Steps' own (`far_rock(hang=, high_face=)`); the near lip, the prow's face, the massif,
+  the rim and the bank go through a new defaulted `faces=` on `near_rock`/`far_rock`; the cleft's walls too. At game
+  size 58 in a hundred of the massif's window pixels moved by more than 10 levels, 38 of the prow's, 34 of the far
+  wall's.
+- **The Mist in swells** (`gorge.mist(sea=)`, defaulted: the Long Ledge's settings, crease 0.65, top 0.4, form 0.85,
+  puffs 650 and 260, swells 170 with the level lowered to meet the rock where it did, calm for 70 round a foot in the
+  open, was 150). The open Mist's value spread at game size 13.9 to 19.6 (bottom right) and 15.9 to 20.8 (bottom left),
+  its median the same; `art.py mist --below -1100`: median `#9496b4`, lightest twentieth `#d9d6e4` (was `#bfbdce`; the
+  Cloister's stronger pass `#dedcec`), blue the largest on all of it. The channel between the walls the same
+  (`#898ba9`, was `#8c8eab`).
+- `gorge.py` gained only defaulted keywords: the Watch Steps' dry run (`art.py dry --room watch --scale 4 --npz`) gives
+  the same `rgb`, `index` and `depth` arrays before and after (sha1 `e481ec69`, `2fa38332`, `f73e37a8`) and the same
+  `dry.png` bytes.
+- Seams 0 on both renders, the audit none of 1,378 over 2% of a walker, the pair's depth one cluster of 63 at the
+  flame, index the same; `check` no row outside the band, the same two marks (strongest tenth's saturation 25.7, red
+  minus blue in the lights 8.2). The old renders are kept as `out/shrine/*_prestrong*`.
+- Lint clean, the probe without warnings, redeployed in place at 31706. Walked **46 of 46**
+  (`20261221-012748-walk_room`); the three walks before it, on the same deploy, were 45 of 46, 45 of 46 and the doors
+  alone 3 of 4 (`20261221-011017`, `-011712`, `-012416`): each time the router's known miss into the cleft (it reached
+  the shelf beside the mouth, marked the east jamb a blocker and stopped). The floors did not change.
+
 **What is weak**
-- **"A wisp rising" (item 6) is not in the picture**, and the bird-streaks are a few pale strokes half a game pixel
-  wide on the far wall's shaded top north of the bridge line (canvas 275 to 287 by 96 to 112): they are there and do
-  not read. Both want a render: a wisp that is vapour and not a shape (thin, slanted with the wind, against the dark
-  wall and not against the Mist's own floor), and streaks three times as wide.
+- **"A wisp rising" (item 6) is not in the picture**: it wants a render of a wisp that is vapour and not a shape
+  (thin, slanted with the wind, against the dark wall and not against the Mist's own floor). The stronger pass tried
+  it twice (`build_wisp`, `--wisp 1`: 90 and then 64 across, climbing the far wall's shaded foot north of the bridge,
+  its foot the gorge's Mist colour): on both full-size tests the foot was lost in the channel's Mist and the upper part
+  read as a small pale figure. Dropped.
+- ~~The bird-streaks do not read~~ (polish pass): `bird_lime` in `shrine.py` now draws them three times as wide
+  (30 to 60), longer (180 to 420) and five to eight a perch; on the far wall's shaded top (canvas 250 to 290 by 95 to
+  135) they read as pale dribbles at the game's size. One final (the plate, lamps out, 160) and the lamps-on render at
+  48 beside it, as the budget above; seams 0 on both, `check` no row outside the band, the Mist the same. Walked 45
+  of 46 (`20261220-041312-walk_room`: the router's known miss into the cleft), the doors alone 4 of 4
+  (`20261220-041905-walk_room`); the streaks show in `shrine-arrive-e0.png`.
+  **Second polish pass**: in the game's frame they were still a few short pale marks on the beds' noses. Why: the
+  far wall looks west and the camera sees it nearly edge-on, so the three perches (north 1050, 1350, 1700) stack in
+  one patch about 15 columns wide, and the two northern ones hid behind the first's beds. Now the perches stand at
+  three heights (330, 60, 180), nine to thirteen streaks each, 45 to 90 wide, 240 to 520 long, spread 150, set 8 off
+  the face (3.5 let the beds' noses cut them): the patch runs down the wall as white dribbles. Measured against the
+  first pass's plate in canvas 240 to 300 by 80 to 170: pixels lifted more than 20 levels 98 to 204, more than 30
+  levels 44 to 111. One final (the plate, 160) and the lamps-on render at 48, as before; seams 0 on both, `check` no
+  row outside the band, the Mist the same. Walked 45 of 46 (`20261220-075328-walk_room`, the same router miss into
+  the cleft, this time in the doors-alone walk too); a probe that walks north into the cleft from the lower shelf
+  lands in the Windpipe (`20261220-080229-shrine_cleft_probe`). The old renders are kept as `out/shrine/*_prepolish2*`.
+  **Third polish pass**: in the game's frame the second pass's strips read as cloth hung on the bed's nose (a row of
+  even pale bands, a dark line down each where a strip 8 off the face shaded the rock beside it). Now each perch is a
+  splashed crust (24 to 30 overlapping lumps, `kit.pads`, 30 to 58 across) with two or three thin dribbles (18 to 32
+  wide, 200 to 440 long) from their own heights, all in a material `lime` that throws no shadow (`shrine.py` only; the
+  kit is not touched). Four full-size tests, one final (the plate, 160) and the lamps-on render at 48; outside the
+  streaks the plate moved 0.03 levels in the mean; seams 0 on both, `check` no row outside the band, the Mist
+  `#9698b6`. Walked 46 of 46 (`20261220-125634-walk_room`, the cleft door included); `shrine-arrive-e0.png` shows
+  white splashes with drips. The old renders are kept as `out/shrine/*_prepolish3*`.
 - **The Watch Steps cannot see this room's bridgehead** (below).
 - **The long stair is a foot**, and the far post stands 31 columns from the right edge.
 - **The stub is small**: 70 of deck behind the south post's foot. The cut reads from the hanging deck and the
@@ -2480,8 +2934,15 @@ blue-black, and the grade left a dark red fringe under it).
   cut by the frame.
 - **The offerings' look-at spot is in front of the plinth**: the walker stands between the bell and the sacks and
   hides the cairn and one jar (`shrine-event-offerings.png`).
-- **Round the winch ledge's south-west corner**, where the gorge's treatment hands over to the open's, the far
-  ledge's foot has a few dark blue bed shadows on paling rock.
+- ~~Round the winch ledge's south-west corner the far ledge's foot has a few dark blue bed shadows~~ (fourth polish
+  pass). They were not the beds: a test with the props' shadows off showed the basket's shadow (a navy block) and the
+  two cables' (dark lines down the face). `gorge.rigging(span_tag=)` (default None, as before; the Watch Steps' dry
+  run gives the same arrays) puts the cables' spans and the basket on their own materials, which `shrine.py` keeps
+  from throwing shadows; the basket loses a little of its own shade inside. In canvas 320 to 350 by 260 to 320 the
+  mean rose 13 levels and the darkest twentieth 56 to 72; elsewhere the render is the same but for the cables' lines
+  on the hanging deck. One final (the plate, 160) and the lamps-on render at 48; seams 0, `check` no row outside the
+  band, the Mist `#9698b6`. Walked 46 of 46 (`20261220-171817-walk_room`; `shrine-event-pulley.png`). The third
+  pass's lime was judged in the game and kept. The old renders are kept as `out/shrine/*_prepolish4*`.
 
 **For the Watch Steps' pass (31709)**
 - **Each room has its own lay of the gorge** (the owner, 2026-12-10: no one lay two persons wide puts each room's
@@ -2676,12 +3137,83 @@ ellipse (it missed the wall); lichen in the palette's own colours (yellow and te
 between a post's cut and the floor's edge (the router did not come out: twice).
 
 **What is weak**
-- **The picture is smooth at game size** (the check's four marks): large pale floors and the Mist.
-- **The windbreak is small and half behind the mirror's head** from every frame, and its lee is dark.
-- **The long flight reads as four or five big slabs with a brick cheek**: the treads are 128 deep and seen side-on.
-- **The hanging cliffs are still pillowy**: thin beds now, but each bed's face is rounded.
-- **The winch ledge's pillar and the gorge's east wall keep the module's bedding** (shared with the Shrine).
+- ~~The picture is smooth at game size (large pale floors and the Mist)~~ (stronger pass, below): flat 4-by-4 blocks
+  24.4 for 31.8 (the band's top 24.5); the check keeps three marks (the two saturations, the path's own; hard steps
+  14.5) and one of fine detail (2.4).
+- ~~The winch ledge's pillar has a rounded front corner~~ (stronger pass): the far lip's turns cut over 14, not 46.
+- ~~The windbreak is small and half behind the mirror's head~~ ~~The long flight reads as slabs~~ (the follow-up's
+  items 2 and 3 answered both: twelve treads, a 300 wall with its lee lifted).
+- ~~The hanging cliffs are still pillowy~~ ~~The winch ledge's pillar keeps the module's bedding~~ **Polish pass:
+  hard beds on a fine mesh** (ARTPASS.md, *thin beds want a hard profile and a fine mesh*; the Roost's recipe):
+  `watch.py: HardBeds` takes the village bed's worn foot, round top and swell back out, and the big cliff under the
+  top landing, its run east and the far lip's face (the pillar, the gorge's east wall) are meshed at 9 for 18
+  (`--hard`, `--fine`; `gorge.py`: `_hanging(step=, beds=)`, `far_rock(hang=)`, `far_east(hang=)`, keywords whose
+  defaults are the Shrine's: its dry run is sha1 `8d10bf8c`, `e08c9e33`, `9bf06051`, `dry.png` `5cffff36` before
+  and after). The same beds at the same heights, so the Shrine still agrees where they lie. One final: seams 0,
+  the audit's worst 0.1% (was 1.8%), the open Mist median `#bbb8ca`, `art.py check` the same six marks. Walked
+  35 of 36, twice (`.harness-runs/20261220-045712-walk_room`, `20261220-050133-walk_room`): the walk to spot 7
+  (-180, -1085, the rim's south lip west of the winch flight) stops on the flight's head at (-29, -1055) with control
+  and does not move. The picture cannot do that; the player is Steiner since S10 was wired, and the room had not been
+  walked since (its last walk, 36 of 36, had Zidane). ~~Open, for whoever owns the walk or S10.~~ Answered below.
+- ~~Spot 7 stops on the winch flight~~ **The walk's router, not the room** (not Steiner either: the 12-11 walk
+  `20261211-195628` stopped the same way): spot 7 is 30 from the flight's slot and 45 from the lip, no free cell, so
+  the floor-blind A* ended on the flight's nearest free cell (-22, -1029) and its unchecked last leg crossed the slot
+  wall. `walk_room.py: walkable_goal` now moves a spot up to 100 along its own floor when the plan leaves it (only
+  spot 7 moves, 10): walked 36 of 36, Steiner at (-211, -1069) on the rim (`.harness-runs/20261220-051257-walk_room`).
+  Since then the kit's router holds a goal's stand-in cell to the goal's own floor and checks its last leg
+  (`pathfind._goal_cell`), so `walkable_goal` is gone: the walk sent spot 7 as-is and reached (-211, -1069), 36 of 36
+  (`.harness-runs/20261220-115714-walk_room`).
+- ~~The high wall behind the top landing keeps its soft rounded beds~~ **Second polish pass: the same hard beds on
+  the same mesh of 9** (`HARD_WALL`, `--wall 0` gives the old face back) for the high wall (`far_rock(high_face=)`)
+  and its run east (`build_east`'s `high_e`); `gorge.py`: `_standing(beds=)`, `far_rock(high_face=)`, defaults the
+  Shrine's (its dry run, `dry.png` `986e5f96`, rgb `86e8ce33`, index `e08c9e33`, depth `33427afd`, before and
+  after). The top of every frame from the watch now reads as flat beds with dark partings, not pillows over the
+  windbreak. One final: seams 0, the audit's worst 0.1%, the open Mist median `#bbb8ca`, `art.py check` the same six
+  marks. Walked 36 of 36 (`.harness-runs/20261220-083909-walk_room`; `watch-arrive-e2.png`, `watch-event-windbreak.png`).
+- Third polish pass, no change. The second pass's high wall judged in the game (`.harness-runs/20261220-115714-walk_room`,
+  `watch-arrive-e2.png`, `watch-event-windbreak.png`): flat beds with dark partings over the windbreak, no hard edge,
+  no tone jump; kept. The smoothness has no grade fix: re-finishing the same render, flat 4-by-4 blocks 32.0 at
+  `--clarity 0.85`, 30.7 at 1.1, 31.2 at `--soften 0.6` (the band's top 24.5); it is the Mist and the pale floors
+  themselves, a re-render's work. The field file has no faults.
+- ~~The hard beds still read as rounded rolls at game size~~ **Fourth polish pass: square slabs** (the Roost's
+  `SlabBeds`, copied into `watch.py`; `slab 0` gives the hard beds back): the village's bed profile out whole on every
+  face `HARD` reaches (the high wall, the hanging cliff under the top landing and its run east, the far lip's face):
+  square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at the top. The same beds at the same
+  heights; `gorge.py` untouched, so the Shrine is not touched. At game size the high wall's row-to-row step 27.7 for
+  24.2, the lip under the kerbs 10.8 for 9.3, medians within 2. One full-size test, one final: seams 0, the audit 0
+  over 2% (499 render pixels, as before), the open Mist median `#bbb8ca`, `art.py check` five marks for six (the value
+  step left the low mark: 4.3; flat 4-by-4 blocks 31.8, still the Mist and the pale floors). Walked 36 of 36
+  (`.harness-runs/20261220-175725-walk_room`; `watch-arrive-e2.png`, `watch-spot2.png`). Floors not retextured (they
+  are `gorge.py`'s, shared with the Shrine). Free memory 15.7 GB before the final.
 - **Free memory read 9.4, 8.7 and 10.1 GB** before the three finals, about the 10 asked.
+- **Stronger pass: the rock in square slabs on both sides, the Mist in swells, the floors jointed** (one final;
+  `-- --near 0 --flute 1 --corner 0 --form 0 --floor 0` gives back the fourth pass: with those the dry run's `rgb`,
+  `index`, `depth` are `e481ec69`, `2fa38332`, `f73e37a8`, the arrays the Shrine's stronger pass recorded). The fourth
+  pass judged first in its walk (`20261220-175725`): its slabs held; down the left of every frame from the rim and the
+  winch ledge the Shrine's side was still a stack of rounded rolls, the Mist one flat field, the bank over the rim
+  path a row of dark upright ribs, the winch ledge's chamfer a round column.
+  - **The Shrine's side in slabs**, as the Shrine's own stronger pass draws it (`near_rock(faces=)`: the prow, the lower
+    shelf's faces, the massif); this side's rim face and bank too (`far_rock(faces=)`). The same beds at the same heights.
+  - **The flutes a third as deep** (`watch.py: SlabBeds`, `--flute`, 17 to 5): the sun rakes this room's south faces
+    and the fluted beds' grooves were the bank's ribs and the lip's corrugation under the kerbs.
+  - **The far lip's turns over 14** (`hang=dict(..., corner=14)`, `--corner`; was 46): the ledge's chamfer is a flat
+    face between two arrises. The floor follows the face's lip; the walkmesh is the plan's.
+  - **The Mist in swells** (`mist(sea=)`, the Shrine's settings, one sea for both rooms): the open Mist's median
+    `#bebbcc` (was `#bbb8ca`), lightest twentieth `#e1dfed` (was `#c4c2d3`), blue the largest on all of it; its value
+    spread at game size 4.7 to 24.7 (bottom left) and 4.7 to 20.4 (bottom right), its flat 4-by-4 blocks 50% to 22%
+    and 18%. The gorge's channel the same (`#8e90ae`, was `#8f91ae`); no edge where the two meet.
+  - **The floors** (`gorge.stone_floor`, through `far_rock`/`far_east` `floor=`, and this file's runs east): the rim,
+    ledge, bank top and top landing with joints 1.6 times as plain, half the bleach, a weathered tone in patches 50
+    and 170 across (0.22). The top landing's median `#d2c3b3` for `#e5d6c5`.
+  - `gorge.py` gained only defaulted keywords (`stone_floor`, `far_rock(floor=)`, `far_east(floor=)`): the Shrine's dry
+    run (`--scale 4 --npz`) `rgb` `a4b8e701`, `index` `e08c9e33`, `depth` `03541407`, `dry.png` `de4a9b54`, before and
+    after. Three full-size tests, one final: seams 0; the audit 0 spots over 2% (499 render pixels, as before); lint
+    clean, the probe without warnings. Redeployed in place; walked **36 of 36** on the first try
+    (`.harness-runs/20261221-031430-walk_room`; `watch-arrive-e0.png`, `watch-spot2.png`). Before and after at the
+    game's size: `out/watch/crops/stronger_e0.png`, `stronger_winch.png`; the fourth pass's flat picture is kept as
+    `out/watch/flat_art_prestrong.png`.
+  - The field file: its header still called the art a blockout, and the mirror's look-at spoke of a crank (the post
+    has a lever): both mended.
 
 **Proof that the Shrine's view did not move**: `art.py dry --room shrine --scale 4 --npz` before the first change to
 `gorge.py` and after the last: `rgb`, `index`, `depth` of `out/shrine/render_dry.npz` are sha1 `a0794cd0`, `e08c9e33`,
@@ -2792,16 +3324,70 @@ Who can stand behind a front piece: behind the arch (10), whoever is in the pass
 behind the hoist (12), a walker on the far side of the crack or on the plank's north half; behind the lever (11), a
 walker north of it by the near lip.
 
-**Departures from the brief.** The niches run up the west side (the way in, then the north-west wall), not "to the
+**Departures from the brief.** The niches are on the north-west wall (the way in's two were dropped), not "to the
 plank": the walls between are cut away or off the canvas. The bowl stands on walkable floor (it is 40 high). Drip-stone
 hangs under the brow over the procession; the slots themselves are above the cut and never in the picture. The lever
 leans south, along the light, so that its whole length stands in its shaft.
 
-**Weak.** The plank's sunlit timber and the mouth's spill still lean cream after the grade (the plank patch measures
-`#f3efdd`). The Mist and the pinnacle beyond the mouth are washed nearly to white. The north-west wall reads a little
-as slabs, and the arch's ring stones are lumpy. The way in's niche stones are a jumble at the bottom-left corner. The
-vapour at the crack's foot is a band of banks, `#4e4f7a`: judge in the game whether it reads as vapour. Two finals
-are unspent.
+**Weak.** ~~The plank's sunlit timber and the mouth's spill lean cream~~: the polish pass made the daylight cool
+(`SUN_COLOUR` (0.78, 0.86, 1.0), the sun and the far mouth alike, was (0.96, 0.98, 1.0)); in the finished picture the
+lever's sunlit foot went `#dad6cd` to `#d6d6d5`, the mouth's spill `#aea8a0` to `#a9a9a6`, and the lever's cross-grip,
+now half grey timber, `#c1b9a1` to `#bab8b0`. The ledge beyond the mouth is `#e2e3eb` (was cream `#f1ece0`) and the
+pinnacle darker (`#8d8ca7`). ~~From this camera the opening shows the passage floor and the ledge, so the view beyond
+still reads as plain pale light~~: the stronger pass found the Mist at -900 ended every sight line through the opening
+within 4,800, so the pinnacle was never in it; the Mist is now at -3,000 and a slimmer pinnacle stands 7,500 out on the
+opening's middle line, its crown in the upper third (`#9c9aba` against the Mist's `#a8a7b0` at game size; it was not
+there at all). ~~The north-west wall reads a little as slabs~~: in thick beds cut by master joints, a third darker
+(game size `#51586f` to `#4a4f63`); its flowstone in rills down it, not ripples across, a tone under the old. ~~The
+arch's ring stones are lumpy~~: eleven rough squared ring stones, the key longer, each a little out of true.
+~~The way in's niche stones are a jumble at the bottom-left corner~~: the second polish pass dropped its two niches
+(seen from above they were pale boxes and a black hole on the low wall's top); the two on the north-west wall stay,
+and the corner is one dark wall ~~(its sawn top still a little lumpy)~~ (the stronger pass: its top eased and on a
+mesh of 6, a step darker: game size `#383e4b` to `#272b3d`). ~~The vapour at the crack's foot is a band of
+banks, `#4e4f7a`: judge in the game whether it reads as vapour~~: in the game it read as a lilac shelf the crack
+bottomed out on. The third polish pass broke it into banks with dark between, lower and dimmer (the scene's
+`--vapour`, `--vbank`, `--vgap`): the crack's foot at game size `#414164` to `#1c1e35`, the banks' brightest
+`#4a4d71`; the crack now reads deep. In the game the banks' dense lumps read as soft pale stones in the crack: the
+fourth polish pass made each bank many thin lumps (`mist_thin`), drawn out east-west and flat, overlapping (the scene's
+`--vthin`, `--vstep`, `--vlong`), so no lump has an outline; brightest at game size unchanged (`#52567d`). No final is
+unspent. ~~The procession's look-at had the monks' heads bowed into the wind~~ (the blockout's figures): it now says
+the wind is at their backs, as carved.
+The second polish pass also found the first's daylight a step too cold in the game (the shafts and their patches read
+blue): `SUN_COLOUR` is now (0.88, 0.92, 1.0), the middle, the scene's `--sun_r`/`--sun_g`. Blue minus red at game
+size: the lever's sunlit foot -17 cream, -4 cool, now -11 (`#a7a39c`); the mouth's spill -17, -2, now -10; the cave's
+ambient unchanged (+29 on the floor). Seams 0, the audit 0 spots, `check` inside the band; walked 38 of 38
+(`.harness-runs/20261220-081056-walk_room` in the polish worktree).
+The third polish pass judged that daylight in the game and kept it (the patches pale white, the cave's ambient cool),
+and spent its one final on the vapour (above); the lever's foot and the floor unchanged at game size. Seams 0, the
+audit 0 spots, `check` inside the band; walked 38 of 38 (`.harness-runs/20261220-130837-walk_room`).
+The fourth polish pass judged those banks in the game: they read as soft pale stones, so it spent its one final on
+thin, drawn-out vapour (above; `transparent_max_bounces` 32 for the overlaps). Seams 0, the audit 0 spots, `check`
+inside the band; walked 38 of 38 (`.harness-runs/20261220-173032-walk_room`). Still weak: the view through the far
+mouth, the north-west wall's slabs, the arch's lumpy ring stones, the way in's lumpy sawn top.
+
+**The stronger pass** (two finals; every change is a scene option, each `0` gives the fourth pass's back: `--slab`,
+`--lip`, `--slots`, `--ring`, `--beyond`, `--drip`, `--flow`, and the values `--entry_v`, `--side_v`, `--side_r`):
+- ~~The crack's north wall, the largest thing in every frame, is thin beds as rounded lilac rolls~~: square slabs
+  (`slabs()`, the Roost's `SlabBeds` copied), on a mesh of 9, the same beds and draws; the side walls, the arch's face
+  and the brow too. Value step between game pixels down the crack wall 9.0 to 11.2, median `#3a3e53` to `#3e4258`.
+- ~~A row of dark teeth along the near floor's south lip~~: the land lay at 0, a hair over the floor, for 30 past the
+  walkable edge and ended on its 12-grid. Where it is flat it now lies at -24, under the floor: one clean edge.
+- ~~The lever's sunlit patch has a stepped edge~~ (and the plank's and the bird's): the lid was a 25-grid on the
+  compass with the slots' cells dropped. It now runs along the slots with a line on every slot edge: clean patches.
+- ~~The drip-stone over the procession is a row of white teeth~~: two dropped, the rest stubs to one long, stouter, the
+  rock's own grey (calcite 0.45 of the old). Still a few small points under the brow.
+- The side walls a step darker and flatter (`--side_v 0.5`, `--side_r 0.5`): the east wall `#54596c` to `#464c5b`.
+- Seams 0 (one test had 249 px at the top-left when the dark sheet under the crack stopped short of the mouth; a second
+  sheet at -3,500 beyond it closed them), the audit 0 spots (the same 11 pixels as before), `check` inside the band
+  (its two marks, darkest value and red minus blue in the shadows, are the fourth pass's too); walked 38 of 38 twice
+  (`.harness-runs/20261221-020228-walk_room` after the first final, `.harness-runs/20261221-020938-walk_room` after
+  the second, in the stronger-pass worktree). Cost: three dry runs, eight full-size tests, two finals, two walks.
+- The vapour: in the game it reads as a faint lilac haze low in the crack, under the slabs; the owner should judge it
+  with the daylight's colour.
+
+Still weak: the pinnacle through the mouth reads as a soft pale column with a round crown; the north-west and east walls
+are still the palest rock on the cave's sides (the north-west wall's flowstone a pale column); the ring stones are
+neater than "rough"; the way in's wall still shows a pale edge from arrival 1.
 
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
@@ -2954,14 +3540,97 @@ nothing before); five wisps against the rock at the bank's edge (`wisp`); `GORGE
   from the east arrival: the same order, the banner's share a fifth less again (it is seen on the slant).
 - **Tried, did not work**: `--mist 0.76` for the bank's colour moved it 5 levels (`#979bc0`); left at the default.
 
-**Weak** (after both follow-ups). The shoulder is still rounded steps. The red is a fifth lighter than the first
-final's (`#c81f22` for `#ac1d20`; the palette's `#b3262a`): `--red 0.75` or so would bring it back, on a render the
-room no longer has. The bank in the gorge's head is the first final's blue, not STYLE.md's `#8e90ad`: neither its
-vertex colour nor its value moves it through the grade. The red nest is twigs on rock in half light: its red piece
-reads at once, the nest itself less. The plain box behind the south-west corner shows from the Windpipe's arrival as
-a flat blue-grey block at the frame's bottom left (`roost-arrive-e1.png`). The look-at text for the updraft says
-feathers hang in the wind: three small ones turn over the gorge's head, under the floor's level, none over floor.
-No final is left.
+**The polish pass** (its own final, 160 samples, the finish line above; nothing else changed). Three things in
+`artpass/roost.py` and one line in `hg_roost.field.toml`:
+- **the red**: `RED_FIELD` 0.9 (the field's default `red`; `--battle` keeps 1.0, so the arena is not touched by it).
+  Median `#b31c1f` for the palette's `#b3262a` (was `#c81f22`), 11,592 pixels in the flat picture (was 11,614);
+- **the plain box** behind the south-west corner is now a short face of the buttress's own beds, shade and fade
+  (`K.cliff`, thin overhangs), the box behind it in the cliff's shaded colour: from the Windpipe's arrival the bottom
+  left is bedded rock, not a flat blue-grey post (`roost-arrive-e1.png`). It lies under the floor's level, so the
+  arena (which leaves that out) does not get it;
+- **the shoulder**: the north-east face (the knee and the shoulder, both pieces, so no seam) at `step=9` as the back
+  face: the shoulder's partings are ruled finer (`roost-event-red_nest.png`, left third). The mouth's front piece
+  re-cut to 76 slices. On a rebuild the arena's shoulder and knee come finer too (the scene is shared);
+- **the updraft's look-at** now says the feathers turn below the lip, where the picture has them.
+
+Checks: the audit 0 spots of 4,829, the worst 0.8%, 604 offending render pixels; `seams` 0; `check`: no row outside
+the band; the far sea `#b2afc4` (lightest twentieth `#bebccf`, blue the largest on 99.9%); redeployed at 31708 and
+walked **34/34** (`.harness-runs/20261220-044406-walk_room` in the polish worktree).
+
+**The second polish pass** (its own final, the finish line above): the mouth in hard beds too. The knee beside the
+mouth was left soft when the shoulder went hard, and the buttress either side of the opening was the village's beds
+on a mesh of 18. Now the whole north-east face is `HardBeds` (was the shoulder only), and the south-west buttress and
+the face over the opening are `HardBeds` at `step=9` (`roost.py: MOUTH_STRATA`, `MOUTH_STEP`; `knee 0` gives the old
+faces back). The same beds at the same heights: no nest, wash or bench moved. From the Windpipe's arrival and at the
+red nest's spot the knee is thin ruled beds with flat fronts, not pillows (`roost-arrive-e1.png`,
+`roost-event-red_nest.png`, left third). The mouth's front piece re-cut to 77 slices. On a rebuild the arena's knee
+and mouth come in hard beds too. Checks: the audit 0 spots of 4,829, 604 offending render pixels; `seams` 0;
+`check` in band; the far sea `#b2afc4`; the red median `#b01c1f`; walked **34/34**
+(`.harness-runs/20261220-082458-walk_room` in the polish worktree).
+
+**The third polish pass** judged the second's hard beds in the game and kept them (thin ruled beds with flat fronts
+at the knee and the mouth, nothing too dark or odd). Then the red nest: its rim's red strips lay under the twigs or
+behind the bowl, so from the floor it read as twigs. Five red strips now wrap the bowl's front wall in and out of the
+twigs (`roost.py`, `weave`; their own rng, so nothing else moved; `weave 0` gives the old nest). Two full-size tests,
+one final. The red in the flat picture 12,600 pixels (was 11,592), 4,057 in the red nest's box (was about 3,190),
+median `#af1c1f`; in the game's frames 614 more red pixels from the Windpipe's arrival and 484 more at the red nest's
+spot (`roost-arrive-e1.png`: a red band round the nest at the top right). The audit 0 spots of 4,829, 604 offending
+render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-132600-walk_room`). On an arena
+rebake the red nest would come with the band too (the scene is shared; the battle was not rebuilt).
+
+**The fourth polish pass** judged the third's woven red in the game and kept it (a red band round the nest, nothing
+odd). Then the shoulder and the knee: hard beds still kept a third of the village's undercut, smoothed over each bed's
+lower quarter, and a proud bed's top worn back over its upper 40%, so from the floor each bed was a rounded roll.
+`roost.py: SlabBeds` (the Flag Stair's `slabs()`, here on top of `HardBeds` so the proud beds, flutes and cracks stay)
+takes the village's profile out whole: square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at
+the top. The same beds at the same heights (no stream drawn from), so no nest, rubble or wash moved; `slab 0` gives the
+hard beds back. On the north-east face only (the knee and the shoulder, both pieces). One full-size test, one final.
+In the game's frames the knee and the shoulder are flat slab fronts with thin dark partings
+(`roost-event-red_nest.png`, left half; `roost-arrive-e1.png`, the middle); at game size the face's median value is
+the same (127 for 128), its row-to-row value step 14.5 for 13.7. The mouth's front piece re-cut to 76 slices. The
+red 12,382 pixels in the flat picture, median `#b21b1f`; the far sea `#b2afc3`; the audit 0 spots of 4,829, 604
+offending render pixels; `seams` 0; `check` in band; walked **34/34** (`.harness-runs/20261220-174519-walk_room`). On
+an arena rebake the knee and the shoulder would come as slabs too (the battle was not rebuilt).
+
+**The stronger pass** (one final, 160 samples, the finish line above; four full-size tests). Six things in
+`artpass/roost.py`, each an option whose 0 gives the fourth pass back; `kit.py`, the plan and `hg_roost.field.toml`
+untouched:
+- **the rest of the rock in square slabs** (`back`): the back cliffs, the pillar's drum and the two low faces (the
+  red step's and the bay's before the pillar) take the shoulder's `SlabBeds`; the pillar and the low faces on a mesh
+  of 9 (was 18). In the game the wall behind the great nest, the east wall along the shelf and the curved bay face
+  were stacks of rounded rolls; now flat slab fronts with dark partings (`roost-event-great_nest.png`,
+  `roost-arrive-e2.png`). The same beds and draws: no nest, wash or bench moved but the one below;
+- **the faces under the front lip in slabs too** (`hang`; the level lip's on a mesh of 9): from the floor's south
+  half they were thick rounded rolls;
+- **the arch in ring stones** (`ring`; the Windpipe's `build_ring`, copied, its far mouth being this mouth's twin):
+  eleven squared voussoirs, the key longer, in place of a ring of pale lumps (`roost-arrive-e1.png`);
+- **the fallen blocks squarish** (`blocks`; scene-local, `kit.rubble` is shared): `rock_block` near square (10), a
+  bedding plane across the top, five cuts, a little darker. Clean boxes were tried first and read as a castellated
+  wall, with one sunlit face graded white;
+- **the east cliff's nest sits on its shelf** (`perch`): the upper bench there lies over the face's top (983); the
+  nest at (2696, -218) hung 170 over the land with its shadow apart, top right of the east arrival's frame. Now on
+  the lower bench at 653, in the cloud's shade, its lime under it;
+- `transparent_max_bounces` 32 (`bounce`) for the gorge's wisps.
+
+Checks: `seams` 0; the audit 0 spots of 4,829, the worst 0.4%, 704 offending render pixels (was 604); `check`: no row
+outside the band; the far sea `#b2afc4` (lightest twentieth `#bdbbce`, blue the largest on 100%); the red 12,005
+pixels in the flat picture (was 12,382), median `#b61c1f`; the mouth's front piece 76 slices. Redeployed at 31708 and
+walked **34/34** first time (`.harness-runs/20261221-023750-walk_room` in the stronger-pass worktree).
+
+**Weak** (after both follow-ups; the polish passes' and the stronger pass's changes marked). ~~The shoulder is still rounded steps~~ (the fourth
+polish pass: square slabs; ~~the fallen blocks on its step tops are still the kit's rounded rubble~~ the stronger pass: squarish): ~~mesh at 18~~
+finer partings now; ~~the knee's big soft beds still read as stacked pillows beside it~~ (the second polish pass: the
+knee and the mouth in hard beds). ~~The red is a fifth
+lighter than the first final's~~ (the polish pass: `#b31c1f`). ~~The back cliffs, the pillar, the low faces and the
+faces under the lip in rounded rolls; the arch a ring of lumps; a nest floating over the east cliff~~ (the stronger
+pass). The bank in the gorge's head is the first final's
+blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it through the grade (not tried again:
+`#9b9ec3` darkest twentieth now). The spire's nest in the gorge is a pale drum, seen from 3% of the floor. The red nest is
+twigs on rock in half light: its red piece reads at once, ~~the nest itself less~~ (the third polish pass: red
+woven round its front). ~~The plain box behind the
+south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
+feathers are below the lip). The Stormroc's arena (BBG_B320) was not rebuilt from any polish (the scene is shared:
+an arena rebake would bring the slabs and the ring). Two of the stronger pass's three finals are left.
 
 ### The Spur Gate (31710): the Drill Yard over its wall at its real place, a ridge for the crest's shade, woven hurdles
 
@@ -3063,10 +3732,11 @@ that), and the land west of the forecourt was drawn for it:
 
 **The red law.** The planks are pink: the lit planks' lighter half is `#e09888` in the east sections and `#db9787` in
 the west (the palette's weathered red is `#d9958c`), their median `#c18474`. Fresh red (hue within 14 degrees of red,
-saturation over 0.6) is 388 game pixels of the picture's 172,032: the pennant, 197 at `#b52322` (columns 345 to 376,
-rows 83 to 91), and the crest's rim, 190 at `#a51c1f`; one pixel elsewhere. The palette's fresh red is `#b3262a`. Both
-glow ('pane'): the pennant streams edge-on to the sun and the rim is in shade. In the game's frames: the pennant
-`#b62322`, the rim `#a6161f`; the only other red is the sentry's own boots.
+saturation over 0.6) is 320 game pixels of the picture's 172,032 (second polish pass; it was 388): the pennant, 204 at
+`#b82323` (columns 345 to 376, rows 83 to 91), and the crest's rim, 113 at `#721915` (it was 190 at `#a51c1f`); three
+pixels elsewhere. The palette's fresh red is `#b3262a`. Both are flat colour ('pane'): the pennant streams edge-on to the
+sun and the rim is in shade. In the game's frames: the pennant `#b62322`, the rim a dark shaded red; the only other red
+is the sentry's own boots.
 
 **The Mist** (the corner; `MIST_VALUE` 1.3 for the Mist and for the rock gone into it): in the flat picture's bottom
 right, median `#c5c2d4`, lightest twentieth `#cecbde`, lightest pixel `#d3d0e5`, blue the largest channel on all of it;
@@ -3102,22 +3772,75 @@ the leaves: he stands clear in the opening, 590 wide); nobody can reach the plat
   behind a missing section is in plain view: the yard's ground there is this scene's own and plain (swept earth, the
   Yard's front kerb is not drawn). The pieces keep their indices: 10 the wall, 11 the leaves.
 
+**The stronger pass: the cliff in slabs, the Yard's reed screens, the gateway's ground tan** (one final at 160;
+`-- --cliffslab 0 --reeds 0 --near 1` gives back the fourth pass's picture). The fourth pass judged first, in its walk
+(`20261220-180621`): the shoulder's two tiers in slabs hold at game size; kept. Then:
+- **The cliff under the lips in square slabs.** In the frame from the path the front cliff, the largest surface there
+  and the bottom of every forecourt frame, was a stack of rounded rolls. The front face, its deep hem and the east and
+  north flanks take the shoulder's `SlabBeds` (`cliff_strata`): the same beds from the same streams, so the kerb, the
+  cloud's second spot and the Mist are where they were. At game size 28 in a hundred of the front cliff's pixels moved
+  by more than 10 levels, its row-to-row step 13.6 for 11.5, its median the same (79); the east flank 16 in a hundred.
+- **The Yard's own reed screens** (`kit.windbreak`) on the east lip and the platform, in place of the scene's woven
+  hurdles, which read in the game as a lattice. The lip's are drawn north to south so their rails stand on the far
+  side and the camera sees reeds; the old hurdles still draw their numbers into a throwaway, so the thistles, tufts,
+  ladder and pennant keep their streams. The lip's straw median at game size `#c9a87d` (was `#c4a67f`), the
+  platform's lighter (median value 123 for 114).
+- **The gateway's ground tan, not lavender** (`near`, 0.3): the camp's share of the air's colour runs from 0.3 of the
+  wall's at the passage's end to the whole by 2,150 behind the wall, where the view over its top begins. The ground a
+  few paces through the gate `#c6a590` for `#c4acb2` (the Yard's own is tan); the band of rows over the wall the same
+  (mean 120.8, 105.8, 112.2, was 120.1, 105.5, 112.4).
+- `transparent_max_bounces = 32` (the camp's stovepipe smoke); the planks' look-at no longer says the name is on a
+  plank: "Across them a name board: a painted thistle, and the end of a name: ...STLE."
+- Seams 0, the audit 0 of 1,665 (`--inset 80`), `check` no row outside the band (typical saturation 21.7, red minus
+  blue in the lights 18.6), the Mist median `#aeafcb` (was `#acaeca`), blue the largest on all of it; fresh red not
+  more. Lint clean, the probe without warnings, redeployed in place at 31710. Walked **34 of 34** on the first try
+  (`.harness-runs/20261221-033509-walk_room`).
+
 **Weak**
-- **The picture's far subject is missing**: no Signal Tower, no smoke over the wall (above).
+- **The picture's far subject is missing**: no Signal Tower, no smoke over the wall (above). (Stronger pass, judged
+  again: every smoke the camp has is over row 45, the cabin's stovepipe's at rows 32 to 45 and shown only from the
+  door, the hull's and the forge's over the canvas's top; a nearer source would be a new thing in the Yard too. Left.)
 - **From the ramp's head the wall's top is the window's top row**: the sentry's scene is the wall, the gate to its
   posts' shoulders and nothing of the camp. The camp comes into view as the player walks in.
 - **The camp is strongest from the gateway**, where the story does not stop.
-- **The crest's rim glows.** In the ridge's shade a lit red was a brown; the red and the gold are flat bright bands
-  and thicker than a finger (17 units each: two game pixels).
-- **The shoulder's rock is a warm sand colour**, near the swept earth's: the Spur's grade warms limestone, as in the
-  Yard. The second tier's top west of the crest is a large pale slab with little on it.
-- **The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
-  greyer than the Yard's.
-- **The lit trapezoid on the front cliff** is where the cloud's edge and the lip's shadow leave the sun on one bed.
+- ~~The crest's rim glows~~ (polish pass): the red and gold bands are half as wide (the red field's edge at 0.955
+  of the shield, the boards at 0.91; about 10 units each) and glow less (`rim` 0.7). The rim's fresh red is 113
+  game pixels at `#711713`, a red in shade (was 190 at `#a51c1f`); the pennant is unchanged (201 at `#b62323`).
+  Both bands are still flat colour ('pane').
+- **The shoulder's rock is a warm sand colour** on its faces, near the swept earth's. (Polish pass: the shelf tops
+  take `SHELF_TINT`, a little darker and cooler, and the knob's top over the crest, a bare pale slab, has tufts,
+  stones and a few thistles and cushions, from a stream of its own; `check` still in band, seams 0, the audit 0.)
+- ~~The shoulder's hard beds still read as rounded rolls at game size~~ **Fourth polish pass: square slabs** (the
+  Roost's `SlabBeds`, copied into `gate.py`; `slab 0` gives the hard beds back) on both of the shoulder's tiers: the
+  village's bed profile out whole, square bed faces, a dark parting 12 high and 34 deep at each foot, a 5 bevel at the
+  top. The same beds at the same heights, no stone, tuft or thistle moved; the front cliff and the flanks untouched
+  (the cloud's second spot was set on their beds). At game size the first tier's face row-to-row step 35.3 for 27.6,
+  its median value 133 for 147 (a little less sand beside the earth); in the game's frame from the ramp's head 13.5
+  for 10.9. The faces are still warm.
+- ~~**The platform's hurdles are darker than the lip's** and read as lattice more than as reed; all of them are
+  greyer than the Yard's.~~ (Stronger pass: the Yard's own `kit.windbreak` on both, above.) (Third polish pass: the sheet inside every hurdle's weave is reed in shade, 0.8 of the
+  reed's mean, not 0.62 of its darkest, so a course passing behind a stake no longer leaves a dark hole; the
+  platform's two hurdles have courses 10 high, not 17, near flat in tone (`shade=(0.96, 1.0)`): at the game's size
+  the rungs are gone to faint lines. Still greyer than the Yard's, and the front one's west half is in shade.)
+- ~~The lit trapezoid on the front cliff~~ (third polish pass): not the cloud's edge but the sun between the corner's
+  cast shadow and the bed's lip, on rock the cloud never reached. A second cloud spot (`CLOUDS[1]`, set at the
+  patch's own height, -430, so the forecourt is untouched) covers it: the patch's mean 138 to 97 in the flat
+  picture (the shade beside it 67), warm to cool; in the game's frame from the path it no longer reads.
 - **"HI"** on the cabin is four game pixels tall and soft.
-- **The gateway's ground** north of the wall's line is plain pale earth to the Yard's kerb.
+- ~~The gateway's ground is plain pale earth~~ (second polish pass): the Yard's own wheel ruts (`yard.py`'s `RUT`, flush,
+  fading in where the Yard starts them, hazed like the ground) and its low kerb along the walk from the gate (north of
+  the passage's end only) are carried through the gate: the opening reads as ground running into the camp.
+- (Second polish pass) **"STLE" read "STL.F"** at the game's size: a flaked cell broke the L's foot into a stop and the
+  E's foot off, and the E ran to the board's end against the post. No flaking now, the letters 80 high (were 86).
 
-**What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks. The second
+**What it cost**: seven dry runs, one half-size and four full-size tests, three finals, three walks; the polish pass one
+half-size and two full-size tests, one final and one walk; the second polish pass one full-size test, one final and
+one walk; the third polish pass three full-size tests, one final and one walk (34 of 34,
+`.harness-runs/20261220-134848-walk_room`; `check` in band, seams 0, the audit 0; fresh red unchanged); the fourth
+polish pass (the third pass's cloud spot and hurdles judged in the game's frames and kept) one full-size test, one
+final and one walk (34 of 34, `.harness-runs/20261220-180621-walk_room`; `check` in band, seams 0, the audit 0 of
+1,665; fresh red unchanged); the stronger pass one dry run, three full-size tests, one final and one walk (34 of
+34, `.harness-runs/20261221-033509-walk_room`). The second
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
@@ -3128,7 +3851,7 @@ arris), the third on the Mist's colour in the game's frame.
 
     py studies/aerie-campaign/artpass/art.py render --room cabin
     py studies/aerie-campaign/artpass/art.py render --room cabin --tag unlit -- --lamps 0
-    py studies/aerie-campaign/artpass/art.py finish --room cabin --unlit unlit --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --sat-bias 0 --clarity 1.1
+    py studies/aerie-campaign/artpass/art.py finish --room cabin --unlit unlit --warm 0.0 --warm-gain 1.0 --green-gain 1.0 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.5 --sat-bias 0 --clarity 1.1 --glow-gain 1.8
     py studies/aerie-campaign/artpass/art.py shaft --room cabin
     py studies/aerie-campaign/blockout/run.py --room cabin --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_CABIN/hg_cabin.field.toml --id 31712 --name HG_CABIN
@@ -3187,8 +3910,8 @@ degrees. It travels east-north-east: through glass that looks south it goes 0.55
 `B > 0.62 G`): **146 game pixels of fresh red, all of it ink and wax**: the three march routes 109, median
 `#ae1d26`; the broken seal 37, median `#ae242c` (the palette's is `#b3262a`). The same count over the whole
 picture finds 196: the other 50 are the door leaf's edge and the darkest of the stub's pink (see *Weak*). The vertex
-colour that gets there: the palette's red times 1.62 mixed 0.34 to its own grey (the ink), times 1.36 mixed 0.1
-(the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
+colour that gets there: the palette's red times 1.62 (1.52 since the fourth polish pass) mixed 0.34 to its own
+grey (the ink), times 1.36 mixed 0.1 (the wax); at 2.0 the ink was `#d62a30`, at 1.4 `#891216`. No red cloth: the blanket is grey, the coat slate, the
 chair's seat leather, the books the kit's covers, the helmet has no plume, no pin is red. The weathered pink is on
 the outer planking only: the stern stub's face (3,628 game pixels, median `#d59089`), the sawn walls' outer skin.
 
@@ -3216,22 +3939,75 @@ Piece 12 (the chest): anyone at the west wall between the chest and the stove, t
 - The lamps' horn panes are darkened in the scene (the kit's `'glass'` shone cream and read as lit).
 
 **Weak**
-- **The door's leaf**, hooked back outside the east wall, is a dusky pink sliver (683 game pixels, median
-  `#a3685c`): darker and redder than the palette's weathered pink, because it glows by itself and was set by eye
-  on one test. 23 of its pixels pass the fresh-red count. A fourth render would take it to `#d9958c` at 0.22 of
-  the vertex colour in place of 0.15 and a third greyer. The doorway itself still reads modestly: two sawn posts,
-  a pale sill, the leaf.
-- **The stern stub's face** is a strong pink and silver band along the bottom of the three lowest frames.
+- ~~The door's leaf was a dusky pink sliver~~ (the polish pass): its glow is 0.22 of the vertex colour, a third
+  greyer (`--leaf`, `--lgrey`), on a fourth final, the lamps-out render alone (a dry run against the committed
+  scene differs on the leaf alone; the index and depth on no pixel). The leaf's median `#a66a5e` became `#d39d92`,
+  beside the stub's `#d59089`; none of its pixels passes the fresh-red count now. Walk 34 of 34
+  (`.harness-runs/20261220-055230-walk_room`). The second polish pass took the leaf down with the stub (`--leaf 0.19
+  --lgrey 0.45`): `#ba8e8c`.
+- The doorway still reads modestly: two sawn posts, a pale sill, the leaf, a gap in a wall sawn down to a stub. (The
+  stronger pass gave the threshold the yard's daylight, `--door 4`: the sill and the deck inside it median `#b49984`
+  became `#e4c7a7`; the north post's face beside it is now the brightest thing on that side.)
+- ~~The shoulder behind the wreck read in the game as big rounded bricks~~ (the stronger pass): one bed every 190
+  and a joint every 430 stepped a bed (a running bond), each line 27 wide and soft, as the sheet's vertices were 15
+  apart. Now beds 95 to 240 thick that wander, slabs 260 to 820 long whose joints lean, each slab its own value, lines
+  6 to 8 wide and sharp, a lit shelf or a shaded lip at each bed's top, a few joints through several beds; the same
+  blues and as plain (the right side's median `#333646`, now `#2f3242`); the sheet 4 by 5 apart where the canvas
+  shows it (`--slabs 0`: the old).
+- ~~The stove's fire read only as an orange slit in its side; the deck before it took no glow~~ (the stronger pass):
+  the fire 2.5 times as strong, the grate's bars at 1.0 (were 0.62), and the light layer taken at `--glow-gain 1.8`
+  (the layer is toned, not graded, so it sat under the graded plate): the layer holds 3.6 times the light, the deck
+  before the stove median `#4c3b34` became `#9c6c49`, the bulkhead behind it `#302116` `#472918`. A walker at the
+  stove takes its glow. No fresh red from it (the count below as before).
+- ~~The yard's stones under the stern were white, like crumpled paper~~ (the stronger pass): 0.55 of their colour.
+- ~~The stern stub's face was a strong pink and silver band along the bottom of the three lowest frames~~ (the
+  second polish pass): its paint is the palette's pink as a material, so it came out salmon (`#d28d86`); now 0.4 to
+  its grey and the bare wood's stripy columns 0.6 to one silver, both times 0.85 (`--spgrey`, `--ssil`, `--sval`,
+  after the draws): `#ad8585`, the Yard's own measure of this paint where the sun grazes it (`#ab8786`); the bare
+  wood's lightest tenth 157 to 128. A fifth final, the lamps-out render alone: a dry run against the committed scene
+  differs on the stub alone (index and depth on no pixel), the final against the fourth on the stub and the leaf, 750
+  from the stove. `check` as before (flat blocks 42.6). Walk 34 of 34 (`.harness-runs/20261220-092907-walk_room`).
+  The orders box's look-at puts the broken seal on its hasp (the brief's, and where it is drawn), not its lid.
 - **The deck beam, its knees and the deckhead** are in the orders box's frame only.
-- **The map's city** is a blue-grey ring with eight scalloped roofs, 18 game pixels wide: it reads as a drawn
-  place, not as Burmecia. The vellum's curl does not show.
-- **The helmet on the chest** is a dark dome with a comb; it could be taken for a kettle.
+- ~~The map's city was a blue-grey ring with eight scalloped roofs that read as waves; the vellum's curl did not
+  show~~ (the fourth polish pass; the third pass's helmet judged in the game first and kept, and the one-pixel grey
+  line on the doorway's sill it noted is not seen at game size): the city is drawn standing, eight towers in the
+  wall, each a shaft, a scalloped eave and a pointed spire, the palace's over the wall (`--city 1`); the curl is 24
+  over 22 (`--curl`, `--cfall`; was 13 over 16) and the ink, pins, tacks and dividers sit on the curled sheet, which
+  also took the dark bars out of the routes (their boxes had sat at one height through it). One draw from R per
+  tower as per roof: a dry run with `--city 0 --curl 13 --cfall 16` equals the committed scene's on every pixel, the
+  new one differs on the map alone. Clean ink came out brighter (`#c0121b`), so `--red` 1.62 became 1.52: the map's red
+  (the same count over the table's box) 149 game pixels before and 146 after, median `#a91015` both. A new lamps pair (the eighth and ninth finals); `check` as before
+  (flat blocks 42.7), `occlusion` 0 of 459, `seams` 0 on both. Walk 34 of 34
+  (`.harness-runs/20261220-184809-walk_room`).
+- ~~The helmet on the chest was a dark dome with a comb that read as a second kettle~~ (the third polish pass; the
+  second pass's stub and leaf were judged in the game first and kept): now steel (`--helm 0.42`, median `#706869`
+  where the old dome was `#30333a`), a flared rim, a dark T of eye slit and face opening toward the camera, the comb
+  laid flat over the crown; no draws from R (a dry run with `--helm 0` equals the committed scene's on every pixel;
+  the new one differs on the helmet alone). It is on piece 12 in the stove's reach, so a new lamps pair (the sixth
+  and seventh finals); the chest's cut is 5 slices, not 6. `check` as before, `occlusion` 0 of 459, `seams` 0 on
+  both. Walk 34 of 34 (`.harness-runs/20261220-141555-walk_room`).
 - The third final replaced the lamps-out plate alone (the lanterns' panes, the door's leaf, the east wall's
   climbing cut made a slope, the knees): all of it outside the stove's reach (430) and no front piece; the scene's
   main random stream was held draw for draw, checked by two dry runs (only those places differ).
 
 **What it cost**: six dry runs (two for the stream's proof), two half-size and nine full-size test renders (three
 of them pairs), three finals, two walks.
+
+**The stronger pass** (one lamps pair, two finals; `-- --slabs 0 --stones 1 --grate 0.62 --stove 1 --door 1` and the
+finish without `--glow-gain` give back the fourth pass's picture). Judged first in the fourth pass's walk
+(`20261220-184809`): its map and helmet held; at game size the rock behind the wreck, a fifth of every frame, read as
+rounded brickwork, the stove as a cold iron box, the yard's stones as paper. Three fixes and one small one (*Weak*,
+above): the shoulder in slabs, the stove's glow, the threshold's daylight, the stones greyed; all on streams of their
+own or after their draws: a dry run of this scene with the old options equals the committed scene's on every pixel.
+The field file's header still called the art a blockout: fixed. Four dry runs (three for the stream's proof), seven
+full-size test renders at 24 samples, the pair, one walk.
+`check`: flat 4x4 blocks 39.7 (was 42.7), red minus blue in the shadows 4.2 (4.6), typical saturation 29.8; red
+minus blue in the lights 20.1 and the strongest tenth's saturation 53.7 are the stove's glow. The red, counted over
+the rows the game shows with R over 80: 153 game pixels, all ink and wax (the same count on the fourth pass's
+picture: 150). `seams` 0 on both, the audit 0 of 459. Deployed in place and walked 34/34
+(`.harness-runs/20261221-043959-walk_room`): the slabs show top right in every frame, the glow round Steiner at the
+stove (`cabin-event-stove.png`), the threshold's light from arrival 1.
 
 ### The Signal Tower (31713): one frame, the Mist painted in the camera's frame, the campaign's sun turned, the mirror's flare as a layer
 
@@ -3243,6 +4019,7 @@ of them pairs), three finals, two walks.
     py studies/aerie-campaign/artpass/art.py render --room tower
     py studies/aerie-campaign/artpass/art.py finish --room tower --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85 --value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5
     py studies/aerie-campaign/artpass/art.py shaft --room tower
+    py studies/aerie-campaign/artpass/tower_nomirror.py <the old plate.png> <the old plate_nomirror.png>     (a re-render that leaves the mirror alone)
     py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
     HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
@@ -3329,15 +4106,58 @@ swallowtail is the deck pole's, as the Bell Loft shows it); the tilted mirror la
 renders it; with `plate_nomirror.png` it is the logic pass's).
 
 **What is weak**
-- The smoke is a faint grey smudge behind the wheel.
-- The worn track does not read as a track: the band is one pale earth.
-- The back bulwark's inside is dark; the deck pole's three flags are half behind the mirror's rim.
-- The nearer pinnacle is a plain stepped tooth, darker than the kit's far rock elsewhere.
-- `plate_nomirror.png` is a second finish: its strokes differ from the plate's by a few levels everywhere.
-- Rows 0 to 223 were looked at once, at half size.
+- ~~The smoke is a faint grey smudge behind the wheel.~~ Polish pass: the room's own `'smoke'` material at opacity 0.55
+  (the kit's 0.42), the plume 760 long (560), rising 0.6 (0.42), 14 lumps: a soft plume from the brazier up behind
+  the wheel to the deck's corner. In the game's frame it may read a little heavy; `--smoke_opacity` is the knob.
+  Second polish pass: in the game it read as a dark grey log from the wheel to the deck's corner. The cause was the
+  renderer's eight clear surfaces: past them a sight line through lumps behind lumps came out dark (the scene now
+  raises it to 32, as the Lift's). The plume is the room's own now (`plume`): 22 round pale lumps, warm grey to the
+  Mist's colour, scattering wider downwind, in three thinnings (opacity 0.6, 0.37, 0.19), a few far ones dropped;
+  900 long, rising 0.6. Its middle at game size `#d2c3c3` (the first pass `#504d57`) against the Mist's `#b3b1c2`.
+  Third polish pass: judged in the game and kept; a warm pale haze rising behind the wheel, warmer than the Mist.
+- ~~The worn track does not read as a track.~~ Polish pass: the band's own wear 0.18 to 0.36 (was 0.42 to 0.72) and
+  the ways' 0.65 up (0.45): the track in from the yard reads paler than the band, which has its broom arcs back.
+  The floor's mean fell 4 levels; check unchanged (no row outside the band, lights -5.3), audit 0 of 1,422, seams 0.
+- ~~The deck pole's three flags are half behind the mirror's rim.~~ Stronger pass: the pole stands 5 game pixels inside the
+  rim on the canvas (the long lens: no place on the deck is far enough left), so a signal yard 230 long (`--yard`) across it
+  under the pennant carries the hoist out: its end at column 111, the rim at 130; all three flags whole in the game.
+- The back bulwark's inside is dark: it is in the mirror's shadow. Stronger pass: its inside painted the sun-bleached pink
+  (`--back_bleach`); behind the mirror hardly changed, but in `plate_nomirror.png` (no mirror, no shadow) it is lit and pale.
+- ~~The nearer pinnacle is a plain stepped tooth.~~ Third polish pass: `ledges` 0.85 (0.65) and `crown` 1.6 (0.9),
+  `--pin_ledges`/`--pin_crown`: both pinnacles' tops are broken into blocks at different heights, their sides stepped.
+  Still darker than the kit's far rock elsewhere: `far` 0.8 and 0.88 moved its median by 3 levels (`#807b88`), kept 0.74.
+- ~~`plate_nomirror.png` is a second finish.~~ Polish pass: it is now the new plate everywhere but the mirror
+  (`artpass/tower_nomirror.py <old plate> <old plate_nomirror>`: where the old pair differ by over 40 levels round the
+  deck, grown 8 and feathered 3, it keeps the old mirror-less pixels, 61,498 of them). No second render; no seam seen.
+  Re-run it after every re-render of the plate that leaves the mirror alone; render the pair again if one moves it.
+- Rows 0 to 223 were looked at once, at half size. Third polish pass, at full size: a dull steel-blue sky with flat
+  white cloud that reads more as floes than cumulus; seen by nobody (from the deck the window starts at row 170, Mist).
+- ~~The cliff under the lip reads as rounded rolls.~~ Fourth polish pass: `SlabBeds` (the Roost's, copied) gives each bed a
+  square face, a dark parting 10 high and 28 deep at its foot (`--slab_notch`/`--slab_cut`; `--slab 0` = hard beds).
+  At game size the face's median value 126 (135), its row-to-row step 48.8 (40.7): level slabs with dark partings.
+- ~~The smoke's lumps behind the wheel's top still read a little like small grey stones.~~ Stronger pass: they were not
+  smoke but thistle heads and back-edge stones SEEN THROUGH the plume's thick third (opacity 0.6). `behind_smoke` leaves out
+  the 12 thistles and 3 stones whose heads the camera sees through it (`--clear_smoke 0` keeps them); the plume reads as
+  one warm haze. The other thistles' shapes re-drew (same places), and the back of the band behind the wheel is thinner.
+- ~~The Mist reads as one flat field of horizontal streaks at game size.~~ Stronger pass: each swell a band lit toward its
+  crest and shaded at its foot (`--saw 0.45`, `--band 0.13` of the log distance, troughs 0.4, crests 0.35), waving and
+  breaking along the columns. Game size, the bottom-left Mist: spread 16.8 to 20.4 levels, row-to-row 4.8 to 6.3; the far
+  Mist between the pinnacles calmer (17.2 to 13.3). Flat picture, 16 back: median `#c1bfd0` (unchanged), darkest
+  twentieth `#9796a6`, lightest `#dcdbea`; blue the largest channel on all of it.
 
 **What it cost**: two dry runs, two half-size and six full-size test renders, one final and the mirror-less render,
-three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot).
+three walks (one on a test's plate; one lost a spot to the router at Lotte, mended with a way spot). The second
+polish pass: one half-size and five full-size tests, two finals (the first showed the dark slivers that led to the cause), two walks.
+The third: three full-size tests, one final, one walk (`.harness-runs/20261220-143217-walk_room`, 32 of 32); check as
+before (no row outside the band, lights -5.1), audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 54,911 kept, no seam seen.
+The fourth: one full-size test, one final, one walk (`.harness-runs/20261220-185914-walk_room`, 32 of 32); check as before,
+audit 0 of 1,422, seams 0; `tower_nomirror.py` re-run, 55,142 kept, no seam seen. The third pass's pinnacles judged in the game and kept.
+The stronger pass: four dry runs, three half-size and one full-size test, two finals (the mirror-less one first, then the
+plate), one walk (`.harness-runs/20261221-050721-walk_room`, 32 of 32). The pair was rendered again (the yard moves the flags
+behind the mirror): `render --tag nomirror -- --mirror 0`, `finish --tag nomirror`, its plate kept aside, then the plate's
+render, finish and shaft, then `tower_nomirror.py <the new plate> <the new mirror-less finish>` (62,428 kept, no seam seen).
+Check: no row outside the band; audit 0 of 1,422; seams 0. Still weak: the nearer pinnacle darker than far rock; the sky
+above row 224 (seen by nobody) as it was.
 
 ## How it gets made
 

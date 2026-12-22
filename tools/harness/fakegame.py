@@ -2198,6 +2198,284 @@ def world_walk_proof_tallies_s168(source: str | None = None, env=None) -> tuple:
     return got if got else BW.WORLD_WALK_PROOF_S168
 
 
+#: [ff9mapkit netsync s179] RUNG 1 OF THE GUEST MENU -- SUPPORT ABILITIES (S168-DESIGN.md decisions 22-30, "Grounding on the new base
+#: (s179)" and "As built (s179 W1 + review)"), OPT-IN beside the s168 rung: the s179 engine is built in the shared clone, uncommitted and
+#: undeployed (the live game runs s178), so no s179 patch is on this branch's stack yet and the default stand-in stays put. A test (and the
+#: GM1 bench's stand-in legs) opts in with :func:`guest_menu_sa_stand_in` (the s168 rung plus the "guestmenu_sa" cap). DEVIATION from the
+#: grounding's (d) ("guestmenu moves onto the ladder"): moving the rung onto NETSYNC_BATTLE_CAPS changes the DEFAULT stand-in every older
+#: ladder pin in tests/test_harness_netsync.py reads (its _live_rung / _unmenued re-keys are the regression step's) -- left to that step.
+NETSYNC_S179_CAPS = frozenset(("guestmenu_sa",))
+#: [ff9mapkit netsync s179] the rung's stand-in faults, ONE per GM1 mutant (each the stand-in wrong in ONE place so ITS row goes red):
+#:   "cas_skipped"          gate 8 deleted: a stale `before` overwrites the host's newer set (GM1-STALE)
+#:   "no_epoch_reset"       a new guest epoch keeps the ledger's through: its seq 1 is never evaluated (GM1-RESTART's offline half)
+#:   "slot_index_decoder"   C found by party SLOT index, not CharacterId (GM1-SLOT)
+#:   "impactful_on_apply"   the host's apply bumps ImpactfulActionCount (GM1-IMPACT)
+#:   "redraw_off"           the re-seat never calls the redraw hook: the Ability screen keeps a stale row (GM1-REDRAW)
+#:   "no_hold_expiry"       the hold never expires: an unanswered entry stays pending, no line (GM1-HOLD)
+#:   "send_while_down"      the link-down refusal deleted: a press over a dead link queues and sends (GM1-LINKDOWN)
+#:   "no_member_check"      THE MEMBER DATA CHECK skipped: a view-only member's press forwards (GM1-VIEWONLY)
+#:   "once_ledger_off"      a repeat is evaluated again: `intent duplicate` decides seq 1 twice (GM1-ONCE)
+#:   "tripwire_off"         the tripwires never fire: an over-stones change is applied (GM1-TRIP)
+#:   "capture_one_path"     only A1's write path forwards: an A2 (Special) press queues nothing (GM1-PATHS)
+#:   "gap_waits"            the review's SAVE-1: a seq past a gap waits forever (GM1-GAP)
+#:   "fresh_unseeded"       the review's WIRE-2: a fresh ledger reads the ring against through 0 (seq 40000 never "after" 0)
+#:   "late_ignored"         the review's WIRE-4: a late APPLIED answer for a held-out entry never re-seats (GM1-LATE)
+#:   "reseat_any_frame"     the review's CR-3: an answer re-seats from a frame without section 12 (the member turns view only)
+#:   "refusal_silent"       the review's SPEC-2: a refusal answer plays no buzz (GM1-STALE / GM1-HOLD's buzz)
+#:   "no_chain_check"       the review's GUEST-3: a press off its pending CAS chain forwards (GM1-CHAIN)
+#:   "rollback_keeps_forced"   the review's SAVE-2: a tripped apply's rollback keeps the id an SA feature forced
+#:   "rollback_keeps_category" the review's SAVE-3: a tripped apply's rollback keeps the category an SA feature wrote
+#:   "release_keeps_ring"   the review's WIRE-3: the bench release keeps the guest ring's epoch and entries (GM0-RELEASE)
+#:   "no_reseat_wait_check" the review's round 2 GUEST2-1: a press forwards while its member's re-seat waits for section 12 (GM1-RESEAT-WAIT)
+#:   "void_not_late"        the review's round 2 LEDGER2-1: a host-epoch void keeps no late window -- the frame that voids AND answers APPLIED
+#:                          still reads "didn't reach" with the buzz (GM1-VOID-LATE)
+#:   "late_line_silent"     the review's round 2 GUEST2-2: a late APPLIED says nothing (GM1-LATE-LINE)
+#:   "close_leaves_sa_line" GM1-CUT's order line-then-close: the close line arms over a LIVE support-ability line and leaves it up, so the
+#:                          battle words show UNDER the close line and never after it (GM1-CUT-ORDER)
+GUEST_MENU_SA_FAULTS = ("cas_skipped", "no_epoch_reset", "slot_index_decoder", "impactful_on_apply", "redraw_off", "no_hold_expiry",
+                        "send_while_down", "no_member_check", "once_ledger_off", "tripwire_off", "capture_one_path", "gap_waits",
+                        "fresh_unseeded", "late_ignored", "reseat_any_frame", "refusal_silent", "no_chain_check", "rollback_keeps_forced",
+                        "rollback_keeps_category", "release_keeps_ring", "no_reseat_wait_check", "void_not_late", "late_line_silent",
+                        "close_leaves_sa_line")
+#: the stand-in's own support-ability tables (MODELLED shapes, not the game's): each id's gem cost, every member's max.capa, one boost
+#: chain (gate 13), one SA feature that forces another id and writes the category (the rollback's witness), the names the host line uses,
+#: and the bench epoch draw's seed
+FAKE_SA_GEM = {i: 1 + i % 4 for i in range(64)}
+FAKE_SA_MAX_CAPA = 20
+FAKE_SA_HIERARCHIES = ((10, 11, 12),)
+FAKE_SA_TRIGGERS = {60: (9, 61)}
+FAKE_SA_NAME = "SA{}".format
+FAKE_SA_EPOCH_BASE = 0x5A17
+S179_CLONE_ENV = "FF9_S179_CLONE"
+S179_TAG = "[ff9mapkit netsync s179]"
+
+
+def guest_menu_sa_stand_in(fake, *, faults=(), s168_faults=()) -> None:
+    """[ff9mapkit netsync s179] Opt a stand-in into the s179 engine: the s168 rung (guest_menu_stand_in, ``s168_faults``) and the
+    `guestmenu_sa` cap; ``faults`` from GUEST_MENU_SA_FAULTS."""
+    unknown = set(faults) - set(GUEST_MENU_SA_FAULTS)
+    if unknown:
+        raise ValueError(f"guest_menu_sa_stand_in: no fault {sorted(unknown)}")
+    guest_menu_stand_in(fake, faults=s168_faults)
+    fake.netsync_caps = frozenset(fake.netsync_caps) | NETSYNC_S179_CAPS
+    fake.guest_menu_sa_faults = set(faults)
+
+
+def _apply_unified(text: str, patch_section: str):
+    """Apply one file's unified-diff hunks to ``text`` (LF), each hunk located by its old lines (anywhere at or after the previous hunk);
+    None when a hunk does not match."""
+    lines = text.split("\n")
+    out, at = [], 0
+    for hunk in re.split(r"(?m)^@@ [^\n]*@@[^\n]*\n", patch_section)[1:]:
+        old, new = [], []
+        for ln in hunk.split("\n"):
+            if ln.startswith(" "):
+                old.append(ln[1:])
+                new.append(ln[1:])
+            elif ln.startswith("-"):
+                old.append(ln[1:])
+            elif ln.startswith("+"):
+                new.append(ln[1:])
+            elif ln.startswith("\\"):
+                continue
+        while old and new and old[-1] == "" and new[-1] == "":
+            old.pop()
+            new.pop()
+        k = next((i for i in range(at, len(lines) - len(old) + 1) if lines[i:i + len(old)] == old), None)
+        if k is None:
+            return None
+        out += lines[at:k] + new
+        at = k + len(old)
+    return "\n".join(out + lines[at:])
+
+
+def s179_engine_source(file_name: str, env=None, base=None) -> str | None:
+    """[ff9mapkit netsync s179] An s179 engine file BY STAGE: a clone named by $FF9_S179_CLONE (its Assembly-CSharp) carrying the s179 tag;
+    else an s179 patch on THIS branch's memoria-patches/ -- a file it creates read whole, a file it modifies built as the post-image of
+    ``base`` (default: the s168 new-file image, s168_engine_source) plus the s179 hunks; else None (no s179 stage on this branch)."""
+    env = os.environ if env is None else env
+    raw = str(env.get(S179_CLONE_ENV, "") or "").strip()
+    if raw:
+        hits = sorted(Path(raw).rglob(file_name))
+        if hits:
+            text = hits[0].read_text(encoding="utf-8-sig", errors="replace")
+            if S179_TAG in text:
+                return text.replace("\r\n", "\n")
+    patches = Path(__file__).resolve().parents[2] / "memoria-patches"
+    for p in sorted(patches.glob("s179-*.patch")) if patches.is_dir() else ():
+        text = p.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
+        for sec in re.split(r"(?m)^diff --git ", text):
+            head = sec.split("\n", 1)[0]
+            if not (sec.startswith("a/") and head.rstrip().endswith(file_name)):
+                continue
+            if "--- /dev/null" in sec[:600]:
+                return "\n".join(ln[1:] for ln in sec.split("\n") if ln.startswith("+") and not ln.startswith("+++"))
+            prior = base(file_name) if base is not None else s168_engine_source(file_name, {})
+            if prior is None:
+                return None
+            got = _apply_unified(prior.replace("\r\n", "\n"), sec)
+            if got is not None and S179_TAG in got:
+                return got
+    return None
+
+
+def guest_menu_proof_tallies_s179(source: str | None = None, env=None) -> tuple:
+    """[ff9mapkit netsync s179] The guest menu proof's (rows, mutants) on the s179 engine: DERIVED from its NetSyncGuestMenu.cs
+    (BW.selftest_proof_counts), else the clone's fallback BW.GUEST_MENU_PROOF_S179 (520 / 319)."""
+    text = source if source is not None else s179_engine_source("NetSyncGuestMenu.cs", env)
+    got = BW.selftest_proof_counts(text) if text else None
+    return got if got else BW.GUEST_MENU_PROOF_S179
+
+
+#: [ff9mapkit netsync s180] RUNG 2 OF THE GUEST MENU -- EQUIPMENT (studies/field-coop/S180-DESIGN.md sections 3-8, 9's "Kit side" and 10),
+#: OPT-IN beside the s179 rung: the s180 engine is built in the shared clone (uncommitted, --no-deploy), so the default stand-in stays put. A
+#: test (and the GM2 bench's stand-in legs) opts in with :func:`guest_menu_eq_stand_in` (the s179 rung plus the "guestmenu_eq" cap).
+NETSYNC_S180_CAPS = frozenset(("guestmenu_eq",))
+#: [ff9mapkit netsync s180] the rung's stand-in faults, ONE per mutant a GM2 bench row names (each the stand-in wrong in ONE place so ITS row
+#: goes red); the engine mutant each stands for is in parentheses where the engine names one:
+#:   "eq_to_sa"              the intake hands kind 2 to the SA decide (ledger_eq_falls_to_sa; GM2-OLDHOST's offline half)
+#:   "cas_deleted"           gate 7 deleted: a stale `before` overwrites the host's newer slots (eq_gate_7_deleted; GM2-STALE-SLOT)
+#:   "u16_cas"               the CAS through a u16 cast of the host's value (eq_gate_u16_cas; GM2-WIDE)
+#:   "weapon_deleted"        gate 8 deleted: the weapon slot empties (eq_gate_8_deleted; GM2-OFF-WEAPON)
+#:   "wearable_deleted"      gate 9 deleted (eq_gate_9_deleted; GM2-INV not_equippable)
+#:   "owned_deleted"         gate 10 deleted: a piece the host lacks is put on (eq_gate_10_deleted; GM2-STALE-BAG / GM2-INV gone)
+#:   "room_deleted"          gate 11 deleted: a 100th copy (eq_gate_11_deleted; GM2-INV bag_full)
+#:   "shop_passes"           Shop not BUSY (eq_shop_not_busy; GM2-BUSY-SHOP)
+#:   "slot_index_decoder"    C by party SLOT, not CharacterId (eq_decide_slot_keyed; GM2-SLOT)
+#:   "impactful_on_apply"    the apply bumps ImpactfulActionCount (eq_decide_impactful_touched; GM2-LOOP-E1's impactful +0)
+#:   "tripwire_off"          the tripwires never fire (eq_tripwire_off) -- with "bare_change" GM2-TRIP's falsifier
+#:   "bare_change"           a short twin return ignored (eq_bare_change: alone it stays ENGINE through TWE1)
+#:   "object_swap_rollback"  the rollback builds new rows (eq_swap_rollback; GM2-ROLLBACK-BAG)
+#:   "moon_not_restored"     the Moonstone counter not restored (eq_moon_not_restored; GM2-MOON)
+#:   "capa_not_restored"     the rollback's step 5 removed (eq_rollback_no_derived_put; GM2-ROLLBACK-CAPA)
+#:   "twe4_every_row"        TWE4 over every row: a hole's reuse trips (eq_twe4_every_row; GM2-HOLE)
+#:   "slot_before_moves"     the slot written before its id's moves: the old piece written over (GM2-LOOP-SWAP)
+#:   "off_no_bag_add"        Off writes the slot without the piece back to the bag (GM2-LOOP-OFF)
+#:   "fresh_decides_eq"      a fresh ledger decides the adopted ring's kind 2 again (ledger_fresh_decides_kind2; GM2-ONCE's offline half)
+#:   "once_ledger_off"       a repeat is evaluated again (ledger_reevaluates_repeats; GM2-ONCE)
+#:   "mask_ignored"          the per-kind applyMask ignored: `apply off eq` clears both bits (eq_mask_kind_blind; GM2-LEVER)
+#:   "head_mask_only"        HEAD tests applyMask only (eq_head_mask_only; GM2-HEAD-OLDER)
+#:   "send_while_down"       the link-down refusal deleted (nostale; GM2-LINKDOWN)
+#:   "cross_kind_chain"      decision 12's waits deleted (eq_wait_cross_kind_allowed / eq_wait_other_member_allowed; GM2-WAIT)
+#:   "no_row_check"          HEAD's stale-row check deleted (eq_stale_row_unchecked; GM2-STALEROW)
+#:   "batch_partial"         an Optimize forwards one entry per changed slot (GM2-OPT)
+#:   "equal_tail_enqueues"   an equal TAIL still enqueues (eq_tail_equal_enqueues; GM2-OPT-NOOP)
+#:   "capture_one_optimizer" the Ability optimize is not captured (capture_one_optimizer; GM2-OPT-ABILITY)
+#:   "off_empty_forwards"    Off on an empty slot forwards (off_empty_forwards; GM2-OFF-EMPTY)
+#:   "tail_ignores_bag"      the TAIL ignores a bag-only change (eq_tail_ignores_bag; GM2-SAMEROW-99)
+#:   "replace_list"          the re-seat replaces the bag list (replace_list; GM2-RESEAT-BAG)
+#:   "no_eq_member_check"    THE EQUIPMENT DATA CHECK skipped (GM2-VIEWONLY-EQ)
+#:   "no_hold_expiry"        the hold never expires (nodrop; GM2-HOLD)
+GUEST_MENU_EQ_FAULTS = ("eq_to_sa", "cas_deleted", "u16_cas", "weapon_deleted", "wearable_deleted", "owned_deleted", "room_deleted",
+                        "shop_passes", "slot_index_decoder", "impactful_on_apply", "tripwire_off", "bare_change", "object_swap_rollback",
+                        "moon_not_restored", "capa_not_restored", "twe4_every_row", "slot_before_moves", "off_no_bag_add",
+                        "fresh_decides_eq", "once_ledger_off", "mask_ignored", "head_mask_only", "send_while_down", "cross_kind_chain",
+                        "no_row_check", "batch_partial", "equal_tail_enqueues", "capture_one_optimizer", "off_empty_forwards",
+                        "tail_ignores_bag", "replace_list", "no_eq_member_check", "no_hold_expiry")
+#: the stand-in's own item table (MODELLED shapes, not the game's: the bench reads the install's through K1): per id, the slots it fits
+#: (0 weapon, 1 head, 2 wrist, 3 armour, 4 accessory), the CharacterIds that may wear it (None = any) and its name. Every other id under 255
+#: is a known consumable (no slot); an id at or above 255 (NoItem itself excepted) is one this install lacks.
+FAKE_EQ_ITEMS = {1: ((0,), None, "Dagger"), 2: ((0,), (3,), "Iron Sword"), 3: ((0,), (1,), "Mage Staff"),
+                 10: ((1,), None, "Leather Hat"), 11: ((1,), None, "Feather Hat"), 20: ((2,), None, "Wrist"), 21: ((2,), None, "Leather Wrist"),
+                 30: ((3,), None, "Leather Shirt"), 31: ((3,), None, "Bronze Vest"), 40: ((4,), None, "Desert Boots"),
+                 41: ((4,), None, "Moonstone"), 236: ((), None, "Potion")}
+FAKE_EQ_MOONSTONE = 41
+S180_CLONE_ENV = "FF9_S180_CLONE"
+S180_TAG = "[ff9mapkit netsync s180]"
+#: the s180 WIP patch (the shared clone's uncommitted s180 delta, kept in the repo until the patch is frozen onto memoria-patches/)
+S180_WIP_PATCH = Path(__file__).resolve().parents[2] / "studies" / "field-coop" / "s180" / "wip" / "s180-wip.patch"
+
+
+def fake_eq_items() -> dict:
+    """The stand-in's item table as BW.eq_host_gates reads it: {id: {slots, chars, name}} for every known id (0..254)."""
+    out = {i: {"slots": (), "chars": None, "name": f"Item{i}"} for i in FAKE_GM_KNOWN["items"]}
+    for i, (slots, chars, name) in FAKE_EQ_ITEMS.items():
+        out[i] = {"slots": slots, "chars": None if chars is None else set(chars), "name": name}
+    return out
+
+
+def fake_eq_name(i: int) -> str:
+    row = FAKE_EQ_ITEMS.get(int(i))
+    return row[2] if row else f"Item{int(i)}"
+
+
+def guest_menu_eq_stand_in(fake, *, faults=(), sa_faults=(), s168_faults=()) -> None:
+    """[ff9mapkit netsync s180] Opt a stand-in into the s180 engine: the s179 rung (guest_menu_sa_stand_in, ``sa_faults`` / ``s168_faults``)
+    and the `guestmenu_eq` cap; ``faults`` from GUEST_MENU_EQ_FAULTS."""
+    unknown = set(faults) - set(GUEST_MENU_EQ_FAULTS)
+    if unknown:
+        raise ValueError(f"guest_menu_eq_stand_in: no fault {sorted(unknown)}")
+    guest_menu_sa_stand_in(fake, faults=sa_faults, s168_faults=s168_faults)
+    fake.netsync_caps = frozenset(fake.netsync_caps) | NETSYNC_S180_CAPS
+    fake.guest_menu_eq_faults = set(faults)
+    fake._gm_sa["ledger"] = BW.host_ledger_s180()
+
+
+def _patch_section(text: str, file_name: str):
+    for sec in re.split(r"(?m)^diff --git ", text):
+        head = sec.split("\n", 1)[0]
+        if sec.startswith("a/") and head.rstrip().endswith(file_name):
+            return sec
+    return None
+
+
+def _s180_patch_texts(wip: Path | None = None) -> list:
+    """The s180 patch texts BY STAGE: any s180 patch on THIS branch's memoria-patches/, else the WIP patch (LF)."""
+    patches = Path(__file__).resolve().parents[2] / "memoria-patches"
+    got = [p.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
+           for p in (sorted(patches.glob("s180-*.patch")) if patches.is_dir() else ())]
+    if got:
+        return got
+    wip = S180_WIP_PATCH if wip is None else wip
+    return [wip.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")] if wip.is_file() else []
+
+
+def s180_engine_source(file_name: str, env=None, base=None, wip: Path | None = None) -> str | None:
+    """[ff9mapkit netsync s180] An s180 engine file BY STAGE: a clone named by $FF9_S180_CLONE (its Assembly-CSharp) carrying the s180 tag;
+    else an s180 patch (on memoria-patches/, else the WIP patch) applied over ``base`` (default: the s179 image, s179_engine_source); else
+    None. A file the s179 image cannot build (HarnessAgent.cs: no earlier stage creates it) needs the clone -- see s180_patch_added."""
+    env = os.environ if env is None else env
+    raw = str(env.get(S180_CLONE_ENV, "") or "").strip()
+    if raw:
+        hits = sorted(Path(raw).rglob(file_name))
+        if hits:
+            text = hits[0].read_text(encoding="utf-8-sig", errors="replace")
+            if S180_TAG in text:
+                return text.replace("\r\n", "\n")
+    for text in _s180_patch_texts(wip):
+        sec = _patch_section(text, file_name)
+        if sec is None:
+            continue
+        if "--- /dev/null" in sec[:600]:
+            return "\n".join(ln[1:] for ln in sec.split("\n") if ln.startswith("+") and not ln.startswith("+++"))
+        prior = base(file_name) if base is not None else s179_engine_source(file_name, {})
+        if prior is None:
+            return None
+        got = _apply_unified(prior.replace("\r\n", "\n"), sec)
+        if got is not None and S180_TAG in got:
+            return got
+    return None
+
+
+def s180_patch_added(file_name: str, wip: Path | None = None) -> list:
+    """[ff9mapkit netsync s180] The lines the s180 patch ADDS to ``file_name`` (each without its '+'), for a file whose whole image needs the
+    clone (HarnessAgent.cs's catch literal is one added line)."""
+    out = []
+    for text in _s180_patch_texts(wip):
+        sec = _patch_section(text, file_name)
+        if sec is not None:
+            out += [ln[1:] for ln in sec.split("\n") if ln.startswith("+") and not ln.startswith("+++")]
+    return out
+
+
+def guest_menu_proof_tallies_s180(source: str | None = None, env=None) -> tuple:
+    """[ff9mapkit netsync s180] The guest menu proof's (rows, mutants) on the s180 engine: DERIVED from its NetSyncGuestMenu.cs, else the
+    fallback BW.GUEST_MENU_PROOF_S180 (613 / 395)."""
+    text = source if source is not None else s180_engine_source("NetSyncGuestMenu.cs", env)
+    got = BW.selftest_proof_counts(text) if text else None
+    return got if got else BW.GUEST_MENU_PROOF_S180
+
+
 def _gm_int(text, lo: int, hi: int):
     """[ff9mapkit netsync s168] NetSyncGuestMenu.ParseLeverInt: an invariant Int32 (sign allowed) inside lo..hi, else None."""
     try:
@@ -13626,6 +13904,8 @@ class FakeGame:
         self._gm_state = {"players": {}, "bag": [list(r) for r in FAKE_GM_BAG], "keys": list(FAKE_GM_KEYS), "used": list(FAKE_GM_USED),
                           "gil": FAKE_GM_GIL}
         self._gm = self._gm_fresh()
+        self._gm_sa_init()                  # [ff9mapkit netsync s179] rung 1's knobs and statics (opt-in: guest_menu_sa_stand_in)
+        self._gm_eq_init()                  # [ff9mapkit netsync s180] rung 2's knobs and statics (opt-in: guest_menu_eq_stand_in)
 
     @staticmethod
     def _gm_fresh() -> dict:
@@ -13660,8 +13940,13 @@ class FakeGame:
         n = len(rest) + 1                                  # the engine's args.Length (args[0] = "guestmenu")
         w2 = rest[1].lower() if len(rest) > 1 else None
         v3 = rest[2].lower() if len(rest) > 2 else None
-        if op not in BW.GUESTMENU_OPS:
-            raise RuntimeError(BW.GUESTMENU_USAGE)
+        sa = self._gm_sa_on()                              # [ff9mapkit netsync s179] the ops and the usage BY STAGE
+        usage = BW.GUESTMENU_USAGE_S179 if sa else BW.GUESTMENU_USAGE
+        eq = self._gm_eq_on()                              # [ff9mapkit netsync s180] the ops and the usage BY STAGE
+        if eq:
+            usage = BW.GUESTMENU_USAGE_S180
+        if op not in (BW.GUESTMENU_OPS_S180 if eq else BW.GUESTMENU_OPS_S179 if sa else BW.GUESTMENU_OPS):
+            raise RuntimeError(usage)
         if op != "clear" and not self.netsync["enabled"]:
             raise RuntimeError(BW.GUESTMENU_OFF_REFUSAL)
 
@@ -13757,17 +14042,24 @@ class FakeGame:
             g["poke"] = n == 2
             self._mlog(BW.guestmenu_ack("poke", None if n == 2 else "off"))
             return
+        if eq and op in ("apply", "check", "shift", "frame") and self._gm_eq_ops(op, n, w2, v3):   # [ff9mapkit netsync s180] W1l
+            return
+        if sa and op in ("apply", "check", "intent"):      # [ff9mapkit netsync s179] W1n: apply / check (any role), intent (the bench)
+            if self._gm_sa_ops(op, n, w2) or (op == "check" and self._gm_sa_check_off(n, w2, v3)):
+                return
         if op == "clear" and n == 2:
             self._gm_release_levers()
             self._mlog(BW.LOG_GUESTMENU_CLEAR)
             return
-        raise RuntimeError(BW.GUESTMENU_USAGE)
+        raise RuntimeError(usage)
 
     def _gm_any_lever(self) -> bool:
         g = self._gm
         return bool(g["old"] or g["caps_off"] or g["chip_off"] or g["frame"] is not None or g["host_field"] >= 0 or g["seat_skip"]
                     or g["restore_skip"] >= 0 or g["seat_fault"] >= 0 or g["door_fault"] != BW.GM_DOOR_HALF_NONE or g["host_armed"]
-                    or g["capture_off"] or g["close_old"] or g["close_fault"] >= 0 or g["events_on"] or g["poke"])
+                    or g["capture_off"] or g["close_old"] or g["close_fault"] >= 0 or g["events_on"] or g["poke"]
+                    or (self._gm_sa_on() and self._gm_sa_any_lever())            # [ff9mapkit netsync s179] GuestMenuLeversSet's s179 terms
+                    or (self._gm_eq_on() and self._gm_eq_any_lever()))           # [ff9mapkit netsync s180] + apply off eq, shift, frame policy
 
     def _gm_release_levers(self) -> None:
         """ReleaseGuestMenuLevers: all twelve back, the bench frame and its book dropped, the bench host field and trailer gone."""
@@ -13776,6 +14068,10 @@ class FakeGame:
         g.update(old=False, caps_off=False, chip_off=False, seat_skip=keep_skip, restore_skip=-1, seat_fault=-1,
                  door_fault=BW.GM_DOOR_HALF_NONE, capture_off=False, close_old=False, close_fault=-1, events_on=False, poke=False,
                  frame=None, base=None, marker=-1, variant=None, intent=-1, intent_nonce=-1, frame_rt=None, host_field=-1, host_armed=False)
+        if self._gm_sa_on():
+            self._gm_sa_release()                           # [ff9mapkit netsync s179] W1n + G-42
+        if self._gm_eq_on():
+            self._gm_eq_release()                           # [ff9mapkit netsync s180] W1l
 
     def _gm_release(self) -> None:
         """HarnessReleaseGuestMenu (NetSyncBattle.HarnessReleaseBench's chain, after the worldwalk release; every role): its line only when
@@ -13866,6 +14162,8 @@ class FakeGame:
         frame = {"party": party, "keys": keys, "bag": bag, "block": read, "sec12": block}
         g.update(frame=frame, base=frame, marker=marker, variant=variant, intent=-1, frame_rt=self.rt, host_field=int(self.field_id),
                  host_armed=True)
+        if self._gm_sa_on():                                # [ff9mapkit netsync s179] policy b1 / applyMask b0, the frame's bytes, the
+            self._gm_sa_block(frame)                        # retained bench host and the bench ring epoch (D-40, D-41, D-47)
         world = self.ui_state == "WorldHUD"
         self._mlog(f"{BW.LOG_GUESTMENU_FRAME}" + (f"witness {variant} (marker {marker})" if variant else str(marker))
                    + f" -- a two-marker bench host frame ({len(block) + 64 * len(mine)} B: sections 1, 2, 3 and 12 through the real encoders; "
@@ -13873,6 +14171,10 @@ class FakeGame:
                    + f"every exp a marker, gil {gil}, bag +" + (f"item {marker_item}" if marker_item is not None else "none")
                    + f"), the bench host trailer (place {'4, the world' if world else '1, a field'}, my caps and world) and the bench host field "
                    + f"({self.field_id}); the Menu key opens through the verdict (released with the harness)")
+        if self._gm_sa_on():
+            self._gm_sa_retain(g["frame"], variant is not None)
+        if self._gm_eq_on():
+            self._gm_eq_retain(g["frame"])                  # [ff9mapkit netsync s180] the bench host's slots and bag
 
     # ---- the facts and the predicate (NetSyncClient.GuestMenuWhyNow's gatherer, over the stand-in)
     def _gm_world_held(self) -> bool:
@@ -14256,6 +14558,8 @@ class FakeGame:
         if BW.gm_unknown_key_items_rule(frame["keys"], lambda v: v in FAKE_GM_KNOWN["keys"], unknown):
             self._mlog(f"{BW.LOG_GM_UNKNOWN_KEYS}{len(unknown)} key item(s) this install does not know ({', '.join(map(str, unknown))}) "
                        "-- seated anyway (stock draws a blank name)")
+        if self._gm_sa_on() and not skip:
+            self._gm_sa_views_at_seat(frame)                # [ff9mapkit netsync s179] W1i THE MEMBER DATA CHECK
         return BW.GM_SV_OK, None, None
 
     def _gm_put_back(self, rec: dict, skip: int) -> None:
@@ -14448,6 +14752,7 @@ class FakeGame:
             if not self.quit_prompt or "quit_under_close" in self.guest_menu_faults:
                 g["close"]["line_armed"] = True
                 g["close_line"] = {"text": BW.gm_close_line_rule(cause), "at": self.rt}
+                self._gm_close_parks_sa_line()                  # [ff9mapkit netsync s179] GM1-CUT
             if self.ui_state == "Pause" and g["rec"] is None:
                 self.ui_state = g["hud"]                        # the `pause_closed` mutant: Pause closed with no seat
         return v
@@ -14486,6 +14791,7 @@ class FakeGame:
         if act != BW.GM_CA_WAIT and not rec["line_armed"]:
             rec["line_armed"] = True
             g["close_line"] = {"text": BW.gm_close_line_rule(rec["cause"]), "at": self.rt}
+            self._gm_close_parks_sa_line()                      # [ff9mapkit netsync s179] GM1-CUT
         if act in (BW.GM_CA_HIDE_ROOT, BW.GM_CA_HIDE_SUB):
             rec["hide_issued"] = True
             self._gm_begin_menu_hide()
@@ -14559,6 +14865,8 @@ class FakeGame:
         self._gm_triggers()
         self._gm_close_tick(events_prev)
         self._gm_settle_tick()
+        if self._gm_sa_on():
+            self._gm_sa_tick()                              # [ff9mapkit netsync s179] W1l the answer reader (pre-gate: every frame while due)
 
     def _gm_settle_tick(self) -> None:
         """GuestMenuSettleTick (the W1 review's CR-3): the outside fold restamped at the first frame AFTER the one that first read the HUD with
@@ -14583,7 +14891,8 @@ class FakeGame:
         g["type5_len"] = g["type5_max"] = FAKE_GM_TYPE5_LEN     # the selftest role's own BuildStateFrame(true, true): no section 12
         g["sec12_len"] = 0
         self._mlog(BW.seat_bracket_proof_line(*seat_bracket_proof_tallies()))
-        rows, mutants = guest_menu_proof_tallies()
+        rows, mutants = (guest_menu_proof_tallies_s180() if self._gm_eq_on() else guest_menu_proof_tallies_s179() if self._gm_sa_on()
+                         else guest_menu_proof_tallies())   # [ff9mapkit netsync s179] [ff9mapkit netsync s180]
         if "guest_menu_proof_fail" in self.guest_menu_faults:
             self._mlog(f"[NetSync] {BW.PROOF_GUEST_MENU}FAIL (row key.loading_quiet failed (1 of {rows}))")
         else:
@@ -14593,6 +14902,22 @@ class FakeGame:
     def _gm_line_live(self) -> bool:
         ln = self._gm["line"]
         return ln is not None and BW.gm_refusal_line_live_rule(True, int((self.rt - ln["at"]) * 1000), ln["mode"], self._gm_mode())
+
+    def _gm_close_line_live(self) -> bool:
+        """[ff9mapkit netsync s179] NetSyncClient.GuestMenuCloseLineOn: the forced-close line on its own timer."""
+        cl = self._gm["close_line"]
+        return cl is not None and BW.gm_close_line_live_rule(True, int((self.rt - cl["at"]) * 1000))
+
+    def _gm_close_parks_sa_line(self) -> None:
+        """[ff9mapkit netsync s179] GM1-CUT, ArmGuestMenuCloseLine's tail (G-33's other order): a support-ability line still LIVE when the
+        close line arms is parked in the deferred slot (released after the close line ends); an expired one and an s168 line stay put.
+        The `close_leaves_sa_line` fault skips it."""
+        ln = self._gm["line"]
+        if self._gm_sa_fault("close_leaves_sa_line") or ln is None:
+            return
+        if BW.sa_line_park_on_close_rule(bool(ln.get("sa")), self._gm_line_live()):
+            self._gm_sa["sa_deferred"] = ln["text"]
+            self._gm["line"] = None
 
     def _gm_overlay(self, peer_lost: bool) -> bool:
         """NotPairedLineRule: state 29 while the refusal line lives on a client, never over the peer-lost connecting line."""
@@ -14621,7 +14946,7 @@ class FakeGame:
         last = g["last_close"]
         bench = self._gm_bench_gate()
         lever_menu = "old" if g["old"] else "act"
-        return {
+        doc = {
             "lever": {"menu": lever_menu, "caps": "off" if g["caps_off"] else "on", "chip": "off" if g["chip_off"] else "on",
                       "seat_skip": "party" if g["seat_skip"] else "off",
                       "restore_skip": BW.gm_fp_comp_name(g["restore_skip"]) if g["restore_skip"] >= 0 else "off",
@@ -14664,6 +14989,906 @@ class FakeGame:
                                 if set_v == BW.GM_FV_DIFFERS else None},
             "uid0_vars": BW.gm_vars_digest_rule(self.gm_uid0_vars, 0, len(self.gm_uid0_vars)) if world else None,
             "sysvar192": int(self.gm_sysvar192) if world else -1}
+        doc = self._gm_sa_doc(doc) if self._gm_sa_on() else doc       # [ff9mapkit netsync s179] lever apply / check, `host`, `sa`
+        return self._gm_eq_doc(doc) if self._gm_eq_on() else doc      # [ff9mapkit netsync s180] the rung-2 keys, `eq` LAST
+
+
+    # -- [ff9mapkit netsync s179] THE GUEST'S MAIN MENU, RUNG 1: SUPPORT ABILITIES (the opt-in `guestmenu_sa` rung: guest_menu_sa_stand_in) ----
+    # The ENGINE's facts as built (BW's s179 twins spend every rule; S168-DESIGN.md decisions 22-30, G-1..G-42, D-1..D-48):
+    #   THE PRESS     gm_sa_press (the AbilityUI A1 / A2 seam): HEAD (CensusRule's CvForward, SaHeadRule, the chain-mismatch term) then the
+    #                 stock body into the SEATED copy, then TAIL (the actual sets; Enqueue: THE CAP and the CAS chain) -- a refusal is the
+    #                 CantSpell buzz plus its line, nothing written or queued.
+    #   THE BENCH     `frame <marker>` RETAINS a bench host (modelled PLAYERs: sa, forced, max.capa, category) and draws a ring epoch when none;
+    #                 `intent <hex>|duplicate` drives THE LEDGER (gap skip, fresh adoption) and THE GATES + THE APPLY (two tripwires, the
+    #                 whole-snapshot rollback) on that copy, then rebuilds the bench frame (sections 1, 12 and 13) -- a NEW object, read
+    #                 once by the answer reader; `intent drop` swallows one read.
+    #   THE READER    every frame while due (GuestMenuAnswerTick): BW.sa_reader_step over the bench frame, each act's line, buzz (102 while
+    #                 seated in a menu state), re-seat (the member alone, from the answering frame or the latest kept one) and redraw.
+    # WHAT IT CANNOT: a two-PC wire (the D legs), real gem / learn tables (FAKE_SA_* below), the host role's overlay chain (`host.line`
+    # is read off the bench host's line, D-43), the client route (the reader models the selftest bench's latest frame only).
+    def _gm_sa_on(self) -> bool:
+        """The s179 engine: the `guestmenu_sa` cap beside `guestmenu` (guest_menu_sa_stand_in)."""
+        return self._gm_on() and "guestmenu_sa" in self.netsync_caps
+
+    def _gm_sa_init(self) -> None:
+        #: the knobs a test turns: the faults (GUEST_MENU_SA_FAULTS), the host's LockEquippedAbilities, the bench link, members whose seated
+        #: derivation differs from the wire (view only), a host whose answering frame carries no section 12 (review CR-3)
+        self.guest_menu_sa_faults: set = set()
+        self.gm_sa_lock = 0
+        self.gm_sa_link_live = True
+        self.gm_sa_view_only_chars: set = set()
+        self.gm_sa_frame_no12 = False
+        #: the bench host's dialog epoch (section 7 on the bench frame; None = no section 7): a change is a host restart (decision 28)
+        self.gm_sa_host_epoch = None
+        #: the Ability screen's drawn support set per CharacterId (THE REDRAW HOOK's witness: a re-seat redraws it)
+        self.gm_sa_screen: dict = {}
+        self._gm_sa_draws = FAKE_SA_EPOCH_BASE
+        self._gm_sa = {"apply_off": False, "check_off": BW.SA_CHECK_NONE, "intent_drop": False, "bench_host": None, "ring_last": None,
+                       "ledger": BW.host_ledger(), "ring": BW.sa_ring(), "views": {}, "host_line": None, "seen": None, "forwards": 0,
+                       "sa_deferred": None}                             # [ff9mapkit netsync s179] W1l/GM1-CUT the deferred SA line
+
+    def _gm_sa_fault(self, name: str) -> bool:
+        return name in self.guest_menu_sa_faults
+
+    def _gm_sa_draw(self, avoid: int, avoid2: int) -> int:
+        """NetSyncClient.NewEpoch, deterministic: the next nonzero u16 that avoids both."""
+        while True:
+            self._gm_sa_draws = (self._gm_sa_draws * 1103 + 7) & 0xFFFF
+            if self._gm_sa_draws not in (0, int(avoid), int(avoid2)):
+                return self._gm_sa_draws
+
+    def _gm_sa_ms(self) -> int:
+        return BW._ww_i32(int(self.rt * 1000))
+
+    def _gm_sa_line(self, text) -> None:
+        """ArmGuestMenuSaLine: the guest's refusal line (state 29), its own 4 s and game mode -- DEFERRED while the forced-close line is up
+        (G-33); `sa` marks it a support-ability line (GM1-CUT: a close that arms later parks it while it lives)."""
+        if text is None:
+            return
+        if self._gm_close_line_live():
+            self._gm_sa["sa_deferred"] = text
+        else:
+            self._gm["line"] = {"text": text, "at": self.rt, "mode": self._gm_mode(), "sa": True}
+
+    def _gm_sa_ops(self, op: str, n: int, w2) -> bool:
+        """The s179 ops (HarnessLever's apply / check / intent cases). True = handled; False = a bad arity (the caller answers the usage)."""
+        s = self._gm_sa
+        if op == "apply" and n == 3 and w2 in ("off", "on"):
+            s["apply_off"] = w2 == "off"
+            self._mlog(BW.GUESTMENU_ACKS_S179[("apply", w2)])
+            return True
+        if op == "check":
+            if n == 3 and w2 == "on":
+                s["check_off"] = BW.SA_CHECK_NONE
+                self._mlog(BW.GUESTMENU_ACKS_S179[("check", "on")])
+                return True
+            return False
+        if op == "intent" and n == 3 and w2 is not None:
+            payload = None
+            if w2 not in ("duplicate", "drop"):
+                payload = BW.parse_hex_rule(w2)
+                if payload is None:
+                    return False
+            if not self._gm_bench_gate():
+                raise RuntimeError(BW.GUESTMENU_BENCH_REFUSAL)
+            if w2 == "drop":
+                s["intent_drop"] = True
+                self._mlog(BW.GUESTMENU_ACKS_S179[("intent", "drop")])
+                return True
+            self._gm_sa_intent(payload)
+            return True
+        return False
+
+    def _gm_sa_check_off(self, n: int, w2, v3) -> bool:
+        gate = BW.sa_check_gate_index(v3) if n == 4 and w2 == "off" else -1
+        if gate < 0:
+            return False
+        self._gm_sa["check_off"] = gate
+        self._mlog(BW.log_guestmenu_check_off(v3))
+        return True
+
+    # ---- the retained bench host (G-29, D-40, D-41) and its frame
+    def _gm_sa_retain(self, frame: dict, witness: bool) -> None:
+        s = self._gm_sa
+        players = None
+        if not witness:
+            players = []
+            for m in frame["party"]:
+                if m is None:
+                    players.append(None)
+                    continue
+                own = next((x for x in self.save_party if x is not None and int(x["char"]) == int(m["char"])), {})
+                p = BW.sa_player(m["char"], m["sa"], max_capa=int(own.get("max_capa", FAKE_SA_MAX_CAPA)), gem=FAKE_SA_GEM,
+                                 hierarchies=FAKE_SA_HIERARCHIES, name=m["name"])
+                p["category"] = int(m["category"])
+                players.append(p)
+        s["bench_host"] = players
+        ring = s["ring"]
+        drew = None
+        if not ring["have_epoch"]:
+            BW.sa_ring_start(ring, self._gm_sa_draw)
+            drew = ring["epoch"]
+        self._mlog(BW.log_guestmenu_frame_retained(players is not None, (), drew))
+
+    def _gm_sa_frame_bytes(self, frame: dict, sec13=None) -> bytes:
+        """The bench frame as bytes (what the reader and the re-seat read): section 1 (each seat's CharId, name and SA ids in the engine's
+        layout), section 12 (unless ``gm_sa_frame_no12``) and section 13 when the ledger has one."""
+        body = bytearray()
+        for m in frame["party"]:
+            if m is None:
+                body.append(0)
+                continue
+            name = str(m["name"]).encode("ascii", "replace")[:255]
+            ids = [int(v) & 0xFFFFFFFF for v in m["sa"]][:255]
+            head = bytes(BW._SEAT_HEAD - 1)
+            if self._gm_eq_on():                                 # [ff9mapkit netsync s180] section 1's five u16 slots (NP:138-139)
+                head = bytes(19) + b"".join((int(v) & 0xFFFF).to_bytes(2, "little") for v in m["equip"][:BW.GM_EQ_SLOTS])
+            body += bytes((1, int(m["char"]) & 0xFF)) + head + bytes((len(name),)) + name + bytes(BW._SEAT_V9)
+            body += bytes((len(ids),)) + b"".join(int(v).to_bytes(4, "little") for v in ids)
+        out = BW.append_section(b"", BW.SECTION_PARTY, bytes(body))
+        if not self.gm_sa_frame_no12:
+            out = BW.append_section(out, BW.SECTION_GUEST_MENU, frame["sec12"])
+        if sec13 is not None:
+            out = BW.append_section(out, BW.SECTION_MENU_ANSWERS, sec13)
+        if self.gm_sa_host_epoch is not None:                    # section 7 rides after 13 (the s179 order)
+            out = BW.append_section(out, BW.SECTION_DIALOG, BW.dialog_section(int(self.gm_sa_host_epoch), 0, 0))
+        return out
+
+    def _gm_sa_block(self, frame: dict) -> None:
+        """Section 12 rebuilt at the s179 bits (policy b1; applyMask b0 unless `apply off`) over the frame's members."""
+        g = self._gm
+        policy, mask = BW.gm_bench_block_bits_by_stage(179, self._gm_sa["apply_off"])
+        if self._gm_eq_on():                                # [ff9mapkit netsync s180] BenchStampPolicy / BenchStampMask
+            pol = self._gm_eq_policy_lever()
+            policy = pol if pol >= 0 else BW.GM_POLICY_S180
+            mask = BW.bench_policy_mask_rule(pol, self._gm_eq_mask())
+        old = frame["block"]
+        frame["sec12"] = BW.gm_write_menu_block(policy, mask, old["gil"], old["used"], old["members"])
+        frame["block"] = BW.gm_try_read_menu_block(frame["sec12"])
+        frame["bytes"] = self._gm_sa_frame_bytes(frame, BW.host_answers_body_of(self._gm_sa["ledger"]))
+        g["frame"] = g["base"] = frame
+
+    # ---- the host intake on the bench host (HarnessGuestMenuRing: the ledger, the gates, the apply, the line, the rebuilt frame)
+    def _gm_sa_intent(self, payload) -> None:
+        s, g = self._gm_sa, self._gm
+        host = s["bench_host"]
+        if host is None:
+            raise RuntimeError(BW.GUESTMENU_INTENT_NO_HOST)
+        dup = payload is None
+        if dup:
+            payload = s["ring"]["published"] or s["ring_last"]
+            if payload is None:
+                raise RuntimeError(BW.GUESTMENU_INTENT_NO_DUPLICATE)
+        s["ring_last"] = payload
+        led = s["ledger"]
+        rx, writes = led["intents_rx"], led["apply_count"]
+        mut = tuple(m for f, m in (("once_ledger_off", "repeats"), ("no_epoch_reset", "no_epoch_reset"), ("gap_waits", "gap_waits"),
+                                   ("fresh_unseeded", "fresh_unseeded")) if self._gm_sa_fault(f))
+        if self._gm_eq_on():                                # [ff9mapkit netsync s180] W1b the per-kind dispatch
+            BW.ledger_intake_eq(led, payload, self._gm_sa_decide, self._gm_eq_decide, self._gm_sa_ms(), mut + self._gm_eq_ledger_mut(),
+                                on_line=self._mlog)
+        else:
+            BW.ledger_intake(led, payload, self._gm_sa_decide, self._gm_sa_ms(), mut, on_line=self._mlog)
+        frame = g["frame"]
+        if frame is None:
+            raise RuntimeError(BW.guestmenu_intent_no_rebuild(led["through"]))
+        for i, m in enumerate(frame["party"]):
+            p = host[i] if i < len(host) else None
+            if m is not None and p is not None:
+                m["sa"] = sorted(p["sa"])
+                m["category"] = int(p.get("category", m["category"]))
+        if self._gm_eq_on():
+            self._gm_eq_frame_sync(frame)                   # [ff9mapkit netsync s180] section 1's slots and the bag
+        old = frame["block"]
+        members = [dict(x, category=next((int(p["category"]) for p in host if p is not None and p["index"] == x["char"]), x["category"]))
+                   for x in old["members"]]
+        frame = dict(frame, block=dict(old, members=members))
+        self._gm_sa_block(frame)
+        g["intent"] = -1
+        has13 = BW.host_answers_body_of(led) is not None
+        self._mlog(BW.log_guestmenu_intent(dup, len(payload), led["intents_rx"] - rx, led["apply_count"] - writes, led["guest_epoch"],
+                                           led["through"], led["last_why"], len(g["frame"]["bytes"]), has13))
+
+    def _gm_sa_facts(self) -> dict:
+        s = self._gm_sa
+        own = self._gm_own_caps()
+        return BW.sa_facts(caps_on=BW.ww_feature_on(own, own, BW.WW_CAP_GUEST_MENU), apply_mask=BW.host_apply_mask_rule(s["apply_off"]),
+                           gmode=self._gm_mode(), ui_state=self.ui_state, at_title=False, lock=int(self.gm_sa_lock), party=s["bench_host"],
+                           check_off=s["check_off"], known=lambda i: int(i) in FAKE_GM_KNOWN["sa"])
+
+    def _gm_sa_decide(self, e: dict) -> tuple:
+        """HostSaDecide on the bench host: C by CharacterId (`slot_index_decoder`: by slot), the gates (`cas_skipped`: gate 8 deleted), the
+        apply on a pass, the decision's line, the host line on APPLIED. -> (result, wrote)."""
+        s = self._gm_sa
+        f = self._gm_sa_facts()
+        p = BW.sa_member_of_rule(f["party"], e["char"], slot_keyed=self._gm_sa_fault("slot_index_decoder"))
+        res = BW.sa_host_gates(f, p, e["before"], e["after"], deleted=(8,) if self._gm_sa_fault("cas_skipped") else ())
+        wrote = False
+        if res == BW.SA_PASS:
+            res, wrote = self._gm_sa_apply(p, e)
+        who = (p or {}).get("name") or f"character {e['char']}"
+        if res == BW.SA_APPLIED:
+            self._mlog(BW.log_sa_host_applied(who, e["before"], e["after"], e["seq"]))
+            s["host_line"] = {"text": BW.host_line_rule(e["before"], e["after"], FAKE_SA_NAME, (p or {}).get("name")), "at": self.rt,
+                              "mode": self._gm_mode()}
+        elif res == BW.SA_ALREADY:
+            self._mlog(BW.log_sa_host_already(who, e["seq"]))
+        else:
+            self._mlog(BW.log_sa_host_refused(who, res, e["seq"]))
+        return res, wrote
+
+    def _gm_sa_apply(self, p: dict, e: dict) -> tuple:
+        """HostApplySa on a modelled PLAYER: the non-forced diff written, an SA's FAKE_SA_TRIGGERS feature (it forces another id and sets the
+        category), then THE TRIPWIRES -- TW1 the set equals `after`, TW2 the gem cost within max.capa -- and on a trip THE WHOLE-SNAPSHOT
+        ROLLBACK (G-41: the set, the derived sets and the category). -> (result, wrote)."""
+        snap = {"sa": set(p["sa"]), "forced": set(p["forced"]), "category": p.get("category")}
+        before, after = set(e["before"]), set(e["after"])
+        p["sa"] = (p["sa"] - {v for v in before - after if v not in p["forced"]}) | (after - before)
+        for v in sorted(after - before):
+            if v in FAKE_SA_TRIGGERS:
+                cat, forced = FAKE_SA_TRIGGERS[v]
+                p["category"] = cat
+                p["forced"].add(forced)
+                p["sa"].add(forced)
+        if self._gm_sa_fault("impactful_on_apply"):
+            self._gm["impactful"] = max(0, self._gm["impactful"]) + 1
+        cost = sum(0 if v in p["forced"] else int(p["gem"].get(v, 1)) for v in p["sa"])
+        tw1_ok, tw2_ok = p["sa"] == after, cost <= p["max_capa"]
+        tripped = not (tw1_ok and tw2_ok)
+        if tripped and not self._gm_sa_fault("tripwire_off"):
+            p["sa"] = set(snap["sa"]) if not self._gm_sa_fault("rollback_keeps_forced") else set(snap["sa"]) | (p["forced"] - snap["forced"])
+            if not self._gm_sa_fault("rollback_keeps_forced"):
+                p["forced"] = set(snap["forced"])
+            if not self._gm_sa_fault("rollback_keeps_category"):
+                p["category"] = snap["category"]
+            self._mlog(BW.log_sa_tripped(p.get("name") or "", tw1_ok=tw1_ok, tw2_ok=tw2_ok))
+            return BW.SA_ENGINE, True
+        return BW.SA_APPLIED, True
+
+    # ---- the press (AbilityUI's A1 / A2 through SaPressHead / SaPressTail)
+    def _gm_sa_member(self, char: int):
+        return next((m for m in self.save_party if m is not None and m.get("scratch") and int(m["char"]) == int(char)), None)
+
+    def _gm_sa_views_at_seat(self, frame: dict) -> None:
+        """SaViewsAtSeat: each seated member's view (THE MEMBER DATA CHECK); one line and the view-only line against a policy-b1 host."""
+        s = self._gm_sa
+        s["views"] = {}
+        names = []
+        for m in frame["party"]:
+            if m is None:
+                continue
+            c = int(m["char"])
+            seat = self._gm_sa_member(c)
+            if seat is None:
+                continue
+            if c in self.gm_sa_view_only_chars:
+                seat["sa"] = list(seat["sa"])[:-1] if seat["sa"] else [0]   # the two installs derive the set differently
+            editable = BW.member_data_rule(seat["sa"], m["sa"], len(m["sa"])) or self._gm_sa_fault("no_member_check")
+            s["views"][c] = BW.sa_view(c, editable, m["sa"])
+            self.gm_sa_screen[c] = sorted(seat["sa"])
+            if not editable:
+                names.append(seat.get("name") or f"character {c}")
+        if names and int(frame["block"]["policy"]) & BW.GM_POLICY_RUNG1:
+            self._mlog(BW.log_sa_view_only(names))
+            self._gm_sa_line(BW.sa_view_only_line_rule(names[0]))
+        if self._gm_eq_on():
+            self._gm_eq_views_at_seat(frame)                # [ff9mapkit netsync s180] THE EQUIPMENT DATA CHECK (section 6.1)
+
+    def gm_sa_press(self, char: int, add=(), remove=(), site: int = BW.GM_CENSUS_A1):
+        """[ff9mapkit netsync s179] Test seam: a support confirm on the seated Ability screen for ``char`` (A1 the Confirm, A2 the Special),
+        whose stock body adds ``add`` and removes ``remove`` -> None (unseated: stock), 0 (forwarded: queued, or no change), or the
+        refusal code (BW.SA_LOCAL_* / BW.SA_OLDER / BW.SA_LEVER)."""
+        g, s = self._gm, self._gm_sa
+        if not self._gm_sa_on() or g["rec"] is None:
+            return None
+        member = self._gm_sa_member(char)
+        v = BW.gm_census_rule_s179(site, True, g["capture_off"], True, bool(self.story_mirroring))
+        if v == BW.GM_CV_FORWARD and site == BW.GM_CENSUS_A2 and self._gm_sa_fault("capture_one_path"):
+            v = -1                                                    # the mutant: only A1's path forwards (A2's stock body unbracketed)
+        if v in (BW.GM_CV_PASS, -1) and member is not None:
+            if v == BW.GM_CV_PASS:
+                g["passes"] += 1
+            member["sa"] = sorted((set(member["sa"]) | set(add)) - set(remove))
+            g["impactful"] = max(0, g["impactful"]) + 1
+            self.gm_sa_screen[int(char)] = list(member["sa"])
+            return 0
+        if v != BW.GM_CV_FORWARD or member is None:
+            return 0
+        ring, view = s["ring"], s["views"].get(int(char))
+        blind = self._gm_sa_fault("send_while_down")
+        # GuestMenuPressFacts' term-4 read: on the bench `!DebugLinkDead` -- `netsync stale 1` is GM1-LINKDOWN's (NetSyncClient.cs, the
+        # s179 clone) -- and the knob for the client route's live followed session
+        live = (bool(self.gm_sa_link_live) and not (self._gm_bench_gate() and self.netsync["stale"])) or blind
+        policy, mask = BW.sa_block_bits_rule((g["frame"] or {}).get("bytes"))
+        pair_on = BW.gm_pair_on_rule(g["old"], self._gm_own_caps(), self._gm_latest()) or self._gm_bench_gate()
+        refusal = BW.sa_head_rule(live, pair_on, policy, mask, view, len(ring["entries"]))
+        if refusal == 0 and not self._gm_sa_fault("no_chain_check") and view is not None \
+                and BW.sa_chain_mismatch_rule(ring, char, member["sa"], view["wire_set"]):
+            refusal = BW.SA_LOCAL_FULL
+        if refusal == 0 and not self._gm_sa_fault("no_reseat_wait_check") and BW.sa_reseat_wait_has(ring, char):
+            refusal = BW.SA_LOCAL_FULL                                    # the review's round 2 GUEST2-1
+        name = member.get("name")
+        if refusal == 0 and self._gm_eq_on() and not self._gm_eq_fault("cross_kind_chain") \
+                and BW.eq_wait_rule(ring["entries"], char, BW.GM_KIND_SA_SET):
+            g["captures"] += 1                                            # [ff9mapkit netsync s180] decision 12: SA-after-EQ waits
+            g["refused"] += 1
+            g["buzzes"] += 1
+            self._gm_sa_line(BW.sa_line_rule_s180(BW.EQ_LOCAL_WAIT, name))
+            self._mlog(f"[NetSync] guest menu: support abilities for {BW._sa_log_name(name)} refused (wait) -- an equipment change is pending")
+            return BW.EQ_LOCAL_WAIT
+        if refusal:
+            if refusal == BW.SA_LOCAL_LINK:
+                ring["down"] += 1
+            elif refusal == BW.SA_LOCAL_FULL:
+                ring["ring_full"] += 1
+            g["captures"] += 1
+            g["refused"] += 1
+            g["refused_site"], g["refused_screen"] = BW.gm_census_name(site), self.ui_state
+            g["buzzes"] += 1
+            self._gm_sa_line(BW.sa_line_rule(refusal, name))
+            self._mlog(BW.log_sa_head_refused(name, refusal, site, self.ui_state))
+            return refusal
+        g["captures"] += 1
+        s["forwards"] += 1
+        local = sorted(member["sa"])
+        member["sa"] = sorted((set(member["sa"]) | set(add)) - set(remove))  # the stock body, into the SEATED copy
+        g["impactful"] = max(0, g["impactful"]) + 1                       # (Known limits: a forwarded press raises the guest's own count)
+        self.gm_sa_screen[int(char)] = list(member["sa"])                  # the stock screen's own redraw of its rows
+        if member["sa"] == local:
+            return 0
+        enq = BW.sa_ring_enqueue(ring, int(char), view["wire_set"] if view and view["wire_set"] is not None else local, member["sa"], live,
+                                 self._gm_sa_ms(), None, ("send_while_down",) if blind else ())
+        if enq == BW.GM_ENQ_OK:
+            if view is not None:
+                view["hold"] = True
+            e = ring["entries"][-1]
+            self._mlog(BW.log_sa_sent(name, e["before"], e["after"], e["seq"], site))
+            return 0
+        code = BW.SA_LOCAL_LINK if enq == BW.GM_ENQ_DOWN else BW.SA_LOCAL_FULL
+        self._gm_sa_line(BW.sa_line_rule(code, name))
+        self._mlog(BW.log_sa_tail_refused(name, code, enq, site))
+        self._gm_sa_reseat(int(char), (g["frame"] or {}).get("bytes"))
+        g["buzzes"] += 1
+        return code
+
+    # ---- the answer reader, the hold and the re-seat (GuestMenuAnswerTick -> GuestAnswerStep)
+    def _gm_sa_reseat(self, char: int, frame_bytes) -> int:
+        """ReseatMemberLive: gated (the seat, no forced close, a menu UI state); C ALONE rebuilt from the frame's section 1 (needs section
+        12); its view re-checked; the redraw hook. -> BW.GM_RS_*."""
+        g, s = self._gm, self._gm_sa
+        if g["rec"] is None or g["close"]["held"] or self.ui_state not in BW.GM_MENU_STATES:
+            return BW.GM_RS_GATED
+        member = self._gm_sa_member(char)
+        slots = BW.frame_slot_sa(frame_bytes) if frame_bytes is not None and BW.sa_has_seat_section_rule(frame_bytes) else None
+        ids = next((x[1] for x in (slots or ()) if x is not None and x[0] == int(char)), None)
+        if member is None or ids is None:
+            view = s["views"].get(int(char))
+            if view is not None:
+                view["editable"] = False
+            return BW.GM_RS_VIEW_ONLY
+        member["sa"] = sorted(ids)
+        if int(char) in self.gm_sa_view_only_chars:
+            member["sa"] = member["sa"][:-1] if member["sa"] else [0]
+        editable = BW.member_data_rule(member["sa"], ids, len(ids)) or self._gm_sa_fault("no_member_check")
+        s["views"][int(char)] = BW.sa_view(char, editable, ids)
+        s["ring"]["reseats"] += 1
+        if not self._gm_sa_fault("redraw_off"):
+            self.gm_sa_screen[int(char)] = list(member["sa"])
+        return BW.GM_RS_OK
+
+    def _gm_sa_tick(self) -> None:
+        s, g = self._gm_sa, self._gm
+        if s.get("sa_deferred") is not None and not self._gm_close_line_live():
+            t, s["sa_deferred"] = s["sa_deferred"], None       # [ff9mapkit netsync s179] GuestMenuAnswerTick's release (G-33, GM1-CUT)
+            self._gm_sa_line(t)
+        r = s["ring"]
+        if not (r["entries"] or r["voided_chars"] or r["late_drops"] or r["reseat_wait"]):
+            s["seen"] = None
+            return
+        latest = (g["frame"] or {}).get("bytes") if self._gm_bench_gate() else None
+        fresh = latest if latest is not None and latest is not s["seen"] else None
+        if fresh is not None:
+            s["seen"] = latest
+        drop = s["intent_drop"] and self._gm_bench_gate()
+        mut = tuple(m for f, m in (("no_hold_expiry", "no_expiry"), ("late_ignored", "late_ignored"), ("reseat_any_frame", "reseat_any_frame"),
+                                   ("void_not_late", "void_not_late")) if self._gm_sa_fault(f))
+        eq_on = self._gm_eq_on()                            # [ff9mapkit netsync s180] the kind-2 entries this step may resolve
+        eq_seqs = {x["seq"] for x in r["entries"] if x["kind"] == BW.GM_KIND_EQ_SET} if eq_on else set()
+        if eq_on:                                           # W1k: a dropped entry keeps its KIND (GmLateDrop.Kind): a late answer's words
+            eq_seqs |= set(self._gm_eq["seqs"])
+        if eq_on and self._gm_eq_fault("no_hold_expiry") and "no_expiry" not in mut:
+            mut += ("no_expiry",)
+        ended = not (self._gm_world_held() or bool(self.story_mirroring) or self._gm_bench_gate())
+        changed, armed, acts = BW.sa_reader_step(r, fresh, self._gm_sa_ms(), ended, drop, mut)
+        if drop and not armed:
+            s["intent_drop"] = False
+            self._mlog(BW.LOG_SA_INTENT_DROP_SPENT)
+        if changed:
+            r["published"] = BW.sa_ring_bytes(r)
+        buzzed = False
+        for a in acts:
+            if eq_on and a["seq"] in eq_seqs:                # [ff9mapkit netsync s180] a kind-2 answer: C and the bag, the kind's words
+                if (not a["reseat_only"] and not buzzed and BW.sa_answer_buzz_rule(a["code"]) and g["rec"] is not None
+                        and not g["close"]["held"] and self.ui_state in BW.GM_MENU_STATES):
+                    buzzed = True
+                    r["buzzes"] += 1
+                self._gm_eq_act(a, fresh, latest)
+                continue
+            m = self._gm_sa_member(a["char"])
+            name = m.get("name") if m is not None else None
+            line = None if a["reseat_only"] else (BW.sa_line_rule(a["code"], name) if self._gm_sa_fault("late_line_silent")
+                                                  else BW.sa_answer_line_rule(a["code"], a["late"], name))
+            if a["reseat_only"]:
+                self._mlog(BW.log_sa_deferred_reseat(name, a["from_fresh"]))
+            else:
+                self._mlog(BW.log_sa_answer(name, a["code"], a["seq"], ended and a["code"] == BW.SA_LOCAL_HOLD, a["late"], a["deferred"]))
+            if (not a["reseat_only"] and not buzzed and BW.sa_answer_buzz_rule(a["code"]) and not self._gm_sa_fault("refusal_silent")
+                    and g["rec"] is not None and not g["close"]["held"] and self.ui_state in BW.GM_MENU_STATES):
+                buzzed = True
+                r["buzzes"] += 1
+            if a["deferred"]:
+                self._gm_sa_line(line)
+                continue
+            rs = self._gm_sa_reseat(a["char"], fresh if a["from_fresh"] else latest)
+            view = s["views"].get(a["char"])
+            if line is None and (rs == BW.GM_RS_VIEW_ONLY or (rs == BW.GM_RS_OK and (view is None or not view["editable"]))):
+                line = BW.sa_view_only_line_rule(name)
+            self._gm_sa_line(line)
+
+    # ---- the key's s179 blocks (AppendGuestMenu: `lever.apply` / `lever.check` after `poke`; `host` and `sa` LAST)
+    def _gm_sa_doc(self, doc: dict) -> dict:
+        s = self._gm_sa
+        led, r = s["ledger"], s["ring"]
+        doc["lever"].update(apply="off" if s["apply_off"] else "on",
+                            check=(BW.SA_CHECK_GATE_NAMES_S180 if self._gm_eq_on() else BW.SA_CHECK_GATE_NAMES)[s["check_off"]]   # [ff9mapkit netsync s180]
+                            if s["check_off"] > BW.SA_CHECK_NONE else "on")
+        hl = s["host_line"]
+        age = int((self.rt - hl["at"]) * 1000) if hl is not None else -1
+        hl_live = hl is not None and BW.host_line_live_rule(True, age, hl["mode"], self._gm_mode())
+        doc["host"] = {"intents_rx": led["intents_rx"], "applied": led["applied"], "refused": led["refused"], "last_why": led["last_why"],
+                       "last_char": led["last_char"], "line": hl["text"] if hl_live else None, "line_age_ms": age if hl_live else -1,
+                       "apply_count": led["apply_count"]}
+        seated = self._gm["rec"] is not None
+        doc["sa"] = {"epoch": r["epoch"] if r["have_epoch"] else -1, "next_seq": BW.gm_next_seq(r["last_seq"]) if r["have_epoch"] else -1,
+                     "pending": len(r["entries"]), "sent": r["sent"], "ring_full": r["ring_full"],
+                     "last_answer": {"seq": r["last_ans_seq"],
+                                     "result": BW.sa_last_answer_result_word(r["last_ans_result"]) if r["last_ans_seq"] >= 0 else None},
+                     "reseats": r["reseats"], "hold_drops": r["hold_drops"], "buzzes": r["buzzes"],
+                     "view_only": sorted(c for c, v in s["views"].items() if not v["editable"]) if seated else []}
+        return doc
+
+    def _gm_sa_any_lever(self) -> bool:
+        s = self._gm_sa
+        return bool(s["apply_off"] or s["check_off"] != BW.SA_CHECK_NONE or s["intent_drop"] or s["bench_host"] is not None
+                    or s["ring_last"] is not None)
+
+    def _gm_sa_release(self) -> None:
+        """ResetGuestMenuLevers' s179 part and the live release's: apply on, every gate on, no `intent drop`, no bench host and no last ring;
+        when a bench host was retained, its ledger starts over and the bench's guest ring too (G-42; `release_keeps_ring` keeps it)."""
+        s = self._gm_sa
+        had = s["bench_host"] is not None
+        s.update(apply_off=False, check_off=BW.SA_CHECK_NONE, intent_drop=False, bench_host=None, ring_last=None)
+        if had:
+            led = s["ledger"]
+            if led["have_epoch"]:
+                led["resets"] += 1
+                self._mlog(BW.log_sa_ledger_starts_over("the bench host released", led["guest_epoch"], led["through"]))
+            BW.ledger_reset(led)
+            BW.sa_ring_bench_release(s["ring"], ("keeps_ring",) if self._gm_sa_fault("release_keeps_ring") else ())
+
+    # -- [ff9mapkit netsync s180] THE GUEST'S MAIN MENU, RUNG 2: EQUIPMENT (the opt-in `guestmenu_eq` rung: guest_menu_eq_stand_in) ----------
+    # The ENGINE's facts as built (BW's s180 twins spend every rule; S180-DESIGN.md sections 3-8):
+    #   THE PRESS     gm_eq_press (the EquipUI E1 / E2 / E3 seam): HEAD (BW.eq_head_rule: link, OLDER on policy b2 clear, LEVER on applyMask
+    #                 b1 clear, view only, decision 12's wait, a full ring, a stale row), the stock body into the SEATED copy and the seated
+    #                 bag, then TAIL (the equal rule; a bag-only change snaps back; else ONE kind-2 entry per press, `before` the CAS chain's).
+    #   THE BENCH     `frame <marker>` retains the bench host's equipment and bag beside s179's PLAYERs; `intent` drives the s180 LEDGER
+    #                 (BW.ledger_intake_eq: kind 2 routed, the fresh-ledger STALE) and, for kind 2, THE GATES (BW.eq_host_gates) + THE APPLY
+    #                 (BW.eq_apply: the plan, the bag twins, TWE1/2/4/5, the in-place rollback) on that copy, then rebuilds the bench frame
+    #                 (section 1 carrying the slots, the bag, section 12 at 0x06 / 0x03 less the levers, or `frame policy`'s byte).
+    #   THE READER    s179's answer reader; a kind-2 answer re-seats C's slots AND the bag (reconciled IN PLACE), its line by the kind.
+    # WHAT IT CANNOT: a two-PC wire, the real item tables (FAKE_EQ_ITEMS), TWE3 / TWE6 / TWE7 (one character, SA legality and the load-wipe:
+    # no SA derivation is modelled for equipment), the host's open Equip screen (GM2-REDRAW-HOST / GM2-HOSTLIST are D rows).
+    def _gm_eq_on(self) -> bool:
+        """The s180 engine: the `guestmenu_eq` cap beside `guestmenu_sa` (guest_menu_eq_stand_in)."""
+        return self._gm_sa_on() and "guestmenu_eq" in self.netsync_caps
+
+    def _gm_eq_init(self) -> None:
+        #: the knobs a test turns: the faults (GUEST_MENU_EQ_FAULTS), the bench host's UI state for kind 2 (None: this machine's), members whose
+        #: seated equipment differs from the wire (the equip lane view only), the bench host's Moonstone counter
+        self.guest_menu_eq_faults: set = set()
+        self.gm_eq_host_ui = None
+        self.gm_eq_view_only_chars: set = set()
+        self.gm_eq_ach_throws = False      # GmEqBenchFx.Throw: the bench's achievement call throws (GM2-MOON's rollback case)
+        self._gm_eq = {"eq_off": False, "shift": False, "frame_policy": -1, "bag": None, "moon": 0, "conserve": None, "gen": 0,
+                       "views": {}, "sent": 0, "snapbacks": 0, "local_refusals": 0, "reseats": 0, "bag_reseats": 0, "stock_buzzes": 0,
+                       "last_ans": (-1, -1, -1), "fp_bag": {"before": None, "after": None}, "seat_bag": None, "seqs": {}}
+
+    def _gm_eq_fault(self, name: str) -> bool:
+        return name in self.guest_menu_eq_faults
+
+    def _gm_eq_mask(self) -> int:
+        """ApplyMaskNow: b0 unless `apply off [sa]`, b1 unless `apply off [eq]` (`mask_ignored`: either lever clears both)."""
+        s, e = self._gm_sa, self._gm_eq
+        if self._gm_eq_fault("mask_ignored") and (s["apply_off"] or e["eq_off"]):
+            return 0
+        return BW.host_apply_mask_kind_rule(s["apply_off"], e["eq_off"])
+
+    def _gm_eq_policy_lever(self) -> int:
+        return self._gm_eq["frame_policy"] if self._gm_bench_gate() else -1
+
+    # ---- the ops (HarnessLever's s180 cases: apply [sa|eq|all], check off <eq word> / conserve, shift, frame policy)
+    def _gm_eq_ops(self, op: str, n: int, w2, v3) -> bool:
+        s, e = self._gm_sa, self._gm_eq
+        bench = self._gm_bench_gate()
+        if op == "apply" and n in (3, 4) and w2 in ("off", "on") and (n == 3 or v3 in ("sa", "eq", "all")):
+            k = v3 if n == 4 else "all"
+            if k != "eq":
+                s["apply_off"] = w2 == "off"
+            if k != "sa":
+                e["eq_off"] = w2 == "off"
+            self._mlog(BW.log_guestmenu_apply_s180(w2 == "off", None if n == 3 else k, self._gm_eq_mask()))
+            return True
+        if op == "check":
+            if n == 3 and w2 == "on":
+                s["check_off"] = BW.SA_CHECK_NONE
+                self._mlog(BW.GUESTMENU_ACKS_S179[("check", "on")])
+                return True
+            gate = BW.check_gate_index_s180(v3) if n == 4 and w2 == "off" else -1
+            if gate < 0:
+                return False
+            if BW.check_lever_acts_rule(gate, bench) != gate:
+                raise RuntimeError(BW.GUESTMENU_BENCH_REFUSAL)
+            s["check_off"] = gate
+            self._mlog(BW.log_guestmenu_check_off_s180(v3))
+            return True
+        if op == "shift" and n == 3 and w2 in ("on", "off"):
+            if not bench:
+                raise RuntimeError(BW.GUESTMENU_BENCH_REFUSAL)
+            e["shift"] = w2 == "on"
+            self._mlog(BW.GUESTMENU_ACKS_S180[("shift", w2)])
+            return True
+        if op == "frame" and n == 4 and w2 == "policy":
+            pol = None
+            if v3 != "off":
+                got = BW.parse_hex_rule(v3 or "", 1)
+                if got is None:
+                    return False
+                pol = got[0]
+            if not bench:
+                raise RuntimeError(BW.GUESTMENU_BENCH_REFUSAL)
+            e["frame_policy"] = -1 if pol is None else pol
+            if pol is None:
+                self._mlog(BW.GUESTMENU_ACKS_S180[("frame", "policy", "off")])
+            else:
+                self._mlog(BW.log_guestmenu_frame_policy(pol, BW.bench_policy_mask_rule(pol, self._gm_eq_mask())))
+            return True
+        return False
+
+    def _gm_eq_any_lever(self) -> bool:
+        e = self._gm_eq
+        return bool(e["eq_off"] or e["shift"] or e["frame_policy"] >= 0)
+
+    def _gm_eq_release(self) -> None:
+        """ResetGuestMenuLevers' s180 part: apply on for both kinds (s179's release clears the SA bit), shift off, no frame policy, the bench
+        host's bag dropped with the bench host."""
+        self._gm_eq.update(eq_off=False, shift=False, frame_policy=-1, bag=None)
+
+    # ---- the bench host (its slots and bag) and its frame
+    def _gm_eq_retain(self, frame: dict) -> None:
+        s, e = self._gm_sa, self._gm_eq
+        for m, p in zip(frame["party"], s["bench_host"] or ()):
+            if m is not None and p is not None:
+                p["equip"] = [int(v) for v in m["equip"]]
+                p.setdefault("capa", 0)
+                p.setdefault("max_capa", 0)
+                p["basis_capa"] = int(m.get("basis_capa", 20))
+                p["party"] = True
+        e["bag"] = None if s["bench_host"] is None else [[int(r[0]), int(r[1])] for r in frame["bag"]]
+
+    def _gm_eq_frame_sync(self, frame: dict) -> None:
+        """The rebuilt bench frame carries the bench host's slots (section 1) and bag (section 3)."""
+        s, e = self._gm_sa, self._gm_eq
+        host = s["bench_host"] or ()
+        for i, m in enumerate(frame["party"]):
+            p = host[i] if i < len(host) else None
+            if m is not None and p is not None and p.get("equip") is not None:
+                m["equip"] = [int(v) for v in p["equip"]]
+        if e["bag"] is not None:
+            frame["bag"] = [(int(r[0]), int(r[1])) for r in e["bag"] if int(r[1]) > 0]
+
+    def _gm_eq_world(self) -> dict:
+        e = self._gm_eq
+        roster = [p for p in (self._gm_sa["bench_host"] or ()) if p is not None]
+        return BW.eq_world(e["bag"], roster, e["moon"], FAKE_EQ_MOONSTONE, ach_throws=bool(self.gm_eq_ach_throws))
+
+    # ---- the host's kind-2 decision on the bench host (HostEqDecide)
+    def _gm_eq_facts(self) -> dict:
+        s = self._gm_sa
+        own = self._gm_own_caps()
+        items = fake_eq_items()
+        for i, v in items.items():
+            v["slots"] = tuple(v["slots"])
+        return BW.eq_facts(caps_on=BW.ww_feature_on(own, own, BW.WW_CAP_GUEST_MENU), apply_mask=self._gm_eq_mask(), gmode=self._gm_mode(),
+                           ui_state=self.gm_eq_host_ui or self.ui_state, party=s["bench_host"],
+                           check_off=BW.check_lever_acts_rule(s["check_off"], self._gm_bench_gate()), items=items)
+
+    def _gm_eq_decide(self, en: dict) -> tuple:
+        s, e = self._gm_sa, self._gm_eq
+        f = self._gm_eq_facts()
+        p = BW.sa_member_of_rule(f["party"], en["char"], slot_keyed=self._gm_eq_fault("slot_index_decoder"))
+        deleted = tuple(g for flt, g in (("cas_deleted", 7), ("weapon_deleted", 8), ("wearable_deleted", 9), ("owned_deleted", 10),
+                                         ("room_deleted", 11)) if self._gm_eq_fault(flt))
+        gmut = tuple(m for m in ("u16_cas", "shop_passes") if self._gm_eq_fault(m))
+        w = self._gm_eq_world()
+        res = BW.eq_host_gates(f, p, w["bag"] if w["bag"] is not None else [], en, deleted=deleted, mut=gmut)
+        wrote = False
+        who = (p or {}).get("name") or f"character {en['char']}"
+        if res == BW.SA_PASS:
+            if w["bag"] is None:
+                res = BW.SA_ENGINE
+            else:
+                amut = tuple(m for m in BW.EQ_APPLY_MUTANTS if self._gm_eq_fault(m))
+                res, wrote, why, rec = BW.eq_apply(p, w, en, f["check_off"], amut)
+                e["moon"] = w["moon"]
+                e["conserve"] = rec
+                if self._gm_eq_fault("impactful_on_apply"):
+                    self._gm["impactful"] = max(0, self._gm["impactful"]) + 1
+                if res == BW.SA_ENGINE:
+                    self._mlog(BW.log_eq_short_return(who, why) if why in ("remove", "add") else BW.log_eq_tripped(who, why))
+        self._mlog(BW.log_eq_host_decision(who, en["before"], en["after"], en["seq"], res))
+        if res == BW.SA_APPLIED:
+            e["gen"] += 1
+            s["host_line"] = {"text": BW.host_eq_line_rule(en["before"], en["after"], en.get("flags", 0), fake_eq_name, (p or {}).get("name")),
+                              "at": self.rt, "mode": self._gm_mode()}
+        return res, wrote
+
+    def _gm_eq_ledger_mut(self) -> tuple:
+        return tuple(m for f, m in (("eq_to_sa", "eq_to_sa"), ("fresh_decides_eq", "fresh_decides_eq"), ("once_ledger_off", "repeats"))
+                     if self._gm_eq_fault(f))
+
+    # ---- the guest: the views at the seat, the press, the re-seat with the bag
+    def _gm_eq_views_at_seat(self, frame: dict) -> None:
+        """THE EQUIPMENT DATA CHECK (section 6.1) per seated member, and the fp words' seat halves."""
+        e, g = self._gm_eq, self._gm
+        e["views"] = {}
+        for m in frame["party"]:
+            if m is None:
+                continue
+            c = int(m["char"])
+            seat = self._gm_sa_member(c)
+            if seat is None:
+                continue
+            if c in self.gm_eq_view_only_chars:
+                seat["equip"] = list(seat["equip"][:4]) + [FAKE_EQ_MOONSTONE]    # the two installs derive the slots differently
+            ok = [int(v) for v in seat["equip"]] == [int(v) for v in m["equip"]] or self._gm_eq_fault("no_eq_member_check")
+            e["views"][c] = {"eq_editable": bool(ok), "wire_equip": [int(v) for v in m["equip"]]}
+        rec = g["rec"]
+        e["fp_bag"] = {"before": BW.bag_unordered_word(rec["bag"]) if rec is not None else None, "after": None}
+        e["seat_bag"] = BW.bag_unordered_word(self._gm_state["bag"])
+
+    def gm_eq_press(self, char: int, after=None, *, site: str = "E1", stale_row: bool = False, reequip=None, off_slot=None):
+        """[ff9mapkit netsync s180] Test seam: one equipment confirm on the seated Equip screen for ``char`` -- E1 (equip ``after`` from the
+        list), E2 (Off: ``after`` with the slot emptied), E3 (Optimize: ``after`` the strongest vector; with `shift on` the Ability optimize,
+        flags 0x03). The stock body writes the SEATED copy and the seated bag (each changed slot: the old piece added back, clamped at 99, the
+        new piece removed); ``reequip`` names a slot whose worn piece is re-equipped from its own stack (stock: add clamped, remove 1).
+        ``off_slot`` (E2 only) the slot the Off is on: 0 (the weapon) never reaches the HEAD (EquipUI.cs:246, stock's own buzz); any other
+        slot runs the HEAD first (review bench-3: EqPressHead sits ABOVE stock's empty-slot check, EquipUI.cs:248 vs :258), so an Off on an
+        empty slot counts a capture, buzzes, and the TAIL reads equal: nothing sent.
+        -> None (unseated), 0 (forwarded / no change / a snap-back), or the refusal code."""
+        g, s, e = self._gm, self._gm_sa, self._gm_eq
+        if not self._gm_eq_on() or g["rec"] is None:
+            return None
+        member = self._gm_sa_member(char)
+        if member is None:
+            return None
+        st = self._gm_state
+        ability = site == "E3" and e["shift"] and self._gm_bench_gate()
+        flags = (BW.GM_EQ_FLAG_OPTIMIZE | (BW.GM_EQ_FLAG_ABILITY if ability else 0)) if site == "E3" else 0
+        before = [int(v) for v in member["equip"]]
+        target = [int(v) for v in (after if after is not None else before)]
+        empty_off = site == "E2" and target == before and reequip is None
+        if empty_off and off_slot == 0:
+            e["stock_buzzes"] += 1                                         # the weapon slot: stock's own buzz, the HEAD never reached
+            g["buzzes"] += 1
+            return 0
+        if ability and self._gm_eq_fault("capture_one_optimizer"):
+            self._gm_eq_stock_body(member, target, reequip)                # the mutant: the Ability optimize runs unbracketed
+            return 0
+        ring, view = s["ring"], e["views"].get(int(char))
+        blind = self._gm_eq_fault("send_while_down")
+        live = (bool(self.gm_sa_link_live) and not (self._gm_bench_gate() and self.netsync["stale"])) or blind
+        policy, mask = BW.sa_block_bits_rule((g["frame"] or {}).get("bytes"))
+        pair_on = BW.gm_pair_on_rule(g["old"], self._gm_own_caps(), self._gm_latest()) or self._gm_bench_gate()
+        wait = False if self._gm_eq_fault("cross_kind_chain") else BW.eq_wait_rule(ring["entries"], char, BW.GM_KIND_EQ_SET)
+        refusal = BW.eq_head_rule(live, pair_on, policy, mask, view, wait, len(ring["entries"]),
+                                  stale_row and not self._gm_eq_fault("no_row_check"), mask_only=self._gm_eq_fault("head_mask_only"))
+        name = member.get("name")
+        if refusal:
+            if refusal == BW.SA_LOCAL_LINK:
+                ring["down"] += 1
+            e["local_refusals"] += 1
+            g["captures"] += 1
+            g["refused"] += 1
+            g["buzzes"] += 1
+            self._gm_sa_line(BW.eq_line_rule(refusal, name))
+            self._mlog(f"[NetSync] guest menu: equipment for {BW._sa_log_name(name)} refused ({BW.sa_refusal_name_s180(refusal)}) at {site} "
+                       "-- nothing written or sent")
+            return refusal
+        g["captures"] += 1
+        bag_before = [list(r) for r in st["bag"]]
+        self._gm_eq_stock_body(member, target, reequip)
+        g["impactful"] = max(0, g["impactful"]) + 1
+        now = [int(v) for v in member["equip"]]
+        forced = self._gm_eq_fault("equal_tail_enqueues") or (empty_off and self._gm_eq_fault("off_empty_forwards"))
+        if empty_off and not forced:
+            e["stock_buzzes"] += 1                                         # stock: Off on an empty slot buzzes; the TAIL reads equal
+            g["buzzes"] += 1
+            return 0
+        if BW.eq_tail_equal_rule(before, now, bag_before, st["bag"]) and not forced:
+            return 0
+        if now == before and not forced:
+            if self._gm_eq_fault("tail_ignores_bag"):
+                return 0
+            e["snapbacks"] += 1                                             # a bag-only change: nothing sent, C and the bag snap back
+            self._gm_eq_reseat(int(char), (g["frame"] or {}).get("bytes"), True)
+            return 0
+        chain = BW.eq_chain_before_rule(ring["entries"], char, view["wire_equip"] if view else before)
+        if self._gm_eq_fault("batch_partial"):
+            vecs, cur = [], list(chain)
+            for k in range(BW.GM_EQ_SLOTS):
+                if cur[k] != now[k]:
+                    nxt = list(cur)
+                    nxt[k] = now[k]
+                    vecs.append((cur, nxt))
+                    cur = nxt
+        else:
+            vecs = [(chain, now)]
+        for b, a in vecs:
+            code = self._gm_eq_enqueue(int(char), flags, b, a, live or blind, site=site)
+            if code:
+                e["local_refusals"] += 1
+                e["snapbacks"] += 1
+                self._gm_sa_line(BW.eq_line_rule(code, name))
+                self._gm_eq_reseat(int(char), (g["frame"] or {}).get("bytes"), True)
+                g["buzzes"] += 1
+                return code
+        if view is not None:
+            view["hold"] = True
+        return 0
+
+    def _gm_eq_stock_body(self, member: dict, target, reequip) -> None:
+        bag = self._gm_state["bag"]
+        old = [int(v) for v in member["equip"]]
+        for k in range(BW.GM_EQ_SLOTS):
+            if old[k] != int(target[k]) or k == reequip:
+                if old[k] != BW.EQ_NO_ITEM:
+                    BW.eq_bag_add(bag, old[k], 1)
+                if int(target[k]) != BW.EQ_NO_ITEM:
+                    BW.eq_bag_remove(bag, int(target[k]), 1)
+        member["equip"] = [int(v) for v in target]
+
+    def _gm_eq_enqueue(self, char: int, flags: int, before, after, live: bool, *, site: str = "E1") -> int:
+        """The kind-2 enqueue on the SHARED ring: DOWN (the link, or no epoch), FULL (RingCap pending), CAP (does not encode), else 0."""
+        r, e = self._gm_sa["ring"], self._gm_eq
+        if not live or not r["have_epoch"]:
+            r["down"] += 1
+            return BW.SA_LOCAL_LINK
+        if len(r["entries"]) >= BW.GM_RING_CAP:
+            r["ring_full"] += 1
+            return BW.SA_LOCAL_FULL
+        en = BW.gm_eq_entry(BW.gm_next_seq(r["last_seq"]), char, flags, before, after)
+        data = BW.gm_write_ring_s180(r["epoch"], r["entries"] + [en])
+        if en["body"] is None or data is None:
+            r["over_cap"] += 1
+            return BW.SA_LOCAL_FULL
+        r["entries"].append(en)
+        r["sent_tick"].append(self._gm_sa_ms())
+        r["last_seq"] = en["seq"]
+        r["sent"] += 1
+        r["published"] = data
+        e["sent"] += 1
+        e["seqs"][en["seq"]] = int(char)
+        m = self._gm_sa_member(char)
+        who = BW._sa_log_name((m or {}).get('name'))
+        self._mlog(f"[NetSync] guest menu: equipment for {who} sent to the host ({BW.eq_diff_text(before, after)}"
+                   + (f", flags {int(flags)}" if flags else "") + f") seq {en['seq']} at {site} -- {who} and the bag keep this view until the "
+                   f"host answers (at most {BW.GM_HOLD_MS} ms)")
+        return 0
+
+    def _gm_eq_reseat(self, char: int, frame_bytes, bag: bool) -> int:
+        """ReseatEq on the stand-in: C's slots from the frame's section 1 and (``bag``) the seated bag RECONCILED IN PLACE to the host's (the
+        bench frame's bag); the equip lane re-checked. -> BW.GM_RS_*."""
+        g, e = self._gm, self._gm_eq
+        if g["rec"] is None or g["close"]["held"] or self.ui_state not in BW.GM_MENU_STATES:
+            return BW.GM_RS_GATED
+        member = self._gm_sa_member(char)
+        slots = BW.frame_slot_equip(frame_bytes) if frame_bytes is not None and BW.sa_has_seat_section_rule(frame_bytes) else None
+        wire = next((x[1] for x in (slots or ()) if x is not None and x[0] == int(char)), None)
+        if member is None or wire is None:
+            v = e["views"].get(int(char))
+            if v is not None:
+                v["eq_editable"] = False
+            return BW.GM_RS_VIEW_ONLY
+        was_equip = [int(v) for v in member["equip"]]
+        member["equip"] = list(wire)
+        if int(char) in self.gm_eq_view_only_chars:
+            member["equip"] = list(wire[:4]) + [FAKE_EQ_MOONSTONE]
+        ok = [int(v) for v in member["equip"]] == list(wire) or self._gm_eq_fault("no_eq_member_check")
+        e["views"][int(char)] = {"eq_editable": bool(ok), "wire_equip": list(wire), "hold": False}
+        # [ff9mapkit netsync s180] the engine's two counters (GM:6980-6985): the SA ring's Reseats on EVERY successful re-seat, EqReseats
+        # only when C's seated slots CHANGED (EqReseatRedrawStep's `(CEquipChanged ? 1 : 0) + Coherent.Count`, GM:7392; no coherent
+        # members on the stand-in)
+        self._gm_sa["ring"]["reseats"] += 1
+        if [int(v) for v in member["equip"]] != was_equip:
+            e["reseats"] += 1
+        tried = changed = False
+        if bag and g["frame"] is not None:
+            st = self._gm_state
+            was = BW.bag_unordered_word(st["bag"])
+            rows = BW.eq_reconcile_bag(st["bag"], [list(r) for r in g["frame"]["bag"]],
+                                       ("replace_list",) if self._gm_eq_fault("replace_list") else ())
+            if rows is not st["bag"]:
+                st["bag"] = rows
+            tried = True
+            if BW.bag_unordered_word(st["bag"]) != was:
+                e["bag_reseats"] += 1
+                changed = True
+        e["seat_bag"] = BW.bag_unordered_word(self._gm_state["bag"])     # StampSeatFp at C's re-seat (from s169)
+        # the engine's re-seat line (GM:6987-6991): GM2-RESEAT-BAG reads its bag clause on the S bench (no host_fp there)
+        self._mlog(f"[NetSync] guest menu: re-seated {BW._sa_log_name(member.get('name'))} from the host's frame -- "
+                   + ("editable" if ok else "view only (its set differs from the host's)")
+                   + ((("; the bag reconciled in place" if changed else "; the bag already matched")) if tried
+                      else ("" if bag else "; the bag held (an equipment change is pending)")))
+        return BW.GM_RS_OK
+
+    def _gm_eq_act(self, a: dict, fresh, latest) -> None:
+        """A kind-2 answer act from the reader: its line by the kind (KindAnswerLineRule), C and the bag re-seated together."""
+        e = self._gm_eq
+        if a["code"] != BW.SA_LOCAL_HOLD:                  # a hold drop keeps the seq's kind for its late-answer window (GmLateDrop.Kind)
+            e["seqs"].pop(a["seq"], None)
+        m = self._gm_sa_member(a["char"])
+        name = m.get("name") if m is not None else None
+        e["last_ans"] = (a["seq"], BW.GM_KIND_EQ_SET, a["code"])
+        line = None if a["reseat_only"] else BW.kind_answer_line_rule(BW.GM_KIND_EQ_SET, a["code"], a["late"], name)
+        self._mlog(f"[NetSync] guest menu: equipment for {BW._sa_log_name(name)} answered {BW.sa_refusal_name_s180(a['code'])} "
+                   f"(seq {a['seq']})")
+        if a["deferred"]:
+            self._gm_sa_line(line)
+            return
+        rs = self._gm_eq_reseat(a["char"], fresh if a["from_fresh"] else latest, True)
+        v = e["views"].get(a["char"])
+        if line is None and (rs == BW.GM_RS_VIEW_ONLY or (rs == BW.GM_RS_OK and (v is None or not v["eq_editable"]))):
+            line = BW.eq_view_only_line_rule(name)
+        self._gm_sa_line(line)
+
+    # ---- the key's s180 blocks (AppendGuestMenu: lever apply_mask / shift / frame_policy; the fp words; host last_kind / eq / conserve; eq)
+    def _gm_eq_doc(self, doc: dict) -> dict:
+        s, e, g = self._gm_sa, self._gm_eq, self._gm
+        led, r = s["ledger"], s["ring"]
+        mask = self._gm_eq_mask()
+        doc["lever"].update(apply="off" if mask != BW.GM_APPLY_MASK_S180 else "on",
+                            check=BW.SA_CHECK_GATE_NAMES_S180[s["check_off"]] if s["check_off"] > BW.SA_CHECK_NONE else "on",
+                            apply_mask=mask, shift="on" if e["shift"] else "off",
+                            frame_policy=f"{e['frame_policy']:02x}" if e["frame_policy"] >= 0 else "-")
+        seated = g["rec"] is not None
+        after = BW.bag_unordered_word(self._gm_state["bag"]) if (not seated and g["fp_after"] is not None) else None
+        doc["fp"]["bag_unordered"] = {"before": e["fp_bag"]["before"], "after": after}
+        doc["seat_fp"]["bag_unordered"] = e["seat_bag"] if seated else None
+        doc["host_fp"]["bag_unordered"] = BW.bag_unordered_word(e["bag"]) if e["bag"] is not None else None
+        doc["host"].update(last_kind=led.get("last_kind", -1),
+                           eq={"intents_rx": led.get("eq_intents_rx", 0), "applied": led.get("eq_applied", 0),
+                               "refused": led.get("eq_refused", 0), "last_why": led.get("eq_last_why"), "last_char": led.get("eq_last_char", -1),
+                               "apply_count": led.get("eq_apply_count", 0), "gen": e["gen"]},
+                           conserve=BW.eq_conserve_key(e["conserve"]))
+        seq, kind, res = e["last_ans"]
+        if r["last_ans_seq"] >= 0 and r["last_ans_seq"] != seq:
+            seq, kind, res = r["last_ans_seq"], BW.GM_KIND_SA_SET, r["last_ans_result"]
+        doc["eq"] = {"pending": sum(1 for x in r["entries"] if x["kind"] == BW.GM_KIND_EQ_SET), "sent": e["sent"],
+                     "last_answer": {"seq": seq, "kind": kind, "result": BW.eq_last_answer_result_word(res) if seq >= 0 else None},
+                     "reseats": e["reseats"], "bag_reseats": e["bag_reseats"], "snapbacks": e["snapbacks"],
+                     "local_refusals": e["local_refusals"],
+                     "view_only": sorted(c for c, v in e["views"].items() if not v["eq_editable"]) if seated else []}
+        return doc
 
     def _nb_caps(self) -> frozenset:
         """The battle co-op capabilities this stand-in's engine has (:data:`NETSYNC_BATTLE_CAPS`) -- none on an F3 engine."""

@@ -33,6 +33,14 @@ THE SUN (STYLE.md fixes its compass direction: it travels east-north-east, 51 de
     lies on it from a little under the lip down, and it cools and pales into the open Mist by the module's fade
   - the gorge's west wall (the Shrine's side) looks east: shade. The Shrine's prow top and saddle are lit
   - the windbreak's back leg looks south (raked), its west leg's outside looks west (lit square)
+
+THE STRONGER PASS (one final). The Shrine's side across the gorge (its prow, lower shelf and massif) and this side's
+rim face and bank in square slabs, as the Shrine's own stronger pass draws them (``gorge.near_rock``/``far_rock``
+``faces=``); the slabs' flutes a third as deep (the sun rakes the south faces: 17 deep they were rows of dark ribs);
+the far lip's turns cut over 14, not rounded over 46 (the winch ledge's chamfer read as a round column); the Mist in
+swells (``gorge.mist(sea=)``, the Shrine's settings); the floors' joints plainer, their bleach halved and a weathered
+tone in patches (``gorge.stone_floor``, through ``far_rock``/``far_east`` ``floor=``). ``-- --near 0 --flute 1 --corner
+0 --form 0 --floor 0`` gives back the fourth pass's picture.
 """
 import json
 import math
@@ -59,7 +67,10 @@ A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 
-ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18}
+ARGS = {"mist": 0.0, "cloud": 1.0, "fill": 1.0, "sky": 1.0, "red": 2.4, "grey": 0.35, "glint": 0.6, "lee": 0.15, "rope": 0.0, "gorge": 1.18, "hard": 1.0, "fine": 1.0, "wall": 1.0, "slab": 1.0,
+        # the stronger pass (0 gives back the fourth pass's): the Shrine's side and this side's rim and bank in square
+        # slabs, the Mist in swells, the floors' joints plainer, the winch ledge's corners cut, not rounded
+        "near": 1.0, "form": 1.0, "floor": 1.0, "corner": 1.0, "flute": 0.3}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -123,22 +134,115 @@ THIN = dict(unjointed=1.0, band=(45.0, 210.0), cracks=0.6)
 THIN_HANG = dict(unjointed=1.0, band=(50.0, 230.0), cracks=0.6, proud=0.2)
 
 
+class HardBeds(K.GaleStrata):
+    """THIN BEDS ARE HARD (the polish; the Roost's ``HardBeds``, ARTPASS.md: *thin beds want a hard profile and a fine
+    mesh*). The village's bed has a foot weathered back by 42 to 80, a top worn round by 18 and a swell of 30 across
+    it: on a bed 50 to 230 thick that is the whole bed, so the hanging cliffs were stacks of pillows. This takes
+    ``ARGS["hard"]`` of those back out (the foot keeps a third of its undercut: the dark line under each bed). The same
+    beds at the same heights as ``kit.gale_strata`` gives for the same stream: nothing that sits on a bed moves."""
+
+    def offset(self, X, H):
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = super().offset(X, H)
+        w = ARGS["hard"]
+        if w <= 0:
+            return o
+        k, p = self.bed(X, H)
+        ledge = np.maximum(self.ledge_floor + 0.9 * B.fbm(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + w * 0.67 * np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - K.smooth(p / 0.24))
+        o = o + w * 18.0 * K.smooth((p - 0.82) / 0.18)
+        return o - w * 0.75 * 30.0 * (B.fbm(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5)
+
+
+class SlabBeds(HardBeds):
+    """SQUARE SLABS (the fourth polish pass; the Roost's ``SlabBeds``, copied, not imported). Hard beds still keep a
+    third of the village's undercut over the bed's lower quarter and a proud bed's top worn back over its upper 40%:
+    at game size the hanging lip under the top landing's kerbs and the high wall's thinner beds read as rounded rolls.
+    This takes the village's profile out whole: each bed a square face, a narrow dark parting ``notch`` high and
+    ``cut`` deep at its foot, a small ``bevel`` at its top, less ``rough``; a proud bed keeps its proud with a square
+    top. The same beds, joints, proud beds, flutes and cracks at the same heights (nothing more is drawn from any
+    stream). ``slab 0`` gives the hard beds back."""
+    notch, cut, bevel, rough = 12.0, 34.0, 5.0, 9.0
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        # THE FLUTES SHALLOWER (the stronger pass): the sun rakes this room's south faces, and a fluted bed's grooves 17
+        # deep came out in the game as a row of dark upright ribs, pillows again (the bank over the rim path, the lip
+        # under the top landing's kerbs). The same beds fluted, the same widths; ``flute 1`` gives back 17
+        self.flute_depth = self.flute_depth * ARGS["flute"]
+
+    def offset(self, X, H):
+        if ARGS["slab"] <= 0 or ARGS["hard"] <= 0:
+            return super().offset(X, H)
+        X, H = np.broadcast_arrays(np.asarray(X, float), np.asarray(H, float))
+        o = K.GaleStrata.offset(self, X, H)
+        k, p = self.bed(X, H)
+        fb, sm = B.fbm, K.smooth
+        # the village's profile, out whole (Strata.offset's terms, less what GaleStrata's ``sheer`` already took)
+        ledge = np.maximum(self.ledge_floor + 0.9 * fb(X / 420.0 + self.seed, k * 3.1, 2, 13), 0)
+        o = o + np.where(self.soft[k], 80.0, 42.0) * ledge * (1 - sm(p / 0.24))
+        o = o + 18.0 * sm((p - 0.82) / 0.18)
+        o = o - 26.0 * (1.0 - self.sheer) * (0.5 - p)
+        sw = fb(X / 110.0 + self.seed, H / 110.0, 4, 77) - 0.5
+        o = o - 30.0 * sw + self.rough * sw
+        # a proud bed's worn-back top, square: its bevel only in the top tenth
+        if self.proud.any():
+            pr = self.proud[k] * self._there(X, k) * sm(p / 0.07)
+            o = o + pr * 0.45 * (sm((p - 0.6) / 0.4) - sm((p - 0.9) / 0.1))
+        # the parting: square, narrow, dark at each bed's foot
+        th = (self.beds[k + 1] - self.beds[k])
+        return o - self.cut * (1 - sm(p * th / self.notch)) - self.bevel * sm((p - 0.9) / 0.1)
+
+
+# the hanging faces this room sees (the big cliff under the top landing, its run east, the winch ledge's pillar and
+# the lip along the gorge): hard beds on a mesh of 9 (at 18 a parting is a gradient 36 high). The Shrine draws the far
+# lip's face with the module's default: the same beds at the same heights, so the two rooms agree where the beds lie
+HARD = dict(beds=SlabBeds, step=9.0 if ARGS["fine"] > 0 else 18.0)    # (the fourth polish: square slabs; ``slab 0`` = hard beds)
+# THE HIGH WALL TOO (the second polish pass): the standing face behind the top landing, the top of every frame from
+# the watch, kept the village's beds on a mesh of 18 (soft rounded pillows over the windbreak). The same hard beds and
+# the same mesh; the same beds at the same heights. ``wall 0`` gives the old face back
+HARD_WALL = HARD if ARGS["wall"] > 0 else {}
+
+# --------------------------------------------------------------------------- the stronger pass
+# THE SHRINE'S SIDE IN SQUARE SLABS, as the Shrine's own stronger pass draws it (its prow's face, the lower shelf's
+# faces and the massif: in this room's frames from the rim and the winch ledge they were the last rounded rolls on
+# the canvas, a stack of pale pillows down the left); this side's rim face over the ledge and the bank behind the rim
+# path the same. ``near 0`` gives the fourth pass's back
+NEAR_FACES = {k: HARD for k in ("near", "se", "massif")} if ARGS["near"] > 0 else None
+FAR_FACES = {k: HARD for k in ("rim", "bank")} if ARGS["near"] > 0 else None
+# THE WINCH LEDGE'S CORNERS CUT (the far lip's line is rounded over 46 at every turn: the ledge's chamfer between two
+# such turns read in the game as a round column under the winch). Over 14 the chamfer is a flat face between two arrises.
+# The floor follows the face's lip; the walkmesh is not touched (it is the plan's corners). ``corner 0`` gives back 46
+HANG = dict(HARD, corner=14.0) if ARGS["corner"] > 0 else HARD
+# THE MIST IN SWELLS (the Shrine's stronger pass's own settings, so both rooms draw one sea): calm for 70 round a foot,
+# deeper swells with the level lowered so it meets the rock where it did, the puffs' tops and creases stronger, larger
+SEA = dict(crease=0.65, top=0.4, form=0.85, puff=(650.0, 260.0), swell=170.0, foot=70.0) if ARGS["form"] > 0 else None
+# THE FLOORS (the rim, the ledge, the top landing and its run east): large, pale and flat at the game's size (the check's
+# flat 4-by-4 blocks). The joints plainer, the bleach halved, a weathered tone in patches (``gorge.stone_floor``)
+FLOOR = dict(joints=1.6, pale=0.5, mottle=0.22) if ARGS["floor"] > 0 else None
+
+
+def top_floor(X, N, h=None):
+    """The top landing's floor as ``far_east`` draws it (this file's runs east and the cutting's strip)."""
+    if h is not None:
+        return h - 10.0 * GG.stone_floor(X, N, FLOOR, seed=61, joints=0.9)[1]
+    return GG.stone_floor(X, N, FLOOR, seed=61, pale=0.4, joints=0.9)[0]
+
+
 # --------------------------------------------------------------------------- the wide canvas's east end
 def build_east():
     """What the wide canvas sees east of the module's plain east part (it was laid out for 384 columns): the high
     wall behind the top landing running on east, the top landing's floor going on up the spur, and its lip hanging
     to the Mist. Plain: the path goes on to the Spur Gate."""
     G._standing("high_e", 71, [W((2960.0, 990.0)), W((3050.0, 1000.0)), W((4200.0, 1180.0)), W((5900.0, 1420.0))], GG.BANK - 10.0, GG.TOP, benches=(1560.0,),
-                bench_w=(80.0, 200.0), strata=THIN)
-    G._hanging("east_e", 72, [W((2900.0, -250.0)), W((4300.0, -210.0)), W((5900.0, -120.0))], lambda x, n: np.full(np.shape(x), GG.H_TOP), strata=THIN_HANG)
+                bench_w=(80.0, 200.0), strata=THIN, **HARD_WALL)
+    G._hanging("east_e", 72, [W((2900.0, -250.0)), W((4300.0, -210.0)), W((5900.0, -120.0))], lambda x, n: np.full(np.shape(x), GG.H_TOP), strata=THIN_HANG, **HARD)
     K.plan_floor(G.mb, [W((2990.0, -246.0)), W((4300.0, -206.0)), W((5900.0, -116.0)), W((5900.0, 1600.0)), W((2990.0, 1150.0))],
-                 lambda X, N: GG.H_TOP - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
-                 step=25.0)
+                 lambda X, N: top_floor(X, N, GG.H_TOP), top_floor, step=25.0)
     # the top landing's floor behind the module's (the high wall stands back north as it goes east, and the module's
     # floor stops at 800 north: a sight line passed between them)
     K.plan_floor(G.mb, [W((1800.0, 650.0)), W((3100.0, 650.0)), W((3100.0, 1250.0)), W((1800.0, 1000.0))],
-                 lambda X, N: GG.H_TOP - 3.0 - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
-                 step=25.0)
+                 lambda X, N: top_floor(X, N, GG.H_TOP - 3.0), top_floor, step=25.0)
     # a backstop far behind everything, in far air's colour: whatever sight line still passes the land ends on it
     A.box(mb("rock"), (0.0, 9000.0, 2000.0), (40000.0, 100.0, 14000.0), np.asarray(K.FAR_AIR, float) * 0.8)
 
@@ -205,8 +309,7 @@ def build_flights():
     # camera than the shins of a walker on the cutting's first tread: read from the render's index and depth, not a tread)
     pc = PIECE["cutting"]
     K.plan_floor(lambda m, _p=0: G.mb(m, pc), [W((PLN.X_WALL - 2.0, n_s - 200.0)), W((bx + 2.0, n_s - 200.0)), W((bx + 2.0, n_s + 8.0)), W((PLN.X_WALL - 2.0, n_s + 8.0))],      # (8 past the cutting wall's top: its fringe was left in the plate)
-                 lambda X, N: GG.H_TOP + 2.0 - 10.0 * K.limestone_floor(X, N, seed=61, joints=0.9)[1], lambda X, N: K.limestone_floor(X, N, seed=61, pale=0.4, joints=0.9)[0],
-                 step=16.0)
+                 lambda X, N: top_floor(X, N, GG.H_TOP + 2.0), top_floor, step=16.0)
     # ... and the top landing's west wall ends at the cutting's mouth: its corner stood over the shins of a walker on the
     # steps just west of it (5 spots, 3 to 6%). Two dressed quoins there, proud of the rock, in the same piece
     qx = float(PLN.X_WALL) + 2.0
@@ -370,16 +473,16 @@ def build_lights():
 
 
 def main():
-    G.near_rock(cuts=False)                   # (the Shrine's flight and cleft are its scene's own: closed here)
-    G.far_rock(high=THIN, steps=LONG)
+    G.near_rock(cuts=False, faces=NEAR_FACES)  # (the Shrine's flight and cleft are its scene's own: closed here)
+    G.far_rock(high=THIN, steps=LONG, hang=HANG, high_face=HARD_WALL, faces=FAR_FACES, floor=FLOOR)
     # (the hanging cliff's first 60 lie inside the winch flight's east side: at the rim's height they were a block of
     # the terrace standing in the stair, the owner's "terrace peeking out"; there the face tops at the ledge)
-    G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)))
+    G.far_east(east=THIN_HANG, top=lambda x, n: np.where(np.asarray(x, float) < GG.X_LEDGE_E + 1.0, GG.H_LEDGE, GG.east_top(x, n)), hang=HANG, floor=FLOOR)
     build_east()
     G.near_bridge()
     G.far_bridge(notches=((0.72, -0.69), 230.0, 420.0, 7))      # on the side away from the gorge, turned to where this camera sees them
     G.rigging(basket_at=0.9)                  # the basket just off this room's lip (the brief, item 3)
-    G.mist(value=MIST_VALUE, gorge=ARGS["gorge"])
+    G.mist(value=MIST_VALUE, gorge=ARGS["gorge"], sea=SEA)
     build_shrine_far()
     build_flights()
     build_watch()

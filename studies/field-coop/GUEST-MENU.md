@@ -274,7 +274,7 @@ The guest's body stands still while the guest is in the menu. Options, none buil
 |---|---|---|
 | 0 | View-only main menu on the guest | Lift the s38/s121 gate; seat on open, restore on close; refuse every changing confirm; close on the host's battle cut and on the host's field change; the missing wire fields (§9) |
 | 1 | Support abilities | Intent "set character C's support-ability set to S"; host helper with the learned and capacity checks; the host's one-line message per applied change |
-| 2 | Equip, remove, Optimize | Intent (character, slot, item); host helper modelled on `PLAYER_EQUIP` with the conservation check. Optimize sends its result as one batch |
+| 2 | Equip, remove, Optimize | Intent (character, slot, item); host helper modelled on `PLAYER_EQUIP` with the conservation check. Optimize sends its result as one batch . Designed as s180: [S180-DESIGN.md](S180-DESIGN.md) |
 | 3 | Item use, field abilities, key items | Host helpers around `SFieldCalculator.FieldCalcMain` plus the remove; Gysahl Greens refused |
 | later | Order and row, shops | Only if the owner wants them (§5, §6) |
 

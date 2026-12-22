@@ -177,8 +177,10 @@ The build refuses, rather than shipping something the engine drops in silence:
 - **`anchor = "target"` is refused**: a multi-target cast passes a null target into the position
   setup, every `TargetPosition*` evaluates to 0, and the creature renders at the world origin.
 
-> ⚠ **Pin `private_ef`.** Auto-allocation walks the stock-absent set ascending and lands on **18**,
-> whose legacy semantics are *"would apply effect instantly"*. The mild ids are **80 / 84 / 91**.
+> ⚠ **Pin `private_ef`.** Auto-allocation takes the first free of **80 / 84 / 91** (the mild ids), then
+> the other stock-absent ids, and **18** last, whose legacy semantics are *"would apply effect instantly"*.
+> It skips ids the folder already holds, so an unpinned block takes another id on every deploy, and your
+> ability's `vfx1` still points at the old one. Pin the id the first deploy prints.
 
 **File paths are relative to the TOML that declares them** — `model`, `sequence`, `clips`, `particles`
 and `textures` all resolve against the field toml's own directory, whether the block is reached through

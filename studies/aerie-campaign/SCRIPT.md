@@ -67,7 +67,7 @@ The handover in each direction happens at the same door (P5 to P6), and a scene 
 ## The scenes
 
 The scenes, the optional ATEs, the conversations along the path and the lines that change are in
-[`story.toml`](story.toml), the script's source: 28 scenes in five acts, each with where it plays, what starts
+[`story.toml`](story.toml), the script's source: 27 scenes in five acts, each with where it plays, what starts
 it, the flags it reads and sets, its cast, its staging and every line. Read them on the review page,
 `review/index.html` (rebuilt by `py studies/aerie-campaign/review/build_review.py`, which runs the kit's
 `ff9mapkit story review` with the README's story first), and check them with
@@ -128,10 +128,10 @@ build the missing kit feature rather than work around it.
    Biggest win for the least work.
 2. **BUILT: a scene started by talking or by a zone** (`trigger = { npc = "Hilde" }`, 12/12 in the game on bench
    31736, `checks/check_talk.py`; `trigger = { zone = [...], on = "walk" | "press" }`, 11/11 on bench 31737,
-   `checks/check_zone.py`). S13 starts on the talk, S05 on a walk zone and S07 on a press zone. What follows is the
+   `checks/check_zone.py`). S13 starts on the talk and S05 on a walk zone. What follows is the
    original note.
-   Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05 and S07
-   stay as event text.
+   Today S13 goes through a choice and a reload (a fade in the middle of the campaign's key moment); S05
+   stays as event text.
 3. **BUILT: screen shake, flash and sound-effect steps** (`{ shake = <frames>, strength = <px> }`,
    `{ flash = <frames>, back = <frames>, color = [r, g, b] }`, `{ sound = <id> }`). The shake was measured in the
    game on bench 31738 (`checks/check_shake.py`, 6/6) and the flash on bench 31739 (`checks/check_flash.py`, 6/6);
@@ -154,6 +154,11 @@ The six questions of the draft, each answered as drafted:
 5. **Eisenhild:** sent down the lift alive with her hunters (S22).
 6. **How much is too much:** all 27 scenes are built; the owner decides any cuts at the playtest (the candidates were
    S04, S06, S23 and ATE-C).
+
+**The double agent (2026-12-21).** The owner asked why the spur would send a coded signal nobody can read when Freya
+could walk back and tell them. The answer, the owner's idea: one Burmecian can read it. Corvin's trainee, named Rill
+in the draft, is his spy on the spur and the spur's friend at the Bells. S13, S14, S15, S18 and S20 are redrafted
+round that, **a draft for the owner to edit**. New NPC rows it needs: Rill in M4 (S15) and at the shrine (S20).
 
 ## How it gets wired (later)
 
