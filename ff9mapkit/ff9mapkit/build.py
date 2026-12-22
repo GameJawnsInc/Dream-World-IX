@@ -6402,14 +6402,19 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
             p.append(f"{where}: {both[0]!r} is in both show and hide -- an overlay is visible in one state")
     anims = row.get("anim", [])
     if not isinstance(anims, list):
-        p.append(f"{where}: anim must be a list of {{ index, range = [first, last] }} tables")
+        p.append(f"{where}: anim must be a list of {{ name = ... }} or {{ index, range = [first, last] }} tables")
         anims = []
+    fld = raw.get("field") if isinstance(raw.get("field"), dict) else {}
+    donor = "verbatim_eb" in raw or bool(fld.get("bgs") or fld.get("borrow_bg"))   # it draws the game's scene, not ours
     for a in anims:
         rng = a.get("range") if isinstance(a, dict) else None
-        if not (isinstance(a, dict) and isinstance(a.get("index"), int) and not isinstance(a.get("index"), bool)
+        if isinstance(a, dict) and "name" in a:
+            p += [f"{where}: {why}" for why in _own_anim_problems(raw, a, donor)]
+        elif not (isinstance(a, dict) and isinstance(a.get("index"), int) and not isinstance(a.get("index"), bool)
                 and a["index"] >= 0 and isinstance(rng, list) and len(rng) == 2
                 and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in rng)):
-            p.append(f"{where}: anim rows are {{ index = <anim>, range = [first, last] }} (frames 0-255)")
+            p.append(f"{where}: anim rows are {{ name = <a [[tile_animation]]> }} in a room with its own art, or "
+                     f"{{ index = <anim>, range = [first, last] }} (frames 0-255) for the donor's on a --native fork")
             continue
         bad = sorted(set(a) - set(_mechanism.ANIM_KEYS))
         if bad:
@@ -6427,6 +6432,10 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
     if len(idx) != len(set(idx)):
         p.append(f"{where}: anim {sorted({i for i in idx if idx.count(i) > 1})} listed twice -- the second play "
                  f"replaces the first, whose stop marker is never read")
+    named_anims = [a["name"] for a in anims if isinstance(a, dict) and isinstance(a.get("name"), str)]
+    if len(named_anims) != len(set(named_anims)):
+        p.append(f"{where}: anim {sorted({n for n in named_anims if named_anims.count(n) > 1})} listed twice -- the "
+                 f"second play replaces the first, whose stop marker is never read")
     for key in _MECH_PICKS:
         pk = row.get(key)
         if pk is None:
@@ -6453,10 +6462,9 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
     if "verbatim_eb" in raw:
         p.append(f"{where}: a verbatim fork ships the donor's script whole -- not supported yet (fork it --native "
                  f"or --editable)")
-    fld = raw.get("field") or {}
-    if anims and not fld.get("bgs"):
-        p.append(f"{where}: anim plays a DONOR tile animation, which only a --native fork's scene carries; on another "
-                 f"field use show / hide")
+    if any(isinstance(a, dict) and "index" in a and "name" not in a for a in anims) and not fld.get("bgs"):
+        p.append(f"{where}: anim = {{ index = ... }} plays a DONOR tile animation, which only a --native fork's scene "
+                 f"carries; a room with its own art names one of its [[tile_animation]] rows: {{ name = ... }}")
     named = [x for k in ("show", "hide") for x in (row.get(k) or []) if isinstance(x, str)] \
         if all(isinstance(row.get(k, []), list) for k in ("show", "hide")) else []
     if named and (fld.get("borrow_bg") or fld.get("bgs")):
@@ -6470,6 +6478,31 @@ def _mechanism_problems(raw: dict, i: int, row) -> list:
             and all(isinstance(c, int) and not isinstance(c, bool) and c >= 0 for c in counts)):
         p.append(f"{where}: an overlay index on a BG-borrow field needs [field] borrow_scene_counts = [<overlays>, "
                  f"<anims>] (the donor .bgs header's counts) to range-check it -- ShowTile throws past the end")
+    return p
+
+
+def _own_anim_problems(raw: dict, a: dict, donor: bool) -> list:
+    """What is wrong with ``anim = { name = ... }``: the room's own ``[[tile_animation]]``, played once by the mechanism."""
+    name = a["name"]
+    if not isinstance(name, str) or not name:
+        return [f"anim name = {name!r} -- the `name` of one of the room's [[tile_animation]] rows"]
+    p = [f"anim {name!r} takes a name OR an index, not both"] if "index" in a else []
+    if donor:
+        return p + [f"anim {name!r}: this field draws the game's own scene, which has no [[tile_animation]] of yours -- "
+                    f"give the donor's animation by index"]
+    rows = raw.get("tile_animation")
+    row = next((r for r in rows if isinstance(r, dict) and r.get("name") == name), None) if isinstance(rows, list) else None
+    if row is None:
+        return p + [f"anim {name!r} names no [[tile_animation]]"]
+    n = len(row["images"]) if isinstance(row.get("images"), list) else 0     # its own shape is reported there
+    rng = a.get("range", [0, n - 1])
+    if not (isinstance(rng, list) and len(rng) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in rng)):
+        return p + [f"anim {name!r}: range = [first, last], two of its pictures (left out: all of them, in order)"]
+    st = a.get("settle", "last")
+    out = [v for v in rng + ([st] if isinstance(st, int) and not isinstance(st, bool) else []) if n and not 0 <= v < n]
+    if out:
+        p.append(f"anim {name!r}: picture {out[0]} -- it has {n}, 0 to {n - 1} (the engine reads past the list unchecked "
+                 f"and throws)")
     return p
 
 
@@ -6548,11 +6581,12 @@ def _validate_mechanisms(project: FieldProject, problems: list) -> None:
     for r in rows:
         if isinstance(r, dict) and isinstance(r.get("anim"), list):
             for a in r["anim"]:
-                if isinstance(a, dict) and isinstance(a.get("index"), int):
-                    by_anim.setdefault(a["index"], []).append(str(r.get("name")))
-    for idx, names in sorted(by_anim.items()):
+                key = (a["name"] if isinstance(a.get("name"), str) else a.get("index")) if isinstance(a, dict) else None
+                if isinstance(key, (str, int)):
+                    by_anim.setdefault(key, []).append(str(r.get("name")))
+    for idx, names in sorted(by_anim.items(), key=lambda kv: str(kv[0])):
         if len(set(names)) > 1:
-            problems.append(f"[[mechanism]] {', '.join(map(repr, sorted(set(names))))} all play anim {idx} -- one "
+            problems.append(f"[[mechanism]] {', '.join(map(repr, sorted(set(names))))} all play anim {idx!r} -- one "
                             f"animation has one resting frame and one stop marker; give it to one mechanism")
 
 
@@ -6606,7 +6640,8 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
     """Every ``[[mechanism]]`` resolved to a :class:`content.mechanism.Mechanism` against ``wmesh`` (resolved here when
     None): layer images -> overlay indices, ``open`` / ``close`` pickers -> triangle ids on the BUILT mesh (a ``floor`` /
     ``zone`` picks by centroid exactly as [[surface]] does; ``tris`` are ids, checked against the mesh), donor animations
-    checked against a --native .bgs (index, every frame of the range, a frame ``settle``), and the scene's load state.
+    checked against a --native .bgs (index, every frame of the range, a frame ``settle``), the room's own by their
+    ``[[tile_animation]]`` name (its id from :func:`tile_animation_layout`), and the scene's load state.
     Raises BuildError on anything the engine would throw on."""
     rows = project.raw.get("mechanism") or []
     if not rows:
@@ -6632,6 +6667,7 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
                    else None if project.field.get("borrow_bg") else frozenset())
     load_closed = (frozenset(i for i, t in enumerate(mesh.tris) if not t.tri_flags & 1) if mesh is not None
                    else frozenset())
+    own = {t.name: (i, len(t.frames)) for t, i, _base in tile_animation_layout(project)}
     out = []
     for row in rows:
         where = f"[[mechanism]] {row['name']!r}"
@@ -6662,6 +6698,12 @@ def resolve_mechanisms(project: FieldProject, wmesh=None) -> list:
             picks[key] = sorted(picked)
         anims = []
         for a in row.get("anim", []) or []:
+            if "name" in a:
+                idx, n = own[a["name"]]
+                first, last = (int(v) for v in a.get("range", (0, n - 1)))
+                anims.append(_mechanism.Anim(idx, first, last, int(a.get("speed", _mechanism.DEFAULT_SPEED)),
+                                             a.get("settle", "last"), own=True))
+                continue
             idx, (first, last) = int(a["index"]), (int(a["range"][0]), int(a["range"][1]))
             hold = 1
             if scene is not None:
