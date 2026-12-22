@@ -311,6 +311,7 @@ CASES = [
      "has a [[gateway]] to_well that is no door of this room"),
     ("a fight the plan does not know", _files(_room("cave", '[[cutscene]]\nsteps = [{ battle = 31999 }]\n[encounter]\nscene = 22\n')), "error",
      "starts the battle 31999, and the plan has "),
+    ("a flag by its number, out of another room's block", _files(_room("hub", "[[event]]\nflag = 12001\n")), "error", "uses the flag 12001, which lies in the block of start"),
     ("a flag out of another room's block", _files(_room("hub", '[[flag]]\nname = "mine"\nindex = 12001\n')), "error", "which lies in the block of start"),
     ("a view from a height where there is no floor", _files(_drawn("start"), SOUND.replace("from = [[0, -500]]", "from = [[0, -500, 300]]")), "warning",
      "do not lie on its floor: (0, -500, 300), and the floor stands at 0"),
@@ -804,6 +805,14 @@ def _scaffolded(tmp_path, text=SOUND):
     return z
 
 
+def _command():
+    """tools/zone.py itself, as a module."""
+    spec = importlib.util.spec_from_file_location("_zone_cli", TOOLS / "zone.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    return cli
+
+
 def _tool(zone, *args, fails=False):
     env = {**os.environ, "PYTHONPATH": str(ROOT / "ff9mapkit"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
     r = subprocess.run([sys.executable, *map(str, args)], cwd=zone.dir, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
@@ -905,10 +914,13 @@ def test_a_dry_blockout_is_enough_to_look_behind_things_and_into_doors(tmp_path)
     assert (z.dir / "out" / "hub" / "people.png").is_file() and (z.dir / "out" / "sheet_rooms.png").is_file()
     seen = _tool(z, "artpass/art.py", "window", "--room", "hub", "--at", "the gate: its beam:0,-200,300")
     assert "the gate: its beam" in seen and "WARNING" not in seen
-    plan = z.dir / "zone.toml"                                                  # another camera: the old picture is refused, the table says so
-    plan.write_text(plan.read_text(encoding="utf-8").replace('camera = "ext_wide"', 'camera = "cave"'), encoding="utf-8")
-    assert "run blockout/hm.py wire and cams" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", fails=True)
-    assert "WARNING" in _tool(z, "artpass/art.py", "window", "--room", "hub")
+    plan, was = z.dir / "zone.toml", z.cameras["ext_wide"]                      # another camera: the old picture is refused, the table says so
+    text = plan.read_text(encoding="utf-8")
+    farther = "\n[camera.far]\n" + "".join(f"{k} = {json.dumps(v + 900 if k == 'distance' else v)}\n" for k, v in was.items() if not isinstance(v, dict))
+    for name, row in (("cave", ""), ("far", farther)):                          # by its angle and canvas, and by its distance alone
+        plan.write_text(text.replace('camera = "ext_wide"', f'camera = "{name}"') + row, encoding="utf-8")
+        assert "run blockout/hm.py wire and cams" in _tool(z, TOOLS / "zone.py", "dry", z.dir, "hub", fails=True)
+        assert "WARNING" in _tool(z, "artpass/art.py", "window", "--room", "hub")
 
 
 def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
@@ -954,6 +966,44 @@ def test_the_campaign_file_follows_the_plan(tmp_path):
     assert not scaffold.written_here(moved)
 
 
+def test_a_base_room_that_lost_its_name_does_not_hide_the_other_findings(tmp_path):
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    plan = z.dir / "zone.toml"
+    plan.write_text(plan.read_text(encoding="utf-8").replace('key = "hub"', 'key = "square"').replace('["hub", ', '["square", ').replace('room = "hub"', 'room = "square"')
+                    .replace('state_of = "hub"', 'state_of = "square"'), encoding="utf-8")
+    got = [str(f) for f in checks.run(registry.load(z.dir), live={}, others=[], repo=tmp_path)]
+    assert any("hub_after: its plan does not run: SystemExit: no room is called hub" in f for f in got) and any("no room or battle of the plan owns" in f for f in got), got
+
+
+def test_an_entrance_of_a_scenes_own_is_in_the_starting_plans(tmp_path):
+    pytest.importorskip("scipy")
+    row = 'subject = "the square"'
+    text = SOUND.replace(row, row + "\nscene_entrances = [7]").replace('changes = "water stands in the square"', 'changes = "water stands in the square"\nscene_entrances = [7, 8]')
+    z = _scaffolded(tmp_path, text)
+    assert 7 in checks.load_plan(z, "hub").arrivals and 7 in checks.load_plan(z, "hub_after").arrivals
+    assert "STILL TO PLACE: P.exit for nothing, P.arrival for 8" in z.file("hub_after", "plan").read_text(encoding="utf-8")
+
+
+def test_a_room_is_written_though_another_rooms_file_lacks_its_gates(tmp_path, capsys, monkeypatch):
+    """A later state that came into the plan after its neighbor had a file: the new room is not to blame. And nothing is written where no tool would run."""
+    zone = _command()
+    monkeypatch.setattr(checks, "live_ids", lambda: {})
+    at = SOUND.index('[[room]]\nkey = "hub_after"')
+    end = SOUND.index("[[beat]]")
+    early = (SOUND[:at] + SOUND[end:]).replace(', to_hub_after = ["hub_after", 1]', "").replace(', to_hub_after = ["hub_after", 2]', "").replace('room = "hub_after"\nlight = "evening"', 'room = "hub"')
+    d = _zone(tmp_path, early)
+    assert zone.main(["rooms", str(d), "start", "hub"]) == 0
+    (d / "zone.toml").write_text(SOUND, encoding="utf-8")
+    assert zone.main(["rooms", str(d), "hub_after"]) == 0 and (d / "blockout" / "plans" / "hub_after.py").is_file()
+    capsys.readouterr()
+    assert zone.main(["check", str(d), "--no-floors"]) == 1 and "has no requires_flag_clear" in capsys.readouterr().out
+    away = tmp_path / "elsewhere"
+    shutil.copytree(_zone(tmp_path, SOUND, "third"), away)
+    with pytest.raises(registry.ZoneError, match="does not stand right under studies/"):
+        scaffold.make_rooms(registry.load(away))
+
+
 def test_a_starting_floor_lies_where_the_views_are_taken_from(tmp_path):
     pytest.importorskip("scipy")
     z = registry.load(_zone(tmp_path, SOUND.replace("from = [[0, -500]]", "from = [[0, -500, 300], [100, -500, 300]]")))
@@ -995,8 +1045,9 @@ def test_a_placement_file_older_than_the_plan(tmp_path):
     for old, new in (("spawn = [0, 0]", "spawn = [0, 50]"), ("to = 32001", "to = 32000"), ("entrance = 2", "entrance = 3")):
         f.write_text(text.replace(old, new, 1), encoding="utf-8")
         assert "older than the plan" in next(iter(checks.check_placement(z, "cave", P))).text
-    f.write_text(text.replace(f"pitch = {json.dumps(z.cameras['cave']['pitch'])}", "pitch = 11"), encoding="utf-8")
-    assert "(the camera, so run cams as well)" in next(iter(checks.check_placement(z, "cave", P))).text
+    for other in (text.replace(f"pitch = {json.dumps(z.cameras['cave']['pitch'])}", "pitch = 11"), text + "range = [768, 448]\n"):      # a wide one before
+        f.write_text(other, encoding="utf-8")
+        assert "(the camera, so run cams as well)" in next(iter(checks.check_placement(z, "cave", P))).text
     f.write_text(text, encoding="utf-8")
     mesh, (v, _t, _loops) = f.with_name("walkmesh.obj"), P.walkmesh()
     for up, words in ((0, None), (90, "(the floor)")):                          # Heights are stored negated, as wire.py writes them.
@@ -1128,9 +1179,7 @@ def test_status_names_the_work_that_only_another_branch_has(tmp_path):
 
 
 def test_the_command_line_says_how_it_went(tmp_path, capsys, monkeypatch):
-    spec = importlib.util.spec_from_file_location("_zone_cli", TOOLS / "zone.py")
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
+    cli = _command()
     monkeypatch.setattr(cli.checks, "live_ids", lambda game=None: {})
     good = _zone(tmp_path)
     assert cli.main(["check", str(good), "--no-floors"]) == 0

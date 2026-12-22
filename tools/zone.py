@@ -100,7 +100,7 @@ def main(argv=None):
                 if key not in zone.rooms:
                     raise registry.ZoneError(f"no room is called {key}: one of {', '.join(zone.order)}")
             return _show(checks.run(zone, live=checks.live_ids(), plans=not a.no_floors, only=a.room))
-        findings = [f for f in checks.run(zone, live=checks.live_ids(), plans=False) if f.where != "campaign.toml" or not scaffold.written_here(zone)]
+        findings = [f for f in checks.run(zone, live=checks.live_ids(), plans=False, gates=False) if f.where != "campaign.toml" or not scaffold.written_here(zone)]
         if any(f.level == "error" for f in findings):
             _show(findings)
             print("nothing written: the plan has errors")

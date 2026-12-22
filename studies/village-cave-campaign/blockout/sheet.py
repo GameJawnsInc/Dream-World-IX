@@ -116,6 +116,6 @@ def world_map():
 
 if __name__ == "__main__":
     RM.OUT.mkdir(parents=True, exist_ok=True)
-    if set(RM.ROOMS) <= set(MAP_POS):
+    if RM.OUT.parent == HERE.parent:
         world_map()
     sheet()

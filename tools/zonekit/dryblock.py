@@ -7,12 +7,14 @@ a different one.) It answers where things are on the canvas and whether the pict
 from __future__ import annotations
 
 import json
+import math
 import runpy
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
 from . import registry as R
+from . import views as V
 
 
 def draw(zone, key, png=None, npz=False):
@@ -27,8 +29,9 @@ def draw(zone, key, png=None, npz=False):
     for f, how in ((scene, f"py tools/zone.py rooms studies/{zone.slug}"), (cam, "blockout/hm.py cams --room"), (plan, "blockout/hm.py wire --room")):
         if not f.is_file():
             raise R.ZoneError(f"{f} is not there yet ({how} {key} makes it)")
-    shot, want = json.loads(cam.read_text(encoding="utf-8")), zone.cameras[zone.rooms[key]["camera"]]
-    if abs(shot["pitch"] - want["pitch"]) > 0.05 or list(shot["range"]) != list(want.get("range", (384, 448))):
+    shot, eye = json.loads(cam.read_text(encoding="utf-8")), V.Eye(zone.cameras[zone.rooms[key]["camera"]])
+    there = [(eye.at((x, n, up)), p["canvas"]) for p in shot["check"] for x, up, n in [p["world"]]]            # the points cams.py wrote beside it
+    if list(shot["range"]) != list(eye.range) or any(q is None or math.dist(q, was) > 0.5 for q, was in there):
         raise R.ZoneError(f"{cam} was written for another camera than the plan's {zone.rooms[key]['camera']}: run blockout/hm.py wire and cams --room {key}")
     for name in ("bpy", "mathutils", "bmesh"):
         sys.modules[name] = MagicMock()

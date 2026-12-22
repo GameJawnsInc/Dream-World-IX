@@ -86,7 +86,8 @@ light = "morning"              # the hour the picture is painted in
 # room = "start"
 # what = "the winch wheel"
 # at = [-250, -700, 0]         # where its foot stands. A starting floor reaches from 800 west to 800 east (1600 each on a wide canvas) and
-                               # from 1500 south to 300 north of the middle (cave to 400; high from 1400 south to 700 north)
+                               # from 1500 south to 300 north of the middle (cave to 400; high from 1400 south to 700 north); narrower if the camera
+                               # cannot hold it, and at the height most of the room's rows are looked at from
 # high = 600                   # how tall it is
 # from = [[0, -1000]]          # the places it must be seen from; once the room has a plan: "arrival 1", "event winch", "door to_lane"
 # faces = "south"              # the side that must be read: south, southwest, southeast, west, east, north or up

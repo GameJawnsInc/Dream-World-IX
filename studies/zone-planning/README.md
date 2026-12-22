@@ -88,7 +88,7 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
   mend that. Highgale needs it, or a walk of the strips, before its first later room.
 - **A scene that closes with a warp cannot say where the party arrives.** `then_warp` takes a field id only, though the function
   behind it takes an entrance (`event.warp`): the party lands where the last door they used points. Both plans of the trial's
-  second pair, and Highgale's rest (after S20), chain scenes from room to room and need it.
+  second pair, and Highgale's rest (after S15, S17, S20, S23 and S27), chain scenes from room to room and need it.
 - **The fight simulator does not know Quina**: it has no formula for forks and no healer who casts White Wind.
 - **`[ate]` rows take a flag's number only**: with a name `lint` passes and `build` stops (`_FLAG_SECTIONS` in
   `ff9mapkit/ff9mapkit/flags.py`). Two `[[choice]]` menus on one spot leave one dead, and `lint` says nothing.

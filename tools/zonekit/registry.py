@@ -49,7 +49,7 @@ CAMERAS = {
 }
 KINDS = ("exterior", "interior", "cave")
 PERSON = 530.0          # a person to the hat's tip, measured in the game (studies/aerie-campaign/artpass/people.py)
-OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a rooms.py owns when a zone has one
+OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits", "scene_entrances")     # what a rooms.py owns when a zone has one
 # every table of a zone.toml and the keys that something reads (``note`` is free in all of them): a misspelled one would
 # otherwise switch its check off without a word
 COLUMNS = {

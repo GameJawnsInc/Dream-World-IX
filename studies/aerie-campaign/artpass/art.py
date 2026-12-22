@@ -493,7 +493,10 @@ def window(argv):
     RM = hm.use_our_rooms()
     room = RM.Room(opt(argv, "--room"))
     cam = json.loads((room.out / "cam.json").read_text(encoding="utf-8"))
-    if abs(cam["pitch"] - room.camera["pitch"]) > 0.05 or list(cam["range"]) != list(room.camera.get("range", cam["range"])):
+    now = room.kit_camera()                                     # the camera the room has today; cam.json is the one it had when cams last ran
+    from ff9mapkit.scene import cam as KC
+    if (cam["proj"] != now.proj or list(cam["range"]) != list(now.range) or abs(cam["pitch"] - KC.pitch_deg(now)) > 0.05
+            or max(abs(a - b) for a, b in zip(cam["ff9"]["pos"], KC.decompose(now)["C"])) > 1.0):
         print(f"WARNING: {room.out / 'cam.json'} was written for another camera than the room has now ({room.camera_preset}): run blockout/hm.py wire and cams first")
     if opt(argv, "--range"):                                    # the same camera on another canvas (e.g. 768x448), before the room is switched
         cam["range"] = [int(v) for v in opt(argv, "--range").lower().split("x")]

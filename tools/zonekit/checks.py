@@ -223,6 +223,20 @@ def _started(raw):
             yield from _started(v)
 
 
+def _bare_flags(raw):
+    """The flags a room's file names by their number alone."""
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            n = v[0] if k == "set_flag" and isinstance(v, list) and v else v
+            if k in ("flag", "requires_flag", "requires_flag_clear", "set_flag") and isinstance(n, int):
+                yield n
+            else:
+                yield from _bare_flags(v)
+    elif isinstance(raw, list):
+        for v in raw:
+            yield from _bare_flags(v)
+
+
 def check_files(zone):
     """What each room's logic file repeats of the plan. ``zone.py rooms`` writes it once and never again, so a change of the plan does
     not reach it."""
@@ -251,11 +265,13 @@ def check_files(zone):
         for g in raw.get("gateway", []):
             if g.get("name") and g.get("to") is None and g["name"] not in r["exits"]:
                 yield Finding("error", key, f"{path.name} has a [[gateway]] {g['name']} that is no door of this room: its flag shuts nothing, and the build refuses the row")
-        for f in raw.get("flag", []):
-            n = f.get("index")
+        mine = {f.get("index"): f.get("name") for f in raw.get("flag", [])}
+        for n, name in [*mine.items(), *((n, None) for n in sorted({*_bare_flags(raw)} - {*mine}))]:
             holds = next((k for k in zone.rooms for w in [zone.flag_window(k)] if w and isinstance(n, int) and w[0] <= n <= w[1]), key)
-            if zone.planned and holds != key and f.get("name") not in [o.get("name") for o in _toml(zone.file(holds, "toml")).get("flag", [])]:
-                yield Finding("error", key, f"{path.name} uses the flag {n} ({f.get('name')}), which lies in the block of {holds}, and that room does not know it"
+            theirs = _toml(zone.file(holds, "toml")) if holds != key else {}
+            known = {*(f.get("name") for f in theirs.get("flag", []))} if name else {*(f.get("index") for f in theirs.get("flag", [])), *_bare_flags(theirs)}
+            if zone.planned and holds != key and (name or n) not in known:
+                yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in the block of {holds}, and that room does not know it"
                                             + (f" (this room's own: {win[0]}-{win[1]})" if win else "") + ". A room put in or taken out moves the block of every later one")
 
 
@@ -849,7 +865,7 @@ def check_placement(zone, key, P):
             if a is None or not b or math.dist(*((_mid(p) if col == "zone" else p[:2]) for p in (a, b))) > 2.0:
                 stale.append(f"{what} {n}")
     want, have = zone.cameras.get(zone.rooms[key]["camera"]) or {}, raw.get("camera") or {}
-    if any(have.get(k) != v for k, v in want.items() if not isinstance(v, dict)):
+    if any(have.get(k) != want.get(k) for k in {*want, *have} if not isinstance(want.get(k, have.get(k)), dict)):
         stale.append("the camera, so run cams as well")
     obj = zone.file(key, "scene_toml").with_name("walkmesh.obj")
     if obj.is_file():
@@ -921,7 +937,7 @@ def check_story(zone, story):
 
 
 # --------------------------------------------------------------------------- all of it
-def run(zone, *, live=None, others=None, plans=True, only=None, repo=None):
+def run(zone, *, live=None, others=None, plans=True, only=None, repo=None, gates=True):
     """Every check, worst first. ``live`` is ``live_ids()`` (None: say that nobody looked), ``others`` the other zones (read from
     the repo when left out), ``plans=False`` leaves the ground plans alone, ``only`` keeps them to some rooms."""
     out, drawn, story, broken = [], {}, None, {}
@@ -943,7 +959,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None):
             if key in zone.rooms and plans:
                 try:
                     drawn[key] = load_plan(zone, key)
-                except Exception as e:                          # noqa: BLE001 -- a plan being written may not run yet
+                except (Exception, SystemExit) as e:            # noqa: BLE001 -- a plan being written may not run yet, and Room() leaves by SystemExit
                     out.append(Finding("error", key, f"its plan does not run: {type(e).__name__}: {e}"))
         return drawn[key]
 
@@ -956,7 +972,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None):
             out.append(Finding("error", where or check.__name__.removeprefix("check_"), f"this check stopped ({type(e).__name__}: {e}): is a row written as "
                                                                                         "tools/zonekit/templates/zone.toml has it?"))
     for check, *args in ((check_columns, zone), (check_ids, zone, live, others, camps), (check_doors, zone), (check_flags, zone, camps, others),
-                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), (check_gates, zone), (check_rooms, zone), (check_beats, zone, story),
+                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), *(((check_gates, zone),) if gates else ()), (check_rooms, zone), (check_beats, zone, story),
                          (check_gaps, zone), (check_pairs, zone), (check_states, zone, flags_set(story)), (check_rests, zone), (check_leaders, zone),
                          (check_story, zone, story), (check_shows, zone, plan_of, plans)):
         ask(check, *args)

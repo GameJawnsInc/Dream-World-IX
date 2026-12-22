@@ -160,6 +160,8 @@ def plan_py(zone, key):
         at += inward * 200
         out += rows[::-1] + [f'P.arrival({ent}, {(at, centre) if side in ("west", "east") else (centre, at)}, L.FACE["{face}"])             # from {dst}'
                              for ent in ents]
+    for n, ent in enumerate(r.get("scene_entrances", []), 1):
+        out.append(f'P.arrival({ent}, ({150 * n}, {mid}), L.FACE["north"])             # no door leads here: put it where the party comes in')
     for exits, ents, dst in ways[len(places):]:
         out.append(f"# STILL TO PLACE, for a starting floor has {len(places)} doorways: P.exit for {', '.join(exits) or 'nothing'}, P.arrival for "
                    f"{', '.join(map(str, ents)) or 'nothing'} ({dst})")
@@ -169,7 +171,8 @@ def plan_py(zone, key):
 def _state_plan_py(zone, key):
     r, of = zone.rooms[key], zone.rooms[key]["state_of"]
     new = [ex for ex in r["exits"] if ex not in zone.rooms[of]["exits"]]
-    more = sorted(set(R.incoming(zone, key)) - set(R.incoming(zone, of)))
+    ents = {k: {*R.incoming(zone, k), *zone.rooms[k].get("scene_entrances", [])} for k in (key, of)}
+    more = sorted(ents[key] - ents[of])
     out = [f'"""{r["name"]} ({r["id"]}): {_line(r["title"])}. The floor of {zone.rooms[of]["name"]}, which this room is a later state of.', "",
            f"What has changed: {_line(r.get('changes'))}", "",
            f"plans/{of}.py's floor, doors, arrivals, markers and front pieces are taken over as they stand, so the two rooms stay one place. Below goes only",
@@ -178,7 +181,7 @@ def _state_plan_py(zone, key):
            "globals().update({k: v for k, v in vars(BASE).items() if k not in globals()})          # P, and the shapes its scene reads", f'P.key = "{key}"',
            f"P.notes = [{_quoted(_line(r.get('changes')))}]", "P.npcs.clear()", "P.events.clear()",
            f'P.exits = {{ex: q for ex, q in P.exits.items() if ex in rooms.ROOMS["{key}"]["exits"]}}',
-           f'P.arrivals = {{ent: a for ent, a in P.arrivals.items() if ent in {{0, *rooms.incoming("{key}")}}}}']
+           f'P.arrivals = {{ent: a for ent, a in P.arrivals.items() if ent in {{0, *rooms.incoming("{key}"), *rooms.ROOMS["{key}"].get("scene_entrances", [])}}}}']
     if new or more:
         out.append(f"# STILL TO PLACE: P.exit for {', '.join(new) or 'nothing'}, P.arrival for {', '.join(map(str, more)) or 'nothing'}")
     return "\n".join(out + TAIL)
@@ -285,6 +288,8 @@ def make_rooms(zone, keys=None):
     """The files the rooms start from. Returns the paths written. The zone's plan must have no errors (``checks.run``)."""
     if (zone.dir / "blockout" / "rooms.py").is_file() and zone.source != "zone.toml":
         raise R.ZoneError(f"{zone.slug} keeps its rooms in {zone.source}: add the room there")
+    if zone.dir.parent.name != "studies":
+        raise R.ZoneError(f"{zone.dir} does not stand right under studies/, and the room tools work nowhere else: copy it to studies/{zone.slug} first")
     keys = list(keys or zone.order)
     for k in keys:
         if k not in zone.rooms:

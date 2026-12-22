@@ -4,8 +4,9 @@
 > seen it. What two readers found in it: [`../README.md`](../README.md).
 
 *A plan, not yet agreed. Nothing is built.* Ten rooms, one of which comes back changed, and one boss; Vivi and Quina on a side
-quest. The commands here and in `zone.toml` say `studies/glasswick`, where a real zone would stand; for this copy write
-`studies/zone-planning/trials/glasswick`. Its ids and flags are not reserved: the next real zone gets the same ones, and from then on
+quest. The commands here and in `zone.toml` say `studies/glasswick`, where a real zone would stand; for `check`, `status` and `sketch` on
+this copy write `studies/zone-planning/trials/glasswick`. To go on from there (`rooms` and the room tools) copy the folder to
+`studies/glasswick` first: they work only right under `studies/`. Its ids and flags are not reserved: the next real zone gets the same ones, and from then on
 the check on this copy says so.
 
 The rooms, doors, beats, flags and what each picture must show are data in [`zone.toml`](zone.toml), and `py tools/zone.py check
@@ -320,7 +321,7 @@ that tenth off.
 | Who | As the tool reads them, tall and wide | In the game, about |
 |---|---|---|
 | Vivi | 386, 234 | 350 tall |
-| Quina | 505, **452** | 457 tall, 410 wide |
+| Quina | 505, **452** | 455 tall, 410 wide |
 | Noll, a black mage, to the tip of the hat | 552, 386 | 500 tall |
 | Morwen, Perran, Jory, Kerra, Denzil | 397 to 454, 219 to 341 | 360 to 410 tall |
 | Tegen | 294, 152 | 266 tall |
@@ -550,6 +551,7 @@ pair means anything until that is mended.
 ## Not yet played anywhere
 
 Each gets a scratch room before any real room is blocked out. Vivi has been walked as the leader on a bench before, Quina never.
+(The skill now asks for one more column, *It has worked if*: by what one sees that the test has passed. This plan is older and has none.)
 
 | What the plan wants | Room | Scratch room | If it fails |
 |---|---|---|---|
@@ -621,7 +623,7 @@ the blockout, the owner playing the blockout, two pilots before the kit is froze
 - **Which room could be cut?** Cullet Yard. The gate would lead straight into the Cone, and the zone would lose its shop, its
   one view from above and the cold welcome.
 
-**Beside a real place.** A settlement in the original game has about ten rooms, two ways round, four doors from end to end, 18
+**Beside a real place.** A settlement in the original game has about ten rooms, one way round, four doors from end to end, 14
 people, one save and two shops. Glasswick has ten rooms, one way round and a second that opens once, 15 people, two saves and
 one shop. It is seven doors long, because it is a town with a road out to sea at its end, and the second save stands beside the
 boss.

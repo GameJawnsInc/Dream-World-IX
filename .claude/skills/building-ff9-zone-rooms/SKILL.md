@@ -48,8 +48,8 @@ default without looking: some are kept small so that finished rooms do not chang
    `[[show]]` row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked
    at? Move it now if not. Then give every person and look-at of the plan its row in `<NAME>/<name>.field.toml`, by the same
    name: `[[npc]]` with a preset or a model and a line, `[[event]]` with `trigger = "action"`, `once = false` and a message. A
-   door that waits for a flag gets a `[[gateway]]` row with its name and the flag. Without these rows the build refuses the room
-   (BUILDING.md, step 2).
+   door that waits for a flag gets a `[[gateway]]` row with its name and the flag. Without its row the build refuses a look-at,
+   draws a person as a copy of the player with only a warning, and leaves a door open without a word (BUILDING.md, step 2).
 5. Build the scene from the size table. `py tools/zone.py dry studies/<zone> <key>` draws it in seconds without Blender; with
    `--npz` the first two checks of step 6 already work on that drawing, with `--tag dry`. Then `blockout/run.py --room <key>`,
    and look at `out/<key>/overlay.png`.
