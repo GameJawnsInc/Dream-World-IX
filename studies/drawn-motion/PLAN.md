@@ -1,9 +1,9 @@
 # Drawn motion: a painted flag that moves, and a painted door that opens
 
-**Status: the first flag is in. The Signal Tower's pennant moves in the real room (31713), deployed and looked at in the game.** The kit has
+**Status: thirteen flags move in two real rooms, deployed and looked at in the game: the Signal Tower's pennant and ten code flags (31713), the Drill Yard's two pennants (31711).** The kit has
 `[[tile_animation]]` ([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)):
 a loop of painted pictures. The census ([`census.py`](census.py), its numbers in [`census.tsv`](census.tsv)) read every
-stock room, and the block starts a loop the way the game does. Next in rung 3: the tower's code flags and the Yard's two.
+stock room, and the block starts a loop the way the game does. Left in rung 3: the Gate's pennant and the Shrine's rag.
 [`preview_pennant.py`](preview_pennant.py) is a mock-up of the first flag made from the committed art; it also writes the
 pictures and the row a room would ship.
 
@@ -184,7 +184,7 @@ unchanged. (The room's exits were left out of that copy: their template comes fr
 | 0 | **Stock census ★ DONE**: every room read, the flags and doors above | the PC with the game |
 | 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Its tests and the schema check pass on the PC, with the game's own template | done |
 | 2 | **Bench ★ DONE**: the tower's pennant in a scratch copy of the room (30989), not in 31713. It loops, it is there again after a reload and after a battle, and nothing flashes on entry ([below](#rung-2-the-pennant-in-the-game)) | done |
-| 3 | **Into the real tower ★ DONE** ([below](#rung-3-the-real-tower)), then the code flags and the Yard's two, then the Gate pennant and the Shrine rag | patches in the cloud, renders and builds on the PC |
+| 3 | **The real tower, its code flags and the Yard's two ★ DONE** ([below](#rung-3-the-real-tower)), then the Gate pennant and the Shrine rag | patches in the cloud, renders and builds on the PC |
 | 4 | **The gate.** `[[mechanism]] anim` works only on forked stock rooms today; open it to our own. Five poses of the leaves from Blender, one animation for each depth slice, the walkmesh shut and opened with them | mostly the PC |
 
 ### Rung 2: the pennant in the game
@@ -224,6 +224,25 @@ second, still pennant shows behind the moving one. It stops when the pennant is 
   order, none left out, the same after loading the room again, 15.0 to 15.3 pictures a second. The room has no fights, so
   rung 2's copy is what shows that the loop comes back after one.
 
+**The code flags and the Yard's pennants** are cut by one tool,
+[`../aerie-campaign/artpass/flags.py`](../aerie-campaign/artpass/flags.py), also to be run after every new finish.
+
+- **As stock does it:** a group of flags is one patch (the deck's three, the mast's seven, the Yard's two), rate 128, eight
+  pictures. The flags of a group are painted at different moments of the wave, so they do not swing as one.
+- **The code flags are small,** about 10 x 10 game pixels; stock's smallest is 10 x 8. They swing about one game pixel, with
+  half a wave along them.
+- **Behind the tower's flags** is only Mist: it is drawn across from beside them, row by row, so the swells run on. **Behind the
+  Yard's left pennant** is the timber tower: the Yard was rendered and painted once more without the cloth
+  (`yard.py --flags 0`) and patched from that.
+- **A long pennant and a square flag need different masks.** Closing the holes in a square flag's mask mends its seams; on a
+  swallowtail it fills the notch and cuts the tails.
+- In the game, both rooms: every group shows one picture at a time, all eight, in step with the other groups, single from the
+  first frame that shows anything, the same after loading the room again. 14.7 to 15.1 pictures a second; the slowest was the
+  Yard on a busy PC, where the whole game ran late. Without pictures being taken both rooms run at 60 frames a second.
+- Overlays: the tower 50, the Yard 18, of 256.
+
+The owner has not judged these twelve yet.
+
 Rung 0 changed no default and no op. It changed what the kit says: 128 is the commonest rate, not "the game's own", and
 two flags are not meant to start on different pictures.
 
@@ -254,6 +273,6 @@ art, so `out/` is ignored by git and stays on the PC. It reads the game as it sh
   (projected through the room's own camera), the patch and the eight pictures (looked at), the census's reading of a
   scene and a compiled script built with known answers, and of 816 real rooms (70 and 1805 have no scene to read), twice
   with the same bytes. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a room and plays its files through a transcription of the engine's rules, on a stand-in script and on the game's own.
-- Checked in the game: rungs 2 and 3, on one PC, the tower and its copy. The mock-up GIF's colours are slightly reduced by the format.
-- Not checked: another PC, a room with several flags, a flag something walks behind. Of stock's flags only 851's were timed
+- Checked in the game: rungs 2 and 3, on one PC: the tower, its copy, and the Yard. The mock-up GIF's colours are slightly reduced by the format.
+- Not checked: another PC, a flag something walks behind. Of stock's flags only 851's were timed
   on the screen; the other numbers are read from the files.

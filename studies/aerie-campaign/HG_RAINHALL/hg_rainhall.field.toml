@@ -22,7 +22,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 [[npc]]
 name = "Elder"
 preset = "old_man"               # stand-in: an old Burmecian, standing at the basin's rim (a model cannot sit)
-dialogue = "Sit, sit. There is room in the drip for one more.[PAGE]It is only the fog off the nets.\nBut close your eyes, and it falls like the rain at home."
+dialogue = "It's only the fog off the nets.\nBut close your eyes, and it sounds like home."
 
 [[npc]]
 name = "Weaver"
@@ -73,10 +73,10 @@ steps = [
   { actor = "Steiner", say = "Lady Freya...", speaker = "[STNR]" },
   { actor = "player", stand = "idle", via = "hiza_3" },  # up again, before she turns
   { actor = "player", turn = 228 },                      # round to him
-  { actor = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing.", speaker = "[STNR]" },
+  { actor = "Steiner", say = "When Burmecia fell, I was on the road with the princess. I called it a foreign matter. I did nothing.", speaker = "[STNR]" },
   { actor = "player", say = "I know.", speaker = "[FRYA]" },
-  { actor = "player", say = "I know your intentions well, Steiner. We will deliver your pardon.", speaker = "[FRYA]" },
-  { actor = "player", say = "It must be that the deserters residing on the spur want nothing but to help the Burmecians they've scourged.", speaker = "[FRYA]" },
+  { actor = "player", say = "I know your intentions well, Steiner. You are here now.", speaker = "[FRYA]" },
+  { actor = "player", say = "First, let us see who is on that spur.", speaker = "[FRYA]" },
   { actor = "Elder", turn = 237 },                       # to Steiner
   { actor = "Elder", say = "Young man. You're standing in my granddaughter's puddle.", speaker = "Elder" },
   { actor = "Steiner", animation = "look_surprised_1" },
