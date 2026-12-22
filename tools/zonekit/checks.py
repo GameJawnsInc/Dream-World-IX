@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import registry as R
+from .registry import _whole
 from .sizes import LEADERS
 
 SCRATCH = range(30000, 32768)               # dev-scratch ids; the engine's field number stops at 32767
@@ -56,8 +57,68 @@ def _toml(path):
 
 
 def _rows(v):
-    """The rows of a table that somebody may have half written."""
-    return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+    """The rows of a table that somebody may have half written; one table alone is one row, as the kit reads it."""
+    return [v] if isinstance(v, dict) else [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+
+
+def _norm(name):
+    """A flag's name as the kit compares it (``flags._norm``)."""
+    return "".join(c for c in str(name).lower() if c.isalnum() or c == "_")
+
+
+class Doors:
+    """What a room's file makes of its doors: which are shut, and where the others lead, while some of the story's flags are set."""
+
+    def __init__(self, zone, key):
+        self.zone, self.key, self.path = zone, key, zone.file(key, "toml")
+        raw = _toml(self.path)
+        self.there = bool(raw)
+        self.own = {_norm(f["name"]): f["index"] for f in _rows(raw.get("flag")) if isinstance(f.get("name"), str) and _whole(f.get("index"))}
+        self.rows = {g["name"]: g for g in _rows(raw.get("gateway")) if isinstance(g.get("name"), str)}
+        self.by_id = {r["id"]: k for k, r in zone.rooms.items()}
+        self.numbers = {f["index"]: f["name"] for f in zone.flags if _whole(f.get("index")) and isinstance(f.get("name"), str)}
+        self.names = {_norm(f): f for f in [*zone.when, *self.numbers.values()]}
+
+    def later(self, ex):
+        rows = self.rows.get(ex, {}).get("later")
+        return _rows(rows) if isinstance(rows, list) else []
+
+    def room(self, row):
+        """The plan's room that a ``later`` row leads to, or None."""
+        return self.by_id.get(row["to"]) if _whole(row.get("to")) else None
+
+    def flag(self, v, to=None):
+        """The plan's name of the flag that a row names or numbers, else what the row says. A bare number that the plan cannot place is taken on trust in a
+        row to a room (``to``) whose flag has no number in the plan yet."""
+        if not (_whole(v) or isinstance(v, str)):
+            return repr(v)
+        n = v if _whole(v) else int(v) if v.strip().isdigit() else self.own.get(_norm(v))
+        if n in self.numbers:
+            return self.numbers[n]
+        want = self.zone.rooms[to].get("from") if to and _whole(v) else None
+        return want if want and want not in self.numbers.values() else self.names.get(_norm(v), v)
+
+    def set(self, v, flags):
+        """Whether the flag is set; None for one that the story does not tell of (a lever's, a chest's)."""
+        name = self.flag(v)
+        return True if name in flags else False if name in self.zone.when else None
+
+    def gate(self, ex, flags):
+        """True when the door is shut, False when it is open, None when nobody can tell from the story."""
+        g = self.rows.get(ex, {})
+        said = [(self.set(g[col], flags), want) for col, want in (("requires_flag", True), ("requires_flag_clear", False)) if g.get(col) is not None]
+        if not said:
+            return bool(g.get("blocked")) and g.get("blocked_scenario_min") is None and g.get("blocked_scenario_max") is None
+        return True if any(is_ is not None and is_ != want for is_, want in said) else None if any(is_ is None for is_, _want in said) else False
+
+    def leads(self, ex, dst, flags):
+        """The room the open door leads to: the last row whose flag is set, else the one it names. Rows to other places are ``check_turns``'s to report."""
+        to = dst
+        for row in self.later(ex):
+            k = self.room(row)
+            if k and self.zone.base(k) == self.zone.base(dst) and self.flag(row.get("requires_flag"), k) in flags:
+                to = k
+        return to
 
 
 # --------------------------------------------------------------------------- ids, doors, flags
@@ -138,6 +199,9 @@ def check_ids(zone, live=None, others=(), camps=()):
 def check_doors(zone):
     for text in R.door_problems(zone):
         yield Finding("error", "doors", text)
+    for src, ex, to, _flags in R.later_dead_ends(zone):
+        yield Finding("warning", "doors", f"{src}.{ex}: {to}, where it leads {_once(zone, to)}, has no door back to {src}. (Right if that is meant, or if nobody can be in {src} by "
+                                          f"then: one_way = [\"{ex}\"] in its row says so)")
 
 
 def check_flags(zone, camps=(), others=()):
@@ -172,31 +236,31 @@ def check_shared_flags(zone):
         if not _said(name) or not isinstance(n, int):
             yield Finding("error", f"flag {name or n or '?'}", "needs a name and an index (a whole number)")
             continue
-        if name in number:
+        if _norm(name) in number:
             yield Finding("error", f"flag {name}", "is written twice")
         if n in taken:
             yield Finding("error", f"flag {name}", f"index {n} is already {taken[n]}'s")
         if lo is not None and lo <= n <= hi:
             yield Finding("error", f"flag {name}", f"index {n} lies in the rooms' own blocks ({lo}-{hi})")
-        number[name], taken[n] = n, name
+        number[_norm(name)], taken[n] = n, name
     seen, at = {}, {}
     for key in zone.rooms:
         win = zone.flag_window(key)
-        for f in _toml(zone.file(key, "toml")).get("flag", []):
-            name, n = f.get("name"), f.get("index")
-            if name is None or not isinstance(n, int):
+        for f in _rows(_toml(zone.file(key, "toml")).get("flag")):
+            name, n, low = f.get("name"), f.get("index"), _norm(f.get("name"))              # the kit reads Flood and flood as one name
+            if name is None or not _whole(n):
                 continue
-            if name in number and number[name] != n:
-                yield Finding("error", key, f"calls {n} the flag {name}, and the plan has {name} at {number[name]}")
-            elif n not in taken and n in at and at[n][0] != name:
+            if low in number and number[low] != n:
+                yield Finding("error", key, f"calls {n} the flag {name}, and the plan has {name} at {number[low]}")
+            elif n not in taken and n in at and _norm(at[n][0]) != low:
                 yield Finding("error", key, f"calls {n} the flag {name}, and {at[n][1]} calls it {at[n][0]}: one number is one flag")
-            elif name not in number and not (win and win[0] <= n <= win[1]) and name in seen and seen[name][0] != n:
-                yield Finding("error", key, f"calls {n} the flag {name}, and {seen[name][1]} has it at {seen[name][0]}")
-            elif n in taken and taken[n] != name:
+            elif low not in number and not (win and win[0] <= n <= win[1]) and low in seen and seen[low][0] != n:
+                yield Finding("error", key, f"calls {n} the flag {name}, and {seen[low][1]} has it at {seen[low][0]}")
+            elif n in taken and _norm(taken[n]) != low:
                 yield Finding("error", key, f"calls {n} the flag {name}, and the plan has {taken[n]} there")
             at.setdefault(n, (name, key))
             if not (win and win[0] <= n <= win[1]):             # a room's own flag may have the name of another room's
-                seen.setdefault(name, (n, key))
+                seen.setdefault(low, (n, key))
 
 
 def check_campaign(zone):
@@ -287,7 +351,10 @@ def check_files(zone):
         own = {b.get("id"): b.get("name") for b in zone.battles}
         for n in sorted({n for n in _started(raw) if n >= 4000 and n not in own}) if zone.planned else ():        # below that they are the game's
             yield Finding("error", key, f"{path.name} starts the battle {n}, and the plan has {', '.join(f'{i} {name}' for i, name in own.items()) or 'none'} ([[battle]])")
-        for g in raw.get("gateway", []):
+        for f in _rows(raw.get("flag")):
+            if not isinstance(f.get("name"), str) or not _whole(f.get("index")):
+                yield Finding("error", key, f"{path.name} has a [[flag]] row without a name or a whole number as its index ({f}): the kit cannot load the file")
+        for g in _rows(raw.get("gateway")):
             if g.get("name") and g.get("to") is None and g["name"] not in r["exits"]:
                 yield Finding("error", key, f"{path.name} has a [[gateway]] {g['name']} that is no door of this room: it shuts and turns nothing, and the build refuses the row")
         said = re.search(r"own flags are (\d+)-(\d+)", path.read_text(encoding="utf-8", errors="replace"))
@@ -295,83 +362,143 @@ def check_files(zone):
             yield Finding("warning", key, f"{path.name} says that this room's own flags are {said[1]}-{said[2]}, and the plan gives it "
                                           + (f"{win[0]}-{win[1]}" if win else "none") + ": change that line, and every flag the room took from the old block")
         shared = {f.get("index") for f in zone.flags}
-        mine = {f.get("index"): f.get("name") for f in raw.get("flag", [])}
+        mine = {f.get("index"): f.get("name") for f in _rows(raw.get("flag")) if _whole(f.get("index"))}
         for n, name in [*mine.items(), *((n, None) for n in sorted({*_bare_flags(raw)} - {*mine}))]:
             holds = next((k for k in zone.rooms for w in [zone.flag_window(k)] if w and isinstance(n, int) and w[0] <= n <= w[1]), key)
             theirs = _toml(zone.file(holds, "toml")) if holds != key else {}
             if zone.planned and win and holds == key and n in SAFE_FLAGS and not win[0] <= n <= win[1] and n not in shared:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in no room's block and is none of the zone's shared flags "
                                             f"([[flag]]); this room's own: {win[0]}-{win[1]}")
-            known = {(f.get("name"), f.get("index")) for f in theirs.get("flag", [])} if name else {*(f.get("index") for f in theirs.get("flag", [])), *_bare_flags(theirs)}
+            known = {(f.get("name"), f.get("index")) for f in _rows(theirs.get("flag"))} if name else {*(f.get("index") for f in _rows(theirs.get("flag"))), *_bare_flags(theirs)}
             if zone.planned and holds != key and ((name, n) if name else n) not in known:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in the block of {holds}, and that room does not know it"
                                             + (f" (this room's own: {win[0]}-{win[1]})" if win else "") + ". A room put in or taken out moves the block of every later one")
 
 
-def check_turns(zone):
-    """A door leads to what its room has become: one ``later`` row for each later state, in the order of the story, in the [[gateway]] of that name.
-    ``zone.py rooms`` writes them into a new room's file. In a room that was built before they are written by hand, and to ``lint`` a room without
-    them is clean: the door leads to the room as it was for ever, and nobody sees the other."""
-    lacking = {}
+def _once(zone, key):
+    """When a room is there, in words."""
+    flag = zone.rooms[key].get("from")
+    return f"once {flag} is set" if flag else "later on"
+
+
+def _row(zone, key):
+    return f'{{ requires_flag = "{zone.rooms[key].get("from")}", to = {zone.rooms[key]["id"]} }}'
+
+
+def check_turns(zone, walked):
+    """Walk the story and look at every door the player can use: is it open too early, does it lead to what its room is by then? The rows that turn a door
+    (``later``) stand in its own room's file. ``zone.py rooms`` writes them; in a room that was built before they are written by hand, and to ``lint`` a
+    room without them is clean: the door leads to the room as it was for ever, and nobody sees the other."""
+    lacking, ahead = {}, {}
     for key, r in zone.rooms.items():
-        path = zone.file(key, "toml")
-        raw = _toml(path)
-        own = {f.get("name"): f.get("index") for f in _rows(raw.get("flag"))}
-        number, rows = {**{f.get("name"): f.get("index") for f in zone.flags}, **own}, {g.get("name"): g for g in _rows(raw.get("gateway"))}
-        for ex, (dst, ent) in r["exits"].items() if raw else ():
-            g = rows.get(ex, {})
-            said = [(n.get("requires_flag"), n.get("to"), n.get("entrance", ent)) for n in _rows(g.get("later"))]
-            for flag in dict.fromkeys([g.get("requires_flag"), g.get("requires_flag_clear"), *(f for f, _to, _e in said)]):
-                if isinstance(flag, str) and flag not in own:
-                    yield Finding("error", key, f"the door {ex} waits for {flag!r}, and {path.name} has no [[flag]] row of that name: the kit cannot load the file")
-            states = R.turns(zone, key, dst)
-            if not all(_said(zone.rooms[k].get("from")) for k in states):               # ``check_states`` asks for the flag
+        doors = Doors(zone, key)
+        for ex, (dst, ent) in r["exits"].items() if doors.there else ():
+            g, rows, file = doors.rows.get(ex, {}), doors.later(ex), doors.path.name
+            if dst not in zone.rooms:
                 continue
-            has = [(number.get(f, f), to, e) for f, to, e in said]
-            by = {to: f for f, to, _e in has}                                           # a flag the plan has no number for: take the file's word
-            want = {k: (number.get(zone.rooms[k]["from"], by.get(zone.rooms[k]["id"])), zone.rooms[k]["id"], ent) for k in states}
-            if has != [w for w in want.values() if w in has]:
-                plan = ", then ".join(f"{k} ({zone.rooms[k]['id']}) by {zone.rooms[k]['from']}" for k in states)
-                yield Finding("error" if states else "warning", key, f"the door {ex} turns to {', then '.join(f'{to} by {f} (entrance {e})' for f, to, e in said)} in {path.name}, "
-                              + (f"and the plan has it turn to {plan}, by the door's own entrance {ent}. The order counts: of the rows whose flag is set the last wins" if states else
-                                 "and the plan does not know of it, so nobody checks that there is a place to arrive and a way back"))
-                continue
-            shut = number.get(g.get("requires_flag_clear"), g.get("requires_flag_clear"))
-            for k, (flag, _to, _e) in want.items():
-                if want[k] not in has and (shut is None or shut != flag) and not _left(zone, key, zone.rooms[k]["from"]):
-                    lacking.setdefault(k, []).append(f"{key}.{ex}")
+            for flag in [g.get("requires_flag"), g.get("requires_flag_clear"), *(row.get("requires_flag") for row in rows)]:
+                if flag is not None and not _whole(flag) and not (isinstance(flag, str) and (flag.strip().isdigit() or _norm(flag) in doors.own)):
+                    yield Finding("error", key, f"the door {ex} waits for {flag!r}, and {file} has no [[flag]] row of that name: the kit cannot load the file")
+            turns = R.turns(zone, dst)
+            for row in rows:
+                to = doors.room(row)
+                if to is None or zone.base(to) != zone.base(dst):
+                    yield Finding("warning", key, f"the door {ex} turns to {row.get('to')} by {row.get('requires_flag')} in {file}, and the plan does not know of it"
+                                                  + (": no room of the plan has that id" if to is None else "") + ". So nobody checks that there is a place to arrive and a way back")
+                elif row.get("entrance", ent) != ent:
+                    yield Finding("error", key, f"the door {ex} leads to {to} by entrance {row['entrance']} in {file}, and to {dst} by {ent}: a changed room is entered as the old one was. "
+                                                "Leave `entrance` out of the row, or move the arrival in the changed room's ground plan")
+                elif to in turns and not zone.file(to, "toml").is_file():
+                    ahead.setdefault(to, []).append(f"{key}.{ex}")
+            wrong = {}
+            for flags, here in walked:
+                gate = doors.gate(ex, flags) if key in here else True
+                if gate:
+                    continue
+                plan, built = R.leads(zone, dst, flags), doors.leads(ex, dst, flags)
+                if plan is None:
+                    if gate is False:                               # one that waits for a lever or a chest may wait long enough
+                        wrong.setdefault("early", (dst, built, flags))
+                elif built != plan and plan != dst and plan not in [doors.room(row) for row in rows]:
+                    lacking.setdefault(plan, {})[f"{key}.{ex}"] = None
+                elif built != plan:
+                    wrong.setdefault("wrong", (plan, built, flags))
+            if "early" in wrong:
+                yield Finding("error", key, f"the door {ex} is open while {zone.rooms[dst].get('from')} is not set, and leads to {dst}, which is not there then. Put requires_flag = "
+                                            f"\"{zone.rooms[dst].get('from')}\" under its name in {file}")
+            if "wrong" in wrong:
+                plan, built, flags = wrong["wrong"]
+                yield Finding("error", key, f"the door {ex} leads to {built} in {file} when the plan has it lead to {plan} ({', '.join(sorted(flags & _turning(zone))) or 'no flag'} set). "
+                              + (f"It takes later = [{', '.join(_row(zone, k) for k in turns)}]" + (", in this order: of the rows whose flag is set the last wins" if len(turns) > 1 else "") if turns else
+                                 "Take its `later` rows out: in the plan it leads there for good"))
     for k, doors in lacking.items():
-        built = zone.file(k, "toml").is_file()
-        yield Finding("error" if built else "note", k, (f"these doors lead to {zone.base(k)} whatever has happened" if built else "when it is built, these doors must turn to it")
-                      + f": {', '.join(doors)}. Give each `later = [{{ requires_flag = \"{zone.rooms[k]['from']}\", to = {zone.rooms[k]['id']} }}]`, under its name in its own room's field.toml")
+        turns, built = zone.later.get(zone.base(k), []), zone.file(k, "toml").is_file()
+        yield Finding("error" if built else "note", k, (f"these doors do not lead here yet {_once(zone, k)}" if built else "when it is built, these doors must turn to it")
+                      + f": {', '.join(doors)}. Each takes, in its own room's field.toml, " + (f"a [[gateway]] row with its name and later = [{_row(zone, k)}]" if len(turns) == 1 else
+                      f"{_row(zone, k)} in the `later` list of the [[gateway]] row with its name") + f", and a [[flag]] row for {zone.rooms[k].get('from')}"
+                      + ("" if len(turns) == 1 else f". One list a door, in the order {', '.join(turns)}: of the rows whose flag is set the last wins"))
+    for k, doors in ahead.items():
+        yield Finding("note", k, f"these doors turn to it {_once(zone, k)}, and it has no files yet: {', '.join(doors)}. Make it before anybody can set that flag in the game: until then they lead to nothing")
+
+
+def _turning(zone):
+    return {zone.rooms[k].get("from") for k in zone.states}
 
 
 def _entrances(zone, key):
     """The entrances somebody may arrive by in the room: New Game's, its doors', and those that only a scene or a menu uses."""
-    return {0, *zone.rooms[key].get("scene_entrances", []),
-            *(ent for src, r in zone.rooms.items() for dst, ent in r["exits"].values() if key in (dst, *R.turns(zone, src, dst)))}
+    return {0, *(zone.rooms[key].get("scene_entrances") or ()), *(ent for _src, _ex, ent in R.ways_in(zone, key))}
 
 
-def check_warps(zone):
-    """Where the party comes in when a scene ends in another room (``then_warp``), or a menu row brings them there (``warp``): an entrance beside it
-    names the arrival, as a door does. Without one the number that the last door wrote still stands, and in the next room it means another spot or none."""
+def _named(*columns):
+    """The flags that these columns of a row set or wait for: a name or a number, a list of rows ``{ flag = ..., value = 1 }``, or ``[flag, 1]``. Not one that
+    is cleared."""
+    out = []
+    for v in columns:
+        if isinstance(v, list) and v and not isinstance(v[0], dict):
+            v = v[0] if len(v) == 1 or v[1] else None
+        out += [f.get("flag") for f in v if isinstance(f, dict) and f.get("value", 1)] if isinstance(v, list) else [v]
+    return [f for f in out if _whole(f) or isinstance(f, str)]
+
+
+def _warps(raw):
+    """[(who, the column that names the arrival, the room's id, the entrance, the flags it waits for, those it sets)] of a file's scenes and menu rows."""
+    for cs in _rows(raw.get("cutscene")):
+        yield (f"the scene {cs['name']}" if cs.get("name") else "a scene", "then_entrance", cs.get("then_warp"), cs.get("then_entrance"), _named(cs.get("requires_flag")),
+               _named(cs.get("flag"), cs.get("set_flags"), *(step.get("set_flag") for step in _rows(cs.get("steps")))))
+    for menu in [*_rows(raw.get("choice")), *_rows(raw.get("ate"))]:
+        for row in _rows(menu.get("options")):
+            yield ("a menu row", "entrance", row.get("warp"), row.get("entrance"), _named(menu.get("requires_flag"), row.get("requires_flag")), _named(row.get("flag"), row.get("set_flags"),
+                   row.get("set_flag")))
+
+
+def check_warps(zone, walked, others=(), camps=()):
+    """A scene that ends in another room (``then_warp``), and a menu row that leads there (``warp``). A warp is not a door: it does not turn when its room
+    does, and unless an entrance beside it names the arrival, the number that the last door wrote still stands."""
     by_id = {r["id"]: k for k, r in zone.rooms.items()}
+    elsewhere = {r["id"] for z in others for r in z.rooms.values()} | {n for _name, _lo, _hi, ids in camps for n in ids}
     for key in zone.rooms:
-        path = zone.file(key, "toml")
-        raw = _toml(path)
-        scenes, menus = ([raw[t]] if isinstance(raw.get(t), dict) else _rows(raw.get(t)) for t in ("cutscene", "choice"))
-        ways = [(f"the scene {cs['name']}" if cs.get("name") else "a scene", "then_entrance", cs.get("then_warp"), cs.get("then_entrance")) for cs in scenes]
-        ways += [("a menu row", "entrance", row.get("warp"), row.get("entrance")) for ch in menus for row in _rows(ch.get("options"))]
-        for who, col, to, ent in ways:
-            to = by_id.get(to)
-            if to is None or (ent is None and to == key):       # a reload comes in where the party came in
+        doors = Doors(zone, key)
+        for who, col, to_id, ent, waits, sets in _warps(_toml(doors.path)):
+            to, said = by_id.get(to_id) if _whole(to_id) else None, f"{who} of {doors.path.name} leads to"
+            if to is None:
+                if _whole(to_id) and to_id >= 4000 and to_id not in elsewhere:                  # below that they are the game's own
+                    yield Finding("error", key, f"{said} {to_id}, and no room has that id: whoever takes it lands in nothing")
                 continue
+            sets = {doors.flag(f) for f in sets} & zone.when.keys()                    # a scene that sets a flag plays before that is set
+            by_then = [flags | sets for flags, here in walked if key in here and all(doors.set(f, flags) is not False for f in waits) and not (sets and sets <= flags)]
+            states = [zone.base(to), *zone.later.get(zone.base(to), [])]
+            is_ = sorted({states.index(R.now(zone, zone.base(to), flags)) for flags in by_then})
+            if is_ and to in states and is_[0] > states.index(to):              # whenever the scene plays, the place has changed
+                yield Finding("warning", key, f"{said} {to}, which is {' or '.join(states[n] for n in is_)} by then: write {' or '.join(str(zone.rooms[states[n]]['id']) for n in is_)}. "
+                                              "A warp does not turn as a door does")
             if ent is None:
-                yield Finding("warning", key, f"{who} of {path.name} leads to {to} and does not say where: the party comes in by the number of the last door they used, which is "
-                                              f"another spot there, or none. Name an arrival of that room ({col} = ...)")
-            elif ent not in _entrances(zone, to):
-                yield Finding("warning", key, f"{who} of {path.name} leads to {to} by entrance {ent}, which no door uses and the plan does not know: put scene_entrances = [{ent}] into "
-                                              f"{to}'s row, and its ground plan is asked for the spot")
+                if zone.base(to) != zone.base(key) or not _entrances(zone, key) <= _entrances(zone, to):              # a reload comes in where the party came in
+                    yield Finding("warning", key, f"{said} {to} and does not say where: the party comes in by the entrance number that the last door wrote, which is another door's spot "
+                                                  f"there, or the default one. Name an arrival of that room ({col} = ...)")
+            elif not _whole(ent) or ent not in _entrances(zone, to):
+                yield Finding("warning", key, f"{said} {to} by entrance {ent}, which no door uses and the plan does not know: put scene_entrances = [{ent}] into {to}'s row, and an arrival "
+                                              f"{ent} into its ground plan")
 
 
 # --------------------------------------------------------------------------- the planning rows of a zone.toml
@@ -452,7 +579,7 @@ def check_beats(zone, story=None):
         if place.get("state_of") and _said(flag) and flag not in before and any(x.get("sets") for x in zone.beats):
             yield Finding("warning", where, f"plays in {room}, which is there only after {flag}, and no beat before it sets that")
         since = [(order.index(f), k, f) for k in zone.states for f in [zone.rooms[k].get("from")]
-                 if k != room and zone.base(k) == zone.base(room) and f in order and (flag not in order or order.index(f) > order.index(flag))]
+                 if k != room and zone.base(k) == zone.base(room) and not zone.rooms[k].get("by_scene") and f in order and (flag not in order or order.index(f) > order.index(flag))]
         if since:
             yield Finding("warning", where, f"plays in {room}, which has been {max(since)[1]} since an earlier beat set {max(since)[2]}")
     if story is None or any(_said(b.get("does")) for b in zone.beats):      # once the scenes are written, only a plan that uses the column is asked
@@ -523,15 +650,9 @@ def check_pairs(zone):
                                                     "state too, or shut its doors from then on")
 
 
-def _left(zone, src, flag):
-    """Whether nobody can stand in ``src`` any more once ``flag`` is set: it comes back as another room by the same flag, and nothing sets the
-    flag while the party is in it."""
-    turned = any(k != src and zone.base(k) == zone.base(src) and zone.rooms[k].get("from") == flag for k in zone.states)
-    return turned and not any(b.get("room") == src and flag in _list(b.get("sets")) for b in zone.beats)
-
-
 def check_states(zone, story_flags_set=None):
     """The rooms that are another room later on."""
+    numbered, seen = {f.get("name") for f in zone.flags}, {k for _flags, here in zone.walked for k in here}
     for key in zone.states:
         r, of = zone.rooms[key], zone.rooms[key]["state_of"]
         if not _said(r.get("changes")):
@@ -544,30 +665,55 @@ def check_states(zone, story_flags_set=None):
             yield Finding("warning", key, f"nothing in story.toml sets the flag {flag}")
         elif story_flags_set is None and any(b.get("sets") for b in zone.beats) and not any(flag in _list(b.get("sets")) for b in zone.beats):
             yield Finding("warning", key, f"no beat sets the flag {flag}")
-        for src, room in zone.rooms.items():                    # a door of the zone as it was, straight into what comes later
-            for ex, (dst, ent) in room["exits"].items():
-                if dst != key or room.get("state_of") or not _said(flag) or (of, ent) in room["exits"].values():         # the last: ``incoming`` says so
-                    continue
-                if not any(g.get("name") == ex and g.get("requires_flag") is not None for g in _rows(_toml(zone.file(src, "toml")).get("gateway"))):
-                    yield Finding("warning", src, f"the door {ex} leads to {key} from the start, and that room is there only once {flag} is set. Write {of} instead"
-                                                  + ("" if r.get("by_scene") else f", and the door turns to {key} by itself") + "; or, for a doorway that is not there before, put "
-                                                  f'requires_flag = "{flag}" under its name in the room\'s field.toml')
-    for of in dict.fromkeys(zone.base(k) for k in zone.states):
+        if _said(flag) and flag not in numbered and not r.get("by_scene"):
+            yield Finding("warning", key, f"the flag {flag} has no number yet ([[flag]]): `zone.py rooms` would write the doors that turn by it switched off, and a door that names it by "
+                                          "a number alone is not checked")
+        if key not in seen and _said(flag):
+            yield Finding("warning", key, "nobody gets into this room: no door that the player can use leads here once it is there. Give a neighbor its door, or say by_scene = true if a scene "
+                                          "brings the party")
+        early = [(src, ex) for src, room in zone.rooms.items() if not zone.file(src, "toml").is_file() for ex, (dst, ent) in room["exits"].items()
+                 if dst == key and ((of, ent) not in room["exits"].values() or r.get("by_scene")) and any(src in here and flag not in flags for flags, here in zone.walked)]
+        for src, ex in early if _said(flag) else ():             # in a room that has its file, ``check_turns`` looks at the door itself
+            yield Finding("note", src, f"the door {ex} leads to {key}, which is there only once {flag} is set: `zone.py rooms` writes it shut until then"
+                                       + (f". If a door to {of} stands there from the start, name {of}, and it turns to {key} by itself" if R.way_back(zone, src, of) and not r.get("by_scene")
+                                          and zone.base(src) != of else ""))
+    for of, states in zone.later.items():
         by = {}
-        for k in R.becomes(zone, of):
+        for k in states:
             by.setdefault(zone.rooms[k].get("from"), []).append(k)
         for flag, both in by.items():
             if _said(flag) and len(both) > 1:
                 yield Finding("error", of, f"{' and '.join(both)} are both what it is once {flag} is set, and a door can lead to one of them: give the later one a flag of its own")
+        if len(by) > 1 and not any(sets for rooms, sets, _clears in zone.told if rooms):
+            yield Finding("warning", of, f"comes back as {', then '.join(states)}, and nobody says which flag is set first: this is the order of the rows here, and the doors turn by it. Say it in "
+                                         "the beats (sets = ...)")
+
+
+def check_kept_gates(zone, walked):
+    """A later state has its base room's doors, but the file that shuts one of them is the base room's own."""
+    for key in zone.states:
+        mine, base = Doors(zone, key), Doors(zone, zone.rooms[key]["state_of"])
+        for ex, (dst, _ent) in zone.rooms[key]["exits"].items() if mine.there else ():
+            g, was, used = mine.rows.get(ex, {}), base.rows.get(ex, {}), [flags for flags, here in walked if key in here]
+            waits = [(col, was[col]) for col in ("requires_flag", "requires_flag_clear") if was.get(col) is not None]
+            if any(g.get(col) is not None for col in ("requires_flag", "requires_flag_clear", "blocked")) or dst in zone.rooms and any(R.leads(zone, dst, flags) is None for flags in used):
+                continue                                        # a gate of its own, or ``check_turns`` asks for one
+            if waits and any(base.gate(ex, flags) is not False for flags in used):
+                yield Finding("warning", key, f"the door {ex} stands open here, and {base.path.name} shuts it ({', '.join(f'{col} = {v!r}' for col, v in waits)}): a later room has the old "
+                                              f"room's doors and not their gates. Put the gate into {mine.path.name} as well, unless it is open here on purpose")
 
 
 def check_rests(zone):
     """A save close to every boss, from the plan's own columns (save, fights) or the rooms' files."""
-    saves = [k for k, r in zone.rooms.items() if r.get("save") or _toml(zone.file(k, "toml")).get("savepoint")]
+    every = [k for k, r in zone.rooms.items() if r.get("save") or _toml(zone.file(k, "toml")).get("savepoint")]
     for b in [k for k, r in zone.rooms.items() if "boss" in fights(r)]:
+        saves = [s for s in every if b not in zone.plays or any(R.there(zone, s, flags) for flags in zone.plays[b])]
         ways = sorted((far[b], s) for s in saves for far in [R.doors_from(zone, s)] if b in far)        # from the save to the boss: a door may lead one way
         before = R.doors_from(zone, zone.entry, without=b)
-        if not saves:
+        if every and not saves:
+            yield Finding("warning", b, f"a boss, and no save is there by then: {', '.join(every)} {'comes' if len(every) == 1 else 'come'} later or {'has' if len(every) == 1 else 'have'} "
+                                        "changed before (a later state has a `save` of its own)")
+        elif not saves:
             yield Finding("warning", b, "a boss, and no save anywhere in the zone")
         elif not ways:
             yield Finding("warning", b, f"a boss, and no save leads to it ({', '.join(saves)})")
@@ -577,7 +723,7 @@ def check_rests(zone):
         elif b in R.doors_from(zone, zone.entry) and not any(s == b or s in before for d, s in ways if d <= 1):
             yield Finding("note", b, f"a boss, and the nearest save ({ways[0][1]}) lies behind it for whoever comes from {zone.entry}: right only if the party "
                                      "comes to this fight from the other side")
-    for k in saves:
+    for k in every:
         if zone.rooms[k].get("save") and zone.file(k, "toml").is_file() and not _toml(zone.file(k, "toml")).get("savepoint"):
             yield Finding("note", k, "the plan has a save here, and the room's file has none yet")
 
@@ -957,7 +1103,7 @@ def check_placement(zone, key, P):
         mine, there = P.arrivals.get(ent, (None, None)), at.get(ent, (None, None))
         if moved(mine[0], there[0]) or there[1] not in (None, mine[1]):
             stale.append(f"arrival {ent}")
-    doors = {g.get("name"): g for g in raw.get("gateway", [])}
+    doors = {g.get("name"): g for g in _rows(raw.get("gateway"))}
     for ex, (dst, ent) in exits.items():
         g = doors.get(ex)
         if ex in P.exits and (g is None or g.get("entrance") != ent or (dst in zone.rooms and g.get("to") != zone.rooms[dst]["id"]) or moved(g.get("zone"), P.exits[ex])):
@@ -1059,6 +1205,8 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None, turns
     except R.ZoneError as e:
         out.append(Finding("error", "story.toml", f"cannot be read: {e}"))
     camps = campaigns(repo, skip=(zone.dir,))
+    files = {k: Doors(zone, k) for k in zone.rooms}
+    walked = R.stretches(zone, shut=lambda room, door, flags: files[room].gate(door, flags) is True)
 
     def plan_of(key):
         if key not in drawn:
@@ -1079,7 +1227,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None, turns
             out.append(Finding("error", where or check.__name__.removeprefix("check_"), f"this check stopped ({type(e).__name__}: {e}): is a row written as "
                                                                                         "tools/zonekit/templates/zone.toml has it?"))
     for check, *args in ((check_columns, zone), (check_ids, zone, live, others, camps), (check_doors, zone), (check_flags, zone, camps, others),
-                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), *(((check_turns, zone),) if turns else ()), (check_warps, zone), (check_rooms, zone), (check_beats, zone, story),
+                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), *(((check_turns, zone, walked), (check_kept_gates, zone, walked)) if turns else ()), (check_warps, zone, walked, others, camps), (check_rooms, zone), (check_beats, zone, story),
                          (check_gaps, zone), (check_pairs, zone), (check_states, zone, flags_set(story)), (check_rests, zone), (check_leaders, zone),
                          (check_story, zone, story), (check_shows, zone, plan_of, plans)):
         ask(check, *args)

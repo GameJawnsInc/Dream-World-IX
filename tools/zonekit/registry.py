@@ -12,9 +12,10 @@ zone.toml, so a new zone's ``blockout/rooms.py`` is a few lines and the two cann
 
 A room that comes back changed (the bridge rebuilt, an airship on the yard) is a room of its own, because its picture is:
 a [[room]] row with ``state_of``. It takes its base room's kind, camera and doors, and every door that leads to the base
-leads to it from the flag in ``from`` on (``turns``). The plan says no more about that: in the game it is one [[gateway]]
+leads to it from the flag in ``from`` on (``leads``). The plan says no more about that: in the game it is one [[gateway]]
 with a ``later`` row. Never two doors on one spot: the engine asks only the first zone that holds the player
-(EventEngine.TreadQuad), open or shut, and the other is dead.
+(EventEngine.TreadQuad), open or shut, and the other is dead. Whether a door is right depends on when the player comes to
+it, so every question about doors walks the story: ``Zone.told`` is its order, ``stretches`` where one can stand in it.
 
 The two zones that came first keep their rooms in ``blockout/rooms.py`` and ``campaign.toml``. ``load`` reads those as
 well, and such a zone may still have a zone.toml: with ``rooms_from = "blockout/rooms.py"`` its [[room]] rows add the
@@ -31,6 +32,7 @@ import os
 import sys
 import tomllib
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -145,6 +147,45 @@ class Zone:
         """The room itself, or the room it is a later state of."""
         return self.rooms.get(key, {}).get("state_of") or key
 
+    @cached_property
+    def told(self):
+        """The story in its order, as far as rooms and flags go: [(the rooms a beat plays in, the flags it sets, the flags it clears)]. The plan's
+        beats say it; when they leave out a flag that turns a room, and story.toml knows more of those, its scenes do. A turning flag that nobody
+        sets comes last, in the order of the rows, as if it were set in no particular room."""
+        turning = dict.fromkeys(self.rooms[k]["from"] for k in self.states if self.rooms[k].get("from"))
+        lists = [[({b.get("room")} & self.rooms.keys(), _listed(b.get("sets")), _listed(b.get("clears"))) for b in self.beats], _scenes(self)]
+        best = max(lists, key=lambda told: len(turning.keys() & {f for _rooms, sets, _clears in told for f in sets}))             # the beats, if they are as good
+        said = {f for _rooms, sets, _clears in best for f in sets}
+        return best + [(set(), [f], []) for f in turning if f not in said]
+
+    @cached_property
+    def when(self):
+        """flag -> the place in ``told`` where it is first set."""
+        return {f: n for n, (_rooms, sets, _clears) in reversed(list(enumerate(self.told))) for f in sets}
+
+    @cached_property
+    def plays(self):
+        """room -> [the flags that are set as each of its beats begins]."""
+        out, flags = {}, frozenset()
+        for rooms, sets, clears in self.told:
+            for k in rooms:
+                out.setdefault(k, []).append(flags)
+            flags = (flags | set(sets)) - set(clears)
+        return out
+
+    @cached_property
+    def later(self):
+        """room -> its later states that doors lead to (not one that only a scene enters), in the order of the story."""
+        out = {}
+        for k in sorted((k for k in self.states if not self.rooms[k].get("by_scene")), key=lambda k: self.when.get(self.rooms[k].get("from"), len(self.told))):
+            out.setdefault(self.rooms[k]["state_of"], []).append(k)
+        return out
+
+    @cached_property
+    def walked(self):
+        """``stretches`` as the plan alone has them, whatever the rooms' files shut."""
+        return stretches(self)
+
     @property
     def slug(self):
         return self.dir.name
@@ -184,6 +225,22 @@ class Zone:
 
 
 # --------------------------------------------------------------------------- reading a zone
+def _listed(v):
+    """A name, or a list of names, as a list."""
+    return [v] if isinstance(v, str) else [f for f in v if isinstance(f, str)] if isinstance(v, (list, tuple)) else []
+
+
+def _scenes(zone):
+    """The scenes of the zone's story.toml, as ``Zone.told`` has the beats. Nothing, when it cannot be read: ``checks.check_story`` says why."""
+    try:
+        rows, key = read_toml(zone.dir / "story.toml").get("scene"), {r["name"]: k for k, r in zone.rooms.items()}
+    except (OSError, ZoneError):
+        return []
+    rows = [s for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
+    parts = [[p for p in s.get("part", ()) if isinstance(p, dict)] if isinstance(s.get("part"), list) else [] for s in rows]
+    return [({key[n] for n in (s.get("room"), *(p.get("room") for p in more)) if isinstance(n, str) and n in key}, _listed(s.get("sets")), []) for s, more in zip(rows, parts)]
+
+
 def read_toml(path):
     try:
         return tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))
@@ -258,9 +315,7 @@ def _row(r, prefix, path, taken):
 
 
 def _settle(rooms, path):
-    """The defaults of every row: a later state's come from the room it is a state of. Its doors are that room's, each to what the next room has
-    become by the same flag."""
-    turned = {(r["state_of"], r["from"]): k for k, r in rooms.items() if r.get("state_of") and r.get("from") and not r.get("by_scene")}
+    """The defaults of every row: a later state's come from the room it is a state of, its doors too, word for word (``leads`` says where they lead by then)."""
     for key, r in rooms.items():
         of = r.get("state_of")
         if of and (of not in rooms or rooms[of].get("state_of")):
@@ -270,7 +325,8 @@ def _settle(rooms, path):
         r["kind"], r["camera"] = r.get("kind") or like.get("kind", "exterior"), r.get("camera") or like.get("camera", "ext")
         r["mood"], r["title"] = list(r.get("mood") or like.get("mood", [])), r.get("title") or like.get("title") or key
         if r.get("exits") is None:
-            r["exits"] = {ex: (turned.get((dst, r.get("from")), dst), ent) for ex, (dst, ent) in like.get("exits", {}).items()}
+            r["exits"] = dict(like.get("exits", {}))
+            r.setdefault("one_way", like.get("one_way", []))
     return rooms
 
 
@@ -454,62 +510,116 @@ def expose(rooms_file, ns):
 
 
 # --------------------------------------------------------------------------- the doors
-def becomes(zone, key):
-    """The later states of the room ``key`` that doors lead to (not one that only a scene enters), in the order of the story: by the first beat that
-    sets their flag, else as they stand in the plan."""
-    told = {}
-    for n, b in enumerate(zone.beats):
-        for flag in [b["sets"]] if isinstance(b.get("sets"), str) else b.get("sets") or ():
-            told.setdefault(flag, n)
-    mine = [k for k in zone.states if zone.rooms[k]["state_of"] == key and not zone.rooms[k].get("by_scene")]
-    return sorted(mine, key=lambda k: told.get(zone.rooms[k].get("from"), len(zone.beats)))
+def now(zone, place, flags):
+    """What the room ``place`` is while these flags are set: the last of its later states whose flag is among them, else the room as it was."""
+    return next((k for k in reversed(zone.later.get(place, [])) if zone.rooms[k].get("from") in flags), place)
 
 
-def turns(zone, src, dst):
-    """The rooms that a door of ``src`` to ``dst`` leads to later on, in the order of the story, all by the door's own entrance. A door follows what
-    its room becomes; nothing in the plan has to say so."""
-    of = zone.base(dst)
-    states = [] if of == zone.base(src) else becomes(zone, of)
+def there(zone, key, flags):
+    """Whether this is what its place is while these flags are set. A later state that only a scene enters can be there from its flag on, until another comes."""
+    r = zone.rooms[key]
+    if not (r.get("by_scene") and r.get("state_of")):
+        return now(zone, zone.base(key), flags) == key
+    since = [zone.when.get(zone.rooms[k].get("from"), 0) for k in zone.later.get(r["state_of"], []) if zone.rooms[k].get("from") in flags]
+    return r.get("from") in flags and max(since, default=-1) <= zone.when.get(r["from"], 0)
+
+
+def leads(zone, dst, flags):
+    """Where a door to ``dst`` leads while these flags are set: to what that room is by then, for a door follows its room and nothing in the plan has to
+    say so. None while the later state it names is not there."""
+    r, of = zone.rooms[dst], zone.base(dst)
+    if dst != of and r.get("from") and r["from"] not in flags:
+        return None
+    return dst if dst != of and r.get("by_scene") else now(zone, of, flags)
+
+
+def turns(zone, dst):
+    """Every room that a door to ``dst`` may lead to later on, in the order of the story."""
+    of, states = zone.base(dst), zone.later.get(zone.base(dst), [])
     return states[states.index(dst) + 1:] if dst in states else states if dst == of else []
 
 
+def stretches(zone, shut=lambda room, door, flags: False):
+    """The story cut wherever a flag changes: [(the flags that are set, the rooms the player can stand in meanwhile)]. Each stretch begins in the room of
+    the beat that changed the flags and goes on by the doors, and a beat that plays meanwhile brings the party to its room. A room that only a scene
+    or a menu enters, with no beat of its own, counts for as long as it can be there. ``shut`` says which doors the rooms' files keep shut."""
+    aside = [k for k, r in zone.rooms.items() if r.get("by_scene") and k not in zone.plays]
+
+    def walk(here, flags):
+        todo = list({*here, *(now(zone, k, flags) if k == zone.base(k) else k for k in aside if k == zone.base(k) or there(zone, k, flags))})
+        for src in todo:
+            for ex, (dst, _ent) in zone.rooms[src]["exits"].items():
+                to = leads(zone, dst, flags) if dst in zone.rooms and not shut(src, ex, flags) else None
+                if to and to not in todo:
+                    todo.append(to)
+        return set(todo)
+    out, flags, here = [], frozenset(), {zone.entry} & zone.rooms.keys()
+    for rooms, sets, clears in zone.told:
+        here |= rooms
+        after = (flags | set(sets)) - set(clears)
+        if after != flags:
+            out.append((flags, walk(here, flags)))
+            flags, here = after, set(rooms) or {now(zone, k, after) for k in zone.rooms if not zone.rooms[k].get("state_of")}
+    return [*out, (flags, walk(here, flags))]
+
+
+def ways_in(zone, key):
+    """[(room, exit, entrance)] of every door by which somebody comes into ``key``: those that name it, and those that have turned to it by the time
+    the player uses them."""
+    used = {(src, ex) for flags, here in zone.walked for src in here for ex, (dst, _ent) in zone.rooms[src]["exits"].items()
+            if dst in zone.rooms and leads(zone, dst, flags) == key} if zone.rooms[key].get("state_of") else ()
+    return [(src, ex, ent) for src, r in zone.rooms.items() for ex, (dst, ent) in r["exits"].items() if dst == key or (src, ex) in used]
+
+
 def incoming(zone, key):
-    """entrance -> (source room, exit name) for every door that arrives in ``key``, those that turned to it included. A room and its later states may
-    use one entrance between them (a player only ever comes from the one that is there); two doors of one room may not."""
+    """entrance -> (source room, exit name) for ``ways_in``. A room and its later states may use one entrance between them (a player only ever comes from
+    the one that is there); two doors of one room may not."""
     got = {}
-    for src, r in zone.rooms.items():
-        for ex, (dst, ent) in r["exits"].items():
-            if dst != key and key not in turns(zone, src, dst):
-                continue
-            if ent in got and got[ent][0] == src and (r["exits"][got[ent][1]][0] == key) != (dst == key):
-                turned, extra = (got[ent][1], ex) if dst == key else (ex, got[ent][1])
-                raise ValueError(f"{src}.{extra}: is one door too many. {src}.{turned} leads to {key} by itself once {zone.rooms[key].get('from') or 'its flag'} is set: "
-                                 "take the other out of the plan")
-            if ent in got and (got[ent][0] == src or zone.base(got[ent][0]) != zone.base(src)):
-                raise ValueError(f"{key}: entrance {ent} is written by both {'.'.join(got[ent])} and {src}.{ex}")
-            got.setdefault(ent, (src, ex))
+    for src, ex, ent in ways_in(zone, key):
+        if ent in got and got[ent][0] == src and (zone.rooms[src]["exits"][got[ent][1]][0] == key) != (zone.rooms[src]["exits"][ex][0] == key):
+            turned, extra = (got[ent][1], ex) if zone.rooms[src]["exits"][ex][0] == key else (ex, got[ent][1])
+            raise ValueError(f"{src}.{extra}: is one door too many. {src}.{turned} leads to {key} by itself once {zone.rooms[key].get('from') or 'its flag'} is set: "
+                             "take the other out of the plan")
+        if ent in got and (got[ent][0] == src or zone.base(got[ent][0]) != zone.base(src)):
+            raise ValueError(f"{key}: entrance {ent} is written by both {'.'.join(got[ent])} and {src}.{ex}")
+        got.setdefault(ent, (src, ex))
     return got
 
 
 def doors_from(zone, start, without=None):
     """room -> how many doors away from ``start`` (never passing through the room ``without``, as it was or as it has become)."""
     shut = zone.base(without)
-    if start not in zone.rooms or zone.base(start) == shut:
+    if start not in zone.rooms or start == without or zone.base(start) == without:
         return {}
     dist, todo = {start: 0}, [start]
     while todo:
         k = todo.pop(0)
-        for dst in [to for d, _ent in zone.rooms[k]["exits"].values() for to in (d, *turns(zone, k, d))]:
+        for dst in [to for d, _ent in zone.rooms[k]["exits"].values() for to in (d, *turns(zone, d))]:
             if dst in zone.rooms and dst not in dist and zone.base(dst) != shut:
                 dist[dst] = dist[k] + 1
                 todo.append(dst)
     return dist
 
 
+def way_back(zone, src, dst):
+    return any(zone.base(d) == zone.base(src) for d, _ent in zone.rooms[dst]["exits"].values())
+
+
+def later_dead_ends(zone):
+    """[(room, exit, where it leads by then, the flags)] of the doors that lead to a changed room with no way back, while the player can use them."""
+    out = {}
+    for flags, here in zone.walked:
+        for src in sorted(here):
+            for ex, (dst, _ent) in zone.rooms[src]["exits"].items():
+                to = leads(zone, dst, flags) if dst in zone.rooms and ex not in (zone.rooms[src].get("one_way") or ()) else None
+                if to and to != dst and not way_back(zone, src, to):
+                    out.setdefault((src, ex, to), flags)
+    return [(*door, flags) for door, flags in out.items()]
+
+
 def door_problems(zone):
-    """Every door leads to a room that exists and has a way back, now and when that room has changed; no two doors into a room
-    share an entrance, and every room can be reached from the entry. A door with no way back on purpose is named in the
-    room's ``one_way``."""
+    """Every door leads to a room that exists and has a way back, no two doors into a room share an entrance, and every room can be reached from the
+    entry. A door with no way back on purpose is named in the room's ``one_way``. (What a door leads to later on is ``later_dead_ends``.)"""
     out = []
     for key, r in zone.rooms.items():
         try:
@@ -520,10 +630,8 @@ def door_problems(zone):
         for ex, (dst, _ent) in r["exits"].items():
             if dst not in zone.rooms:
                 out.append(f"{key}.{ex}: leads to an unknown room {dst!r}")
-                continue
-            for to in () if ex in r.get("one_way", []) else (dst, *turns(zone, key, dst)):
-                if not any(zone.base(d) == zone.base(key) for d, _ in zone.rooms[to]["exits"].values()):
-                    out.append(f"{key}.{ex}: {to}{'' if to == dst else ', where it leads later on,'} has no door back to {key}")
+            elif ex not in (r.get("one_way") or ()) and not way_back(zone, key, dst):
+                out.append(f"{key}.{ex}: {dst} has no door back to {key}")
     if zone.entry not in zone.rooms:
         return out + [f"the entry room {zone.entry!r} is not one of the rooms"]
     near = {k for start in (zone.entry, *(k for k, r in zone.rooms.items() if r.get("by_scene"))) for k in doors_from(zone, start)}
