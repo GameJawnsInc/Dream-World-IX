@@ -20,7 +20,11 @@ shut on this tab (``panes.TAB_SPECS``): the outline and the room column are its 
 
 Reviewing (rung 6): under the centre, Keep / Rework / Cut and a note on the picked scene, ATE or talk, saved as
 they are made to ``story.review.toml`` (``storyverdicts``: the review page's own keys, so the page starts from them
-and its Copy notes text comes back in with Paste notes). The outline shows each verdict and filters by it.
+and its Copy notes text comes back in with Paste notes). The outline shows each verdict and filters by it. Others
+write that file while the tab is open (a session leaves its remarks there), so every save goes through
+``storyverdicts.update``: the file is read again, what changed there is kept and shown, and the line under the title
+says which scenes. Marks a save could not write (the file cannot be read, say) stay in the tab: the next save, Reload
+or leaving the project tries again, and leaving without them is asked about.
 
 Editing: every change is :meth:`ScreenplayDoc.edit` -- one ``storyedit`` call on the story in memory, one step of
 this doc's OWN undo history (the shell's Undo / Redo land here while the tab is current, as on Trace and Floorplan),
@@ -229,6 +233,28 @@ class RouteStrip(QWidget):
         super().keyPressEvent(e)
 
 
+def review_words(got) -> str:
+    """What a save of the review (``storyverdicts.update``) has to say in the status line, "" for a plain save. The
+    line elides from its end, so what may need a look comes first: not saved, then scenes changed on both sides, then
+    what was only taken over from the file."""
+    out = []
+    if got.refused:
+        out.append(f"The review was not saved: {got.refused.rstrip('.')}. "
+                   "Your marks stay here: fix the file, then press Reload.")
+    out += [f"{b} was marked {v} outside the tab too: your own verdict stands, and both notes are kept."
+            for b, v in got.both.items() if v]
+    for what, ids in (("Changed here and outside the tab, both kept", [b for b, v in got.both.items() if not v]),
+                      ("Changed outside the tab, now shown here", [b for b in got.taken if b in got.review]),
+                      ("Removed outside the tab", [b for b in got.taken if b not in got.review])):
+        if ids:
+            out.append(f"{what}: {', '.join(ids)}.")
+    if got.gone:
+        out.append("story.review.toml was gone, so the whole review was written again.")
+    if got.kept:
+        out.append(got.kept)
+    return " ".join(out)
+
+
 # --------------------------------------------------------------------------- the doc
 class ScreenplayDoc(QWidget):
     TAGLINE = "Read and edit the campaign's story.toml: its scenes, every line, and what the story lint finds"
@@ -248,7 +274,10 @@ class ScreenplayDoc(QWidget):
         self._mode = "read"
         self.last_error = ""                      # why the last save() failed (the shell's Save All repeats it)
         self.last_note = ""                       # what the last save wants said (comments kept in a .bak)
-        self._review: dict = {}                   # story.review.toml: id -> {"verdict", "note"}
+        self._review: dict = {}                   # story.review.toml: id -> {"verdict", "note"}, as shown here
+        self._review_seen: dict = {}              # ...as the file last held it, read or written: a save joins the two
+        self._review_refused = ""                 # why the last save of it wrote nothing
+        self._review_saved = False                # a save read the file later than the read now running did
         self.pal = theme.derive(dict(pal))
         self._scale = scale
         self._sync = sync                         # tests: read inline, not on a worker
@@ -326,7 +355,7 @@ class ScreenplayDoc(QWidget):
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self.save)
         self.reload_btn = QPushButton("Reload")
-        self.reload_btn.setToolTip("Read story.toml again (after it was edited outside the tab)")
+        self.reload_btn.setToolTip("Read story.toml and its review again (after they were edited outside the tab)")
         self.reload_btn.clicked.connect(self._reload_asked)
         self.open_btn = QPushButton("Open story.toml")
         self.open_btn.setToolTip("Open the story file in the program your system uses for it")
@@ -462,7 +491,7 @@ class ScreenplayDoc(QWidget):
         self._review_timer = QTimer(self)         # a note saves when the typing pauses (and before anything drops it)
         self._review_timer.setSingleShot(True)
         self._review_timer.setInterval(600)
-        self._review_timer.timeout.connect(self._save_review)
+        self._review_timer.timeout.connect(self.flush_review)
         return page
 
     def _build_review(self):
@@ -518,17 +547,20 @@ class ScreenplayDoc(QWidget):
         self._campaign = None
         self._gen += 1
         self.result = None
+        self._review, self._review_seen, self._review_refused = {}, {}, ""
         self._current = None
         self._reset_edits(None, None)
         self._show_guide("noproject")
 
     def _reload_asked(self) -> None:
-        """The Reload button: the author's own re-read, which drops edits made here -- so it asks first."""
-        if self.resolve_unsaved():
+        """The Reload button: the author's own re-read, which drops edits made here -- so it asks first. (Not about
+        review marks no save could write: those stay in the tab through a re-read.)"""
+        if self._resolve_story():
             self.reload()
 
     def reload(self) -> None:
         self.flush_review()                       # a note still typed is saved before the file is read again
+        self._review_saved = False
         if not self._campaign:
             self._show_guide("noproject")
             return
@@ -562,15 +594,36 @@ class ScreenplayDoc(QWidget):
         gen, res = payload
         if gen != self._gen:
             return                                # a newer read is on its way
+        self.flush_review()                       # marked while the file was being read: saved, not dropped by it
+        self._take_review(res)
         self.result = res
         self._reset_edits(res.get("story"), res.get("sig"))
-        self._review = dict(res.get("review") or {})
         if res["state"] != "ok":
             self._show_guide(res["state"], res.get("error", ""))
             return
         self._populate()
         self._stack.setCurrentWidget(self._content)
         self.guide_state = None
+        self.flush_review()                       # marks an earlier save could not write
+
+    def _take_review(self, res) -> None:
+        """The review a read brought becomes the tab's -- but on a re-read of the same story the tab keeps its own where
+        that is the better one: it saved since the read began (and joined the file's side then), it holds marks no
+        save could write, or the read brought none (a broken file)."""
+        same = self.result is not None and self.result.get("path") == res.get("path")
+        if same and self._review_saved:
+            res["review_problems"] = self.result.get("review_problems") or []
+            return
+        if same and (res["state"] != "ok" or self.review_unsaved()
+                     or storyverdicts.unread(res.get("review_problems") or [])):
+            return
+        got = storyverdicts.taken_over(self._review_seen, res.get("review") or {})
+        self._review, self._review_seen = got.review, got.seen
+        if not same:                              # another story: what the last one's review had to say is over
+            self._review_refused = ""
+            self._say("")
+        elif got.taken:                           # as after a save: a mark never comes or goes without a word
+            self._say(review_words(got))
 
     # ---- filling it ----
     def _story(self):
@@ -1041,9 +1094,15 @@ class ScreenplayDoc(QWidget):
         return True
 
     def resolve_unsaved(self) -> bool:
-        """Before the story is dropped (a project switch, a close, Reload): Save / Discard / Cancel. True when it is
-        safe to go on. A review note still being typed is saved first: it needs no question (it saves itself)."""
+        """Before the story is dropped (a project switch, a close): True when it is safe to go on. A review note still
+        being typed is saved first and needs no question (it saves itself) -- unless it could not be written."""
         self.flush_review()
+        if self.review_unsaved() and self._ask("review") != "leave":
+            return False
+        return self._resolve_story()
+
+    def _resolve_story(self) -> bool:
+        """Save / Discard / Cancel on story.toml's unsaved edits. True when it is safe to drop them."""
         if not self.has_unsaved():
             return True
         ans = self._ask("unsaved")
@@ -1053,13 +1112,22 @@ class ScreenplayDoc(QWidget):
 
     def _ask(self, what) -> str:
         """``"unsaved"``: save / discard / cancel. ``"changed"`` (the file changed outside the tab): overwrite /
-        reload / cancel. Headless answers discard and cancel, so no test blocks on a modal and nothing is written
-        over."""
+        reload / cancel. ``"review"`` (marks the review file did not take): leave / cancel. Headless answers discard,
+        cancel and leave, so no test blocks on a modal and nothing is written over."""
         if self._asker is not None:
             return self._asker(what)
         if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
-            return {"unsaved": "discard", "changed": "cancel"}[what]
+            return {"unsaved": "discard", "changed": "cancel", "review": "leave"}[what]
         box = QMessageBox(self)
+        if what == "review":
+            box.setWindowTitle("Review not saved")
+            box.setText("Some verdicts and notes made here are not saved.")
+            box.setInformativeText(f"{self._review_refused}\n\nLeave without them? To keep them, cancel, then fix the "
+                                   "file and press Reload, or take them along with Copy notes.")
+            leave = box.addButton("Leave without them", QMessageBox.ButtonRole.DestructiveRole)
+            box.setDefaultButton(box.addButton(QMessageBox.StandardButton.Cancel))
+            clicked = widgets.exec_and_free(box, read=box.clickedButton, always=True)
+            return "leave" if clicked is leave else "cancel"
         if what == "unsaved":
             box.setWindowTitle("Unsaved changes")
             box.setText("story.toml has unsaved changes.")
@@ -1135,8 +1203,18 @@ class ScreenplayDoc(QWidget):
         e = self._review.get(rid) or {}
         for k, b in self.verdict_btns.items():
             b.setChecked(e.get("verdict") == k)
-        if not self.verdict_note.hasFocus() or self.verdict_note.property("rid") != rid:
-            self.verdict_note.setText(e.get("note") or "")
+        note, typed = e.get("note") or "", self.verdict_note.text()
+        if self.verdict_note.property("rid") != rid:
+            self.verdict_note.setText(note)
+        elif note != typed and (note.strip() or typed.strip()):   # (a note of blanks is no note, and may be typed on)
+            # Not what stands in the field: a remark from the file was joined to it, or the file was read again. It is
+            # shown even under the cursor: the next key saves the field's whole text, so a remark left out of it here
+            # would be taken out of the file as well. The cursor keeps its place in its line, below the lines above it
+            # that are still there.
+            *above, line = typed[:self.verdict_note.cursorPosition()].split("\n")
+            still = [ln for ln in above if ln in note.split("\n")]
+            self.verdict_note.setText(note)
+            self.verdict_note.setCursorPosition(sum(len(ln) + 1 for ln in still) + len(line))
         self.verdict_note.setProperty("rid", rid)
         what = {"scene": "scene", "ate": "ATE", "talk": "conversation"}[self._current[0]]
         self.verdict_note.setPlaceholderText(f"A review note on this {what}")
@@ -1147,7 +1225,7 @@ class ScreenplayDoc(QWidget):
             return
         cur = (self._review.get(rid) or {}).get("verdict")
         storyverdicts.set_entry(self._review, rid, verdict=None if cur == verdict else verdict)
-        self.flush_review(force=True)
+        self.flush_review()
         self._after_review(rid)
 
     def _on_review_note(self, text) -> None:
@@ -1158,41 +1236,49 @@ class ScreenplayDoc(QWidget):
         self._review_timer.start()
         self._after_review(rid)
 
-    def _after_review(self, rid) -> None:
-        for kind in storyedit.BEAT_KEYS:
-            it = self._items.get((kind, rid))
+    def _after_review(self, *rids) -> None:
+        for key in [(kind, rid) for rid in rids for kind in storyedit.BEAT_KEYS]:
+            it = self._items.get(key)
             if it is not None:
                 label, detail = it.data(0, _BASE)
-                it.setText(0, self._marked_label((kind, rid), label))
-                it.setToolTip(0, self._row_tip((kind, rid), label, detail))
+                it.setText(0, self._marked_label(key, label))
+                it.setToolTip(0, self._row_tip(key, label, detail))
         self._fill_verdict_pick()
         self._show_review()
         if self.verdict_pick.currentData():
             self._refilter()
 
-    def flush_review(self, force=False) -> None:
-        """Save the review now if a note is waiting to be (or ``force``): before the story is dropped or read again."""
-        if force or self._review_timer.isActive():
-            self._review_timer.stop()
-            self._save_review()
+    def review_unsaved(self) -> bool:
+        """Marks here that story.review.toml does not hold: a note still being typed, or a save that wrote nothing."""
+        return self._review != self._review_seen
 
-    def _save_review(self) -> None:
+    def flush_review(self) -> str:
+        """Save the review now if something in it is not in the file yet: as a verdict is made, when the typing pauses,
+        and before the story is dropped or read again. Returns what the save had to say (it is in the status line)."""
+        self._review_timer.stop()
+        return self._save_review() if self.review_unsaved() else ""
+
+    def _save_review(self) -> str:
+        """Write the review, joined with what was written to its file outside the tab since the tab last saw it
+        (``storyverdicts.update``), and show and say what came from there."""
         p = self._story_path()
         if p is None or self.result is None or self.result.get("state") != "ok":
-            return
-        try:
-            note = storyverdicts.save(storyverdicts.review_path(p), self._review)
-        except (_model.SaveRefused, OSError) as e:
-            self._say(f"The review was not saved: {e}")
-            return
-        if self.result.get("review_problems"):    # what the file held that a review cannot was dropped by this write
-            self.result["review_problems"] = []
+            return ""
+        got = storyverdicts.update(storyverdicts.review_path(p), self._review_seen, self._review)
+        self._review, self._review_seen, self._review_saved = got.review, got.seen, True
+        said, before = review_words(got), self._review_refused
+        self._review_refused = got.refused
+        if got.problems != (self.result.get("review_problems") or []):   # mended by this write, or a new fault
+            self.result["review_problems"] = got.problems
             self._fill_lists()
-        if note:
-            self._say(note)
+        if got.taken or got.both:
+            self._after_review(*got.taken, *got.both)
+        if said or before:
+            self._say(said)
+        return said
 
     def _copy_notes(self) -> None:
-        self.flush_review()
+        saved = self.flush_review()
         story = self._story()
         if story is None:
             return
@@ -1200,7 +1286,8 @@ class ScreenplayDoc(QWidget):
         text = storyverdicts.notes_text(title, self._review, self._review_ids())
         QApplication.clipboard().setText(text)
         n = sum(1 for e in self._review.values() if not storyverdicts.empty(e))
-        self._say(f"Copied {n} verdict(s) and note(s)." if n else "No verdicts or notes to copy yet.")
+        self._say(" ".join(filter(None, (f"Copied {n} verdict(s) and note(s)." if n else
+                                         "No verdicts or notes to copy yet.", saved))))
 
     def _paste_notes(self) -> None:
         incoming = storyverdicts.parse_notes(QApplication.clipboard().text())
@@ -1208,12 +1295,13 @@ class ScreenplayDoc(QWidget):
             self._say("The clipboard holds no review notes: copy them with the review page's Copy notes first.")
             return
         taken, kept = storyverdicts.merge(self._review, incoming)
-        if taken:
-            self.flush_review(force=True)
-            self._fill_lists()
-            self._show_review()
         said = f"Took {len(taken)} verdict(s) and note(s) from the clipboard."
         if kept:
             said += f" Kept the tab's own on {', '.join(kept)} (they differ)."
+        if taken:
+            saved = self.flush_review()
+            self._fill_lists()
+            self._show_review()
+            said += f" {saved}" if saved else ""
         self._say(said)
 

@@ -5,6 +5,43 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — a door that leads elsewhere later, and a scene that names its arrival
+
+- `later` on a `[[gateway]]` is where the door leads instead once a story flag is set, for as many turns of the story as
+  you need: `later = [{ requires_flag = "bells_down", to = 4015 }]`. The flag is read as the player walks in, so a flag
+  raised in the room turns the door without a reload. It works with `requires_flag`, `blocked`, `set_flags` and
+  `set_scenario` on the same door.
+- `then_entrance` beside a scene's `then_warp` is the entrance the party arrives at. Without it they still arrive where
+  the last door they used points.
+
+### Fixed — two doors on one spot
+
+- The docs, **Check** and imported rooms told you to put two gateways on one spot and give each a `requires_flag`. The
+  game asks only one of them, and a shut gate still answers, so the other never opened. **Check** now warns about any
+  two rows with the same corners, gated or not, and names `later`.
+- Importing a room without `--verbatim` wrote each exit of a story-dependent door as its own gateway, all on one spot
+  (in 89 of the game's fields). It now writes one gateway, with the other exits as a commented `later`. Where the script
+  settles it, the door leads where the real one does at the start of the story.
+
+### Fixed — doors placed in Blender were missing from the Map
+
+- Adding an existing room to a campaign drew only the doors written whole in its `field.toml`. A door whose place and
+  destination stand in the room's `scene.toml` is now drawn too.
+
+### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
+
+- The tab read the review once and wrote its own copy back at every Keep, Rework, Cut or note, so a remark somebody
+  else had put in the file since was deleted without a word. It now reads the file again before each save, keeps and
+  shows what changed there, and names the scenes in the line under its title.
+- A scene changed in both places keeps the tab's verdict and both notes, joined line by line. A second `[[verdict]]` on
+  one scene is read as one with the first; it used to hide it.
+- A file that cannot be read is no longer written over. The marks stay in the tab, **Reload** saves them once the file
+  is fixed, and closing the project asks before it drops them. A deleted file is written again whole.
+- A verdict or note made while **Reload** was reading was lost, and so was a remark that Reload brought under the
+  cursor, at the next key. Both stay.
+- What a save cannot keep of the file (an entry with no `id`, an unknown key) now goes to a `.bak` first, as comments
+  already did. A note of only spaces no longer stops the review from being saved.
+
 ### Added — a zip for players with Moguri Mod and one for players without
 
 - A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. **Package

@@ -55,8 +55,9 @@ at the new ids.
 A new fork comes with lint warnings, about a dozen on the Ice Cavern. Read them with `lint-campaign`
 (§4) before you deploy. Common ones:
 
-- Two exits in the same spot. In the real game the story decides which one is open. In the fork both
-  are open until you give each a `requires_flag`.
+- Two exits in the same spot. In the real game the story decides which one is taken. In the fork the
+  door leads to one of them, and `later` on its `[[gateway]]` turns it to the other once a story flag is
+  set ([FORMAT](../FORMAT.md#a-door-that-leads-elsewhere-later-later)).
 - A door whose entrance number has no arrival spot in the next room. The player appears at that room's
   default spawn instead.
 - A door to a field you didn't fork. With `--verbatim` it takes the player into the real game. Without it

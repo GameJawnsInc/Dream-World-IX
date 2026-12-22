@@ -128,6 +128,7 @@ def _every_slot(name):
         row = item()
         row["options"], row["steps"] = [item()], [item()]
         data[sec] = [row, item()]
+    data["gateway"][0][F._GATEWAY_LATER_KEY] = [{k: name for k in F._LATER_FLAG_KEYS}]
     data["startup"] = {"flags": [{"flag": name, "value": 1}]}
     data["playable"] = [{F._PLAYABLE_FLAG_KEY: name}]
     data["encounter"] = {k: name for k in F._ENCOUNTER_FLAG_KEYS}

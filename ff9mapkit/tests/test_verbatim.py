@@ -515,12 +515,13 @@ def test_build_field_verbatim_conductor_exit_warp_end_to_end(tmp_path):
     # forced-ATE scene uses to return the player). exit_warp sits OUTSIDE the once-gate so it always fires.
     from ff9mapkit import build, extract
     from ff9mapkit.eb import EbScript
+    from ff9mapkit.content import event as _event
     from ff9mapkit.content import object as _object
     _meta, toml = extract.write_native_project("fbg_n06_vgdl_map101_dl_inn_0", tmp_path, name="DV", verbatim=True)
     donor = EbScript.from_bytes(extract.extract_event_script("fbg_n06_vgdl_map101_dl_inn_0"))
     project = build.FieldProject.load(toml)
     project.raw["npc"] = [{"name": "lefty", "preset": "vivi", "pos": [100, 200], "dialogue": "."}]
-    project.raw["cutscene"] = {"once": True, "actors": ["lefty"], "then_warp": 1153,
+    project.raw["cutscene"] = {"once": True, "actors": ["lefty"], "then_warp": 1153, "then_entrance": 3,
                                "steps": [{"actor": "lefty", "say": "The scene ends -- and out you go."}]}
     assert build.validate(project) == []
     out = tmp_path / "mod"
@@ -533,6 +534,7 @@ def test_build_field_verbatim_conductor_exit_warp_end_to_end(tmp_path):
         cond = s.entry(band_lo + 2).func_by_tag(0)
         ops = [i.op for i in s.instrs(cond)]
         assert 1153 in [i.imm(0) for i in s.instrs(cond) if i.op == 0x2B]   # ends with Field(exit_warp) -- the warp-back
+        assert _event.warp(1153, 3, fade=True) in s.data[cond.abs_start:cond.abs_end]      # ...at the entrance it names
         assert 0x2E not in ops                                      # NO EnableMove (the destination restores control)
 
 

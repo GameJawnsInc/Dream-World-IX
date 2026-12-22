@@ -390,6 +390,28 @@ footstep = "alt"
 floor = 0
 blocks = "none"
 """),
+    # [[gateway]] later (content.gateway.later_exits, a door that leads elsewhere once a flag is set): no bundled
+    # example has one, so without this stub `gateway.later` never OCCURS in a built item and a typo in a row
+    # ('entrence') would pass lint silently. Two rows, one of them without its own entrance.
+    ("later", """
+[[flag]]
+name = "stub_burnt"
+index = 8796
+
+[[flag]]
+name = "stub_rebuilt"
+index = 8797
+
+[[gateway]]
+name = "stub_yard"
+to = 31703
+entrance = 1
+zone = [[-1300, -2300], [-1000, -2300], [-1000, -2000], [-1300, -2000]]
+later = [
+  { requires_flag = "stub_burnt", to = 31715 },
+  { requires_flag = "stub_rebuilt", to = 31716, entrance = 2 },
+]
+"""),
 ]
 
 # Standalone stub projects (whole tomls, no vivi-hut base) -- for paths a vivi-hut graft can't
@@ -468,7 +490,8 @@ _EXPECTED_PARTIAL: "set[str]" = set()
 _REQUIRED_ENFORCED = {"", "field", "camera", "walkmesh", "layers", "player", "npc", "gateway",
                       "event", "chest", "prop", "prop.motion", "prop.motion.bob", "photo", "marker", "flag", "choice",
                       "choice.options", "cutscene", "cutscene.steps", "dialogue", "encounter", "music", "party",
-                      "startup", "ferry", "ferry.destination", "behavior", "behavior.unit", "mint"}
+                      "startup", "ferry", "ferry.destination", "behavior", "behavior.unit", "mint",
+                      "gateway.later"}
 
 
 def _corpus(extra=()) -> list[Path]:

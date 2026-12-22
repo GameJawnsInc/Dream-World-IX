@@ -222,14 +222,22 @@ Commands:
      notes reads that text back, so notes left in a browser come into the file. Where the tab already holds a
      different verdict or note it keeps its own and says which.
    - The outline shows each verdict in its row (`S13  rework · The north gate`) and filters by verdict, the counts
-     in the filter (`Rework (2)`, `Not marked yet (36)`). A broken review file is said in Problems and mended by the
-     next save.
+     in the filter (`Rework (2)`, `Not marked yet (36)`). An entry the review file gets wrong is said in Problems and
+     mended by the next save, which keeps the file as it was in a `.bak`.
+   - **Two writers, one file** (2026-12-22). Sessions leave remarks in `story.review.toml` while the tab is open, and
+     each click wrote the tab's old copy over them. Every save now reads the file again and joins the two sides'
+     changes (`storyverdicts.update` / `merge3`), shows what came from the file and names the scenes. A scene both
+     changed keeps the tab's verdict and both notes, joined by lines. A file that cannot be read is never written over
+     (`save` itself refuses); its marks wait in the tab, through a Reload too, and leaving without them is asked about.
+     Traps it closed on the way: the note field did not follow the review while it had the cursor, so the next key would
+     have saved the text without the joined remark; a mark made while a re-read ran was dropped when the read landed; a
+     second `[[verdict]]` on a scene hid the first. Not done: the tab still does not notice a remark before its next save.
    - Found by looking: a second outline column for the verdict squeezed every title to a few letters and split the
      selection in two; the verdict now sits between the id and the title, so a row cut short for width loses the
      end of its title, never its verdict.
    - Tests: `tests/test_storyverdicts.py`, `tests/test_workspace_screenplay.py` (the strip driven through its
-     buttons, the note's save points, the filter and its counts, copy and paste, a broken file, the page's data).
-     `gui_snap screenplay:review`.
+     buttons, the note's save points, the filter and its counts, copy and paste, a broken file, the page's data; the
+     file written by somebody else at every point). `gui_snap screenplay:review|review-outside|review-broken`.
 7. **Later, not in this plan:**
    - wiring: generate each room's `[[cutscene]]` and gated NPC rows from scenes whose lines use kit step words;
    - editing room text in place;

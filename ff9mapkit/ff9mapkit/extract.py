@@ -630,7 +630,7 @@ def _imported_content_toml(eb_bytes, *, out_dir=None, name="field", id_remap=Non
                     x["_door_pents"] = door_pents
                     door_tag_set.update(x["player_call_tags"])
                     carry.append(x)
-    carried_zones = {tuple(map(tuple, x["zone"])) for x in carry}
+    carried_zones = {frozenset(map(tuple, x["zone"])) for x in carry}
     n_gateway_carry = len(carry)
     n_gateway_gated_seam = len(gated_ref) - sum(1 for x in gated_ref if x.get("_door_player_carry"))
     if gws:
@@ -641,37 +641,61 @@ def _imported_content_toml(eb_bytes, *, out_dir=None, name="field", id_remap=Non
         else:
             parts.append("# --- EXITS retargeted to this chain's own field ids (import-chain). "
                          "Out-of-chain exits are commented seam stubs. ---")
-        # #2 (FORK_FIDELITY.md): a STORY-BRANCH door = one zone with >1 DISTINCT destination -- FF9's
-        # if(flag){Field(A)}else{Field(B)} stacked door. scan_gateways emits each branch as its own [[gateway]]
-        # at that shared zone; left ungated BOTH arm in the fork (the player hits the wrong branch). Group by
-        # zone here (scan_gateways doesn't carry the flag -- scan_all_warps does) to mark them for gating.
-        dests_by_zone: dict = {}
+        # #2 (FORK_FIDELITY.md): a STORY-BRANCH door = one doorway with more than one exit, FF9's
+        # if(condition){Field(A)}else{Field(B)}. scan_gateways lists one row per Field(); written out as one
+        # [[gateway]] each they would be several doors on ONE spot, of which the engine only ever asks one
+        # (content.gateway.later_exits). So: one [[gateway]] per doorway, leading where the real one does before
+        # anything has happened (eventscan.exits_at_start; the script's last exit where it does not settle that), and
+        # the others as the `later` rows that would turn it -- commented out, because the condition need not be a
+        # story flag (154's doors go by the player's height).
+        doorways: dict = {}
         for g in gws:
-            dests_by_zone.setdefault(tuple(map(tuple, g["zone"])), set()).add(int(g["to"]))
-        for g in gws:
-            if tuple(map(tuple, g["zone"])) in carried_zones:
+            doorways.setdefault(frozenset(map(tuple, g["zone"])), []).append(g)
+        for spot, sites in doorways.items():
+            if spot in carried_zones:
                 continue                                          # carried VERBATIM as a [[gateway_carry]] below
-            zone = ", ".join(f"[{x}, {z}]" for x, z in g["zone"])
-            raw_to = int(g["to"])
-            cond = len(dests_by_zone[tuple(map(tuple, g["zone"]))]) > 1
-            n_story_branch += 1 if cond else 0
-            note = ("# STORY-BRANCH door: this zone has >1 conditional exit (the real field picks one by story\n"
-                    "# flag). Gate each branch with requires_flag / requires_flag_clear so only the right one\n"
-                    "# arms per beat -- else both fire and you hit the wrong exit.\n") if cond else ""
-            stub = ("\n# requires_flag =        # the GlobBool that selects THIS branch (flags-inspect to find it)"
-                    if cond else "")
-            if id_remap is None or raw_to in id_remap:
-                to = id_remap[raw_to] if id_remap else raw_to
-                parts.append(f"{note}[[gateway]]\nto = {to}\nentrance = {g['entrance']}\nzone = [{zone}]{stub}")
-                n_retargeted += 1 if id_remap is not None else 0
-            elif live_seams:
-                parts.append(f"{note}# SEAM (live): real field {raw_to} -- a door back into the live game\n"
-                             f"[[gateway]]\nto = {raw_to}\nentrance = {g['entrance']}\nzone = [{zone}]{stub}")
-                n_seamed += 1
+            rows: dict = {}
+            for g in sites:
+                rows.setdefault((g["to"], g["entrance"]), g)      # one per exit, in the script's order
+            begin = ({(g["to"], g["entrance"]) for g in eventscan.exits_at_start(eb_bytes, sites)}
+                     if len(rows) > 1 else set())
+            live, seams = [], []                                  # the exits this door can lead to / the stubs
+            for g in rows.values():
+                in_chain = id_remap is not None and int(g["to"]) in id_remap
+                n_retargeted += 1 if in_chain else 0
+                n_seamed += 1 if id_remap is not None and not in_chain else 0
+                (live if id_remap is None or in_chain or live_seams else seams).append(
+                    {**g, "to": id_remap[int(g["to"])] if in_chain else int(g["to"]), "seam": not in_chain,
+                     "begin": (g["to"], g["entrance"]) in begin})
+            n_story_branch += 1 if len(rows) > 1 else 0
+            if live:
+                k = max((i for i, g in enumerate(live) if g["begin"]), default=len(live) - 1)
+                # `later` is tested last row first: an exit the script tests before this door's beats it, so those
+                # come last, in reverse
+                door, others = live[k], live[k + 1:] + live[:k][::-1]
+                stub = ("\n# later = [" + ", ".join(
+                    f'{{ requires_flag = "", to = {g["to"]}, entrance = {g["entrance"]} }}' for g in others) + "]"
+                    if others else "")
+                which = ("the one the real\n# door takes before anything has happened."
+                         if door["begin"] and len(begin) == 1 else "one of them.")
+                note = ("# STORY-BRANCH door: one doorway, several exits. The real script picks one by a condition "
+                        "this import\n# does not carry (a story flag, a beat, or where the player stands). Here it "
+                        f"leads to {which}\n# `later` turns it to another once a story flag is set: name the flag, "
+                        "then uncomment it. (Two\n# [[gateway]] rows on one spot would leave one dead. import "
+                        "--verbatim keeps the real condition.)\n" if len(rows) > 1 else "")
+                if id_remap is not None and door["seam"]:
+                    note += f"# SEAM (live): real field {door['to']} -- a door back into the live game\n"
+                zone = ", ".join(f"[{x}, {z}]" for x, z in door["zone"])
+                parts.append(f"{note}[[gateway]]\nto = {door['to']}\nentrance = {door['entrance']}\n"
+                             f"zone = [{zone}]{stub}")
+                parts += [f"# SEAM (out-of-chain): real field {g['to']} via the door above -- make a room for it, "
+                          f"then turn the door to it:\n# later = [{{ requires_flag = \"\", to = <the room's id>, "
+                          f"entrance = {g['entrance']} }}]" for g in seams]
             else:
-                parts.append(f"# SEAM (out-of-chain): real field {raw_to} via this zone -- author by hand.\n"
-                             f"# [[gateway]]\n# to = {raw_to}\n# entrance = {g['entrance']}\n# zone = [{zone}]")
-                n_seamed += 1
+                for g in seams:
+                    zone = ", ".join(f"[{x}, {z}]" for x, z in g["zone"])
+                    parts.append(f"# SEAM (out-of-chain): real field {g['to']} via this zone -- author by hand.\n"
+                                 f"# [[gateway]]\n# to = {g['to']}\n# entrance = {g['entrance']}\n# zone = [{zone}]")
     if carry:                                                     # the verbatim story-gated doors + sidecars
         out_path = Path(out_dir)
         parts.append("# --- STORY-GATED doors carried VERBATIM (their conditional state machine preserved; the\n"
@@ -876,7 +900,7 @@ def _imported_content_toml(eb_bytes, *, out_dir=None, name="field", id_remap=Non
                "spawn_flash": sum(1 for o in objs if o.get("spawn_flash")),   # P6.1: Init pose != rest -> flashes on a fork
                "spawn_flash_fixed": (1 if (graft_savepoint and n_save_moogle) else 0),
                "gateways_retargeted": n_retargeted, "gateways_seamed": n_seamed,
-               "story_branch": n_story_branch,   # #2: doors sharing a zone (gate each with requires_flag)
+               "story_branch": n_story_branch,   # #2: doorways with several exits (one [[gateway]] + `later`)
                "gateway_carry": n_gateway_carry,         # #2b: story-gated doors carried VERBATIM
                "gateway_gated_seam": n_gateway_gated_seam}   # #2b: story-gated but ref-bearing -> can't carry yet
     return "\n\n".join(parts), content["control_direction"], summary

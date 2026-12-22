@@ -1032,6 +1032,11 @@
     "kind": "flagref",
     "text": "Opens when flag clear"
    },
+   "later": {
+    "kind": "laterlist",
+    "text": "Later leads to",
+    "placeholder": "flag, field id"
+   },
    "blocked": {
     "kind": "bool",
     "text": "Closed"
@@ -1396,6 +1401,10 @@
    "then_warp": {
     "kind": "optint",
     "text": "Then warp to field"
+   },
+   "then_entrance": {
+    "kind": "optint",
+    "text": "Arrive at entrance"
    },
    "flag": {
     "kind": "optint",

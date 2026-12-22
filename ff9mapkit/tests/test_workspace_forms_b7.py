@@ -424,7 +424,7 @@ def test_no_parser_refusal_names_its_field_a_second_time():
                     assert not lead.match(rest), f"{name}.{f.key} names a field twice: {msg!r}"
                     seen.add(f.kind)
     multi = {forms.COORD, forms.PAIR, forms.ZONE, forms.POLYZONE, forms.ANIMSET, forms.ITEMCOUNT,
-             forms.FLAGPAIR, forms.FLAGDICTLIST, forms.BYTEDICTLIST, forms.ARRIVALLIST}
+             forms.FLAGPAIR, forms.FLAGDICTLIST, forms.BYTEDICTLIST, forms.ARRIVALLIST, forms.LATERLIST}
     assert multi <= seen, f"never made these kinds refuse, fence void for them: {sorted(multi - seen)}"
 
 

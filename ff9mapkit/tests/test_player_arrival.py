@@ -233,6 +233,22 @@ def test_campaign_lint_entry_entrance_counts_as_inbound(tmp_path):
     assert not any("not routed" in x for x in w)
 
 
+def test_campaign_lint_a_scene_that_names_its_arrival_counts_as_a_way_in(tmp_path):
+    # [[cutscene]] then_warp + then_entrance: the scene arrives like a door does, so its row is not a dead one...
+    scene = '[[cutscene]]\nthen_warp = 6001\nthen_entrance = 7\nsteps = [ { say = "x" } ]\n'
+    rows = '[[player.arrival]]\nentrance = 7\npos = [0, 0]\n'
+    assert _arrival_warnings(tmp_path, edges=[], member_content={"A": scene, "B": rows}) == []
+    # ...and one it names that no row serves is asked about, by the scene's name
+    other = '[[player.arrival]]\nentrance = 1\npos = [0, 0]\n'
+    w = _arrival_warnings(tmp_path, edges=[{"frm": "A", "to": "B", "entrance": 1}],
+                          member_content={"A": scene, "B": other})
+    assert any("inbound entrance 7" in x and "A's scene" in x for x in w), w
+    # a scene that names none arrives by whatever the last door wrote: it says nothing about B's rows
+    silent = scene.replace("then_entrance = 7\n", "")
+    w = _arrival_warnings(tmp_path, edges=[], member_content={"A": silent, "B": rows})
+    assert any("entrance 7 is not routed" in x for x in w), w
+
+
 def test_campaign_lint_verbatim_members_exempt_and_rows_flagged(tmp_path):
     # a verbatim member carries the donor table: no collapse warning without rows, IGNORED warning with
     assert _arrival_warnings(tmp_path, edges=_TWO_DOORS, verbatim=True) == []
@@ -264,6 +280,12 @@ def test_field_lint_self_loop_coverage(tmp_path):
                  encoding="utf-8")
     out = build.lint_player_arrivals(build.FieldProject.load(p))
     assert any("self-loop" in x and "entrance 9" in x for x in out)
+    # a door that comes back here only once a flag is set arrives by its row's entrance, else by the door's own
+    turned = base.replace("to = 4003\nentrance = 1\n", "to = 4100\nentrance = 1\n")
+    p.write_text(turned + "later = [{ requires_flag = 8720, to = 4003 }]\n", encoding="utf-8")
+    assert build.lint_player_arrivals(build.FieldProject.load(p)) == []
+    p.write_text(turned + "later = [{ requires_flag = 8720, to = 4003, entrance = 9 }]\n", encoding="utf-8")
+    assert any("entrance 9" in x for x in build.lint_player_arrivals(build.FieldProject.load(p)))
 
 
 def test_lint_flags_an_off_mesh_arrival(tmp_path):

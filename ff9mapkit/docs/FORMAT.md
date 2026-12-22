@@ -491,7 +491,7 @@ pos      = [-350, -1500]
 
 | key | meaning |
 |---|---|
-| `entrance` | which entrance index this row serves — the value the SOURCE field's `[[gateway]]` / choice-warp / ladder-top wrote (`entrance =`, default 0). One row per entrance. |
+| `entrance` | which entrance index this row serves — the value the SOURCE field's `[[gateway]]` / choice-warp / ladder-top wrote (`entrance =`, default 0), or a scene's `then_entrance`. One row per entrance. |
 | `pos` | `[x, z]` where the player appears when arriving through that entrance. Placement happens **before** the player object is created (frame 0 — no flash of the default spawn). |
 | `face` | OPTIONAL facing on arrival (0..255). Absent = keep `[player] face` / the default. |
 
@@ -1361,6 +1361,7 @@ A region the player walks into to warp to another field.
 | `entrance` | which entrance to arrive at in the target (default `0`; not applicable to `"worldmap"`). |
 | `zone` | 4 corners `[[x, z], ...]` (auto-made IsInQuad-safe) or 5 explicit points. Order: the `q0→q1` edge is the walk-out direction (put the front edge first). |
 | `requires_flag` / `requires_flag_clear` | GlobBool index (or a `[[flag]]` name) — the exit only **fires** when that story flag is SET / CLEAR (a locked door that opens once a switch flag is set). |
+| `later` | *(optional)* where the door leads **instead** once a story flag is set: `[{ requires_flag = <index or name>, to = <field id>, entrance = <n> }, …]`. See [A door that leads elsewhere later](#a-door-that-leads-elsewhere-later-later). Not on a `"worldmap"` or `ate = true` exit. |
 | `set_scenario` | *(optional)* on taking this exit, set the **ScenarioCounter** — an int (`0`–`32767`) or an area name (`"Dali (underground)"`). Advances the story so the **next** field boots at the right beat. |
 | `set_flags` | *(optional)* on taking this exit, set/clear story bits: `[{flag = <index|name>, value = 0|1}, …]`. |
 
@@ -1370,10 +1371,40 @@ A region the player walks into to warp to another field.
 > committing to the save-backed `gEventGlobal` just before the warp. A write into a reserved flag band is
 > flagged by `lint`.
 
-**A door that leads elsewhere once a flag is set** is two rows: `requires_flag_clear` on the first, `requires_flag` on the
-second, and the second's zone right behind the first's (a shared edge is fine). On one spot the second never fires: the
-engine asks only the first zone that holds the player, and a shut gate still answers. (Read in the engine and tried on
-compiled scripts; not yet walked in the game.)
+### A door that leads elsewhere later (`later`)
+
+One door, a second destination once the story has moved on: a street that comes back damaged, a hall lit at night.
+It is still one `[[gateway]]`:
+
+```toml
+[[gateway]]
+to = 4002                                                # the street as it is at first
+entrance = 2
+zone = [[-200, -100], [200, -100], [200, -400], [-200, -400]]
+later = [
+  { requires_flag = "bells_down", to = 4015 },           # the damaged street, by the same entrance
+  { requires_flag = "dawn", to = 4016, entrance = 1 },   # the street at dawn
+]
+```
+
+| key (in a `later` row) | meaning |
+|---|---|
+| `requires_flag` | the story flag that turns the door (index or `[[flag]]` name). |
+| `to` | the field it leads to from then on. |
+| `entrance` | the entrance to arrive at there. Default: the door's own `entrance`. |
+
+- **Rows go in story order, and the last row whose flag is set wins.** Story flags stay set, so at dawn `bells_down`
+  is still set.
+- **The flag is read as the player walks in.** A flag raised in the room turns the door at once, without a reload.
+- **The rest of the row still covers the whole door.** `requires_flag` / `requires_flag_clear` and `blocked` decide
+  whether it opens at all, and `set_scenario` / `set_flags` are written whichever way it leads. They are written after
+  the `later` flags are read, so a door that sets its own `later` flag leads to `to` that once.
+- It works on a `--verbatim` fork too, for a door you add.
+
+**Two gateways on one spot do not work, whatever flags they carry.** The game asks only the first zone that holds the
+player, and a shut gate still answers, so one of the two never opens. Which one depends on what else is in the room:
+adding an NPC can swap them. **Check** warns about two rows with the same corners, and about a `later` row that can
+never win. This is the game's own shape as well: one zone, and a script that picks the exit.
 
 **Two placements Check warns about.** On a fork, a zone that overlaps one of the original room's own doors: that door
 still works and can take the player first, so move the zone, or `retarget` that door to your room. (Walk-on `[[event]]`
@@ -3245,6 +3276,7 @@ Cutscene-level keys (alongside `steps`):
 | `after_battle` | `true` — the scene is also offered on the **return from a battle** in this room, not only when the room is entered. A scene is armed when the room loads, and a battle's return is not a load, so a scene whose gate the fight itself opens (a `[behavior]` battle's `after` table setting its `requires_flag`) would otherwise wait for the next visit. Its gates are checked as on entry. The room must start battles (`[encounter]` or a `[behavior]` `battle`). |
 | `actors` | the **cast** — a list of `[[npc]]` names (and/or `"player"`) the scene drives. Absent = narration. See *Cast scenes* below. |
 | `then_warp` | a **field id** (positive int) to `Field()`-warp to (after a fade) when the scene ends — how a forced-ATE scene returns you. Works on both flavors. |
+| `then_entrance` | the entrance to arrive at in `then_warp`'s field (`0`–`32767`; a [`[[player.arrival]]`](#playerarrival-optional-repeatable--per-door-arrival-spots) row there places the party). Leave it out and the party comes in where the last door they used points. |
 | `trigger` | `{ npc = "<name>" }` — a **talk-started scene**: instead of playing on entry, the scene waits until the player talks to that `[[npc]]`, then locks control and plays. `{ zone = [[x, z], …] }` — a **zone-started scene**: it plays when the player steps into the zone (`on = "walk"`, the default) or presses the action button in it (`on = "press"`; `bubble = true` shows the "!" there while the scene waits). See *Scenes that wait for the player* below. Cast scenes only. |
 | `ate` | `true` styles the cutscene as a compulsory **Active Time Event** (the grey banner flavor) — `ATE(mode)…ATE(0)` HUD arm + a winATE caption. |
 | `ate_mode` | *(needs `ate = true`)* the ATE HUD mode `0`–`255` (default **6** = the grey **UNSKIPPABLE** banner; `1` = quiet no-icon auto-ATE). See `docs/ATE_SYSTEM.md`. |

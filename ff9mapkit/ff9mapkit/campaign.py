@@ -445,8 +445,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
                 # engine resolves it at runtime, so there is NOTHING to gate here (informational only).
                 L.append("# the donor .eb resolves this story-conditional door at runtime (informational)")
             else:
-                L.append(f'gated_by = ""   # STORY-COND stacked same-zone exit -- set requires_flag '
-                         f'(suggest {plan.flag_base + 7})')
+                L.append(f'gated_by = ""   # STORY-COND: one doorway, several exits -- one [[gateway]] in the '
+                         f'member toml, turned by a story flag with `later` (suggest {plan.flag_base + 7})')
         L.append("")
     if plan.seams:
         L += ["# Seams: NOT live gateways -- scripted teleports / overworld exits / menu / out-of-chain."]
@@ -1118,20 +1118,35 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     for nm in plan.needs_export:                  # (f) artless members
         warnings.append(f"member {nm}: needs in-game art ([Export] Field=1) before a real build")
 
-    # (g) ungated stacked story-conditional door -- DECLARATIVE gateways only. A VERBATIM member ships the donor
+    # (g) a stacked story-conditional door -- DECLARATIVE gateways only. A VERBATIM member ships the donor
     #     .eb whole, so its if(flag){A}else{B} door is carried + resolved by the engine (nothing authored to
     #     gate -> the warning would be a false positive). BUT a DEGRADED member (needs_export: a logic-only stub)
-    #     re-authors its gateways declaratively even in a verbatim chain, so it still needs the gating advice.
+    #     re-authors its gateways declaratively even in a verbatim chain, so it still needs the advice.
+    #     The manifest only says the real door HAS several exits; the member's file says what was made of it.
+    #     Settled = something in the file leads to every one of them (a [[gateway]]'s `to` or `later` row, a door
+    #     carried whole), and no two [[gateway]] rows share a spot (the engine asks one region per spot, whatever
+    #     its gate says -- content.gateway.later_exits).
+    from .content.gateway import one_spot_groups as _one_spot_groups
     degraded = set(plan.needs_export)
-    stacked = defaultdict(int)
+    stacked = defaultdict(list)
     for e in plan.edges:
         frm = e.get("frm")
         if e.get("story_conditional") and (not plan.verbatim or frm in degraded):
-            stacked[frm] += 1
-    for frm, n in stacked.items():
-        if n >= 2:
-            warnings.append(f"member {frm}: {n} stacked same-zone exits (story-conditional) -- set "
-                            f"requires_flag on each in its field.toml, else the engine resolves only one")
+            stacked[frm].append(e.get("to"))
+    id_of = {m.name: m.new_id for m in plan.members}
+    for frm, tos in stacked.items():
+        raw = member_raw.get(frm)
+        if len(tos) < 2 or raw is None:
+            continue
+        led = {dest for _what, dest in _dest_ids(raw)}
+        missing = [t for t in dict.fromkeys(tos) if id_of.get(t) not in led]
+        twice = _one_spot_groups(raw.get("gateway"))
+        if missing or twice:
+            why = (f"nothing in its field.toml leads to {', '.join(map(str, missing))}" if missing else
+                   "two of its [[gateway]] rows stand on one spot, and only one of them can ever answer")
+            warnings.append(f"member {frm}: {len(tos)} stacked same-zone exits (story-conditional) -- {why}. The "
+                            f"real door picks its exit by the story: make it ONE [[gateway]] whose `to` is where "
+                            f"it leads first, with later = [{{ requires_flag = ..., to = ... }}] for the rest")
 
     # (g2) per-door ARRIVAL coverage -- the destination-side half of the entrance contract (the field-entry
     #      arc, studies/field-entry). Every edge carries the entrance its gateway WRITES (D8:2 before
@@ -1146,6 +1161,16 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if to in names:
             ent = e.get("entrance")
             inbound.setdefault(to, {}).setdefault(0 if ent is None else int(ent), set()).add(str(e.get("frm")))
+    # a scene that ends in a warp and NAMES its arrival (then_entrance) is a way in like a door. One that names
+    # none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
+    from .content.cutscene import blocks as _scenes
+    name_of = {m.new_id: m.name for m in plan.members}
+    for m in plan.members:
+        cut = (member_raw.get(m.name) or {}).get("cutscene")
+        for cs in _scenes(cut) if isinstance(cut, (list, dict)) else []:
+            tw, ent = cs.get("then_warp"), cs.get("then_entrance")
+            if isinstance(tw, int) and tw in name_of and isinstance(ent, int) and not isinstance(ent, bool):
+                inbound.setdefault(name_of[tw], {}).setdefault(ent, set()).add(f"{m.name}'s scene")
     if plan.entry_name in names:                   # the campaign itself ENTERS through its entry member
         inbound.setdefault(plan.entry_name, {}).setdefault(
             int(plan.entry_entrance or 0), set()).add("<campaign entry>")
@@ -1742,33 +1767,45 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
 
 
 def sync_gateway_edges(plan: CampaignPlan, manifest_dir) -> int:
-    """Add an ``[[edge]]`` row for every member ``[[gateway]]`` whose ``to`` is another member's id, so the
-    campaign graph (the Map tab, reachability) sees doors the author drew themselves. A forked chain writes its
-    edges at fork time; a room brought in with :func:`add_existing_field` came with its own gateways and none,
-    so S3's two connected rooms showed on the Map as two islands, the second "unreachable". Never removes a
-    row; skips an edge already there. Returns how many it added."""
+    """Add an ``[[edge]]`` row for every member ``[[gateway]]`` whose ``to`` -- or one of whose ``later``
+    destinations -- is another member's id, so the campaign graph (the Map tab, reachability) sees doors the
+    author drew themselves, and a room only a door's later destination leads to is not called unreachable. A
+    forked chain writes its edges at fork time; a room brought in with :func:`add_existing_field` came with its
+    own gateways and none, so S3's two connected rooms showed on the Map as two islands, the second
+    "unreachable". Never removes a row; skips an edge already there. Returns how many it added."""
+    from .build import _find_scene, _merge_entities
     by_id = {m.new_id: m.name for m in plan.members}
     have = {(e.get("frm"), e.get("to"), _as_int(e.get("entrance")) or 0) for e in plan.edges}
     added = 0
     for m in plan.members:
+        path = Path(manifest_dir) / m.toml_rel
         try:
-            raw = load_toml(Path(manifest_dir) / m.toml_rel)
+            raw = load_toml(path)
         except (OSError, tomllib.TOMLDecodeError, TypeError):
             continue
         gws = raw.get("gateway") or []
-        for g in (gws if isinstance(gws, list) else [gws]):
+        gws = gws if isinstance(gws, list) else [gws]
+        try:                       # the two-file split: a door's `to` and entrance may stand in the sibling scene.toml,
+            placed = (_find_scene(path, raw) or {}).get("gateway")          # its flags and `later` rows in this file
+        except (OSError, tomllib.TOMLDecodeError):
+            placed = None
+        for g in _merge_entities(gws, placed) if isinstance(placed, list) else gws:
             if not isinstance(g, dict):
                 continue
-            to = by_id.get(_as_int(g.get("to")))
-            if to is None or to == m.name:
-                continue
-            ent = _as_int(g.get("entrance")) or 0
-            if (m.name, to, ent) in have:
-                continue
-            have.add((m.name, to, ent))
-            plan.edges.append({"frm": m.name, "to": to, "entrance": ent,
-                               "story_conditional": bool(g.get("requires_flag") or g.get("requires_flag_clear"))})
-            added += 1
+            later = g.get("later")
+            ways = [(g.get("to"), g.get("entrance"), bool(g.get("requires_flag") or g.get("requires_flag_clear")))]
+            ways += [(r.get("to"), r.get("entrance", g.get("entrance")), True)
+                     for r in (later if isinstance(later, list) else []) if isinstance(r, dict)]
+            for dest, entrance, gated in ways:
+                to = by_id.get(_as_int(dest))
+                if to is None or to == m.name:
+                    continue
+                ent = _as_int(entrance) or 0
+                if (m.name, to, ent) in have:
+                    continue
+                have.add((m.name, to, ent))
+                plan.edges.append({"frm": m.name, "to": to, "entrance": ent, "story_conditional": gated})
+                added += 1
     return added
 
 

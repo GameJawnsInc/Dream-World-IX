@@ -13052,6 +13052,11 @@ class Workspace(QMainWindow):
             out = ["gateway → " + dest]
             if e.get("entrance") is not None:
                 out.append(m(f"entrance: {_esc(e['entrance'])}"))
+            from .. import flags as _flags
+            for _gi, i, r in _flags.gateway_later_rows({"gateway": [e]}):   # the flag of each is a link below
+                turned, bad = self._resolve_dest(r.get("to"))
+                out.append(f"later #{i} → {turned}")
+                broken = broken or bad
             out += self._arrival_lines(e)
             if e.get("zone"):
                 out.append(m(f"zone: {len(e['zone'])} pts"))

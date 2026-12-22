@@ -12,9 +12,8 @@ paths:
   the repo root: with a worktree's own path it prints nothing). Carry their edits over word for word, in a commit of their own.
 - Before a merge, look again: they may have typed since, and `git checkout -- story.toml` would delete it. The skill has the
   steps.
-- Never re-polish a line the owner wrote. Remarks go in `story.review.toml` under the scene's id. SCRIPT.md, *Whose lines are
-  whose*, says which are theirs. After adding remarks, ask the owner to reload the Screenplay tab before they click a verdict:
-  it writes its own copy over the file.
+- Never re-polish a line the owner wrote. Remarks go in `story.review.toml` under the scene's id, each on a line of its own:
+  an open Screenplay tab takes them in at its next save. SCRIPT.md, *Whose lines are whose*, says which are theirs.
 - New lines: whole plain sentences, one thought a window, about 9 words on average and 20 at most; no comebacks, no closing
   moral, no narrator. Interrupted speech ends in the game's long dash `─` (U+2500, not an em dash) joined to the last letter,
   trailing speech in `...`; never `--`.

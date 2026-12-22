@@ -27,6 +27,10 @@ widget = "form:gateway.entrance"
 [[tutorial.ui]]
 label = "Opens when flag set"
 widget = "form:gateway.requires_flag"
+
+[[tutorial.ui]]
+label = "Later leads to"
+widget = "form:gateway.later"
 ```
 
 This step forks a second room and connects it to the first. A **gateway** is an area on the floor
@@ -103,8 +107,8 @@ Workspace removes comments, so by now both are in the copy it kept beside the fi
 
 [Tutorial 18](18-remix-a-real-field.md#6-send-its-doors-somewhere-new) covers doors in more detail.
 
-The gateway form's **Opens when flag set** box keeps a door shut until a story flag is set. The next
-step covers flags.
+The gateway form's **Opens when flag set** box keeps a door shut until a story flag is set, and
+**Later leads to** turns it to another room once one is. The next step covers flags.
 
 ## Next
 
