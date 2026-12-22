@@ -79,7 +79,13 @@ cannot easily come and go. Both towns have lost people to her. **Beating her is 
 possible at the end.**
 
 **The hunters.** Alexandrian loyalists who never accepted Garnet, led by Commander Eisenhild. To them the
-deserters lost the war, and the pardon means nothing. They find the Heights by **following Steiner**.
+deserters lost the war, and the pardon means nothing. They find the Heights by **following Steiner**. Their ship runs on
+a Mist engine, so it was stranded in the pool under the cliff when the Mist cleared everywhere else, right below the
+people they were hunting; then Steiner walked past them to the lift (S17).
+
+**The order they refused.** After Burmecia the queen sent her army on to Cleyra, where most of Burmecia's survivors had
+fled, and Cleyra was destroyed. Hilde's company ran rather than go (S20). What the game itself says about all this is
+in [`research/game-lore.md`](research/game-lore.md).
 
 **The double agent (owner, 2026-12-21).** Rill, Sir Corvin's trainee on the terraces, is posted at the shrine at
 night to spy on the spur. Rill met the soldiers there over the grain, has helped them unload it ever since, and

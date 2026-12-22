@@ -3,7 +3,9 @@ id = "S01"
 note = """
 - "betrayed by my incompetence": incompetence can't betray him. Try "I was blinded by my duty. I should have seen it sooner."
 - He confesses to a stranger here, which takes some of the weight off his confession in S04. One line may be enough.
-- "Who oversaw this exodus from Burmecia?" sounds like a report. Try "Who leads you here?\""""
+- "Who oversaw this exodus from Burmecia?" sounds like a report. Try "Who leads you here?"
+- Lore: most of Burmecia's survivors fled to Cleyra, and Cleyra was destroyed too. The sentry could say why this group lived: "Most of our people fled to Cleyra. We never made it that far."
+- Lore: the game's own text never gives Garnet a number. "Queen Garnet Til Alexandros─" is enough (S11 too)."""
 
 [[verdict]]
 id = "S02"
@@ -12,14 +14,17 @@ note = """
 - "renders smoke and light signals": try "There's smoke at the far end of the aerie. And lights, every night."
 - "diaspora" is a modern word for Corvin. Try "If you want our trust, start there."
 - Spelling: "armor" and "rumors" are American, "travelled" is British. The game is American.
-- Corvin has four windows in a row at the end. Let Freya cut in: "How long have they been there?\""""
+- Corvin has four windows in a row at the end. Let Freya cut in: "How long have they been there?"
+- Relationship: Freya left Burmecia about four years ago to look for Fratley, and Corvin taught her. He'd feel it: "Four years, Freya." Leave Fratley's name for S27, where Corvin finally asks.
+- Lore: Freya has real news to bring. Burmecians are gathering in Lindblum to rebuild. "I came to bring you home" is stronger with it."""
 
 [[verdict]]
 id = "S03"
 note = """
 - "The wind is rumored to leave it": say who says so. "Rill swears the wind leaves it" is a second plant, and it pays off in S15.
 - "He hopes something, Mother. So do I." is left over from the old draft and a bit neat. Try "He has a guess, Mother. I'd like to be sure first."
-- Ondine has five windows in a row. After the grain, Freya could ask "Who leaves it?\""""
+- Ondine has five windows in a row. After the grain, Freya could ask "Who leaves it?"
+- Lore: these people have been cut off for a year, and the first thing Ondine would ask is about the others. "And those who fled to Cleyra?" "...Cleyra is gone, Mother." It would be the strongest moment in the scene."""
 
 [[verdict]]
 id = "S05"
@@ -49,7 +54,8 @@ note = """
 - "You have a personal relationship with this man, Steiner?" is modern. Try "You know this man, Steiner?"
 - "It sounds like you doubted ever encountering me here." Try "You didn't expect to find me here."
 - Konrad says "our orders were unforgivable" in front of Freya and she lets it pass. If she asks "What orders?" and he turns away, S13 is set up.
-- Steiner is very calm for someone finding his boyhood hero among deserters. A question would do it: "Sir... what are you doing here?\""""
+- Steiner is very calm for someone finding his boyhood hero among deserters. A question would do it: "Sir... what are you doing here?"
+- Lore: which order did Konrad walk away from? The queen's next one after Burmecia was to attack Cleyra, where the survivors had fled. "They ordered us on to Cleyra. I walked away." S20 now says the same."""
 
 [[verdict]]
 id = "S13"
@@ -59,7 +65,8 @@ note = """
 - "We cut the bridge to lessen their fears": the Burmecians don't know who cut it, so it can't have calmed them. "We cut the bridge so nobody could ever order us across it" matches Freya's guess in S10.
 - Freya goes from the confession to the outpost very fast. A pause after "Why are you telling me this?" would help.
 - "whilst" is British.
-- Steiner's answer to the confession is now in the draft lines after yours: "I once called Burmecia a foreign matter." It would hit harder up here, right after Freya's "My people...\""""
+- Steiner's answer to the confession is now in the draft lines after yours: "I once called Burmecia a foreign matter." It would hit harder up here, right after Freya's "My people..."
+- Lore: Burmecia was taken by an army of black mages, with Beatrix leading the soldiers. "We followed the black mages in by the north gate" fits the game better than "We stormed the north gate", and S20 now says it that way."""
 
 [[verdict]]
 id = "S14"
