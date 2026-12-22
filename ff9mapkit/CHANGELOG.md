@@ -34,6 +34,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   soon as the room had a `scene.toml`: the door never turned, the person was not there. The file is refused now, with the
   table's name.
 
+### Fixed — a flag's name in an `[ate]` menu
+
+- `requires_flag`, `requires_flag_clear` and `set_flag` in a row of an `[ate]` menu took the flag's number only. With the name
+  of a `[[flag]]` row `lint` was content and `build` stopped. They take a name now, as everywhere else.
+
 ### Fixed — a menu row that leads to a room nobody has
 
 - `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign
