@@ -49,6 +49,15 @@ OUR_ID_SITES = {
     (("gateway_carry", "retarget"), None): SECTION_VALUES,
 }
 
+# The ways out that are no [[gateway]]: (section path, destination key) -> (the key that names the arrival, what to call it).
+ARRIVAL_KEYS = {
+    (("cutscene",), "then_warp"): ("then_entrance", "scene"),
+    (("choice", "options"), "warp"): ("entrance", "menu"),
+    (("ate", "options"), "warp"): ("entrance", "menu"),
+    (("ladder",), "top_field"): ("top_entrance", "ladder"),
+    (("platform",), "warp_to"): ("warp_entrance", "lift"),
+}
+
 # `[field] id` is the member's IDENTITY, not a destination: (e3) compares it to the manifest directly,
 # and a door check would read it as a self-loop.
 _IDENTITY = (("field",), "id")
@@ -109,4 +118,16 @@ def dest_ids(raw) -> list:
                     for dk, dv in rt.items():
                         if _int(dv):
                             out.append((f"{block} retarget {dk} ->", int(dv)))
+    return out
+
+
+def arrivals(raw) -> list:
+    """``(what, destination id, entrance)`` of every scene, menu row, ladder and lift of a member that names where the party
+    comes in. One that names nothing is left out: a scene or a menu row then arrives by whatever entrance the last door wrote."""
+    out = []
+    for (path, key), (ent_key, what) in ARRIVAL_KEYS.items():
+        for _label, row in _tables(raw, path):
+            ent = row.get(ent_key)
+            if _int(row.get(key)) and isinstance(ent, int) and not isinstance(ent, bool):
+                out.append((what, int(row[key]), ent))
     return out

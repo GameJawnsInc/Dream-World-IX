@@ -1161,16 +1161,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if to in names:
             ent = e.get("entrance")
             inbound.setdefault(to, {}).setdefault(0 if ent is None else int(ent), set()).add(str(e.get("frm")))
-    # a scene that ends in a warp and NAMES its arrival (then_entrance) is a way in like a door. One that names
-    # none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
-    from .content.cutscene import blocks as _scenes
+    # a scene, a menu row, a ladder or a lift that leads here and NAMES its arrival is a way in like a door. One
+    # that names none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
+    from .idsites import arrivals as _arrivals
     name_of = {m.new_id: m.name for m in plan.members}
     for m in plan.members:
-        cut = (member_raw.get(m.name) or {}).get("cutscene")
-        for cs in _scenes(cut) if isinstance(cut, (list, dict)) else []:
-            tw, ent = cs.get("then_warp"), cs.get("then_entrance")
-            if isinstance(tw, int) and tw in name_of and isinstance(ent, int) and not isinstance(ent, bool):
-                inbound.setdefault(name_of[tw], {}).setdefault(ent, set()).add(f"{m.name}'s scene")
+        for what, dest, ent in _arrivals(member_raw.get(m.name) or {}):
+            if dest in name_of:
+                inbound.setdefault(name_of[dest], {}).setdefault(ent, set()).add(f"{m.name}'s {what}")
     if plan.entry_name in names:                   # the campaign itself ENTERS through its entry member
         inbound.setdefault(plan.entry_name, {}).setdefault(
             int(plan.entry_entrance or 0), set()).add("<campaign entry>")

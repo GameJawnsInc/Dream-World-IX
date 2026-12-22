@@ -33,6 +33,7 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign
   has; picking that row in the game is a black screen. It is an error now, as it is for a door or a scene. `reid` moves these
   rows to the new ids with everything else; it used to list them as left over.
+- An arrival that only a menu row, a ladder or a lift uses is no longer called a possible typo.
 
 ### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
 
