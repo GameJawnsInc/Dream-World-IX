@@ -2,7 +2,7 @@
 
 Open this when a scene of `story.toml` goes into a room's `field.toml`, and for section 1 while the rooms are still
 plans. Steps and keys: `ff9mapkit/docs/FORMAT.md`, *[cutscene]* to *Cast scenes*. `S03` is a scene of
-`studies/aerie-campaign/story.toml`. Ten scenes are wired, nine in Highgale: most rules rest on one or two cases.
+`studies/aerie-campaign/story.toml`. Eleven scenes are wired, ten in Highgale: most rules rest on one or two cases.
 
 Contents: 1. What the room must already give. 2. What starts it, and its flag. 3. Who is on stage, and in what order.
 4. Walks. 5. Poses and the view. 6. Endings, fights, and voices alone. 7. Proving it, and the order of work.
@@ -50,7 +50,7 @@ print(pf.route(floor, here, beyond), pf.route_avoiding(floor, here, beyond, [zon
 | `step` | `trigger = { zone = [four corners] }` | not under an arrival: it would start as they land |
 | `press` | the same, with `on = "press"`, `bubble = true` | 400 and more from anybody who talks, off look-at zones |
 | `talk` | `trigger = { npc = "Hilde" }` | before and after the scene she says her own `dialogue` |
-| `after` | the next steps of the same scene | in another room: `then_warp`, then a gated scene there |
+| `after` | the next steps of the same scene | in another room: `then_warp` with `then_entrance`, then a gated scene there |
 
 - **Let one flag open the scene, be set at its end and clear the companion's row away.** Write `once = false` then:
   the gate does the work. A scene nothing else asks about takes `flag = "<name>"` instead.
@@ -156,8 +156,11 @@ stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
 - **If the story moves somebody, add a second row under the opposite gate and reload the room**: `then_warp` to its
   own id. An entry scene then needs `once = false` and a gate that its own `set_flags` closes. With `once` it would
   reload forever, and lint is silent (read in `build_body`, `ff9mapkit/ff9mapkit/content/conductor.py`; not played).
-- **`then_warp` names no entrance.** The party comes in where the last door they used would have put them (`warp` in
-  `ff9mapkit/ff9mapkit/content/event.py`, read in the code). Check that arrival when a scene ends in another room.
+  If the scene turns the room into a later room of its own, warp to that one: a warp does not turn as a door does.
+- **Say where the party comes in when a scene ends in another room**: `then_entrance` beside `then_warp`. Without it the
+  entrance number that the last door wrote still stands: in the next room that is another door's spot (walked, from room 30971)
+  or, if the room has no such number, its default one. `zone.py check` asks for it. An entrance that no door uses goes into that
+  room's `scene_entrances` in the plan, and gets a spot on its floor.
 - **Read the residents' own lines after the scene.** Three still spoke cut lines or repeated the scene's (541339d04).
 - **A scene the party is not in has no clean form yet** (S15): the leader is drawn until a first `hide` step runs.
 - **The talk, `{ battle = 31720 }` and what follows are one scene.** Its trigger, flags and test copies:

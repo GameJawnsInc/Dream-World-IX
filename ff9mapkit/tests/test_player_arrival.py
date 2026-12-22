@@ -233,18 +233,23 @@ def test_campaign_lint_entry_entrance_counts_as_inbound(tmp_path):
     assert not any("not routed" in x for x in w)
 
 
-def test_campaign_lint_a_scene_that_names_its_arrival_counts_as_a_way_in(tmp_path):
-    # [[cutscene]] then_warp + then_entrance: the scene arrives like a door does, so its row is not a dead one...
-    scene = '[[cutscene]]\nthen_warp = 6001\nthen_entrance = 7\nsteps = [ { say = "x" } ]\n'
+@pytest.mark.parametrize("what,way,named", [
+    ("scene", '[[cutscene]]\nthen_warp = 6001\nthen_entrance = 7\nsteps = [ { say = "x" } ]\n', "then_entrance = 7\n"),
+    ("menu", '[[choice]]\nnpc = "Boatman"\noptions = [ { text = "Go", warp = 6001, entrance = 7 }, { text = "Stay" } ]\n', ", entrance = 7"),
+    ("menu", '[ate]\nflag = 8800\noptions = [ { text = "Meanwhile", warp = 6001, entrance = 7 } ]\n', ", entrance = 7"),
+    ("ladder", '[[ladder]]\ntop_action = "field"\ntop_field = 6001\ntop_entrance = 7\n', "top_entrance = 7\n"),
+    ("lift", '[[platform]]\nwarp_to = 6001\nwarp_entrance = 7\n', "warp_entrance = 7\n")])
+def test_campaign_lint_a_way_that_names_its_arrival_counts_as_a_way_in(tmp_path, what, way, named):
+    # [[cutscene]] then_warp + then_entrance, a menu row's warp + entrance ...: the party arrives as by a door, so the row is not a dead one...
     rows = '[[player.arrival]]\nentrance = 7\npos = [0, 0]\n'
-    assert _arrival_warnings(tmp_path, edges=[], member_content={"A": scene, "B": rows}) == []
-    # ...and one it names that no row serves is asked about, by the scene's name
+    assert _arrival_warnings(tmp_path, edges=[], member_content={"A": way, "B": rows}) == []
+    # ...and one it names that no row serves is asked about, by the name of the room it starts in
     other = '[[player.arrival]]\nentrance = 1\npos = [0, 0]\n'
     w = _arrival_warnings(tmp_path, edges=[{"frm": "A", "to": "B", "entrance": 1}],
-                          member_content={"A": scene, "B": other})
-    assert any("inbound entrance 7" in x and "A's scene" in x for x in w), w
+                          member_content={"A": way, "B": other})
+    assert any("inbound entrance 7" in x and f"A's {what}" in x for x in w), w
     # a scene that names none arrives by whatever the last door wrote: it says nothing about B's rows
-    silent = scene.replace("then_entrance = 7\n", "")
+    silent = way.replace(named, "")
     w = _arrival_warnings(tmp_path, edges=[], member_content={"A": silent, "B": rows})
     assert any("entrance 7 is not routed" in x for x in w), w
 

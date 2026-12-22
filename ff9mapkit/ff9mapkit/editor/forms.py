@@ -596,8 +596,8 @@ STEP_HELP = {
              "It then fades back just as long.",
     "camera": "A named place, an NPC, or \"x, z\" to look at; player glides back to the player. It takes "
               "a second; it stays there until moved again.",
-    "mechanism": "The name of one of this room's [[mechanism]] rows: a door, a lever, a lamp. It moves here, as if "
-                 "it had been pulled, and the scene waits until it has stopped. It stays that way on later visits.",
+    "mechanism": "The name of a door, a lever or a lamp that this room can work. It moves here, as if it had been "
+                 "pulled, and the scene waits until it has stopped. It stays that way on later visits.",
 }
 GLOBAL_STEPS = ("say", "wait", "set_flag", "open", "close", "wait_window",
                 "raise", "set_signal", "wait_signal", "shake", "sound", "flash", "camera", "battle", "mechanism")

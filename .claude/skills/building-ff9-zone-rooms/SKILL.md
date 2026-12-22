@@ -123,9 +123,16 @@ default without looking: some are kept small so that finished rooms do not chang
   hand.
 - **A later state** is the same scene with some pieces changed and other light. Build the first so that those pieces come apart,
   and render both in one sitting. In Highgale none is built yet: give the room its row in `blockout/rooms.py` (`state_of` names
-  its base), take its `id` and `name` out of `zone.toml` (the tool refuses the zone while both state them), add a `[[field]]`
-  block to `campaign.toml`, give each neighbor a second door behind the first one (planning-ff9-zones, references/the-plan.md,
-  *Gaps, views, later states*), and copy the base room's plan, scene and logic file.
+  its base, `exits` all its doors), take its `id` and `name` out of `zone.toml` (the tool refuses the zone while both state them),
+  add a `[[field]]` block to `campaign.toml`, copy the base room's plan, scene and logic file, and give every door that leads to
+  the base its `later` row (`zone.py check` names the doors and the row; planning-ff9-zones, references/what-a-room-can-do.md,
+  *Ways through*). No neighbor's floor or doorway changes, unless the changed room gets a door of its own (the later Shrine's
+  bridge). A copied logic file has the old room's gates; one that `zone.py rooms` wrote has not, and the check says which are
+  missing. It has the old room's flags too: a chest, a find or a scene that both rooms have keeps its flag, number and all, or
+  the player has it twice (`lint-campaign` warns of such a pair: here it is right). What is new takes one of the new room's own.
+  The room walk goes through such a door once for each of its turns: it raises the flag, expects the later room and
+  clears the flag again. (Tested against a stand-in for the game: no room had such a door yet, so look at the first one's pictures
+  yourself.)
 - **A room's battle arena** is baked from its finished art, and again after every repaint: `authoring-ff9-battles`, and
   planning-ff9-zones, references/fights-and-rests.md.
 - One Blender at a time, one game for everybody, `out/` is not in git.
@@ -135,8 +142,9 @@ default without looking: some are kept small so that finished rooms do not chang
 - From each door, and from each place where something is looked at, the room's subject is in the window.
 - A stranger shown a game frame can name every prop. Nothing is the wrong size for the person beside it.
 - Every text agrees with the picture. A room that shows this one, or is shown in it, agrees with it.
-- Seams 0, occlusion explained, lint clean but for its warning that a flag which another room sets is never set here (every
-  second door has it, and it is right), the walk passed after the last change of floor or front piece.
+- Seams 0, occlusion explained, lint clean but for its warning that a flag which another room sets is never set here (right for a
+  person, a look-at, a menu row or a door that waits for one; a scene and a `later` row never get it), the walk passed after the
+  last change of floor or front piece.
 - What is still weak is at most three things, each written as "the owner decides" or "never on screen".
 - The owner has walked it. Until then say so, and do not call it finished because the checks are green: they were green
   before nearly every fault in [references/looks-wrong.md](references/looks-wrong.md).

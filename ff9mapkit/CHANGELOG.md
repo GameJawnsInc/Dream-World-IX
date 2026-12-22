@@ -28,6 +28,24 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - Adding an existing room to a campaign drew only the doors written whole in its `field.toml`. A door whose place and
   destination stand in the room's `scene.toml` is now drawn too.
 
+### Fixed — a door, person or trigger written with one bracket
+
+- `[gateway]`, `[npc]`, `[event]` or `[marker]` in a `field.toml` where `[[gateway]]` was meant was dropped without a word as
+  soon as the room had a `scene.toml`: the door never turned, the person was not there. The file is refused now, with the
+  table's name.
+
+### Fixed — a flag's name in an `[ate]` menu
+
+- `requires_flag`, `requires_flag_clear` and `set_flag` in a row of an `[ate]` menu took the flag's number only. With the name
+  of a `[[flag]]` row `lint` was content and `build` stopped. They take a name now, as everywhere else.
+
+### Fixed — a menu row that leads to a room nobody has
+
+- `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign
+  has; picking that row in the game is a black screen. It is an error now, as it is for a door or a scene. `reid` moves these
+  rows to the new ids with everything else; it used to list them as left over.
+- An arrival that only a menu row, a ladder or a lift uses is no longer called a possible typo.
+
 ### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
 
 - The tab read the review once and wrote its own copy back at every Keep, Rework, Cut or note, so a remark somebody

@@ -21,8 +21,8 @@ These folders hold a zone: a place of connected rooms made from scratch. Load th
 - On a room that has its art, never run `blockout/run.py` without `--only`, and never the step `finish`: it writes the
   blockout's picture over the art. The village's and Highgale's runners do not stop you. Give every test render `--tag test`.
 - A floor, a door or a camera that has been wired and walked changes only on the owner's word.
-- Never two doors on one spot, not even under opposite flags: the engine asks only the first zone the player stands in. Put the
-  second behind the first.
+- Never two doors on one spot, not even under opposite flags: the engine asks only the first zone the player stands in. A door
+  that leads elsewhere once a flag is set is one door, with a `later` row in the `field.toml` of the room it stands in.
 - A change to a shared builder must leave finished rooms as they are: new behavior behind an option, proved with
   `art.py kitcheck --room <key> --against <commit before the change>` for `kit.py`, and for any other shared file with
   `art.py dry --room <key> --scale 4 --npz` before and after.
