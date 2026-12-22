@@ -102,7 +102,8 @@ camera. It needs no drawing, only numbers you choose, and it catches what cost t
 - **Only faces that look south can be read**, and tops. East and west faces are lines, north faces are never seen.
 - **Under about 10 game pixels nothing reads as itself.** A clue that small has to be told by its text.
 - **One sun gives each side its own light**: with Highgale's, floors take 0.78 of it, west faces 0.55, south faces 0.30, east
-  and north faces none. Choose the sun after you know which way the subjects face, and give the wind another direction.
+  and north faces none. Choose the sun (`sun` in `[zone]`) after you know which way the subjects face, and let the wind blow 20 degrees or more off the way
+  its light travels, or every flag is edge-on to it.
 
 ## 8. Gaps, views, later states
 

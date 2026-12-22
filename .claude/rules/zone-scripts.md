@@ -15,6 +15,7 @@ paths:
   moral, no narrator. Interrupted speech ends in the game's long dash, trailing speech in `...`; never `--`.
 - A scene that is already wired has a second copy of its words in the room's `field.toml`. Change both.
 - Before cutting a scene, find a new home for the flags it sets and the facts it tells.
-- Then `py -m ff9mapkit story lint <zone folder>` (from `ff9mapkit/`) and `py tools/zone.py check <zone folder> --no-floors`.
+- Then `py -m ff9mapkit story lint ../studies/<zone>` from `ff9mapkit/`, and `py tools/zone.py check studies/<zone> --no-floors` from
+  the repo root.
 
 The method, the measured style and how a scene is wired: the skill `writing-ff9-zone-stories`.

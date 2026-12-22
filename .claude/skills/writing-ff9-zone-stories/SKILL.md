@@ -16,8 +16,8 @@ no hole in it, a list of scenes the rooms can hold, a draft close to their style
    not have committed. Carry their edits over word for word, commit them as theirs, and say when to reload the Screenplay tab.
 2. **Never re-polish a line the owner wrote.** Put a remark beside it, in `story.review.toml`, under the scene's id. The script
    never reads that file.
-3. Read what they have already answered. A pointer they turned down once was offered again nine days later, because the first
-   answer was not written down. Record question, answer and what was refused.
+3. Read what they have already answered. A remark on S12 that they had turned down was offered again nine days later, because
+   their answer was not written down. Record question, answer and what was refused.
 
 ## The premise
 
@@ -65,7 +65,8 @@ draft and rewrite, punctuation, and stock characters: [references/how-people-tal
 people say what they mean in one or two whole sentences; nobody has a comeback ready; nobody states the moral; nothing is narrated
 during a scene.
 
-Give the owner one page to read it on: `py -m ff9mapkit story review studies/<zone>`, or the Workspace's Screenplay tab. Reading it
+Give the owner one page to read it on: `py -m ff9mapkit story review ../studies/<zone>` (run from `ff9mapkit/`), or the
+Workspace's Screenplay tab. Reading it
 in one piece is how both premise errors of Highgale were found, within the hour.
 
 **Cutting.** Name what the scene sets, what it teaches, and which later lines lean on it. Give those to something else first. Keep
@@ -73,7 +74,7 @@ the cut scene recoverable: one was deleted, wanted back, and written again withi
 
 ## What `story lint` does not see
 
-`py -m ff9mapkit story lint studies/<zone>` checks speakers, casts, rooms, flags nobody sets and lines too wide for the window.
+`py -m ff9mapkit story lint ../studies/<zone>`, from `ff9mapkit/`, checks speakers, casts, rooms, flags nobody sets and lines too wide for the window.
 `py tools/zone.py check studies/<zone>` adds the scene's player against the room's leader, the rooms and later states the plan has,
 and changed lines for people a room does not hold. Neither sees whether the player can reach a scene in time, facts that contradict
 each other, day and night, or a hole in the plot. Every late hole in Highgale passed lint without a warning.

@@ -19,15 +19,15 @@ checks it before the first room exists.
 ## Start
 
 ```
-py tools/zone.py new glass-flats --title "The Glass Flats" --prefix GF     # README.md and zone.toml, with free ids and flags
-py tools/zone.py check studies/glass-flats                                 # every fault it can see; run it after every change
-py tools/zone.py rooms studies/glass-flats                                 # after the owner agrees: files for each room, ready to wire
-py tools/zone.py status studies/glass-flats                                # how far each room is, read from its files
+py tools/zone.py new mill-valley --title "The Mill Valley" --prefix MV     # README.md and zone.toml, with free ids and flags
+py tools/zone.py check studies/mill-valley                                 # every fault it can see; run it after every change
+py tools/zone.py rooms studies/mill-valley                                 # after the owner agrees: files for each room, ready to wire
+py tools/zone.py status studies/mill-valley                                # how far each room is, read from its files
 py tools/zone.py builders cliff                                            # which shared Blender builders exist
 ```
 
-On a zone that is already going, run `status` and `check` before reading any document: the hand-written status lines in the
-older READMEs are out of date.
+On a zone that is already going, run `status` and `check` before reading any document (the hand-written status lines in the older
+READMEs are out of date), then follow *Picking up a zone half-way* in [running-the-work.md](references/running-the-work.md).
 
 ## The order
 

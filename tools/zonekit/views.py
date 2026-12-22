@@ -1,8 +1,8 @@
 """What the game shows of a room's picture, worked out from the plan's numbers alone.
 
 A room's canvas is larger than the game's screen: 448 rows and more, of which the game shows 224 at a time, centred on
-the walker. So a thing can be on the canvas, look right in every render, and never be seen by a player. Highgale's bell
-frame, its telescope and half the ranked wishes of seven briefs were placed that way before anybody worked it out.
+the walker. So a thing can be on the canvas, look right in every render, and never be seen by a player. Highgale's Signal Tower
+and the view from its Bell Loft were first built that way, and eight of its fourteen briefs ranked something this cuts off.
 
 The rule (measured in four Highgale rooms; studies/aerie-campaign/artpass/ARTPASS.md, *The game's window*): the window is
 398 x 224 game pixels, centred on the walker's feet raised 324 units, and it stops at the canvas's edges.

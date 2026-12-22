@@ -25,8 +25,19 @@ A, B = H.A, H.B
 
 PERSON = 530.0                                  # a person to the hat's tip
 SUN = @SUN@                    # the way sunlight travels: zone.toml's, one for the whole zone
-_turn = math.atan2(SUN[1], SUN[0]) + math.radians(20.0)
-WIND = np.array([math.cos(_turn), math.sin(_turn), 0.0])       # 20 degrees off the sun's way, or every flag is edge-on to it
+
+
+def _lit(turn):
+    """How much sun falls on the side of a flag streaming along ``turn`` that a camera looking north sees."""
+    e, n = math.cos(turn), math.sin(turn)
+    return -(n * SUN[0] - e * SUN[1]) * (1 if e > 0 else -1)
+
+
+# the wind blows 20 degrees off the way the sunlight travels (along it every flag is edge-on to the sun), to the side that shows the
+# camera a flag's lit face
+_way = math.atan2(SUN[1], SUN[0])
+_turn = max((_way - math.radians(20.0), _way + math.radians(20.0)), key=_lit)
+WIND = np.array([math.cos(_turn), math.sin(_turn), 0.0])
 PAL = {}                                        # the style guide's colours as data: name -> "#rrggbb"
 
 
