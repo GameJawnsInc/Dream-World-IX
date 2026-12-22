@@ -1773,16 +1773,23 @@ def sync_gateway_edges(plan: CampaignPlan, manifest_dir) -> int:
     forked chain writes its edges at fork time; a room brought in with :func:`add_existing_field` came with its
     own gateways and none, so S3's two connected rooms showed on the Map as two islands, the second
     "unreachable". Never removes a row; skips an edge already there. Returns how many it added."""
+    from .build import _find_scene, _merge_entities
     by_id = {m.new_id: m.name for m in plan.members}
     have = {(e.get("frm"), e.get("to"), _as_int(e.get("entrance")) or 0) for e in plan.edges}
     added = 0
     for m in plan.members:
+        path = Path(manifest_dir) / m.toml_rel
         try:
-            raw = load_toml(Path(manifest_dir) / m.toml_rel)
+            raw = load_toml(path)
         except (OSError, tomllib.TOMLDecodeError, TypeError):
             continue
         gws = raw.get("gateway") or []
-        for g in (gws if isinstance(gws, list) else [gws]):
+        gws = gws if isinstance(gws, list) else [gws]
+        try:                       # the two-file split: a door's `to` and entrance may stand in the sibling scene.toml,
+            placed = (_find_scene(path, raw) or {}).get("gateway")          # its flags and `later` rows in this file
+        except (OSError, tomllib.TOMLDecodeError):
+            placed = None
+        for g in _merge_entities(gws, placed) if isinstance(placed, list) else gws:
             if not isinstance(g, dict):
                 continue
             later = g.get("later")

@@ -254,6 +254,21 @@ def test_the_long_form_builds_the_same_door(tmp_path):
     assert inline.data == long.data
 
 
+@pytest.mark.parametrize("home", ["field", "scene"])
+def test_a_door_split_over_two_files_turns_too(tmp_path, home):
+    """How a room made in Blender or by the zone tools is written: the door's `to`, entrance and zone in the
+    scene.toml, its flags in the field.toml, joined by name. The rows may stand in either."""
+    whole = _eb(tmp_path / "whole", _GW + LATER)
+    placed = _GW.replace("[[gateway]]\n", '[[gateway]]\nname = "street"\n')
+    named = '\n[[gateway]]\nname = "street"\n'
+    d = tmp_path / "split"
+    d.mkdir()
+    (d / "f.scene.toml").write_text(placed + (LATER if home == "scene" else ""), encoding="utf-8")
+    eb = _eb(d, named + (LATER if home == "field" else ""))
+    assert [_leads(eb, f) for f in ([], [8801], [8801, 8802])] == [(30005, 5), (30006, 5), (30007, 7)]
+    assert eb.data == whole.data
+
+
 def test_a_campaigns_shared_flag_name_turns_a_door(tmp_path):
     p = tmp_path / "f.field.toml"
     p.write_text(BASE + _GW + 'later = [{ requires_flag = "rescued_dagger", to = 30006 }]\n', encoding="utf-8")

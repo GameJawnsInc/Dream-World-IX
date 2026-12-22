@@ -228,3 +228,24 @@ def test_a_room_only_a_doors_later_row_leads_to_is_on_the_map(tmp_path):
     edges = {(e["frm"], e["to"], int(e["entrance"]), bool(e["story_conditional"])) for e in loaded.edges}
     assert edges == {("ROOM1", "ROOM2", 0, False), ("ROOM1", "ROOM3", 4, True)}
     assert C.campaign_graph(loaded).unreachable == []
+
+
+def test_a_door_split_over_two_files_is_on_the_map_with_its_own_entrance(tmp_path):
+    """How a room made in Blender or by the zone tools is written: the door's `to`, entrance and zone in the
+    scene.toml, its `later` rows in the field.toml, joined by name. A row without an entrance arrives by the door's,
+    and that number stands in the other file."""
+    a = _room(tmp_path / "ROOM1", "ROOM1", 30001)
+    a.write_text(a.read_text(encoding="utf-8") + '\n[[gateway]]\nname = "street"\n'
+                 "later = [{ requires_flag = 8720, to = 30003 }]\n", encoding="utf-8")
+    (a.parent / "ROOM1.scene.toml").write_text(
+        '[[gateway]]\nname = "street"\nto = 30002\nentrance = 5\nzone = [[-50,-50],[50,-50],[50,50],[-50,50]]\n',
+        encoding="utf-8")
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    for p in (a, _room(tmp_path / "ROOM2", "ROOM2", 30002), _room(tmp_path / "ROOM3", "ROOM3", 30003)):
+        C.add_existing_field(plan, camp, p)
+    edges = {(e["frm"], e["to"], int(e["entrance"]), bool(e["story_conditional"]))
+             for e in C.load_campaign(camp / "campaign.toml").edges}
+    assert edges == {("ROOM1", "ROOM2", 5, False), ("ROOM1", "ROOM3", 5, True)}
+    (camp / "ROOM1" / "ROOM1.scene.toml").write_text("[[gateway]\n", encoding="utf-8")        # it no longer parses:
+    assert C.sync_gateway_edges(plan, camp) == 1                    # the field.toml's rows are still read, nothing raises
