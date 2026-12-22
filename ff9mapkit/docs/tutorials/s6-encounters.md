@@ -50,8 +50,8 @@ fork brings them along and the section is already filled in. Change it to these 
 
 - **Battle scene** — which monsters appear: an id or a `BSC_` name. **Browse…** lists them. Use
   `BSC_EF_R007`, the Evil Forest fights.
-- **Frequency (0-255)** — how often walking starts a battle. The default, 255, is very often. `64` is
-  a low rate.
+- **Frequency (0-255)** — how often walking starts a battle. The default, 255, is very often. FF9's
+  own rooms mostly use 40 to 120, and `64` is the most common.
 - **Battle music id** — leave it blank for the normal battle theme. The music belongs to the battle
   scene, so a value here also applies in the real Evil Forest while your mod is installed.
 
@@ -69,7 +69,12 @@ the box blank, and the game reads that file only at startup. Warp to the room an
 **What you should see:** after some walking, a battle starts against Goblins or Fangs. Win it, and you
 return to the room, can walk again, and hear the field music resume.
 
+A starter party wins these fights one at a time, but the damage adds up. Heal between battles when you
+test at 255, or a long run of them can end in a Game Over.
+
 If battles come too often or too rarely, change **Frequency**, deploy, and press **~ → Reload field**.
+The chance of a battle builds up as you walk, so a small change is hard to notice: `64` gives a little
+over twice the walking time between battles that 255 does.
 You need another relaunch only if you change the battle scene or its music.
 
 ## Next

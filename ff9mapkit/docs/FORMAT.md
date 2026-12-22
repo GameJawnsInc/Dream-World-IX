@@ -3451,7 +3451,7 @@ model precedence the build uses, so what you preview is what ships.
 | key | meaning |
 |---|---|
 | `scene` | battle scene **id or `BSC_` name** (e.g. `67` or `"BSC_EF_R007"` — Evil Forest, the first/weakest battles). A name resolves through the catalog (`ff9mapkit scenes` lists them); an unknown one fails `lint` with did-you-mean candidates, naming the field and the key. |
-| `freq` | encounter frequency `0..255` (default `255`). |
+| `freq` | encounter frequency `0..255` (default `255`, very often). FF9's own rooms mostly use 40 to 120; `64` is the most common. The chance also builds up as the player walks, so halving the number makes battles only somewhat rarer. |
 | `pattern`, `scenes` | advanced: pattern + an explicit pool of **exactly 4** scene ids/names. |
 | `battle_music` | BattlePatch song-play id (default `0` = normal battle theme). `import` auto-detects the donor field's real battle song (from the install's `BtlEncountBgmMetaData` `(field, scene)→song` map) and prefills this when it's non-default — a fork to a custom id loses the engine's own `(fldMapNo, scene)` lookup, so the kit reproduces it via the scene-keyed `Music:` line. It is a BattlePatch line, so a change needs a game relaunch. |
 | `requires_flag_clear` | a story flag (a [`[[flag]]`](#story-flags--branching) name or an index): the random battles run while it is **clear** and stop once it is **set**. |

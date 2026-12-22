@@ -61,9 +61,11 @@ the tree:
 ![A gateway entry in the Editor forms — destination field, entrance, and the walk-out zone corners](../../../docsite/assets/shots/editor-gateway_mist.png)
 
 - **To field id** — the destination (`4201`).
-- **Zone (x z; x z; ...)** — the four corners of the area the player walks into, as `x z` pairs. Put
-  it at the doorway, on the walkable floor. The first two corners must be the edge the player walks
-  out across.
+- **Zone (x z; x z; ...)** — the four corners of the area the player walks into, as `x z` pairs. The
+  first two corners are the far edge, where the player leaves the room. Put the zone on open floor,
+  well away from the donor's own doors. Those doors still work, and one can start several steps before
+  the doorway you see, so it would catch the player before your gateway does. To use one of them,
+  point it at your room instead (end of step 3).
 - **Entrance** — which arrival spot to use in the destination. `0` is the default. In a verbatim fork
   the donor's own script decides where each number lands, so `0` puts you at the donor's default
   arrival.
@@ -81,8 +83,10 @@ Press **Ctrl-S**, deploy, press **~ → Reload field**, and walk into the zone.
 
 ## 3. The return gateway
 
-Open the second room and add a gateway the same way, with **To field id** set to `4200`. Deploy,
-reload, and walk the loop both ways.
+Open the second room and add a gateway the same way, with **To field id** set to `4200`. Keep its zone
+off the spot where the player arrives, and away from the donor's doors. Deploy, reload, and walk the
+loop both ways. If you end up in a real FF9 room, you walked into a donor door: move your zone away
+from it.
 
 The donor's own doors are still there, and they still lead into the real game, at whatever point of
 the story your save has reached.

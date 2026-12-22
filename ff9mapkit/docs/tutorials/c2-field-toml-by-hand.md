@@ -60,7 +60,7 @@ requires_flag = "chest_potion"     # S4: appears only after the chest is opened
 [[gateway]]
 to = 30002                         # S3: exit to the second room
 entrance = 0
-zone = [[300, -400], [700, -400], [700, -800], [300, -800]]
+zone = [[1950, -750], [2350, -750], [2350, -600], [1950, -600]]   # far edge first
 
 [[chest]]
 pos = [0, 80]
