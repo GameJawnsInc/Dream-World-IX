@@ -148,7 +148,7 @@ def main():
     A.texture("floor", PROJECT / f"{A.T_FLOOR}.png", lift=0.09, **kw)
     A.texture("rock", PROJECT / f"{A.T_ROCK}.png", lift=0.05, **kw)
     A.texture("props", PROJECT / f"{A.T_PROPS}.png", lift=0.03, **kw)
-    A.panorama(PROJECT / f"{A.T_SKY}.png", seed=_ID, count=9, tall=0.6, wobble=0.35)
+    A.panorama(PROJECT / f"{A.T_SKY}.png", seed=_ID, count=9, tall=0.6)
 
     data = json.loads((OUT / "arena.json").read_text(encoding="utf-8"))
     data["rock"] = press_lip(data["rock"])

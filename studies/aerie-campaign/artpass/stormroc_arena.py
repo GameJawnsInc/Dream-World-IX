@@ -47,6 +47,8 @@ KIT = ROOT / "ff9mapkit"
 VILLAGE = ROOT / "studies" / "village-cave-campaign" / "blockout"
 sys.path.insert(0, str(KIT))
 from ff9mapkit.battle import fbx  # noqa: E402
+sys.path.insert(0, str(HERE))
+import look  # noqa: E402  (the rooms' finish: its cloud and its noise)
 
 _spec = importlib.util.spec_from_file_location("village_battle_arena", VILLAGE / "battle_arena.py")
 V = importlib.util.module_from_spec(_spec)
@@ -108,46 +110,101 @@ def texture(name, dst, lift=0.0, **kw):
           f"over 250: {(img.max(-1) > 250 / 255).mean() * 100:.1f}%")
 
 
-def panorama(dst, w=2048, h=1024, seed=31720, count=13, tall=1.0, wobble=1.0):
+DEEP, BODY, TOP = np.array([142.0, 144, 173]), np.array([190.0, 187, 208]), np.array([234.0, 231, 239])      # the Mist's hollows, its body, a sunlit head
+
+
+def cloud_sea(img, seed, drop=1.4, down=42.0, haze=5.0):
+    """The Mist below eye level, painted as the rooms' finish paints it since the seventh pass (look.py, ``billow``): heads ``drop``
+    times their own width below the eye, lit from the sun's side; into the haze over the last ``haze`` degrees under the
+    horizon. No further ``down`` than the arena's own floor lets anybody see."""
+    h, w = img.shape[:2]
+    rows = np.arange(h // 2, h // 2 + int(h * down / 180.0))
+    el = (rows + 0.5 - h / 2) / h * np.pi                     # how far down one looks
+    th = 2 * np.pi * (np.arange(w // 2) + 0.5) / (w // 2)     # (every second pixel across: the sea is soft)
+    far = (drop / np.tan(np.maximum(el, 0.004)))[:, None]
+    x, n = 40.0 + far * np.cos(th)[None, :], 40.0 + far * np.sin(th)[None, :]
+    foot = np.broadcast_to(np.hypot(far, drop) * (2 * np.pi / w) / np.sqrt(np.maximum(np.sin(el), 0.02))[:, None], x.shape)
+    c = look.billow(x, n, foot, seed=seed % 97)
+    d = np.maximum(0.05, 1.5 * foot)
+    rise = (look.billow(x + 0.88 * d, n + 0.48 * d, foot, 3, seed % 97) - look.billow(x - 0.88 * d, n - 0.48 * d, foot, 3, seed % 97)) / (2 * d)
+    k = np.tanh((look.SLOPE * rise + 0.7 * (look.noise(x * 0.33, n * 0.33, 2, 91) - 0.5) + 0.7 * look.HOLLOW * (c - 0.6)) * 1.2)
+    k = look.ndimage.gaussian_filter(k, (1.0, 0.6))[..., None]
+    v = np.where(k > 0, BODY + k * (TOP - BODY), BODY - k * (DEEP - BODY))
+    v = np.stack([look._to(v[..., q], w, len(rows)) for q in range(3)], -1)
+    q = np.clip(np.degrees(el) / haze, 0, 1)
+    q = q * q * (3 - 2 * q) * np.clip((down - np.degrees(el)) / 6.0, 0, 1)
+    img[rows] = img[rows] * (1 - q[:, None, None]) + v * q[:, None, None]
+    return img
+
+
+def column(img, rng, cx, top, foot, half, near, fade_at, fade_over):
+    """One broken column of a far crag: its two edges uneven each in its own way, a few beds of no one thickness, a crack down it,
+    lit on the sun's side, its edge soft, its foot lost in the Mist."""
+    h, w = img.shape[:2]
+    y0, y1 = max(0, int(top) - 4), min(h, int(foot) + 1)
+    pad = int(half * 1.6) + 4
+    yy = np.arange(y0, y1)
+    f = np.clip((yy - top) / (foot - top), 0, 1)
+    s = float(rng.uniform(0, 900.0))
+    size = (foot - top)
+
+    def edge(q):                                              # 0.6 to 1.1 of its width, ledges where the rock stands out
+        u = yy / size
+        big = look.noise(u * 3.0 + s + q, np.zeros(len(yy)) + q, 3, 11)
+        ledge = look.noise(np.floor(u * 11.0 + 0.6 * look.noise(u * 5.0 + q, u * 0 + s, 2, 5)) * 0.73 + s, np.zeros(len(yy)) + 3.1 * q, 1, 23)
+        return 0.62 + 0.26 * f ** 0.8 + 0.26 * (big - 0.5) + 0.13 * (ledge - 0.5)
+    L, R = edge(1.7) * half, edge(8.3) * half
+    crown = top + size * 0.1 * look.noise(np.arange(-pad, pad + 1) / half * 1.4 + s, np.zeros(2 * pad + 1), 3, 31)      # a broken top, higher here than there
+    X = np.arange(-pad, pad + 1)[None, :]
+    e = 0.9
+    a = np.clip((X + L[:, None]) / e + 0.5, 0, 1) * np.clip((R[:, None] - X) / e + 0.5, 0, 1) * np.clip((yy[:, None] - crown[None, :]) / e + 0.5, 0, 1)
+    side = np.clip((X + L[:, None]) / np.maximum(L + R, 1)[:, None], 0, 1)
+    air, lit, shade = np.array([172.0, 171, 195]), np.array([214.0, 210, 216]), np.array([150.0, 150, 180])
+    q = np.clip((side - 0.42 + 0.35 * (look.noise(X / half * 1.1 + s, yy[:, None] / size * 5.0, 3, 41) - 0.5)) / 0.34, 0, 1)
+    beds = look.noise(np.zeros(X.shape) + s, yy[:, None] / size * 9.0 + 0.35 * look.noise(X / half + s, yy[:, None] / size * 2.0, 2, 47), 3, 53)
+    crack = np.clip(1 - np.abs(X / half - 0.25 * np.sin(yy[:, None] / size * 5 + s) - 0.1) / 0.09, 0, 1) * np.clip(look.noise(X * 0 + s, yy[:, None] / size * 4.0, 2, 59) * 3 - 1.2, 0, 1)
+    col = (shade[None, None] * (1 - q[..., None]) + lit[None, None] * q[..., None]) * (0.95 + 0.12 * (beds - 0.5) - 0.12 * crack)[..., None]
+    col = col * near + air[None, None] * (1 - near)
+    a = a * (1 - np.clip((yy - fade_at) / fade_over, 0, 1))[:, None]
+    cols = (np.arange(-pad, pad + 1) + int(round(cx))) % w      # (it wraps round the seam)
+    img[np.ix_(yy, cols)] = img[np.ix_(yy, cols)] * (1 - a[..., None]) + col * a[..., None]
+
+
+def crag(img, rng, cx, top, foot, half, near, fade_at, fade_over):
+    """One far pinnacle, of four columns that broke off at four heights. (It was one ruled taper with even stripes: on the screen, six
+    times as large as in the picture, a stepped tower.)"""
+    turn = 1.0 if rng.uniform() < 0.5 else -1.0
+    for at, tall, wide in ((-0.62, 0.66, 0.62), (0.70, 0.50, 0.66), (0.04, 1.0, 0.74), (0.34, 0.33, 0.72)):
+        tall = tall if tall == 1.0 else tall * rng.uniform(0.8, 1.2)
+        column(img, rng, cx + turn * half * (at + rng.uniform(-0.1, 0.1)), foot - (foot - top) * tall, foot, half * wide * rng.uniform(0.9, 1.1), near, fade_at, fade_over)
+
+
+def panorama(dst, w=4096, h=2048, seed=31720, count=13, tall=1.0, wide=1.0):
     """The sky layer's picture, all the way round (u = compass direction, v = height; the image's bottom row is
-    straight down): the SKY ramp, and standing out of the Mist the country the campaign is set in -- far pinnacles
-    in the air's colour, bedded, their feet lost in the Mist, and long low banks lying on the sea. The fight's
-    own camera (the Griffin's) sweeps the open sides first: with the ramp alone that was a blank sky."""
+    straight down): the SKY ramp, the Mist below it as a sea of cloud, and standing out of it the country the campaign is
+    set in -- far pinnacles in the air's colour, their feet lost in the Mist, and long low banks lying on the sea. The fight's
+    own camera (the Griffin's) sweeps the open sides first: with the ramp alone that was a blank sky. (4096 wide: the camera
+    takes in 39 degrees, so a pixel of this is three of the screen's.)"""
     rng = np.random.default_rng(seed)
     t = np.linspace(1.0, 0.0, h)                              # row 0 = overhead
     ts = [s_[0] for s_ in SKY]
     img = np.stack([np.interp(t, ts, [s_[1][c] for s_ in SKY]) for c in range(3)], -1)[:, None, :].repeat(w, 1)
-    yy = np.arange(h)[:, None]
-    xx = np.arange(w)[None, :]
+    img = cloud_sea(img, seed)
     horizon = h * 0.5
-    air, lit, shade = np.array([172.0, 171, 195]), np.array([214.0, 210, 216]), np.array([150.0, 150, 180])
     for k in range(count):
         cx = rng.uniform(0, w)
         near = rng.uniform(0.25, 1.0)                         # 1 = nearest: taller, wider, more contrast
         top = horizon - h * rng.uniform(0.03, 0.085) * (0.5 + near) * tall      # (twice this, they stood over the arena
-        half = w * rng.uniform(0.004, 0.008) * (0.5 + near)             #  like bottles on a shelf)
-        ph = rng.uniform(0, 6.28, 3)
-        foot = horizon + h * 0.03
-        for dx in (-w, 0, w):                                 # (it wraps round the seam)
-            x = xx - (cx + dx)
-            f = np.clip((yy - top) / (foot - top), 0, 1)      # 0 at the top, 1 at the foot
-            # wider downward; ledges of three sizes, none of them regular; a flat, broken top
-            width = half * (0.55 + 0.6 * f ** 0.7 + wobble * 0.07 * np.sin(yy * 0.23 + ph[0]) + wobble * 0.05 * np.sin(yy * 0.61 + ph[1])
-                            + 0.04 * np.sign(np.sin(yy * 0.09 + ph[2])))
-            inside = (np.abs(x) < width) & (yy >= top) & (yy <= foot)
-            side = np.clip(0.5 + x / (2 * np.maximum(width, 1)), 0, 1)        # lit on one side (the sun's)
-            beds = 0.97 + 0.03 * np.sin(yy * 1.3 + k * 1.7) * np.sin(yy * 0.37 + k)
-            col = (shade[None, None] * (1 - side[..., None]) + lit[None, None] * side[..., None]) * beds[..., None]
-            col = col * near + air[None, None] * (1 - near)   # the far ones go into the air
-            fade = np.clip((yy - (horizon - h * 0.035)) / (h * 0.05), 0, 1)[..., None]   # feet into the Mist
-            col = col * (1 - fade) + img * fade
-            img = np.where(inside[..., None], col, img)
+        half = w * rng.uniform(0.004, 0.008) * (0.5 + near) * wide      #  like bottles on a shelf)
+        rng.uniform(0, 6.28, 3)
+        crag(img, np.random.default_rng([seed, k]), cx, top, horizon + h * 0.03, half, near, horizon - h * 0.02, h * 0.045)
+    yy, xx = np.arange(h)[:, None], np.arange(w)[None, :]
     for k in range(9):                                        # banks lying on the sea
         cx, cy = rng.uniform(0, w), horizon + h * rng.uniform(-0.012, 0.03)
         rx, ry = w * rng.uniform(0.04, 0.11), h * rng.uniform(0.006, 0.014)
         for dx in (-w, 0, w):
             d = ((xx - cx - dx) / rx) ** 2 + ((yy - cy) / ry) ** 2
-            a_ = np.clip(1 - d, 0, 1)[..., None] ** 1.5 * 0.7
+            a_ = np.clip(1 - d, 0, 1)[..., None] ** 1.5 * 0.5
             img = img * (1 - a_) + np.array([238.0, 235, 242]) * a_
     Image.fromarray(img.round().clip(0, 255).astype(np.uint8), "RGB").save(dst)
 
