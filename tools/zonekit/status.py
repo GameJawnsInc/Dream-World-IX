@@ -1,0 +1,88 @@
+"""How far each room of a zone is, worked out from its files.
+
+Nobody has to keep this up to date, and it cannot disagree with the rooms. (Highgale's README, SCRIPT.md and stronger-pass
+notes each kept a status of their own, and by the end of its art passes all three were behind.)
+
+    plan        blockout/plans/<key>.py
+    blockout    blockout/scenes/<key>.py, and a plate in the room's folder
+    art         artpass/<key>.py: the room has an art scene
+    leader      the [player] model of its logic file
+    people, look-ats, scenes
+                how many [[npc]], [[event]] and [[cutscene]] rows the logic file has. A scene of story.toml counts as wired when
+                a comment in the logic file names it (``# S05 The Gust``), the habit both zones have
+    in game     whether the id is registered in an installed mod folder
+"""
+from __future__ import annotations
+
+import re
+
+from . import checks as C
+from . import registry as R
+
+
+def story_scenes(zone):
+    """room name -> the ids of the story.toml scenes that play there, in order."""
+    out = {}
+    for scene in (C.story_of(zone) or {}).get("scene", []):
+        for part in scene.get("part", []):
+            if part.get("room") and scene.get("id") not in out.setdefault(part["room"], []):
+                out[part["room"]].append(scene["id"])
+    return out
+
+
+def _wired(text, ids):
+    """The scene ids named in the comments right above a [[cutscene]] table, or inside it."""
+    said, block, inside = [], [], False
+    for line in text.splitlines():
+        bare = line.strip()
+        if bare.startswith("["):
+            inside = bare.startswith("[[cutscene]]")
+            said += block if inside else []
+            block = []
+        elif not bare:
+            block = []
+        elif bare.startswith("#"):
+            block.append(bare)
+        elif inside:
+            said, block = said + block, []                      # comments between two lines of the table belong to it
+    got = set(re.findall(r"\bS\d\d[a-z]?\b", " ".join(said)))
+    return [i for i in ids if i in got]
+
+
+def rows(zone, live=None):
+    """One dict a room."""
+    scenes = story_scenes(zone)
+    for key, r in zone.rooms.items():
+        name, fid = r["name"], r["id"]
+        folder, toml = zone.dir / name, zone.file(key, "toml")
+        raw = C._toml(toml)
+        want = scenes.get(name, [])
+        wired = _wired(toml.read_text(encoding="utf-8", errors="replace"), want) if toml.is_file() else []
+        yield dict(key=key, id=fid, name=name, camera=r.get("camera", ""), later=bool(r.get("state_of")), plan=zone.file(key, "plan").is_file(),
+                   blockout=zone.file(key, "scene").is_file() and (folder / "art" / "plate.png").is_file(),
+                   art=zone.file(key, "art_scene").is_file(), toml=toml.is_file(),
+                   leader=(raw.get("player") or {}).get("model"), people=len(raw.get("npc", [])), looks=len(raw.get("event", [])),
+                   save=bool(raw.get("savepoint")), scenes=want, wired=wired, cutscenes=len(raw.get("cutscene", [])),
+                   live=None if live is None else live.get(fid, ("", ""))[1].upper() == name.upper())
+
+
+def table(zone, live=None):
+    """The status as text: the rooms, then what is left."""
+    got = list(rows(zone, live))
+    yn = {True: "yes", False: "-", None: "?"}
+    head = ("room", "id", "camera", "plan", "blockout", "art", "leader", "people", "look-ats", "save", "scenes", "in game")
+    body = [(r["key"] + (" (later)" if r["later"] else ""), str(r["id"]), r["camera"], yn[r["plan"]], yn[r["blockout"]], yn[r["art"]],
+             str(r["leader"] or "-").replace("GEO_MAIN_", ""), str(r["people"]), str(r["looks"]), yn[r["save"]],
+             f"{len(r['wired'])} of {len(r['scenes'])}" if r["scenes"] else "-", yn[r["live"]]) for r in got]
+    wide = [max(len(str(row[i])) for row in [head, *body]) for i in range(len(head))]
+    out = [f"{zone.title}: {len(zone.rooms) - len(zone.states)} rooms" + (f" and {len(zone.states)} later states" if zone.states else "") +
+           f" ({zone.slug}, from {zone.source})"]
+    out += ["  " + "  ".join(str(c).ljust(w) for c, w in zip(row, wide)).rstrip() for row in [head, *body]]
+    left = [("no plan yet", [r["key"] for r in got if not r["plan"] and not r["later"]]),
+            ("no blockout yet", [r["key"] for r in got if r["plan"] and not r["blockout"]]),
+            ("no art pass yet", [r["key"] for r in got if r["blockout"] and not r["art"]]),
+            ("later states not built", [r["key"] for r in got if r["later"] and not r["toml"]]),
+            ("scenes not wired", [f"{s} ({r['key']})" for r in got for s in r["scenes"] if s not in r["wired"]]),
+            ("not registered in the game", [r["key"] for r in got if r["live"] is False and r["toml"]])]
+    out += [""] + [f"  {what}: {', '.join(who)}" for what, who in left if who]
+    return "\n".join(out)

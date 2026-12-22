@@ -1,0 +1,360 @@
+"""A zone's plan as data: ``zone.toml`` in, the ``rooms`` module the shared room tools expect out.
+
+A ZONE is a place of connected rooms made from scratch (Black Lantern Village, Highgale Heights), kept in one folder
+right under ``studies/``. Its plan has one owner, ``studies/<zone>/zone.toml``: the rooms with their ids and cameras,
+the doors, who the player walks as in each room, the story's beats, what each picture must show, which rooms show each
+other, which gaps may be crossed, which rooms come back in a later state. A plan written that way can be checked by a
+program before anything is built (``checks.py``). Every key is explained in ``templates/zone.toml``.
+
+The blockout and art-pass tools (studies/village-cave-campaign, studies/aerie-campaign) know a zone only through
+``import rooms``: a module with ROOMS, CAMERAS, ORDER, Room and a few functions. ``expose`` builds that module from the
+zone.toml, so a new zone's ``blockout/rooms.py`` is a few lines and the two cannot disagree.
+
+A room that comes back changed (the bridge rebuilt, an airship on the yard) is a room of its own, because its picture is:
+a [[room]] row with ``state_of``. It takes its base room's kind and camera, and the doors that lead to the base need a
+second door to it, each under its own flag.
+
+The two zones that came first keep their rooms in ``blockout/rooms.py`` and ``campaign.toml``. ``load`` reads those as
+well, and such a zone may still have a zone.toml: with ``rooms_from = "blockout/rooms.py"`` its [[room]] rows add the
+planning columns to the rooms there, which stay the one owner of ids, cameras and doors, and the later states that are
+planned and not in rooms.py yet.
+
+Runs in Blender's Python as well as ours: standard library only, nothing imported from the kit at import time.
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+KIT = REPO / "ff9mapkit"
+
+# The six cameras the two zones used, all of them walked in the game. A zone may add its own in [camera.<name>]: walk
+# that one on a scratch room first, as Highgale did with ``high`` and ``low`` (its README, *Checks before the blockout*).
+CAMERAS = {
+    "ext": {"pitch": 28.0, "distance": 5700, "fov": 34.0},
+    "ext_wide": {"pitch": 28.0, "distance": 5700, "fov": 34.0, "range": [768, 448], "window_width": 384,
+                 "scroll": {"enabled": True}},
+    "int": {"pitch": 27.0, "distance": 4500, "fov": 34.0},
+    "cave": {"pitch": 36.0, "distance": 5000, "fov": 36.0},
+    "high": {"pitch": 48.0, "distance": 5700, "fov": 34.0},
+    # far back with a long lens: nearer, the engine clips the player at the front of the floor
+    "low": {"pitch": 6.0, "distance": 9000, "fov": 22.0},
+}
+KINDS = ("exterior", "interior", "cave")
+PERSON = 530.0          # a person to the hat's tip, measured in the game (studies/aerie-campaign/artpass/people.py)
+OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a rooms.py owns when a zone has one
+
+
+class ZoneError(ValueError):
+    """The zone folder or its zone.toml cannot be read as a zone."""
+
+
+@dataclass
+class Zone:
+    dir: Path
+    source: str                                     # the file the rooms were read from
+    title: str
+    prefix: str
+    entry: str
+    rooms: dict                                     # key -> its row (id, name, title, kind, camera, mood, exits, ...)
+    cameras: dict
+    flag_base: int | None = None
+    flags_per_room: int = 8
+    story_flags: int | None = None                  # the first of the zone's shared story flags
+    person: float = PERSON
+    sun: tuple | None = None                        # the way sunlight travels: (east, north, up)
+    beats: list = field(default_factory=list)       # the story, one row a beat
+    shows: list = field(default_factory=list)       # what a picture must show, and from where
+    pairs: list = field(default_factory=list)       # rooms that show each other
+    gaps: list = field(default_factory=list)        # every drop or chasm, and whether anyone may cross it
+    planned: bool = False                           # read from a zone.toml, so its planning columns are expected
+
+    @property
+    def order(self):
+        return list(self.rooms)
+
+    @property
+    def states(self):
+        """The rooms that are a later state of another."""
+        return [k for k, r in self.rooms.items() if r.get("state_of")]
+
+    def base(self, key):
+        """The room itself, or the room it is a later state of."""
+        return self.rooms.get(key, {}).get("state_of") or key
+
+    @property
+    def slug(self):
+        return self.dir.name
+
+    def flag_window(self, key):
+        """The room's own block of flags, by its place in the order (the campaign's rule): (first, last) or None."""
+        if self.flag_base is None:
+            return None
+        lo = self.flag_base + self.order.index(key) * self.flags_per_room
+        return lo, lo + self.flags_per_room - 1
+
+    def wide(self, key):
+        """Whether the room's canvas is wider than one screenful."""
+        return self.cameras.get(self.rooms[key]["camera"], {}).get("range", [384, 448])[0] > 384
+
+    def file(self, key, what):
+        """Where a room's file lives: 'plan', 'scene', 'art_scene', 'brief', 'record', 'toml', 'scene_toml', 'art'."""
+        name = self.rooms[key]["name"]
+        at = {"plan": f"blockout/plans/{key}.py", "scene": f"blockout/scenes/{key}.py",
+              "art_scene": f"artpass/{key}.py", "brief": f"brief/{key}.md", "record": f"rooms/{key}.md",
+              "toml": f"{name}/{name.lower()}.field.toml", "scene_toml": f"{name}/{name.lower()}.scene.toml",
+              "art": f"{name}/art"}
+        return self.dir / at[what]
+
+
+# --------------------------------------------------------------------------- reading a zone
+def read_toml(path):
+    try:
+        return tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except tomllib.TOMLDecodeError as e:
+        raise ZoneError(f"{path}: {e}") from None
+
+
+def _exits(raw, key):
+    """``{ to_lane = ["lane", 1] }`` -> {exit: (room key, the entrance it arrives by)}."""
+    out = {}
+    for name, to in (raw or {}).items():
+        if not (isinstance(to, (list, tuple)) and len(to) == 2 and isinstance(to[0], str) and isinstance(to[1], int)):
+            raise ZoneError(f'room {key}, exit {name}: write it as {name} = ["<room key>", <entrance number>], got {to!r}')
+        out[name] = (to[0], int(to[1]))
+    return out
+
+
+def _row(r, prefix, path, taken):
+    """One [[room]] row with its defaults filled in."""
+    key = r.get("key")
+    if not isinstance(key, str) or not key.isidentifier():
+        raise ZoneError(f"{path}: every [[room]] needs a key that is one plain word, got {key!r}")
+    if key in taken:
+        raise ZoneError(f"{path}: two rooms are called {key}")
+    if not isinstance(r.get("id"), int):
+        raise ZoneError(f"{path}: room {key} needs an id (a whole number)")
+    row = dict(r)
+    row["name"] = r.get("name") or f"{prefix}_{key.upper()}"
+    row["exits"] = _exits(r.get("exits"), key)
+    return row
+
+
+def _settle(rooms, path):
+    """The defaults of every row: a later state's come from the room it is a state of."""
+    for key, r in rooms.items():
+        of = r.get("state_of")
+        if of and (of not in rooms or rooms[of].get("state_of")):
+            raise ZoneError(f"{path}: room {key} is a later state of {of!r}, which is not a room" if of not in rooms
+                            else f"{path}: room {key}: {of} is a later state itself; name the room both are states of")
+        like = rooms[of] if of else {}
+        r["kind"], r["camera"] = r.get("kind") or like.get("kind", "exterior"), r.get("camera") or like.get("camera", "ext")
+        r["mood"], r["title"] = list(r.get("mood") or like.get("mood", [])), r.get("title") or like.get("title") or key
+    return rooms
+
+
+def _import_rooms(path):
+    """A zone's own rooms.py, under a private name (two zones' modules must not meet in ``sys.modules``)."""
+    spec = importlib.util.spec_from_file_location(f"_zone_rooms_{path.parents[1].name.replace('-', '_')}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def from_rooms_py(folder, rel="blockout/rooms.py"):
+    """Black Lantern Village and Highgale Heights: the registry is Python, the rest is in campaign.toml."""
+    mod = _import_rooms(folder / rel)
+    camp = folder / "campaign.toml"
+    c = (read_toml(camp).get("campaign") or {}) if camp.is_file() else {}
+    rooms = {k: dict(r) for k, r in mod.ROOMS.items()}
+    names = [r["name"] for r in rooms.values()]
+    prefix = os.path.commonprefix(names).split("_")[0] or names[0].split("_")[0]
+    entry = next((k for k, r in rooms.items() if r["name"] == c.get("entry_field")), next(iter(rooms)))
+    return Zone(dir=folder, source=rel, title=c.get("name") or folder.name, prefix=prefix, entry=entry, rooms=rooms,
+                cameras={k: dict(v) for k, v in mod.CAMERAS.items()}, flag_base=c.get("flag_base"),
+                flags_per_room=int(c.get("flags_per_field", 8)))
+
+
+def from_toml(path):
+    raw = read_toml(path)
+    z = raw.get("zone") or {}
+    if z.get("rooms_from"):
+        zone = from_rooms_py(path.parent, z["rooms_from"])
+        made = set(zone.rooms)
+        for r in raw.get("room", []):
+            if r.get("key") in made:
+                both = [k for k in OWNED if k in r]
+                if both:
+                    raise ZoneError(f"{path}: room {r['key']} states {', '.join(both)}, which {z['rooms_from']} owns: take them out here")
+                zone.rooms[r["key"]].update({k: v for k, v in r.items() if k != "key"})
+            elif r.get("state_of"):
+                zone.rooms[r["key"]] = _row(r, zone.prefix, path, zone.rooms)
+            else:
+                raise ZoneError(f"{path}: {z['rooms_from']} has no room {r.get('key')!r} (only a later state may be listed here first)")
+        _settle(zone.rooms, path)
+        zone.title = z.get("title") or zone.title
+    else:
+        for need in ("title", "prefix", "entry"):
+            if not z.get(need):
+                raise ZoneError(f"{path}: [zone] needs {need}")
+        cams = {k: dict(v) for k, v in CAMERAS.items()}
+        cams.update({k: dict(v) for k, v in (raw.get("camera") or {}).items()})
+        prefix, rooms = str(z["prefix"]).rstrip("_").upper(), {}
+        for r in raw.get("room", []):
+            rooms[r.get("key")] = _row(r, prefix, path, rooms)
+        if not rooms:
+            raise ZoneError(f"{path}: no [[room]] rows")
+        zone = Zone(dir=path.parent, source=path.name, title=z["title"], prefix=prefix, entry=z["entry"], rooms=_settle(rooms, path),
+                    cameras=cams, flag_base=z.get("flag_base"), flags_per_room=int(z.get("flags_per_room", 8)))
+    sun = z.get("sun")
+    if sun is not None and not (isinstance(sun, list) and len(sun) == 3 and any(sun)):
+        raise ZoneError(f"{path}: sun = [east, north, up] is the way sunlight travels, so its last number is below 0")
+    zone.story_flags, zone.person = z.get("story_flags"), float(z.get("person", PERSON))
+    zone.sun = tuple(float(v) for v in sun) if sun else None
+    zone.beats, zone.shows, zone.pairs, zone.gaps = (list(raw.get(k, [])) for k in ("beat", "show", "pair", "gap"))
+    zone.planned = True
+    return zone
+
+
+def load(folder):
+    """The zone in ``folder`` (a study folder, or its zone.toml)."""
+    folder = Path(folder).resolve()
+    if folder.is_file():
+        folder = folder.parent
+    if (folder / "zone.toml").is_file():
+        return from_toml(folder / "zone.toml")
+    if (folder / "blockout" / "rooms.py").is_file():
+        return from_rooms_py(folder)
+    raise ZoneError(f"{folder}: no zone here (looked for zone.toml, then blockout/rooms.py)")
+
+
+def zones(repo=None):
+    """({folder name: zone}, {folder name: why it could not be read}) for every zone under studies/."""
+    out, bad = {}, {}
+    for d in sorted((Path(repo or REPO) / "studies").glob("*")):
+        if (d / "zone.toml").is_file() or (d / "blockout" / "rooms.py").is_file():
+            try:
+                out[d.name] = load(d)
+            except Exception as e:                      # noqa: BLE001 -- another zone's broken file must not hide this one's checks
+                bad[d.name] = f"{type(e).__name__}: {e}"
+    return out, bad
+
+
+# --------------------------------------------------------------------------- the ``rooms`` module of a zone.toml
+def expose(rooms_file, ns):
+    """Fill ``ns`` (a zone's ``blockout/rooms.py``, its ``globals()``) with what the shared tools read: ROOMS, CAMERAS,
+    ORDER, Room, room, by_id, from_argv, incoming, check_graph, and the folders HERE, CAMPAIGN and OUT."""
+    here = Path(rooms_file).resolve().parent
+    campaign = here.parent
+    zone = from_toml(campaign / "zone.toml")
+    rooms, out = zone.rooms, campaign / "out"
+
+    class Room:
+        """One room: its row plus the paths of its files."""
+
+        def __init__(self, key):
+            r = rooms[key]
+            self.key = key
+            self.id, self.name, self.title, self.kind = r["id"], r["name"], r["title"], r["kind"]
+            if r["camera"] not in zone.cameras:
+                raise ZoneError(f"room {key}: no camera is called {r['camera']} (one of {', '.join(zone.cameras)})")
+            self.camera = dict(zone.cameras[r["camera"]])
+            self.camera_preset = r["camera"]
+            self.mood = list(r["mood"])
+            self.exits = dict(r["exits"])
+            self.dir = campaign / self.name
+            self.toml = self.dir / f"{self.name.lower()}.field.toml"
+            self.scene_toml = self.dir / f"{self.name.lower()}.scene.toml"
+            self.art = self.dir / "art"
+            self.out = out / key
+            self.plan_py = here / "plans" / f"{key}.py"
+            self.scene_py = here / "scenes" / f"{key}.py"
+
+        @property
+        def range(self):
+            return tuple(self.camera.get("range", (384, 448)))
+
+        def kit_camera(self):
+            """The engine camera this room's [camera] table builds (the kit's own resolver)."""
+            if str(KIT) not in sys.path:
+                sys.path.insert(0, str(KIT))
+            from ff9mapkit import build
+            return build._resolve_one_camera(None, self.camera, bool(self.camera.get("scroll", {}).get("enabled")))
+
+        def plan(self):
+            """This room's ground plan module (plans/<key>.py)."""
+            spec = importlib.util.spec_from_file_location(f"plan_{self.key}", self.plan_py)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+
+    def by_id(fid):
+        return next(Room(k) for k, r in rooms.items() if r["id"] == fid)
+
+    def from_argv(argv, default=None):
+        """The room named by ``--room <key>`` in an argument list."""
+        if "--room" in argv:
+            return Room(argv[argv.index("--room") + 1])
+        if default is None:
+            raise SystemExit("--room <key> is required: one of " + ", ".join(rooms))
+        return Room(default)
+
+    ns.update(HERE=here, CAMPAIGN=campaign, OUT=out, ZONE=zone, ROOMS=rooms, CAMERAS=zone.cameras, ORDER=list(rooms),
+              Room=Room, room=Room, by_id=by_id, from_argv=from_argv, incoming=lambda key: incoming(zone, key),
+              check_graph=lambda: door_problems(zone))
+
+
+# --------------------------------------------------------------------------- the doors
+def incoming(zone, key):
+    """entrance -> (source room, exit name) for every door that arrives in ``key``. A room and its later states may use one
+    entrance between them: a player only ever comes from the one that is there."""
+    got = {}
+    for src, r in zone.rooms.items():
+        for ex, (dst, ent) in r["exits"].items():
+            if dst == key:
+                if ent in got and zone.base(got[ent][0]) != zone.base(src):
+                    raise ValueError(f"{key}: entrance {ent} is written by both {'.'.join(got[ent])} and {src}.{ex}")
+                got.setdefault(ent, (src, ex))
+    return got
+
+
+def doors_from(zone, start):
+    """room -> how many doors away from ``start``."""
+    dist, todo = {start: 0}, [start]
+    while todo:
+        k = todo.pop(0)
+        for dst, _ in zone.rooms[k]["exits"].values():
+            if dst in zone.rooms and dst not in dist:
+                dist[dst] = dist[k] + 1
+                todo.append(dst)
+    return dist
+
+
+def door_problems(zone):
+    """Every door leads to a room that exists and has a way back, no two doors into a room share an entrance, and every
+    room can be reached from the entry. A door with no way back on purpose is named in the room's ``one_way``. (A later
+    state that no door leads to yet is ``checks.check_states``'s to report.)"""
+    out = []
+    for key, r in zone.rooms.items():
+        try:
+            if 0 in incoming(zone, key):
+                out.append(f"{key}: entrance 0 is the default spawn (New Game, a debug warp); no door may write it")
+        except ValueError as e:
+            out.append(str(e))
+        for ex, (dst, _ent) in r["exits"].items():
+            if dst not in zone.rooms:
+                out.append(f"{key}.{ex}: leads to an unknown room {dst!r}")
+            elif ex not in r.get("one_way", []) and not any(zone.base(d) == zone.base(key) for d, _ in zone.rooms[dst]["exits"].values()):
+                out.append(f"{key}.{ex}: {dst} has no door back to {key}")
+    if zone.entry not in zone.rooms:
+        return out + [f"the entry room {zone.entry!r} is not one of the rooms"]
+    near = doors_from(zone, zone.entry)
+    lost = [k for k in zone.rooms if k not in near and not zone.rooms[k].get("state_of")]
+    if lost:
+        out.append(f"no way from the entry ({zone.entry}) to: {', '.join(lost)}")
+    return out

@@ -1,0 +1,161 @@
+# Highgale Heights: the parts of the plan that a program can check.
+#
+#   py tools/zone.py check  studies/aerie-campaign       py tools/zone.py status studies/aerie-campaign
+#
+# blockout/rooms.py owns the ids, cameras and doors; campaign.toml the flags; story.toml the scenes; brief/ what each picture
+# must show; README.md and BALANCE.md the reasons. This file adds what none of them holds as data: who leads in each room, where
+# the saves and fights are planned, which gaps nobody may cross, and the four rooms that come back changed. (Every key is
+# explained in tools/zonekit/templates/zone.toml.) When a later-state room is built, its row moves into rooms.py: take its id,
+# name and doors out here then.
+
+[zone]
+title = "Highgale Heights"
+rooms_from = "blockout/rooms.py"
+story_flags = 10544
+sun = [0.55, 0.30, -0.78]          # brief/STYLE.md, *The light*
+
+# ---- who the player walks as: Freya at the Bells and along the path, Steiner from the Watch Steps on (story.toml, S10)
+[[room]]
+key = "lift"
+leader = "freya"
+light = "afternoon"
+
+[[room]]
+key = "cloister"
+leader = "freya"
+light = "afternoon"
+save = true
+wide_because = "the hub at this end, crossed on every way to the other rooms"
+
+[[room]]
+key = "rainhall"
+leader = "freya"
+
+[[room]]
+key = "bellloft"
+leader = "freya"
+
+[[room]]
+key = "flagstair"
+leader = "freya"
+light = "afternoon"
+
+[[room]]
+key = "ledge"
+leader = "freya"
+light = "afternoon"
+fights = "set"
+wide_because = "the walk along the drop is the room"
+
+[[room]]
+key = "shrine"
+leader = "freya"
+light = "afternoon"
+fights = "boss"                    # Commander Eisenhild (31721), at the standoff
+
+[[room]]
+key = "windpipe"
+leader = "freya"
+save = true                        # a third save moogle at the Roost end: next door to both bosses (BALANCE.md, *Losing a boss fight*)
+fights = "set"
+
+[[room]]
+key = "roost"
+leader = "freya"
+light = "afternoon"
+fights = "boss"                    # the Stormroc (31720), after the room's four set fights
+wide_because = "a bowl wide enough for the bird, with the way in and the way out at its two ends"
+
+[[room]]
+key = "watch"
+leader = "steiner"
+light = "afternoon"
+wide_because = "the gorge is two persons across, and an ordinary canvas cannot show its far side beside the rim"
+
+[[room]]
+key = "gate"
+leader = "steiner"
+light = "afternoon"
+
+[[room]]
+key = "yard"
+leader = "steiner"
+light = "afternoon"
+save = true
+wide_because = "the hub at this end, and an airship lands on it"
+
+[[room]]
+key = "cabin"
+leader = "steiner"
+
+[[room]]
+key = "tower"
+leader = "steiner"
+light = "afternoon"
+
+# ---- the rooms that come back changed (README.md, *The rooms*; their light: brief/STYLE.md, *The later rooms change the light*)
+[[room]]
+key = "yard_h"
+id = 31714
+name = "HG_YARD_H"
+state_of = "yard"
+from = "hunters_landed"
+changes = "the hunters' airship stands on the drill square; high grey cloud, no cast shadows but the ship's"
+leader = "steiner"
+light = "overcast"
+fights = "set"
+
+[[room]]
+key = "shrine_e"
+id = 31715
+name = "HG_SHRINE_E"
+state_of = "shrine"
+from = "bridge_rebuilt"
+changes = "the bridge is whole, and it is a door straight across to the Watch Steps"
+leader = "freya"
+light = "dawn"
+
+[[room]]
+key = "gate_e"
+id = 31716
+name = "HG_GATE_E"
+state_of = "gate"
+from = "bridge_rebuilt"
+changes = "the palisade is half down, and the hull behind it partly stripped"
+leader = "steiner"
+light = "dawn"
+
+[[room]]
+key = "yard_e"
+id = 31717
+name = "HG_YARD_E"
+state_of = "yard"
+from = "bridge_rebuilt"
+changes = "the hull is being stripped"
+leader = "steiner"
+light = "dawn"
+
+# ---- what separates the two towns
+[[gap]]
+room = "shrine"
+what = "the gorge at the cut bridge"
+width = 1174                       # from the stub's end to the nearest rock across (README.md, the Shrine's scale pass)
+cross = "no"
+
+[[gap]]
+room = "watch"
+what = "the same gorge from the far rim"
+width = 1153                       # artpass/gorge.py, this room's own lay of it
+cross = "no"
+
+[[gap]]
+room = "windpipe"
+what = "the crack under the monks' plank"
+width = 1160
+cross = "bridge"
+
+[[gap]]
+room = "ledge"
+what = "the fallen section"
+width = 624                        # between the two walkable edges; the plan's jump markers stand 160 back from each
+cross = "jump"

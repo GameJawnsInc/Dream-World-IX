@@ -1,0 +1,80 @@
+# @TITLE@: the plan as data. This file owns the rooms, the doors, the beats and what each picture must show;
+# README.md owns the prose. How to fill it in: the skill planning-ff9-zones, references/the-plan.md.
+#
+#   py tools/zone.py check  studies/@SLUG@     every fault a program can see in the plan, and in the rooms made from it
+#   py tools/zone.py rooms  studies/@SLUG@     once the owner has agreed the plan: the files each room starts from
+#   py tools/zone.py status studies/@SLUG@     how far each room is
+#
+# Points are [east, north, up] in world units. North is into the picture; a person is 530 to the hat's tip.
+
+[zone]
+title = "@TITLE@"
+prefix = "@PREFIX@"                  # a room is called @PREFIX@_<KEY> in the game
+entry = "start"                # the room a New Game starts in
+flag_base = @FLAGS@              # each room's own story flags: flags_per_room of them, in the order of the rows below
+flags_per_room = 8
+story_flags = @STORY@            # the flags the whole zone shares start here: leave the rooms' blocks space to grow
+# sun = [0.55, 0.30, -0.78]    # the way sunlight travels, one for the whole zone (this one comes from the south-west, high)
+
+# ---- the rooms, in the order of play, their later states last. List every one before the first is built: the order gives
+# each its flags and its place in the block of ids (@ID@ up were free on the day this was written).
+[[room]]
+key = "start"                  # one plain word: its plan, scene and brief files are named after it
+id = @ID@
+title = "..."                  # what the game calls the place
+kind = "exterior"              # exterior, interior or cave
+camera = "ext"                 # ext, ext_wide, int, cave, high, low, or one of your own in [camera.<name>]
+exits = {}                     # { to_lane = ["lane", 1] }: the room a door leads to, the entrance number you arrive by there
+subject = "..."                # one line: what this picture must show
+leader = "zidane"              # who the player walks as here, on every visit
+light = "morning"              # the hour the picture is painted in
+# mood = [455, 851]            # real rooms whose light and colour it is graded against
+# save = true
+# fights = "boss"              # "set" or "boss"
+# wide_because = "..."         # wanted on a wide canvas: what the second screenful is for
+# one_way = ["to_lane"]        # doors with no way back on purpose
+
+# A room that looks different later in the story is a room of its own, with its own id, picture and doors:
+# [[room]]
+# key = "start_after"
+# id = @ID2@
+# state_of = "start"           # its kind and camera are that room's unless said otherwise
+# from = "bridge_rebuilt"      # the flag that turns the room into this
+# changes = "the bridge is whole, the flags are up"
+# exits = { to_lane = ["lane", 1] }
+# subject = "..."
+# leader = "zidane"
+# light = "evening"
+
+# ---- the story, one row a beat, in the order of play. Scenes with lines come later, in story.toml, under the same ids.
+# [[beat]]
+# id = "S01"
+# room = "start"
+# leader = "zidane"
+# light = "morning"
+# what = "They come up out of the Mist. The keeper will not say who came before them."
+# needs = []                   # flags an earlier beat sets
+# sets = ["arrived"]
+
+# ---- what a picture must show, and from where: every clue, sign, landmark and way on.
+# [[show]]
+# room = "start"
+# what = "the winch wheel"
+# at = [-250, -700, 0]         # where its foot stands
+# high = 600                   # how tall it is
+# from = [[0, -1000]]          # the places it must be seen from; once the room has a plan: "arrival 1", "event winch", "door to_lane"
+# faces = "south"              # the side that must be read: south, east, west, north or up
+# sunlit = true                # only if sunlight has to fall on it
+
+# ---- every drop, chasm and break a walker stands beside.
+# [[gap]]
+# room = "start"
+# what = "the broken bridge"
+# width = 1174                 # between the two walkable edges
+# cross = "no"                 # "no", "jump" or "bridge"
+
+# ---- rooms that show each other: whatever is seen from both must stand in the same place.
+# [[pair]]
+# rooms = ["start", "lane"]
+# what = "the tower, from below"
+# first = "lane"               # drawn first: the other takes its numbers from it
