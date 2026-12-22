@@ -29,11 +29,11 @@ note = "- The stair's sentry already says \"keep a hand on the rock\" a few step
 
 [[verdict]]
 id = "S06"
-note = "- The last line says the cables are still there twice. With S07 gone it's also the only cable clue, so let her wonder: \"But not the two big cables. I wonder why.\""
+note = "- The last line says the cables are still there twice. Let her wonder instead, and S07 answers it: \"But not the two big cables. I wonder why.\""
 
 [[verdict]]
 id = "S08"
-note = "- \"the pulley's basket\": nobody has seen a basket on the pulley, because S07 showed it. Try \"the rim of a lift basket\". The player rode one in S01."
+note = "- \"the pulley's basket\" makes sense again now S07 is back, but S07 only plays if the player presses at the pulley. \"The rim of a lift basket\" works either way, since the player rode one in S01."
 
 [[verdict]]
 id = "S09"

@@ -388,6 +388,30 @@ lines = [
 ]
 
 [[scene]]
+id = "S07"
+act = "II"
+title = "Grease on the wheel"
+starts = "press"
+zone = "pulley"
+requires_clear = ["cable_found"]
+sets = ["cable_found"]
+staging = """
+- **Starts:** a press zone on the pulley (`trigger = { zone = <the pulley event's corners>, on = "press", bubble = true }`), cast Steiner (NPC) and the player. Sets `cable_found`. Gate the existing `pulley` examine event `requires_flag = "cable_found"`, so the first press is the scene and later presses read the examine text (two things answering one press would both fire).
+- **Staging:** they stand on the lower shelf, past the Windpipe's mouth, and look UP: the wheel hangs under the lip of the rock, with the basket on the cable beside it.
+- **What it does:** the player learns there is a basket, that it is worked from the spur, and that somebody on the Bells' side helps with it. S13 says who."""
+room = "HG_SHRINE"
+cast = ["Steiner"]
+player = "Freya"
+lines = [
+  {who = "Steiner", do = "looks up, points", say = "Freya! Up there, under the rock! There's a pulley, and a basket on the cable!"},
+  {who = "Freya", do = "reaches up to the wheel", say = "...This grease is fresh. Somebody on this side has been looking after it."},
+  {who = "Steiner", say = "Then the grain comes over from the spur? Why would soldiers send it here?"},
+  {who = "Freya", say = "I don't know."},
+  {who = "Steiner", say = "We could ride across and ask them!"},
+  {who = "Freya", say = "It's pulled from the far side. We'll have to go the long way round."},
+]
+
+[[scene]]
 id = "S08"
 act = "II"
 title = "Red cloth"
