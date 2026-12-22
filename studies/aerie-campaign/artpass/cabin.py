@@ -63,6 +63,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc = B.hexc
@@ -1010,6 +1011,7 @@ def main():
     MATS["glass"] = B.mat_rough("glass", 6.0, 0.1, rough=0.85, bump=0.1)
     for key_ in [k_ for k_ in MBS if k_[0] == "glass"]:
         MBS[key_].C = [c * 0.45 for c in MBS[key_].C]
+    weather.age(MATS, moss=0.0, lichen=0.0, cracks=0.0)
     K.build(MBS, MATS)
     sd = build_lights(stove_at)
     # THE WINDOWS' BEAMS, as layers (art.py shaft, after every finish): the dust in each beam, from the glass to the deck.

@@ -58,6 +58,7 @@ import planlib as PL  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -901,6 +902,7 @@ def main():
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
     for tier, o in zip(SMOKE_TIERS, (1.0, 0.62, 0.32)):                     # the plume thins as it drifts: the near third at --smoke_opacity
         MATS[tier] = K.mat_wisp(tier, ARGS["smoke_opacity"] * o, 2.4)
+    weather.age(MATS)
     K.build({k: v for k, v in MBS.items() if k[0] not in SMOKE_TIERS}, MATS)
     for (mat, piece), m in MBS.items():
         if mat in SMOKE_TIERS:

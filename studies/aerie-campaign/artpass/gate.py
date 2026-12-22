@@ -78,6 +78,7 @@ import planlib as PL  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -1099,6 +1100,7 @@ def main():
     MATS = K.materials(warm=WARM)
     air = K.unwarm(WARM) if WARM else 1.0
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
+    weather.age(MATS)
     K.build(MBS, MATS)
     if SUN_DIR is None:
         sun = K.sunlight(S, lift=SUN_LIFT if ARGS["lift"] < -90 else ARGS["lift"], **SUN)

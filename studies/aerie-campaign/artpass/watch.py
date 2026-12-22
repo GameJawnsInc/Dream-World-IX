@@ -59,6 +59,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 os.environ["HG_GORGE_LAY"] = "watch"          # THIS ROOM'S OWN LAY of the gorge (gorge.py: WIDER_WATCH), chosen before the import
 import gorge as GG  # noqa: E402
@@ -506,6 +507,7 @@ def main():
     where("the far post's head", P["far_post"]["head"], shrine=True)
     print("THE GAP in this room's lay: %.0f from the stub's end to this side's lip (a person is %.0f); the bridge's span %.0f" % (GG.gap()[0], K.PERSON, GG.gap()[1]))
     MATS = GG.materials(K.materials(), MIST_VALUE)
+    weather.age(MATS)
     K.build(MBS, MATS)
     build_lights()
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")

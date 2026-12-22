@@ -104,6 +104,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -880,6 +881,7 @@ def main():
     MATS["drop_sun"] = K.mat_drop("drop_sun", glow=1.6 * ARGS["glow"])
     if ARGS["sundrop"] > 0:
         MATS["drop"] = mat_drop_shade(glow=ARGS["shadow"] * ARGS["glow"])     # the eleven columns out of the sun: dimmer
+    weather.age(MATS, moss=0.5, lichen=0.3)
     K.build(MBS, MATS)
     build_lights(flames)
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see

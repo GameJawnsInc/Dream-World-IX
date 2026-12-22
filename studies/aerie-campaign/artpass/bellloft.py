@@ -90,6 +90,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -493,6 +494,7 @@ def main():
     MATS.update(K.interior_materials())
     if MIST_VALUE != 1.0:
         MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * MIST_VALUE)
+    weather.age(MATS, moss=0.0, lichen=0.2, cracks=0.5)
     K.build(MBS, MATS)
     build_lights(flame_candle, flame_stair)
     # the two lights: each one's spot (the mask is cut round it and round the floor under it), its reach, and the floor

@@ -96,6 +96,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -877,6 +878,7 @@ def main():
     # this room's rock goes into the Mist as this room draws it, and inside the cleft into the Mist a gorge holds (uv.x)
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE, far=K.col("mist") * MIST_VALUE * K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.25 * HEAD_K))
     MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * MIST_VALUE)
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S, lift=SUN_LIFT)
     if ARGS["cloud"] > 0:

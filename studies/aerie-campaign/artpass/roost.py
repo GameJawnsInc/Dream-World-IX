@@ -68,6 +68,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 import ringstones  # noqa: E402  -- the arch's ring, the Windpipe's far mouth's too
 
 A, B = K.A, K.B
@@ -1032,6 +1033,7 @@ def main():
     # (the scale pass: a far pinnacle's foot goes into the FAR sea: at the gorge's MIST_VALUE it was a third lighter than the
     # sea round it, a white bell standing on the water)
     MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * FAR_VALUE * 0.92, far=K.FAR_AIR * FAR_VALUE * 0.8)
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S)
     if ARGS["bounce"] > 0:

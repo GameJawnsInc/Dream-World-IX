@@ -81,6 +81,7 @@ import planlib as PL  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -877,6 +878,7 @@ def main():
     if EXTRA is not None:
         EXTRA(mb, S)
     MATS = K.materials(warm=WARM)
+    weather.age(MATS)
     K.build(MBS, MATS)
     if SUN_DIR is None:
         sun = K.sunlight(S, lift=SUN_LIFT, **SUN)

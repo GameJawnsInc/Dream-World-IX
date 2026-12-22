@@ -76,6 +76,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 import ringstones  # noqa: E402  -- the arch's ring, the Roost's too
 
 A, B = K.A, K.B
@@ -1197,6 +1198,7 @@ def main():
     MATS = K.materials()
     MATS.update(K.interior_materials())
     MATS["daylit"] = A.mat_vc_emit(B, "daylit", 1.0 * ARGS["out"])
+    weather.age(MATS, moss=0.0, lichen=0.3)
     K.build(MBS, MATS)
     build_lights()
     specs = {}
