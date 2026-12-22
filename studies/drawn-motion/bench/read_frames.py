@@ -137,6 +137,11 @@ def self_test():
             seen = {g: judge(room.patch(screen, g, (ax, ay)), w)[0] for g, w in room.want.items()}
             if set(seen.values()) != {"3"} or abs(ax - x) > 0.6 or abs(ay - y) > 0.6:
                 bad.append((name, "screen", (x, y), (ax, ay), seen))
+    # the clock: 60 frames 0.3 picture apart, one written very late, is no slip; a picture left out half way is one
+    fs, t = [Path(f"made-{i:03d}.png") for i in range(60)], [i * 0.1 + (0.4 if i == 20 else 0) for i in range(60)]
+    good, gone = [[str(int(i * 0.3 + (d if i >= 30 else 0)) % N) for i in range(60)] for d in (0, 1)]
+    if skips(fs, good, 0.2, t) or len(skips(fs, gone, 0.2, t)) != 1:
+        bad.append(("clock", skips(fs, good, 0.2, t), skips(fs, gone, 0.2, t)))
     print("self-test:", "PASS" if not bad else f"FAIL {bad}")
     return not bad
 
@@ -151,15 +156,24 @@ def clock(fs):
     return [f.stat().st_mtime for f in fs]
 
 
-def skips(fs, names, scale):
-    """Steps of more than one picture that the pause between two frames does not explain (15 pictures a second)."""
-    t, bad = clock(fs), []
-    for i in range(1, len(names)):
-        if names[i].isdigit() and names[i - 1].isdigit():
-            step, room = (int(names[i]) - int(names[i - 1])) % N, (t[i] - t[i - 1]) * scale * 15
-            if step > room + 1.2:
-                bad.append(f"{fs[i].stem}: {step} pictures in the time of {room:.1f}")
-    return bad
+def skips(fs, names, scale, t=None):
+    """Where the flags' clock slips: pictures counted against 15 a second, over each stretch of frames that can be read. A
+    picture left out or held too long moves every later frame off the line; a file written late moves only itself."""
+    t, bad, k = clock(fs) if t is None else t, [], 0
+    while k < len(names):
+        e = k
+        while e < len(names) and names[e].isdigit():
+            e += 1
+        if e - k >= 16:
+            n = [int(v) for v in names[k:e]]
+            count = np.cumsum([0] + [(b - a) % N for a, b in zip(n, n[1:])])
+            off = count - (np.array(t[k:e]) - t[k]) * scale * 15
+            for i in range(8, len(off) - 7):
+                slip = np.median(off[i:i + 8]) - np.median(off[i - 8:i])
+                if abs(slip) > 0.75 and not (bad and bad[-1][0] > i - 8):
+                    bad.append((i, f"{fs[k + i].stem}: {slip:+.1f}"))
+        k = max(e, k + 1)
+    return [b[1] for b in bad]
 
 
 def stock_flags(folder, scale=0.2):
@@ -210,7 +224,7 @@ def main(folder, name):
                                     "worst_fit": max((v[1] for v in got if v[0] not in ("dim", "black")), default=0),
                                     "least_margin": min((v[2] - v[1] for v in got if v[0] not in ("dim", "black")), default=0)}
             text = f"   {g:10} pictures {len([k for k in Counter(names) if k.isdigit()])}  none {names.count('none')}  all {names.count('all')}" \
-                   f"  dim {names.count('dim')}  black {names.count('black')}  skipped {row['skips'] or 'none'}" \
+                   f"  dim {names.count('dim')}  black {names.count('black')}  slips {row['skips'] or 'none'}" \
                    f"  worst misfit {row['worst_fit']:.2f}  least margin {row['least_margin']:.3f}"
             if tag in ("loop", "reload", "after", "speed"):
                 row["speed"] = sum(k * n for k, n in steps.items()) / (t[-1] - t[0]) / scale
