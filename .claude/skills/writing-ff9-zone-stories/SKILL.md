@@ -17,7 +17,8 @@ premise with no hole in it, a list of scenes the rooms can hold, a draft close t
    it (paths from the repo root). Carry their edits over word for word, in a commit of their own.
 2. **Before the merge, look again**: git refuses it while that copy has edits, and `git checkout -- story.toml`, the
    obvious way out, deletes whatever they have typed since. Compare the copy with your commit of their edits, save it to
-   the main repository's `backups/`, and only then restore it and merge. Then ask them to reload the Screenplay tab.
+   the main repository's `backups/`, and only then restore it and merge. Then ask them to reload the Screenplay tab: it
+   still holds the script as it was, and saving an edit there would make them choose between that edit and your merge.
 3. **Never re-polish a line the owner wrote.** Put a remark beside it, in `story.review.toml`, under the scene's id. The
    script never reads that file. You may write there while the Screenplay tab is open: it takes your remarks in at its next
    save and joins them to the owner's note line by line, so give each remark a line of its own.
