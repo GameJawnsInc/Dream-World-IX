@@ -2696,6 +2696,7 @@ foot. Seams 0, the audit 0 of 887, `check` the same three marks.
     py studies/aerie-campaign/artpass/art.py render --room shrine --tag unlit -- --lamps 0               # THE PLATE (the third final)
     py studies/aerie-campaign/artpass/art.py render --room shrine --spp 48 --res 100                     # the lamp's layer and the pieces' cut (see the budget)
     py studies/aerie-campaign/artpass/art.py finish --room shrine --unlit unlit --glow-gain 0.9 --clarity 0.6 --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/flags.py --room shrine --bare studies/aerie-campaign/out/shrine/plate_noflags.png      # the blue rag moves: the same
     py studies/aerie-campaign/artpass/art.py check  --room shrine
     py studies/aerie-campaign/artpass/art.py mist   --room shrine --below -1100
     py studies/aerie-campaign/artpass/art.py occlusion --room shrine --inset 80                          # and --tag unlit
@@ -3723,6 +3724,7 @@ gone, and the buttress runs on behind the lip. Sunlight no longer leaks into the
 `artpass/gate.py`. A final render (160 samples, no lamps; three were made), then:
 
     py studies/aerie-campaign/artpass/art.py finish --room gate --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85
+    py studies/aerie-campaign/artpass/flags.py --room gate --bare studies/aerie-campaign/out/gate/plate_noflags.png      # the red pennant moves: cut it again after every finish (how to paint the bare plate: flags.py)
     py studies/aerie-campaign/blockout/run.py --room gate --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_GATE/hg_gate.field.toml --id 31710 --name HG_GATE
     HG_ROOM=gate py tools/play.py studies/aerie-campaign/blockout/walk_room.py

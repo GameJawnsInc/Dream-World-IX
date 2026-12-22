@@ -55,3 +55,13 @@ name = "view"
 trigger = "action"
 once = false
 message = "Back west the Gale Walk runs along the cliff above the Mist,\nall the way to the monastery's bell tower, small as a thumbnail."
+
+# The red pennant on the palisade's corner, moving: eight pictures, one whole wave, at the rate stock's own flags at the North
+# Gate (field 851) use. Cut from the painting and from the palisade's slices by ../artpass/flags.py, to be run again after every
+# new finish of this room. Nobody can be seen where it hangs, so one depth is enough. Studies: ../../drawn-motion/PLAN.md.
+[[tile_animation]]
+name = "pennant"
+images = ["art/pennant_0.png", "art/pennant_1.png", "art/pennant_2.png", "art/pennant_3.png", "art/pennant_4.png", "art/pennant_5.png", "art/pennant_6.png", "art/pennant_7.png"]
+position = [342, 77]
+size = [42, 21]
+z = 1862
