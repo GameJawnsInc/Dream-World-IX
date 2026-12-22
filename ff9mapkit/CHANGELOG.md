@@ -5,6 +5,20 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — the Screenplay tab deleted remarks written to `story.review.toml` while it was open
+
+- The tab read the review once and wrote its own copy back at every Keep, Rework, Cut or note, so a remark somebody
+  else had put in the file since was deleted without a word. It now reads the file again before each save, keeps and
+  shows what changed there, and names the scenes in the line under its title.
+- A scene changed in both places keeps the tab's verdict and both notes, joined line by line. A second `[[verdict]]` on
+  one scene is read as one with the first; it used to hide it.
+- A file that cannot be read is no longer written over. The marks stay in the tab, **Reload** saves them once the file
+  is fixed, and closing the project asks before it drops them. A deleted file is written again whole.
+- A verdict or note made while **Reload** was reading was lost, and so was a remark that Reload brought under the
+  cursor, at the next key. Both stay.
+- What a save cannot keep of the file (an entry with no `id`, an unknown key) now goes to a `.bak` first, as comments
+  already did. A note of only spaces no longer stops the review from being saved.
+
 ### Added — a zip for players with Moguri Mod and one for players without
 
 - A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. **Package

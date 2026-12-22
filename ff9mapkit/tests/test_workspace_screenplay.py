@@ -811,6 +811,257 @@ def test_a_broken_review_file_is_said_and_mended_by_the_next_save(app, campaign)
     assert doc.probs_title.text() == "Problems: none"
 
 
+# ---- the same file written by somebody else while the tab is open (a session leaves its remarks there)
+REMARK = '- "Nine bells" is said twice.\n- Let Lotte cut in earlier.'
+SEEN = {"S01": {"verdict": "keep", "note": "tight"}}
+
+
+def write_review(campaign, verdicts):
+    (campaign.parent / storyverdicts.FILE_NAME).write_text(storyverdicts.dumps(verdicts), encoding="utf-8")
+
+
+def note(text, verdict=None):
+    return {"verdict": verdict, "note": text}
+
+
+def wait_for_the_pause(doc):
+    """The typing pause's own save (a 600 ms timer), waited for on the timer: a fixed wait loses to a loaded run."""
+    assert doc._review_timer.isActive()
+    deadline = time.monotonic() + 5
+    while doc._review_timer.isActive() and time.monotonic() < deadline:
+        QTest.qWait(20)
+    assert not doc._review_timer.isActive()
+
+
+def in_the_note_field(doc):
+    """The cursor in the note field of a shown tab, as when the author types there."""
+    doc.show()
+    doc.activateWindow()
+    doc.verdict_note.setFocus()
+    QApplication.processEvents()
+    assert doc.verdict_note.hasFocus()
+
+
+def test_a_remark_written_outside_stays_and_is_shown_by_the_next_save(app, campaign):
+    write_review(campaign, SEEN)
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    write_review(campaign, {**SEEN, "S03": note(REMARK), "Room HG_LIFT": note("brighter")})
+    doc.verdict_btns["rework"].click()
+    assert review_on_disk(campaign) == ({**SEEN, "S03": note(REMARK), "Room HG_LIFT": note("brighter"),
+                                         "S02": note("", "rework")}, [])
+    assert "Let Lotte cut in earlier." in doc._items[("scene", "S03")].toolTip(0)
+    assert "S03" in doc.note._full and "outside the tab" in doc.note._full and not doc.note.isHidden()
+    assert "S01" not in doc.note._full and "S02" not in doc.note._full   # those are as the tab had them
+    doc.show_beat(("scene", "S03"))
+    assert doc.verdict_note.text() == REMARK
+
+
+@pytest.mark.parametrize("by", ["the next save", "Reload"])
+def test_what_was_changed_or_taken_out_outside_is_so_in_the_tab_too(app, campaign, by):
+    write_review(campaign, {**SEEN, "S03": note(REMARK), "B1": note("", "cut")})
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    write_review(campaign, {"S01": note("tight", "rework"), "B1": note("", "cut")})   # S03's remark was dealt with
+    (doc.reload_btn if by == "Reload" else doc.verdict_btns["keep"]).click()
+    assert review_on_disk(campaign)[0] == {"S01": note("tight", "rework"), "B1": note("", "cut"),
+                                           **({} if by == "Reload" else {"S02": note("", "keep")})}
+    assert doc._items[("scene", "S01")].text(0) == "S01  rework · Up out of the Mist"
+    assert "Review" not in doc._items[("scene", "S03")].toolTip(0)
+    assert "S01" in doc.note._full and "S03" in doc.note._full and "B1" not in doc.note._full
+    assert doc.verdict_pick.itemText(doc.verdict_pick.findData("rework")) == "Rework (1)"
+
+
+def test_a_scene_changed_here_and_outside_loses_neither(app, campaign):
+    write_review(campaign, {"S02": note("Whose bells?", "keep")})
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    write_review(campaign, {"S02": note("Whose bells?\n" + REMARK, "cut")})
+    QTest.keyClicks(doc.verdict_note, " Hers.")
+    doc.verdict_btns["rework"].click()
+    joined = note("Whose bells? Hers.\n" + REMARK, "rework")            # the owner's verdict, and both notes
+    assert review_on_disk(campaign) == ({"S02": joined}, [])
+    assert doc.verdict_note.text() == joined["note"] and doc.verdict_btns["rework"].isChecked()
+    assert "S02" in doc.note._full and "cut" in doc.note._full          # the verdict that gave way is named
+
+
+def test_typing_on_in_a_note_a_remark_was_joined_to_loses_neither(app, campaign):
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    in_the_note_field(doc)
+    QTest.keyClicks(doc.verdict_note, "tight")
+    write_review(campaign, {"S02": note(REMARK)})
+    wait_for_the_pause(doc)
+    assert review_on_disk(campaign)[0] == {"S02": note("tight\n" + REMARK)}
+    assert doc.verdict_note.hasFocus() and doc.verdict_note.text() == "tight\n" + REMARK
+    QTest.keyClicks(doc.verdict_note, " opening")                       # the cursor stood where the author left it
+    assert doc.resolve_unsaved()
+    assert review_on_disk(campaign)[0] == {"S02": note("tight opening\n" + REMARK)}
+    doc.hide()
+
+
+def test_the_cursor_keeps_its_place_when_a_remark_above_it_goes(app, campaign):
+    write_review(campaign, {"S02": note("- a\n- b? yes")})
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    in_the_note_field(doc)
+    doc.verdict_note.setCursorPosition(len("- a\n- b"))
+    QTest.keyClicks(doc.verdict_note, "ell")
+    write_review(campaign, {"S02": note("- b? yes\n- c")})              # "- a" was dealt with, "- c" is new
+    wait_for_the_pause(doc)
+    assert doc.verdict_note.text() == "- bell? yes\n- c"
+    QTest.keyClicks(doc.verdict_note, "s")
+    assert doc.resolve_unsaved() and review_on_disk(campaign)[0] == {"S02": note("- bells? yes\n- c")}
+    doc.hide()
+
+
+def test_a_note_read_again_is_the_one_typed_on(app, campaign):
+    write_review(campaign, {"S02": note("Whose bells?")})
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    in_the_note_field(doc)
+    write_review(campaign, {"S02": note(REMARK)})
+    doc.reload()
+    assert doc.verdict_note.hasFocus() and doc.verdict_note.text() == REMARK
+    doc.verdict_note.end(False)
+    QTest.keyClicks(doc.verdict_note, " Yes.")
+    assert doc.resolve_unsaved()
+    assert review_on_disk(campaign)[0] == {"S02": note(REMARK + " Yes.")}
+    doc.hide()
+
+
+def test_a_deleted_review_file_is_written_whole_again_and_said(app, campaign):
+    write_review(campaign, {**SEEN, "S03": note(REMARK)})
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    (campaign.parent / storyverdicts.FILE_NAME).unlink()
+    doc.verdict_btns["keep"].click()
+    assert review_on_disk(campaign)[0] == {**SEEN, "S03": note(REMARK), "S02": note("", "keep")}
+    assert "story.review.toml was gone" in doc.note._full
+
+
+@pytest.mark.parametrize("broken", [
+    b'[[verdict]]\nid = "S01"\nnote = "one "quoted" word"\n',           # a session's slip: not TOML
+    b'[verdict]\nid = "S01"\nnote = "one entry, not a list"\n',
+    b'[[verdicts]]\nid = "S01"\nnote = "the wrong name"\n',
+    '[[verdict]]\nid = "S01"\nnote = "d\u00e9j\u00e0 vu"\n'.encode("latin-1"),
+], ids=["not-toml", "one-table", "wrong-name", "not-utf-8"])
+def test_a_review_file_that_cannot_be_read_is_not_written_over(app, campaign, broken):
+    write_review(campaign, SEEN)
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    path = campaign.parent / storyverdicts.FILE_NAME
+    path.write_bytes(broken)
+    doc.verdict_btns["rework"].click()
+    QTest.keyClicks(doc.verdict_note, "slow")
+    doc.show_beat(("scene", "S03"))
+    doc.verdict_btns["keep"].click()
+    assert path.read_bytes() == broken and [p.name for p in campaign.parent.glob("*.bak*")] == []
+    assert doc.note._full.startswith("The review was not saved: story.review.toml ")
+    rows = [doc.problems.item(i).text() for i in range(doc.problems.count())]
+    assert len(rows) == 1 and rows[0].startswith("Error: story.review.toml ")
+    assert doc._items[("scene", "S02")].text(0) == "S02  rework · Nine bells"   # the marks wait in the tab...
+    doc.reload_btn.click()                                              # ...through a re-read that fails too
+    assert path.read_bytes() == broken and doc._items[("scene", "S01")].text(0).startswith("S01  keep")
+    assert doc._items[("scene", "S02")].text(0) == "S02  rework · Nine bells"
+    write_review(campaign, {**SEEN, "B1": note(REMARK)})                # mended, with a remark more
+    doc.reload_btn.click()
+    assert review_on_disk(campaign) == ({**SEEN, "B1": note(REMARK), "S02": note("slow", "rework"),
+                                         "S03": note("", "keep")}, [])
+    assert "not saved" not in doc.note._full and doc.probs_title.text() == "Problems: none"
+    assert doc.verdict_btns["keep"].isChecked()
+
+
+def test_marks_that_could_not_be_saved_are_not_left_behind_unasked(app, campaign):
+    answers = []
+    doc = editing(campaign, mode="read", key=("scene", "S02"), ask=lambda what: answers.pop(0)[what])
+    path = campaign.parent / storyverdicts.FILE_NAME
+    path.write_text("not toml [", encoding="utf-8")
+    assert doc.resolve_unsaved()                                        # nothing marked here: nothing to ask
+    doc.verdict_btns["rework"].click()
+    answers[:] = [{"review": "cancel"}]
+    assert doc.resolve_unsaved() is False and answers == []
+    answers[:] = [{"review": "leave"}]
+    assert doc.resolve_unsaved() is True and answers == [] and path.read_text(encoding="utf-8") == "not toml ["
+    assert doc.note._full.startswith("The review was not saved")
+    path.write_text("", encoding="utf-8")                               # mended: saved on the way out, unasked
+    assert doc.resolve_unsaved() and review_on_disk(campaign)[0] == {"S02": note("", "rework")}
+    assert doc.note._full == "" and doc.probs_title.text() == "Problems: none"
+    path.write_text("not toml [", encoding="utf-8")
+    doc.verdict_btns["cut"].click()
+    doc.clear()                                                         # left: they are not asked about again
+    assert doc.resolve_unsaved() and path.read_text(encoding="utf-8") == "not toml ["
+
+
+def test_marks_wait_while_the_story_cannot_be_read_either(app, campaign):
+    story_file, path = campaign.parent / "story.toml", campaign.parent / storyverdicts.FILE_NAME
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    path.write_text("not toml [", encoding="utf-8")
+    doc.verdict_btns["rework"].click()
+    story_file.write_text("[story\n", encoding="utf-8")
+    doc.reload()
+    assert doc.guide_state == "error" and doc.review_unsaved()
+    story_file.write_text(GOOD, encoding="utf-8")
+    write_review(campaign, SEEN)
+    doc.reload()
+    assert doc.guide_state is None and review_on_disk(campaign)[0] == {**SEEN, "S02": note("", "rework")}
+    assert doc.verdict_btns["rework"].isChecked()
+
+
+def test_another_campaign_brings_its_own_review(app, campaign):
+    other = campaign.parent / "other" / "campaign.toml"
+    other.parent.mkdir()
+    for name in ("campaign.toml", "story.toml"):
+        (other.parent / name).write_bytes((campaign.parent / name).read_bytes())
+    write_review(other, {"S03": note("", "cut")})
+    meanwhile = []
+
+    def reader(path, plan=None):
+        res = scan.load(path, plan)
+        while meanwhile:
+            meanwhile.pop()()
+        return res
+
+    doc = editing(campaign, mode="read", key=("scene", "S02"), reader=reader)
+    QTest.keyClicks(doc.verdict_note, "slow")                           # a note still typed goes to its own story,
+    meanwhile.append(lambda: QTest.keyClicks(doc.verdict_note, "er"))   # typed on while the other one is read too
+    doc.set_campaign(other)
+    assert review_on_disk(campaign)[0] == {"S02": note("slower")}
+    (campaign.parent / storyverdicts.FILE_NAME).write_text("not toml [", encoding="utf-8")
+    doc.set_campaign(campaign)
+    doc.show_beat(("scene", "S02"))
+    doc.verdict_btns["keep"].click()
+    doc.set_campaign(other)                                             # one no save could write is not taken along
+    assert doc._review == {"S03": note("", "cut")} and not doc.review_unsaved() and doc.note._full == ""
+    assert review_on_disk(other) == ({"S03": note("", "cut")}, [])
+
+
+@pytest.mark.parametrize("what", ["a verdict", "a note"])
+def test_a_mark_made_while_the_file_is_read_again_survives_the_read(app, campaign, what):
+    meanwhile = []
+
+    def reader(path, plan=None):
+        res = scan.load(path, plan)                                     # read...
+        for act in meanwhile:
+            act()                                                       # ...and marked before the tab has it
+        return res
+
+    write_review(campaign, SEEN)
+    doc = editing(campaign, mode="read", key=("scene", "S02"), reader=reader)
+    meanwhile.append(doc.verdict_btns["keep"].click if what == "a verdict" else
+                     lambda: QTest.keyClicks(doc.verdict_note, "slow"))
+    doc.reload()
+    meanwhile.clear()
+    want = note("", "keep") if what == "a verdict" else note("slow")
+    assert doc._review["S02"] == want and doc.verdict_btns["keep"].isChecked() == (what == "a verdict")
+    assert doc.verdict_note.text() == want["note"]
+    doc.show_beat(("scene", "S03"))
+    doc.verdict_btns["cut"].click()
+    assert review_on_disk(campaign)[0] == {**SEEN, "S02": want, "S03": note("", "cut")}
+
+
+def test_paste_notes_joins_what_was_written_outside(app, campaign):
+    doc = editing(campaign, mode="read", key=("scene", "S02"))
+    write_review(campaign, {"S03": note(REMARK)})
+    QApplication.clipboard().setText("Test Heights script review notes\n- S03: rework -- too long\n")
+    doc.paste_notes_btn.click()
+    assert review_on_disk(campaign)[0] == {"S03": note("too long\n" + REMARK, "rework")}
+    assert doc.note._full.startswith("Took 1 verdict(s) and note(s) from the clipboard.")
+    assert "S03" in doc.note._full and "outside the tab" in doc.note._full
+
+
 def test_the_review_page_starts_from_the_review_file(app, campaign):
     from ff9mapkit import storyreview
     (campaign.parent / storyverdicts.FILE_NAME).write_text(
