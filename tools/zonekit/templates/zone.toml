@@ -75,6 +75,7 @@ light = "morning"              # the hour the picture is painted in
 # what = "They come up out of the Mist. The keeper will not say who came before them."
 # needs = []                   # flags an earlier beat sets; a beat in a changed room needs that room's flag
 # sets = ["arrived"]
+# clears = []                  # flags that are off again after it: the tide goes out, the room is itself again
 # needed = true                # the plot cannot do without it: it plays by itself, where nobody can walk round it
 
 # ---- what a picture must show, and from where: every clue, sign, landmark and way on.

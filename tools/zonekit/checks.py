@@ -292,14 +292,15 @@ def check_beats(zone, story=None):
                          ("light", "one picture has one hour: change the beat's, or give the room a later state")):
             if b.get(col) and place.get(col) and _who(b[col]) != _who(place[col]):
                 yield Finding("error" if col == "leader" else "warning", where, f"has {col} {b[col]}, and {room} is {place[col]}: {why}")
-        before = _flags_before(zone.beats, i) | set_by_story
+        order = _flags_before(zone.beats, i)
+        before = {*order} | set_by_story
         for flag in _list(b.get("needs")):
             if flag not in before:
-                yield Finding("error", where, f"needs {flag}, and no beat before it sets that")
+                yield Finding("error", where, f"needs {flag}, and no beat before it sets that" + (
+                    ", for good: one clears it again" if any(flag in _list(x.get("sets")) for x in zone.beats[:i]) else ""))
         flag = place.get("from")
         if place.get("state_of") and _said(flag) and flag not in before and any(x.get("sets") for x in zone.beats):
             yield Finding("warning", where, f"plays in {room}, which is there only after {flag}, and no beat before it sets that")
-        order = [f for x in zone.beats[:i] for f in _list(x.get("sets"))]
         since = [(order.index(f), k, f) for k in zone.states for f in [zone.rooms[k].get("from")]
                  if k != room and zone.base(k) == zone.base(room) and f in order and (flag not in order or order.index(f) > order.index(flag))]
         if since:
@@ -315,7 +316,12 @@ def _list(v):
 
 
 def _flags_before(beats, i):
-    return {f for b in beats[:i] for f in _list(b.get("sets"))}
+    """The flags that are set when beat ``i`` begins, in the order they were set."""
+    out = []
+    for b in beats[:i]:
+        out = [f for f in out if f not in _list(b.get("clears"))]
+        out += [f for f in _list(b.get("sets")) if f not in out]
+    return out
 
 
 def check_gaps(zone):
@@ -377,7 +383,7 @@ def check_states(zone, story_flags_set=None):
             yield Finding("warning", key, "say which story flag turns the room into this (from = ...)")
         elif story_flags_set is not None and flag not in story_flags_set:
             yield Finding("warning", key, f"nothing in story.toml sets the flag {flag}")
-        elif story_flags_set is None and any(b.get("sets") for b in zone.beats) and flag not in _flags_before(zone.beats, len(zone.beats)):
+        elif story_flags_set is None and any(b.get("sets") for b in zone.beats) and not any(flag in _list(b.get("sets")) for b in zone.beats):
             yield Finding("warning", key, f"no beat sets the flag {flag}")
         single = [f"{src}.{ex} (entrance {ent})" for src, room in zone.rooms.items() for ex, (dst, ent) in room["exits"].items()
                   if dst == of and zone.base(src) != of and (key, ent) not in room["exits"].values() and not (_said(flag) and _left(zone, src, flag))]

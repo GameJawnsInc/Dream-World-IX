@@ -19,9 +19,11 @@ leader on the first spot it must be seen from. Gray is where nothing is planned 
         p.stand = (0, -650, 0)                                    # where the player is; the game's window follows
 
     def stair__high_water(p): ...                                 # a second picture of the room ``stair``
+    def leader(p, east, north, up): ...                           # who walks here, drawn your own way (else a blue figure)
 
 A function draws the whole room: call ``p.floor()`` for the plain floor. ``p.posts()`` puts the [[show]] rows over it, to see
-that the blocks and the rows agree. Points are (east, north, up), the plans' order; colors are "#rrggbb".
+that the blocks and the rows agree. Points are (east, north, up), the plans' order; colors are "#rrggbb". A whole zone drawn
+so: studies/zone-planning/trials/glasswick/sketch.py.
 """
 from __future__ import annotations
 
@@ -69,7 +71,8 @@ class Picture:
         import numpy as np
         rows = np.arange(self.h) / FINE
         t = np.clip(rows / max(self.eye.horizon, 1.0), 0, 1)[:, None, None]
-        self.rgb[:] = np.where((rows < self.eye.horizon)[:, None, None], rgb(top) * (1 - t) + rgb(low) * t, self.rgb)
+        # a few rows past the horizon, for the ground one draws ends short of it
+        self.rgb[:] = np.where(((rows < self.eye.horizon + 5) & (self.eye.horizon > 0))[:, None, None], rgb(top) * (1 - t) + rgb(low) * t, self.rgb)
 
     def dark(self, ambient=0.12):
         """A room lit by its lamps alone: call it first, then ``lamp``."""
@@ -106,7 +109,7 @@ class Picture:
         inside = (a >= -1e-6) & (b >= -1e-6) & (c >= -1e-6)
         if not inside.any():
             return None
-        near = a * w[0] + b * w[1] + c * w[2]
+        near = np.where(inside, a * w[0] + b * w[1] + c * w[2], 1.0)
         pos = (a * w[0])[..., None] * tri[0] + (b * w[1])[..., None] * tri[1] + (c * w[2])[..., None] * tri[2]
         return (slice(y0, y1), slice(x0, x1)), inside, near, pos / near[..., None]
 
@@ -182,6 +185,11 @@ class Picture:
         for a, b in zip(t, t[1:]):
             for d, e in zip(f, f[1:]):
                 self.face([at(a, d), at(b, d), at(b, e), at(a, e)], color, glow, new=False)
+
+    def disc(self, east, north, radius, up, color, squash=1.0, glow=False):
+        """A round patch on the ground; ``squash`` below 1 makes it shallower from south to north."""
+        t = [2 * math.pi * i / 32 for i in range(32)]
+        self.face([(east + radius * math.cos(a), north + radius * squash * math.sin(a), up) for a in t], color, glow)
 
     def card(self, east, north, up, shape, color, glow=False):
         """A flat figure that faces south: ``shape`` is [(east, up), ...] from its foot."""
@@ -261,11 +269,14 @@ class Picture:
             self.box(e - half, e + half, n - half, n + half, up, up + high, color)
             self.text((e, n - half, up + high + 45.0), str(s.get("what", "?")).split(",")[0], "#ffffff")
 
-    def leader(self):
+    def leader(self, own=None):
         """The leader, where the picture is looked at from."""
         spot = self.stand or _first_spot(self.zone, self.key)
         self.stand = tuple(float(v) for v in (*spot, 0.0)[:3])
-        self.person(*self.stand, color="#3f62a8")
+        if own is None:
+            self.person(*self.stand, color="#3f62a8")
+        else:
+            own(self, *self.stand)
 
     def plain(self):
         self.floor()
@@ -332,24 +343,31 @@ def _first_spot(zone, key):
     return C._spot(plan, key, "arrival 0") if plan is not None and 0 in plan.arrivals else (0.0, south + 1000.0, 0.0)
 
 
-def scenes(zone):
+def _own(zone):
+    """The functions of the zone's own sketch.py, by name."""
+    path = zone.dir / "sketch.py"
+    if not path.is_file():
+        return {}
+    spec = importlib.util.spec_from_file_location(f"zone_sketch_{zone.slug.replace('-', '_')}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return {name: fn for name, fn in vars(mod).items() if callable(fn) and getattr(fn, "__module__", None) == spec.name}
+
+
+def scenes(zone, own=None):
     """[(a room's key, what the picture shows, the function that draws it or None)], in the order of the rooms."""
-    path, own = zone.dir / "sketch.py", {}
-    if path.is_file():
-        spec = importlib.util.spec_from_file_location(f"zone_sketch_{zone.slug.replace('-', '_')}", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        for name, fn in vars(mod).items():
-            key, _, more = name.partition("__")
-            if callable(fn) and key in zone.rooms and getattr(fn, "__module__", None) == spec.name:
-                own.setdefault(key, []).append((more.replace("_", " "), fn))
-    return [(key, more, fn) for key in zone.order for more, fn in own.get(key, [("", None)])]
+    got = {}
+    for name, fn in (_own(zone) if own is None else own).items():
+        key, _, more = name.partition("__")
+        if key in zone.rooms:
+            got.setdefault(key, []).append((more.replace("_", " "), fn))
+    return [(key, more, fn) for key in zone.order for more, fn in got.get(key, [("", None)])]
 
 
-def picture(zone, key, fn=None):
+def picture(zone, key, fn=None, leader=None):
     p = Picture(zone, key)
     (fn or Picture.plain)(p)
-    p.leader()
+    p.leader(leader)
     return p
 
 
@@ -359,15 +377,15 @@ def draw(zone, keys=(), png=None):
     for k in keys:
         if k not in zone.rooms:
             raise R.ZoneError(f"no room is called {k}: one of {', '.join(zone.order)}")
-    cells = []
-    for key, more, fn in scenes(zone):
+    cells, own = [], _own(zone)
+    for key, more, fn in scenes(zone, own):
         if keys and key not in keys:
             continue
         r = zone.rooms[key]
         if r["camera"] not in zone.cameras:
             raise R.ZoneError(f"{key}: no camera is called {r['camera']}")
         note = f"{r['camera']}, {zone.cameras[r['camera']]['pitch']:.0f} degrees; {r.get('leader') or 'nobody'} leads"
-        cells.append((picture(zone, key, fn).image(), f"{r['title']}{f' ({more})' if more else ''}", note))
+        cells.append((picture(zone, key, fn, own.get("leader")).image(), f"{r['title']}{f' ({more})' if more else ''}", note))
     rows, wide = [[]], 0
     for c in cells:                                             # as many side by side as two wide canvases
         if rows[-1] and wide + c[0].width > 1536:

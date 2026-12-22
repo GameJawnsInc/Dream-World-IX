@@ -439,6 +439,16 @@ def test_a_room_only_a_scene_reaches_and_a_room_without_flags(tmp_path):
     assert z.flag_span == (12000, 12023) and z.flag_window("hub_after") is None and z.flag_window("cave") == (12016, 12023)
 
 
+def test_a_flag_that_a_beat_clears_gives_the_room_back(tmp_path):
+    """The glassworks plan: the furnaces are out for one night, and the next beat is in the lit room again."""
+    back = SOUND.replace('room = "hub_after"\nlight = "evening"\nwhat = "The square under water."', 'room = "hub_after"\nwhat = "Water."\nclears = ["flood"]\n\n[[beat]]\n'
+                         'id = "S05"\nroom = "hub"\nwhat = "Dry again."')
+    assert back != SOUND and not [str(f) for f in _run(tmp_path, back) if f.level != "note"]
+    assert any("which has been hub_after since" in f.text for f in _run(tmp_path, back.replace('\nclears = ["flood"]', "")))
+    late = back.replace('what = "Dry again."', 'what = "Dry again."\nneeds = ["flood"]')
+    assert any("no beat before it sets that, for good: one clears it again" in f.text for f in _run(tmp_path, late))
+
+
 def test_sun_is_promised_only_where_it_falls(tmp_path):
     away = SOUND.replace("sun = [0.40, 0.50, -0.77]", "sun = [0.30, -0.55, -0.78]")        # it travels south: that face is in its own shade
     assert any("is promised sun" in f.text for f in _run(tmp_path, away))

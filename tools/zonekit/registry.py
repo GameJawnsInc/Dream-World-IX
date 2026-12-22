@@ -55,7 +55,7 @@ OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a 
 COLUMNS = {
     "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
     "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags",
-    "beat": "id room leader light what needs sets needed",
+    "beat": "id room leader light what needs sets clears needed",
     "show": "room what at high from faces sunlit",
     "gap": "room what width cross",
     "pair": "rooms what first one_way unseen",
@@ -92,7 +92,7 @@ HOLDS = {
                         "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what show.room show.what "
                         "show.faces gap.room gap.what gap.cross pair.what pair.first battle.name battle.room flag.name flag.what"),
     "a list of names": (_words, "room.one_way pair.rooms"),
-    "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets pair.unseen"),
+    "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets beat.clears pair.unseen"),
     "a list of the game's room numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.mood"),
     "a place, [east, north, up]": (_point, "show.at"),
     'a place ([east, north] or "arrival 1") or a list of them': (
