@@ -68,6 +68,9 @@ steps = [
   { actor = "Steiner", walk = "steiner_back", with_prev = true },   # a few steps in, and no further
   { actor = "Ondine", turn = 64, with_prev = true },     # to where Freya will stand
   { actor = "player", turn = 192 },
+  { actor = "Ondine", say = "What of those who fled to Cleyra?", speaker = "Mother Ondine" },
+  { actor = "player", say = "...Cleyra is gone, Mother.", speaker = "[FRYA]" },
+  { wait = 45 },
   { actor = "player", say = "Burmecia is being rebuilt. You can all come down.", speaker = "[FRYA]" },
   { actor = "Ondine", say = "I believe you, child. That isn't the trouble.", speaker = "Mother Ondine" },
   { actor = "Ondine", say = "Every few nights there is grain at the shrine on the path, and lamp oil.", speaker = "Mother Ondine" },

@@ -19,7 +19,7 @@ import _scene  # noqa: E402
 ROOM = 31703
 OUT = HERE / "out" / "play_s03.json"
 LINES = [
-    "whole cloister is on alert", "stand by me", "being rebuilt", "isn't the trouble", "grain at the shrine",
+    "whole cloister is on alert", "stand by me", "fled to Cleyra", "Cleyra is gone", "being rebuilt", "isn't the trouble", "grain at the shrine",
     "isn't that generous", "the bridge is cut", "Corvin would strike first", "Madam, if I may", "May be anything",
     "knows something", "He hopes something", "find out what they want", "Wind's Mother",
 ]

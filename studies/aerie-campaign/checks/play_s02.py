@@ -19,8 +19,8 @@ import _scene  # noqa: E402
 ROOM = 31701
 OUT = HERE / "out" / "play_s02.json"
 LINES = [
-    "there's a knight", "Come here", "Freya Crescent", "what a relief", "good reason for bringing",
-    "atone for Brahne", "desolate ruin", "trust our oppressors", "not her mother", "bends to corruption",
+    "there's a knight", "Come here", "Freya Crescent", "what a relief", "Four years", "good reason for bringing",
+    "atone for Brahne", "gathering in Lindblum", "desolate ruin", "trust our oppressors", "not her mother", "bends to corruption",
     "Her heart is pure", "helping us here and now", "smoke and light signals", "waiting for orders",
     "trust of the diaspora", "go and investigate", "Ask Mother Ondine",
 ]

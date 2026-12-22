@@ -39,9 +39,7 @@ note = "- \"Not by Corvin. Not by the Burmecians at all.\" repeats what Steiner 
 
 [[verdict]]
 id = "S11"
-note = """
-- Steiner drops the "Queen" here: "by order of Garnet Til Alexandros XVII". He has it in S01.
-- Otherwise leave this one alone. The form is the best joke in the script, and S24 now brings it back."""
+note = "- Leave this one alone. The form is the best joke in the script, and S24 now brings it back."
 
 [[verdict]]
 id = "S12"
@@ -55,7 +53,6 @@ note = """
 id = "S13"
 note = """
 - Your part ends at "letting the wind speak for us". The lines after it are new.
-- "We stormed the north gate in Burmecia, with the two stone dragons" sounds as if the dragons helped. Try "We stormed the north gate of Burmecia. The one with the two stone dragons."
 - "We cut the bridge to lessen their fears": the Burmecians don't know who cut it, so it can't have calmed them. "We cut the bridge so nobody could ever order us across it" matches Freya's guess in S10.
 - Freya goes from the confession to the outpost very fast. A pause after "Why are you telling me this?" would help.
 - "whilst" is British.

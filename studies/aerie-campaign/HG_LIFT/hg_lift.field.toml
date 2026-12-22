@@ -71,7 +71,7 @@ steps = [
   { actor = "Sentry", say = "Halt! That armor... Alexandrian!", speaker = "Sentry" },
   { actor = "Steiner", animation = "salute" },
   { actor = "Steiner", say = "I am Adelbert Steiner, Captain of the Knights of Pluto.", speaker = "[STNR]" },
-  { actor = "Steiner", say = "Here by order of Queen Garnet Til Alexandros XVII─", speaker = "[STNR]" },
+  { actor = "Steiner", say = "Here by order of Queen Garnet Til Alexandros─", speaker = "[STNR]" },
   { actor = "Sentry", say = "An Alexandrian soldier, here, after what you lot have done?", speaker = "Sentry" },
   { actor = "player", path = [[-430, -960], "freya_between"] },   # off the jetty along its middle, then across
   { actor = "player", turn = 192 },
@@ -84,6 +84,7 @@ steps = [
   { actor = "player", say = "I had prayed the rumors were true, that Burmecians had taken refuge in the aerie.", speaker = "[FRYA]" },
   { actor = "player", say = "Who oversaw this exodus from Burmecia?", speaker = "[FRYA]" },
   { actor = "Sentry", say = "Mother Ondine. Up the stair, in the Bells.", speaker = "Sentry" },
+  { actor = "Sentry", say = "Most of our people fled to Cleyra. We never made it that far.", speaker = "Sentry" },
   { actor = "Sentry", say = "We managed to escape, albeit only with a small group...", speaker = "Sentry" },
   { actor = "Sentry", say = "...Escape the Alexandrian scourge, that is.", speaker = "Sentry" },
   { actor = "Steiner", say = "Brahne had come to forsake the very values of Alexandria.", speaker = "[STNR]" },
