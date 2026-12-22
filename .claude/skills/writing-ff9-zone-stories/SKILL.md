@@ -19,8 +19,8 @@ premise with no hole in it, a list of scenes the rooms can hold, a draft close t
    obvious way out, deletes whatever they have typed since. Compare the copy with your commit of their edits, save it to
    the main repository's `backups/`, and only then restore it and merge. Then ask them to reload the Screenplay tab.
 3. **Never re-polish a line the owner wrote.** Put a remark beside it, in `story.review.toml`, under the scene's id. The
-   script never reads that file. Ask them to reload the tab before they click Keep, Rework or Cut: it writes the copy it
-   opened with over yours, without asking.
+   script never reads that file. You may write there while the Screenplay tab is open: it takes your remarks in at its next
+   save and joins them to the owner's note line by line, so give each remark a line of its own.
 4. Read what they have already answered. A remark on S12 that they had turned down was offered again nine days later.
    Record question, answer and what was refused: about a line, beside the remark in `story.review.toml`; about the plan,
    in the README's table of decisions (Highgale's: SCRIPT.md, *Owner decisions*, and `.claude/rules/highgale-heights.md`).
