@@ -15,15 +15,17 @@ voices only, ROOST (S08, S09) holds a fight. One that reloads its room:
 ## 1. What the room must already give
 
 - **A mark for every stop, extras too**: `P.marker("corvin_meets", (-1250, -1800))` in the room's
-  `blockout/plans/<key>.py`. Wiring draws each as a person-high pole on the picture (`out/<key>/overlay.png`), so you
-  see who would stand behind a post. Highgale's scenes needed 13; its plans held one.
+  `blockout/plans/<key>.py`, then `py studies/<zone>/blockout/hm.py wire --room <key>`. That draws each as a person-high
+  pole on the picture (`out/<key>/overlay.png`), so you see who would stand behind a post, if `out/<key>/flat_art.png` is
+  there: `out/` is not in git, so copy it from the worktree that finished the room. Without it you get only `plan.png`,
+  from above. Highgale's scenes needed 13 marks; its plans held one.
 - **Floor for everybody at once, on one level, on the side the party comes from.** People have talked at 245 to 440
   apart. Five is the most on stage so far (S02); S20 and S21 want twelve, on a saddle with three marks.
-- **The speaker inside the game's window**, which follows the leader. Write a `[[show]]` row in `zone.toml`: `at` the
-  speaker's mark with the floor's height, `high = 530`, `from` where the leader stands at that line (`"arrival 1"`,
-  `"marker bridge_end"` or `[east, north]`). With one for S03, `py tools/zone.py check studies/<zone>` says that
-  Ondine stands at rows 116 to 185 and the game shows 148 to 371, so the scene opens by moving the view to her. Keep
-  people off the line from the camera to whoever is spoken to (in S04 Steiner first hid the Elder).
+- **The speaker inside the game's window**, which follows the leader. Write a `[[show]]` row in `zone.toml`: `room`,
+  `what`, `at` the speaker's mark with the floor's height, `high = 530`, `from` where the leader stands at that line
+  (`"arrival 1"`, `"marker bridge_end"` or `[east, north]`). With one for S03, `py tools/zone.py check studies/<zone>`
+  says that Ondine stands at rows 116 to 185 and the game shows 148 to 371, so the scene opens by moving the view to her.
+  Keep people off the line from the camera to whoever is spoken to (in S04 Steiner first hid the Elder).
 - **A trigger zone across the whole way**, for a scene that starts mid-room; S05's is 250 deep. Prove it from
   `ff9mapkit/` with `py -X utf8`. This prints a way through, then `None` with the zone closed:
 
@@ -73,6 +75,11 @@ print(pf.route(floor, here, beyond), pf.route_avoiding(floor, here, beyond, [zon
 Show what the first line is about, bring people in, let them talk, send everybody home. S03, shortened:
 
 ```toml
+[[cutscene]]
+actors = ["Ondine", "Steiner", "player"]     # everybody who walks, turns or speaks
+once = false
+requires_flag_clear = "ondine_asked"          # a [[flag]] row in this file gives its number
+set_flags = [{ flag = "ondine_asked", value = 1 }, { flag = "drip_ready", value = 1 }]
 steps = [
   { camera = "Ondine", frames = 40 },
   { actor = "Ondine", say = "Freya. Come and stand by me a moment.", speaker = "Mother Ondine" },
@@ -93,16 +100,22 @@ steps = [
 
 ## 4. Walks
 
-A blocked walker holds the scene forever, so mend every walk warning. Lint judges each leg from where the scene has
-put everybody by then: S03 had stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
+A blocked walker holds the scene forever, so mend every walk warning, except one that names somebody whose gate is closed
+while the scene plays: lint and the planner count every row (HM_ELDER has three such). Give that walk as a `path`, or it
+is bent round people who are not there. Lint judges each leg from where the scene has put everybody by then: S03 had
+stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
 
 - **Pass a standing person with 40 to spare beyond both bodies.** The leader reaches 96; party members, moogles and
-  the Burmecian child 56; soldiers and the Burmecian woman 80; `old_man`, `sand_oracle`, `black_mage` 104; a chest
-  160. So the leader's line runs 192 to 240 from a person. S01 froze on one with 1 to spare (0b83e5092).
+  the Burmecian child 56; soldiers and the Burmecian woman 80; `old_man`, `sand_oracle`, `black_mage` 104; `innkeeper`,
+  `granny`, `old_woman`, `high_priest` 128; a chest 160 (anybody else: `crowding.reach("npc", {"preset": "..."})`). So the
+  leader's line runs 192 to 264 from a person. S01 froze on one with 1 to spare (0b83e5092).
 - **Take a stair by its ends, in one `path`.** Line up about 200 before its top and leave by its foot. Its side has
   floor on both sides and still stops a walker (a8336fbd1), and each new step is a short halt. A plain `walk` finds
-  its own way round walls and people, but not round a stair's side.
-- **Start the leader's first walk with a point just inside the door she used**: lint walks her from the default spawn.
+  its own way round walls and round people at the spots in their rows, but not round a stair's side, nor round anybody the
+  scene has moved; and it bends round the room's default spawn when nobody stands there.
+- **Give the leader's first move as a `path`, never as a plain `walk`**, with its first point just inside the door she
+  used, or in the trigger zone. The build plans a `walk` from the room's default spawn, wherever she really stands: in
+  S05's zone one ran back up the stair first.
 - **Judge walks to a person yourself**, with `into` or without: they are neither routed nor checked. Corvin sent to
   `"@player"` straight off his ledge, over two terraces, passes lint; the same line to a point is warned about.
 - **Move a resident who stands in the way, in the plan.** Moving the Mother gave Corvin one straight leg (34ed4984f).
@@ -117,16 +130,18 @@ put everybody by then: S03 had stalled on Steiner, who stopped on Freya's line i
 - **Hold a pose with `stand`, and enter it with `via` in the same step**: `stand = "hiza_2", via = "hiza_1"` kneels,
   `stand = "idle", via = "hiza_3"` rises. An `animation` plays once and falls back to the idle, and as two steps the
   idle showed for a frame (cdb9f4754). Give the leader her idle back before the end.
-- **The view moves only where the painting is larger than the window**: 224 rows up and down on a 448-row canvas,
-  sideways only on a 768-wide one. A target further off is cut back to the edge without a word; S16's rising airship
-  gets 75 rows. Plan a long look with the room.
+- **The view moves only where the painting is larger than the window**: 224 rows up and down on a 448-row canvas, sideways
+  only on a 768-wide one. A target further off is cut back to the edge without a word. S16's rising airship gets 75 of the
+  tower's 224 rows only because its step says `height = 1200`: 3000 would reach the top of the painting. Plan a long look
+  with the room.
 - **Go along with a long walk**: `{ camera = "Corvin", follow = true, with_prev = true }`. A plain move runs ahead.
 - Sounds are picked by ear, by the owner; Highgale's scenes have none yet. No step changes the music, and none hands
   over an item: in the village a silent `[[on_entry]]` under the same flag gives it, and a line names it.
 
 ## 6. Endings, fights, and voices alone
 
-- Control and the view come back by themselves. Flags are written last: a load, or a lost fight, plays it all again.
+- Control and the view come back by themselves. What `set_flags` names is written last: a load, or a lost fight, plays it
+  all again. A `{ set_flag = [N, 1] }` step writes at once: put the flag for a win right after the `battle` step.
 - **Send everybody back to their `pos`** for the next visit: to a point or a mark, not to a name, which stops short.
 - **If the story moves somebody, add a second row under the opposite gate and reload the room**: `then_warp` to its
   own id. An entry scene then needs `once = false` and a gate that its own `set_flags` closes. With `once` it would
@@ -162,11 +177,14 @@ put everybody by then: S03 had stalled on Steiner, who stopped on Freya's line i
 
 A replay does not judge a pose, a route, the pace or the framing. It warps in, so real doors and the fade are untried,
 and no run on record plays S01 to S10 from door to door. Repeat it after any change to the room's floor, people or
-front pieces. To see a scene again by hand, clear its flag in the `~` menu (Flags, Bit, Set 0) and warp in.
+front pieces. To see a scene again by hand, put its gate back in the `~` menu (Flags, Bit) and warp in: Set 0 for one with
+`requires_flag_clear` or `flag`, Set 1 for one that waits for a flag (S04: 10417).
 
-- **The words are now in two files.** The room's copy plays; the script's is what the owner reads and edits. Change
-  both in one commit, with the replay (dfae94ff2). Nothing compares them: read every `say` of the two side by side.
-- **Write `# S03 "The Abbess" (story.toml)` right above the `[[cutscene]]`**: `py tools/zone.py status` counts wired
-  scenes by it. Say there what is not staged yet.
+- **The words are now in three places.** The room's copy plays, the script's is what the owner reads and edits, and
+  `checks/play_sNN.py` waits for a few words of each line. Change all three in one commit (dfae94ff2); on Highgale also
+  run `py studies/aerie-campaign/review/build_review.py`. Nothing compares them: read every `say` of script and room side
+  by side.
+- **Write `# S03 "The Abbess" (story.toml)` right above the `[[cutscene]]`**: `py tools/zone.py status studies/<zone>`
+  counts a scene as wired when a comment there has its id with its title. Say in it what is not staged yet.
 - Read all the scenes for steps the kit lacks and try those on a test room first. Then wire in the order of play,
   since later gates read earlier flags: one scene a commit, with its replay. A scene over two rooms waits for both.

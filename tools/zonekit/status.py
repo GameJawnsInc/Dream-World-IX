@@ -9,7 +9,7 @@ notes each kept a status of their own, and by the end of its art passes all thre
     leader      the [player] model of its logic file
     people, look-ats, scenes
                 how many [[npc]], [[event]] and [[cutscene]] rows the logic file has. A scene of story.toml counts as wired when
-                a comment in the logic file names it (``# S05 The Gust``), the habit both zones have
+                a comment at its [[cutscene]] names it with its title (``# S05 "The first gust"``), Highgale's habit
     in game     whether the id is registered in an installed mod folder
 
 Under the table: what is left, and the commits for this zone that stand on some branch and not in this checkout. (Two
@@ -36,7 +36,8 @@ def story_scenes(zone):
 
 
 def _wired(text, ids):
-    """The scene ids named in the comments right above a [[cutscene]] table, or inside it."""
+    """The scene ids that the comments right above a [[cutscene]] table, or inside it, name with their titles. A bare id there is
+    only spoken of ("her part of S15 is not staged yet")."""
     said, block, inside = [], [], False
     for line in text.splitlines():
         bare = line.strip()
@@ -50,7 +51,7 @@ def _wired(text, ids):
             block.append(bare)
         elif inside:
             said, block = said + block, []                      # comments between two lines of the table belong to it
-    got = set(re.findall(r"\bS\d\d[a-z]?\b", " ".join(said)))
+    got = set(re.findall(r'\b(S\d\d[a-z]?)\s+"', " ".join(said)))
     return [i for i in ids if i in got]
 
 

@@ -664,6 +664,12 @@ def test_people_are_known_by_name_and_strangers_refused():
         sizes.model("the ferryman's aunt")
 
 
+def test_a_scene_counts_as_wired_by_its_id_and_title():
+    text = ('# S01 "In" is a remark at the top of the file\n\n[field]\nid = 1\n\n# S08 "Red cloth", the fight, and S09 "The flock scatters". Not staged yet: her part\n'
+            '# of S15.\n[[cutscene]]\nonce = false\n\n[[npc]]\n# S10 "Cut" is spoken of here\nname = "x"\n')
+    assert status._wired(text, ["S01", "S08", "S09", "S10", "S15"]) == ["S08", "S09"]
+
+
 def test_status_names_the_work_that_only_another_branch_has(tmp_path):
     import subprocess
     d = _zone(tmp_path)
