@@ -76,6 +76,12 @@ serious ones: a story told half in the beats and half in `story.toml` (now one l
 the night, called wrong; a flag that the plan and a room's file set in two places. And the plan had no place for a new room that
 opens later: it has one now, `from` in that room's row.
 
+Two more looked at what those cures had brought. One planned a drowned abbey from the pages, built its twelve rooms, trod on every
+door and then made 164 small slips in it; the other told random stories, half in the beats and half in the script. Twelve
+findings, all worked in. The one to remember: the check's own advice, to shut a door for a time, had locked the party in for good,
+and nobody said so. Now it says until which flag, and once every room has its file it asks whether the party can get from one beat
+to the next.
+
 ## The original game's places
 
 `stock/stock_zones.py` measures them again from the install; `stock/rooms.tsv` is its output, one line a room. What a planner

@@ -2779,6 +2779,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].requires_flag_clear` | *(optional)* hide this row **once** story flag N is set. |
 | `options[].reply` | optional line shown after the player picks it. |
 | `options[].give_item` / `remove_item` / `gil` / `set_flag` | optional actions, same as `[[event]]` — `give_item`/`remove_item = ["Potion", 1]` (id or name; a trade row gives one item and takes another), `gil` negative charges, `set_flag` raises a story flag. |
+| `options[].set_flags` | *(optional)* several story bits at once, set or cleared: `[{ flag = <index\|name>, value = 0\|1 }, …]` (a bed that ends the night sets the morning's flag and clears the night's). `set_flag` takes one. |
 | `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
 | `options[].rename` | *(optional)* a character — a canon name (`"vivi"`, `"dagger"`…) or an id, custom `12`–`63` included — whose **rename screen** this row opens, starting from the current name, then returns here. Stock's own renamer sequence (Daguerreo's `Wait(5); Menu(1, 12 + id); Wait(10)`); a custom character's screen shows its `[[playable]]` `profile` and `rename_art`. |
 | `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to** — the World-Hub journey destination the choice launches. |
