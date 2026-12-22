@@ -346,10 +346,10 @@ lines = [
   {who = "Elder", do = "long wait", say = "...Then why have I been afraid to go and see it?"},
   {who = "Freya", say = "It won't be the city we left. But we mustn't let fear deter us."},
   {who = "Steiner", say = "Lady Freya..."},
-  {who = "Steiner", say = "When Burmecia fell, I was in Alexandria. I called it a foreign matter. I did nothing."},
+  {who = "Steiner", say = "When Burmecia fell, I was on the road with the princess. I called it a foreign matter. I did nothing."},
   {who = "Freya", say = "I know."},
-  {who = "Freya", say = "I know your intentions well, Steiner. We will deliver your pardon."},
-  {who = "Freya", say = "It must be that the deserters residing on the spur want nothing but to help the Burmecians they've scourged."},
+  {who = "Freya", say = "I know your intentions well, Steiner. You are here now."},
+  {who = "Freya", say = "First, let us see who is on that spur."},
   {who = "Elder", do = "to Steiner", say = "Young man. You're standing in my granddaughter's puddle."},
   {who = "Steiner", do = "look_surprised_1", say = "Wh... I... I beg your pardon!"},
 ]
