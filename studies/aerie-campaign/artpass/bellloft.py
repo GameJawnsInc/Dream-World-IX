@@ -143,6 +143,11 @@ def mb(mat, piece=0):
     return MBS.setdefault((mat, piece), B.MB())
 
 
+def none(_mat, _piece=0):
+    """A batch nobody builds: what is drawn into it takes its share of the random stream and is not in the picture."""
+    return B.MB()
+
+
 def stair_h(x):
     """The stair's ramp at x (the walkmesh's), carried on down past its foot."""
     return F * (x - SBX) / (SAX - SBX)
@@ -203,9 +208,19 @@ def build_walls():
     back = K.arcade_wall(mb, rng, (WEST - T, BACK), (EAST + T, BACK), F - 8.0, WALL_TOP, [(c - (WEST - T), w) for c, w in PLN.ARCHES_BACK],
                          SILL, CROWN, lichen=0.7, **kw)
     west = K.arcade_wall(mb, rng, (WEST, FRONT), (WEST, BACK + 2.0), F - 8.0, WALL_TOP, [(c - FRONT, w) for c, w in PLN.ARCHES_WEST],
-                         SILL, CROWN, lichen=0.9, **kw)
+                         SILL, CROWN, lichen=0.9, lobe=0.0, **kw)
     east = K.arcade_wall(mb, rng, (EAST, BACK + 2.0), (EAST, FRONT), F - 8.0, WALL_TOP, [(BACK + 2.0 - c, w) for c, w in PLN.ARCHES_EAST],
-                         SILL, CROWN, lichen=0.5, **kw)
+                         SILL, CROWN, lichen=0.5, lobe=0.0, **kw)
+    # (the scale pass: THE SIDE WALLS' ARCHES HAVE PLAIN HEADS. The scallop hangs 20 into the opening; the back arches show it
+    # face on, but the side walls are seen edge on, and there the hanging lobes cut the sunlit reveal behind them into a
+    # torn, toothed edge. And the sills' rolled edges are closed with a flat stone disc: ``arcade_wall`` caps the roll with a
+    # smooth-shaded fan, which came out black from this camera, an open pipe at each sill's near end)
+    for fr in west + east:
+        for sg in (-1.0, 1.0):
+            e = np.asarray(fr["c"], float) + np.asarray(fr["right"], float) * sg * (fr["w"] + 35.8) + np.asarray(fr["out"], float) * 26.0 - UP * 46.0 * 0.42
+            th = np.linspace(0.0, 2 * math.pi, 13)[:-1]
+            V = e + np.asarray(fr["out"], float) * (20.6 * np.cos(th))[:, None] + UP * (20.6 * np.sin(th))[:, None]
+            mb("dressed").add(V, hexc(K.BUR_STONE[0]) * 0.98, tris=[(0, q, q + 1) for q in range(1, 11)], smooth=False)
     # the roof's tie beam over the bell, wall to wall, on a stone corbel at each end
     oak = hexc("#5c5148")
     K.timber(mb("wood"), [(WEST - 20.0, BN, BEAM + 95.0), (EAST + 20.0, BN, BEAM + 95.0)], 170.0, 190.0, oak * rng.uniform(0.9, 1.05), rng=rng)
@@ -259,10 +274,11 @@ def build_stair():
               lichen=0.0)
     # the lamp on the stair: a Burmecian lamp in a niche in that wall (its flame in a stream of its own)
     flame = K.lamp_niche(mb, np.random.default_rng(3170341), (-610.0, wn, 148.0), (0.0, -1.0), w=104.0, h=132.0, lit=LAMPS)
-    # the rail along the well's back edge (front piece 11): a sole plate on the floor's edge, pegged posts, a newel
+    # the rail along the well's back edge (front piece 11): a sole plate on the floor's edge, pegged posts, a newel. Its top
+    # is 345 over the floor (the scale pass: it was 284, a person's thigh, over a drop of 330)
     p = PIECE["rail"]
     A.box(mb("wood", p), ((WEST + 0.0) / 2, wn + 13.0, F + 11.0), (0.0 - WEST + 8.0, 30.0, 24.0), pick(rng, K.POLE, 1, 0.05)[0] * 0.8)
-    K.pegged_rail(mb, rng, (WEST + 26.0, wn + 13.0), (-30.0, wn + 13.0), F + 22.0, height=262.0, spacing=150.0, rails=(0.48,), piece=p)
+    K.pegged_rail(mb, rng, (WEST + 26.0, wn + 13.0), (-30.0, wn + 13.0), F + 22.0, height=323.0, spacing=150.0, rails=(0.48,), piece=p)
     return flame
 
 
@@ -277,10 +293,19 @@ def build_section(joints):
     def top(s):
         return tread_top(LOW_X - 10.0 + s)
     a, b0, b1 = (LOW_X - 10.0, SAWN), (0.0, SAWN), (-LOW_X + 10.0, SAWN)
-    K.sawn_face(mb, rng, a, b0, -440.0, MONK_TOP, top=top, breaks=brk, age="monk", shade=0.56, piece=p)
-    K.sawn_face(mb, rng, a, b0, MONK_TOP, F, top=top, breaks=brk, age="monk", course=(84.0, 100.0), shade=0.5, piece=p)
-    K.sawn_face(mb, rng, b0, b1, -440.0, MONK_TOP, age="monk", shade=0.56, piece=p)
-    K.sawn_face(mb, rng, b0, b1, MONK_TOP, F - 94.0, age="monk", course=(84.0, 100.0), shade=0.5, piece=p)
+    K.sawn_face(none, rng, a, b0, -440.0, MONK_TOP, top=top, breaks=brk, age="monk", shade=0.56, piece=p)
+    K.sawn_face(none, rng, a, b0, MONK_TOP, F, top=top, breaks=brk, age="monk", course=(84.0, 100.0), shade=0.5, piece=p)
+    K.sawn_face(none, rng, b0, b1, -440.0, MONK_TOP, age="monk", shade=0.56, piece=p)
+    K.sawn_face(none, rng, b0, b1, MONK_TOP, F - 94.0, age="monk", course=(84.0, 100.0), shade=0.5, piece=p)
+    # ONE FACE FROM SIDE TO SIDE (the scale pass). It was built in two halves that met at x = 0, the stair's head, each with
+    # course lines, stones and tones of its own (the four calls above, drawn into nothing now): a hard upright line down
+    # the middle of the picture where every course stopped and changed. The courses run through now
+    r1 = np.random.default_rng(3170351)
+
+    def top1(s_):
+        return min(top(s_), F) if LOW_X - 10.0 + s_ < 0.0 else F - 94.0
+    K.sawn_face(mb, r1, a, b1, -440.0, MONK_TOP, top=lambda s_: min(top1(s_), MONK_TOP), breaks=brk + [-LOW_X + 10.0], age="monk", shade=0.56, piece=p)
+    K.sawn_face(mb, r1, a, b1, MONK_TOP, F, top=top1, breaks=brk + [-LOW_X + 10.0], age="monk", course=(84.0, 100.0), shade=0.53, piece=p)
     # the floor in section: the boards' ends on a wall plate
     A.box(mb("wood", p), ((0.0 + b1[0]) / 2, SAWN + 11.0, F - 59.5), (b1[0], 24.0, 71.0), hexc("#6d6258") * rng.uniform(0.95, 1.05))
     ends = ["#a9a092", "#9f9688", "#b2a99b", "#978e81"]
@@ -304,12 +329,14 @@ def build_corner():
     B.tube(mb("cloth", pd), [(818.0, -700.0, top + 3.0), (842.0, -662.0, top + 9.0)], [1.4, 3.2], hexc("#d9d2be"), sides=5)                  # the pen
     B.lathe(mb("clay", pd), [(15.0, 0.0), (20.0, 6.0), (23.0, 40.0), (25.0, 48.0), (21.0, 48.0), (18.0, 8.0)], (733.0, -545.0, top), pick(rng, K.CLAY, 1, 0.04)[0], segs=12)   # the cup
     flame = A.candle(B, mb, np.random.default_rng(3170361), (752.0, -812.0, top), h=84.0, r=11.0, lit=LAMPS, piece=pd)
-    K.plank_bed(mb, rng, (PLN.COT[0] + 10.0, PLN.COT[2] + 10.0, min(PLN.COT[1], EAST) - 8.0, PLN.COT[3] - 10.0), F, height=200.0, piece=pb)
+    # 550 long (the scale pass; it was 480, and she is 530 tall): its foot toward the front wall, which the saw took, 34 off it
+    K.plank_bed(mb, rng, (PLN.COT[0] + 10.0, FRONT + 34.0, min(PLN.COT[1], EAST) - 8.0, PLN.COT[3] + 34.0), F, height=200.0, piece=pb)
     # the rug: one, Burmecian, blue and saffron (the blockout's two were brick red)
     K.rug(mb, np.random.default_rng(3170362), (250.0, -1250.0), (560.0, 380.0), yaw=0.05, z=F + 4.0)   # (at F two cupped boards came through it)
     # the telescope in the right-hand arch, pointed at the Spur's tower; its stool; her cloak on a peg between the arches
-    aim = np.array(TELESCOPE_AIM) - np.array([TELESCOPE[0], TELESCOPE[1], F + 490.0])
-    K.telescope(mb, np.random.default_rng(3170363), (TELESCOPE[0], TELESCOPE[1], F), aim, head=490.0, length=440.0)
+    # (its yoke 410 up, was 490: the eyepiece was 511 over the floor and a person's eye is at 400; now it is at 431)
+    aim = np.array(TELESCOPE_AIM) - np.array([TELESCOPE[0], TELESCOPE[1], F + 410.0])
+    K.telescope(mb, np.random.default_rng(3170363), (TELESCOPE[0], TELESCOPE[1], F), aim, head=410.0, length=440.0)
     K.stool(mb, rng, (772.0, 78.0, F))
     K.cloak_on_peg(mb, np.random.default_rng(3170364), (280.0, BACK, F + 690.0), (0.0, -1.0), length=370.0, width=138.0,
                    colours=["#a4a7ad", "#9a9da3", "#aeb1b7"])

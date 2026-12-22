@@ -365,6 +365,29 @@ def rock_far(x, n):
 
 
 CLIFF_VALUE = 0.9
+# THE SCALE PASS. The two tiers' tops ran on the face's own relief (joints 16 to 50 deep cut to the very rim) and the shelf
+# laid on them could not follow: a rim torn like cloth, with saw teeth. The relief comes in over this much under each rim now
+RIM = (70.0, 110.0)
+# and THE FORECOURT'S CORNER: under the lip's bed the face stands back 140 to 240, more than its corners are round (46), so
+# at the two corners of the front the sheet folded through itself, a crumpled crease from the lip to the picture's foot.
+# The face is left out there and a BUTTRESS of the same beds stands in its place, 100 back from the lip, square-cornered
+BUTTRESS = [(900.0, -980.0), (770.0, -1340.0), (965.0, -1365.0), (1227.0, -1069.0), (1236.0, -760.0), (1080.0, -700.0)]
+BUTT_TOP = 205.0                    # inside the lip's own bed (its underside is about 182)
+
+
+def buttress(mb, rng):
+    """The front's corner under the lip (``BUTTRESS``, plan points; its seam at the back, inside the rock)."""
+    a, b = np.asarray(BUTTRESS[-1]), np.asarray(BUTTRESS[0])
+    ring = [tuple((a + b) / 2)] + BUTTRESS + [tuple((a + b) / 2)]
+    st = cliff_strata(rng, BUTT_TOP + 2100.0, length_of(ring), z0=-2100.0, joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0,
+                      sheer=0.8, flutes=0.0, out=(-14.0, 18.0), rain=0.9, **dict(THIN_HANG, band=(60.0, 230.0), proud=0.0, cracks=0.2))
+    K.cliff(mb, rng, ring, -2100.0, BUTT_TOP, side="right", st=st, batter=0.012, relief=12.0, facets=(260.0, 600.0), corner=12.0, step=9.0, lichen=0.1, streaks=0.6,
+            shade=(H - 40.0, -1500.0, 0.8), value=CLIFF_VALUE)
+
+
+def off_corner(x, n, h):
+    """What the front's face keeps: everything but the corner the buttress stands in, under the lip's bed."""
+    return ~((h < 172.0) & (x > 830.0) & (n < -800.0))
 # the shoulder's shelf tops (not its faces): the Spur's grade warms limestone to the swept earth's sand, and the
 # tops lie in the sun beside the forecourt; a little darker and a little cooler, they read as rock beside the earth
 SHELF_TINT = np.array([0.80, 0.83, 0.90])
@@ -379,11 +402,14 @@ def build_faces():
     st = cliff_strata(rng(10), H + 1700.0, length_of(LIP_F), z0=-1700.0, profile=prof, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9,
                      joint=(320.0, 1500.0), joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
     FACES["front"] = K.cliff(mb, rng(1), LIP_F, -1700.0, fh, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=46.0, step=9.0,
-                             pin=42.0, lichen=0.1, streaks=0.6, shade=(H - 40.0, -1500.0, 0.8), value=CLIFF_VALUE)
+                             pin=42.0, lichen=0.1, streaks=0.6, shade=(H - 40.0, -1500.0, 0.8), value=CLIFF_VALUE, keep=off_corner)
+    buttress(mb, rng(18))
     # ... and under THAT face's hem, round the forecourt's south-east corner and along its east side, the same rock on down
     # to the Mist (past that corner the camera looks under a face 1,700 deep, and the Mist's light showed there as a
     # white sliver: 0 on ``art.py seams``)
-    deep = [(560.0, -1520.0), (1000.0, -1445.0), (1290.0, -1100.0), (1310.0, 40.0), (1335.0, 170.0)]
+    # (the scale pass: its line stood outside the face it goes on from, and its hem curled out past the corner like a lifted
+    # sheet: inside the buttress now)
+    deep = [(560.0, -1400.0), (930.0, -1330.0), (1190.0, -1045.0), (1205.0, 40.0), (1230.0, 170.0)]
     st = cliff_strata(rng(17), 2700.0, length_of(deep), z0=MIST - 400.0, proud_out=(26.0, 60.0), flutes=0.3, out=(-20.0, 26.0), rain=0.9, joint=(320.0, 1500.0),
                      joint_depth=16.0, joint_width=11.0, soft=0.25, crack_step=30.0, sheer=0.8, **THIN_HANG)
     K.cliff(mb, rng(7), deep, MIST - 400.0, -1420.0, side="right", hang=True, st=st, batter=0.05, relief=40.0, facets=(300.0, 900.0), corner=60.0, step=26.0, pin=42.0,
@@ -403,7 +429,7 @@ def build_faces():
     # (the fourth polish: square slabs on both tiers, ``SlabBeds``; ``slab 0`` = hard beds)
     st = slab_strata(rng(14), T1 + H + 40.0, length_of(SH1), z0=-14.0, proud_out=(30.0, 64.0), **dict(BED, band=(30.0, 120.0), out=(-34.0, 40.0), proud=0.3, tones=0.2, cracks=0.25, crack_step=12.0))
     f1 = K.cliff(mb, rng(4), SH1, lambda x, n: fh(x, n) - 14.0, lambda x, n: fh(x, n) + T1, side="right", batter=0.1, relief=30.0, facets=(260.0, 700.0), corner=10.0,
-                 st=st, step=9.0, lichen=0.3, streaks=0.9, value=CLIFF_VALUE)
+                 st=st, step=9.0, lichen=0.3, streaks=0.9, value=CLIFF_VALUE, pin_top=RIM[0])
     FACES["sh1"] = f1
     e1 = top_edge(f1, lambda x, n: fh(x, n) + T1)
 
@@ -417,10 +443,11 @@ def build_faces():
         x, n = np.asarray(x, float), np.asarray(n, float)
         return np.where(n < 160.0, shelf1(x, n) - 14.0, np.where(x > -2070.0, H - 14.0, TA - 14.0))
     st = slab_strata(rng(15), T2 + 60.0, length_of(SH2), z0=0.0, proud_out=(30.0, 64.0), **BED)
-    f2 = K.cliff(mb, rng(5), SH2, foot2, top2, side="right", batter=0.07, relief=60.0, facets=(280.0, 800.0), corner=70.0, st=st,
-                 step=12.0, lichen=0.25, streaks=1.0, value=CLIFF_VALUE, far=rock_far)
+    kw2 = dict(side="right", batter=0.07, relief=60.0, facets=(280.0, 800.0), corner=70.0, st=st, step=12.0, lichen=0.25, streaks=1.0, value=CLIFF_VALUE, far=rock_far)
+    f2 = K.cliff(mb, rng(5), SH2, foot2, top2, pin_top=RIM[1], **kw2)
     FACES["sh2"] = f2
     e2 = top_edge(f2, top2)
+    e2_old = top_edge(K.cliff(lambda *_a: B.MB(), rng(5), SH2, foot2, top2, **kw2), top2)      # what the plants on it were chosen by
     poly = [tuple(p) for p in e2[::3]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]
     K.plan_floor(mb, poly, lambda X, N: top2(X, N) - 3.0 - 9.0 * K.limestone_floor(X, N, seed=31, joints=0.8)[1], lambda X, N: shelf_col(31, 0.15)(X, N) * 0.8, step=25.0, uv=lambda X, N: np.stack([(rock_far(X, N) > 0).astype(float), rock_far(X, N)], -1))
     # ---- the Yard's first tier (its SH_A), from the knob's back face north
@@ -453,7 +480,7 @@ def build_faces():
         K.rubble(mb, rr, pts[k // 2 + k // 5: k // 2 + k // 5 + 18], size=(30.0, 80.0))
         K.cushions(mb, rr, pts[k // 2 + k // 5 + 18:], size=(16.0, 36.0))
     top = np.array([(x_, n_, float(top2(x_, n_)) - 2.0) for x_, n_ in zip(rr.uniform(-2300.0, -1150.0, 44), rr.uniform(-1150.0, 600.0, 44))])
-    top = np.array([p for p in top if bool(inside(p[0], p[1], [tuple(q) for q in e2[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
+    top = np.array([p for p in top if bool(inside(p[0], p[1], [tuple(q) for q in e2_old[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
                     and float(np.hypot(*np.subtract(nearest_on(SH2, np.array(p[0]), np.array(p[1])), (p[0], p[1])))) > 190.0])
     if len(top):
         K.tufts(mb, rr, top[::2], size=(45.0, 95.0))
@@ -462,7 +489,7 @@ def build_faces():
     # the knob's top (the ridge over the crest): its own stream, so nothing else moves. Bare, it was one pale slab
     rk = np.random.default_rng(31710191)
     knob = np.array([(x_, n_, float(top2(x_, n_)) - 2.0) for x_, n_ in zip(rk.uniform(-1480.0, -960.0, 60), rk.uniform(-900.0, -60.0, 60))])
-    knob = np.array([p for p in knob if bool(inside(p[0], p[1], [tuple(q) for q in e2[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
+    knob = np.array([p for p in knob if bool(inside(p[0], p[1], [tuple(q) for q in e2_old[::6]] + [(-6500.0, 10700.0), (-6500.0, -1300.0)]))
                      and float(np.hypot(*np.subtract(nearest_on(SH2, np.array(p[0]), np.array(p[1])), (p[0], p[1])))) > 110.0])
     if len(knob):
         K.tufts(mb, rk, knob[::3], size=(40.0, 85.0))
@@ -838,16 +865,17 @@ def build_court():
     line = f.line - f.nrm * 24.0
     keep = [tuple(p) for p in line if p[0] > PM.RAMP_A[0] + 60.0 and p[1] < -40.0]
     K.white_kerb(mb, rng, keep, z=lambda x, n: float(fh(x, n)) - 2.0, spacing=124.0, size=low)
-    # the lectern (north of the floor's edge, against the wall's foot east of the gate)
+    # the lectern (north of the floor's edge, against the wall's foot east of the gate). Its board 290 up (the scale pass: at 341 it was
+    # at the sentry's shoulder)
     lx, ln = 900.0, PM.COURT_N + 60.0
     wood = mb("wood")
     for sx in (-66.0, 66.0):
-        K.timber(wood, [(lx + sx, ln, H - 10.0), (lx + sx, ln, H + 318.0)], 26.0, 26.0, pick(rng, K.SHIP_TIMBER, 1, 0.05)[0], rng=rng)
+        K.timber(wood, [(lx + sx, ln, H - 10.0), (lx + sx, ln, H + 268.0)], 26.0, 26.0, pick(rng, K.SHIP_TIMBER, 1, 0.05)[0], rng=rng)
     K.timber(wood, [(lx - 66.0, ln, H + 120.0), (lx + 66.0, ln, H + 120.0)], 20.0, 20.0, pick(rng, K.SHIP_TIMBER, 1, 0.05)[0], rng=rng)
-    A.box(wood, (lx, ln - 6.0, H + 330.0), (196.0, 132.0, 22.0), pick(rng, K.SILVER, 1, 0.04)[0])
-    top = K.open_ledger(mb, rng, (lx - 6.0, ln - 8.0, H + 341.0), size=(164.0, 112.0), yaw=0.0, rows=9)
-    K.rubble(mb, rng, [(lx + 48.0, ln + 2.0, float(np.asarray(top).reshape(-1)[-1]) if np.ndim(top) else H + 356.0)], size=(15.0, 21.0))
-    where("the log", (lx, ln, H + 345.0))
+    A.box(wood, (lx, ln - 6.0, H + 280.0), (196.0, 132.0, 22.0), pick(rng, K.SILVER, 1, 0.04)[0])
+    top = K.open_ledger(mb, rng, (lx - 6.0, ln - 8.0, H + 291.0), size=(164.0, 112.0), yaw=0.0, rows=9)
+    K.rubble(mb, rng, [(lx + 48.0, ln + 2.0, float(np.asarray(top).reshape(-1)[-1]) if np.ndim(top) else H + 306.0)], size=(15.0, 21.0))
+    where("the log", (lx, ln, H + 295.0))
     # the boot-scraper: an iron blade between two stubs, left of the gateway
     sxp = W_POST - 150.0
     for dx in (-40.0, 40.0):
@@ -875,6 +903,8 @@ Y_FRONT, Y_EAST, Y_BACK, Y_WEST = YP.FRONT, YP.EAST, YP.BACK, YP.WEST
 TER_X, TER_W, TER_STEP = 1950.0, 275.0, 200.0                            # the Yard's terraces (artpass/yard.py's own numbers)
 TER_S, TER_N = -1350.0, 1100.0
 Y_HEARTH = (1300.0, 1640.0)
+# the scale pass's sizes (artpass/yard.py's CABIN_DOOR, HULL_DOOR, TAFFRAIL, FORGE_LOW: the two rooms draw one camp)
+CABIN_DOOR, HULL_DOOR, TAFFRAIL, FORGE_LOW = (300.0, 620.0), (300.0, 620.0), 300.0, 60.0
 DR = YP.DRILL
 TRACK = (DR[0] + 215.0, DR[1] + 215.0, DR[2] - 215.0, DR[3] - 215.0)
 YP_RUT = [(0, -2760), (30, -2100), (330, -1700), (1150, -1540), (1450, -1300), (1490, -200), (1470, 700), (1300, 1150), (1190, 1340)]   # artpass/yard.py's RUT
@@ -984,7 +1014,7 @@ def build_camp():
     # ---- the hull, keel up, its stripped ribs toward the gate; the roster board at their foot
     rng = np.random.default_rng(317114)
     Hh = K.upturned_hull(cmb, rng, (YP.HULL_X, YP.HULL_N0), yaw=YP.HULL_YAW, length=YP.HULL_LEN, beam=YP.HULL_BEAM, height=YP.HULL_H, strip=HULL_STRIP, light=1.3,
-                         stripe_row=2)
+                         stripe_row=2, door=HULL_DOOR)
     Rm = A.rot("Z", Hh.yaw)
     wood = cmb("wood")
     ra, rl = 300.0, -60.0
@@ -996,11 +1026,11 @@ def build_camp():
     where("the hull's bow", np.asarray(Hh.at(0.0, YP.HULL_LEN, 300.0), float) + CAMP)
     # ---- the stern cabin
     rng = np.random.default_rng(317115)
-    C = K.stern_cabin(cmb, rng, YP.CABIN, yaw=YP.CABIN_YAW, roll=YP.CABIN_ROLL, width=YP.CABIN_W, depth=YP.CABIN_D, door_v=YP.DOOR_V)
+    C = K.stern_cabin(cmb, rng, YP.CABIN, yaw=YP.CABIN_YAW, roll=YP.CABIN_ROLL, width=YP.CABIN_W, depth=YP.CABIN_D, door_v=YP.DOOR_V, door=CABIN_DOOR, rail=TAFFRAIL)
     where("the cabin's stern, its head row", np.asarray(C["p"](0.0, -YP.CABIN_D / 2, 600.0), float) + CAMP)
     # ---- the forge (cold here: its fire is the Yard's lamp, and nothing of it would show from this side but a spark)
     rng = np.random.default_rng(317116)
-    K.forge_shed(cmb, rng, YP.FORGE, hearth=Y_HEARTH, lit=False)
+    K.forge_shed(cmb, rng, YP.FORGE, hearth=Y_HEARTH, lit=False, low=FORGE_LOW, snug=True)
     # ---- past the east kerb: the washing lines, the sword dummies
     rng = np.random.default_rng(317117)
     for (n, x1, kinds) in ((-2220.0, 2310.0, ("tabard", "tabard", "shirt", "tabard")), (-1870.0, 2320.0, ("tabard", "shirt", "tabard", "tabard")),
@@ -1008,7 +1038,9 @@ def build_camp():
         for (x, nn) in ((1752.0, n), (x1, n - 270.0)):
             B.tube(wood, [(x, nn, -20), (x, nn, 640)], [15, 11], pick(rng, K.SPAR, 1, 0.05)[0], sides=6, rng=rng)
             K.whitewash_band(cmb, rng, (x, nn, 0.0), 14.0, 120.0)
-        K.uniform_line(cmb, rng, (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=34.0, first=0, kinds=kinds, width=(120.0, 112.0))
+        # (the scale pass: grown soldiers' tabards, the Yard's own; the old ones still draw their numbers)
+        K.uniform_line(lambda *_a: B.MB(), rng, (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=34.0, first=0, kinds=kinds, width=(120.0, 112.0))
+        K.uniform_line(cmb, np.random.default_rng(int(3171170 - n)), (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=30.0, first=0, kinds=kinds, width=(160.0, 150.0))
     for n in (-760.0, -500.0, -240.0):
         x = 1832.0
         top = np.array([x + rng.uniform(-28, 34), n + rng.uniform(-22, 22), 500.0])

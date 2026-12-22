@@ -118,10 +118,7 @@ def build_shrine_far():
     rng = np.random.default_rng(317091)
     G._pale = GG.NEAR_PALE
     try:
-        sx, sn = float(GG.SP.SHRINE[0]), 325.0
-        sh = K.roofed_shrine(G.mb, rng, (sx, sn, GG.HS), (290.0, 180.0), plinth=56.0, step=None, posts=300.0, post=(18.0, 15.0), inset=36.0, cap=190.0, scale=40.0,
-                             finial=34.0)
-        K.cairn(G.mb, rng, sh["at"](0.0, 78.0), height=205.0, r=84.0, rag=False, colours=K.MONK_STONE)
+        sh = G.shrine_roof(rng)
         where("the Shrine's roof tip", sh["tip"], shrine=True)
     finally:
         G._pale = 0.0
@@ -248,7 +245,7 @@ def build_east():
 
 
 # --------------------------------------------------------------------------- the two flights
-STEPS_K, FLIGHT_K = 12, 6         # the long flight's treads (this room's own: LONG), and kit.rock_steps' count for the winch flight's rise of 350
+STEPS_K, FLIGHT_K = 9, 6          # (the scale pass: 12 treads were 37 a rise beside a person of 530; 9 are 50) the long flight's treads (this room's own: LONG), and kit.rock_steps' count for the winch flight's rise of 350
 LONG = dict(steps=STEPS_K, kerb="blocks", kerb_size=(38.0, 16.0), drop=6.0)
 
 
@@ -473,7 +470,18 @@ def build_lights():
 
 
 def main():
-    G.near_rock(cuts=False, faces=NEAR_FACES)  # (the Shrine's flight and cleft are its scene's own: closed here)
+    # (the scale pass: the Shrine's flight and the Windpipe's mouth, drawn as that room draws them. They were closed here,
+    # and the shelf under the saddle had no way down to it and no door)
+    G.near_rock(faces=NEAR_FACES)
+    G.flight()
+    # the top landing's south-west corner: its low west wall ended over the rim in a hanging rag of the mesh. A square pier
+    xw, ns = GG.X_WALL, GG.from_watch((0.0, float(GG.WP.TOP_S)))[1]
+    # of the bed's blocks stands over it (inside the kerb's line; the rim's floor runs 50 on in front of it)
+    rng, edges = G.rng(95), np.array([GG.H_RIM - 14.0, GG.H_RIM + 132.0, GG.H_RIM + 226.0, GG.H_RIM + 352.0, GG.H_TOP - 4.0])
+    K.stones(G.mb("rock", PIECE["pier"]), [(xw - 14.0 + rng.uniform(-4, 4), ns + 34.0 + rng.uniform(-5, 5), (a + b) / 2) for a, b in zip(edges[:-1], edges[1:])],
+             [(142.0 + rng.uniform(-6, 8), 168.0 + rng.uniform(-6, 8), b - a - 5.0) for a, b in zip(edges[:-1], edges[1:])], rng.normal(0, 0.02, 4),
+             pick(rng, K.LIME_BEDS, 4, 0.04), rng, chip=0.05, top=1.04)
+    G.cleft(beds=SlabBeds)
     G.far_rock(high=THIN, steps=LONG, hang=HANG, high_face=HARD_WALL, faces=FAR_FACES, floor=FLOOR)
     # (the hanging cliff's first 60 lie inside the winch flight's east side: at the rim's height they were a block of
     # the terrace standing in the stair, the owner's "terrace peeking out"; there the face tops at the ledge)

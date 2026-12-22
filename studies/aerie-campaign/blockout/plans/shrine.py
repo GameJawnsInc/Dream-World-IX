@@ -88,7 +88,11 @@ P.wall_line([F(-200.0), F(FACE_LEN + 30.0)])             # the face between them
 # saddle, straight away from the camera, so its floor and its dark end show (a slot running square into the face, north
 # west, was hidden behind its own south-west wall and a walker in it was drawn over the rock). The notch in the saddle
 # is 40 wider each side than the slot's floor, so its walls stand between the two heights.
-CLEFT_U, CLEFT_HW, CLEFT_IN = 560.0, 140.0, 520.0
+# (THE SCALE PASS: a person is 530 to the hat's tip and the saddle is only 400 over the shelf, so whoever stood in this
+# mouth stood a head taller than it. The slot is 60 wider, east only, and a BROW of rock stands over it on the saddle's
+# rim: two outcrops, one on each side, and a slab wedged across them, its underside BROW_H over the shelf.)
+CLEFT_U, CLEFT_HW, CLEFT_IN = 600.4, 170.0, 420.0         # (420 in, not 520: the saddle must keep a way 230 wide past its end to the prow)
+BROW_H = 620.0                                           # the clear height of the Windpipe's mouth
 MOUTH = F(CLEFT_U)                                       # where the slot's middle meets the face
 CLEFT_X0, CLEFT_X1 = MOUTH[0] - CLEFT_HW, MOUTH[0] + CLEFT_HW
 CLEFT_END = MOUTH[1] + CLEFT_IN                          # its north end, in under the saddle
@@ -105,6 +109,12 @@ CLEFT = [(CLEFT_X0, face_z(CLEFT_X0) - 60), (CLEFT_X1, face_z(CLEFT_X1) - 60), (
          (CLEFT_X0, CLEFT_END)]                          # its floor, run out past the face onto the shelf
 P.terrace(CLEFT, H_SHELF)
 
+# the brow's two feet: the west one on the rim of rock between the flight and the cleft (never floor), the east one on
+# the corner between the cleft and the prow (cut out of the saddle's floor here)
+BROW_W = [(CLEFT_X0, face_z(CLEFT_X0) - 50.0), F(323.0, 24.0), F(323.0, -250.0), (CLEFT_X0, face_z(CLEFT_X0) + 300.0)]
+BROW_E = [(35.0, -1318.0), (CLEFT_X1, face_z(CLEFT_X1) - 50.0), (CLEFT_X1, face_z(CLEFT_X1) + 200.0), (35.0, -1150.0)]
+P.walk.cut_poly([(CLEFT_X1 + 20, face_z(CLEFT_X1) + 40), (65.0, face_z(65.0) + 20), (65.0, -1120.0), (CLEFT_X1 + 20, -1120.0)])
+
 # the flight down the face, at the shelf's south-west end; the rim between it and the cleft is rock, not floor
 RIM_ROCK = [F(320.0, -330.0), (CLEFT_X0 - 40, F(320.0, -330.0)[1]), (CLEFT_X0 - 40, face_z(CLEFT_X0 - 40) + 20),
             F(320.0, 25.0)]
@@ -116,7 +126,7 @@ P.stair(STAIR[0], STAIR[1], H_SADDLE, H_SHELF, 150)
 # the shrine: a roofed stone cairn against the cliff at the back of the saddle; nobody walks under its roof
 SHRINE = (-550.0, 330.0)                                 # the cairn's centre
 SHRINE_FRONT = 130.0                                     # its roof's front edge
-P.walk.cut_poly(L.rect(SHRINE[0] - 330, SHRINE_FRONT, SHRINE[0] + 330, 600))
+P.walk.cut_poly(L.rect(SHRINE[0] - 380, SHRINE_FRONT, SHRINE[0] + 340, 600))   # (east only to the plinth: the strip by the gorge must stay 200 wide, at 160 a walker who squeezes in cannot turn back)
 FLAGPOLE = (-1100.0, 430.0)                              # the prayer-flag pole, against the cliff west of the shrine
 
 # ---- the bridge: from the prow's east end across the gorge to the far anchor post (none of it walkable). What is left
@@ -132,6 +142,9 @@ BRIDGE_DIR = BRIDGE_DIR / BRIDGE_LEN
 POSTS = [(PROW_E - 80.0, PROW_S + 90.0), (PROW_E - 80.0, PROW_N - 90.0)]   # the near anchor posts, south and north
 for p in POSTS:
     P.walk.cut_disc(p, 60)
+# the prow's south corner, between the brow's east foot and the south post, is 125 wide: a walker squeezed in and could not
+# turn back (the walk of 2026-12-21), so it is no floor
+P.walk.cut_poly(L.rect(0, PROW_S - 20, PROW_E + 10, PROW_S + 125))
 
 # ---- doors
 P.exit("to_ledge", L.door_zone("west", -600, 300, 330)(-1380))
@@ -163,7 +176,11 @@ P.piece(11, "post_n", POSTS[1])
 # (the art pass: the blue rag on its stick at the cleft's mouth stands on the rim of rock between the flight and the
 # cleft, and whoever stands on the saddle north of it is behind it)
 RAG = (-566.0, -1640.0)
-P.piece(12, "rag", RAG)
+P.piece(12, "rag", (-590.0, -1790.0))         # (the scale pass: its stick stands on the brow, so it sorts with it)
+# (the scale pass: the brow over the Windpipe's mouth stands before whoever is in the slot and whoever is on the saddle
+# behind it)
+P.piece(13, "brow", (-590.0, -1790.0))
+P.piece(14, "pier", F(-60.0, 50.0))                      # the squared end of the wall on the flight's west side
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

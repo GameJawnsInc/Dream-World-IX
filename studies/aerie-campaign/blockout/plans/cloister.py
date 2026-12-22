@@ -128,6 +128,7 @@ P.piece(16, "cistern", CISTERN[0])                       # the cistern's rim and
 P.piece(17, "flags_bell", (-100, W23 + 30))              # the flag line from the bell frame along the upper court's lip to its net
 P.piece(18, "flags_mid", (820, -1125))                   # the flag line from the lower fog net across to the stall
 P.piece(19, "flags_rain", (2150, W23 + 60))              # the flag line from the upper fog net to the Rain Hall's front
+P.piece(20, "washing", (470, W23 - 60))                  # the washing on the middle court: its line stands above the upper court's lip (the scale pass)
 
 if __name__ == "__main__":
     v, t, loops = P.walkmesh()

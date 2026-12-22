@@ -174,74 +174,9 @@ HARD = dict(beds=SlabBeds, step=9.0)
 SEA = dict(crease=0.65, top=0.4, form=0.85, puff=(650.0, 260.0), swell=170.0, foot=70.0) if ARGS["form"] > 0 else None
 
 
-# --------------------------------------------------------------------------- the flight down the face
-def build_flight():
-    """The flight cut down the face to the Windpipe's shelf (the brief, item 7: lit treads, shaded risers): the monks'
-    old steps, rough, worn up the middle; its upper 300 a cutting in the saddle, its lower 400 standing on the shelf.
-    (18 wider each side than the plan's walkable strip: the audit found the cutting's west wall over the legs of whoever
-    climbs along it.)"""
-    rng = np.random.default_rng(317061)
-    a, b = PLN.STAIR[1], PLN.STAIR[0]                           # the lower end (on the shelf), the upper (in the saddle)
-    K.rock_steps(mb, rng, a, b, H0, HS, GG.FLIGHT_HW, dress=0.15, wear=0.75, stripe=0.4, kerb=None, cut_to=HS, cut_from=380.0)
-
-
-# --------------------------------------------------------------------------- the Windpipe's cleft
-CX0, CX1 = float(PLN.CLEFT_X0), float(PLN.CLEFT_X1)
-C_END = float(PLN.CLEFT_END)
-C_MID = float(PLN.MOUTH[0])
-
-
-def cleft_dark(n):
-    """How far gone into the dark a point of the cleft is, by how far in (the brief: black a few steps in)."""
-    return sm((np.asarray(n, float) - (float(PLN.MOUTH[1]) + 30.0)) / 300.0)
-
-
-def build_cleft():
-    """The Windpipe's cleft (the brief, item 7): a slot 280 wide running due north into the saddle from the face, open
-    to the sky (the plan cut the saddle over it, so a walker in it is seen), its two walls in the face's own beds going
-    dark as they go in, its floor the shelf's bed; and at its north end the Windpipe itself: black under A STONE WEDGED
-    ACROSS THE SLOT from wall to wall, lying just behind where the floor ends (so nobody stands behind it)."""
-    rng = np.random.default_rng(317062)
-    black = hexc("#020203")        # (at #15161a the sky's fill made the slot a saturated blue panel in the game's frame)
-    far_n = C_END + 150.0
-    for k, (line) in enumerate(([(CX0, float(PLN.face_z(CX0)) - 30.0), (CX0, far_n)], [(CX1, far_n), (CX1, float(PLN.face_z(CX1)) - 30.0)])):
-        st = (SlabBeds if SLAB else K.gale_strata)(rng, HS - H0 + 30.0, far_n - float(PLN.face_z(CX0)), z0=H0 - 14.0,
-                                                    **dict(GG.BED, band=(90.0, 240.0), crack_step=10.0, flutes=0.2, proud=0.1))
-        tmp = B.MB()
-        K.cliff(lambda _m, _p=0: tmp, rng, line, H0 - 14.0, HS, side="right", st=st, batter=0.1, relief=12.0, facets=(160.0, 380.0), corner=10.0, lichen=0.05,
-                streaks=0.8, pin_top=30.0)
-        V = np.concatenate(tmp.V).astype(float)
-        C = np.concatenate(tmp.C).astype(float)
-        d = cleft_dark(V[:, 1])[:, None]
-        mb("rock").add(V, C * (1 - d) + black * d, quads=np.concatenate(tmp.Q), uv=np.concatenate(tmp.UV), smooth=True)
-
-    def floor_col(X, N):
-        c, g = K.limestone_floor(X, N, seed=7, turn=16.0, pale=0.1, joints=0.9)
-        d = cleft_dark(N)[..., None]
-        return (c * 0.9) * (1 - d) + black * d, g
-    K.plan_floor(mb, [(CX0 - 12.0, float(PLN.face_z(CX0)) - 70.0), (CX1 + 12.0, float(PLN.face_z(CX1)) - 70.0), (CX1 + 12.0, far_n), (CX0 - 12.0, far_n)],
-                 lambda X, N: H0 - 2.0 - 9.0 * floor_col(X, N)[1], lambda X, N: floor_col(X, N)[0], step=12.5)
-    # ROCK BEHIND THE PIER between the flight's cutting and the cleft's mouth. The pier is 57 wide at the shelf and 3 at
-    # the saddle (the cleft's walls lean), the face's mesh tears there, and through the tear the camera saw the Mist
-    # that lies under the whole saddle: a near-white ragged sliver at the foot of the west jamb (the first finals).
-    # Plain dark blocks against the back of the cleft's west wall, stepped with its lean, east of the cutting's wall
-    x_w = float(PLN.F(PLN.STAIR_U + GG.FLIGHT_HW)[0]) - 25.0
-    n_s = float(PLN.face_z(CX0)) + 9.0
-    for h0 in np.arange(H0 - 10.0, 350.0, 50.0):
-        h1 = min(h0 + 50.0, HS - 38.0)
-        x_e = CX0 - 0.1 * max(h1, 0.0) - 8.0
-        if x_e - x_w > 6.0:
-            A.box(mb("rock"), ((x_w + x_e) / 2, n_s + 200.0, (h0 + h1) / 2), (x_e - x_w, 400.0, h1 - h0), hexc("#3f3f47"))
-    # the Windpipe: nothing behind the slot's end but the dark, and the dark's own floor
-    A.box(mb("dark"), (C_MID, far_n + 30.0, 180.0), (CX1 - CX0 + 76.0, 30.0, 400.0), black)
-    # the wedged stone: one block of the cliff jammed from wall to wall, its south face 14 behind the floor's end
-    A.rock_block(B, mb, rng, (C_MID + 6.0, C_END + 84.0, 330.0), ((CX1 - CX0) / 2 + 58.0, 68.0, 86.0), piece=0, colours=K.LIME_BEDS, mat="rock", moss=0.0, cuts=4, box=5.0)
-    where("the wedged stone", (C_MID, C_END + 20.0, 320.0))
-
-
 # --------------------------------------------------------------------------- the shrine
-SX, SN = float(PLN.SHRINE[0]), 325.0                            # the shrine's middle: the plan's, its north 5 nearer (the roof's front edge stays inside the plan's cut)
-HALF = (290.0, 180.0)
+SX, SN = float(PLN.SHRINE[0]), GG.SHRINE_N                      # the shrine's middle: the plan's, its north 2 nearer (the roof's front edge stays inside the plan's cut)
+HALF = GG.SHRINE_HALF
 
 
 def build_shrine():
@@ -251,34 +186,34 @@ def build_shrine():
     sacks, each with a scraped patch where the army's stamp was; two oil jars sealed with wax; a basket of grain; the
     lamp, left lit, in the roof's own shade. One thistle at the plinth's foot."""
     rng = np.random.default_rng(317063)
-    sh = K.roofed_shrine(mb, rng, (SX, SN, HS), HALF, plinth=56.0, step=None, posts=300.0, post=(18.0, 15.0), inset=36.0, cap=190.0, scale=40.0, finial=34.0)
+    # (the scale pass: the roof, the cairn, the bell and every offering a third larger: a grain sack comes to a person's
+    # hip and the eave to the hat. gorge.shrine_roof: the Watch Steps draws the same one across the gorge)
+    sh = G.shrine_roof(rng)
     at = sh["at"]
-    # the monks' cairn, at the back of the plinth, in the middle
-    K.cairn(mb, rng, at(0.0, 78.0), height=205.0, r=84.0, rag=False, colours=K.MONK_STONE)
     # bell 9, the farthest bell: from the front beam, west of the middle; its clapper tied back to the south-west post
     bs = sh["beam"]["s"]
-    hang = np.array([SX - 152.0, bs[0][1], sh["eave"] - 2.0])
+    hang = np.array([SX - 176.0, bs[0][1], sh["eave"] - 2.0])
     K.timber(mb("wood"), [hang + UP * 30.0, hang - UP * 14.0], 12.0, 12.0, pick(rng, K.POLE, 1, 0.05)[0] * 0.8, rng=rng)
-    lip = K.bell(mb, rng, hang - UP * 12.0, mouth=190.0, tie_to=sh["posts"][0] + UP * 150.0)
+    lip = K.bell(mb, rng, hang - UP * 12.0, mouth=236.0, tie_to=sh["posts"][0] + UP * 150.0)
     where("bell 9's lip", lip)
     # THE OFFERINGS, east of the middle (a player at the look-at spot stands in front of the middle), along the plinth's
     # sunlit front: the sacks' scraped faces to the camera
-    s1 = K.grain_sack(mb, rng, at(110.0, -100.0), size=(120.0, 88.0, 152.0), yaw=0.12, patch=(0.52, 0.32))
-    K.grain_sack(mb, rng, at(222.0, -92.0), size=(116.0, 86.0, 146.0), yaw=-0.2, patch=(0.5, 0.3))
+    s1 = K.grain_sack(mb, rng, at(112.0, -106.0), size=(156.0, 112.0, 204.0), yaw=0.12, patch=(0.52, 0.32))
+    K.grain_sack(mb, rng, at(254.0, -98.0), size=(150.0, 110.0, 194.0), yaw=-0.2, patch=(0.5, 0.3))
     # (no jar stands between the lamp and the camera: the pair's first test had the taller jar in front of the flame, and
     # the two renders' depth did not differ anywhere: a lamp nobody could see)
-    K.sealed_jar(mb, rng, at(38.0, -128.0), h=128.0)
-    K.sealed_jar(mb, rng, at(268.0, -4.0), h=150.0)
-    K.basket(mb, rng, tuple(at(-232.0, -62.0)), h=84.0, r=58.0, full=hexc(K.GRAIN))
+    K.sealed_jar(mb, rng, at(12.0, -136.0), h=172.0)
+    K.sealed_jar(mb, rng, at(292.0, 10.0), h=205.0)
+    K.basket(mb, rng, tuple(at(-268.0, -66.0)), h=112.0, r=74.0, full=hexc(K.GRAIN))
     where("the first sack", s1)
     # the lamp: on a flat stone at the cairn's east side, in the roof's shade. Its flame has a random stream of its own
-    base = at(166.0, 100.0)
-    K.stones(mb("dressed"), [base + UP * 34.0], [(96.0, 84.0, 68.0)], [0.2], pick(rng, K.MONK_STONE, 1, 0.04) * 0.95, rng, chip=0.14)
-    flame = K.bowl_lamp(mb, np.random.default_rng(3170631), tuple(base + UP * 68.0), r=36.0, lit=LAMPS)
+    base = at(186.0, 104.0)
+    K.stones(mb("dressed"), [base + UP * 74.0], [(118.0, 100.0, 148.0)], [0.2], pick(rng, K.MONK_STONE, 1, 0.04) * 0.95, rng, chip=0.14)
+    flame = K.bowl_lamp(mb, np.random.default_rng(3170631), tuple(base + UP * 148.0), r=44.0, lit=LAMPS)
     where("the lamp's flame", flame)
     where("the roof's tip", sh["tip"])
     # the one thistle, at the plinth's front foot, west end (inside the plan's cut; clear of a player at the look-at spot)
-    K.thistles(mb, np.random.default_rng(3170632), [(SX - 262.0, SN - HALF[1] - 8.0, HS - 4.0)], size=(200.0, 235.0))
+    K.thistles(mb, np.random.default_rng(3170632), [(SX - 306.0, SN - HALF[1] - 8.0, HS - 4.0)], size=(200.0, 235.0))
     return sh, flame, base
 
 
@@ -289,12 +224,12 @@ def build_flags(sh):
     the gorge, and both hang in front of the niche's dark. No red."""
     rng = np.random.default_rng(317064)
     px, pn = PLN.FLAGPOLE
-    pole = K.post(mb, rng, (px, pn, HS - 14.0), 900.0, r=(24.0, 13.0), lean=(10.0, 0.0))
+    pole = K.post(mb, rng, (px, pn, HS - 14.0), 960.0, r=(24.0, 13.0), lean=(10.0, 0.0))
     tip = sh["point"] + UP * 6.0
     # a line that runs east-west shows its flags to this camera only when they stream level (ARTPASS.md)
     K.flag_line(mb, rng, pole["top"] - UP * 30.0, tip, sag=0.07, belly=0.06, flag=96.0, gap=136.0, swing=(80.0, 100.0))
     massif = G.faces["massif"]
-    peg, _n = GG.on_face(massif, -250.0, GG.BACK_N, 1335.0, out=6.0)
+    peg, _n = GG.on_face(massif, -250.0, GG.BACK_N, 1400.0, out=6.0)
     B.tube(mb("wood"), [peg - np.array([0.0, -30.0, 0.0]), peg + np.array([0.0, -26.0, 6.0])], 7.0, pick(rng, K.POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rng)
     K.flag_line(mb, rng, tip, peg + np.array([0.0, -24.0, 4.0]), sag=0.08, belly=0.07, flag=96.0, gap=132.0, swing=(55.0, 80.0))
     K.blue_rag(mb, rng, pole["at"](560.0), length=190.0, width=36.0)
@@ -308,12 +243,13 @@ def build_things():
     # a blue rag on a stick at the cleft's mouth: on the rim of rock between the flight and the cleft
     # (front piece 12: it stands up beside the saddle, and whoever stands north of it is behind it)
     pr = PIECE["rag"]
-    p = np.array([float(PLN.RAG[0]), float(PLN.RAG[1]), HS - 6.0])
+    # (the scale pass: the stick stands on the brow's west foot, over the mouth it marks, and is shorter by as much)
+    p = np.array([float(PLN.RAG[0]), float(PLN.RAG[1]), H0 + PLN.BROW_H + 100.0])
     # (410 tall: at 310 the rag flew against the cleft's black, blue on blue-black, and the grade left a dark red fringe
     # under it, the picture's only saturated red; from here it flies against the saddle's lit floor)
-    B.tube(mb("wood", pr), [p - UP * 20, p + UP * 200 + (5.0, 2.0, 0.0), p + UP * 410 + (14.0, 6.0, 0.0)], [13.0, 11.0, 7.0], pick(rng, K.POLE, 1, 0.05)[0] * 0.9, sides=6, rng=rng)
-    K.blue_rag(mb, rng, p + UP * 388 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
-    K.stones(mb("rock"), [p + (-30.0, 12.0, 8.0), p + (26.0, -18.0, 6.0), p + (8.0, 30.0, 5.0)], [(64.0, 50.0, 34.0), (52.0, 44.0, 28.0), (44.0, 40.0, 24.0)], rng.uniform(0, 3, 3),
+    B.tube(mb("wood", pr), [p - UP * 20, p + UP * 130 + (5.0, 2.0, 0.0), p + UP * 260 + (14.0, 6.0, 0.0)], [13.0, 11.0, 7.0], pick(rng, K.POLE, 1, 0.05)[0] * 0.9, sides=6, rng=rng)
+    K.blue_rag(mb, rng, p + UP * 240 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
+    K.stones(mb("rock", pr), [p + (-30.0, 12.0, 8.0), p + (26.0, -18.0, 6.0), p + (8.0, 30.0, 5.0)], [(64.0, 50.0, 34.0), (52.0, 44.0, 28.0), (44.0, 40.0, 24.0)], rng.uniform(0, 3, 3),
              pick(rng, K.LIME_BEDS, 3, 0.05), rng, chip=0.2)
     # fallen blocks on the apron at the massif's foot west of the flag pole (the plan's floor ends short of the wall there)
     K.rubble(mb, rng, [(-1560.0, 190.0, HS - 8.0), (-1470.0, 250.0, HS - 8.0), (-1380.0, 300.0, HS - 8.0), (-1330.0, 232.0, HS - 8.0), (-1620.0, 130.0, HS - 8.0),
@@ -403,8 +339,9 @@ def main():
     G.far_bridge()
     G.rigging(span_tag=SPAN)
     G.mist(value=MIST_VALUE, sea=SEA)
-    build_flight()
-    build_cleft()
+    G.flight(piece=PIECE["pier"])
+    brow = G.cleft(beds=SlabBeds if SLAB else None, piece=PIECE["brow"])
+    where("the brow over the Windpipe's mouth", brow["mid"])
     sh, flame, base = build_shrine()
     build_flags(sh)
     build_things()

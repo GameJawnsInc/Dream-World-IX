@@ -46,6 +46,7 @@ its own stream), the stove's fire stronger (``--stove 2.5 --grate 1.0``, and fin
 on the threshold (``--door 4``), the yard's stones greyed after their draws (``--stones 0.55``).
 THE RED is ink and wax: ``--red`` and ``--grey`` (the routes), ``--seal`` and ``--sgrey`` (the wax): README.
 """
+import copy
 import json
 import math
 import sys
@@ -156,6 +157,35 @@ def tbox(m, a, b, w, t, col, up=(0.0, 0.0, 1.0)):
 def up_at(x, w):
     """World height of the hull's level-w surface (the deckhead, a beam's underside) over world x."""
     return hull((x - PM.XC + w * math.sin(RL)) / math.cos(RL), 0.0, w)[2]
+
+
+def stood_in(old, new, *a):
+    """Draw ``new`` where ``old`` was drawn, every random number after it unchanged (the scale pass): ``old`` draws from
+    the room's stream into nothing, ``new`` from a copy of the stream taken before it."""
+    global MBS
+    twin, keep = copy.deepcopy(R.bit_generator.state), MBS
+    MBS = {}
+    old(*a)
+    after, MBS = R.bit_generator.state, keep
+    R.bit_generator.state = twin
+    out = new(*a)
+    R.bit_generator.state = after
+    return out
+
+
+def quad8(m, f, a, b, wa0, wa1, wb0, wb1, d0, d1, col):
+    """A box between ``a`` and ``b`` along a wall whose foot and top may slope: ``f(t, w, d)`` -> a point."""
+    m.add([f(t, w, d) for d in (d0, d1) for (t, w) in ((a, wa0), (b, wb0), (b, wb1), (a, wa1))], col, quads=BOXQ)
+
+
+def sawn(t, amp=5.0, seed=0.0):
+    """A SAWN EDGE's height (the scale pass). ``rag``, sampled every 35 or 40 units, jumped up to 25 from one piece to the
+    next: a row of loose blocks. A saw leaves one line that wanders a little, and here and there a plank's end split off
+    along its grain: a clean notch as long as the split."""
+    t = np.asarray(t, float)
+    y = amp * (0.7 * np.sin(t / 160.0 + seed) + 0.3 * np.sin(t / 61.0 + 2.1 * seed))
+    c = (t / 430.0 + 0.37 * seed) % 1.0
+    return y - 15.0 * np.clip((c - 0.80) / 0.02, 0, 1) * np.clip((0.97 - c) / 0.12, 0, 1)
 
 
 def rag(t, amp=18.0, seed=0.0):
@@ -332,9 +362,69 @@ def side_wall(sgn, cut, step=40.0):
             on_side(mb("wood", pc(vm)), sgn, v, v + step, 505, 540, -12, 0, pk(PANEL_DARK))
 
 
+def smooth_cut(sgn):
+    """The side's sawn line as one line (``sawn``), the climb to full height at the back as it was."""
+    def cut(v):
+        if sgn < 0:
+            t = np.clip((v - STERN) / 350.0, 0, 1)
+            return STUB + sawn(v, 5.0, 1.0) + (PM.DECKHEAD_W + 200 - STUB) * t ** 1.4
+        t = np.clip((v - PM.EAST_CUT[0]) / (PM.EAST_CUT[1] - PM.EAST_CUT[0]), 0, 1)
+        return STUB + sawn(v, 5.0, 2.0) + (PM.DECKHEAD_E + 200 - STUB) * t ** 1.3
+    return cut
+
+
+def side_wall_sawn(sgn, _cut, step=40.0):
+    """``side_wall`` with its sawn top a line that runs through from piece to piece (the scale pass)."""
+    cut = smooth_cut(sgn)
+    w_deck = side_at(sgn, -10.0)[1]
+    cols = [pk(PANEL, 0.04) * (0.94 if k % 2 else 1.03) for k in range(10)]
+
+    def pc(v):
+        return PIECE["front"] if (sgn > 0 and v < PM.EAST_CUT[0]) else 0
+    for v in np.arange(STERN - 70, BULK, step):
+        vm = v + step / 2
+        if sgn > 0 and in_door(vm):
+            continue
+        m, dk = mb("wood", pc(vm)), mb("dark", pc(vm))
+        wa, wb = (min(side_at(sgn, min(float(cut(q)), 5000.0))[1], WH) for q in (v, v + step))
+        w_top = max(wa, wb)
+
+        def top_at(k):                                                    # the strake's top at the piece's two ends
+            hi = (k + 1) * STRAKE - 2.5
+            return min(hi, wa), min(hi, wb)
+        sawn = min(wa, wb) < WH - 1                        # (the last piece of the climb too: its top goes from the cut to the roof)
+        dk.add([H(side_u(w_deck, sgn, 3), v, w_deck), H(side_u(w_deck, sgn, 3), v + step, w_deck), H(side_u(wb, sgn, 3), v + step, wb),
+                H(side_u(wa, sgn, 3), v, wa)], hexc("#1c1612"), quads=[(0, 1, 2, 3)])
+        for k in range(10):
+            a, b = max(k * STRAKE + 2.5, w_deck), min((k + 1) * STRAKE - 2.5, w_top)
+            if b - a < 1:
+                continue
+            c = cols[k] * R.uniform(0.95, 1.05)
+            ta, tb = (max(q, a) for q in top_at(k))
+            m.add([H(side_u(a, sgn), v, a), H(side_u(a, sgn), v + step, a), H(side_u(tb, sgn), v + step, tb), H(side_u(ta, sgn), v, ta)], c,
+                  quads=[(0, 1, 2, 3)])
+        if sawn:                                       # the cut: the wall's thickness seen from above, the outer skin's pink
+            f = lambda t, w, d: H(side_u(w, sgn, d), t, w)                # noqa: E731
+            quad8(m, f, v, v + step, wa - 4, wa, wb - 4, wb, 0, 80, pk(SECTION, 0.02))
+            quad8(mb("paint", pc(vm)), f, v, v + step, max(wa - 60, w_deck), wa - 4, max(wb - 60, w_deck), wb - 4, 50, 80, pk(K.HULL_PINK))
+            if abs(wb - wa) > 15:                          # where it climbs, the wall's thickness under the cut, solid
+                quad8(m, f, v, v + step, min(wa, wb) - 60, wa - 4, min(wa, wb) - 60, wb - 4, 2, 50, hexc(PANEL[0]))
+    for v in np.arange(STERN + 120, BULK - 60, 240.0):                    # the frames, proud of the panelling
+        if sgn > 0 and in_door(v + 15):
+            continue
+        w_top = min(side_at(sgn, float(cut(v + 15)))[1], WH)
+        on_side(mb("wood", pc(v + 15)), sgn, v, v + 40, w_deck, w_top - 2, -20, 0, pk(RIBC))
+    for v in np.arange(STERN - 70, BULK, step):                           # a rail along the side, where the wall stands that high
+        vm = v + step / 2
+        if sgn > 0 and in_door(vm):
+            continue
+        if min(side_at(sgn, float(cut(vm)))[1], WH) > 560:
+            on_side(mb("wood", pc(vm)), sgn, v, v + step, 505, 540, -12, 0, pk(PANEL_DARK))
+
+
 def build_sides():
-    side_wall(-1, cut_west)
-    side_wall(1, cut_east)
+    stood_in(side_wall, side_wall_sawn, -1, cut_west)
+    stood_in(side_wall, side_wall_sawn, 1, cut_east)
     # the doorway: a frame of the crew's fresh timber, sawn off with the wall, a little proud of the stub. The south post
     # stands in front of anyone in the doorway (front piece 10), the north one behind (the plate)
     for s_ in (-1, 1):
@@ -347,7 +437,9 @@ def build_sides():
     # it (it is outside the room: drawn whole, its painted side to the wall and so to this camera): four of the hull's
     # planks on end, the cream stripe across them, a brass hook. It stands against the shell's east wall, where no light
     # of the room's reaches: it glows by itself ('pane'), in the yard's shade
-    v0, v1 = DV + DH + 50, DV + DH + 50 + 2 * DH - 20
+    # (the scale pass: ONE OF A PAIR, half the doorway wide, as the Yard's door now is; the south one is cut away with
+    # the wall it is folded against)
+    v0, v1 = DV + DH + 50, DV + DH + 50 + DH - 10
     lw0, lw1 = EAST_FULL + 30, PM.DOOR_TOP - 20
     r2 = np.random.default_rng(317121)
     for _ in range(6):
@@ -366,12 +458,7 @@ def build_sides():
     for v in vs:
         wa = min(side_at(1, float(cut_east(v + 20.0)))[1], WH)
         wb = min(side_at(1, float(cut_east(v + 60.0)))[1], WH)
-        for j in range(5):
-            wt = wa + (wb - wa) * (j + 0.5) / 5.0
-            va, vb = v + 8.0 * j, v + 8.0 * (j + 1)
-            on_side(mb("wood"), 1, va, vb, wa - 6, wt - 4, 0, 50, B.pick(r2, PANEL, 1, 0.03)[0])
-            on_side(mb("paint"), 1, va, vb, wa - 6, wt - 4, 50, 82, B.pick(r2, K.HULL_PINK, 1, 0.03)[0])
-            on_side(mb("wood"), 1, va, vb, wt - 4, wt, 0, 82, B.pick(r2, SECTION, 1, 0.02)[0])
+        # (the scale pass: ``side_wall_sawn`` makes the climb a slope itself, so these steps are not drawn)
 
 
 # --------------------------------------------------------------------------- the stern stub (front piece 10)
@@ -409,6 +496,42 @@ def build_stern():
         hslab(wood, u, u + 35, OUTER + 1, STERN, w_cut - 4, w_cut, pk(SECTION, 0.02) * 1.25)                       # the saw cut
         hslab(wood, u, u + 35, STERN - 20, STERN, PM.hull_w_at(um, 0.0), w_cut - 4, pk(PANEL, 0.03))   # the inner lining
         mb("dark", PIECE["front"]).add([H(u, OUTER + 2, w_lo), H(u + 35, OUTER + 2, w_lo), H(u + 35, OUTER + 2, w_cut - 2), H(u, OUTER + 2, w_cut - 2)],
+                                       hexc("#1c1612"), quads=[(0, 1, 2, 3)])
+    for s_ in (-1, 1):                                                         # the corner posts, sawn a little higher
+        u0 = s_ * HW - (40 if s_ > 0 else 0)
+        hslab(wood, u0, u0 + 40, OUTER - 10, STERN + 30, PM.hull_w_at(u0 + 20, -90.0), PM.hull_w_at(u0 + 20, STUB + 60), pk(RIBC))
+
+
+def build_stern_sawn():
+    """``build_stern`` with its sawn top one line (the scale pass): each 35-wide piece took one height of its own, up to 25
+    off its neighbour's, and the cut read as a row of loose blocks along the foot of every frame."""
+    paint, wood = mb("paint", PIECE["front"]), mb("wood", PIECE["front"])
+    pinks = [pk([K.PAL["alx_pink"], "#d49a90", "#dba296"], 0.04) for _ in range(10)]
+    for u in np.arange(-HW - 60, HW + 60, 35.0):
+        um = u + 17.5
+        w_lo = PM.hull_w_at(um, -90.0)
+        wa, wb = (float(PM.hull_w_at(q, STUB + sawn(q, 5.0, 0.4))) for q in (u, u + 35))
+        w_cut = max(wa, wb)
+        for k in range(10):
+            a, b = max(k * STRAKE + 2, w_lo), min((k + 1) * STRAKE - 2, w_cut)
+            if b - a < 1:
+                continue
+            bare = ((k * 5 + int(um // 420) * 3) % 7) in (0, 3)
+            c = (pk(K.SILVER, 0.03) if bare else pinks[k] * R.uniform(0.96, 1.04))
+            c = stub_weather(c, bare)                  # (the second polish pass: after the draws, so the stream is held)
+            la, lb = PM.hull_w_at(u, -90.0), PM.hull_w_at(u + 35, -90.0)
+            hi = (k + 1) * STRAKE - 2
+            ta, tb = max(min(hi, wa), a), max(min(hi, wb), a)
+            paint.add([H(u, OUTER, max(a, min(la, ta))), H(u + 35, OUTER, max(k * STRAKE + 2, min(lb, tb))), H(u + 35, OUTER, tb), H(u, OUTER, ta)], c, quads=[(0, 1, 2, 3)])
+        a, b = max(255 * PM.K, w_lo), min(285 * PM.K, w_cut)                   # the cream trim under the sills
+        if b - a > 1:
+            ta, tb = max(min(285 * PM.K, wa), a), max(min(285 * PM.K, wb), a)
+            paint.add([H(u, OUTER - 3, a), H(u + 35, OUTER - 3, a), H(u + 35, OUTER - 3, tb), H(u, OUTER - 3, ta)], pk(K.CREAM, 0.02), quads=[(0, 1, 2, 3)])
+        f = lambda t, w, d: H(t, d, w)                                 # noqa: E731
+        quad8(wood, f, u, u + 35, wa - 4, wa, wb - 4, wb, OUTER + 1, STERN, pk(SECTION, 0.02) * 1.25)                # the saw cut
+        d0 = float(PM.hull_w_at(um, 0.0))
+        quad8(wood, f, u, u + 35, d0, wa - 4, d0, wb - 4, STERN - 20, STERN, pk(PANEL, 0.03))   # the inner lining
+        mb("dark", PIECE["front"]).add([H(u, OUTER + 2, w_lo), H(u + 35, OUTER + 2, w_lo), H(u + 35, OUTER + 2, wb - 2), H(u, OUTER + 2, wa - 2)],
                                        hexc("#1c1612"), quads=[(0, 1, 2, 3)])
     for s_ in (-1, 1):                                                         # the corner posts, sawn a little higher
         u0 = s_ * HW - (40 if s_ > 0 else 0)
@@ -472,15 +595,23 @@ def build_bulkhead():
             wbox(mb("metal"), xx - 4, BULK - 15, xx + 4, BULK - 12, h0 + 22, h0 + 30, hexc("#2a2a2e"))
     # over it: the deckhead in section, the poop deck's planks broken off ragged forward (above every frame: plain)
     for u in np.arange(-HW - 80, HW + 60, 64.0):
-        hslab(w, u + 2, u + 62, BULK - 60, BULK + R.uniform(30, 230), WH + 30, WH + 54, pk(K.SILVER) * 0.8)
+        # (the scale pass: each plank ran 30 to 230 past the bulkhead on a draw of its own, a row of black teeth against
+        # the rock. They broke together: one edge that wanders, each end a little off its neighbour's, split at a slant)
+        q = R.uniform(30, 230)
+        e0 = 105.0 + 34.0 * math.sin(u / 310.0 + 0.8) + 0.14 * (q - 130.0)
+        w.add([H(uu, vv, ww) for ww in (WH + 30, WH + 54) for (uu, vv) in ((u + 1, BULK - 60), (u + 63, BULK - 60), (u + 63, BULK + e0 - 9), (u + 1, BULK + e0 + 9))],
+              pk(K.SILVER) * 0.8, quads=BOXQ)
     hslab(w, -HW - 80, HW + 60, BULK - 60, BULK + 20, WH, WH + 30, pk(SECTION))
     # the heavy deck beam overhead and its knees (the lamp hangs from it)
     vb = 430.0
     hslab(w, side_u(WH - 90, -1, 30), side_u(WH - 90, 1), vb - 40, vb + 40, WH - 95, WH, pk(RIBC))
     for sgn in (-1, 1):
-        for k in range(12):
+        for k in range(12):                                               # (the scale pass: one curved timber, not twelve steps)
             t0, t1 = k / 12.0, (k + 1) / 12.0
-            on_side(w, sgn, vb - 22, vb + 22, WH - 95 - 300 * t1, WH - 95 - 300 * t0, -30 - 190 * (1 - t1), 0, hexc(RIBC[k % 3]))
+            lo_, hi_ = WH - 95 - 300 * t1, WH - 95 - 300 * t0
+            in_ = [-24.0 - 196.0 * (1 - t) ** 1.7 for t in (t1, t0)]
+            w.add([H(side_u(ww, sgn, dd), vv, ww) for vv in (vb - 22, vb + 22) for (ww, dd) in ((lo_, in_[0]), (lo_, 0.0), (hi_, 0.0), (hi_, in_[1]))],
+                  hexc(RIBC[0]), quads=BOXQ)
     for _ in range(10):
         pk(RIBC)                                       # (the first final's knees, five steps a side, drew these from R)
 
@@ -581,21 +712,27 @@ def build_table():
     BB.cylinder(br, tuple(hinge - UP * 4), 8, 9, pk(K.BRASS), segs=8)
     # her chair behind the table's east half, facing the stern windows: plain, a leather seat
     CX, CV = CHAIR_X, V1 + 84.0
-    wbox(w, CX - 108, CV - 88, CX + 108, CV + 88, 232, 260, pk(TABLEW))
-    wbox(mb("cloth", P11), CX - 92, CV - 76, CX + 92, CV + 70, 260, 268, hexc("#4c392c"))
+    # (the scale pass: its seat was 268 up, over the table's own underside and a person's hip; 186 now, its back 440)
+    wbox(w, CX - 108, CV - 88, CX + 108, CV + 88, 154, 180, pk(TABLEW))
+    wbox(mb("cloth", P11), CX - 92, CV - 76, CX + 92, CV + 70, 180, 186, hexc("#4c392c"))
     for (lx, lv) in ((CX - 90, CV - 70), (CX + 90, CV - 70), (CX - 90, CV + 70), (CX + 90, CV + 70)):
-        wbox(w, lx - 14, lv - 14, lx + 14, lv + 14, 0, 470 if lv > CV else 232, pk(TABLEW) * 0.85)
-    for h0 in (330, 410):
+        wbox(w, lx - 14, lv - 14, lx + 14, lv + 14, 0, 440 if lv > CV else 154, pk(TABLEW) * 0.85)
+    for h0 in (290, 376):
         wbox(w, CX - 90, CV + 62, CX + 90, CV + 78, h0, h0 + 50, pk(TABLEW))
 
 
 # --------------------------------------------------------------------------- her bunk, fixed to the hull (tilted)
+BUNK_LOW = 90.0
+
+
 def build_bunk():
     w, cl = mb("wood"), mb("cloth")
     BX0, BV0, BX1, BV1 = PM.BUNK
     u_e = (BX1 - PM.XC) / math.cos(RL)
     u_w = side_u(300, -1)
     w_base = PM.hull_w_at(u_e, -10.0)
+    w_books = w_base + 700
+    w_base -= BUNK_LOW                                                                      # (the scale pass: its mattress was 320 up)
     hslab(w, u_w, u_e, BV0, BV0 + 30, w_base, w_base + 330, pk(PANEL_DARK) * 1.15)          # the lee board
     hslab(w, u_w, u_e, BV0 - 2, BV0 + 32, w_base + 330, w_base + 348, pk(RIBC))            # its rail
     hslab(w, u_e - 30, u_e, BV0, BULK, w_base, w_base + 480, pk(PANEL_DARK) * 1.1)         # the foot board
@@ -620,7 +757,7 @@ def build_bunk():
                grey * 0.7, tris=[(0, 1, 2)])
     wbox(cl, west_x + 34, BV0 + 62, west_x + 150, BULK - 44, mat_h + 66, mat_h + 96, hexc("#e2dccc"))
     # the shelf over it (fixed, tilted): every book has slid to its low end and been left there
-    sh_w = w_base + 700
+    sh_w = w_books
     hslab(w, u_w + 40, u_e, BULK - 112, BULK, sh_w, sh_w + 20, pk(TABLEW))
     hslab(w, u_w + 40, u_w + 56, BULK - 112, BULK, sh_w + 20, sh_w + 120, pk(TABLEW))       # its low end's stop
     bx = 0.0
@@ -668,7 +805,7 @@ def build_desk():
         wbox(w, DX0 + 14, DV0 + 15, DX0 + 116, DV0 + 20, 22 + k * 85, 92 + k * 85, pk(TABLEW) * 1.25)
         wbox(mb("brass"), DX0 + 58, DV0 + 11, DX0 + 72, DV0 + 15, 52 + k * 85, 62 + k * 85, pk(K.BRASS) * 0.8)
     wbox(w, DX1 - 40, DV0 + 20, DX1 - 10, DV1, 0, DT - 30, pk(TABLEW))
-    K.stool(mb, R, Wp(DX0 + 215, DV0 - 60, 0.0), height=210.0, r=58.0, colours=TABLEW)
+    K.stool(mb, R, Wp(DX0 + 215, DV0 - 60, 0.0), height=180.0, r=58.0, colours=TABLEW)
     # THE BOX OF HER ORDERS: iron-bound, shut, a broken seal of red wax on its hasp
     OB = (DX0 + 150, DV0 + 36, DX0 + 340, DV0 + 150)
     wbox(w, OB[0], OB[1], OB[2], OB[3], DT, DT + 92, hexc("#5a3c2c"))
@@ -699,6 +836,9 @@ def build_desk():
 
 
 # --------------------------------------------------------------------------- the stove, the sword, the sea chest
+STOVE_H = 310.0                     # its top (the scale pass: it was 414, over a person's shoulders, the kettle at the chin)
+
+
 def build_stove():
     mt = mb("metal")
     SX0, SV0, SX1, SV1 = PM.STOVE
@@ -707,22 +847,23 @@ def build_stove():
     wbox(mb("dressed"), SX0 + 6, SV0 - 4, SX1 + 70, SV1 + 4, 0, 20, hexc("#5a5f6a"))                 # the slate under it
     for (lx, lv) in ((scx - 70, scv - 90), (scx + 70, scv - 90), (scx - 70, scv + 90), (scx + 70, scv + 90)):
         wbox(mt, lx - 11, lv - 11, lx + 11, lv + 11, 20, 70, iron * 0.9)                              # its feet
-    wbox(mt, scx - 88, scv - 108, scx + 88, scv + 108, 70, 390, iron)                                 # the firebox
-    wbox(mt, scx - 100, scv - 120, scx + 100, scv + 120, 390, 414, iron * 0.8)                        # the top plate
-    for hh in (150.0, 300.0):                                                                         # its bands
+    wbox(mt, scx - 88, scv - 108, scx + 88, scv + 108, 70, STOVE_H - 24, iron)                        # the firebox
+    wbox(mt, scx - 100, scv - 120, scx + 100, scv + 120, STOVE_H - 24, STOVE_H, iron * 0.8)           # the top plate
+    for hh in (84.0, STOVE_H - 64.0):                                                                 # its bands
         wbox(mt, scx - 91, scv - 111, scx + 91, scv + 111, hh, hh + 16, iron * 0.75)
     wbox(mt, scx + 88, scv - 58, scx + 96, scv + 58, 96, 236, iron * 0.7)                             # the door, its grate
     gl = mb("flame" if LAMPS else "dark")
     for hh in (124.0, 152.0, 180.0):
         wbox(gl, scx + 96, scv - 42, scx + 98, scv + 42, hh, hh + 13, hexc("#ff8a3a") * (ARGS["grate"] if LAMPS else 0.06))
     wbox(mt, scx + 96, scv - 6, scx + 106, scv + 6, 204, 222, pk(K.BRASS) * 0.7)                      # its latch
-    B.lathe(mt, [(40, 0), (46, 18), (42, 52), (26, 66), (10, 70)], tuple(Wp(scx + 24, scv + 48, 414)), hexc("#4c4d54"), segs=12, close_top=True)   # a kettle
-    B.tube(mt, [Wp(scx + 62, scv + 48, 446), Wp(scx + 92, scv + 48, 472)], [8.0, 5.0], hexc("#6e6f76"), sides=5)
-    B.tube(mt, [Wp(scx - 4, scv + 48, 474), Wp(scx + 24, scv + 48, 506), Wp(scx + 52, scv + 48, 474)], 3.5, hexc("#3a3a40"), sides=4)
+    B.lathe(mt, [(40, 0), (46, 18), (42, 52), (26, 66), (10, 70)], tuple(Wp(scx + 24, scv + 48, STOVE_H)), hexc("#4c4d54"), segs=12, close_top=True)   # a kettle
+    B.tube(mt, [Wp(scx + 62, scv + 48, STOVE_H + 32), Wp(scx + 92, scv + 48, STOVE_H + 58)], [8.0, 5.0], hexc("#6e6f76"), sides=5)
+    B.tube(mt, [Wp(scx - 4, scv + 48, STOVE_H + 60), Wp(scx + 24, scv + 48, STOVE_H + 92), Wp(scx + 52, scv + 48, STOVE_H + 60)], 3.5, hexc("#3a3a40"), sides=4)
     # the pipe: PLUMB, up through the leaning deckhead, the wall leaning away from it
     px_, pv_ = scx - 46, scv - 30
     dh = up_at(px_, WH)
-    K.stovepipe(mb, R, Wp(px_, pv_, 414), dh + 330 - 414, r=27.0, cowl=False, plume=0.0)
+    stood_in(lambda: K.stovepipe(mb, R, Wp(px_, pv_, 414), dh + 330 - 414, r=27.0, cowl=False, plume=0.0),
+             lambda: K.stovepipe(mb, R, Wp(px_, pv_, STOVE_H), dh + 330 - STOVE_H, r=27.0, cowl=False, plume=0.0))
     BB.cylinder(mt, tuple(Wp(px_, pv_, dh - 46)), 50, 60, iron * 0.9, segs=10)                        # the collar at the deckhead
     # the coal scuttle
     B.lathe(mt, [(40, 0), (52, 110), (56, 124)], tuple(Wp(scx + 150, scv + 150, 0)), iron, segs=10)
@@ -854,7 +995,7 @@ def main():
     build_outside()
     build_deck()
     build_sides()
-    build_stern()
+    stood_in(build_stern, build_stern_sawn)
     build_bulkhead()
     build_table()
     build_bunk()
