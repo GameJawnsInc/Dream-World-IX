@@ -273,7 +273,16 @@ def sea(VF, img, depth, spec):
         cloud = cloud * (1 - m) + own.clip(0, 1) * m
     top = level + high * c
     a = np.clip((top + thick - up) / thick, 0, 1)
-    a = ndimage.gaussian_filter(a * a * (3 - 2 * a), 0.8)
+    a = a * a * (3 - 2 * a)
+    # what is thin (smoke, a wisp) has the Mist's depth on some pixels and its own on their neighbours: painted pixel by pixel it
+    # was sand. There the share of them says how thin it is, and that much of the cloud shows; a rope keeps its line
+    b = a > 0.5
+    odd = ndimage.uniform_filter((b != ndimage.median_filter(b, 3)).astype(np.float32), 11)
+    if odd.max() > 0.05:
+        thin = ndimage.gaussian_filter(np.clip((odd - 0.04) / 0.08, 0, 1), 3.0)
+        solid = ndimage.binary_dilation(ndimage.binary_erosion(a < 0.05, iterations=2), iterations=2)
+        a = np.where(solid, a, a * (1 - thin) + ndimage.gaussian_filter(a, 5.0) * thin)
+    a = ndimage.gaussian_filter(a, 0.8)
     a = _to(a, w, h)[..., None]
     cloud = np.stack([_to(cloud[..., q], w, h) for q in range(3)], -1)
     return (img * (1 - a) + cloud * a).clip(0, 1)

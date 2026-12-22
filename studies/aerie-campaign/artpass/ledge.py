@@ -325,6 +325,9 @@ def lower_face(rng, line, top, **kw):
     f = K.cliff(lambda _m, _p=0: tmp, rng, line, FOOT, top, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=corner,
                 step=step, pin=42.0, lichen=0.12, streaks=0.6, shade=(60.0, -560.0, 0.55), **kw)
     V = np.concatenate(tmp.V).astype(float)
+    if weather.ON and callable(top):
+        # (the seventh pass) where the lip climbs, the face's rows ended in steps that stood out of the floor, a little saw
+        V[:, 2] = np.minimum(V[:, 2], np.asarray(top(V[:, 0], V[:, 1]), float) - 2.0)
     mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([gorge_uv(V), np.maximum(fade_of(V), head_fade(V))], -1), smooth=True)
     f.st = st
     return f

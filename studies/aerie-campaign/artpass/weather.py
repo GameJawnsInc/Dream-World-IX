@@ -266,10 +266,23 @@ def _quiet(mat, by, lo=0.3, hi=1.6):
             a.default_value, b.default_value = 1 + (a.default_value - 1) * by, 1 + (b.default_value - 1) * by
 
 
+def _window():
+    """``--window x0,y0,x1,y1`` (shares of the picture, from its top left): only that much is rendered, the rest stays black.
+    For a room's twins (final.py): without its flags, with its doors half open, the picture differs in one small place."""
+    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if "--window" in a:
+        import bpy
+        x0, y0, x1, y1 = (float(v) for v in a[a.index("--window") + 1].split(","))
+        r = bpy.context.scene.render
+        r.use_border, r.use_crop_to_border = True, False
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1.0 - y1, 1.0 - y0
+
+
 def age(MATS, only=None, grain=0.8, arcs=0.3, **scale):
     """Weather every material of ``MATS`` this file knows. A keyword scales that amount for the room (``moss=0`` none,
     ``lichen=1.5`` half as much again); ``only`` names the materials to do, all of ``AGE`` otherwise. ``grain`` how strong the
     wood's own grain stays, ``arcs`` the marks of the broom on swept earth."""
+    _window()
     all_ = _asked("weather", 1.0)
     if all_ <= 0:
         return MATS

@@ -70,7 +70,7 @@ WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit 
 # one cloud's shadow [(x, n, up, rx, rn, strength)]: over the path's end and the lean-to, so the light stays on the tower
 CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
-ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
+ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "cloths": 1.0, "hot": 3.2, "mistv": 1.0,
         "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3, "saw": 0.45, "band": 0.13, "uneven": 1.0, "trough": 0.4, "crest": 0.35,
         "yard": 230.0, "back_bleach": 1.0, "clear_smoke": 1.0,
         "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6,
@@ -317,7 +317,8 @@ def flag(rng, at, w, h, c0, c1=None, tail=0.0, droop=0.1, piece=0):
             V = np.stack([lo, mid + back, hi], 1)
         else:
             V = np.stack([lo, hi], 1)
-        K.quad_grid(mb("pane", piece), V, np.broadcast_to((np.asarray(c, float)[None] * tone)[:, None, :], V.shape))
+        # (``--cloths 0``: none is drawn. What is behind them, for the moving ones: final.py's twin "noflags")
+        K.quad_grid(mb("pane", piece) if ARGS["cloths"] > 0 else B.MB(), V, np.broadcast_to((np.asarray(c, float)[None] * tone)[:, None, :], V.shape))
 
 
 # --------------------------------------------------------------------------- the tower
