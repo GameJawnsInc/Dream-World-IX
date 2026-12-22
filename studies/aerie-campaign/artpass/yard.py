@@ -106,7 +106,7 @@ STRIP = None                        # the share of the hull stripped to the ribs
 STACKS = []                         # [(x, n, yaw degrees, count)]: hull planks taken off and stacked (HG_YARD_E)
 EXTRA = None                        # a function (mb, S) -> None that adds one more piece (HG_YARD_H: the airship)
 
-ARGS = {"cloud": 1.0, "lamps": 1.0, "strip": -1.0, "slab": 1.0,
+ARGS = {"flags": 1.0, "cloud": 1.0, "lamps": 1.0, "strip": -1.0, "slab": 1.0,
         # the stronger pass (0 gives back the fourth pass's picture): the spur's top behind the camp in limestone breaking
         # through ("pave"), the Mist in swells with smaller calm round the rock's feet ("sea"), the two pennants' red glowing
         # (the Gate's recipe: 'pane', ALX_RED mixed "grey" toward its own grey, times "red"; "red" 0 = the lit cloth)
@@ -703,6 +703,8 @@ def build_north():
     rng = np.random.default_rng(317119)
     glow = ARGS["red"] > 0
     pmb = (lambda mat, piece=0: mb("pane" if mat == "cloth" else mat, piece)) if glow else mb
+    if ARGS["flags"] <= 0:              # the plate flags.py patches from: the poles and ropes without their cloth, all else the same
+        bare, pmb = pmb, lambda mat, piece=0: B.MB() if mat == "cloth" else bare(mat, piece)
     for px in (PM.PATH[0][0] - PM.PATH_HW - 80.0, PM.PATH[0][0] + PM.PATH_HW + 80.0):
         K.signal_pennant(pmb, rng, (px, BACK + 150.0, 0.0), height=1350.0, length=500.0, colour=red_cloth() if glow else None)
     # stores past the floor's back-left corner, squared up: crates, a water butt, sacks

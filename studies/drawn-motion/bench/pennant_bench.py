@@ -1,7 +1,10 @@
-"""The Signal Tower's red pennant, moving: looked at in the real room (31713), or in a SCRATCH COPY that can have a fight.
+"""A room's moving flags, looked at in the real room (the Signal Tower, 31713), or in a SCRATCH COPY of it that can have a fight.
 
     py tools/play.py studies/drawn-motion/bench/pennant_bench.py                     # the real tower, deployed as usual
     py studies/drawn-motion/bench/read_frames.py <the run's folder>                  # judge the frames
+
+    PENNANT_FIELD=31711 PENNANT_ENTRANCE=3 py tools/play.py studies/drawn-motion/bench/pennant_bench.py      # the Drill Yard, from the
+    py studies/drawn-motion/bench/read_frames.py <the run's folder> --room HG_YARD                           # tower's path: its flags in view
 
     py studies/drawn-motion/bench/pennant_bench.py                                   # write the copy
     py tools/deploy_field.py studies/drawn-motion/out/tower_pennant/tower_pennant.field.toml --id 30989
@@ -32,6 +35,7 @@ TOWER = ROOT / "studies" / "aerie-campaign" / "HG_TOWER"
 ROOM = STUDY / "out" / "tower_pennant"
 COPY, FIGHT = 30989, 67                                  # 67: a lone Goblin a new party can beat
 FIELD = int(os.environ.get("PENNANT_FIELD", 31713))
+ENTRANCE = int(os.environ.get("PENNANT_ENTRANCE", -1))   # -1: where the room puts a player who comes from nowhere
 SLOW = 0.2
 
 
@@ -100,7 +104,7 @@ def run(g):
     g.newgame()
     notes = {}
     # a first visit, so the entry below is a warp from a quiet room and not New Game's own
-    st = g.warp(FIELD)
+    st = g.warp(FIELD, entrance=None if ENTRANCE < 0 else ENTRANCE)
     g.check(st.field_id == FIELD, "the room loads", f"field {st.field_id}")
     g.wait_control(timeout=60.0)
     g.wait_frames(120)
@@ -108,7 +112,7 @@ def run(g):
     g.timescale(SLOW)
     try:
         look(g, "loop", 96)
-        notes["entry"] = watch_in(g, "entry", first=[f"warp {FIELD} -1 -1"])
+        notes["entry"] = watch_in(g, "entry", first=[f"warp {FIELD} {ENTRANCE} -1"])
         g.check(notes["entry"]["first_lit"] is not None, "the room is seen coming up out of the black", str(notes["entry"]))
         g.wait_control(timeout=120.0)
         look(g, "reload", 72)

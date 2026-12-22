@@ -1,51 +1,93 @@
-"""Judge the frames pennant_bench.py took: which of the eight pictures is on screen in each, and is it ever none or many?
+"""Judge the frames pennant_bench.py took: which picture of each group of flags is up in each, and is it ever none or many?
 
-    py studies/drawn-motion/bench/read_frames.py <the run's folder>       # .harness-runs/<stamp>-pennant_bench
+    py studies/drawn-motion/bench/read_frames.py <the run's folder> [--room HG_TOWER]   # or HG_YARD; .harness-runs/<stamp>-pennant_bench
 
-Each frame's patch of screen is compared with what the room must look like there with picture 0..7, with no pennant, and
-with all eight at once (a loop that never started), all three made from the room's own art by preview_pennant.composite.
-Brightness is fitted first, so a frame in a fade still reads, down to where it is called dim: look at those yourself. ``--self-test`` judges made-up frames with known answers.
-Stock's flags (field 851) have no such pictures here. Their frames are only compared with each other: where the patch of
-screen changes, a new picture has come up. The speed is counted from the times the frames were written.
+The room's own rows say which groups it has. For each, the patch of screen is compared with what the room must look like
+there with picture 0..7 up, with none, and with all eight at once (a loop that never started), all made from the room's own
+art. All the groups of a room start in the same tick at the same rate, so all of them show the same number.
+Brightness is fitted first, so a frame in a fade still reads, down to where it is called dim: look at those yourself.
+``--self-test`` judges made-up frames with known answers, for both rooms.
+Stock's flags (field 851, stock_flags.py) have no such pictures here. Their frames are only compared with each other: where the
+patch of screen changes, a new picture has come up. The speed is counted from the times the frames were written.
 """
+import argparse
 import json
 import re
 import sys
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
+from scipy.signal import fftconvolve
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-import preview_pennant as P  # noqa: E402
-
-ART = P.ROOM / "art"                                     # the scratch copy has the same art
-BOX = (97, 230, 139, 249)                                # the patch and a little round it, canvas px
-VIEW_TOP = 224                                           # the canvas row at the top of the screen in this room
+ROOMS = HERE.parents[1] / "aerie-campaign"
+K, N, ROWS = 4, 8, 224                                   # picture px a game px; pictures; the rows of the canvas a screen shows
 
 
-def expected():
-    """{name: the room's patch as an array, canvas px x4} for each picture, for none, and for all at once."""
-    bare = Image.open(ART / "plate.png").convert("RGB")
-    pics = [Image.open(ART / f"pennant_{k}.png").convert("RGBA") for k in range(P.N)]
-    many = pics[0].copy()
-    for p in pics[1:]:
-        many.alpha_composite(p)
-    clear = Image.new("RGBA", pics[0].size, (0, 0, 0, 0))
-    want = {**{str(k): p for k, p in enumerate(pics)}, "none": clear, "all": many}
-    crop = tuple(v * P.K for v in BOX)
-    return {k: P.composite(bare, p).convert("RGB").crop(crop) for k, p in want.items()}
+class Room:
+    def __init__(self, name):
+        self.dir = ROOMS / name
+        read = lambda kind: tomllib.loads((self.dir / f"{name.lower()}.{kind}.toml").read_text(encoding="utf-8"))
+        self.layers = read("scene")["layers"]
+        self.groups = {r["name"]: r for r in read("field").get("tile_animation", [])}
+        self.want = {}                                   # group -> {"0".."7", "none", "all": its patch, 4 px a game px}
+        whole = {k: self.canvas([k]) for k in range(N)} | {"none": self.canvas([]), "all": self.canvas(range(N))}
+        self.gray = np.asarray(whole[0].convert("L").resize((whole[0].width // K, whole[0].height // K), Image.BOX), float)
+        for g in self.groups:
+            x, y, w, h = self.box(g)
+            self.want[g] = {str(k): np.asarray(im.crop((x * K, y * K, (x + w) * K, (y + h) * K)), float) for k, im in whole.items()}
 
+    def box(self, g):
+        r = self.groups[g]
+        return (*r["position"], *r["size"])
 
-def patch(im, dx=0.0, dy=0.0):
-    """The patch of a screen frame: 224 canvas rows fill the height, and the canvas is centred across the width."""
-    s = im.height / 224
-    x0 = im.width / 2 + (BOX[0] - 192 + dx) * s
-    y0 = (BOX[1] - VIEW_TOP + dy) * s
-    size = ((BOX[2] - BOX[0]) * 4, (BOX[3] - BOX[1]) * 4)
-    return im.transform(size, Image.AFFINE, (s / 4, 0, x0, 0, s / 4, y0), Image.BILINEAR)
+    def canvas(self, up):
+        """The room as the game stacks it, back to front, light layers added, with the pictures ``up`` of every group."""
+        rows = [(la["z"], la["image"], la.get("position", (0, 0)), "Abr_1" in la.get("shader", "")) for la in self.layers]
+        rows += [(r["z"], r["images"][k], r["position"], False) for r in self.groups.values() for k in up]
+        im = None
+        for _z, path, (x, y), light in sorted(rows, key=lambda t: -t[0]):
+            p = Image.open(self.dir / path).convert("RGBA")
+            if im is None:
+                im = Image.new("RGB", p.size)
+            box = (x * K, y * K, x * K + p.width, y * K + p.height)
+            if light:
+                im.paste(ImageChops.add(im.crop(box), p.convert("RGB")), box[:2])
+            else:
+                im.paste(p, box[:2], p)
+        return im
+
+    def view(self, im):
+        """Which canvas px the screen's top left corner shows (the camera scrolls in some rooms): by matching the whole screen."""
+        s = im.height / ROWS
+        small = np.asarray(im.convert("L").resize((round(im.width / s), ROWS), Image.BOX), float)
+        bars = np.nonzero(small.mean(0) > 2)[0]          # a narrow room has black bars at the sides
+        x0, small = bars[0] + 2, small[4:-4, bars[0] + 2:bars[-1] - 1]
+        small = small - small.mean()
+        c = self.gray
+        num = fftconvolve(c - c.mean(), small[::-1, ::-1], mode="valid")
+        one = np.ones_like(small)
+        var = fftconvolve(c ** 2, one, mode="valid") - fftconvolve(c, one, mode="valid") ** 2 / one.size
+        score = num / np.sqrt(np.maximum(var, 1e-6) * (small ** 2).sum())
+        y, x = np.unravel_index(int(score.argmax()), score.shape)
+        return float(x - x0), float(y - 4), float(score.max())
+
+    def patch(self, im, g, at):
+        x, y, w, h = self.box(g)
+        s = im.height / ROWS
+        return np.asarray(im.transform((w * K, h * K), Image.AFFINE, (s / K, 0, (x - at[0]) * s, 0, s / K, (y - at[1]) * s),
+                                       Image.BILINEAR), float)
+
+    def align(self, im):
+        """The view, then the part of a pixel that fits the flags best."""
+        x, y, score = self.view(im)
+        g = next(iter(self.groups))
+        best = min((misfit(self.patch(im, g, (x + dx, y + dy)), w), x + dx, y + dy) for dx in np.arange(-1.5, 1.51, 0.25)
+                   for dy in np.arange(-1.5, 1.51, 0.25) for w in self.want[g].values())
+        return best[1], best[2], best[0], score
 
 
 def misfit(got, want):
@@ -68,13 +110,6 @@ def judge(arr, want):
     return fits[0][1], fits[0][0], fits[1][0]
 
 
-def align(im, want):
-    """Where the room really sits on the screen: the small shift that fits best, over every picture."""
-    best = min((misfit(np.asarray(patch(im, dx, dy), float), w), dx, dy) for dx in np.arange(-3, 3.01, 0.5)
-               for dy in np.arange(-3, 3.01, 0.5) for w in want.values())
-    return best
-
-
 def runs(seq):
     out = []
     for v in seq:
@@ -86,14 +121,22 @@ def runs(seq):
 
 
 def self_test():
-    want = {k: np.asarray(v, float) for k, v in expected().items()}
     rng, bad = np.random.default_rng(1), []
-    for k, w in want.items():
-        got = judge(np.clip(w * 0.35 + rng.normal(0, 1.5, w.shape), 0, 255), want)
-        if got[0] != k:
-            bad.append((k, got))
-    if judge(np.zeros_like(want["0"]), want)[0] != "black":
-        bad.append("black")
+    for name in ("HG_TOWER", "HG_YARD"):
+        room = Room(name)
+        for g, want in room.want.items():
+            for k, w in want.items():
+                got = judge(np.clip(w * 0.35 + rng.normal(0, 1.5, w.shape), 0, 255), want)
+                if got[0] != k:
+                    bad.append((name, g, k, got))
+        if room.groups:                                  # and a whole made-up screen, 3 up, scrolled to a known place
+            im = room.canvas([3])
+            x, y = (im.width - 384 * K) // 2 // K, 40 if name == "HG_YARD" else im.height // K - ROWS
+            screen = im.crop((x * K, y * K, x * K + 384 * K, (y + ROWS) * K)).resize((1234, 720), Image.BILINEAR)
+            ax, ay, fit, _score = room.align(screen)
+            seen = {g: judge(room.patch(screen, g, (ax, ay)), w)[0] for g, w in room.want.items()}
+            if set(seen.values()) != {"3"} or abs(ax - x) > 0.6 or abs(ay - y) > 0.6:
+                bad.append((name, "screen", (x, y), (ax, ay), seen))
     print("self-test:", "PASS" if not bad else f"FAIL {bad}")
     return not bad
 
@@ -113,7 +156,7 @@ def skips(fs, names, scale):
     t, bad = clock(fs), []
     for i in range(1, len(names)):
         if names[i].isdigit() and names[i - 1].isdigit():
-            step, room = (int(names[i]) - int(names[i - 1])) % P.N, (t[i] - t[i - 1]) * scale * 15
+            step, room = (int(names[i]) - int(names[i - 1])) % N, (t[i] - t[i - 1]) * scale * 15
             if step > room + 1.2:
                 bad.append(f"{fs[i].stem}: {step} pictures in the time of {room:.1f}")
     return bad
@@ -139,40 +182,55 @@ def stock_flags(folder, scale=0.2):
     return {"frames": len(fs), "pictures": len(first), "again_after": turn, "speed": rate, "apart": same, "cut": cut}
 
 
-def main(folder):
+def main(folder, name):
     folder = Path(folder)
     if series(folder, "stock"):
         (folder / "stock.json").write_text(json.dumps(stock_flags(folder), indent=1), encoding="utf-8")
         return
-    want = {k: np.asarray(v, float) for k, v in expected().items()}
-    room = Image.open(next(folder.rglob("room.png"))).convert("RGB")
-    fit, dx, dy = align(room, want)
-    print(f"screen {room.size}, the room sits {dx:+.1f}, {dy:+.1f} canvas px off centre (misfit {fit:.3f})")
-    report = {"screen": room.size, "shift": [dx, dy], "fit": fit}
+    room = Room(name)
+    still = Image.open(next(folder.rglob("room.png"))).convert("RGB")
+    x, y, fit, score = room.align(still)
+    print(f"{name}: screen {still.size}, its corner at canvas px {x:.2f}, {y:.2f} (whole screen {score:.3f}, flags' misfit {fit:.3f})")
+    report = {"room": name, "screen": still.size, "corner": [x, y], "fit": fit}
     for tag in ("loop", "entry", "reload", "back", "after", "speed"):
         fs = series(folder, tag)
         if not fs:
             continue
-        got = [judge(np.asarray(patch(Image.open(f).convert("RGB"), dx, dy), float), want) for f in fs]
-        names = [g[0] for g in got]
-        r = runs(names)
-        steps = Counter((int(b[0]) - int(a[0])) % P.N for a, b in zip(r, r[1:]) if a[0].isdigit() and b[0].isdigit())
-        report[tag] = {"frames": len(fs), "seen": Counter(names), "runs": r, "steps": steps,
-                       "worst_fit": max((g[1] for g in got), default=0), "least_margin": min(g[2] - g[1] for g in got)}
-        print(f"\n{tag}: {len(fs)} frames  " + " ".join(f"{k}x{n}" for k, n in r))
-        print(f"   seen {dict(Counter(names))}   steps forward {dict(steps)}   worst misfit {report[tag]['worst_fit']:.3f}"
-              f"   least margin {report[tag]['least_margin']:.3f}")
         scale = 1.0 if tag == "speed" else 0.2           # pennant_bench.SLOW
-        report[tag]["skips"] = skips(fs, names, scale)
-        print(f"   pictures skipped: {report[tag]['skips'] or 'none'}")
-        if tag in ("loop", "reload", "after", "speed"):
+        ims = [Image.open(f).convert("RGB") for f in fs]
+        all_names, report[tag] = {}, {"frames": len(fs)}
+        print(f"\n{tag}: {len(fs)} frames")
+        for g, want in room.want.items():
+            got = [judge(room.patch(im, g, (x, y)), want) for im in ims]
+            names = all_names[g] = [v[0] for v in got]
+            r = runs(names)
+            steps = Counter((int(b[0]) - int(a[0])) % N for a, b in zip(r, r[1:]) if a[0].isdigit() and b[0].isdigit())
             t = clock(fs)
-            report[tag]["speed"] = sum(k * n for k, n in steps.items()) / (t[-1] - t[0]) / scale
-            print(f"   {report[tag]['speed']:.2f} pictures a second (rate 128 is 15)")
+            row = report[tag][g] = {"seen": Counter(names), "runs": r, "steps": steps, "skips": skips(fs, names, scale),
+                                    "worst_fit": max((v[1] for v in got if v[0] not in ("dim", "black")), default=0),
+                                    "least_margin": min((v[2] - v[1] for v in got if v[0] not in ("dim", "black")), default=0)}
+            text = f"   {g:10} pictures {len([k for k in Counter(names) if k.isdigit()])}  none {names.count('none')}  all {names.count('all')}" \
+                   f"  dim {names.count('dim')}  black {names.count('black')}  skipped {row['skips'] or 'none'}" \
+                   f"  worst misfit {row['worst_fit']:.2f}  least margin {row['least_margin']:.3f}"
+            if tag in ("loop", "reload", "after", "speed"):
+                row["speed"] = sum(k * n for k, n in steps.items()) / (t[-1] - t[0]) / scale
+                text += f"  {row['speed']:.2f} a second (rate 128 is 15)"
+            print(text)
+        read = [set(v) - {"dim", "black"} for v in zip(*all_names.values())]
+        apart = [fs[i].stem for i, v in enumerate(read) if len(v) > 1]
+        report[tag]["not_together"] = apart
+        print("   " + " ".join(f"{k}x{n}" for k, n in runs(next(iter(all_names.values())))))
+        if len(all_names) > 1:
+            print(f"   groups showing different numbers in one frame: {len(apart)} {apart[:6]}")
     (folder / "pennant.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    if "--self-test" in sys.argv:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("folder", nargs="?")
+    ap.add_argument("--room", default="HG_TOWER")
+    ap.add_argument("--self-test", action="store_true")
+    a = ap.parse_args()
+    if a.self_test:
         sys.exit(0 if self_test() else 1)
-    main(sys.argv[1])
+    main(a.folder, a.room)
