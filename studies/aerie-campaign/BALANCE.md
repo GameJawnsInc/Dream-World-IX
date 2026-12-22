@@ -1017,7 +1017,7 @@ One enemy, and no attack of hers hits both characters.
 **Changed by section 7 (agreed 2026-12-09, after the Regen check): 14,000 HP to take off, not 15,000**, so
 24,000 in the game. The pair's skills were timed in the game and two of them are slower than the simulator had
 them; with the real lengths the tuned party won 73% against 15,000 and wins 79% against 14,000. Her other
-numbers stay. The tables below are as first measured, against 15,000 and with the estimated lengths.
+numbers stay, but for her speed: **24, not 30** (agreed 2026-12-22, once her own attacks were timed: *Left open*). The tables below are as first measured, against 15,000 and with the estimated lengths.
 
 | | Commander Eisenhild | The stock Beatrix, third fight |
 |---|---|---|
@@ -1723,7 +1723,7 @@ Carried on 2026-12-09.
   | **14,000 HP, speed 24** | **78%** | 97% | 3 min 20 s, 13 |
 
   Speed 24 gives back the fight as it was agreed: the same HP, the same blows, the same length. In the stock setting it is 90% and
-  99% (90% before). **Proposed to the owner 2026-12-22; not answered: the built fight still has speed 30.**
+  99% (90% before). **Agreed: speed 24** (the owner, 2026-12-22: "Use speed 24").
 - **The stock battle setting breaks the Stormroc** (section 7): 30% for a careful pair, 60% with the agreed tail
   change (56% over more tries, once the skills were timed). The simulator's stock setting has no recording
   beside it.

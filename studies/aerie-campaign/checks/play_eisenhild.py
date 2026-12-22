@@ -65,6 +65,7 @@ def run(g):
     rep["foe"] = f
     want = {"real": (24000, 26), "harmless": (24000, 1), "weak": (10060, 1)}[KIND]
     g.check((f.get("hp_max"), f.get("level")) == want, f"she has {want[0]} HP at level {want[1]}", f"{f}")
+    g.check(f.get("atb_max") == (60 - 24) * 160, "her gauge is speed 24's", f"{f.get('atb_max')}")      # the engine's (60 - speed) * 160
     g.check("Eisenhild" in str(f.get("name")), "she is called Eisenhild", f"{f.get('name')}")
 
     if KIND == "real":
