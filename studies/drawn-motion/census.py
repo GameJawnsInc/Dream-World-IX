@@ -1,10 +1,12 @@
-"""How the stock game's drawn background motion is really built, measured from YOUR install (read-only; it prints and
-writes numbers and names, never art).
+"""How the stock game's drawn background motion is really built, measured from YOUR install. It only reads the game.
 
-    cd ff9mapkit
-    py ../studies/drawn-motion/census.py --self-test          # no install needed
-    py ../studies/drawn-motion/census.py 704 302 1418         # these fields, in full
-    py ../studies/drawn-motion/census.py --all --out ../studies/drawn-motion/census.tsv
+    py studies/drawn-motion/census.py --self-test          # no install needed
+    py studies/drawn-motion/census.py --all                # every field: census.tsv, and the pictures page
+    py studies/drawn-motion/census.py 704 302 1418         # just these fields, printed
+
+``census.tsv`` is numbers and names. ``out/index.html`` shows every loop and every play-once animation moving in its
+place in the room, so a person can say which are flags and which are doors. THOSE PICTURES ARE THE GAME'S ART: ``out/``
+is ignored by git and stays on your PC.
 
 One row per tile animation: how many pictures, how long each is held, how big the patch is (game pixels), how deep, how
 it is blended, and what the field's script does with it. ``kind`` is read from the script's own ops:
@@ -15,9 +17,13 @@ it is blended, and what the field's script does with it. ``kind`` is read from t
     selector  only ever set to a frame (0xE7)
     unused    no op names it by a plain number (an op whose animation index is computed is counted in ``computed``)
 
-``computed`` is the number of tile-animation ops in the field whose index is an expression: a row can be driven by one.
+``starts`` is each function that touches the animation and its ops in order: ``e0t0:5F,64,61`` is entry 0's Main_Init with
+the three ops the kit's ``[[tile_animation]]`` sends. ``skippable`` is 1 when a jump or a switch in the function can pass
+over one of its starts (the script asks something first). ``computed`` is the number of tile-animation ops in the field
+whose index is an expression: a row can be driven by one.
 """
 import argparse
+import html
 import sys
 from collections import Counter
 from pathlib import Path
@@ -27,12 +33,14 @@ from ff9mapkit.eb import disasm as D  # noqa: E402
 from ff9mapkit.eb.model import EbScript  # noqa: E402
 from ff9mapkit.scene import bgs  # noqa: E402
 
-RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, FRAME = 0x5F, 0x60, 0x61, 0x63, 0x64, 0x65, 0xE7
-ANIM_OPS = (RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, FRAME)
+RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, RESET, FRAME = 0x5F, 0x60, 0x61, 0x63, 0x64, 0x65, 0xCA, 0xE7
+ANIM_OPS = (RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, RESET, FRAME)
+KIT_START = "5F,64,61"                                   # content.tile_animation: what [[tile_animation]] sends
 SCROLL_OPS = (0x5C, 0xE4)
 LOOP, PALINDROME = 16, 32
 COLS = ("field", "name", "anim", "kind", "pictures", "holds", "rates", "ranges", "x", "y", "w", "h", "depth", "blend",
-        "hidden_at_load", "camera", "run_in_entry0", "computed", "scroll_ops")
+        "hidden_at_load", "camera", "run_in_entry0", "computed", "scroll_ops", "overlays", "starts", "skippable")
+HERE = Path(__file__).resolve().parent
 
 
 def signed(v, bits):
@@ -40,13 +48,18 @@ def signed(v, bits):
 
 
 def script_ops(eb: bytes):
-    """[(entry, tag, op, args)] for every tile-animation and tile-scroll op. A computed operand is None."""
+    """[(entry, tag, op, args, skippable)] for every tile-animation and tile-scroll op. A computed operand is None."""
     s, out = EbScript.from_bytes(eb), []
     for e in s.entries:
         for f in getattr(e, "funcs", ()) or ():
+            reach = f.abs_start                          # the furthest any jump so far lands: ops before it can be skipped
             for i in D.iter_code(eb, f.abs_start, f.abs_end):
                 if i.op in ANIM_OPS or i.op in SCROLL_OPS:
-                    out.append((e.index, f.tag, i.op, [None if x else a for a, x in zip(i.args, i.arg_is_expr)]))
+                    out.append((e.index, f.tag, i.op, [None if x else a for a, x in zip(i.args, i.arg_is_expr)],
+                                i.off < reach))
+                lands = ([D.jump_target(i)] if i.op in D.JUMP_OPS else
+                         [c.target for c in D.decode_switch(i).edges] if D.decode_switch(i) else [])
+                reach = max([reach] + [t for t in lands if t is not None and t <= f.abs_end])
     return out
 
 
@@ -84,6 +97,9 @@ def rows(field, name, scene: bytes, eb: bytes | None):
                 blend[f"abr{sp.alpha}" if sp.trans else "opaque"] += 1
         box = box or (0, 0, 0, 0)
         first = ovs[frames[0][0]] if frames and frames[0][0] < len(ovs) else None
+        where = {}
+        for o in mine:
+            where.setdefault(f"e{o[0]}t{o[1]}", []).append(f"{o[2]:02X}")
         out.append(dict(zip(COLS, (
             field, name, a, kind, len(frames), ",".join(str(v) for _t, v in frames),
             ",".join(str(signed(o[3][1], 16)) for o in mine if o[2] == SPEED) or "256*",
@@ -91,14 +107,139 @@ def rows(field, name, scene: bytes, eb: bytes | None):
             box[0], box[1], box[2] - box[0], box[3] - box[1],
             f"{min(depth)}-{max(depth)}" if depth else "-", "+".join(sorted(blend)) or "-",
             sum(1 for t, _v in frames if t not in shown), first.camNdx if first else "-",
-            int(any(o[0] == 0 for o in mine if o[2] in (RUN, RUN_EX))), computed, scrolls))))
+            int(any(o[0] == 0 for o in mine if o[2] in (RUN, RUN_EX))), computed, scrolls,
+            len({t for t, _v in frames}), " ".join(f"{k}:{','.join(v)}" for k, v in where.items()) or "-",
+            int(any(o[4] for o in mine if o[2] in (RUN, RUN_EX, ACTIVATE)))))))
+        lit = lambda op, k: [o[3][k] for o in mine if o[2] == op and o[3][k] is not None]  # noqa: E731
+        ex = [o[3][1:3] for o in mine if o[2] == RUN_EX and None not in o[3][1:3]]
+        out[-1]["_play"] = dict(frames=frames, flags=flags, start=(lit(RUN, 1) or [0])[0],
+                                rate=signed((lit(SPEED, 1) or [256])[0], 16), play=ex[0] if ex else None)
     return out
+
+
+# ------------------------------------------------------------------------------------------------ the pictures page
+
+def ticks(play, limit=600):
+    """The picture (an index into the frame list) on screen at each tick, for one whole turn: ``FieldMap.BgAnimationService``
+    at normal speed. A loop ends where it is back where it began; a played range ends on its last picture."""
+    holds, rate, n = [v for _t, v in play["frames"]], play["rate"], len(play["frames"])
+    cur, loop, seen, out = play["start"] << 8, bool(play["flags"] & LOOP), {}, []
+    if play["play"]:
+        a, b = play["play"]
+        cur, rate = a << 8, -rate if (rate > 0 and b < a) or (rate < 0 and b > a) else rate
+        if b < n:
+            holds[b] = -1
+    count = 0
+    while len(out) < limit and 0 <= cur >> 8 < n:
+        if (cur, count, rate) in seen:                   # one whole turn: keep it, without the run-up
+            return out[seen[(cur, count, rate)]:]
+        seen[(cur, count, rate)] = len(out)
+        k = cur >> 8
+        out.append(k)
+        if holds[k] < 0:                                 # the end of a played range
+            return out
+        count += 1
+        if count < holds[k]:
+            continue
+        count, cur = 0, cur + rate
+        if not 0 <= cur >> 8 < n:
+            back = bool(play["flags"] & PALINDROME)
+            cur = ((n - 1) if (cur > 0) == back else 0) << 8
+            rate = -rate if back else rate
+            if not loop:
+                return out
+    return out
+
+
+def blend(base, im, at, sprite):
+    """Lay one overlay on the picture the way its shader does (Abr 0 average, 1 add, 2 subtract, 3 add a quarter)."""
+    from PIL import Image, ImageChops
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    layer.paste(im, at)
+    rgb, alpha = layer.convert("RGB"), layer.getchannel("A")
+    if sprite.trans:
+        mode = min(3, sprite.alpha)
+        rgb = (Image.blend(base, rgb, 0.5) if mode == 0 else ImageChops.subtract(base, rgb) if mode == 2
+               else ImageChops.add(base, rgb.point(lambda v: v // 4) if mode == 3 else rgb))
+    base.paste(rgb, (0, 0), alpha)
+
+
+def write_gif(path, row, scene, art, around=32, widest=360):
+    """One animation, moving, in its place in the room. The moving patch is drawn last, so anything the game shows in front
+    of it is missing here."""
+    from PIL import Image
+    ovs, provider, f = art[:3]
+    h = bgs.parse_header(scene)
+    x0, y0 = row["x"] - around, row["y"] - around
+    size = ((row["w"] + 2 * around) * f, (row["h"] + 2 * around) * f)
+    at = lambda o: ((h.bounds[2] + o.orgX - x0) * f, (h.bounds[3] + o.orgY - y0) * f)  # noqa: E731
+    moving = {t for t, _v in row["_play"]["frames"]}
+    room = Image.new("RGB", size, (40, 40, 40))
+    shown = bgs.overlays_visible_at_load(scene) - moving
+    still = [(i, o) for i, o in enumerate(ovs) if i in shown and o.sprites and o.camNdx == row["camera"]]
+    for i, o in sorted(still, key=lambda io: -(io[1].curZ + io[1].orgZ)):
+        im = provider(i)
+        if im is not None:
+            blend(room, im, at(o), o.sprites[0])
+    small = min(1, widest / size[0], widest / size[1])
+    pics = {}
+    order = ticks(row["_play"]) or [0]
+    for k in set(order):
+        t = row["_play"]["frames"][k][0]
+        pic = room.copy()
+        im = provider(t) if t < len(ovs) and ovs[t].sprites else None
+        if im is not None:
+            blend(pic, im, at(ovs[t]), ovs[t].sprites[0])
+        pics[k] = pic.resize((max(1, round(size[0] * small)), max(1, round(size[1] * small))), Image.LANCZOS)
+    runs = []                                            # [picture, ticks]
+    for k in order:
+        if runs and runs[-1][0] == k:
+            runs[-1][1] += 1
+        else:
+            runs.append([k, 1])
+    if row["kind"] == "once":
+        runs[-1][1] += 30                                # rest a second on the last picture before it starts over
+    done, times = 0, []
+    for _k, n in runs:                                   # 30 ticks a second in GIF hundredths, without drifting
+        times.append(10 * (round((done + n) * 10 / 3) - round(done * 10 / 3)))
+        done += n
+    pal = [pics[k].quantize(128) for k, _n in runs]
+    pal[0].save(path, save_all=True, append_images=pal[1:], duration=times, loop=0, disposal=1, optimize=False)
+
+
+def write_page(out, shown):
+    card = ("<figure data-id='{field}#{anim}'><img loading=lazy src='{gif}'><figcaption><b>{field} #{anim}</b> {name}<br>{kind}, {pictures} pictures, "
+            "rate {rates}<br>{w} x {h} px, depth {depth}, {blend}</figcaption></figure>")
+    body = []
+    for kind, title in (("loop", "Loops"), ("pingpong", "Loops, back and forth"), ("once", "Played once: doors and others")):
+        some = [r for r in shown if r["kind"] == kind]
+        body.append(f"<h2>{title} ({len(some)})</h2><section>" + "".join(
+            card.format(**{k: html.escape(str(v)) for k, v in r.items()}) for r in some) + "</section>")
+    (out / "index.html").write_text(
+        "<!doctype html><meta charset=utf-8><title>Stock tile animations</title><style>body{background:#1b1b1b;color:#ddd;"
+        "font:14px system-ui;margin:24px}section{display:flex;flex-wrap:wrap;gap:16px}figure{margin:0;width:260px}"
+        "img{max-width:260px;max-height:260px;display:block;margin-bottom:4px}figure{cursor:pointer;padding:6px;border:2px solid "
+        "transparent}.flag{border-color:#e05050}.door{border-color:#50a0e0}#pick{position:sticky;top:0;background:#1b1b1b;"
+        "padding:8px 0;user-select:all;white-space:pre-wrap}</style><h1>Stock tile animations</h1>"
+        "<p>Click a picture once if it is a flag or cloth (red), twice if it is a door (blue), three times to clear it. Then "
+        "copy the two lines below. These pictures are the game's art: keep them on this PC.</p>"
+        "<div id=pick>flags:\ndoors:</div>" + "".join(body) +
+        "<script>const all=[...document.querySelectorAll('figure')],of=c=>all.filter(f=>f.className==c).map(f=>f.dataset.id)"
+        ".join(' ');for(const f of all)f.onclick=()=>{f.className={'':'flag',flag:'door',door:''}[f.className];"
+        "document.getElementById('pick').textContent='flags: '+of('flag')+'\\ndoors: '+of('door')}</script>",
+        encoding="utf-8")
 
 
 def read_field(fid, game=None):
     from ff9mapkit import extract
     _p, folder, roles, env = extract.find_field(str(fid), game=game)
     return folder, extract._raw_bytes(env.container[roles["bgs"]].read()), extract.extract_event_script(str(fid), game=game)
+
+
+def like_the_kit(row):
+    """Every function that starts this loop sends exactly the kit's three ops for it, in the kit's order."""
+    starts = [w.split(":")[1] for w in row["starts"].split() if "5F" in w or "65" in w]
+    return bool(starts) and all(v == KIT_START for v in starts)
 
 
 def summary(all_rows):
@@ -110,6 +251,20 @@ def summary(all_rows):
             rate = Counter(v for x in r for v in x["rates"].split(","))
             print(f"{kind:<9}{len(r):>5}{len({x['field'] for x in r}):>8}  {n[0]:>4} / {n[len(n) // 2]} / {n[-1]:<18}"
                   + "  ".join(f"{k} ({c})" for k, c in rate.most_common(8)))
+    loops = [r for r in all_rows if r["kind"] in ("loop", "pingpong")]
+    if loops:
+        def count(what, some):
+            print(f"  {what:<58}{len(some):>5} of {len(loops)}")
+        print("\nloops, against what [[tile_animation]] does")
+        count("started by exactly its three ops, in its order", [r for r in loops if like_the_kit(r)])
+        count("at rate 128 and no other", [r for r in loops if set(r["rates"].split(",")) == {"128"}])
+        count("every picture held one tick (no picture held longer)", [r for r in loops if set(r["holds"].split(",")) <= {"0", "1"}
+                                                                  and ",63" not in r["starts"] and ":63" not in r["starts"]])
+        count("a picture used twice in one loop", [r for r in loops if r["overlays"] < r["pictures"]])
+        count("started in Main_Init", [r for r in loops if "e0t0:" in r["starts"]])
+        count("a start the script can skip", [r for r in loops if r["skippable"]])
+        orders = Counter(w.split(":")[1] for r in loops for w in r["starts"].split() if "5F" in w or "65" in w)
+        print("  orders seen: " + "   ".join(f"{k} ({c})" for k, c in orders.most_common(6)))
 
 
 def self_test():
@@ -152,6 +307,20 @@ def self_test():
         g = rows(1, "TEST", scene, script(*code))[0]
         if (g["kind"], g["rates"], g["computed"]) != (kind, rate, comp):
             bad[kind] = ((g["kind"], g["rates"], g["computed"]), (kind, rate, comp))
+    # the order of the ops, and a start behind a question
+    g = rows(1, "TEST", scene, script(*cases[0][0]))[0]
+    ask = script(b"\x05\x7d\x01\x00\x7f", b"\x02" + struct.pack("<H", 4), O.encode(RUN, 0, 0), O.encode(FLAGS, 0, 16))
+    k = rows(1, "TEST", scene, ask)[0]
+    if (g["starts"], g["skippable"], like_the_kit(g), k["starts"], k["skippable"], like_the_kit(k)) != (
+            "e0t0:5F,64,61", 0, True, "e0t0:5F,64", 1, False):
+        bad["starts"] = (g["starts"], g["skippable"], k["starts"], k["skippable"])
+    # one turn, picture by picture (the third is held 4 ticks)
+    want = {"loop": [0, 0, 1, 1] + [2] * 8, "once": [2, 2, 2, 2, 1, 0], "pingpong": [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0]}
+    for (code, kind, _r, _c) in cases[:3]:
+        play = rows(1, "TEST", scene, script(*code))[0]["_play"]
+        t = ticks(dict(play, rate=256) if kind == "once" else play)
+        if t != want[kind]:
+            bad[f"ticks {kind}"] = (t, want[kind])
     print("self-test:", "PASS" if not bad else f"FAIL (got, wanted): {bad}")
     return not bad
 
@@ -159,38 +328,77 @@ def self_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ids", nargs="*", type=int)
-    ap.add_argument("--all", action="store_true", help="every real field")
-    ap.add_argument("--out", type=Path, help="also write the rows as a .tsv")
+    ap.add_argument("--all", action="store_true", help="every real field; writes census.tsv and the pictures page here")
+    ap.add_argument("--out", type=Path, help="where to write the rows (.tsv)")
+    ap.add_argument("--pictures", type=Path, help="where to write the pictures page (a folder)")
+    ap.add_argument("--no-pictures", action="store_true", help="numbers only")
     ap.add_argument("--game", help="the game folder, if it is not found by itself")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
+    from ff9mapkit import extract
     if a.all:
-        from ff9mapkit import extract
-        a.ids = sorted(extract.ID_TO_EVT)
+        a.ids, a.out = sorted(extract.ID_TO_EVT), a.out or HERE / "census.tsv"
+        a.pictures = a.pictures or HERE / "out"
     if not a.ids:
         ap.error("name some field ids, or --all")
-    got, failed = [], []
-    for fid in a.ids:
+    if a.no_pictures:
+        a.pictures = None
+    if a.pictures:
+        a.pictures.mkdir(parents=True, exist_ok=True)
+
+    def bundle(fid):                                     # fields of one game file together: each file is read once
         try:
-            name, scene, eb = read_field(fid, a.game)
-            got += rows(fid, name, scene, eb)
-            if eb is None:
-                failed.append((fid, "no script found: its rows say 'unused'"))
-        except Exception as ex:                          # one unreadable field must not end a run over all of them
-            failed.append((fid, f"{type(ex).__name__}: {ex}"))
+            return extract.resolve_field(str(fid), a.game)[1]
+        except (FileNotFoundError, ValueError):
+            return ""
+    extract.build_field_index(a.game)                    # a missing game folder says so here, once
+    got, failed, undrawn = [], [], []
+    try:
+        for n, fid in enumerate(sorted(a.ids, key=lambda f: (bundle(f), f)), 1):
+            print(f"  {n}/{len(a.ids)}  field {fid}      ", end="\r", file=sys.stderr, flush=True)
+            try:
+                name, scene, eb = read_field(fid, a.game)
+                mine = rows(fid, name, scene, eb)
+                got += mine
+                if eb is None:
+                    failed.append((fid, "no script found: its rows say 'unused'"))
+            except Exception as ex:                      # one unreadable field must not end a run over all of them
+                failed.append((fid, f"{type(ex).__name__}: {ex}"))
+                continue
+            moving = [r for r in mine if r["kind"] in ("loop", "pingpong", "once") and r["w"]]
+            if not (a.pictures and moving):
+                continue
+            try:
+                art = extract._overlay_art(str(fid), game=a.game)
+                for r in moving if art else ():
+                    r["gif"] = f"{fid}_{r['anim']}.gif"
+                    write_gif(a.pictures / r["gif"], r, scene, art)
+                if not art:
+                    undrawn.append((fid, "no art could be read"))
+            except Exception as ex:
+                undrawn.append((fid, f"{type(ex).__name__}: {ex}"))
+    except KeyboardInterrupt:
+        print("\nstopped early: writing what was read so far")
+    got.sort(key=lambda r: (r["field"], r["anim"]))
     lines = ["\t".join(COLS)] + ["\t".join(str(r[c]) for c in COLS) for r in got]
     if a.out:
         a.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     if not a.all:
         print("\n".join(lines))
     summary(got)
-    print(f"\n{len(a.ids)} fields asked, {len(a.ids) - len({f for f, _ in failed})} read, {len(got)} animations")
-    for f in failed[:20]:
-        print("  not read:", *f)
-    if len(failed) > 20:
-        print(f"  ... and {len(failed) - 20} more")
+    print(f"\n{len(a.ids)} fields asked, {len({r['field'] for r in got})} have tile animations, {len(got)} animations")
+    for what, some in (("not read", failed), ("not drawn", undrawn)):
+        for f in some[:20]:
+            print(f"  {what}:", *f)
+        if len(some) > 20:
+            print(f"  ... and {len(some) - 20} more {what}")
+    if a.out:
+        print(f"\nnumbers:  {a.out}")
+    if a.pictures:
+        write_page(a.pictures, [r for r in got if r.get("gif") and (a.pictures / r["gif"]).is_file()])
+        print(f"pictures: {a.pictures / 'index.html'}   (the game's art: keep it on this PC)")
 
 
 if __name__ == "__main__":

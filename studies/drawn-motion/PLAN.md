@@ -142,13 +142,16 @@ Known gap: the Workspace's Place tab draws `[[layers]]` only, so a moving flag i
 | Blender renders: a clean plate over timber, the gate's poses | the pennant's pictures and its patch |
 | building any room (its script starts from the game's own template), deploying, looking at it in the game | mock-ups like the one above |
 
-On the PC, from the `ff9mapkit` folder (read-only; numbers and names, no art):
+On the PC, one command (it only reads the game; Ctrl+C keeps what was read so far):
 
 ```
-py ../studies/drawn-motion/census.py --self-test
-py ../studies/drawn-motion/census.py 66 302 351 704 1418 2925
-py ../studies/drawn-motion/census.py --all --out ../studies/drawn-motion/census.tsv
+py studies/drawn-motion/census.py --all
 ```
+
+It writes `census.tsv` (numbers and names, fine to commit) and `out/index.html`, a page of every loop and door moving in
+its place: click the flags and doors there and copy the two lines it makes. The page is the game's art, so `out/` is
+ignored by git and stays on the PC. At the end it prints how many of the game's loops start the way `[[tile_animation]]`
+starts its own: the same three ops, in the same order, at rate 128.
 
 In the table, look for `loop` rows with a small patch up in the sky (flags) and `once` rows on exits (doors). An owner who
 knows which stock rooms have a waving flag will find them faster by naming the ids.
