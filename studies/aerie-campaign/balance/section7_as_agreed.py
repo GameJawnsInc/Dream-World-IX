@@ -19,6 +19,8 @@ import section5_bosses as s5      # noqa: E402
 import section7_whole as s7       # noqa: E402
 
 EISENHILD_HP = 14000
+EISENHILD_SPEED = 24                                      # agreed 2026-12-22, with her own attacks timed (eisenhild_timed.py)
+EISENHILD_TIMED = {0: (49, 27), 3: (81, 36), 6: (84, 45)}
 
 # (title, shopper, player, battle setting, level shift, the tail change)
 CHECKS = {
@@ -37,6 +39,9 @@ CHECKS = {
 
 def main(tries, wanted):
     s5.EISENHILD[2]["Beatrix"]["max_hp"] = EISENHILD_HP          # the walk's plan reads it when it is built
+    s5.EISENHILD[2]["Beatrix"]["speed"] = EISENHILD_SPEED
+    for i, (whole, lands) in EISENHILD_TIMED.items():
+        s5.EISENHILD[2]["Beatrix"]["attacks"][i].update(ticks=whole, hit_ticks=lands)
     s7.CHECKS.update(CHECKS)
     print(f"Commander Eisenhild at {EISENHILD_HP} HP; the Stormroc with the tail change: {s7.TAIL}")
     for key in CHECKS:
