@@ -353,6 +353,62 @@ def check_text_block_shadows(game_dir, target_folder: str, text_blocks, lang: st
     return out
 
 
+# --------------------------------------------------------------- the atlas tile size (Moguri or not)
+def native_tile_sizes(mod_root) -> dict:
+    """``{tile size: [room name, ...]}`` of the forked rooms a built mod folder ships with their real art as an
+    ``atlas.png`` + ``.bgs``: 32 is the game's own art, 64 Moguri Mod's (:func:`extract._derive_native_tile_size`).
+
+    THE TILE-SIZE LAW: the engine cuts EVERY atlas by one setting, ``Memoria.ini [Graphics] TileSize`` (Moguri's
+    own ini sets 64), and never looks at how an atlas is packed. A room forked with Moguri installed is scrambled
+    without it, and the other way round (both played 2026-12-22). Layered (``.bgx``) and BG-borrowed rooms have no
+    atlas of their own and are not affected. An unreadable scene is skipped."""
+    from .extract import _derive_native_tile_size
+    out: dict = {}
+    for atlas in sorted(Path(mod_root).glob("StreamingAssets/assets/resources/FieldMaps/FBG_*/atlas.png")):
+        try:
+            from PIL import Image
+            bgs = next(atlas.parent.glob("*.bgs.bytes"))
+            with Image.open(atlas) as im:
+                size = _derive_native_tile_size(bgs.read_bytes(), *im.size)
+        except Exception:                                  # noqa: BLE001 -- a guard never breaks a deploy or a zip
+            continue
+        out.setdefault(size, []).append(atlas.parent.name.split("_", 2)[-1])
+    return out
+
+
+def _rooms(names) -> str:
+    names = list(names)
+    return f"{len(names)} room(s) ({', '.join(names[:4])}{', ...' if len(names) > 4 else ''})"
+
+
+def tile_size_warning(game, mod_root) -> str | None:
+    """A deploy whose forked rooms will be scrambled on THIS install (:func:`native_tile_sizes`), or None."""
+    from .extract import _active_tilesize
+    sizes = native_tile_sizes(mod_root)
+    if not sizes:
+        return None
+    here = _active_tilesize(str(game))
+    bad = [n for size, names in sizes.items() if size != here for n in names]
+    if not bad:
+        return None
+    was, now = ("without Moguri Mod", "has it") if here > 32 else ("with Moguri Mod installed", "does not have it")
+    return (f"SCRAMBLED BACKGROUND: {_rooms(bad)} were forked {was} and this game {now}, so their art will be cut in "
+            f"the wrong places. Fork them again on this install (TileSize {here} here, "
+            f"{'/'.join(str(s) for s in sorted(sizes) if s != here)} in the rooms).")
+
+
+def tile_size_share_note(mod_root) -> list[str]:
+    """What to know before sharing a zip of ``mod_root``: who will see its forked rooms scrambled. ``[]`` when it
+    ships none with art of their own."""
+    out = []
+    for size, names in sorted(native_tile_sizes(mod_root).items()):
+        who = "do not use Moguri Mod" if size > 32 else "use Moguri Mod"
+        art = "Moguri Mod's art" if size > 32 else "the game's standard art"
+        out.append(f"{_rooms(names)} carry {art}. Players who {who} will see their backgrounds scrambled, so say so "
+                   f"where you share this.")
+    return out
+
+
 def text_shadow_warning(reports: list, target_folder: str) -> str | None:
     """A human-readable multi-line warning for colliding text blocks (the batch analogue of
     :func:`shadow_warning`), or ``None`` when clear."""

@@ -77,3 +77,59 @@ def test_cli_registers_both_deploy_commands(tmp_path, monkeypatch):
         monkeypatch.setenv("FF9MAPKIT_DATA", str(tmp_path))      # route the cache to tmp (dry-run writes nothing)
         assert cli.main(["deploy-journey", str(EXAMPLE)]) == 0
         assert not (tmp_path / "deploy").exists()
+
+
+def _fake_apply(tmp_path, monkeypatch):
+    """Run ``_apply_journey`` with every builder and installer faked; returns the kwargs each step was given."""
+    from types import SimpleNamespace as NS
+    from ff9mapkit import build, campaign, journey, newgame
+    seen = {"campaigns": [], "order": []}
+    monkeypatch.setattr(campaign, "build_campaign", lambda *a, **k: None)
+    monkeypatch.setattr(journey, "manifest_flag_names", lambda m: {})
+    monkeypatch.setattr(journey, "generate_hub", lambda *a, **k: {"spec": NS(camera="c.bgx")})
+    monkeypatch.setattr(journey, "preflight_collisions", lambda *a, **k: NS(has_blockers=False))
+    monkeypatch.setattr(journey, "render_collision_report", lambda c: "")
+    monkeypatch.setattr(build.FieldProject, "load", classmethod(lambda cls, p: None))
+    monkeypatch.setattr(build, "build_mod", lambda *a, **k: None)
+
+    def fake_deploy(dist, **k):
+        seen["campaigns"].append(k)
+        seen["order"].append("campaign")
+        return {"rc": 0, "revert": None}
+    monkeypatch.setattr(deploy, "deploy_campaign", fake_deploy)
+    monkeypatch.setattr(deploy, "_run_links", lambda *a, **k: (seen["order"].append("links"), (None, True))[1])
+    monkeypatch.setattr(deploy, "_install_hub", lambda *a, **k: None)
+    monkeypatch.setattr(deploy, "_capture_path", lambda *a, **k: None)
+
+    def fake_wire(game, target, **k):
+        seen["wire"] = (target, k)
+        return {"ok": True, "revert": None}
+    monkeypatch.setattr(newgame, "wire_from_stock", fake_wire)
+    steps = [NS(folder=f, campaign_path=tmp_path / f / "campaign.toml", flag_base=8712, seed_blocks=None,
+                text_block_base=None, mod_folder=f"FF9CustomMap-{f}", id_lo=6000, id_hi=6001) for f in ("one", "two")]
+    plan = NS(folder_conflicts=[], hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps,
+              entry_field_id=6000, folder_names=["FF9CustomMap-hub"], links=[], id_ranges=[])
+    manifest = NS(hub={"name": "H"}, path=tmp_path / "journeys.toml")
+    said = []
+    rc, _rev = deploy._apply_journey(manifest, plan, game=tmp_path, newgame="entry", hub_out=None,
+                                     backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", out=said.append,
+                                     err=said.append)
+    assert rc == 0, said
+    return seen
+
+
+def test_a_journey_can_be_deployed_again(tmp_path, monkeypatch):
+    """The second deploy of any journey was refused (tutorial 07, played 2026-12-22): each folder still carried the
+    first deploy's door links, the guard against losing them stopped the install, and the journey deploy -- which
+    writes them again in its next step -- never said so."""
+    seen = _fake_apply(tmp_path, monkeypatch)
+    assert [k["allow_link_wipe"] for k in seen["campaigns"]] == [True, True]
+    assert seen["order"] == ["campaign", "campaign", "links"]          # the links go back on after every install
+
+
+def test_new_game_can_read_the_rooms_this_deploy_installed(tmp_path, monkeypatch):
+    """On a first deploy the folders are not in FolderNames yet, so the opening room's script read as unknown and its
+    background sound was cut instead of carried over."""
+    target, k = _fake_apply(tmp_path, monkeypatch)["wire"]
+    assert target == 6000 and k["mod_folder"] == "FF9CustomMap-hub"
+    assert k["also"] == ["FF9CustomMap-one", "FF9CustomMap-two"]

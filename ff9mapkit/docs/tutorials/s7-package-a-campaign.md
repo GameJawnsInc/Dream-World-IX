@@ -93,6 +93,11 @@ Before you share the zip:
 
 - **Only one mod can own New Game.** If another mod also replaces the game's opening script, the
   folder listed first in `FolderNames` wins.
+- **Moguri Mod matters.** A forked room carries its background in the form your own install uses. If you
+  have Moguri Mod, players without it see that room's background scrambled, and the other way round. The
+  Output console says which kind your zip is, so say so where you share it. Rooms you
+  painted yourself don't have this problem, and neither do rooms forked **Re-authorable** as
+  **BG-borrow** or **Editable scene**.
 - **The zip holds game files.** A forked room ships the game's own art and script for that room, and
   the New Game entry is the game's opening script with a new destination. That is Square Enix data.
   Whether you share it is your call. [PROVENANCE.md](../PROVENANCE.md) explains what the kit itself

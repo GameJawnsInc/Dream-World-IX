@@ -6190,6 +6190,14 @@ class Workspace(QMainWindow):
                     entries = _d.parse_mes(body)
         return eb, entries, lang_bodies
 
+    def _member_lang_txids(self, member):
+        """``{lang: {us txid: its own}}`` of a verbatim member (:func:`content.verbatim.lang_txid_maps`): a line is
+        numbered differently in another language in many fields, so an edit must be told where it lives there.
+        Raises what :meth:`_member_logic_inputs` would -- never a silent empty map, which means "all alike"."""
+        from ..build import FieldProject
+        from ..content.verbatim import lang_txid_maps
+        return lang_txid_maps(FieldProject.load(self.member_paths[member]))
+
     def _composed_verbatim_eb(self, member, spec, base):
         """The member's verbatim ``.eb`` AS THE BUILD EDITS IT: the donor bytes with the ``retarget`` Field-remap
         + the ``[startup]``/``[party]``/``[[on_entry]]`` field-load inserts applied (``build.compose_verbatim_eb``,
@@ -8477,7 +8485,8 @@ class Workspace(QMainWindow):
         self._set_editor_tab(f"Script · entry {entry}")
         try:
             eb, entries, lang_bodies = self._member_logic_inputs(member)
-            sites = LE.editable_effects(eb, entry, tag, entries=entries, lang_bodies=lang_bodies)
+            sites = LE.editable_effects(eb, entry, tag, entries=entries, lang_bodies=lang_bodies,
+                                        lang_txids=self._member_lang_txids(member))
         except Exception as e:                          # noqa: BLE001
             self._doc_placeholder(f"Could not load the script for {member}: {e}", state="error")
             return
@@ -8805,8 +8814,11 @@ class Workspace(QMainWindow):
         dry-run (build's verbatim pass). On a validation error nothing is written + the reason is shown."""
         from .. import logic_edit as LE
         doc = self._doc(member)
-        cand = LE.upsert_edits(doc.data.get("logic_edit"), LE.synth_edits(site, new),
-                               drop=LE.site_footprint(site))
+        old = doc.data.get("logic_edit") or []
+        if site.group == "text":                                # an edit saved before lines were paired per language
+            stale = LE.mislanded_text_edits(old, self._member_lang_txids(member))
+            old = [e for e in old if e not in stale]
+        cand = LE.upsert_edits(old, LE.synth_edits(site, new), drop=LE.site_footprint(site))
         err = self._validate_logic_candidate(member, cand)
         if err:
             self._show_problems(fb.Verdict(fb.ERROR, "Edit not applied — it wouldn't build"),
@@ -16158,7 +16170,8 @@ def _smoke(win):
             for ri in range(en.childCount()):
                 rkey = win._payload(en.child(ri))[2]
                 e_, t_ = int(rkey.split(":")[1]), int(rkey.split(":")[2])
-                site = next((s for s in _LE.editable_effects(eb_b, e_, t_, entries=ents, lang_bodies=langs)
+                site = next((s for s in _LE.editable_effects(eb_b, e_, t_, entries=ents, lang_bodies=langs,
+                                                             lang_txids=win._member_lang_txids("ALEXFORK"))
                              if s.group in _SAFE), None)
                 if site is None:
                     continue

@@ -965,6 +965,12 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         # the guard itself is broken.
         print(f"  (text-shadow guard unavailable -- fix it, the shadow is now UNCHECKED: {_ge})")
 
+    # tile-size guard: a fork's art packed for the other tile size (made with / without Moguri Mod) draws scrambled
+    from .deploystack import tile_size_warning
+    _ts = tile_size_warning(GAME, tmp / "mod")
+    if _ts:
+        print(f"\n  !! {_ts}")
+
     # id-collision guard: this field id ALSO registered (as a FieldScene/BattleScene) by another stacked FolderNames
     # folder collides in the GLOBAL FF9DBAll.EventDB -> one side loads the wrong .eb -> black screen (the 30011 vs
     # -bb CAMKEYS bug). A loud WARN (not abort) -- single-field test deploys are iterative.

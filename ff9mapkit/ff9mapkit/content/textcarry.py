@@ -120,13 +120,15 @@ def _object_iter(body):
 
 
 # --------------------------------------------------------------- collect the carry plan ---
-def collect_carry(donor_eb, object_specs, player_specs, field, lang_loader) -> list:
+def collect_carry(donor_eb, object_specs, player_specs, field, lang_loader, *, lang_txids=None) -> list:
     """Build the carry plan: the donor txids the grafts will SHOW, each assigned a fresh band txid and its
     per-language text. ``donor_eb`` is the donor field's ``.eb`` bytes; ``object_specs`` /  ``player_specs``
     are the graft specs (:func:`eventscan.scan_objects_verbatim` / :func:`scan_player_funcs`). ``field`` is
     the donor field id (for the text loader). ``lang_loader(txids, lang) -> {txid: MesEntry}`` reads the
     donor's per-language ``.mes`` (injected so this stays install-free + testable -- in the kit it is
-    :func:`_field_text_loader`).
+    :func:`_field_text_loader`). ``lang_txids`` = ``{lang: {donor us txid: that language's txid}}``
+    (:func:`dialogue.lang_txid_map`): the txids come from the us script, and many fields number the same line
+    differently in another language. A line whose number there is unknown is carried empty, never as another line.
 
     Returns an ordered ``list[CarriedEntry]`` (sorted by donor txid for determinism), one per distinct
     referenced txid. ``new_txid`` is :data:`CARRY_BASE_TXID` + i. An empty plan (no grafted windows) returns
@@ -141,7 +143,10 @@ def collect_carry(donor_eb, object_specs, player_specs, field, lang_loader) -> l
     # are language-independent window geometry. Each language's TEXT is carried independently (verbatim).
     per_lang: dict = {}
     for lang in LANGS:
-        per_lang[lang] = lang_loader(donor_txids, lang) or {}
+        own = (lang_txids or {}).get(lang)
+        own = {t: t for t in donor_txids} if own is None else {t: own[t] for t in donor_txids if t in own}
+        got = lang_loader(sorted(set(own.values())), lang) or {}
+        per_lang[lang] = {t: got[n] for t, n in own.items() if n in got}
     primary = per_lang.get(LANGS[0], {})
 
     plan = []

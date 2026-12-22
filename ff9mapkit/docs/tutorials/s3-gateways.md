@@ -94,10 +94,12 @@ the story your save has reached.
 You can send one of those doors to your other room instead:
 
 1. Open the room's `.field.toml` in a text editor. It is in the folder you forked into.
-2. Find `[verbatim_eb]`. A comment there lists the room's real exits, and below it is a `retarget`
-   line that starts with `# `.
-3. Remove the `# ` and set an exit to your room's id, e.g. `retarget = { 1907 = 4201 }`. For more
-   doors, add more pairs on the same line, separated by commas.
+2. Under `[verbatim_eb]`, add a line that sends an exit to your room's id, e.g.
+   `retarget = { 1907 = 4201 }`. For more doors, add more pairs on the same line, separated by commas.
+
+A new fork lists the room's exits in a comment there, above a ready-made `retarget` line. Saving in the
+Workspace removes comments, so by now both are in the copy it kept beside the file,
+`<NAME>.field.toml.bak`.
 
 [Tutorial 18](18-remix-a-real-field.md#6-send-its-doors-somewhere-new) covers doors in more detail.
 

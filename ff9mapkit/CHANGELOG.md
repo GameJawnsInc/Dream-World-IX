@@ -5,6 +5,28 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the kit says when a forked room's background will be scrambled
+
+- A room forked with Moguri Mod installed draws scrambled in a game without it, and the other way round. A deploy
+  now warns when your rooms don't match your install, and `pack` says which players a zip is for.
+
+### Fixed — a journey can be deployed a second time
+
+- Deploying the same journey again stopped with "this folder carries journey link patches". It now installs and
+  connects the doors again.
+- On a journey's first deploy with New Game in the opening, the opening room's background sound carries over from the
+  movie, as in the original.
+
+### Fixed — changing a line of the original dialogue could overwrite someone else's line in another language
+
+- FF9 numbers the same line differently in different languages in 363 of its 818 fields, and the kit used the English
+  number for all of them. Three things now use each language's own number:
+  - changing a line in **Script (verbatim .eb)**, which rewrote a different character's line;
+  - **Real dialogue, verbatim (per language)** (`--carry-text`), which gave a carried character the wrong lines;
+  - adding a row to an original menu, which the build refused.
+- **Check** reports a line you changed before this fix. Change the line again and save to put it right. A room imported
+  with carried dialogue has to be imported again.
+
 ### Added — Check warns about two gateway placements
 
 - A `[[gateway]]` (or a walk-on event or choice) whose zone overlaps one of the original room's own doors on a fork.

@@ -40,6 +40,36 @@ from .eb import EbScript
 
 # dialogue window opcodes -> the operand index that carries the text id (eb/opcodes.py + _optables.py).
 WINDOW_OPS = {0x1F: 2, 0x20: 2, 0x95: 3, 0x96: 3}
+
+
+def lang_txid_map(us_eb, lang_eb) -> dict:
+    """``{us txid: that line's txid in the other language}`` for one field's two event scripts.
+
+    THE TXID LAW: a line's number belongs to ONE language's script + text block. 363 of the 818 stock fields
+    number at least one line differently in another language (field 552's old man is 494 in us, 510 in fr, 514 in
+    jp, where 494 is somebody else's line), so a us txid must never index another language's ``.mes`` directly.
+    The same routine opens the same windows in the same order in every language, so the numbers pair up by
+    position; over all 818 fields and 6 languages no us txid ever pairs with two different ones.
+
+    A line only routines that do NOT line up show (10 fields have one) is left out: its number is unknown -- unless
+    every line that does pair up keeps its number, when the two scripts number alike and it is taken to as well."""
+    from .eb import EbScript
+
+    def windows(data):
+        eb = EbScript.from_bytes(bytes(data))
+        return {(n, f.tag): [ins.imm(WINDOW_OPS[ins.op]) for ins in eb.instrs(f) if ins.op in WINDOW_OPS]
+                for n in range(eb.entry_count) if not eb.entry(n).empty for f in eb.entry(n).funcs}
+    us, other = windows(us_eb), windows(lang_eb)
+    out: dict = {}
+    for key, txids in us.items():
+        pair = other.get(key)
+        if pair is not None and len(pair) == len(txids):
+            for a, b in zip(txids, pair):
+                if a is not None and b is not None:
+                    out.setdefault(int(a), int(b))
+    if all(a == b for a, b in out.items()):
+        out.update({int(t): int(t) for txids in us.values() for t in txids if t is not None})
+    return out
 SET_MODEL = 0x2F                  # SetModel(model:u16, animset:u8) -- the NPC's model lives in operand 0
 TALK_TAG = 3                      # an NPC's _SpeakBTN func tag (the "press to talk" handler)
 

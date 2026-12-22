@@ -2010,12 +2010,13 @@ def _cmd_import_all(args: argparse.Namespace) -> int:
 
 def _cmd_pack(args: argparse.Namespace) -> int:
     from pathlib import Path
+    from .deploystack import tile_size_share_note
     from .pack import pack_mod, unfinished_mod_warnings
     name = (getattr(args, "name", None) or "").strip() or None
     out = args.out or ((name or Path(args.mod_root).resolve().name) + ".zip")
     try:
         z = pack_mod(args.mod_root, out, name=name)
-        warns = unfinished_mod_warnings(args.mod_root)
+        warns = unfinished_mod_warnings(args.mod_root) + tile_size_share_note(args.mod_root)
     except FileNotFoundError as e:
         print(f"mod folder not found: {e}", file=sys.stderr)
         return 2

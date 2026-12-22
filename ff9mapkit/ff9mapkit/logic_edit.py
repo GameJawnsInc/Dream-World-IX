@@ -601,10 +601,13 @@ def _short(s, width=44):
     return (s[:width] + "…") if len(s) > width else s
 
 
-def _text_templates(txid, lang_bodies, fallback_old):
+def _text_templates(txid, lang_bodies, fallback_old, lang_txids=None):
     """A per-language ``text`` template (each guarded by THAT language's own current string) so a single
-    new string is written to every localized copy consistently. Skips a ``[TXID=]``-reindexed body (Phase
-    4) and a language missing the txid. Falls back to one lang-agnostic template when no bodies are given."""
+    new string is written to every localized copy consistently. ``lang_txids`` = ``{lang: {us txid: its txid}}``
+    (:func:`content.verbatim.lang_txid_maps`): the same line has another number in another language, and a line
+    whose number there is unknown is left alone rather than written over somebody else's. Skips a
+    ``[TXID=]``-reindexed body (Phase 4) and a language missing the txid. Falls back to one lang-agnostic
+    template when no bodies are given."""
     if not lang_bodies:
         return [{"kind": "text", "txid": int(txid), "old": fallback_old}] if fallback_old is not None else []
     from .dialogue import parse_mes, strip_tags
@@ -612,19 +615,21 @@ def _text_templates(txid, lang_bodies, fallback_old):
     for lang, body in lang_bodies.items():
         if not body or "[TXID=" in body:
             continue
-        ent = parse_mes(body).get(int(txid))
+        own = int(txid) if lang not in (lang_txids or {}) else lang_txids[lang].get(int(txid))
+        ent = parse_mes(body).get(own) if own is not None else None
         if ent is None:
             continue
-        out.append({"kind": "text", "lang": lang, "txid": int(txid), "old": strip_tags(ent.text)})
+        out.append({"kind": "text", "lang": lang, "txid": own, "old": strip_tags(ent.text)})
     return out
 
 
-def editable_effects(eb_bytes, entry, tag, *, entries=None, lang_bodies=None):
+def editable_effects(eb_bytes, entry, tag, *, entries=None, lang_bodies=None, lang_txids=None):
     """Discover the editable value-sites of one ``(entry, tag)`` routine of a verbatim fork's ``.eb`` --
     item rewards (give + paired display), gil grants, ``Field()`` warps, GLOB story-flag indices, and
     dialogue lines -- each as an :class:`EditSite` the GUI authors a ``[[logic_edit]]`` from. Pure; never
     mutates. ``entries`` = parsed us ``.mes`` (``{txid: MesEntry}``) for line text; ``lang_bodies`` =
-    ``{lang: raw .mes body}`` for per-language text-edit guards."""
+    ``{lang: raw .mes body}`` for per-language text-edit guards; ``lang_txids`` = each language's own line
+    numbers (:func:`content.verbatim.lang_txid_maps`)."""
     eb = EbScript.from_bytes(eb_bytes)
     if not (0 <= entry < eb.entry_count):
         return []
@@ -716,12 +721,15 @@ def editable_effects(eb_bytes, entry, tag, *, entries=None, lang_bodies=None):
             continue
         seen_txid.add(txid)
         us_old = _line_old(entries, txid)
-        tmpls = _text_templates(txid, lang_bodies, us_old)
+        tmpls = _text_templates(txid, lang_bodies, us_old, lang_txids)
         if not tmpls:
             continue                                          # no editable .mes for this line
         label = (f'line {txid}: "{_short(us_old)}"' if us_old else f"line {txid}")
         langs = [t["lang"] for t in tmpls if t.get("lang")]
         note = ("rewrites " + ", ".join(langs)) if langs else ""
+        left = [lang for lang in (lang_bodies or {}) if lang not in langs]
+        if langs and left:
+            note += f" -- not {', '.join(left)}, where this line could not be found"
         sites.append(EditSite("text", "string", label, us_old if us_old is not None else "",
                               "new", tmpls, note=note, key=f"text:{txid}"))
     return sites
@@ -762,6 +770,24 @@ def site_footprint(site: EditSite) -> set:
     """The coords of EVERY edit ``site`` can author (value + display + quantity) -- so re-editing or clearing a
     site removes all of its prior edits before adding new ones (handles a changed display/count set cleanly)."""
     return {edit_coord(t) for t in (site.templates + site.display_templates + site.count_templates)}
+
+
+def mislanded_text_edits(edits, lang_txids) -> list:
+    """The ``text`` edits that rewrite somebody else's line. Until the numbers were paired per language
+    (:func:`dialogue.lang_txid_map`), changing a line wrote the ``us`` number into every language, so a saved
+    project can hold e.g. ``lang = "jp", txid = 494`` for a line that is 514 in Japanese. One is recognised by the
+    ``us`` edit it was written with: same ``txid``, same ``new`` text, and that line has another number (or an
+    unknown one) there -- unless it is also the right place for another ``us`` edit with that text."""
+    text = [e for e in _edit_list(edits) if e.get("kind") == "text"]
+    us = {(e.get("txid"), e.get("new")) for e in text if e.get("lang") == "us"}
+    out = []
+    for e in text:
+        own = (lang_txids or {}).get(e.get("lang"))
+        if own is None or (e.get("txid"), e.get("new")) not in us:
+            continue
+        if not any(own.get(t) == e["txid"] for t, new in us if new == e["new"]):
+            out.append(e)
+    return out
 
 
 def upsert_edits(existing, new_edits, *, drop=None) -> list:

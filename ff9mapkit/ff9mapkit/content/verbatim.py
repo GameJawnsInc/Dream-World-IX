@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import struct
 
+from ..config import LANGS
 from ..eb import EbScript
 
 FIELD_OP = 0x2B           # Field(dest) -- the warp; dest is a 2-byte literal at instruction offset +2
@@ -156,6 +157,18 @@ def verbatim_eb(project, lang: str = BASE_LANG):
     retarget = {int(k): int(v) for k, v in (spec.get("retarget") or {}).items()}
     rel = lang_bin_rel(spec["bin"], lang) if has_lang_donor(project, lang) else spec["bin"]
     return remap_fields(project.path(rel).read_bytes(), retarget)
+
+
+def lang_txid_maps(project) -> dict:
+    """``{lang: {us txid: that language's txid}}`` for a fork that ships each language its own script
+    (:func:`dialogue.lang_txid_map`). A language with no script of its own runs the ``us`` one, so its numbers are
+    the us ones and it is left out."""
+    from ..dialogue import lang_txid_map
+    us = verbatim_eb(project)
+    if us is None:
+        return {}
+    return {lang: lang_txid_map(us, verbatim_eb(project, lang))
+            for lang in LANGS if lang != BASE_LANG and has_lang_donor(project, lang)}
 
 
 def verbatim_mes(project, lang: str):

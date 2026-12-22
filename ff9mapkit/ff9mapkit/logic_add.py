@@ -584,18 +584,23 @@ def menu_row_text_plan(eb_bytes, adds):
     return out
 
 
-def apply_menu_row_text(body, plan, lang, warnings=None):
+def apply_menu_row_text(body, plan, lang, warnings=None, own_txids=None):
     r"""Leg C: splice each planned ``menu_row``'s ``\n[MOVE=18,0]<label>`` row into the menu's single ``.mes``
     entry (the verbatim donor body), bumping a ``[PCHC]`` row count. A VERIFIED splice (every other entry stays
     byte-identical, via :func:`logic_edit.verified_mes_splice`). Fails CLOSED on a ``[PCHM]`` mask-gated menu, a
     missing/non-choice entry, an unsupported trailing window tag (only a final ``[IMME]`` is handled), or a row
     count that doesn't match the dispatch (so the row index and case stay 1:1). ``plan`` =
-    :func:`menu_row_text_plan`; empty plan/body -> unchanged."""
+    :func:`menu_row_text_plan`; empty plan/body -> unchanged. The plan's ``menu_txid`` is the ``us`` number;
+    ``own_txids`` = ``{us txid: this language's}`` (:func:`content.verbatim.lang_txid_maps`, None = the same)."""
     if not plan or not body:
         return body
     from . import logic_edit as _le
     from .dialogue import parse_mes
-    for (_idx, menu_txid, label, new_row) in plan:
+    for (_idx, us_txid, label, new_row) in plan:
+        menu_txid = us_txid if own_txids is None else own_txids.get(us_txid)
+        if menu_txid is None:
+            raise LogicAddError(f"menu_row: menu_txid {us_txid} has no counterpart in the {lang} script, so the new "
+                                f"row cannot be added to that language's menu")
         ent = parse_mes(body).get(menu_txid)
         if ent is None:
             raise LogicAddError(f"menu_row: menu_txid {menu_txid} not found in the {lang} .mes")
