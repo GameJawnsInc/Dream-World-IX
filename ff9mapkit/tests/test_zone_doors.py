@@ -123,7 +123,10 @@ FLAG = '[[flag]]\nname = "{0}"\nset_by = "a fight"\n'
 @pytest.mark.parametrize("beats,scenes,rest,order,unsaid", [
     ([(1, "cave", 'sets = ["flood"]'), (2, "cave", 'sets = ["dawn"]')], [("S1", "cave", ["dawn"]), ("S2", "cave", ["flood"])], "", FLOODED, []),              # both say it: the beats
     ([(1, "cave", 'sets = ["dawn"]')], [("S1", "cave", ["flood"]), ("S2", "cave", ["dawn"])], "", FLOODED, []),                                    # other ids: the flag joins them
+    ([(5, "cave", 'sets = ["flood"]')], [("A", "cave", ["flood"]), ("B", "cave", ["dawn"])], FLAG.format("dawn"), FLOODED, []),                    # ... and not where its id would put it
     ([], [("S1", "cave", ["flood"]), ("S2", "cave", ["dawn"])], "", FLOODED, []),                                                                  # the script alone
+    ([(1, "start"), (2, "cave"), (3, "cave", 'sets = ["dawn"]')], [("S01", "start", []), ("S9", "cave", ["flood"]), ("S02", "cave", []), ("S03", "cave", ["dawn"])], FLAG.format("dawn"),
+     FLOODED, []),                                                                                                                                # a new scene stands where it plays, not by its number
     ([(1, "start"), (2, "cave"), (3, "cave", 'sets = ["dawn"]')], [("S02", "cave", ["flood"])], FLAG.format("dawn"), FLOODED, []),                 # one each, by the scene's id
     ([(3, "cave", 'sets = ["dawn"]')], [("S01", "start", []), ("S02", "cave", ["flood"]), ("S03", "cave", [])], FLAG.format("dawn"), FLOODED, []),  # a scene without a beat, before
     ([(1, "cave", 'sets = ["dawn"]')], [("S01", "cave", []), ("S02", "cave", ["flood"])], FLAG.format("dawn"), DAWNED, []),                        # ... and behind
@@ -139,6 +142,71 @@ def test_who_says_what_comes_first(tmp_path, beats, scenes, rest, order, unsaid)
     z, got = _told(tmp_path, beats, scenes, rest)
     assert z.later["hub"] == order
     assert [f for f in ("flood", "dawn") if any(g.startswith(f"warning: flag {f}: nobody says when it is set") for g in got)] == unsaid
+
+
+def test_acts_come_in_their_own_order(tmp_path):
+    """The Screenplay tab moves an act by its row alone: its scenes stay where they are in the file, and are read act by act."""
+    text = _script(("S2", "cave", ["dawn"]), ("S1", "cave", ["flood"])).replace('id = "S1"\nact = "I"', 'id = "S1"\nact = "0"')
+    for n, (acts, order) in enumerate((('[[act]]\nid = "0"\ntitle = "Before"\n[[act]]', FLOODED), ('[[act]]', DAWNED))):
+        d = _zone(tmp_path / str(n), TOWN[:TOWN.index("[[beat]]")] + FLAGS)
+        (d / "story.toml").write_text(text.replace("[[act]]", acts, 1) + ('[[act]]\nid = "0"\ntitle = "After"\n' if n else ""), encoding="utf-8")
+        assert registry.load(d).later["hub"] == order
+
+
+def test_a_tide_that_comes_twice(tmp_path):
+    """The plan has the first flood and the ebb. The second flood stands in the script alone, behind both, and is no second word for the first."""
+    beats = [(1, "cave", 'sets = ["flood"]'), (2, "hub_flood", 'clears = ["flood"]'), (4, "lane_flood")]
+    z, got = _told(tmp_path, beats, [("S01", "cave", ["flood"]), ("S02", "hub_flood", []), ("S03", "cave", ["flood"]), ("S04", "lane_flood", [])])
+    assert [(s.id, s.sets) for s in z.told][:4] == [("S01", ["flood"]), ("S02", []), ("S03", ["flood"]), ("S04", [])] and "flood" in z.plays["lane_flood"][0]
+    assert not any("beat S04" in g or "guess" in g for g in got), got
+    names = [("Rain", "cave", ["flood"]), ("Ebb", "hub_flood", []), ("Rain again", "cave", ["flood"])]             # with names of its own the first still belongs to its beat
+    assert [(s.id, s.sets) for s in _told(tmp_path / "names", beats, names)[0].told if s.id and s.sets] == [("S01", ["flood"]), ("Rain again", ["flood"])]
+
+
+def test_a_scene_in_two_rooms_has_two_beats(tmp_path):
+    """S02 begins in the cave and ends in the lane, where the flood comes. Its flag belongs to its second beat, and what follows it stands behind both."""
+    beats = [(1, "start"), ("2", "cave"), ("2, second half", "lane"), (4, "hub", 'sets = ["dawn"]')]
+    scenes = [("S01", "start", []), ("S02", "cave", ["flood"]), ("S1b", "start", []), ("S04", "hub", ["dawn"])]
+    for n, sets in enumerate(((), ('sets = ["flood"]',))):
+        z, got = _told(tmp_path / str(n), [beats[0], beats[1], (*beats[2], *sets), beats[3]], scenes, FLAG.format("dawn"))
+        assert [(s.id, s.sets) for s in z.told[:5]] == [("S01", []), ("S02", []), ("S02, second half", ["flood"]), ("S1b", []), ("S04", ["dawn"])]
+        assert not any("sets it too" in g for g in got), got
+    own = _told(tmp_path / "own", [beats[0], beats[1], beats[2], beats[3]], [("S01", "start", []), ("S02", "cave", ["flood"]), ("S02, second half", "lane", []), ("S04", "hub", ["dawn"])])[0]
+    assert [(s.id, s.sets) for s in own.told[1:3]] == [("S02", ["flood"]), ("S02, second half", [])]                # the script has two scenes itself: each is its own beat's
+
+
+def test_a_beat_may_need_what_a_scene_of_no_known_place_sets(tmp_path):
+    """The scene stands behind S01 in the script and has a number behind S03, which only the plan has. It may come before S03 or after it: so S03 may ask for its flag."""
+    beats = [(1, "start"), (3, "cave", 'needs = ["arrived"]')]
+    for n, (scenes, said) in enumerate((([("S01", "start", []), ("S9", "start", ["arrived"]), ("S8", "start", [])], False), ([("S01", "start", []), ("S9", "start", ["arrived"])], True))):
+        assert any("beat S03: needs arrived, and no beat before it sets that" in g for g in _told(tmp_path / str(n), beats, scenes)[1]) == said
+
+
+@pytest.mark.parametrize("beats,scenes,guess", [
+    ([("ell", "start"), ("low", "cave", 'sets = ["dawn"]')], [("Rain", "cave", ["flood"])], True),                                                 # names, and no number says which is first
+    ([("B1", "start"), ("B2", "hub"), ("B3", "cave", 'sets = ["dawn"]')], [("T1", "start", []), ("T2", "cave", ["flood"])], True),                # ... nor for the scene before it
+    ([(1, "start"), (3, "cave", 'sets = ["dawn"]')], [("S2", "cave", ["flood"])], False), ([(1, "start"), (3, "cave", 'sets = ["dawn"]')], [("2", "cave", ["flood"])], True),
+    ([(1, "start"), (3, "cave", 'sets = ["dawn"]')], [("S01", "start", []), ("Rain", "cave", ["flood"]), ("S03", "cave", [])], False),              # it stands between two that have a beat
+    ([(1, "start"), (3, "cave", 'sets = ["dawn"]')], [("S7", "cave", ["flood"]), ("S4", "start", [])], True),                                       # a later scene has a lower number: so these say nothing
+    ([(1, "cave", 'sets = ["dawn"]'), (2, "start")], [("S7", "cave", ["flood"]), ("S02", "start", [])], True),                                      # so has the next one that has a beat
+    ([(5, "start"), (3, "cave", 'sets = ["dawn"]')], [("S4", "cave", ["flood"])], True),                                                            # nor do the plan's
+    ([(4, "cave", 'sets = ["dawn"]'), (2, "start")], [("S01", "cave", ["flood"]), ("S02", "start", [])], True),
+    ([(1, "start"), (3, "cave")], [("Rain", "cave", ["flood"]), ("Dawn", "cave", ["dawn"])], False),                                               # no beat changes anything
+    ([(1, "start"), (3, "cave", 'sets = ["dawn"]')], [("Rain", "cave", ["arrived"])], False)])
+def test_an_order_that_nobody_says(tmp_path, beats, scenes, guess):
+    got = _told(tmp_path, beats, scenes, "".join(FLAG.format(f) for f in ("flood", "dawn")))[1]
+    who = next((sid for sid, _where, sets in scenes if "flood" in sets), "")
+    assert any(f"flag flood: the scene {who} of story.toml sets it and has no beat" in g for g in got) == guess == any("is a guess" in g for g in got), got
+
+
+def test_a_scene_is_asked_what_a_beat_is_asked(tmp_path):
+    """Two of the script's scenes have no beat. One plays in the lane as it was, long after the flood; it may play in the flooded one, or turn the lane itself."""
+    beats = [(1, "start", 'sets = ["arrived"]'), (2, "cave", 'sets = ["flood"]'), (4, "hub_flood", 'sets = ["dawn"]')]
+    for n, (scene, said) in enumerate(((("S03", "lane", []), "scene S03: plays in lane, which has been lane_flood since flood was set"), (("S03", "lane_flood", []), None),
+                                       (("S01b", "lane_flood", []), "scene S01b: plays in lane_flood, which is there only after flood, and nothing before it sets that"),
+                                       (("S01b", "lane_flood", ["flood"]), None), (("S03", "hub_dream", []), None))):
+        got = [g for g in _told(tmp_path / str(n), beats, [scene])[1] if "scene S0" in g and "plays in" in g]
+        assert (len(got) == 1 and said in got[0]) if said else got == [], got
 
 
 def test_the_script_does_not_make_the_night_last_for_ever(tmp_path):
@@ -169,6 +237,7 @@ def test_one_door_wrong(tmp_path, key, body, said):
 
 @pytest.mark.parametrize("scene,asked", [
     ('set_flags = [{ flag = "flood" }]\nthen_warp = 32005\nthen_entrance = 1\nsteps = []', False), ("then_warp = 32005\nthen_entrance = 1\nsteps = [{ set_flag = [12200, 1] }]", False),
+    ('then_warp = 32005\nthen_entrance = 1\nsteps = [{ mechanism = "sluice" }]\n[[mechanism]]\nname = "sluice"\nflag = "flood"', False),
     ('set_flags = [{ flag = "flood" }]\nsteps = []', True), ('set_flags = [{ flag = "dawn" }]\nthen_warp = 32004\nthen_entrance = 1\nsteps = []', True), (None, True)])
 def test_a_scene_that_turns_its_own_room_and_leaves_it(tmp_path, scene, asked):
     """The flood rises in the hub. When the scene ends in the flooded hub, nobody uses the doors of the old one after that. When the party stays, they do."""
@@ -185,7 +254,11 @@ def test_the_walk_takes_the_boat_too(tmp_path):
     files = {"hub_flood": shut, "hub_dawn": shut, "lane_flood": ""}
     got = _town(tmp_path, start=HUB + shut + boat.format(', requires_flag = "flood"'), **files)
     assert any("hub_flood: these doors do not lead here yet once flood is set: lane_flood.to_hub." in g for g in got) and not any("Row over" in g for g in got), got
-    lift = _town(tmp_path / "lift", start=HUB + shut + "[[platform]]\nwarp_to = 32007\nwarp_entrance = 1\n", **{**files, "lane_flood": HUB})
+    late = [g for g in _town(tmp_path / "late", start=HUB + shut + boat.format(', requires_flag = "dawn"'), **files) if "lane_flood.to_hub" in g]
+    assert len(late) == 1 and "hub_dawn: these doors do not lead here yet once dawn is set" in late[0], late                                   # nobody rows over before the dawn
+    hole, late = HOLE.replace('hole = ["hub_dawn", 7]', 'hole = ["hub_flood", 7]'), _door("hole", ("dawn", "hub_dawn"))
+    lift = _town(tmp_path / "lift", hole, start=HUB + shut + "[[platform]]\nwarp_to = 32007\nwarp_entrance = 1\n",
+                 **{**files, "lane": HUB + late.replace("later", 'requires_flag = "flood"\nlater'), "lane_flood": HUB + late})
     assert len(lift) == 1 and "a lift of zt_start.field.toml leads to lane_flood, which is not there before flood is set" in lift[0], lift
 
 
@@ -203,10 +276,22 @@ def test_the_bed_that_ends_the_night(tmp_path):
     assert any("the door to_lane is open while" in g for g in _town(tmp_path / "stays", straight, hub_flood=LANE))
 
 
+def test_the_weir_lets_the_water_in_and_out(tmp_path):
+    """One scene of the lane floods the hub and ends there, another lets the water run off and ends in the lane. After that nobody stands in the flooded hub, and its door into the
+    flooded lane leads nobody wrong."""
+    text = TOWN.replace(_beat(2, "cave", 'sets = ["flood"]') + "\n" + _beat(3, "hub_flood", 'sets = ["dawn"]') + "\n" + _beat(4, "hub_dawn"), "\n".join(
+        [_beat(2, "lane", 'sets = ["flood"]'), _beat(3, "lane_flood", 'clears = ["flood"]')])).replace(_row("hub_flood", 'from = "flood"', of="hub"), _row(
+            "hub_flood", 'from = "flood"', 'exits = { to_start = ["start", 1], to_lane = ["lane_flood", 2] }', of="hub"))
+    assert text.count("[[beat]]") == 3
+    scenes = "".join(f'[[cutscene]]\nset_flags = [{{ flag = "flood", value = {v} }}]\nthen_warp = {to}\nthen_entrance = 1\nsteps = []\n' for v, to in ((1, 32005), (0, 32002)))
+    got = _town(tmp_path, text, lane=HUB + scenes, lane_flood=HUB + scenes)
+    assert not any("to_lane is open while flood is not set" in g for g in got), got
+
+
 def test_a_menu_row_between_two_changes_needs_a_flag_of_its_own(tmp_path):
     rows = ", ".join(f'{{ text = "Up", warp = {to}, entrance = 1, {gate} }}' for to, gate in ((32001, 'requires_flag_clear = "flood"'), (32005, 'requires_flag = "flood"'), (32004, 'requires_flag = "dawn"')))
     got = [g for g in _town(tmp_path, start=RIGHT["start"] + f"[[choice]]\noptions = [{rows}]\n") if "Up" in g]
-    assert len(got) == 1 and "leads to hub_flood, which is hub_dawn for part of the time" in got[0] and "A row takes one flag: a room between two changes needs one of its own" in got[0], got
+    assert len(got) == 1 and "leads to hub_flood, which is hub_dawn for part of the time" in got[0] and "A row takes one flag: the time between two changes needs one of its own" in got[0], got
     once = [g for g in _town(tmp_path / "once", start=RIGHT["start"] + '[[choice]]\noptions = [{ text = "Up", warp = 32002, entrance = 1 }]\n') if "Up" in g]
     assert len(once) == 1 and "A row takes one flag" not in once[0], once
 
@@ -234,6 +319,80 @@ def test_a_half_written_file_hides_nothing(tmp_path):
         assert any("hub_dawn.to_lane" in g for g in got) and any("to_hub" in g for g in got) and not any("this check stopped" in g for g in got), got
     got = _town(tmp_path / "one", start=(HUB + LANE).replace("[[gateway]]", "[gateway]", 1).split("[[gateway]]")[0])                         # one table is one row
     assert not any("this check stopped" in g for g in got) and any("lane_flood: these doors do not lead here yet" in g for g in got), got
+
+
+def test_files_that_name_no_flag_but_by_its_number(tmp_path):
+    """No [[flag]] row in any room: the plan says which number is which, and the beats set the flags by their names."""
+    out = {}
+    for key, body in {**RIGHT, "hub": LANE + _door("drop", gate="requires_flag = 12202\n")}.items():
+        out |= _room(key, body.replace('"flood"', "12200").replace('"dawn"', "12201"), field=f"id = {IDS[key]}")
+    assert [str(f) for f in _files(out, TOWN)(tmp_path) if f.level != "note"] == []
+    out |= _room("start", (HUB + LANE).replace('"flood"', "12201").replace('"dawn"', "12201"), field="id = 32000")
+    assert any("the door to_hub leads to hub in zt_start.field.toml when the plan has it lead to hub_flood" in f.text or "hub_flood: these doors do not lead here yet" in str(f)
+               for f in _files(out, TOWN)(tmp_path / "x"))
+
+
+def test_two_rooms_have_a_rope_each(tmp_path):
+    """A flag in a room's own block is that room's, and its later state's, whatever another room calls by the same name."""
+    hub, lane = OWN.format(12008) + LANE, OWN.format(12016) + HUB
+    assert _town(tmp_path, hub=hub, hub_flood=hub, lane=lane, lane_flood=lane) == []
+
+
+# --------------------------------------------------------------------------- who sets a flag
+@pytest.mark.parametrize("pull,opens", [('zone = [[0, 0], [9, 0], [9, 9], [0, 9]]', True), ('[[choice]]\noptions = [{ text = "Pull", mechanism = "lever" }]', True),
+                                        ('[ate]\noptions = [{ text = "Pull", mechanism = "lever" }]', True), ('[[cutscene]]\nsteps = [{ mechanism = "lever" }]', True),
+                                        ('[[cutscene]]\nsteps = [{ mechanism = "other" }]', False), ("", False), ('[[cutscene]]\nsteps = [{ mechanism = ["lever"] }]', False),
+                                        ('[[cutscene]]\nset_flags = [{ flag = "rope", value = 0 }]\nsteps = []', False), ('[[cutscene]]\nflag = "rope"\nsteps = []', True)])
+def test_a_door_behind_a_lever(tmp_path, pull, opens):
+    """A lever sets its flag when something pulls it: a spot of its own, a menu row, a scene. One that nothing pulls only shows what another row has set."""
+    files = {"start": OWN.format(12000) + HUB + LANE + f'[[mechanism]]\nname = "lever"\nflag = "rope"\n{pull}\n', "hub": OWN.format(12000) + LANE + _door("drop", gate='requires_flag = "rope"\n')}
+    never = [g for g in _town(tmp_path, **files) if "it never opens" in g]
+    assert never == [] if opens else len(never) == 1 and "hub: the door drop waits for rope, and no beat, no scene and no room's file sets that" in never[0], never
+    assert not any("it never opens" in g for g in _town(tmp_path / "half", **files, hub_dream=None))              # the lever may stand in the room that is still to come
+
+
+def test_who_else_sets_the_flag(tmp_path):
+    """The plan's beat floods the hub from the cave. A scene of the same id elsewhere, or another room's file, says otherwise; the hub that the dawn turns may say it too."""
+    beats = [(1, "start", 'sets = "arrived"'), (2, "cave", 'sets = ["flood"]'), (3, "hub_flood", 'sets = ["dawn"]'), (4, "hub_dawn")]
+    for n, (sid, warned) in enumerate((("S01", True), ("S02", False), ("S02, second half", False))):               # an id the plan does not have is no other beat
+        got = _told(tmp_path / str(n), beats, [(sid, "start", ["flood"])])[1]
+        assert any("the scene S01 of story.toml sets it too" in g for g in got) == warned and any("sets it too" in g for g in got) == warned, got
+    dawn = '[[cutscene]]\nset_flags = [{ flag = "dawn" }]\nthen_warp = 32004\nthen_entrance = 1\nsteps = []\n'
+    assert _town(tmp_path / "here", hub_flood=LANE + dawn) == []
+    assert any("flag dawn: is set by the beat S03 (hub_flood), says the plan, and zt_lane_flood.field.toml sets it too" in g for g in _town(tmp_path / "there", lane_flood=HUB + dawn))
+
+
+@pytest.mark.parametrize("bed,said", [
+    ('set_flag = ["dawn", 1]', True), ('set_flags = [{ flag = "dawn" }, { flag = "flood", value = 0 }]', False),
+    ('mechanism = "sluice"', False), ('set_flag = ["arrived", 1]', None)])
+def test_a_bed_that_forgets_to_end_the_night(tmp_path, bed, said):
+    """The dawn's beat sets one flag and clears another; the row that plays it sets the first alone. The way it leads is right, and what is missing is the other flag. Before a file
+    does its part of the beat, and while rooms are missing, nobody can say."""
+    text = TOWN.replace(_beat(3, "hub_flood", 'sets = ["dawn"]'), _beat(3, "hub_flood", 'sets = ["dawn"]', 'clears = ["flood"]'))
+    sluice = '[[mechanism]]\nname = "sluice"\nmode = "toggle"\nflag = "flood"\n'
+    row = f'[[choice]]\noptions = [{{ text = "Sleep", warp = 32004, entrance = 1, {bed} }}]\n' + (sluice if "sluice" in bed else "")
+    got = _town(tmp_path, text, hub_flood=LANE + row, cave=None)
+    assert any("flag flood: the beat S03 (hub_flood) clears it, says the plan, and no room's file does: it stays set for good" in g for g in got) == bool(said), got
+    assert said is None or not any("Sleep" in g for g in got if "sluice" not in bed), got
+    flood = '[[cutscene]]\nset_flags = [{ flag = "flood" }]\nthen_warp = 32005\nthen_entrance = 1\nsteps = []\n'
+    for n, (cave, asked) in enumerate(((flood, said is not False), ("", bool(said)))):                          # with every file there, it is asked as soon as one sets the flood
+        assert any("no room's file does" in g for g in _town(tmp_path / f"all{n}", text, hub_flood=LANE + row, cave=cave)) == asked
+
+
+def test_a_scene_that_stayed_behind(tmp_path):
+    """The dawn's beat has moved into the hub of the flood, and its scene still stands in the old hub's file. A copy in both is no fault: the page asks for it."""
+    dawn = '[[cutscene]]\nset_flags = [{ flag = "dawn" }]\nsteps = []\n'
+    for n, (files, said) in enumerate((({"hub": LANE + dawn}, True), ({"hub": LANE + dawn, "hub_flood": LANE + dawn}, False), ({"hub": LANE + dawn, "hub_flood": None}, False), ({"lane": HUB + dawn}, False))):
+        got = _town(tmp_path / str(n), **files)
+        assert any("flag dawn: is set in hub_flood, says the plan, and zt_hub.field.toml sets it instead" in g for g in got) == said, got
+
+
+def test_a_behaviors_own_flags_are_not_the_storys(tmp_path):
+    raid = '[behavior]\npublic_flags = ["flood"]\n[[behavior.unit]]\nnpc = "Moss"\n[[behavior.unit.branch]]\nwhen = [{ flag = "flood" }]\n'
+    got = _town(tmp_path, lane=HUB + raid + "do = { hold = true }\n")
+    assert not any("sets it too" in g for g in got), got
+    after = _town(tmp_path / "after", lane=HUB + raid + 'do = { battle = 100, after = { set_flags = [{ flag = 12200 }] } }\n')
+    assert any("flag flood: is set by the beat S02 (cave), says the plan, and zt_lane.field.toml sets it too" in g for g in after), after
 
 
 # --------------------------------------------------------------------------- doorways to a later room, and rooms behind one
@@ -366,6 +525,7 @@ def test_where_a_scene_leads(tmp_path, key, body, said):
     ('[[choice]]\noptions = [{ text = "Down", warp = 32002, entrance = 1, requires_flag_clear = "flood" }, { text = "Down", warp = 32007, entrance = 1, requires_flag = "flood" }]', None),
     ('[[choice]]\noptions = [{ text = "Down", warp = 32007, entrance = 1 }]', "which is not there before flood is set. Show the row from then on (requires_flag = \"flood\")"),
     ('[[choice]]\noptions = [{ text = "Open", warp = 32007, entrance = 1, set_flag = ["flood", 1] }]', None),               # it brings the flood itself
+    ('[[choice]]\noptions = [{ text = "Open", warp = 32007, entrance = 1, mechanism = "sluice" }]\n[[mechanism]]\nname = "sluice"\nflag = "flood"', None),
     ('[[ladder]]\ntop_action = "field"\ntop_field = 32002\ntop_entrance = 1', "a ladder of zt_start.field.toml leads to lane, which is lane_flood later on. A ladder has no story flag"),
     ('[[ladder]]\ntop_action = "field"\ntop_field = 32003\ntop_entrance = 1', None), ('[[ladder]]\ntop_action = "field"\ntop_field = 32003', None),
     ('[[platform]]\nwarp_to = 32001\nwarp_entrance = 1', "a lift of zt_start.field.toml leads to hub, which is hub_flood or hub_dawn later on"),
@@ -382,12 +542,30 @@ def test_a_menu_row_leads_somewhere_too(tmp_path):
         for m, (row, said) in enumerate((("warp = 32003", "leads to cave and does not say where"), ("warp = 32003, entrance = 5", "by entrance 5, which no door uses"),
                                          ("warp = 32003, entrance = 1", None), ("warp = 32003, entrance = 0", None), ("warp = 31999, entrance = 1", "no room has that id"),
                                          ("warp = 32002, entrance = 1, requires_flag = \"flood\"", "leads to lane, which is lane_flood by then"))):
-            got = [g for g in _town(tmp_path / f"{n}{m}", start=RIGHT["start"] + f'{table}\noptions = [{{ text = "a", {row} }}]\n') if "the menu row" in g]
+            got = [g for g in _town(tmp_path / f"{n}{m}", start=RIGHT["start"] + f'{table}\noptions = [{{ text = "a", {row} }}]\n') if ("the menu row 'a'", "the [ate] row 'a'")[n] in g]
             assert (len(got) == 1 and said in got[0]) if said else got == [], got
     others = [registry.load(_zone(tmp_path, HEAD.replace('"ZT"', '"OO"').replace('"start"', '"a"') + _row("a", fid=31999), "other"))]
     z = registry.load(tmp_path / "02" / "studies" / "try-zone")
     z.file("start", "toml").write_text(z.file("start", "toml").read_text(encoding="utf-8").replace("warp = 32003, entrance = 1", "warp = 31999"), encoding="utf-8")
     assert not any("31999" in f.text for f in checks.run(z, live={}, others=others, repo=tmp_path / "02")) and any("31999" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path / "02"))
+    z.file("start", "toml").write_text(_room("start", "[[gateway]]\nto = 31999\nentrance = 1\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n").popitem()[1], encoding="utf-8")
+    assert not any("31999" in f.text for f in checks.run(z, live={}, others=others, repo=tmp_path / "02")) and any("31999" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path / "02"))
+
+
+def test_a_scene_that_is_only_watched(tmp_path):
+    """An [ate] row and a gateway with ate = true show a scene in another room and come back. So they may show a room that nobody can enter yet, and they take nobody there;
+    what they show must still be what the room is by then."""
+    ids, none = [("cellar", 32008)], dict.fromkeys(("lane", "cave", "hub_dawn", "hub_flood", "hub_dream", "lane_flood"))
+    shut = {"start": _door("hatch", gate='requires_flag = "flood"\n'), "hub": _door("stair", gate='requires_flag = "flood"\n'), "cellar": ""}
+    for n, (row, said) in enumerate((('[ate]\noptions = [{ text = "Below", warp = 32008, entrance = 1 }]\n', None), ("[[gateway]]\nto = 32008\nate = true\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n", None),
+                                     ('[[choice]]\noptions = [{ text = "Below", warp = 32008, entrance = 1 }]\n', "leads to cellar, which is not there before flood is set"))):
+        got = [g for g in _town(tmp_path / str(n), LATE, ids, **{**shut, "start": shut["start"] + row}, **none) if "Below" in g or "32008" in g]
+        assert (len(got) == 1 and said in got[0]) if said else got == [], got
+    lane = _door("to_lane", ("flood", "lane_flood"), gate='requires_flag_clear = "flood"\n')
+    seen = _town(tmp_path / "seen", start=HUB + lane + '[ate]\noptions = [{ text = "Meanwhile", warp = 32007, entrance = 1, requires_flag = "flood" }]\n', hub_flood=lane, hub_dawn=lane, lane_flood="")
+    assert len(seen) == 1 and "lane_flood: nobody gets into this room" in seen[0], seen                         # so its doors lead nobody wrong
+    old = [g for g in _town(tmp_path / "old", start=HUB + LANE + '[ate]\noptions = [{ text = "Meanwhile", warp = 32002, entrance = 1 }]\n') if "Meanwhile" in g]
+    assert len(old) == 1 and "the [ate] row 'Meanwhile' of zt_start.field.toml leads to lane, which is lane_flood for part of the time" in old[0], old
 
 
 @pytest.mark.parametrize("was,own,warned", [('requires_flag = "dawn"\n', None, True), ('requires_flag = "dawn"\n', 'requires_flag = "dawn"\n', False), ('requires_flag = "arrived"\n', None, False),
@@ -417,6 +595,7 @@ def test_the_save_next_door_is_gone_by_the_second_visit(tmp_path):
         _beat(2, "cave", 'sets = ["flood"]'), "").replace(_beat(3, "hub_flood", 'sets = ["dawn"]'), "")
     beats = _beat(2, "cave") + _beat(3, "start", 'sets = ["flood"]')
     for n, (more, saves, said) in enumerate(((_beat(4, "cave"), "start", "at one of the beats here (flood set) the nearest save is 2 doors away (start): right only if the fight is another beat"),
+                                              (_beat(4, "cave") + _beat(5, "start", 'sets = ["dawn"]') + _beat(6, "cave"), "start", "at one of the beats here (flood and dawn set) the nearest save"),
                                               (_beat(4, "cave"), "hub_flood", None), ("", "start", None))):
         z = text.replace("[[flag]]", beats + more + "[[flag]]", 1).replace(f"id = {IDS[saves]}\n", f"id = {IDS[saves]}\nsave = true\n")
         got = [f.text for f in _files({}, z)(tmp_path / str(n)) if "a boss" in f.text]
@@ -438,6 +617,69 @@ def test_a_save_that_a_night_took_away_is_there_again(tmp_path):
         assert any("no save is there by then" in f.text for f in _files({}, z)(tmp_path / str(n))) == said
 
 
+def test_a_beat_in_a_room_that_only_a_scene_enters(tmp_path):
+    """The dream of the flooded hub is there beside the flooded hub itself, until the dawn comes. And no door waits for a flag that only a dream has."""
+    during, after = (TOWN.replace(_beat(n, room, *more), _beat(6, "hub_dream") * (n == 3) + _beat(n, room, *more) + _beat(6, "hub_dream") * (n == 4))
+                     for n, room, more in ((3, "hub_flood", ['sets = ["dawn"]']), (4, "hub_dawn", [])))
+    assert _town(tmp_path, during) == []
+    assert [g for g in _town(tmp_path / "after", after) if "beat S06: plays in hub_dream, which has been hub_dawn since dawn was set" not in g] == []
+    asleep = TOWN.replace(DREAM, DREAM.replace('"flood"', '"asleep"')).replace(_beat(4, "hub_dawn"), _beat(4, "hub_dawn", 'sets = ["asleep"]') + _beat(5, "hub_dream"))
+    assert _town(tmp_path / "asleep", asleep) == []
+    assert any("flag asleep: has no number yet" in g for g in _town(tmp_path / "door", asleep.replace("by_scene = true\n", "")))
+
+
+def test_doors_back_from_a_room_that_a_scene_enters(tmp_path):
+    """A night of the lane that a scene brings and the player leaves on foot: the doors of the others lead into the lane as it was, unless they are shut for that time."""
+    night = _row("lane_night", 'from = "arrived"', 'exits = { to_start = ["start", 2] }', "by_scene = true", of="lane", fid=32009)
+    shut = _door("to_lane", ("flood", "lane_flood"), gate='requires_flag_clear = "arrived"\n')
+    for n, (hub, named) in enumerate(((LANE, "start.to_lane (until flood is set), hub.to_lane"), (shut, "start.to_lane (until flood is set)"))):
+        out = {}
+        for key, body in {**RIGHT, "hub": hub, "lane_night": ""}.items():
+            out |= _room(key, FLAGS + body, field=f"id = {IDS.get(key, 32009)}")
+        got = [f.text for f in _files(out, TOWN + night)(tmp_path / str(n)) if "the player can walk out of it" in f.text]
+        assert len(got) == 1 and f"these doors lead back into lane as it was: {named}. Shut them" in got[0] and "A row takes one flag: the time between two changes needs one of its own" in got[0], got
+
+
+def test_until_when_a_door_leads_into_the_old_light(tmp_path):
+    """The flooded hub is dark. The lane beside it floods later in this town and is dark then too, so that door is to be shut until then, and the one to the start for good."""
+    text = TOWN.replace('key = "start"', 'key = "start"\nlight = "noon"').replace('key = "lane"', 'key = "lane"\nlight = "noon"').replace('key = "hub"', 'key = "hub"\nlight = "noon"').replace(
+        'key = "hub_flood"', 'key = "hub_flood"\nlight = "night"').replace('key = "lane_flood"', 'key = "lane_flood"\nlight = "night"').replace('from = "flood"', 'from = "tide"', 2 - 1)
+    text = text.replace(_row("lane_flood", 'from = "flood"', of="lane").replace('key = "lane_flood"', 'key = "lane_flood"\nlight = "night"'),
+                        _row("lane_flood", 'from = "arrived"', of="lane").replace('key = "lane_flood"', 'key = "lane_flood"\nlight = "night"'))
+    beats = _beat(1, "start") + _beat(2, "cave", 'sets = ["tide", "flood"]') + _beat(3, "hub_flood", 'sets = ["arrived"]') + _beat(4, "hub_flood")
+    text = text[:text.index("[[beat]]")] + beats + FLAGS
+    got = [f.text for f in _files({}, text)(tmp_path) if "its light is night" in f.text and "to_start" in f.text]
+    assert any("to_start (start), to_lane (lane, until arrived is set). Shut them for that time" in g and "Until a flag: name the later room in this room's exits" in g for g in got), got
+
+
+# --------------------------------------------------------------------------- can the party go on?
+@pytest.mark.parametrize("files,said", [
+    ({}, None), ({"hub_flood": _door("to_start", gate="blocked = true\n") + _door("to_lane", ("flood", "lane_flood"), gate="blocked = true\n") + _door("drop", gate="blocked = true\n")},
+                 "beat S04: plays in lane_flood, and nobody can get there from where the story is before it (hub_flood)"),
+    ({"hub_flood": _door("to_start", gate="blocked = true\n") + _door("to_lane", ("flood", "lane_flood"), gate='requires_flag = "rope"\n') + _door("drop", gate="blocked = true\n"),
+      "cave": OWN.format(12024) + '[[chest]]\nitem = "potion"\nflag = "rope"\n'}, None),                      # a chest's flag: nobody can tell
+    ({"hub_flood": _door("to_start", gate="blocked = true\n") + _door("to_lane", gate="blocked = true\n") + _door("drop", gate="blocked = true\n")
+      + '[[cutscene]]\nthen_warp = 32007\nthen_entrance = 2\nsteps = []\n'}, None),                             # a scene takes the party on
+    ({"hub_flood": "", "lane": None, "start": _door("to_hub", gate="blocked = true\n") + _door("to_lane", gate="blocked = true\n")}, None),      # one room has no file yet
+    ({"start": _door("to_hub", gate="blocked = true\n") + _door("to_lane", gate="blocked = true\n")}, "beat S02: plays in cave, and nobody can get there from where the story is before it (start)")])
+def test_the_way_to_the_next_beat(tmp_path, files, said):
+    """Doors are shut for a time and left shut. The walk through the story puts the party into the next beat's room all the same; this asks how it gets there."""
+    beats = "\n".join([_beat(1, "start", 'sets = "arrived"'), _beat(2, "cave", 'sets = ["flood"]'), _beat(3, "hub_flood"), _beat(4, "lane_flood"), _beat(5, "hub_dream")])
+    text = TOWN[:TOWN.index("[[beat]]")] + beats + FLAGS
+    got = [g for g in _town(tmp_path, text, **files) if "nobody can get there" in g]
+    assert (got and said in got[0]) if said else got == [], got
+
+
+def test_a_party_that_is_carried_on(tmp_path):
+    """The flood comes in the cave, and its scene ends in the flooded lane, from which no door leads back: the next beat there is reached, one in the start is not."""
+    lane = _row("lane_flood", 'from = "flood"', "exits = {}", of="lane")
+    scene = '[[cutscene]]\nset_flags = [{ flag = "flood" }]\nthen_warp = 32007\nthen_entrance = 1\nsteps = []\n'
+    for n, room in enumerate(("lane_flood", "start")):
+        text = TOWN[:TOWN.index("[[beat]]")].replace(_row("lane_flood", 'from = "flood"', of="lane"), lane) + _beat(1, "start") + _beat(2, "cave", 'sets = ["flood"]') + _beat(3, room) + FLAGS
+        got = [g for g in _town(tmp_path / str(n), text, cave=scene) if "nobody can get there" in g]
+        assert (got == []) if not n else len(got) == 1 and "beat S03: plays in start, and nobody can get there from where the story is before it (lane_flood)" in got[0], got
+
+
 # --------------------------------------------------------------------------- one story for all the checks
 def test_the_beats_and_the_doors_have_one_answer(tmp_path):
     """The flood comes, the dawn, and the flood once more: every door to the hub leads to the hub of the dawn, so a beat there is right and one in the flooded hub is not."""
@@ -445,7 +687,7 @@ def test_the_beats_and_the_doors_have_one_answer(tmp_path):
     beats = _beat(3, "hub_flood", 'sets = ["dawn"]', 'clears = ["flood"]') + _beat(4, "start", 'sets = ["flood"]')
     for n, (room, said) in enumerate((("hub_dawn", False), ("hub_flood", True))):
         got = _town(tmp_path / str(n), text.replace("[[flag]]", beats + _beat(5, room) + "[[flag]]", 1))
-        assert any(f"beat S05: plays in {room}, which has been hub_dawn since an earlier beat set dawn" in g for g in got) == said, got
+        assert any(f"beat S05: plays in {room}, which has been hub_dawn since dawn was set" in g for g in got) == said, got
 
 
 def test_a_message_that_was_followed_is_gone(tmp_path):
@@ -462,6 +704,8 @@ def test_a_message_that_was_followed_is_gone(tmp_path):
     assert all(any(w in g for g in got) for w in said), got
     got = _town(tmp_path / "1", fallen, ids, **{**base, "start": HUB + _door("to_lane", ("arrived", 32009), gate=shut), "lane_night": HUB + _door("to_start", gate="blocked = true\n")})
     assert not any(w in g for w in said for g in got), got
+    got = _town(tmp_path / "2", fallen, ids, **{**base, "lane_night": _door("to_hub", ("flood", "hub_flood"), ("dawn", "hub_dawn"), gate=shut)})
+    assert not any(said[0] in g for g in got) and any(said[1] in g for g in got), got                  # the lane still shows the hub
 
     def hours(**files):
         z = registry.load(tmp_path / "0" / "studies" / "try-zone")
@@ -503,7 +747,7 @@ def _own(got):
 def test_a_campaign_file_of_a_plan_with_a_room_taken_out(tmp_path):
     """The doors to it are the fault, and each is named once; the file's own check does not stop on them. And its advice names a room that is made."""
     z = _load(tmp_path)
-    scaffold.make_rooms(z, ["start"])
+    scaffold.make_rooms(z, ["start", "hub"])
     (z.dir / "zone.toml").write_text(TOWN.replace(_row("cave", 'exits = { out = ["start", 3] }', 'one_way = ["out"]', 'fights = "set"'), "").replace('title = "Town"', 'title = "Townley"'),
                                      encoding="utf-8")
     got = [str(f) for f in checks.run(registry.load(z.dir), live={}, others=[], repo=tmp_path)]

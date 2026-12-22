@@ -117,9 +117,11 @@ class ZoneError(ValueError):
 class Step(NamedTuple):
     """One step of the story: a beat of the plan with what story.toml's scene of the same id adds, or a scene that has no beat."""
     beat: int | None                                # its place among the plan's beats
+    id: str
     rooms: set                                      # where it plays
     sets: list                                      # the flags it sets
     clears: list
+    unsaid: list = ()                               # the plan's beats of which nobody says whether they come before this scene
 
 
 @dataclass
@@ -164,21 +166,40 @@ class Zone:
         return list(dict.fromkeys(r["from"] for r in self.rooms.values() if r.get("from")))
 
     @cached_property
+    def script(self):
+        """The scenes of story.toml, act by act (``_scenes``)."""
+        return _scenes(self)
+
+    def scene_of(self, beat):
+        """The scene that a beat's id names. A scene in two rooms may have a beat for each of them: S27, and "S27, second half"."""
+        beat = str(beat or "")
+        return beat if any(beat == sid for sid, _rooms, _sets in self.script) else beat.partition(",")[0].strip()
+
+    @cached_property
     def _steps(self):
         """A ``Step`` for every beat of the plan, and between them the scenes of story.toml that have no beat. A scene belongs to the beat of its id, or else to
-        the one that sets the same turning flag; what it sets beyond the beats counts there."""
-        out = [Step(n, {b.get("room")} & self.rooms.keys(), _listed(b.get("sets")), _listed(b.get("clears"))) for n, b in enumerate(self.beats)]
-        by_id, setter, at = {str(b["id"]): out[n] for n, b in reversed(list(enumerate(self.beats))) if b.get("id")}, {f: s for s in reversed(out) for f in s.sets}, 0
-        for sid, rooms, sets in _scenes(self):
-            step = by_id.get(sid) or next((setter[f] for f in sets if f in self.turning and f in setter), None)
-            if step is None:                                    # behind the scene before it, and behind the beats whose ids come before its own
-                while at < len(out) and out[at].beat is not None and _ranked(self.beats[out[at].beat].get("id")) < _ranked(sid):
-                    at += 1
-                step = Step(None, set(), [], [])
-                out.insert(at, step)
+        the next one that sets the same turning flag; what it sets beyond the beats counts there. One without a beat stands where the script has it: behind
+        the scene before it, and before the next that has a beat. Between those two the ids say which of the plan's other beats come first, if both files
+        number their rows in one order."""
+        out = [Step(n, str(b.get("id") or ""), {b.get("room")} & self.rooms.keys(), _listed(b.get("sets")), _listed(b.get("clears"))) for n, b in enumerate(self.beats)]
+        first, last = ({self.scene_of(s.id): s for s in steps if s.id} for steps in (out[::-1], out[:]))
+        setter, scenes, at, since = {f: s for s in reversed(out) for f in s.sets}, self.script, 0, (0, 0)       # since: behind the last scene that has a beat, here and in the script
+
+        def beat(sid, sets, named):
+            return named.get(sid) or next((setter[f] for f in sets if f in self.turning and f in setter and out.index(setter[f]) >= at), None)
+        for n, (sid, rooms, sets) in enumerate(scenes):
+            step = beat(sid, sets, last)
+            if step is None:
+                m, stop = next(((m, s) for m, (i, _rooms, flags) in enumerate(scenes[n + 1:], n + 1) for s in [beat(i, flags, first)] if s), (len(scenes), None))
+                end = out.index(stop, at) if stop in out[at:] else len(out)
+                there = [s.id for s in out[max(since[0] - 1, 0):end + 1] if s.beat is not None], [i for i, _rooms, _flags in scenes[max(since[1] - 1, 0):m + 1]]   # with the two neighbors
+                known = all(_in_order(ids) for ids in (*there, sorted({sid, *there[0]}, key=_ranked)))
+                step = Step(None, sid, set(), [], [], [] if known else [s for s in out[since[0]:end] if s.beat is not None])
+                out.insert(next((m for m in range(at, end) if out[m].beat is None or not _ranked(out[m].id) < _ranked(sid)), end), step)
             step.rooms.update(rooms)
-            step.sets.extend(f for f in sets if f not in setter)
-            at = next(n for n, s in enumerate(out, 1) if s is step)
+            step.sets.extend(f for f in sets if f not in setter or step.beat is None)
+            at = out.index(step) + 1
+            since = since if step.beat is None else (at, n + 1)
         return out
 
     @cached_property
@@ -195,7 +216,7 @@ class Zone:
     def told(self):
         """The story in its order, as far as rooms and flags go: the steps that somebody says, and last, in the order of the rows and in no particular room,
         the turning flags that nobody places."""
-        return self._steps + [Step(None, set(), [f], []) for f in self.unplaced]
+        return self._steps + [Step(None, "", set(), [f], []) for f in self.unplaced]
 
     @cached_property
     def begins(self):
@@ -277,18 +298,27 @@ def _ranked(name):
     return [(0, int(p)) if p.isdecimal() else (1, p) for p in re.findall(r"\d+|\D+", str(name))]
 
 
+def _in_order(ids):
+    """Whether these ids are of one kind and stand in their order: S02, S02b, S10. Names have no order."""
+    ranks = [_ranked(i) for i in ids]
+    return all(a[:1] == b[:1] and a < b for a, b in zip(ranks, ranks[1:]))
+
+
 def _listed(v):
     """A name, or a list of names, as a list."""
     return [v] if isinstance(v, str) else [f for f in v if isinstance(f, str)] if isinstance(v, (list, tuple)) else []
 
 
 def _scenes(zone):
-    """[(id, the rooms it plays in, the flags it sets)] of the scenes in the zone's story.toml. Nothing, when that cannot be read: ``checks.run`` says why."""
+    """[(id, the rooms it plays in, the flags it sets)] of the scenes in the zone's story.toml, act by act as the script is read. Nothing, when it cannot be
+    read: ``checks.run`` says why."""
     try:
-        rows, key = read_toml(zone.dir / "story.toml").get("scene"), {r["name"]: k for k, r in zone.rooms.items()}
+        raw, key = read_toml(zone.dir / "story.toml"), {r["name"]: k for k, r in zone.rooms.items()}
     except (OSError, ZoneError):
         return []
-    rows = [s for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
+    rows, acts = ([row for row in raw[t] if isinstance(row, dict)] if isinstance(raw.get(t), list) else [] for t in ("scene", "act"))
+    acts = [a.get("id") for a in acts]
+    rows.sort(key=lambda s: acts.index(s.get("act")) if s.get("act") in acts else len(acts))
     parts = [[p for p in s.get("part", ()) if isinstance(p, dict)] if isinstance(s.get("part"), list) else [] for s in rows]
     return [(str(s.get("id") or ""), {key[n] for n in (s.get("room"), *(p.get("room") for p in more)) if isinstance(n, str) and n in key}, _listed(s.get("sets"))) for s, more in zip(rows, parts)]
 
@@ -594,28 +624,30 @@ def turns(zone, dst):
     return states[states.index(dst) + 1:] if dst in states else states if dst == of else []
 
 
-def stretches(zone, shut=lambda room, door, flags: False, left=lambda room, changed: {room}, rides=lambda room, flags: ()):
-    """The story cut wherever a flag changes: [(the flags that are set, the rooms the player can stand in meanwhile)]. Each stretch begins in the room of
-    the beat that changed the flags and goes on by the doors, and a beat that plays meanwhile brings the party to its room. A room that only a scene
-    or a menu enters, with no beat of its own, counts for as long as it can be there. The rooms' files know more: ``shut`` says which doors they keep
-    shut, ``rides`` where their menu rows, ladders and lifts lead, and ``left`` where the scene that changes these flags leaves the party."""
-    aside = [k for k, r in zone.rooms.items() if r.get("by_scene") and k not in zone.plays]
+def reach(zone, here, flags, aside=(), shut=lambda room, door, flags: False, rides=lambda room, flags: ()):
+    """The rooms the player can come to from ``here`` while these flags are set. A room that a scene or a menu enters (``aside``) counts for as long as it can be
+    there. The rooms' files know more: ``shut`` says which doors they keep shut, and ``rides`` where their menu rows, ladders and lifts lead."""
+    todo = list({*here, *(now(zone, k, flags) if k == zone.base(k) else k for k in aside if k == zone.base(k) or there(zone, k, flags))} - {None})
+    for src in todo:
+        doors = [leads(zone, dst, flags) for ex, (dst, _ent) in zone.rooms[src]["exits"].items() if dst in zone.rooms and not shut(src, ex, flags)]
+        todo += [to for to in dict.fromkeys([*doors, *rides(src, flags)]) if to and to not in todo]
+    return set(todo)
 
-    def walk(here, flags):
-        todo = list({*here, *(now(zone, k, flags) if k == zone.base(k) else k for k in aside if k == zone.base(k) or there(zone, k, flags))} - {None})
-        for src in todo:
-            doors = [leads(zone, dst, flags) for ex, (dst, _ent) in zone.rooms[src]["exits"].items() if dst in zone.rooms and not shut(src, ex, flags)]
-            todo += [to for to in dict.fromkeys([*doors, *rides(src, flags)]) if to and to not in todo]
-        return set(todo)
+
+def stretches(zone, left=lambda room, rose, fell: {room}, **files):
+    """The story cut wherever a flag changes: [(the flags that are set, the rooms the player can stand in meanwhile)]. Each stretch begins in the room of
+    the beat that changed the flags and goes on by the doors (``reach``), and a beat that plays meanwhile brings the party to its room. ``left`` knows from the
+    room's file where the scene that sets the flags ``rose``, or clears ``fell``, leaves the party."""
+    aside = [k for k, r in zone.rooms.items() if r.get("by_scene") and k not in zone.plays]
     out, flags, here = [], frozenset(), {zone.entry} & zone.rooms.keys()
     for step in zone.told:
         here |= step.rooms
         after = (flags | set(step.sets)) - set(step.clears)
         if after != flags:
-            out.append((flags, walk(here, flags)))
-            here = {to for k in step.rooms for to in left(k, after ^ flags)} or {now(zone, k, after) for k in zone.rooms if not zone.rooms[k].get("state_of")} - {None}
+            out.append((flags, reach(zone, here, flags, aside, **files)))
+            here = {to for k in step.rooms for to in left(k, after - flags, flags - after)} or {now(zone, k, after) for k in zone.rooms if not zone.rooms[k].get("state_of")} - {None}
             flags = after
-    return [*out, (flags, walk(here, flags))]
+    return [*out, (flags, reach(zone, here, flags, aside, **files))]
 
 
 def ways_in(zone, key):

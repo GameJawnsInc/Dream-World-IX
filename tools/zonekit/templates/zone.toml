@@ -82,7 +82,7 @@ light = "morning"              # the hour the picture is painted in
 # does = "climbs the winch stair and finds the cut rope"   # what the player does in it: walks, finds, chooses, presses, fights
 # needs = []                   # flags an earlier beat sets; a beat in a changed room needs that room's flag
 # sets = ["arrived"]
-# clears = []                  # flags that are off again after it: the tide goes out, the room is itself again
+# clears = []                  # flags that are off again after it: the tide goes out, the room is itself again (its room's file has to clear them)
 # needed = true                # the plot cannot do without it: it plays by itself, where nobody can walk round it. (The check takes every
                                # beat as played, needed or not)
 
