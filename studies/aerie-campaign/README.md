@@ -216,6 +216,8 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
   strung from the bell tower to the cliff; wind-bent pines growing out of the walls; moss only where the
   nets drip.
 - Kit: the training ledges are jumps (`[[jump]]`); the bell and the flags swing (`[[prop]] motion`).
+  Flags painted into the picture can move too, picture by picture: [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)
+  (`[[tile_animation]]` is built; no room uses it yet).
 
 **M3. The Rain Hall** (int)
 - The old monks' hall, now a dormitory, built round the rain-shrine: a stone basin under a line of drips
@@ -4111,9 +4113,14 @@ door is one of a pair, as in the Yard. Seams 0, the audit 0 of 459, `check` as b
     py studies/aerie-campaign/artpass/art.py finish --room tower --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85 --value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5
     py studies/aerie-campaign/artpass/art.py shaft --room tower
     py studies/aerie-campaign/artpass/tower_nomirror.py <the old plate.png> <the old plate_nomirror.png>     (a re-render that leaves the mirror alone)
+    py studies/aerie-campaign/artpass/tower_pennant.py     (after every finish: takes the painted pennant out of both plates and cuts its moving pictures)
     py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
     HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+**The red pennant moves** (`[[tile_animation]]` in `hg_tower.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)), so it is not in
+the committed plates. A finish paints it back in, and without `tower_pennant.py` a second, still pennant shows behind the
+moving one. The script says so and stops when the pennant has moved out of the patch it knows.
 
 Nothing in `kit.py` changed or was added, and the plan is untouched (the mirror stays the only front piece, 10; it is
 cut into 23 depth slices like every piece). `blockout/walk_room.py` has five more spots for this room. No gap in

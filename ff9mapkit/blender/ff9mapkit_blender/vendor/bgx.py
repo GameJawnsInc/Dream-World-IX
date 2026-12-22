@@ -74,11 +74,15 @@ class Overlay:
 @dataclass
 class Animation:
     """One tile-block animation (``BGANIM_DEF``): an ordered list of TARGET overlay indices --
-    frame *i* shows overlay ``overlays[i]`` and hides the rest. Without ``loop`` the engine
-    parses it ``SingleFrame`` (script-controlled): ``SetTileAnimationFrame`` (0xE7) selects the
-    visible frame, an out-of-range frame (255) hides them all -- the ``[[gauge]]`` selector.
-    Schema per Memoria ``BGSCENE_DEF.ProcessMemoriaAnimation``: CameraId / FrameRate (default
-    256 = 1 frame per tick) / Loop / Palindrome / Overlays."""
+    frame *i* shows overlay ``overlays[i]`` and hides the rest. The field's SCRIPT drives it:
+    ``SetTileAnimationFrame`` (0xE7) shows one frame, an out-of-range frame (255) hides them all
+    (the ``[[gauge]]`` selector); ``RunTileAnimation`` + the Loop flag + a rate runs it (the
+    ``[[tile_animation]]`` loop). Schema per Memoria ``BGSCENE_DEF.ProcessMemoriaAnimation``:
+    CameraId / FrameRate (256 = 1 frame per tick) / Loop / Palindrome / Overlays.
+
+    ``frame_rate``, ``loop`` and ``palindrome`` DO NOTHING in the game: ``FieldMap.BG_init`` runs
+    after the ``.bgx`` is read and puts every animation back to SingleFrame at rate 256. They are
+    kept so a parsed file writes back as it was."""
 
     overlays: list
     camera_id: int = 0

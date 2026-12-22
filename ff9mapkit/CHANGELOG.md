@@ -11,6 +11,15 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   That door still works and can take the player first. A door you retargeted to the same room is not reported.
 - An `[[npc]]` or `[[chest]]` standing inside a `[[gateway]]` zone, where walking up to it can leave the room.
 
+### Added: painted scenery that moves
+
+- `[[tile_animation]]` plays a list of pictures over the background in a loop: a flag in the wind, a fire. It is the
+  game's own flip-book, started with the same three script ops, on every entry and after a battle, at the rate the game's
+  loops use most (15 pictures a second). For fields that ship their own art. Seen in the game on a
+  test copy of a room: it loops at the same speed as the game's own flag and is back after a reload and a battle.
+- `build` and `lint` refuse a scene of more than 256 overlays. The game numbers them in one byte, so the 257th silently
+  replaced the first layer, the whole picture. Before, only a room with a `[[gauge]]` was checked.
+
 ### Fixed — an undo script edits only the game folder its deploy wrote to
 
 - `revert_deploy_<id>.py` looked up the default install when it ran, so undoing a deploy made with `--game X` edited
