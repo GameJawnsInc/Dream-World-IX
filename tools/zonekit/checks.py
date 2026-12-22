@@ -342,6 +342,9 @@ def check_rests(zone):
         elif near[0] > 1:
             yield Finding("warning", b, f"a boss, and the nearest save is {near[0]} doors away ({near[1]}): a lost fight costs the walk back. "
                                         "Put one next door while the pictures can still make room for it")
+        elif near[1] != b and near[1] not in R.doors_from(zone, zone.entry, without=b):
+            yield Finding("note", b, f"a boss, and the nearest save ({near[1]}) lies behind it for whoever comes from {zone.entry}: right only if the party "
+                                     "comes to this fight from the other side")
     for k in saves:
         if zone.rooms[k].get("save") and zone.file(k, "toml").is_file() and not _toml(zone.file(k, "toml")).get("savepoint"):
             yield Finding("note", k, "the plan has a save here, and the room's file has none yet")

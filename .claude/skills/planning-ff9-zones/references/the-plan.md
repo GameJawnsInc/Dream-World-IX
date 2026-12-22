@@ -13,10 +13,10 @@ other, isolated but not barren.
 
 ## 1. What to ask first
 
-One round, four questions at most, each with your own suggestion. Leave out what the request already says. The candidates, the two
-that never carry over from another zone first: how hard the fights should be; which model makes the art
-([running-the-work.md](running-the-work.md)); when in the game's story it is set; who the player walks as; what the threat is; how
-many rooms and which of them wide. Everything else, propose.
+One round, four questions at most, each with your own suggestion. Leave out what the request already says. The candidates, the
+two that never carry over from another zone first: how hard the fights should be; which model makes the art
+([running-the-work.md](running-the-work.md)); when in the game's story it is set; who the player walks as; what the threat is;
+how many rooms and which of them wide. Everything else, propose.
 
 ## 2. The fact the place rests on
 
@@ -38,13 +38,12 @@ and flags that never hang still. In Black Lantern Village it is light: one stone
 
 ## 3. What the original game says
 
-If the zone stands in the game's own world, look up each thing it leans on at the chosen moment: who is alive, who rules,
-what has been destroyed, whether there is Mist, what flies, where each borrowed character is, who knows what. Use the
-game's text on disk, not memory (the command: `writing-ff9-zone-stories`, *Looking a thing up*), and write the field id beside the
-answer (the README has a table for it). Choose one event
-that everybody counts time from, and the most time that can have passed. When the game contradicts the premise, look first
-for a reading that makes the contradiction part of the place: the Mist should have been gone, so Highgale stands over the
-last pool of it, and that pool is why the hunters' old ship can still come up there.
+If the zone stands in the game's own world, look up each thing it leans on at the chosen moment: who is alive, who rules, what
+has been destroyed, whether there is Mist, what flies, where each borrowed character is, who knows what. Use the game's text on
+disk, not memory (the command: `writing-ff9-zone-stories`, *Looking a thing up*), and write the field id beside the answer (the
+README has a table for it). Choose one event that everybody counts time from, and the most time that can have passed. When the
+game contradicts the premise, look first for a reading that makes the contradiction part of the place: the Mist should have been
+gone, so Highgale stands over the last pool of it, and that pool is why the hunters' old ship can still come up there.
 
 ## 4. Beats
 
@@ -57,23 +56,28 @@ sets. No lines yet. Twelve rows carried Highgale, and the rooms were built with 
 - **Choose the hour of every beat now.** A painted room has one hour. Two hours in one room is a later state, which is
   another picture.
 - **A fact the plot needs plays by itself**, where the player cannot walk round it: `needed = true` in that beat's row.
-- **A beat in a room that has come back changed** has that state's flag in its `needs`; then the check sees that it is set before.
+- **A beat in a room that has come back changed** has that state's flag in its `needs`; then the check sees that it is set
+  before.
 - **Say who leads in each room, once.** Only the leader is on the field, and a room has one leader on every visit.
 
 ## 5. Laws
 
 Three or four sentences that hold in every room, can be checked by looking, and are broken once on purpose. They belong in the
-plan because they reach dialogue, props and enemies as well as paint; Highgale's came with the art brief, after all fourteen rooms
-were blocked out, and red had to come out of seven of them. Write for each, under the README's *Laws*: the sentence; its reason in
-the story; where it starts and stops; the one place it breaks; how somebody checks it. Highgale's best: red means Alexandria, and on
-the monks' side of the cliff none is seen but one far pennant, from the bell loft; the player first meets it close in the nests,
-woven out of what the bird has stolen. Others: there are nine bells, and a player who counts must find nine; whitewash marks every
-edge that must be found in the dark.
+plan because they reach dialogue, props and enemies as well as paint; Highgale's came with the art brief, after all fourteen
+rooms were blocked out, and red had to come out of seven of them. Write for each, under the README's *Laws*: the sentence; its
+reason in the story; where it starts and stops; the one place it breaks; how somebody checks it. Highgale's best: red means
+Alexandria, and on the monks' side of the cliff none is seen but one far pennant, from the bell loft; the player first meets it
+close in the nests, woven out of what the bird has stolen. Others: there are nine bells, and a player who counts must find nine;
+whitewash marks every edge that must be found in the dark.
 
 Order them along the path. The player meets a law, learns it, then uses it. Let something else change steadily from the first
 room to the last too: air, plants, how much is broken.
 
 ## 6. The rooms
+
+First the sizes: `py tools/zone.py sizes <everybody who leads or stands about>`. Highgale's numbers are for Freya and Steiner,
+530 tall; Vivi is under 400 and Quina wider than a door of 300. Put the tallest leader's height in `person`, and the doors,
+rails and ways that follow in the README's *Sizes*.
 
 One `[[room]]` row each, later states included, before any is built. The template explains the keys; these are the decisions.
 
@@ -95,42 +99,45 @@ played anywhere yet: each gets a scratch room before the blockout.
 ## 7. What each picture must show
 
 For every clue, sign, landmark, carving and way on, write a `[[show]]` row: where it stands, how tall it is, the places it must
-be seen from, which side has to be read, and whether sunlight must fall on it. The check then puts it through the room's
-camera. It needs no drawing, only numbers you choose. Until a room has a plan, take its floor to lie from 800 west to 800 east (1,600
-each way on a wide canvas) and from 1,500 south to 300 north of the middle (`cave` to 400; `high` from 1,400 south to 700 north):
-`zone.py rooms` starts every room there. What it catches cost the most afterwards:
+be seen from, which side has to be read, and whether sunlight must fall on it. The check then puts it through the room's camera.
+It needs no drawing, only numbers you choose. Until a room has a plan, take its floor to lie from 800 west to 800 east (1,600
+each way on a wide canvas) and from 1,500 south to 300 north of the middle (`cave` to 400; `high` from 1,400 south to 700
+north): `zone.py rooms` starts every room there. What it catches cost the most afterwards:
 
-- **The game shows 224 of a picture's 448 rows**, centred on the walker. On an interior's back wall, from 1,200 away, the check passes
-  nothing above about 550 to 650, and less the nearer the wall stands to the camera. In its warnings rows count down from the top of
-  the picture: a thing cut off at the top must hang lower, stand further south, or be looked at from further north.
-- **There is no sky** on the usual cameras. At 28 degrees down, the horizon is 88 rows above the top of the canvas. Only the
-  low camera can show any, 35 to 50 rows with its floor at height 0; Highgale's low room had to be sunk to fit its tower and shows none.
-- **Only faces that look south can be read**, and tops (on the low camera a top is a line too). East and west faces are lines, north
-  faces are never seen.
+- **The game shows 224 of a picture's 448 rows**, centred on the walker. On an interior's back wall, from 1,200 away, the check
+  passes nothing above about 550 to 650, and less the nearer the wall stands to the camera. In its warnings rows count down from
+  the top of the picture: a thing cut off at the top must hang lower, stand further south, or be looked at from further north.
+- **There is no sky** on the usual cameras. At 28 degrees down, the horizon is 88 rows above the top of the canvas. Only the low
+  camera can show any, 35 to 50 rows with its floor at height 0; Highgale's low room had to be sunk to fit its tower and shows
+  none.
+- **Only faces that look south can be read**, and tops (on the low camera a top is a line too). East and west faces are lines,
+  north faces are never seen.
 - **Under about 10 game pixels nothing reads as itself.** A clue that small has to be told by its text.
 - **One sun gives each side its own light**: with Highgale's, floors take 0.78 of it, west faces 0.55, south faces 0.30, east
-  and north faces none. Choose the sun (`sun` in `[zone]`) after you know which way the subjects face. The wind should blow 20 degrees
-  or more off the way its light travels, to the side that turns a flag's lit face to the camera; a new zone's `artpass/kit.py` sets it
-  so by itself.
+  and north faces none. Choose the sun (`sun` in `[zone]`) after you know which way the subjects face. The wind should blow 45
+  degrees or more off the way its light travels, to the side that turns a flag's lit face to the camera; a new zone's
+  `artpass/kit.py` sets it so by itself.
 
 ## 8. Gaps, views, later states
 
-- **`[[gap]]`, every drop a walker stands beside.** One the party is not supposed to cross, or only by its bridge, is at least two
-  persons wide (1,060), and wider than anything they jump elsewhere in the zone. A ditch anybody could step over needs no row.
-- **`[[pair]]`, every two rooms that show each other.** Name what is seen and which is drawn first. An ordinary outdoor canvas is about
-  3,000 units across at the middle of the floor: a floor of 1,600, a gap of 1,060, and 300 of the far side. If more of the far side must
-  show, as at Highgale's gorge, make one room wide, or say which gives up the view. When one of the two comes back changed, the other
-  has to change with it: the check asks (`unseen` in the row answers that the change cannot be seen from there).
+- **`[[gap]]`, every drop a walker stands beside.** One the party is not supposed to cross, or only by its bridge, is at least
+  two persons wide (1,060), and wider than anything they jump elsewhere in the zone. A ditch anybody could step over needs no
+  row.
+- **`[[pair]]`, every two rooms that show each other.** Name what is seen and which is drawn first. An ordinary outdoor canvas
+  is about 3,000 units across at the middle of the floor: a floor of 1,600, a gap of 1,060, and 300 of the far side. If more of
+  the far side must show, as at Highgale's gorge, make one room wide, or say which gives up the view. When one of the two comes
+  back changed, the other has to change with it: the check asks (`unseen` in the row answers that the change cannot be seen from
+  there).
 - **A room that comes back in another light, or with much of it changed, is a room**: a row with `state_of`, its own id, its own
   picture, and all its doors written out again. One gate or one lamp can be a painted piece that a flag switches instead:
-  [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint each in the
-  same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors for that stretch,
-  with a line that says why, is cheaper than painting them all again.
-- **Every door into such a room is a second door behind the first**, never on the same spot: the engine asks only the first zone that
-  holds the player, open or shut, and a door under it is dead. Give the neighbor one more exit (`to_yard_later = ["yard_later", 1]`); the
-  check lists which. `zone.py rooms` then cuts the doorway's strip in two, one behind the other, and shuts each door while the other is
-  open (`requires_flag_clear` on the old, `requires_flag` on the new, both on the row's `from`). Built and read, not yet played: try it
-  on a scratch room before the first later state.
+  [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint
+  each in the same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors
+  for that stretch, with a line that says why, is cheaper than painting them all again.
+- **Every door into such a room is a second door behind the first**, never on the same spot: the engine asks only the first zone
+  that holds the player, open or shut, and a door under it is dead. Give the neighbor one more exit
+  (`to_yard_later = ["yard_later", 1]`); the check lists which. `zone.py rooms` then cuts the doorway's strip in two, one behind
+  the other, and shuts each door while the other is open (`requires_flag_clear` on the old, `requires_flag` on the new, both on
+  the row's `from`). Built and read, not yet played: try it on a scratch room before the first later state.
 
 ## 9. Before you show it
 

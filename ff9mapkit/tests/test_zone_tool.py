@@ -602,6 +602,8 @@ def test_a_starting_floor_passes_its_own_checks(tmp_path):
         v, t, loops = P.walkmesh()
         assert P.check(loops, v, t) == []
         assert set(P.exits) == set(z.rooms[key]["exits"])
+        if key == "start":                                                       # walking west, he comes to the room as it was first
+            assert checks._mid(P.exits["to_hub"])[0] > checks._mid(P.exits["to_hub_after"])[0]
         assert set(P.arrivals) == {0, *registry.incoming(z, key)}
         assert [f for f in checks.check_plan(z, key, P) if f.level != "note"] == []
         assert L.CELL > 0

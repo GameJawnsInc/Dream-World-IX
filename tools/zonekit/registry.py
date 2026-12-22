@@ -356,13 +356,15 @@ def incoming(zone, key):
     return got
 
 
-def doors_from(zone, start):
-    """room -> how many doors away from ``start``."""
+def doors_from(zone, start, without=None):
+    """room -> how many doors away from ``start`` (never passing through the room ``without``)."""
+    if start not in zone.rooms or start == without:
+        return {}
     dist, todo = {start: 0}, [start]
     while todo:
         k = todo.pop(0)
         for dst, _ in zone.rooms[k]["exits"].values():
-            if dst in zone.rooms and dst not in dist:
+            if dst in zone.rooms and dst not in dist and dst != without:
                 dist[dst] = dist[k] + 1
                 todo.append(dst)
     return dist

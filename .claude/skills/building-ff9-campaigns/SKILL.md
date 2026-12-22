@@ -1,6 +1,6 @@
 ---
 name: building-ff9-campaigns
-description: Assemble multi-field FF9 campaigns and multi-campaign journeys / a World Hub, and wire the New Game entry. Use for `import-chain` (`--whole-zone` / `--ids` to scope one story-state visit), `build-all`/`lint-campaign`/`new-campaign`/`add-field`/`deploy-campaign`, `gen-hub`/`lint-journey`/`assemble-journey`/`deploy-journey`, `reference-arcs`, or `newgame`. Covers `import-chain` door-walk misses ~41% -> `--whole-zone`; a place's revisits are separate id clusters -> `--ids 100-117` forks one visit, not all 48 screens; `deploy-campaign` wholesale-replaces its mod folder (everything else in it is lost) and re-wires New Game itself; journey single-folder merge must concatenate EVERY root `*Patch.txt`; `reference-arcs` scaffolds a PLAN not a one-click rebuild; New Game lands via the stock field-70 `Field(<id>)` override (target must be a registered field). For forking a single field see `forking-ff9-fields`; for deploy mechanics see `deploying-ff9-mods`.
+description: Assemble multi-field FF9 campaigns and multi-campaign journeys / a World Hub, and wire the New Game entry. Use for `import-chain` (`--whole-zone` / `--ids` to scope one story-state visit), `build-all`/`lint-campaign`/`new-campaign`/`add-field`/`deploy-campaign`, `gen-hub`/`lint-journey`/`assemble-journey`/`deploy-journey`, `reference-arcs`, or `newgame`. Covers `import-chain` door-walk misses ~41% -> `--whole-zone`; a place's revisits are separate id clusters -> `--ids 100-117` forks one visit, not all 48 screens; `deploy-campaign` wholesale-replaces its mod folder (everything else in it is lost) and points New Game at its own entry; journey single-folder merge must concatenate EVERY root `*Patch.txt`; `reference-arcs` scaffolds a PLAN not a one-click rebuild; New Game lands via the stock field-70 `Field(<id>)` override (target must be a registered field). For forking a single field see `forking-ff9-fields`; for deploy mechanics see `deploying-ff9-mods`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -56,10 +56,10 @@ one-click rebuild: fork each arc, reconcile entry/links, deploy, playtest.
 ## New-Game entry + the re-wire trap
 
 New Game lands via the stock mod field-70 override (`Field(<id>)`), NOT a DLL edit; the target
-must be a REGISTERED field with deployed assets. `deploy-campaign`'s wholesale replace wipes the field-70
-override and then re-wires it itself, from stock when nothing is left (`deploy.wire_new_game_after_install`).
-Run `py tools/wire_newgame_from_stock.py <entry-id>` by hand only when it prints a WARNING, or after another
-tool's edit. Full checklist (incl. `deploy-journey --newgame` and
+must be a REGISTERED field with deployed assets. `deploy-campaign --apply` points every live override at its own
+campaign's entry, whoever had New Game before, and makes one from stock when its folder replace wiped the last
+(`deploy.wire_new_game_after_install`; `--no-warp` skips it). Run `py tools/wire_newgame_from_stock.py <entry-id>`
+by hand to give New Game back, when it prints a WARNING, or after another tool's edit. Full checklist (incl. `deploy-journey --newgame` and
 the run-`--apply-links`-last rule): `references/scoping-and-newgame.md`; deep recipe:
 [[project-ff9-new-game-entry]].
 

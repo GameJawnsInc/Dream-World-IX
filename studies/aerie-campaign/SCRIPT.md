@@ -71,7 +71,7 @@ The scenes, the optional ATEs, the conversations along the path and the lines th
 it, the flags it reads and sets, its cast, its staging and every line. Read them on the review page,
 `review/index.html` (rebuilt by `py studies/aerie-campaign/review/build_review.py`, which runs the kit's
 `ff9mapkit story review` with the README's story first), and check them with
-`py -m ff9mapkit story lint studies/aerie-campaign`. The tables that stood here until 2026-12-10 are in git
+`py -m ff9mapkit story lint ../studies/aerie-campaign` (from `ff9mapkit/`). The tables that stood here until 2026-12-10 are in git
 history (and were converted word for word by `review/script_to_story.py`).
 
 ---

@@ -16,8 +16,8 @@ receipt, the revert ledger, the drift chip) belongs to `working-on-the-ff9-works
 ## The edit->deploy->~ fast loop
 
 1. Author/edit a `field.toml`.
-2. `py tools/deploy_field.py <field.toml> [--id N]` — builds + deploys reversibly (default test
-   slot 4003 = `TESTROOM`); writes a per-id `revert_deploy_<id>.py`. The script is a shim over
+2. `py tools/deploy_field.py <field.toml> --id N` — builds + deploys reversibly. Always pass `--id` (without it: the shared
+   test slot 4003), and `--name <NAME>` too when N is the field's own id, or it is registered as `TEST<N>`; writes a per-id `revert_deploy_<id>.py`. The script is a shim over
    `ff9mapkit.deployfield.deploy_field_at_id`; an installed copy runs the same deploy as
    `ff9mapkit deploy <field.toml> --id N --apply` (undo scripts in the per-user cache). Change the
    deploy in the PACKAGE, then re-run `studies/deploy-field-promotion/equivalence_harness.py`.
@@ -62,8 +62,9 @@ grep every stacked folder's `DictionaryPatch.txt` for the duplicate id. A BG-bor
 
 ## Text-block / .mes shadow
 
-The engine reads a field's `.mes` from the highest-priority `FolderNames` folder that defines it ->
-a lower folder's dialogue is SHADOWED (wrong text, right flags — ~ -> Flags is the reliable proof).
+The engine lays every folder's copy of a text block over the base game's, line by line, the highest-priority `FolderNames`
+folder last -> a lower folder's lines are SHADOWED (wrong text, right flags — ~ -> Flags is the reliable proof), and text on a
+real block replaces that place's own lines with no second folder involved.
 Fix: leave `text_block` out. A new field's text then goes in a block of its own id, which the build registers
 (a `MessageFile` line, `[[reference-ff9-mesid-registration]]`; relaunch once); a fork keeps its donor's block. Never
 pick a real block because no higher folder defines it: there is no free one, and your text overwrites that place's
@@ -81,10 +82,11 @@ Revert buttons work from any tree.
 
 ## Re-wiring New Game
 
-A `deploy-campaign` wholesale-replace wipes the field-70 override and then puts it back itself, from stock when
-nothing is left to retarget (`deploy.wire_new_game_after_install`). Run
-`py tools/wire_newgame_from_stock.py <entry-id>` by hand only when that deploy prints a WARNING, or after another
-tool's edit. Detail: read memory `[[project-ff9-new-game-entry]]`.
+`deploy-campaign --apply` takes New Game for itself: it points every live field-70 override at that campaign's own entry,
+wherever New Game went before, and makes one from stock when its folder replace wiped the last
+(`deploy.wire_new_game_after_install`). `--no-warp` leaves the other folders' overrides alone, but one inside the replaced
+folder is lost. Run `py tools/wire_newgame_from_stock.py <entry-id>` by hand to give New Game back to another campaign, after a
+WARNING about New Game, or after another tool's edit. Detail: read memory `[[project-ff9-new-game-entry]]`.
 
 ## Handoff
 

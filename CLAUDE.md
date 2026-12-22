@@ -44,8 +44,9 @@ repo-root `examples/` holds only `stolen-ember`.
   FF9 window to a PNG I can read (needs windowed/borderless). Use it for visual checks whenever the game
   is up. Behavior and feel still need the human — after any change that should be visible in-game, ask
   them to playtest. **Never assume it worked because it built.**
-- **I cannot paint background art.** Pre-rendered backgrounds + depth layers are a human/art task. (I *do*
-  tell the human exactly where to paint, via the projection math.)
+- **I cannot paint by hand.** A from-scratch room I render in Blender on the field's own camera, front pieces
+  included (`building-ff9-zone-rooms`); painting over a picture is a human task. (I *do* tell the human exactly
+  where to paint, via the projection math.)
 - **The human owns final in-game alignment judgment.** I author camera + walkmesh from math; they confirm
   it lands on the art in real gameplay.
 - **Back up before editing any game/engine file** → `backups/<file>.<timestamp>`. The base game + the
@@ -274,13 +275,14 @@ Each cost real rounds. Full record in the linked study/memory; do not re-litigat
 
 ## 9. Where knowledge lives (project memory & skills)
 
-Four layers, each with one job. **Don't duplicate a fact across them — put the name in the index and the
+Five layers, each with one job. **Don't duplicate a fact across them — put the name in the index and the
 number in exactly one owner.**
 
 | Layer | What it holds | How you get it |
 |---|---|---|
 | This brief | every-session facts + hard constraints | auto-loaded |
 | **Skills** (`.claude/skills/`) | load-on-demand procedures | roster + descriptions **auto-injected** — read the description, then load the skill |
+| **Rules** (`.claude/rules/`) | what is settled or dangerous in one folder | load when a matching file is opened with the Read tool |
 | **Project memory** (`~/.claude/projects/C--gd-Dream-World-IX/memory/`) | deep recipes, laws, byte-level detail | `MEMORY.md` index auto-loads; topic files on demand by name |
 | `ff9mapkit/docs/`, `studies/<arc>/` | canonical specs; per-arc research + open status | read as needed |
 

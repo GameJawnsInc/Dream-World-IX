@@ -101,7 +101,7 @@ def _doors(zone, key):
     """The room's doorways: [(the exits through it, the entrances that arrive by it, where it leads)]. The doors to a room and to
     its later states are one doorway, cut in strips one behind the other: of two doors on one spot the engine asks only the first."""
     ways = {}
-    for ex, (dst, _ent) in zone.rooms[key]["exits"].items():
+    for ex, (dst, _ent) in sorted(zone.rooms[key]["exits"].items(), key=lambda e: e[1][0] in zone.states):         # the room as it was first
         ways.setdefault(zone.base(dst), ([], []))[0].append(ex)
     for ent, (src, _ex) in sorted(R.incoming(zone, key).items()):
         ways.setdefault(zone.base(src), ([], []))[1].append(ent)
@@ -126,8 +126,9 @@ def plan_py(zone, key):
            "", "# ---- the walkable floor", f"P.walk.poly(L.rect({-half}, {south}, {half}, {north}))", "", "# ---- doors and arrivals",
            f'P.arrival(0, (0, {mid}), L.FACE["north"])             # New Game and a debug warp']
     for (exits, ents, dst), (side, centre, edge, at, face) in zip(_doors(zone, key), sides):
+        # the door to the room as it was is the strip a walker comes to first, so that nothing opens early while the flag is missing
         deep, inward = 250 // len(exits), 1 if side in ("west", "south") else -1
-        out += [f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, {deep})({edge + inward * deep * i}))' for i, ex in enumerate(exits)]
+        out += [f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, {deep})({edge + inward * deep * (len(exits) - 1 - i)}))' for i, ex in enumerate(exits)]
         out += [f'P.arrival({ent}, {at}, L.FACE["{face}"])             # from {dst}' for ent in ents]
     out += ["", 'if __name__ == "__main__":', "    v, t, loops = P.walkmesh()", '    print(f"{P.key}: {len(v)} verts, {len(t)} tris")',
             "    for w in P.check(loops, v, t):", '        print("WARNING", w)', ""]

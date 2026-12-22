@@ -48,7 +48,10 @@ One paragraph a room, for what the table cannot hold: what the player does there
 
 ## Fights and rests
 
-How hard, for which party and which battle speed (the owner's answer). Where each fight, save, bed and shop stands, and why there.
+How hard, for which party and which battle speed (the owner's answer).
+
+| Fight, save, bed or shop | Room, and the spot | What starts it | The battle it copies | Flag |
+|---|---|---|---|---|
 
 ## Not yet played anywhere
 

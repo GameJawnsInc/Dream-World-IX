@@ -23,7 +23,7 @@ or a bed. The first zone to want one tries it on a scratch room, with its own le
 |---|---|---|---|
 | a door to another room | `[[gateway]]` | both zones | Each direction is its own row, with a `[[player.arrival]]` at the far end. One flag gate a row; a door to the overworld takes none |
 | a door that is shut and says so | `[[gateway]]` with `blocked` and `blocked_say` | test room | Turns the player back until a flag opens it. The village shut its gate with a person standing in it instead (HM_GATE) |
-| a door that leads elsewhere later | two `[[gateway]]` rows on one spot, with opposite gates | built only | Needed at every door into a room that comes back changed. `lint` warns when one of the two has no gate |
+| a door that leads elsewhere later | two `[[gateway]]` rows with opposite gates, one zone right behind the other | built only | Needed at every door into a room that comes back changed; `zone.py rooms` writes them. Never on one spot: the engine asks only the first zone that holds the player, open or shut, and the other is dead |
 | levels and stairs | the floor itself | Highgale (the Cloister climbs four terraces, 0 to 960) | A rise of 330 wants a run of 550 (`studies/aerie-campaign/blockout/BUILDING.md`). Two floors join only at the ends of a stair |
 | a ladder | `[[ladder]]` | test room | Floor at both ends. It climbs with Zidane's clips unless you name others, and of the party only Zidane, Vivi, Garnet and Steiner have any |
 | a jump over a gap | `[[jump]]` | test room | One row each way, and the gap left out of the floor. It plays Zidane's clip whoever leads. `lint` does not check that the landing is on floor |

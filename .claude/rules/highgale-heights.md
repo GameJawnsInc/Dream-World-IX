@@ -13,17 +13,19 @@ paths:
 - The lift stays still for now; a moving one is a later pass. Door runways are parked. A lost boss fight is a plain Game Over.
 - S07 plays by itself on the shrine's lower shelf. The Bells' signal reader is a double agent.
 - Set fights on the path, random ones only on top. The two bosses' size.
+- S12: "It sounds like you doubted ever encountering me here." stays as it is (asked twice).
 
-**Planned, not settled** (put to the owner and not answered): a third save moogle at the Roost end of the Windpipe, and who it is;
-the return's six scout fights, two on the Watch Steps and four in the Roost; every figure BALANCE.md calls a working number.
+**Planned, not settled** (put to the owner and not answered): a third save moogle at the Roost end of the Windpipe, and who it
+is; the return's six scout fights, two on the Watch Steps and four in the Roost; every figure BALANCE.md calls a working number.
 
-**In the draft the owner is still revising** (S13's second half to S28): S13 to S22 are one afternoon in daylight, as the rooms are
-painted; the epilogue is nine days later, at dawn. The brief gives the later rooms gray cloud for the hunters, then dawn.
+**In the draft the owner is still revising** (S13's second half to S28): S13 to S22 are one afternoon in daylight, as the rooms
+are painted; the epilogue is nine days later, at dawn. The brief gives the later rooms gray cloud for the hunters, then dawn.
 
-**Who owns what.** Ids, cameras, doors: `blockout/rooms.py`. Saves, fights, leaders, later states: `zone.toml`. Scenes and lines:
-`story.toml`. Numbers: `BALANCE.md`. The look: `brief/`. The owner's answers: SCRIPT.md, *Owner decisions*, and here. Reasons:
-`README.md`.
+**Who owns what.** Ids, cameras, doors: `blockout/rooms.py`. Saves, fights, leaders, later states: `zone.toml`. Scenes and
+lines: `story.toml`. Numbers: `BALANCE.md`. The look: `brief/`. The owner's answers: SCRIPT.md, *Owner decisions*, and here.
+Reasons: `README.md`.
 
 **Out of date.** README's status paragraph, its camera for the Watch Steps (it is `ext_wide`) and its random encounters;
 SCRIPT.md's "nothing wired"; 560 for a person in STYLE.md, ARTPASS.md and `kit.py`; ARTPASS.md knows nothing of the six passes
-after it (square rock beds, the Mist's calm ring, `people.py`, `ringstones.py`): building-ff9-zone-rooms, references/looks-wrong.md does.
+after it (square rock beds, the Mist's calm ring, `people.py`, `ringstones.py`): building-ff9-zone-rooms,
+references/looks-wrong.md does.

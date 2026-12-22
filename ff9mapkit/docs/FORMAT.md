@@ -1367,6 +1367,11 @@ A region the player walks into to warp to another field.
 > committing to the save-backed `gEventGlobal` just before the warp. A write into a reserved flag band is
 > flagged by `lint`.
 
+**A door that leads elsewhere once a flag is set** is two rows: `requires_flag_clear` on the first, `requires_flag` on the
+second, and the second's zone right behind the first's (a shared edge is fine). On one spot the second never fires: the
+engine asks only the first zone that holds the player, and a shut gate still answers. (Read in the engine and tried on
+compiled scripts; not yet walked in the game.)
+
 **Two placements Check warns about.** On a fork, a zone that overlaps one of the original room's own doors: that door
 still works and can take the player first, so move the zone, or `retarget` that door to your room. (Walk-on `[[event]]`
 and `[[choice]]` zones are checked the same way.) On any field, an `[[npc]]` or `[[chest]]` standing inside the zone:

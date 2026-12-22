@@ -23,7 +23,7 @@ fullest fix text) and the memory recipes `project-ff9-eventdb-id-collision` /
 | Black screen leaving a field to the OVERWORLD; log names a fork `.eb` under a `World/` path | Field ids collided with the reserved world-map band 9000-9012 | Re-fork off the band (it is a hole in the custom range) |
 | New-Game-only black screen; DictionaryPatch shorter than its backups | A wholesale DictionaryPatch rewrite clobbered registrations | Restore from `backups/DictionaryPatch.txt.preDEPLOY.*`, relaunch |
 | After `revert_deploy_<id>.py` the field is still registered (and ForkDonorPatch row back) but its `.eb` is gone | A pre-fix same-second deploy overwrote the revert's backups with a snapshot holding the id's own lines | Scan BEFORE reverting: `py tools/repair_collided_backups.py`; `--plan`/`--repair <id>` |
-| Wrong dialogue but correct flags/behavior | Text-block `.mes` shadow (a higher-priority folder defines the same block) | Leave `text_block` out: the field gets a block of its own id, registered by the build (never a "free" real block) |
+| Wrong dialogue but correct flags/behavior | Text-block `.mes` shadow (a higher-priority folder defines the same block) | Leave `text_block` out: the field gets a block of its own id, registered by the build (never a "free" real block). A fork keeps its donor's block: put its folder higher instead |
 | A "(saved)" Script-panel edit still shows the old line | Edit recorded in `field.toml` but not rebuilt + redeployed | Rebuild + redeploy, then ~ -> Reload field |
 | After-battle softlock (control never returns) | Missing entry-0 tag-10 Main_Reinit | Use the kit build path (it emits one for encounter fields) |
 | "Nothing changed after deploy" | The change is startup-read, not hot-reloadable -- relaunch | Relaunch (list below) |
@@ -68,23 +68,20 @@ doesn't, it's the id, not the content. Fix: pick an id no other stacked folder c
 
 ## Wrong text, right flags (text-block / .mes shadow)
 
-The engine serves a field's `field/<text_block>.mes` from the highest-priority `Memoria.ini
-FolderNames` folder that defines it, so a lower folder's dialogue is shadowed — behavior/flags stay
+The engine lays every folder's `field/<text_block>.mes` over the base game's, line by line, the highest-priority
+`Memoria.ini FolderNames` folder last, so a lower folder's lines are shadowed — behavior/flags stay
 correct. Verbatim from memory `project-ff9-text-block-shadow`: "The flags-readout is immune (it
 reads `gEventGlobal` directly); the message box is not." — so ~ -> Flags is the reliable proof.
 
-Verbatim constraint: "**`text_block` MUST be a real `MesDB` id** — Memoria's `DataPatchers` checks
-`FF9DBAll.MesDB.ContainsKey(mesID)` and logs "invalid message file ID" otherwise, so an arbitrary
-unique block (e.g. 4173) won't load (blank box)." A custom mesID CAN be registered without an
-engine rebuild — verbatim from memory `reference-ff9-mesid-registration`: "`DataPatchers.PatchDictionaries`
-handles a `MessageFile <id> <name>` directive (e.g. `MessageFile 20000 MES_X`) → `MesDB[20000] =
-"MES_X"`, which makes the FieldScene gate pass."
+A text block has to be REGISTERED: an id that is neither a real block nor on a `MessageFile` line makes the engine log
+"invalid message file ID" and skip the whole FieldScene. The build writes that line for every block that is not a real one
+(`build.register_text_block`; read at launch: memory `reference-ff9-mesid-registration`).
 
-The deploy guards it — `deploy_field.py` prints (verbatim): `!! TEXT SHADOWED: block N is also
-defined by '<folder>', HIGHER priority than '<yours>' ... use text_block = <free real id>`.
-Fix: leave `[field] text_block` out. The build uses the field's own id and writes the `MessageFile` line that registers it
-(relaunch once). Do not go looking for "a real mesID nobody else defines", whatever the message above says: every real
-block is a place's own dialogue, and custom text on it overwrites that place (CLAUDE.md section 5).
+The deploy guards it — `deploy_field.py` prints `!! TEXT SHADOWED: block N is also defined by '<folder>', which is HIGHER
+priority than '<yours>' ...` and offers free custom ids. Fix for a new field: leave `[field] text_block` out. The build uses
+the field's own id and registers it (relaunch once). Never pick another REAL block: every one is a place's own dialogue, and
+custom text on it overwrites that place (CLAUDE.md section 5). **A fork is the exception**: it needs its donor's block, so put
+its folder higher in `FolderNames`, or take the other folder's copy of the block away.
 
 Two related same-symptom cases:
 
