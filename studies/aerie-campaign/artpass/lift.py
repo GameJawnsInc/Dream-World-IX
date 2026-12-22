@@ -74,6 +74,11 @@ radius round each pinnacle, not two (PIN_CALM: the middle of the Mist the gate s
 is wider and taller with a bigger drum, Old Pell's bedroll is Burmecian blue with a blanket on it, and two blue blankets
 lie on the store's step; the two wisps under the jetty are each two long lumps along the wind (one lump read as a pale
 disc on the bluer rock). ``--slab 0 --form 0 --bay 0 --calm 2`` gives back the fourth pass's rock, sea and bay.
+
+THE SCALE PASS (a person is 530): the keeper's hut stands 800 to its eave with a door 320 by 660 (512, and 220 by 428);
+the gate is 80 higher, so bell 5 hangs clear of a hat, and no wall runs across its doorway; the jetty's rail 345, the
+basket's rim at the waist; the store's stones lie on their step; the cliff is grooved where the lift goes down (chute():
+the rope ran into a ledge); the pinnacles' tops are flat beds with blocks on them (broken_top()).
 """
 import json
 import math
@@ -124,9 +129,11 @@ BAY = (-350.0, 420.0, 640.0, 400.0)   # the winch bay: its middle (east), width,
 if ARGS["bay"] > 0:
     BAY = (-330.0, 500.0, 720.0, 400.0)   # the stronger pass: it was 46 game pixels wide, the drum a striped cylinder in a dark square
 BANNER_X, BANNER_TOP, BANNER_W, BANNER_L = -405.0, 1670.0, 236.0, 830.0   # the banner's pole (where it leaves the wall), the cloth's head, its size  #                    # the banner, on the wall east of the bay
-GATE_W, GATE_H = 420.0, 800.0       # the gate's opening
+GATE_W, GATE_H = 420.0, 880.0       # the gate's opening (the scale pass: 800 hung bell 5's lip at 587, on the hat of whoever goes in)
+GATE_TOP = 1150.0                   # its front's top (80 up with it)
 GX0, GX1, GN = 232.0, 788.0, 768.0  # the gate front: its two ends and its plane
 HUT = (1328.0, -735.0, -150.0)      # the keeper's hut: its west wall's plane, its south and north ends
+HUT_H, HUT_RIDGE = 800.0, 1070.0    # its eave and its roof's head (the scale pass: 512 and 780, the eave under a person's 530)
 DOCK = (1004.0, -696.0, 1316.0, -154.0, 44.0)    # the store's step: its box and its height
 BOLLARD = (150.0, -1250.0)          # the mooring bollard (the plan's third hole in the floor)
 # which flags hold water (kit.flagstones): none that a thing stands on (the bollard stood in the middle of the biggest
@@ -170,6 +177,7 @@ WAYS = [[(-480.0, -955.0), (-170.0, -1010.0), (70.0, -760.0), (330.0, -200.0), (
         [(330.0, -200.0), (720.0, -330.0), (960.0, -430.0)]]
 DRAIN = [(110.0, 566.0), (-90.0, 300.0), (-320.0, -40.0), (-476.0, -250.0), (-592.0, -322.0)]
 FACES = {}
+SHAFT = (-1000.0, 330.0, 420.0, -905.0)   # the lift's way down the cliff (chute()): its middle (north), half as wide as it is kept clear, the width it closes over, its back (east)
 GREY_GREEN = ["#8b9478", "#848d74", "#939c80", "#7d876e"]    # the kit's cushion green, greyer still: on pale rock under this grade its own read as limes
 
 
@@ -189,6 +197,36 @@ def anchor(face, x, n, h, out=10.0):
 def wall_n(x, h, n=592.0):
     """How far south the back wall's rock stands at east ``x``, height ``h`` (its relief moves it)."""
     return float(anchor(FACES["wall"], x, n, h, out=0.0)[1])
+
+
+def chute(V):
+    """The groove the lift runs in (the scale pass). The cliff stands further out as it falls, and its third ledge
+    reached under the basket: the lift's rope ran into rock 1,810 below the landing, and ended on a joint like a hook.
+    Points of the cliff (x, n, up) under the rim are held back east of ``SHAFT``'s line in the basket's way."""
+    V = np.array(V, float)
+    c, half, fade, back = SHAFT
+    w = 1 - sm((np.abs(V[..., 1] - c) - half) / fade)
+    past = np.clip(back - V[..., 0], 0, None)
+    V[..., 0] += w * past * 0.96
+    return V
+
+
+def in_shade(build, up):
+    """``build(mb)`` with its colours taken toward the shade and the Mist as the cliff's own are at height ``up``: a
+    fallen stone on a ledge 1,000 down was drawn in the rim's sunny stone and hung on the dark cliff like a lamp."""
+    tmp = {}
+    build(lambda m, p=0: tmp.setdefault((m, p), B.MB()))
+    t = LIP_SHADE * float(sm((-150.0 - up) / 1150.0))
+    zr, zm = K.mist_fade(MIST, SWELL, over=CLIFF_FADE)
+    air = float(sm((zr - up) / (zr - zm)))
+    far = K.lerp(K.col("rock_shade") * 0.9, K.col("mist") * MIST_VALUE, air)
+    for (m, p), t_ in tmp.items():
+        t_.C = [(c * (1 - max(t, air)) + far * max(t, air)).astype(np.float32) for c in t_.C]
+        dst = mb(m, p)
+        off = dst.n
+        dst.V += t_.V; dst.C += t_.C; dst.UV += t_.UV
+        dst.T += [q + off for q in t_.T]; dst.Q += [q + off for q in t_.Q]; dst.Ts += t_.Ts; dst.Qs += t_.Qs
+        dst.n += t_.n
 
 
 # --------------------------------------------------------------------------- the faces
@@ -222,14 +260,16 @@ def build_faces():
     # below the rim: the lip, ledge under ledge, down into shade and blue, and into the Mist. This camera stands east of
     # the west rim and looks north: of that stretch it sees the LEDGES' TOPS, each lower one further out
     st = slabs(K.strata(rng(11), 4500.0, 13000.0, band=(120.0, 340.0), out=(-50.0, 70.0)))
-    FACES["lip"] = K.cliff(mb, rng(1), LIP, MIST - 420.0, BED, side="right", hang=True, batter=0.15, benches=(-380.0, -1000.0, -1800.0),
+    tmp = B.MB()
+    FACES["lip"] = K.cliff(lambda _m, _p=0: tmp, rng(1), LIP, MIST - 420.0, BED, side="right", hang=True, batter=0.15, benches=(-380.0, -1000.0, -1800.0),
                            bench_w=(120.0, 330.0), relief=70.0, facets=(300.0, 800.0), corner=46.0, st=st, shade=(-150.0, -1300.0, LIP_SHADE),
                            mist=mist, lichen=0.3, streaks=0.6, pin=120.0)
+    mb("rock").add(chute(np.concatenate(tmp.V)), np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.concatenate(tmp.UV), smooth=bool(np.concatenate(tmp.Qs)[0]))
 
     def no_openings(x, n, h):                                 # the bay, the gate front and the hut stand in the rock's place
         bay = (x > BAY[0] - BAY[1] / 2 + 6.0) & (x < BAY[0] + BAY[1] / 2 - 6.0) & (n < 900.0) & (n > 400.0) & (h < BAY[2] - 6.0)
-        gate = (x > GX0 + 6.0) & (x < GX1 - 6.0) & (n > 700.0) & (h < 1070.0)
-        hut = (x > 1200.0) & (n > HUT[1] + 8.0) & (n < HUT[2] - 8.0) & (h < 520.0) & (x < 1560.0)
+        gate = (x > GX0 + 6.0) & (x < GX1 - 6.0) & (n > 700.0) & (h < GATE_TOP)
+        hut = (x > 1200.0) & (n > HUT[1] + 8.0) & (n < HUT[2] - 8.0) & (h < HUT_H + 8.0) & (x < 1560.0)
         return ~(bay | gate | hut)
     stw = slabs(K.strata(rng(12), 2500.0, 8000.0, band=(120.0, 330.0), out=(-34.0, 46.0)))
     FACES["wall"] = K.cliff(mb, rng(2), WALL, BED - 2.0, 2450.0, side="right", batter=0.14, benches=(1760.0,), bench_w=(110.0, 260.0),
@@ -301,7 +341,7 @@ def build_jetty():
     feet = [(0.36, anchor(lipf, -596.0, -975.0, -300.0, out=6.0)), (0.84, anchor(lipf, -596.0, -975.0, -620.0, out=6.0))]
     J = K.plank_jetty(mb, rng, JETTY[0], JETTY[1], 130.0, DECK, struts=feet, root=0.0)
     # a rope rail on the far side only (the near one would stand in front of whoever walks the jetty)
-    K.rope_rail(mb, rng, [J["at"](0.3, 118.0, 0.0), J["at"](0.99, 118.0, 0.0)], height=300.0, spacing=150.0)
+    K.rope_rail(mb, rng, [J["at"](0.3, 118.0, 0.0), J["at"](0.99, 118.0, 0.0)], height=345.0, spacing=150.0)
     p12 = PIECE["gantry"]
     foot = J["at"](1.0, 0.0, 0.0) + np.array([-22.0, 0.0, -DECK])
     K.timber(mb("wood", p12), [J["at"](1.0, -150.0, -30.0) + (-22.0, 0, 0), J["at"](1.0, 150.0, -30.0) + (-22.0, 0, 0)], 46.0, 52.0, pick(rng, K.GREY_TIMBER, 1, 0.04)[0] * 0.8)
@@ -309,7 +349,7 @@ def build_jetty():
     head = G["head"]
     ring = head - UP * 290.0
     K.rope_run(mb, rng, [head - UP * 30.0, ring], r=6.0, piece=p12)
-    under = K.lift_basket(mb, rng, (head[0], head[1], -64.0), ring, piece=p12)
+    under = K.lift_basket(mb, rng, (head[0], head[1], -64.0), ring, r=190.0, h=320.0, piece=p12)       # (the scale pass: its rim at a rider's waist, was at the thigh)
     # the lift's rope, below its basket: straight down until it is too thin to see
     K.drop_rope(mb, rng, under, 3350.0, r=6.5)
     return G
@@ -394,12 +434,14 @@ def build_gate():
     rng = np.random.default_rng(317004)
     p = PIECE["gate"]
     x0, x1, n = GX0, GX1, GN
-    top = 1070.0
+    top = GATE_TOP
     bs = pick(rng, K.BUR_STONE, 1, 0.03)[0]
     A.box(mb("dressed", p), ((x0 + x1) / 2, n + 110.0, top / 2 - 10.0), (x1 - x0 + 24.0, 216.0, top + 20.0), bs * 0.9)
     K.masonry(mb, rng, (x0, n), (x1, n), 150.0, top, age="bur", piece=p)
-    K.masonry(mb, rng, (x0 - 14.0, n - 16.0), (x1 + 14.0, n - 16.0), -10.0, 150.0, course=(74.0, 84.0), lichen=0.6, piece=p)      # the monks' plinth
-    A.box(mb("dressed", p), ((x0 + x1) / 2, n - 8.0, 160.0), (x1 - x0 + 44.0, 44.0, 20.0), pick(rng, K.MONK_STONE, 1, 0.04)[0] * 1.05)
+    # (the scale pass: the monks' plinth ran on across the opening, a wall 170 high in the doorway with a coping on it, and
+    # the arch's jambs hide all the rest of it. Its random numbers are still drawn, into nothing)
+    K.masonry(lambda _m, _p=0: B.MB(), rng, (x0 - 14.0, n - 16.0), (x1 + 14.0, n - 16.0), -10.0, 150.0, course=(74.0, 84.0), lichen=0.6, piece=p)
+    pick(rng, K.MONK_STONE, 1, 0.04)
     fr = K.bur_door(mb, rng, (GATE[0], n - 18.0, 0.0), (0.0, -1.0), width=GATE_W, height=GATE_H, open_deg=72.0, lamp=False, piece=p)
     # bell 5, the lift gate's bell: in the arch's head, its clapper tied
     K.bell(mb, rng, (GATE[0], n - 46.0, GATE_H - 14.0), mouth=184.0, piece=p)
@@ -428,20 +470,26 @@ def build_flags(cap):
 def build_east():
     rng = np.random.default_rng(317006)
     xw, ns, nn = HUT
-    K.masonry(mb, rng, (xw, nn), (xw, ns), -8.0, 500.0, lichen=0.5)                                 # its west wall
-    K.masonry(mb, rng, (xw - 2.0, ns), (xw + 470.0, ns), -8.0, 500.0, lichen=0.5)                   # its south end
+    # (the scale pass: its walls were 500 high under an eave at 512, its door 220 by 428: a person is 530. On a stream of
+    # its own, so the store and all after it keep theirs)
+    hr = np.random.default_rng(3170062)
+    for a, b in (((xw, nn), (xw, ns)), ((xw - 2.0, ns), (xw + 470.0, ns))):
+        K.masonry(lambda _m, _p=0: B.MB(), rng, a, b, -8.0, 500.0, lichen=0.5)
+        K.masonry(mb, hr, a, b, -8.0, HUT_H - 12.0, lichen=0.5)                                     # its west wall, its south end
     stone = pick(rng, K.MONK_STONE, 1, 0.04)[0]
-    A.box(mb("dressed"), (xw + 240.0, (ns + nn) / 2, 240.0), (470.0, nn - ns - 10.0, 500.0), stone * 0.85)
-    mb("dressed").add([(xw, ns - 1.0, 498.0), (xw + 470.0, ns - 1.0, 498.0), (xw + 470.0, ns - 1.0, 770.0)], stone * 0.9, tris=[(0, 1, 2)])
-    K.tile_roof(mb, rng, (xw + 480.0, nn + 14.0), (xw + 480.0, ns - 14.0), 780.0, 512.0, 500.0, scale=48.0)
+    A.box(mb("dressed"), (xw + 240.0, (ns + nn) / 2, HUT_H / 2 - 14.0), (470.0, nn - ns - 10.0, HUT_H - 12.0), stone * 0.85)
+    mb("dressed").add([(xw, ns - 1.0, HUT_H - 14.0), (xw + 470.0, ns - 1.0, HUT_H - 14.0), (xw + 470.0, ns - 1.0, HUT_RIDGE - 10.0)], stone * 0.9, tris=[(0, 1, 2)])
+    K.tile_roof(mb, rng, (xw + 480.0, nn + 14.0), (xw + 480.0, ns - 14.0), HUT_RIDGE, HUT_H, 500.0, scale=48.0)
     # its door: grey boards in the monks' square frame, shut
     wood = pick(rng, K.GREY_TIMBER, 6, 0.06)
-    for i in range(5):
-        A.box(mb("wood"), (xw - 7.0, -630.0 + 44.0 * (i + 0.5), 214.0), (12.0, 41.0, 428.0), wood[i] * 0.86)
-    A.box(mb("wood"), (xw - 12.0, -520.0, 300.0), (10.0, 224.0, 34.0), wood[5] * 0.7)
-    A.box(mb("dressed"), (xw - 10.0, -520.0, 458.0), (40.0, 300.0, 60.0), stone * 1.02)
+    dn, dw, d0, d1 = -480.0, 320.0, DOCK[4], DOCK[4] + 660.0       # its middle (north), its width, from the step up to 660 over it
+    for i in range(7):
+        A.box(mb("wood"), (xw - 7.0, dn - dw / 2 + dw / 7 * (i + 0.5), (d0 + d1) / 2), (12.0, dw / 7 - 3.0, d1 - d0), wood[i % 5] * (0.86 - 0.04 * (i // 5)))
+    for hb in (0.24, 0.76):
+        A.box(mb("wood"), (xw - 12.0, dn, d0 + hb * (d1 - d0)), (10.0, dw - 16.0, 36.0), wood[5] * 0.7)
+    A.box(mb("dressed"), (xw - 10.0, dn, d1 + 30.0), (40.0, dw + 100.0, 60.0), stone * 1.02)
     for sg in (-1, 1):
-        A.box(mb("dressed"), (xw - 10.0, -520.0 + sg * 132.0, 214.0), (40.0, 44.0, 430.0), stone * 0.98)
+        A.box(mb("dressed"), (xw - 10.0, dn + sg * (dw / 2 + 22.0), (d0 + d1) / 2), (40.0, 44.0, d1 - d0), stone * 0.98)
     # the store: the hut's front step, and what the lift needs kept dry
     p = PIECE["store"]
     x0, n0, x1, n1, h = DOCK
@@ -450,10 +498,12 @@ def build_east():
     K.plan_floor(mb, [(x0 - 6.0, n0 - 6.0), (x1 + 12.0, n0 - 6.0), (x1 + 12.0, n1 + 6.0), (x0 - 6.0, n1 + 6.0)],
                  lambda X, N: h + 0.6 * pave_z(X, N), lambda X, N: flags(X + 3000.0, N)[0] * 1.02, step=12.5, mat="paving",
                  uv=lambda X, N: np.zeros(np.shape(X) + (2,)))
-    K.counterweights(mb, rng, (x0 + 96.0, n0 + 110.0, h), 5, yaw=math.pi / 2, piece=p)
-    K.rope_coil(mb, rng, (x0 + 110.0, n0 + 330.0, h), r=86.0, turns=5, layers=3, piece=p)
-    K.rope_coil(mb, rng, (x0 + 236.0, n0 + 210.0, h), r=70.0, turns=4, layers=2, piece=p)
-    K.jar(mb, rng, (x0 + 150.0, n1 - 70.0, h), h=132.0, lid=True, piece=p)
+    # (the scale pass: the row of stones is 400 long and stood 92 out over the step's south end, on air; the row now lies
+    # on the step, and the coils and the jar make room for it)
+    K.counterweights(mb, rng, (x0 + 90.0, n0 + 228.0, h), 5, yaw=math.pi / 2, piece=p)
+    K.rope_coil(mb, rng, (x0 + 226.0, n0 + 170.0, h), r=80.0, turns=5, layers=3, piece=p)
+    K.rope_coil(mb, rng, (x0 + 86.0, n0 + 490.0, h), r=56.0, turns=4, layers=2, piece=p)
+    K.jar(mb, rng, (x0 + 232.0, n1 - 58.0, h), h=150.0, lid=True, piece=p)
     if ARGS["bay"] > 0:
         # the stronger pass: blankets of Burmecian blue folded on the step, kept dry for whoever comes up in the basket
         # (the opening frame had no colour but the hut's roof and the basket's rag). A stream of its own
@@ -478,7 +528,8 @@ def build_floor_things():
     # the mooring bollard: a low worn stone post, a ring, a coil round its foot
     bx, bn = BOLLARD
     c = pick(rng, K.MONK_STONE, 1, 0.04)[0]
-    A.box(mb("dressed"), (bx, bn, 2.0), (150.0, 150.0, 22.0), c * 0.92, R=np.stack([K.unit(np.array([0.92, 0.38, 0.0])), K.unit(np.array([-0.38, 0.92, 0.0])), UP], -1))
+    # (the scale pass: its base stone was 150 across under a coil 152 across: one corner stuck out, a torn triangle)
+    A.box(mb("dressed"), (bx, bn, 2.0), (108.0, 108.0, 22.0), c * 0.92, R=np.stack([K.unit(np.array([0.92, 0.38, 0.0])), K.unit(np.array([-0.38, 0.92, 0.0])), UP], -1))
     B.lathe(mb("dressed"), [(47.0, 8.0), (45.0, 78.0), (52.0, 84.0), (52.0, 100.0), (34.0, 108.0)], (bx, bn, 0.0),
             np.array([c * f for f in (0.7, 0.78, 0.6, 0.6, 0.66)]), segs=8, wobble=0.03, seed=7, close_top=True)
     K.rope_coil(mb, rng, (bx, bn, 13.0), r=76.0, turns=2, layers=2)
@@ -535,6 +586,7 @@ def build_plants():
     rub = [(x, n, BED) for x, n in zip(cx[ok & ~pick_], cn[ok & ~pick_])]
     K.cushions(mb, rng, pts[::2], size=(9.0, 20.0), colours=GREY_GREEN)
     K.rubble(mb, rng, rub[::2], size=(20.0, 46.0))
+    none = lambda _m, _p=0: B.MB()  # noqa: E731
     K.rubble(mb, rng, [(1262.0, 196.0, 0.0), (1352.0, 20.0, 0.0), (1368.0, -830.0, BED), (1392.0, -990.0, BED), (1300.0, -1210.0, BED), (1180.0, -1420.0, BED),
                        (-236.0, 520.0, BED), (742.0, 652.0, 0.0)], size=(26.0, 58.0))
     # the wall's ledges: cushions, a dwarf pine or two, bent east
@@ -548,7 +600,9 @@ def build_plants():
             if u < 0.18:
                 K.cushions(mb, rng, [p + (rng.uniform(-40, 40), rng.uniform(-20, 20), 0) for _ in range(int(rng.integers(1, 3)))], size=(13.0, 30.0), colours=GREY_GREEN)
             elif u < 0.34 and (p[0] < 150.0 or p[0] > 900.0):
-                K.bent_pine(mb, rng, p, rng.uniform(220, 330), lean=rng.uniform(0.6, 0.85), boughs=int(rng.integers(4, 6)))
+                # (the scale pass: none on the north-east ledge. Its boughs grew into the rock behind, and the two trunks that
+                # were left stood in the frame's corner like a pair of tusks. Their random numbers are still drawn)
+                K.bent_pine(mb if p[0] < 150.0 else none, rng, p, rng.uniform(220, 330), lean=rng.uniform(0.6, 0.85), boughs=int(rng.integers(4, 6)))
             elif u < 0.6:
                 K.rubble(mb, rng, [p], size=(26.0, 56.0))
     for j in range(len(lipf.benches)):
@@ -556,10 +610,11 @@ def build_plants():
             p = lipf.ledge(j, s + rng.uniform(-60, 60), inset=rng.uniform(0.3, 0.7))
             if p is None or rng.uniform() < 0.72:
                 continue
+            p = chute(p)
             if rng.uniform() < 0.45:
-                K.cushions(mb, rng, [p + (rng.uniform(-30, 30), rng.uniform(-30, 30), 0)], size=(14.0, 28.0), colours=GREY_GREEN)
+                in_shade(lambda m_: K.cushions(m_, rng, [p + (rng.uniform(-30, 30), rng.uniform(-30, 30), 0)], size=(14.0, 28.0), colours=GREY_GREEN), p[2])
             else:
-                K.rubble(mb, rng, [p + (rng.uniform(-30, 30), rng.uniform(-30, 30), 0)], size=(20.0, 44.0))
+                in_shade(lambda m_: K.rubble(m_, rng, [p + (rng.uniform(-30, 30), rng.uniform(-30, 30), 0)], size=(20.0, 44.0)), p[2])
 
 
 # --------------------------------------------------------------------------- the Mist, the pinnacles, the tower of vapour, the wisps
@@ -588,6 +643,15 @@ def _first_tower_draws(rng):
         K.mist_wisps(lambda _m, _p=0: B.MB(), rng, [(0.0, 0.0, 0.0)], size=(100.0, 100.0), shape=(1.0, 1.0, 1.0), mat="mist_thin")
 
 
+def broken_top(x, n, top, r, far, mist):
+    """The top of a pinnacle as a bed that broke: two blocks of the same rock lying on its flat head, off its middle. (The
+    scale pass: kit.pinnacle's ``crown`` closes its broken ring with one fan of triangles to a point in the middle: from
+    this high camera the nearer pinnacle was a cut pie.)"""
+    g = np.random.default_rng(int(abs(x)) + 31700)
+    for k, (dx, dn, rr, up, sd) in enumerate(((-0.10, 0.10, 0.50, 0.40, 4), (0.24, -0.16, 0.30, 0.16, 5))):
+        K.pinnacle(mb, g, (x + dx * r, n + dn * r, top - 60.0), top + up * r, rr * r, taper=0.94, sides=sd, flat_top=True, far=far, mist=mist, segs=32, vapour=False)
+
+
 def build_mist():
     rng = np.random.default_rng(317009)
     lipf = FACES["lip"]
@@ -609,8 +673,13 @@ def build_mist():
     # column broken flat at its top, the sea's own feet (above) its meeting with the Mist; the vapour's numbers are
     # still drawn, into nothing, so the wisps under the jetty are as they were)
     for (x, n), top, r, far in PINS:
-        K.pinnacle(mb, rng, (x, n, MIST - 400.0), top, r, taper=0.7, sides=5, far=far, mist=mist, lean=(rng.uniform(40, 110), rng.uniform(-60, 60)), segs=40, vapour=False,
-                   ledges=0.5, crown=0.4, beds=0.7)
+        lean = (rng.uniform(40, 110), rng.uniform(-60, 60))
+        g = np.random.default_rng(0)
+        g.bit_generator.state = rng.bit_generator.state             # its own copy of the stream: the column's beds and faces as they were
+        kw = dict(taper=0.7, sides=5, far=far, mist=mist, lean=lean, segs=40, vapour=False, ledges=0.5, beds=0.7)
+        K.pinnacle(lambda _m, _p=0: B.MB(), rng, (x, n, MIST - 400.0), top, r, crown=0.4, **kw)
+        K.pinnacle(mb, g, (x, n, MIST - 400.0), top - 0.3 * r, r, flat_top=True, **kw)
+        broken_top(x + lean[0], n + lean[1], top - 0.3 * r, r * 0.7, far, mist)
         K.mist_foot(lambda _m, _p=0: B.MB(), rng, (x, n, mist[1]), r)
     # the tower of vapour (kit.mist_tower): soft lumps of three sizes with no outline, up a leaning axis out of the swells
     # (no mound under it: a mound's lee side is a dark band beside the tower); its head is torn into wisps drawn off
@@ -627,7 +696,8 @@ def build_mist():
     # higher downwind: a soft streak lifted off the Mist, not a disc; three thin ones read as a wiggle)
     wc = K.lerp(K.col("mist"), K.col("mist_top"), 0.1) * MIST_VALUE
     wd = np.array([K.WIND[0], K.WIND[1], 0.0])
-    for at in ((-1040.0, -1060.0, -150.0), (-900.0, -1230.0, -520.0)):
+    # (the scale pass: the second lay half inside the cliff, which cut it off along a hard edge: 360 further out)
+    for at in ((-1040.0, -1060.0, -150.0), (-1260.0, -1330.0, -560.0)):
         row = [np.array(at) + wd * (90.0 * (i - 0.5)) + UP * (25.0 * i) for i in range(2)]
         K.mist_wisps(mb, rng, row, size=(105.0, 135.0), shape=(1.0, 0.5, 0.34), colour=wc, mat="mist_thin")
 
@@ -660,7 +730,7 @@ def main():
     # layer its depth. The gate is a FRONT PIECE (a walker goes in under its arch), cut into slices each at its own depth,
     # and its lit parts stand 800 to 1,100 up: as near the camera as floor far south of it. The light's layer must lie
     # nearer than those slices or they cover it, so its spot is a floor spot south of the winch
-    lights = {"gate": {"at": [float(v) for v in flame], "reach": [300.0, 520.0], "foot": [GATE[0], -560.0]}}
+    lights = {"gate": {"at": [float(v) for v in flame], "reach": [300.0, 520.0], "foot": [GATE[0], -660.0]}}
     (S.room.out / "lights.json").write_text(json.dumps(lights, indent=1), encoding="utf-8")
     S.sc.cycles.transparent_max_bounces = 32                  # the tower of vapour is lumps behind lumps (kit.mist_tower)
     S.render()

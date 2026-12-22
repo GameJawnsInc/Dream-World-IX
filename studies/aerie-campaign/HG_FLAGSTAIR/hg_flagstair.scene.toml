@@ -89,98 +89,98 @@ z = 1787
 [[layers]]               # front piece 10: flagpost, depth slice 13 of 13
 image = "art/front_flagpost__12.png"
 position = [105, 215]
-size = [23, 11]
+size = [23, 12]
 z = 1796
 
 [[layers]]               # front piece 11: pine, depth slice 1 of 15
 image = "art/front_pine__00.png"
-position = [82, 286]
-size = [11, 10]
-z = 1578
+position = [75, 289]
+size = [12, 9]
+z = 1572
 
 [[layers]]               # front piece 11: pine, depth slice 2 of 15
 image = "art/front_pine__01.png"
-position = [40, 259]
-size = [48, 34]
-z = 1587
+position = [33, 260]
+size = [49, 35]
+z = 1581
 
 [[layers]]               # front piece 11: pine, depth slice 3 of 15
 image = "art/front_pine__02.png"
-position = [82, 237]
-size = [49, 49]
-z = 1587
+position = [76, 238]
+size = [50, 50]
+z = 1581
 
 [[layers]]               # front piece 11: pine, depth slice 4 of 15
 image = "art/front_pine__03.png"
-position = [44, 227]
+position = [38, 229]
 size = [96, 66]
-z = 1596
+z = 1591
 
 [[layers]]               # front piece 11: pine, depth slice 5 of 15
 image = "art/front_pine__04.png"
-position = [54, 246]
+position = [47, 248]
 size = [52, 50]
-z = 1606
+z = 1600
 
 [[layers]]               # front piece 11: pine, depth slice 6 of 15
 image = "art/front_pine__05.png"
-position = [100, 220]
-size = [52, 43]
-z = 1606
+position = [94, 223]
+size = [52, 42]
+z = 1600
 
 [[layers]]               # front piece 11: pine, depth slice 7 of 15
 image = "art/front_pine__06.png"
-position = [58, 221]
-size = [88, 105]
-z = 1615
+position = [52, 223]
+size = [89, 105]
+z = 1610
 
 [[layers]]               # front piece 11: pine, depth slice 8 of 15
 image = "art/front_pine__07.png"
-position = [60, 218]
-size = [95, 62]
-z = 1624
+position = [53, 220]
+size = [95, 65]
+z = 1619
 
 [[layers]]               # front piece 11: pine, depth slice 9 of 15
 image = "art/front_pine__08.png"
-position = [57, 275]
-size = [48, 62]
-z = 1624
+position = [50, 280]
+size = [34, 66]
+z = 1619
 
 [[layers]]               # front piece 11: pine, depth slice 10 of 15
 image = "art/front_pine__09.png"
-position = [63, 216]
-size = [87, 60]
-z = 1634
+position = [56, 217]
+size = [88, 61]
+z = 1628
 
 [[layers]]               # front piece 11: pine, depth slice 11 of 15
 image = "art/front_pine__10.png"
-position = [55, 324]
-size = [16, 14]
-z = 1634
+position = [49, 326]
+size = [15, 13]
+z = 1628
 
 [[layers]]               # front piece 11: pine, depth slice 12 of 15
 image = "art/front_pine__11.png"
-position = [65, 216]
-size = [83, 60]
-z = 1643
+position = [59, 217]
+size = [84, 61]
+z = 1638
 
 [[layers]]               # front piece 11: pine, depth slice 13 of 15
 image = "art/front_pine__12.png"
-position = [78, 216]
-size = [72, 54]
-z = 1653
+position = [72, 217]
+size = [72, 55]
+z = 1647
 
 [[layers]]               # front piece 11: pine, depth slice 14 of 15
 image = "art/front_pine__13.png"
-position = [72, 215]
+position = [66, 217]
 size = [73, 53]
-z = 1662
+z = 1656
 
 [[layers]]               # front piece 11: pine, depth slice 15 of 15
 image = "art/front_pine__14.png"
-position = [95, 238]
+position = [89, 240]
 size = [22, 8]
-z = 1681
+z = 1675
 
 [[layers]]               # front piece 12: flags_w, depth slice 1 of 15
 image = "art/front_flags_w__00.png"

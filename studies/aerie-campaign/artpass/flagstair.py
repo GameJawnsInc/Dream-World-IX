@@ -152,6 +152,30 @@ def mb(mat, piece=0):
 # the path's lip, walked from its north-west corner round the front and on east: the drop is on its right
 LIP = [(-1100.0, -650.0), (-1000.0, -1400.0), (-150.0, -2350.0), (1000.0, -2300.0), (1200.0, -1850.0), (1700.0, -1900.0),
        (2400.0, -1850.0)]
+
+
+def broken_out(line, seed, out=(8.0, 74.0), every=(110.0, 300.0), keep=1700.0):
+    """A lip's line broken along its joints (the scale pass): between the corners, blocks 110 to 300 long, each standing its own
+    way OUT past the line, never inside it (the floor is the plan's). Straight for up to 1,300 at a stretch and turning
+    40 degrees at once, the path's front was a low-polygon shape. East of ``keep`` it is as it was."""
+    r = np.random.default_rng(seed)
+    res = [line[0]]
+    for a, b in zip(line[:-1], line[1:]):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        L = float(np.linalg.norm(b - a))
+        d = (b - a) / L
+        o = np.array([d[1], -d[0]])                              # the drop is on its right
+        t = 60.0
+        while t < L - 160.0 and b[0] < keep:
+            w = min(float(r.uniform(*every)), L - 60.0 - t)
+            k = float(r.uniform(*out))
+            res += [tuple(a + d * (t + 12.0) + o * k), tuple(a + d * (t + w - 12.0) + o * (k + r.uniform(-8.0, 8.0)))]
+            t += w
+        res.append(tuple(b))
+    return res
+
+
+LIP = broken_out(LIP, 317047)
 # the massif's south face (its lip), walked west from the middle level's corner: the drop is on its left
 # (it turns north-west behind the path's corner, so that the bottom-left corner of the picture looks past it at the Mist)
 SFACE = [(-1050.0, -652.0), (-1222.0, -660.0), (-1306.0, -604.0), (-1352.0, -322.0), (-1528.0, -172.0), (-1900.0, -110.0), (-2600.0, 40.0),
@@ -303,8 +327,11 @@ def build_faces():
     # below the path: the lip, then the face going into shade and blue, and into the Mist
     r1 = rng(1)
     FACES["lip"] = K.cliff(mb, r1, LIP, MIST - 400.0, 0.0, side="right", hang=True, batter=0.12, benches=(-330.0, -900.0, -1500.0),
-                           bench_w=(50.0, 170.0), relief=60.0, facets=(280.0, 760.0), corner=46.0, shade=(0.0, -420.0, 0.8), mist=mist,
-                           lichen=0.25, streaks=0.5, pin=120.0, step=FINE, st=slab_if(own_strata(r1, LIP, MIST - 400.0, 0.0, 46.0, FINE)))
+                           bench_w=(50.0, 170.0), relief=44.0, facets=(160.0, 420.0), corner=20.0, shade=(0.0, -420.0, 0.8), mist=mist,
+                           lichen=0.25, streaks=0.5, pin=70.0, step=FINE,
+                           # (the scale pass: in level beds, thinner and flatter than the cliff's own, like the middle level's front behind it in the
+                           # picture: on the cliff's own thick ones each block was as big as the stair, and smooth)
+                           st=slab_if(K.strata(rng(18), 400.0 - MIST, 6400.0, out=(-22.0, 28.0), band=(85.0, 190.0), unjointed=0.4, joint=(240.0, 800.0))))
     # the massif's south face, west of the path: from the middle level's height down into the Mist. In thin level beds
     # like the block on it (third polish pass: on the cliff's own thick ones it read in the game as stacked pillows under
     # the block's nose). The default bedding's draws are still made from its stream, into nothing, so its facets and
@@ -444,8 +471,13 @@ def build_floors():
 def build_stairs():
     rng = np.random.default_rng(317042)
     # the lower flight: rough and older, cut through the middle level's lip and standing out of its face
-    K.rock_steps(mb, rng, LOWER[1], LOWER[0], PATH, MID, 150.0, dress=0.15, wear=0.85, kerb="blocks", kerb_size=(KERB, 30.0), cut_to=MID,
-                 cut_from=258.0, base=-12.0)
+    # (the scale pass: the kit's count gave it five steps 66 high, over a person's shin and more than the upper flight's 62;
+    # six, 55 high and 100 deep. The five are drawn and thrown away: the stream is where it was for what follows)
+    low = dict(dress=0.15, wear=0.85, kerb="blocks", kerb_size=(KERB, 30.0), cut_to=MID, cut_from=258.0, base=-12.0)
+    K.rock_steps(lambda _m, _p=0, _t=B.MB(): _t, rng, LOWER[1], LOWER[0], PATH, MID, 150.0, **low)
+    K.rock_steps(mb, np.random.default_rng(317048), LOWER[1], LOWER[0], PATH, MID, 150.0, steps=6, **low)
+    # (rock behind the corner of its cutting and the slope's face: one sight line passed between the two sheets)
+    A.box(mb("rock"), (308.0, -520.0, 150.0), (100.0, 240.0, 320.0), hexc(K.LIME_BEDS[0]) * 0.7)
     # the upper flight: dressed, the monks' treads between the Burmecians' scalloped kerbs
     K.rock_steps(mb, rng, UPPER[0], UPPER[1], MID, TOP, 150.0, dress=0.9, wear=0.7, kerb="scallop", kerb_size=(KERB, 26.0), base=MID - 12.0,
                  colours=K.MONK_STONE, mat="dressed")
@@ -631,6 +663,8 @@ def build_plants():
     ep, _n = lipf.at(s_near(lipf, -905.0, -1565.0), -70.0, out=4.0)
     K.bent_pine(mb, rng, ep, 640.0, lean=0.6, boughs=5, piece=PIECE["pine"])
     roots(rng, ep + UP * 20.0, 3, 90.0, PIECE["pine"])
+    # (the scale pass: its foot was a sawn-off end against the face; three blocks of the lip are wedged round it)
+    K.rubble(mb, np.random.default_rng(317049), [tuple(ep + np.array(o)) for o in ((-30.0, -14.0, -30.0), (26.0, -22.0, -34.0), (2.0, -34.0, -44.0))], size=(34.0, 50.0), piece=PIECE["pine"])
     # ledges: cushion plants in the cracks, a dwarf pine or two on the back wall and the shoulder, fallen blocks
     wall = FACES["wall"]
     L = wall.s[-1]

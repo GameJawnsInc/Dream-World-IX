@@ -102,7 +102,7 @@ hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "lime": 1.0, "sun": -8.0, "cleft": 1.0, "pin": 0.74,
+ARGS = {"cloud": 1.0, "fill": 1.0, "mist": 0.0, "lime": 1.0, "sun": -8.0, "cleft": 1.0,
         # the stronger pass (0 gives back the fourth pass's): the rock in square slabs, the bank in swells, the cleft's head
         # gone into its Mist (no stair), the rain stains as runs (``rain`` scales them: 1 is the stronger pass's)
         "slab": 1.0, "form": 1.0, "sill": 1.0, "rain": 1.0}
@@ -212,7 +212,8 @@ WAYS = [[(-3600.0, -1080.0), (-2000.0, -1050.0)], [(float(PLN.D0[0]), float(PLN.
 
 
 def sill_top(x, n=None):
-    return 150.0 + 300.0 * np.clip(np.abs(np.asarray(x, float) + 750.0) / 270.0, 0, 1) ** 1.6
+    # (the scale pass: its horns stood 300 over its middle, two black teeth in a V against the pale sea; now 90)
+    return 150.0 + 90.0 * np.clip(np.abs(np.asarray(x, float) + 750.0) / 270.0, 0, 1) ** 1.6
 
 
 def ways(X, N, width=150.0, core=50.0):
@@ -295,7 +296,18 @@ def head_where(V):
 
 def gorge_uv(V, g=None):
     """uv.x of the rock: which fade colour (see HEAD_K)."""
-    return np.maximum((gorge_of(V) if g is None else g) / HEAD_K, head_where(V))
+    return np.maximum((gorge_of(V) if g is None else g) / HEAD_K, head_where(V)) * (1.0 - rise_of(V))
+
+
+# (the scale pass: the slot's deep Mist ended on the bay's pale bank in a level line and two upright ones, a dark box standing
+# in the Mist. The deep colour goes up into the bay's before it gets there, by the canvas row, so the slot has no foot)
+RISE_ROWS = (262.0, 340.0)
+
+
+def rise_of(V):
+    """0..1: how far the cleft's deep Mist has gone back into the bay's colour, by the canvas row (0 above the bridge)."""
+    _c, row = canvas(V[:, 0], V[:, 1], V[:, 2])
+    return sm((row - RISE_ROWS[0]) / (RISE_ROWS[1] - RISE_ROWS[0]))
 
 
 def lower_face(rng, line, top, **kw):
@@ -395,6 +407,18 @@ def rounded(line, step, corner, side):
     return P, np.stack([-T[:, 1], T[:, 0]], -1) * (1.0 if side == "left" else -1.0)
 
 
+SILL_AIR = 0.42                       # how far gone into the gorge's Mist the sill is at its nearest
+
+
+def put(tmp, mat, uv, value=1.0, piece=0):
+    """A batch built aside, into the scene's own with a uv written from its vertices."""
+    V = np.concatenate(tmp.V).astype(float)
+    kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
+    if tmp.T:
+        kw["tris"] = np.concatenate(tmp.T)
+    mb(mat, piece).add(V, np.concatenate(tmp.C).astype(float) * value, uv=uv(V), smooth=True, **kw)
+
+
 # --------------------------------------------------------------------------- the faces
 def build_faces():
     def rng(k):                                               # a stream to each face: changing one leaves the others as they were
@@ -458,17 +482,23 @@ def build_faces():
     tp = sill_top(P[:, 0])
     bat = 0.07
     tmp = B.MB()
-    sts = K.gale_strata(rng(15), 500.0 - FOOT, length_of(SILL), z0=FOOT, proud=0.1, flutes=0.0, joint=(300.0, 900.0), unjointed=0.5, joint_depth=16.0, joint_width=11.0, band=(150.0, 420.0), cracks=3.0, sheer=0.6)
+    sts = slab_if(K.gale_strata(rng(15), 500.0 - FOOT, length_of(SILL), z0=FOOT, proud=0.1, flutes=0.0, joint=(300.0, 900.0), unjointed=0.5, joint_depth=16.0, joint_width=11.0, band=(150.0, 420.0), cracks=3.0, sheer=0.6))
     K.cliff(lambda _m, _p=0: tmp, rng(5), SILL, FOOT, lambda x, n: tp, side="right", batter=bat, relief=40.0, facets=(160.0, 420.0), corner=60.0, st=sts,
             lichen=0.0, streaks=0.3, pin_top=70.0)
     V = np.concatenate(tmp.V).astype(float)
-    mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([gorge_uv(V), np.maximum(fade_of(V), head_fade(V))], -1), smooth=True)
+    # (the scale pass: it is 7,000 from the camera and in the gorge's shade: some of the Mist's air lies before all of it.
+    # With none it was the blackest thing in the picture, at its far end)
+    air = np.maximum(np.maximum(fade_of(V), head_fade(V)), SILL_AIR)
+    mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([np.maximum(gorge_uv(V), 0.6), air], -1), smooth=True)
     edge = P - Nn * (bat * (tp - FOOT) - OVER)[:, None]
     back = edge + np.array([0.0, 620.0])
     K.plan_floor(mb, [tuple(p) for p in edge] + [tuple(p) for p in back[::-1]], lambda X, N: sill_top(X) - 6.0 + 26.0 * (B.fbm(X / 90.0, N / 90.0, 2, 3) - 0.5),
-                 lambda X, N: K.limestone_floor(X, N, seed=43, joints=1.0)[0] * 0.8, step=25.0)
+                 lambda X, N: K.limestone_floor(X, N, seed=43, joints=1.0)[0] * 0.8, step=25.0,
+                 uv=lambda X, N: np.stack([np.full(np.shape(X), 0.6), np.full(np.shape(X), SILL_AIR)], -1))
     rs = np.random.default_rng(317051)
-    K.rubble(mb, rs, [(x, 2030.0 + rs.uniform(0, 120), float(sill_top(x)) - 10.0) for x in (-900.0, -820.0, -700.0, -640.0, -560.0)], size=(46.0, 110.0))
+    tmp = B.MB()
+    K.rubble(lambda _m, _p=0: tmp, rs, [(x, 2030.0 + rs.uniform(0, 120), float(sill_top(x)) - 10.0) for x in (-900.0, -820.0, -700.0, -640.0, -560.0)], size=(46.0, 110.0))
+    put(tmp, "rock", lambda V: np.stack([np.full(len(V), 0.6), np.full(len(V), SILL_AIR)], -1))
 
 
 # --------------------------------------------------------------------------- the floors
@@ -548,13 +578,45 @@ def build_walk():
 
 
 # --------------------------------------------------------------------------- the fallen bridge
+def left_deck(span):
+    r = np.random.default_rng(317061)
+    at, al, lf, L = span["at"], span["along"], span["left"], span["length"]
+    w = mb("wood")
+    ts = np.linspace(-60.0, L + 60.0, 11)
+    bc = pick(r, K.OLD_BOARD, 1, 0.04)[0] * 0.9
+    K.timber(w, [at(t, -40.0, -22.0 - 56.0) for t in ts], 86.0, 112.0, bc[None, :] * np.linspace(0.94, 1.06, 11)[:, None], rng=r)
+    P0, Ln, Cl, Wd, Lv, Wv = [], [], [], [], [], []
+    for k, s in enumerate(np.arange(38.0, L - 20.0, 73.0)):
+        if k in (5, 6, 9):                                       # gone: two together, and one
+            continue
+        yaw = r.normal(0, 0.012)
+        ac = lf * math.cos(yaw) + al * math.sin(yaw)
+        c = pick(r, K.OLD_BOARD, 1, 0.05)[0] * r.uniform(0.92, 1.06)
+        o, f = at(s, 0.0, -11.0 + r.uniform(-1.5, 2.0)), r.uniform(0.35, 0.65)
+        north, south = 138.0 + r.uniform(-4.0, 4.0), r.uniform(88.0, 108.0)       # (the stringer's south edge is at 83)
+        for dw, wd, short in ((-(1 - f) * 35.0, f * 70.0, 0.0), (f * 35.0, (1 - f) * 70.0, r.uniform(6.0, 22.0))):      # split along the grain, the two halves tight
+            P0.append(o - ac * (south - short) + al * dw)
+            Ln.append(north + south - short)
+            Cl.append(c)
+            Wd.append(wd)
+            Lv.append(ac)
+            Wv.append(al)
+    B.planks(w, np.array(P0), np.array(Lv), np.array(Wv), np.array(Ln), np.array(Wd), 22.0, np.array(Cl), taper=1.0, rng=r)
+
+
 def build_bridge(G):
     rng = np.random.default_rng(317053)
     c0, c1 = np.asarray(PLN.C0, float), np.asarray(PLN.C1, float)
     # the stringer that is left: the NORTH one, under the walkable strip's south half; the stubs of the boards on it
     # reach north nearly whole and south snapped (the south stringer tore them as it went)
-    span = K.broken_span(mb, rng, (c0[0] - 30.0, c0[1]), (c1[0] + 20.0, c1[1]), 0.0, beam=(86.0, 112.0), side=40.0, left=(108.0, 150.0), right=(46.0, 128.0),
+    # (the scale pass) THE BOARDS THAT ARE LEFT ARE BOARDS. The kit's stubs were each two tongues up to 70 apart in length,
+    # starting halfway over the stringer, with gaps between: from the camera a row of loose pickets, a torn edge. The
+    # kit's are drawn and thrown away (its draws and its ``at`` are used below); the deck that is left is whole boards 70
+    # wide laid tight, nailed over the stringer and past it, sawn to one line on the north, split off short on the
+    # south, with two gaps where boards are gone. Its own rng
+    span = K.broken_span(lambda _m, _p=0, _t=B.MB(): _t, rng, (c0[0] - 30.0, c0[1]), (c1[0] + 20.0, c1[1]), 0.0, beam=(86.0, 112.0), side=40.0, left=(108.0, 150.0), right=(46.0, 128.0),
                          keep=0.66)
+    left_deck(span)
     # the south stringer: hanging into the cleft by its last peg, from the shelf's prow
     lowe = FACES["lowe"]
     peg, _n = on_face(lowe, float(DQ[0][0]) - 6.0, float(DQ[0][1]) - 4.0, -52.0, out=30.0)
@@ -571,7 +633,7 @@ def build_bridge(G):
     # THE BREAK WAS NOT ROT: deep parallel scores across the last boards of the plank walk and across the stubs
     K.claw_scores(mb, rng, G["at"](B_LEN - 330.0, -24.0, 0.0), -BL * 0.82 + BD * 0.57, z=lambda X, N: floor_h(X, N), count=3, length=250.0, gap=32.0,
                   width=14.0)
-    K.claw_scores(mb, rng, span["at"](250.0, 62.0, 1.0), np.array([0.5, 0.87]), count=3, length=190.0, gap=27.0, width=13.0)
+    K.claw_scores(mb, rng, span["at"](236.0, 40.0, 1.0), np.array([0.5, 0.87]), count=3, length=170.0, gap=27.0, width=13.0)
     # one grey feather, on a pale board by the scores
     s_new = max(s for s, new in G["boards"] if new)
     # (across the boards, not along one: a thing that crosses the planks' lines is seen; on the newest board, the palest)
@@ -691,11 +753,24 @@ def sink_of(x, n):
 # swells (the level lowered so that it meets the rock where it did) and the puffs' sunward tops and lee creases stronger
 # and larger (the Flag Stair's, whose bank is seen from as far); ``--form 0`` gives back the fourth pass's
 FOOT_R = 70.0 if ARGS["form"] > 0 else 150.0
-SEA_SWELL = 170.0 if ARGS["form"] > 0 else SWELL
-SEA = (dict(crease=0.65, top=0.4, form=0.85, puff=(650.0, 260.0)) if ARGS["form"] > 0 else
+SEA_SWELL = 105.0 if ARGS["form"] > 0 else SWELL
+# (the scale pass: in the picture those puffs, 260 to 650 across with creases as sharp as cracks, were banks of snow and
+# boulders of it: wider swells, two thirds of the height, half the
+# light and shade on them (finish's clarity doubles it), and every edge let go (soft()))
+SEA = (dict(crease=0.42, top=0.2, form=0.42, puff=(1500.0, 620.0)) if ARGS["form"] > 0 else
        dict(crease=0.2, top=0.05, form=0.2, puff=(520.0, 230.0)))
-PIN_BAY = ((-1330.0, -880.0), -140.0, 165.0)          # the pinnacle in the bay: (plan), its top, its radius at the foot
+PIN_BAY = ((-1330.0, -880.0), -140.0, 165.0)          # the pinnacle that stood in the bay (build_mist): (plan), its top, its radius at the foot
 PIN_FAR = ((-2060.0, 15000.0), FAR + 1200.0, 330.0)   # (its top at canvas row 92: 16 rows inside the window from the stringer)   # the far one, in the notch
+
+
+def soft(a, ku, kv):
+    """A grid's array (rows, columns, ...) let go over ``ku`` rows and ``kv`` columns (a triangle's weights, its ends held)."""
+    for axis, k in ((0, ku), (1, kv)):
+        w = np.convolve(np.ones(k), np.ones(k)) / k ** 2
+        pad = [(0, 0)] * a.ndim
+        pad[axis] = (k - 1, k - 1)
+        a = np.apply_along_axis(lambda q: np.convolve(q, w, mode="valid"), axis, np.pad(a, pad, mode="edge"))
+    return a
 
 
 def build_mist():
@@ -703,7 +778,7 @@ def build_mist():
     V_ = MIST_VALUE
     # ---- the bank in the bay and in the cleft's floor: small puffs (it is seen from 6,000 off), deeper and bluer inside
     # the cleft (STYLE.md: in gorges). Built into a batch of its own so the gorge's tint can be written into its colours
-    feet = [(PIN_BAY[0][0], PIN_BAY[0][1], 1.8 * PIN_BAY[2])]
+    feet = []
     for key in ("loww", "lowe"):
         f = FACES[key]
         for sv in np.arange(0.0, float(f.s[-1]), 300.0):
@@ -717,6 +792,9 @@ def build_mist():
     sk = sink_of(V[:, 0], V[:, 1])
     C = np.concatenate(tmp.C).astype(float)
     if ARGS["form"] > 0:
+        cols = len(np.arange(-4400.0, 4400.0 + 45.0, 45.0))
+        V[:, 2] = soft(V[:, 2].reshape(-1, cols), 5, 5).ravel()
+        C = soft(C.reshape(-1, cols, 3), 4, 5).reshape(-1, 3)
         # (where it sinks into the cleft, and in front of the slot's mouth, it is held plain and low: the stronger swells'
         # lit tops, in the slot and across its foot, were a pale rim across the slot's foot again, the second polish
         # pass's square)
@@ -731,28 +809,23 @@ def build_mist():
     g = np.maximum(gorge_of(V), sk ** 0.6)[:, None]
     # (and toward the cleft's head all the way into the gorge's deep Mist, as the rock there goes: head_where)
     tint = K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), (0.25 + 0.75 * head_where(V))[:, None])
+    g = g * (1.0 - rise_of(V))[:, None]
     mb("mist").add(V, C * (1 - g) + C * tint * g, quads=np.concatenate(tmp.Q), smooth=True)
     # ---- the open sea, through the notch: a level floor of cloud going into the sky's colour at the horizon (this
     # camera's horizon is above the canvas: the notch's top is the far Mist, 27,000 off)
     K.far_mist(mb, rng, FAR, (-13000.0, 2150.0, 9000.0, 58000.0), eye=EYE, swell=FAR_SWELL, feet=[(PIN_FAR[0][0], PIN_FAR[0][1], 2.0 * PIN_FAR[2])],
                cell=(4200.0, 7000.0), crease=0.3, top=0.2, thin=(16000.0, 42000.0), far=(19000.0, 30000.0), pale=0.9, haze="#b4c6d8", step=260.0, value=V_)
-    # ---- one far pinnacle in the notch, cool and pale; one in the bay, standing out of the bank under the plank walk
+    # ---- one far pinnacle in the notch, cool and pale
     (x, n), top, r = PIN_FAR
     K.pinnacle(mb, rng, (x, n, FAR - 300.0), top, r, taper=0.2, sides=6, far=0.72, mist=K.mist_fade(FAR, FAR_SWELL, over=900.0), lean=(60.0, 0.0), segs=24,
                ledges=0.7, crown=0.15, beds=0.7, vapour=False, mat="rock_far")
-    # (built into a batch of its own and darkened: the facet of it that looks at the sun takes half as much light again
-    # as the brightest wall, and under the grade it was the whitest thing below the shelf)
+    # (the scale pass: NO STACK IN THE BAY. The kit's pinnacle, 330 across, 1,200 high and waisted, was a robed figure standing in
+    # the Mist. Stumps of the path's own beds in its place were a mason's drum, a hollow tooth and a barrel: alone in the Mist,
+    # with nothing by it to size it, a small stack is always some object. It is drawn and thrown away, for the stream)
     (x, n), top, r = PIN_BAY
-    tmp = B.MB()
-    K.pinnacle(lambda _m, _p=0: tmp, rng, (x, n, NEAR - 300.0), top, r, taper=0.16, sides=5, far=0.15, mist=(top - 500.0, top - 740.0), lean=(34.0, 10.0),
+    K.pinnacle(lambda _m, _p=0, _t=B.MB(): _t, rng, (x, n, NEAR - 300.0), top, r, taper=0.16, sides=5, far=0.15, mist=(top - 500.0, top - 740.0), lean=(34.0, 10.0),
                segs=26, ledges=0.5, crown=0.0, beds=0.7, vapour=False, mat="rock_far")
-    for k in range(len(tmp.V)):
-        tmp.C[k] = np.asarray(tmp.C[k], float) * ARGS["pin"]
-    kw = dict(quads=np.concatenate(tmp.Q)) if tmp.Q else {}
-    if tmp.T:
-        kw["tris"] = np.concatenate(tmp.T)
-    mb("rock_far").add(np.concatenate(tmp.V), np.concatenate(tmp.C), uv=np.concatenate(tmp.UV), smooth=True, **kw)
-    # ---- a wisp climbing the west landing's east face, beside the pinnacle and under the planks (no walker can be behind it)
+    # ---- a wisp climbing the west landing's east face, under the planks (no walker can be behind it)
     loww = FACES["loww"]
     # (its top over the rows where the rock is still itself: a wisp against rock already gone into the Mist's colour is
     # not seen; narrow, or it is a patch of snow on the face)

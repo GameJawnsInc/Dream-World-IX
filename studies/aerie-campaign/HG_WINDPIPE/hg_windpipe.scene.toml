@@ -14,334 +14,298 @@ obj = "walkmesh.obj"
 image = "art/plate.png"
 z = 4000
 
-[[layers]]               # front piece 10: arch, depth slice 1 of 21
+[[layers]]               # front piece 10: arch, depth slice 1 of 20
 image = "art/front_arch__00.png"
 position = [353, 20]
 size = [29, 9]
 z = 1851
 
-[[layers]]               # front piece 10: arch, depth slice 2 of 21
+[[layers]]               # front piece 10: arch, depth slice 2 of 20
 image = "art/front_arch__01.png"
 position = [322, 19]
 size = [39, 18]
 z = 1862
 
-[[layers]]               # front piece 10: arch, depth slice 3 of 21
+[[layers]]               # front piece 10: arch, depth slice 3 of 20
 image = "art/front_arch__02.png"
 position = [298, 17]
 size = [61, 30]
 z = 1874
 
-[[layers]]               # front piece 10: arch, depth slice 4 of 21
+[[layers]]               # front piece 10: arch, depth slice 4 of 20
 image = "art/front_arch__03.png"
 position = [272, 15]
 size = [83, 40]
 z = 1886
 
-[[layers]]               # front piece 10: arch, depth slice 5 of 21
+[[layers]]               # front piece 10: arch, depth slice 5 of 20
 image = "art/front_arch__04.png"
 position = [246, 13]
 size = [57, 31]
 z = 1898
 
-[[layers]]               # front piece 10: arch, depth slice 6 of 21
+[[layers]]               # front piece 10: arch, depth slice 6 of 20
 image = "art/front_arch__05.png"
 position = [297, 26]
 size = [56, 35]
 z = 1898
 
-[[layers]]               # front piece 10: arch, depth slice 7 of 21
+[[layers]]               # front piece 10: arch, depth slice 7 of 20
 image = "art/front_arch__06.png"
 position = [245, 13]
-size = [56, 36]
+size = [106, 68]
 z = 1910
 
-[[layers]]               # front piece 10: arch, depth slice 8 of 21
+[[layers]]               # front piece 10: arch, depth slice 8 of 20
 image = "art/front_arch__07.png"
-position = [295, 31]
-size = [56, 44]
-z = 1910
-
-[[layers]]               # front piece 10: arch, depth slice 9 of 21
-image = "art/front_arch__08.png"
 position = [273, 37]
-size = [76, 55]
+size = [76, 54]
 z = 1921
 
-[[layers]]               # front piece 10: arch, depth slice 10 of 21
-image = "art/front_arch__09.png"
+[[layers]]               # front piece 10: arch, depth slice 9 of 20
+image = "art/front_arch__08.png"
 position = [272, 42]
-size = [76, 55]
+size = [76, 58]
 z = 1933
 
-[[layers]]               # front piece 10: arch, depth slice 11 of 21
-image = "art/front_arch__10.png"
+[[layers]]               # front piece 10: arch, depth slice 10 of 20
+image = "art/front_arch__09.png"
 position = [271, 51]
 size = [77, 60]
 z = 1945
 
-[[layers]]               # front piece 10: arch, depth slice 12 of 21
-image = "art/front_arch__11.png"
-position = [269, 56]
-size = [76, 62]
+[[layers]]               # front piece 10: arch, depth slice 11 of 20
+image = "art/front_arch__10.png"
+position = [270, 56]
+size = [75, 62]
 z = 1957
 
-[[layers]]               # front piece 10: arch, depth slice 13 of 21
-image = "art/front_arch__12.png"
+[[layers]]               # front piece 10: arch, depth slice 12 of 20
+image = "art/front_arch__11.png"
 position = [268, 68]
 size = [76, 58]
 z = 1968
 
-[[layers]]               # front piece 10: arch, depth slice 14 of 21
-image = "art/front_arch__13.png"
+[[layers]]               # front piece 10: arch, depth slice 13 of 20
+image = "art/front_arch__12.png"
 position = [267, 72]
 size = [75, 61]
 z = 1980
 
-[[layers]]               # front piece 10: arch, depth slice 15 of 21
-image = "art/front_arch__14.png"
-position = [267, 84]
-size = [71, 56]
+[[layers]]               # front piece 10: arch, depth slice 14 of 20
+image = "art/front_arch__13.png"
+position = [267, 79]
+size = [71, 61]
 z = 1992
 
-[[layers]]               # front piece 10: arch, depth slice 16 of 21
-image = "art/front_arch__15.png"
-position = [266, 92]
-size = [67, 55]
+[[layers]]               # front piece 10: arch, depth slice 15 of 20
+image = "art/front_arch__14.png"
+position = [266, 97]
+size = [67, 50]
 z = 2004
 
-[[layers]]               # front piece 10: arch, depth slice 17 of 21
-image = "art/front_arch__16.png"
-position = [265, 96]
-size = [66, 56]
+[[layers]]               # front piece 10: arch, depth slice 16 of 20
+image = "art/front_arch__15.png"
+position = [265, 97]
+size = [66, 55]
 z = 2015
 
-[[layers]]               # front piece 10: arch, depth slice 18 of 21
-image = "art/front_arch__17.png"
-position = [265, 110]
-size = [63, 48]
+[[layers]]               # front piece 10: arch, depth slice 17 of 20
+image = "art/front_arch__16.png"
+position = [265, 103]
+size = [63, 55]
 z = 2027
 
-[[layers]]               # front piece 10: arch, depth slice 19 of 21
-image = "art/front_arch__18.png"
+[[layers]]               # front piece 10: arch, depth slice 18 of 20
+image = "art/front_arch__17.png"
 position = [264, 115]
 size = [63, 45]
 z = 2039
 
-[[layers]]               # front piece 10: arch, depth slice 20 of 21
-image = "art/front_arch__19.png"
-position = [264, 127]
-size = [16, 25]
+[[layers]]               # front piece 10: arch, depth slice 19 of 20
+image = "art/front_arch__18.png"
+position = [264, 126]
+size = [16, 26]
 z = 2051
 
-[[layers]]               # front piece 10: arch, depth slice 21 of 21
-image = "art/front_arch__20.png"
-position = [263, 134]
-size = [16, 21]
+[[layers]]               # front piece 10: arch, depth slice 20 of 20
+image = "art/front_arch__19.png"
+position = [263, 133]
+size = [17, 22]
 z = 2062
 
-[[layers]]               # front piece 11: lever, depth slice 1 of 16
+[[layers]]               # front piece 11: lever, depth slice 1 of 12
 image = "art/front_lever__00.png"
-position = [215, 237]
-size = [37, 15]
-z = 1415
+position = [220, 254]
+size = [32, 15]
+z = 1466
 
-[[layers]]               # front piece 11: lever, depth slice 2 of 16
+[[layers]]               # front piece 11: lever, depth slice 2 of 12
 image = "art/front_lever__01.png"
-position = [216, 237]
-size = [25, 19]
-z = 1427
+position = [230, 261]
+size = [13, 11]
+z = 1478
 
-[[layers]]               # front piece 11: lever, depth slice 3 of 16
+[[layers]]               # front piece 11: lever, depth slice 3 of 12
 image = "art/front_lever__02.png"
-position = [228, 236]
-size = [15, 24]
-z = 1439
+position = [229, 253]
+size = [16, 25]
+z = 1489
 
-[[layers]]               # front piece 11: lever, depth slice 4 of 16
+[[layers]]               # front piece 11: lever, depth slice 4 of 12
 image = "art/front_lever__03.png"
-position = [228, 235]
-size = [19, 29]
-z = 1450
+position = [229, 251]
+size = [20, 29]
+z = 1501
 
-[[layers]]               # front piece 11: lever, depth slice 5 of 16
+[[layers]]               # front piece 11: lever, depth slice 5 of 12
 image = "art/front_lever__04.png"
-position = [227, 230]
-size = [25, 39]
-z = 1462
+position = [231, 246]
+size = [22, 37]
+z = 1513
 
-[[layers]]               # front piece 11: lever, depth slice 6 of 16
+[[layers]]               # front piece 11: lever, depth slice 6 of 12
 image = "art/front_lever__05.png"
-position = [229, 231]
-size = [24, 41]
-z = 1474
+position = [230, 248]
+size = [24, 39]
+z = 1525
 
-[[layers]]               # front piece 11: lever, depth slice 7 of 16
+[[layers]]               # front piece 11: lever, depth slice 7 of 12
 image = "art/front_lever__06.png"
-position = [229, 261]
+position = [231, 276]
 size = [14, 14]
-z = 1486
+z = 1536
 
-[[layers]]               # front piece 11: lever, depth slice 8 of 16
+[[layers]]               # front piece 11: lever, depth slice 8 of 12
 image = "art/front_lever__07.png"
-position = [230, 264]
-size = [14, 15]
-z = 1497
+position = [231, 278]
+size = [22, 30]
+z = 1548
 
-[[layers]]               # front piece 11: lever, depth slice 9 of 16
+[[layers]]               # front piece 11: lever, depth slice 9 of 12
 image = "art/front_lever__08.png"
-position = [230, 268]
-size = [14, 14]
+position = [221, 281]
+size = [33, 35]
+z = 1560
+
+[[layers]]               # front piece 11: lever, depth slice 10 of 12
+image = "art/front_lever__09.png"
+position = [220, 284]
+size = [36, 31]
+z = 1572
+
+[[layers]]               # front piece 11: lever, depth slice 11 of 12
+image = "art/front_lever__10.png"
+position = [224, 279]
+size = [33, 28]
+z = 1583
+
+[[layers]]               # front piece 11: lever, depth slice 12 of 12
+image = "art/front_lever__11.png"
+position = [226, 276]
+size = [31, 25]
+z = 1595
+
+[[layers]]               # front piece 12: hoist, depth slice 1 of 17
+image = "art/front_hoist__00.png"
+position = [205, 163]
+size = [15, 11]
 z = 1509
 
-[[layers]]               # front piece 11: lever, depth slice 10 of 16
-image = "art/front_lever__09.png"
-position = [230, 271]
-size = [15, 15]
-z = 1521
-
-[[layers]]               # front piece 11: lever, depth slice 11 of 16
-image = "art/front_lever__10.png"
-position = [230, 275]
-size = [15, 14]
-z = 1533
-
-[[layers]]               # front piece 11: lever, depth slice 12 of 16
-image = "art/front_lever__11.png"
-position = [231, 278]
-size = [21, 28]
-z = 1544
-
-[[layers]]               # front piece 11: lever, depth slice 13 of 16
-image = "art/front_lever__12.png"
-position = [221, 280]
-size = [33, 34]
-z = 1556
-
-[[layers]]               # front piece 11: lever, depth slice 14 of 16
-image = "art/front_lever__13.png"
-position = [220, 283]
-size = [36, 33]
-z = 1568
-
-[[layers]]               # front piece 11: lever, depth slice 15 of 16
-image = "art/front_lever__14.png"
-position = [220, 280]
-size = [37, 31]
-z = 1580
-
-[[layers]]               # front piece 11: lever, depth slice 16 of 16
-image = "art/front_lever__15.png"
-position = [226, 276]
-size = [31, 27]
-z = 1591
-
-[[layers]]               # front piece 12: hoist, depth slice 1 of 18
-image = "art/front_hoist__00.png"
-position = [224, 227]
-size = [10, 16]
-z = 1486
-
-[[layers]]               # front piece 12: hoist, depth slice 2 of 18
+[[layers]]               # front piece 12: hoist, depth slice 2 of 17
 image = "art/front_hoist__01.png"
-position = [221, 215]
-size = [10, 18]
-z = 1498
+position = [226, 237]
+size = [10, 23]
+z = 1509
 
-[[layers]]               # front piece 12: hoist, depth slice 3 of 18
+[[layers]]               # front piece 12: hoist, depth slice 3 of 17
 image = "art/front_hoist__02.png"
-position = [205, 163]
-size = [23, 59]
-z = 1510
-
-[[layers]]               # front piece 12: hoist, depth slice 4 of 18
-image = "art/front_hoist__03.png"
 position = [205, 160]
-size = [20, 48]
+size = [27, 83]
 z = 1521
 
-[[layers]]               # front piece 12: hoist, depth slice 5 of 18
-image = "art/front_hoist__04.png"
+[[layers]]               # front piece 12: hoist, depth slice 4 of 17
+image = "art/front_hoist__03.png"
 position = [204, 174]
-size = [17, 19]
+size = [23, 45]
 z = 1533
 
-[[layers]]               # front piece 12: hoist, depth slice 6 of 18
-image = "art/front_hoist__05.png"
+[[layers]]               # front piece 12: hoist, depth slice 5 of 17
+image = "art/front_hoist__04.png"
 position = [203, 158]
 size = [18, 47]
 z = 1545
 
-[[layers]]               # front piece 12: hoist, depth slice 7 of 18
-image = "art/front_hoist__06.png"
+[[layers]]               # front piece 12: hoist, depth slice 6 of 17
+image = "art/front_hoist__05.png"
 position = [203, 157]
 size = [18, 55]
-z = 1557
+z = 1556
 
-[[layers]]               # front piece 12: hoist, depth slice 8 of 18
-image = "art/front_hoist__07.png"
+[[layers]]               # front piece 12: hoist, depth slice 7 of 17
+image = "art/front_hoist__06.png"
 position = [204, 202]
 size = [14, 19]
 z = 1568
 
-[[layers]]               # front piece 12: hoist, depth slice 9 of 18
-image = "art/front_hoist__08.png"
-position = [204, 211]
+[[layers]]               # front piece 12: hoist, depth slice 8 of 17
+image = "art/front_hoist__07.png"
+position = [204, 210]
 size = [14, 19]
 z = 1580
 
-[[layers]]               # front piece 12: hoist, depth slice 10 of 18
-image = "art/front_hoist__09.png"
+[[layers]]               # front piece 12: hoist, depth slice 9 of 17
+image = "art/front_hoist__08.png"
 position = [204, 219]
 size = [14, 19]
 z = 1592
 
-[[layers]]               # front piece 12: hoist, depth slice 11 of 18
-image = "art/front_hoist__10.png"
+[[layers]]               # front piece 12: hoist, depth slice 10 of 17
+image = "art/front_hoist__09.png"
 position = [204, 228]
 size = [14, 18]
-z = 1604
+z = 1603
 
-[[layers]]               # front piece 12: hoist, depth slice 12 of 18
-image = "art/front_hoist__11.png"
+[[layers]]               # front piece 12: hoist, depth slice 11 of 17
+image = "art/front_hoist__10.png"
 position = [203, 237]
 size = [15, 18]
 z = 1615
 
-[[layers]]               # front piece 12: hoist, depth slice 13 of 18
-image = "art/front_hoist__12.png"
-position = [203, 245]
-size = [15, 18]
+[[layers]]               # front piece 12: hoist, depth slice 12 of 17
+image = "art/front_hoist__11.png"
+position = [203, 244]
+size = [15, 19]
 z = 1627
 
-[[layers]]               # front piece 12: hoist, depth slice 14 of 18
-image = "art/front_hoist__13.png"
+[[layers]]               # front piece 12: hoist, depth slice 13 of 17
+image = "art/front_hoist__12.png"
 position = [196, 251]
 size = [26, 30]
 z = 1639
 
-[[layers]]               # front piece 12: hoist, depth slice 15 of 18
-image = "art/front_hoist__14.png"
+[[layers]]               # front piece 12: hoist, depth slice 14 of 17
+image = "art/front_hoist__13.png"
 position = [196, 257]
 size = [27, 23]
 z = 1651
 
-[[layers]]               # front piece 12: hoist, depth slice 16 of 18
-image = "art/front_hoist__15.png"
+[[layers]]               # front piece 12: hoist, depth slice 15 of 17
+image = "art/front_hoist__14.png"
 position = [198, 257]
 size = [26, 16]
 z = 1662
 
-[[layers]]               # front piece 12: hoist, depth slice 17 of 18
-image = "art/front_hoist__16.png"
+[[layers]]               # front piece 12: hoist, depth slice 16 of 17
+image = "art/front_hoist__15.png"
 position = [215, 178]
-size = [7, 10]
+size = [7, 11]
 z = 1674
 
-[[layers]]               # front piece 12: hoist, depth slice 18 of 18
-image = "art/front_hoist__17.png"
+[[layers]]               # front piece 12: hoist, depth slice 17 of 17
+image = "art/front_hoist__16.png"
 position = [199, 257]
-size = [9, 6]
+size = [9, 7]
 z = 1674
 
 [[layers]]               # the shaft_bird's light, added over what lies behind it

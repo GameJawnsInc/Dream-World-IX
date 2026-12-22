@@ -161,6 +161,11 @@ PA, PB, PC = SH_ALL + _W, SH_B + _W, SH_C + _W
 LAND = LIP + [(-3000.0, 16000.0), (-14000.0, 16000.0), (-14000.0, -6000.0)]
 TER_X, TER_W, TER_STEP = 1950.0, 275.0, 200.0                            # the terraces: the first one's west edge, their width, their rise
 TER_S, TER_N = -1350.0, 1100.0
+# THE SCALE PASS (a person is 530 to the hat's tip, a moogle about 300). THE GATE DRAWS THE SAME: change them there too
+CABIN_DOOR = (300.0, 620.0)         # the captain's door, clear (kit.stern_cabin(door=)): it was 244 x 450
+HULL_DOOR = (300.0, 620.0)          # the barracks' (kit.upturned_hull(door=)): it was 244 x 442
+TAFFRAIL = 300.0                    # the rail round the poop deck: it was 150, a person's knee
+FORGE_LOW = 60.0                    # the hearth, the bellows and the anvil this much lower: the hearth's top 280, the anvil's 270
 RUT = [(0, -2760), (30, -2100), (330, -1700), (1150, -1540), (1450, -1300), (1490, -200), (1470, 700), (1300, 1150), (1190, 1340)]
 DR = PM.DRILL                                                           # the drill square (x0, n0, x1, n1)
 TRACK = (DR[0] + 215.0, DR[1] + 215.0, DR[2] - 215.0, DR[3] - 215.0)     # the middle of the worn rectangle inside it
@@ -468,9 +473,9 @@ def build_terraces():
     K.dry_wall(mb, rng, [(TER_X, TER_S + 38), (TER_X + TER_W + 40, TER_S + 38)], 0.0, TER_STEP + 24.0, thick=76.0)
     # steps up from the strip onto the first terrace, at its south end; their nosings dabbed white
     for k in range(4):
-        c = (TER_X - 150 + k * 56, TER_S + 200, 25.0 * (k + 1))
-        K.stones(mb("dressed"), [c], (60, 150, 50.0 * (k + 1)), 0.0, pick(rng, K.DRY_STONE, 1, 0.05), rng, chip=0.04)
-        K.whitewash_dab(mb, rng, (c[0] - 22, c[1], 50.0 * (k + 1) + 1), UP, 40.0)
+        c = (TER_X - 188 + k * 70, TER_S + 200, 25.0 * (k + 1))
+        K.stones(mb("dressed"), [c], (76, 170, 50.0 * (k + 1)), 0.0, pick(rng, K.DRY_STONE, 1, 0.05), rng, chip=0.04)
+        K.whitewash_dab(mb, rng, (c[0] - 28, c[1], 50.0 * (k + 1) + 1), UP, 40.0)
     green = ["#7d9168", "#869a70", "#74885f", "#8fa27a"]
     cab = ["#8aa58a", "#7f9c84", "#94ad90"]
     for k in range(3):
@@ -518,7 +523,7 @@ def build_terraces():
 
 def build_hull():
     rng = np.random.default_rng(317114)
-    H = K.upturned_hull(mb, rng, (PM.HULL_X, PM.HULL_N0), yaw=PM.HULL_YAW, length=PM.HULL_LEN, beam=PM.HULL_BEAM, height=PM.HULL_H, strip=HULL_STRIP, light=HULL_LIGHT, stripe_row=2)
+    H = K.upturned_hull(mb, rng, (PM.HULL_X, PM.HULL_N0), yaw=PM.HULL_YAW, length=PM.HULL_LEN, beam=PM.HULL_BEAM, height=PM.HULL_H, strip=HULL_STRIP, light=HULL_LIGHT, stripe_row=2, door=HULL_DOOR)
     Rm = A.rot("Z", H.yaw)
     wood = mb("wood")
     bh = H.bulkhead
@@ -526,8 +531,8 @@ def build_hull():
     if bh > 250:
         ks = np.arange(60.0, bh - 40, 72.0)
         B.planks(wood, np.array([H.at(-150, s, 6) for s in ks]), H.ex, H.ey, 300.0, 54.0, 14.0, pick(rng, K.SILVER + K.SHIP_TIMBER, len(ks), 0.07), rng=rng)
-        boots = [H.at(x + dx, bh - 46, 34) for x in list(np.arange(-420, -170, 62.0)) + list(np.arange(230, 400, 62.0)) for dx in (-13, 13)]
-        K.stones(mb("clay"), boots, (20, 46, 68), H.yaw, hexc("#3a302a"), rng, chip=0.08, top=1.0)
+        boots = [H.at(x + dx, bh - 60, 46) for x in list(np.arange(-420, -170, 62.0)) + list(np.arange(230, 400, 62.0)) for dx in (-17, 17)]
+        K.stones(mb("clay"), boots, (28, 78, 92), H.yaw, hexc("#3a302a"), rng, chip=0.08, top=1.0)
         B.tube(wood, [H.at(-410, bh - 90, 0), H.at(-396, bh - 34, 540)], 7.0, pick(rng, K.SPAR, 1, 0.05)[0], sides=5, rng=rng)
         B.blobs(mb("rope"), [H.at(-412, bh - 96, 36)], (50, 30, 44), hexc("#a89468"), rng, lump=0.25)
         A.barrel(B, mb, rng, H.at(330, bh - 120, 0), r=70.0, h=170.0, colours=K.SHIP_TIMBER + K.SILVER)
@@ -561,11 +566,11 @@ def build_hull():
     # Sir Konrad's corner: a bench against the hull's east side, a polish tin and rags, an old cuirass on a stand with a
     # bare square where a crest was unscrewed
     bx = H.half_beam(0.14) + 78.0
-    B.planks(wood, [H.at(bx - 26, 250, 196), H.at(bx + 26, 250, 196)], H.ey, H.ex, 300.0, 48.0, 16.0, pick(rng, K.SILVER, 2, 0.05), rng=rng)
+    B.planks(wood, [H.at(bx - 26, 250, 172), H.at(bx + 26, 250, 172)], H.ey, H.ex, 300.0, 48.0, 16.0, pick(rng, K.SILVER, 2, 0.05), rng=rng)
     for dl in (20, 280):
-        A.box(wood, H.at(bx, 250 + dl, 96), (86, 26, 190), pick(rng, K.RIB, 1, 0.05)[0], R=Rm)
-    B.lathe(mb("metal"), [(20, 0), (22, 30), (20, 34)], tuple(H.at(bx, 330, 204)), hexc("#7a7d82"), segs=10, close_top=True)
-    B.blobs(mb("cloth"), [H.at(bx + 6, 440, 212), H.at(bx - 14, 480, 210)], (34, 24, 7), pick(rng, K.UNDYED, 2, 0.05), rng, lump=0.25)
+        A.box(wood, H.at(bx, 250 + dl, 84), (86, 26, 166), pick(rng, K.RIB, 1, 0.05)[0], R=Rm)
+    B.lathe(mb("metal"), [(20, 0), (22, 30), (20, 34)], tuple(H.at(bx, 330, 180)), hexc("#7a7d82"), segs=10, close_top=True)
+    B.blobs(mb("cloth"), [H.at(bx + 6, 440, 188), H.at(bx - 14, 480, 186)], (34, 24, 7), pick(rng, K.UNDYED, 2, 0.05), rng, lump=0.25)
     sp = H.at(bx + 14, 640, 0)
     B.tube(wood, [sp - UP * 20, sp + UP * 520], 13.0, pick(rng, K.RIB, 1, 0.05)[0], sides=6, rng=rng)
     K.timber(wood, [sp + UP * 430 - H.ey * 120, sp + UP * 430 + H.ey * 120], 24.0, 24.0, pick(rng, K.RIB, 1, 0.05)[0], rng=rng)
@@ -586,7 +591,7 @@ def build_hull():
 
 def build_cabin():
     rng = np.random.default_rng(317115)
-    C = K.stern_cabin(mb, rng, PM.CABIN, yaw=PM.CABIN_YAW, roll=PM.CABIN_ROLL, width=PM.CABIN_W, depth=PM.CABIN_D, door_v=PM.DOOR_V)
+    C = K.stern_cabin(mb, rng, PM.CABIN, yaw=PM.CABIN_YAW, roll=PM.CABIN_ROLL, width=PM.CABIN_W, depth=PM.CABIN_D, door_v=PM.DOOR_V, door=CABIN_DOOR, rail=TAFFRAIL)
     # rubble banked against its sunk west side
     for k in range(8):
         p = C["p"](-PM.CABIN_W / 2 - 70, -PM.CABIN_D / 2 + 40 + k * 90, 150)
@@ -597,7 +602,7 @@ def build_cabin():
 def build_forge():
     """kit.forge_shed: a lean-to of ribs and re-set planks, a stone hearth and chimney, the fire: the one lamp in the room."""
     rng = np.random.default_rng(317116)
-    at = K.forge_shed(mb, rng, PM.FORGE, hearth=HEARTH, lit=LAMPS)
+    at = K.forge_shed(mb, rng, PM.FORGE, hearth=HEARTH, lit=LAMPS, low=FORGE_LOW, snug=True)
     if LAMPS:
         S.point("ForgeFire", tuple(at), colour=(1.0, 0.45, 0.16), power=FIRE)
     return at
@@ -615,7 +620,10 @@ def build_east():
             B.tube(wood, [(x, nn, -20), (x, nn, 640)], [15, 11], pick(rng, K.SPAR, 1, 0.05)[0], sides=6, rng=rng)
             K.timber(wood, [(x - 40, nn + 18, 622), (x + 40, nn - 18, 622)], 16.0, 16.0, pick(rng, K.SPAR, 1, 0.05)[0], rng=rng)
             K.whitewash_band(mb, rng, (x, nn, 0.0), 14.0, 120.0)
-        K.uniform_line(mb, rng, (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=34.0, first=0, kinds=kinds, width=(120.0, 112.0))
+        # (the scale pass: a soldier's tabard is 160 across and 260 long; four to a line, they were 120 across, a child's.
+        # The old ones still draw their numbers, so the dummies and the rack keep their stream)
+        K.uniform_line(lambda *_a: B.MB(), rng, (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=34.0, first=0, kinds=kinds, width=(120.0, 112.0))
+        K.uniform_line(mb, np.random.default_rng(int(3171170 - n)), (1752.0, n, 606.0), (x1, n - 270.0, 606.0), gap=30.0, first=0, kinds=kinds, width=(160.0, 150.0))
     K.basket(mb, rng, (1960.0, -1700.0, 0.0), h=84.0, r=70.0, full=hexc("#d6ccba"))
     # three straw sword-dummies along the kerb: used, hacked, lopsided
     for k, n in enumerate((-760.0, -500.0, -240.0)):
@@ -659,23 +667,27 @@ def build_east():
 
 def build_mothie():
     """Mothie's place (front piece 10): a barrel with a letter slot, a little striped awning, a moogle's pennant on a stick."""
+    # (the scale pass: a moogle is about 300 tall here and the awning hung at 206 to 262, over his nose. Its hem's points
+    # are 318 up now, its back 420, its posts wider apart; the barrel is his counter, 170)
     rng = np.random.default_rng(317118)
     p = PIECE["mothie"]
     x, n = PM.MOTHIE
-    A.barrel(B, mb, rng, (x, n, 0.0), r=62.0, h=150.0, piece=p, colours=K.SHIP_TIMBER + K.SILVER)
-    mb("dark", p).add([(x - 34, n - 62, 96), (x + 34, n - 62, 96), (x + 34, n - 60, 108), (x - 34, n - 60, 108)], hexc("#141210"), quads=[(0, 1, 2, 3)])   # the slot
-    mb("bronze", p).add([(x - 40, n - 61.5, 90), (x + 40, n - 61.5, 90), (x + 40, n - 61.5, 114), (x - 40, n - 61.5, 114)], hexc(K.PAL["brass"]), quads=[(0, 1, 2, 3)])
+    A.barrel(B, mb, rng, (x, n, 0.0), r=70.0, h=170.0, piece=p, colours=K.SHIP_TIMBER + K.SILVER)
+    B.lathe(mb("wood", p), [(62, 0), (62, 10)], (x, n, 160.0), hexc("#a98d6a"), segs=14, close_top=True)      # its head, his counter: seen from above now
+    mb("dark", p).add([(x - 38, n - 70, 108), (x + 38, n - 70, 108), (x + 38, n - 68, 122), (x - 38, n - 68, 122)], hexc("#141210"), quads=[(0, 1, 2, 3)])   # the slot
+    mb("bronze", p).add([(x - 45, n - 69.5, 101), (x + 45, n - 69.5, 101), (x + 45, n - 69.5, 129), (x - 45, n - 69.5, 129)], hexc(K.PAL["brass"]), quads=[(0, 1, 2, 3)])
     for sx in (-1, 1):
-        B.tube(mb("wood", p), [(x + sx * 80, n + 30, -10), (x + sx * 84, n + 30, 262)], 6.0, pick(rng, K.SPAR, 1, 0.05)[0], sides=5, rng=rng)
+        B.tube(mb("wood", p), [(x + sx * 116, n + 38, -10), (x + sx * 118, n + 38, 422)], 9.0, pick(rng, K.SPAR, 1, 0.05)[0], sides=6, rng=rng)
+        B.tube(mb("wood", p), [(x + sx * 117, n + 38, 300), (x + sx * 117, n - 84, 348)], 5.0, pick(rng, K.SPAR, 1, 0.05)[0], sides=5, rng=rng)      # the stay that holds its front up
     cols = (hexc("#3f6f9a"), hexc("#e6dfd0"))
     for i in range(6):                                               # the awning: blue and undyed stripes, sloping to the front
-        u0, u1 = -92 + i * 184 / 6, -92 + (i + 1) * 184 / 6
-        mb("cloth", p).add([(x + u0, n + 34, 262), (x + u1, n + 34, 262), (x + u1, n - 70, 206), (x + u0, n - 70, 206)], cols[i % 2] * rng.uniform(0.95, 1.05), quads=[(0, 1, 2, 3)])
-        mb("cloth", p).add([(x + u0, n - 70, 206), (x + u1, n - 70, 206), ((x + u0 + x + u1) / 2, n - 72, 180)], cols[i % 2] * 0.92, tris=[(0, 1, 2)])
-    B.tube(mb("wood", p), [(x + 96, n + 26, 0), (x + 104, n + 26, 356)], 4.5, pick(rng, K.SPAR, 1, 0.05)[0], sides=5, rng=rng)
+        u0, u1 = -128 + i * 256 / 6, -128 + (i + 1) * 256 / 6
+        mb("cloth", p).add([(x + u0, n + 44, 420), (x + u1, n + 44, 420), (x + u1, n - 88, 352), (x + u0, n - 88, 352)], cols[i % 2] * rng.uniform(0.95, 1.05), quads=[(0, 1, 2, 3)])
+        mb("cloth", p).add([(x + u0, n - 88, 352), (x + u1, n - 88, 352), ((x + u0 + x + u1) / 2, n - 90, 318)], cols[i % 2] * 0.92, tris=[(0, 1, 2)])
+    B.tube(mb("wood", p), [(x + 134, n + 34, 0), (x + 144, n + 34, 520)], 5.5, pick(rng, K.SPAR, 1, 0.05)[0], sides=5, rng=rng)
     s = np.linspace(0, 1, 6)
-    ctr = np.array([x + 104, n + 26, 336.0]) + K.WIND * (118 * s)[:, None] - UP * (18 * s ** 1.5)[:, None]
-    K.quad_grid(mb("cloth", p), np.stack([ctr - UP * (24 * (1 - s))[:, None], ctr + UP * (24 * (1 - s))[:, None]], 1), hexc("#e8d88e"))   # pale yellow: a moogle's, not the army's (saffron in this shade graded to a red-brown)
+    ctr = np.array([x + 144, n + 34, 492.0]) + K.WIND * (140 * s)[:, None] - UP * (22 * s ** 1.5)[:, None]
+    K.quad_grid(mb("cloth", p), np.stack([ctr - UP * (28 * (1 - s))[:, None], ctr + UP * (28 * (1 - s))[:, None]], 1), hexc("#e8d88e"))   # pale yellow: a moogle's, not the army's (saffron in this shade graded to a red-brown)
 
 
 def red_cloth():

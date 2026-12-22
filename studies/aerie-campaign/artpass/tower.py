@@ -70,7 +70,7 @@ WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit 
 CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
 ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
-        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3, "saw": 0.45, "band": 0.13, "trough": 0.4, "crest": 0.35,
+        "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3, "saw": 0.45, "band": 0.13, "uneven": 1.0, "trough": 0.4, "crest": 0.35,
         "yard": 230.0, "back_bleach": 1.0, "clear_smoke": 1.0,
         "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6,
         "slab": 1.0, "slab_notch": 10.0, "slab_cut": 28.0}
@@ -258,8 +258,8 @@ def build_kerb():
 
 
 # --------------------------------------------------------------------------- small builders
-def beam(a, b, w, t, col, mat="wood", piece=0, up=None, rng=None):
-    K.timber(mb(mat, piece), [np.asarray(a, float), np.asarray(b, float)], w, t, np.asarray(col, float), up=up, rng=rng)
+def beam(a, b, w, t, col, mat="wood", piece=0, up=None, rng=None, to=None):
+    K.timber((to or mb)(mat, piece), [np.asarray(a, float), np.asarray(b, float)], w, t, np.asarray(col, float), up=up, rng=rng)
 
 
 def one(rng, cols, j=0.05):
@@ -617,14 +617,19 @@ def build_mast():
 
 
 # --------------------------------------------------------------------------- the log desk
+DESK_LOW = 80.0
+
+
 def build_desk():
     rng = np.random.default_rng(31713250)
     dx, dz = DESK
-    A.box(mb("wood"), (dx, dz + 30, F + 150.0), (74.0, 74.0, 320.0), one(rng, K.RIB))
+    A.box(mb("wood"), (dx, dz + 30, F + 130.0), (74.0, 74.0, 280.0), one(rng, K.RIB))
     sl = math.radians(52.0)
     du, dv = np.array([1.0, 0.0, 0.0]), np.array([0.0, math.cos(sl), math.sin(sl)])
     dn = np.cross(du, dv)                                          # toward the viewer and up
-    o = np.array([dx, dz - 10.0, F + 390.0])
+    # (the scale pass: the board's middle was 390 up, a person's eye, its top 488; a reader looks down on
+    # it now; and its post stopped 80 short of the board behind it, and meets it)
+    o = np.array([dx, dz - 10.0, F + 390.0 - DESK_LOW])
     prism(mb("wood"), [(-175, -125), (175, -125), (175, 125), (-175, 125)], o, du, dv, dn, -26, 0, one(rng, K.SHIP_TIMBER))
     prism(mb("wood"), [(-175, -137), (175, -137), (175, -121), (-175, -121)], o, du, dv, dn, 0, 22, one(rng, K.RIB))          # its lip
     for s in (-1, 1):                                              # the book, open: two pages, ruled columns, lines of her hand
@@ -705,17 +710,26 @@ def plume(at):
 
 
 # --------------------------------------------------------------------------- Lotte's lean-to, the brazier
+LEAN_UP = 130.0                     # the scale pass: its eave was 491 over the ground, under a hat (a person is 530); 621 now
+
+
+def leanto_frame(mb, rng, rise):
+    """The lean-to's posts, roof and back wall, ``rise`` higher than they were first drawn."""
+    x0, x1, n0, n1 = LEAN
+    for (x, n, h) in ((x0, n0, 520.0), (x1, n0, 520.0), (x0, n1, 650.0), (x1, n1, 650.0)):
+        beam((x, n, F - 20), (x, n, F + h + rise), 42.0, 46.0, one(rng, K.RIB), up=np.array([1.0, 0, 0]), rng=rng, to=mb)
+    run = np.array([0.0, n1 - n0 + 130.0, 150.0])
+    K.hull_planks(mb, rng, np.array([x0 - 46.0, n0 - 76.0, F + 512.0 + rise]), np.array([1.0, 0.0, 0.0]), run / np.linalg.norm(run), x1 - x0 + 92.0, float(np.linalg.norm(run)),
+                  upright=True, plank=104.0, stripe="wander", rivets=None, thick=12.0, bare=0.3)
+    A.box(mb("wood"), ((x0 + x1) / 2, n0 - 80, F + 505 + rise), (x1 - x0 + 100.0, 16.0, 28.0), one(rng, K.SILVER))
+    K.hull_planks(mb, rng, np.array([x0, n1 + 8.0, F - 10.0]), np.array([1.0, 0.0, 0.0]), UP, x1 - x0, 640.0 + rise, upright=True, plank=104.0, stripe="wander", rivets=None,
+                  thick=12.0, bare=0.25)
+
+
 def build_leanto():
     rng = np.random.default_rng(31713260)
     x0, x1, n0, n1 = LEAN
-    for (x, n, h) in ((x0, n0, 520.0), (x1, n0, 520.0), (x0, n1, 650.0), (x1, n1, 650.0)):
-        beam((x, n, F - 20), (x, n, F + h), 42.0, 46.0, one(rng, K.RIB), up=np.array([1.0, 0, 0]), rng=rng)
-    run = np.array([0.0, n1 - n0 + 130.0, 150.0])
-    K.hull_planks(mb, rng, np.array([x0 - 46.0, n0 - 76.0, F + 512.0]), np.array([1.0, 0.0, 0.0]), run / np.linalg.norm(run), x1 - x0 + 92.0, float(np.linalg.norm(run)),
-                  upright=True, plank=104.0, stripe="wander", rivets=None, thick=12.0, bare=0.3)
-    A.box(mb("wood"), ((x0 + x1) / 2, n0 - 80, F + 505), (x1 - x0 + 100.0, 16.0, 28.0), one(rng, K.SILVER))
-    K.hull_planks(mb, rng, np.array([x0, n1 + 8.0, F - 10.0]), np.array([1.0, 0.0, 0.0]), UP, x1 - x0, 640.0, upright=True, plank=104.0, stripe="wander", rivets=None,
-                  thick=12.0, bare=0.25)
+    K._again(mb, rng, leanto_frame, 0.0, new=(LEAN_UP,))
     K.bedroll(mb, rng, ((x0 + x1) / 2 + 40, n1 - 120, F), length=260.0, r=44.0, yaw=0.0)
     A.barrel(B, mb, rng, (x0 - 90.0, n1 - 60.0, F), r=62.0, h=150.0, colours=K.SHIP_TIMBER + K.SILVER)
     for k in range(5):                                             # firewood under the roof
@@ -724,7 +738,7 @@ def build_leanto():
     at = BRAZIER + (F,)                                           # Lotte's brazier, by where she stands her watch: its smoke goes left and away
     fire = K.brazier(mb, rng, at, h=150.0, r=58.0, lit=False)
     plume(np.asarray(fire, float) + UP * 20)
-    K.whitewash_dab(mb, rng, (x0, n0 - 24.0, F + 500.0), (0.0, -1.0, 0.0), 30.0)
+    K.whitewash_dab(mb, rng, (x0, n0 - 24.0, F + 500.0 + LEAN_UP), (0.0, -1.0, 0.0), 30.0)
 
 
 # --------------------------------------------------------------------------- thistles, tufts, stones
@@ -803,6 +817,9 @@ def build_sea():
         # follow the log of the distance, so they thin going off; they wave and break along the columns
         warp = 2.4 * (B.fbm(slant / 240.0 + 2.0, w / 0.3 + 7, 2, seed + 11) - 0.5) + 1.2 * (c - 0.5)
         ph = w / ARGS["band"] + warp
+        # (the scale pass: the bands came at one pitch, a row of even stripes behind the tower. Their spacing is uneven now,
+        # from two thirds of the pitch to twice it)
+        ph = ph + ARGS["uneven"] * (0.16 * np.sin(2 * math.pi * ph / 2.7 + 0.6) + 0.13 * np.sin(2 * math.pi * ph / 4.3 + 2.0))
         s = ph - np.floor(ph)
         saw = 2.0 * s ** 1.6 - 1.0
         amp = 0.15 + 0.85 * sm(np.clip((B.fbm(slant / 120.0 + 5.0, np.floor(ph) * 0.37, 2, seed + 13) - 0.32) / 0.3, 0, 1))
