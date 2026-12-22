@@ -86,6 +86,20 @@ def test_a_night_that_comes_and_goes(tmp_path):
     assert any("hub_flood: the door to_lane is open while flood is not set, and leads to lane_flood" in f for f in _town(tmp_path / "y", straight, hub_flood=""))
 
 
+def test_a_flag_that_comes_twice_keeps_its_first_place(tmp_path):
+    """The flood, the dawn, and the flood once more: the hub of the dawn still comes after the hub of the flood."""
+    z = _load(tmp_path, TOWN.replace(_beat(4, "hub_dawn"), _beat(4, "hub_dawn", 'clears = ["flood"]') + _beat(5, "cave", 'sets = ["flood"]')))
+    assert z.later["hub"] == ["hub_flood", "hub_dawn"] and registry.now(z, "hub", {"flood", "dawn"}) == "hub_dawn"
+    assert [sorted(flags) for flags in z.plays["cave"]] == [["arrived"], ["arrived", "dawn"]] and "lane" in z.walked[-2][1] and "lane_flood" in z.walked[-1][1]
+
+
+def test_a_plan_whose_beats_say_nothing_of_flags_is_checked_too(tmp_path):
+    """Nobody says yet when the flood comes, so the player may stand anywhere when it does."""
+    text = TOWN[:TOWN.index("[[beat]]")] + _beat(1, "start") + FLAGS
+    got = _town(tmp_path, text, start=LANE)
+    assert any("hub_flood: these doors do not lead here yet once flood is set: start.to_hub." in g for g in got) and any("hub_dawn: these doors" in g and "start.to_hub" in g for g in got), got
+
+
 @pytest.mark.parametrize("beats,scenes,order,warned", [
     (("flood", "dawn"), ("dawn", "flood"), ["hub_flood", "hub_dawn"], False), (("dawn",), ("flood", "dawn"), ["hub_flood", "hub_dawn"], False),
     ((), ("dawn", "flood"), ["hub_dawn", "hub_flood"], False), (("dawn",), (), ["hub_dawn", "hub_flood"], False), ((), (), ["hub_dawn", "hub_flood"], True)])
@@ -246,6 +260,14 @@ def test_a_save_counts_when_it_is_there(tmp_path, saves, said):
         text = text.replace(f"id = {IDS[k]}\n", f"id = {IDS[k]}\nsave = true\n")
     got = [str(f) for f in _files({}, text)(tmp_path) if "a boss" in f.text and f.level != "note"]
     assert (len(got) == 1 and said in got[0]) if said else got == [], got
+
+
+def test_a_save_that_a_night_took_away_is_there_again(tmp_path):
+    text = TOWN.replace('fights = "set"', 'fights = "boss"').replace(_beat(2, "cave", 'sets = ["flood"]') + _beat(3, "hub_flood", 'sets = ["dawn"]') + _beat(4, "hub_dawn"), "").replace(
+        _beat(2, "cave", 'sets = ["flood"]'), "").replace(_beat(3, "hub_flood", 'sets = ["dawn"]'), "").replace(_beat(4, "hub_dawn"), "")
+    for n, (over, said) in enumerate((('clears = ["flood"]', False), ("", True))):
+        z = text.replace("[[flag]]", _beat(2, "start", 'sets = ["flood"]') + _beat(3, "hub_flood", over) + _beat(4, "cave") + "[[flag]]", 1)
+        assert any("no save is there by then" in f.text for f in _files({}, z)(tmp_path / str(n))) == said
 
 
 # --------------------------------------------------------------------------- the campaign file
