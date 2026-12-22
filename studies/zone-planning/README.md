@@ -32,8 +32,9 @@ and mended or answered; the mends for these last two have tests and were not rea
 
 - **Two doors on one spot under opposite flags are dead.** The first version recommended them for a room that comes back
   changed. The engine asks only the first zone that holds the player, open or shut (`EventEngine.TreadQuad`), and the kit tests
-  the flag inside that zone's own function. The check now calls it an error, and the scaffold puts one door behind the other.
-  Built and read, not yet walked in the game.
+  the flag inside that zone's own function. The check now calls it an error. The first way round it was a second door
+  behind the first; then the kit was given the original game's own form, one door with a `later` row, and the plan, the check
+  and the scaffold use that.
 - **530 is Freya's and Steiner's height, not everybody's.** `zone.py sizes` reads any cast off the game's models.
 - **A scene already has its second condition**: it can wait for one flag and carry another as its own. Only the people who stand
   there for it need a helper flag.
@@ -76,20 +77,14 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
   painted with their base room, and all rooms are reviewed side by side once. Those come from what their absence cost, not from
   having been tried.
 - The scaffold's rooms have been wired, drawn without Blender, linted and (five of them) built, not rendered, deployed or
-  walked. The second door behind the first has not been walked either.
+  walked. A door with a `later` row and a scene that names its arrival were walked on test rooms (30971 to 30973,
+  `studies/later-doors`), not in a zone.
 - The trial compared plans, not zones, and four of them. The skills were still being corrected while the second pair of planners
   read them.
 - Rules marked in the references as one case rest on one room.
 
 ## Left to do
 
-- **A door with a second destination under a flag**, as the original game builds it: one zone, one function, an if. Then no
-  strip behind another is needed. What `import` writes for a real room's branched door, and what `lint` advises for it ("gate
-  each", FORK_FIDELITY.md, 2), are two gated doors on one spot, of which one is dead by the same rule; the same change would
-  mend that. Highgale needs it, or a walk of the strips, before its first later room.
-- **A scene that closes with a warp cannot say where the party arrives.** `then_warp` takes a field id only, though the function
-  behind it takes an entrance (`event.warp`): the party lands where the last door they used points. Both plans of the trial's
-  second pair, and Highgale's rest (after S15, S17, S20, S23 and S27), chain scenes from room to room and need it.
 - **The fight simulator does not know Quina**: it has no formula for forks and no healer who casts White Wind.
 - **`[ate]` rows take a flag's number only**: with a name `lint` passes and `build` stops (`_FLAG_SECTIONS` in
   `ff9mapkit/ff9mapkit/flags.py`). Two `[[choice]]` menus on one spot leave one dead, and `lint` says nothing.

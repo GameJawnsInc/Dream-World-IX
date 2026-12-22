@@ -7,6 +7,16 @@ readers who did not know which was which both preferred it, by a clear margin ([
 what is in it was checked and holds. To use it, take over what follows first, then move it to `studies/aerie-campaign/` once the
 owner has answered.
 
+## What has changed since it was written
+
+- **The five doorways of section 3 need no second door**, and one question to the owner falls away with them: no doorway and no
+  floor that was walked changes. Each door takes one line in its room's `field.toml`, a `later` row (planning-ff9-zones,
+  references/what-a-room-can-do.md, *Ways through*). `zone.py check` names the doors to the later Shrine, Gate and Yard with
+  the line for each; the Roost's door joins them when the fifth room has its row.
+- **Pieces 1 and 2 of section 5 are in the kit** and were walked on test rooms (30971 to 30973): the door that leads elsewhere
+  later, and a closing warp that names the arrival (`then_entrance`).
+- **Eisenhild's fight is on master**, so step 1 of her list in section 4 is done, and so are the Gate's pennant and the Shrine's rag.
+
 ## What the two readers corrected or added
 
 They checked 50 and 60 of its statements at the source.
@@ -40,12 +50,11 @@ They checked 50 and 60 of its statements at the source.
 
 - The hunters' script (`AC_E076B`): they cast Blizzara one time in three, not one in two, so run the simulator again; and one number,
   at 481, raised from 10 to 1000, stops them from running off.
-- In the epilogue, shut the later Shrine's way down to the Windpipe and the later Watch Steps' path to the Roost: that leaves three
-  second doors to build, not five.
+- In the epilogue, shut the later Shrine's way down to the Windpipe and the later Watch Steps' path to the Roost: then nobody walks
+  the old path at dawn.
 - S14's picture is half done: `HG_TOWER/art/plate_nomirror.png` is the tower without its mirror, and `artpass/tower_nomirror.py`
   keeps it current.
-- The Gate's pennant and the Shrine's rag already move, on `origin/claude/stoic-sagan-3th73v`: bring them over before either room is
-  copied.
+- The Gate's pennant and the Shrine's rag already move: their flags are cut out of the plate again after every finish.
 - Register all new room ids at once, so that the game is started again only once. A room holds at most eight scenes that wait for a
   step or a talk; the later path work would put ten into the Roost.
 - `lint-campaign` sees no doors in this campaign. Walk every door in every state as soon as the copied rooms exist.
@@ -54,6 +63,8 @@ They checked 50 and 60 of its statements at the source.
 ---
 
 ## The plan as handed in: what is left, and in what order
+
+*(Doors, two kit pieces and two merges in it are overtaken: see* What has changed since it was written*, above.)*
 
 Written 2026-12-22, when the owner asked for a plan of the later rooms, the second boss and the rest of the scenes. This page
 holds the order of the work, what each piece waits for, and what can go wrong. Facts stay with their owners: ids, cameras and

@@ -170,6 +170,7 @@ id = 31010
 state_of = "cone"
 from = "fires_out"
 changes = "the three furnaces are cold and black, the floor is wet and shines, and the only light is one orange lamp on the middle bench"
+exits = {}
 by_scene = true
 leader = "vivi"
 note = "one scene long: S14 brings the party in and S15 cuts from here to the cone with its fires lit again. Doors have no part in it"

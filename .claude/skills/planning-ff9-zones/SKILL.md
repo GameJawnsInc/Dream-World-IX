@@ -67,8 +67,9 @@ Steps 1 to 6 in full, with Highgale as the example: [the-plan.md](references/the
 - The game shows **224 of 448 rows** of a picture, following the walker; no sky on the usual cameras; only faces that look
   south.
 - **One leader a room, one hour a room, one flag a row.** Who stands in a room is settled when it loads.
-- **A door that leads elsewhere later is two doors, one behind the other.** On one spot the second is dead: the engine asks only
-  the first zone that holds the player, open or shut.
+- **A door follows what its room becomes.** The plan names the room it leads to first and needs no second door; in the game it
+  is one door with a `later` row. Of two doors on one spot one is dead: the engine asks only the first zone that holds the
+  player, open or shut.
 - **A save next door to every boss.** Fights at named spots: three rooms of walking give about one random fight a crossing at
   the highest rate there is.
 - **Two zones' ids or flags never meet.** One block of ids for rooms, later states, battles and test rooms together.

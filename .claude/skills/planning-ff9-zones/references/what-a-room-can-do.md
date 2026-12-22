@@ -24,16 +24,17 @@ or a bed. The first zone to want one tries it on a scratch room, with its own le
 |---|---|---|---|
 | a door to another room | `[[gateway]]` | both zones | Each direction is its own row, with a `[[player.arrival]]` at the far end. One flag gate a row; a door to the overworld takes none |
 | a door that is shut and says so | `[[gateway]]` with `blocked` and `blocked_say` | test room | Turns the player back until a flag opens it. The village shut its gate with a person standing in it instead (HM_GATE) |
-| a door that leads elsewhere later | two `[[gateway]]` rows with opposite gates, one zone right behind the other | built only | Needed at every door into a room that comes back changed: [the-plan.md](the-plan.md), section 8. The rows stand below this table |
+| a door that leads elsewhere later | `[[gateway]]` with `later` | test room (30971) | One door with one zone, and a list of flags and rooms in the order of the story: of the rows whose flag is set the last wins. The flag is read as the player walks in, so one that rises in this room turns the door at once. Every door into a room that comes back changed needs it: [the-plan.md](the-plan.md), section 8. The row stands below this table |
 | levels and stairs | the floor itself | Highgale (the Cloister climbs four terraces, 0 to 960) | A rise of 330 wants a run of 550 (`studies/aerie-campaign/blockout/BUILDING.md`). Two floors join only at the ends of a stair |
 | a ladder | `[[ladder]]` | test room | Floor at both ends, unless its top leaves the room. The climbing form (`navigable`) uses Zidane's clips unless you name others, and of the party only Zidane, Vivi, Garnet and Steiner have any. The plain form (`top`, `bottom`) shows no climb and puts any leader at the other end at a press |
 | a jump over a gap | `[[jump]]` | test room | One row each way, and the gap left out of the floor. It plays Zidane's clip whoever leads. `lint` does not check that the landing is on floor |
 | a lift that is seen to move | `[[platform]]` | test room | It carries the player and nobody else. What moves is a 3D model, 4 a room at most; paint cannot. A long ride hides the player: keep it short, or end it in another room (`warp_to`) |
 | floor for people in scenes, not for the player | `[[surface]]` with `blocks = "player"` | test room | It marks whole triangles, so its edge is cut into the floor. No flag or lever lifts it |
 
-The two doors of a room that comes back changed, in the neighbor's `field.toml` (`zone.py rooms` writes them for a room that has
-no files yet; in a finished room do it by hand: one more exit in the plan, the doorway's strip cut in two, one behind the other,
-in `blockout/plans/<key>.py`, then `hm.py wire`). Their names are the two exits', and `zone.py check` looks for the flags:
+The door to a room that comes back changed, in the `field.toml` of the room the door stands in (`zone.py rooms` writes it for a
+room that has no files yet; in a finished room add it by hand). Its name is the exit's. Where it leads first, its entrance and its
+zone stay in the `scene.toml`, so the ground plan and the walked doorway do not change. `zone.py check` holds the row against the
+plan:
 
 ```toml
 [[flag]]
@@ -41,12 +42,8 @@ name = "bridge_rebuilt"
 index = 10555
 
 [[gateway]]
-name = "to_shrine"                        # the front strip: the room as it was
-requires_flag_clear = "bridge_rebuilt"
-
-[[gateway]]
-name = "to_shrine_e"                      # the strip behind it: the room as it has become
-requires_flag = "bridge_rebuilt"
+name = "to_shrine"
+later = [{ requires_flag = "bridge_rebuilt", to = 31715 }]        # HG_SHRINE_E, by the same entrance
 ```
 
 ## 3. Things to press
@@ -138,8 +135,9 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
    with `then_warp` into the same room (HM_ELDER). Doors, `[[event]]` words and menu rows read their flag when used. An
    `[[event]]` that sets a flag also brings in, at once, the people who wait for it (read in the code, tried in neither zone);
    those who should leave stay until the next load, so end a swap with a reload. A scene that ends in another room
-   (`then_warp`) cannot say by which entrance: the party arrives where the last door they used points. Number the arrivals
-   round it, or build the key first.
+   (`then_warp`) says where the party comes in with `then_entrance`. Without it the number of the last door they used still
+   stands, and in that room it means another spot or none; the same goes for a menu row's `warp` and its `entrance`. Both are
+   checked, and an entrance that no door uses wants its place in that room's `scene_entrances`.
 3. **One leader a room, on every visit, and only the leader on the field.** `[player] model` has no gate. Change leaders at
    a door, and write the leader into every room (thirteen of Highgale's drew Zidane until `9f51abac0`).
 4. **A scene moves people, the view and words, and starts fights.** It cannot give anything, ask a question, pull a

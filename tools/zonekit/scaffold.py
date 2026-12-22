@@ -112,15 +112,13 @@ def new_zone(slug, title, prefix, repo=None, live=None):
 
 # --------------------------------------------------------------------------- step two: the rooms
 def _doors(zone, key):
-    """The room's doorways: [(the exits through it, the entrances that arrive by it, where it leads)]. The doors to a room and to
-    its later states are one doorway, cut in strips one behind the other: of two doors on one spot the engine asks only the first."""
-    ways = {}
-    for ex, (dst, ent) in sorted(zone.rooms[key]["exits"].items(), key=lambda e: e[1][0] in zone.states):         # the room as it was first
-        ways.setdefault((zone.base(dst), ent), ([], []))[0].append(ex)
+    """The room's doorways: [(the door through it, the entrances that arrive by it, where it leads)]. No door, where somebody only arrives."""
+    ways = [(ex, [], dst) for ex, (dst, _ent) in zone.rooms[key]["exits"].items()]
     for ent, (src, _ex) in sorted(R.incoming(zone, key).items()):
-        back = [w for w in ways if w[0] == zone.base(src)]                                      # two doorways to one room: an arrival each
-        ways.setdefault(min(back, key=lambda w: len(ways[w][1]), default=(zone.base(src), None)), ([], []))[1].append(ent)
-    return [(exits, ents, dst) for (dst, _ent), (exits, ents) in ways.items()]
+        if not any(zone.base(dst) == zone.base(src) for _door, _ents, dst in ways):
+            ways.append((None, [], zone.base(src)))
+        min((w for w in ways if zone.base(w[2]) == zone.base(src)), key=lambda w: len(w[1]))[1].append(ent)         # two doorways to one room: an arrival each
+    return ways
 
 
 HEAD = ["import sys", "from pathlib import Path", "", "sys.path.insert(0, str(Path(__file__).resolve().parents[1]))", "import hm  # noqa: E402", "",
@@ -159,22 +157,15 @@ def plan_py(zone, key):
            "", "# ---- the walkable floor", f"P.terrace(L.rect({-half}, {south}, {half}, {north}), {up:g})" if up else f"P.walk.poly(L.rect({-half}, {south}, {half}, {north}))",
            "", "# ---- doors and arrivals",
            f'P.arrival(0, (0, {mid}), L.FACE["north"])             # New Game and a debug warp']
-    for (exits, ents, dst), (side, centre, edge) in zip(ways, places):
-        # Several doors in one doorway stand one behind the other. The one to the room as it was is the first a walker comes to, so that nothing opens
-        # early while the flag is missing; the last, along the floor's edge, is deeper by the 80 that his middle keeps from an edge.
+    for (ex, ents, dst), (side, centre, edge) in zip(ways, places):
         face, inward = SIDES[side]
-        rows, at = [], edge
-        for n, ex in enumerate(reversed(exits)):
-            deep = 250 if len(exits) == 1 else 205 if n == 0 else 125
-            rows.append(f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, {deep})({at}))')
-            at += inward * deep
-        at += inward * 200
-        out += rows[::-1] + [f'P.arrival({ent}, {(at, centre) if side in ("west", "east") else (centre, at)}, L.FACE["{face}"])             # from {dst}'
-                             for ent in ents]
+        out += [f'P.exit("{ex}", L.door_zone("{side}", {centre}, 150, 250)({edge}))'] if ex else []
+        at = edge + inward * (450 if ex else 200)
+        out += [f'P.arrival({ent}, {(at, centre) if side in ("west", "east") else (centre, at)}, L.FACE["{face}"])             # from {dst}' for ent in ents]
     for n, ent in enumerate(r.get("scene_entrances", []), 1):
         out.append(f'P.arrival({ent}, ({150 * n}, {mid}), L.FACE["north"])             # no door leads here: put it where the party comes in')
-    for exits, ents, dst in ways[len(places):]:
-        out.append(f"# STILL TO PLACE, for a starting floor has {len(places)} doorways: P.exit for {', '.join(exits) or 'nothing'}, P.arrival for "
+    for ex, ents, dst in ways[len(places):]:
+        out.append(f"# STILL TO PLACE, for a starting floor has {len(places)} doorways: P.exit for {ex or 'nothing'}, P.arrival for "
                    f"{', '.join(map(str, ents)) or 'nothing'} ({dst})")
     return "\n".join(out + TAIL)
 
@@ -221,32 +212,23 @@ S.render()
 '''
 
 
-def _door_gates(zone, key):
-    """The rows that shut a door to a room once its later state is there, and open the one behind it. Placement is the scene.toml's;
-    these rows join it by the door's name."""
+def _turning_doors(zone, key):
+    """The rows that turn the room's doors when the rooms behind them come back changed. The doors themselves (to, entrance, zone) are the
+    scene.toml's; these rows join them by name."""
     number, out, named = {f.get("name"): f.get("index") for f in zone.flags}, [], []
-    for exits, _ents, base in _doors(zone, key):
-        states = [ex for ex in exits if zone.rooms[key]["exits"][ex][0] != base]
-        if not states or len(exits) == 1:
+    for ex, (dst, _ent) in zone.rooms[key]["exits"].items():
+        states = R.turns(zone, key, dst)
+        if not states:
             continue
-        out += ["", f"# Behind the door to {base} stands a second one, to what {base} has become. One flag shuts the first and opens the second. (Built so",
-                "# and read in the engine, not yet walked in the game: try it on a scratch room first.)"]
-        if len(states) == 1:
-            out.append("# (Lint will say that nothing here sets the flag: another room does. Leave the rows as they are.)")
-        else:
-            out += [f"# {base} comes back in {len(states)} later states. A door takes one flag: give this first one a flag that is set at the first change and",
-                    "# stays set, and each later one a flag of its own that the next change clears."]
-        first = zone.rooms[key]["exits"][states[0]][0]                      # the change that shuts the door to the room as it was
-        for ex in exits:
-            dst = zone.rooms[key]["exits"][ex][0]
-            flag = zone.rooms[first if dst == base else dst].get("from") or "..."
-            sure = len(states) == 1 and isinstance(number.get(flag), int)
-            if sure and flag not in named:
-                named.append(flag)
-            mark = "" if sure else "# "
-            out += [f"{mark}[[gateway]]", f'{mark}name = "{ex}"', f'{mark}{"requires_flag_clear" if dst == base else "requires_flag"} = "{flag}"']
-        if len(states) == 1 and not isinstance(number.get(flag), int):
-            out += [f"# (switched off until the flag has a number: a [[flag]] row for {flag} in zone.toml, and one here)"]
+        rows = [(zone.rooms[k].get("from") or "...", k) for k in states]
+        off = [flag for flag, _k in rows if not isinstance(number.get(flag), int)]
+        named += [flag for flag, _k in rows if not off and flag not in named]
+        out += ["", f"# {dst} comes back changed. Once the flag is set, this door leads to {', then to '.join(states)} by the same entrance."]
+        out += ["# In the order of the story: of the rows whose flag is set the last wins."] if len(rows) > 1 else []
+        lines = [f'{{ requires_flag = "{flag}", to = {zone.rooms[k]["id"]} }}' for flag, k in rows]
+        lines = ["[[gateway]]", f'name = "{ex}"', *([f"later = [{lines[0]}]"] if len(lines) == 1 else ["later = [", *(f"    {line}," for line in lines), "]"])]
+        out += [f"{'# ' if off else ''}{line}" for line in lines]
+        out += [f"# (switched off until {' and '.join(off)} has a number: a [[flag]] row in zone.toml, and one here)"] if off else []
     head = [line for f in named for line in ("", "[[flag]]", f'name = "{f}"', f"index = {number[f]}            # one of the zone's shared flags (zone.toml)")]
     return head + out
 
@@ -265,8 +247,8 @@ def field_toml(zone, key):
         body += ["[player]", f'model = "GEO_MAIN_F0_{LEADERS[who]}"        # {who} leads here, on every visit (zone.toml)', ""]
     elif who:
         body += [f"# [player] model = ...      {who} leads here (zone.toml): name the model, or the game draws Zidane", ""]
-    gates = _door_gates(zone, key)
-    return "\n".join(head + body + (gates[1:] + [""] if gates else []))
+    doors = _turning_doors(zone, key)
+    return "\n".join(head + body + (doors[1:] + [""] if doors else []))
 
 
 def written_here(zone):
@@ -291,8 +273,9 @@ def campaign_toml(zone):
         out += ["", "[[field]]", f'name = "{name}"', "source = 0", f"id = {zone.rooms[k]['id']}", 'mode = "editable"', f'toml = "{name}/{name.lower()}.field.toml"']
     for k in made:
         for dst, ent in zone.rooms[k]["exits"].values():
-            if dst in made:
-                out += ["", "[[edge]]", f'from = "{zone.rooms[k]["name"]}"', f'to = "{zone.rooms[dst]["name"]}"', f"entrance = {ent}"]
+            for to in (t for t in (dst, *R.turns(zone, k, dst)) if t in made):
+                out += ["", "[[edge]]", f'from = "{zone.rooms[k]["name"]}"', f'to = "{zone.rooms[to]["name"]}"', f"entrance = {ent}"]
+                out += [] if to == dst else ["story_conditional = true"]
     return "\n".join(out) + "\n"
 
 
