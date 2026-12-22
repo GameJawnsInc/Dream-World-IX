@@ -70,3 +70,14 @@ name = "pulley"
 trigger = "action"
 once = false
 message = "Up under the lip of the rock, out of sight from above,\nsomething wooden. A wheel, on an iron bracket."
+
+# The blue rag on its stick, moving: its free ends in eight pictures, one whole wave, at the rate stock's own flags at the North
+# Gate (field 851) use; the knot stays on the stick as painted. Cut from the painting and from the stick's slices by
+# ../artpass/flags.py, to be run again after every new finish of this room. One depth, the front of the rag's own: a walker
+# behind it is behind it. Studies: ../../drawn-motion/PLAN.md.
+[[tile_animation]]
+name = "rag"
+images = ["art/rag_0.png", "art/rag_1.png", "art/rag_2.png", "art/rag_3.png", "art/rag_4.png", "art/rag_5.png", "art/rag_6.png", "art/rag_7.png"]
+position = [96, 201]
+size = [35, 19]
+z = 1494
