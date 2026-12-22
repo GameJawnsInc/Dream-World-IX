@@ -103,10 +103,13 @@ def watch_in(g, tag, first=(), most=480, more=36):
 def run(g):
     g.newgame()
     notes = {}
-    # a first visit, so the entry below is a warp from a quiet room and not New Game's own
-    st = g.warp(FIELD, entrance=None if ENTRANCE < 0 else ENTRANCE)
+    # a first visit, so the entry below is a warp from a quiet room and not New Game's own. Not g.warp: that waits for control,
+    # and a room may open on a story scene (the Offering Shrine's S06), which is paged through here
+    g._check_field_id(FIELD, "warp", True)
+    g.send(f"warp {FIELD} {ENTRANCE} -1")
+    st = g.wait_for(lambda s: s.field_id == FIELD, timeout=60.0, what=f"field {FIELD} to load")
     g.check(st.field_id == FIELD, "the room loads", f"field {st.field_id}")
-    g.wait_control(timeout=60.0)
+    notes["scene"] = list(g.watch_cutscene(timeout=120.0))
     g.wait_frames(120)
     g.shot("room")
     g.timescale(SLOW)
@@ -114,7 +117,8 @@ def run(g):
         look(g, "loop", 96)
         notes["entry"] = watch_in(g, "entry", first=[f"warp {FIELD} {ENTRANCE} -1"])
         g.check(notes["entry"]["first_lit"] is not None, "the room is seen coming up out of the black", str(notes["entry"]))
-        g.wait_control(timeout=120.0)
+        again = g.watch_cutscene(timeout=120.0)
+        g.check(not again, "the opening scene does not play again on the second visit", str(list(again)))
         look(g, "reload", 72)
         g.timescale(1.0)
         if FIELD == COPY:
