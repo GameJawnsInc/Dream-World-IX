@@ -100,6 +100,8 @@ def elsewhere(zone, most=8):
     for line in git("log", "--branches", *loose, "--not", "HEAD", "--no-merges", f"--max-count={most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", ".") or []:
         sha, day, subject = line.split("\t", 2)
         on = git("branch", "--contains", sha, "--format=%(refname:short)")
+        if not on and git("log", "--branches", "HEAD", "--max-count=1", "--fixed-strings", f"--grep={subject}", "--format=%h"):
+            continue                                            # carried over to a branch since, as a commit of its own
         where = on[0] if on else next((f"NO BRANCH, only the worktree {name}" for head, name in loose.items() if git("merge-base", "--is-ancestor", sha, head) is not None), "?")
         out.append((sha, day, where, subject))
     return out

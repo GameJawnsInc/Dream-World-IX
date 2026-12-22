@@ -928,6 +928,8 @@ def test_status_names_the_work_that_only_another_branch_has(tmp_path):
     git("-C", "side", "add", ".")
     git("-C", "side", "commit", "-m", "the flag moves")
     assert ("NO BRANCH, only the worktree side", "the flag moves") in [(b, s) for _sha, _day, b, s in status.elsewhere(z)]
+    git("commit", "--allow-empty", "-m", "the flag moves")                       # it has been brought over
+    assert "the flag moves" not in [s for _sha, _day, _b, s in status.elsewhere(z)]
 
 
 def test_the_command_line_says_how_it_went(tmp_path, capsys, monkeypatch):

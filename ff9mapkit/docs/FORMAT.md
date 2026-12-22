@@ -164,7 +164,7 @@ Author a camera from a simple spec **or** borrow a real one.
 
 | key | meaning |
 |---|---|
-| `pitch` | downward tilt in degrees; below 0 the camera looks up. Of the game's own 674 backgrounds 467 lie between 0 and 50, the others reach from 51 upward to straight down. The build warns outside 0 to 50, which is advice only. |
+| `pitch` | downward tilt in degrees; below 0 the camera looks up. Of the game's own 674 backgrounds 467 lie between 0 and 50; 152 look up, by as much as 51 degrees, and 55 look down by more than 50, as far as straight down. The build warns outside 0 to 50, which is advice only. |
 | `distance` | camera distance from the origin (default `4500`). |
 | `fov` | horizontal field of view in degrees (default `42.2`). |
 | `yaw` | optional rotation about vertical (default `0`). |
