@@ -4,7 +4,8 @@
 ten code flags (31713), the Drill Yard's two pennants (31711), the Spur Gate's pennant (31710), the Offering Shrine's blue rag (31706).** The kit has
 `[[tile_animation]]` ([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)):
 a loop of painted pictures. The census ([`census.py`](census.py), its numbers in [`census.tsv`](census.tsv)) read every
-stock room, and the block starts a loop the way the game does. Next is rung 4, the Gate's leaves as a door.
+stock room, and the block starts a loop the way the game does. Rung 4, the Gate's leaves
+as a door, opens and shuts in a scratch copy (30989); the real Gate still stands open and waits for the owner.
 [`preview_pennant.py`](preview_pennant.py) is a mock-up of the first flag made from the committed art; it also writes the
 pictures and the row a room would ship.
 
@@ -146,7 +147,7 @@ Indoors, cloth hangs still.
 | Spur Gate, pennant | straw dummies and the road: needs a render without it | 1 | 53 | 3 |
 | Shrine, blue rag | the paved floor; a walker can pass behind the rag | 1 (planned as 5) | 23 | 3 |
 | Flag Stair and Cloister lines | rock and steps; their painted shadows would stay still | 7 to 43 a line | 176, 158 | last, or only a few flags |
-| **Door:** Spur Gate leaves (`front_leaves`) | painted standing open today; the shut and half-shut poses are new renders | 15 | 53 | 4 |
+| **Door:** Spur Gate leaves (`front_leaves`) | painted standing open today; the shut and half-shut poses are new renders | 1 (planned as 15) | 61 | 4 |
 
 The tower wins on every count: one fixed screen, always in view, no depth, no shadow, room to spare. The pennant is
 about 100 px wide on a 1280 px screen.
@@ -186,7 +187,7 @@ unchanged. (The room's exits were left out of that copy: their template comes fr
 | 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Its tests and the schema check pass on the PC, with the game's own template | done |
 | 2 | **Bench ★ DONE**: the tower's pennant in a scratch copy of the room (30989), not in 31713. It loops, it is there again after a reload and after a battle, and nothing flashes on entry ([below](#rung-2-the-pennant-in-the-game)) | done |
 | 3 | **★ DONE**: the real tower, its code flags, the Yard's two, the Gate's pennant and the Shrine's rag ([below](#rung-3-the-real-tower)) | patches in the cloud, renders and builds on the PC |
-| 4 | **The gate.** `[[mechanism]] anim` works only on forked stock rooms today; open it to our own. Five poses of the leaves from Blender, one animation for each depth slice, the walkmesh shut and opened with them | mostly the PC |
+| 4 | **The gate ★ WORKS IN A SCRATCH COPY** (30989): the kit plays a painted door in our own rooms, the four pictures are made, the floor opens and shuts with it ([below](#rung-4-the-gate)). Left: how it opens in the real room, which is the story's to say (scene S11) | done but for the owner's word |
 
 ### Rung 2: the pennant in the game
 
@@ -259,6 +260,41 @@ the cloth (`gate.py --flags 0`, `shrine.py --flags 0`).
 
 The owner has judged the tower's pennant; not yet the fourteen flags after it.
 
+### Rung 4: the gate
+
+**What stock does, and so what ours does:** opaque pictures of the whole doorway, one layer at the doorway's depth, played once.
+Its biggest gates have more pictures than its house doors (Alexandria's castle gate 17, the South Gate's 10) and it plays
+some of them backwards to shut (the castle gate, 601, 359). The end is either the last picture or no picture at all, where the
+open doorway is the room itself (704). Ours is the second kind: four pictures (shut, then 17.5, 35 and 52.5 degrees) at 128,
+and the fifth is the room as it was painted, leaves standing open at 70 degrees, for people to walk between.
+
+- **The kit:** a `[[mechanism]]` may now name one of the room's own `[[tile_animation]]` rows
+  ([FORMAT](../../ff9mapkit/docs/FORMAT.md#mechanism-optional-repeatable--levers-lamps-and-bells-that-change-the-room)).
+  Three things are not as on a stock scene, each held by a test: our pictures all load visible, so the shut door is drawn on
+  entry; going back, the open leaves are taken away before the pictures play; and doors are numbered after the flags (rule 7).
+- **The pictures:** [`../aerie-campaign/artpass/gate_leaves.py`](../aerie-campaign/artpass/gate_leaves.py), from the room
+  rendered with its leaves in four places (`gate.py --swing`). One layer does it, not one for each depth slice as first
+  planned: while the gate is shut nobody can be north of it, so nothing has to sort against the leaves.
+- **The sound** is stock's: its wooden doors play 633, "Door opening", as the pictures start (207, 353, 356, 902, and 359 at
+  Dali, a wooden door of two leaves like ours, which shuts with 1484). The castle gate has its own two, 1441 and 1439.
+- **The floor is as it was.** The passage is its own strip of triangles, and the ones from 40 units before the leaves north are
+  shut with the gate.
+
+**In the game** ([`bench/gate_bench.py`](bench/gate_bench.py), judged by [`bench/read_gate.py`](bench/read_gate.py)), in a copy
+where a player opens and shuts it with a press:
+
+- Shut on arrival, and the floor stops him at the leaves. A press opens it: every picture in order, never two at once and never
+  none, about a sixth of a second on its way. A second press shuts it the same way back.
+- Open after loading the room again and when the room comes back from a fight; shut after loading it shut. Right from the
+  first frame that shows anything, in all three.
+- Through the open gate he walks into the Drill Yard.
+- Overlays: 65 of 256.
+
+**Left for the real room.** The brief calls it "a barred gate", and S11, the first arrival, ends with the sentry writing out her
+form; after it she says "You can go in, Captain". So: shut until S11, opened at its end, open from then on. For that a scene
+needs a step that pulls a mechanism, which the kit does not have (a `[[choice]]`, an `[ate]` option and a press zone can), and
+S11 itself is written but not wired. The bar still leans outside by the east post, so this is a gate pulled to, not barred.
+
 Rung 0 changed no default and no op. It changed what the kit says: 128 is the commonest rate, not "the game's own", and
 two flags are not meant to start on different pictures.
 
@@ -290,6 +326,6 @@ art, so `out/` is ignored by git and stays on the PC. It reads the game as it sh
   scene and a compiled script built with known answers, and of 816 real rooms (70 and 1805 have no scene to read), twice
   with the same bytes. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a room and plays its files through a transcription of the engine's rules, on a stand-in script and on the game's own.
 - Checked in the game: rungs 2 and 3, on one PC: the tower, its copy, the Yard, the Gate and the Shrine, there with a person
-  behind the cloth. The mock-up GIF's colours are slightly reduced by the format.
-- Not checked: another PC. Of stock's flags only 851's were timed
+  behind the cloth; and rung 4's copy of the Gate. The mock-up GIF's colours are slightly reduced by the format.
+- Not checked: another PC, and by ear: nobody has listened to the gate's sound. Of stock's flags only 851's were timed
   on the screen; the other numbers are read from the files.
