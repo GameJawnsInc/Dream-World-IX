@@ -226,8 +226,8 @@ z = 1583
 
 [[layers]]               # front piece 13: brow, depth slice 16 of 27
 image = "art/front_brow__15.png"
-position = [93, 264]
-size = [30, 53]
+position = [93, 263]
+size = [30, 54]
 z = 1583
 
 [[layers]]               # front piece 13: brow, depth slice 17 of 27
@@ -238,26 +238,26 @@ z = 1593
 
 [[layers]]               # front piece 13: brow, depth slice 18 of 27
 image = "art/front_brow__17.png"
-position = [115, 302]
-size = [7, 18]
+position = [115, 298]
+size = [7, 22]
 z = 1593
 
 [[layers]]               # front piece 13: brow, depth slice 19 of 27
 image = "art/front_brow__18.png"
 position = [116, 211]
-size = [83, 109]
+size = [83, 110]
 z = 1602
 
 [[layers]]               # front piece 13: brow, depth slice 20 of 27
 image = "art/front_brow__19.png"
-position = [119, 208]
-size = [80, 80]
+position = [118, 208]
+size = [81, 80]
 z = 1612
 
 [[layers]]               # front piece 13: brow, depth slice 21 of 27
 image = "art/front_brow__20.png"
-position = [121, 223]
-size = [78, 75]
+position = [120, 223]
+size = [79, 75]
 z = 1621
 
 [[layers]]               # front piece 13: brow, depth slice 22 of 27
@@ -369,7 +369,7 @@ zone = [[-1380, -300], [-1380, -900], [-1050, -900], [-1050, -300]]
 name = "to_windpipe"
 to = 31707
 entrance = 1
-zone = [[-103, -961], [-503, -961], [-503, -1351], [-103, -1351]]
+zone = [[-103, -1061], [-503, -1061], [-503, -1351], [-103, -1351]]
 
 [[event]]
 name = "offerings"

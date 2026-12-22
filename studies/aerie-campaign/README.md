@@ -638,6 +638,13 @@ cistern's rim or the awning is covered, and one in front of them is not.
 - A walker standing behind the cistern, in the 160 between its rim and the lower wall, could not be routed out by
   the harness (a person walks out); the walk's spot there was moved beside the rim.
 
+**The scale pass** (one final). The stall's awning is over a head at its west end (580 in front, 615 behind; was 470
+and 500) and falls to 485 and 500 at its east: raised there, its back edge covers the legs of whoever comes out of the
+Rain Hall on the court above. Counter 300. The tower's plinth no longer crosses its doorway; the lift gate is 860 high
+and bell 5's lip 655; the west parapets 345; the washing line 335, on a front piece of its own (20, `washing`). The
+lift stair's flank is dressed in courses. The three flights were measured and are right (risers 64, going 120). Seams
+0, the audit 0 of 5,477, `check` the same marks.
+
 ### The Drill Yard (31711): the second pilot, the Spur's kit
 
     py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag blockout --inset 80
@@ -893,6 +900,14 @@ levels of the old. Ruts and kerb untouched. Deployed in place and walked 37/37
 hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E render from this scene and were not re-rendered:
 they get all three on their next render. The field file's header still called the art a blockout: fixed.
 
+**The scale pass.** Measured against a person of 530. The captain's door was 244 x 450 and is 300 x 620 clear, with
+two half leaves folded back (one whole leaf does not fit north of it); it cuts the cream stripe, as a door that size in
+a 700 wall must. The barracks' door is the same size. The poop's rail is 300 (150), the hearth 280 and the anvil 270
+(340, 330: shoulder height), and the roof is closed round the chimney. Mothie's awning hangs at 318 to 420 (206 to 262:
+over a moogle's nose) and the barrel has a lid. Tabards 160 wide (120), the bench 180 (204). `CABIN_DOOR`, `HULL_DOOR`,
+`TAFFRAIL` and `FORGE_LOW` are at the top of `yard.py`; **`gate.py` holds the same four: change both.** Seams 15 px as
+before, the audit 0 of 5,585, flat blocks 25.2 (24.3).
+
 ### The Flag Stair (31704): the first room of the path, the Gale Walk's kit
 
     py studies/aerie-campaign/artpass/art.py occlusion --room flagstair --tag blockout --inset 80
@@ -1138,6 +1153,13 @@ pine, the Mist in the corner).
   game pixel. Seams 0 on both, the audit 0 of 2,556 on both, `art.py check` the same four marks. `--slab 0 --form 0
   --door 0` gives back the fourth pass. Walked 39/39 (`.harness-runs/20261220-235448-walk_room`; `flagstair-arrive-e1.png`
   for the slope, `-spot12.png` for the lip and the Mist).
+
+**The scale pass.** The lower flight was five steps 66 high; it is six, 55 high and 100 deep. The upper flight (62 and
+100) was right and is unchanged. The path's front was straight for up to about 1,275 at a stretch and read as
+low-polygon. `broken_out()` breaks it along its joints into blocks 110 to 300 long, each standing 8 to 74 out past the
+old line and never inside it, on thinner beds. The floor is the plan's. The edge pine's foot has stones wedged round
+it. Seams 0 and the audit 0 of 2,556 on both renders. `check` has the old four marks and two more, both inside the
+game's band: hard steps 19.8 (19.3 before) and the value step 5.3.
 
 ### The Lift Landing (31700): the first screen, the high camera, the lift's kit
 
@@ -1519,6 +1541,12 @@ blockout: corrected. Redeployed at 31700 and walked **29/29** (`.harness-runs/20
 worktree; `lift-arrive-e1.png` for the Mist, the slabs and the bay, `lift-arrive-e0.png` for the store's blankets and the
 wisp, `lift-spot4.png` for the cliff under the jetty). Still weak, beside the list above: the tower of vapour is a step
 quieter against the livelier sea; the pinnacles' broken tops still read a little carved from the gate.
+
+**The scale pass** (one lamps pair). A person is 530 tall. The hut's eave was at 512 and its door 428 high: now 800
+and 660. The gate is 880 high (was 800), so bell 5's lip clears a head (667, was 587), and the plinth that ran across
+its doorway is gone. The jetty's rail is 345, the basket's rim 256 over the deck. The basket's rope ended on a ledge
+like a hook: it runs down a groove in the cliff into the Mist. Counterweights back on their step, two tusk-like pines
+out, a pinnacle's cut-pie top broken. Seams 0, the audit 0 of 1,560, `art.py check` the same four marks.
 
 ### The Bell Loft (31703): the first interior, the far view, the interiors' kit
 
@@ -1952,6 +1980,11 @@ camera, on the near tip of the Spur.
   36/36 (`.harness-runs/20261220-232336-walk_room`): in the telescope frame the swells read as broken lavender bands
   and the bell is round.
 
+**The scale pass** (one lamps pair). The side walls' arches have plain heads: seen edge on, the scallops cut the lit
+stone behind them into a torn edge. The wall under the floor is one face from side to side (it was two, whose courses
+met at x = 0 in a hard upright line). The bed is 550 long (480), the stair's rail 345 (284), the telescope's eyepiece
+431 up (511). The sills' black ends are closed. Seams 0, the audit 0 of 1,191, `check` the same three marks.
+
 ### The Rain Hall (31702): the second interior, the wet room, the shaft
 
     py studies/aerie-campaign/artpass/art.py occlusion --room rainhall --tag blockout --inset 80
@@ -2307,6 +2340,16 @@ shrine's slices regrouped round the new drops), `art.py check` as before but fla
 value 16.8 (16.4); red hue at saturation over 0.3, 2,169 -> 2,089 picture pixels. Redeployed in place at 31702 and walked
 38/38 (`.harness-runs/20261220-225651-walk_room` in the polish worktree).
 
+**The scale pass** (one lamps pair, finished twice). The black bars on the back wall were streaks laid over each other
+in one plane, which render black: the room draws its own runs (`runs`), none over another, and the frieze's panels no
+longer overlap. The slot is a window cut through built stone: coursed sides, a sawn lining, the light falling off
+inward; its cloth is three short strips. The alcoves with beds are 580 deep and the pallets 560 long (were 260, and
+192 to 250); the two back alcoves with rolled bedding keep 260. The green runs that hung in the air before the bell's
+hook are gone, the sills' black ends closed. Seams 0, the audit 0 of 1,789, `check` as before (shadow 17.1, flat
+blocks 29.3). Weak: the old woman's bed is dim, her lamp being at the far end of a deeper alcove. For any other room:
+the kit's `wall_runs` and `bronze_stain` lay streaks over each other in one plane, and `arcade_wall`'s sill ends render
+black and its scallops look torn seen edge on; all three are worked round in the rooms, not in `kit.py`.
+
 ### The Long Ledge (31705): the test of the cliff, the window as a table, the path's cliff
 
     py studies/aerie-campaign/artpass/art.py window --room ledge --walk 14 [--at "name:x,n,up; ..."]   # FIRST: what the game shows from where
@@ -2612,6 +2655,15 @@ the cairn's rag and the high wall's joints (above): one half-size test, one fina
   walkers drawn over it (the audit flagged a feather's tip 28 off the deck).
 - **A look-at spot in front of its thing**: draw the thing beside the spot, or taller than the player and his
   prompt (about 470 and 150 more).
+
+**The scale pass.** The bank of Mist read as snow: puffs 260 to 650 across with creases like cracks. It is now swells 620
+to 1,500 across, lower, with half the light and shade and every edge softened (`soft()`). The pinnacle in the bay read
+as a robed figure and is gone. Three bedded stumps were tried in its place and each read as some object, since nothing
+beside it gives its size. The black V at the cleft's head was the sill: its horns are 90 over its middle instead of 300,
+and some of the Mist's air lies in front of it. The broken bridge's boards are whole boards laid tight with two gaps,
+not split pickets. The cleft's deep Mist ended on the bay's pale bank in a level line and two upright ones, a dark box standing
+in the Mist: it goes back into the bay's colour by the canvas row now (`rise_of`, rows 262 to 340), so the slot has no
+foot. Seams 0, the audit 0 of 887, `check` the same three marks.
 
 ### The Offering Shrine (31706): one gorge for two rooms, the gap the owner widened, a lamp in open shade
 
@@ -2987,9 +3039,8 @@ offering in the background also looks a bit small"; a person is 530 tall in the 
 saddle, 400 high; it is now a natural doorway 340 wide and 620 high, two squared feet of rock and a wedged slab over
 them on the saddle (`Gorge.cleft`, FRONT PIECE 13 `brow`, whose east foot takes a little floor). The shrine's posts
 are 420 and its eave clears a person; the roof, bell (236), sacks, jars and basket grew with it (`SHRINE_SIZE`,
-`Gorge.shrine_roof`) and its niche with them. The flight has 8 treads, its paper-thin wall is 82 thick and ends in
-squared stones (`Gorge.flight`, FRONT PIECE 14 `pier`). The rag's stick stands on the brow. One walk spot moved 42
-east, off the wider shrine's plinth. The audit: 0 spots over 2% (the worst 0.9%); seams 0; lint clean.
+`Gorge.shrine_roof`) and its niche with them. The slot is 420 deep, not 520, so the way past its end to the prow is wide enough to walk. The prow's south corner, 125 wide between the brow's foot and the south post, is no floor: a walker squeezed in there and could not turn back. The flight has 8 treads, its paper-thin wall is 82 thick and ends in
+squared stones (`Gorge.flight`, FRONT PIECE 14 `pier`). The rag's stick stands on the brow. The strip of floor between the shrine and the gorge stays 200 wide (at 160 the walker went in and could not turn back). The audit: 0 spots over 2% (the worst 0.9%); seams 0; lint clean.
 
 ### The Watch Steps (31709): the gorge from its other side, on the wide canvas
 
@@ -3393,6 +3444,12 @@ Still weak: the pinnacle through the mouth reads as a soft pale column with a ro
 are still the palest rock on the cave's sides (the north-west wall's flowstone a pale column); the ring stones are
 neater than "rough"; the way in's wall still shows a pale edge from arrival 1.
 
+**The scale pass.** The far mouth's ring was square boxes turned to the curve, a cog's teeth. It is now eleven wedges
+that touch along their joints and stand on the jambs' tops (610 up), from `artpass/ringstones.py`, which the Roost's
+mouth shares. The pale pinnacle seen through the mouth read as a figure; a level-bedded cliff across the gorge stands
+there now. The way in's lower-left corner was torn into teeth 118 deep and is one edge. The lever's grip came down from
+780 to 565, where a person can reach it. Seams 0, the audit 0 spots, `check` the same two marks.
+
 ### The Roost (31708): where the red law turns, a notch for the sun, the Stormroc's ground
 
 `artpass/roost.py`. A final render (160 samples, no lamps; three were made: the pass and two follow-ups), then:
@@ -3636,6 +3693,13 @@ south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the u
 feathers are below the lip). The Stormroc's arena (BBG_B320) was not rebuilt from any polish (the scene is shared:
 an arena rebake would bring the slabs and the ring). Two of the stronger pass's three finals are left.
 
+**The scale pass.** The mouth's ring is the Windpipe's (`ringstones.py`): wedges that touch, on the jambs' tops, so the
+cave's two ends match. The opening is 410 wide and about 870 high. The grey streak at the top was the land's top behind
+the bay's west wall, seen along its own plane; it falls away out of sight now. The gorge's spire was a smooth drum and
+is a stack in the cliffs' own square beds. The torn strip at the lip's far left was a filler face seen end-on; it is
+gone, and the buttress runs on behind the lip. Sunlight no longer leaks into the passage. Seams 0, the audit 0 spots,
+`check` in band. The Stormroc's arena, baked from this scene, was not rebuilt.
+
 ### The Spur Gate (31710): the Drill Yard over its wall at its real place, a ridge for the crest's shade, woven hurdles
 
 `artpass/gate.py`. A final render (160 samples, no lamps; three were made), then:
@@ -3848,6 +3912,13 @@ final and one walk (34 of 34, `.harness-runs/20261220-180621-walk_room`; `check`
 final went on the first walk's frames (the first tier's corner by the path was three pillows: thinner beds, a sharp
 arris), the third on the Mist's colour in the game's frame.
 
+**The scale pass.** The camp over the wall takes the Yard's new sizes (`CABIN_DOOR` and the rest: the same four numbers
+in both files). The sentry's table is 290 up (341: at the shoulder). The front's south-east corner was a crumpled
+crease from the lip to the picture's foot: under the lip the face stands back 140 to 240, more than its corner is round
+(46), and the sheet folded through itself. The face is left out there (`off_corner`) and a square `buttress` of the
+same beds stands in its place; the lower wall's line is drawn in behind it. The shoulder's two rims, torn into saw
+teeth by joints cut to the edge, are whole (`RIM`, `pin_top`). Seams 0, the audit 0 of 1,665, no row outside the band.
+
 ### The Captain's Quarters (31712): the one sun through five cracked windows, a crest's outline moved into the window, red as ink and wax
 
 `artpass/cabin.py`. A lamps pair (the stove's fire is the room's one lamp) and the lamps-out render once more
@@ -4013,6 +4084,13 @@ picture: 150). `seams` 0 on both, the audit 0 of 459. Deployed in place and walk
 (`.harness-runs/20261221-043959-walk_room`): the slabs show top right in every frame, the glow round Steiner at the
 stove (`cabin-event-stove.png`), the threshold's light from arrival 1.
 
+**The scale pass.** The sawn hull was a row of loose blocks (a new height every 35 units, up to 25 off the last): it is
+one sawn line now (`sawn`, `build_stern_sawn`, `side_wall_sawn`), with a plank's end split off here and there. The
+poop's planks broke 30 to 230 past the bulkhead each on its own, black teeth against the rock; they broke together now.
+The light on the bulkhead lost its stair-stepped edge with them. The stove is 310 high (414), the chair's seat 186
+(268), the desk stool 180 (210), the bunk 90 lower; table, desk and the bunk's length were right. The leaf outside the
+door is one of a pair, as in the Yard. Seams 0, the audit 0 of 459, `check` as before.
+
 ### The Signal Tower (31713): one frame, the Mist painted in the camera's frame, the campaign's sun turned, the mirror's flare as a layer
 
 `artpass/tower.py`. No lamp, one final (160 samples), and one more render of the same scene without the mirror
@@ -4162,6 +4240,13 @@ behind the mirror): `render --tag nomirror -- --mirror 0`, `finish --tag nomirro
 render, finish and shaft, then `tower_nomirror.py <the new plate> <the new mirror-less finish>` (62,428 kept, no seam seen).
 Check: no row outside the band; audit 0 of 1,422; seams 0. Still weak: the nearer pinnacle darker than far rock; the sky
 above row 224 (seen by nobody) as it was.
+
+**The scale pass.** The lean-to's eave was 491 up, under a hat: 621 now (`LEAN_UP`). The log desk's board stood at a
+person's eye (its middle 390, its top 488) on a post that did not reach it: 80 lower (`DESK_LOW`), and the post meets
+it. The Mist's bands came at one pitch, a row of even stripes; their spacing is uneven now (`--uneven`, 0 for the old).
+The pair was rendered again and `tower_nomirror.py` re-run (62,025 kept). **Render the mirror-less one FIRST:** rendered
+last, it leaves `out/tower/shafts.json` empty and `shaft` then draws no flare on the mirror. Seams 0, the audit 0 of
+1,422, no row outside the band.
 
 ## How it gets made
 
