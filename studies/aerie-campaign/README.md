@@ -663,12 +663,19 @@ lift stair's flank is dressed in courses. The three flights were measured and ar
     py studies/aerie-campaign/artpass/art.py render --room yard --spp 24 --res 50      # tests (--tag test keeps a final)
     py studies/aerie-campaign/artpass/art.py render --room yard                        # lamps on: the forge's light
     py studies/aerie-campaign/artpass/art.py render --room yard --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py render --room yard --tag noflags --lamps 0 --flags 0      # what is behind the two pennants
+    py studies/aerie-campaign/artpass/art.py finish --room yard --tag noflags --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85      # copy HG_YARD/art/plate.png to out/yard/plate_noflags.png
     py studies/aerie-campaign/artpass/art.py finish --room yard --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85 --unlit unlit
+    py studies/aerie-campaign/artpass/flags.py --room yard --bare studies/aerie-campaign/out/yard/plate_noflags.png
     py studies/aerie-campaign/artpass/art.py check --room yard
     py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag unlit --inset 80
     py studies/aerie-campaign/blockout/run.py --room yard --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_YARD/hg_yard.field.toml --id 31711 --name HG_YARD
     HG_ROOM=yard py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+**The two red pennants move** (`[[tile_animation]]` in `hg_yard.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)), so they are not
+in the committed plate. After every finish run `flags.py` as above, or a still pennant shows behind each moving one. The left
+one has the timber tower behind it: hence the second painting without the cloth.
 
 `artpass/yard.py` is the scene; `artpass/kit.py` now holds the Spur's kit it was built from (the header lists the
 builders, each docstring gives the arguments and the rooms that use it). A test render takes about 30 seconds, a final
@@ -4114,13 +4121,14 @@ door is one of a pair, as in the Yard. Seams 0, the audit 0 of 459, `check` as b
     py studies/aerie-campaign/artpass/art.py shaft --room tower
     py studies/aerie-campaign/artpass/tower_nomirror.py <the old plate.png> <the old plate_nomirror.png>     (a re-render that leaves the mirror alone)
     py studies/aerie-campaign/artpass/tower_pennant.py     (after every finish: takes the painted pennant out of both plates and cuts its moving pictures)
+    py studies/aerie-campaign/artpass/flags.py --room tower     (then this: the same for the ten code flags)
     py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
     HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
 
-**The red pennant moves** (`[[tile_animation]]` in `hg_tower.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)), so it is not in
-the committed plates. A finish paints it back in, and without `tower_pennant.py` a second, still pennant shows behind the
-moving one. The script says so and stops when the pennant has moved out of the patch it knows.
+**The red pennant and the code flags move** (`[[tile_animation]]` in `hg_tower.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)),
+so they are not in the committed plates. A finish paints them back in, and without the two scripts a second, still flag shows
+behind each moving one. The scripts say so and stop when a flag is not where they know it.
 
 Nothing in `kit.py` changed or was added, and the plan is untouched (the mirror stays the only front piece, 10; it is
 cut into 23 depth slices like every piece). `blockout/walk_room.py` has five more spots for this room. No gap in

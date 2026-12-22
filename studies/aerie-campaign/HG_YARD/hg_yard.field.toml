@@ -93,3 +93,13 @@ name = "terraces"
 trigger = "action"
 once = false
 message = "Vegetable beds terraced up the spur's rim behind dry-stone walls, out of the wind.\nCabbages, beans and leeks in rows so straight they could be on parade."
+
+# The two red pennants on the tower path's poles, moving: one patch with both, each at its own moment of the wave, at the rate
+# stock's own flags at the North Gate (field 851) use. Cut from the painting by ../artpass/flags.py, to be run again after every
+# new finish of this room. Studies: ../../drawn-motion/PLAN.md.
+[[tile_animation]]
+name = "pennants"
+images = ["art/pennants_0.png", "art/pennants_1.png", "art/pennants_2.png", "art/pennants_3.png", "art/pennants_4.png", "art/pennants_5.png", "art/pennants_6.png", "art/pennants_7.png"]
+position = [387, 47]
+size = [101, 22]
+z = 3990
