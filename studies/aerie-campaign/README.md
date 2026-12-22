@@ -886,7 +886,7 @@ until they finished, and no second game was started.
   the old beds back. At game size the top tier reads as level slabs; the first tier's face, in the walk's frames, as
   bed lines (row-to-row step on the top wall 11.8 for 11.6, median 77 for 75). One final, the lamps-out plate (the
   lamps-on render kept; the forge's layer within 2 levels); check the same rows; audit 0 of 5,585. Ruts and kerb
-  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E get the slabs on their next render.
+  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E (not built yet) will get the slabs.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 - ~~The spur's top behind the camp was a flat beige field, its thistles spread over it like a planted crop~~, in
@@ -906,8 +906,8 @@ row as before but flat 4x4 blocks 24.3 (was 25.6), typical saturation 29.3 (29.1
 (15.4); `seams` 15 pixels in the same three places; audit 0 of 5,585 on both renders; the forge's layer within 3
 levels of the old. Ruts and kerb untouched. Deployed in place and walked 37/37
 (`.harness-runs/20261221-041020-walk_room`): the slabs, the red and the swells show in the frames from the porch, the
-hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E render from this scene and were not re-rendered:
-they get all three on their next render. The field file's header still called the art a blockout: fixed.
+hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E are NOT BUILT (no folder, no scene file of their own, nothing
+registered, as of 2026-12-21): they will render from this scene and get all three when they are. The field file's header still called the art a blockout: fixed.
 
 **The scale pass.** Measured against a person of 530. The captain's door was 244 x 450 and is 300 x 620 clear, with
 two half leaves folded back (one whole leaf does not fit north of it); it cuts the cream stripe, as a door that size in
@@ -3699,8 +3699,8 @@ blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it
 twigs on rock in half light: its red piece reads at once, ~~the nest itself less~~ (the third polish pass: red
 woven round its front). ~~The plain box behind the
 south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
-feathers are below the lip). The Stormroc's arena (BBG_B320) was not rebuilt from any polish (the scene is shared:
-an arena rebake would bring the slabs and the ring). Two of the stronger pass's three finals are left.
+feathers are below the lip). ~~The Stormroc's arena (BBG_B320) was not rebuilt from any polish~~ (rebaked 2026-12-21
+from the scale pass's scene: the cliffs in slabs, `battle_holes` no worse than before in any view but by 0.4%). Two of the stronger pass's three finals are left.
 
 **The scale pass.** The mouth's ring is the Windpipe's (`ringstones.py`): wedges that touch, on the jambs' tops, so the
 cave's two ends match. The opening is 410 wide and about 870 high. The grey streak at the top was the land's top behind
