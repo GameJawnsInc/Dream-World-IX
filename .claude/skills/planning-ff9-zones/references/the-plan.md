@@ -55,7 +55,8 @@ sets. No lines yet. Twelve rows carried Highgale, and the rooms were built with 
   Asking the same of the scenes after those found a third: a cable that could have carried the party.
 - **Choose the hour of every beat now.** A painted room has one hour. Two hours in one room is a later state, which is
   another picture.
-- **A fact the plot needs plays by itself**, where the player cannot walk round it: `needed = true` in that beat's row.
+- **A fact the plot needs plays by itself**, where the player cannot walk round it: `needed = true` in that beat's row. The check
+  takes every beat as played, needed or not.
 - **A beat in a room that has come back changed** has that state's flag in its `needs`; then the check sees that it is set
   before.
 - **Say who leads in each room, once.** Only the leader is on the field, and a room has one leader on every visit.
@@ -158,22 +159,28 @@ the most afterwards:
   one scene uses). One gate or one lamp can be a painted piece that a flag switches instead:
   [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint
   each in the same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors
-  for that stretch, with a line that says why, is cheaper than painting them all again.
+  for that stretch, with a line that says why, is cheaper than painting them all again. The check lists the open doors that lead
+  from the new light into the old.
 - **Every door that leads to the old room turns to the new one** once the flag in `from` is set, by the same entrance. The plan
   needs no second door and the ground plan no second zone: in the game it is one `[[gateway]]` with a `later` row
   ([what-a-room-can-do.md](what-a-room-can-do.md), *Ways through*). `zone.py rooms` writes the rows into new rooms' files; in
   rooms that have theirs you add them by hand, and the check names the doors.
 - **The check finds them by walking your story**: where can the player stand after each beat, and does every open door lead to
   what the room behind it is by then? So give each beat its room and the flags it sets. When a room changes twice, they also say
-  which change comes last (where the beats leave such a flag out, `story.toml` says it; where nobody does, the order of the rows
-  counts, and the check tells you).
+  which change comes last. A scene of `story.toml` belongs to the beat of its id: what it sets counts there. A flag that no beat
+  and no scene sets is taken to come last of all, and the check tells you.
 - **Two things do not follow by themselves**, and the check reports both. A gate: the row that shuts a door until some flag is set
   stands in the old room's file, and the later room needs its own. And a warp leads to the very room it names. A scene plays
-  once: name the room as it is by then. A menu can have a row for each time, shown and hidden by flags. A ladder and a lift have
-  no flag, so let one end in another room only if that room never changes.
-- **A doorway that is not there before** names the later room itself (`over = ["shrine_e", 3]`), and `zone.py rooms` writes it
-  shut until the flag is set. A new room behind such a doorway needs nothing special. A later room that only a scene enters says
-  `by_scene = true`, and no door turns to it.
+  once: name the room as it is by then. A menu can have a row for each time, shown and hidden by flags; a row takes one flag, so a
+  room between two changes needs a flag of its own, which the beats set with the first and clear with the next. A ladder and a
+  lift have no flag, so let one end in another room only if that room never changes.
+- **A doorway that is not there before.** If it leads to a changed room, name that room itself: `over = ["shrine_e", 3]`. If it
+  leads to a new room, say in that room's row from which flag on one gets in: `from = "flood"`, without `state_of`. Either way
+  `zone.py rooms` writes every doorway into it shut until then, and the check watches them. A room that only the changed room
+  has a door to needs nothing. One doorway that opens later, into a room that has another way in, has no place in the plan: give
+  it a `[[gateway]]` row with `requires_flag` in the `field.toml` of the room it stands in, for nothing asks for it.
+- **A later room that only a scene enters** says `by_scene = true`, and no door turns to it. If the player can walk out of it,
+  the doors back lead into the room as it was: shut them for that time (the check names them).
 - **A scene that takes the party to another room says where they come in** (`then_entrance`:
   [what-a-room-can-do.md](what-a-room-can-do.md), section 9, 2). An entrance that no door uses goes into that room's
   `scene_entrances`, or its ground plan has no spot for it.

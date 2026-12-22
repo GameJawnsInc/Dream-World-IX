@@ -75,8 +75,9 @@ Memoria.ini, at their usual values here). On average:
   by loading its room again, so that the game's own save stands after it (then give the player a moment to use a Tent
   first).
 - **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs. A later
-  state does not take over its base room's `save`: say it again in its row. The check counts only saves that are there when the
-  boss's beats play.
+  state does not take over its base room's `save`: say it again in its row. The check counts a save that is there at any one of
+  the beats in the boss's room, and says so when another of them has none: the plan does not say which beat is the fight, so look
+  yourself.
 
 ## 4. Choosing the boss
 

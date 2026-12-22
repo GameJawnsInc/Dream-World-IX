@@ -123,7 +123,9 @@ default without looking: some are kept small so that finished rooms do not chang
   the base its `later` row (`zone.py check` names the doors and the row; planning-ff9-zones, references/what-a-room-can-do.md,
   *Ways through*). No neighbor's floor or doorway changes, unless the changed room gets a door of its own (the later Shrine's
   bridge). A copied logic file has the old room's gates; one that `zone.py rooms` wrote has not, and the check says which are
-  missing. The room walk goes through such a door once for each of its turns: it raises the flag, expects the later room and
+  missing. It has the old room's flags too: a chest, a find or a scene that both rooms have keeps its flag, number and all, or
+  the player has it twice (`lint-campaign` warns of such a pair: here it is right). What is new takes one of the new room's own.
+  The room walk goes through such a door once for each of its turns: it raises the flag, expects the later room and
   clears the flag again. (Tested against a stand-in for the game: no room had such a door yet, so look at the first one's pictures
   yourself.)
 - **A room's battle arena** is baked from its finished art, and again after every repaint: `authoring-ff9-battles`, and

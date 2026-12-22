@@ -66,9 +66,15 @@ as plain blocks through its camera; and the questions under *Is it a place to pl
 
 When the doors were changed over to `later` rows, three more went over that change: one planned a zone with it and changed their
 mind five times, one tried to break the code, one read every changed sentence. Three others tried to refute what they reported.
-Of 42 findings none was wrong altogether and five were half right. The serious ones had one cause: the check judged the doors of
-changed rooms without asking *when* the player comes to them. It walks the story now (`registry.stretches`), and
+Of 42 findings none was wrong altogether and five were half right. Most of the serious ones had one cause: the check judged the
+doors of changed rooms without asking *when* the player comes to them. It walks the story now (`registry.stretches`), and
 `ff9mapkit/tests/test_zone_doors.py` plays random towns door by door and compares.
+
+Three others then went over that walk. One wrote a simulator of its own from the pages and played 5,000 random zones: it named
+exactly the doors that the check names. What the three found lay outside the walk, 36 findings, three of them half right. The
+serious ones: a story told half in the beats and half in `story.toml` (now one list, joined by the scenes' ids); a bed that ends
+the night, called wrong; a flag that the plan and a room's file set in two places. And the plan had no place for a new room that
+opens later: it has one now, `from` in that room's row.
 
 ## The original game's places
 
