@@ -96,15 +96,16 @@ def elsewhere(zone, most=8):
         row = dict(line.partition(" ")[::2] for line in block.splitlines())
         if "detached" in row and row.get("HEAD"):
             loose[row["HEAD"]] = row["worktree"].replace("\\", "/").rsplit("/", 1)[-1]
-    out = []
-    for line in git("log", "--branches", *loose, "--not", "HEAD", "--no-merges", f"--max-count={most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", ".") or []:
+    out, every = [], ("--branches", "--remotes")                # a cloud session's branch is a remote one
+    for line in git("log", *every, *loose, "--not", "HEAD", "--no-merges", f"--max-count={3 * most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", ".") or []:
         sha, day, subject = line.split("\t", 2)
-        on = git("branch", "--contains", sha, "--format=%(refname:short)")
-        if not on and git("log", "--branches", "HEAD", "--max-count=1", "--fixed-strings", f"--grep={subject}", "--format=%h"):
-            continue                                            # carried over to a branch since, as a commit of its own
+        on = git("branch", "-a", "--contains", sha, "--format=%(refname:short)")
+        if any(subject == s for _sha, _day, _where, s in out) or git("log", "HEAD", "--max-count=1", "--fixed-strings", f"--grep={subject}", "--format=%h") or (
+                not on and git("log", *every, "--max-count=1", "--fixed-strings", f"--grep={subject}", "--format=%h")):
+            continue                                            # the same work, carried over as a commit of its own
         where = on[0] if on else next((f"NO BRANCH, only the worktree {name}" for head, name in loose.items() if git("merge-base", "--is-ancestor", sha, head) is not None), "?")
         out.append((sha, day, where, subject))
-    return out
+    return out[:most]
 
 
 def table(zone, live=None):
