@@ -101,9 +101,13 @@ played anywhere yet: each gets a scratch room before the blockout.
 
 For every clue, sign, landmark, carving and way on, write a `[[show]]` row: where it stands, how tall it is, the places it must
 be seen from, which side has to be read, and whether sunlight must fall on it. The check then puts it through the room's camera.
-It needs no drawing, only numbers you choose. Until a room has a plan, take its floor to lie from 800 west to 800 east (1,600
-each way on a wide canvas) and from 1,500 south to 300 north of the middle (`cave` to 400; `high` from 1,400 south to 700
-north): `zone.py rooms` starts every room there. What it catches cost the most afterwards:
+It needs no drawing, only numbers you choose; `py tools/zone.py sketch studies/<zone>` then draws them, each room through its
+own camera with the leader in it and the game's window marked. Look at the sheet: a subject that passes the check can still be a
+speck, or stand behind the player. With one function a room in `studies/<zone>/sketch.py` the posts become walls, stairs, water
+and light (the shapes: `tools/zonekit/sketch.py`), which is the cheapest look at size and mood there is. Until a room has a
+plan, take its floor to lie from 800 west to 800 east (1,600 each way on a wide canvas) and from 1,500 south to 300 north of the
+middle (`cave` to 400; `high` from 1,400 south to 700 north): `zone.py rooms` starts every room there. What it catches cost the
+most afterwards:
 
 - **The game shows 224 of a picture's 448 rows**, centred on the walker. On an interior's back wall, from 1,200 away, the check
   passes nothing above about 550 to 650, and less the nearer the wall stands to the camera. In its warnings rows count down from
@@ -148,6 +152,6 @@ north): `zone.py rooms` starts every room there. What it catches cost the most a
 3. Walk the door table in the order of the beats. Is every room used? Does the player cross the same hub too often with
    nothing new in it?
 4. Compare the counts with a real place of the same kind ([stock-zones.md](stock-zones.md)). A difference is fine; know why.
-5. Show the owner a page, not a list of files: the place in a paragraph, the beats, a table of rooms, what is new to build, and
-   at most four questions with your suggested answers. What they change goes into the README's table of decisions, with
-   what they turned down.
+5. Show the owner a page, not a list of files: the place in a paragraph, the beats, a table of rooms, the sheet of sketches,
+   what is new to build, and at most four questions with your suggested answers. What they change goes into the README's table
+   of decisions, with what they turned down.

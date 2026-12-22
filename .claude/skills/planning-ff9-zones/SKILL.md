@@ -1,6 +1,6 @@
 ---
 name: planning-ff9-zones
-description: Plan a themed zone of connected original rooms for FF9 (a village, a cave, a cliff monastery) before anything is built, and run the work that follows. Use when the user describes a setting for a new area, town, dungeon or campaign of from-scratch rooms and wants concept, story beats, rooms, cameras or an order of work; asks what is left on a zone such as Highgale Heights or Black Lantern Village; wants rooms handed to several agents; or for `tools/zone.py` (`new`, `check`, `rooms`, `status`, `builders`) and a `studies/<zone>/zone.toml`. Covers theme from one physical fact, the room table as data a program checks (gaps one could jump, things the game's window never shows, narrow pockets, doors past a later state, a boss far from a save), what a room can do, fights and rests, how real FF9 places are laid out, what to ask the owner, when to stop polishing. To build or paint one room see `building-ff9-zone-rooms`; for scenes and lines see `writing-ff9-zone-stories`; to fork real fields see `building-ff9-campaigns`.
+description: Plan a themed zone of connected original rooms for FF9 (a village, a cave, a cliff monastery) before anything is built, and run the work that follows. Use when the user describes a setting for a new area, town, dungeon or campaign of from-scratch rooms and wants concept, story beats, rooms, cameras or an order of work; asks what is left on a zone such as Highgale Heights or Black Lantern Village; wants rooms handed to several agents; or for `tools/zone.py` (`new`, `check`, `sketch`, `rooms`, `status`) and a `studies/<zone>/zone.toml`. Covers theme from one physical fact, the room table as data a program checks (gaps one could jump, things the game's window never shows, narrow pockets, doors past a later state, a boss far from a save), what a room can do, fights and rests, how the game lays places out, what to ask the owner, when to stop polishing. To build or paint one room see `building-ff9-zone-rooms`; for scenes and lines see `writing-ff9-zone-stories`; to fork real fields see `building-ff9-campaigns`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
@@ -27,6 +27,7 @@ From the repo root:
 ```
 py tools/zone.py new mill-valley --title "The Mill Valley" --prefix MV     # README.md and zone.toml, with ids and flags free here and in the game
 py tools/zone.py check studies/mill-valley                                 # run it after every change
+py tools/zone.py sketch studies/mill-valley                                # every room as plain blocks through its own camera, on one sheet
 py tools/zone.py rooms studies/mill-valley                                 # after the owner agrees: files for each room, ready to wire
 py tools/zone.py status studies/mill-valley                                # how far each room is, read from its files
 py tools/zone.py sizes vivi quina old_man                                  # how tall and wide the cast is, off the game's models
@@ -52,8 +53,8 @@ older READMEs are out of date), then follow *Picking up a zone half-way* in
    thing? Then three or four laws that hold in every room.
 5. **Rooms**, all of them, later states too, with what each picture must show, every gap in persons, and every two rooms that
    see each other.
-6. **Check, then show the owner** one page: the place, the beats, the table, what has never been built before, at most four
-   questions with your suggested answers.
+6. **Check, sketch, then show the owner** one page: the place, the beats, the table, the sheet of rooms, what has never been
+   built before, at most four questions with your suggested answers.
 7. **Build in the order of [running-the-work.md](references/running-the-work.md)**: scratch rooms, scene list, blockout, the
    owner plays it, briefs, two pilots, the rest, one review, lines and scenes.
 

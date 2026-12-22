@@ -23,7 +23,7 @@ if not (TOOLS / "zonekit").is_dir():
 if str(TOOLS) not in sys.path:
     sys.path.append(str(TOOLS))
 
-from zonekit import borrow, builders, checks, registry, scaffold, sizes, status, views  # noqa: E402
+from zonekit import borrow, builders, checks, registry, scaffold, sizes, sketch, status, views  # noqa: E402
 
 SOUND = '''
 [zone]
@@ -888,6 +888,61 @@ def test_people_are_known_by_name_and_strangers_refused():
     assert [sizes.model(n) for n in ("Quina", "geo_npc_f0_buc", "old_man")] == ["GEO_MAIN_F0_KUI", "GEO_NPC_F0_BUC", "GEO_NPC_F0_JJY"]
     with pytest.raises(registry.ZoneError, match="nobody is called"):
         sizes.model("the ferryman's aunt")
+
+
+def test_a_sketch_shows_the_plan_where_the_camera_has_it(tmp_path):
+    """The post of a [[show]] row stands on the canvas where ``Eye.at`` puts it, the game's window is framed round the leader, and a picture is
+    drawn with what lies nearer in front."""
+    pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+    d = _zone(tmp_path)
+    z = registry.load(d)
+    out = sketch.draw(z, ["start"])
+    assert out == d / "out" / "sketch.png" and Image.open(out).size == (384 + 20, 448 + 40 + 20)
+    p = sketch.picture(z, "start")
+    img, eye = p.image(), views.Eye(z.cameras["ext"])
+    assert p.stand == (0.0, -500.0, 0.0)
+    left, top = eye.window((0, -500, 0))
+    assert img.getpixel((200, int(top))) == (255, 255, 255)                      # the frame's upper edge
+    x, y = eye.at((0, 250, 300))
+    r, g, b = img.getpixel((round(x), round(y)))
+    assert r > 1.5 * g and r > 1.5 * b                                           # "the gate", 400 high at (0, 300)
+    q = sketch.Picture(z, "start")
+    q.box(-300, 300, -200, -100, 0, 800, "#00ff00")
+    q.box(-300, 300, 200, 300, 0, 800, "#ff0000")                                # behind it, drawn later
+    r, g, b = q.image().getpixel(tuple(round(v) for v in eye.at((0, -200, 300))))
+    assert g > r
+
+
+def test_a_zones_own_sketch_draws_its_rooms_and_their_other_pictures(tmp_path):
+    pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    d = _zone(tmp_path)
+    (d / "sketch.py").write_text("import math\nfrom math import cos\n\ndef hub(p):\n    p.dark(0.1)\n    p.lamp((0, 0, 400))\n    p.floor()\n    p.drum(0, 0, 200, 100, 0, 500, '#888888', lid='#444444')\n"
+                                 "    p.dome(400, 0, 150, 0, 200, '#336699')\n    p.stairs(-800, -400, -200, 0, 0, 300, 4, '#777777')\n    p.person(200, -600)\n    p.stand = (0, -900, 0)\n"
+                                 "    p.glow((0, -10, 400), '#ff9900', 300)\n\ndef hub__under_water(p):\n    hub(p)\n    p.water([(-3000, -3000, 200), (3000, -3000, 200), (3000, 3000, 200), (-3000, 3000, 200)])\n",
+                                 encoding="utf-8")
+    z = registry.load(d)
+    assert [(k, more, fn is None) for k, more, fn in sketch.scenes(z)] == [("start", "", True), ("hub", "", False), ("hub", "under water", False), ("cave", "", True),
+                                                                          ("hub_after", "", True)]
+    dry, wet = (sketch.picture(z, "hub", fn) for k, _more, fn in sketch.scenes(z) if k == "hub")
+    assert dry.stand == (0.0, -900.0, 0.0) and abs(dry.rgb - wet.rgb).max() > 0.1
+    with pytest.raises(registry.ZoneError, match="no room is called attic"):
+        sketch.draw(z, ["attic"])
+
+
+def test_a_sketch_of_a_drawn_room_has_its_floor_doors_and_people(tmp_path):
+    pytest.importorskip("scipy")
+    pytest.importorskip("PIL")
+    d = _zone(tmp_path)
+    for rel, text in _drawn("cave", 'P.npc("Moss", (300, 0), 0)', 'P.event("stone", L.rect(400, -50, 500, 50))').items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_text(text, encoding="utf-8")
+    p = sketch.picture(registry.load(d), "cave")
+    assert [w for _at, w, _c in p.words] == ["Moss"] and p.stand[:2] == (0.0, -500.0)
+    img, eye = p.image(), p.eye
+    r, g, b = img.getpixel(tuple(round(v) for v in eye.at((-740, -500, 3))))     # the door in the west, blue
+    assert b > r
 
 
 def test_a_scene_counts_as_wired_by_its_id_and_title():

@@ -6,6 +6,7 @@ Heights). The method is the skill ``planning-ff9-zones``; this is the part of it
 
     py tools/zone.py new <folder-name> --title "The Glass Flats" --prefix GF     the plan's two files, ids and flags looked up
     py tools/zone.py check  studies/<zone> [--room KEY] [--no-floors]            every fault it can see; exit 1 on an error
+    py tools/zone.py sketch studies/<zone> [KEY ...] [--png FILE]                every room as plain blocks through its camera, on one sheet
     py tools/zone.py rooms  studies/<zone> [KEY ...]                             the files the rooms start from, plan agreed
     py tools/zone.py dry    studies/<zone> KEY [--png FILE]                      a blockout scene drawn flat, without Blender
     py tools/zone.py status studies/<zone>                                       how far each room is, read from its files
@@ -46,6 +47,10 @@ def main(argv=None):
     p.add_argument("zone")
     p.add_argument("--room", action="append", help="look at these rooms' floors only")
     p.add_argument("--no-floors", action="store_true", help="leave the rooms' ground plans alone (quicker)")
+    p = sub.add_parser("sketch", help="draw every room of the plan as plain blocks")
+    p.add_argument("zone")
+    p.add_argument("key", nargs="*")
+    p.add_argument("--png")
     p = sub.add_parser("rooms", help="write the files the rooms start from")
     p.add_argument("zone")
     p.add_argument("key", nargs="*")
@@ -85,6 +90,10 @@ def main(argv=None):
         if a.do == "dry":
             from zonekit import dryblock
             return dryblock.draw(zone, a.key, a.png)
+        if a.do == "sketch":
+            from zonekit import sketch
+            print(f"wrote {sketch.draw(zone, a.key, a.png)}")
+            return 0
         if a.do == "check":
             for key in a.room or ():
                 if key not in zone.rooms:
