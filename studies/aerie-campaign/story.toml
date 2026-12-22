@@ -586,7 +586,7 @@ lines = [
   {who = "Steiner", say = "Signal them WHAT, Captain?"},
   {who = "Hilde", say = "The only thing we have to say. We mean no harm."},
   {who = "Hilde", say = "Rill can bring Mother Ondine to the shrine, and I'll meet her there."},
-  {who = "Freya", say = "I will go with you. But not for your sake, Captain."},
+  {who = "Freya", say = "It's too late to ask them for forgiveness, Captain. But you can still tell them the truth. I will go with you."},
   {who = "Steiner", say = "As will I. I once called Burmecia a foreign matter."},
   {who = "Hilde", do = "turns away", say = "...I told Rill we were deserters. I never said what we did first."},
   {who = "Freya", do = "still", say = "Rill should hear it before anyone."},
@@ -646,7 +646,7 @@ room = "HG_BELLLOFT"
 cast = ["Ondine", "Corvin", "Rill"]
 lines = [
   {who = "Ondine", do = "at the telescope", say = "Three flashes, and then nothing."},
-  {who = "Corvin", say = "Their airships did the same over the city. The fires started soon after."},
+  {who = "Corvin", say = "I saw lights like that the day the black mages came. The fires started soon after."},
   {who = "Rill", do = "runs up the stair", say = "Mother Ondine! Mother, they want to meet you! They say they mean no harm, and─"},
   {who = "Corvin", do = "turns", say = "Who says?"},
   {who = "Rill", do = "steps back", say = "...Sir. I didn't know you were here."},
@@ -695,6 +695,8 @@ cast = ["Lotte", "Freya"]
 player = "Steiner"
 lines = [
   {who = "Lotte", do = "turns to `airship_rises`", say = "Sir! Ma'am! There's a ship! It's coming up out of the Mist!"},
+  {who = "Steiner", say = "Impossible! The Mist engines have all stopped!"},
+  {who = "Lotte", say = "Not here, sir! There's still Mist under this cliff!"},
   {who = "Steiner", say = "Is it one of yours?"},
   {who = "Lotte", say = "We only had the Thistle, sir, and we built this tower out of her."},
   {who = "Lotte", say = "It's flying red and gold... Those are the old queen's colors!"},
@@ -720,14 +722,15 @@ lines = [
   {who = "Hilde", say = "Commander Eisenhild. The war's over. Go home."},
   {who = "Eisenhild", say = "You are still deserters, and deserters hang."},
   {who = "Steiner", say = "They have been pardoned! By order of Queen Garnet!"},
-  {who = "Eisenhild", do = "turns to Steiner", say = "I don't take orders from that girl. ...But I should thank you, Captain Steiner."},
+  {who = "Eisenhild", say = "Beatrix may kneel to that girl. I won't."},
+  {who = "Eisenhild", do = "turns to Steiner", say = "...But I should thank you, Captain Steiner."},
   {who = "Steiner", say = "Thank me? Whatever for?"},
-  {who = "Eisenhild", say = "We searched for a year. In the end we only had to follow you."},
-  {who = "Eisenhild", do = "turns to Hilde", say = "Your mirror showed us the rest of the way."},
+  {who = "Eisenhild", say = "The Mist cleared, and our ship was stranded down there. Then you walked right past us to the lift."},
+  {who = "Eisenhild", do = "turns to Hilde", say = "And your mirror showed us the rest of the way."},
   {who = "Steiner", do = "gakkuri", say = "You followed... me?"},
   {who = "Freya", do = "walks to him", say = "Not now, Steiner! They haven't taken anyone yet!"},
   {who = "Eisenhild", say = "I want the captain alive. The rest don't matter."},
-  {who = "Steiner", do = "kamae_swd_1", say = "You will take NO ONE! Not while I am standing here!"},
+  {who = "Steiner", do = "kamae_swd_1", say = "You villain! You will take NO ONE! Not while I am standing here!"},
 ]
 
 [[scene]]
@@ -750,7 +753,7 @@ lines = [
   {who = "Hilde", say = "Margit, leave the forge."},
   {who = "Margit", say = "Leave it? It took me three months to build!"},
   {who = "Hilde", say = "Margit."},
-  {who = "Margit", say = "...I'm going, I'm going."},
+  {who = "Margit", say = "...Yes, ma'am."},
   {who = "Freya", say = "Corvin saw that signal. If your whole camp comes over the cable, he'll think it's an attack."},
   {who = "Steiner", say = "You must go first, Freya! They will listen to you!"},
   {who = "Freya", say = "The winch takes two. If deserters stay behind to turn it, the hunters will hang them."},
@@ -785,7 +788,7 @@ lines = [
   {who = "Steiner", do = "get_ltt", say = "I shall put it in her hands myself. You have my word."},
   {who = "Lotte", do = "walks to `basket`", say = "Thank you, sir. Please don't get it wet."},
   {direction = "the last basket goes over; Steiner wrenches the crank off the winch"},
-  {who = "Steiner", say = "They will not be using this!"},
+  {who = "Steiner", say = "Hmph! They will not be using this!"},
   {who = "Freya", say = "That's the last of them. I'll lead from here."},
   {who = "Steiner", do = "salute", say = "Lead on, Sir Freya."},
 ]
@@ -813,10 +816,10 @@ lines = [
   {who = "Freya", say = "Corvin, these are the people who have fed you all year."},
   {who = "Corvin", say = "So I'm told. What do they want for it?"},
   {who = "Hilde", do = "walks one step forward", say = "Nothing. We owed it to you."},
-  {who = "Hilde", say = "We were at Burmecia. My company stormed the north gate. We burned what we were ordered to burn."},
+  {who = "Hilde", say = "We were at Burmecia. We came in by the north gate, behind the black mages, and burned what we were ordered to burn."},
   {direction = "the knights' spears come up: `kamae` on both knights"},
   {who = "Rill", do = "turns to Hilde", say = "...You said you were deserters."},
-  {who = "Hilde", say = "We are. That came after. I was going to tell you today, Rill."},
+  {who = "Hilde", say = "We are. They ordered us on to Cleyra, and we ran. I was going to tell you today, Rill."},
   {who = "Corvin", say = "Come away from her, Rill."},
   {who = "Rill", do = "long wait; walks out and stands in front of Hilde, facing Corvin", say = "No, sir."},
   {who = "Rill", say = "I heard what she did. I don't know what to... But I know them, sir. Please don't."},
@@ -846,11 +849,11 @@ room = "HG_SHRINE"
 cast = ["Eisenhild", "Corvin", "Rill", "Hilde", "Konrad", "Margit", "Ondine", "Lotte", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Eisenhild", say = "You there, the Burmecians! I have no quarrel with you. Hand over the deserters and we'll go."},
+  {who = "Eisenhild", say = "Stand aside, rats. I only want the deserters."},
   {who = "Corvin", do = "looks at Hilde; long wait", say = "...An hour ago, I might have."},
   {who = "Corvin", say = "But you burned my city, and at least this lot are sorry for it."},
   {who = "Eisenhild", say = "You can hang with them."},
-  {who = "Steiner", do = "walks to Freya's side", say = "Commander! You will not lay a hand on these people!"},
+  {who = "Steiner", do = "walks to Freya's side", say = "How dare you! You will not lay a hand on these people!"},
 ]
 
 [[scene]]
@@ -871,8 +874,9 @@ player = "Freya"
 lines = [
   {who = "Eisenhild", do = "on one knee", say = "You can't do this... The law..."},
   {who = "Steiner", say = "The law is Queen Garnet's now, Commander. And she has pardoned them."},
-  {who = "Lotte", do = "points over the gorge", say = "Their ship! It's leaving! It's leaving without her!"},
-  {who = "Hilde", say = "...Put them on the lift. The queen can decide what to do with them."},
+  {who = "Lotte", do = "points over the gorge", say = "Their ship! It's going back down into the Mist without her!"},
+  {who = "Steiner", say = "It can go no farther than the Mist does. My knights will see to it."},
+  {who = "Hilde", say = "Then put the commander on the lift. The queen can decide what to do with her."},
   {who = "Steiner", say = "Not until my knights are waiting at the bottom. I'll have a moogle carry word."},
   {who = "Corvin", say = "I'll work the winch. I'd like to see them off."},
   {who = "Ondine", do = "turns to the cut bridge", say = "That bridge, Captain. Was it you who cut it?"},
@@ -901,7 +905,7 @@ lines = [
   {who = "Konrad", say = "...No. How would you tie it?"},
   {who = "Corvin", say = "Give me the rope."},
   {who = "Steiner", say = "Nine days they've been at this!"},
-  {who = "Freya", say = "The first day, they weren't speaking."},
+  {who = "Freya", say = "They were on opposite sides in the old wars, too. The first day, they weren't speaking."},
   {who = "Steiner", do = "stamps on a plank", say = "They have put half their ship into this bridge!"},
   {who = "Freya", say = "They said they wouldn't be needing it."},
 ]
@@ -926,8 +930,10 @@ lines = [
   {who = "Konrad", say = "I've polished this helmet every morning since we came here. I couldn't tell you why. Habit, I suppose."},
   {who = "Konrad", do = "takes the helmet off: a gesture, his model stays (owner)", say = "I don't think I'll be wearing it again."},
   {who = "Steiner", say = "But, sir! You are a Knight of Pluto!"},
-  {who = "Konrad", say = "I was. And you're their captain. Look after them."},
-  {who = "Steiner", do = "salute", say = "...Yes, sir!"},
+  {who = "Konrad", say = "I was. Are they still as hopeless as we were?"},
+  {who = "Steiner", say = "...They do their best, sir!"},
+  {who = "Konrad", say = "Look after them, Captain."},
+  {who = "Steiner", do = "salute"},
 ]
 
 [[scene]]
@@ -948,8 +954,11 @@ lines = [
   {who = "Hilde", do = "at the stove", say = "Come in, Captain. I won't be a moment."},
   {who = "Hilde", do = "animation: puts the orders in", say = "My orders for Burmecia. I've been meaning to do this for months."},
   {who = "Hilde", say = "Rill came by this morning. Wouldn't say a word to me. ...Left me some firewood, though."},
+  {who = "Hilde", say = "Does General Beatrix know I'm alive?"},
+  {who = "Steiner", do = "look_surprised_1", say = "N-Not yet! I shall tell her myself. She turned against Queen Brahne too, in the end."},
+  {who = "Hilde", say = "Did she? ...I'm glad."},
   {who = "Hilde", do = "walks to the table, picks up the pardon", say = "Is this still good?"},
-  {who = "Steiner", say = "Of course it is! It bears the royal seal! Will you be returning to Alexandria, then?"},
+  {who = "Steiner", say = "Of course it is! It bears the royal seal! Will you be returning, then? There is much of Alexandria to rebuild."},
   {who = "Hilde", say = "No. I'm staying here. But it's nice to know I could go."},
 ]
 
@@ -1006,9 +1015,13 @@ lines = [
   {who = "Corvin", do = "walks to Freya", say = "I'm coming down with you, Freya. Rill as well, and the Elder. He wants his granddaughter to see the rain."},
   {who = "Freya", say = "You told me there was nothing left to go home to."},
   {who = "Corvin", say = "There may not be. I would still like to see it."},
+  {who = "Corvin", say = "Did you ever find Fratley?"},
+  {who = "Freya", say = "...I did. He doesn't remember me."},
+  {who = "Freya", say = "But he remembers how to jump."},
+  {who = "Corvin", say = "Then I taught him something."},
   {who = "Freya", say = "And the others?"},
   {who = "Corvin", say = "They'd rather stay. They've gotten used to it up here."},
-  {who = "Freya", say = "...Tell them they may follow whenever they wish."},
+  {who = "Freya", say = "...Tell them our people are gathering in Lindblum, if they change their minds."},
 ]
 
 [[scene]]
@@ -1053,7 +1066,7 @@ label = "the letter"
 room = "HG_CLOISTER"
 requires = ["ondine_asked"]
 lines = [
-  {who = "Mobell", say = "Dear Mothie, two people came up in the lift today, kupo! A Burmecian lady and a knight who shouts. Everybody's upset. Should I tell them about you? Write back soon, kupo!"},
+  {who = "Mobell", say = "From Mobell to Mothie. Two people came up in the lift today! Kupo! A Burmecian lady and a knight who shouts. Everybody's upset! Should I tell them about you? Kupo?"},
 ]
 
 [[ate.part]]
@@ -1061,7 +1074,7 @@ label = "the reply"
 room = "HG_YARD"
 requires = ["konrad_met"]
 lines = [
-  {who = "Mothie", say = "Dear Mobell, don't tell them yet, kupo! The knight who shouts is here now, and the captain looks like she's going to be sick. P.S. Lotte loves the wind chime."},
+  {who = "Mothie", say = "From Mothie to Mobell. Don't tell them yet! Kupo! The knight who shouts is here now, and the captain looks like she's going to be sick. Lotte loves the wind chime! Kupo!"},
 ]
 
 [[ate]]
@@ -1159,7 +1172,7 @@ where = "the top landing (return)"
 requires = ["evac_ordered"]
 requires_clear = ["standoff_done"]
 lines = [
-  {who = "Steiner", say = "I should have noticed an entire airship behind us!"},
+  {who = "Steiner", say = "We walked right past them, Freya! An entire airship!"},
   {who = "Freya", say = "It was under the Mist. I didn't see it either."},
 ]
 
@@ -1185,8 +1198,9 @@ requires_clear = ["standoff_done"]
 lines = [
   {who = "Freya", say = "I wanted to strike her, Steiner. In that cabin."},
   {who = "Steiner", say = "But you did not."},
-  {who = "Freya", say = "I once wanted to strike Beatrix, too."},
-  {who = "Steiner", say = "...I know. I was there."},
+  {who = "Freya", say = "Beatrix once asked my people to forgive her. I told her it was too late."},
+  {who = "Steiner", say = "...I remember."},
+  {who = "Freya", say = "I told her she could still help, too."},
 ]
 
 [[talk]]
