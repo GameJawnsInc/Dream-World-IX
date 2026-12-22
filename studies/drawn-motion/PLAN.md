@@ -4,8 +4,8 @@
 ten code flags (31713), the Drill Yard's two pennants (31711), the Spur Gate's pennant (31710), the Offering Shrine's blue rag (31706).** The kit has
 `[[tile_animation]]` ([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)):
 a loop of painted pictures. The census ([`census.py`](census.py), its numbers in [`census.tsv`](census.tsv)) read every
-stock room, and the block starts a loop the way the game does. Rung 4, the Gate's leaves
-as a door, opens and shuts in a scratch copy (30989); the real Gate still stands open and waits for the owner.
+stock room, and the block starts a loop the way the game does. Rung 4 is done too: the
+Spur Gate's doors (31710) are shut until the first scene there is over, and swing open at its end.
 [`preview_pennant.py`](preview_pennant.py) is a mock-up of the first flag made from the committed art; it also writes the
 pictures and the row a room would ship.
 
@@ -187,7 +187,7 @@ unchanged. (The room's exits were left out of that copy: their template comes fr
 | 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Its tests and the schema check pass on the PC, with the game's own template | done |
 | 2 | **Bench ★ DONE**: the tower's pennant in a scratch copy of the room (30989), not in 31713. It loops, it is there again after a reload and after a battle, and nothing flashes on entry ([below](#rung-2-the-pennant-in-the-game)) | done |
 | 3 | **★ DONE**: the real tower, its code flags, the Yard's two, the Gate's pennant and the Shrine's rag ([below](#rung-3-the-real-tower)) | patches in the cloud, renders and builds on the PC |
-| 4 | **The gate ★ WORKS IN A SCRATCH COPY** (30989): the kit plays a painted door in our own rooms, the four pictures are made, the floor opens and shuts with it ([below](#rung-4-the-gate)). Left: how it opens in the real room, which is the story's to say (scene S11) | done but for the owner's word |
+| 4 | **The gate ★ DONE**: the kit plays a painted door in our own rooms, a scene can open it, and the real Spur Gate opens at the end of its scene S11 ([below](#rung-4-the-gate)) | done |
 
 ### Rung 2: the pennant in the game
 
@@ -290,10 +290,14 @@ where a player opens and shuts it with a press:
 - Through the open gate he walks into the Drill Yard.
 - Overlays: 65 of 256.
 
-**Left for the real room.** The brief calls it "a barred gate", and S11, the first arrival, ends with the sentry writing out her
-form; after it she says "You can go in, Captain". So: shut until S11, opened at its end, open from then on. For that a scene
-needs a step that pulls a mechanism, which the kit does not have (a `[[choice]]`, an `[ate]` option and a press zone can), and
-S11 itself is written but not wired. The bar still leans outside by the east post, so this is a gate pulled to, not barred.
+**In the real room** (31710; the owner's word: after the form scene). The gate is shut when the party first comes up the Walk and
+all through S11. When Steiner has given his name for the form, the sentry turns to the gate and salutes, and it opens; it is
+open on every visit after that ([`../aerie-campaign/checks/play_s11.py`](../aerie-campaign/checks/play_s11.py)).
+
+- **A scene opens it** with a new step, `{ mechanism = "gate" }`: what a press or a menu would run, inside the scene.
+- **One flag, `gate_met`, is both** "the scene has played" and "the gate is open". With two, a mismatch would leave a player
+  before a shut gate with nothing to open it.
+- The bar still leans outside by the east post, as painted: a gate pulled to, not barred.
 
 Rung 0 changed no default and no op. It changed what the kit says: 128 is the commonest rate, not "the game's own", and
 two flags are not meant to start on different pictures.
@@ -326,6 +330,6 @@ art, so `out/` is ignored by git and stays on the PC. It reads the game as it sh
   scene and a compiled script built with known answers, and of 816 real rooms (70 and 1805 have no scene to read), twice
   with the same bytes. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a room and plays its files through a transcription of the engine's rules, on a stand-in script and on the game's own.
 - Checked in the game: rungs 2 and 3, on one PC: the tower, its copy, the Yard, the Gate and the Shrine, there with a person
-  behind the cloth; and rung 4's copy of the Gate. The mock-up GIF's colours are slightly reduced by the format.
+  behind the cloth; and the Spur Gate's doors, in a copy and in the real room. The mock-up GIF's colours are slightly reduced by the format.
 - Not checked: another PC, and by ear: nobody has listened to the gate's sound. Of stock's flags only 851's were timed
   on the screen; the other numbers are read from the files.

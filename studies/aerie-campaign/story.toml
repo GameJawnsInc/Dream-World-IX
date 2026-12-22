@@ -462,7 +462,8 @@ sets = ["gate_met"]
 staging = """
 - **Starts:** first entry (`gate_met` clear). Sets `gate_met`.
 - **Cast:** Sentry, Freya (NPC), player (Steiner).
-- **Staging:** the Sentry sees Steiner coming up the ramp from the watch platform and panics. Steiner marches to the gate (`ramp_head`, then `gate`) and announces himself."""
+- **Staging:** the Sentry sees Steiner coming up the ramp from the watch platform and panics. Steiner marches to the gate (`ramp_head`, then `gate`) and announces himself.
+- **The gate** is shut when they arrive and all through the scene. At its end the Sentry turns to it and salutes, and it opens (owner, 2026-12-22); it stays open."""
 room = "HG_GATE"
 cast = ["Gate Sentry", "Freya"]
 player = "Steiner"

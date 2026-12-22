@@ -5,9 +5,10 @@
     py tools/play.py studies/drawn-motion/bench/gate_bench.py                        # play it
     py studies/drawn-motion/bench/read_gate.py <the run's folder>                    # judge the frames
 
-The copy (``out/``, ignored by git) is HG_GATE with another id, the gate's two rows, and ``[encounter]`` with rate 0: no
+The copy (``out/``, ignored by git) is HG_GATE with another id, without its scene S11, and with ``[encounter]`` at rate 0: no
 random fights, but a room that can fight gets the kit's after-battle handler, which has to draw the door again. Here the
-gate is a TOGGLE a player presses, so that one run sees it open and shut. How it opens in the real room is the owner's to say.
+gate is a TOGGLE a player presses, so that one run sees it open and shut. In the real room S11 opens it, for good
+(../../aerie-campaign/checks/play_s11.py).
 
 The run: arrive (shut); walk at it (the floor stops him); press (it opens); load the room again (open); a fight (open when
 the room comes back); press (it shuts), walk at it again; load the room again (shut); press, and walk through into the Yard.
@@ -22,59 +23,35 @@ HERE = Path(__file__).resolve().parent
 STUDY, ROOT = HERE.parent, HERE.parents[2]
 GATE = ROOT / "studies" / "aerie-campaign" / "HG_GATE"
 ROOM = STUDY / "out" / "gate_door"
-COPY, FIGHT, YARD, FLAG = 30989, 67, 31711, 10481          # 67: a lone Goblin; the flag: the second of the room's own block
+COPY, FIGHT, YARD = 30989, 67, 31711                       # 67: a lone Goblin
 SLOW = 0.2
 STAND, NORTH = (250.0, -60.0), 112.0                       # before the gate, inside its press zone; where the shut floor ends
 
-ROWS = '''
-[[flag]]
-name = "gate_open"
-index = {flag}
-
-[[tile_animation]]
-name = "gate"
-images = ["art/gate_0.png", "art/gate_1.png", "art/gate_2.png", "art/gate_3.png"]
-position = {position}
-size = {size}
-z = {z}
-
-[[mechanism]]
-name = "gate"
-flag = "gate_open"
-mode = "toggle"
+PULL = """mode = "toggle"
 zone = [[120, -160], [380, -160], [380, 100], [120, 100]]
 bubble = true
-sfx = 633
-anim = [{{ name = "gate", speed = 128, settle = "hidden" }}]
-show = [{leaves}]
-open = {{ zone = [[80, 112], [420, 112], [420, 600], [80, 600]] }}
-
-[encounter]
-scene = {fight}
-freq = 0
-'''
+sfx = 633"""
 
 
 def make():
     import re
-    import subprocess
-    sys.path.insert(0, str(GATE.parent / "artpass"))
     shutil.rmtree(ROOM, ignore_errors=True)
     shutil.copytree(GATE / "art", ROOM / "art")
-    said = subprocess.run([sys.executable, str(GATE.parent / "artpass" / "gate_leaves.py"), "--into", str(ROOM / "art")],
-                          capture_output=True, text=True, check=True).stdout
-    row = dict(re.findall(r"^(position|size|z) = (.+)$", said, re.M))
-    scene = (GATE / "hg_gate.scene.toml").read_text(encoding="utf-8")
     logic = (GATE / "hg_gate.field.toml").read_text(encoding="utf-8")
-    for old, new in (("id = 31710\n", f"id = {COPY}\n"), ('name = "HG_GATE"\n', f'name = "TEST{COPY}"\n')):
-        assert logic.count(old) == 1, old
-        logic = logic.replace(old, new)
-    leaves = ", ".join(f'"{m}"' for m in re.findall(r'image = "(art/front_leaves__\d+\.png)"', scene))
-    logic += ROWS.format(flag=FLAG, fight=FIGHT, leaves=leaves, **row)
-    (ROOM / "gate_door.scene.toml").write_text(scene, encoding="utf-8")
+
+    def swap(pattern, new, flags=0):
+        nonlocal logic
+        logic, n = re.subn(pattern, lambda _m: new, logic, flags=flags)
+        assert n == 1, (pattern, n)
+    swap(r"^id = 31710$", f"id = {COPY}", re.M)
+    swap(r'^name = "HG_GATE"$', f'name = "TEST{COPY}"', re.M)
+    swap(r"^\[\[cutscene\]\]\n.*?^\]\n", "", re.M | re.S)          # no S11 here: a press works the gate, both ways
+    swap(r"^sfx = 633\b", PULL, re.M)
+    logic += f"\n[encounter]\nscene = {FIGHT}\nfreq = 0\n"
+    (ROOM / "gate_door.scene.toml").write_text((GATE / "hg_gate.scene.toml").read_text(encoding="utf-8"), encoding="utf-8")
     (ROOM / "gate_door.field.toml").write_text(logic, encoding="utf-8")
     shutil.copy(GATE / "walkmesh.obj", ROOM)
-    print(said + str(ROOM / "gate_door.field.toml"))
+    print(ROOM / "gate_door.field.toml")
 
 
 # ------------------------------------------------------------------------------------------------ in the game
