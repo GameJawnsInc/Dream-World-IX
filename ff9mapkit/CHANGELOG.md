@@ -9,7 +9,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 - `[[tile_animation]]` plays a list of pictures over the background in a loop: a flag in the wind, a fire. It is the
   game's own flip-book, started with the same three script ops, on every entry and after a battle, at the rate the game's
-  loops use most (15 pictures a second). For fields that ship their own art. Not yet seen in the game.
+  loops use most (15 pictures a second). For fields that ship their own art. Seen in the game on a
+  test copy of a room: it loops at the same speed as the game's own flag and is back after a reload and a battle.
 - `build` and `lint` refuse a scene of more than 256 overlays. The game numbers them in one byte, so the 257th silently
   replaced the first layer, the whole picture. Before, only a room with a `[[gauge]]` was checked.
 
