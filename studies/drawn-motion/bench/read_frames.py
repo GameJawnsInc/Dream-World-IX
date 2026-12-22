@@ -4,7 +4,7 @@
 
 Each frame's patch of screen is compared with what the room must look like there with picture 0..7, with no pennant, and
 with all eight at once (a loop that never started), all three made from the room's own art by preview_pennant.composite.
-Brightness is fitted first, so a frame in a fade still reads. ``--self-test`` judges made-up frames with known answers.
+Brightness is fitted first, so a frame in a fade still reads, down to where it is called dim: look at those yourself. ``--self-test`` judges made-up frames with known answers.
 Stock's flags (field 851) have no such pictures here. Their frames are only compared with each other: where the patch of
 screen changes, a new picture has come up. The speed is counted from the times the frames were written.
 """
@@ -63,6 +63,8 @@ def judge(arr, want):
     if arr.mean() < 4 or arr.std() < 1.5:
         return "black", 0.0, 1.0
     fits = sorted((misfit(arr, w), k) for k, w in want.items())
+    if fits[0][0] > 0.7:                                 # the last steps of a fade: too dark to tell the shapes apart
+        return "dim", fits[0][0], fits[1][0]
     return fits[0][1], fits[0][0], fits[1][0]
 
 
