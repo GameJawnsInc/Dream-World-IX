@@ -337,6 +337,21 @@ def test_check_is_clear_about_two_doors_on_one_spot(tmp_path, gates, second):
     assert not [m for m in B.lint_region_overlaps(_project(tmp_path, body)) if "gateway" in m]
 
 
+def test_which_of_two_doors_on_one_spot_answers_is_an_accident_of_the_room(tmp_path):
+    """Why no advice about the pair can be right: the engine asks the region armed FIRST, and an NPC in the same room
+    turns that order round (Main_Init's fillers are taken in turn, everything past them goes in at its start)."""
+    from ff9mapkit import eventscan
+    pair = "".join(ROW.format(to=to, zone=", ".join(CORNERS), gate="") for to in (30005, 30006))
+
+    def first(sub, extra=""):
+        eb = _eb(tmp_path / sub, pair + extra)
+        slots = {g["entry"]: g["to"] for g in eventscan.scan_gateways(eb.data)}
+        return next(slots[i.imm(0)] for i in eb.instrs(eb.entry(0).func_by_tag(0)) if i.op == 0x08 and i.imm(0) in slots)
+
+    assert first("alone") == 30005
+    assert first("npc", '[[npc]]\nname = "g"\npreset = "vivi"\npos = [-800, -900]\n') == 30006
+
+
 def test_overlapping_doors_that_are_not_one_spot_are_still_reported(tmp_path):
     body = (ROW.format(to=30005, zone=", ".join(CORNERS), gate="")
             + ROW.format(to=30006, zone="[-100, -100], [300, -100], [300, -400], [-100, -400]", gate=""))

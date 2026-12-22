@@ -2,7 +2,8 @@
 #   north : to 30972 by entrance 2; to 30973 once "bells_down" is set (same entrance), by entrance 4 once "dawn" is
 #   east  : locked until "gate_key" ("It's locked."), writes "passed" on the way out, turns with "bells_down" too
 #   west  : THE OLD FORM, wrong on purpose (Check warns): two doors on one spot under opposite gates on "old_form".
-#           The control for "a shut door still answers": with the flag set, neither leads anywhere.
+#           The control for "a shut door still answers": one of the two is dead. In this room it is the first: before
+#           the flag the spot leads nowhere (which one it is depends on what else the room holds, not on the rows)
 #   south-west : a scene that ends in 30973 at entrance 3, the one it names
 #   south-east : the same scene naming none: it lands where the last door used points
 # Barrels mark the zones. Walked by studies/later-doors/later_doors_check.py. Deploy:

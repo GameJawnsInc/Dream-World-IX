@@ -1399,8 +1399,9 @@ later = [
 - It works on a `--verbatim` fork too, for a door you add.
 
 **Two gateways on one spot do not work, whatever flags they carry.** The game asks only the first zone that holds the
-player, and a shut gate still answers. **Check** warns about two rows with the same corners, and about a `later` row
-that can never win. This is the game's own shape as well: one zone, and a script that picks the exit.
+player, and a shut gate still answers, so one of the two never opens. Which one depends on what else is in the room:
+adding an NPC can swap them. **Check** warns about two rows with the same corners, and about a `later` row that can
+never win. This is the game's own shape as well: one zone, and a script that picks the exit.
 
 **Two placements Check warns about.** On a fork, a zone that overlaps one of the original room's own doors: that door
 still works and can take the player first, so move the zone, or `retarget` that door to your room. (Walk-on `[[event]]`

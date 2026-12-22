@@ -11,6 +11,8 @@ What has to hold, walked rather than read:
   somewhere, `later` would not be needed and the docs would be wrong.
 
     py tools/play.py studies/later-doors/later_doors_check.py --field 30971
+
+35 of 35 in 121 s, every arrival 0 units off its row; the old pair led nowhere before its flag and to 30973 after.
 """
 from ff9mapkit.content.doorface import region_contains
 
