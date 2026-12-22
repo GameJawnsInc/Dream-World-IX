@@ -1071,6 +1071,66 @@ def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
         assert words in said and "Traceback" not in said, said
 
 
+WALK = """
+import json, os, sys, types
+os.environ.update(HG_ROOM="start", HG_ONLY="doors")
+sys.path.insert(0, "blockout")
+import walk_room as W
+LEADS = json.loads(sys.argv[1])                                 # door -> [[flag or 0, the room's id], ...]: what the game does, not what the files say
+
+class Game:
+    game_path, flags, checks = ".", set(), []
+    state = types.SimpleNamespace(field_id=0, player_x=0, player_y=0, player_z=0, player_model="x")
+    def flag(self, bit, value=True): (self.flags.add if value else self.flags.discard)(bit)
+    def check(self, ok, what, detail=""): self.checks.append([bool(ok), what])
+    def warp(self, fid, entrance=0): self.state.field_id = fid; return self.state
+    def wait_control(self, timeout=0): return self.state
+    def shot(self, name): return name
+    def route_cross(self, x, z, expect=None, zone=None, **_):
+        name = next(g["name"] for g in DOORS if g["zone"] == zone)
+        self.state.field_id = [to for flag, to in LEADS[name] if not flag or flag in self.flags][-1]
+        key = next(k for k in W.RM.ORDER if W.RM.ROOMS[k]["id"] == self.state.field_id)
+        at = W.RM.Room(key).plan().P.arrivals[next(int(g["entrance"]) for g in DOORS if g["name"] == name)][0]
+        self.state.player_x, self.state.player_z = at
+    def __getattr__(self, name): return lambda *a, **k: None
+
+DOORS = W.tomllib.load(open(W.RM.Room("start").scene_toml, "rb"))["gateway"]
+W.prior_of = W.walkmesh_of = lambda g, room: None
+W.region_goal = lambda wm, zone: (0, 0)
+W.registered_ids = lambda g: {int(n) for n in json.loads(sys.argv[2])}
+W.height_reading = lambda g, st, plan, what: (0, 0)
+g = Game()
+W.run(g)
+print(json.dumps({"checks": g.checks, "left": sorted(g.flags), "doors": json.load(open(W.RM.Room("start").out / "walk_doors.json"))["doors"]}))
+"""
+
+
+def test_the_room_walk_goes_through_a_door_in_each_of_its_turns(tmp_path):
+    """A stand-in for the game plays the doors. The walk raises each flag that turns one, expects the later room, and clears the flags again."""
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    for key in z.rooms:
+        _tool(z, "blockout/hm.py", "wire", "--room", key)
+    flood, every = next(f["index"] for f in z.flags if f["name"] == "flood"), [r["id"] for r in z.rooms.values()]
+
+    def walk(leads, ids=every):
+        return json.loads(_tool(z, "-c", WALK, json.dumps(leads), json.dumps(ids)).splitlines()[-1])
+    got = walk({"to_hub": [[0, 32001], [flood, 32003]]})
+    assert got["checks"] == [[True, "start door to_hub: lands in ZT_HUB on its entrance-1 arrival"], [True, f"start door to_hub flag {flood}: lands in ZT_HUB_AFTER on its entrance-1 arrival"]]
+    assert got["left"] == [] and [(d["to"], d["flags"]) for d in got["doors"]] == [(32001, []), (32003, [flood])]
+    assert [ok for ok, _what in walk({"to_hub": [[0, 32001]]})["checks"]] == [True, False]                       # a door that does not turn in the game
+    assert [d.get("skipped") for d in walk({"to_hub": [[0, 32001]]}, every[:3])["doors"]] == [None, "not deployed"]
+    logic = z.file("start", "toml")
+    text = logic.read_text(encoding="utf-8")
+    logic.write_text(text.replace('name = "to_hub"\n', f'name = "to_hub"\nrequires_flag_clear = {flood}\n'), encoding="utf-8")      # shut for good by the same flag
+    assert [d.get("skipped") for d in walk({"to_hub": [[0, 32001]]})["doors"]] == [None, "shut by then"]
+    logic.write_text(text, encoding="utf-8")
+    hub = z.file("hub", "toml")
+    hub.write_text(hub.read_text(encoding="utf-8") + f'\n[[cutscene]]\nrequires_flag_clear = {flood}\nsteps = []\n', encoding="utf-8")        # its own scene raises it
+    got = walk({"to_hub": [[0, 32001], [flood, 32003]]})
+    assert [(d["to"], d["field"]) for d in got["doors"]] == [(32003, 32003)] and all(ok for ok, _what in got["checks"]) and got["left"] == [flood]
+
+
 def test_a_door_that_changed_its_name_can_be_wired_again(tmp_path):
     """The check says wire: then wire must say what is wrong with the plan, not stop at the first name it does not know. And a later state goes by the
     doors of today, with the shapes its base's scene reads."""
