@@ -56,8 +56,8 @@ How hard, for which party and which battle speed (the owner's answer).
 
 ## Not yet played anywhere
 
-| What the plan wants | Room | Tried on a scratch room? | What came of it |
-|---|---|---|---|
+| What the plan wants | Room | Scratch room | It has worked if | If it has not | What came of it |
+|---|---|---|---|---|---|
 
 ## What the owner decided
 
