@@ -509,6 +509,50 @@ def test_an_ate_option_pulls_the_lever(tmp_path):
     assert out.count(M.fire_body(m)) == 1
 
 
+GATE = '\n[[mechanism]]\nname = "gate"\nflag = "lever"\nclose = { tris = [1] }\n'
+GUARD = '\n[[npc]]\nname = "Guard"\npreset = "vivi"\npos = [600, -500]\n'
+
+
+def _scene(head, steps):
+    return GATE + GUARD + f'\n[[cutscene]]\n{head}once = false\nrequires_flag_clear = "lever"\nsteps = [{steps}]\n'
+
+
+@pytest.mark.parametrize("head", ["", 'actors = ["Guard"]\n'])           # voices only, and with a cast
+def test_a_scene_step_works_the_door_between_its_neighbours(tmp_path, head):
+    p = _project(tmp_path, _scene(head, '{ wait = 41 }, { mechanism = "gate" }, { wait = 43 }'))
+    assert [s for s in build.validate(p) if "image not found" not in s] == []
+    out = _eb(p)
+    (m,) = build.resolve_mechanisms(p)
+    body = M.fire_body(m)
+    assert out.count(body) == 1                          # in the scene only
+    at = out.index(body)
+    assert out.rfind(opcodes.wait(41), 0, at) >= 0 and out.find(opcodes.wait(43), at + len(body)) >= 0
+    assert not [s for s in build._lint_mechanism_flags(p.raw)]
+
+
+def test_the_scene_and_the_door_can_share_one_flag(tmp_path):
+    """``requires_flag_clear`` on the scene and the pull that sets it: the flag counts as set by this field, and naming it
+    in the scene's set_flags as well is no second writer. Without the step it is one, and the note says so."""
+    p = _project(tmp_path, _scene("set_flags = [{ flag = \"lever\", value = 1 }]\n", '{ mechanism = "gate" }'))
+    assert not build._lint_mechanism_flags(p.raw)
+    p = _project(tmp_path, _scene("set_flags = [{ flag = \"lever\", value = 1 }]\n", '{ wait = 4 }'))
+    assert any("cutscene set_flags" in s for s in build._lint_mechanism_flags(p.raw))
+
+
+@pytest.mark.parametrize("steps,msg", [
+    ('{ mechanism = "door" }', "[[cutscene]] #0 step 0: mechanism = 'door' names no [[mechanism]]"),
+    ('{ mechanism = 3 }', "the name of one [[mechanism]] (a string)"),
+    ('{ wait = 1 }, { set_flag = [8800, 1] }, { mechanism = "gate" }', "step 2: pulls [[mechanism]] 'gate', but an earlier"),
+])
+def test_a_scene_step_is_checked(tmp_path, steps, msg):
+    bad = _problems(_project(tmp_path, _scene("", steps)))
+    assert any(msg in s for s in bad), bad
+
+
+def test_a_scene_may_set_other_flags_or_this_one_afterwards(tmp_path):
+    assert _problems(_project(tmp_path, _scene("", '{ set_flag = [8801, 1] }, { mechanism = "gate" }, { set_flag = [8800, 1] }'))) == []
+
+
 def test_the_whole_build_ships_the_mechanism(tmp_path):
     """build_mod end to end (the art present): the .eb it writes carries the replay and the pull, and the walkmesh
     its mechanism indexes is the one it ships."""

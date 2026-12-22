@@ -177,7 +177,7 @@ def set_flag(idx: int, value: int = 1, *, flag_class=CUTSCENE_FLAG_CLASS) -> byt
 # finished MoveCamera HOLDS the camera (studies/photo-mode), so the shake ends with ReleaseCamera, which glides back
 # to the player's follow point -- the view before the shake, since the scene holds the player -- and cancels any
 # drift; then follow resumes. Only Y moves: the engine clamps a MoveCamera's X under widescreen, never its Y.
-EFFECT_STEP_KINDS = ("shake", "sound", "flash", "camera", "battle")
+EFFECT_STEP_KINDS = ("shake", "sound", "flash", "camera", "battle", "mechanism")
 #: Ticks a scene waits after its ``battle`` step's fight returns, before its next step: the after-battle handler
 #: (entry-0 tag 10) has resumed the room's objects and begun its fade-in by then.
 BATTLE_RETURN_WAIT = 20
@@ -288,7 +288,12 @@ def camera_home() -> bytes:
 
 
 def effect_step(s: dict) -> bytes:
-    """The bytes of a ``shake``, ``sound``, ``flash`` or ``camera`` step (both flavors call this one place)."""
+    """The bytes of a ``shake``, ``sound``, ``flash``, ``camera``, ``battle`` or ``mechanism`` step (both flavors call
+    this one place). A mechanism's own bytes come from the build (``_code``: ``build._resolve_mechanism_steps``)."""
+    if "mechanism" in s:
+        if "_code" not in s:
+            raise ValueError(f"cutscene step {s!r}: names no [[mechanism]] of this field")
+        return bytes(s["_code"])
     if "camera" in s:
         return camera_op(s) + opcodes.wait(int(s.get("frames", CAMERA_DEFAULT_FRAMES)))
     if "battle" in s:
