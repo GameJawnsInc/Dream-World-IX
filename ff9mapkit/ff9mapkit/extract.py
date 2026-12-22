@@ -853,7 +853,10 @@ def _imported_content_toml(eb_bytes, *, out_dir=None, name="field", id_remap=Non
     if carry_text and graft_player_funcs and out_dir is not None and field_id is not None:
         from .content import textcarry as _tc
         loader = _tc._field_text_loader(field_id, game=game)
-        plan = _tc.collect_carry(eb_bytes, objs, all_pfuncs, field_id, loader)
+        from .dialogue import lang_txid_map
+        ebs = extract_event_script_all_langs(field_id, game=game)
+        plan = _tc.collect_carry(eb_bytes, objs, all_pfuncs, field_id, loader, lang_txids={
+            lang: lang_txid_map(eb_bytes, data) for lang, data in ebs.items() if lang != EVT_LANG})
         if plan:
             fn = f"{name}.carrytext.json"
             _tc.write_sidecar(Path(out_dir) / fn, plan, field=field_id)

@@ -122,9 +122,9 @@ def set_handoff(data, stop: bool) -> bytes:
     return b
 
 
-def target_script(game, target: int, *, mod_folder: str | None = None, lang: str = "us") -> bytes | None:
+def target_script(game, target: int, *, mod_folder: str | None = None, also=(), lang: str = "us") -> bytes | None:
     """The ``.eb`` the game runs for field ``target``, or None when it cannot be read. The id's name comes from
-    the first ``Memoria.ini`` FolderNames folder (then ``mod_folder``, when it is not listed yet) whose
+    the first ``Memoria.ini`` FolderNames folder (then ``mod_folder`` and ``also``, those not listed yet) whose
     DictionaryPatch registers it -- the file is ``EVT_<NAME>.eb.bytes``, served by the first folder that ships
     it. A stock id no folder registers runs a folder's override of its stock script, else the install's own."""
     from .deploystack import dictionary_ids_at, parse_folder_names
@@ -134,8 +134,7 @@ def target_script(game, target: int, *, mod_folder: str | None = None, lang: str
         order = parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
     except OSError:
         order = []
-    if mod_folder and mod_folder not in order:
-        order = order + [mod_folder]
+    order += [f for f in dict.fromkeys([mod_folder, *also]) if f and f not in order]
     roots = [game / f for f in order if (game / f).is_dir()]
     name = next((reg[target][1] for reg in map(dictionary_ids_at, roots)
                  if reg.get(target, ("", ""))[0] == "FieldScene"), None)
@@ -155,10 +154,10 @@ def target_script(game, target: int, *, mod_folder: str | None = None, lang: str
         return None
 
 
-def target_ambient(game, target: int, *, mod_folder: str | None = None) -> int | None:
+def target_ambient(game, target: int, *, mod_folder: str | None = None, also=()) -> int | None:
     """The slot-0 ambient id field ``target``'s own prologue sets (65535 = none), or None when its script
     cannot be read or carries no prologue."""
-    data = target_script(game, target, mod_folder=mod_folder)
+    data = target_script(game, target, mod_folder=mod_folder, also=also)
     if data is None:
         return None
     try:
@@ -205,7 +204,7 @@ def build_override(stock: bytes, target: int, tk: int | None) -> bytes:
     return set_handoff(out, stop=tk != _ambient.ambient_id(stock))
 
 
-def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", backups_dir, reverts_dir,
+def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also=(), backups_dir, reverts_dir,
                     dry_run: bool = False, verbose: bool = True) -> dict:
     """Create the field-70 New-Game override FROM STOCK and point it at ``target`` (all 7 langs).
 
@@ -214,7 +213,8 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", back
     for every language. Backs up any prior copy to ``backups_dir`` and writes ``revert_newgame_from_stock.py``
     into ``reverts_dir``. Returns a report dict ``{ok, target, stock_dest, new_dest, handoff, target_ambient,
     files, revert, dry_run}``. The target MUST be a registered field (deploy the chain first) or New Game warps
-    to an unregistered id = black screen."""
+    to an unregistered id = black screen. ``also`` = folders installed by the same deploy that the user has yet to add
+    to FolderNames: without them the target's script reads as unknown and its handoff is guessed."""
     game = Path(game)
     out_report: dict = {"ok": False, "target": target, "stock_dest": None, "new_dest": None, "handoff": None,
                         "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run}
@@ -230,7 +230,7 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", back
         if verbose:
             print(f"stock field {NEWGAME_FIELD} has no Field() warp in Main_Init -- cannot wire")
         return out_report
-    tk = target_ambient(game, target, mod_folder=mod_folder)
+    tk = target_ambient(game, target, mod_folder=mod_folder, also=also)
     out_report["target_ambient"] = tk
     try:
         out = build_override(data, target, tk)

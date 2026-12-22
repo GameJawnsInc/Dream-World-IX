@@ -1226,8 +1226,9 @@ def _validate_logic_adds(project: FieldProject, problems: list) -> None:
         plan = _la.menu_row_text_plan(base, adds)
         if plan:
             from .content import verbatim as _vb
+            own = _vb.lang_txid_maps(project)
             for lang in _LANGS:
-                _la.apply_menu_row_text(_vb.verbatim_mes(project, lang) or "", plan, lang)
+                _la.apply_menu_row_text(_vb.verbatim_mes(project, lang) or "", plan, lang, own_txids=own.get(lang))
     except (_la.LogicAddError, _le.LogicEditError) as ex:
         problems.append(f"[[logic_add]] {ex}")
     except Exception as ex:                              # noqa: BLE001 -- never crash validate
@@ -1266,8 +1267,9 @@ def dry_run_logic_adds(project: FieldProject) -> "str | None":
         plan = _la.menu_row_text_plan(base, adds)               # a menu_row also splices a .mes row (per lang)
         if plan:
             from .content import verbatim as _vb
+            own = _vb.lang_txid_maps(project)
             for lang in _LANGS:
-                _la.apply_menu_row_text(_vb.verbatim_mes(project, lang) or "", plan, lang)
+                _la.apply_menu_row_text(_vb.verbatim_mes(project, lang) or "", plan, lang, own_txids=own.get(lang))
         return None
     except (_la.LogicAddError, _le.LogicEditError) as ex:
         return str(ex)
@@ -4598,6 +4600,27 @@ def lint_region_overlaps(project: FieldProject) -> list[str]:
             for ka, kb in region_overlap_pairs(project.raw)]
 
 
+def lint_edited_lines(project: FieldProject) -> list[str]:
+    """A saved ``[[logic_edit]]`` that rewrites a DIFFERENT character's line in another language
+    (:func:`logic_edit.mislanded_text_edits`): the Workspace wrote these before it paired line numbers per
+    language, and nothing about one looks wrong -- its ``old`` guard was read from the wrong line too."""
+    edits = [e for e in project.logic_edits() if isinstance(e, dict)]
+    if not any(e.get("kind") == "text" for e in edits) or "verbatim_eb" not in project.raw:
+        return []
+    from .content import verbatim as _vb
+    from .logic_edit import mislanded_text_edits
+    try:
+        bad = mislanded_text_edits(edits, _vb.lang_txid_maps(project))
+    except Exception:                                      # noqa: BLE001 -- an unreadable script is validate()'s
+        return []
+    langs: dict = {}
+    for e in bad:
+        langs.setdefault(e["txid"], []).append(e["lang"])
+    return [f"[[logic_edit]] your change to line {t} also overwrites another character's line in {', '.join(ls)}: "
+            f"the line has a different number there. Change the line again in Script (verbatim .eb) and save, which "
+            f"puts this right. (advisory)" for t, ls in sorted(langs.items())]
+
+
 def _donor_doors(project: FieldProject) -> list[dict]:
     """The donor's own doors a fork ships as CODE, which no block in the file shows: ``[{"region", "to"}]``, one per
     door, ``region`` its SetRegion points and ``to`` ``{donor destination: where it leads now}`` (a story-gated door
@@ -5150,6 +5173,7 @@ def lint_all(project: FieldProject) -> LintReport:
     rep = LintReport(errors=_errors, logic=lint_logic(project), flags=lint_flag_bands(project),
                      unknown=lint_unknown_keys(project))
     rep.logic.extend(lint_region_overlaps(project))       # the TreadQuad law: overlapping tread regions starve
+    rep.logic.extend(lint_edited_lines(project))          # a line edit that lands on somebody else's line abroad
     rep.logic.extend(lint_donor_door_overlaps(project))   # ...and against the donor's doors, which no row shows
     rep.logic.extend(lint_standing_in_gateways(project))  # an NPC / chest the player cannot reach without leaving
     rep.logic.extend(lint_player_arrivals(project))       # verbatim dead-keys + uncovered self-loop entrances
@@ -13159,7 +13183,9 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
                 # [[on_entry]]/[[logic_add]] message suffixes -- those carry [TXID=] markers, which
                 # verified_mes_splice rejects. Keep the splice in `inplace`, ahead of the `suffix` append.
                 try:
-                    inplace = _logic_add.apply_menu_row_text(inplace, comp.menu_row_plan, lang, warnings=warnings)
+                    inplace = _logic_add.apply_menu_row_text(
+                        inplace, comp.menu_row_plan, lang, warnings=warnings,
+                        own_txids=_verbatim.lang_txid_maps(project).get(lang))
                 except _logic_add.LogicAddError as ex:          # match Check: a clean failure, not a traceback
                     raise BuildError(f"[[logic_add]] menu_row in {project.name}: {ex}")
             suffix = comp.suffix.get(lang, "")                 # the appended [[on_entry]]/[[npc]]/... lines

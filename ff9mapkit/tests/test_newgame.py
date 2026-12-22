@@ -325,6 +325,7 @@ def test_target_script_follows_the_folder_stack(tmp_path):
     assert newgame.target_ambient(game, 4700) == 1483               # A's name wins, B serves the file
     assert newgame.target_ambient(game, 4800) is None               # C is not stacked ...
     assert newgame.target_ambient(game, 4800, mod_folder="C") == 643   # ... unless it is the folder being wired
+    assert newgame.target_ambient(game, 4800, mod_folder="A", also=["A", "C"]) == 643   # ... or one just installed
     assert newgame.target_ambient(game, 31999) is None              # registered nowhere, not a stock id
 
 

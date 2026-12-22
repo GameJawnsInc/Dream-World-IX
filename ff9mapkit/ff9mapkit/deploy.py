@@ -376,8 +376,9 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     twarn = DS.text_shadow_warning(
         DS.check_text_block_shadows(game, mod_folder, _dist_blocks, lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(dist_root)), mod_folder)
-    if twarn:
-        out("\n  !! " + twarn)
+    for w in (twarn, DS.tile_size_warning(game, dist_root)):
+        if w:
+            out("\n  !! " + w)
 
     # (2)-(4) run under the FOLDER lock (<game>/<mod_folder>.ff9lock -- OUTSIDE the folder, so the rmtree
     # below can't delete it): a wholesale replace cannot hold the per-file sidecar locks inside a tree it
@@ -682,8 +683,9 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         twarn = DS.text_shadow_warning(
             DS.check_text_block_shadows(game, folder, _dist_blocks, lang=None, folder_names=order,
                                         verbatim_blocks=DS.fork_donor_blocks_at(dist_root)), folder)
-        if twarn:
-            out("\n  !! " + twarn)
+        for w in (twarn, DS.tile_size_warning(game, dist_root)):
+            if w:
+                out("\n  !! " + w)
 
         # --- the gate + snapshot + install run under the FOLDER lock (<game>/<folder>.ff9lock, OUTSIDE the
         #     folder -- the rmtree below can't delete it): a wholesale replace can't hold the per-file
@@ -1008,9 +1010,10 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (1) INSTALL each prebuilt campaign dist -> its own stacked folder (no_warp; the hub owns New Game).
     out("\n=== 1. install campaigns ===")
     for s in plan.campaign_steps:
+        # allow_link_wipe: the folder still carries the LAST deploy's door links, and step (2) writes them again
         rep = deploy_campaign(built[s.folder], game=game, mod_folder=s.mod_folder, apply=True, no_warp=True,
-                              allow_id_collision=True, backups_dir=backups_dir, reverts_dir=reverts_dir,
-                              verbose=(out is print))
+                              allow_id_collision=True, allow_link_wipe=True, backups_dir=backups_dir,
+                              reverts_dir=reverts_dir, verbose=(out is print))
         if rep["rc"] != 0:
             return _abort(f"campaign install for {s.folder} failed (rc {rep['rc']})")
         cap = _capture_path(rep["revert"], reverts_dir, f"revert_journey_campaign_{s.folder}.py")
@@ -1045,7 +1048,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         target = plan.hub_field_id if newgame == "hub" else plan.entry_field_id
         what = "the hub menu" if newgame == "hub" else "the opening, no menu"
         out(f"\n=== 4. New Game -> {what} (field {target}, folder {hub_folder}) ===")
-        res = _ng.wire_from_stock(game, target, mod_folder=hub_folder, backups_dir=backups_dir,
+        res = _ng.wire_from_stock(game, target, mod_folder=hub_folder,
+                                  also=[s.mod_folder for s in plan.campaign_steps], backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
             return _abort("New-Game wiring (wire_from_stock) failed")
@@ -1183,7 +1187,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         DS.check_text_block_shadows(game, folder, set().union(*(DS.blocks_at(merged, L) for L in LANGS)),
                                     lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(merged)), folder)
-    for w in (nwarn, iwarn, twarn):
+    for w in (nwarn, iwarn, twarn, DS.tile_size_warning(game, merged)):
         if w:
             out("\n  !! " + w)
     if (nwarn or iwarn) and not allow_collision:

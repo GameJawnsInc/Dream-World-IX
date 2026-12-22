@@ -23,7 +23,9 @@ remap. Carry:
 
 1. **Collects** the donor txids the grafts will actually SHOW — the windows in each carried object's *carried*
    funcs (its `carry_tags`) + the windows in each grafted *text* player func (`content/textcarry.collect_carry`).
-2. **Reads** each referenced txid's text in EVERY shipped language (`dialogue._load_field_text` keyed on the
+2. **Finds** each line's number in every other language (`dialogue.lang_txid_map`): the txids come from the `us`
+   script, and 363 of the 818 stock fields number at least one line differently elsewhere. Then it **reads** that
+   text in EVERY shipped language (`dialogue._load_field_text` keyed on the
    field's `eventIDToMESID` text-zone, the same block selection `read_field_dialogue` proved), VERBATIM.
 3. **Assigns** each donor txid a fresh band id (`CARRY_BASE_TXID + i`, base **1000**), writes a gitignored
    `<name>.carrytext.json` sidecar (SE-derived strings), and emits one `[carry_text] bin = "…"` line.

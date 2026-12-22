@@ -208,9 +208,10 @@ The room's 8 original exits still lead into the real game, at whatever point the
 one of them to a field of your own:
 
 - **In the file.** Open `LBSTREET.field.toml` (in the folder you forked into) in a text editor.
-  Under `[verbatim_eb]` a comment lists the room's exits, and below it is a commented
-  `retarget` line. Remove the `# ` and set the exit's new field id, for example
-  `retarget = { 553 = 4200 }` to send the door into field 553 to your S1 room. For more than one
+  Under `[verbatim_eb]`, add a `retarget` line with the exit and its new field id, for example
+  `retarget = { 553 = 4200 }` to send the door into field 553 to your S1 room. (A new fork has this line
+  ready, commented out, with a list of the exits. Saving in the Workspace removes comments and keeps the
+  file as it was in `LBSTREET.field.toml.bak`.) For more than one
   door, add pairs on the same line, separated by commas. An exit you leave out keeps leading into
   the real game, and the build refuses an exit left at `0`.
 - **In the app**, one door at a time: in **Script (verbatim .eb)**, find the routine that shows

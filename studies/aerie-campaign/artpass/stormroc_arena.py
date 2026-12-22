@@ -106,7 +106,7 @@ def texture(name, dst, lift=0.0, **kw):
           f"over 250: {(img.max(-1) > 250 / 255).mean() * 100:.1f}%")
 
 
-def panorama(dst, w=2048, h=1024, seed=31720):
+def panorama(dst, w=2048, h=1024, seed=31720, count=13, tall=1.0, wobble=1.0):
     """The sky layer's picture, all the way round (u = compass direction, v = height; the image's bottom row is
     straight down): the SKY ramp, and standing out of the Mist the country the campaign is set in -- far pinnacles
     in the air's colour, bedded, their feet lost in the Mist, and long low banks lying on the sea. The fight's
@@ -119,10 +119,10 @@ def panorama(dst, w=2048, h=1024, seed=31720):
     xx = np.arange(w)[None, :]
     horizon = h * 0.5
     air, lit, shade = np.array([172.0, 171, 195]), np.array([214.0, 210, 216]), np.array([150.0, 150, 180])
-    for k in range(13):
+    for k in range(count):
         cx = rng.uniform(0, w)
         near = rng.uniform(0.25, 1.0)                         # 1 = nearest: taller, wider, more contrast
-        top = horizon - h * rng.uniform(0.03, 0.085) * (0.5 + near)      # (twice this, they stood over the arena
+        top = horizon - h * rng.uniform(0.03, 0.085) * (0.5 + near) * tall      # (twice this, they stood over the arena
         half = w * rng.uniform(0.004, 0.008) * (0.5 + near)             #  like bottles on a shelf)
         ph = rng.uniform(0, 6.28, 3)
         foot = horizon + h * 0.03
@@ -130,7 +130,7 @@ def panorama(dst, w=2048, h=1024, seed=31720):
             x = xx - (cx + dx)
             f = np.clip((yy - top) / (foot - top), 0, 1)      # 0 at the top, 1 at the foot
             # wider downward; ledges of three sizes, none of them regular; a flat, broken top
-            width = half * (0.55 + 0.6 * f ** 0.7 + 0.07 * np.sin(yy * 0.23 + ph[0]) + 0.05 * np.sin(yy * 0.61 + ph[1])
+            width = half * (0.55 + 0.6 * f ** 0.7 + wobble * 0.07 * np.sin(yy * 0.23 + ph[0]) + wobble * 0.05 * np.sin(yy * 0.61 + ph[1])
                             + 0.04 * np.sign(np.sin(yy * 0.09 + ph[2])))
             inside = (np.abs(x) < width) & (yy >= top) & (yy <= foot)
             side = np.clip(0.5 + x / (2 * np.maximum(width, 1)), 0, 1)        # lit on one side (the sun's)

@@ -142,6 +142,30 @@ path (or a fork mode that carries the real script) rather than hand-rolling the 
 
 ---
 
+### A forked room's background is scrambled
+
+**Symptom.** The people and the floor are fine, but the background is cut into strips in the wrong places.
+
+**Cause.** The room was forked with Moguri Mod installed and is playing without it, or the other way round. The two
+pack their background art differently, and the game reads every room one way.
+
+**Fix.** Fork the room again on the install you play it on, then move your changes across. The deploy warns about
+this. To share rooms with everyone, see [S7](tutorials/s7-package-a-campaign.md#3-package-a-zip).
+
+---
+
+### A box says "Error Env Play()" when you enter a room
+
+**Symptom.** Right after **~ → Warp to field**, a box reads `Error Env Play() Slot=0` (or `Slot=1`), and you
+can't move until it closes.
+
+**Cause.** It is a message FF9's own developers left in the room scripts, and a verbatim fork keeps it. The room
+you left was still playing its background sound. An ordinary door stops that sound first; a warp doesn't.
+
+**Fix.** Press Confirm, and the room carries on. Nothing is broken, and players who use the doors don't see it.
+
+---
+
 ### Wrong dialogue but correct behavior — or a "(saved)" edit that still shows the old line
 
 **Symptom.** A field plays its logic correctly (right doors, right events) but shows the **wrong

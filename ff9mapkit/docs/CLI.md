@@ -182,7 +182,7 @@ extra (UnityPy).
 |---|---|
 | `build <field…>` | Compile project(s) into a Memoria mod (`--out`, `--mod-name`, `--author`). |
 | `lint <field>` | Every offline validator in one pass (schema, flags, geometry, layers, camera). |
-| `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). |
+| `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). `--moguri both` makes one zip for players with Moguri Mod and one for players without, which a mod with forked rooms needs. |
 | `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. |
 | `export-art [target]` | Assemble a field's background PNGs offline (`--all`, `--composite`). |
 | `repaint-native <fork>` | Unpack a native fork's atlas into repaintable layers; `--pack` re-packs seamlessly. |

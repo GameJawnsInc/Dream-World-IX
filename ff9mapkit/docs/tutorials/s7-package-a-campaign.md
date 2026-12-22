@@ -82,9 +82,13 @@ Choose **Deploy & re-wire** to put the entry back. **Revert campaign** undoes th
 4. In the dialog, **Mod folder:** is the built `dist/` folder. Set **Folder name in the zip:** to a
    name of your own. Don't use `FF9CustomMap`: a player may already have that folder for other mods,
    and the zip would overwrite files in it.
-5. Press **Pack…** and choose where to save the zip.
+5. Leave **Make two zips: for players with and without Moguri Mod** ticked. Your forked rooms store their
+   background one way for games with Moguri Mod and another for games without, and look scrambled in the
+   wrong one. If the box is greyed out, no room in the mod needs it and one zip suits everyone.
+6. Press **Pack…** and choose where to save the zip. With the box ticked you get two, ending in
+   `-with-moguri.zip` and `-without-moguri.zip`. Share both, and say which is which.
 
-The player unzips it into their FF9 install and adds its folder name to `FolderNames` **and**
+The player picks the one for their game, unzips it into their FF9 install and adds its folder name to `FolderNames` **and**
 `Priorities` in `Memoria.ini`, in the same order. If they edit only `FolderNames`, the launcher undoes
 it ([Troubleshooting](../TROUBLESHOOTING.md#a-memoriaini-foldernames-edit-keeps-reverting)). New Game
 then starts in your first room. They don't need the toolkit.
@@ -93,6 +97,8 @@ Before you share the zip:
 
 - **Only one mod can own New Game.** If another mod also replaces the game's opening script, the
   folder listed first in `FolderNames` wins.
+- **A player who adds or removes Moguri Mod later needs the other zip.** Its files replace the first
+  one's, and their save still works.
 - **The zip holds game files.** A forked room ships the game's own art and script for that room, and
   the New Game entry is the game's opening script with a new destination. That is Square Enix data.
   Whether you share it is your call. [PROVENANCE.md](../PROVENANCE.md) explains what the kit itself

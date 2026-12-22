@@ -2010,19 +2010,27 @@ def _cmd_import_all(args: argparse.Namespace) -> int:
 
 def _cmd_pack(args: argparse.Namespace) -> int:
     from pathlib import Path
-    from .pack import pack_mod, unfinished_mod_warnings
+    from .deploystack import tile_size_share_note
+    from .pack import pack_for, pack_mod, unfinished_mod_warnings
     name = (getattr(args, "name", None) or "").strip() or None
     out = args.out or ((name or Path(args.mod_root).resolve().name) + ".zip")
     try:
-        z = pack_mod(args.mod_root, out, name=name)
-        warns = unfinished_mod_warnings(args.mod_root)
+        warns = unfinished_mod_warnings(args.mod_root) if Path(args.mod_root).is_dir() else []
+        if args.moguri:
+            made = pack_for(args.mod_root, out, args.moguri, name=name)
+        else:
+            made = [(pack_mod(args.mod_root, out, name=name), "")]
+            warns += tile_size_share_note(args.mod_root)
     except FileNotFoundError as e:
         print(f"mod folder not found: {e}", file=sys.stderr)
         return 2
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
-    print(f"packed {args.mod_root} -> {z}")
+    who = {"with": "  for players WITH Moguri Mod", "without": "  for players WITHOUT Moguri Mod",
+           "everyone": "  for everyone: no room in it depends on Moguri Mod"}
+    for z, audience in made:
+        print(f"packed {args.mod_root} -> {z}{who.get(audience, '')}")
     for w in warns:
         print("  warning: " + w, file=sys.stderr)
     return 0
@@ -10880,6 +10888,11 @@ def build_parser() -> argparse.ArgumentParser:
     pk.add_argument("--name", default=None,
                     help="the mod-folder name INSIDE the zip (what Memoria.ini FolderNames will call it; "
                          "default = the folder's own name — use this when packing a staged dist/)")
+    pk.add_argument("--moguri", choices=("both", "with", "without"), default=None,
+                    help="who the zip is for. A forked room's background is stored one way for games with Moguri "
+                         "Mod and another for games without, and looks scrambled in the wrong one. both = write two "
+                         "zips, one for each; with / without = convert the rooms for one kind of player. Default: "
+                         "the rooms as they were built")
     pk.set_defaults(func=_cmd_pack)
 
     gh = sub.add_parser("gen-hub", help="generate a World-Hub field.toml from a journeys.toml registry "

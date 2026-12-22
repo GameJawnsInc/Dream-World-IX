@@ -319,8 +319,9 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 - **Encounters:** P2 and P5 (birds and wind creatures), P4 (cave). After `hunters_landed` until
   `eisenhild_down`: hunter scouts on P2-P6.
 - **The Stormroc** (31720), on the Roost. **Commander Eisenhild** (31721), at the shrine. Stock enemies stand in
-  at first, as the Root Warden used Gizamaluke; battle backgrounds chosen at the battle step (stock cliff
-  maps, or an arena baked from the room's scene the way Black Lantern Village's boss arena was).
+  at first, as the Root Warden used Gizamaluke; both have an arena baked from their room's scene, the way Black
+  Lantern Village's boss arena was (the Stormroc's BBG_B320, `artpass/stormroc_arena.py`; Eisenhild's BBG_B321,
+  `artpass/eisenhild_arena.py`: *Commander Eisenhild's arena*).
 
 ## Cast
 
@@ -4289,3 +4290,49 @@ The owner's split for this campaign (project memory `feedback-campaign-art-model
    rock, rope-and-plank bridges, fog nets, the wrecked ship.
 5. **Follow-ups** (Fable), only on rooms whose in-game frames show they are weak.
 6. **Logic and story**: dialogue, the ATE, the battles, the epilogue states, the playthrough.
+
+## Commander Eisenhild's arena
+
+Battle 31721 is fought in the Offering Shrine at the cut bridge (story.toml, S21). The arena (BBG_B321) is the Shrine's own
+art scene baked into a battle map by `artpass/eisenhild_arena.py`. **The fight itself is not built**: the scene is a plain
+fork of the stock Beatrix's third battle (AC_E077), the one BALANCE.md section 5 copies.
+
+**How the stock game sizes a battle** (the owner's question; measured 2026-12-21 over the 187 stock battle maps, the 562 battle
+scenes and 30 fields that start a battle of their own):
+
+| What | In a stock battle |
+|---|---|
+| People | their field size: the same model. Zidane 455, Steiner 584 to his plume, Beatrix 469 in the field and in battle; no script resizes Beatrix |
+| Monsters | 224 of the 562 scenes have code that sets a foe's size; 50 different foes start at 1.25 (16), 1.5 (23) or 2 (11) times their model. The Griffin's is 1.25 |
+| Where they stand | the party 1,560 from the middle, 632 apart; a boss 400 to 1,000 on the other side |
+| The floor | half its width: median 3,500, nineteen in twenty under 5,800. Against the walkable size of the same room in the field: 0.4 to 2.7 times, median 1.3 |
+| Scenery's height | median 2,700, nineteen in twenty under 6,100 |
+| Doors, beds, suits of armour | looked at in six maps beside a person of 530: about his size, to 1.5 times |
+
+So stock has no one scale: people stay, the floor is as big as the fight needs, and what a person uses stays near a
+person's size. The Stormroc's arena predates this and is 4.8 times the room throughout (floor half-width about 9,600, cliffs
+13,200 high): well over stock's range. Not changed.
+
+**This arena has two scales.** The ground is 2.7 times the room (`GROUND_SCALE`); the shrine and its offerings, the posts, the
+flags and the deck's stub are shrunk about their own feet first, to come out at 1.5 (`PROP_SCALE`; `shrine.py --battle 1`).
+
+**What it shows.** The party faces the cliff (110 degrees north of east) and the fight's own camera sees the room as it is painted: the
+shrine beside her on the left, the gorge with the Watch Steps' side beyond it, the cut bridge's posts on the right. The flight, the
+cleft and its brow are left out (they open the floor), and so are the cables and the winch. The far side is whole
+(`gorge.far_east`), with a solid wedge under each flight (`fill_flight`): no room's camera sees them from the side.
+
+**A floor with depth**, which the Stormroc's arena does not have. The ground layer writes none, so whatever lies under its
+level draws over it, and that arena leaves all of it out. Here the gorge's walls are half the picture: the floor is in
+the map a second time, 6 units lower, as scenery, and that copy hides what is behind it.
+
+**Aim an arena at the battle's camera, not along the way the party faces.** The first build was composed for a camera behind the
+party. In the game nearly the whole fight is seen from one standing camera, off to the party's left: solved from the first frames
+(8 points, 2.6 pixels rms) it stands at (-3840, 990, -4440) and looks 50 degrees to the RIGHT of the way the party faces, 39 degrees
+wide. So the fight was played before two posts and an empty sky, with the shrine and the gorge out of the frame. `FACING` was
+then chosen for that camera. This is the stand-in's camera (Beatrix's third battle); another battle's may stand elsewhere, so look first.
+
+`battle_bake.py` gained `--level`, `--ground`, `--drop`, `--floor_mat` and `--floor_box`; their defaults are the Roost's.
+Looked at in the game with `checks/look_eisenhild_arena.py` (24 frames, `.harness-runs/20261222-*-look_eisenhild_arena`): the opening,
+two blows, a Shock. **Weak:** the lip's broken corner at the bottom right of the frame, partly under the party's window; the
+opening sweep is Beatrix's and spends most of its time on sky (the fight's own step should write one, as the Stormroc's has);
+a camera straight behind the enemy looks through the cliff and sees a few of its ledges hanging; dark joints on the cliff's corner.

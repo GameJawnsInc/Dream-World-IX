@@ -1,0 +1,13 @@
+# HG_EISENHILD (battle scene 31721) -- Commander Eisenhild's fight at the Offering Shrine (HG_SHRINE, 31706), story.toml S21.
+#
+# THE ARENA IS BUILT, THE FIGHT IS NOT: this is a plain fork of the stock Beatrix's third battle (AC_E077, scene 73), the
+# one BALANCE.md section 5 copies. Her name, numbers, turns and ending are the fight's own step.
+#
+# The map is her own: BBG_B321, built from the Shrine's art scene by artpass/eisenhild_arena.py (which forks the scene,
+# bakes the map and builds this file). The forked scene is the user's own game data and is never committed.
+
+[battlemap]
+bbg = "BBG_B321"
+fbx = "BBG_B321.fbx"
+scene_id = 31721
+scene_name = "HG_EISENHILD"
