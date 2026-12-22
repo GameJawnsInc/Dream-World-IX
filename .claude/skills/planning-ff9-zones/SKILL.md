@@ -77,6 +77,7 @@ Steps 2 to 5 in full, with Highgale as the example: [the-plan.md](references/the
 ## What a program cannot tell you
 
 Whether anyone would want to walk there. Before you show a plan, answer in a sentence each: What will the player remember? What
+do they do here that they could do nowhere else, and does the place's one fact change how they walk? Who is there to lose? What
 do they know at the end that they could have guessed at the start? Which room is the one it was all for, and does it get the
 best view, the most open floor and the most time? Which room could be cut?
 
@@ -100,6 +101,7 @@ take the Reedwake Causeway (`studies/marsh-causeway`, on another branch) as an e
 | [references/running-the-work.md](references/running-the-work.md) | handing out rooms, asking the owner, picking up a zone half-way, deciding to stop |
 | `tools/zonekit/templates/zone.toml` | what a key of the plan means |
 
+A whole plan made this way, to look at first: `studies/zone-planning/trials/glasswick/` (its sheet of rooms is `sketch.png`).
 Where all this comes from, and what is not proven: `studies/zone-planning/README.md`. Memory: [[project-ff9-zone-planning]],
 [[project-ff9-highgale-heights-campaign]], [[project-ff9-hollowmere-blockout]], [[feedback-campaign-art-model-split]],
 [[feedback-campaign-balance-by-simulator]].

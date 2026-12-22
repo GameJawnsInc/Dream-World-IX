@@ -32,6 +32,11 @@ playthrough after two art passes on every room.
 there, and the fights were worked out on real distances. What they need from the rooms (floor, marks, places for fights, saves
 and shops) is in the plan.
 
+**What the steps took on Highgale**, by the commits, renders and walks included: three scratch rooms, one hour; fourteen rooms
+blocked out, ten hours, 30 to 50 minutes a room; an art pass 106 to 190 minutes at first and 45 to 75 at the end, follow-ups on
+top; nine scenes, a boss and her arena, seven and a half hours. Tell the owner with the plan, in hours, how long it is until
+they can play it from New Game to the end, and how long until it is painted.
+
 ## 2. Giving rooms to agents
 
 One agent a room, one room at a time, one commit a room. Rooms share one game, one graphics card and a few files, so two at

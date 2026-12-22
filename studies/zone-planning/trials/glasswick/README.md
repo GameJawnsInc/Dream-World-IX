@@ -1,5 +1,8 @@
 # Glasswick: a glassworks town on a tidal salt flat
 
+> Made on trial with the skill planning-ff9-zones, and kept as an example of a plan in the form `tools/zone.py` reads. The owner has not
+> seen it. What two readers found in it: [`../README.md`](../README.md).
+
 *A plan, not yet agreed. Nothing is built.* Ten rooms, one of which comes back changed, and one boss; Vivi and Quina on a side
 quest. In the repository this file is `studies/glasswick/README.md`.
 

@@ -43,19 +43,17 @@ a case. A new zone made in the tests is wired and drawn with the real room tools
 
 ## The trial
 
-Two requests were each planned twice, by separate planners who could not ask anything back: once with what the repository held
-before, once with these skills and the tool. (The three rules load by themselves, so the first pair had those as well.) Two readers
-judged each pair, in opposite order and without knowing which was which, by checking 25 and more statements of each plan at the
-source.
+Two requests, what is left on Highgale and a new glassworks town, were each planned twice, with these skills and without them. Two readers
+judged each pair, in opposite order and without knowing which was which, by checking about 50 statements of each plan at the source.
+All four would build from the plan made with the skills, "clearly", and found no serious mistake in one, against one or two in each of
+the others. Both readers of the new town would rather have *played* the one planned without them.
 
-@TRIAL@
+The table, the mistakes and three of the plans are in [`trials/`](trials/README.md). [`trials/glasswick/`](trials/glasswick/README.md) is the
+example to open before planning a zone: from one sentence of the owner's to a plan a program can check and draw.
+[`trials/highgale-rest.md`](trials/highgale-rest.md) is a plan for the rest of Highgale, with everything the readers corrected.
 
-The plans that were made with the skills are kept in [`trials/`](trials/): [`highgale-rest.md`](trials/highgale-rest.md), what is left on
-Highgale, with everything the readers corrected; and [`glasswick/`](trials/glasswick/README.md), a new zone from one sentence to a plan a
-program can check, which is the example to look at before planning one. Neither is agreed with the owner.
-
-One thing came out of the trial and into the tool. The second planner drew every room as plain blocks through its own camera, before
-anything was built; that code is now `zone.py sketch`.
+Two things came out of the trial and into the method: `zone.py sketch`, which began as one planner's own drawing of every room as plain
+blocks through its camera; and the questions under *Is it a place to play?* in references/the-plan.md.
 
 ## The original game's places
 

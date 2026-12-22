@@ -301,6 +301,7 @@ CASES = [
     ("a beat in a room that is not there yet", _edit('room = "hub"\nwhat = "They meet', 'room = "hub_after"\nwhat = "They meet'), "warning",
      "is there only after flood"),
     ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "which has been hub_after since an earlier beat set flood"),
+    ("beats in which the player only watches", _edit('what = "They come in."', 'what = "They come in."\ndoes = "walks in"'), "note", "do they only watch?"),
     ("a room nothing happens in", _edit('id = "S01"\nroom = "start"', 'id = "S01"\nroom = "hub"'), "note", "what is the room for?"),
     # gaps and pairs
     ("a gap in no room", _edit('room = "cave"\nwhat = "the chasm"', 'room = "well"\nwhat = "the chasm"'), "error", "no room is called 'well'"),

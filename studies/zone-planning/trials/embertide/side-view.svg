@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Embertide seen from the side, with its rooms and its tides">
+<rect width="1440" height="700" fill="#f7f4ec"/>
+<text x="30" y="38" font-size="22" fill="#2b2a28" text-anchor="start" font-weight="600">Embertide from the side</text>
+<text x="30" y="60" font-size="14" fill="#5c5850" text-anchor="start" font-weight="400">The shore is on the left, the open sea on the right. Heights are to scale; distances are squeezed.</text>
+<rect x="0" y="465.6" width="1440" height="130.9" fill="#6fa9bd" opacity="0.38"/>
+<polygon points="0,596.5 0,443.5 40,455.4 78,514.9 800,520.0 1130,520.0 1210,540.4 1300,548.0 1440,564.2 1440,596.5" fill="#d9cfb4" />
+<rect x="70" y="514.0" width="240" height="6.0" fill="#efe9dc" stroke="#a79f8c" stroke-width="1"/>
+<line x1="90" y1="514.0" x2="90" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<line x1="126" y1="514.0" x2="126" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<line x1="162" y1="514.0" x2="162" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<line x1="198" y1="514.0" x2="198" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<line x1="234" y1="514.0" x2="234" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<line x1="270" y1="514.0" x2="270" y2="484.3" stroke="#8b8069" stroke-width="2"/>
+<rect x="322" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="322" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="319,436.7 363,436.7 341,406.9" fill="#5d4a38" />
+<rect x="367" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="367" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="364,436.7 408,436.7 386,406.9" fill="#5d4a38" />
+<rect x="412" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="412" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="409,436.7 453,436.7 431,406.9" fill="#5d4a38" />
+<rect x="457" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="457" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="454,436.7 498,436.7 476,406.9" fill="#5d4a38" />
+<rect x="502" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="502" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="499,436.7 543,436.7 521,406.9" fill="#5d4a38" />
+<rect x="547" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="547" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="544,436.7 588,436.7 566,406.9" fill="#5d4a38" />
+<rect x="592" y="465.6" width="38" height="54.4" fill="#b3aca0" />
+<rect x="592" y="436.7" width="38" height="28.9" fill="#7a6148" />
+<polygon points="589,436.7 633,436.7 611,406.9" fill="#5d4a38" />
+<line x1="322" y1="460.5" x2="632" y2="460.5" stroke="#3f3326" stroke-width="3"/>
+<polygon points="650,520.0 738,520.0 722,435.0 706,358.5 682,358.5 666,435.0" fill="#7d6a60" />
+<polygon points="738,497.9 738,520.0 716,520.0 704,499.6 716,467.3 730,465.6" fill="#2d2724" />
+<polygon points="800,520.0 1130,520.0 1122,465.6 1112,401.0 838,401.0 826,430.8 818,477.5" fill="#8f887c" />
+<line x1="770" y1="520.0" x2="826" y2="490.2" stroke="#4e473d" stroke-width="5"/>
+<line x1="826" y1="490.2" x2="772" y2="460.5" stroke="#4e473d" stroke-width="5"/>
+<line x1="772" y1="460.5" x2="830" y2="430.8" stroke="#4e473d" stroke-width="5"/>
+<line x1="830" y1="430.8" x2="780" y2="401.0" stroke="#4e473d" stroke-width="5"/>
+<line x1="780" y1="401.0" x2="838" y2="401.0" stroke="#4e473d" stroke-width="5"/>
+<rect x="842" y="351.7" width="96" height="49.3" fill="#8d5a44" />
+<polygon points="838,351.7 942,351.7 890,329.6" fill="#5d3d30" />
+<polygon points="950,401.0 1106,401.0 1086,316.0 1048,137.5 1008,137.5 970,316.0" fill="#a9674a" />
+<rect x="1004" y="358.5" width="48" height="40.0" fill="#f08a24" rx="8"/>
+<rect x="962" y="415.4" width="140" height="45.1" fill="#4a3b32" />
+<rect x="1010" y="434.1" width="40" height="24.7" fill="#f08a24" rx="7"/>
+<rect x="1108" y="423.9" width="12" height="37.4" fill="#3a2c20" />
+<line x1="985" y1="239.5" x2="1071" y2="239.5" stroke="#3f3326" stroke-width="4"/>
+<line x1="985" y1="239.5" x2="985" y2="220.8" stroke="#3f3326" stroke-width="2"/>
+<line x1="1071" y1="239.5" x2="1071" y2="220.8" stroke="#3f3326" stroke-width="2"/>
+<g transform="rotate(5 1345 552.3)">
+<polygon points="1300,552.3 1390,552.3 1372,472.4 1356,405.2 1332,405.2 1316,472.4" fill="#5f6e5e" />
+<polygon points="1330,552.3 1360,552.3 1358,509.8 1332,509.8" fill="#232820" />
+</g>
+<line x1="0" y1="465.6" x2="1440" y2="465.6" stroke="#2f6f86" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="92" y="456.6" font-size="14" fill="#2f6f86" text-anchor="start" font-weight="600">king tide, midnight</text>
+<line x1="1150" y1="567.6" x2="1440" y2="567.6" stroke="#2f6f86" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="1430" y="585.6" font-size="14" fill="#2f6f86" text-anchor="end" font-weight="600">the great ebb, before sunrise</text>
+<rect x="203" y="485.9" width="10" height="28.2" rx="4" fill="#3b4c8c"/><circle cx="208" cy="480.8" r="5.5" fill="#3b4c8c"/>
+<text x="222" y="496.0" font-size="12" fill="#3b4c8c" text-anchor="start" font-weight="400">a townsman</text>
+<text x="185" y="600" font-size="16" fill="#2f6f86" text-anchor="middle" font-weight="600">The Salt Road</text>
+<text x="185" y="618" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">low, wide</text>
+<line x1="185" y1="584" x2="185" y2="526.0" stroke="#8a857a" stroke-width="1.2"/>
+<text x="478" y="600" font-size="16" fill="#2f6f86" text-anchor="middle" font-weight="600">Low Street</text>
+<text x="478" y="618" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">wide; painted dry and afloat</text>
+<line x1="478" y1="584" x2="478" y2="526.0" stroke="#8a857a" stroke-width="1.2"/>
+<text x="694" y="330" font-size="16" fill="#2f6f86" text-anchor="middle" font-weight="600">No. 2</text>
+<text x="694" y="348" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">the cold cone</text>
+<line x1="694" y1="354" x2="694" y2="355.5" stroke="#8a857a" stroke-width="1.2"/>
+<text x="800" y="650" font-size="16" fill="#b4540f" text-anchor="middle" font-weight="600">The Tide Stair</text>
+<text x="800" y="668" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">tall; the water rises here</text>
+<line x1="800" y1="634" x2="800" y2="528.0" stroke="#8a857a" stroke-width="1.2"/>
+<text x="862" y="270" font-size="16" fill="#b4540f" text-anchor="middle" font-weight="600">The Cooling Hall</text>
+<text x="862" y="288" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">the town sleeps here</text>
+<line x1="862" y1="294" x2="886" y2="326.6" stroke="#8a857a" stroke-width="1.2"/>
+<text x="1200" y="286" font-size="16" fill="#b4540f" text-anchor="middle" font-weight="600">The Great Cone</text>
+<text x="1200" y="304" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">the fire</text>
+<line x1="1200" y1="270" x2="1064" y2="265.0" stroke="#8a857a" stroke-width="1.2"/>
+<text x="1180" y="170" font-size="16" fill="#b4540f" text-anchor="middle" font-weight="600">The Crown</text>
+<text x="1180" y="188" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">high</text>
+<line x1="1180" y1="194" x2="1074" y2="231.0" stroke="#8a857a" stroke-width="1.2"/>
+<text x="1036" y="600" font-size="16" fill="#b4540f" text-anchor="middle" font-weight="600">The Stoke-hole</text>
+<text x="1036" y="618" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">and the sea door, right</text>
+<line x1="1036" y1="584" x2="1036" y2="462.5" stroke="#8a857a" stroke-width="1.2"/>
+<text x="1214" y="487" font-size="16" fill="#2f6f86" text-anchor="middle" font-weight="600">The Ebb Road</text>
+<text x="1214" y="505" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">wide, on the sea bed</text>
+<text x="1364" y="360" font-size="16" fill="#2f6f86" text-anchor="middle" font-weight="600">The First Works</text>
+<text x="1364" y="378" font-size="13" fill="#5c5850" text-anchor="middle" font-weight="400">the boss</text>
+<line x1="1364" y1="384" x2="1352" y2="402.2" stroke="#8a857a" stroke-width="1.2"/>
+<rect x="30" y="668" width="14" height="14" fill="#2f6f86"/>
+<text x="52" y="680" font-size="14" fill="#2b2a28" text-anchor="start" font-weight="400">the sea's half: Quina leads</text>
+<rect x="262" y="668" width="14" height="14" fill="#b4540f"/>
+<text x="284" y="680" font-size="14" fill="#2b2a28" text-anchor="start" font-weight="400">the fire's half: Vivi leads</text>
+</svg>

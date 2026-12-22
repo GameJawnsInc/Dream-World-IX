@@ -44,7 +44,8 @@ follow from it: building-ff9-zone-rooms, the size table, is for a person of 530.
 
 ## The rooms
 
-One paragraph a room, for what the table cannot hold: what the player does there, what stands where, what must stay open floor.
+One paragraph a room, for what the table cannot hold: what the player does there, what stands where, what must stay open floor, and
+what one hears (one track a room; without one the last room's goes on).
 
 ## Fights and rests
 

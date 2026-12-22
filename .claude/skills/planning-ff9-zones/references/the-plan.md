@@ -60,6 +60,23 @@ sets. No lines yet. Twelve rows carried Highgale, and the rooms were built with 
   before.
 - **Say who leads in each room, once.** Only the leader is on the field, and a room has one leader on every visit.
 
+**Is it a place to play?** A plan can hold in every point and be one to look at. Two readers judged two plans for one glassworks
+town, made on trial (`studies/zone-planning/trials/`). Both would have built from the one made with these pages, *Glasswick*,
+and both would rather have played the other, *Embertide*. What that one had:
+
+- **The fact changes the walk.** One street is crossed on its floor at low tide and on the boards over it at high tide, and the
+  sea climbs the stair behind the party. In Glasswick the drowned half is only looked at from above.
+- **Somebody alive to lose.** The mage the story turns on stands in front of the player and talks. In Glasswick he is found dead
+  and read about.
+- **The boss grows out of the fact, and is seen before it is known**: an old building on the horizon of the first room that
+  stands up in the last. (Its body did not exist and nobody had priced it: [fights-and-rests.md](fights-and-rests.md), *Choosing
+  the boss*.)
+- **The play is spread.** Nine fights over the rooms; Glasswick had its first that cannot be missed in the eighth of ten, and
+  eight of its eighteen beats after the boss.
+
+So write into each beat what the player *does* in it (`does = "finds the log and asks it for the right night"`): walk, find,
+choose, press, fight. Three beats in a row with nothing there are a film, and the check says so.
+
 ## 5. Laws
 
 Three or four sentences that hold in every room, can be checked by looking, and are broken once on purpose. They belong in the
@@ -153,5 +170,6 @@ most afterwards:
    nothing new in it?
 4. Compare the counts with a real place of the same kind ([stock-zones.md](stock-zones.md)). A difference is fine; know why.
 5. Show the owner a page, not a list of files: the place in a paragraph, the beats, a table of rooms, the sheet of sketches,
-   what is new to build, and at most four questions with your suggested answers. What they change goes into the README's table
-   of decisions, with what they turned down.
+   what is new to build, how many hours until they can play it and until it is painted
+   ([running-the-work.md](running-the-work.md), section 1), and at most four questions with your suggested answers. What they
+   change goes into the README's table of decisions, with what they turned down.

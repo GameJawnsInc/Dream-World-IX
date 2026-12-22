@@ -55,7 +55,7 @@ OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits")     # what a 
 COLUMNS = {
     "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
     "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags",
-    "beat": "id room leader light what needs sets clears needed",
+    "beat": "id room leader light what does needs sets clears needed",
     "show": "room what at high from faces sunlit",
     "gap": "room what width cross",
     "pair": "rooms what first one_way unseen",
@@ -89,7 +89,7 @@ HOLDS = {
     "true or false": (lambda v: isinstance(v, bool), "room.save room.by_scene room.no_flags beat.needed show.sunlit pair.one_way"),
     "words in quotes": (lambda v: isinstance(v, str),
                         "zone.title zone.prefix zone.entry zone.rooms_from room.name room.title room.kind room.camera room.subject room.leader room.light "
-                        "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what show.room show.what "
+                        "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what beat.does show.room show.what "
                         "show.faces gap.room gap.what gap.cross pair.what pair.first battle.name battle.room flag.name flag.what"),
     "a list of names": (_words, "room.one_way pair.rooms"),
     "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets beat.clears pair.unseen"),

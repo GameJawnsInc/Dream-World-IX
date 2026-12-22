@@ -10,10 +10,10 @@ sound. 8. State. 9. The limits that change a plan. 10. Not possible, or new kit 
 ## 1. Reading the tables
 
 *Block* is the name in the room's `field.toml`; its keys are in `ff9mapkit/docs/FORMAT.md` under that name (`[ate]` in
-ATE_SYSTEM.md, `[[sps]]` in SPS.md, `[behavior]` in BEHAVIOR.md, all in that folder). One such block
-in the file is a *row*, and the story flag that a row waits for is its *gate*. *Played* says where it has been seen to
-work in the game: in a painted room of **Highgale** or of the **village** (Black Lantern Village); only in a **test
-room**, plain or copied from one of the game's own; or **built only**, with no record of anybody playing it.
+ATE_SYSTEM.md, `[[sps]]` in SPS.md, `[behavior]` in BEHAVIOR.md, all in that folder). One such block in the file is a *row*, and
+the story flag that a row waits for is its *gate*. *Played* says where it has been seen to work in the game: in a painted room
+of **Highgale** or of the **village** (Black Lantern Village); only in a **test room**, plain or copied from one of the game's
+own; or **built only**, with no record of anybody playing it.
 
 Neither zone has a ladder, a jump, a moving lift, a lever, a 3D prop, a particle effect, music of its own, an optional scene
 or a bed. The first zone to want one tries it on a scratch room, with its own leader, before the blockout.
@@ -119,7 +119,9 @@ Roughly by how often each has forced a change; the order is a reader's judgment 
 2. **Who stands in a room, and which scenes wait there, is settled when it loads.** End a scene that changes who is there
    with `then_warp` into the same room (HM_ELDER). Doors, `[[event]]` words and menu rows read their flag when used. An
    `[[event]]` that sets a flag also brings in, at once, the people who wait for it (read in the code, tried in neither zone);
-   those who should leave stay until the next load, so end a swap with a reload.
+   those who should leave stay until the next load, so end a swap with a reload. A scene that ends in another room
+   (`then_warp`) cannot say by which entrance: the party arrives where the last door they used points. Number the arrivals
+   round it, or build the key first.
 3. **One leader a room, on every visit, and only the leader on the field.** `[player] model` has no gate. Change leaders at
    a door, and write the leader into every room (thirteen of Highgale's drew Zidane until `9f51abac0`).
 4. **A scene moves people, the view and words, and starts fights.** It cannot give anything, ask a question, pull a
@@ -177,7 +179,8 @@ that can fail, before the zone uses it. To copy: `hide_room.field.toml` and `che
 ## 11. A wish that is not here
 
 1. Read the headings of `ff9mapkit/docs/FORMAT.md` (`grep -n "^##" ff9mapkit/docs/FORMAT.md`, 80 lines): its *Section index*
-   leaves out eleven blocks, the ferry and the value bar among them. Blocks with a page of their own are on its line *Elsewhere*.
+   leaves out eleven blocks, the ferry and the value bar among them. Blocks with a page of their own are on its line
+   *Elsewhere*.
 2. Look in `ff9mapkit/docs/FEATURES.md`. A tick means that it was seen in play, not that it was seen in a painted room or with
    your leader. Search `ff9mapkit/CHANGELOG.md` for "Not yet played in the game".
 3. For a ceiling, open the block's module in `ff9mapkit/ff9mapkit/content/`: the numbers stand near its top.

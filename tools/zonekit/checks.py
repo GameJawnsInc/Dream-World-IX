@@ -33,6 +33,7 @@ POCKET = 140.0                              # how far past the last turning spot
 TALK = 400.0                                # a person answers a press from about this far (Bell Loft: 396 yes, 402 no)
 TALK_SHARE = 0.10                           # ... which matters from this share of a look-at's floor up
 GAP_PERSONS = 2.0                           # a drop the story calls uncrossable is at least this many persons wide
+WATCHED = 3                                 # this many beats in a row in which the player only watches are a film
 
 
 @dataclass(frozen=True)
@@ -305,6 +306,15 @@ def check_beats(zone, story=None):
                  if k != room and zone.base(k) == zone.base(room) and f in order and (flag not in order or order.index(f) > order.index(flag))]
         if since:
             yield Finding("warning", where, f"plays in {room}, which has been {max(since)[1]} since an earlier beat set {max(since)[2]}")
+    if any(_said(b.get("does")) for b in zone.beats):           # a plan that says it somewhere says it everywhere
+        idle = []
+        for b in [*zone.beats, {"does": "the end"}]:
+            if not _said(b.get("does")):
+                idle.append(str(b.get("id", "?")))
+                continue
+            if len(idle) >= WATCHED:
+                yield Finding("note", f"beats {idle[0]} to {idle[-1]}", "nobody says what the player does in them (does = ...): do they only watch?")
+            idle = []
     if zone.beats:
         for key, r in zone.rooms.items():
             if key not in got and not fights(r) and not r.get("save"):
