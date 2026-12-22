@@ -90,6 +90,7 @@ One `[[room]]` row each, later states included, before any is built. The templat
 | `wide_because` | a wide canvas is two screenfuls to draw, and each needs a subject. Good reasons: a hub crossed often; a view across a gap; a walk that is the point of the room |
 | `leader`, `light` | see *Beats* |
 | `save`, `fights` | a save next door to every boss; set fights at named spots, not random ones: [fights-and-rests.md](fights-and-rests.md) |
+| `[[flag]]`, `[[battle]]` | the numbers of the flags the whole zone shares, and the ids its battles will have. The check holds both against the rooms' files, the other zones and the game |
 
 Then write one paragraph a room in the README: what the room is for in a sentence that says how it should feel ("walking in
 should feel like trespass"), what the player does there, and what floor must stay open for a scene or a fight. Give each room

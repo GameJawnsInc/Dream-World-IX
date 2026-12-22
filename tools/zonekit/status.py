@@ -12,9 +12,11 @@ notes each kept a status of their own, and by the end of its art passes all thre
                 a comment at its [[cutscene]] names it with its title (``# S05 "The first gust"``), Highgale's habit
     in game     whether the id is registered in an installed mod folder
 
-Under the table: what is left, and the commits for this zone that stand on some branch and not in this checkout. (Two
-answers to the owner's notes on the village's boss were built on 2026-12-08 and never merged; the village's own
-documents still call them open.)
+Under the table: how the rooms hang together, counted like the game's own places in the skill's stock-zones.md; what is
+left; and the commits for this zone that stand on some branch and not in this checkout. (Two answers to the owner's notes
+on the village's boss were built on 2026-12-08 and never merged; the village's own documents still call them open.)
+Of the script it follows the scenes only: how many optional scenes, talks and changed lines there are is said, not how many
+of them are wired.
 """
 from __future__ import annotations
 
@@ -25,10 +27,18 @@ from . import checks as C
 from . import registry as R
 
 
+def _story(zone):
+    """(the story.toml, why it cannot be read)."""
+    try:
+        return C.story_of(zone) or {}, None
+    except R.ZoneError as e:
+        return {}, str(e)
+
+
 def story_scenes(zone):
     """room name -> the ids of the story.toml scenes that play there, in order."""
     out = {}
-    for scene in (C.story_of(zone) or {}).get("scene", []):
+    for scene in _story(zone)[0].get("scene", []):
         for part in scene.get("part", []):
             if part.get("room") and scene.get("id") not in out.setdefault(part["room"], []):
                 out[part["room"]].append(scene["id"])
@@ -69,7 +79,7 @@ def rows(zone, live=None):
                    art=zone.file(key, "art_scene").is_file(), toml=toml.is_file(),
                    leader=(raw.get("player") or {}).get("model"), people=len(raw.get("npc", [])), looks=len(raw.get("event", [])),
                    save=bool(raw.get("savepoint")), scenes=want, wired=wired, cutscenes=len(raw.get("cutscene", [])),
-                   live=None if live is None else live.get(fid, ("", ""))[1].upper() == name.upper())
+                   live=None if live is None else any(theirs.upper() == name.upper() for _folder, theirs in live.get(fid, ())))
 
 
 def elsewhere(zone, most=6):
@@ -106,7 +116,13 @@ def table(zone, live=None):
             ("later states not built", [r["key"] for r in got if r["later"] and not r["toml"]]),
             ("scenes not wired", [f"{s} ({r['key']})" for r in got for s in r["scenes"] if s not in r["wired"]]),
             ("not registered in the game", [r["key"] for r in got if r["live"] is False and r["toml"]])]
-    out += [""] + [f"  {what}: {', '.join(who)}" for what, who in left if who]
+    s, (story, why) = R.shape(zone), _story(zone)
+    out += ["", f"  as stock-zones.md counts: {s['rooms']} rooms; ways out {s['ways']:g}, {s['most']}; rings {s['rings']}; across {s['across']}", ""]
+    out += [f"  {what}: {', '.join(who)}" for what, who in left if who]
+    more = [f"{len(story.get(table, []))} {what}" for table, what in (("ate", "optional scenes"), ("talk", "talks"), ("line_change", "changed lines"),
+                                                                    ("examine_change", "changed look-ats")) if story.get(table)]
+    out += [f"  in story.toml besides, wired or not (look in the rooms' files): {', '.join(more)}"] if more else []
+    out += [f"  story.toml cannot be read: {why}"] if why else []
     away = elsewhere(zone)
     if away:
         out += ["", "  on other branches only (look before you build it again, or deploy over it):"]

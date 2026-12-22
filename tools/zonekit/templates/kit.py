@@ -22,9 +22,14 @@ H = importlib.util.module_from_spec(_spec)
 sys.modules["highgale_kit"] = H
 _spec.loader.exec_module(H)
 A, B = H.A, H.B
+globals().update({n: getattr(H, n) for n in dir(H) if n.startswith("mat_")})       # K.mat_limestone(...), as in Highgale's scenes
 
-PERSON = @PERSON@                                  # a person to the hat's tip: zone.toml's (py tools/zone.py sizes <who leads>)
-SUN = @SUN@                    # the way sunlight travels: zone.toml's, one for the whole zone
+sys.path.append(str(HERE.parents[2] / "tools"))
+from zonekit import registry as _registry  # noqa: E402
+
+ZONE = _registry.load(HERE.parent)              # the plan, zone.toml: change these there
+PERSON = ZONE.person                            # a person to the hat's tip (py tools/zone.py sizes <who leads>)
+SUN = ZONE.sun or @SUN@        # the way sunlight travels, one for the whole zone (Highgale's, until the plan has one)
 
 
 def _lit(turn):

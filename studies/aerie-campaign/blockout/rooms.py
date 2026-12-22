@@ -152,12 +152,12 @@ def base(key):
 
 def incoming(key):
     """entrance -> (source room, exit name) for every door that arrives in ``key``. A room and its later states may use one
-    entrance between them: a player only ever comes from the one that is there."""
+    entrance between them (a player only ever comes from the one that is there); two doors of one room may not."""
     got = {}
     for src, r in ROOMS.items():
         for ex, (dst, ent) in r["exits"].items():
             if dst == key:
-                if ent in got and base(got[ent][0]) != base(src):
+                if ent in got and (got[ent][0] == src or base(got[ent][0]) != base(src)):
                     raise ValueError(f"{key}: entrance {ent} is written by both {got[ent]} and {(src, ex)}")
                 got.setdefault(ent, (src, ex))
     return got

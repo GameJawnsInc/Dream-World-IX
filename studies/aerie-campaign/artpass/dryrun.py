@@ -60,7 +60,7 @@ def build(key, scene_args):
                         T=np.concatenate(self.T) if self.T else np.zeros((0, 3), np.int64), Q=np.concatenate(self.Q) if self.Q else np.zeros((0, 4), np.int64)))
         return MagicMock()
     B.MB.build = record
-    for mod in (K, K.A, B):                                     # the node trees are Blender's business: a mock cannot run them
+    for mod in (K, K.A, B, *([K.H] if hasattr(K, "H") else [])):        # the node trees are Blender's business: a mock cannot run them
         for nm in dir(mod):
             if nm.startswith("mat_"):
                 setattr(mod, nm, lambda *a, **k: MagicMock())

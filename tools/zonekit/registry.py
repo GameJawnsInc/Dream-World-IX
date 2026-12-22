@@ -65,6 +65,43 @@ COLUMNS = {
 }
 
 
+def _whole(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _words(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def _point(v):
+    return isinstance(v, list) and len(v) in (2, 3) and all(_number(x) for x in v)
+
+
+# what a column holds. A slip in the shape (a word where a number goes) would stop a check half-way, so it is refused here with the row's name;
+# the columns that are not listed have a check of their own that says more (a room's id and exits, a gap's width, a flag's index)
+HOLDS = {
+    "a whole number": (_whole, "zone.flag_base zone.flags_per_room zone.story_flags"),
+    "a number": (_number, "zone.person show.high"),
+    "true or false": (lambda v: isinstance(v, bool), "room.save room.by_scene room.no_flags beat.needed show.sunlit pair.one_way"),
+    "words in quotes": (lambda v: isinstance(v, str),
+                        "zone.title zone.prefix zone.entry zone.rooms_from room.name room.title room.kind room.camera room.subject room.leader room.light "
+                        "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what show.room show.what "
+                        "show.faces gap.room gap.what gap.cross pair.what pair.first battle.name battle.room flag.name flag.what"),
+    "a list of names": (_words, "room.one_way pair.rooms"),
+    "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets pair.unseen"),
+    "a list of the game's room numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.mood"),
+    "a place, [east, north, up]": (_point, "show.at"),
+    'a place ([east, north] or "arrival 1") or a list of them': (
+        lambda v: isinstance(v, str) or _point(v) or isinstance(v, list) and bool(v) and all(isinstance(x, str) or _point(x) for x in v), "show.from"),
+}
+# an art scene is artpass/<key>.py, beside the tools of these names
+TOOL_NAMES = ("art", "dryrun", "kit", "lib", "people", "with_kit")
+
+
 class ZoneError(ValueError):
     """The zone folder or its zone.toml cannot be read as a zone."""
 
@@ -117,6 +154,11 @@ class Zone:
         rooms = max((n for n, r in enumerate(self.rooms.values(), 1) if not r.get("no_flags")), default=0)
         return self.flag_base, self.flag_base + self.flags_per_room * rooms - 1
 
+    def flag_claims(self):
+        """[(first, last, what)]: the flags this zone holds: its rooms' blocks, and its shared ones from the first to the last."""
+        shared = [n for n in (self.story_flags, *(f.get("index") for f in self.flags)) if _whole(n)]
+        return ([(*self.flag_span, "the rooms' blocks")] if self.flag_span else []) + ([(min(shared), max(shared), "the shared flags")] if shared else [])
+
     def flag_window(self, key):
         """The room's own block of flags, by its place in the order (the campaign's rule): (first, last) or None."""
         if self.flag_base is None or self.rooms[key].get("no_flags"):
@@ -146,6 +188,30 @@ def read_toml(path):
         raise ZoneError(f"{path}: {e}") from None
 
 
+def _name_of(row):
+    return row.get("key") or row.get("id") or row.get("name") or row.get("what") or row.get("room") or ""
+
+
+def _shapes(raw, path):
+    """Refuse a table or a column of the wrong shape, by the row's name."""
+    kinds = {col: (kind, test) for kind, (test, cols) in HOLDS.items() for col in cols.split()}
+    for table, rows in raw.items():
+        if table not in COLUMNS:
+            continue                                            # ``_odd`` lists it
+        one = table in ("zone", "camera")
+        if one != isinstance(rows, dict):
+            raise ZoneError(f"{path}: write [{table}{'.<name>' if table == 'camera' else ''}], one bracket: there is one" if one else
+                            f"{path}: write [[{table}]], two brackets: there can be several")
+        for r in [rows] if one else rows:
+            for col, v in r.items():
+                kind, test = kinds.get(f"{table}.{col}", (None, None))
+                if test and not test(v):
+                    raise ZoneError(f"{path}: {f'{table} {_name_of(r) if not one else str()}'.strip()}: {col} holds {kind}, got {v!r}")
+    for name, cam in (raw.get("camera") or {}).items():
+        if not (isinstance(cam, dict) and _number(cam.get("pitch"))):
+            raise ZoneError(f"{path}: [camera.{name}] needs a pitch, in degrees down from level")
+
+
 def _odd(raw):
     """The tables and keys of a zone.toml that nothing reads."""
     out, near = [], lambda key, all_: next(iter(difflib.get_close_matches(key, all_, 1, 0.6)), None)
@@ -155,13 +221,14 @@ def _odd(raw):
             continue
         known = (COLUMNS[table] or "").split()
         for r in (rows if isinstance(rows, list) else [rows]) if known else []:
-            who = r.get("key") or r.get("id") or r.get("name") or r.get("what") or r.get("room") or ""
-            out += [(f"{table} {who}".strip(), k, near(k, known)) for k in r if k not in known and k != "note"]
+            out += [(f"{table} {_name_of(r)}".strip(), k, near(k, known)) for k in r if k not in known and k != "note"]
     return out
 
 
 def _exits(raw, key):
     """``{ to_lane = ["lane", 1] }`` -> {exit: (room key, the entrance it arrives by)}."""
+    if not isinstance(raw or {}, dict):
+        raise ZoneError(f'room {key}: exits are written {{ to_lane = ["lane", 1] }}, got {raw!r}')
     out = {}
     for name, to in (raw or {}).items():
         if not (isinstance(to, (list, tuple)) and len(to) == 2 and isinstance(to[0], str) and isinstance(to[1], int)):
@@ -177,7 +244,9 @@ def _row(r, prefix, path, taken):
         raise ZoneError(f"{path}: every [[room]] needs a key that is one plain word, got {key!r}")
     if key in taken:
         raise ZoneError(f"{path}: two rooms are called {key}")
-    if not isinstance(r.get("id"), int):
+    if key.lower() in TOOL_NAMES:
+        raise ZoneError(f"{path}: a room cannot have the key {key}: artpass/{key}.py is a tool")
+    if not _whole(r.get("id")):
         raise ZoneError(f"{path}: room {key} needs an id (a whole number)")
     row = dict(r)
     row["name"] = r.get("name") or f"{prefix}_{key.upper()}"
@@ -222,9 +291,11 @@ def from_rooms_py(folder, rel="blockout/rooms.py"):
 
 def from_toml(path):
     raw = read_toml(path)
-    z = raw.get("zone") or {}
+    _shapes(raw, path)
+    z, own_cameras = raw.get("zone") or {}, {k: dict(v) for k, v in (raw.get("camera") or {}).items()}
     if z.get("rooms_from"):
         zone = from_rooms_py(path.parent, z["rooms_from"])
+        zone.cameras.update(own_cameras)                        # for the later states that are listed here only
         made = set(zone.rooms)
         for r in raw.get("room", []):
             if r.get("key") in made:
@@ -242,8 +313,7 @@ def from_toml(path):
         for need in ("title", "prefix", "entry"):
             if not z.get(need):
                 raise ZoneError(f"{path}: [zone] needs {need}")
-        cams = {k: dict(v) for k, v in CAMERAS.items()}
-        cams.update({k: dict(v) for k, v in (raw.get("camera") or {}).items()})
+        cams = {**{k: dict(v) for k, v in CAMERAS.items()}, **own_cameras}
         prefix, rooms = str(z["prefix"]).rstrip("_").upper(), {}
         for r in raw.get("room", []):
             rooms[r.get("key")] = _row(r, prefix, path, rooms)
@@ -252,7 +322,7 @@ def from_toml(path):
         zone = Zone(dir=path.parent, source=path.name, title=z["title"], prefix=prefix, entry=z["entry"], rooms=_settle(rooms, path),
                     cameras=cams, flag_base=z.get("flag_base"), flags_per_room=int(z.get("flags_per_room", 8)))
     sun = z.get("sun")
-    if sun is not None and not (isinstance(sun, list) and len(sun) == 3 and all(isinstance(v, (int, float)) for v in sun) and sun[2] < 0):
+    if sun is not None and not (_point(sun) and len(sun) == 3 and sun[2] < 0):
         raise ZoneError(f"{path}: sun = [east, north, up] is the way sunlight travels, so its last number is below 0")
     zone.story_flags, zone.person = z.get("story_flags"), float(z.get("person", PERSON))
     zone.sun = tuple(float(v) for v in sun) if sun else None
@@ -284,6 +354,30 @@ def zones(repo=None):
             except Exception as e:                      # noqa: BLE001 -- another zone's broken file must not hide this one's checks
                 bad[d.name] = f"{type(e).__name__}: {e}"
     return out, bad
+
+
+def shape(zone):
+    """How the rooms hang together, counted from the plan as studies/zone-planning/stock/stock_zones.py counts the game's own places (a room and its
+    later states are one): how many other rooms a room's doors lead to (the median, the most), ways round, and the most doors between two rooms."""
+    import statistics
+    links = {frozenset((zone.base(a), zone.base(b))) for a, r in zone.rooms.items() for b, _ent in r["exits"].values() if b in zone.rooms}
+    near = {k: set() for k in zone.rooms if zone.base(k) == k}
+    for pair in links:
+        if len(pair) == 2:
+            a, b = pair
+            near[a].add(b)
+            near[b].add(a)
+    ways, across, whole = [len(v) for v in near.values() if v], 0, []
+    for start in near:
+        far = {start: 0}
+        for room in (queue := [start]):
+            for other in near[room] - far.keys():
+                far[other] = far[room] + 1
+                queue.append(other)
+        whole = max(whole, list(far), key=len)
+        across = max(across, *far.values())
+    return {"rooms": len(near), "ways": statistics.median(ways) if ways else 0, "most": max(ways, default=0),
+            "rings": sum(len(near[k]) for k in whole) // 2 - len(whole) + 1, "across": across}
 
 
 # --------------------------------------------------------------------------- the ``rooms`` module of a zone.toml
@@ -353,12 +447,12 @@ def expose(rooms_file, ns):
 # --------------------------------------------------------------------------- the doors
 def incoming(zone, key):
     """entrance -> (source room, exit name) for every door that arrives in ``key``. A room and its later states may use one
-    entrance between them: a player only ever comes from the one that is there."""
+    entrance between them (a player only ever comes from the one that is there); two doors of one room may not."""
     got = {}
     for src, r in zone.rooms.items():
         for ex, (dst, ent) in r["exits"].items():
             if dst == key:
-                if ent in got and zone.base(got[ent][0]) != zone.base(src):
+                if ent in got and (got[ent][0] == src or zone.base(got[ent][0]) != zone.base(src)):
                     raise ValueError(f"{key}: entrance {ent} is written by both {'.'.join(got[ent])} and {src}.{ex}")
                 got.setdefault(ent, (src, ex))
     return got

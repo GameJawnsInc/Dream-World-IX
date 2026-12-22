@@ -4,7 +4,9 @@ Highgale's rooms are built for a person 530 tall: Freya and Steiner, measured in
 (studies/aerie-campaign/artpass/people.py). Another cast has another size (Vivi is under 400, Quina wider than a door
 of 300), and doors, rails, seats, eaves and the width of a way all come from it. So ask before the first ground plan.
 
-A model stands here in the first frame of its own standing pose. Against the game's frames that is good to about a tenth.
+A model stands here in the first frame of its own standing pose. That reads too large: Freya and Steiner come out 586 and
+579 tall where walk frames show 530 and 514 in the middle, and about 310 wide, arms held out, where a cloak shows 230. So
+the height for ``person`` in zone.toml, the measure Highgale's rooms are built to, is the model's less a tenth.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from . import registry as R
 LEADERS = {"zidane": "ZDN", "vivi": "VIV", "garnet": "GRN", "dagger": "GRN", "steiner": "STN", "freya": "FRJ", "quina": "KUI",
            "eiko": "EIK", "amarant": "SLM"}
 SEEN = {"GEO_MAIN_F0_FRJ": "510 to 552 in the game's frames", "GEO_MAIN_F0_STN": "498 to 530 in the game's frames"}
+SHOWN = 0.9                                     # a person's height in the game's frames, over the model's (those two: 0.91, 0.89)
 
 
 def model(name):
@@ -56,6 +59,6 @@ def measure(tokens):
 def table(names):
     out, tokens = [], [model(n) for n in names]
     for name, token, (tall, wide) in zip(names, tokens, measure(tokens)):
-        out.append(f"{name:<14} {token:<18} {tall:4.0f} tall  {wide:4.0f} wide" + (f"   ({SEEN[token]})" if token in SEEN else ""))
-    return "\n".join([*out, "Read off the models as they stand, arms and hats included; good to about a tenth. Doors want 90 more than the tallest and 70 more than",
-                      "the widest who walk through them. people.py --tall T --wide W stands a person of that size in the picture."])
+        out.append(f"{name:<14} {token:<18} model {tall:4.0f} tall, {wide:4.0f} wide;  person about {SHOWN * tall:3.0f}" + (f"   ({SEEN[token]})" if token in SEEN else ""))
+    return "\n".join([*out, "The model stands with arms and hat; in the game's pictures a person reads a tenth shorter: that number is for `person` in zone.toml, the size",
+                      "table and people.py --tall. Doors: 90 more than the tallest `person` who walks through, and 70 more than the widest model."])

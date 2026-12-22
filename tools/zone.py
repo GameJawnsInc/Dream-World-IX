@@ -34,6 +34,8 @@ def _show(findings):
 
 
 def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")                # a title in another script must not stop the output through a pipe
     ap = argparse.ArgumentParser(prog="zone.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="do", required=True)
     p = sub.add_parser("new", help="start a zone's plan")
@@ -63,8 +65,8 @@ def main(argv=None):
             live = checks.live_ids()
             folder, done = scaffold.new_zone(a.name, a.title, a.prefix, live=live)
             print("\n".join(f"wrote {f}" for f in done))
-            if live is None:
-                print("no game install to read: check the ids against every FF9*/DictionaryPatch.txt before the first deploy")
+            print("the ids and flags are free in this checkout" + (" and in the installed game" if live is not None else "; there is no game install to read, so check the ids "
+                  "against every FF9*/DictionaryPatch.txt before the first deploy") + ": a zone that another branch has just started is not seen, so commit the plan soon")
             print(f"next: fill in zone.toml, then py tools/zone.py check studies/{folder.name}")
             return 0
         if a.do == "builders":

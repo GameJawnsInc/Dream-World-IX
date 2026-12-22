@@ -7,10 +7,13 @@ every folder the tool reads or writes. One copy of each tool, and one place to c
 neutral: ``SOURCE`` below.
 
 Two things a borrowed tool still carries from Highgale: its environment variables are called HG_*, and it looks for the
-deployed game files in the mod folder ``FF9CustomMap``.
+deployed game files in the mod folder ``FF9CustomMap``. (Highgale's own ``run.py`` has no guard for finished art: only the
+borrowed one does, below.)
 """
 from __future__ import annotations
 
+import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -20,13 +23,28 @@ TOOLS = ("blockout/hm.py", "blockout/run.py", "blockout/walk_room.py", "artpass/
 
 
 def _spare_the_art(zone, argv):
-    """The blockout runner's ``finish`` writes the blockout's picture into <NAME>/art, over an art pass that is already there
-    and committed. So a room that has an art scene needs the word before it may."""
+    """The blockout's ``finish`` writes the blockout's picture into <NAME>/art, over an art pass that is already there and committed.
+    So a room that has an art scene needs the word before it may, from ``run.py`` and from ``hm.py finish``."""
     if "--over-art" in argv:
         argv.remove("--over-art")
+        os.environ["ZONE_OVER_ART"] = "1"                       # run.py starts hm.py finish as a program of its own
+    if os.environ.get("ZONE_OVER_ART"):
         return
-    steps = argv[argv.index("--only") + 1].split(",") if "--only" in argv[:-1] else ["finish"]
-    keys = [p.stem for p in (zone / "blockout" / "plans").glob("*.py")] if "--all" in argv else argv[argv.index("--room") + 1:][:1] if "--room" in argv else []
+    ap = argparse.ArgumentParser(add_help=False)                # read as the tools themselves read it (--room=cave, --ro cave, the last of two)
+    ap.add_argument("--room")
+    if Path(argv[0]).name == "hm.py":
+        steps = argv[1:2]
+        for name in ("--tag", "--exposure", "--warm"):
+            ap.add_argument(name)
+    else:
+        steps = None
+        ap.add_argument("--all", action="store_true")
+        for name in ("--only", "--spp", "--res"):
+            ap.add_argument(name)
+    a = ap.parse_known_args(argv[1:])[0]
+    if steps is None:
+        steps = ["finish"] if a.only is None else a.only.split(",")
+    keys = [p.stem for p in (zone / "blockout" / "plans").glob("*.py")] if getattr(a, "all", False) else [a.room]
     done = [k for k in keys if (zone / "artpass" / f"{k}.py").is_file()]
     if "finish" in steps and done:
         raise SystemExit(f"{', '.join(done)}: there is an art scene, and the step 'finish' writes the blockout's picture over its art. Name the steps "
@@ -42,6 +60,6 @@ def borrow(file, ns):
     src = here.parents[2] / SOURCE / rel
     if not src.is_file():
         raise SystemExit(f"{src} is not there: a zone's folder must stand right under studies/, beside {SOURCE}")
-    if rel == "blockout/run.py" and ns.get("__name__") == "__main__":
+    if rel in ("blockout/run.py", "blockout/hm.py") and ns.get("__name__") == "__main__":
         _spare_the_art(here.parents[1], sys.argv)
     exec(compile(src.read_text(encoding="utf-8"), str(src), "exec"), ns)       # noqa: S102 -- our own tool, by a fixed path

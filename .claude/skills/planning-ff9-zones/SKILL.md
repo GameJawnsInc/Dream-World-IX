@@ -99,5 +99,6 @@ take the Reedwake Causeway (`studies/marsh-causeway`, on another branch) as an e
 | [references/running-the-work.md](references/running-the-work.md) | handing out rooms, asking the owner, picking up a zone half-way, deciding to stop |
 | `tools/zonekit/templates/zone.toml` | what a key of the plan means |
 
-Memory: [[project-ff9-highgale-heights-campaign]], [[project-ff9-hollowmere-blockout]], [[feedback-campaign-art-model-split]],
+Where all this comes from, and what is not proven: `studies/zone-planning/README.md`. Memory: [[project-ff9-zone-planning]],
+[[project-ff9-highgale-heights-campaign]], [[project-ff9-hollowmere-blockout]], [[feedback-campaign-art-model-split]],
 [[feedback-campaign-balance-by-simulator]].

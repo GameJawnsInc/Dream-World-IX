@@ -8,7 +8,7 @@
 # Points are [east, north, up] in world units. North is into the picture; a person is 530 to the hat's tip.
 
 [zone]
-title = "@TITLE@"
+title = @QUOTED_TITLE@
 prefix = "@PREFIX@"                  # a room is called @PREFIX@_<KEY> in the game
 entry = "start"                # the room a New Game starts in
 flag_base = @FLAGS@              # each room's own story flags: flags_per_room of them, in the order of the rows below

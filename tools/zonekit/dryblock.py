@@ -21,7 +21,7 @@ def draw(zone, key, png=None):
         raise R.ZoneError(f"no room is called {key}: one of {', '.join(zone.order)}")
     scene = zone.file(key, "scene")
     cam, plan = (zone.dir / "out" / key / f for f in ("cam.json", "plan.npz"))
-    for f, how in ((scene, "py tools/zone.py rooms"), (cam, "blockout/hm.py cams --room"), (plan, "blockout/hm.py wire --room")):
+    for f, how in ((scene, f"py tools/zone.py rooms studies/{zone.slug}"), (cam, "blockout/hm.py cams --room"), (plan, "blockout/hm.py wire --room")):
         if not f.is_file():
             raise R.ZoneError(f"{f} is not there yet ({how} {key} makes it)")
     for name in ("bpy", "mathutils", "bmesh"):
