@@ -1,12 +1,11 @@
 # Drawn motion: a painted flag that moves, and a painted door that opens
 
-**Status: rung 1 built, not yet seen in the game.** The kit has `[[tile_animation]]`
-([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)): a loop of
-painted pictures, started with the ops and the rate the engine source shows for two of the game's own loops (fields 2925
-and 66). That is all the evidence there is until the census is run. No room uses the block. Two tools are here: a mock-up of the first
-flag made from the committed art, which also writes the pictures and the row a room would ship
-([`preview_pennant.py`](preview_pennant.py)), and a census of the stock game that has **not been run on real data yet**,
-because it needs a PC with the game on it ([`census.py`](census.py), self-test passes).
+**Status: rung 1 built and checked against the whole stock game, not yet seen in the game.** The kit has
+`[[tile_animation]]` ([FORMAT](../../ff9mapkit/docs/FORMAT.md#tile_animation-optional-repeatable-a-painted-patch-that-moves)):
+a loop of painted pictures. The census ([`census.py`](census.py), its numbers in [`census.tsv`](census.tsv)) read every
+stock room, and the block starts a loop the way the game does. No room uses it yet.
+[`preview_pennant.py`](preview_pennant.py) is a mock-up of the first flag made from the committed art; it also writes the
+pictures and the row a room would ship.
 
 **The rule for this arc (owner): faithful first, enhancements after.** So the kit does what stock does and no more, until
 the census or the owner says otherwise. What is held back is listed under *Held back*.
@@ -25,24 +24,81 @@ its own painted patch, the size of the thing that moves.
 | Op | What it does |
 |---|---|
 | `RunTileAnimation(a, start)` 0x5F | arms animation `a` at a picture. **Alone it never steps**: it needs the Loop flag |
-| `SetTileAnimationFlags(a, 16)` 0x64 | 16 = loop, 32 = back and forth, 48 = loop back and forth |
+| `ActivateTileAnimation(a, 1)` 0x60 | turns `a` on at the picture it is on; before the 16, the same loop as 0x5F from picture 0 |
+| `SetTileAnimationFlags(a, 16)` 0x64 | 16 = loop. 32 = back and forth, but **the game only ever sends 16** |
 | `SetTileAnimationSpeed(a, rate)` 0x61 | 256 = a new picture every tick (30 a second), 128 = 15 a second, negative = backwards |
 | `RunTileAnimationEx(a, from, to)` 0x65 | plays once and **stays on the last picture** |
-| `SetTileAnimationPause(a, pic, ticks)` 0x63 | holds one picture longer |
+| `SetTileAnimationPause(a, pic, ticks)` 0x63 | holds one picture longer. Two uses in the whole game, on machinery (fields 56 and 57) |
 | `SetTileAnimationFrame(a, pic)` 0xE7 | shows one picture and stops; 255 hides them all |
 
-**Things that never stop** (engine source): 0x5F + loop flag 16 + speed **128**. That is what Memoria itself writes
-when it restores a missing one in Crystal World (field 2925), and field 66's animations 2 and 3 run at 128 as well.
+### A stock flag
 
-**Doors and switches** ([`../mechanism/PLAN.md`](../mechanism/PLAN.md)): 0x65 over five pictures, once.
-704's bell door runs at 256, so it opens in a sixth of a second; 302's ice melts at 96; 1418's switch uses +80 and −80
-and shuts by playing backwards.
+**4 to 8 pictures, each held one step, played one way for ever at a rate of 64 to 144.** One whole wave takes 8 to 16
+ticks, a quarter to half a second. It is opaque, cut to the cloth's shape, and the sky or wall behind it is painted whole
+(all of it in seven of these ten; in 800, 807 and 159 only part, as far as whole tiles show). Sizes are the cloth's own,
+in game px, measured from the pixels that change; smaller depth is nearer the camera.
+
+| Where | Pictures | Rate | Cloth | Depth |
+|---|---|---|---|---|
+| 456 #1, Dali's observatory, a red windsock on the sky | **14** | 64 | 55 x 56 | 626-4029 |
+| 800 #1, South Gate | 5 | 128 | 38 x 25 | 4000 |
+| 801 #0, South Gate | 6 | 144 | 34 x 22 | 2973 |
+| 807 #2, South Gate, a torn pennant | 4 | 128 | 22 x 42 | 8 |
+| 851 #3, North Gate, two far groups | 8 | 128 | 44 x 11, 30 x 9 | 3477 |
+| 852 #0, North Gate, two red flags | 8 | 144 | 41 x 25, 19 x 16 | 8 |
+| 574 #1, Lindblum, a red pennant | 7 | 128 | 15 x 9 | 4004 |
+| 574 #2, Lindblum, a pennant | 7 | 112 | 10 x 8 | 4004 |
+| 159 #0, Alexandria castle, two flags (also 1220, 1812, 1815, 1816) | 5 | 96 | 24 x 34, 26 x 33 | 1388-1450 |
+| 102 #1, Alexandria's spires, four flags (also 1852, 2052) | 5 | **changes, 32-133** | 10 x 32 to 20 x 48 | 1596-1897 |
+
+- **The windsock is the slow one:** 56 ticks a turn, near two seconds.
+- **Several flags in one room** share one animation (102, 159, 851, 852) or have one each at different rates (574). They
+  are not started on different pictures.
+- **The gust is stock.** In Alexandria a small script of its own changes the flags' speed for ever: 96 for 2 ticks, 53 for
+  50, 73 for 90, 133 for 120, 32 for 80, 121 for 90, 53 for 50, 96 for 60, then again, about 18 seconds a turn. The hung
+  cloths of 103 and the boats of 106 do the same with numbers of their own. No other flag changes speed.
+- **Hung cloth, banners and awnings** are the same thing, a little slower: 5 to 9 pictures at 40 to 128 (103, 161, 567,
+  568, 569, 575, 576, 1314, 1315 and their later visits; Alexandria's change speed). One line of washing (555 #1) is
+  shown picture by picture by its script instead, with 0x65.
+
+### Every loop in the game
+
+482 in 276 rooms (a later visit to a room counts again): water, smoke, wheels, lamps, cloth.
+
+| | of 482 |
+|---|---|
+| started by exactly the kit's three ops, in the kit's order (0x5F, 0x64, 0x61) | 239 |
+| the same, or with 0x60 for 0x5F, which does the same | 347 |
+| begun on picture 0 | 376 |
+| started in Main_Init | 443 |
+| every picture held one step | 478 |
+| back and forth, or a picture used twice | 0 |
+| at rate 128 and no other | 149 |
+| more than one rate | 79 |
+| a start the script can skip (it asks something first) | 92 |
+
+**There is no one stock rate.** 128 is the commonest; 64, 96, 112, 80, 48 and 144 follow. 28 loops run backwards at some
+point and 22 faster than 256, so that they skip pictures; no flag does either. Of the 135 loops that start another way,
+134 still send a start, the 16 and a rate, in another order or with more rate changes after them. In 95 of the 107 rooms with more than one loop, all of them begin on the same picture.
+
+### Doors
+
+159 animations in 95 rooms: doors, gates and hatches. **Five pictures** (88 of them; 4 in another 28; 2 to 20 in all),
+0x65 then 0x61, once, at **256** (105) or 128 (42). So a stock door opens in a sixth of a second, or a third. The patch is
+about 48 x 80 px (the middle one), opaque, at the doorway's own depth. 41 are also played backwards to shut, by a negative
+rate or by naming the last picture first. 144 are behind a question in the script.
+
+**Other things played once** ([`../mechanism/PLAN.md`](../mechanism/PLAN.md)): 302's ice melts at 96; 1418's switch uses
++80 and −80 and goes back by playing backwards; 66's stage trapdoors are 15 pictures at 128.
 
 **What stock also has, and why it is not this:** `MoveTileLoop` 0x5C slides an endless strip (water, sky). It moves the
 stock tile sprites one by one, and a kit PNG layer has none, so it does nothing on our rooms.
 
-**Not known yet:** how many pictures a stock *flag* has, its size and its rate. No public source has those numbers;
-`census.py --all` reads them from an install.
+**How the flags and doors were picked out:** Claude looked at a strip of every loop and every play-once animation. The owner has not checked the picks. The doors are every `once` row of these rooms, or only the
+numbered ones: 50-55, 58, 101, 103 #2 #3, 150, 153, 200, 202-205, 207, 350, 351, 353, 356, 359, 403, 455, 505, 552, 554,
+555 #2, 556, 570 #2, 574 #0, 575 #0, 601, 619, 660, 702-704, 707, 752, 753, 762, 763, 800 #0, 900, 902, 904-907, 912, 914,
+915, 1055, 1105, 1151, 1203, 1204, 1207, 1212, 1302, 1305, 1422, 1450, 1451, 1458, 1460, 1602, 1607, 1702, 1706, 1818,
+1820, 1821, 1823, 1851, 1853, 2001, 2007, 2102, 2105, 2152, 2251, 2305, 2364, 2406, 2705-2708, 2803, 2853, 2906, 2916, 2918.
 
 ## The rules our version has to follow
 
@@ -56,9 +112,9 @@ Read from Memoria v2026.11.09, the base our engine is built on. The local patche
 4. **Every picture loads visible**, and the engine hides all but one the first time it steps the animation. Main_Init
    starts it while the screen is still black, so stock's three ops are enough and the kit sends nothing else.
 5. **The rate sets how evenly it runs.** From the engine's arithmetic, for 8 pictures: 128 gives 2 ticks each, 86 gives
-   exactly 3, 64 gives 4. 96 runs 3, 3, 2, which stutters.
+   exactly 3, 64 gives 4. 96 runs 3, 3, 2. Stock does not mind: its castle flags run at 96, its gate flags at 144.
 6. **Cloth loops one way.** Back and forth holds the end pictures longer (3 and 4 ticks where the others get 2) and
-   makes the wave run back into the pole. It suits a hanging sign or a bell.
+   makes the wave run back into the pole. No stock loop does it.
 7. **A finishing door costs others a tick.** When a play-once animation ends, the engine skips every higher-numbered
    animation that tick. Give doors the highest numbers.
 8. **One clear game pixel round every picture** (the texture wraps), and all pictures of one flag share a box.
@@ -102,8 +158,9 @@ slices × 8 pictures) does not fit at all.
 - **8 pictures**, one whole wave, so the last runs into the first.
 - One shared box of 38 × 15 game px at (99, 232), `z` just in front of the plate (3990; the plate is 4000).
 - The cloth runs one game pixel over the pole. Without that a pale line shows between them (it did in the first mock-up).
-- **Rate 128, stock's own** (15 pictures a second).
-- Where a room has several flags, start each on a different picture so they do not beat together.
+- **Rate 128** (15 pictures a second): 16 ticks a wave. That is exactly 851's far flags, eight pictures at 128, and the
+  size is that of 800's and 801's cloth. Nothing in the recipe had to change.
+- Where a room has several flags, do as stock does: one patch with all of them, or a row each at different rates.
 
 Tried on a scratch copy of the tower, outside the repo: it builds with no new warning, 34 of 256 overlays, 13 more bytes
 of script, and played through the engine's rules it shows one pennant a tick, two ticks each, with the rest of the room
@@ -111,26 +168,27 @@ unchanged. (The room's exits were left out of that copy: their template comes fr
 
 ## Held back
 
-Not stock as far as we know, so not in the kit. Each waits for the census to show stock doing it, or for the owner.
+**Stock does these, and the kit does not yet.** They are faithful, but they are new features, so they wait for the owner.
 
-- **A slower calm and a gust.** Rate 86 when calm (10 a second) and 128 for a gust, the same pictures. "The first gust"
-  in `story.toml` asks for the flags to speed up; that is one op up and one op back. `rate = 86` can be written today;
-  changing it during play cannot.
-- **Back and forth** (flag 32) and **holding one picture longer** (0x63). Both ops exist; no stock use is on record here.
-- **Starting only when a story flag says so.** Stock gates some of its tile animations (field 64, on the scenario
-  counter), so this one is likely to be faithful once the census is read.
+- **A gust.** One rate per flag is what most stock flags have, and what the kit has. Alexandria's changes its rate on a
+  timetable (above). "The first gust" in `story.toml` asks for the flags to speed up, which is one op up and one op back.
+- **Starting only when the story says so.** 92 of the 482 loops can be skipped by their script.
+- **Backwards, or faster than 256.** `rate` takes 1 to 256. For backwards, list the pictures the other way round.
+
+**Stock does not do these, so they stay out:** back and forth (never), and holding one picture longer (two machines).
 
 ## The way there
 
 | Rung | What | Where |
 |---|---|---|
-| 0 | **Stock census.** Correct the picture count, patch size and rates above against real flags and doors | the PC with the game |
-| 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Owed on the PC: one test that needs the game's templates, and `py -m ff9mapkit._regen_fieldschema --check` | done in the cloud |
+| 0 | **Stock census ★ DONE**: every room read, the flags and doors above | the PC with the game |
+| 1 | **Kit block ★ BUILT**: `[[tile_animation]]`, a loop only. Doors play once and belong to `[[mechanism]]` (rung 4). Its tests and the schema check pass on the PC, with the game's own template | done |
 | 2 | **Bench:** the tower's pennant in a scratch copy of the room (a `30xxx` id), not in 31713. Check: it loops, survives a battle and a reload, no flash on entry | the PC (the pictures and the row are ready: `preview_pennant.py`) |
 | 3 | **Into the real tower**, then the code flags and the Yard's two, then the Gate pennant and the Shrine rag | patches in the cloud, renders and builds on the PC |
 | 4 | **The gate.** `[[mechanism]] anim` works only on forked stock rooms today; open it to our own. Five poses of the leaves from Blender, one animation for each depth slice, the walkmesh shut and opened with them | mostly the PC |
 
-Rung 0 can still change a default (the rate, how many pictures a flag wants), not the block.
+Rung 0 changed no default and no op. It changed what the kit says: 128 is the commonest rate, not "the game's own", and
+two flags are not meant to start on different pictures.
 
 Known gap: the Workspace's Place tab draws `[[layers]]` only, so a moving flag is not in its picture of the room.
 
@@ -138,54 +196,26 @@ Known gap: the Workspace's Place tab draws `[[layers]]` only, so a moving flag i
 
 | Needs it | Does not |
 |---|---|
-| the stock census (reads the game's own files) | the kit block and its tests |
+| reading the stock game again (`census.py`) | the kit block and its tests |
 | Blender renders: a clean plate over timber, the gate's poses | the pennant's pictures and its patch |
 | building any room (its script starts from the game's own template), deploying, looking at it in the game | mock-ups like the one above |
 
-On the PC, one command (it only reads the game; Ctrl+C keeps what was read so far):
+To read the stock game again, on the PC (it only reads the game; Ctrl+C keeps what was read so far):
 
 ```
-py studies/drawn-motion/census.py --all
+py studies/drawn-motion/census.py --all --no-pictures
 ```
 
-It writes `census.tsv` (numbers and names, fine to commit) and `out/index.html`, a page of every loop and door moving in
-its place: click the flags and doors there and copy the two lines it makes. The page is the game's art, so `out/` is
-ignored by git and stays on the PC. At the end it prints how many of the game's loops start the way `[[tile_animation]]`
-starts its own: the same three ops, in the same order, at rate 128.
-
-In the table, look for `loop` rows with a small patch up in the sky (flags) and `once` rows on exits (doors). An owner who
-knows which stock rooms have a waving flag will find them faster by naming the ids.
+That takes about a minute and writes `census.tsv` (numbers and names, fine to commit), the same bytes every time. Without
+`--no-pictures` it also writes `out/index.html`, a page of every loop and door moving in its place. The page is the game's
+art, so `out/` is ignored by git and stays on the PC. It reads the game as it shipped: mods' art is left out, and field
+800, which ships a scene for each language, is read from its US one.
 
 ## Checked, and not checked
 
 - Checked: the engine rules (read in the source; the timing in rules 5 and 6 replayed step by step), the ripple numbers
   (projected through the room's own camera), the patch and the eight pictures (looked at), the census's reading of a
-  scene and a compiled script built with known answers. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a
-  room and plays its files through a transcription of the engine's rules, on a stand-in script with no game data.
+  scene and a compiled script built with known answers, and of 816 real rooms (70 and 1805 have no scene to read), twice
+  with the same bytes. The kit block: `ff9mapkit/tests/test_tile_animation.py` builds a room and plays its files through a transcription of the engine's rules, on a stand-in script and on the game's own.
 - Not checked: anything in the game. The mock-up is a GIF at 30 ticks a second, not a playtest, and its colours are
-  slightly reduced by the format. The census has never read a real field.
-
-## On the PC: the census, start to finish
-
-For a Claude session on the owner's PC. The owner should have nothing to do but start it.
-
-1. **Get this branch in a worktree of its own**: fetch `claude/stoic-sagan-3th73v`, then `git worktree add --detach`. Leave
-   the main checkout as it is; other sessions share it.
-2. **Run it**: `census.py --self-test`, then `census.py --all` in the background. It has only ever run on a made-up
-   install, so if a real field breaks it, fix the script and run again.
-3. **Sort the pictures yourself.** Make labelled contact sheets from `out/*.gif` (a few frames of each), save them in
-   `out/`, and look at every loop and every play-once animation. List the flags and cloth, and the doors. Ask the owner
-   only about ones that really are unclear, a few at most.
-4. **Write down what stock does**, in *How the stock game does it* above: for its flags, how many pictures, how long each
-   is held, the rate, the patch size, the depth; for all its loops, how many start with the kit's three ops in the
-   kit's order, and how many at rate 128. Do the same for the doors.
-5. **Correct whatever stock contradicts**: the defaults in `ff9mapkit/ff9mapkit/content/tile_animation.py` (with its tests
-   and docs), the pennant's recipe above, and *Held back*. Faithful first: no enhancements.
-6. **Pay the two debts** from the cloud: `py -m ff9mapkit._regen_fieldschema --check` from `ff9mapkit/`, and
-   `tests/test_tile_animation.py` where the templates are, so its last test really runs.
-7. **Commit `census.tsv` and the text, never anything in `out/`** (the game's art; this repo is public), and push with
-   `git push origin HEAD:claude/stoic-sagan-3th73v`. No pull request.
-
-Not part of this: making or changing any room, deploying anything, touching an engine file. Finish by telling the owner,
-in a few lines, what a stock flag is and what changed because of it, and ask whether to try the pennant in a scratch copy
-of the Signal Tower.
+  slightly reduced by the format. The stock flags' numbers are read from the files, not timed on a screen.

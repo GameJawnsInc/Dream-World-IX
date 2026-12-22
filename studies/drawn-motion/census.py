@@ -19,8 +19,12 @@ it is blended, and what the field's script does with it. ``kind`` is read from t
 
 ``starts`` is each function that touches the animation and its ops in order: ``e0t0:5F,64,61`` is entry 0's Main_Init with
 the three ops the kit's ``[[tile_animation]]`` sends. ``skippable`` is 1 when a jump or a switch in the function can pass
-over one of its starts (the script asks something first). ``computed`` is the number of tile-animation ops in the field
-whose index is an expression: a row can be driven by one.
+over one of its starts (the script asks something first). ``begins`` is the picture each 0x5F arms it at; ``0*`` when only
+0x60 starts it, which keeps the picture the scene loaded on (0). ``computed`` is the number of tile-animation ops in the
+field whose index is an expression: a row can be driven by one.
+
+It reads the game AS IT SHIPPED (``stock_only``): a mod's repainted art is left out, and a room that ships one scene for
+each language (field 800) is read from its US one.
 """
 import argparse
 import html
@@ -36,10 +40,11 @@ from ff9mapkit.scene import bgs  # noqa: E402
 RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, RESET, FRAME = 0x5F, 0x60, 0x61, 0x63, 0x64, 0x65, 0xCA, 0xE7
 ANIM_OPS = (RUN, ACTIVATE, SPEED, PAUSE, FLAGS, RUN_EX, RESET, FRAME)
 KIT_START = "5F,64,61"                                   # content.tile_animation: what [[tile_animation]] sends
+SAME_START = "60,64,61"                                  # the same loop: 0x60 turns it on where it is, on picture 0
 SCROLL_OPS = (0x5C, 0xE4)
 LOOP, PALINDROME = 16, 32
 COLS = ("field", "name", "anim", "kind", "pictures", "holds", "rates", "ranges", "x", "y", "w", "h", "depth", "blend",
-        "hidden_at_load", "camera", "run_in_entry0", "computed", "scroll_ops", "overlays", "starts", "skippable")
+        "hidden_at_load", "camera", "run_in_entry0", "computed", "scroll_ops", "overlays", "starts", "skippable", "begins")
 HERE = Path(__file__).resolve().parent
 
 
@@ -109,7 +114,8 @@ def rows(field, name, scene: bytes, eb: bytes | None):
             sum(1 for t, _v in frames if t not in shown), first.camNdx if first else "-",
             int(any(o[0] == 0 for o in mine if o[2] in (RUN, RUN_EX))), computed, scrolls,
             len({t for t, _v in frames}), " ".join(f"{k}:{','.join(v)}" for k, v in where.items()) or "-",
-            int(any(o[4] for o in mine if o[2] in (RUN, RUN_EX, ACTIVATE)))))))
+            int(any(o[4] for o in mine if o[2] in (RUN, RUN_EX, ACTIVATE))),
+            ",".join(str(o[3][1]) for o in mine if o[2] == RUN) or ("0*" if by[ACTIVATE] and not by[RUN_EX] else "-")))))
         lit = lambda op, k: [o[3][k] for o in mine if o[2] == op and o[3][k] is not None]  # noqa: E731
         ex = [o[3][1:3] for o in mine if o[2] == RUN_EX and None not in o[3][1:3]]
         out[-1]["_play"] = dict(frames=frames, flags=flags, start=(lit(RUN, 1) or [0])[0],
@@ -230,16 +236,31 @@ def write_page(out, shown):
         encoding="utf-8")
 
 
+def stock_only(extract):
+    """Read the game as it shipped, the same way every time. The kit's readers prefer a mod's repainted atlas (Moguri), and
+    ``find_field`` takes a room's ``_uk`` scene or its plain one, whichever the bundle happens to list last."""
+    find = extract.find_field
+
+    def plain_scene(*args, **kw):
+        path, folder, roles, env = find(*args, **kw)
+        plain = f"/{folder}.bgs.bytes"
+        roles["bgs"] = next((k for k in env.container if k.lower().endswith(plain)), roles.get("bgs"))
+        return path, folder, {k: v for k, v in roles.items() if v}, env
+    extract.find_field = plain_scene
+    extract._mod_field_atlas = lambda *_a, **_k: None
+    extract._active_tilesize = lambda *_a, **_k: 32      # the game's own atlases: 2 art pixels a game pixel
+
+
 def read_field(fid, game=None):
     from ff9mapkit import extract
     _p, folder, roles, env = extract.find_field(str(fid), game=game)
     return folder, extract._raw_bytes(env.container[roles["bgs"]].read()), extract.extract_event_script(str(fid), game=game)
 
 
-def like_the_kit(row):
+def like_the_kit(row, starts_with=(KIT_START,)):
     """Every function that starts this loop sends exactly the kit's three ops for it, in the kit's order."""
-    starts = [w.split(":")[1] for w in row["starts"].split() if "5F" in w or "65" in w]
-    return bool(starts) and all(v == KIT_START for v in starts)
+    starts = [w.split(":")[1] for w in row["starts"].split() if "5F" in w or "65" in w or ("60" in w and SAME_START in starts_with)]
+    return bool(starts) and all(v in starts_with for v in starts)
 
 
 def summary(all_rows):
@@ -257,10 +278,13 @@ def summary(all_rows):
             print(f"  {what:<58}{len(some):>5} of {len(loops)}")
         print("\nloops, against what [[tile_animation]] does")
         count("started by exactly its three ops, in its order", [r for r in loops if like_the_kit(r)])
+        count("the same, or with 0x60 for 0x5F (the same effect)", [r for r in loops if like_the_kit(r, (KIT_START, SAME_START))])
+        count("begun on picture 0", [r for r in loops if set(r["begins"].split(",")) <= {"0", "0*"}])
         count("at rate 128 and no other", [r for r in loops if set(r["rates"].split(",")) == {"128"}])
         count("every picture held one tick (no picture held longer)", [r for r in loops if set(r["holds"].split(",")) <= {"0", "1"}
                                                                   and ",63" not in r["starts"] and ":63" not in r["starts"]])
         count("a picture used twice in one loop", [r for r in loops if r["overlays"] < r["pictures"]])
+        count("more than one rate", [r for r in loops if len(set(r["rates"].split(","))) > 1])
         count("started in Main_Init", [r for r in loops if "e0t0:" in r["starts"]])
         count("a start the script can skip", [r for r in loops if r["skippable"]])
         orders = Counter(w.split(":")[1] for r in loops for w in r["starts"].split() if "5F" in w or "65" in w)
@@ -314,6 +338,10 @@ def self_test():
     if (g["starts"], g["skippable"], like_the_kit(g), k["starts"], k["skippable"], like_the_kit(k)) != (
             "e0t0:5F,64,61", 0, True, "e0t0:5F,64", 1, False):
         bad["starts"] = (g["starts"], g["skippable"], k["starts"], k["skippable"])
+    on = rows(1, "TEST", scene, script(O.encode(ACTIVATE, 0, 1), O.encode(FLAGS, 0, 16), O.encode(SPEED, 0, 128)))[0]
+    if (g["begins"], on["kind"], on["begins"], like_the_kit(on), like_the_kit(on, (KIT_START, SAME_START))) != (
+            "0", "loop", "0*", False, True):
+        bad["0x60"] = (g["begins"], on["kind"], on["begins"], like_the_kit(on))
     # one turn, picture by picture (the third is held 4 ticks)
     want = {"loop": [0, 0, 1, 1] + [2] * 8, "once": [2, 2, 2, 2, 1, 0], "pingpong": [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0]}
     for (code, kind, _r, _c) in cases[:3]:
@@ -338,6 +366,7 @@ def main():
     if a.self_test:
         sys.exit(0 if self_test() else 1)
     from ff9mapkit import extract
+    stock_only(extract)
     if a.all:
         a.ids, a.out = sorted(extract.ID_TO_EVT), a.out or HERE / "census.tsv"
         a.pictures = a.pictures or HERE / "out"
@@ -384,7 +413,7 @@ def main():
     got.sort(key=lambda r: (r["field"], r["anim"]))
     lines = ["\t".join(COLS)] + ["\t".join(str(r[c]) for c in COLS) for r in got]
     if a.out:
-        a.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        a.out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     if not a.all:
         print("\n".join(lines))
     summary(got)

@@ -292,7 +292,8 @@ player → use a small `z` for a foreground piece that should occlude the charac
 
 A flag in the wind, a fire, a turning wheel. FF9's drawn motion is a **flip-book**: every pose is its own painted patch,
 and the game shows one at a time. Give the pictures in order and the build starts them the way the game's own looping
-animations start: the same three script ops, at the rate its loops are known to use.
+animations start: the same three script ops, at the rate they use most. The game's own flags have 4 to 8 pictures at a
+rate of 64 to 144, one whole wave in a quarter to half a second.
 
 ```toml
 [[tile_animation]]
@@ -308,8 +309,8 @@ z = 3990                          # just in front of a plate at 4000
 | `name` | ✓ | what messages call it. |
 | `images` | ✓ | the pictures in the order they show, two or more. The last runs into the first, for ever. A picture named twice shows twice and counts once. |
 | `position`, `size`, `z` | ✓ | as in `[[layers]]`; all the pictures share them. |
-| `rate` | | how fast: `128` (default, the game's own) is a new picture every second tick, 15 a second; `256` is every tick, 30 a second; `64` every fourth. |
-| `start` | | the picture it begins on (default 0). Give two flags different ones so they do not move together. |
+| `rate` | | how fast: `128` (default, the game's commonest) is a new picture every second tick, 15 a second; `256` is every tick, 30 a second; `64` every fourth. |
+| `start` | | the picture it begins on (default 0, as in most of the game's loops). To keep two flags from moving as one, the game gives them different rates, or paints both into one patch. |
 | `shader`, `camera` | | as in `[[layers]]`. |
 
 - **Take the still one out of the plate first.** A flag painted into the background shows behind the moving one.

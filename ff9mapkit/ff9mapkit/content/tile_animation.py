@@ -9,10 +9,10 @@ animations are started with, and nothing else::
     SetTileAnimationFlags(a, 16)   0x64  16 = loop
     SetTileAnimationSpeed(a, 128)  0x61  256 = a picture a tick (30 a second), 128 = 15 a second
 
-THE ORDER AND THE RATE ARE THE GAME'S as far as the engine source shows them: Memoria restores field 2925's missing loop
-with exactly those three calls at 128 (``EventEngine.DoEventCode``, BGAANIME), and special-cases field 66's animations 2
-and 3 by their rate of 128 (BGARATE). A stock flag's own numbers are not measured yet: ``studies/drawn-motion/census.py``
-reads them from an install.
+THE OPS ARE THE GAME'S, read from every stock room (``studies/drawn-motion/census.py``): 239 of its 482 loops send exactly
+these three in this order, another 108 send 0x60 for 0x5F with the same effect, 443 start in Main_Init, 376 on picture 0,
+and none goes back and forth. THE RATE IS ONLY THE COMMONEST ONE: stock's flags run at 64 to 144, four of ten at 128, with
+4 to 8 pictures (a windsock has 14). Alexandria's flags change speed as they fly; this block holds one rate.
 
 Engine facts this rests on (Memoria v2026.11.09):
 
@@ -35,7 +35,7 @@ RUN_TILE_ANIMATION = 0x5F            # (anim, start picture)
 SET_TILE_ANIMATION_SPEED = 0x61      # (anim, rate i16)
 SET_TILE_ANIMATION_FLAGS = 0x64      # (anim, flags: only 16 and 32 are taken)
 LOOP = 16
-STOCK_RATE = 128
+STOCK_RATE = 128                     # the rate stock's loops use most; its flags run at 64 to 144
 MIN_RATE, MAX_RATE = 1, 256
 MAX_OVERLAYS = 256                   # BGOVERLAY_DEF.indnum and BGANIMFRAME_DEF.target are bytes
 KEYS = ("name", "images", "position", "size", "z", "rate", "start", "shader", "camera")
@@ -114,7 +114,7 @@ def row_problems(row, i: int) -> list:
     rate = row.get("rate", STOCK_RATE)
     if not _int(rate) or not MIN_RATE <= rate <= MAX_RATE:
         p.append(f"{where}: rate = {rate!r} -- {MIN_RATE} to {MAX_RATE} (256 = a new picture every tick, "
-                 f"{STOCK_RATE} = every second tick, the game's own)")
+                 f"{STOCK_RATE} = every second tick, the rate the game uses most)")
     start = row.get("start", 0)
     if not _int(start) or start < 0 or (images is not None and start >= len(images)):
         p.append(f"{where}: start = {start!r} -- the picture it begins on, 0 to "

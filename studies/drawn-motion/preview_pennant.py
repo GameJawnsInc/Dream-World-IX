@@ -6,7 +6,7 @@ Mist over it), does a small loop of whole-flag pictures read as cloth, and which
 
     py studies/drawn-motion/preview_pennant.py <output folder>
 
-pennant_speeds.gif : the same 8 pictures held 2, 3 and 4 ticks each (rate 128, the game's own; 86; 64)
+pennant_speeds.gif : the same 8 pictures held 2, 3 and 4 ticks each (rate 128, the game's commonest; 86; 64)
 pennant_room.gif   : the room as the screen frames it, at the game's rate
 pictures/          : what a [[tile_animation]] row would ship -- pennant_0..7.png, the plate without the painted
                      pennant (plate_nopennant.png), and the row itself (row.toml)
@@ -149,7 +149,7 @@ def main(out):
         d = ImageDraw.Draw(im)
         for j, hold in enumerate((2, 3, 4)):
             im.paste(small[t // hold % N], (j * 410, 30))
-            rate = {2: "rate 128 (the game's own)", 3: "rate 86", 4: "rate 64"}[hold]
+            rate = {2: "rate 128 (the game's commonest)", 3: "rate 86", 4: "rate 64"}[hold]
             d.text((j * 410 + 8, 9), f"{rate}: {hold} ticks a picture, {30 / hold:g} a second", fill="#e8e4da")
         ims.append(im)
     save(out / "pennant_speeds.gif", ims)

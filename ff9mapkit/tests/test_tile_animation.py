@@ -90,7 +90,8 @@ def _project(tmp_path, extra="", room=ROOM):
 
 def test_the_ops_are_the_games_three_in_its_order():
     """Memoria's own restoration of field 2925's loop: EBG_animAnimate(1, 0), EBG_animSetFlags(1, 16),
-    EBG_animSetFrameRate(1, 128) -- opcodes 0x5F, 0x64, 0x61. Calibrated by hand, and nothing else is sent."""
+    EBG_animSetFrameRate(1, 128) -- opcodes 0x5F, 0x64, 0x61. Calibrated by hand, and nothing else is sent. 239 of the
+    482 loops in the stock game send exactly these (studies/drawn-motion/census.py)."""
     t = T.TileAnimation("f", ("a", "b"), (0, 1), (0, 0), (8, 8), 1)
     assert t.ops(1).hex(" ") == "5f 00 01 00 64 00 01 10 61 00 01 80 00"
 
