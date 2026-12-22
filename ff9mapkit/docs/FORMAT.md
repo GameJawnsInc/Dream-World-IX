@@ -1331,6 +1331,11 @@ A region the player walks into to warp to another field.
 > committing to the save-backed `gEventGlobal` just before the warp. A write into a reserved flag band is
 > flagged by `lint`.
 
+**Two placements Check warns about.** On a fork, a zone that overlaps one of the original room's own doors: that door
+still works and can take the player first, so move the zone, or `retarget` that door to your room. (Walk-on `[[event]]`
+and `[[choice]]` zones are checked the same way.) On any field, an `[[npc]]` or `[[chest]]` standing inside the zone:
+walking up to it can send the player out of the room.
+
 ### Closed exits (`blocked`)
 
 A closed exit **turns the player back** instead of warping: he says a line (optional) and walks back out of

@@ -4597,6 +4597,139 @@ def lint_region_overlaps(project: FieldProject) -> list[str]:
             for ka, kb in region_overlap_pairs(project.raw)]
 
 
+def _donor_doors(project: FieldProject) -> list[dict]:
+    """The donor's own doors a fork ships as CODE, which no block in the file shows: ``[{"region", "to"}]``, one per
+    door, ``region`` its SetRegion points and ``to`` ``{donor destination: where it leads now}`` (a story-gated door
+    can have several). A ``[verbatim_eb]`` fork's come from its script, a re-authorable fork's from its
+    ``[[gateway_carry]]`` sidecars. A door a ``[[logic_edit]]`` reaches into is left out: the author changed it, and
+    what it does now is not read here. A file that is missing or unreadable is validate()'s problem: no doors."""
+    from . import eventscan as _es
+    from .content import object as _object
+    from .eb.disasm import iter_code
+    raw = project.raw
+    doors: dict = {}
+
+    def _table(v) -> dict:
+        try:
+            return {int(k): int(n) for k, n in (v or {}).items()}
+        except (TypeError, ValueError, AttributeError):
+            return {}
+
+    spec = raw.get("verbatim_eb")
+    if isinstance(spec, dict) and isinstance(spec.get("bin"), str):
+        try:
+            rows = _es.scan_gateways(project.path(spec["bin"]).read_bytes())
+        except Exception:                                  # noqa: BLE001 -- an unreadable script has no doors to show
+            rows = []
+        edited = {e.get("entry") for e in project.logic_edits() if isinstance(e, dict)}
+        moved = _table(spec.get("retarget"))
+        for r in rows:
+            if r["entry"] not in edited:
+                d = doors.setdefault(("verbatim", r["entry"]), {"region": r["region"], "to": {}})
+                d["to"][r["to"]] = moved.get(r["to"], r["to"])
+    for n, gc in enumerate(_toml_rows(raw, "gateway_carry")):
+        try:
+            blob = _read_donor_code(project, "gateway_carry", "bin", gc["bin"])
+            code = [i for _tag, s, e in _object.entry_blob_funcs(blob) for i in iter_code(blob, s, e)]
+        except Exception:                                  # noqa: BLE001 -- as above
+            continue
+        moved = _table(gc.get("retarget"))
+        region = next((pts for i in code if i.op == _es.SETREGION_OP
+                       for pts in [_es._region_points(i)] if len(pts) >= 3), None)
+        tos = [i.imm(0) for i in code if i.op == _es.FIELD_OP and i.imm(0) is not None]
+        if region and tos:
+            doors[("carry", n)] = {"region": region, "to": {int(x): moved.get(int(x), int(x)) for x in tos}}
+    return list(doors.values())
+
+
+def lint_donor_door_overlaps(project: FieldProject) -> list[str]:
+    """THE TREADQUAD LAW against the DONOR's doors: an authored gateway, walk-on event or walk-on choice whose zone
+    overlaps a door the fork still carries. :func:`region_overlap_pairs` compares only the rows in the file, and a
+    donor door is not one -- its zone often starts well before the doorway it is drawn at, so a gateway put "at the
+    doorway" never fires and the player lands in the real game (field 1911's door to 1907, played 2026-12-21).
+    A door that leads where the gateway does is no loss and is not reported."""
+    from . import floorplan as _floorplan
+    doors = _donor_doors(project)
+    if not doors:
+        return []
+    raw, out = project.raw, []
+    rows = [("gateway", f"gateway -> {gw.get('to')}", gw) for gw in _toml_rows(raw, "gateway")]
+    rows += [("event", f"event {ev.get('name', '#' + str(i))!r}", ev)
+             for i, ev in enumerate(_toml_rows(raw, "event"))]
+    rows += [("choice", f"walk-choice #{i}", ch) for i, ch in enumerate(_toml_rows(raw, "choice"))
+             if (ch.get("trigger") or "action") == "walk"]
+    for kind, label, row in rows:
+        zone = _zone_corners(row.get("zone"))
+        if zone is None:
+            continue
+        for d in doors:
+            if kind == "gateway" and set(d["to"].values()) == {row.get("to")}:
+                continue
+            if not _floorplan.polys_overlap(zone, _hull([tuple(p) for p in d["region"]])):
+                continue
+            where = " / ".join(f"field {a}" if a == b else f"field {b} (retargeted from {a})"
+                               for a, b in sorted(d["to"].items()))
+            fix = ("Move the zone clear of it, or send that door to your room with retarget instead"
+                   if kind == "gateway" else "Move the zone clear of it")
+            out.append(f"{label} overlaps the original room's own door to {where} -- that door still works, and it "
+                       f"can take the player first. {fix}. (advisory)")
+    return out
+
+
+def _zone_corners(zone):
+    """A row's zone as distinct ``(x, z)`` corners in order round it, or None when it is not a readable polygon."""
+    try:
+        pts = list(dict.fromkeys((float(p[0]), float(p[1])) for p in zone))
+    except (TypeError, ValueError, IndexError):
+        return None
+    return _hull(pts) if len(pts) >= 3 else None
+
+
+def _hull(points) -> list:
+    """The convex hull, counter-clockwise: a zone typed (or stored by the donor) in a crossed order still covers
+    this area for the engine's corner-triangle test, near enough for an advisory overlap."""
+    pts = sorted(set(points))
+
+    def half(seq):
+        h: list = []
+        for p in seq:
+            while len(h) >= 2 and ((h[-1][0] - h[-2][0]) * (p[1] - h[-2][1])
+                                   - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0])) <= 0:
+                h.pop()
+            h.append(p)
+        return h[:-1]
+    return half(pts) + half(reversed(pts))
+
+
+def lint_standing_in_gateways(project: FieldProject) -> list[str]:
+    """An ``[[npc]]`` or ``[[chest]]`` standing inside a ``[[gateway]]`` zone: the player has to walk up to it to
+    use it, and the exit takes them out of the room on the way. Not reported when the two are never there together
+    (opposite states of one flag), nor for an exit that is always closed (``blocked`` with no flag or beat window:
+    it turns the player back, and a guard in a closed doorway is a layout authors want)."""
+    from .content.doorface import region_contains
+    raw, out = project.raw, []
+    names = _crowding._flag_names(raw)
+    stood = [s for s in _crowding.standers(raw, base=project.base_dir)
+             if not s.stock and s.key.split(":")[0] in ("npc", "chest")]
+    for gw in _toml_rows(raw, "gateway"):
+        zone = _zone_corners(gw.get("zone"))
+        if zone is None:
+            continue
+        gate = _crowding._gate(gw, names)
+        window = gw.get("blocked_scenario_min") is not None or gw.get("blocked_scenario_max") is not None
+        if gw.get("blocked") and gate is None and not window:
+            continue
+        for s in stood:
+            if gate and s.gate and gate[0] == s.gate[0] and gate[1] != s.gate[1]:
+                continue
+            if gw.get("blocked") and window and s.window is not None:
+                continue                                   # both follow the story: they may well take turns
+            if region_contains(s.xz[0], s.xz[1], gw["zone"]):       # the engine's own test, on the row's own order
+                out.append(f"{s.label} stands inside the zone of gateway -> {gw.get('to')} -- walking up to it "
+                           f"can send the player out of the room. Move one of them. (advisory)")
+    return out
+
+
 @dataclass
 class LintReport:
     """Every offline check in one structured pass (the ``ff9mapkit lint`` command). ``errors`` are fatal
@@ -5016,6 +5149,8 @@ def lint_all(project: FieldProject) -> LintReport:
     rep = LintReport(errors=_errors, logic=lint_logic(project), flags=lint_flag_bands(project),
                      unknown=lint_unknown_keys(project))
     rep.logic.extend(lint_region_overlaps(project))       # the TreadQuad law: overlapping tread regions starve
+    rep.logic.extend(lint_donor_door_overlaps(project))   # ...and against the donor's doors, which no row shows
+    rep.logic.extend(lint_standing_in_gateways(project))  # an NPC / chest the player cannot reach without leaving
     rep.logic.extend(lint_player_arrivals(project))       # verbatim dead-keys + uncovered self-loop entrances
     rep.logic.extend(lint_entry_settle(project))          # settle honesty: verbatim dead-key / bad value / multicam
     rep.logic.extend(lint_text_block(project))            # a REAL location's block -> its dialogue is overwritten

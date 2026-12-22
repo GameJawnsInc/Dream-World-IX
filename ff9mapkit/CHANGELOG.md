@@ -5,6 +5,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — Check warns about two gateway placements
+
+- A `[[gateway]]` (or a walk-on event or choice) whose zone overlaps one of the original room's own doors on a fork.
+  That door still works and can take the player first. A door you retargeted to the same room is not reported.
+- An `[[npc]]` or `[[chest]]` standing inside a `[[gateway]]` zone, where walking up to it can leave the room.
+
 ### Fixed — an undo script edits only the game folder its deploy wrote to
 
 - `revert_deploy_<id>.py` looked up the default install when it ran, so undoing a deploy made with `--game X` edited

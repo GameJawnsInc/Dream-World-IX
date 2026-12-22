@@ -64,8 +64,8 @@ the tree:
 - **Zone (x z; x z; ...)** — the four corners of the area the player walks into, as `x z` pairs. The
   first two corners are the far edge, where the player leaves the room. Put the zone on open floor,
   well away from the donor's own doors. Those doors still work, and one can start several steps before
-  the doorway you see, so it would catch the player before your gateway does. To use one of them,
-  point it at your room instead (end of step 3).
+  the doorway you see, so it would catch the player before your gateway does. **Check** warns when
+  your zone overlaps one. To use a donor door, point it at your room instead (end of step 3).
 - **Entrance** — which arrival spot to use in the destination. `0` is the default. In a verbatim fork
   the donor's own script decides where each number lands, so `0` puts you at the donor's default
   arrival.
