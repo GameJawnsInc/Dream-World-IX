@@ -81,9 +81,17 @@ possible at the end.**
 **The hunters.** Alexandrian loyalists who never accepted Garnet, led by Commander Eisenhild. To them the
 deserters lost the war, and the pardon means nothing. They find the Heights by **following Steiner**.
 
-**The mistaken signal.** After she confesses, the captain has her lookout flash *"we mean you no harm"*
-toward the monastery in old Alexandrian mirror code. The Burmecians cannot read it, take it for an attack
-signal, and arm. A peace signal starts the standoff.
+**The double agent (owner, 2026-12-21).** Rill, Sir Corvin's trainee on the terraces, is posted at the shrine at
+night to spy on the spur. Rill met the soldiers there over the grain, has helped them unload it ever since, and
+started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would attack over the cable if
+he knew of it. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
+never told Rill that her company marched on Burmecia.
+
+**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Her
+lookout signals ahead, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
+fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. Then the hunters land and
+drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
+standoff.
 
 ### The path of play
 
@@ -91,11 +99,11 @@ signal, and arm. A peace signal starts the standoff.
 |---|---|---|---|
 | 1 | **Arrival.** The basket lift brings Freya and Steiner up out of the Mist. The sentry crosses spears at Steiner's armour; Freya vouches for him. | M1 | `arrived` |
 | 2 | **The monastery.** Freya brings the news of Burmecia. They do not trust it, and will not come down while "the outpost" watches the path. Sir Corvin wants to strike first. Mother Ondine asks Freya to find out what the soldiers want. | M2, M4 | `ondine_asked` |
-| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge (grease on the wheel). The long way round through the Windpipe and the Roost. | P1-P5 | `cable_found` |
+| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge. The long way round through the Windpipe and the Roost. | P1-P5 | `shrine_seen` |
 | 4 | **The Stormroc.** The flock scatters. | P5 | `stormroc_down` |
 | 5 | **Thistle Spur.** The sentry panics at Steiner's armour. Sir Konrad. The captain turns down the pardon: she will not go home forgiven while the people she wronged still hide. She admits she marched on Burmecia, with Freya standing in front of her. | P6, G1-G3 | `hilde_confessed` |
-| 6 | **The signal.** Lotte flashes the peace message. | G4 | `peace_signal` |
-| 7 | **ATE (Active Time Event).** At the Bells, Mother Ondine sees the flashes; Sir Corvin arms the knights. | M2 (shown from G4) | `bells_armed` |
+| 6 | **The signal.** Hilde will go over with Freya and tell them herself. Lotte flashes ahead to Rill, the one Burmecian who can read it. | G4 | `peace_signal` |
+| 7 | **ATE (Active Time Event).** At the Bells, Rill runs to fetch Mother Ondine and is found out; Sir Corvin arms the knights for the shrine. | M2 (shown from G4) | `bells_armed` |
 | 8 | **The hunters land.** Lotte spots their airship coming up out of the Mist; it lands on the drill yard. The first hunter fight. Captain Hilde orders the escape by the cable. | G4, G2 | `hunters_landed` |
 | 9 | **The return crossing.** The soldiers go by cable, a few at a time; the party goes back the long way, past hunter scouts. | P6-P1 | `evacuated` |
 | 10 | **The standoff.** At the shrine: armed Burmecians on one side, deserters coming off the cable on the other, the hunters behind them. Freya speaks for the soldiers; the Dragon Knights hold the shrine ledge beside them. | P3 | `standoff_done` |
@@ -299,7 +307,7 @@ fields still carry. **The campaign lane is shared by design** (the live opening 
 it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
 another campaign. Re-check against `flags.py` when the campaign file is written.
 
-Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
+Story flags, in the order they are set: `arrived`, `ondine_asked`, `stormroc_down`,
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
@@ -319,13 +327,14 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 | Steiner | party | Leads at the Spur end; carries Garnet's pardon |
 | Mother Ondine | M4 | The Abbess. Cautious and patient; has watched the spur since they came up |
 | Sir Corvin | M2 | Freya's old Dragon Knight teacher. Wants to strike first; goes home with Freya at the end |
+| Rill | M2 (the room's `Trainee`), M4 in the ATE, P3 at the standoff | Sir Corvin's trainee and the double agent: his spy on the spur, and the spur's friend at the Bells |
 | Old Pell | M1 | The lift-keeper. The first face you meet; comic and tired |
 | Mobell | M2 | Save moogle at the Bells. Writes to Mothie |
 | Captain Hilde Arnholt | G3 | Marched on Burmecia, deserted, cut the bridge |
 | Lotte | G4 | The lookout. Sends the peace signal, spots the hunters |
 | Sergeant Margit | G2 | Quartermaster; runs the forge |
 | Sir Konrad | G2 | A Knight of Pluto from before Steiner's time. Steiner looks up to him, and is horrified to find him here |
-| Mothie | G2 | Save moogle at the Spur. The two moogles are the only ones in the Heights who have been talking all along |
+| Mothie | G2 | Save moogle at the Spur. The two moogles and Rill are the only ones in the Heights who have been talking all along |
 | Commander Eisenhild | P3 | Leader of the loyalist hunters; the final boss |
 
 ---

@@ -83,9 +83,9 @@ revert = f'''#!/usr/bin/env python3
 import sys, shutil
 from pathlib import Path
 sys.path.insert(0, r"{KIT}")
-from ff9mapkit.config import find_game_path, ModLayout, LANGS
+from ff9mapkit.config import ModLayout, LANGS
 STAMP = "{STAMP}"; BK = Path(r"{BK}")
-live = ModLayout(find_game_path() / "FF9CustomMap")
+live = ModLayout(Path({str(live.root)!r}))
 shutil.copyfile(BK / f"DictionaryPatch.txt.preSCROLLDEMO.{{STAMP}}", live.dictionary_patch)
 for L in LANGS:
     shutil.copyfile(BK / f"{{L}}-EVT_HUT_INT.eb.bytes.preSCROLLDEMO.{{STAMP}}", live.eb_path(L, "EVT_HUT_INT.eb.bytes"))

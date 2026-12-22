@@ -35,7 +35,8 @@ def _documents_home() -> Path:
 # about Verbatim sitting under a ticked Re-authorable read as a description of the wrong one.
 _MODE_HINTS = {
     True: "Ships the room's own script and dialogue whole: every NPC, door and cutscene works as in the game. "
-          "A fork starts at the beginning of the story; at its own id, Startup beat in its tree sets the moment.",
+          "From New Game a fork starts at the beginning of the story; warped to from a save, it uses that save's "
+          "story progress. At its own id, Startup beat in its tree sets the moment.",
     False: "Writes the room's content as entries you can move and rewrite. NPCs whose talk runs the room's shared "
            "script go quiet, and a cutscene on entering is dropped; Preview fidelity says which.",
 }
@@ -147,8 +148,8 @@ class ImportDoc(QWidget):
         # off the GUI thread). Kept OUT of the advanced Walk-as drawer (chair ruling) and beside the id box it
         # fills, so both pick-and-fill entry points sit together.
         self.rooms_btn = QPushButton("Suggest a test room…")
-        self.rooms_btn.setToolTip("Searches every field for small rooms that fork cleanly (one camera, one playable "
-                                  "character) and lets you pick one; its id fills the box. About 45 s the first "
+        self.rooms_btn.setToolTip("Searches every field for small rooms that fork cleanly (one playable character, "
+                                  "a close camera; a few have two) and lets you pick one; its id fills the box. About 45 s the first "
                                   "time, then remembered.")
         self.rooms_btn.clicked.connect(self.on_suggest_rooms)
         row.addWidget(self.field, 1)
@@ -1211,7 +1212,7 @@ class ImportDoc(QWidget):
         self._kit(args, subject=f"Import {field}", forked=str(Path(out).resolve()),
                   ok_next=f"Forked ({mode}{swapped}) to {out} as field {fid} — it opens automatically here; Build & Deploy is "
                           "pre-aimed at it" + ("; then select Startup beat in the tree to choose the story moment it "
-                             "starts at (otherwise it starts at the beginning of the story)." if verbatim else "."))
+                             "starts at (otherwise it uses the save's story progress, which in a New Game is the beginning)." if verbatim else "."))
 
     def on_view_dialogue(self):
         field = self.dlg_field.text().strip()

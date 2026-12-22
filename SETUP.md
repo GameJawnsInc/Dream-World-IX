@@ -125,8 +125,8 @@ can walk to, or point **New Game** at it.
 
 **Relaunch the game** only when Reload can't pick a change up: the first deploy of a new field, a
 battle-tuning change, start-of-game data (starting items, item names), or an engine update. The
-status bar's `game: in sync` / `game: N ahead` chip tells you whether the running game matches
-your project.
+status bar's `game: in sync` / `game: N ahead` chip compares your project with your last deploy. It
+can't see the running game, so reload after each deploy.
 
 ## 6. Sharing a mod
 

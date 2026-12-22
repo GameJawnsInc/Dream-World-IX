@@ -188,7 +188,7 @@ in the `dwix-custom-memoria-*.zip` engine bundle, installable via the Windows in
 `ff9mapkit setup --install-engine <zip>`.
 
 ```bash
-ff9mapkit pack dist/MyMod --out MyMod.zip      # to share it
+ff9mapkit pack dist/MyMod --out MyMod.zip      # to share it (refuses a folder that is not a built mod)
 ```
 
 If the field black-screens, or a change doesn't show after a redeploy, see

@@ -147,7 +147,7 @@ def test_the_example_validates_and_desugars():
 def test_the_example_lints_without_false_positives():
     p = BLD.FieldProject.load(EXAMPLE)
     logic = BLD.lint_logic(p)
-    assert not [w for w in logic if "no event sets it" in w], logic
+    assert not [w for w in logic if "nothing here sets it" in w], logic
     report = BLD.lint_all(p)
     assert not report.errors, report.errors
 

@@ -181,3 +181,20 @@ def test_the_pkg_argv_spells_every_flag_explicitly():
     assert a[1:] == ["-m", "ff9mapkit", "deploy", "f.toml", "--id", "351", "--mod-folder", "MF", "--apply",
                      "--name", "N", "--text-block", "47"]
     assert "--name" not in jobs.deploy_field_pkg_argv("f.toml", field_id=4003, mod_folder="MF")
+
+
+def test_every_field_deploy_says_the_first_one_needs_a_relaunch(installed):
+    """A first deploy registers the id (in place: a new script name on the real id), and the game reads that only
+    at launch. The app said ~ -> Warp / Reload and never mentioned it: the warp black-screens."""
+    doc, tmp, _ = installed
+    said = []
+    p = _field(tmp, donor=100)
+    doc.path.setText(str(p))
+    for rb in (doc.rb_test, doc.rb_own, doc.rb_inplace):
+        assert rb.isEnabled(), rb.text()
+        rb.setChecked(True)
+        doc._go_field(str(p))
+        said.append(_argv(doc)[1]["ok_next"])
+    assert len(said) == 3 and "100" in said[2]
+    for text in said:
+        assert "first time, relaunch the game" in text and "After that, ~ → Reload field" in text, text

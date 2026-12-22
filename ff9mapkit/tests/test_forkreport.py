@@ -990,3 +990,23 @@ def test_is_director_flags_a_change_disc_in_the_loop():
     plain = EbScript.from_bytes(edit.append_entry(CLEAN, 10, _two_func_entry(b"")))
     assert FR._is_director(warper, 10)
     assert not FR._is_director(plain, 10)
+
+
+@pytest.mark.parametrize("why", [
+    dict(roster_class="story-event"), dict(sc_gates=[(2600, None)]), dict(party_required=["Zidane"]),
+    dict(party_adds=["Vivi"]), dict(item_gives=[(232, 1)]), dict(arrival_spots=3), {},
+])
+def test_the_suggested_command_is_the_mode_the_verdict_recommends(why):
+    """Field 2352: the Verdict said --verbatim, and the command under it said --native."""
+    rep = FR.ForkReport(field_id=2352, player_models=[(0, 98, "Zidane")], **{"roster_class": "static-roster", **why})
+    out = FR.format_report(rep)
+    cmd = next(ln for ln in out.splitlines() if "ff9mapkit import" in ln)
+    mode = "--verbatim" if why else "--native"
+    assert f"Recommended: {mode}" in out and mode in cmd
+    assert ("--graft-player-funcs" in cmd) is (not why)
+
+
+def test_the_room_table_explains_its_marks_and_promises_no_single_screen():
+    rep = _room_rep(fid=1200, cam_count=2, cam_scrolling=True)
+    out = FR.format_room_table(FR.RoomSweep(rooms=[rep], scanned=1, swap_clean=1))
+    assert "single-screen" not in out and "'scroll' =" in out and "'2cam' =" in out

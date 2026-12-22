@@ -92,6 +92,33 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
                 f"!! NOT deploying into {live_root} -- a wholesale campaign/journey install (or another "
                 f"deploy/revert's live-mutation section) holds the folder lock. Nothing was touched; re-run "
                 f"this deploy once the other operation finishes.") from None
+        live = ModLayout(live_root)
+
+        # optional: repoint a trigger field's encounter at the minted scene. Worked out in memory BEFORE the
+        # first live write: a field whose encounter cannot be repointed used to stop the deploy after the
+        # assets and the DictionaryPatch line had landed, with no revert script written to take them out.
+        trigger_name, trigger_ebs = None, []
+        if trigger_field is not None and proj.is_mint:
+            for ln in (live.dictionary_patch.read_text(encoding="utf-8-sig").splitlines()
+                       if live.dictionary_patch.exists() else []):
+                p = ln.split()
+                if p[:1] == ["FieldScene"] and p[1:2] == [str(trigger_field)]:
+                    trigger_name = p[4] if len(p) > 4 else None
+            if not trigger_name:
+                print(f"warning: field {trigger_field} not found in DictionaryPatch; skipping trigger wiring")
+            else:
+                for lang in LANGS:
+                    for ebp in [live.root / "StreamingAssets" / "Assets" / "Resources" / "CommonAsset"
+                                / "EventEngine" / "EventBinary" / "Field" / lang / f"EVT_{trigger_name}.eb.bytes",
+                                live.eb_path(lang, f"EVT_{trigger_name}.eb.bytes")]:
+                        if ebp.exists():
+                            try:
+                                trigger_ebs.append((ebp, _repoint_encounter(ebp.read_bytes(), int(proj.scene_id))))
+                            except BattleDeployError as _te:
+                                raise BattleDeployError(f"!! field {trigger_field} ({trigger_name}): {_te}\n"
+                                                        f"!! NOT deploying. Nothing was touched.") from None
+                            break
+
         live_root.mkdir(parents=True, exist_ok=True)
         bk_dir = BK / f"battle_predeploy.{STAMP}"     # holds the pre-deploy copy of any file we overwrite
 
@@ -111,8 +138,6 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
             shutil.copyfile(abs_src, dst)
         print(f"deployed {BBG}{' + minted scene ' + str(proj.scene_id) if proj.is_mint else ''} -> {MOD} "
               f"({len(created)} new, {len(overwritten)} replaced)")
-
-        live = ModLayout(live_root)
 
         # splice patch lines reversibly (filter a prior same-BBG / same-scene line, then append)
         relaunch = False
@@ -212,36 +237,19 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
                 f"copied but the tuning is NOT applied. Re-run this deploy once the other writer finishes."
             ) from None
 
-        # optional: repoint a trigger field's encounter at the minted scene (back it up like any overwrite, so
-        # the revert's restore loop handles it)
-        if trigger_field is not None and proj.is_mint:
-            field_name = None
-            for ln in (live.dictionary_patch.read_text(encoding="utf-8-sig").splitlines()
-                       if live.dictionary_patch.exists() else []):
-                p = ln.split()
-                if p[:1] == ["FieldScene"] and p[1:2] == [str(trigger_field)]:
-                    field_name = p[4] if len(p) > 4 else None
-            if not field_name:
-                print(f"warning: field {trigger_field} not found in DictionaryPatch; skipping trigger wiring")
-            else:
-                n = 0
-                for lang in LANGS:
-                    for ebp in [live.root / "StreamingAssets" / "Assets" / "Resources" / "CommonAsset"
-                                / "EventEngine" / "EventBinary" / "Field" / lang / f"EVT_{field_name}.eb.bytes",
-                                live.eb_path(lang, f"EVT_{field_name}.eb.bytes")]:
-                        if not ebp.exists():
-                            continue
-                        rel = ebp.relative_to(live_root)
-                        bdst = bk_dir / rel
-                        bdst.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(ebp, bdst)
-                        overwritten.append(str(rel))
-                        ebp.write_bytes(_repoint_encounter(ebp.read_bytes(), int(proj.scene_id)))
-                        n += 1
-                        break
-                print(f"repointed field {trigger_field} ({field_name}) encounter -> scene {proj.scene_id} "
-                      f"(x{n} langs)")
-                relaunch = True
+        # the trigger field's scripts, repointed above: write them (backed up like any overwrite, so the
+        # revert's restore loop handles them)
+        if trigger_name:
+            for ebp, patched in trigger_ebs:
+                rel = ebp.relative_to(live_root)
+                bdst = bk_dir / rel
+                bdst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ebp, bdst)
+                overwritten.append(str(rel))
+                ebp.write_bytes(patched)
+            print(f"repointed field {trigger_field} ({trigger_name}) encounter -> scene {proj.scene_id} "
+                  f"(x{len(trigger_ebs)} langs)")
+            relaunch = True
     finally:
         # the last live write is done (or the deploy stopped) -- release the folder lock. The revert below is
         # only WRITTEN here, into the reverts dir; it takes the same lock itself when RUN.

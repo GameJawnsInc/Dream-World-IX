@@ -271,9 +271,9 @@ def test_battles_only_once_set_need_a_setter_and_battles_until_set_do_not(tmp_pa
     """``requires_flag`` with nothing in the room setting the flag can never turn the battles on: warned, as
     for a gated NPC. ``requires_flag_clear`` is fine without a setter here (another room sets it)."""
     once = build.lint_logic(_project(tmp_path, _ENCOUNTER + 'requires_flag = "stormroc_down"\n', "once"))
-    assert any("[encounter] random battles requires flag 8800, but no event sets it" in w for w in once)
+    assert any("[encounter] random battles requires flag 8800, but nothing here sets it" in w for w in once)
     until = build.lint_logic(_project(tmp_path, _ENCOUNTER + 'requires_flag_clear = "stormroc_down"\n', "until"))
-    assert not any("8800" in w and "no event sets it" in w for w in until)
+    assert not any("8800" in w and "nothing here sets it" in w for w in until)
 
 
 def test_a_read_in_the_mognet_band_is_flagged(tmp_path):

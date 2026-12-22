@@ -5,17 +5,20 @@
 track = "C"
 step = 3
 builds_on = ["c1-cli-fork-edit-deploy"]
-goal = "Iterate without relaunching: test slots, reverts, mod-folder resolution, and when a relaunch is still required."
+goal = "Test changes without relaunching the game: test slots, undoing a deploy, mod folders, and when you still have to relaunch."
 requires = ["game", "engine-bundle"]
 ```
 
-The fast iteration loop. After the first registration, a field change is testable in seconds with
-no game relaunch.
+Once a field id is registered, you can test a change to that field in seconds without relaunching the
+game.
 
-**Starting from:** C1's fork (`myroom\MYROOM.field.toml`) — any field project works.
-**Prerequisites:** the Dream World IX engine bundle for the in-game debug menu (~)
-([ENGINE.md](../ENGINE.md)); without it, use the standalone path at the bottom. In the Workspace
-this loop is **Play ▸ Build & Deploy** → **Test slot** or **Deploy at its own id**, then **F9**.
+**Starting from:** C1's fork (`myroom\MYROOM.field.toml`). Any field project works.
+
+**Prerequisites:** the Dream World IX engine bundle, which adds the in-game debug menu (~). See
+[ENGINE.md](../ENGINE.md). Without it, use the standalone path at the bottom of this page.
+
+In the Workspace, choose **Test slot** or **Deploy at its own id** on **Play ▸ Build & Deploy**, then
+press **F9**.
 
 ## The loop
 
@@ -30,75 +33,97 @@ this loop is **Play ▸ Build & Deploy** → **Test slot** or **Deploy at its ow
 
    Without `--apply` it prints the plan and writes nothing.
 
-   Pick any id outside **9000-9012** (reserved for the engine's world-map dispatchers -- a field id
-   there black-screens) and at or below **32767** (`fldMapNo` is Int16); the 30000-32767 scratch band
-   is safest for throwaway slots.
+   For throwaway slots, use an id from 30000 to 32767. An id above 32767 can't be reached. Never use
+   9000-9012: the game keeps those for the world map, and a field there shows a black screen.
 
-   `deploy --id` sandboxes any `field.toml` into that slot: it overrides the build to the target id
-   and a test name (`TESTROOM` at 4003, else `TEST<id>`; `--name` picks another) in memory, so the
-   source file is untouched. It reverts that slot's previous deploy, merges only this field into the
-   mod folder (every other field there stays registered), backs up the live
-   `DictionaryPatch.txt`/`.mes`, and writes a per-id `revert_deploy_<id>.py`. Mod-folder
-   resolution: `--mod-folder` → `$FF9_MOD_FOLDER` → `.ff9deploy.toml` → `FF9CustomMap`.
+   With `--id`, the deploy:
 
-   A repo checkout also has `py tools\deploy_field.py <field.toml> --id N`: the same deploy,
-   applied straight away. Pass `--id` there too; without it the script uses the shared slot 4003
-   (or the id a gitignored `.ff9deploy.toml` pins).
+   - builds the field with that id and a test name: `TESTROOM` at 4003, `TEST<id>` elsewhere, or the
+     one you give with `--name`. Your `field.toml` is not changed.
+   - undoes the slot's previous deploy.
+   - adds only this field to the mod folder. Other fields there stay registered.
+   - backs up the files it changes and writes `revert_deploy_<id>.py`, which undoes this deploy.
 
-3. **Reload in-game with the debug menu.** Press the **`~` tilde/backquote key** (F6 in engine
-   bundles before 2026-07-20 — it moved because stock Memoria binds F6 to a cheat hotkey) to open a
-   draggable popup with three tabs — **Go / Cheats / Flags** — whose contents adapt to where you
-   are (field, battle or world map):
+   The mod folder is the first of these that is set: `--mod-folder`, `$FF9_MOD_FOLDER`, a
+   `.ff9deploy.toml` file, then `FF9CustomMap`.
 
-   - **Go** — *Reload field* (re-reads the current field's `.eb`/`.mes`/scene/walkmesh/art from
-     disk) and *Warp to field* (any registered id, with a search filter and optional
-     arrival-entrance / ScenarioCounter overrides). These two drive the loop.
-   - **Cheats** — boosters, heal, give items, and a **Time scale** section (0.25–4×).
-   - **Flags** — get/set/clear/snapshot `gEventGlobal` story flags. The reliable proof that an
-     event fired even when dialogue text is shadowed by another mod folder.
+   A repo checkout also has `py tools\deploy_field.py <field.toml> --id N`. It is the same deploy,
+   applied straight away. Pass `--id` there too. Without it the script uses the shared slot 4003, or
+   the id set in `.ff9deploy.toml`.
+
+3. **Reload in-game with the debug menu.** Press the **`~`** (tilde/backquote) key to open it. Engine
+   bundles older than 2026-07-20 use F6. The menu has three tabs, and what they show depends on whether
+   you are in a field, a battle or the world map:
+
+   - **Go**: **Reload field** reads the current field's script, text, floor and art from disk again.
+     **Warp to field** takes you to any registered id. You can also set the arrival entrance and the
+     scenario (the story's progress number).
+   - **Cheats**: boosters, healing, items, and a **Time scale** section (0.25× to 4×).
+   - **Flags**: read, set, clear and snapshot story flags. Use it to check that an event really fired.
    - On the world map, **Go** shows **Teleport on the map** and **Reload overworld on a state**
-     instead of the field tools.
+     instead of the field reload.
 
-   After an edit: redeploy → **~ → Go → Reload field**.
+   After an edit, deploy again, then use **~ → Go → Reload field**.
 
 ## When a relaunch is still required
 
-- the **first deploy of a new field id** (registers its `DictionaryPatch` line);
-- a **`BattlePatch.txt`** change (battle tuning, per-encounter BGM);
-- **start-state CSVs** (`InitialItems`, `DefaultEquipment`, `BaseStats`, `Leveling`) or
-  **`TextPatch.txt`** item names — read at startup / New Game;
-- an **engine DLL** change.
+**Reload field** does not pick these up, so relaunch after:
+
+- the first deploy of a new field id, or the first time a fork replaces its real room in place
+- a change to `BattlePatch.txt` (battle tuning, battle music per encounter)
+- a change to items, equipment, shops or character stats, or to item names in `TextPatch.txt`
+- a change to the starting items or equipment. This also needs a New Game, because an existing save keeps
+  what it has.
+- a change to the engine itself
 
 ## Reverting
 
-Each deploy prints the path of its `revert_deploy_<id>.py`; running it undoes that id's deploy
-and drops only that id's lines. On a repo checkout the scripts are in `tools\scroll_out\`
-(`revert_deploy.py` there undoes the latest deploy); on an installed copy they are in the per-user
-cache. In the Workspace, the **Deployed here** box on **Play ▸ Build & Deploy** lists them, and
-**Revert selected…** runs one.
+Each deploy prints the path of its `revert_deploy_<id>.py`. Run that script to undo the deploy. Other
+ids are not affected. The script acts on the game folder that deploy wrote to, whatever
+`$FF9_GAME_PATH` says later.
+
+On a repo checkout the scripts are in `tools\scroll_out\`, where `revert_deploy.py` undoes the latest
+deploy. On an installed copy they are in your user cache. In the Workspace, the **Deployed here** box on
+**Play ▸ Build & Deploy** lists your deploys, and **Revert selected…** undoes one.
 
 ```powershell
 py tools\scroll_out\revert_deploy_4003.py    # on a checkout: undo the 4003 deploy
 ```
 
-Worth walking once deliberately, so the safety net is trusted before it is needed: deploy a
-field into a slot, change something visible (move C1's NPC), deploy again, and
-**~ → Go → Reload field** — the change is in-game. Now run the slot's `revert_deploy_<id>.py`
-and reload again. **What you should see:** the previous deploy back in-game, exactly as it was —
-the revert restored the slot's prior files, not merely deleted the new ones.
+Try it once before you need it:
+
+1. Deploy a field into a slot.
+2. Change something you can see (move C1's NPC), deploy again, and use **~ → Go → Reload field**. The
+   change is in-game.
+3. Warp to another field, then run the slot's `revert_deploy_<id>.py`.
+
+**What you should see:** the script prints that your field was removed. The slot is as it was before
+your first deploy, because the second deploy had already undone the first. A revert does not bring
+back an earlier version of your field. For that, undo the edit in `field.toml` and deploy again.
 
 ## Campaigns and journeys
 
+A campaign is a set of connected fields. A journey is one or more campaigns behind a selection menu.
 `ff9mapkit deploy-campaign <campaign.toml>` and `ff9mapkit deploy-journey <journeys.toml>` install
-multi-field projects; both are dry-run by default (`--apply` to write) and need a relaunch after
-applying. `deploy-campaign` also wires New Game to the entry field; `deploy-journey` touches New
-Game only with `--newgame hub|entry`. `ff9mapkit newgame <id>` points New Game at a field on its
-own (it writes immediately; `--dry-run` to preview). A repo checkout has the same deploys as
-`tools\deploy_campaign.py` and `tools\deploy_journey.py`.
+them. Both only print the plan until you add `--apply`, and both need a relaunch afterwards. Each
+campaign deploy replaces everything in the campaign's mod folder.
+
+`deploy-campaign` also makes New Game start in the campaign's entry field (`--no-warp` skips that).
+`deploy-journey` changes New Game only with `--newgame hub` or `--newgame entry`.
+
+`ff9mapkit newgame <id>` points New Game at any deployed field. It writes immediately, so add
+`--dry-run` to preview.
+
+A repo checkout has the same deploys as `tools\deploy_campaign.py` and `tools\deploy_journey.py`.
 
 ## Standalone path (no test slot, no debug menu)
 
-`ff9mapkit build … --mod-name MyMod` → copy the mod folder into the game install → register it in
-`Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order; the launcher rewrites
-`FolderNames` from `Priorities` at every Play click) → launch. Engine-independent, but every
-change costs a relaunch — the loop above exists because this is slow.
+This route works without the engine bundle, but you relaunch the game after every change.
+
+1. Build the mod with `ff9mapkit build … --mod-name MyMod`.
+2. Copy the mod folder into the game install.
+3. Add its name to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the same
+   order. The launcher rewrites `FolderNames` from `Priorities` each time you click Play.
+4. Launch the game.
+
+[Tutorial 01 §4–5](01-first-fork.md#4-lint-build-install) walks through it.

@@ -449,7 +449,7 @@ def write_battle_project(bbg, out_dir, *, name=None, scene_id=5000, game=None,
                                         new_bbg=bool(ship_as)),
                              encoding="utf-8", newline="\n")
     else:
-        toml_path.write_text(_battle_toml(ship_bbg, name, scene_id, ngeo, len(groups)),
+        toml_path.write_text(_battle_toml(ship_bbg, name, scene_id, ngeo, len(groups), src_bbg=bbg),
                              encoding="utf-8", newline="\n")
     return meta, toml_path
 
@@ -463,8 +463,9 @@ def _mint_toml(bbg, name, scene_id, ngeo, ngroups, scene_meta, *, new_bbg) -> st
 # donor scene {scene_meta["donor"]} (id {scene_meta["donor_id"]}) into scene/ (raw16 + raw17 + eb + mes).
 # Edit {bbg}.fbx in Blender / repaint the PNGs to make the map your own, then:
 #   ff9mapkit battle-build battle.toml --out dist
-#   py tools/deploy_battle.py battle.toml --trigger-field 5000   # reversible; repoints a field's encounter
-# Then RELAUNCH FF9 (a new BattleScene id loads at launch) and trigger the battle on the trigger field.
+#   ff9mapkit battle-deploy battle.toml --trigger-field <field id>   # reversible
+# <field id> is a FIELD you have deployed that has random battles (not scene_id below): its encounter is
+# pointed at this scene. Then RELAUNCH FF9 (a new BattleScene id loads at launch) and walk around that field.
 
 [battlemap]
 bbg = "{bbg}"          # ships AS this slot. A NEW number (BBG_B178+) = a wholly original map (the kit
@@ -522,12 +523,12 @@ scene_name = "{name}"     # -> EVT_BATTLE_{name} + BSC_{name}{tint}
 '''
 
 
-def _battle_toml(bbg, name, scene_id, ngeo, ngroups) -> str:
+def _battle_toml(bbg, name, scene_id, ngeo, ngroups, *, src_bbg=None) -> str:
     return f'''# Battle background forked from {bbg} by `ff9mapkit battle-import`.
 # Geometry: {bbg}.fbx ({ngeo} meshes / {ngroups} groups).  Textures: image#.png in this dir.
 # Edit {bbg}.fbx in Blender (KEEP the mesh objects named Group_0/2/4/8) and/or repaint the PNGs, then:
 #   ff9mapkit battle-build battle.toml --out dist
-#   py tools/deploy_battle.py battle.toml      # reversible install into your mod folder
+#   ff9mapkit battle-deploy battle.toml        # reversible install into your mod folder
 
 [battlemap]
 bbg = "{bbg}"          # the slot this map SHIPS AS. Keep it = the forked slot to OVERRIDE that real
@@ -540,9 +541,8 @@ fbx = "{bbg}.fbx"      # geometry file in this dir (edit in Blender, re-export o
 # wiring needed. To point a DIFFERENT existing battle at this map instead, uncomment:
 # repoint_scene = 67          # an existing battle-scene id; its bg becomes `bbg` (via BattlePatch.txt)
 #
-# EXPERIMENTAL (tier c) -- mint a brand-new battle scene. A new scene id also needs its own .raw16/.raw17
-# scene assets + a camera, which the kit does NOT yet author, so a bare new id will not load. Leave off
-# unless you know what you're doing:
-# scene_id = {scene_id}
-# scene_name = "{name}"
+# A brand-new battle scene (its own id, enemies and camera) needs scene files this fork did not copy. Fork
+# again with a scene donor and the kit writes them, with scene_id + scene_name filled in:
+#   ff9mapkit battle-import {src_bbg or bbg} --fork-scene EF_R007 --id {scene_id} --out <new folder>
+#   (ff9mapkit battle-list --scenes lists the donors)
 '''

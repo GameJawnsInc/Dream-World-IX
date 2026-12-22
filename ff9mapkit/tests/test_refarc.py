@@ -538,3 +538,15 @@ def test_append_region_then_reconcile_wires_the_new_boundary(tmp_path):
     rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m))
     edges = {(l["src_campaign"], l["dst_campaign"]) for l in rj.links}
     assert ("arc_a", "arc_b") in edges and ("arc_b", "arc_c") in edges
+
+
+def test_the_scaffold_does_not_ask_for_link_rows():
+    """Warps between arcs connect themselves at deploy; STEP 2 told the author to fill in every row by hand."""
+    text = refarc.render_arc_journey_toml(refarc.load_reference_arcs())
+    step2 = text.split("STEP 2")[1].split("STEP 3")[0]
+    assert "connect themselves at deploy" in step2 and "--reconcile journeys.toml" in step2
+    assert "BOUNDARY" not in step2 and "CLAUDE.md" not in text
+    # the whole optional template, its comment included, is what reconcile clears away
+    block = text[text.index("# One link per arc boundary"):text.index("# The New-Game starting state")]
+    left = [ln for ln in block.splitlines() if ln.strip() and not refarc._is_link_template(ln.strip())]
+    assert left == []

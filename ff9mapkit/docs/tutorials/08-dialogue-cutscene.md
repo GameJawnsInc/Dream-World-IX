@@ -46,31 +46,31 @@ label = "Then warp to field"
 widget = "form:cutscene.then_warp"
 ```
 
-Add the two core interaction pieces to a field: a branching **choice menu** on an NPC, and a
-scripted **actor cutscene** that plays on entry. Both are built in the Workspace's forms, which
-write declarative blocks into the `field.toml`.
+Add two things to a field: a choice menu on an NPC, and a cutscene that plays when the player enters.
+You build both in the Workspace's forms, which write them into the project's `field.toml` file.
 
-**Starting from:** a field project of your own, open in the Workspace and deployed once: the core
-track's room ([S1](s1-fork-and-deploy.md)) or a new field from [03](03-original-art-field.md). Author in your own project, never in a bundled example.
+**Starting from:** a field project of your own, open in the Workspace and deployed once. Use the core
+track's room ([S1](s1-fork-and-deploy.md)) or a new field from [03](03-original-art-field.md). The
+bundled examples open read-only.
 
 The positions below fit a field made in [tutorial 03](03-original-art-field.md). On any other
-room — the core track's fork included — pick your own spots on its floor: the room drawn beside
-the Editor's forms has a **Place** tool that puts a new NPC where you click, and lint and **Check
-staging** flag anything off the walkable floor.
+room, including the core track's fork, pick your own spots on its floor. The room drawn beside the
+Editor's forms has a **Place** tool that puts a new NPC where you click. **Check** and
+**Check staging** report anything placed off the walkable floor.
 
 ## 1. A dialogue choice
 
-A choice attaches a menu to an NPC (or to a floor zone, for a lever or sign). Its options can give
-items, charge gil, and set story flags.
+A choice attaches a menu to an NPC, or to a floor zone for a lever or sign. Its options can give
+items, charge gil and set story flags. A story flag is a yes/no value kept in the save.
 
 1. **The NPC.** In the left-hand tree, select the field's **NPCs** group, click **Add NPC**, and set
    **Name** to `Merchant` and **Position (x, z)** to `300, -700`, clear of where the player
-   starts ([S2](s2-add-an-npc.md) covers the NPC form). A new NPC has no position, and the build
-   refuses one without it.
+   starts. A new NPC has no position, and the build refuses one without it.
+   [S2](s2-add-an-npc.md) covers the rest of the NPC form.
 2. **A story flag.** Select **Flags** → **Add Flag** and name it `bought_potion`. Its
-   **Flag number** is filled in for you from the safe author band.
+   **Flag number** is filled in for you, from the range the game itself doesn't use.
 3. **The choice.** Select **Choices** → **Add Choice**. In its form, set **NPC** to `Merchant`
-   (it must match the NPC's **Name**) and **Prompt** to `Buy a Potion for 100 gil?`.
+   (the same text as the NPC's **Name**) and **Prompt** to `Buy a Potion for 100 gil?`.
 
 A new choice starts with two options, `Yes` and `No`, in the list under
 **Options (top-to-bottom; Cancel/B picks the last)**. Select a row to edit it below the list:
@@ -79,16 +79,17 @@ A new choice starts with two options, `Yes` and `No`, in the list under
   **Gil** `-100` (negative charges the player), and **Set flag (name/idx, val)** `bought_potion, 1`.
 - `No` row: **Option text** `No.`, **Reply** `Another time.`
 
-Keep the decline row **last**: Cancel/B picks the last row unless you change **Cancel row**. The
-buttons under the list add, update, remove and reorder rows. **Ctrl-S** saves; the **Problems**
-panel lints as you go.
+Keep the decline row last, because Cancel/B picks the last row unless you change **Cancel row**. The
+buttons under the list add, update, remove and reorder rows. **Ctrl-S** saves. The **Problems** panel
+updates as you go.
 
-For a lever or sign instead of an NPC, leave **NPC** empty and fill **Zone (x z; x z; ...)** with 4
-convex corners on the walkmesh. Leaving **Trigger (zone)** blank makes it press-to-open and
-re-usable; `walk` makes it pop up when the player steps in.
+For a lever or sign, leave **NPC** empty and fill **Zone (x z; x z; ...)** with the 4 corners of an
+area on the floor. The shape must be convex (no corner pointing inwards). With **Trigger (zone)**
+blank, the player presses the action button to open the menu, and can open it again. With `walk`, the
+menu opens when the player steps in.
 
-The forms write this (**Add Flag** fills in the first free bit of the author band, 8712 on a
-field with no flags yet):
+The forms write this. The flag number is the first free one, which is 8712 on a field with no flags
+yet:
 
 ```toml
 [[npc]]
@@ -116,10 +117,9 @@ reply = "Another time."
 
 ## 2. Branch on the flag
 
-Story flags gate other content across the whole field (and, with campaign or journey scopes, across
-fields). Add a second NPC that only appears after the purchase: **NPCs** → **Add NPC**, name it
-`Collector`, set **Position (x, z)** to `500, -700`, give it a **Dialogue** line, and set
-**Appears when flag set** to `bought_potion`.
+Other content in the field can depend on the flag. Add a second NPC that appears only after the
+purchase: **NPCs** → **Add NPC**, name it `Collector`, set **Position (x, z)** to `500, -700`, give it
+a **Dialogue** line, and set **Appears when flag set** to `bought_potion`.
 
 ```toml
 [[npc]]
@@ -130,56 +130,52 @@ dialogue = "So you found a Potion..."
 requires_flag = "bought_potion"        # hidden until the flag is set (a [[flag]] name or an index)
 ```
 
-Hand-picked flag indices belong in the safe author band **[8712, 16048)**: start at 8712. The kit's
-automatic once-guards (events, cutscenes, choices, on-entry, ATEs) live at the top of it, in per-lane
-bands from **14664**. The allocator skips any index your project uses explicitly, so a hand-picked
-flag never collides with an automatic one in the same build. Lint reports the remaining collisions.
-Mechanics (save-persistent GLOB vs. per-visit MAP, scopes):
+If you number flags by hand, start at 8712 and stay below 14664. The kit uses numbers from 14664 up
+for its own flags, such as the one that makes a cutscene play once. **Check** reports collisions. Flags
+that last only for one visit, and flags shared between fields, are covered in
 [FORMAT.md §Story flags](../FORMAT.md#story-flags--branching).
 
 ## 3. An entry cutscene
 
-A cutscene runs ordered steps with player control locked, and can drive NPCs: walk, turn, gesture,
-speak. This one has Vivi walk in and greet the player.
+A cutscene runs a list of steps in order while the player's controls are locked. Steps can make NPCs
+walk, turn, gesture and speak. In this one, Vivi walks in and greets the player.
 
 1. **The actor.** Add an NPC named `vivi` with the `vivi` preset, and set its **Position (x, z)**
-   to `0, -300`: where it rests, and where it stands on replay visits.
-2. **The scene.** Open **Fields ▸ Cutscene** and press **＋ Add scene…**. Its **Settings** open:
-   leave **Play once** checked (it plays once ever, guarded by a save-persistent flag the kit picks;
-   uncheck it to play on every entry).
+   to `0, -300`. He stands there after the scene, and on later visits.
+2. **The scene.** Open **Fields ▸ Cutscene** and press **＋ Add scene…**. Its **Settings** open. Leave
+   **Play once** checked: the scene plays once per save, and the kit picks a flag to remember it.
+   To play the scene on every entry instead, uncheck it and press **Apply**.
 3. **The cast.** In the **In this scene** row above the steps, pick `vivi` from **Add someone…**.
-4. **The steps.** A new scene already holds one placeholder step (the line `A new scene.`). Select
-   it and turn it into the first step below: set **Who:** to `vivi`, choose what it **Does:**, fill
-   the value, and press **Apply** (that updates the placeholder). Then press **＋ Step** once:
-   from there on, each **Apply** adds the step and opens the next row, so the rest type straight
-   through:
-   1. **Appear at a place** — `-2000, -300` (off-screen, so he can walk in);
-   2. **Walk to a place** — `0, -300` (his resting spot; **Pick on the stage** takes a click instead);
-   3. **Turn to face the player**;
-   4. **Play an animation** — **Browse…** plays the actor's own clips and writes the name you pick
-      (`glad`);
-   5. **Say a line** — `...hi.`, with **Speaker name** `[VIVI]` under **More options**.
+4. **The steps.** A new scene already holds one placeholder step, the line `A new scene.`. Select it
+   and turn it into the first step below: set **Who:** to `vivi`, choose what it **Does:**, fill in the
+   value, and press **Apply**. Then press **＋ Step** once. From there on, each **Apply** adds the step
+   and opens the next one:
+   1. **Appear at a place**: `-2000, -300` (off-screen, so he can walk in).
+   2. **Walk to a place**: `0, -300`. **Pick on the stage** lets you click the spot instead.
+   3. **Turn to face the player**.
+   4. **Play an animation**: `glad`. **Browse…** previews the actor's animations and writes the name
+      you pick.
+   5. **Say a line**: `...hi.`, with **Speaker name** `[VIVI]` under **More options**.
 
-**Check staging** warns about any walk that would stall the scene, and **▶ Storyboard** steps
-through it moment by moment. A gesture name works for any actor, not only the playable presets: an
-NPC wearing a plain model, or the player, resolves it against that rig's own clips, and the alias
-words `idle` / `walk` / `run` / `left` / `right` work everywhere.
+**Check staging** warns about any walk that would stall the scene. **▶ Storyboard** steps through the
+scene one moment at a time. Every actor has its own list of animation names, and the words `idle`,
+`walk`, `run`, `left` and `right` work for all of them.
 
-The Cutscene tab writes the equivalent of this (it stores the scene as a one-entry `[[cutscene]]`
-list with its own `flag` number written in; the single table below builds the same scene):
+The block below builds the same scene. The Cutscene tab writes it slightly differently, as a
+one-entry `[[cutscene]]` list with its own `flag` number:
 
 ```toml
 [[npc]]
 name = "vivi"
 preset = "vivi"
-pos = [0, -300]              # where the actor RESTS (and stands on replay visits)
+pos = [0, -300]              # where he stands after the scene, and on later visits
 dialogue = "..."
 
 [cutscene]
-actors = ["vivi"]            # a cast of ONE: the steps below default to it, no per-step tag needed
-once = true                  # play once ever (save-persistent); false = every entry
+actors = ["vivi"]            # with one actor, every step below is his
+once = true                  # once per save; false = every entry
 steps = [
-  { teleport = [-2000, -300] },   # snap off-screen so he can walk IN
+  { teleport = [-2000, -300] },   # start off-screen
   { walk = [0, -300] },           # walk to the resting spot
   { face_player = true },
   { animation = "glad" },         # gesture by name
@@ -187,11 +183,16 @@ steps = [
 ]
 ```
 
-Without a cast, a scene is pure narration (say, wait and set-flag steps). Either kind may end by
-warping: set **Then warp to field** in **Settings**. With a bigger cast (`"player"` is a normal cast
-member), each step names its actor in **Who:**, a line given to an actor points its window at them,
-and **Runs together with the previous step** runs a walk, route, animation or turn in parallel with
-the step before it. Schema: [FORMAT.md §cutscene](../FORMAT.md#cutscene--cutscene-optional).
+Other things a scene can do:
+
+- Without a cast it is narration only: lines, waits and flag changes.
+- It can end by moving the player to another field. Set **Then warp to field** in **Settings**.
+- It can have several actors, the player included. Pick the actor of each step in **Who:**. A spoken
+  line points its window at that actor.
+- Two steps can happen at once. Tick **Runs together with the previous step** on a walk, route,
+  animation or turn.
+
+Every key: [FORMAT.md §cutscene](../FORMAT.md#cutscene--cutscene-optional).
 
 ## 4. Test
 
@@ -201,13 +202,13 @@ Press **Deploy** (**F9**) with the destination you picked on **Play ▸ Build & 
 
 **What you should see:** on entry Vivi walks in, turns to you, gestures and says his line, then
 control returns. Talking to the Merchant opens the menu; picking **Yes.** takes 100 gil and gives a
-Potion. The Collector checks the flag only when the field loads: leave and re-enter (or
-**~** → **Go** → **Reload field**) and the Collector is there.
+Potion. The Collector checks the flag only when the field loads, so leave and come back (or
+**~** → **Go** → **Reload field**) to see them.
 
-A **Play once** cutscene does not replay after its flag is set. To see it again: clear its flag in
-**~** → **Flags** (the bit number is the scene's **Once-flag override** in **Settings**, under
-**Advanced options** in **Guided** mode), start a fresh New Game, or uncheck **Play once** while you
-iterate.
+A **Play once** cutscene does not play again on the same save. While you work on it, uncheck
+**Play once** in the scene's **Settings** and press **Apply**. You can also start a New Game, or clear
+the scene's flag in **~** → **Flags**. The flag number is **Once-flag override** in those settings,
+under **Advanced options** in Guided mode.
 
 ## From the command line
 
@@ -222,6 +223,6 @@ ff9mapkit build <project>\<name>.field.toml --out dist --mod-name MyRoom
 ```
 
 `animations vivi` lists a preset's gesture names (`ff9mapkit models <GEO name>` does the same for a
-plain model). `ff9mapkit deploy <field.toml> --id <id> --apply` is the reversible per-id deploy
-the Build tab runs ([C3](c3-deploy-automation.md)); installing a build by hand is
+plain model). `ff9mapkit deploy <field.toml> --id <id> --apply` deploys to one id and can be undone, as
+the Build & Deploy tab does ([C3](c3-deploy-automation.md)). Installing a build by hand is in
 [01 §4-5](01-first-fork.md#4-lint-build-install).

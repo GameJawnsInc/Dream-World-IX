@@ -12,7 +12,7 @@
   {
    "widget": "build_deploy.rb_inplace",
    "label": "1",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
     436,
@@ -23,7 +23,7 @@
   {
    "widget": "build_deploy.rb_test",
    "label": "2",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
     470,
@@ -34,7 +34,7 @@
   {
    "widget": "build_deploy.rb_own",
    "label": "3",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
     550,
@@ -45,10 +45,10 @@
   {
    "widget": "build_deploy.rb_game",
    "label": "4",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
-    646,
+    630,
     778,
     26
    ]
@@ -56,11 +56,11 @@
   {
    "widget": "build_deploy.rb_other",
    "label": "5",
-   "kind": "ring",
+   "corner": "left",
    "rect": [
     245,
-    745,
-    182,
+    729,
+    180,
     26
    ]
   }

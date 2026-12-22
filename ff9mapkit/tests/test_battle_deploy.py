@@ -199,3 +199,82 @@ def test_the_revert_takes_a_minted_scene_line_back_out_of_the_dictionary_patch(t
     after = (live / "DictionaryPatch.txt").read_text(encoding="utf-8")
     assert "BattleScene 5000" not in after, after
     assert other in after and "LATER_ROOM" in after, "a line another deploy wrote stays"
+
+
+def _mint_project(tmp_path):
+    toml = _project(tmp_path, '[battlemap]\nbbg = "BBG_B013"\nscene_id = 5000\nscene_name = "EF_TEST"\n')
+    from ff9mapkit.config import LANGS
+    sc = toml.parent / "scene"
+    for rel in ["dbfile0000.raw16.bytes", "btlseq.raw17.bytes", *(f"eb/{lg}.eb.bytes" for lg in LANGS),
+                *(f"mes/{lg}.mes" for lg in LANGS)]:
+        (sc / rel).parent.mkdir(parents=True, exist_ok=True)
+        (sc / rel).write_bytes(b"\0" * 8)
+    return toml
+
+
+def _trigger_room(live, eb_for):
+    from ff9mapkit.config import LANGS, ModLayout
+    (live / "DictionaryPatch.txt").write_text("FieldScene 4100 41 11 ROOM 4100\n", encoding="utf-8")
+    for lang in LANGS:
+        p = ModLayout(live).eb_path(lang, "EVT_ROOM.eb.bytes")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(eb_for(lang))
+
+
+def _tree(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_a_trigger_field_it_cannot_repoint_stops_the_deploy_before_any_live_write(tmp_path):
+    """--trigger-field on a field with no uniform SetRandomBattles raised AFTER the assets and the BattleScene
+    line were live and BEFORE the revert script was written: a half deploy with no undo. One bad language is
+    enough, so the last one is the bad one here."""
+    from ff9mapkit.config import LANGS
+    from ff9mapkit.eb import opcodes
+    good = b"HEAD" + opcodes.set_random_battles(1, 67, 67, 67, 67) + b"TAIL"
+    toml = _mint_project(tmp_path)
+    game, live = _game(tmp_path)
+    _trigger_room(live, lambda lang: b"no encounter here" if lang == LANGS[-1] else good)
+    before = _tree(live)
+    with pytest.raises(BD.BattleDeployError, match=r"(?s)field 4100 .*Nothing was touched"):
+        _deploy(tmp_path, toml, game, trigger_field=4100)
+    assert _tree(live) == before
+    assert not list((tmp_path / "rv").glob("*.py"))
+
+
+def test_a_trigger_field_is_repointed_and_the_revert_puts_it_back(tmp_path):
+    from ff9mapkit.config import LANGS, ModLayout
+    from ff9mapkit.eb import opcodes
+    room = b"HEAD" + opcodes.set_random_battles(1, 67, 67, 67, 67) + b"TAIL"
+    toml = _mint_project(tmp_path)
+    game, live = _game(tmp_path)
+    _trigger_room(live, lambda lang: room)
+    r = _deploy(tmp_path, toml, game, trigger_field=4100)
+    ebs = [ModLayout(live).eb_path(lg, "EVT_ROOM.eb.bytes") for lg in LANGS]
+    want = b"HEAD" + opcodes.set_random_battles(1, 5000, 5000, 5000, 5000) + b"TAIL"
+    assert [p.read_bytes() for p in ebs] == [want] * len(LANGS)
+    subprocess.run([sys.executable, str(r["revert"])], check=True, capture_output=True)
+    assert [p.read_bytes() for p in ebs] == [room] * len(LANGS)
+
+
+def test_battle_import_never_offers_the_scene_id_as_the_trigger_field(tmp_path, monkeypatch, capsys):
+    """--trigger-field takes a FIELD id; the printed next step and the toml header filled in 5000, the scene's."""
+    from ff9mapkit import cli
+    from ff9mapkit.battle import extract
+    head = extract._mint_toml("BBG_B013", "FORK", 5000, 8, 3, {"donor": "EF_R007", "donor_id": 67}, new_bbg=False)
+    monkeypatch.setattr(extract, "write_battle_project", lambda *a, **k: (
+        {"bbg": "BBG_B013", "groups": 1, "geometries": 1, "textures": [],
+         "scene": {"donor": "EF_R007", "donor_id": 67, "raw16": 1, "raw17": 1, "langs": 7}},
+        tmp_path / "battle.toml"))
+    assert cli.main(["battle-import", "BBG_B013", "--fork-scene", "EF_R007", "--out", str(tmp_path)]) == 0
+    for text in (head, capsys.readouterr().out):
+        assert "--trigger-field <field id>" in text and "--trigger-field 5000" not in text
+
+
+def test_a_plain_battle_import_points_at_fork_scene_for_a_new_scene():
+    """Its comment still said the kit does not author scene assets; battle-import --fork-scene has for months."""
+    import tomllib
+    from ff9mapkit.battle import extract
+    text = extract._battle_toml("BBG_B200", "FORK", 5000, 8, 3, src_bbg="BBG_B013")
+    assert "does NOT yet author" not in text and "battle-import BBG_B013 --fork-scene" in text
+    assert tomllib.loads(text) == {"battlemap": {"bbg": "BBG_B200", "fbx": "BBG_B200.fbx"}}

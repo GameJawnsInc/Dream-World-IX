@@ -2,16 +2,17 @@
 
 ```toml
 [tutorial]
-goal = "Chain campaigns behind a World-Hub selector and wire New Game."
+goal = "Put campaigns behind a World Hub menu and start New Game there."
 requires = ["game", "assets"]
 ```
 
-> **This is the command-line route.** In the Workspace, the same flow — **New Journey** → *Multi-campaign arc*, fork the regions, deploy, point New Game at the hub — is
-> [07 — Fork FF9 in the Workspace](07-gui-journey.md). Use this page for scripting or expert use.
+> **This is the command-line route.** [07 — Fork FF9 in the Workspace](07-gui-journey.md) builds a
+> journey in the Workspace. Use this page if you want to script it.
 
-A **journey** chains one or more campaigns into a playable arc behind a generated **World Hub** —
-a selector field where New Game lands, the player picks a journey, its starting state is seeded,
-and the warp fires. One `journeys.toml` declares all of it.
+A **journey** is one or more campaigns the player goes through in order. The kit generates a
+**World Hub** for your journeys: a field with a menu where New Game can start. The player picks a
+journey, the hub sets its starting state, and the player is warped in. One `journeys.toml` describes
+the hub and the journeys.
 
 **Prerequisites:** at least one built campaign or verbatim fork
 ([tutorial 04](04-campaign.md) / [01](01-first-fork.md)). Schema reference:
@@ -19,7 +20,8 @@ and the warp fires. One `journeys.toml` declares all of it.
 
 ## 1. Write `journeys.toml`
 
-The minimal form — a hub plus one journey per row (`entry` = a field id you deployed):
+The smallest version has a hub and one `[[journey]]` block per menu row. `entry` is a field id you have
+deployed:
 
 ```toml
 [hub]
@@ -32,66 +34,75 @@ prompt       = "Which journey will you take?"
 stay_text    = "Stay here."             # the trailing cancel row
 player_model = 220                      # walk the hub as a moogle
 player_spawn = [404, 127]               # where you stand on this backdrop's floor...
-narrator_pos = [600, 127]               # ...and the narrator, 152+ clear of you (they jam closer)
+narrator_pos = [600, 127]               # ...and the narrator, at least 152 units away or you block each other
 
 [[journey]]
 id    = "ice"
 name  = "The Ice Cavern"
-entry = 4100                            # warp target: a campaign entry or a lone fork
-set_scenario = 2600                     # optional story beat set right before the warp
+entry = 4100                            # where it warps: a campaign's entry field or a single fork
+set_scenario = 2500                     # optional: story progress set before the warp (2500 = Ice Cavern)
 ```
 
-Multi-campaign arcs add `campaigns = [...]`, `[[journey.link]]` rows (how one campaign hands off
-to the next), and a `[journey.seed]` block (destination-side party / inventory / scenario
-capstone) — the full arc form is in [JOURNEYS.md](../JOURNEYS.md#2-schema--journeystoml).
+A journey through several campaigns adds `campaigns = [...]` and a `[journey.seed]` block (starting party,
+items and story progress). The game's own warps between those campaigns connect themselves at deploy; a
+`[[journey.link]]` row is only for sending one somewhere else. See
+[JOURNEYS.md](../JOURNEYS.md#2-schema--journeystoml).
 
-To scaffold FF9's real story arcs instead of writing rows by hand:
+The kit can also write a starting file that follows FF9's disc 1 story:
 
 ```powershell
-ff9mapkit reference-arcs             # print the curated arc -> seed table
-ff9mapkit reference-arcs --emit .    # write ./journeys.toml (a chained scaffold; the fork playbook is in its header)
+ff9mapkit reference-arcs             # list the 12 regions and the field each one starts from
+ff9mapkit reference-arcs --emit .    # write ./journeys.toml; the commands to fork each region are at its top
+ff9mapkit reference-arcs --reconcile journeys.toml   # after forking: fill in the field the journey starts in
 ```
 
 ## 2. Validate and generate the hub
 
 ```powershell
-ff9mapkit lint-journey journeys.toml       # id/flag disjointness, links resolve, entries valid
-ff9mapkit assemble-journey journeys.toml --extract-camera   # lint + emit the World-Hub field.toml + its camera
+ff9mapkit lint-journey journeys.toml                        # check the file
+ff9mapkit assemble-journey journeys.toml --extract-camera   # check it, then write hub.field.toml
 ```
 
-`--extract-camera` copies the backdrop's camera next to the hub; without it the hub won't build
-until you do (`assemble-journey` prints the step). `deploy-journey --apply` extracts it for you.
+`lint-journey` checks that the entries and links lead to real fields, and that no two campaigns use the
+same field ids or story flags. All installed mods share one set of ids.
 
-`lint-journey` enforces the namespace guarantee — every field id, story-flag band, and text block
-distinct across all member campaigns (the engine's registries are global).
+`--extract-camera` copies the backdrop's camera from your game into the kit's cache. The hub needs it to
+build. `deploy-journey --apply` does this for you.
 
 ## 3. Deploy
 
 ```powershell
-ff9mapkit deploy-journey journeys.toml                            # dry-run: prints the full playbook
-ff9mapkit deploy-journey journeys.toml --apply --newgame hub      # install + wire New Game to the hub
+ff9mapkit deploy-journey journeys.toml                            # dry run: prints the steps
+ff9mapkit deploy-journey journeys.toml --apply --newgame hub      # install, and start New Game in the hub
 ```
 
-The deploy installs every member campaign named in a journey's `campaigns` list, applies the
-links, and builds and installs the hub. A minimal-form journey like the one above has no
-`campaigns`: it points at a field you have already deployed (tutorial 04 with `--apply`), and the
-deploy installs only the hub.
-New Game is only wired with `--newgame hub` (or `--newgame entry` to skip the menu and land
-straight in the first journey); a plain `--apply` leaves New Game untouched. Register the printed
-mod folder(s) in `Memoria.ini [Mod] FolderNames` **and** `Priorities`, same order (the launcher
-rewrites `FolderNames` from `Priorities`) and relaunch. To keep the whole journey in one mod
-folder instead (one entry to register), add `--single-folder` (optionally with a name).
+The deploy installs every campaign in a journey's `campaigns` list, connects them, then builds and
+installs the hub. The journey above has no `campaigns`. It points at a field you have already deployed
+(tutorial 04 with `--apply`), so the deploy installs only the hub.
 
+A plain `--apply` leaves New Game alone:
+
+- `--newgame hub` starts New Game in the hub.
+- `--newgame entry` skips the menu and starts in the journey's entry field. It works only when the file
+  has a single journey.
+
+Add the mod folders it prints to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`. Keep
+the printed order, with the hub's folder first, and use the same order in both lists. The launcher
+rewrites `FolderNames` from `Priorities`. Then relaunch the game.
+
+To put the whole journey in one mod folder, add `--single-folder`, with a folder name after it if you
+want to choose one.
 
 ## 4. Verify
 
-New Game → the hub field → the selector menu lists each journey → picking one seeds its state and
-warps to its entry field. To re-point New Game later without a re-deploy, use
-`ff9mapkit newgame <id> --retarget`: the journey keeps its New Game entry in the hub's folder,
-and `--retarget` updates it there (a plain `newgame <id>` writes a new one into `FF9CustomMap`,
-which the hub folder's entry outranks).
+Start New Game. You should arrive in the hub, and its menu should list each journey. Picking one takes
+you to its entry field.
+
+To point New Game somewhere else later without deploying again, use `ff9mapkit newgame <id> --retarget`.
+Don't leave out `--retarget`. The New Game setting is stored in the hub's mod folder, and a plain
+`newgame <id>` writes a second one into `FF9CustomMap`, which the hub's folder overrides.
 
 ## Next
 
-- The GUI does this whole flow, including bulk-forking the regions: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
-- Journey-scope story flags and seeding layers: [JOURNEYS.md](../JOURNEYS.md)
+- Fork several regions and build a journey in the Workspace: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
+- Story flags shared by a whole journey, and starting states: [JOURNEYS.md](../JOURNEYS.md)
