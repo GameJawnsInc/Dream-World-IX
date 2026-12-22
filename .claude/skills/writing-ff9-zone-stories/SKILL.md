@@ -62,7 +62,8 @@ any machine; the state of the room; the hour; what the player knows afterwards. 
   close?
 - Check each gesture against the stand-in model's own clips, and that people who meet do not share one model.
 - List what the kit cannot do yet, by how many scenes wait on it, with a fallback each, and ask the owner which comes first.
-- A scene between the last save and a boss is seen again after every loss: keep it short.
+- What stands between the last save and a boss is seen again after every loss. The game saves by itself whenever the party
+  enters a room, so end the scene before the boss's with a reload of the room, and only the boss's own words are repeated.
 - Give every extra a `[[character]]` row ("Knight 1") and a place in `cast`, or lint refuses the scene; then count them against
   the room's open floor yourself, for no check does. Seven of Highgale's scenes left theirs out.
 - Hour, marks, the first view and a machine's state go into `staging` as prose: a key that the file does not know is an error,
@@ -79,6 +80,11 @@ Give the owner one page to read it on: `py -m ff9mapkit story review ../studies/
 Workspace's Screenplay tab. Reading it in one piece found two of Highgale's premise errors within the hour. It did not find the
 third, the signal: that took eleven more days, until the owner edited the scene. Ask the turning-point question yourself as
 well.
+
+**What a change leaves behind.** For each flag that alters the place, list every look-at, standing line and picture the player can
+still reach afterwards, and read each as if the change had happened. Two readers of Highgale's plan found what nobody had: after
+the bells are untied the Bell Loft's picture still shows their blue cloth, and the look-ats in three rooms say they are tied; after
+Hilde has burned her orders, the box on her desk still holds them.
 
 **Cutting.** Name what the scene sets, what it teaches, and which later lines lean on it. Give those to something else first.
 Keep the cut scene recoverable: one was deleted, wanted back, and written again within a day.

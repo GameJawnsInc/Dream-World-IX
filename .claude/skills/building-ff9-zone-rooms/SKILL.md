@@ -17,7 +17,7 @@ with `tools/zone.py` has the same commands in its own folder.
 
 ## Sizes, for a person 530 tall and 230 wide
 
-That is Freya and Steiner, measured in the game. Another cast has another size (Vivi stands about 390, Quina 505 and 450 wide):
+That is Freya and Steiner, measured in the game. Another cast has another size (Vivi stands about 350, Quina 455 and as wide):
 `py tools/zone.py sizes vivi quina` reads it off the models. Then scale what a person touches or sits on, make doors 90 higher
 than the tallest and 70 wider than the widest who walk through, ways wide enough for the widest, and give `people.py` their
 `--tall` and `--wide`.
@@ -37,9 +37,11 @@ default without looking: some are kept small so that finished rooms do not chang
 
 1. Read the room's row in `zone.toml`, its paragraph in the zone's README, the rooms its doors lead to, and one finished room of
    the same kind ([references/kinds-of-room.md](references/kinds-of-room.md)).
-2. `py tools/zone.py rooms studies/<zone> <key>` writes a plan, a scene and a logic file that already hold together. (Highgale
-   and the village keep their rooms in `blockout/rooms.py`, so there it refuses: see *A later state* below.) Draw the real floor
-   in `blockout/plans/<key>.py`; run it until it prints no WARNING. Mark in it every spot the room's scenes need.
+2. `py tools/zone.py rooms studies/<zone> <key>` writes a plan, a scene and a logic file that already hold together; a later
+   state's plan takes over its base room's floor. It writes a file once: what changes in `zone.toml` afterwards you carry over
+   yourself, and `zone.py check` names what no longer agrees. (Highgale and the village keep their rooms in `blockout/rooms.py`,
+   so there it refuses: see *A later state* below.) Draw the real floor in `blockout/plans/<key>.py`. Mark in it every spot the
+   room's scenes need.
 3. Name every front piece now: whatever a walker can pass behind, and **whatever is strung, roofed or hung over floor**.
 4. `blockout/hm.py wire --room <key>` and `cams`, then `artpass/art.py window --room <key> --at "subject:east,north,up"` (or a
    `[[show]]` row and the zone's check): is the room's subject on screen from the doors and from the place where it is looked
@@ -51,7 +53,8 @@ default without looking: some are kept small so that finished rooms do not chang
      another place;
    - `artpass/people.py --room <key> --tag blockout`, and look at a person in every door. It stands them at doors, arrivals,
      look-at spots and people; add `--at east,north` for a spot under each roof and beside each rail;
-   - `py tools/zone.py check studies/<zone> --room <key>` (narrow ways, talk reach, doors, the leader).
+   - `py tools/zone.py check studies/<zone> --room <key>`: spots off the floor, narrow ways, doors, how much of a look-at's
+     floor lies within a person's reach, the leader, and whether `scene.toml` still says what the plan says.
 7. Write the room's spots into `SPOTS` in `blockout/walk_room.py` (with none it tests no spot and no press, and still passes).
    Deploy the room (`.claude/rules/zone-work.md` has the line) and walk it,
    `HG_ROOM=<key> py tools/play.py studies/<zone>/blockout/walk_room.py`: every arrival, every spot, every press, every door
@@ -86,8 +89,8 @@ default without looking: some are kept small so that finished rooms do not chang
 
 ## What bites
 
-- **`run.py` with no `--only` writes the blockout's picture over finished art.** A new zone's runner refuses; Highgale's and the
-  village's do not.
+- **`run.py` with no `--only`, and `hm.py finish`, write the blockout's picture over finished art.** A new zone's refuse;
+  Highgale's and the village's do not.
 - **A change to a shared builder changes rooms already done.** Add an option whose default is the old look, and prove it. For
   `kit.py`: `art.py kitcheck --room <key> --against <commit before the change>` (without `--against`, a run after your commit
   compares the kit with itself). It swaps that one file, so for `gorge.py`, `ringstones.py`, the village's `lib.py`, or

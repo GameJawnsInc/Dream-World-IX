@@ -54,11 +54,14 @@ print(pf.route(floor, here, beyond), pf.route_avoiding(floor, here, beyond, [zon
   the gate does the work. A scene nothing else asks about takes `flag = "<name>"` instead.
 - **Always name the flag, from the zone's own table.** Rooms deployed one at a time all give their first scene flag
   14704, so the second room's scene never played (`studies/aerie-campaign/README.md`, *Checks before the blockout*).
-- **A scene or a row takes one flag, set or clear.** For "after X, before Y", drop X if the only way in already sets
-  it (S03), or add a helper flag: S03 sets `drip_ready`, S04 and its Steiner wait for it, S04 clears it.
+- **A row takes one flag, set or clear.** A scene that plays after X and sets Y has its second condition built in:
+  `requires_flag = "X"`, `flag = "Y"`, `once` left on (not if it ends by reloading its own room: section 6). A person's
+  row has not, so a companion who waits for that scene needs a helper flag: S03 sets `drip_ready`, S04 and its Steiner
+  wait for it, S04 clears it. Or drop X, if the only way in already sets it (S03).
 - **Let only one entry scene be open at a time.** Two with different gates that are both open on a first visit pass
   lint, and both would run (not played). In a hub, let each scene set the helper flag that the next one waits for.
-- **Gates are read as the room loads**, for zone and talk scenes too: a flag set now opens a scene next time.
+- **Gates are read as the room loads**, for zone and talk scenes too: a flag set now opens a scene next time. Two of
+  Highgale's talks (B2, B5) wait for a flag that is set earlier in the same visit, and would come one visit late.
 - Press and talk have been played on test rooms only (`studies/aerie-campaign/checks/check_zone.py`, `check_talk.py`).
 
 ## 3. Who is on stage, and in what order

@@ -2785,7 +2785,8 @@ text = "Leave it."                  # sets nothing -> still pullable
 The door it opens would then use `[[gateway]] requires_flag = 8720`. Once spent, the lever **fully
 disappears** — the consuming option removes the region (no leftover interaction prompt), and the Init
 won't re-create it on later visits while the flag is set. (Want an "it won't budge" message instead?
-Add a second interactable on the same spot gated `requires_flag = 8720`.)
+Add an `[[event]]` on the same spot gated `requires_flag = 8720`. Not a second `[[choice]]`: of two menus on one spot the one
+written last is asked first, open or shut, and the lever would never answer.)
 
 ---
 

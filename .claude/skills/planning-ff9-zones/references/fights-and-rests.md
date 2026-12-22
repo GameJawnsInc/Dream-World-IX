@@ -72,7 +72,8 @@ Memoria.ini, at their usual values here). On average:
 - **Mark saves, beds, counters and fight spots in the ground plans the day they are decided.** The Windpipe's save was
   proposed on 2026-12-09, the room was painted from 2026-12-11, and its plan still has no spot for it.
 - **Keep the talk before a boss short: every loss plays it again.** Highgale's last boss has 27 windows before her
-  (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag.
+  (`story.toml`, S20 and S21); BALANCE 6 asks for few. A long talk goes one room earlier, behind its own flag; or it ends by
+  loading its room again, so that the game's own save stands after it (then give the player a moment to use a Tent first).
 - **Say which save, bed and shop still work in each later state.** Highgale's S18 shuts a forge that BALANCE 6 needs.
 
 ## 4. Choosing the boss

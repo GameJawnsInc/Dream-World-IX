@@ -76,7 +76,7 @@ room to the last too: air, plants, how much is broken.
 ## 6. The rooms
 
 First the sizes: `py tools/zone.py sizes <everybody who leads or stands about>`. Highgale's numbers are for Freya and Steiner,
-530 tall; Vivi is under 400 and Quina wider than a door of 300. Put the tallest leader's height in `person`, and the doors,
+530 tall; Vivi is about 350, and Quina wider than a door of 300. Put the tallest leader's height in `person`, and the doors,
 rails and ways that follow in the README's *Sizes*.
 
 One `[[room]]` row each, later states included, before any is built. The template explains the keys; these are the decisions.

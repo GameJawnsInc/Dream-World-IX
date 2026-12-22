@@ -923,6 +923,11 @@ def test_status_names_the_work_that_only_another_branch_has(tmp_path):
     z = registry.load(d)
     assert [(b, s) for _sha, _day, b, s in status.elsewhere(z)] == [("elsewhere", "the boss's entrance")]
     assert "elsewhere: the boss's entrance" in status.table(z, {})
+    git("worktree", "add", "--detach", str(tmp_path / "side"))
+    (tmp_path / "side" / "studies" / "try-zone" / "README.md").write_text("on no branch\n", encoding="utf-8")
+    git("-C", "side", "add", ".")
+    git("-C", "side", "commit", "-m", "the flag moves")
+    assert ("NO BRANCH, only the worktree side", "the flag moves") in [(b, s) for _sha, _day, b, s in status.elsewhere(z)]
 
 
 def test_the_command_line_says_how_it_went(tmp_path, capsys, monkeypatch):

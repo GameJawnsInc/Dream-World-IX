@@ -82,19 +82,26 @@ def rows(zone, live=None):
                    live=None if live is None else any(theirs.upper() == name.upper() for _folder, theirs in live.get(fid, ())))
 
 
-def elsewhere(zone, most=6):
-    """(commit, day, branch, subject) of the zone's commits that only other branches have, newest first."""
+def elsewhere(zone, most=8):
+    """(commit, day, branch, subject) of the zone's commits that this checkout lacks, newest first. Another session may keep its work on
+    no branch at all, only in its own worktree: that is said, for such commits go when the worktree does."""
     def git(*args):
         try:
             r = subprocess.run(["git", "-C", str(zone.dir), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
         except (OSError, subprocess.TimeoutExpired):
-            return []
-        return r.stdout.splitlines() if r.returncode == 0 else []
+            return None
+        return r.stdout.splitlines() if r.returncode == 0 else None
+    loose = {}                                                  # head -> folder of each worktree that stands on no branch
+    for block in "\n".join(git("worktree", "list", "--porcelain") or []).split("\n\n"):
+        row = dict(line.partition(" ")[::2] for line in block.splitlines())
+        if "detached" in row and row.get("HEAD"):
+            loose[row["HEAD"]] = row["worktree"].replace("\\", "/").rsplit("/", 1)[-1]
     out = []
-    for line in git("log", "--branches", "--not", "HEAD", "--no-merges", f"--max-count={most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", "."):
+    for line in git("log", "--branches", *loose, "--not", "HEAD", "--no-merges", f"--max-count={most}", "--format=%h%x09%ad%x09%s", "--date=short", "--", ".") or []:
         sha, day, subject = line.split("\t", 2)
         on = git("branch", "--contains", sha, "--format=%(refname:short)")
-        out.append((sha, day, on[0] if on else "?", subject))
+        where = on[0] if on else next((f"NO BRANCH, only the worktree {name}" for head, name in loose.items() if git("merge-base", "--is-ancestor", sha, head) is not None), "?")
+        out.append((sha, day, where, subject))
     return out
 
 

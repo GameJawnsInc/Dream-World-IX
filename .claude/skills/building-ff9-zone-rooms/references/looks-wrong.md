@@ -160,10 +160,10 @@ and `yard.py`, and a class `SlabBeds` in `gate.py`, `roost.py`, `shrine.py`, `to
 | What it looks like | Why | What to do | Where |
 |---|---|---|---|
 | **Owner:** stock doors have a runway, ours stop you dead | Stock's median door leaves 1,280 of floor to walk on after it fires. | Not mended: the owner parked it until each door is checked for things that would be drawn wrongly over the walker. In a new plan, leave floor past the door's zone. | `studies/aerie-campaign/checks/door_runway_census.py`; commit 9f51abac0 |
-| A walker gets into a corner and cannot turn round | The floor there is under 200 wide (125 and 160 at the Shrine). | Widen it, or cut it out of the floor. `tools/zone.py check` lists such places. Walk the room again after any late change of floor or front piece. | commit 9d99a3915 |
+| A walker gets into a corner and cannot turn round | The floor there is under 200 wide (125 and 160 at the Shrine; between its posts, 102 wide, the test walk is still held, a player is not). | Widen it, or cut it out of the floor. `tools/zone.py check` lists such places. Walk the room again after any late change of floor or front piece. | commit 9d99a3915 |
 | Nobody can tell which way leads on | The opening is as dark as the rock round it, or a plinth runs across it. | Show a lit place through it, make the path paler than all beside it, and keep the doorway open to its floor. | village README, *North Gate* and *Root Stair*; `lift.py` (`build_gate`), `cloister.py` (`build_tower`) |
 | On arrival nothing of the subject shows | What the screen holds from the arrival does not reach it. | Drawing cannot mend this. Move the arrival or the subject in the plan, before the scene is built. | Highgale README, *The Rain Hall* (its window table) |
-| A press at a thing brings up a person's talk | A person answers from about 400 away. | Keep look-ats more than that from people. | Highgale README, *The Bell Loft* |
+| A press at a thing brings up a person's talk | A person answers from about 400 away. | Keep the floor of a look-at more than that from people: `tools/zone.py check` says how much of it lies nearer. | Highgale README, *The Bell Loft* |
 
 ## One room not matching its neighbor
 
