@@ -107,7 +107,7 @@ standoff.
 | 8 | **The hunters land.** Lotte spots their airship coming up out of the Mist; it lands on the drill yard. The first hunter fight. Captain Hilde orders the escape by the cable. | G4, G2 | `hunters_landed` |
 | 9 | **The return crossing.** The soldiers go by cable, a few at a time; the party goes back the long way, past hunter scouts. | P6-P1 | `evacuated` |
 | 10 | **The standoff.** At the shrine: armed Burmecians on one side, deserters coming off the cable on the other, the hunters behind them. Freya speaks for the soldiers; the Dragon Knights hold the shrine ledge beside them. | P3 | `standoff_done` |
-| 11 | **Commander Eisenhild.** The final boss, at the cut bridge. | P3 | `eisenhild_down` |
+| 11 | **Commander Eisenhild.** The final boss, at the cut bridge. She offers to leave the Burmecians alone if they hand over the deserters; Corvin refuses. When she falls, her ship leaves without her. | P3 | `eisenhild_down` |
 | 12 | **Epilogue.** See below. | P3, G1-G3, M2, M4 | `bridge_rebuilt`, `named` |
 
 ### The epilogue

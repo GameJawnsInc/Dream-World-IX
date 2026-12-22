@@ -523,7 +523,7 @@ staging = """
 - **Sets:** `hilde_confessed`. Ends with `then_warp` to this room, so the room reloads with Hilde at her desk and her new line.
 - **Cast:** Hilde, Freya (NPC), player (Steiner).
 - **Staging (the plan's note):** keep Freya and Hilde close, face to face at `freya_talk` and `hilde_talk`, and **keep them still** for the whole conversation. Steiner stands at the table by `pardon`. All the movement is in the first four lines; after that, only turns and gestures."""
-ending = "Hilde walks to the desk; `then_warp` to this room. Her new line (*Lines that change*): \"Go up to the tower. Lotte will need someone to tell her she's doing it right.\" The pardon stays on the table, unopened, until S25."
+ending = "Hilde walks to the desk; `then_warp` to this room. Her new line (*Lines that change*): \"Lotte's up on the tower. She'll be nervous. She's never sent one before.\" The pardon stays on the table, unopened, until S25."
 room = "HG_CABIN"
 cast = ["Hilde", "Freya"]
 player = "Steiner"
@@ -546,22 +546,22 @@ lines = [
   {who = "Hilde", say = "Ours."},
   {who = "Freya", say = "They think the wind leaves it."},
   {who = "Hilde", do = "think", say = "Then it's time we stopped letting the wind speak for us."},
-  {who = "Freya", say = "The great bird is gone, and the path is open. Come and tell them yourself."},
-  {who = "Hilde", say = "I will. Tonight, at the shrine. If Mother Ondine will meet me there."},
-  {who = "Freya", say = "...How do you know her name?"},
-  {who = "Hilde", say = "We have a friend at the Bells. One of Sir Corvin's trainees, called Rill."},
-  {who = "Hilde", say = "Corvin sent Rill to the shrine at night, to spy on us. We met over the grain."},
-  {who = "Hilde", say = "Rill has helped us unload it ever since."},
+  {who = "Freya", say = "The great bird is gone. You could walk there and tell them yourself."},
+  {who = "Hilde", say = "They'd cut us down at the gate, and I wouldn't blame them. But if their Abbess would come as far as the shrine..."},
+  {who = "Freya", say = "Then I will go and bring her."},
+  {who = "Hilde", say = "Past Sir Corvin? He'd hear of it before you reached her, and he'd come with every spear he has."},
+  {who = "Hilde", say = "There's someone who can speak to her alone. A trainee of his, called Rill."},
+  {who = "Hilde", say = "Corvin posted Rill at the shrine to watch us. We came over with the grain one night, and there Rill was."},
+  {who = "Hilde", say = "We've had help unloading it ever since."},
   {who = "Steiner", do = "look_surprised_1", say = "A spy for BOTH sides?!"},
-  {who = "Freya", say = "And Sir Corvin knows nothing of this?"},
-  {who = "Hilde", say = "If he knew about our cable, he'd bring his spears across it. So Rill told him nothing."},
-  {who = "Hilde", say = "Lotte's on the tower. She can signal the monastery, and Rill can read it."},
+  {who = "Hilde", say = "If Corvin knew those cables still carried a basket, he'd be across by morning. So Rill kept quiet."},
+  {who = "Hilde", say = "Lotte's on the tower. She can signal the monastery. Rill knows the code."},
   {who = "Steiner", say = "Signal them WHAT, Captain?"},
   {who = "Hilde", say = "The only thing we have to say. We mean no harm."},
-  {who = "Hilde", say = "Rill will bring Mother Ondine to the shrine."},
-  {who = "Freya", say = "Then you and I will cross together, and meet her."},
-  {who = "Hilde", do = "turns away", say = "...I never told Rill where we marched. I only said we were deserters."},
-  {who = "Freya", do = "still", say = "Then Rill will hear it tonight, with the others."},
+  {who = "Hilde", say = "Rill can bring Mother Ondine to the shrine, and I'll meet her there."},
+  {who = "Freya", say = "I will go with you. But not for your sake, Captain."},
+  {who = "Hilde", do = "turns away", say = "...I told Rill we were deserters. I never said what we did first."},
+  {who = "Freya", do = "still", say = "Then tell Rill first."},
 ]
 
 [[scene]]
@@ -582,20 +582,20 @@ player = "Steiner"
 lines = [
   {who = "Lotte", say = "The captain says I'm to send it?"},
   {who = "Lotte", say = "I've only been logging their light signals - never messaging back."},
-  {who = "Lotte", say = "Rill keeps a lamp in the third window. That's how we know it's safe to send the grain."},
-  {who = "Lotte", say = "But the whole monastery will see this mirror."},
-  {who = "Freya", say = "They have watched your lights for a year. Only Rill can read them."},
+  {who = "Lotte", say = "We talk to Rill with the little mirror, down on the Steps. This one's as big as a cartwheel! Everybody will see it!"},
+  {who = "Freya", say = "Corvin sees lights here every night. Let us hope he takes this for one more."},
   {who = "Lotte", do = "path up the ladder to `lotte_top`"},
   {who = "Lotte", say = "Short, short, long. Long, short. \"Friendly.\""},
   {direction = "the mirror tilts once"},
-  {who = "Lotte", say = "\"Abbess.\" \"Shrine.\""},
+  {who = "Lotte", say = "And the rest... \"Abbess.\" \"Shrine.\""},
   {direction = "the mirror tilts twice more, `wait 20` between"},
   {wait = 40},
-  {who = "Lotte", say = "There! A lamp in the third window! Rill's read it!"},
-  {who = "Steiner", do = "power", say = "Ha! Understood at once!"},
-  {who = "Lotte", say = "...It's gone out."},
-  {who = "Lotte", say = "Ma'am? Their lights are going on. All of them. All at once."},
-  {who = "Freya", do = "turns to the monastery", say = "Then Rill has been found out."},
+  {who = "Steiner", say = "Well? Has anyone seen it?"},
+  {who = "Lotte", say = "There! A lamp in the third window! That's Rill!"},
+  {who = "Steiner", do = "power", say = "Splendid! Well done, soldier!"},
+  {who = "Lotte", say = "Thank you, si... Oh. It's gone out."},
+  {who = "Lotte", say = "Sir... there are people running all over their terraces."},
+  {who = "Freya", do = "turns to the monastery", say = "Corvin has seen it."},
 ]
 
 [[scene]]
@@ -617,23 +617,24 @@ label = "M4"
 room = "HG_BELLLOFT"
 cast = ["Ondine", "Corvin", "Rill"]
 lines = [
-  {who = "Ondine", do = "at the telescope", say = "A light on the spur. Flashing. Again. Again."},
-  {who = "Corvin", say = "Their airships flashed to each other like that, before they attacked our city."},
-  {who = "Rill", do = "runs up the stair", say = "Mother Ondine! They want to talk! They mean us no harm─"},
-  {who = "Corvin", do = "turns", say = "...And who told you that?"},
-  {who = "Rill", do = "steps back", say = "Sir... The light did. I can read it."},
-  {who = "Corvin", say = "I sent you to that shrine to spy on them."},
-  {who = "Rill", say = "I did, sir. They bring the grain. I help them carry it."},
-  {who = "Ondine", say = "...So it was never the wind."},
-  {who = "Corvin", say = "You told me you saw no one."},
-  {who = "Rill", say = "If I'd told you about the cable, you'd have attacked them."},
-  {who = "Corvin", say = "They have a cable?"},
-  {who = "Rill", say = "..."},
-  {who = "Ondine", say = "Rill. What do they want?"},
-  {who = "Rill", say = "For you to meet them, Mother. At the shrine, tonight."},
-  {who = "Corvin", do = "angry", say = "They turn my own student against me, and now they send for our Abbess!"},
-  {who = "Ondine", say = "I would still like to hear them, Corvin."},
-  {who = "Corvin", do = "walks to the stair", say = "Then you'll hear them from behind our spears."},
+  {who = "Ondine", do = "at the telescope", say = "Three flashes, and then nothing."},
+  {who = "Corvin", say = "Their airships did the same over the city. The fires started soon after."},
+  {who = "Rill", do = "runs up the stair", say = "Mother Ondine! Mother, they want to meet you! They say they mean no harm, and─"},
+  {who = "Corvin", do = "turns", say = "Who says?"},
+  {who = "Rill", do = "steps back", say = "...Sir. I didn't know you were here."},
+  {who = "Corvin", say = "Who says it, Rill?"},
+  {who = "Rill", say = "The light does. It's a code. They taught it to me."},
+  {who = "Rill", say = "They bring the grain, sir. I've been helping them carry it. I was going to tell you, I just..."},
+  {who = "Ondine", say = "I did wonder about the wind."},
+  {who = "Corvin", say = "I sent you to watch that shrine. You swore to me you'd seen no one."},
+  {who = "Rill", say = "You'd have taken their basket and gone straight over after them!"},
+  {who = "Corvin", say = "What basket?"},
+  {who = "Rill", do = "hangs their head"},
+  {who = "Ondine", say = "Never mind the basket. What do they want with me, Rill?"},
+  {who = "Rill", say = "Only to talk. At the shrine, today."},
+  {who = "Corvin", do = "angry", say = "They turn my own student against me, and now they want our Abbess to walk out to them?"},
+  {who = "Ondine", say = "I'm going, Corvin."},
+  {who = "Corvin", do = "walks to the stair", say = "Then you're going with every spear I have."},
 ]
 
 [[scene.part]]
@@ -641,11 +642,12 @@ label = "M2"
 room = "HG_CLOISTER"
 cast = ["Corvin", "Rill", "Mother", "Child"]
 lines = [
-  {who = "Corvin", do = "walks onto the training ledge", say = "Dragon Knights! To the shrine! Every spear we have left!"},
-  {who = "Rill", say = "They aren't coming to fight, sir!"},
-  {who = "Corvin", say = "Then our spears won't trouble them. You're coming with us, where I can see you."},
-  {who = "Mother", do = "walks to Child", say = "Inside. Into the hall. Now."},
-  {who = "Child", say = "Is it the outpost? Are they coming?"},
+  {who = "Corvin", do = "walks onto the training ledge", say = "Dragon Knights! To the shrine! Bring everything we have!"},
+  {who = "Rill", say = "Sir, please! They won't be expecting spears!"},
+  {who = "Corvin", say = "No, I don't suppose they will. You're coming too, where I can see you."},
+  {who = "Mother", do = "walks to Child", say = "Come inside. Quickly, now."},
+  {who = "Child", say = "Is it the soldiers? Are they coming?"},
+  {who = "Mother", say = "I don't know. Inside."},
   {direction = "above the terraces, the great bell swings in the wind, its clapper still tied"},
 ]
 
@@ -664,13 +666,14 @@ room = "HG_TOWER"
 cast = ["Lotte", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Lotte", do = "turns to `airship_rises`", say = "Ma'am. Sir. There's a ship. Coming up out of the Mist."},
-  {who = "Steiner", say = "One of yours?"},
-  {who = "Lotte", say = "We only ever had the one, sir. You're standing on it."},
-  {who = "Lotte", say = "Red and gold. The old colours. The queen's colours. The OLD queen's."},
-  {who = "Steiner", do = "look_surprised_1", say = "Brahne's colours? Brahne is dead!"},
-  {who = "Freya", say = "Her soldiers aren't."},
-  {narration = "The airship clears the edge of the spur, turns into the wind, and settles toward the drill yard."},
+  {who = "Lotte", do = "turns to `airship_rises`", say = "Sir! Ma'am! There's a ship! It's coming up out of the Mist!"},
+  {who = "Steiner", say = "Is it one of yours?"},
+  {who = "Lotte", say = "We only had the Thistle, sir, and we built this tower out of her."},
+  {who = "Lotte", say = "It's flying red and gold... Those are the old queen's colors!"},
+  {who = "Steiner", do = "look_surprised_1", say = "Brahne's colors? But Brahne is dead!"},
+  {who = "Freya", say = "Then who is flying them?"},
+  {direction = "the airship clears the edge of the spur, turns into the wind and settles toward the drill yard"},
+  {who = "Lotte", say = "It's landing in the yard!"},
 ]
 
 [[scene]]
@@ -685,17 +688,18 @@ room = "HG_YARD_H"
 cast = ["Eisenhild", "Hilde", "Konrad", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Eisenhild", do = "walks to the square", say = "Captain Arnholt. You left a war unfinished."},
-  {who = "Hilde", say = "The war's over, Commander. It ended when the queen who started it died."},
-  {who = "Eisenhild", say = "The queen died. The law didn't. Desertion in the face of the enemy is a hanging. Every one of you."},
-  {who = "Eisenhild", do = "turns to Steiner", say = "And you. Captain of Pluto. Thank you for the escort."},
-  {who = "Steiner", say = "...Escort?"},
-  {who = "Eisenhild", say = "A year we searched for this rock. Then a knight in full plate goes clanking up a lift with a pardon in his pack."},
-  {who = "Eisenhild", say = "We had only to follow the noise."},
-  {who = "Steiner", do = "gakkuri", say = "I... led you here."},
-  {who = "Freya", do = "walks to him", say = "They are not taken yet."},
-  {who = "Eisenhild", say = "The pardon's a girl-queen's toy. Take them."},
-  {who = "Steiner", do = "kamae_swd_1", say = "You will take NO ONE. Not while I stand in this yard!"},
+  {who = "Eisenhild", do = "walks to the square", say = "Captain Arnholt. We had given you up for dead."},
+  {who = "Hilde", say = "Commander Eisenhild. The war's over. Go home."},
+  {who = "Eisenhild", say = "The war may be over. You are still deserters, and deserters hang. All of you."},
+  {who = "Steiner", say = "They have been PARDONED! By order of Queen Garnet!"},
+  {who = "Eisenhild", do = "turns to Steiner", say = "I don't take orders from that girl. But I ought to thank you, Captain Steiner."},
+  {who = "Steiner", say = "Thank me? Whatever for?"},
+  {who = "Eisenhild", say = "We looked for this camp for a year. Then we heard the captain of the Knights of Pluto was off to pardon it."},
+  {who = "Eisenhild", say = "So we followed you. It wasn't hard. We could hear that armor from the ship."},
+  {who = "Steiner", do = "gakkuri", say = "You followed... me?"},
+  {who = "Freya", do = "walks to him", say = "Not now, Steiner! They haven't taken anyone yet!"},
+  {who = "Eisenhild", say = "I want the captain alive. The rest don't matter."},
+  {who = "Steiner", do = "kamae_swd_1", say = "You will take NO ONE! Not while I am standing here!"},
 ]
 
 [[scene]]
@@ -713,19 +717,22 @@ room = "HG_YARD_H"
 cast = ["Hilde", "Konrad", "Margit", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Hilde", say = "They'll be back with the rest of the ship's company. We don't hold the spur. We can't."},
-  {who = "Hilde", say = "Everyone down the Steps to the winch. Four to a basket. Margit, leave the forge."},
-  {who = "Margit", say = "Leave the─ I built that forge!"},
-  {who = "Hilde", say = "And you'll have another. Go."},
-  {who = "Freya", say = "The Bells are expecting two of us tonight. Not your whole camp."},
-  {who = "Steiner", say = "Then you must take the first basket, Freya! They will listen to you!"},
-  {who = "Freya", say = "And if the hunters find the winch? They need only cut the cable, and everyone on it falls."},
-  {who = "Steiner", do = "think", say = "...They followed my noise up this cliff. Let them follow it along the Walk."},
-  {who = "Freya", say = "There are too many for you alone. We'll both go, the long way round."},
-  {who = "Konrad", say = "I'll take the first basket, then. Somebody has to tell the Burmecians who's behind me."},
-  {who = "Hilde", do = "salute; no; then yes", say = "...Go. And thank you, Captain Steiner. For the escort."},
-  {who = "Steiner", do = "gakkuri", say = "..."},
-  {who = "Hilde", say = "I meant that kindly. If they hadn't followed you, they'd have found us one day with nobody to help."},
+  {who = "Hilde", say = "That was only some of them. We can't hold the yard against the rest."},
+  {who = "Hilde", say = "Everyone down to the winch. Four to a basket. Margit, leave the forge."},
+  {who = "Margit", say = "Leave it? It took me three months to build!"},
+  {who = "Hilde", say = "Margit."},
+  {who = "Margit", say = "...I'm going, I'm going."},
+  {who = "Freya", say = "Corvin saw your signal. If your whole camp comes over that cable, he'll think it's an attack."},
+  {who = "Steiner", say = "Then you must go first, Freya! They will listen to you!"},
+  {who = "Freya", say = "Somebody has to turn the winch for the last basket, and hold the hunters off while it crosses."},
+  {who = "Steiner", say = "Then I will do it!"},
+  {who = "Freya", say = "Not alone. We'll come after you by the long way."},
+  {who = "Hilde", say = "So will they. There's nowhere else on this cliff to land that ship."},
+  {who = "Konrad", say = "Put me in the first basket, then. I'll speak to them."},
+  {who = "Hilde", say = "They may run you through."},
+  {who = "Konrad", say = "They may. But they should hear it from one of us."},
+  {who = "Hilde", say = "Captain Steiner. They'd have found us sooner or later. I'm glad you were here when they did."},
+  {who = "Steiner", do = "salute", say = "...I will see you at the shrine, Captain."},
 ]
 
 [[scene]]
@@ -738,18 +745,20 @@ sets = ["logbook_given", "lead_freya"]
 staging = """
 - **Starts:** entry, `evac_ordered` set, `logbook_given` clear. Sets `logbook_given` and `lead_freya`.
 - **Cast:** Lotte, a soldier, Freya (NPC), player (Steiner). Lotte and the soldier are new NPC rows here, gated on `evac_ordered` / clear `standoff_done`, at the winch ledge's `basket` marker.
-- **Staging:** the last soldiers are going over in the basket. Lotte waits for the last basket, and gives Steiner her log."""
+- **Staging:** the last soldiers are going over in the basket. Lotte waits for the last basket, and gives Steiner her log. Steiner turns the winch for it, then breaks the crank so the hunters cannot follow by the cable; that is why he and Freya have to walk."""
 ending = "the handover back, as in S10: Steiner walks to `@player` and hides (falls in behind Freya). **The logbook is a Key Item** (owner): `[[item]]` + `[[item_text]]`, given in this scene (`logbook_given`)."
 room = "HG_WATCH"
 cast = ["Lotte", "Freya"]
 player = "Steiner"
 lines = [
-  {who = "Lotte", do = "walks to Steiner", say = "Sir. Take this. My logbook."},
-  {who = "Lotte", say = "Every lamp the Bells lit at night since we came. Every one."},
-  {who = "Lotte", say = "Give it to their Abbess. So she knows we were watching FOR them. Not at them."},
-  {who = "Steiner", do = "get_ltt", say = "I will put it into her own hands. On my honour."},
-  {who = "Lotte", do = "walks to `basket`"},
-  {who = "Freya", say = "From here, I lead. I know the long way now, and my people will be at the shrine."},
+  {who = "Lotte", do = "walks to Steiner", say = "Sir! Could you take this? It's my logbook."},
+  {who = "Lotte", say = "It's every light they had on at the Bells, every night since we came. I think their Abbess should have it."},
+  {who = "Lotte", say = "They'd never let me near her. But you're with Lady Freya."},
+  {who = "Steiner", do = "get_ltt", say = "I shall put it in her hands myself. You have my word."},
+  {who = "Lotte", do = "walks to `basket`", say = "Thank you, sir. Please don't get it wet."},
+  {direction = "the last basket goes over; Steiner wrenches the crank off the winch"},
+  {who = "Steiner", say = "They will not be using THIS!"},
+  {who = "Freya", say = "That's the last of them. I'll lead from here."},
   {who = "Steiner", do = "salute", say = "Lead on, Sir Freya."},
 ]
 
@@ -769,32 +778,31 @@ room = "HG_SHRINE"
 cast = ["Corvin", "Rill", "Hilde", "Konrad", "Margit", "Ondine", "Lotte", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Corvin", do = "kamae", say = "Stand aside, Freya."},
-  {who = "Freya", do = "walks to the middle of the saddle", say = "No."},
-  {who = "Corvin", say = "They asked to talk to our Abbess. Then they crossed in the night, the whole company of them!"},
-  {who = "Freya", say = "Brahne's loyalists have taken the spur. These people had nowhere else to run."},
-  {who = "Freya", say = "And theirs are the hands that left your grain. A year of it. Every sack."},
-  {who = "Corvin", say = "Alexandrian hands."},
-  {who = "Rill", say = "And mine, sir."},
-  {who = "Hilde", do = "walks one step forward", say = "There's more you should know, before you lower that spear. We stormed the north gate of Burmecia."},
+  {who = "Corvin", do = "kamae", say = "Move aside, Freya."},
+  {who = "Freya", do = "walks to the middle of the saddle", say = "I will not."},
+  {who = "Corvin", say = "Their old knight told us not to be alarmed! Look behind him! That's a whole company!"},
+  {who = "Freya", say = "Brahne's loyalists have driven them off the spur, and they are close behind us."},
+  {who = "Freya", say = "These are the people who have fed you all year, Corvin."},
+  {who = "Corvin", say = "So I'm told. And what do they want for it?"},
+  {who = "Hilde", do = "walks one step forward", say = "Nothing. We owed it to you."},
+  {who = "Hilde", say = "We were at Burmecia. My company stormed the north gate. We burned what we were ordered to burn."},
   {direction = "the knights' spears come up: `kamae` on both knights"},
-  {who = "Rill", do = "turns to Hilde", say = "...You never told me that."},
-  {who = "Hilde", say = "No. I was afraid you'd stop coming."},
-  {who = "Rill", do = "long wait; walks out and stands in front of Hilde, facing Corvin"},
-  {who = "Corvin", say = "Rill. Out of my way."},
-  {who = "Rill", say = "I'm angry with her too, sir. But I won't let you."},
-  {who = "Ondine", do = "walks out from behind the knights, to the middle; letter_1", say = "My ledger, Corvin. Every offering found at this shrine, from the first week on."},
-  {who = "Ondine", say = "Grain. Oil. Rope. And in the winter, when the little ones were cold, a child's coat."},
-  {who = "Margit", say = "...Rill gave me the size."},
-  {who = "Steiner", do = "walks to Ondine, get_ltt", say = "Mother. From Lotte, their lookout. Every lamp your people lit at night, for a whole year."},
-  {who = "Ondine", do = "read_ltt", say = "...They were watching over us."},
-  {who = "Freya", say = "You taught me that a Dragon Knight jumps to protect, not to strike first. You taught Rill the same."},
-  {who = "Corvin", do = "long wait; looks at Rill", say = "...I taught you that before I saw my city burn."},
+  {who = "Rill", do = "turns to Hilde", say = "...You said you were deserters."},
+  {who = "Hilde", say = "We are. That came after. I was going to tell you today, Rill."},
+  {who = "Corvin", say = "Come away from her, Rill."},
+  {who = "Rill", do = "long wait; walks out and stands in front of Hilde, facing Corvin", say = "No, sir."},
+  {who = "Rill", say = "I heard what she did. I don't know what to... But I know them, sir. Please don't."},
+  {who = "Ondine", do = "walks out from behind the knights, to the middle; letter_1", say = "It's all in my ledger, Corvin. Grain, oil, rope. A child's coat, last winter. I always wondered how they knew the size."},
+  {who = "Margit", say = "...Rill told me. I had to guess at the sleeves."},
+  {who = "Steiner", do = "walks to Ondine, get_ltt", say = "Madam! This is from their lookout. She wrote down your lamps, every night for a year."},
+  {who = "Ondine", do = "read_ltt", say = "\"One lamp, all night. I hope nobody's ill.\" ...That was the week of the fever."},
+  {who = "Freya", say = "I want someone to answer for our city too, Corvin. But not like this."},
+  {who = "Corvin", do = "long wait; looks at Rill", say = "...I won't forgive them, Freya."},
+  {who = "Freya", say = "Nobody has asked you to."},
   {wait = 40, note = "Corvin lowers his spear: `idle`"},
   {direction = "a horn from the far end of the cliff, then another, closer: `{ sound = <a horn> }`, picked by ear"},
-  {who = "Lotte", do = "at the cable's end", say = "The hunters! On the Walk! They've come the long way after us!"},
-  {who = "Corvin", do = "turns to Rill", say = "Rill. Take a spear."},
-  {who = "Corvin", do = "turns east", say = "Dragon Knights! The ledge! Beside the Alexandrians!"},
+  {who = "Lotte", do = "at the cable's end", say = "Hunters! On the path! They've come round the long way!"},
+  {who = "Corvin", do = "turns east", say = "Rill! Take a spear! Everyone to the ledge! ...Yes, you too, Alexandrians!"},
 ]
 
 [[scene]]
@@ -810,10 +818,11 @@ room = "HG_SHRINE"
 cast = ["Eisenhild", "Corvin", "Rill", "Hilde", "Konrad", "Margit", "Ondine", "Lotte", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Eisenhild", say = "Burmecians and deserters. Standing together. How fitting."},
-  {who = "Eisenhild", say = "Stand aside, rats. It's the turncoats I came for."},
-  {who = "Corvin", say = "You'll have to come through the rats."},
-  {who = "Steiner", do = "walks to Freya's side", say = "Commander. I brought you up this cliff. I'll see you off it."},
+  {who = "Eisenhild", say = "You there, the Burmecians! I have no quarrel with you. Hand over the deserters and we'll go."},
+  {who = "Corvin", do = "looks at Hilde; long wait", say = "...An hour ago, I might have."},
+  {who = "Corvin", say = "But you burned my city, and at least this lot are sorry for it."},
+  {who = "Eisenhild", say = "Then you can hang with them."},
+  {who = "Steiner", do = "walks to Freya's side", say = "Commander! You will not lay a HAND on these people!"},
 ]
 
 [[scene]]
@@ -825,18 +834,23 @@ requires_clear = ["bridge_rebuilt"]
 sets = ["bridge_rebuilt"]
 staging = """
 - **Starts:** entry back from the battle (its `after` table sets `eisenhild_down`), `bridge_rebuilt` clear. Sets `bridge_rebuilt`, then `then_warp` to HG_SHRINE_E (31715), which shows the bridge rebuilt.
-- **Cast:** Eisenhild (beaten), Corvin, Hilde, Ondine, Steiner (NPC), player (Freya).
-- **Time skip:** the last lines play over a fade (stock's `dim = "blackout"` window form), since the bridge being rebuilt takes days."""
+- **Cast:** Eisenhild (beaten), Corvin, Hilde, Ondine, Lotte, Steiner (NPC), player (Freya).
+- **The hunters' airship** leaves here, without its commander: the yard is clear of it in the epilogue, and nobody has to ask why the two towns do not fly home in it.
+- **Time skip:** a fade with no words, since the bridge being rebuilt takes days; S23's lines say how long it has been."""
 room = "HG_SHRINE"
-cast = ["Eisenhild", "Corvin", "Hilde", "Ondine", "Steiner"]
+cast = ["Eisenhild", "Corvin", "Hilde", "Ondine", "Lotte", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Eisenhild", do = "on one knee", say = "This isn't over. The law--"},
-  {who = "Steiner", say = "The law is Her Majesty's. And Her Majesty has signed a pardon."},
-  {who = "Hilde", say = "Send them down on the lift, Old Pell's way. Slowly."},
-  {who = "Corvin", do = "power", say = "I'll turn the crank myself."},
-  {blackout = "The hunters went down into the Mist the next morning, a basket at a time."},
-  {blackout = "And for nine days after, nobody on the cliff did anything but build."},
+  {who = "Eisenhild", do = "on one knee", say = "You can't do this... The law..."},
+  {who = "Steiner", say = "The law is Queen Garnet's now, Commander. And she has pardoned them."},
+  {who = "Lotte", do = "points over the gorge", say = "Their ship! It's leaving! It's leaving without her!"},
+  {who = "Hilde", say = "...Put them on the lift. The queen can decide what to do with them."},
+  {who = "Steiner", say = "I will send word ahead. My knights shall be waiting at the bottom."},
+  {who = "Corvin", say = "I'll work the winch. I'd like to see them off."},
+  {who = "Ondine", do = "turns to the cut bridge", say = "That bridge, Captain. Was it you who cut it?"},
+  {who = "Hilde", say = "...Yes."},
+  {who = "Ondine", say = "Then you can help us mend it."},
+  {direction = "fade to black: nine days pass, and the bridge goes up"},
 ]
 
 [[scene]]
@@ -853,14 +867,15 @@ room = "HG_SHRINE_E"
 cast = ["Konrad", "Corvin", "Steiner"]
 player = "Freya"
 lines = [
-  {narration = "The new bridge is made of hull planks. You can still read part of a word on them: THISTLE."},
-  {who = "Corvin", say = "That knot will slip."},
-  {who = "Konrad", say = "It's a Pluto hitch. It held a drawbridge for thirty years."},
-  {who = "Corvin", say = "Then it's held for thirty years too long."},
-  {who = "Konrad", say = "...You may be right. Show me yours."},
-  {who = "Steiner", say = "They've been at it since dawn."},
-  {who = "Freya", say = "Why, since the day after the fight. Every knot on it, those two have argued over."},
-  {who = "Freya", say = "The ship that stranded them is the bridge that joins them."},
+  {who = "Corvin", say = "That won't hold."},
+  {who = "Konrad", say = "It's a Pluto hitch. It's held the castle ferry for thirty years."},
+  {who = "Corvin", say = "This isn't a ferry."},
+  {who = "Konrad", say = "...No. How would you tie it?"},
+  {who = "Corvin", say = "Give me the rope."},
+  {who = "Steiner", say = "Nine days they've been at this!"},
+  {who = "Freya", say = "The first day, they weren't speaking."},
+  {who = "Steiner", do = "looks down at the bridge", say = "These planks... This is the Thistle! This is their ship!"},
+  {who = "Freya", say = "They said they wouldn't be needing it."},
 ]
 
 [[scene]]
@@ -876,12 +891,15 @@ room = "HG_GATE_E"
 cast = ["Konrad", "Gate Sentry"]
 player = "Steiner"
 lines = [
-  {who = "Gate Sentry", say = "Sir Steiner! The palisade's half down. No more form, either. The captain says nobody needs to sign in to a town."},
-  {who = "Konrad", do = "walks to Steiner", say = "Adelbert."},
-  {who = "Konrad", say = "I kept this bright for a year. Every morning. I told myself it meant something."},
-  {who = "Konrad", do = "takes the helmet off: a gesture, his model stays (owner)", say = "Nothing left up here to keep bright for. Only things to build."},
-  {who = "Steiner", do = "salute", say = "...Sir Konrad."},
-  {who = "Konrad", say = "Just Konrad, lad. Just Konrad."},
+  {who = "Gate Sentry", say = "Captain Steiner! You can go straight in! We don't do the form anymore!"},
+  {who = "Gate Sentry", say = "I've still got yours, though. Would you like it?"},
+  {who = "Steiner", say = "...You may keep it, soldier."},
+  {who = "Konrad", do = "walks to Steiner", say = "Adelbert. Have you got a moment?"},
+  {who = "Konrad", say = "I've polished this helmet every morning since we came here. I couldn't tell you why. Habit, I suppose."},
+  {who = "Konrad", do = "takes the helmet off: a gesture, his model stays (owner)", say = "I don't think I'll be wearing it again."},
+  {who = "Steiner", say = "But, sir! You are a Knight of Pluto!"},
+  {who = "Konrad", say = "I was. They're yours now. Look after them."},
+  {who = "Steiner", do = "salute", say = "...Yes, sir!"},
 ]
 
 [[scene]]
@@ -899,13 +917,13 @@ room = "HG_CABIN"
 cast = ["Hilde"]
 player = "Steiner"
 lines = [
-  {who = "Hilde", do = "at the stove", say = "Captain. You came back for your scroll."},
-  {who = "Hilde", do = "animation: puts the orders in", say = "My orders for Burmecia. A year in a box on my desk. I kept them so I wouldn't forget."},
-  {who = "Hilde", say = "I won't forget. I don't need the paper."},
-  {who = "Hilde", do = "walks to the table, picks up the pardon", say = "I'll take this now."},
-  {who = "Steiner", say = "You will come home to Alexandria, then?"},
-  {who = "Hilde", say = "No. I'll stay. But I'll stay as a free woman who chose to, not a deserter hiding from a rope."},
-  {who = "Hilde", say = "There's a difference. Sir Konrad will explain it to you. At length."},
+  {who = "Hilde", do = "at the stove", say = "Come in, Captain. I won't be a moment."},
+  {who = "Hilde", do = "animation: puts the orders in", say = "My orders for Burmecia. I've been meaning to do this for months."},
+  {who = "Hilde", say = "Rill came by this morning. Wouldn't say a word to me. ...Left me some firewood, though."},
+  {who = "Hilde", do = "walks to the table, picks up the pardon", say = "Is this still good?"},
+  {who = "Steiner", say = "Of course it is! It bears the royal seal! Will you be returning to Alexandria, then?"},
+  {who = "Hilde", say = "No. I'm staying here. But it's nice to know I could go."},
+  {who = "Steiner", do = "salute", say = "...I shall inform Her Majesty."},
 ]
 
 [[scene]]
@@ -943,8 +961,10 @@ room = "HG_BELLLOFT"
 cast = ["Ondine", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Ondine", say = "We tied the clapper the first week. The bell rang by itself in the storms, and we were afraid the outpost would hear."},
-  {who = "Ondine", do = "walks to the bell, unties it", say = "There's nobody left to hide from."},
+  {who = "Ondine", say = "We tied this up our first week here. It kept ringing in the wind, and we were afraid someone would hear."},
+  {who = "Ondine", do = "walks to the bell, starts on the knots", say = "You're tall, Captain. Hold this for me."},
+  {who = "Steiner", do = "walks to the bell", say = "M-Madam! Is it safe?"},
+  {who = "Ondine", say = "Cover your ears."},
   {direction = "`{ sound = <a bell> }`: pick the id from `ff9mapkit sfx-list`"},
 ]
 
@@ -954,12 +974,14 @@ room = "HG_CLOISTER"
 cast = ["Corvin", "Rill", "Mother", "Child"]
 player = "Freya"
 lines = [
-  {narration = "One bell, then the next, then all nine, ringing down the terraces and out over the Mist."},
-  {who = "Child", do = "jump_1", say = "They're so LOUD!"},
-  {who = "Corvin", do = "walks to Freya", say = "Freya. When you go down, I'm coming with you. Me, and a few of the young ones."},
-  {who = "Corvin", say = "Somebody has to teach the new knights of Burmecia to jump. You'll want an old man who has fallen off a few cliffs."},
-  {who = "Freya", do = "yes", say = "I'll want you."},
-  {who = "Corvin", say = "The rest will stay. Mother Ondine says this cliff has two towns on it now, and that's too many for a cliff this size."},
+  {direction = "one bell, then the next, then all nine, down the terraces"},
+  {who = "Child", do = "jump_1", say = "It's so LOUD!"},
+  {who = "Corvin", do = "walks to Freya", say = "I'm coming down with you, Freya. Rill as well, and the Elder. He wants to see the rain."},
+  {who = "Freya", say = "You told me there was nothing left to go home to."},
+  {who = "Corvin", say = "There may not be. I would still like to see it."},
+  {who = "Freya", say = "And the others?"},
+  {who = "Corvin", say = "They'd rather stay. They've gotten used to it up here."},
+  {who = "Freya", say = "...Then tell them they may follow whenever they wish."},
 ]
 
 [[scene]]
@@ -979,18 +1001,19 @@ room = "HG_SHRINE_E"
 cast = ["Ondine", "Hilde", "Corvin", "Konrad", "Lotte", "Pell", "Child", "Steiner"]
 player = "Freya"
 lines = [
-  {who = "Ondine", say = "Two towns on one cliff, and the cliff has two names, and neither of them is ours together."},
-  {who = "Hilde", say = "The soldiers call it the Spur. The ship was the Thistle."},
-  {who = "Ondine", say = "And we call it the Bells."},
-  {who = "Child", do = "walks to Lotte", say = "Thistle... bell?"},
-  {who = "Lotte", say = "Thistlebell!"},
+  {who = "Pell", say = "There's flour coming up the lift tomorrow. What do I tell them this place is called?"},
+  {who = "Hilde", say = "Thistle Spur."},
+  {who = "Ondine", say = "The Cloister of Nine Bells."},
+  {who = "Hilde", say = "...After you, Mother."},
+  {who = "Child", do = "walks to Lotte", say = "Can't it be both? Thistle Nine Bells!"},
+  {who = "Lotte", say = "That's a bit long. ...Thistlebell?"},
+  {who = "Child", do = "jump_1", say = "Thistlebell!"},
+  {who = "Ondine", say = "Thistlebell. I could get used to that."},
+  {who = "Pell", say = "How are you spelling it?"},
   {wait = 30},
-  {who = "Ondine", say = "...Then it's named."},
-  {who = "Hilde", say = "Thistlebell."},
-  {who = "Steiner", do = "walks to Freya", say = "Lady Freya. They didn't need Burmecia rebuilt after all."},
-  {who = "Freya", say = "No. They needed a bridge."},
-  {who = "Steiner", say = "...And a ship to make it from."},
-  {blackout = "Highgale Heights. Thistlebell."},
+  {who = "Steiner", do = "walks to Freya", say = "I was to bring them home, Freya. What am I to tell Her Majesty?"},
+  {who = "Freya", say = "That they are staying. And that they could use more flour."},
+  {direction = "fade to black, the bells still ringing"},
 ]
 
 [[ate]]
@@ -1003,7 +1026,7 @@ label = "the letter"
 room = "HG_CLOISTER"
 requires = ["ondine_asked"]
 lines = [
-  {who = "Mobell", say = "Dear Mothie, two visitors came up the lift today, kupo! A Burmecian lady and a very loud tin man. Mother Ondine went quiet when she saw them. Should I tell them about you? I never know, kupo."},
+  {who = "Mobell", say = "Dear Mothie, two people came up in the lift today, kupo! A Burmecian lady and a knight who shouts. Everybody's upset. Should I tell them about you? Write back soon, kupo!"},
 ]
 
 [[ate.part]]
@@ -1011,17 +1034,17 @@ label = "the reply"
 room = "HG_YARD"
 requires = ["konrad_met"]
 lines = [
-  {who = "Mothie", say = "Dear Mobell, DON'T tell them about me yet, kupo! The captain isn't ready. P.S. Thank you for the wind chime. Lotte hung it on the tower and says it sounds like rain."},
+  {who = "Mothie", say = "Dear Mobell, don't tell them yet, kupo! The knight who shouts is here now, and the captain looks like she's going to be sick. P.S. Lotte loves the wind chime."},
 ]
 
 [[ate]]
 id = "ATE-B"
 title = "What Lotte logged"
 requires = ["konrad_met"]
-note = "(G2, after `konrad_met`):"
+note = "(G2, after `konrad_met`). The third window is Rill's, which the player learns in S14; Ondine reads the \"One lamp, all night\" line aloud in S20, so keep the two the same."
 room = "HG_YARD"
 lines = [
-  {who = "Lotte's log", say = "Night 297. Two lamps on the Bells' tower, late. Someone up with a sick child, I think. Margit sent more oil to the shrine. Night 298. Three lamps. Better, I hope."},
+  {who = "Lotte's log", say = "Night 297. Third window, late again. Margit sent oil over. Night 298. One lamp, all night. I hope nobody's ill. Night 299. Still lit. Night 300. Out by midnight. Good."},
 ]
 
 [[ate]]
@@ -1029,11 +1052,14 @@ id = "ATE-C"
 title = "Sir Corvin's rack"
 requires = ["ondine_asked"]
 requires_clear = ["standoff_done"]
-note = "(M2, from `ondine_asked` until `standoff_done`: after it Corvin says he has stopped counting)."
+note = "(M2, from `ondine_asked` until `standoff_done`). The ribbons are the blue strips on the rack's ten empty pegs."
 room = "HG_CLOISTER"
 lines = [
-  {who = "Rill", say = "Sir, why do you keep the empty spaces on the rack?"},
-  {who = "Corvin", say = "So I count them every morning. Ten spaces. If I stop counting, I'll stop caring who goes out on that path."},
+  {who = "Rill", say = "Sir? Shouldn't we take those ribbons down?"},
+  {who = "Corvin", say = "No. Ten ribbons, ten knights. I look at them every morning before I send anyone out."},
+  {who = "Corvin", say = "Are you on watch at the shrine tonight?"},
+  {who = "Rill", say = "Y-Yes, sir."},
+  {who = "Corvin", say = "Be careful, Rill."},
 ]
 
 [[talk]]
@@ -1044,9 +1070,10 @@ where = "the plank walk's start"
 requires = ["ondine_asked"]
 sets = ["b1_heard"]
 lines = [
-  {who = "Steiner", say = "Freya. Why did you stop me telling the Abbess? The princess-- Her Majesty wrote that pardon for soldiers just like these."},
-  {who = "Freya", say = "Because if the soldiers on that spur are your deserters, some of them may have marched on Burmecia."},
-  {who = "Freya", say = "I won't promise these people something before I've seen it."},
+  {who = "Steiner", say = "Why did you stop me, Freya? I was about to tell the Abbess of the pardon!"},
+  {who = "Freya", say = "If those are your deserters, some of them may have marched on Burmecia."},
+  {who = "Steiner", say = "...I pray you are wrong."},
+  {who = "Freya", say = "As do I. Let us see who they are first."},
 ]
 
 [[talk]]
@@ -1057,8 +1084,8 @@ where = "past the jump"
 requires = ["b1_heard"]
 note = "Gate as SCRIPT.md wrote it: after B1."
 lines = [
-  {who = "Steiner", say = "And if some of them did march on Burmecia?"},
-  {who = "Freya", say = "Then what I am, I shall learn when I stand before them."},
+  {who = "Steiner", say = "And if they did march on Burmecia? What will you do?"},
+  {who = "Freya", say = "...I don't know."},
 ]
 
 [[talk]]
@@ -1068,9 +1095,9 @@ room = "HG_WINDPIPE"
 where = "at the frieze"
 requires = ["ondine_asked"]
 lines = [
-  {who = "Freya", say = "The monks carved the great bird over the bells. They prayed to her."},
-  {who = "Steiner", say = "To the creature that eats their lift baskets?"},
-  {who = "Freya", say = "Perhaps she did not, then."},
+  {who = "Freya", say = "The monks carved the great bird above the bells. They must have prayed to her."},
+  {who = "Steiner", say = "They prayed to a MONSTER?"},
+  {who = "Freya", say = "She was here before they were."},
 ]
 
 [[talk]]
@@ -1081,8 +1108,8 @@ where = "after the lever"
 requires = ["lever_pulled"]
 note = "Gate as SCRIPT.md wrote it: lever pulled."
 lines = [
-  {who = "Steiner", say = "These monks built a plank on a rope so nobody had to jump. Sensible people."},
-  {who = "Freya", say = "Burmecians would have jumped."},
+  {who = "Steiner", say = "A bridge that comes down on a rope! Very sensible, these monks."},
+  {who = "Freya", say = "I was going to jump."},
 ]
 
 [[talk]]
@@ -1092,9 +1119,9 @@ room = "HG_ROOST"
 where = "on the shelf east"
 requires = ["stormroc_down"]
 lines = [
-  {who = "Steiner", say = "Freya. When we meet these soldiers, let me speak first."},
-  {who = "Freya", say = "Speak first, then. But listen longer."},
-  {who = "Steiner", say = "...I shall try."},
+  {who = "Steiner", say = "Let me speak to them first, Freya. They are Alexandrian. They will respect the armor."},
+  {who = "Freya", say = "They may run from it."},
+  {who = "Steiner", say = "...I shall speak quickly."},
 ]
 
 [[talk]]
@@ -1105,8 +1132,8 @@ where = "the top landing (return)"
 requires = ["evac_ordered"]
 requires_clear = ["standoff_done"]
 lines = [
-  {who = "Steiner", say = "I led them here. Eisenhild. A year they were safe, and I led the hunters up the lift."},
-  {who = "Freya", say = "And now they know a queen wants them home. Both of those are true."},
+  {who = "Steiner", say = "I should have noticed an entire airship behind us!"},
+  {who = "Freya", say = "It was under the Mist. I didn't see it either."},
 ]
 
 [[talk]]
@@ -1117,8 +1144,8 @@ where = "the bowl (return)"
 requires = ["evac_ordered"]
 requires_clear = ["standoff_done"]
 lines = [
-  {who = "Freya", say = "The nests are empty. Your soldiers will go over the Walk safely now."},
-  {who = "Steiner", say = "Our soldiers, Freya. Theirs and the Abbess's."},
+  {who = "Freya", say = "The nests are empty. She hasn't come back."},
+  {who = "Steiner", say = "Good. Then our people can use this path."},
 ]
 
 [[talk]]
@@ -1129,10 +1156,10 @@ where = "inside the mouth from the Roost (return)"
 requires = ["evac_ordered"]
 requires_clear = ["standoff_done"]
 lines = [
-  {who = "Steiner", say = "What will you say to Sir Corvin?"},
-  {who = "Freya", say = "That I was wrong about one thing. I thought I would want to strike her."},
-  {who = "Freya", say = "I wanted to strike Beatrix once, too. Then I fought beside her."},
-  {who = "Steiner", say = "...I shall tell her you said so."},
+  {who = "Freya", say = "I wanted to strike her, Steiner. In that cabin."},
+  {who = "Steiner", say = "But you did not."},
+  {who = "Freya", say = "I once wanted to strike Beatrix, too."},
+  {who = "Steiner", say = "...I know. I was there."},
 ]
 
 [[talk]]
@@ -1143,7 +1170,7 @@ where = "just short of the way out to the shrine (return)"
 requires = ["evac_ordered"]
 requires_clear = ["standoff_done"]
 lines = [
-  {who = "Freya", say = "Torchlight, at the shrine! Corvin is there already!"},
+  {who = "Freya", say = "Spears, at the shrine! Corvin is there already!"},
   {who = "Steiner", say = "Then we must hurry!"},
 ]
 
@@ -1158,7 +1185,7 @@ note = "not here: at the shrine"
 room = "HG_CLOISTER"
 npc = "Corvin"
 after = "standoff_done"
-say = "Ten spaces on the rack. I've stopped counting them."
+say = "There's one spear left on that rack. Rill has the other."
 note = "In the epilogue (bells_rung): S27 is his last line."
 
 [[line_change]]
@@ -1172,61 +1199,61 @@ note = "Rill is not here: at the shrine, under Corvin's eye"
 room = "HG_CLOISTER"
 npc = "Trainee"
 after = "standoff_done"
-say = "Sir Corvin hasn't shouted at me yet. I think he's saving it up."
+say = "Sir Corvin hasn't shouted at me yet. I keep waiting for it."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Trainee"
 after = "bells_rung"
-say = "I'm going down with Sir Corvin! To Burmecia! To RAIN!"
+say = "I'm going home with Sir Corvin! I went to pack, and there wasn't anything to pack."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Mother"
 after = "bells_armed"
-say = "Inside, both of you. Not a word, not a lamp."
+say = "Not now, please. We're to stay indoors."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Mother"
 after = "standoff_done"
-say = "There's a soldier at the cistern. I gave her water. She said thank you like it hurt."
+say = "I gave one of the soldiers some water. She couldn't look at me."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Mother"
 after = "bells_rung"
-say = "The little one asked if the soldiers will still leave grain. I said now we leave some back."
+say = "Now my little one wants to know who'll leave the grain. I said we could have them to supper instead."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Child"
 after = "bells_armed"
-say = "Are they coming? Are they coming up the path?"
+say = "Are the soldiers coming?"
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Child"
 after = "standoff_done"
-say = "The tin lady showed me how to salute! Like this!"
+say = "A soldier showed me how to salute! Look!"
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Child"
 after = "bells_rung"
-say = "Did you hear the bells? ALL of them!"
+say = "Did you hear them? Did you hear ALL of them?"
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Shopkeeper"
 after = "bells_armed"
-say = "Everything with a point is spoken for, sorry."
+say = "No spears today, sorry. The knights took everything."
 
 [[line_change]]
 room = "HG_CLOISTER"
 npc = "Shopkeeper"
 after = "standoff_done"
-say = "Alexandrian whetstones, traded this morning. Strange times."
+say = "I've got Alexandrian whetstones now. One of them swapped me for a blanket."
 note = "In the epilogue (bells_rung): sells Alexandrian goods as well as Burmecian. Shelves are BALANCE.md's"
 
 [[line_change]]
@@ -1240,20 +1267,20 @@ new = true
 room = "HG_CLOISTER"
 npc = "Deserter_B"
 after = "standoff_done"
-say = "My mother made bread like that. In Treno. Before."
+say = "That bread smells like my mother's. She has a bakery in Treno."
 new = true
 
 [[line_change]]
 room = "HG_YARD"
 npc = "Konrad"
 after = "konrad_met"
-say = "Go on. She's in the stern."
+say = "Go on in. She's in the cabin at the stern."
 
 [[line_change]]
 room = "HG_YARD"
 npc = "Konrad"
 after = "hilde_confessed"
-say = "So now you know where we marched. Do you still want to drill me on the oath?"
+say = "She told you, then. ...I was there too."
 
 [[line_change]]
 room = "HG_YARD_E"
@@ -1266,49 +1293,49 @@ note = "at the gate, S24"
 room = "HG_YARD"
 npc = "Corporal"
 after = "konrad_met"
-say = "...The captain says we keep drilling. So we keep drilling."
+say = "Is it true you've got a pardon? For all of us?"
 
 [[line_change]]
 room = "HG_YARD"
 npc = "Corporal"
 after = "hilde_confessed"
-say = "Is it true? She told them? All of it?"
+say = "She really told your friend? About the gate?"
 
 [[line_change]]
 room = "HG_YARD_E"
 npc = "Corporal"
 after = "bridge_rebuilt"
-say = "Guard! Cut! Recover! Plank! ...Again!"
+say = "Lift! Carry! Put it down! ...No, over there!"
 
 [[line_change]]
 room = "HG_YARD"
 npc = "DrillB"
 after = "hilde_confessed"
-say = "That's why we put the spear dummies away. Too many of them had ears."
+say = "We put ears on those spear dummies, once. I sewed them on myself."
 
 [[line_change]]
 room = "HG_YARD_E"
 npc = "DrillB"
 after = "bridge_rebuilt"
-say = "We burned the spear dummies last night. Nobody said a word."
+say = "We burned the spear dummies last night. I lit the fire."
 
 [[line_change]]
 room = "HG_YARD_E"
 npc = "OneArm"
 after = "bridge_rebuilt"
-say = "The Burmecian girl pegs washing faster than me now. I've been beaten."
+say = "That Burmecian girl's quicker than me at the washing. Mind you, she's got two arms."
 
 [[line_change]]
 room = "HG_YARD_E"
 npc = "Margit"
 after = "bridge_rebuilt"
-say = "Forge is coming apart for the bridge. I'll build another. I always do."
+say = "They want my forge for the bridge. They can have it when I've finished making their nails."
 
 [[line_change]]
 room = "HG_CABIN"
 npc = "Hilde"
 after = "hilde_confessed"
-say = "Go up to the tower. Lotte will need someone to tell her she's doing it right."
+say = "Lotte's up on the tower. She'll be nervous. She's never sent one before."
 
 [[examine_change]]
 room = "HG_YARD"
@@ -1322,39 +1349,45 @@ room = "HG_YARD"
 event = "spear_rack"
 after = "hilde_confessed"
 mode = "add"
-text = "The sacking ears were sewn on with care. Somebody did not want to look at them."
+text = "The ears are sewn on with small, neat stitches."
 
 [[examine_change]]
 room = "HG_ROOST"
 event = "red_nest"
 after = "roost_seen"
 mode = "add"
-text = "Steiner: \"That's a Pluto squire's tabard. One of ours. Or one of theirs.\""
+text = "Steiner: \"An Alexandrian tabard. A small one. She can't have been very old.\""
 
 [[examine_change]]
 room = "HG_WATCH"
 event = "anchor"
 after = "lead_steiner"
 mode = "add"
-text = "Freya: \"Cut from this side. By someone who meant it.\""
+text = "Freya: \"Every one of these cuts was made from this side.\""
 
 [[examine_change]]
 room = "HG_BELLLOFT"
 event = "ledger"
 after = "standoff_done"
-text = "The ledger lies open at the winter: \"a child's coat, blue wool, unsigned.\""
+text = """
+The ledger lies open at last winter. "A child's coat, blue wool."
+Beside it, in fresh ink: "From Margit.\""""
 
 [[examine_change]]
 room = "HG_TOWER"
 event = "logbook"
 after = "logbook_given"
-text = "The log is gone. Lotte has started a new one: \"Night 1. Every lamp on the cliff lit. All of them.\""
+text = """
+The old logbook is gone. Lotte has started a new one.
+"Night 1. Too many lamps to count.\""""
 
 [[examine_change]]
 room = "HG_SHRINE"
 event = "offerings"
 after = "bridge_rebuilt"
-text = "Grain, oil, and now Burmecian wind chimes, left going the other way."
+text = """
+Grain and lamp oil, the same as ever.
+Beside them, a set of wind chimes with a note: "For the tower.\""""
 
 [[flag]]
 name = "stormroc_down"
