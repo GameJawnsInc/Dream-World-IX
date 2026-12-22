@@ -27,7 +27,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 [[npc]]
 name = "Corvin"
 preset = "burmecian_soldier"     # stand-in: Sir Corvin, an old Dragon Knight
-dialogue = "Freya. I taught you to jump, and you come back to me walking beside an Alexandrian.[PAGE]That rack held twelve spears when we came up. The Wind's Mother took the knights who carried them.\nAnd all the while, the outpost at the far end sits and watches us."
+dialogue = "Take care on that path, Freya.\nThe Wind's Mother, that great bird, has taken ten of my knights."
 
 [[npc]]
 name = "Trainee"

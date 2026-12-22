@@ -1362,6 +1362,42 @@ npc = "Hilde"
 after = "hilde_confessed"
 say = "Lotte's up on the tower. She'll be nervous. She's never sent one before."
 
+[[line_change]]
+room = "HG_LIFT"
+npc = "Sentry"
+after = "bridge_rebuilt"
+say = "Captain Steiner. Go on up."
+
+[[line_change]]
+room = "HG_RAINHALL"
+npc = "Elder"
+after = "bells_rung"
+say = "I'm going home to see the rain. The real rain."
+
+[[line_change]]
+room = "HG_BELLLOFT"
+npc = "Ondine"
+after = "bells_rung"
+say = "I still look for their lights in the evening. It would feel strange not to."
+
+[[line_change]]
+room = "HG_WATCH"
+npc = "Sentry"
+after = "bridge_rebuilt"
+say = "Go on across, sir. The bridge is open."
+
+[[line_change]]
+room = "HG_GATE"
+npc = "Sentry"
+after = "gate_met"
+say = "You can go in, Captain. I've filled out the rest for you."
+
+[[line_change]]
+room = "HG_TOWER"
+npc = "Lotte"
+after = "bridge_rebuilt"
+say = "I hardly log anything now. They just walk over and tell me."
+
 [[examine_change]]
 room = "HG_YARD"
 event = "roster"
@@ -1413,6 +1449,14 @@ after = "bridge_rebuilt"
 text = """
 Grain and lamp oil, the same as ever.
 Beside them, a set of wind chimes with a note: "For the tower.\""""
+
+[[examine_change]]
+room = "HG_SHRINE"
+event = "pulley"
+after = "cable_found"
+text = """
+The pulley, its wheel black with fresh grease.
+The basket beside it is empty."""
 
 [[flag]]
 name = "stormroc_down"

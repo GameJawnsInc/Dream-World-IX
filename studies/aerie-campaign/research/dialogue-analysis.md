@@ -50,39 +50,22 @@ a direction to lean in, not a target to hit.
 
 ## The rooms' own lines
 
-These are what people say when you talk to them, from the first drafts. They are in each room's `field.toml`, and in the
-game now.
+These are what people say when you talk to them, from the first drafts. They are in each room's `field.toml`.
 
-**Lines you cut that are still spoken**
-- Corvin (Cloister): "I taught you to jump, and you come back to me walking beside an Alexandrian." Cut from S02.
-- The lift's sentry: "Keep your hands where I can see them, Alexandrian." Cut from S01.
+**Fixed in the rooms (2026-12-22),** because they can be heard in the game today:
+- The lift's sentry and Corvin (Cloister) no longer say lines the owner had cut from S01 and S02.
+- The Elder no longer repeats the first line of S04. His new line works before the scene and after it.
 
-**Scenes that repeat themselves when you talk to the person afterwards**
-- The Elder says "Sit, sit. There is room in the drip for one more" again after S04.
-- The gate's sentry asks for name, unit and business, and says "There's a form", again after S11.
+**Added to the script,** as rows under *Lines that change*, to go into the rooms with the scenes they follow:
+- The gate's sentry after S11. The room still has him asking for the form, which is right until S11 is wired there. S11
+  plays the moment you enter, so wiring it means replacing his line, not adding a second one.
+- The lift's sentry, Ondine, the Elder, Lotte and the Watch Steps' sentry in the epilogue. Without these they would go on
+  saying their first line after everything has changed.
+- The shrine's pulley after S07 has shown what it is.
 
-**People stuck in time.** These have one line for the whole campaign, so in the epilogue they still say it:
-
-| who | still says, in the epilogue | a line to start from |
-|---|---|---|
-| the lift's sentry | Keep your hands where I can see them, Alexandrian. | Captain Steiner. Go on up. |
-| Ondine | They watch us too, I think. | I still look for their lights in the evening. Habit, I suppose. |
-| the Elder | Sit, sit. There is room in the drip for one more. | I'm going home to see the rain. The real rain. |
-| Lotte | Visitors! On foot! | I hardly log anything now. They just walk over and tell me. |
-| the Watch Steps' sentry | Halt! Who goes-- You came the long way? | Go on across, sir. The bridge is open. |
-
-Three more need a line earlier than that:
-
-| who | from | a line to start from |
-|---|---|---|
-| the Elder | after S04 | It's only the fog off the nets. But close your eyes, and it sounds like home. |
-| the gate's sentry | after S11 | You can go in, Captain. I've filled out the rest for you. |
-| Corvin | after S02 | Mother Ondine is at the top of the tower. Don't keep her waiting. |
-
-**Small things**
-- The shrine's pulley still reads as "something wooden" after S07 has shown what it is.
+**Left alone**
 - "Armour" (Bell Loft) and "colours" (Signal Tower) are British; the script is American.
-- Already right: the Roost's great nest says "the rim of a lift basket", which now matches S08.
+- The Roost's great nest already says "the rim of a lift basket", which matches S08.
 
 ## What works
 
