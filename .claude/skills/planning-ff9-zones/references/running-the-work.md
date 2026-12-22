@@ -110,9 +110,9 @@ from the game. Balance numbers they go through with you: one section at a time, 
    state, a door under a flag, a mark, floor to stand on, a step the kit lacks ([what-a-room-can-do.md](what-a-room-can-do.md)),
    a number, the owner's word.
 3. Do first what the most rows wait for and what changes a floor or a picture. Then go in the order of play.
-4. Walk the story on the door graph once for each state of the zone: can the party get to the next scene, does nothing play
-   twice, does every room they can enter have an hour and people that fit? Start from New Game, with the level and gear the
-   first room really gives.
+4. Walk the story on the door graph once for each state of the zone: can the party get to the next scene (once every room has
+   its file, `check` asks this one itself), does nothing play twice, does every room they can enter have an hour and people that
+   fit? Start from New Game, with the level and gear the first room really gives.
 5. Scenes need not wait for art. A later room can first be a copy of its base room with its own id and people, wearing
    the finished picture; its own picture replaces that one without touching the logic. (Not tried yet.)
 
