@@ -30,7 +30,7 @@ dialogue = "Up you come, up you come. Mind your feet on the boards; the wind lik
 [[npc]]
 name = "Sentry"
 preset = "burmecian_soldier"
-dialogue = "The Bells are up the stair. Keep your hands where I can see them, Alexandrian."
+dialogue = "Go on up, Lady Freya.\n...And you, Alexandrian."
 
 [[flag]]
 name  = "arrived"

@@ -83,14 +83,15 @@ deserters lost the war, and the pardon means nothing. They find the Heights by *
 
 **The double agent (owner, 2026-12-21).** Rill, Sir Corvin's trainee on the terraces, is posted at the shrine at
 night to spy on the spur. Rill met the soldiers there over the grain, has helped them unload it ever since, and
-started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would attack over the cable if
-he knew of it. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
+started the rumour that the wind leaves it. Rill tells Corvin nothing, because he would cut the
+basket down if he knew of it, and there would be no more grain. Rill reads the soldiers' mirror code and answers with a lamp in the third window. The captain has
 never told Rill that her company marched on Burmecia.
 
-**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Her
-lookout signals ahead, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
-fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. Then the hunters land and
-drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
+**The signal.** After she confesses, the captain means to cross with Freya and tell the Burmecians herself. Freya
+cannot fetch the Abbess, because Corvin is waiting for her report, and he will not wait until Rill is next at the
+shrine, that night. So the lookout signals ahead from the tower, where everyone can see it, so that Rill will bring Mother Ondine to the shrine to meet them. Rill reads it, runs to
+fetch her, and is found out by Corvin, who goes to the meeting with every spear he has. The hunters, who have
+followed Steiner this far, see the mirror too. They land and drive the whole camp onto the cable, so where two were expected Corvin sees a company. A peace signal starts the
 standoff.
 
 ### The path of play
@@ -99,7 +100,7 @@ standoff.
 |---|---|---|---|
 | 1 | **Arrival.** The basket lift brings Freya and Steiner up out of the Mist. The sentry crosses spears at Steiner's armour; Freya vouches for him. | M1 | `arrived` |
 | 2 | **The monastery.** Freya brings the news of Burmecia. They do not trust it, and will not come down while "the outpost" watches the path. Sir Corvin wants to strike first. Mother Ondine asks Freya to find out what the soldiers want. | M2, M4 | `ondine_asked` |
-| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge. The long way round through the Windpipe and the Roost. | P1-P5 | `shrine_seen` |
+| 3 | **The first crossing.** The shrine and its offerings, the cut bridge, the pulley under the ledge with fresh grease on its wheel. The long way round through the Windpipe and the Roost. | P1-P5 | `shrine_seen`, `cable_found` |
 | 4 | **The Stormroc.** The flock scatters. | P5 | `stormroc_down` |
 | 5 | **Thistle Spur.** The sentry panics at Steiner's armour. Sir Konrad. The captain turns down the pardon: she will not go home forgiven while the people she wronged still hide. She admits she marched on Burmecia, with Freya standing in front of her. | P6, G1-G3 | `hilde_confessed` |
 | 6 | **The signal.** Hilde will go over with Freya and tell them herself. Lotte flashes ahead to Rill, the one Burmecian who can read it. | G4 | `peace_signal` |
@@ -107,7 +108,7 @@ standoff.
 | 8 | **The hunters land.** Lotte spots their airship coming up out of the Mist; it lands on the drill yard. The first hunter fight. Captain Hilde orders the escape by the cable. | G4, G2 | `hunters_landed` |
 | 9 | **The return crossing.** The soldiers go by cable, a few at a time; the party goes back the long way, past hunter scouts. | P6-P1 | `evacuated` |
 | 10 | **The standoff.** At the shrine: armed Burmecians on one side, deserters coming off the cable on the other, the hunters behind them. Freya speaks for the soldiers; the Dragon Knights hold the shrine ledge beside them. | P3 | `standoff_done` |
-| 11 | **Commander Eisenhild.** The final boss, at the cut bridge. | P3 | `eisenhild_down` |
+| 11 | **Commander Eisenhild.** The final boss, at the cut bridge. She offers to leave the Burmecians alone if they hand over the deserters; Corvin refuses. When she falls, her ship leaves without her. | P3 | `eisenhild_down` |
 | 12 | **Epilogue.** See below. | P3, G1-G3, M2, M4 | `bridge_rebuilt`, `named` |
 
 ### The epilogue
@@ -216,6 +217,8 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
   strung from the bell tower to the cliff; wind-bent pines growing out of the walls; moss only where the
   nets drip.
 - Kit: the training ledges are jumps (`[[jump]]`); the bell and the flags swing (`[[prop]] motion`).
+  Flags painted into the picture can move too, picture by picture: [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)
+  (`[[tile_animation]]` is built; no room uses it yet).
 
 **M3. The Rain Hall** (int)
 - The old monks' hall, now a dormitory, built round the rain-shrine: a stone basin under a line of drips
@@ -307,7 +310,7 @@ fields still carry. **The campaign lane is shared by design** (the live opening 
 it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
 another campaign. Re-check against `flags.py` when the campaign file is written.
 
-Story flags, in the order they are set: `arrived`, `ondine_asked`, `stormroc_down`,
+Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
@@ -316,8 +319,9 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `stormroc_dow
 - **Encounters:** P2 and P5 (birds and wind creatures), P4 (cave). After `hunters_landed` until
   `eisenhild_down`: hunter scouts on P2-P6.
 - **The Stormroc** (31720), on the Roost. **Commander Eisenhild** (31721), at the shrine. Stock enemies stand in
-  at first, as the Root Warden used Gizamaluke; battle backgrounds chosen at the battle step (stock cliff
-  maps, or an arena baked from the room's scene the way Black Lantern Village's boss arena was).
+  at first, as the Root Warden used Gizamaluke; both have an arena baked from their room's scene, the way Black
+  Lantern Village's boss arena was (the Stormroc's BBG_B320, `artpass/stormroc_arena.py`; Eisenhild's BBG_B321,
+  `artpass/eisenhild_arena.py`: *Commander Eisenhild's arena*).
 
 ## Cast
 
@@ -661,12 +665,19 @@ lift stair's flank is dressed in courses. The three flights were measured and ar
     py studies/aerie-campaign/artpass/art.py render --room yard --spp 24 --res 50      # tests (--tag test keeps a final)
     py studies/aerie-campaign/artpass/art.py render --room yard                        # lamps on: the forge's light
     py studies/aerie-campaign/artpass/art.py render --room yard --tag unlit --lamps 0  # lamps out: the plate
+    py studies/aerie-campaign/artpass/art.py render --room yard --tag noflags --lamps 0 --flags 0      # what is behind the two pennants
+    py studies/aerie-campaign/artpass/art.py finish --room yard --tag noflags --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85      # copy HG_YARD/art/plate.png to out/yard/plate_noflags.png
     py studies/aerie-campaign/artpass/art.py finish --room yard --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.2 --exposure 1.1 --haze 0 --soften 0.85 --unlit unlit
+    py studies/aerie-campaign/artpass/flags.py --room yard --bare studies/aerie-campaign/out/yard/plate_noflags.png
     py studies/aerie-campaign/artpass/art.py check --room yard
     py studies/aerie-campaign/artpass/art.py occlusion --room yard --tag unlit --inset 80
     py studies/aerie-campaign/blockout/run.py --room yard --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_YARD/hg_yard.field.toml --id 31711 --name HG_YARD
     HG_ROOM=yard py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+**The two red pennants move** (`[[tile_animation]]` in `hg_yard.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)), so they are not
+in the committed plate. After every finish run `flags.py` as above, or a still pennant shows behind each moving one. The left
+one has the timber tower behind it: hence the second painting without the cloth.
 
 `artpass/yard.py` is the scene; `artpass/kit.py` now holds the Spur's kit it was built from (the header lists the
 builders, each docstring gives the arguments and the rooms that use it). A test render takes about 30 seconds, a final
@@ -886,7 +897,7 @@ until they finished, and no second game was started.
   the old beds back. At game size the top tier reads as level slabs; the first tier's face, in the walk's frames, as
   bed lines (row-to-row step on the top wall 11.8 for 11.6, median 77 for 75). One final, the lamps-out plate (the
   lamps-on render kept; the forge's layer within 2 levels); check the same rows; audit 0 of 5,585. Ruts and kerb
-  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E get the slabs on their next render.
+  untouched. Walked 37/37 (`.harness-runs/20261220-182941-walk_room`). HG_YARD_H/E (not built yet) will get the slabs.
 - No dust in the air (the brief asks for a little low over the ground; the review made it optional, and any dust that
   shows lies either over the accepted ground or across the Mist, which is to stay quiet: left out).
 - ~~The spur's top behind the camp was a flat beige field, its thistles spread over it like a planted crop~~, in
@@ -906,8 +917,8 @@ row as before but flat 4x4 blocks 24.3 (was 25.6), typical saturation 29.3 (29.1
 (15.4); `seams` 15 pixels in the same three places; audit 0 of 5,585 on both renders; the forge's layer within 3
 levels of the old. Ruts and kerb untouched. Deployed in place and walked 37/37
 (`.harness-runs/20261221-041020-walk_room`): the slabs, the red and the swells show in the frames from the porch, the
-hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E render from this scene and were not re-rendered:
-they get all three on their next render. The field file's header still called the art a blockout: fixed.
+hull and the square. The later-state rooms HG_YARD_H and HG_YARD_E are NOT BUILT (no folder, no scene file of their own, nothing
+registered, as of 2026-12-21): they will render from this scene and get all three when they are. The field file's header still called the art a blockout: fixed.
 
 **The scale pass.** Measured against a person of 530. The captain's door was 244 x 450 and is 300 x 620 clear, with
 two half leaves folded back (one whole leaf does not fit north of it); it cuts the cream stripe, as a door that size in
@@ -3699,8 +3710,8 @@ blue, not STYLE.md's `#8e90ad`: neither its vertex colour nor its value moves it
 twigs on rock in half light: its red piece reads at once, ~~the nest itself less~~ (the third polish pass: red
 woven round its front). ~~The plain box behind the
 south-west corner~~ (the polish pass: bedded rock). ~~The look-at text for the updraft~~ (the polish pass: the
-feathers are below the lip). The Stormroc's arena (BBG_B320) was not rebuilt from any polish (the scene is shared:
-an arena rebake would bring the slabs and the ring). Two of the stronger pass's three finals are left.
+feathers are below the lip). ~~The Stormroc's arena (BBG_B320) was not rebuilt from any polish~~ (rebaked 2026-12-21
+from the scale pass's scene: the cliffs in slabs, `battle_holes` no worse than before in any view but by 0.4%). Two of the stronger pass's three finals are left.
 
 **The scale pass.** The mouth's ring is the Windpipe's (`ringstones.py`): wedges that touch, on the jambs' tops, so the
 cave's two ends match. The opening is 410 wide and about 870 high. The grey streak at the top was the land's top behind
@@ -4111,9 +4122,15 @@ door is one of a pair, as in the Yard. Seams 0, the audit 0 of 459, `check` as b
     py studies/aerie-campaign/artpass/art.py finish --room tower --warm 0.035 --warm-gain 1.45 --green-gain 0.95 --vignette 0.0 --exposure 1.1 --haze 0 --soften 0.85 --value-pos 0.5,0.85,0.9,0.5,0.5,0.5,0.5
     py studies/aerie-campaign/artpass/art.py shaft --room tower
     py studies/aerie-campaign/artpass/tower_nomirror.py <the old plate.png> <the old plate_nomirror.png>     (a re-render that leaves the mirror alone)
+    py studies/aerie-campaign/artpass/tower_pennant.py     (after every finish: takes the painted pennant out of both plates and cuts its moving pictures)
+    py studies/aerie-campaign/artpass/flags.py --room tower     (then this: the same for the ten code flags)
     py studies/aerie-campaign/blockout/run.py --room tower --only rewire,build,lint,probe
     py tools/deploy_field.py studies/aerie-campaign/HG_TOWER/hg_tower.field.toml --id 31713 --name HG_TOWER
     HG_ROOM=tower py tools/play.py studies/aerie-campaign/blockout/walk_room.py
+
+**The red pennant and the code flags move** (`[[tile_animation]]` in `hg_tower.field.toml`; [`../drawn-motion/PLAN.md`](../drawn-motion/PLAN.md)),
+so they are not in the committed plates. A finish paints them back in, and without the two scripts a second, still flag shows
+behind each moving one. The scripts say so and stop when a flag is not where they know it.
 
 Nothing in `kit.py` changed or was added, and the plan is untouched (the mirror stays the only front piece, 10; it is
 cut into 23 depth slices like every piece). `blockout/walk_room.py` has five more spots for this room. No gap in
@@ -4273,3 +4290,49 @@ The owner's split for this campaign (project memory `feedback-campaign-art-model
    rock, rope-and-plank bridges, fog nets, the wrecked ship.
 5. **Follow-ups** (Fable), only on rooms whose in-game frames show they are weak.
 6. **Logic and story**: dialogue, the ATE, the battles, the epilogue states, the playthrough.
+
+## Commander Eisenhild's arena
+
+Battle 31721 is fought in the Offering Shrine at the cut bridge (story.toml, S21). The arena (BBG_B321) is the Shrine's own
+art scene baked into a battle map by `artpass/eisenhild_arena.py`. **The fight itself is not built**: the scene is a plain
+fork of the stock Beatrix's third battle (AC_E077), the one BALANCE.md section 5 copies.
+
+**How the stock game sizes a battle** (the owner's question; measured 2026-12-21 over the 187 stock battle maps, the 562 battle
+scenes and 30 fields that start a battle of their own):
+
+| What | In a stock battle |
+|---|---|
+| People | their field size: the same model. Zidane 455, Steiner 584 to his plume, Beatrix 469 in the field and in battle; no script resizes Beatrix |
+| Monsters | 224 of the 562 scenes have code that sets a foe's size; 50 different foes start at 1.25 (16), 1.5 (23) or 2 (11) times their model. The Griffin's is 1.25 |
+| Where they stand | the party 1,560 from the middle, 632 apart; a boss 400 to 1,000 on the other side |
+| The floor | half its width: median 3,500, nineteen in twenty under 5,800. Against the walkable size of the same room in the field: 0.4 to 2.7 times, median 1.3 |
+| Scenery's height | median 2,700, nineteen in twenty under 6,100 |
+| Doors, beds, suits of armour | looked at in six maps beside a person of 530: about his size, to 1.5 times |
+
+So stock has no one scale: people stay, the floor is as big as the fight needs, and what a person uses stays near a
+person's size. The Stormroc's arena predates this and is 4.8 times the room throughout (floor half-width about 9,600, cliffs
+13,200 high): well over stock's range. Not changed.
+
+**This arena has two scales.** The ground is 2.7 times the room (`GROUND_SCALE`); the shrine and its offerings, the posts, the
+flags and the deck's stub are shrunk about their own feet first, to come out at 1.5 (`PROP_SCALE`; `shrine.py --battle 1`).
+
+**What it shows.** The party faces the cliff (110 degrees north of east) and the fight's own camera sees the room as it is painted: the
+shrine beside her on the left, the gorge with the Watch Steps' side beyond it, the cut bridge's posts on the right. The flight, the
+cleft and its brow are left out (they open the floor), and so are the cables and the winch. The far side is whole
+(`gorge.far_east`), with a solid wedge under each flight (`fill_flight`): no room's camera sees them from the side.
+
+**A floor with depth**, which the Stormroc's arena does not have. The ground layer writes none, so whatever lies under its
+level draws over it, and that arena leaves all of it out. Here the gorge's walls are half the picture: the floor is in
+the map a second time, 6 units lower, as scenery, and that copy hides what is behind it.
+
+**Aim an arena at the battle's camera, not along the way the party faces.** The first build was composed for a camera behind the
+party. In the game nearly the whole fight is seen from one standing camera, off to the party's left: solved from the first frames
+(8 points, 2.6 pixels rms) it stands at (-3840, 990, -4440) and looks 50 degrees to the RIGHT of the way the party faces, 39 degrees
+wide. So the fight was played before two posts and an empty sky, with the shrine and the gorge out of the frame. `FACING` was
+then chosen for that camera. This is the stand-in's camera (Beatrix's third battle); another battle's may stand elsewhere, so look first.
+
+`battle_bake.py` gained `--level`, `--ground`, `--drop`, `--floor_mat` and `--floor_box`; their defaults are the Roost's.
+Looked at in the game with `checks/look_eisenhild_arena.py` (24 frames, `.harness-runs/20261222-*-look_eisenhild_arena`): the opening,
+two blows, a Shock. **Weak:** the lip's broken corner at the bottom right of the frame, partly under the party's window; the
+opening sweep is Beatrix's and spends most of its time on sky (the fight's own step should write one, as the Stormroc's has);
+a camera straight behind the enemy looks through the cliff and sees a few of its ledges hanging; dark joints on the cliff's corner.

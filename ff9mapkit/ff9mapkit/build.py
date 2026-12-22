@@ -71,6 +71,7 @@ from .content import summon as _summon
 from .content import synthesis as _synthesis
 from .content import startup as _startup
 from .content import text as _text
+from .content import tile_animation as _tile_animation
 from . import abilities as _abilities
 from . import animations as _animations
 from . import deploystack as _deploystack     # the REAL-mesID table (vanilla_fields_on); imports no build code
@@ -1760,6 +1761,7 @@ def validate(project: FieldProject) -> list[str]:
             problems.append("[[layers]] entry missing 'image'")
         elif not project.path(layer["image"]).is_file():
             problems.append(f"[[layers]] image not found: {layer['image']}")
+    _validate_tile_animations(project, problems)
     problems += _shadow.problems((project.raw.get("player") or {}).get("shadow"), "[player]")
     problems += _player_model_problems(project)
     for i, n in enumerate(project.raw.get("npc", [])):
@@ -2998,9 +3000,8 @@ def validate(project: FieldProject) -> list[str]:
                 if counts[0] + g_overlay_cells > 255:
                     problems.append(f"[[gauge]] overlay budget: donor {counts[0]} + gauge "
                                     f"{g_overlay_cells} states > 255 (overlay index is a byte)")
-        elif len(project.raw.get("layers", []) or []) + g_overlay_cells > 255:
-            problems.append(f"[[gauge]] overlay budget: {len(project.raw.get('layers', []) or [])} "
-                            f"layers + gauge {g_overlay_cells} states > 255")
+    if not (project.field.get("bgs") or project.field.get("borrow_bg")):
+        problems += _novel_overlay_problems(project, g_overlay_cells)
     # [[prop]] motion (content.motion): the key/range rules, the prop co-rules and THE NOVEL-FIELD LAW -- the same
     # texts the build's arm() raises, so validate, lint and build agree
     problems += _motion.problems(project.raw, donor=donor_field_id(project.raw))
@@ -5557,15 +5558,53 @@ def _layer_wrap_lines(img_path, size, position, range_wh) -> list:
     return found
 
 
+def _validate_tile_animations(project: FieldProject, problems: list) -> None:
+    """``[[tile_animation]]``: the rows' own shape (content.tile_animation.problems), then their pictures -- each must
+    exist, and no two different pictures of the field may share a file name (the build copies them side by side into the
+    field's folder, so one would replace the other) -- and the scene's overlay count."""
+    bad = _tile_animation.problems(project.raw)
+    problems += bad
+    if bad or not project.raw.get("tile_animation"):
+        return
+    layers = [ly for ly in project.raw.get("layers", []) or [] if isinstance(ly, dict) and "image" in ly]
+    owner = {Path(ly["image"]).name: ly["image"] for ly in layers}
+    for t in _tile_animation.resolve(project.raw):
+        for image in t.art:
+            if not project.path(image).is_file():
+                problems.append(f"[[tile_animation]] {t.name!r} image not found: {image}")
+            if project.path(owner.setdefault(Path(image).name, image)) != project.path(image):
+                problems.append(f"[[tile_animation]] {t.name!r}: {image} and {owner[Path(image).name]} have one file "
+                                f"name -- they ship into one folder, so one would replace the other; rename one")
+
+
+def _novel_overlay_problems(project: FieldProject, gauge_states: int) -> list:
+    """A novel scene's overlay count against the engine's limit. The overlay number is ONE BYTE
+    (``BGOVERLAY_DEF.indnum``): the 257th overlay is number 0 again and silently replaces the first, the plate."""
+    layers = len(project.raw.get("layers", []) or [])
+    try:
+        pictures = sum(len(t.art) for t in _tile_animation.resolve(project.raw))
+    except ValueError:                                      # its own problems are reported already
+        pictures = 0
+    total = layers + pictures + gauge_states
+    if total <= _tile_animation.MAX_OVERLAYS:
+        return []
+    parts = [f"{layers} [[layers]]"] + ([f"{pictures} [[tile_animation]] pictures"] if pictures else []) \
+        + ([f"{gauge_states} [[gauge]] states"] if gauge_states else [])
+    return [f"overlay budget: {' + '.join(parts)} = {total}, and a scene holds {_tile_animation.MAX_OVERLAYS} -- the "
+            f"next one would replace the first layer (the engine numbers overlays in one byte)"]
+
+
 def _validate_layer_art(project: FieldProject, range_wh, warnings: list) -> None:
     """Warn when a layer's PNG aspect doesn't match its `size` -- the engine maps the texture onto a
     `size`-logical quad (BGSCENE overlay mesh), so a repaint at the wrong aspect is STRETCHED /
     misaligned in-game. `size` defaults to the camera canvas (range); the convention is PNG = size x4.
     Also warn when a layer will draw THE OPPOSITE-EDGE LINE (:func:`_layer_wrap_lines`) -- the build ships
     the author's PNG verbatim, so the fix (a clear ring) is the art's to make, and every authoring path (the
-    form editor, Blender, a paint program, image-to-field, an editable fork) meets this one check."""
+    form editor, Blender, a paint program, image-to-field, an editable fork) meets this one check. A
+    ``[[tile_animation]]``'s pictures are overlays too and are judged the same way."""
     rw, rh = int(range_wh[0]), int(range_wh[1])
-    for layer in project.raw.get("layers", []):
+    pictures = [] if _tile_animation.problems(project.raw) else _tile_animation_rows(project)   # validate owns a bad row
+    for layer in list(project.raw.get("layers", [])) + pictures:
         img = project.path(layer["image"])
         dims = _png_size(img)
         if dims is None:
@@ -7325,8 +7364,12 @@ def resolve_walkmesh(project: FieldProject, camera: cam.Cam, warnings=None) -> b
 
 
 def build_overlays(project: FieldProject, range_wh=(384, 448)) -> list:
+    return _overlays_of(project.raw.get("layers", []), range_wh)
+
+
+def _overlays_of(rows, range_wh) -> list:
     overlays = []
-    for layer in project.raw.get("layers", []):
+    for layer in rows:
         pos = layer.get("position", [0, 0])
         overlays.append(bgx.Overlay(
             image=Path(layer["image"]).name,
@@ -7341,16 +7384,33 @@ def build_overlays(project: FieldProject, range_wh=(384, 448)) -> list:
     return overlays
 
 
+def _tile_animation_rows(project) -> list:
+    """Every ``[[tile_animation]]`` picture as a ``[[layers]]`` row, in overlay order."""
+    return [row for t in _tile_animation.resolve(project.raw) for row in t.rows()]
+
+
+def tile_animation_layout(project: FieldProject) -> list:
+    """Every ``[[tile_animation]]`` as ``(spec, anim_id, overlay_base)`` -- the ONE index authority the scene emitter
+    (which writes the OVERLAY / ANIMATION blocks) and the script emitter (which starts those ids) share. The pictures
+    follow the ``[[layers]]`` and the animations are the scene's first; ``[[gauge]]`` comes after both."""
+    out, base = [], len(project.raw.get("layers", []) or [])
+    for i, t in enumerate(_tile_animation.resolve(project.raw)):
+        out.append((t, i, base))
+        base += len(t.art)
+    return out
+
+
 def gauge_layout(project: FieldProject):
     """Resolve every ``[[gauge]]`` to ``(spec, anim_id, overlay_base)`` + the donor FBG name
     (None on a novel scene) -- the ONE index authority shared by the scene emitter (which
     appends the OVERLAY/ANIMATION blocks at those indices) and the script emitter (whose
     daemon drives those ids), so the two sides cannot drift.
 
-    Novel scene: gauge overlays append after the ``[[layers]]`` (base = layer count), anims
-    are the scene's only ANIMATION blocks (ids 0..). BG-borrow: ``USE_BASE_SCENE`` appends
-    after the DONOR's own overlay/anim counts, pinned by ``[field] borrow_scene_counts =
-    [overlays, anims]`` (from the donor ``.bgs`` header -- ``scene.bgs.parse_header``).
+    Novel scene: gauge overlays append after the ``[[layers]]`` and the ``[[tile_animation]]``
+    pictures, and their anims after the tile animations' (ids 0.. when there are none).
+    BG-borrow: ``USE_BASE_SCENE`` appends after the DONOR's own overlay/anim counts, pinned by
+    ``[field] borrow_scene_counts = [overlays, anims]`` (from the donor ``.bgs`` header --
+    ``scene.bgs.parse_header``).
     Assumes validate() vetted the blocks; raises GaugeError on a raw build."""
     blocks = project.raw.get("gauge", []) or []
     if not blocks:
@@ -7370,7 +7430,8 @@ def gauge_layout(project: FieldProject):
         counts = project.field.get("borrow_scene_counts") or [0, 0]
         ov_base, anim_base = int(counts[0]), int(counts[1])
     else:
-        ov_base, anim_base = len(project.raw.get("layers", []) or []), 0
+        ov_base = len(project.raw.get("layers", []) or []) + len(_tile_animation_rows(project))
+        anim_base = len(project.raw.get("tile_animation") or [])
     out = []
     for i, gs in enumerate(specs):
         out.append((gs, anim_base + i, ov_base))
@@ -7968,7 +8029,7 @@ def _scene_fires_battle(raw: dict) -> bool:
                for cs in _cutscene.blocks(raw.get("cutscene")) for s in (cs.get("steps") or []))
 
 
-def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mechanisms: bytes = b"",
+def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, scene_state: bytes = b"",
                           rearm: bytes = b"") -> bytes:
     """Install a synthesized field's after-battle handler -- the entry-0 tag-10 Main_Reinit. After ANY battle
     the engine runs tag-10 (not Main_Init), and ``EnterBattleEnd`` keeps every object suspended until tag-10
@@ -7989,10 +8050,10 @@ def _install_after_battle(eb: bytes, project: "FieldProject", cam_restore, mecha
         load and, open, plays as the room comes back (Highgale's Roost, 31708: the scene after the Stormroc)."""
     eb, footsteps = _reinit.add_footstep_restore(eb)
     footsteps += bytes(rearm)
-    # [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2) (704 / 302 both wait before
-    # their tile ops; the scene was just rebuilt)
-    if mechanisms:
-        footsteps += opcodes.wait(2) + mechanisms
+    # [[tile_animation]] starts and [[mechanism]] end states, replayed as stock's Main_Reinit does -- after a Wait(2)
+    # (704 / 302 both wait before their tile ops; the scene was just rebuilt)
+    if scene_state:
+        footsteps += opcodes.wait(2) + scene_state
     eb = _reinit.add_reinit(eb, with_fade=True, prologue=_deathrules_prologue(project.raw),
                             restore=_encounter_rate_gate(project.raw) + footsteps)
     song = (project.raw.get("music") or {}).get("song")
@@ -9701,6 +9762,12 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         from .eb import edit as _mech_edit
         eb = _mech_edit.insert_in_function(eb, 0, 0, 0, b"".join(_mechanism.replay_block(m) for m in _mechs))
     _mech_bodies = {m.name: _mechanism.fire_body(m) for m in _mechs}
+    # [[tile_animation]] (content.tile_animation): a flag, a fire -- started here and again after a battle, whose return
+    # rebuilds the scene without running Main_Init. Absent -> byte-identical.
+    _tile_starts = b"".join(_t.ops(_ta) for _t, _ta, _tb in tile_animation_layout(project))
+    if _tile_starts:
+        from .eb import edit as _tile_edit
+        eb = _tile_edit.insert_in_function(eb, 0, 0, 0, _tile_starts)
     eb = _apply_startup(project, eb)
     # party membership ([party]): add/remove existing playable characters at field load (B_PARTYADD /
     # RemoveParty), prepended to Main_Init. Decoupled from [startup] (party state, not story flags). A
@@ -10929,7 +10996,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     # compiled tree that disagrees.
     if _starts_battles(project.raw):
         eb = _install_after_battle(eb, project, cam_restore,
-                                   b"".join(_mechanism.replay_block(m) for m in _mechs),
+                                   _tile_starts + b"".join(_mechanism.replay_block(m) for m in _mechs),
                                    rearm=_held_reattach + _after_battle_rearm)
 
     # [behavior] -- compile the field's behavior trees (content.behavior) and install them
@@ -12975,6 +13042,11 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         _lint_tri_attributes(project, wmesh, warnings)         # door strips vs content; inaudible alt footsteps
         _lint_mechanisms(project, wmesh, warnings)
         overlays = build_overlays(project, range_wh=tuple(camera.range))
+        # [[tile_animation]] pictures, then their ANIMATION blocks (tile_animation_layout is the index authority the
+        # script side starts them by). No Loop / FrameRate: BG_init would wipe them, the script sets both.
+        _t_layout = tile_animation_layout(project)
+        overlays += _overlays_of(_tile_animation_rows(project), tuple(camera.range))
+        _t_anims = [bgx.Animation(overlays=_t.targets(_tb), camera_id=_t.camera) for _t, _ta, _tb in _t_layout]
         # [[gauge]] fill-state overlays + their SingleFrame ANIMATION selectors append AFTER the
         # layers (gauge_layout is the shared index authority with the script daemon).
         _g_resolved, _ = gauge_layout(project)
@@ -12987,12 +13059,12 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         cameras = resolve_cameras(project)
         scene_cam = cameras if len(cameras) > 1 else camera
         bgx_text = bgx.build(scene_cam, overlays, header_comment=project.field.get("title", project.name),
-                             animations=_g_anims or None)
+                             animations=(_t_anims + _g_anims) or None)
 
         fm = layout.fieldmap_dir(fbg)
         (fm / f"{fbg}.bgx").write_text(bgx_text, encoding="utf-8", newline="\n")
         (fm / f"{fbg}.bgi.bytes").write_bytes(bgi_bytes)
-        for layer in project.raw.get("layers", []):
+        for layer in project.raw.get("layers", []) + _tile_animation_rows(project):
             src = project.path(layer["image"])
             shutil.copyfile(src, fm / Path(layer["image"]).name)
         for _gs, _ga, _gb in _g_resolved:

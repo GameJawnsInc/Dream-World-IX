@@ -75,6 +75,12 @@ for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
         ARGS[_argv[_i].lstrip("-")] = float(_argv[_i + 1])
 
+BATTLE = "--battle" in sys.argv     # Commander Eisenhild's battle map (eisenhild_arena.py): the scene SAVED, not rendered
+# THE ARENA'S TWO SCALES (measured on the stock game's battles, README "Commander Eisenhild's arena"): stock keeps people
+# at their field size, makes the FLOOR as roomy as the fight needs and leaves what a person uses near a person's size.
+# The ground goes in at GROUND_SCALE; what the monks made is first shrunk about its own foot, to come out at PROP_SCALE
+GROUND_SCALE, PROP_SCALE = 2.7, 1.5
+
 S = BB.Stage("shrine")
 PLN = S.room.plan()                 # the plan module
 PIECE = {name: pid for pid, (name, _foot) in S.plan.pieces.items()}
@@ -92,6 +98,19 @@ SPAN, SPAN_MATS = "_span", ("rope", "paint", "wood", "metal", "cloth")    # the 
 
 def mb(mat, piece=0):
     return MBS.setdefault((mat, piece), B.MB())
+
+
+def shrunk(anchor, build):
+    """Run ``build``; in the battle's scene everything it adds is shrunk about ``anchor`` to PROP_SCALE."""
+    if not BATTLE:
+        return build()
+    had = {k: len(m.V) for k, m in MBS.items()}
+    got = build()
+    at, q = np.asarray(anchor, float), PROP_SCALE / GROUND_SCALE
+    for k, m in MBS.items():
+        for i in range(had.get(k, 0), len(m.V)):
+            m.V[i] = at + (m.V[i] - at) * q
+    return got
 
 
 G = GG.Gorge(mb, view="shrine", pieces={"post_s": PIECE["post_s"], "post_n": PIECE["post_n"]})
@@ -228,6 +247,8 @@ def build_flags(sh):
     tip = sh["point"] + UP * 6.0
     # a line that runs east-west shows its flags to this camera only when they stream level (ARTPASS.md)
     K.flag_line(mb, rng, pole["top"] - UP * 30.0, tip, sag=0.07, belly=0.06, flag=96.0, gap=136.0, swing=(80.0, 100.0))
+    if BATTLE:                      # (the pole and its line are shrunk with the shrine: the peg in the cliff is not)
+        return
     massif = G.faces["massif"]
     peg, _n = GG.on_face(massif, -250.0, GG.BACK_N, 1400.0, out=6.0)
     B.tube(mb("wood"), [peg - np.array([0.0, -30.0, 0.0]), peg + np.array([0.0, -26.0, 6.0])], 7.0, pick(rng, K.POLE, 1, 0.05)[0] * 0.8, sides=5, rng=rng)
@@ -251,6 +272,11 @@ def build_things():
     K.blue_rag(mb, rng, p + UP * 240 + (13.0, 5.0, 0.0), length=200.0, width=38.0, piece=pr)
     K.stones(mb("rock", pr), [p + (-30.0, 12.0, 8.0), p + (26.0, -18.0, 6.0), p + (8.0, 30.0, 5.0)], [(64.0, 50.0, 34.0), (52.0, 44.0, 28.0), (44.0, 40.0, 24.0)], rng.uniform(0, 3, 3),
              pick(rng, K.LIME_BEDS, 3, 0.05), rng, chip=0.2)
+    build_foot(rng, massif, near, far, se)
+
+
+def build_foot(rng, massif, near, far, se):
+    """What lies along the rock's own feet and ledges: the fallen blocks, the grit, the plants, the birds' lime."""
     # fallen blocks on the apron at the massif's foot west of the flag pole (the plan's floor ends short of the wall there)
     K.rubble(mb, rng, [(-1560.0, 190.0, HS - 8.0), (-1470.0, 250.0, HS - 8.0), (-1380.0, 300.0, HS - 8.0), (-1330.0, 232.0, HS - 8.0), (-1620.0, 130.0, HS - 8.0),
                        (-960.0, 440.0, HS - 8.0), (-210.0, 436.0, HS - 8.0), (-90.0, 444.0, HS - 8.0)], size=(34.0, 82.0))
@@ -332,7 +358,59 @@ def build_lights(flame):
         S.point("Lamp_shrine", tuple(np.asarray(flame, float) + (-30.0, -40.0, 46.0)), colour=(1.0, 0.55, 0.22), power=40.0 * ARGS["lamp"], radius=0.3)
 
 
+def fill_flight(p0, p1, z0, z1, half):
+    """A solid wedge under a flight of cut steps, ``p0`` low to ``p1`` high: the rooms' cameras never see a flight from
+    the side, the battle's do, and the sky stood between the treads."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    d, L = K.unit(p1 - p0), float(np.linalg.norm(p1 - p0))
+    side, t0 = np.array([d[1], -d[0]]) * (half - 6.0), 70.0 / (z1 - z0) * L
+    prof = [(t0, z0 - 6.0), (L + 60.0, z0 - 6.0), (L + 60.0, z1 - 40.0), (L, z1 - 70.0)]      # (60 on under the landing)
+    V = np.array([[*(p0 + d * t + side * k), z] for k in (1.0, -1.0) for t, z in prof])
+    T, mid = [], V.mean(0)
+    for t in [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)] + [q for a in range(4) for b in [(a + 1) % 4] for q in ((a, b, b + 4), (a, b + 4, a + 4))]:
+        n = np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])
+        T.append(t if n @ (V[list(t)].mean(0) - mid) > 0 else t[::-1])
+    mb("dressed").add(V, K.col("rock_crack") * 1.25, tris=T)
+
+
+def save_battle():
+    """COMMANDER EISENHILD'S ARENA: the saddle whole (no flight, no cleft, no brow: they open the floor she is fought on),
+    the gorge, the far side and the bridge's two ends, without the Mist (built for one camera; the arena draws its own),
+    the deserters' cables or the winch. Saved for artpass/battle_bake.py."""
+    import bpy
+    G.near_rock(cuts=False, faces={k: HARD for k in ("near", "se", "massif")})
+    G.far_rock(hang=HARD, high_face=HARD, faces={k: HARD for k in ("rim", "bank")})
+    G.far_east(hang=HARD)                                     # (the room's camera never sees it; the battle's do)
+    fill_flight(GG.STEPS[0], GG.STEPS[1], GG.H_RIM, GG.H_TOP, float(GG.WP.STEPS_HW))
+    fill_flight(GG.WINCH_FLIGHT[1], GG.WINCH_FLIGHT[0], GG.H_LEDGE, GG.H_RIM, 130.0)
+    shrunk((PLN.PROW_E, PLN.PROW_MID[1], HS), G.near_bridge)
+    shrunk((GG.FAR_POST[0], GG.FAR_POST[1], GG.H_RIM), G.far_bridge)
+
+    def court():
+        sh, flame, _base = build_shrine()
+        build_flags(sh)
+        return flame
+    foot = np.array([SX, SN, HS])
+    flame = foot + (np.asarray(shrunk(foot, court), float) - foot) * PROP_SCALE / GROUND_SCALE
+    build_foot(np.random.default_rng(317065), *(G.faces[k] for k in ("massif", "near", "far", "se")))
+    MATS = GG.materials(K.materials(), MIST_VALUE)
+    MATS["lime"] = MATS["whitewash"]
+    K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",)
+    K.build(MBS, MATS)
+    build_lights(flame)
+    S.build_meshes()
+    out = S.room.out.parent / "eisenhild_battle"
+    out.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene_battle.blend"))
+    for o in bpy.data.objects:
+        if o.type == "MESH":
+            print(f"  {o.name}: {len(o.data.polygons)} faces")
+    print("battle scene saved")
+
+
 def main():
+    if BATTLE:
+        return save_battle()
     G.near_rock(faces={k: HARD for k in ("near", "se", "massif")} if SLAB else None)
     G.far_rock(hang=HARD if SLAB else None, high_face=HARD if SLAB else None, faces={k: HARD for k in ("rim", "bank")} if SLAB else None)
     G.near_bridge()

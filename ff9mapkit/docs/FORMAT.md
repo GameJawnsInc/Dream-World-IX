@@ -288,6 +288,42 @@ player → use a small `z` for a foreground piece that should occlude the charac
 
 ---
 
+## `[[tile_animation]]` (optional, repeatable): a painted patch that moves
+
+A flag in the wind, a fire, a turning wheel. FF9's drawn motion is a **flip-book**: every pose is its own painted patch,
+and the game shows one at a time. Give the pictures in order and the build starts them the way the game's own looping
+animations start: the same three script ops, at the rate they use most. The game's own flags have 4 to 8 pictures at a
+rate of 64 to 144, one whole wave in a quarter to half a second.
+
+```toml
+[[tile_animation]]
+name = "pennant"
+images = ["art/pennant_0.png", "art/pennant_1.png", "art/pennant_2.png", "art/pennant_3.png"]
+position = [99, 232]              # canvas px, top-left, as in [[layers]]
+size = [38, 15]                   # canvas px; every picture is this size x4
+z = 3990                          # just in front of a plate at 4000
+```
+
+| key | required | meaning |
+|---|---|---|
+| `name` | ✓ | what messages call it. |
+| `images` | ✓ | the pictures in the order they show, two or more. The last runs into the first, for ever. A picture named twice shows twice and counts once. |
+| `position`, `size`, `z` | ✓ | as in `[[layers]]`; all the pictures share them. |
+| `rate` | | how fast: `128` (default, the game's commonest) is a new picture every second tick, 15 a second; `256` is every tick, 30 a second; `64` every fourth. |
+| `start` | | the picture it begins on (default 0, as in most of the game's loops). To keep two flags from moving as one, the game gives them different rates, or paints both into one patch. |
+| `shader`, `camera` | | as in `[[layers]]`. |
+
+- **Take the still one out of the plate first.** A flag painted into the background shows behind the moving one.
+- **Every picture needs the clear ring** `[[layers]]` art needs, and is checked for it.
+- **A scene holds 256 overlays**: `[[layers]]`, these pictures and `[[gauge]]` states together. `build` and `lint` refuse
+  more, because the game numbers them in one byte and the next one would replace the first layer.
+- Once started it runs by itself: dialogue and cutscenes do not stop it. It starts again on every entry and after a
+  battle.
+- Put the row in the `field.toml`, not the `scene.toml`. It is for fields that ship their own art (novel and `--editable`):
+  a `--native`, BG-borrow or verbatim fork draws the game's own scene, and is refused.
+
+---
+
 ## `[walkmesh]`
 
 Pick one (or omit all three to auto-frame from `[camera.frame]`):

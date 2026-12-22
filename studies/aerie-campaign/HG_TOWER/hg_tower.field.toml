@@ -61,3 +61,29 @@ name = "view"
 trigger = "action"
 once = false
 message = "The spur ends in air. Far below, the Mist fills the basin from cliff to cliff.\nNothing comes up out of that but the wind."
+
+# The red pennant on the tower, moving: eight pictures, one whole wave, at the rate stock's own flags at the North Gate
+# (field 851) use. Cut from the painting by ../artpass/tower_pennant.py, to be run again after every new finish of this
+# room; its place is that script's, not the plan's, so it is here and not in the scene.toml. Studies: ../../drawn-motion/PLAN.md.
+[[tile_animation]]
+name = "pennant"
+images = ["art/pennant_0.png", "art/pennant_1.png", "art/pennant_2.png", "art/pennant_3.png", "art/pennant_4.png", "art/pennant_5.png", "art/pennant_6.png", "art/pennant_7.png"]
+position = [99, 232]
+size = [38, 15]
+z = 3990
+
+# The code flags: three on the deck's arm, seven on the signal mast's two hoists. As in the stock game a group is one patch
+# with all its flags, each at its own moment of the wave. Cut by ../artpass/flags.py, after ../artpass/tower_pennant.py.
+[[tile_animation]]
+name = "deckflags"
+images = ["art/deckflags_0.png", "art/deckflags_1.png", "art/deckflags_2.png", "art/deckflags_3.png", "art/deckflags_4.png", "art/deckflags_5.png", "art/deckflags_6.png", "art/deckflags_7.png"]
+position = [97, 244]
+size = [18, 32]
+z = 3990
+
+[[tile_animation]]
+name = "mastflags"
+images = ["art/mastflags_0.png", "art/mastflags_1.png", "art/mastflags_2.png", "art/mastflags_3.png", "art/mastflags_4.png", "art/mastflags_5.png", "art/mastflags_6.png", "art/mastflags_7.png"]
+position = [21, 276]
+size = [40, 51]
+z = 3990
