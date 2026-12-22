@@ -206,7 +206,7 @@ handler. The real tower has no fights, so it has no handler and needs none.
 **Beside stock's own flag** ([`bench/stock_flags.py`](bench/stock_flags.py)): the red flags of 851, the North Gate, looked at
 the same way in the game, come round after exactly 8 pictures at 14.98 a second. Ours and stock's keep the same time.
 
-The owner has not judged the look yet.
+**The owner looked at it in the game: "Looks right."** Nothing in the recipe changes.
 
 Rung 0 changed no default and no op. It changed what the kit says: 128 is the commonest rate, not "the game's own", and
 two flags are not meant to start on different pictures.
