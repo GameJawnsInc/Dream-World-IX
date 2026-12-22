@@ -238,6 +238,8 @@ def test_a_room_that_only_a_scene_enters_replaces_nothing(tmp_path):
     ("cave", "then_warp = 32005\nthen_entrance = 2\nset_flags = [{ flag = \"flood\" }]\nsteps = []", None),
     ("cave", "then_warp = 32001\nthen_entrance = 2\nsteps = []", None),                            # it may play before the flood
     ("hub_dawn", "then_warp = 32002\nthen_entrance = 1\nsteps = []", "leads to lane, which is lane_flood by then: write 32007"),
+    ("lane", "then_warp = 32005\nthen_entrance = 2\nsteps = []", "leads to hub_flood, which is not there before flood is set. Let the scene set it (set_flags), or write 32001"),
+    ("lane", "then_warp = 32006\nthen_entrance = 0\nsteps = []", "leads to hub_dream, which is not there before flood is set"),
     ("hub_flood", "then_warp = 32004\nsteps = []", None), ("hub_flood", "then_warp = 32007\nsteps = []", "leads to lane_flood and does not say where"),
     ("hub_flood", "then_warp = 32006\nsteps = []", "leads to hub_dream and does not say where"),   # the dream has none of the hub's arrivals
     ("start", "then_warp = 31999\nsteps = []", "leads to 31999, and no room has that id"), ("start", "then_warp = 100\nsteps = []", None), ("start", "then_warp = [32001]\nsteps = []", None)])
@@ -246,12 +248,28 @@ def test_where_a_scene_leads(tmp_path, key, body, said):
     assert (len(got) == 1 and said in got[0]) if said else got == [], got
 
 
+@pytest.mark.parametrize("body,said", [
+    ('[[choice]]\noptions = [{ text = "Down", warp = 32002, entrance = 1 }]', "the menu row 'Down' of zt_start.field.toml leads to lane, which is lane_flood for part of the time. Give the menu a row for each"),
+    ('[[choice]]\noptions = [{ text = "Down", warp = 32002, entrance = 1, requires_flag_clear = "flood" }, { text = "Down", warp = 32007, entrance = 1, requires_flag = "flood" }]', None),
+    ('[[choice]]\noptions = [{ text = "Down", warp = 32007, entrance = 1 }]', "which is not there before flood is set. Show the row from then on (requires_flag = \"flood\")"),
+    ('[[choice]]\noptions = [{ text = "Open", warp = 32007, entrance = 1, set_flag = ["flood", 1] }]', None),               # it brings the flood itself
+    ('[[ladder]]\ntop_action = "field"\ntop_field = 32002\ntop_entrance = 1', "a ladder of zt_start.field.toml leads to lane, which is lane_flood later on. A ladder has no story flag"),
+    ('[[ladder]]\ntop_action = "field"\ntop_field = 32003\ntop_entrance = 1', None), ('[[ladder]]\ntop_action = "field"\ntop_field = 32003', None),
+    ('[[platform]]\nwarp_to = 32001\nwarp_entrance = 1', "a lift of zt_start.field.toml leads to hub, which is hub_flood or hub_dawn later on"),
+    ('[[platform]]\nwarp_to = 32004\nwarp_entrance = 1', "leads to hub_dawn, which is not there before dawn is set. A lift has no story flag"),
+    ('[[platform]]\nwarp_to = 32003\nwarp_entrance = 6', "by entrance 6, which no door uses"), ('[[platform]]\nwarp_to = 31999', "no room has that id")])
+def test_a_way_that_can_be_used_the_whole_time(tmp_path, body, said):
+    """A scene plays once, at a moment nobody knows. A menu row, a ladder and a lift are there all the time, so they have to be right all the time."""
+    got = [g for g in _town(tmp_path, start=RIGHT["start"] + body + "\n") if " leads to " in g]
+    assert (len(got) == 1 and said in got[0]) if said else got == [], got
+
+
 def test_a_menu_row_leads_somewhere_too(tmp_path):
     for n, table in enumerate(("[[choice]]", "[ate]")):
         for m, (row, said) in enumerate((("warp = 32003", "leads to cave and does not say where"), ("warp = 32003, entrance = 5", "by entrance 5, which no door uses"),
                                          ("warp = 32003, entrance = 1", None), ("warp = 32003, entrance = 0", None), ("warp = 31999, entrance = 1", "no room has that id"),
                                          ("warp = 32002, entrance = 1, requires_flag = \"flood\"", "leads to lane, which is lane_flood by then"))):
-            got = [g for g in _town(tmp_path / f"{n}{m}", start=RIGHT["start"] + f'{table}\noptions = [{{ text = "a", {row} }}]\n') if "a menu row" in g]
+            got = [g for g in _town(tmp_path / f"{n}{m}", start=RIGHT["start"] + f'{table}\noptions = [{{ text = "a", {row} }}]\n') if "the menu row" in g]
             assert (len(got) == 1 and said in got[0]) if said else got == [], got
     others = [registry.load(_zone(tmp_path, HEAD.replace('"ZT"', '"OO"').replace('"start"', '"a"') + _row("a", fid=31999), "other"))]
     z = registry.load(tmp_path / "02" / "studies" / "try-zone")

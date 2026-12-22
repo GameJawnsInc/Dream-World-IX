@@ -462,36 +462,55 @@ def _named(*columns):
 
 
 def _warps(raw):
-    """[(who, the column that names the arrival, the room's id, the entrance, the flags it waits for, those it sets)] of a file's scenes and menu rows."""
+    """[(what, its name, the column that names the arrival, the room's id, the entrance, the flags it waits for, those it waits to be clear, those it sets)] of a
+    file's scenes, menu rows, ladders and lifts."""
     for cs in _rows(raw.get("cutscene")):
-        yield (f"the scene {cs['name']}" if cs.get("name") else "a scene", "then_entrance", cs.get("then_warp"), cs.get("then_entrance"), _named(cs.get("requires_flag")),
+        yield ("scene", cs.get("name"), "then_entrance", cs.get("then_warp"), cs.get("then_entrance"), _named(cs.get("requires_flag")), _named(cs.get("requires_flag_clear")),
                _named(cs.get("flag"), cs.get("set_flags"), *(step.get("set_flag") for step in _rows(cs.get("steps")))))
     for menu in [*_rows(raw.get("choice")), *_rows(raw.get("ate"))]:
         for row in _rows(menu.get("options")):
-            yield ("a menu row", "entrance", row.get("warp"), row.get("entrance"), _named(menu.get("requires_flag"), row.get("requires_flag")), _named(row.get("flag"), row.get("set_flags"),
-                   row.get("set_flag")))
+            yield ("menu row", row.get("text"), "entrance", row.get("warp"), row.get("entrance"), _named(menu.get("requires_flag"), row.get("requires_flag")),
+                   _named(menu.get("requires_flag_clear"), row.get("requires_flag_clear")), _named(row.get("flag"), row.get("set_flags"), row.get("set_flag")))
+    for row in _rows(raw.get("ladder")):
+        yield "ladder", row.get("name"), "top_entrance", row.get("top_field"), row.get("top_entrance", 0), [], [], []
+    for row in _rows(raw.get("platform")):
+        yield "lift", row.get("name"), "warp_entrance", row.get("warp_to"), row.get("warp_entrance", 0), [], [], []
+
+
+def _meets(zone, what, to, wrong, always):
+    """What somebody finds at the end of a way to ``to`` when that is another room by then (``wrong``: the rooms, with the flags that are set), and what to do."""
+    flag, there = zone.rooms[to].get("from"), list(dict.fromkeys(k for k, _flags in wrong))
+    ids, early = " or ".join(str(zone.rooms[k]["id"]) for k in there), bool(flag) and all(flag not in flags for _k, flags in wrong)
+    if what in ("ladder", "lift"):
+        return (f"not there before {flag} is set" if early else f"{' or '.join(there)} later on") + f". A {what} has no story flag: let it end on a floor of this room, and put a door there"
+    if early:
+        return f"not there before {flag} is set. " + (f'Show the row from then on (requires_flag = "{flag}")' if what == "menu row" else f"Let the scene set it (set_flags), or write {ids}")
+    if always:
+        return f"{' or '.join(there)} by then: write {ids}. A {what} does not turn as a door does"
+    return f"{' or '.join(there)} for part of the time. Give the menu a row for each, and let the story's flags show the right one (requires_flag, requires_flag_clear)"
 
 
 def check_warps(zone, walked, others=(), camps=()):
-    """A scene that ends in another room (``then_warp``), and a menu row that leads there (``warp``). A warp is not a door: it does not turn when its room
-    does, and unless an entrance beside it names the arrival, the number that the last door wrote still stands."""
+    """A scene that ends in another room (``then_warp``), a menu row, a ladder or a lift that leads there. None of these is a door: they do not turn when the
+    room does. A scene plays once, and nobody knows when, so it is named when it is wrong at every moment it could play; the others can be used the
+    whole time, so one wrong moment is enough. And unless an entrance names the arrival, the number that the last door wrote still stands."""
     by_id = {r["id"]: k for k, r in zone.rooms.items()}
     elsewhere = {r["id"] for z in others for r in z.rooms.values()} | {n for _name, _lo, _hi, ids in camps for n in ids}
     for key in zone.rooms:
         doors = Doors(zone, key)
-        for who, col, to_id, ent, waits, sets in _warps(_toml(doors.path)):
-            to, said = by_id.get(to_id) if _whole(to_id) else None, f"{who} of {doors.path.name} leads to"
+        for what, name, col, to_id, ent, waits, clear, sets in _warps(_toml(doors.path)):
+            to, said = by_id.get(to_id) if _whole(to_id) else None, f"the {what} {name!r} of {doors.path.name} leads to" if name else f"a {what} of {doors.path.name} leads to"
             if to is None:
                 if _whole(to_id) and to_id >= 4000 and to_id not in elsewhere:                  # below that they are the game's own
                     yield Finding("error", key, f"{said} {to_id}, and no room has that id: whoever takes it lands in nothing")
                 continue
-            sets = {doors.flag(f) for f in sets} & zone.when.keys()                    # a scene that sets a flag plays before that is set
-            by_then = [flags | sets for flags, here in walked if key in here and all(doors.set(f, flags) is not False for f in waits) and not (sets and sets <= flags)]
-            states = [zone.base(to), *zone.later.get(zone.base(to), [])]
-            is_ = sorted({states.index(R.now(zone, zone.base(to), flags)) for flags in by_then})
-            if is_ and to in states and is_[0] > states.index(to):              # whenever the scene plays, the place has changed
-                yield Finding("warning", key, f"{said} {to}, which is {' or '.join(states[n] for n in is_)} by then: write {' or '.join(str(zone.rooms[states[n]]['id']) for n in is_)}. "
-                                              "A warp does not turn as a door does")
+            sets = {doors.flag(f) for f in sets} & zone.when.keys()                    # what sets a flag comes before that is set
+            moments = [flags | sets for flags, here in walked if key in here and not (sets and sets <= flags)
+                       and all(doors.set(f, flags) is not False for f in waits) and all(doors.set(f, flags) is not True for f in clear)]
+            here_then = [R.now(zone, zone.base(to), flags) for flags in moments]
+            wrong = [(k, flags) for k, flags in zip(here_then, moments) if k != to and (not zone.rooms[to].get("by_scene") or zone.rooms[to].get("from") not in flags)]
+            if wrong and (len(wrong) == len(moments) or what != "scene"):
+                yield Finding("warning", key, f"{said} {to}, which is {_meets(zone, what, to, wrong, len(wrong) == len(moments))}")
             if ent is None:
                 if zone.base(to) != zone.base(key) or not _entrances(zone, key) <= _entrances(zone, to):              # a reload comes in where the party came in
                     yield Finding("warning", key, f"{said} {to} and does not say where: the party comes in by the entrance number that the last door wrote, which is another door's spot "

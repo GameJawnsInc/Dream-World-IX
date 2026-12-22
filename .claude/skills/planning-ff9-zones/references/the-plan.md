@@ -168,8 +168,9 @@ the most afterwards:
   which change comes last (where the beats leave such a flag out, `story.toml` says it; where nobody does, the order of the rows
   counts, and the check tells you).
 - **Two things do not follow by themselves**, and the check reports both. A gate: the row that shuts a door until some flag is set
-  stands in the old room's file, and the later room needs its own. And a warp: a scene or a menu row leads to the very room it
-  names, so name the room as it is by then.
+  stands in the old room's file, and the later room needs its own. And a warp leads to the very room it names. A scene plays
+  once: name the room as it is by then. A menu can have a row for each time, shown and hidden by flags. A ladder and a lift have
+  no flag, so let one end in another room only if that room never changes.
 - **A doorway that is not there before** names the later room itself (`over = ["shrine_e", 3]`), and `zone.py rooms` writes it
   shut until the flag is set. A new room behind such a doorway needs nothing special. A later room that only a scene enters says
   `by_scene = true`, and no door turns to it.
