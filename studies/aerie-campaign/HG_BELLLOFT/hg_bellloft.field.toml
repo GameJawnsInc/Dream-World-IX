@@ -24,6 +24,7 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 name = "Ondine"
 preset = "sand_oracle"           # stand-in: Mother Ondine, the Abbess, in a priestess's robes
 dialogue = "Do you see the spur, there, past the Mist? I have watched it every evening since we came up.\nSmoke in the mornings. Lights at night. They watch us too, I think."
+speaker = "Mother Ondine"
 
 [[flag]]
 name  = "ondine_asked"
@@ -114,4 +115,4 @@ message = "A thick ledger in a careful hand. Every offering found at the shrine 
 name = "chimes"
 trigger = "action"
 once = false
-message = "Wind chimes, made from scraps of old armour hung on cord.\nThey knock together low and dull, like someone tapping at a door."
+message = "Wind chimes, made from scraps of old armor hung on cord.\nThey knock together low and dull, like someone tapping at a door."

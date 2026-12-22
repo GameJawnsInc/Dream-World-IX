@@ -28,6 +28,7 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 name = "Sentry"
 preset = "alexandria_soldier"
 dialogue = "You can go in, Captain. I've filled out the rest for you."     # after S11, which plays on the way in: nobody can talk to her before it
+speaker = "Sentry"
 
 [[npc]]                  # Freya walks behind Steiner, out of view; the scene has her step out of him
 name = "Freya"
