@@ -37,6 +37,7 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 name = "Lotte"
 preset = "alexandria_soldier"    # stand-in: Lotte the lookout, at the tower's foot between the crank and her log
 dialogue = "Visitors! On foot! Sorry, nobody comes up here but Margit with the soup.\nEvery lamp the Bells have lit at night since we came down is in my log. Ask me about any night you like."
+speaker = "Lotte"
 
 [[event]]
 name = "logbook"
@@ -54,7 +55,7 @@ message = "Far overhead, a great round mirror on a pivot in an iron-bound frame,
 name = "flags"
 trigger = "action"
 once = false
-message = "A signal mast at the tip of the spur, flying Alexandria's signal colours: red, gold, white, blue.\nThe halyards are coiled the army way. Somebody here still keeps the drill."
+message = "A signal mast at the tip of the spur, flying Alexandria's signal colors: red, gold, white, blue.\nThe halyards are coiled the army way. Somebody here still keeps the drill."
 
 [[event]]
 name = "view"

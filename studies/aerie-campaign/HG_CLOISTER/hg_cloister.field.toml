@@ -28,26 +28,31 @@ model = "GEO_MAIN_F0_FRJ"        # Freya leads at the Bells end and along the pa
 name = "Corvin"
 preset = "burmecian_soldier"     # stand-in: Sir Corvin, an old Dragon Knight
 dialogue = "Take care on that path, Freya.\nThe Wind's Mother, that great bird, has taken ten of my knights."
+speaker = "Sir Corvin"
 
 [[npc]]
 name = "Trainee"
 preset = "burmecian_soldier"
 dialogue = "Sir Corvin says I land like a sack of grain.\nHe says it kindly. Mostly."
+speaker = "Trainee"
 
 [[npc]]
 name = "Shopkeeper"
 preset = "burmecian_woman"
 dialogue = "Spears, mostly, and what we carried up in our packs.\nThere is not much left to trade for, up here."
+speaker = "Shopkeeper"
 
 [[npc]]
 name = "Mother"
 preset = "burmecian_woman"
 dialogue = "Not one drop of rain since we came up. The nets give us water to drink, and nothing more.\nThat little one will forget what a real storm sounds like."
+speaker = "Mother"
 
 [[npc]]
 name = "Child"
 preset = "burmecian_child"
 dialogue = "Watch! I'm a Dragon Knight! Hup!\n...I'll jump higher when my legs are longer."
+speaker = "Child"
 
 [[flag]]
 name  = "corvin_met"
