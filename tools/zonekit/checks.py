@@ -71,7 +71,7 @@ class Doors:
 
     def __init__(self, zone, key):
         self.zone, self.key, self.path = zone, key, zone.file(key, "toml")
-        raw = _toml(self.path)
+        raw = self.raw = _toml(self.path)
         self.there = bool(raw)
         self.own = {_norm(f["name"]): f["index"] for f in _rows(raw.get("flag")) if isinstance(f.get("name"), str) and _whole(f.get("index"))}
         self.rows = {g["name"]: g for g in _rows(raw.get("gateway")) if isinstance(g.get("name"), str)}
@@ -119,6 +119,10 @@ class Doors:
             if k and self.zone.base(k) == self.zone.base(dst) and self.flag(row.get("requires_flag"), k) in flags:
                 to = k
         return to
+
+    def left(self, new):
+        """The rooms in which the party may be once these flags are set here: where the scene or the menu row that sets one of them ends, or this one."""
+        return {self.by_id.get(to, self.key) if _whole(to) else self.key for *_who, to, _ent, _waits, _clear, sets in _warps(self.raw) if new & {self.flag(f) for f in sets}} or {self.key}
 
 
 # --------------------------------------------------------------------------- ids, doors, flags
@@ -498,7 +502,7 @@ def check_warps(zone, walked, others=(), camps=()):
     elsewhere = {r["id"] for z in others for r in z.rooms.values()} | {n for _name, _lo, _hi, ids in camps for n in ids}
     for key in zone.rooms:
         doors = Doors(zone, key)
-        for what, name, col, to_id, ent, waits, clear, sets in _warps(_toml(doors.path)):
+        for what, name, col, to_id, ent, waits, clear, sets in _warps(doors.raw):
             to, said = by_id.get(to_id) if _whole(to_id) else None, f"the {what} {name!r} of {doors.path.name} leads to" if name else f"a {what} of {doors.path.name} leads to"
             if to is None:
                 if _whole(to_id) and to_id >= 4000 and to_id not in elsewhere:                  # below that they are the game's own
@@ -1225,7 +1229,7 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None, turns
         out.append(Finding("error", "story.toml", f"cannot be read: {e}"))
     camps = campaigns(repo, skip=(zone.dir,))
     files = {k: Doors(zone, k) for k in zone.rooms}
-    walked = R.stretches(zone, shut=lambda room, door, flags: files[room].gate(door, flags) is True)
+    walked = R.stretches(zone, shut=lambda room, door, flags: files[room].gate(door, flags) is True, left=lambda room, new: files[room].left(new))
 
     def plan_of(key):
         if key not in drawn:
@@ -1246,7 +1250,9 @@ def run(zone, *, live=None, others=None, plans=True, only=None, repo=None, turns
             out.append(Finding("error", where or check.__name__.removeprefix("check_"), f"this check stopped ({type(e).__name__}: {e}): is a row written as "
                                                                                         "tools/zonekit/templates/zone.toml has it?"))
     for check, *args in ((check_columns, zone), (check_ids, zone, live, others, camps), (check_doors, zone), (check_flags, zone, camps, others),
-                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone), *(((check_turns, zone, walked), (check_kept_gates, zone, walked)) if turns else ()), (check_warps, zone, walked, others, camps), (check_rooms, zone), (check_beats, zone, story),
+                         (check_shared_flags, zone), (check_campaign, zone), (check_files, zone),
+                         *(((check_turns, zone, walked), (check_kept_gates, zone, walked)) if turns else ()), (check_warps, zone, walked, others, camps),
+                         (check_rooms, zone), (check_beats, zone, story),
                          (check_gaps, zone), (check_pairs, zone), (check_states, zone, flags_set(story)), (check_rests, zone), (check_leaders, zone),
                          (check_story, zone, story), (check_shows, zone, plan_of, plans)):
         ask(check, *args)

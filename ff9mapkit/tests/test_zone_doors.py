@@ -134,6 +134,16 @@ def test_one_door_wrong(tmp_path, key, body, said):
     assert len(got) == len(said) and all(w in g for w, g in zip(sorted(said), sorted(got))) or all(any(w in g for g in got) for w in said) and len(got) == len(said), got
 
 
+@pytest.mark.parametrize("scene,asked", [
+    ('set_flags = [{ flag = "flood" }]\nthen_warp = 32005\nthen_entrance = 1\nsteps = []', False), ("then_warp = 32005\nthen_entrance = 1\nsteps = [{ set_flag = [12200, 1] }]", False),
+    ('set_flags = [{ flag = "flood" }]\nsteps = []', True), ('set_flags = [{ flag = "dawn" }]\nthen_warp = 32004\nthen_entrance = 1\nsteps = []', True), (None, True)])
+def test_a_scene_that_turns_its_own_room_and_leaves_it(tmp_path, scene, asked):
+    """The flood rises in the hub. When the scene ends in the flooded hub, nobody uses the doors of the old one after that. When the party stays, they do."""
+    text = TOWN.replace(_beat(2, "cave", 'sets = ["flood"]'), _beat(2, "hub", 'sets = ["flood"]'))
+    got = _town(tmp_path, text, hub="" if scene is None else f"[[cutscene]]\n{scene}\n")
+    assert any("lane_flood: these doors do not lead here yet once flood is set: hub.to_lane" in g for g in got) == asked, got
+
+
 def test_nobody_asks_for_a_door_behind_shut_ones(tmp_path):
     """The flood shuts every way into the lane, so the doors of the flooded lane lead nobody wrong. With one of them open again, they do."""
     shut = _door("to_lane", ("flood", "lane_flood"), gate='requires_flag_clear = "flood"\n')

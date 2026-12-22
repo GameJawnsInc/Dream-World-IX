@@ -539,10 +539,11 @@ def turns(zone, dst):
     return states[states.index(dst) + 1:] if dst in states else states if dst == of else []
 
 
-def stretches(zone, shut=lambda room, door, flags: False):
+def stretches(zone, shut=lambda room, door, flags: False, left=lambda room, new: {room}):
     """The story cut wherever a flag changes: [(the flags that are set, the rooms the player can stand in meanwhile)]. Each stretch begins in the room of
     the beat that changed the flags and goes on by the doors, and a beat that plays meanwhile brings the party to its room. A room that only a scene
-    or a menu enters, with no beat of its own, counts for as long as it can be there. ``shut`` says which doors the rooms' files keep shut."""
+    or a menu enters, with no beat of its own, counts for as long as it can be there. The rooms' files know more: ``shut`` says which doors they keep
+    shut, and ``left`` where the scene that sets the ``new`` flags leaves the party."""
     aside = [k for k, r in zone.rooms.items() if r.get("by_scene") and k not in zone.plays]
 
     def walk(here, flags):
@@ -559,7 +560,8 @@ def stretches(zone, shut=lambda room, door, flags: False):
         after = (flags | set(sets)) - set(clears)
         if after != flags:
             out.append((flags, walk(here, flags)))
-            flags, here = after, set(rooms) or {now(zone, k, after) for k in zone.rooms if not zone.rooms[k].get("state_of")}
+            here = {to for k in rooms for to in left(k, after - flags)} or {now(zone, k, after) for k in zone.rooms if not zone.rooms[k].get("state_of")}
+            flags = after
     return [*out, (flags, walk(here, flags))]
 
 
