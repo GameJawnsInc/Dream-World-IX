@@ -213,8 +213,8 @@ S.render()
 
 
 def _turning_doors(zone, key):
-    """The rows that turn the room's doors when the rooms behind them come back changed, and that shut a doorway to a later room until that is there. The
-    doors themselves (to, entrance, zone) are the scene.toml's; these rows join them by name."""
+    """The rows that turn the room's doors when the rooms behind them come back changed, and that shut a doorway to a room until that is there. The doors
+    themselves (to, entrance, zone) are the scene.toml's; these rows join them by name."""
     number, out, named = {f.get("name"): f.get("index") for f in zone.flags}, [], []
     for ex, (dst, _ent) in zone.rooms[key]["exits"].items():
         states = R.turns(zone, dst)
@@ -224,15 +224,16 @@ def _turning_doors(zone, key):
         rows = [(zone.rooms[k].get("from") or "...", k) for k in states]
         flags = [*waits, *(flag for flag, _k in rows)]
         off = [flag for flag in flags if not isinstance(number.get(flag), int)]
-        named += [flag for flag in flags if not off and flag not in named]
-        out += ["", f"# {dst} is there only once {waits[0]} is set: this doorway is shut until then. (Lint says that nothing here sets the flag. Another room does.)"] if waits else []
-        out += ([] if waits else [""]) + [f"# {zone.base(dst)} comes back changed. Once the flag is set, this door leads to {', then to '.join(states)} by the same entrance."] if states else []
+        named += [flag for flag in dict.fromkeys(flags) if flag not in off and flag not in named]              # those with a number, though this door may be off
+        out += ["", f"# {dst} is there only once {waits[0]} is set: this doorway is shut until then. (Where another room sets the flag, lint says that nothing here does.)"] if waits else []
+        out += ([] if waits else [""]) + [f"# {zone.base(dst)} comes back changed: this door leads to {', then to '.join(f'{k} once {flag} is set' for flag, k in rows)}, by the same "
+                                          "entrance."] if states else []
         out += ["# In the order of the story: of the rows whose flag is set the last wins."] if len(rows) > 1 else []
         lines = [f'{{ requires_flag = "{flag}", to = {zone.rooms[k]["id"]} }}' for flag, k in rows]
         lines = [f"later = [{lines[0]}]"] if len(lines) == 1 else ["later = [", *(f"    {line}," for line in lines), "]"] if lines else []
         lines = ["[[gateway]]", f'name = "{ex}"', *(f'requires_flag = "{flag}"' for flag in waits), *lines]
         out += [f"{'# ' if off else ''}{line}" for line in lines]
-        out += [f"# (switched off until {' and '.join(off)} has a number: a [[flag]] row in zone.toml, and one here)"] if off else []
+        out += [f"# (switched off until {' and '.join(dict.fromkeys(off))} has a number: a [[flag]] row in zone.toml, and one here{'. So far the doorway stands open' if waits else ''})"] if off else []
     head = [line for f in named for line in ("", "[[flag]]", f'name = "{f}"', f"index = {number[f]}            # one of the zone's shared flags (zone.toml)")]
     return head + out
 
@@ -244,7 +245,7 @@ def field_toml(zone, key):
             f"# Placement (camera, walkmesh, layers, spawn, arrivals, doors, zones, markers) is {r['name'].lower()}.scene.toml, written by",
             f"# ../blockout/hm.py wire from ../blockout/plans/{key}.py; the build joins the two by name."]
     if win:
-        head += ["#", f"# This room's own flags are {win[0]}-{win[1]}; none used yet. Give every scene and choice an explicit one: rooms deployed one at",
+        head += ["#", f"# This room's own flags are {win[0]}-{win[1]}. Give every scene and choice an explicit one: rooms deployed one at",
                  "# a time share the automatic ones."]
     body = ["", "[field]", f"id = {r['id']}", f'name = "{r["name"]}"', "area = 11", f"title = {_quoted(r['title'])}", ""]
     if who in LEADERS:
@@ -277,7 +278,7 @@ def campaign_toml(zone):
         out += ["", "[[field]]", f'name = "{name}"', "source = 0", f"id = {zone.rooms[k]['id']}", 'mode = "editable"', f'toml = "{name}/{name.lower()}.field.toml"']
     for k in made:
         for dst, ent in zone.rooms[k]["exits"].values():
-            used = [to for flags, here in zone.walked if k in here for to in [R.leads(zone, dst, flags)] if to]              # where it leads while anybody can use it
+            used = [to for flags, here in zone.walked if k in here and dst in zone.rooms for to in [R.leads(zone, dst, flags)] if to]              # while anybody can use it
             for to in (t for t in dict.fromkeys((dst, *used)) if t in made):
                 out += ["", "[[edge]]", f'from = "{zone.rooms[k]["name"]}"', f'to = "{zone.rooms[to]["name"]}"', f"entrance = {ent}"]
                 out += [] if to == dst else ["story_conditional = true"]
