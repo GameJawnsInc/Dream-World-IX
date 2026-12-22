@@ -434,7 +434,7 @@ CASES = [
     ("a scene that ends at a spot nobody planned", _files(_room("start", "[cutscene]\nthen_warp = 32002\nthen_entrance = 7\nsteps = []\n")), "warning",
      "a scene of zt_start.field.toml leads to cave by entrance 7, which no door uses and the plan does not know: put scene_entrances = [7] into cave's row"),
     ("a beat that nobody can get to", _files({**_room("start", TURNS.replace("later", "blocked = true\nlater")), **_room("hub"), **_room("cave", TURNS), **_room("hub_after")}), "warning",
-     "plays in hub, and nobody can get there from where the story is before it (start): every door on the way is shut by then, or opens only later"),
+     "plays in hub, and nobody can get there from where the story is before it (start): every door on the way is shut by then, or opens only later, and no scene ends there (then_warp)"),
     ("a room nothing happens in", _edit('id = "S01"\nroom = "start"', 'id = "S01"\nroom = "hub"'), "note", "what is the room for?"),
     # gaps and pairs
     ("a gap in no room", _edit('room = "cave"\nwhat = "the chasm"', 'room = "well"\nwhat = "the chasm"'), "error", "no room is called 'well'"),

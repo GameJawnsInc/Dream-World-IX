@@ -219,7 +219,9 @@ def test_a_scene_is_asked_what_a_beat_is_asked(tmp_path):
         assert (len(got) == 1 and said in got[0]) if said else got == [], got
     for n, sets in enumerate((["flood"], [])):                                                                  # its own flag makes the lane what it plays in
         got = _told(tmp_path / f"own{n}", [(1, "start"), (3, "hub_flood")], [("S01", "start", []), ("S02", "lane_flood", sets), ("S03", "hub_flood", [])], FLAG.format("flood"))[1]
-        assert any("scene S02: plays in lane_flood, which is there only after flood" in g for g in got) == (not sets), got
+        assert not any("scene S02: plays in lane_flood" in g for g in got), got                                 # and so may a fight that only a [[flag]] row names (set_by)
+    got = _told(tmp_path / "nobody", [(1, "start"), (3, "hub")], [("S01", "start", []), ("S02", "lane_flood", []), ("S03", "cave", ["flood"])])[1]
+    assert any("scene S02: plays in lane_flood, which is there only after flood" in g for g in got), got
 
 
 def test_the_script_does_not_make_the_night_last_for_ever(tmp_path):
@@ -407,6 +409,14 @@ def test_a_bed_that_forgets_to_end_the_night(tmp_path, bed, said):
     flood = '[[cutscene]]\nset_flags = [{ flag = "flood" }]\nthen_warp = 32005\nthen_entrance = 1\nsteps = []\n'
     for n, (cave, asked) in enumerate(((flood, said is not False), ("", bool(said)))):                          # with every file there, it is asked as soon as one sets the flood
         assert any("no room's file does" in g for g in _town(tmp_path / f"all{n}", text, hub_flood=LANE + row, cave=cave)) == asked
+
+
+def test_a_flag_cleared_by_its_bare_number(tmp_path):
+    """The plan gives the flag no number. One file does, and another clears it by that number alone."""
+    text = TOWN.replace('sets = ["flood"]', 'sets = ["flood", "wet"]').replace(_beat(3, "hub_flood", 'sets = ["dawn"]'), _beat(3, "hub_flood", 'sets = ["dawn"]', 'clears = ["wet"]'))
+    wet, dawn = '[[flag]]\nname = "wet"\nindex = 12030\n[[on_entry]]\nset_flags = [{ flag = "wet" }]\n', '[[on_entry]]\nset_flags = [{ flag = "dawn" }]\n'
+    for n, (more, said) in enumerate((("[[on_entry]]\nset_flags = [{ flag = 12030, value = 0 }]\n", False), ("", True))):
+        assert any("flag wet: the beat S03 (hub_flood) clears it" in g for g in _town(tmp_path / str(n), text, cave=wet, hub_flood=LANE + dawn + more)) == said
 
 
 def test_a_scene_that_stayed_behind(tmp_path):
@@ -669,7 +679,11 @@ def test_doors_back_from_a_room_that_a_scene_enters(tmp_path):
         for key, body in {**RIGHT, "hub": hub, "lane_night": ""}.items():
             out |= _room(key, FLAGS + body, field=f"id = {IDS.get(key, 32009)}")
         got = [f.text for f in _files(out, TOWN + night)(tmp_path / str(n)) if "the player can walk out of it" in f.text]
-        assert len(got) == 1 and f"these doors lead back into lane as it was: {named}. Shut them" in got[0] and "A row takes one flag: the time between two changes needs one of its own" in got[0], got
+        assert len(got) == 1 and f"these doors lead back into lane as it was: {named}. Shut them for that time, or" in got[0], got
+        assert "A row takes one flag: the time between two changes needs one of its own" in got[0], got
+    shed = TOWN + night.replace('exits = { to_start = ["start", 2] }', 'exits = { to_start = ["start", 2], to_shed = ["shed", 1] }') + _row("shed", 'exits = { out = ["lane", 4] }', fid=32010)
+    got = [f.text for f in _files({}, shed)(tmp_path / "shed") if "the player can walk out of it" in f.text]
+    assert len(got) == 1 and ", shed.out. Shut them for that time" in got[0] and "(not the only way out of a room, or the party is locked in: shut lane_night's own door into it instead, to_shed)" in got[0], got
 
 
 def test_until_when_a_door_leads_into_the_old_light(tmp_path):

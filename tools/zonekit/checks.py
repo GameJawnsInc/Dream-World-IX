@@ -681,7 +681,8 @@ def check_setters(zone, files):
     for b in (b for b in zone.beats if b.get("room") in files):
         k, played = b["room"], sets[b["room"]] & {*_list(b.get("sets"))}                          # the file does its part of the beat; or every room has its file, and one sets the flag
         for flag in _list(b.get("clears")):
-            if files[k].number(flag) not in falls and (played or _finished(zone, files) and files[k].number(flag) in rises):
+            numbers = {doors.number(flag) for doors in files.values()}                             # one file may give the name, and another write the bare number
+            if not numbers & falls and (played or _finished(zone, files) and numbers & rises):
                 yield Finding("warning", f"flag {flag}", f"the beat {b.get('id')} ({k}) clears it, says the plan, and no room's file does: it stays set for good. Clear it where that beat plays "
                                                          f"(set_flags = [{{ flag = \"{flag}\", value = 0 }}])")
     for flag in zone.when:
@@ -768,7 +769,7 @@ def check_beats(zone, story=None):
     for step, flags in zip(zone.told, zone.begins):
         for room in sorted(step.rooms) if step.beat is None and step.id not in zone.guessed else ():             # it may play in what it makes of its room itself
             if not R.there(zone, room, (flags | {*step.sets}) - {*step.clears}):
-                yield from misplaced(f"scene {step.id}", room, flags, flags)
+                yield from misplaced(f"scene {step.id}", room, flags, flags | set_by_story | unsaid)
     got = {by_name.get(part.get("room")) for scene in (story or {}).get("scene", []) for part in scene.get("part", [])}
     for i, b in enumerate(zone.beats):
         where, room = f"beat {b.get('id', i + 1)}", b.get("room")
@@ -903,9 +904,11 @@ def check_scene_rooms(zone, files, walked):
                         old.setdefault(door, "")
                     elif to not in (None, of) and old.get(door) == "":
                         old[door] = f" (until {zone.rooms[to].get('from')} is set)"
+        only = [ex for ex, (dst, _ent) in zone.rooms[key]["exits"].items() if dst in zone.rooms and {zone.base(d) for d, _e in zone.rooms[dst]["exits"].values()} == {of}]
         if old:
             yield Finding("note", key, f"the player can walk out of it, and while it is there these doors lead back into {of} as it was: {', '.join(door + until for door, until in old.items())}. "
-                                       "Shut them for that time, or take by_scene out and they turn to it" + (f". {ONE_FLAG}" if any(old.values()) else ""))
+                                       "Shut them for that time" + (f" (not the only way out of a room, or the party is locked in: shut {key}'s own door into it instead, {', '.join(only)})" if only else "")
+                                       + ", or take by_scene out and they turn to it" + (f". {ONE_FLAG}" if any(old.values()) else ""))
 
 
 def check_hours(zone, files, walked):
@@ -923,8 +926,8 @@ def check_hours(zone, files, walked):
                     then.setdefault(ex, f", until {zone.rooms[to].get('from')} is set")
         if old:
             yield Finding("note", key, f"its light is {light}, and its open doors lead into rooms that still have the {was} from before: "
-                                       f"{', '.join(f'{ex} ({to}{then.get(ex, str())})' for ex, to in old.items())}. Shut them for that time, with a line that says why, or give those rooms a later "
-                                       "state in the new light" + (". Until a flag: name the later room in this room's exits, and the door's row waits for that flag" if then else ""))
+                                       f"{', '.join(f'{ex} ({to}{then.get(ex, str())})' for ex, to in old.items())}. Shut them for that time, with a line that says why (not the one by which the "
+                                       "story goes on), or give those rooms a later state in the new light" + (". Until a flag: name the later room in this room's exits, and the door's row waits for that flag" if then else ""))
 
 
 def check_way_on(zone, files):
@@ -935,7 +938,7 @@ def check_way_on(zone, files):
         near = R.reach(zone, here, flags, aside, shut=lambda room, door, flags: files[room].gate(door, flags) is True, rides=lambda room, flags: files[room].rides(flags, scenes=True))
         if not step.rooms & near and any(R.there(zone, k, flags) for k in step.rooms):              # else ``check_beats`` has said so
             yield Finding("warning", f"{'scene' if step.beat is None else 'beat'} {step.id or step.beat}", f"plays in {' and '.join(sorted(step.rooms))}, and nobody can get there from where the story "
-                          f"is before it ({', '.join(sorted(near - {*aside}))}): every door on the way is shut by then, or opens only later")
+                          f"is before it ({', '.join(sorted(near - {*aside}))}): every door on the way is shut by then, or opens only later, and no scene ends there (then_warp)")
         after = (flags | {*step.sets}) - {*step.clears}
         here = {to for k in step.rooms for to in files[k].left(after - flags, flags - after)} | (near if not step.rooms or step.rooms & {*aside} else set())      # a scene brings it back
 

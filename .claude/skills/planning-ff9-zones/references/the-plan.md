@@ -159,8 +159,8 @@ the most afterwards:
   one scene uses). One gate or one lamp can be a painted piece that a flag switches instead:
   [what-a-room-can-do.md](what-a-room-can-do.md), *State*. Decide early how many later rooms the story can afford, and paint
   each in the same sitting as its base room. A new hour of the day changes every room the party can still enter: shutting doors
-  for that stretch, with a line that says why, is cheaper than painting them all again. The check lists the open doors that lead
-  from the new light into the old, and says until which flag.
+  for that stretch, with a line that says why, is cheaper than painting them all again (all but the one by which the story goes
+  on). The check lists the open doors that lead from the new light into the old, and says until which flag.
 - **Every door that leads to the old room turns to the new one** once the flag in `from` is set, by the same entrance. The plan
   needs no second door and the ground plan no second zone: in the game it is one `[[gateway]]` with a `later` row
   ([what-a-room-can-do.md](what-a-room-can-do.md), *Ways through*). `zone.py rooms` writes the rows into new rooms' files; in
@@ -184,7 +184,8 @@ the most afterwards:
   has a door to needs nothing. One doorway that opens later, into a room that has another way in, has no place in the plan: give
   it a `[[gateway]]` row with `requires_flag` in the `field.toml` of the room it stands in, for nothing asks for it.
 - **A later room that only a scene enters** says `by_scene = true`, and no door turns to it. If the player can walk out of it,
-  the doors back lead into the room as it was: shut them for that time (the check names them).
+  the doors back lead into the room as it was: shut them for that time. Where such a door is a room's only way out, shut the later
+  room's own door into it instead, or the party is locked in. The check names both.
 - **A scene that takes the party to another room says where they come in** (`then_entrance`:
   [what-a-room-can-do.md](what-a-room-can-do.md), section 9, 2). An entrance that no door uses goes into that room's
   `scene_entrances`, or its ground plan has no spot for it.
