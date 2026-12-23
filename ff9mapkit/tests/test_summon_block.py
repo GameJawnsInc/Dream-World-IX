@@ -202,9 +202,43 @@ def test_validate_blocks_indexes_multiple():
     assert any(p.startswith("[[summon]] #1") and "needs a `donor`" in p for p in problems)
 
 
-def test_lint_notes_emit_the_vfx1_reminder():
+def test_lint_notes_name_both_effect_columns():
+    """The game plays Vfx2 on most casts after a summon's first, so vfx1 alone shows the old summon."""
     notes = summon.lint_notes([{"donor": 227, "model": "m.fbx", "private_ef": 84}])
-    assert any("vfx1" in n and "private_ef=84" in n and "MUST NOT edit Actions.csv" in n for n in notes)
+    assert any("vfx1 = 84 and vfx2 = 84" in n and "[[battle_action]]" in n for n in notes)
+    assert not any("skill" in n or "actiondelta" in n for n in notes)     # nothing a docs reader lacks
+
+
+def test_lint_notes_are_silent_once_an_ability_in_the_file_casts_it():
+    block = {"donor": 227, "model": "m.fbx", "private_ef": 84}
+    both = {"action": "Bahamut", "vfx1": 84, "vfx2": 84}
+    assert summon.lint_notes([block], {"battle_action": [both]}) == []
+    minted = {"playable": [{"abilities": {"command1": {"abilities": [both]}}}]}
+    assert summon.lint_notes([block], minted) == []
+    half = summon.lint_notes([block], {"battle_action": [{"action": "Bahamut", "vfx1": 84}]})
+    assert len(half) == 1 and "not vfx2 = 84" in half[0]
+    other = summon.lint_notes([block], {"battle_action": [{"action": "Fire", "vfx1": 80, "vfx2": 80}]})
+    assert len(other) == 1 and "no ability in this file" in other[0]
+
+
+def test_lint_hands_the_battle_actions_to_the_summon_notes(tmp_path):
+    """The call site: lint_all passes the whole field, not only its [[summon]] blocks."""
+    from ff9mapkit import build
+    head = '[field]\nid = 30990\nname = "T"\n\n[[summon]]\ndonor = 227\nmodel = "m.fbx"\nprivate_ef = 84\n'
+    p = tmp_path / "t.field.toml"
+    for tail, want in (("", True), ('\n[[battle_action]]\naction = "Bahamut"\nvfx1 = 84\nvfx2 = 84\n', False)):
+        p.write_text(head + tail, encoding="utf-8")
+        notes = build.lint_all(build.FieldProject.load(p)).logic
+        assert any("casts this summon" in n for n in notes) is want, notes
+
+
+def test_lint_notes_warn_about_a_donor_that_is_not_a_summon():
+    wired = {"battle_action": [{"vfx1": 84, "vfx2": 84}]}
+    notes = summon.lint_notes([{"donor": 100, "model": "m.fbx", "private_ef": 84}], wired)
+    assert len(notes) == 1 and "donor 100 is not one of the game's summons" in notes[0]
+    assert "227 Bahamut__Full" in notes[0]
+    for ok in ({"donor": 405}, {"donor": "Odin__Full"}, {"donor": 100, "sequence": "a.seq"}):
+        assert summon.lint_notes([{"model": "m.fbx", "private_ef": 84, **ok}], wired) == [], ok
 
 
 def test_lint_notes_omitted_private_ef_shows_auto_not_the_bench_constant():
@@ -213,7 +247,7 @@ def test_lint_notes_omitted_private_ef_shows_auto_not_the_bench_constant():
     notes = summon.lint_notes([{"donor": 227, "model": "m.fbx"}])   # no private_ef
     vfx1 = next(n for n in notes if "vfx1" in n)
     assert "<auto>" in vfx1
-    assert "private_ef=84" not in vfx1
+    assert "84" not in vfx1
 
 
 def test_lint_notes_flag_ignored_cross_lane_keys():
@@ -310,9 +344,15 @@ def test_lint_notes_omitted_short_private_ef_shows_auto():
     assert "<auto>" in vfx2
 
 
-def test_lint_notes_no_short_reminder_without_short_sequence():
-    notes = summon.lint_notes([{"donor": 227, "model": "m.fbx", "private_ef": 84}])
-    assert not any("vfx2" in n for n in notes)
+def test_lint_notes_a_short_cast_owns_vfx2():
+    """With its own short cast, vfx2 belongs to short_private_ef: the first note must not claim it for the
+    full one. Without a short cast there is no short_private_ef to speak of."""
+    block = {"donor": 227, "model": "m.fbx", "sequence": "a.seq", "short_sequence": "b.seq",
+             "roll_mp": 24, "roll_command": 46, "roll_ability": 195, "private_ef": 84, "short_private_ef": 91}
+    assert "vfx2" not in summon.lint_notes([block])[0]
+    assert summon.lint_notes([block], {"battle_action": [{"vfx1": 84, "vfx2": 91}]}) == []
+    plain = summon.lint_notes([{"donor": 227, "model": "m.fbx", "private_ef": 84}])
+    assert not any("short_private_ef" in n for n in plain)
 
 
 def _has(problems, needle) -> bool:

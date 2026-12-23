@@ -206,7 +206,9 @@ def test_arm_updates_apply_via_coop_writer():
 def test_lint_emits_model_and_vfx1_reminder():
     probs = D.lint_spec({"donor": 227, "private_ef": 84})
     assert any("needs a" in p and "model" in p for p in probs)
-    assert any("vfx1" in p for p in probs)
+    assert any("vfx1 = 84 and vfx2 = 84" in p for p in probs)
+    short = D.cast_reminder({"private_ef": 84, "short_sequence": "b.seq"})
+    assert "vfx1 = 84" in short and "vfx2" not in short          # the short cast owns vfx2
 
 
 def test_ledger_revert_round_trip(tmp_path):
@@ -517,6 +519,10 @@ def test_overlay_manifest_shape():
     assert man["FBX"][0]["Path"] == "GEO_MON_B0_M201"           # bare GEO name (Hop 4/5)
     assert man["FBX"][0]["Animations"] == [{"Path": "Animations/6201/0"}, {"Path": "Animations/6201/1"}]
     assert D._sfxmodel_manifest(spec, [])["FBX"][0].get("Animations") is None
+    # the default hold keeps the (0,180,180) baseline: the engine writes eulerAngles raw every frame, so a
+    # zero rotation shows the model upside down
+    (rot,) = man["FBX"][0]["Rotation"]
+    assert [rot[k + a] for k in ("Origin", "Destination") for a in "XYZ"] == ["0", "180", "180"] * 2
 
 
 def test_cli_block_builder_resolves_a_name_donor(tmp_path):
@@ -700,3 +706,249 @@ def test_the_suite_pins_the_summon_folder():
     assert SX.DEFAULT_OUT_DIR == pinned
     assert rescore.STAGING_BASE.parent == pinned and reskin.STAGING_BASE.parent == pinned
     assert pinned not in (SX.LEGACY_OUT_DIR, provision._user_dir("summons"))
+
+
+# ------------------------------------------------- the ini goes back by section, and undo reaches the start
+
+_INI_CASES = {
+    "no section": "[Other]\nFoo = 1\n",
+    "at the end": "[Other]\nFoo = 1\n\n[SfxHybrid]\nEnabled = 0\n",
+    "in the middle, few keys": "[SfxHybrid]\n; mine\nEnabled = 0\n\n; about Other\n[Other]\nFoo = 1\n",
+    "twice": "[SfxHybrid]\nEnabled = 0\n[Other]\nFoo = 1\n[SfxHybrid]\nLog = 0\n",
+}
+
+
+@pytest.mark.parametrize("nl", ["\n", "\r\n"], ids=["LF", "CRLF"])
+@pytest.mark.parametrize("case", list(_INI_CASES))
+def test_only_the_sfxhybrid_section_goes_back(case, nl):
+    from ff9mapkit import coop
+    sec = D.SFXHYBRID_SECTION
+    before = _INI_CASES[case].replace("\n", nl)
+    armed = coop.update_ini_section(before, sec, D.sfxhybrid_updates(D.normalize_spec(_ARM_SPEC)))
+    assert armed != before
+    blocks = D.ini_section_blocks(before, sec)
+    assert D.restore_ini_section(armed, sec, blocks) == before
+    edited = armed.replace("Foo = 1", "Foo = 2")
+    assert D.restore_ini_section(edited, sec, blocks) == before.replace("Foo = 1", "Foo = 2")
+
+
+def test_the_ini_restore_keeps_what_was_added_after_the_section():
+    from ff9mapkit import coop
+    sec, before = D.SFXHYBRID_SECTION, "[Other]\nFoo = 1\n"
+    armed = coop.update_ini_section(before, sec, D.sfxhybrid_updates(D.normalize_spec(_ARM_SPEC)))
+    back = D.restore_ini_section(armed + "\n\n; a new one\n[New]\nA = 1\n", sec, [])
+    assert sec not in back and back.startswith(before) and back.endswith("; a new one\n[New]\nA = 1\n")
+    # the section deleted by hand after arming: nothing to remove, and an older one comes back
+    assert D.restore_ini_section(before, sec, []) == before
+    assert D.restore_ini_section(before, sec, [["[SfxHybrid]", "Enabled = 0"]]) == \
+        before + "\n[SfxHybrid]\nEnabled = 0"
+
+
+def _hybrid_install(tmp_path, monkeypatch, ini: bytes) -> Path:
+    game = _fake_install(tmp_path, {"x64": b"STUB-PLUGIN"})
+    _pin(monkeypatch, x64=b"STUB-PLUGIN")
+    (game / "Memoria.ini").write_bytes(ini)
+    seq = game / "StreamingAssets" / "Data" / "SpecialEffects" / "ef500" / "PlayerSequence.seq"
+    seq.parent.mkdir(parents=True)
+    seq.write_text(_DONOR_SEQ, encoding="utf-8")
+    return game
+
+
+def _deploy_hybrid(tmp_path, game, model: bytes, **k) -> str:
+    fbx = tmp_path / "m.fbx"
+    fbx.write_bytes(model)
+    arm = k.pop("arm", False)
+    block = {"donor": 500, "model": str(fbx), "id": 6201, "private_ef": 84, "lane": "hybrid", **k}
+    return D.deploy(block, game=str(game), mod_root=str(tmp_path / "mod"), arm=arm,
+                    out=lambda *a, **kw: None)["revert_script"]
+
+
+def _run(script):
+    rc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    assert rc.returncode == 0, rc.stderr
+
+
+def _mod_files(tmp_path) -> dict:
+    mod = tmp_path / "mod"
+    return {p.relative_to(mod).as_posix(): p.read_bytes() for p in mod.rglob("*")
+            if p.is_file() and not p.relative_to(mod).parts[0].startswith(".") and p.suffix != ".lock"}
+
+
+def test_a_revert_keeps_the_other_ini_settings_changed_since_arming(tmp_path, monkeypatch):
+    """The whole ini used to be copied back, so any setting changed after arming was lost. CRLF and a byte
+    that is not UTF-8 survive the arm and the revert."""
+    game = _hybrid_install(tmp_path, monkeypatch, b"[Graphics]\r\nDiorama = 1\r\n; caf\xe9\r\n")
+    ini = game / "Memoria.ini"
+    script = _deploy_hybrid(tmp_path, game, b"ONE", arm=True)
+    assert b"[SfxHybrid]\r\nEnabled = 1\r\n" in ini.read_bytes() and b"\xe9" in ini.read_bytes()
+    ini.write_bytes(ini.read_bytes().replace(b"Diorama = 1", b"Diorama = 0"))
+    _run(script)
+    assert ini.read_bytes() == b"[Graphics]\r\nDiorama = 0\r\n; caf\xe9\r\n"
+
+
+def test_three_deploys_of_one_id_revert_to_before_the_first(tmp_path, monkeypatch):
+    """Each deploy used to overwrite the script with one that only knew itself: the model, the host .seq and
+    the 3DModel line stayed, and a re-import after arming forgot the ini. The arm is in the MIDDLE here, and
+    the last deploy uses another name and another private effect."""
+    game = _hybrid_install(tmp_path, monkeypatch, b"[Other]\nFoo = 1\n")
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "DictionaryPatch.txt").write_bytes(b"3DModel 6100 GEO_MON_B0_M100\n")
+    old_seq = mod / "StreamingAssets" / "Data" / "SpecialEffects" / "ef084" / "PlayerSequence.seq"
+    old_seq.parent.mkdir(parents=True)
+    old_seq.write_bytes(b"THE USER'S OWN")
+    before = _mod_files(tmp_path)
+    _deploy_hybrid(tmp_path, game, b"ONE")
+    _deploy_hybrid(tmp_path, game, b"TWO", arm=True)
+    script = _deploy_hybrid(tmp_path, game, b"THREE", name="GEO_MON_B0_M777", private_ef=91)
+    assert _mod_files(tmp_path) != before and b"SfxHybrid" in (game / "Memoria.ini").read_bytes()
+    _run(script)
+    assert _mod_files(tmp_path) == before
+    assert (game / "Memoria.ini").read_bytes() == b"[Other]\nFoo = 1\n"
+
+
+def test_two_arms_in_one_second_still_revert_to_before_the_first(tmp_path, monkeypatch):
+    """The ini backup's name has a one-second stamp, so the second arm overwrites the first backup. The old
+    section travels in the plan instead."""
+    from ff9mapkit import coop
+    ini = b"[SfxHybrid]\nEnabled = 0\nEffectId = 1\n"
+    game = _hybrid_install(tmp_path, monkeypatch, ini)
+
+    def one_backup(path):
+        b = path.with_name("Memoria.ini.coop-bak-same")
+        b.write_bytes(path.read_bytes())
+        return b
+    monkeypatch.setattr(coop, "_backup_ini", one_backup)
+    _deploy_hybrid(tmp_path, game, b"ONE", arm=True)
+    _run(_deploy_hybrid(tmp_path, game, b"TWO", arm=True))
+    assert (game / "Memoria.ini").read_bytes() == ini
+
+
+def test_a_revert_that_was_run_is_not_carried_into_the_next_deploy(tmp_path, monkeypatch):
+    game = _hybrid_install(tmp_path, monkeypatch, b"[Other]\nFoo = 1\n")
+    _run(_deploy_hybrid(tmp_path, game, b"ONE", arm=True))
+    # after the undo, somebody else puts a model at that path and sets the section up by hand
+    fbx = tmp_path / "mod" / "StreamingAssets/Assets/Resources/Models/3/6201/6201.fbx"
+    fbx.parent.mkdir(parents=True)
+    fbx.write_bytes(b"SOMEBODY ELSE'S")
+    (game / "Memoria.ini").write_bytes(b"[SfxHybrid]\nEnabled = 1\n")
+    script = _deploy_hybrid(tmp_path, game, b"TWO")
+    assert fbx.read_bytes() == b"TWO"
+    _run(script)
+    assert fbx.read_bytes() == b"SOMEBODY ELSE'S"
+    assert (game / "Memoria.ini").read_bytes() == b"[SfxHybrid]\nEnabled = 1\n"
+
+
+def _as_old_script(script):
+    """Rewrite a generated script's plan the way the kit wrote it before the token existed."""
+    import json
+    p = Path(script)
+    plan = D._read_revert_plan(p)
+    old = {"files": plan["files"], "dict_line": (plan["dict_lines"] or [None])[0],
+           "dict_path": plan["dict_path"], "ini_path": plan["ini_path"], "ini_backup": plan["ini_backup"],
+           "sfxhybrid_section": "SfxHybrid", "kit": plan["kit"], "mod_root": plan["mod_root"]}
+    p.write_text(f"PLAN = json.loads({json.dumps(old)!r})\n", encoding="utf-8")
+
+
+def test_an_older_kits_revert_script_is_carried_too(tmp_path, monkeypatch):
+    game = _hybrid_install(tmp_path, monkeypatch, b"[Other]\nFoo = 1\n")
+    first = _deploy_hybrid(tmp_path, game, b"ONE", arm=True)
+    _as_old_script(first)
+    _run(_deploy_hybrid(tmp_path, game, b"TWO"))
+    assert not [k for k, v in _mod_files(tmp_path).items() if v]        # an empty DictionaryPatch may stay
+    assert (game / "Memoria.ini").read_bytes() == b"[Other]\nFoo = 1\n"
+    # ...and one whose files are already back in place counts as run
+    files = [["gone.fbx", None]]
+    assert D._was_reverted({"files": files}, [("gone.fbx", None)]) is True
+    assert D._was_reverted({"files": files}, [("gone.fbx", __file__)]) is False
+    # ...the ini too, when that script had armed it
+    ini, bak = tmp_path / "Memoria.ini", tmp_path / "Memoria.ini.bak"
+    bak.write_bytes(b"[SfxHybrid]\nEnabled = 0\n")
+    old = {"files": files, "ini_path": str(ini), "ini_backup": str(bak)}
+    ini.write_bytes(b"[A]\nB = 1\n[SfxHybrid]\nEnabled = 0\n\n; more\n")
+    assert D._was_reverted(old, [("gone.fbx", None)]) is True
+    ini.write_bytes(b"[SfxHybrid]\nEnabled = 1\n")
+    assert D._was_reverted(old, [("gone.fbx", None)]) is False
+    assert D._was_reverted({**old, "ini_backup": None}, [("gone.fbx", None)]) is False
+    ini.write_bytes(b"[SfxHybrid]\nEnabled = 0\n")
+    assert D._was_reverted({**old, "ini_backup": None}, [("gone.fbx", None)]) is True
+
+
+def test_a_revert_script_of_another_mod_folder_is_not_carried(tmp_path):
+    """A copied install brings the scripts along, and their paths point at the original."""
+    a, b = tmp_path / "a", tmp_path / "b"
+    for m in (a, b):
+        m.mkdir()
+    led = D._Ledger(tmp_path / ".bak", mod_root=a)
+    led.write_bytes(a / "x.txt", b"1")
+    led.write_revert_script(tmp_path / "rev", "6201")
+    led2 = D._Ledger(tmp_path / ".bak", mod_root=b)
+    led2.write_bytes(b / "x.txt", b"1")
+    plan = D._read_revert_plan(led2.write_revert_script(tmp_path / "rev", "6201"))
+    assert plan["files"] == [[str(b / "x.txt"), None]]
+
+
+def _ledger_deploy(tmp_path, mod, files) -> Path:
+    led = D._Ledger(tmp_path / ".bak", mod_root=mod)
+    for name, data in files.items():
+        led.write_bytes(mod / name, data)
+    return led.write_revert_script(tmp_path / "rev", "6201")
+
+
+def test_a_file_the_user_put_there_between_two_deploys_comes_back(tmp_path):
+    """The undo used to delete it (or restore what was there before the first deploy)."""
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "old.seq").write_bytes(b"BEFORE")
+    _ledger_deploy(tmp_path, mod, {"m.fbx": b"v1", "old.seq": b"v1", "same.png": b"v1"})
+    (mod / "m.fbx").write_bytes(b"USER")
+    (mod / "old.seq").write_bytes(b"USER TOO")
+    _run(_ledger_deploy(tmp_path, mod, {"m.fbx": b"v2", "old.seq": b"v2", "same.png": b"v2"}))
+    assert {p.name: p.read_bytes() for p in mod.iterdir()} == {"m.fbx": b"USER", "old.seq": b"USER TOO"}
+
+
+def test_a_file_only_the_first_deploy_wrote_is_left_alone_once_somebody_replaced_it(tmp_path):
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    _ledger_deploy(tmp_path, mod, {"m.fbx": b"v1", "gone.png": b"v1", "stale.png": b"v1"})
+    (mod / "gone.png").write_bytes(b"USER")
+    _run(_ledger_deploy(tmp_path, mod, {"m.fbx": b"v2"}))
+    assert {p.name: p.read_bytes() for p in mod.iterdir()} == {"gone.png": b"USER"}
+
+
+@pytest.mark.parametrize("arm_again", [False, True])
+def test_an_older_kits_armed_script_is_carried_when_only_the_ini_differs(tmp_path, monkeypatch, arm_again):
+    """summon-import, then summon-deploy --arm of the same model: every file the second script restores already
+    equals its copy, so it looked as if it had been run, and undoing left the hybrid lane switched on."""
+    game = _hybrid_install(tmp_path, monkeypatch, b"[Other]\nFoo = 1\n")
+    ini = game / "Memoria.ini"
+    from ff9mapkit import coop
+    count = iter(range(9))
+
+    def own_backup(path):               # the real names have a one-second stamp, and an old script needs its file
+        b = path.with_name(f"Memoria.ini.bak-{next(count)}")
+        b.write_bytes(path.read_bytes())
+        return b
+    monkeypatch.setattr(coop, "_backup_ini", own_backup)
+    Path(_deploy_hybrid(tmp_path, game, b"ONE")).unlink()        # an older kit forgot the first deploy
+    _as_old_script(_deploy_hybrid(tmp_path, game, b"ONE", arm=True))
+    assert b"Enabled = 1" in ini.read_bytes()
+    _run(_deploy_hybrid(tmp_path, game, b"TWO", arm=arm_again))
+    assert ini.read_bytes() == b"[Other]\nFoo = 1\n"
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_the_shared_ability_file_never_goes_back_over_somebody_elses_edit(tmp_path, foreign):
+    mod = tmp_path / "mod"
+    f = mod / "AbilityFeatures.txt"
+    mod.mkdir()
+    f.write_bytes(b"base")
+    one = D._Ledger(tmp_path / ".bak", mod_root=mod)
+    one.write_bytes(f, b"base+roll")
+    one.write_revert_script(tmp_path / "rev", "6201")
+    if foreign:
+        f.write_bytes(b"base+roll+field")
+    two = D._Ledger(tmp_path / ".bak", mod_root=mod)
+    two.write_bytes(f, b"base+roll2")
+    _run(two.write_revert_script(tmp_path / "rev", "6201"))
+    assert f.read_bytes() == (b"base+roll+field" if foreign else b"base")

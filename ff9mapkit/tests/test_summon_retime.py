@@ -1730,7 +1730,8 @@ def test_cli_deploy_dry_run_writes_only_under_the_dry_run_folder(tmp_path, capsy
     capsys.readouterr()
     assert _cli("revert", "--ef", 999, "--out", stage / "dry-run") == 0
     assert sorted(set(_manifest(tmp_path)) - set(before)) == [
-        "stage/dry-run/%s_999.py" % T.DEPLOY_REVERT_PREFIX]
+        "stage/dry-run/%s_999.py" % T.DEPLOY_REVERT_PREFIX,
+        "stage/dry-run/%s_999.py.reverted" % T.DEPLOY_REVERT_PREFIX]      # it has run (ledger rule 7)
 
 
 def test_cli_revert_after_a_deploy_into_a_tmp_mod_folder_restores_it(tmp_path, capsys):

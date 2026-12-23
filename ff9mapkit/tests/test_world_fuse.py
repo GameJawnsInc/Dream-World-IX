@@ -197,6 +197,27 @@ def test_fuse_real_two_island_layout():
     assert not fg2["ok"] and any(b["b"].startswith("blocked:sea1") for b in fg2["bad"])
 
 
+def _continent_v1() -> list:
+    import tomllib
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "examples" / "continent-v1" / "continent_v1.toml"
+    return tomllib.loads(p.read_text(encoding="utf-8"))["placement"]
+
+
+def test_the_continent_example_keeps_the_land_fit_gate_on():
+    """Island C carried land_margin = 0, which switched off the gate that says its land is cut open at the block's
+    east edge: you saw the sky through a 15-unit hole."""
+    assert [r["cell"] for r in _continent_v1() if r.get("land_margin", 1.0) <= 0] == []
+
+
+@pytest.mark.skipif(not _game_ready(), reason="needs the FF9 install + UnityPy")
+def test_the_continent_examples_beach_island_fits_its_block():
+    c = next(r for r in _continent_v1() if r["donor"] == [7, 17])
+    out = FU.fuse_layout("UNUSED", [{"cell": tuple(c["cell"]), "donor": (7, 17), "size": tuple(c["size"]),
+                                     "shift": tuple(float(v) for v in c.get("shift", (0, 0)))}], dry_run=True)
+    assert out["clean"] is True, out["fuse_gates"]
+
+
 def test_the_after_walk_reads_only_the_files_a_step_moved(tmp_path, monkeypatch):
     """world-fuse hashes the WorldMap tree before and after each row (the drift gate and the step attribution), and
     the after walk read all 2,000 files again: 1 s a row, and 9-11 s on a fresh draft's (PERF.md 5, K5). A file

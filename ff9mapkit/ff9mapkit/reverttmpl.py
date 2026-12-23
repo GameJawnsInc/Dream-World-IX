@@ -43,11 +43,26 @@ def _same_folder(a, b) -> bool:
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
-def revert_game(script) -> "tuple[Path | None, bool]":
-    """``(game folder a generated revert acts on, whether the script records it)``.
+def _default_install() -> "Path | None":
+    """The install this machine resolves WITHOUT ``$FF9_GAME_PATH`` (the saved ``game_path``, else auto-detect:
+    ``config.find_game_path``'s order minus the variable), or ``None``."""
+    from . import config as C
+    saved = C._read_user_config().get("game_path")
+    if saved and Path(saved).is_dir():
+        return Path(saved).resolve()
+    for c in C._registry_candidates() + C._steam_library_candidates() + C._fallback_candidates():
+        if C._is_ff9_root(c):
+            return c.resolve()
+    return None
 
-    A script from before the recorded path resolves the DEFAULT install when it runs, so that is its answer
-    (``None`` when no install resolves). Read from the source; the script is never executed."""
+
+def revert_game(script) -> "tuple[Path | None, bool]":
+    """``(game folder a generated revert belongs to, whether the script records it)``.
+
+    A script from before the recorded path belongs to the DEFAULT install. ``$FF9_GAME_PATH`` does not decide that:
+    it may name a test install for this one deploy, which then ran and overwrote the real install's only undo. Where
+    nothing but the variable names an install, it is the default (``None`` when no install resolves at all). Read
+    from the source; the script is never executed."""
     try:
         tree = ast.parse(Path(script).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError):
@@ -57,6 +72,9 @@ def revert_game(script) -> "tuple[Path | None, bool]":
                 and isinstance(n.value, ast.Call) and getattr(n.value.func, "id", None) == "Path"
                 and n.value.args and isinstance(n.value.args[0], ast.Constant)):
             return Path(n.value.args[0].value), True
+    default = _default_install()
+    if default is not None:
+        return default, False
     from .config import ConfigError, find_game_path
     try:
         return find_game_path(), False

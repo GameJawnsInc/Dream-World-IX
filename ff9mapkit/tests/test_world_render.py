@@ -270,3 +270,33 @@ def test_water_parts_take_their_engine_textures(tmp_path):
     assert R.tex_for("Stream", site, cache)[0, 0].tolist() == [40, 50, 60, 255]
     assert R.tex_for("Falls", site, cache) is None                      # absent -> magenta in the raster
     assert {"Stream", "River", "RiverJoint", "Falls"} <= set(R.PARTS)
+
+
+def test_water_without_moguri_takes_the_games_own_textures(tmp_path, monkeypatch):
+    """An install without MoguriMain drew every sea magenta: the same names are in the game's own p0data3.bin."""
+    from types import SimpleNamespace
+    from PIL import Image
+    from ff9mapkit import extract as FX
+    opened = []
+
+    def obj(rgb):
+        return SimpleNamespace(read=lambda: SimpleNamespace(image=Image.new("RGB", (4, 4), rgb)))
+    env = SimpleNamespace(container={"assets/resources/worldmap/textures/10_64_0_0.png": obj((1, 2, 3)),
+                                     "assets/resources/worldmap/textures/11_128_0_0.png": obj((4, 5, 6)),
+                                     "assets/resources/worldmap/materials/11_0_192.png": obj((7, 8, 9))})
+    monkeypatch.setattr(FX, "_load_env", lambda path: opened.append(path) or env)
+    cache: dict = {}
+    site = R.RenderSite(cells=(), game=tmp_path)
+    assert R.tex_for("Sea1", site, {}) is None and not opened          # no bundle either: magenta, no crash
+    (tmp_path / "StreamingAssets").mkdir()
+    (tmp_path / "StreamingAssets" / "p0data3.bin").write_bytes(b"")
+    assert R.tex_for("Sea1", site, cache)[0, 0].tolist() == [1, 2, 3, 255]
+    assert R.tex_for("Falls", site, cache)[0, 0].tolist() == [7, 8, 9, 255]
+    n = len(opened)
+    R.tex_for("Sea1", site, cache)
+    assert n == len(opened) == 2, "read once, then from the cache"
+    assert R.tex_for("Sea2", site, cache) is None                      # not in the bundle
+    loose = site.resolved().water_texdir
+    loose.mkdir(parents=True)
+    Image.new("RGBA", (4, 4), (10, 20, 30, 255)).save(loose / "11_128_0_0.png")
+    assert R.tex_for("River", site, cache)[0, 0].tolist() == [10, 20, 30, 255], "a loose PNG still wins"

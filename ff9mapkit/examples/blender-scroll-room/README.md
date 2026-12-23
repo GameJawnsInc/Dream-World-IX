@@ -2,12 +2,12 @@
 
 The hard-won lesson: **a re-used `.blend` can carry a camera posed by an older add-on version**,
 which silently mis-scales. So always start a scrolling room from a **new** `.blend` and **Pose the
-camera fresh**. This checklist is the known-good path (add-on **v0.9.37**, the version this kit ships).
+camera fresh**. This checklist is the known-good path (add-on **v0.9.38**, the version this kit ships).
 
 ## 0. One-time
 From the repo root:
 ```
-py ff9mapkit/blender/build_addon.py          # -> ff9mapkit/blender/dist/ff9mapkit_blender-0.9.37.zip
+py ff9mapkit/blender/build_addon.py          # -> ff9mapkit/blender/dist/ff9mapkit_blender-0.9.38.zip
 py -m pip install -e ff9mapkit               # so `ff9mapkit build ...` works anywhere
 ```
 In Blender: **Edit ▸ Preferences ▸ Get Extensions ▸ ▾ ▸ Install from Disk…** → pick that zip →

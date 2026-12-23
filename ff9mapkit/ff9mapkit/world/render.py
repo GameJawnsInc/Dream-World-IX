@@ -90,8 +90,8 @@ def _require_numpy():
 class RenderSite:
     """Where to read deployed block meshes from. ``game=None`` resolves the
     install via ``config.find_game_path``; ``water_texdir=None`` derives the
-    Moguri loose worldmap texture dir under it (missing dir -> water parts
-    render magenta, harmless for geometry checks). ``mod_root`` reads the overrides from a folder laid out as a
+    Moguri loose worldmap texture dir under it (a PNG missing there is read
+    from the game's own bundle, :func:`_bundle_texture`). ``mod_root`` reads the overrides from a folder laid out as a
     mod folder ANYWHERE (a scratch build outside the install), in place of ``game / mod_folder``; stock still reads
     from the install. Cells may be UNWRAPPED columns (the world is an x-torus): a cell renders at its own unwrapped
     origin and reads the files and prefab of its wrapped label, so a site across the 23|0 seam renders whole.
@@ -163,9 +163,28 @@ PRESETS = {"bench-vshore": (BENCH_VSHORE, BENCH_VIEWS)}
 _TEX: dict = {}
 
 
+def _bundle_texture(game, rel):
+    """The game's own ``worldmap/<rel>.png`` as a PIL image, from ``p0data3.bin``: what an install without Moguri
+    draws. None when the bundle or the texture cannot be read (the part then draws magenta)."""
+    path = Path(game) / "StreamingAssets" / "p0data3.bin"
+    if not path.is_file():
+        return None
+    from ..extract import _load_env, env_lock
+    want = f"assets/resources/worldmap/{rel}.png"
+    try:
+        with env_lock:                                       # held over the read: a cached env is not thread-safe
+            for key, obj in _load_env(str(path)).container.items():
+                if (key or "").lower() == want:
+                    return obj.read().image.convert("RGBA")
+    except Exception:                                        # noqa: BLE001 -- no UnityPy / an odd bundle
+        pass
+    return None
+
+
 def tex_for(part, site: RenderSite, cache: dict | None = None):
     """(H,W,4) uint8 RGBA or None. Terrain/Object via the kit's engine-resolved
-    loader; water parts via the per-name frame-0 Moguri loose PNGs."""
+    loader; water parts via the per-name frame-0 loose PNGs (Moguri), else the
+    same names in the game's own bundle (an install without Moguri)."""
     _require_numpy()
     site = site.resolved()
     cache = _TEX if cache is None else cache
@@ -177,10 +196,10 @@ def tex_for(part, site: RenderSite, cache: dict | None = None):
         img = A.load_atlas(part.lower() if part != "Terrain" else "terrain",
                            game=site.game, source="engine")
     elif part in WATER_TEX or part in SCROLL_TEX:
+        rel = f"textures/{WATER_TEX[part]}" if part in WATER_TEX else f"materials/{SCROLL_TEX[part]}"
         p = (site.water_texdir / f"{WATER_TEX[part]}.png" if part in WATER_TEX
-             else site.water_texdir.parent / "materials" / f"{SCROLL_TEX[part]}.png")
-        if p.is_file():
-            img = Image.open(p)
+             else site.water_texdir.parent / f"{rel}.png")
+        img = Image.open(p) if p.is_file() else _bundle_texture(site.game, rel)
     cache[key] = np.asarray(img.convert("RGBA")) if img is not None else None
     return cache[key]
 

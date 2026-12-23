@@ -54,4 +54,4 @@ model = 6300
 pos = [-220, -350]
 speaker = "Boletta"        # the dialogue-window name tag (`name` is only the object name)
 dialogue = "Grew here all by myself!"
-anims = { stand = 60001 }  # from make_creature_anims.py's output (16-bit field band, 60000+)
+anims = { stand = 60000 }  # the key make_creature_anims.py printed (60000 in a folder with no other clips)

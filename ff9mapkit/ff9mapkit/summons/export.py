@@ -281,7 +281,8 @@ def export_rig_ref(ef_bytes_path, out_path, *, geo: str = "SUMMON", geo_id: int 
                    scale: float = DEFAULT_SCALE, bone_labels: bool = False) -> dict:
     """Export ONLY the summon's rig reference -> a ``.glb`` with the N-bone skeleton (``bone{NNN:D3}``
     names, parent tree, rest pose) and NO stock mesh, NO clips -- the armature the user skins their own
-    mesh onto (TRANSPLANT.md section 2.2). Same rig the full export carries, geometry stripped; still
+    mesh onto (TRANSPLANT.md section 2.2). Pass ``rest="clip0"`` for that: the default rest puts every bone
+    on one straight line, which no mesh can be modelled around. Same rig the full export carries, geometry stripped; still
     stock-derived, so ``out_path`` is guarded LOCAL-ONLY. Returns the emit manifest (``meshes`` == 0)."""
     out = assert_local_only(out_path)
     blob, mp, g = _read_creature(ef_bytes_path)

@@ -195,8 +195,8 @@ def test_explicit_end_zero_is_accepted_only_the_omission_is_refused():
     """The engine's own auto-derive route (SFXDataMesh.cs:803-808, Start==End) needs `end = 0` to be
     WRITABLE -- the fix must refuse the omission, not the value."""
     st = {"anchor": "target_average", "start": 0, "end": 0,
-          "move": [{"duration": 0, "from": [0, 0, 0], "to": [0, 0, 0]}],
-          "turn": [{"duration": 0, "from": [0, 0, 0], "to": [0, 0, 0]}]}
+          "move": [{"duration": 45, "from": [0, 0, 0], "to": [0, 0, 0]}],
+          "turn": [{"duration": 45, "from": [0, 0, 0], "to": [0, 0, 0]}]}
     spec = D.normalize_spec({"donor": 227, "staging": st})           # must NOT raise
     assert spec["staging"] == "curves" and spec["staging_curves"]["end"] == 0
 
@@ -662,18 +662,100 @@ def test_the_sprite_only_eases_are_still_a_real_enum_member_not_a_typo():
 
 # --------------------------------------------------------------------------- THE OMITTED-CURVE SPLIT
 
-@pytest.mark.parametrize("curve,match", [
-    ("move", "THE MOVEMENT TRAP"),
-    ("turn", "ROTATION BASELINE"),
-])
-def test_an_omitted_move_or_turn_curve_is_refused(curve, match):
+def test_an_omitted_move_curve_is_refused():
     """staging_curves_json emits no key for an empty piece list, LoadFBX only LoadFromJSON's a node that
     EXISTS (SFXDataMesh.cs:1007-1012), and GetPosition then returns the ctor seed forever
-    (ParametricMovement.cs:226-227). For movement/rotation that seed is Vector3.zero: the world origin,
-    and euler (0,0,0) written over the FBX's own orientation every frame."""
-    st = {k: v for k, v in _staging().items() if k != curve}
-    with pytest.raises(D.SummonDeployError, match=match):
+    (ParametricMovement.cs:226-227). For movement that seed is Vector3.zero, the world origin."""
+    st = {k: v for k, v in _staging().items() if k != "move"}
+    with pytest.raises(D.SummonDeployError, match="THE MOVEMENT TRAP"):
         D.normalize_spec({"donor": 227, "clips": ["a.anim"], "staging": st})
+
+
+@pytest.mark.parametrize("window", [(0, 90), (30, 120), (0, 0)])
+def test_an_omitted_turn_holds_the_model_upright(window):
+    """The engine's own seed for a missing Rotation is euler (0,0,0), which shows the model upside down, so the
+    kit writes the upright hold over the whole window itself. It is never 0 long: the game reads no piece that
+    lasts 0, so with `end = 0` the model was upside down in the game."""
+    start, end = window
+    st = _staging(start=start, end=end, move=[{"duration": end - start or 45, "from": [0, 0, 0], "to": [0, 0, 9]}],
+                  scale=[])
+    del st["turn"]
+    spec = D.normalize_spec({"donor": 227, "id": 6400, "name": "GEO_MON_B0_M400",
+                             "clips": ["a/emerge.anim", "a/drift.anim"], "staging": st})
+    (rot,) = D.staging_curves_json(spec)["Rotation"]
+    assert rot == {"Duration": str(end - start or 1), "OriginX": "0", "OriginY": "180", "OriginZ": "180",
+                   "DestinationX": "0", "DestinationY": "180", "DestinationZ": "180"}
+
+
+@pytest.mark.parametrize("curve", ["move", "turn", "scale"])
+@pytest.mark.parametrize("piece", [{"duration": 0}, {}])
+def test_a_piece_that_lasts_nothing_is_refused(curve, piece):
+    """The first frame drawn is frame 1, so the game never reads a piece that covers frame 0 alone."""
+    st = _staging(start=0, end=0, **{curve: [{**piece, "from": [0, 180, 180], "to": [0, 180, 180]}]})
+    with pytest.raises(D.SummonDeployError, match=rf"staging\.{curve}\]\] #0 needs a `duration` of at least 1"):
+        D.normalize_spec({"donor": 227, "clips": ["a.anim"], "staging": st})
+
+
+# --------------------------------------------------------------------------- the donor's clips under a curve table
+
+@pytest.fixture
+def donor_overlay(tmp_path, monkeypatch):
+    """An overlay block on a donor whose three clips are decoded by a stand-in, and the emit that runs it."""
+    game = tmp_path / "game"
+    seq = game / "StreamingAssets" / "Data" / "SpecialEffects" / "ef500" / "PlayerSequence.seq"
+    seq.parent.mkdir(parents=True)
+    seq.write_text("PlaySFX: SFX=Some_Effect ; Reflect=True\nWaitSFXDone: SFX=Some_Effect\n", encoding="utf-8")
+    model = tmp_path / "m.fbx"
+    model.write_bytes(b"; stub")
+    ef = tmp_path / "ef500.bytes"
+    ef.write_bytes(b"x")
+    from types import SimpleNamespace
+    from ff9mapkit.summons import build as B, container as C
+    monkeypatch.setattr(D, "_local_ef_bytes", lambda donor: ef)
+    monkeypatch.setattr(C, "creature_package", lambda blob: object())
+    monkeypatch.setattr(C, "creature_geom", lambda blob, mp: SimpleNamespace(bone_count=1, parents=lambda: [0]))
+    monkeypatch.setattr(B, "adapt_all_clips", lambda blob, mp, n: [
+        {"name": f"clip{i}", "bones": {}, "sample_rate": 30, "length": 1.0} for i in range(3)])
+    mod = tmp_path / "mod"
+
+    def emit(staging, **over):
+        block = {"donor": 500, "model": str(model), "id": 6400, "private_ef": 91, "lane": "overlay",
+                 "staging": {"anchor": "world", "end": 90,
+                             "move": [{"duration": 90, "from": [0, 0, 0], "to": [0, 0, 1000]}], **staging}, **over}
+        res = D.emit_overlay(block, mod, game, out=lambda *a, **k: None)
+        man = json.loads(Path(res["overlay"]["manifest_dest"]).read_text(encoding="utf-8"))["FBX"][0]
+        on_disc = sorted(p.stem for p in mod.rglob("*.anim"))
+        return [a["Path"].rsplit("/", 1)[1] for a in man.get("Animations", [])], on_disc
+    return emit, mod
+
+
+def test_a_curve_table_without_play_rows_keeps_the_donors_clip_list(donor_overlay):
+    """The model used to glide along the curve without moving its body: the table dropped the whole list."""
+    emit, _mod = donor_overlay
+    assert emit({}) == (["0", "1", "2"], ["0", "1", "2"])
+    assert emit({"play": []}, id=6401, private_ef=84)[0] == ["0", "1", "2"]
+
+
+def test_play_rows_name_the_donors_clips_by_number(donor_overlay):
+    emit, _mod = donor_overlay
+    assert emit({"play": [{"clip": "2"}, {"clip": 0, "repeat": 2}]})[0] == ["2", "0", "0"]
+
+
+def test_a_list_of_donor_clip_numbers_selects_those_clips(donor_overlay):
+    """The documented list form was read through str(), so its brackets made every number "out of range"."""
+    emit, _mod = donor_overlay
+    assert emit({}, clips=[0, 2]) == (["0", "2"], ["0", "2"])
+
+
+@pytest.mark.parametrize("clips, clip, listed", [
+    ("all", "clip0", '"0", "1", "2"'), ("all", "3", '"0", "1", "2"'), ([0, 2], "1", '"0", "2"'),
+    ("none", "0", "no clips")])
+def test_a_play_row_for_a_clip_that_is_not_there_is_refused_before_any_write(donor_overlay, clips, clip, listed):
+    emit, mod = donor_overlay
+    with pytest.raises(D.SummonDeployError, match=r"staging\.play") as e:
+        emit({"play": [{"clip": clip}]}, clips=clips)
+    assert repr(clip) in str(e.value) and listed in str(e.value)
+    assert not mod.exists()
 
 
 def test_an_omitted_scale_curve_is_ACCEPTED_because_its_seed_is_identity():
@@ -843,11 +925,11 @@ def test_short_staging_has_no_donor_mode():
 
 def test_short_staging_is_validated_independently_of_the_primary():
     """The addendum's core assertion: `short_staging` is a genuinely SEPARATE table -- an invalid short
-    curve (missing `turn`) is refused even though the primary's OWN `staging` (via `inputs`) would be
+    curve (missing `move`) is refused even though the primary's OWN `staging` (via `inputs`) would be
     perfectly valid -- the bug class the addendum flagged was exactly a validator that never looked here."""
     bad = _short_staging()
-    del bad["turn"]
-    with pytest.raises(D.SummonDeployError, match="ROTATION BASELINE"):
+    del bad["move"]
+    with pytest.raises(D.SummonDeployError, match="THE MOVEMENT TRAP"):
         D.normalize_spec({"donor": 227, "sequence": "a.seq", "short_sequence": "b.seq",
                           "roll_mp": 1, "roll_command": 1, "roll_ability": 1, "short_staging": bad})
 

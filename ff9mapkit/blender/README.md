@@ -250,7 +250,7 @@ UnityPy, which Blender's Python doesn't have) — in the Workspace's **Assets �
    `ff9mapkit model-import "…/model.glb" --deploy "<FF9CustomMap>"`.
 5. **Bring it back** — on **Assets ▸ Models**, put the `.glb` in **Edited .glb:** and press
    **Import model** (or run the copied command in a terminal). One edited model round-trips its mesh **and** any changed animation
-   clips (untouched clips keep the bundled version; *Mesh only* = `--no-anims`).
+   clips (untouched clips keep the bundled version; *Mesh only* = `--no-anims`; onto a minted id, changed clips are left out, because they belong to the original).
 6. In-game: **~ → Reload field** to see it (**RELAUNCH** FF9 if it's a brand-new minted id).
 
 `Like` is normally left blank (the source model is auto-detected from the `.glb` stamp). If your kit

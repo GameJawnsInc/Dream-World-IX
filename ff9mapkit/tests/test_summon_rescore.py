@@ -409,6 +409,38 @@ def test_all_sequences_fans_the_delta_across_every_track():
     assert b.check.ok
 
 
+def split_track_container():
+    """Fenrir's shape: the alternates differ AND share no keyframe with sequence0's focal one."""
+    return one_shot_container(sequences=[[ESTABLISH, MOVE, TAIL], [code(25, 0x0001, CAMPOS), TAIL],
+                                         [code(57, 0x0001, CAMPOS), TAIL]],
+                              selector=b"\x02\x00\x00\x00")[0]
+
+
+@pytest.mark.parametrize("edit", [{"all_sequences": True}, {"sequence": 0}])
+def test_versions_that_share_no_keyframe_are_answered_with_one_edit_per_sequence(edit):
+    """`all_sequences` was offered for every shot whose versions differ, and on Fenrir (the only
+    summon with such shots) it can never work.  Both refusals list every sequence's own frames."""
+    blob = split_track_container()
+    with pytest.raises(R.RescoreError) as e:
+        R.build_patched(spec_for([dict(edit, shot="A", frame=1, camera={"roll": 200})]), "t", blob=blob)
+    said = str(e.value)
+    assert "one [[edit]] per sequence" in said
+    assert "sequence0: f1 (camera/target/focal), f30 (" in said
+    assert "sequence1: f25 (camera), " in said and "sequence2: f57 (camera), " in said
+
+    # ...and what it says to write is what builds
+    b = R.build_patched(spec_for([{"shot": "A", "sequence": s, "frame": f, "camera": {"roll": 200}}
+                                  for s, f in ((0, 1), (1, 25), (2, 57))]), "t", blob=blob)
+    assert b.check.ok and b.verdicts[0][1].edited == [0, 1, 2]
+
+
+def test_the_scaffold_does_not_offer_all_sequences_where_it_cannot_work():
+    sc = R.scaffold(999, split_track_container(), "t")
+    assert "\nall_sequences = true" not in sc.text and "\nsequence = 0\n" in sc.text
+    assert "#   sequence1: f25 (camera), " in sc.text and "#   sequence2: f57 (camera), " in sc.text
+    assert "an [[edit]] each" in "\n".join(R.scaffold_summary(sc))
+
+
 def test_byte_identical_alternates_need_no_fan_out():
     blob, _ = three_track_container(differ=False)
     b = R.build_patched(spec_for([{"shot": "A", "frame": 1, "camera": {"roll": 200}}]), "t",
@@ -890,6 +922,98 @@ def test_a_backup_is_never_overwritten_by_a_second_ledger_in_the_same_second(tmp
         p = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
         assert p.returncode == 0, p.stderr
         assert dest.read_bytes() == want
+
+
+# ---- RULE 7: a redeploy keeps the first deploy's backup
+class _Lane:
+    """One lane's deploys and reverts of one file, each deploy with a fresh ledger as `stage` makes."""
+
+    def __init__(self, tmp_path, name="revert_summon_camera"):
+        self.mod, self.work, self.prefix = tmp_path / "mod", tmp_path / name, name
+        self.dest = self.mod / "FF9_Data" / "SpecialEffects" / "ef999"
+
+    def deploy(self, data):
+        lg = R.Ledger(self.work / "backups", mod_root=self.mod)
+        lg.write_bytes(self.dest, data)
+        self.script = lg.write_revert_script(self.work, "999", prefix=self.prefix)
+
+    def revert(self, *argv):
+        p = subprocess.run([sys.executable, str(self.script), *argv], capture_output=True, text=True)
+        return p.returncode, p.stdout
+
+    @property
+    def live(self):
+        return self.dest.read_bytes() if self.dest.exists() else None
+
+
+@pytest.mark.parametrize("before", [None, b"SOMEBODY'S OWN"])
+def test_redeploying_then_reverting_goes_back_to_before_the_first_deploy(tmp_path, before):
+    """Deploy, adjust, deploy again, Revert.  It put the FIRST recolour back, and a second Revert then
+    said `already reverted` with that recolour still live and nothing left to remove it."""
+    lane = _Lane(tmp_path)
+    if before is not None:
+        lane.dest.parent.mkdir(parents=True)
+        lane.dest.write_bytes(before)
+    for data in (b"ONE", b"TWO", b"TWO", b"THREE"):             # an unchanged redeploy too
+        lane.deploy(data)
+    assert lane.revert("--dry-run")[0] == 0 and lane.live == b"THREE"
+    assert lane.revert()[0] == 0
+    assert lane.live == before
+    code, out = lane.revert()
+    assert code == 0 and "already reverted" in out and lane.live == before
+
+
+def test_a_revert_that_ran_is_not_carried_into_the_next_deploy(tmp_path):
+    """The script is spent: a file that reads like its deploy came from somewhere else since."""
+    lane = _Lane(tmp_path)
+    lane.deploy(b"ONE")
+    assert lane.revert()[0] == 0 and lane.live is None
+    lane.dest.parent.mkdir(parents=True, exist_ok=True)
+    lane.dest.write_bytes(b"ONE")                               # put there by hand
+    lane.deploy(b"TWO")
+    assert lane.revert()[0] == 0 and lane.live == b"ONE"
+    # a new deploy is not spent, whatever ran before it -- even with the very same plan text
+    lane.dest.unlink()
+    for data in (b"ONE", None, b"ONE", b"TWO"):
+        lane.revert() if data is None else lane.deploy(data)
+    assert lane.revert()[0] == 0 and lane.live is None
+
+
+def test_a_rehearsed_or_retargeted_revert_does_not_spend_the_script(tmp_path):
+    lane = _Lane(tmp_path)
+    lane.deploy(b"ONE")
+    assert lane.revert("--dry-run")[0] == 0
+    lane.revert("--root", str(tmp_path / "another mod folder"))
+    lane.deploy(b"TWO")
+    assert lane.revert()[0] == 0 and lane.live is None
+
+
+def test_another_lanes_file_in_between_is_backed_up_and_restored_as_itself(tmp_path):
+    """A recolour, a camera deploy over it, and the recolour again: each undoes its own write."""
+    skin, cam = _Lane(tmp_path, "revert_skin"), _Lane(tmp_path, "revert_cam")
+    skin.deploy(b"SKIN 1")
+    cam.deploy(b"SKIN+CAM")
+    skin.deploy(b"SKIN 2")
+    assert skin.revert()[0] == 0 and skin.live == b"SKIN+CAM"
+    # and a redeployed camera goes back to the recolour under it, not to nothing
+    cam.deploy(b"SKIN+CAM 2")
+    assert cam.revert()[0] == 0 and cam.live == b"SKIN 1"
+
+
+def test_nothing_is_carried_when_the_original_backup_is_gone_or_the_script_is_unreadable(tmp_path):
+    """The carried plan would DELETE a file it cannot restore, so it is not carried."""
+    lane = _Lane(tmp_path)
+    lane.dest.parent.mkdir(parents=True)
+    lane.dest.write_bytes(b"ORIGINAL")
+    lane.deploy(b"ONE")
+    for p in (lane.work / "backups").iterdir():
+        p.unlink()
+    lane.deploy(b"TWO")
+    assert lane.revert()[0] == 0 and lane.live == b"ONE"
+    lane.deploy(b"THREE")
+    lane.script.write_text("not a plan", encoding="utf-8")
+    lane.deploy(b"FOUR")
+    assert lane.revert()[0] == 0 and lane.live == b"THREE"
 
 
 def test_one_ledger_backs_up_two_same_named_files_apart(tmp_path):

@@ -77,7 +77,7 @@ proven "fidelity dead end" before this approach).
 | | **hybrid** (default) | **overlay** |
 |---|---|---|
 | Motion | the donor's real per-frame bones, read live from the running native cast | the donor's motion clips, decoded once to loose `.anim` files in your mod folder |
-| Camera / staging | inherited for free — the same `Camera.main` every SFX effect renders through | the overlay host `.seq` nests the donor cast, so the donor's camera + fly-by carry for free; the `.sfxmodel` also ships default anchor curves, and a `[summon.staging]` table replaces them with **authored** Movement/Rotation/Scaling curves + an animation playlist (see *An original summon* below) |
+| Camera / staging | inherited for free — the same `Camera.main` every SFX effect renders through | the overlay host `.seq` nests the donor cast, so the donor's camera and timing play. The model itself stays in one place in the arena by default; a `[summon.staging]` table moves it with **authored** Movement/Rotation/Scaling curves + an animation playlist (see *Move your model during a stock summon's cast* below) |
 | Engine requirement | **needs the custom `memoria-patches` build** — the s58 `SfxHybridDrive` feature (`studies/custom-summons/thomas-swap/m0/S58-DRAFT.md`); `summon-deploy` **refuses to arm** on a stock engine | **stock Memoria** — the DLL-free rung-7 FileList/`.sfxmodel`/`.anim` route |
 | Fidelity | the proven ceiling: real articulation + real staging + real camera | flapping motion only; the clip carries **no** root travel worth naming (every axis of every Bahamut clip ≤246 units — `disasm/TRANSPLANT.md` §3.5) unless you also supply staging |
 | `lane =` | `"hybrid"` | `"overlay"` |
@@ -102,15 +102,57 @@ Two facts worth knowing before you read that table:
 
 - **The cast trigger is NOT this block.** `[[summon]]` emits assets + an engine-arm manifest, not
   bytecode. Firing the cast is the existing ability → effect lane you already use for any command:
-  point an `Actions.csv` row's `vfx1` (kit key on `animationId1`, `battle/actiondelta.py:64`) at
-  the block's `private_ef` id (see [BATTLE_DESIGN.md](BATTLE_DESIGN.md)). The block's build **reminds** you to do
-  this; it never edits `Actions.csv` for you.
+  give the ability a `[[battle_action]]` block with `vfx1` **and** `vfx2` set to the block's
+  `private_ef` id ([an example](FORMAT.md#summon-optional-repeatable)). The game plays `vfx2` for the
+  short version it often picks after a summon's first cast, and when a one-or-many ability is aimed at
+  one target. (A block with its own `short_sequence` gives `vfx2` that cast's id instead.) `lint`
+  **reminds** you until an ability in the same file does this; the block never edits `Actions.csv` for you.
 - **Never point anything at the donor's own `ef{donor:D3}/` folder.** A `FileList.txt`/`Model`
   line dropped there silently replaces the ENTIRE native cast for that effect id — fatal to the
   hybrid lane, which needs the native engine actually running so the live bone data exists to read
   (`m0/FBX-PATHS.md` §3, "the donor-FileList replacement law"). That's why the block always mints
   a **private, stock-absent** effect id (`private_ef`, default auto-picked from the 24 unused
   `SpecialEffect` slots) to host the sequence + (overlay only) the JSON mesh.
+
+## Move your model during a stock summon's cast (overlay lane)
+
+On the overlay lane your model stays in one place in the arena unless you say otherwise. A
+`[summon.staging]` table moves it. This one brings it down from above over three seconds:
+
+```toml
+[[summon]]
+donor      = 227
+lane       = "overlay"
+model      = "thomas_skinned.glb"
+private_ef = 84
+
+[summon.staging]
+anchor = "world"              # measure from the middle of the arena
+end    = 0                    # stay until the clips and the moves are both done
+
+[[summon.staging.move]]
+duration = 45                 # 15 is one second at the default BattleTPS
+from = [0, 800, 0]
+to   = [0, 0, 0]
+
+# [[summon.staging.turn]]     # optional: without it the model stays upright
+# duration = 45
+# from = [0, 180, 180]        # upright
+# to   = [0, 540, 180]        # one full turn
+
+# [[summon.staging.play]]     # optional: choose the clips yourself, in order
+# clip   = "0"
+# repeat = 2
+```
+
+- **Clips.** Without `play` rows, the summon's own clips play once each, in order, as they do without the
+  table. With `play` rows, only the clips you list play. They are named by number: `"0"`, `"1"` and so on
+  (`clip0` in a `summon-export` file is `"0"` here). A name the summon doesn't have is refused.
+- **Length.** With `end = 0` the model leaves when the longer of its clips and its moves is done. With
+  another `end`, the durations of the `move` rows must add up to `end - start`, and so must those of the
+  `turn` rows and any `scale` rows. If the clips run out first, the model holds its last pose.
+- **Moves.** A row without `from` starts where the row before it ended. The other rules for these tables
+  are in the next section.
 
 ## An original summon — no donor at all (overlay lane)
 
@@ -160,11 +202,11 @@ The build refuses, rather than shipping something the engine drops in silence:
   `CreateVisualEffect`, and every `SFXModel=`/`SFX=` resolving to something staged.
 - **the curves must span `end - start`** on all three axes, every first piece must carry a `from`,
   and an unrecognised `ease` name is refused (the engine silently falls back to `Constant`).
-- **`move` and `turn` are required; `scale` is optional.** An omitted curve is never loaded at all, and
-  the engine then pins that channel at its constructor seed for the whole cast. For movement and
-  rotation that seed is zero — the world origin, and euler `(0,0,0)` written over your FBX's own
-  orientation every frame. Scaling alone is seeded to `1` (it is built `asScaling`), so leaving it out
-  is a harmless identity scale.
+- **`move` is required; `turn` and `scale` are optional.** Without `move` the model would sit at the
+  middle of the arena's floor for the whole cast, so the build refuses it. Without `turn` the kit keeps
+  the model upright, at `[0, 180, 180]`. Without `scale` it keeps its own size.
+- **every row needs a `duration` of at least 1.** The first frame the game draws is frame 1, so it never
+  reads a row that lasts 0.
 - **`ease` is five names on a creature curve, not seven.** `Turning1`/`Turning2` are **sprite-only**:
   they are the only interpolations that read the engine's `customParam` dictionary, and they read it
   without a null check — which is fine for a particle (it is handed one) and a `NullReferenceException`
@@ -180,7 +222,7 @@ The build refuses, rather than shipping something the engine drops in silence:
 > ⚠ **Pin `private_ef`.** Auto-allocation takes the first free of **80 / 84 / 91** (the mild ids), then
 > the other stock-absent ids, and **18** last, whose legacy semantics are *"would apply effect instantly"*.
 > It skips ids the folder already holds, so an unpinned block takes another id on every deploy, and your
-> ability's `vfx1` still points at the old one. Pin the id the first deploy prints.
+> ability's `vfx1` and `vfx2` still point at the old one. Pin the id the first deploy prints.
 
 **File paths are relative to the TOML that declares them** — `model`, `sequence`, `clips`, `particles`
 and `textures` all resolve against the field toml's own directory, whether the block is reached through
@@ -208,7 +250,7 @@ is a deliberately **separate** step from writing `Memoria.ini [SfxHybrid]` — t
 the user's live engine config and is relaunch-gated, so arming is the explicit, confirm-first
 `--arm` flag on `summon-deploy` (the same shape as `coop host`: never a silent side effect of
 `build`). `ff9mapkit build`/`lint` **validate** a `[[summon]]` block today (schema, lane,
-donor/private-ef sanity, the `vfx1` reminder); the CLI verbs `summon-import` (the Blender return
+donor/private-ef sanity, the ability reminder); the CLI verbs `summon-import` (the Blender return
 trip) and `summon-deploy` (standalone asset deploy + arm) drive `summons.deploy.stage_import()` /
 `summons.deploy.deploy()` — the latter does rows 1/1b/2 always, and (with `--arm`) row 3.
 
@@ -224,6 +266,11 @@ SfxHybridDrive engine; deploy the custom Memoria bundle or use `lane = "overlay"
 kit's engine-independence split made executable for summons: a **novel** field still runs on stock
 Memoria, but the **hybrid** summon lane requires the custom engine, while **overlay** (DLL-free)
 is never gated.
+
+Every deploy writes `<mod folder>/.summon-revert/revert_summon_<id>.py`. It removes the files and the
+DictionaryPatch line, and puts the `[SfxHybrid]` section back as it was; the rest of `Memoria.ini`
+stays as it is now. After several deploys of one `id`, it goes back to before the first of them. If you replaced one
+of the files yourself between two deploys, your file comes back.
 
 A second gate guards the native memory itself. The drive reads `FF9SpecialEffectPlugin.dll`'s
 memory at fixed offsets and writes the body-hide mask there, and those offsets were derived from
@@ -466,7 +513,7 @@ gives you the full clip set to scrub in Blender) before committing to final art.
 | the mint (GEO id, name, `3DModel` line) | `models/mint.py` — same `MINT_BAND_START = 6000` band and `[[mint]]` uses |
 | the `.anim` clip writer | `models/anim.py:clip_to_anim_json` — the JSON `AnimationClipReader.ReadAnimationClip_JSON` already reads; no new clip format |
 | the `Memoria.ini` section writer | `coop.py` — `update_ini_section` / `_backup_ini` / `_check_ini_pair` / `write_netsync` |
-| the cast trigger | the existing `vfx1` ability lane, `battle/actiondelta.py:64` — paired, not compiled, by `[[summon]]` |
+| the cast trigger | the existing `vfx1`/`vfx2` ability lane, `battle/actiondelta.py:64` — paired, not compiled, by `[[summon]]` |
 
 The reskin/rescore lanes (below) reuse the same container reader, texture decoder, and write ledger
 the rest of the kit already ships — `summons/container.py` (extended, not forked, by this
@@ -523,6 +570,16 @@ the later one first), or when a revert whose work is long done is run again afte
 it was taken out too. The revert script is a standalone file in the staging root; run by hand with
 `--force` it restores or deletes whatever is there, as it did before it checked. A deploy made
 before this rule carries no hash and its revert behaves as it always did.
+
+**One revert undoes a run of deploys.** Deploy, change a number, deploy again: the revert goes back to
+before the first of them, not to the version in between. A deploy keeps the earlier backup when the
+file it replaces is the last one the same verb deployed. If anything else has changed the file since
+(another verb, a hand copy), that file is backed up and is what the revert puts back. Once a revert
+has run, the next deploy starts afresh; the script leaves a small `.reverted` file beside itself to
+say so. The same holds for `summon-rescore` and `summon-retime`.
+
+A spec with `[[reskin.texel]]` rows keeps its own revert, and that one only goes back to the recolour. If
+the recolour is already deployed, run `summon-reskin revert` before you add texel rows to its spec.
 
 **`--brief` — the short report.** `plan`, `build`, `verify` and `deploy` print the whole record: the
 derivation, every palette and page, every gate with its measurement. On a real spec that is a few
@@ -676,11 +733,13 @@ under the hue you chose (see THE SATURATED-RAMP LAW, below).
   measures each row's own peak rather than trusting the one effect the tools were first proven on
   (`W5-GENERALIZE.md` §1).
 - **THE SATURATED-RAMP LAW, plus the TWO-LOBE refinement.** A reskin's *reachable* hue range shrinks
-  as the creature's own mean saturation rises, and at the extreme it is absolute: Phoenix and
-  Rebirth Flame (mean S 0.711, the two most saturated stock creatures) cannot reach **any** cold hue
-  under the luminance-ordering gate — their whole passing arc is stock ±25°. Where a forbidden
-  trough exists, it sits on the **stock hue's complement**, with a passing lobe on either side — for
-  a fire ramp, cyan/teal *and* violet both pass; the pure blue between them does not
+  as the creature's own mean saturation rises. Phoenix and Rebirth Flame (mean S 0.711, the two most
+  saturated stock creatures) share one texture, and there is **no** cold hue that all six of its rows
+  can take under the luminance-ordering gate. Turned by the same amount, all six pass up to about 20°
+  either side of stock; at 25° some fail. Single rows reach further: at violet (280°) three of the
+  six pass, and at blue none do. On less saturated creatures, where a forbidden trough exists, it
+  sits on the **stock hue's complement**, with a passing lobe on either side: on a fire-coloured one,
+  cyan/teal *and* violet both pass, and the pure blue between them does not
   (`PLAN.md` "Status — W5"; `W5-GENERALIZE.md` §2). This is why Phoenix ef211 ships a
   **scenery-only** reskin (its own creature rows are parked `enabled = false`, at the measured
   passing key, one gate away) while the creature-lever's second proof rides Madeen ef251 instead —
@@ -1867,7 +1926,7 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 | `shot` | *one of `shot` / `chunk`+`subfile`* | the shot LETTER from the read-out (`A`, `B`, …). |
 | `chunk` / `subfile` | *one of `shot` / `chunk`+`subfile`* | the (chunk, id-2 sub-file) pair the shot resolves to. When both a letter and a pair are given, they're cross-checked — a mismatch means the read-out this spec was written against is not the effect in front of you. |
 | `sequence` | no, default `0` | which of the block's declared tracks to edit (see THE THREE-SEQUENCE TRAP, below). |
-| `all_sequences` | no | `true` fans the identical delta across every declared track — required whenever the block's alternates genuinely differ and you haven't confirmed the one you're naming is the only one that can play. |
+| `all_sequences` | no | `true` fans the identical delta across every declared track — the short way to edit all of them when they differ. It needs a keyframe at that `frame` in every track. Where the tracks have their keyframes at different frames (Fenrir's do), write one `[[edit]]` per track instead, each with its own `sequence`, a `frame` that track has, and a value that keyframe carries. |
 | `frame` | **yes** | the keyframe's LOCAL frame number, exactly as the read-out prints it. |
 | `occurrence` | no, default `0` | which repeat of that frame number, on a block that reuses one (a placement and the move it starts often share a frame). |
 | `camera` / `target` | no | the 6-byte pose sub-tables: `code` / `flags` / `pitch` / `orientation` / `roll` / `distance`. |
@@ -1880,7 +1939,7 @@ ff9mapkit summon-rescore revert   phoenix_rescore.toml # undo exactly what deplo
 |---|---|---|
 | any `duration` key on any of the three movement/focal sub-tables | *nothing — refused outright* | the two-clocks law: a camera reframe that also drifts a duration desyncs the cut from the program's phase beat. |
 | the rescored block re-serialises to a different length | *nothing — refused outright* | the id-2 directory's slack is 0–2 bytes; only a same-length splice is legal here. |
-| a block's alternates genuinely differ and only one track was edited | `all_sequences = true`, or edit every track | THE THREE-SEQUENCE TRAP: the runtime selector may pick an alternate you never touched, and the cast looks completely unchanged. |
+| a block's alternates genuinely differ and only one track was edited | one `[[edit]]` per track, each naming a frame that track has and a value that keyframe carries, or `all_sequences = true` where every track has a keyframe at that frame (the refusal lists each track's frames and their values) | THE THREE-SEQUENCE TRAP: the runtime selector may pick an alternate you never touched, and the cast looks completely unchanged. |
 | no `acknowledge_dynamic_ops`, and the container runs a `PLAY_CAMERA arg2=3` op | `acknowledge_dynamic_ops = true` | THE DYNAMIC-OP DISCLOSURE, below. |
 | `acknowledge_dynamic_ops = true`, but the container runs zero such ops | remove the key | a stale acknowledgement copied from another effect states a risk this container does not carry. |
 | `[rescore.orthogonality]` names a reskin that is missing, targets another effect, does not build, fails its own self-check, or changes a camera block | fix the reskin spec, or remove the key | a camera edit is never built onto a base the kit had to guess at. Each case is named; see [One container, both verbs](#one-container-both-verbs). |
@@ -1895,10 +1954,9 @@ runtime** — a table that is not merely undecoded, it is *absent from the conta
 from these bytes alone nothing can say whether the (chunk, sub-file) pair you're editing is *also*
 the target of a lookup under some other battle condition, or which other blocks that lookup might
 reach instead. Corpus-wide this is the common case, not the exception: **324 of 372 stock effects**
-carry at least one such op — Bahamut ef227, the effect these tools were first hand-proven on, was
-the outlier with zero. That is why `acknowledge_dynamic_ops` exists and why its own message spells
-out that only an in-game cast across *varied* battle conditions closes the question an offline gate
-cannot.
+carry at least one such op. That is why `acknowledge_dynamic_ops` exists and why its own message
+spells out that only an in-game cast across *varied* battle conditions closes the question an offline
+gate cannot. None of the 33 summon effects has such an op, so a summon spec never needs the key.
 
 ## Retime a stock summon in place — `summon-retime`
 

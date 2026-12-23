@@ -44,6 +44,7 @@ layer (``content/summon.py``), not this deploy engine. The native read/fork fami
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import difflib
 import hashlib
@@ -53,6 +54,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 from pathlib import Path
 
 from .. import config, deploystack, fsutil
@@ -162,9 +164,11 @@ _PLAY_ROW_KEYS = frozenset({"clip", "speed", "repeat"})
 #:     (``ParametricMovement.cs:31-35``, ``SFXDataMesh.cs:1250-1251``). An omitted ``move`` therefore
 #:     pins ``transform.position`` at the WORLD ORIGIN for the whole cast -- THE MOVEMENT TRAP, exactly
 #:     the failure ``normalize_spec`` already refuses ``staging = "curves"``-with-no-table for. An
-#:     omitted ``turn`` pins ``eulerAngles`` at ``(0,0,0)``, which is NOT the rung-7-proven
+#:     omitted ``turn`` would pin ``eulerAngles`` at ``(0,0,0)``, which is NOT the rung-7-proven
 #:     ``(0,180,180)`` ROTATION BASELINE -- and the engine WRITES eulerAngles every frame
-#:     (``SFXDataMesh.cs:844``), so it overrides whatever the FBX baked. Both are refused here.
+#:     (``SFXDataMesh.cs:844``), so it overrides whatever the FBX baked: the model shows upside down.
+#:     A missing ``move`` is refused here (the kit cannot know where the model belongs); for a missing
+#:     ``turn`` :func:`staging_curves_json` writes the upright hold itself (:data:`_UPRIGHT`).
 #:   * ``scale`` -- ``new ParametricMovement(true)`` (``SFXDataMesh.cs:1252``) takes the ``isScaling``
 #:     branch and seeds ``Vector3.one`` (``ParametricMovement.cs:26-30``), so an omitted ``scale`` is a
 #:     benign IDENTITY scale ``(1,1,1)``: the creature renders at its authored size. It is therefore
@@ -179,15 +183,10 @@ _REQUIRED_CURVES = {
         "off-camera, for the whole cast. That is THE MOVEMENT TRAP. Author at least one "
         "[[summon.staging.move]] piece (a single Duration = end - start piece with from == to is a "
         "legal way to say 'hold still here').",
-    "turn":
-        "[summon.staging] has no [[summon.staging.turn]] pieces. An omitted Rotation curve is never "
-        "loaded (SFXDataMesh.cs:1007-1012), so GetPosition returns its Vector3.zero seed and the engine "
-        "writes eulerAngles = (0,0,0) EVERY frame (SFXDataMesh.cs:844, raw, with no battle-actor base) "
-        "-- overriding whatever orientation the FBX was exported at. That is not the rung-7-proven "
-        "(0,180,180) ROTATION BASELINE, so the creature faces the wrong way with no error anywhere. "
-        "Author at least one [[summon.staging.turn]] piece; the proven baseline is a single piece with "
-        "from = to = [0, 180, 180].",
 }
+
+#: the euler angles that show an exported model upright, facing the enemy (THE ROTATION BASELINE LAW)
+_UPRIGHT = [0, 180, 180]
 
 #: authored ``.anim`` clips get on-disc keys from the kit's mint band, clear of every stock clip key
 #: (stock tops out at 14739) so a minted creature's clip file can never shadow a real one.
@@ -683,7 +682,7 @@ def _validate_staging(st: dict, clips) -> None:
         if not pieces:
             if key in _REQUIRED_CURVES:
                 raise SummonDeployError(_REQUIRED_CURVES[key])
-            continue                      # `scale` only -- see _REQUIRED_CURVES' note on the identity seed
+            continue                      # `turn` gets the upright hold, `scale` its identity seed
         total = 0
         for i, p in enumerate(pieces):
             where = f"[[summon.staging.{key}]] #{i}"
@@ -693,7 +692,12 @@ def _validate_staging(st: dict, clips) -> None:
             if unknown:
                 raise SummonDeployError(
                     f"{where} has unknown key(s) {sorted(unknown)} -- valid keys: {sorted(_CURVE_PIECE_KEYS)}")
-            total += _as_int(p.get("duration", 0), f"{where} duration")
+            length = _as_int(p.get("duration", 0), f"{where} duration")
+            if length < 1:
+                raise SummonDeployError(
+                    f"{where} needs a `duration` of at least 1. The first frame the game draws is frame 1, so "
+                    "it never reads a piece that lasts 0, and that part of your table does nothing.")
+            total += length
             if "to" not in p:
                 raise SummonDeployError(f"{where} needs a `to` destination")
             _triple(p["to"], f"{where} to")
@@ -760,9 +764,10 @@ def staging_curves_json(spec: dict, staging_curves: "dict | None" = None) -> dic
 
     A curve with no pieces emits NO key at all, which leaves the engine's ``ParametricMovement`` empty
     and pins that transform channel at its constructor seed for the whole cast (see
-    :data:`_REQUIRED_CURVES`). ``move`` and ``turn`` are therefore REQUIRED by :func:`_validate_staging`
-    (their seed is ``Vector3.zero`` = the world origin / a wrong facing); ``scale`` is optional because
-    its ``ParametricMovement(true)`` seed is ``Vector3.one``, a benign identity scale.
+    :data:`_REQUIRED_CURVES`). ``move`` is therefore REQUIRED by :func:`_validate_staging` (its seed is the
+    world origin), and an omitted ``turn`` is written out as an upright hold over the whole window (its seed
+    is upside down). ``scale`` is optional because its ``ParametricMovement(true)`` seed is ``Vector3.one``,
+    a benign identity scale.
 
     ``staging_curves`` -- an explicit override (the SHORT cast's OWN ``short_staging_curves`` table,
     review 2026-07-24 addendum: the short/full pair each renders from its OWN curve table, never a shared
@@ -775,6 +780,10 @@ def staging_curves_json(spec: dict, staging_curves: "dict | None" = None) -> dic
     for key, json_key, pfx in (("move", "Movement", prefix), ("turn", "Rotation", None),
                                ("scale", "Scaling", None)):
         pieces = st.get(key) or []
+        if key == "turn" and not pieces:
+            # at least 1 long: with End == 0 the window is 0, and the game never reads a piece that lasts 0
+            pieces = [{"duration": max(1, int(out["End"]) - int(out["Start"])),
+                       "from": _UPRIGHT, "to": _UPRIGHT}]
         if not pieces:
             continue
         out[json_key] = [_curve_piece(p, pfx) for p in pieces]
@@ -860,9 +869,8 @@ def _check_private_ef_static(private_ef: int, donor: int) -> None:
 
 def lint_spec(block: dict) -> list:
     """Return every install-independent problem with a ``[[summon]]`` block as a list of strings (empty =
-    clean). Never raises -- for a build-time lint pass. Also emits the ``vfx1`` cast-trigger REMINDER
-    (DESIGN section 1.4: the block does NOT wire the ability; point an ability's ``vfx1`` at
-    ``private_ef``)."""
+    clean). Never raises -- for a build-time lint pass. Also emits the cast-trigger REMINDER (DESIGN
+    section 1.4: the block does NOT wire the ability; see :func:`cast_reminder`)."""
     problems: list = []
     try:
         spec = normalize_spec(block)
@@ -870,12 +878,20 @@ def lint_spec(block: dict) -> list:
         return [str(e)]
     if not spec.get("model"):
         problems.append("[[summon]] needs a `model` (the user's retargeted FBX on the donor's rig)")
-    pe = spec["private_ef"] if spec["private_ef"] is not None else "<auto>"
-    problems.append(
-        f"[[summon]] reminder: the block emits assets + an ARM manifest, NOT the ability -- point a summon "
-        f"ability's `vfx1` at private_ef={pe} (see authoring-ff9-battles / battle/actiondelta.py); "
-        "this lint never edits Actions.csv.")
+    problems.append(f"[[summon]] reminder: this block does not set up an ability. {cast_reminder(spec)}")
     return problems
+
+
+def cast_reminder(spec: dict) -> str:
+    """What the author still has to do so an ability casts the summon. BOTH effect columns, unless the block
+    has its own short cast (which owns ``vfx2``): the engine plays ``Vfx2`` for the short version it often
+    rolls after a summon's first cast (``btl_cmd.DecideSummonType``), and for a one-or-many ability aimed at
+    one target (``btl_vfx.GetPlayerCommandSFX``)."""
+    pe = spec["private_ef"] if spec.get("private_ef") is not None else "<the private_ef the deploy prints>"
+    if spec.get("short_sequence"):
+        return f"Set vfx1 = {pe} on the ability that should cast it."
+    return (f"Set vfx1 = {pe} and vfx2 = {pe} on the ability that should cast it. With only vfx1 set, the game "
+            "still plays the ability's old effect on some casts.")
 
 
 # --------------------------------------------------------------------------- the host .seq splice
@@ -909,8 +925,9 @@ def find_anchor(donor_text: str, sfx_name: "str | None" = None) -> tuple:
     if not hits:
         want = "" if sfx_name is None else f" for SFX={sfx_name}"
         raise DonorDriftError(
-            f"no 'PlaySFX: SFX=<name> ; Reflect=True' anchor line{want} in the donor .seq -- its shape "
-            "changed since this splice was derived; abort rather than guess")
+            f"no 'PlaySFX: SFX=<name> ; Reflect=True' anchor line{want} in the donor .seq -- "
+            "either this donor is not one of the game's summons, or its file's shape changed since this "
+            "splice was derived; abort rather than guess")
     if len(hits) > 1:
         names = ", ".join(sorted({h[1] for h in hits}))
         raise DonorDriftError(
@@ -1071,7 +1088,10 @@ class _Ledger:
     """Accumulates every file write + backup + DictionaryPatch/ini change one emit performs, and renders a
     self-contained (stdlib-only) revert script -- the ``tools/deploy_field.py`` revert convention, scoped
     to a summon deploy. Backups snapshot a pre-existing file before overwrite; a newly-created file records
-    ``None`` (revert deletes it)."""
+    ``None`` (revert deletes it).
+
+    A second deploy of the same id takes over the undo record of the first (:meth:`_carry_earlier`), so the
+    one script on disk always goes back to before the FIRST deploy that has not been reverted yet."""
 
     def __init__(self, backup_dir: Path, mod_root=None):
         self.backup_dir = Path(backup_dir)
@@ -1082,6 +1102,8 @@ class _Ledger:
         self.dict_path: "str | None" = None
         self.ini_backup: "str | None" = None
         self.ini_path: "str | None" = None
+        self.ini_section: "list | None" = None      # the [SfxHybrid] block(s) as they were before the arm
+        self.wrote: dict = {}          # dest -> sha256 of what this deploy wrote there
 
     def write_bytes(self, dest: Path, data: bytes) -> str:
         dest = Path(dest)
@@ -1095,7 +1117,8 @@ class _Ledger:
         if dest.read_bytes() != data:
             raise SummonDeployError(f"write verification failed at {dest} -- readback != what we wrote")
         self.files.append((str(dest), str(backup) if backup else None))
-        return hashlib.sha256(data).hexdigest()
+        sha = self.wrote[str(dest)] = hashlib.sha256(data).hexdigest()
+        return sha
 
     def append_dict_line(self, dp: Path, directive: str) -> bool:
         dp = Path(dp)
@@ -1114,12 +1137,55 @@ class _Ledger:
         return True
 
     def record_ini(self, ini_path: Path, backup: "Path | None") -> None:
+        """Record the arm. The old ``[SfxHybrid]`` text is read out of ``backup`` NOW and kept in the plan:
+        the backup's name only has a one-second stamp, so a later arm can overwrite the file."""
         self.ini_path = str(ini_path)
         self.ini_backup = str(backup) if backup else None
+        self.ini_section = (ini_section_blocks(_read_ini(backup)[0], SFXHYBRID_SECTION)
+                            if backup else None)
+
+    def _carry_earlier(self, script: Path, plan: dict) -> dict:
+        """Merge the plan of the revert script already at ``script`` (an earlier deploy of this id into this
+        mod folder) into ``plan``, so undoing goes back to before that deploy too. The EARLIER original wins
+        for a file both deploys wrote, unless somebody else replaced the file in between: then theirs is what
+        this deploy backed up, and that comes back. Nothing is carried from a script that has been run (:func:`_was_reverted`)
+        or that belongs to another mod folder (a copied install)."""
+        old = _read_revert_plan(script)
+        if (not old or not self.mod_root or not old.get("mod_root")
+                or not _same_path(old["mod_root"], self.mod_root)
+                or _was_reverted(old, self.files, (self.ini_section or []) if self.ini_path else None)):
+            return plan
+        mine = {os.path.normcase(d): b for d, b in self.files}
+        files, wrote = [], old.get("wrote") or {}
+        for dest, backup in old["files"]:
+            if backup and not Path(backup).is_file():
+                continue                                    # that backup is gone; ours (if any) still stands
+            # what stood there when this deploy started: our copy of it, or the file itself if we didn't touch it
+            stood = _file_sha(mine.get(os.path.normcase(dest), dest))
+            # a script from an older kit doesn't say what it wrote. AbilityFeatures.txt is shared with the field
+            # build, so without that record it counts as changed; the other files count as its own.
+            if stood and stood != wrote.get(dest) and (wrote or Path(dest).name == "AbilityFeatures.txt"):
+                continue
+            files.append([dest, backup])
+        carried = {os.path.normcase(d) for d, _b in files}
+        files += [[d, b] for d, b in self.files if os.path.normcase(d) not in carried]
+        plan = {**plan, "files": files, "wrote": {**wrote, **self.wrote}}
+        lines = old.get("dict_lines") or ([old["dict_line"]] if old.get("dict_line") else [])
+        if lines:
+            plan["dict_lines"] = list(dict.fromkeys(lines + plan["dict_lines"]))
+            plan["dict_path"] = plan["dict_path"] or old["dict_path"]
+        if old.get("ini_path"):
+            section, backup = old.get("ini_section"), old.get("ini_backup")
+            if section is None and backup and Path(backup).is_file():      # a script from before ini_section
+                section = ini_section_blocks(_read_ini(backup)[0], SFXHYBRID_SECTION)
+            if section is not None or plan["ini_path"] is None:
+                plan.update(ini_path=old["ini_path"], ini_backup=backup, ini_section=section)
+        return plan
 
     def revert_plan(self) -> dict:
-        return {"files": self.files, "dict_line": self.dict_line, "dict_path": self.dict_path,
-                "ini_path": self.ini_path, "ini_backup": self.ini_backup,
+        return {"files": self.files, "wrote": self.wrote,
+                "dict_lines": [self.dict_line] if self.dict_line else [], "dict_path": self.dict_path,
+                "ini_path": self.ini_path, "ini_backup": self.ini_backup, "ini_section": self.ini_section,
                 "sfxhybrid_section": SFXHYBRID_SECTION,
                 # the revert imports the kit for its locks (like every generated revert); mod_root None =
                 # a plain ledger (tests) -> no folder lock, sidecars only
@@ -1131,19 +1197,120 @@ class _Ledger:
         # repr()-inject the plan (the reverttmpl hardening class, 44fcf794): repr of a str is always
         # a valid, fully-escaped Python literal, so no plan value can break out of the generated code
         # (a raw triple-quoted splice dies on any value containing three quotes).
-        plan = json.dumps(self.revert_plan(), indent=2)
-        script = _REVERT_TEMPLATE.replace("__PLAN__", repr(plan))
         specific = out_dir / f"revert_summon_{name}.py"
+        plan = self._carry_earlier(specific, self.revert_plan())
+        # the script leaves its token in the .done file when it finishes, which is how the next deploy knows
+        # that this plan was used up
+        plan["token"], plan["done"] = uuid.uuid4().hex, str(specific.with_suffix(".done").resolve())
+        script = _REVERT_TEMPLATE.replace("__PLAN__", repr(json.dumps(plan, indent=2)))
         fsutil.atomic_write_text(specific, script, encoding="utf-8", newline="\n")
         fsutil.atomic_write_text(out_dir / "revert_summon.py", script, encoding="utf-8", newline="\n")
         return specific
 
 
+def _read_revert_plan(script: Path) -> "dict | None":
+    """The plan inside a generated revert script, or None when there is no readable one."""
+    try:
+        src = Path(script).read_text(encoding="utf-8")
+        call = next(ln for ln in src.splitlines() if ln.startswith("PLAN = json.loads("))
+        plan = json.loads(ast.literal_eval(call[len("PLAN = json.loads("):-1]))
+        return plan if isinstance(plan.get("files"), list) else None
+    except (OSError, StopIteration, ValueError, SyntaxError, AttributeError):
+        return None
+
+
+def _file_sha(path) -> "str | None":
+    """The sha256 of a file, None when there is no file (or no path)."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path and Path(path).is_file() else None
+
+
+def _was_reverted(old: dict, files: list, section: "list | None" = None) -> bool:
+    """Has the script holding plan ``old`` been run already? It says so itself (its token in the ``.done``
+    file). A script from before the token is judged by what the new deploy (``files``) found on disk: every
+    file it would restore or delete was already in that state, and so was the ini section when it had armed.
+    ``section``: the ``[SfxHybrid]`` blocks this deploy found, when it has armed the ini itself since."""
+    if old.get("token"):
+        try:
+            return Path(old["done"]).read_text(encoding="utf-8").strip() == old["token"]
+        except OSError:
+            return False
+    found = {os.path.normcase(d): b for d, b in files}      # dest -> copy of what was there, None = nothing
+    if any(_file_sha(found.get(os.path.normcase(d), d)) != _file_sha(b) for d, b in old["files"]):
+        return False
+    if not old.get("ini_path"):
+        return True
+
+    def blocks(path):
+        return ini_section_blocks(_read_ini(path)[0], SFXHYBRID_SECTION) if Path(path).is_file() else []
+
+    def keys(bl):
+        return [r.replace(" ", "").lower() for b in bl for r in b if "=" in r and r.strip()[0] not in ";#"]
+    now, backup = keys(blocks(old["ini_path"]) if section is None else section), old.get("ini_backup")
+    if backup and Path(backup).is_file():
+        return now == keys(blocks(backup))
+    return "enabled=1" not in now               # without a backup, that script switches the section off
+
+
+# --- the [SfxHybrid] section, and only that section ---------------------------------------------------
+
+def _read_ini(path) -> tuple:
+    """``(text, encoding)`` with every byte kept: an ini that isn't UTF-8 is read as latin-1, which any byte
+    survives, so writing it back with the same encoding changes nothing else in the file."""
+    raw = Path(path).read_bytes()
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        return raw.decode("latin-1"), "latin-1"
+
+
+def _ini_spans(rows: list, section: str) -> list:
+    """``[(start, end)]`` of every ``[section]`` block in ``rows``: its header up to the next header."""
+    heads = [i for i, r in enumerate(rows) if r.strip().lstrip("\ufeff").startswith("[")] + [len(rows)]
+    want = f"[{section.lower()}]"
+    return [(a, b) for a, b in zip(heads, heads[1:])
+            if rows[a].strip().lstrip("\ufeff").lower().startswith(want)]
+
+
+def ini_section_blocks(text: str, section: str) -> list:
+    """The text of every ``[section]`` block, as a list of line lists (``[]`` = no such section)."""
+    rows = [r.rstrip("\r") for r in text.split("\n")]
+    return [rows[a:b] for a, b in _ini_spans(rows, section)]
+
+
+def restore_ini_section(text: str, section: str, blocks: list) -> str:
+    """``text`` with ``[section]`` put back to ``blocks`` (:func:`ini_section_blocks` of the older file) and
+    every other line untouched, whatever its line ending. A block the older file didn't have is removed, one
+    that has since been deleted is appended. Comments that were added below the section's last key stay:
+    they usually belong to the section that follows."""
+    eol = "\r" if "\r\n" in text else ""
+    rows = text.split("\n")
+    rows[-1] += eol                         # the last row has no line break yet; it may get neighbours below
+    out, at, left = [], 0, [[r + eol for r in b] for b in blocks]
+    for start, end in _ini_spans(rows, section):
+        out += rows[at:start]
+        old = left.pop(0) if left else []
+        body = [i for i in range(start, end) if i == start
+                or ("=" in rows[i] and not rows[i].strip().startswith((";", "#")))]
+        tail = rows[body[-1] + 1:end]
+        out += old + [r for r in tail if not old or (r.strip() and r not in old)]
+        at = end
+    out += rows[at:]
+    for old in left:
+        if out and out[-1].strip():
+            out.append(eol)
+        out += old
+    if eol and out:
+        out[-1] = out[-1].removesuffix(eol)
+    return "\n".join(out)
+
+
 _REVERT_TEMPLATE = '''#!/usr/bin/env python3
 """Auto-generated revert for a [[summon]] deploy.
 
-Restores each backed-up file, deletes each file this deploy newly created, drops the DictionaryPatch
-line this deploy added, and (hybrid lane) restores the Memoria.ini backup OR neutralizes [SfxHybrid].
+Restores each backed-up file, deletes each file the deploy newly created, drops the DictionaryPatch
+line it added, and (hybrid lane) puts the [SfxHybrid] section of Memoria.ini back as it was. The rest of
+Memoria.ini is left alone. When the same summon id was deployed several times, this goes back to before
+the first of those deploys (counting from the last time a revert was run).
 Idempotent: safe to run more than once. Imports the kit for its locks (as the field and battle reverts
 do): the whole mutation runs under the mod folder's .ff9lock and each registry rewrite under that file's
 sidecar, so a concurrent deploy can neither lose this revert's write nor have its own lost to it."""
@@ -1153,6 +1320,7 @@ from pathlib import Path
 PLAN = json.loads(__PLAN__)
 sys.path.insert(0, PLAN["kit"])
 from ff9mapkit.fsutil import atomic_write_text, locked_mod_folder, locked_sidecar  # noqa: E402
+from ff9mapkit.summons.deploy import _read_ini, restore_ini_section  # noqa: E402
 
 # FOLDER LOCK (M8, folder THEN sidecar) -- an ExitStack so the flat script stays flat; a timeout
 # PROPAGATES and fails this revert loudly rather than mutating unlocked.
@@ -1174,22 +1342,25 @@ for dest, backup in PLAN["files"]:
             parent.rmdir()
             parent = parent.parent
 
-if PLAN.get("dict_line") and PLAN.get("dict_path"):
+if PLAN.get("dict_lines") and PLAN.get("dict_path"):
     dp = Path(PLAN["dict_path"])
     if dp.exists():
         with locked_sidecar(dp):
-            kept = [ln for ln in dp.read_text(encoding="utf-8").splitlines() if ln != PLAN["dict_line"]]
+            kept = [ln for ln in dp.read_text(encoding="utf-8").splitlines() if ln not in PLAN["dict_lines"]]
             atomic_write_text(dp, "\\n".join(kept) + ("\\n" if kept else ""), encoding="utf-8", newline="\\n")
-        print(f"dropped DictionaryPatch line: {PLAN['dict_line']}")
+        print(f"dropped DictionaryPatch line: {', '.join(PLAN['dict_lines'])}")
 
 if PLAN.get("ini_path"):
     ini = Path(PLAN["ini_path"])
-    if PLAN.get("ini_backup") and Path(PLAN["ini_backup"]).exists():
+    if PLAN.get("ini_section") is not None and ini.exists():
         with locked_sidecar(ini):
-            shutil.copyfile(PLAN["ini_backup"], ini)
-        print(f"restored Memoria.ini <- {Path(PLAN['ini_backup']).name}")
+            text, enc = _read_ini(ini)
+            new = restore_ini_section(text, PLAN["sfxhybrid_section"], PLAN["ini_section"])
+            if new != text:
+                atomic_write_text(ini, new, encoding=enc, newline="")
+        print(f"put [{PLAN['sfxhybrid_section']}] in Memoria.ini back as it was; the rest is unchanged")
     elif ini.exists():
-        # no pre-existing backup (the section was freshly added) -> neutralize it in place
+        # nothing recorded about the older section -> neutralize it in place
         sec = PLAN["sfxhybrid_section"]
         with locked_sidecar(ini):
             text = ini.read_text(encoding="utf-8", errors="replace")
@@ -1204,6 +1375,8 @@ if PLAN.get("ini_path"):
             nl = "\\r\\n" if "\\r\\n" in text else "\\n"
             ini.write_text(nl.join(out), encoding="utf-8")
         print(f"neutralized [{sec}] Enabled = 0 in {ini}")
+if PLAN.get("done") and Path(PLAN["done"]).parent.is_dir():
+    Path(PLAN["done"]).write_text(PLAN["token"], encoding="utf-8")   # used up: the next deploy starts afresh
 _fl.close()
 print("summon revert complete.")
 '''
@@ -1483,7 +1656,7 @@ def _stage_short_seq(spec: dict, mod_root: Path, ledger: _Ledger, *, full_text: 
             "full_ticks": full_ticks, "short_ticks": short_ticks}
 
 
-def _stage_short_overlay_folder(spec: dict, mod_root: Path, ledger: _Ledger) -> dict:
+def _stage_short_overlay_folder(spec: dict, mod_root: Path, ledger: _Ledger, clip_names=()) -> dict:
     """MUST-FIX 1 (review 2026-07-24): complete the short private ef folder to the SAME self-contained
     shape the primary's overlay staging gets -- ``FileList.txt`` + a ``.sfxmodel`` manifest + verbatim
     particle copies -- so the short cast's own ``LoadSFX: SFX=<short_private_ef>`` self-load (K1's shape,
@@ -1492,9 +1665,9 @@ def _stage_short_overlay_folder(spec: dict, mod_root: Path, ledger: _Ledger) -> 
     regardless of the block's own ``lane`` (hybrid or overlay) -- the short is always this shape.
 
     The manifest is built from ``short_staging_curves`` (never ``staging_curves`` -- the addendum: each
-    cast renders from its OWN timeline). ``clip_names`` is passed empty because ``short_staging_curves``
-    is REQUIRED whenever this runs (:func:`normalize_spec`), so :func:`_sfxmodel_manifest`'s curves branch
-    is always taken -- the world-origin-stub fallback that reads ``clip_names`` is unreachable here; any
+    cast renders from its OWN timeline). ``clip_names`` are the donor clips the primary staged (overlay lane
+    only): the playlist of a short cast without ``play`` rows. ``short_staging_curves`` is REQUIRED whenever
+    this runs (:func:`normalize_spec`), so :func:`_sfxmodel_manifest`'s curves branch is always taken; any
     shared clip a ``[[summon.short_staging.play]]`` entry names is still resolved via
     ``Animations/{id}/`` -- the SAME shared, model-id-keyed location the primary's own playlist reads (no
     duplication: :func:`_stage_particles`/authored-clip staging already wrote it once).
@@ -1504,7 +1677,7 @@ def _stage_short_overlay_folder(spec: dict, mod_root: Path, ledger: _Ledger) -> 
     give the two folders DISTINCT names (the bench: the short keeps the deployed ``nimbra_manifest
     .sfxmodel``, the full renames to ``nimbra_full_manifest.sfxmodel``)."""
     particles = _stage_particles(spec, mod_root, ledger, ef_id=spec["short_private_ef"])
-    return _write_manifest(spec, mod_root, ledger, [], particles=particles,
+    return _write_manifest(spec, mod_root, ledger, list(clip_names), particles=particles,
                            ef_id=spec["short_private_ef"], staging_curves=spec["short_staging_curves"],
                            manifest_name=spec["short_manifest"])
 
@@ -1568,12 +1741,16 @@ def _sfxmodel_manifest(spec: dict, clip_names: list, *, staging_curves: "dict | 
     """The ``.sfxmodel`` JSON manifest (overlay lane, DESIGN row 5): one FBX entry naming the bare minted
     GEO name (Hop 4/5 discards the ef folder), plus the ``Animations[]`` playlist.
 
-    ``staging = "donor"`` (the default) emits sane world-origin Movement/Rotation/Scaling anchors so a
-    mis-wired overlay degrades to "visible but static" rather than "invisible at the origin"
-    (FBX-PATHS section 4), and chains each decoded clip once.
+    ``staging = "donor"`` (the default) HOLDS the model at the middle of the arena, at its own size, in the
+    proven ``(0,180,180)`` rotation baseline (a zero rotation shows it upside down: the engine writes
+    eulerAngles raw every frame), and chains each decoded clip once. The Rotation piece lasts 1, not 0: the
+    first frame drawn is frame 1, so a 0-long piece is never read and the model shows upside down (seen in the
+    game). The engine keeps the last piece's destination, so 1 holds for the whole cast. Only the donor's camera and timing
+    come along; its travel does not. Curves move the model.
 
     A ``[summon.staging]`` curve table (``staging = "curves"``, K4) REPLACES all of that with the authored
-    Start/End + the three curves + the authored playlist -- see :func:`staging_curves_json`.
+    Start/End + the three curves + the authored playlist -- see :func:`staging_curves_json`. Without ``play``
+    rows a donor's own clips keep the default list, or the model would glide along the curve frozen.
 
     ``staging_curves`` -- explicit override for the SHORT cast's own ``short_staging_curves`` (the
     sentinel default ``False``, not ``None``, distinguishes "not passed -> use `spec['staging_curves']`"
@@ -1585,17 +1762,24 @@ def _sfxmodel_manifest(spec: dict, clip_names: list, *, staging_curves: "dict | 
     if st is not None:
         fbx = {"Path": spec["name"]}
         fbx.update(staging_curves_json(spec, st))
+        if clip_names and "Animations" not in fbx and authored_clip_paths(spec.get("clips")) is None:
+            fbx["Animations"] = _clip_playlist(spec, clip_names)
         return {"FBX": [fbx]}
     fbx = {"Path": spec["name"], "Start": "0", "End": "0",
            "Movement": [{"Duration": "0", "OriginX": "0", "OriginY": "0", "OriginZ": "0",
                          "DestinationX": "0", "DestinationY": "0", "DestinationZ": "0"}],
-           "Rotation": [{"Duration": "0", "OriginY": "0", "DestinationY": "0",
-                         "OriginZ": "0", "DestinationZ": "0"}],
+           "Rotation": [{"Duration": "1", "OriginX": "0", "OriginY": "180", "OriginZ": "180",
+                         "DestinationX": "0", "DestinationY": "180", "DestinationZ": "180"}],
            "Scaling": {"Duration": "0", "OriginX": "1", "OriginY": "1", "OriginZ": "1",
                        "DestinationX": "1", "DestinationY": "1", "DestinationZ": "1"}}
     if clip_names:
-        fbx["Animations"] = [{"Path": f"Animations/{spec['id']}/{c}"} for c in clip_names]
+        fbx["Animations"] = _clip_playlist(spec, clip_names)
     return {"FBX": [fbx]}
+
+
+def _clip_playlist(spec: dict, clip_names: list) -> list:
+    """Every clip once, in order: what plays when the block says nothing about it."""
+    return [{"Path": f"Animations/{spec['id']}/{c}"} for c in clip_names]
 
 
 def _seqlint():
@@ -1634,6 +1818,29 @@ def _check_playlist_coverage(spec: dict, staging_curves: "dict | None | bool" = 
             f"playlist runs out the model FREEZES on the last clip's last frame for the remaining "
             f"{coverage['short_by']} ticks. Add a `repeat` (or shorten `end`).\n"
             f"  per clip (frames / speed = ticks): " + ", ".join(coverage["detail"]))
+
+
+def _check_donor_play_rows(spec: dict, game) -> None:
+    """Refuse a ``play`` row that names a clip this deploy does not export, before the first write. The game
+    skips a clip file it can't find without a word. Authored clips are checked by :func:`_validate_staging`;
+    a donor's are only known once its effect is read, and the hybrid lane exports none."""
+    if authored_clip_paths(spec.get("clips")) is not None:
+        return
+    tables = [("[[summon.short_staging.play]]", spec.get("short_staging_curves"))]
+    if spec["lane"] == "overlay":
+        tables.insert(0, ("[[summon.staging.play]]", spec.get("staging_curves")))
+    rows = [(f"{label} #{i}", str(p["clip"])) for label, st in tables
+            for i, p in enumerate((st or {}).get("play") or [])]
+    if not rows:
+        return
+    have = ([str(_anim_key_of(name)) for name, _clip in _decode_donor_clips(spec, game)]
+            if spec["lane"] == "overlay" else [])
+    listed = ("A donor's clips are named by number. This block has: " + ", ".join(f'"{h}"' for h in have) if have
+              else "This block exports no clips" + (" of the donor on the hybrid lane; name your own .anim files in "
+                                                    "`clips`" if spec["lane"] == "hybrid" else ""))
+    for where, clip in rows:
+        if clip not in have:
+            raise SummonDeployError(f"{where} names clip {clip!r}, which is not there. {listed}")
 
 
 def _preflight_inputs(spec: dict) -> None:
@@ -1775,6 +1982,8 @@ def _decode_donor_clips(spec: dict, game) -> list:
         idxs = list(range(len(decoded)))
     else:
         idxs = []
+        if isinstance(clips_sel, (list, tuple)):
+            clips_sel = " ".join(str(c) for c in clips_sel)
         for tok in str(clips_sel).replace(",", " ").split():
             if not tok.isdigit() or not (0 <= int(tok) < len(decoded)):
                 raise SummonDeployError(f"[[summon]] clips index {tok!r} out of range 0..{len(decoded)-1}")
@@ -2099,13 +2308,15 @@ def arm_sfxhybrid(game, spec: dict, *, log: bool = False, out=print,
     # the engine): the section rewrite re-emits the whole file from what it READ, so an unlocked window
     # drops whatever another session wrote in between. A FileLockTimeout propagates (CLI prints, rc 2).
     with fsutil.locked_sidecar(ini):
-        text = ini.read_text(encoding="utf-8", errors="replace")
+        text, enc = _read_ini(ini)
+        nl = "\r\n" if "\r\n" in text else "\n"      # keep the file's own line ends, whatever the platform
+        text = text.replace("\r\n", "\n")
         new_text = _coop.update_ini_section(text, SFXHYBRID_SECTION, updates)   # vets every pair (raises pre-backup)
         dupes = _coop.duplicate_ini_keys(text, SFXHYBRID_SECTION)
         if dupes:
             out(f"  ! [{SFXHYBRID_SECTION}] had duplicate keys {dupes} -- rewritten to a single copy each")
         backup = _coop._backup_ini(ini)
-        fsutil.atomic_write_text(ini, new_text, encoding="utf-8")
+        fsutil.atomic_write_text(ini, new_text, encoding=enc, newline=nl)
     if ledger is not None:
         ledger.record_ini(ini, backup)
     out(f"  Memoria.ini: [{SFXHYBRID_SECTION}] armed (backup: {backup.name})")
@@ -2147,6 +2358,7 @@ def emit_hybrid(spec: dict, mod_root, game, *, work_dir=None, arm: bool = False,
     spec = _resolve_ids(normalize_spec(spec), mod_root, game, out=out)
     _warn_model_id_collision(spec, mod_root, game, out)
     _preflight_short_sequence(spec)
+    _check_donor_play_rows(spec, game)
     if arm:
         check_armable(game)     # refuse BEFORE staging a file (arm_sfxhybrid re-checks at the ini write)
     ledger = _Ledger(_backup_root(mod_root, work_dir), mod_root=mod_root)
@@ -2194,6 +2406,7 @@ def emit_overlay(spec: dict, mod_root, game, *, work_dir=None, out=print) -> dic
     _warn_model_id_collision(spec, mod_root, game, out)
     _preflight_inputs(spec)
     _preflight_short_sequence(spec)
+    _check_donor_play_rows(spec, game)
     ledger = _Ledger(_backup_root(mod_root, work_dir), mod_root=mod_root)
     # FOLDER lock around the WHOLE live mutation (the staged trees AND the registrations), OUTSIDE the
     # sidecars (lock order: folder THEN sidecar): a wholesale campaign/journey install cannot hold a
@@ -2207,7 +2420,7 @@ def emit_overlay(spec: dict, mod_root, game, *, work_dir=None, out=print) -> dic
         short = None
         if spec.get("short_sequence"):
             short = _stage_short_seq(spec, mod_root, ledger, full_text=seq["text"])
-            short["overlay_folder"] = _stage_short_overlay_folder(spec, mod_root, ledger)
+            short["overlay_folder"] = _stage_short_overlay_folder(spec, mod_root, ledger, extras["clips"])
             short["ability_features"] = _stage_short_summon_feature(spec, mod_root, ledger)
         revert = ledger.write_revert_script(_revert_root(mod_root, work_dir), f"{spec['id']}")
     result = {"lane": "overlay", "spec": spec, "mint": mint, "seq": seq, "overlay": extras,
@@ -2438,6 +2651,28 @@ def validate_import_textures_fbx(fbx_bytes: bytes) -> list:
     return []
 
 
+def _fbx_rig(raw: bytes, nodes: "list | None") -> dict:
+    """The bones of a ready ``.fbx`` as the ``{"bones": [{"name", "parent"}]}`` shape :func:`validate_import_rig`
+    checks. ``nodes`` = the parsed tree of an ASCII file; ``None`` = a binary one. Binary FBX packs only its
+    number arrays, so the ``Model`` records (id, name, kind) and the ``C`` "OO" links (child, parent) are plain
+    bytes and can be matched directly. The ``boneNNN_end`` tips Blender adds by default are left out: they
+    carry no mesh and the engine numbers them after the real bones."""
+    if nodes is None:
+        models = [(i, n.decode("utf-8", "replace"), k.decode()) for i, n, k in re.findall(
+            rb"\x05ModelL(.{8})S.{4}([^\x00]*)\x00\x01ModelS.{4}(LimbNode|Root)", raw, re.S)]
+        links = re.findall(rb"\x01CS\x02\x00\x00\x00OOL(.{8})L(.{8})", raw, re.S)
+    else:
+        top = {n.name: [c for c in n.children if c] for n in nodes}
+        models = [(n.props[0], str(n.props[1]).split("::")[-1], n.props[2]) for n in top.get("Objects", [])
+                  if n.name == "Model" and len(n.props) >= 3 and n.props[2] in ("LimbNode", "Root")]
+        links = [(n.props[1], n.props[2]) for n in top.get("Connections", [])
+                 if n.name == "C" and len(n.props) >= 3 and n.props[0] == "OO"]
+    names = {i: n for i, n, _k in models}
+    parent = {names[c]: names[p] for c, p in links if c in names and p in names}
+    return {"bones": [{"name": n, "parent": parent.get(n)} for n in names.values()
+                      if not (n.endswith("_end") and parent.get(n) == n[:-len("_end")])]}
+
+
 def _glb_to_fbx(user_glb: Path, out_dir: Path, geo_id: int, *, scale: float) -> tuple:
     """Convert a Blender ``.glb`` (skinned to the summon rig) into the kit's ASCII FBX + PNG textures under
     ``out_dir`` (a scratch staging dir). Reuses ``models.gltf.import_gltf`` (glb -> Model struct, validates
@@ -2464,7 +2699,7 @@ def stage_import(user_model, block: dict, *, game=None, mod_root=None, dry_run=F
     (``summons/export.py:assert_local_only``) -- export refuses to write STOCK content OUT of SCRATCH;
     ``stage_import`` accepts the user's OWN content INTO the user's OWN mod folder (verbatim-fork
     precedent). Accepts a Blender ``.glb`` (converted to FBX via the model pillar) OR a ready ``.fbx``
-    (validated + deployed verbatim). ``dry_run`` stages under a SCRATCH mirror."""
+    (its bones and textures are checked the same way, then deployed verbatim). ``dry_run`` stages under a SCRATCH mirror."""
     src = Path(user_model)
     if not src.is_file():
         raise SummonDeployError(f"summon-import model not found: {src}")
@@ -2515,14 +2750,14 @@ def stage_import(user_model, block: dict, *, game=None, mod_root=None, dry_run=F
     elif ext == ".fbx":
         raw = src.read_bytes()
         is_binary = raw[:20] == b"Kaydara FBX Binary  "
-        problems = []
+        nodes = None
         if not is_binary:
             from ..models import fbx_validate as _fv
             try:
-                problems += _fv.validate(raw.decode("utf-8", "replace"))
+                nodes = _fv.validate(raw.decode("utf-8", "replace"))    # raises on a problem
             except Exception as e:                 # a non-FBX text file
                 raise SummonDeployError(f"{src} isn't a valid FBX: {e}") from e
-        problems += validate_import_textures_fbx(raw)
+        problems = validate_import_rig(_fbx_rig(raw, nodes)) + validate_import_textures_fbx(raw)
         if problems:
             raise SummonDeployError("summon-import model validation failed:\n  " + "\n  ".join(problems))
         spec["model"] = str(src)

@@ -80,11 +80,18 @@ in-game.
 
 ## 5. Export back + deploy
 
-- **Add-on:** *3D Model* ▸ **Export Model** ▸ choose a save path (e.g. `vivi_run_edited.glb`). Optionally
+- **Add-on (0.9.38 or later):** *3D Model* ▸ **Export Model** ▸ choose a save path (e.g. `vivi_run_edited.glb`). Optionally
   fill **Mod folder** (`…/FF9CustomMap`). It writes the `.glb` and **copies a command to your clipboard**.
 - **or** File ▸ Export ▸ glTF 2.0 with **Format: glTF Binary (.glb)**, **+Y Up**, **Skinning** + **Animation**
-  + **Custom Properties** all on, **Apply Modifiers OFF**, and **Animation ▸ Mode: Active actions merged** so
-  only the action you edited is exported (the default, *Actions*, exports every action in the file).
+  + **Custom Properties** all on and **Apply Modifiers OFF**. Under **Animation**, untick **Sampling Animations**.
+  Left on, Blender rewrites every clip and the kit takes them all as edited. There is one exception: if a bone
+  you animated has a constraint (such as IK), a driver, or a rotation mode other than Quaternion, leave it on, or that
+  motion comes out wrong. Or bake first: **Pose ▸ Animation ▸ Bake Action** in Pose Mode, with
+  **Visual Keying** and **Clear Constraints** ticked. (**Export Model** turns sampling on by itself for such a
+  model and warns you. Every clip it exports then counts as edited, so leave **Export ALL actions** off if you
+  changed one clip.) Leave the mode on *Actions*: every
+  clip is exported, and the kit writes only the ones you changed. (If you pick *Active actions merged* instead,
+  type the clip's name, such as `run`, in **Merged Animation Name**. Otherwise the kit can't tell which clip it is.)
 
 Then run the copied command (or type it):
 
@@ -137,10 +144,12 @@ id 8. (CLI: `ff9mapkit model-deployed <mod folder>` lists the two; revert each w
   something unrecognized is **skipped with a warning** (never silently, but it won't ship).
 - **Only what you change ships.** Edit-detection compares your curves to the original and writes just the
   edited clips. It catches rotation changes down to ~0.16°, plus position **and scale** edits (squash/stretch
-  works). An untouched round-trip writes nothing.
-- **Interpolation:** the engine's JSON `.anim` reader uses smooth default tangents (it ignores per-key
-  tangents), so a **Constant/stepped** F-curve will play as a glide, not a snap. Use dense keys for a hard
-  hold. (This matches how the game's own tools save clips.)
+  works). An untouched round-trip writes nothing, unless File ▸ Export ran with **Sampling Animations** on.
+- **A new model id gets no clips.** Imported with `--id` onto a minted model, changed clips are left out: that
+  model plays the original's clips, so writing them would change the original too.
+- **Interpolation:** FF9 clips hold plain keys and no curve handles. Between two **Constant** or **Bezier**
+  keys the import writes extra keys, 30 per second, so a hold stays a hold and an ease keeps its shape. The
+  jump at the end of a Constant hold takes one frame (1/30 s).
 - **Don't add bones** or a new mesh expecting the stock clips to drive them — animation editing edits the
   existing rig's motion. (New geometry is the mesh-edit loop; a new skeleton is out of scope.)
 - **Scale/orientation:** leave the imported scale (~0.01) and **+Y up** as-is; the kit handles the
@@ -156,7 +165,8 @@ id 8. (CLI: `ff9mapkit model-deployed <mod folder>` lists the two; revert each w
 | Export said `no routable key … skipped` | You renamed the Action to something unrecognized. Rename it back to the clip label (`run`) or its numeric key. |
 | `N animations map to key K (E edited) -- using the edited one` | Duplicate actions from importing the model more than once. The edited copy ships, so this is a warning, not a failure; with `(last of several)`, only your last edited copy shipped. Start from **File ▸ New**, import once; keep Export Model's "Export ALL actions" **off**. |
 | My edit didn't take / the run looks stock | The edited bone had too few keys and holds a pose (see above), or you edited several duplicate copies and a different one shipped. Clean scene + keep the bone's original keys. |
-| "no changed clips to write" | Your edit was below the detection threshold, or you edited a different Action than the one exported. Re-check you edited the `run` Action. |
+| "no changed clips to write" | Your edit was below the detection threshold, or you edited a different Action than the one exported. Re-check you edited the `run` Action. With an add-on older than 0.9.38, Export Model loses the clip's name: install the newer zip. |
+| Clips you never touched were written too | The file was exported with **Sampling Animations** on. Untick it, or use the add-on's **Export Model**. Export Model also samples when a bone has a constraint, a driver or a rotation mode other than Quaternion; bake first (section 5) to avoid that. |
 | Import: *"the object above bone000 … has a live transform"* | You moved / scaled / rotated the **Armature** object (FF9 can't carry a root-bone parent transform). Reset the Armature to identity, or **Object ▸ Apply ▸ All Transforms** (Ctrl-A), then re-export. |
 | Change doesn't show in-game | ~ reload can keep a cached clip — **relaunch** FF9. Confirm the `.anim` landed under `Animations/8/`. |
 | The `.anim` landed under a *different* `Animations/<N>/` than the model's id | Correct: many clips (especially NPC-variant idles/walks) live in a **donor** model's folder — the engine reads them from there, and the kit writes the override where the engine looks. Note a donor-folder clip is **shared**: the override affects every model that plays it (the import prints a warning naming the folder). |

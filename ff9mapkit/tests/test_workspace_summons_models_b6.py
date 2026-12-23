@@ -496,6 +496,19 @@ def test_onto_id_refuses_an_id_the_game_would_never_load(mdoc, tmp_path, typed):
     assert warned == (["Not minted yet"] if typed == "6001" else ["Bad id"])
 
 
+def test_the_onto_id_message_says_clips_are_left_out(mdoc, monkeypatch, tmp_path):
+    """The import leaves changed clips out on a minted id (they are the original's). The tab must say so."""
+    said = []
+    monkeypatch.setattr(mdoc, "_run", lambda argv, **kw: said.append(kw["ok_next"]) or True)
+    mod = tmp_path / "MOD"
+    (mod / "DictionaryPatch.txt").write_text("3DModel 6000 GEO_MAIN_F1_VIV\n", encoding="utf-8")
+    mdoc.mdl_glb.setText(str(_glb(tmp_path, stamp=_A)))
+    mdoc.mdl_import_id.setText("6000")
+    mdoc.on_model_import()
+    assert len(said) == 1 and "any clip you changed was left out" in said[0]
+    assert "animation changes are left out" in mdoc.mdl_import_id.toolTip()
+
+
 def test_a_finished_mint_aims_onto_id_at_the_new_model(mdoc, monkeypatch):
     """The second half of the "new model from my edit" loop is importing onto the id just minted."""
     done = []

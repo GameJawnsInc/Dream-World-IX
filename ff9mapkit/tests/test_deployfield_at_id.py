@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import cli, deployfield, provision
+from ff9mapkit import cli, deployfield, provision, reverttmpl
 from ff9mapkit.battle import battlepatch as BP
 
 FOLDER = "FF9CustomMap-shared"
@@ -304,9 +304,10 @@ def test_a_deploy_into_game_x_neither_runs_nor_loses_the_default_installs_undo(t
     assert "FieldScene 30500 " in (other["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
 
 
-def test_an_older_revert_with_no_recorded_folder_never_runs_for_another_game(tmp_path, two_games):
+def test_an_older_revert_with_no_recorded_folder_never_runs_for_another_game(tmp_path, two_games, monkeypatch):
     """The scripts already on disk look the default install up when they run."""
     default, other = two_games
+    monkeypatch.setattr(reverttmpl, "_default_install", lambda: default["game"])
     default["rv"].mkdir()
     ran = tmp_path / "ran"
     main = default["rv"] / "revert_deploy_30500.py"
@@ -318,6 +319,64 @@ def test_an_older_revert_with_no_recorded_folder_never_runs_for_another_game(tmp
     main.write_text(f"open({str(ran)!r}, 'w').close()\n", encoding="utf-8")
     assert _deploy(default, _field(tmp_path), 30500)["rc"] == 0
     assert ran.exists(), "for the default install it is still the slot's undo"
+
+
+def _old_revert(world, ran):
+    """A slot's undo from before the game folder was recorded; it notes which install it would act on."""
+    world["rv"].mkdir(exist_ok=True)
+    main = world["rv"] / "revert_deploy_30500.py"
+    main.write_text("import os\nopen({!r}, 'w').write(os.environ['FF9_GAME_PATH'])\n".format(str(ran)),
+                    encoding="utf-8")
+    return main
+
+
+def test_an_env_var_deploy_elsewhere_keeps_the_default_installs_old_undo(tmp_path, two_games, monkeypatch, capsys):
+    """$FF9_GAME_PATH aimed at a test install made every unrecorded undo look like that install's: the real one's
+    was run against it and then overwritten."""
+    default, other = two_games
+    monkeypatch.setattr(reverttmpl, "_default_install", lambda: default["game"])
+    monkeypatch.setenv("FF9_GAME_PATH", str(other["game"]))
+    main = _old_revert(default, tmp_path / "ran")
+    undo, toml = main.read_bytes(), _field(tmp_path)
+    assert _deploy({**other, "game": None}, toml, 30500)["rc"] == 0            # the variable alone names the target
+    assert "FieldScene 30500 " in (other["live"] / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    kept = default["rv"] / "kept_revert_30500_unrecorded.py"
+    assert not (tmp_path / "ran").exists() and kept.read_bytes() == undo and kept.name in capsys.readouterr().out
+
+
+def test_an_old_undo_runs_against_the_install_it_was_claimed_for(tmp_path, two_games, monkeypatch):
+    """--game names the default install while $FF9_GAME_PATH names another: the undo runs, on the default one."""
+    default, other = two_games
+    monkeypatch.setattr(reverttmpl, "_default_install", lambda: default["game"])
+    monkeypatch.setenv("FF9_GAME_PATH", str(other["game"]))
+    _old_revert(default, tmp_path / "ran")
+    assert _deploy(default, _field(tmp_path), 30500)["rc"] == 0
+    assert (tmp_path / "ran").read_text() == str(default["game"].resolve())
+
+
+def test_where_only_the_variable_names_an_install_an_old_undo_is_still_the_slots(tmp_path, world, monkeypatch):
+    monkeypatch.setattr(reverttmpl, "_default_install", lambda: None)
+    _old_revert(world, tmp_path / "ran")
+    assert _deploy(world, _field(tmp_path), 30500)["rc"] == 0
+    assert (tmp_path / "ran").exists() and not list(world["rv"].glob("kept_revert_*"))
+
+
+def test_the_default_install_is_looked_up_without_the_variable(tmp_path, monkeypatch):
+    from ff9mapkit import config
+    saved, found, env = (tmp_path / n for n in ("saved", "found", "env"))
+    for d in (saved, env, found / "StreamingAssets", found / "x64" / "FF9_Data" / "Managed"):
+        d.mkdir(parents=True)
+    (found / "FF9_Launcher.exe").write_bytes(b"")
+    monkeypatch.setenv("FF9_GAME_PATH", str(env))
+    monkeypatch.setattr(config, "_registry_candidates", lambda: [])
+    monkeypatch.setattr(config, "_steam_library_candidates", lambda: [tmp_path / "gone", found])
+    monkeypatch.setattr(config, "_fallback_candidates", lambda: [])
+    monkeypatch.setattr(config, "_read_user_config", lambda: {"game_path": str(saved)})
+    assert reverttmpl._default_install() == saved.resolve()                     # the same order as find_game_path
+    monkeypatch.setattr(config, "_read_user_config", lambda: {})
+    assert reverttmpl._default_install() == found.resolve()
+    monkeypatch.setattr(config, "_steam_library_candidates", lambda: [])
+    assert reverttmpl._default_install() is None
 
 
 def test_a_revert_whose_game_folder_is_gone_says_so_and_writes_nothing(tmp_path, two_games):

@@ -654,6 +654,10 @@ def import_gltf(path, *, scale: float = DEFAULT_SCALE) -> dict:
         num = _bl.bone_num_lenient(name_of[ni])
         if num is None:
             num = (nodes[ni].get("extras") or {}).get("ff9_bone_num") if ni < len(nodes) else None
+        if num is None and str(name_of[ni]).startswith("neutral_bone"):
+            raise ValueError("some vertices have no bone weight (Blender adds a bone called neutral_bone for them). "
+                             "In Edit Mode use Select > Select All by Trait > Ungrouped Vertices, assign them to a "
+                             "bone, and export again.")
         if num is None:
             raise ValueError(f"glTF skin joint node {name_of[ni]!r} isn't named boneNNN (or a labeled "
                              f"boneNNN_...) -- can't map it to an FF9 bone. Rename armature bones back to "
@@ -966,7 +970,11 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
     ``geo_id`` overrides the target id LITERALLY (a mint id >=6000, or an explicit folder pick); the default
     straight-override target is the source's PREFAB identity -- the folder ``SearchAssetOnDisc`` probes
     post-alias, so an aliased battle form (GEO_MAIN_B0_000 -> 98) lands where the engine actually looks,
-    with the per-mode overlay meshes stripped (see extract.strip_overlay_meshes)."""
+    with the per-mode overlay meshes stripped (see extract.strip_overlay_meshes).
+
+    When ``geo_id`` puts the edit on ANOTHER model than its source (a mint), changed clips are NOT written: both
+    models play the source's clips, so writing them would change the original too. ``anims["left_out"]`` lists the
+    keys and ``anims["note"]`` says it in words."""
     stamp_geo, stamp_scale = source_from_gltf(gltf_path)
     if like is None and stamp_geo is not None:
         # auto: a glTF we exported knows its own source -- with --id too (an edit onto a MINTED id keeps the
@@ -1034,10 +1042,16 @@ def deploy_edit(gltf_path, mod_folder, *, like=None, geo_id=None, scale=None, ga
     # Round-trip the animations too: write back only clips whose curves changed (spliced onto the pristine
     # source), so an edit to the mesh alone leaves every clip on its byte-faithful bundled version.
     anims = {"written": [], "skipped": []}
+    own_ids = {src_id, extract.resolve_prefab(like)[1]} if like else {tid}
     if write_anims:
         try:
             from . import anim as _anim
-            anims = _anim.deploy_gltf_anim_edits(gltf_path, mod_folder, geo=like, scale=scale, game=game)
+            anims = _anim.deploy_gltf_anim_edits(gltf_path, mod_folder, geo=like, scale=scale, game=game,
+                                                 write=tid in own_ids)
+            if anims.get("left_out"):
+                n = len(anims["left_out"])
+                anims["note"] = (f"{n} changed clip(s) not written: they belong to {_geo}, and writing them would "
+                                 f"change it too. To change {_geo}'s animations, import without --id.")
         except (RuntimeError, FileNotFoundError, ValueError, KeyError) as e:
             anims = {"written": [], "skipped": [], "error": str(e)}
     return {"id": tid, "type_int": type_int, "mode": mode, "source": like, "path": info["fbx"],

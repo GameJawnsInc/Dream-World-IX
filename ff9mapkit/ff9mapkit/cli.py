@@ -57,6 +57,10 @@ _ANIM_APPLY = ("To see the new clips: ~ -> Go -> \"Reload + animations\" with th
                "RELAUNCH FF9 (plain Reload field keeps the old clips).")
 
 
+_TEXTURE_APPLY = ("The game keeps each texture it has loaded until it closes, so RELAUNCH to see a second change to "
+                  "the same texture.")
+
+
 def _has_unitypy() -> bool:
     """True if UnityPy imports (the optional dep used by `import` / `list-fields`)."""
     try:
@@ -3360,8 +3364,8 @@ def _cmd_summon_import(args: argparse.Namespace) -> int:
     if res["mint"]["directive_added"]:
         print("  *** NEW GEO id -- RELAUNCH FF9 to register the 3DModel line. ***")
     if res["lane"] == "hybrid":
-        print("  next: `ff9mapkit summon-deploy --arm ...` to write [SfxHybrid] (needs the s58 engine), then "
-              "point a summon ability's vfx1 at the private ef.")
+        print("  next: `ff9mapkit summon-deploy --arm ...` to write [SfxHybrid] (needs the Dream World IX engine)")
+    print(f"  ability  : {sd.cast_reminder(spec)}")
     print(f"  revert   : {res['revert_script']}")
     return 0
 
@@ -3405,7 +3409,7 @@ def _cmd_summon_deploy(args: argparse.Namespace) -> int:
         print("  [SfxHybrid]: ARMED (Memoria.ini backed up) -- RELAUNCH to apply.")
     if res["mint"]["directive_added"]:
         print("  *** NEW GEO id -- RELAUNCH FF9 to register the 3DModel line. ***")
-    print("  Reminder: point a summon ability's vfx1 at the private ef (this verb never edits Actions.csv).")
+    print(f"  ability   : {sd.cast_reminder(spec)}")
     print(f"  revert    : {res['revert_script']}")
     return 0
 
@@ -4434,8 +4438,8 @@ def _cmd_model_reskin(args: argparse.Namespace) -> int:
             man = mreskin.deploy_reskin(args.model, args.texture, args.deploy, game=args.game)
             print(f"reskinned {man['geo']} (id {man['geo_id']}): {', '.join(man['deployed'])}")
             print(f"  -> {man['dir']}")
-            print("Field models: ~ -> Reload field re-probes the texture. Battle/weapon models load "
-                  "on battle entry -- a RELAUNCH is the sure path.")
+            print("Field models: ~ -> Reload field shows it. Battle/weapon models load "
+                  "on battle entry -- a RELAUNCH is the sure path. " + _TEXTURE_APPLY)
         for w in man.get("warnings", []):
             print(f"  NOTE: {w}")
     except (RuntimeError, FileNotFoundError, ValueError) as e:
@@ -4477,7 +4481,7 @@ def _cmd_model_deployed(args: argparse.Namespace) -> int:
 
 def _cmd_model_import(args: argparse.Namespace) -> int:
     """Bring a (Blender-edited) glTF back into the game -> a loose-FBX override (the edit loop return path)."""
-    from .models import gltf as mgltf
+    from .models import deployed, gltf as mgltf
     if not args.deploy:
         print("model-import needs --deploy MODFOLDER (where to write the override)", file=sys.stderr)
         return 2
@@ -4505,19 +4509,26 @@ def _cmd_model_import(args: argparse.Namespace) -> int:
         print(f"  animations: wrote {len(anims['written'])} edited clip override(s) -> {_anim_dirs}*.anim")
     elif anims.get("error"):
         print(f"  animations: skipped ({anims['error']})")
+    elif anims.get("note"):
+        print(f"  animations: {anims['note']}")
     elif not args.no_anims:
         print("  animations: no changed clips to write (untouched clips keep the bundled version)")
     for w in anims.get("warnings", []):
         print(f"  WARN: {w}")
-    if anims.get("written"):
+    if int(r["id"]) >= 6000 and int(r["id"]) not in deployed.parse_mint_directives(args.deploy):
+        # not a refusal: tutorial 12 imports into a plain scratch folder and lets a [[mint]] fbx = register the id
+        print(f"  WARN: id {r['id']} is not registered in this folder, so the game will not load it yet: run "
+              f"model-mint --id {r['id']} into this folder first and import again, or point a [[mint]] block's "
+              f"fbx = at the file above.")
+    elif anims.get("written"):
         # The engine caches loaded clips in a static AnimationClipReader.LoadedClips (keyed by path, checked
         # before disc), and a plain field reload re-requests the SAME path -> it gets the cached clip. The engine
         # bundle's "Reload + animations" (s43) empties that cache first; stock Memoria needs a relaunch.
         print(f"  {_ANIM_APPLY} The MESH shows after a plain Reload field. Revert: delete "
               f"Models/<type>/{r['id']}/ + {_anim_dirs}.")
     else:
-        print(f"  ~ -> Reload field (or warp to a field using this model) to see the edit. Revert by "
-              f"deleting that Models/<type>/{r['id']}/ folder.")
+        print(f"  ~ -> Reload field (or warp to a field using this model) to see the edit. {_TEXTURE_APPLY} "
+              f"Revert by deleting that Models/<type>/{r['id']}/ folder.")
     if r.get("source"):
         _print_model_notes(r["source"], minted=int(r["id"]) >= 6000, merge_warnings=r.get("merge_warnings"))
     return 0
@@ -11362,7 +11373,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="the scale the glTF was exported at (default: auto from the glTF stamp, else 0.01)")
     mi.add_argument("--no-anims", action="store_true",
                     help="import the mesh only -- skip writing back any edited animation clips (by default an "
-                         "edited .glb round-trips mesh AND changed clips as loose .anim overrides)")
+                         "edited .glb round-trips mesh AND changed clips as loose .anim overrides; with a new "
+                         "model's --id the changed clips are left out, since they belong to the original)")
     mi.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
     mi.set_defaults(func=_cmd_model_import)
 
@@ -11439,7 +11451,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "repo / a mod folder (StreamingAssets) / the FF9 install -- the rig is stock-derived "
                          "and must stay local (there is no --force)")
     sr.add_argument("--rest", choices=["identity", "clip0"], default="identity",
-                    help="rest pose the armature is posed in: 'identity' (default) or 'clip0'")
+                    help="the pose the bones are in: 'identity' (default: every bone on one straight line) or "
+                         "'clip0' (the first frame of the creature's first clip -- use this one to skin a mesh)")
     sr.add_argument("--geo", default=None, help="GEO name to stamp (default: SUMMON_<ef-stem>)")
     sr.add_argument("--id", type=int, default=0, help="geo id to stamp in the manifest (default 0)")
     sr.set_defaults(func=_cmd_summon_rig_ref)
@@ -11509,7 +11522,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     si = sub.add_parser("summon-import",
                         help="package YOUR retargeted summon model (a Blender .glb from summon-rig-ref, or a "
-                             ".fbx) into your mod folder -- validates the bone000..092 rig, mints + deploys")
+                             ".fbx) into your mod folder -- checks the bone names and single root, mints + deploys")
     si.add_argument("model_file", help="your retargeted .glb (from summon-rig-ref) or a ready .fbx")
     _add_summon_lane_args(si, with_model_flag=False)
     si.add_argument("--clips", default=None,

@@ -45,9 +45,9 @@ pins_from = [7, 17]    # foam/sand language byte-read from the real beach island
 cell = [3, 18]
 donor = [7, 17]
 size = [1, 1]
-land_margin = 0.0   # required: (7,17)'s land legitimately reaches its own E frame edge (a real hard-cut coast)
+shift = [-8, 0]   # slides the island west so its east tip, which lies in donor block (8,17), fits in the block
 
-[[placement]]      # D -- Uaho (0,0), the all-cliff airship/flying-chocobo-only islet, standalone
+[[placement]]      # D -- Uaho (0,0), a grassy peak with cliffs all round (airship/flying chocobo only), standalone
 cell = [5, 19]
 donor = [0, 0]
 size = [1, 1]

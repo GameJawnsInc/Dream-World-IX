@@ -5,6 +5,121 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — animation edits from Blender
+
+- **Export Model** lost the clip you edited: Blender named it "Animation", so the import could not tell which clip it
+  was and wrote nothing. The clip now keeps its own name and arrives. (Blender add-on 0.9.38: install the new zip.)
+- With **Export ALL actions**, clips you never touched came back as edited. Export Model no longer lets Blender
+  resample them, so only the clips you changed are written. If you use File > Export > glTF 2.0 instead, untick
+  **Sampling Animations**; the pages now say so.
+- A model with bone constraints (such as IK), drivers on bones, or bones with a rotation mode other than Quaternion is
+  exported as it looks on screen, with a key for every frame. A warning says so.
+- **Import Model** sets the scene to 30 frames per second, the rate of FF9's clips. It leaves the rate alone if the
+  file already holds animations.
+- A **Constant** or **Bezier** curve keeps its shape on import. The import writes the frames between two such keys, so
+  a hold stays a hold instead of turning into a glide.
+
+### Fixed — importing a model onto a new id
+
+- Importing an edited model onto a minted id also wrote your changed animations over the original's, so both models
+  moved differently. Only the mesh and textures go on the new id now. The import says how many changed clips it left
+  out, and the Models tab says that they are.
+- `model-import --id` onto an id that isn't registered in the mod folder told you to reload the field to see it,
+  though the game never loads such a model. It now warns you, and names `model-mint` and `[[mint]] fbx =` as the ways
+  to register it.
+- When some vertices have no bone weight, `model-import` blamed your bone names. It now says that vertices are
+  unweighted and how to select them in Blender.
+
+### Fixed — a second texture change looked like it did nothing
+
+- The game keeps each texture it has loaded until it closes. The Models tab, `model-reskin`, `model-import` and
+  tutorial 10 now tell you to relaunch to see a second change to the same texture.
+
+### Fixed — importing and casting a summon of your own
+
+- **`summon-import` checks the bones of a ready `.fbx`.** A renamed bone, a gap in the numbering or a second root used
+  to pass without a word and only showed in the game. It is now refused with the same message as for a `.glb`, for
+  binary files (Blender's own export) and ASCII ones. The `boneNNN_end` tips Blender adds by default are fine.
+- **Lint warns about a summon donor that is not a summon.** `donor = 100` used to pass lint and then fail at deploy
+  with a message about an anchor line. Lint now says it is not one of the game's summons and lists them.
+- **`summon-import` works with ASCII `.fbx` files.** Every valid one ended in a `TypeError`, including the files the
+  kit writes itself.
+- **Undoing a summon deploy no longer puts the whole old `Memoria.ini` back.** Any setting you changed after `--arm`
+  was lost. The undo script now restores only the `[SfxHybrid]` section, or removes it if there was none. Arming also
+  keeps the file's own line endings and characters.
+- **The undo script goes back to before the first deploy.** A second deploy of the same id replaced the script with
+  one that only knew about itself, so the model and its `3DModel` line stayed behind. A re-import after `--arm` also
+  left the hybrid lane switched on. The script now covers every deploy of that id since the last time you ran it.
+- **The summon reminders name `vfx2` as well as `vfx1`.** With only `vfx1` set, the game still played the old summon
+  on many casts. Lint, `summon-import` and `summon-deploy` now say to set both.
+- **Lint stops saying that no ability casts your summon when one does.** It now looks at the abilities in the same
+  file, and tells you if one has only `vfx1` set.
+- **A model on the overlay lane is no longer upside down by default.** Without `turn` rows of your own, it now stands
+  upright, so `[[summon.staging.turn]]` is optional.
+- **A `[summon.staging]` table without `play` rows keeps the donor's own clips playing.** Before, the model moved
+  along but its body stood still. A `play` row that names a clip the donor does not have is refused before anything is
+  written, and the message lists the names. A `move`, `turn` or `scale` row with no `duration` is refused too: the
+  game never reads it.
+- **`clips = [0, 2]`** (a list of donor clip numbers) works. It was refused as out of range.
+- **If you replaced a deployed file yourself** between two deploys of the same summon, undo gives you your file back.
+- **Tutorial 11, `SUMMONS.md` and `FORMAT.md`** now export the rig with `--rest clip0` (the default rig is one
+  straight line of bones), show the `[[battle_action]]` block that casts the summon, list all seven of Bahamut's
+  `hide_meshes` keys, name the right default effect number, and say that an overlay model stays in one place unless
+  you write curves.
+
+### Fixed — recolouring and reframing a stock summon
+
+- **Revert after more than one deploy of a summon edit now goes all the way back.** If you deployed a `summon-reskin`
+  or `summon-rescore`, changed a number and deployed again, Revert put your first version back. A second Revert then
+  said `already reverted` with that version still in the mod folder. One Revert now returns the folder to how it was
+  before the first deploy: the stock summon, or the file you had there. If something else changed the file in between,
+  that file is still what comes back. `summon-retime` and texture repaints get the same fix.
+- **`summon-reskin plan` no longer calls coloured palettes grey.** The line `targets the transform cannot move` listed
+  every row that had not changed, including coloured rows you had left alone. It now names only the pure grey ones.
+  The others are on their own line, `targets left at stock`.
+- **`summon-rescore` now gives advice that works for shots with several versions.** For Fenrir, the refusal and the
+  scaffold both told you to use `all_sequences = true`, which was then refused too because the versions have their
+  keyframes at different frames. The refusals now list each version's frames and tell you to write one `[[edit]]` per
+  sequence. The scaffold lists the frames as well, and no longer writes `all_sequences = true` where it cannot work.
+- **Tutorial 14 and SUMMONS.md corrected.** No summon needs `acknowledge_dynamic_ops`. Phoenix's creature rows are
+  safe within about 15° of their own hue (the page said 25°), and three of the six do build at violet. The refused
+  scenery cells are named in `art/texel.scaffold.toml`, not in the printed report.
+
+### Fixed — the from-scratch creature
+
+- **Boletta, the from-scratch creature example, faces you.** She used to stand with her back to the camera, with her
+  face smeared into a thin strip on the stem. Her face and feet now point the way every stock model's do, so the
+  default facing is right. Her texture seam is at her back, the cream notch in her cap is gone, the slit between cap
+  and gills is closed, and her feet and gills are no longer inside out. Her face sits lower on the stem, where the cap
+  does not hide it from the field's camera. The script now writes front, three-quarter, side and back previews.
+- **The Boletta example asks for the clip key you get.** Its field file said 60001, while the clip script prints 60000
+  in a mod folder with no other new clips. With the wrong key no clip plays and she tumbles over and over. The file
+  now says 60000.
+- **Tutorial 12 (create a creature from scratch) matches what the game does.** It now says which way a model must face
+  and where to put the texture seam. The troubleshooting table describes what you really see: tumbling when no clip is
+  playing, see-through (or nearly black with Memoria's shaders on) when the triangles are wound the wrong way. The
+  Blender route no longer tells you to use Boletta's own clip, which turned a creature on another skeleton upside
+  down. It borrows the source model's animations with `anims_from` instead.
+
+### Fixed — the world map, and undo scripts
+
+- Without Moguri Mod, the World tab's 3D view and `world-render` drew the sea, rivers, beach foam and waterfalls
+  bright pink. They now use the game's own water textures. Moguri's textures are still used when it is installed.
+- The `continent-v1` example's beach island (C) had a hole along its east side where you could see the sky through the
+  land. The island now sits 8 units further west and its cliff closes all round. To update a world you already
+  deployed, deploy the layout again: use the recipe bar's **Open…** in the 3D view, or `world-fuse` with
+  `--allow-overwrite`. Redeploying resets any later edits you made to those blocks.
+- Deploying a field with `FF9_GAME_PATH` set to a second game folder could run, and then overwrite, an older undo
+  script that belonged to your main install. That script is now moved aside and kept as
+  `kept_revert_<id>_unrecorded.py`, and the deploy tells you so. Deploying to your main install still runs it.
+- An older undo script could act on the folder in `FF9_GAME_PATH` even when `--game` named another install. It now
+  acts on the install you deploy to.
+- Tutorial 16 (a custom continent): island D's coordinates now put you on grass where you can walk. The page also says
+  when the big map starts to show your islands, that reloading the world leaves you where you stand but switches the
+  small map and the world map off until you visit a field, how to see the islands in the 3D view before the first
+  relaunch, which spots on island E have room for a mountain, a forest or a hill, and how to get **Deploy a world
+  layout…** back after removing everything.
+
 ### Added — a door that leads elsewhere later, and a scene that names its arrival
 
 - `later` on a `[[gateway]]` is where the door leads instead once a story flag is set, for as many turns of the story as

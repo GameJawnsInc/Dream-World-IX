@@ -79,7 +79,18 @@ textures or the animation keyframes, within these rules:
   called `bone###` with a readable suffix (`bone012_R_hand`). Don't rename them or add your own.
 - If you add geometry, weight it to the existing bones.
 
-Export with **Export Model** in the same box, or File → Export → glTF 2.0 with the armature included.
+Export with **Export Model** in the same box (add-on 0.9.38 or later). File → Export → glTF 2.0 works too, with the armature
+included and two settings changed:
+
+- Tick **Include ▸ Custom Properties**. Without it the file no longer says which model it came from: the
+  tab asks, and the command line needs `--like GEO_MAIN_F0_VIV`.
+- Untick **Sampling Animations** (under **Animation**). Left on, Blender rewrites every clip, and clips
+  you never touched count as changed. Leave it on if a bone you animated has a constraint, such as IK, a
+  driver, or a rotation mode other than Quaternion. Without it, that motion comes out wrong. The other way is to bake
+  first: in Pose Mode, **Pose ▸ Animation ▸ Bake Action**, with **Visual Keying** and
+  **Clear Constraints** ticked. **Export Model** handles these bones for you, and warns you when it does.
+
+About **Export Model**:
 
 - **Export Model** exports only the active action, the clip you are editing. Importing a model twice
   leaves duplicate actions, and this keeps an old copy from overwriting your edit. Tick
@@ -103,6 +114,9 @@ If the file came from a different model than the one selected, the tab asks whic
 2. When the mint finishes, **Onto id:** fills in with the new id. Put your edited file in
    **Edited .glb:** and click **Import model**. The edited mesh lands on the new id.
 
+Only the mesh and textures go on the new id. It plays the original's clips, so any clips you changed are
+left out, and the import says how many. To change the original's clips, import with **Onto id:** blank.
+
 **Onto id:** takes only an id already minted into the **Deploy into:** folder. The game never loads a
 model that isn't registered there, so the tab refuses it and tells you to mint first.
 
@@ -125,7 +139,8 @@ original comes back.
 
 - **A mesh or texture you replaced:** with the engine bundle, press **~ → Go → Reload field** on a
   field that uses the model. Battle and weapon models load when a battle starts. If yours doesn't
-  change, relaunch.
+  change, relaunch. The game keeps each texture it has loaded until it closes, so relaunch to see a
+  second change to the same texture.
 - **Edited animations:** with the engine bundle, **~ → Go → Reload + animations** reads the clips
   again. Without it, relaunch.
 - **A minted id:** relaunch once, because the game reads `DictionaryPatch.txt` at startup.
@@ -155,7 +170,8 @@ ff9mapkit model-import vivi_edited.glb --id 6000 --deploy FF9CustomMap
 A bare folder name after `--deploy` means that mod folder inside your game. If the terminal's current
 folder has a folder of the same name, that one is used instead, so give the full path if in doubt.
 
-`model-import` takes `--like` to force a different source model and `--no-anims` for the mesh only.
+`model-import` takes `--like` to force a different source model and `--no-anims` for the mesh only. With
+`--id` and a new id, changed clips are left out, because they belong to the original.
 
 | step | command |
 |---|---|

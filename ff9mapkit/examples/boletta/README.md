@@ -25,12 +25,20 @@ banner says so; the Cutscene tab's **Copy to a folder of mine…** button makes 
 copy carries the generated `creature/` folder with it), then in **Play ▸ Build & Deploy** pick **Deploy at
 its own id** and press **Build / Deploy** (F9).
 
+**Her idle clip:** the field file asks for clip key `60000`. That is what `make_creature_anims.py` prints
+in a mod folder with no other new clips. If it prints another number, put that number in `anims` and
+deploy again. With the wrong number no clip plays, and she tumbles over and over.
+
+`make_creature.py` also writes four preview pictures, `boletta_preview_*.png`: front, three-quarter, side
+and back. The picture above is a copy of the three-quarter one.
+
 The full walkthrough — including the two calibration
-lessons (triangle winding, texture-V orientation) and the deploy-revert caveat — is tutorial
+lessons (triangle winding, texture-V orientation) and which way a model must face — is tutorial
 [12-creature-from-scratch](../../docs/tutorials/12-creature-from-scratch.md).
 
 This example doubles as the reference for authoring **any** from-scratch model: the Model-struct
 shape, the Y-down model space, the one-merged-mesh rule, and the preview-before-deploy loop are
 all in `make_creature.py`'s comments. If you'd rather sculpt in Blender than in Python, export any
-model with `model-gltf`, replace the geometry wholesale, and come back through `model-import` —
-the mint + animset steps are identical from there.
+model with `model-gltf`, replace the geometry wholesale, and come back through `model-import`.
+The mint step is the same from there. Skip `make_creature_anims.py`: its clip fits Boletta's skeleton only.
+Section 6 of the tutorial shows how to use the source model's own animations instead.

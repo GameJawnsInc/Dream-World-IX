@@ -31,7 +31,8 @@ Roughly half of stock camera blocks declare three sequences, and most of those c
 alternate takes chosen at runtime by the bit-3 selector. Editing one track of such a block produces a
 cast that may look completely unchanged. :func:`check_alternates` reports the verdict for the target
 block, and :func:`build_patched` REFUSES a single-sequence edit on a block whose alternates differ unless
-the spec says ``all_sequences = true`` (which fans the same delta across every declared track).
+every declared track is edited: with ``all_sequences = true`` (which fans the same delta across them all,
+and needs a keyframe at that frame in each), or with one ``[[edit]]`` per track.
 
 THE DYNAMIC-OP DISCLOSURE
 -------------------------
@@ -554,6 +555,21 @@ def find_code(shot: "W.Shot", seq_index: int, local_frame: int) -> int:
     return hits[0] if len(hits) == 1 else -len(hits)             # negative => ambiguous, see caller
 
 
+def _frames_line(shot: "W.Shot") -> str:
+    """Every track's keyframes with what each one carries: ``sequence0: f1 (focal); sequence1: ...``."""
+    return "; ".join("sequence%d: %s" % (si, ", ".join(
+        "f%d (%s)" % (W.frame_number(c["frame"]),
+                      "/".join(s for s, sub in _SECTIONS.items()
+                               if sub in code_field_offsets(c["flags"])) or "no editable value")
+        for c in seq if c.get("frame")) or "no keyframes")
+        for si, seq in enumerate(shot.camera["sequences"]))
+
+
+#: what to do about versions that share no keyframe -- the one case `all_sequences` cannot reach
+_ONE_EDIT_PER_SEQUENCE = ("Write one [[edit]] per sequence instead, each with its own `sequence` and a "
+                          "`frame` that sequence has, and without `all_sequences`")
+
+
 def resolve_targets(ex: "W.Extract", edit: dict) -> List[Target]:
     """The Codes one ``[[edit]]`` names -- one per track it applies to (see the three-sequence trap)."""
     idx, shot = find_shot(ex, edit)
@@ -576,8 +592,11 @@ def resolve_targets(ex: "W.Extract", edit: dict) -> List[Target]:
         hits = [i for i, c in enumerate(seqs[si])
                 if c.get("frame") and W.frame_number(c["frame"]) == int(frame)]
         if not hits:
-            raise RescoreError("no keyframe at local frame %s in sequence%d of shot %s"
-                               % (frame, si, letter))
+            why = "no keyframe at local frame %s in sequence%d of shot %s." % (frame, si, letter)
+            if len(seq_ids) > 1:
+                why += ("  `all_sequences` needs a keyframe at that frame in every one of the shot's %d "
+                        "sequences.  %s." % (n_seq, _ONE_EDIT_PER_SEQUENCE))
+            raise RescoreError("%s\n  The keyframes: %s" % (why, _frames_line(shot)))
         if len(hits) > 1 and "occurrence" not in edit:
             raise RescoreError(
                 "local frame %s has %d Codes in sequence%d of shot %s (a placement and the move it "
@@ -1116,9 +1135,12 @@ def build_patched(spec: dict, spec_path: str = "?", game=None,
         verdicts.append((letter, v))
         if not v.safe:
             raise RescoreError(
-                "THE THREE-SEQUENCE TRAP: shot %s %s. Edit every track (`all_sequences = true`) or "
-                "prove which one the bit-3 selector picks -- a one-track edit here produces a cast "
-                "that may look completely unchanged." % (letter, v.line()))
+                "THE THREE-SEQUENCE TRAP: shot %s %s. Edit every track -- a one-track edit here "
+                "produces a cast that may look completely unchanged.  `all_sequences = true` does it "
+                "where every sequence has a keyframe at this frame.  Where they do not: %s.\n"
+                "  The keyframes: %s"
+                % (letter, v.line(), _ONE_EDIT_PER_SEQUENCE[0].lower() + _ONE_EDIT_PER_SEQUENCE[1:],
+                   _frames_line(shot)))
         splices.append(rescore_block(shot))
 
     patched = splice_container(blob, splices)
@@ -1408,6 +1430,9 @@ class ScaffoldTarget:
     per_track: Dict[int, Dict[str, int]]     # every target track's values (== ``values`` if identity)
     identity: bool
     why_not: str = ""
+    #: the shot's keyframes per track, set only when the tracks differ and do not all have this keyframe:
+    #: `all_sequences` cannot reach them, so the scaffold asks for one [[edit]] per track instead
+    split: str = ""
 
 
 @dataclass
@@ -1549,6 +1574,7 @@ def choose_target(ex: "W.Extract") -> ScaffoldTarget:
         k2 = W.Keyframe(kf.local_frame, 0, c["flags"], fields)
         got = k2.focal() if sub == "focal" else k2.pose(sub)
         per[si] = {name: int(got[name]) for name in keys}
+    split = _frames_line(shot) if fan and why else ""
     vals = per.get(0, {})
     identity = bool(per) and not why and all(v == vals for v in per.values())
     if not why and not identity:
@@ -1556,8 +1582,8 @@ def choose_target(ex: "W.Extract") -> ScaffoldTarget:
                "here is an identity on all of them" % (len(per), section))
     return ScaffoldTarget(letter=row.letter, slot=shot.slot, subfile=shot.index,
                           frame=kf.local_frame, occurrence=occ, ambiguous=len(hits) > 1,
-                          section=section, all_sequences=fan, values=vals, per_track=per,
-                          identity=identity, why_not=why)
+                          section=section, all_sequences=fan and not split, values=vals,
+                          per_track=per, identity=identity, why_not=why, split=split)
 
 
 def _quote_check(quoted: Sequence[Tuple[str, int]]) -> None:
@@ -1623,7 +1649,7 @@ def _scaffold_text(sc: Scaffold) -> str:
              "no alternate takes -- the bit-3 selector has nothing to choose between"
              if r.n_sequences == 1 else
              ("alternates DIFFER -- a one-track edit here may produce a cast that looks completely "
-              "unchanged, so `all_sequences = true` is required" if r.alternates_differ else
+              "unchanged, so every sequence must be edited" if r.alternates_differ else
               "every alternate is BYTE-IDENTICAL to sequence0 -- whichever the selector picks is "
               "the same move")))
         A("#     keyframes : %d in sequence0, at local frames %s"
@@ -1711,6 +1737,12 @@ def _scaffold_text(sc: Scaffold) -> str:
         A("# may play one this edit never touched")
         A("all_sequences = true")
     else:
+        if t.split:
+            A("# the alternate takes DIFFER and do not all have this keyframe, so `all_sequences` cannot")
+            A("# reach them.  Copy this [[edit]] once per sequence, and give each copy its own")
+            A("# `sequence`, a `frame` from that sequence and a value it carries:")
+            for part in t.split.split("; "):
+                A("#   %s" % part)
         A("sequence = 0")
     A("frame    = %d" % t.frame)
     if t.ambiguous:
@@ -1769,7 +1801,8 @@ def scaffold_summary(sc: Scaffold) -> List[str]:
     L.append("  THE EDIT it pre-declares: shot %s (c%d idx%d) local frame %d%s, section `%s`%s"
              % (t.letter, t.slot, t.subfile, t.frame,
                 " occurrence %d" % t.occurrence if t.ambiguous else "", t.section,
-                ", fanned across every track (all_sequences)" if t.all_sequences else ""))
+                ", fanned across every track (all_sequences)" if t.all_sequences else
+                ", sequence 0 only: the others need an [[edit]] each" if t.split else ""))
     L.append("    %s" % ("IDENTITY -- as generated it rebuilds the container BYTE-IDENTICAL to stock"
                          if t.identity else "NOT an identity, lever left commented: %s" % t.why_not))
     return L

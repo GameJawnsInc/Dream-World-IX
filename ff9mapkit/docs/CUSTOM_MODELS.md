@@ -578,7 +578,7 @@ nested `bone{id:D3}` skeleton from `ModelImporter.CreateCustomModel` needs). CLI
 [--clips …] --deploy MOD`** dumps/deploys a model's real clips as editable JSON (`models/anim.py`). GENERALITY:
 all 9,278 clips across 702 models serialize to engine-valid JSON (0 failures). Known limitations (documented):
 the JSON reader IGNORES tangent keys (TODO) → keys use Unity default tangents (same as an engine ModelViewer
-save); a Blender STEP-interp curve therefore plays as a glide; and the engine's SimpleJSON parses floats with
+save), so the glTF import writes the shape between Blender's STEP and Bezier keys out as 30 keys per second; and the engine's SimpleJSON parses floats with
 CurrentCulture, so a comma-decimal LOCALE (de-DE/fr-FR) misreads a loose `.anim` — the binary `.anim` format
 (locale-proof + tangent-capable) is the future fix if that bites.
 
@@ -593,7 +593,8 @@ robust to Blender re-sampling the keyframe COUNT while preserving the motion; a 
 unchanged, only a real pose edit writes. Rotation compares by normalized |dot| (sign-flip-safe); the splice
 replaces only genuinely-changed channels, so untouched bones stay byte-faithful. On a key collision (a scene
 imported more than once → duplicate actions), the deploy groups by clip key and picks an EDITED candidate
-(not last-wins), so a pristine copy can't clobber the edit. `--no-anims` for mesh-only. HARDENED by
+(not last-wins), so a pristine copy can't clobber the edit. `--no-anims` for mesh-only. With `--id` onto a minted model the changed clips are left out and
+counted: they belong to the source model, which would change too. HARDENED by
 adversarial review (fixed: scale-channel blindness that dropped squash/stretch edits; a ~5° rotation dead zone;
 silent unroutable-key drops; NaN emission). The **Blender add-on** adds an *Import/Export FF9 Model*
 pair that follows the same division of labour as *Export Field* → `ff9mapkit build`: the add-on does only the

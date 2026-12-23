@@ -466,12 +466,14 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         self.mdl_import_id.setPlaceholderText("orig.")
         self.mdl_import_id.setToolTip("Blank: the edit replaces the original model. A minted id (6000 or "
                                       "more, made with Mint from model into the Deploy into folder): the edit "
-                                      "goes on that new model and the original stays as it is.")
+                                      "goes on that new model and the original stays as it is. Only the mesh and "
+                                      "textures go there: animation changes are left out, because both models "
+                                      "play the original's clips.")
         imp.addWidget(self.mdl_import_id)
         self.mdl_import_btn = QPushButton("Import model")
         self.mdl_import_btn.setToolTip("Puts the edited mesh back on the selected model's own skeleton and "
-                                       "writes any animation clips you changed. With nothing selected, it "
-                                       "uses the model the .glb was exported from.")
+                                       "writes any animation clips you changed (not with an Onto id). With "
+                                       "nothing selected, it uses the model the .glb was exported from.")
         self.mdl_import_btn.clicked.connect(self.on_model_import)
         imp.addWidget(self.mdl_import_btn)
         imp.addStretch(1)
@@ -496,7 +498,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
 
         # (the s43 debug menu's "Reload + animations" re-reads edited clips: only a MINT still needs a relaunch)
         hint = QLabel("See a mesh edit with ~ → Reload field and an animation edit with ~ → Reload + "
-                      "animations. A newly minted id needs the game relaunched.")
+                      "animations. Relaunch the game for a newly minted id, or for a second change to the same "
+                      "texture.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         v.addWidget(hint)
@@ -1147,9 +1150,11 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
         args += ["--deploy", mod]
         if onto is None:
             nxt = ("Override deployed. Mesh edits: ~ → Reload field on a field using the model; edited "
-                   "animations: ~ → Reload + animations (else a relaunch).")
+                   "animations: ~ → Reload + animations (else a relaunch). Relaunch to see a second change to the "
+                   "same texture.")
         else:
-            nxt = (f"Edited mesh deployed on minted id {onto}; the original is untouched. Place it by "
+            nxt = (f"Edited mesh and textures deployed on minted id {onto}; the original is untouched. It plays "
+                   "the original's clips, so any clip you changed was left out (the Output says how many). Place it by "
                    f"setting an NPC's Model to {onto}. RELAUNCH if the id was minted since the game started.")
         self._kit(args, subject="Import model", ok_next=nxt)
 
@@ -1233,7 +1238,8 @@ class ModelsDoc(clipplayer.ClipPlayer, QWidget):
             return
         self._kit(["model-reskin", token, "--deploy", mod, "--texture", *files], subject="Deploy reskin",
                   ok_next="Reskin deployed. Field models: ~ → Reload field. Battle/weapon models load "
-                          "on battle entry — a RELAUNCH is the sure path.")
+                          "on battle entry — a RELAUNCH is the sure path. Relaunch, too, to see a second change to "
+                          "the same texture.")
 
     def browse_model_mod(self):
         d = QFileDialog.getExistingDirectory(self, "Mod folder to deploy models into")

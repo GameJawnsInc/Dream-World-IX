@@ -12,7 +12,7 @@ DIVISION OF LABOUR (do NOT duplicate deploy logic -- DESIGN section 5.1/5.2):
       1. resolve a ``donor`` **name** ("Bahamut__Full") -> its numeric effect id (:func:`resolve_donor`);
       2. enforce the field-schema requirements the design pins (``donor`` + ``model`` REQUIRED) and the
          build-time model-path existence check the deploy engine only does at emit;
-      3. register the block into :func:`ff9mapkit.build.validate` (errors) + ``lint_all`` (the ``vfx1``
+      3. register the block into :func:`ff9mapkit.build.validate` (errors) + ``lint_all`` (the
          cast-trigger reminder + ignored cross-lane keys) exactly like every other content block;
       4. dispatch a compile to the deploy engine (:func:`emit`).
 
@@ -20,8 +20,8 @@ DIVISION OF LABOUR (do NOT duplicate deploy logic -- DESIGN section 5.1/5.2):
     ``[SfxHybrid]`` values) is DELEGATED to ``deploy.normalize_spec`` -- this module never re-implements it.
 
 THE CAST TRIGGER is NOT authored here (DESIGN section 1.4): it fires through the existing ability -> effect
-lane -- an ``Actions.csv`` row's ``vfx1`` (``battle/actiondelta.py``) points at ``private_ef``. The block
-lint reminds the user to wire that; it MUST NOT edit ``Actions.csv``.
+lane -- an ``Actions.csv`` row's ``vfx1`` and ``vfx2`` (``battle/actiondelta.py``) point at ``private_ef``.
+The block lint reminds the user to wire that unless the same file does; it MUST NOT edit ``Actions.csv``.
 
 THE TWO LANES: ``hybrid`` (default, the s58 ``SfxHybridDrive`` engine feature -- REQUIRES the custom
 Memoria engine, gated at the arm step) and ``overlay`` (the DLL-free rung-7 ``FileList``/``.sfxmodel``/
@@ -230,7 +230,7 @@ def _reprefix(msg: str, tag: str) -> str:
 def validate_block(block, *, base_dir=None, tag: str = "[[summon]]") -> list[str]:
     """One block's build-blocking problems as a message list (empty => OK). Resolves the donor name,
     delegates structure to ``deploy.normalize_spec``, and adds the model-path existence check. The
-    advisory ``vfx1`` reminder is NOT here (it is a warning -- see :func:`lint_notes`)."""
+    advisory cast-trigger reminder is NOT here (it is a warning -- see :func:`lint_notes`)."""
     dep = _deploy()
     try:
         nb = numeric_block(block)
@@ -264,11 +264,24 @@ def validate_blocks(blocks, *, base_dir=None) -> list[str]:
     return problems
 
 
-def lint_notes(blocks) -> list[str]:
+def _ability_effects(raw) -> list[tuple]:
+    """``(vfx1, vfx2)`` of every ability table in a field's raw TOML that sets either, wherever it sits: a
+    ``[[battle_action]]``, or an ability inside a ``[[playable]]`` command."""
+    if isinstance(raw, list):
+        return [p for v in raw for p in _ability_effects(v)]
+    if not isinstance(raw, dict):
+        return []
+    found = [p for v in raw.values() for p in _ability_effects(v)]
+    pair = tuple(raw.get(k, raw.get(alias)) for k, alias in (("vfx1", "animation1"), ("vfx2", "animation2")))
+    return found + ([pair] if pair != (None, None) else [])
+
+
+def lint_notes(blocks, raw=None) -> list[str]:
     """Advisory (non-blocking) notes for ``lint_all``'s warning lane: (1) the cast-trigger reminder -- the
-    block does NOT author the ability; the user must point an ``Actions.csv`` row's ``vfx1`` at
-    ``private_ef`` (DESIGN section 1.4); (2) cross-lane keys that will be ignored. Never raises; skips
-    blocks that don't even parse (their errors are already reported by :func:`validate_blocks`)."""
+    block does NOT author the ability; the user must set an ability's ``vfx1`` and ``vfx2`` to ``private_ef``
+    (DESIGN section 1.4) -- skipped when an ability in ``raw`` (the whole field TOML) already does; (2) a
+    numeric donor that is not a summon; (3) cross-lane keys that will be ignored. Never raises; skips blocks
+    that don't even parse (their errors are already reported by :func:`validate_blocks`)."""
     blocks = blocks or []
     notes: list[str] = []
     for i, block in enumerate(blocks):
@@ -279,13 +292,34 @@ def lint_notes(blocks) -> list[str]:
         # An OMITTED private_ef is auto-allocated at deploy (the first free stock-absent id ascending,
         # NOT the bench constant DEFAULT_PRIVATE_EF=84) -- so mirror deploy.lint_spec's honest '<auto>'
         # placeholder rather than naming an id the user's ability must NOT be wired to.
-        pef = block.get("private_ef")
-        pef = pef if pef is not None else "<auto> (auto-allocated at deploy; summon-deploy prints it)"
-        notes.append(f"{tag}: this block does NOT author the cast -- point an ability's `vfx1` at "
-                     f"private_ef={pef} to fire it (see the authoring-ff9-battles skill / "
-                     f"battle/actiondelta.py; the block MUST NOT edit Actions.csv).")
-        if block.get("short_sequence"):
-            spef = block.get("short_private_ef")
+        pef, spef = block.get("private_ef"), block.get("short_private_ef")
+        short = bool(block.get("short_sequence"))
+        # The engine plays Vfx2 for the short version it often rolls after a summon's first cast, and for a
+        # one-or-many ability aimed at one target -- so BOTH columns must name this summon, unless its own
+        # short cast owns vfx2.
+        casters = [v2 for v1, v2 in _ability_effects(raw) if pef is not None and v1 == pef]
+        if not casters:
+            n = pef if pef is not None else "<auto>"
+            notes.append(f"{tag}: no ability in this file casts this summon yet. Give the ability a "
+                         f"[[battle_action]] block with vfx1 = {n}" + ("" if short else f" and vfx2 = {n}")
+                         + (". The deploy picks that number and prints it; set `private_ef` to keep it"
+                            if pef is None else "")
+                         + ". See docs/FORMAT.md, the [[summon]] section.")
+        elif not short and pef not in casters:
+            notes.append(f"{tag}: an ability has vfx1 = {pef} but not vfx2 = {pef}. The game plays vfx2 for the "
+                         "short version of a summon, and when an ability that can hit one or many is aimed at "
+                         "one target, so those casts won't show this summon. Set both.")
+        if not block.get("sequence"):
+            try:
+                did = resolve_donor(block.get("donor"))[0]
+            except SummonBlockError:
+                did = None                                # an error already, from validate_blocks
+            if did is not None and did not in SUMMON_DONORS.values():
+                notes.append(f"{tag}: donor {did} is not one of the game's summons, so summon-deploy will "
+                             f"probably refuse it. The summons: "
+                             + ", ".join(f"{i} {n}" for n, i in SUMMON_DONORS.items() if n in
+                                         _DONOR_ID_TO_NAME.values()) + ".")
+        if short and not (spef is not None and spef in casters):
             spef = spef if spef is not None else "<auto> (the next stock-absent id after private_ef; printed at deploy)"
             notes.append(f"{tag}: `short_sequence` is set -- also point that SAME ability's `vfx2` at "
                          f"short_private_ef={spef} (the engine plays Vfx2 when cmd.info.short_summon != 0, "

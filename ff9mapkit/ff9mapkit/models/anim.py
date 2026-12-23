@@ -129,6 +129,40 @@ def _desample(raw: list, interp: str) -> list:
     return raw
 
 
+def _linear_keys(times: list, raw: list, interp: str, *, rate: float = 30.0) -> tuple:
+    """A glTF sampler -> ``(times, values)`` that a LINEAR reader plays back as the author saw it. FF9 clips hold
+    plain keys, so the shape between two STEP keys (a hold) or two CUBICSPLINE keys (an ease) has to be
+    written out: the gap gets keys at FF9's own 30 per second. LINEAR passes through unchanged. Without this
+    an unsampled Blender export of a Constant or Bezier curve would arrive as a straight glide."""
+    vals = _desample(raw, interp)
+    if interp not in ("STEP", "CUBICSPLINE") or len(times) < 2:
+        return times, vals
+    out_t, out_v = [times[0]], [vals[0]]
+    for i in range(len(times) - 1):
+        t0, t1 = times[i], times[i + 1]
+        dt = t1 - t0
+        for k in range(1, math.ceil(dt * rate - 1e-3)):
+            u = k / (rate * dt)
+            if interp == "STEP":
+                v = vals[i]
+            else:                                   # the glTF Hermite: tangents are per second
+                m0, m1 = raw[3 * i + 2], raw[3 * i + 3]
+                h00, h10 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u
+                h01, h11 = 3 * u ** 2 - 2 * u ** 3, u ** 3 - u ** 2
+                v = tuple(h00 * a + h10 * dt * b + h01 * c + h11 * dt * d
+                          for a, b, c, d in zip(vals[i], m0, vals[i + 1], m1))
+            out_t.append(t0 + k / rate)
+            out_v.append(v)
+        out_t.append(t1)
+        out_v.append(vals[i + 1])
+    return out_t, out_v
+
+
+def _unit(q) -> tuple:
+    n = math.sqrt(sum(float(c) * float(c) for c in q))
+    return tuple(float(c) / n for c in q) if n > 0 else tuple(q)
+
+
 def _node_bone_num(node: dict):
     """glTF node -> FF9 bone NUMBER: from its name -- raw ``boneNNN`` or the exporter's labeled
     ``boneNNN_R_hand`` (either with a Blender ``.001`` dedup suffix) -- else the ``ff9_bone_num``
@@ -169,8 +203,10 @@ def parse_gltf_animations(gltf: dict, blob: bytes, *, scale: float = DEFAULT_SCA
                 continue
             samp = samplers[ch["sampler"]]
             times = [t[0] for t in _gltf_io.decode_accessor(gltf, blob, samp["input"])]
-            vals = _desample(_gltf_io.decode_accessor(gltf, blob, samp["output"]),
-                             samp.get("interpolation", "LINEAR"))
+            interp = samp.get("interpolation", "LINEAR")
+            times, vals = _linear_keys(times, _gltf_io.decode_accessor(gltf, blob, samp["output"]), interp)
+            if pathname == "rotation" and interp == "CUBICSPLINE":
+                vals = [_unit(v) for v in vals]                # a spline between unit quaternions leaves the sphere
             b = bones.setdefault(bn, {})
             if pathname == "rotation":
                 quats = _sign_continuous([_icquat(list(v)) for v in vals])
@@ -447,11 +483,12 @@ def deploy_battle_animset_edits(clips, dest_geo_id: int, gltf_path, mod_folder, 
 
 
 def deploy_gltf_anim_edits(gltf_path, mod_folder, *, geo=None, geo_id=None, scale=None,
-                           game=None, force=False) -> dict:
+                           game=None, force=False, write=True) -> dict:
     """Write back the animations from a Blender-edited ``.glb`` as loose ``.anim`` overrides: parse each
     glTF animation, splice its changed curves onto the pristine source clip, and (unless ``force``) skip any
     clip whose curves are unchanged so untouched clips keep playing the byte-faithful bundled version.
-    Returns {"written":[paths], "skipped":[(key,reason)|label], "geo_id"}."""
+    ``write=False`` writes nothing and lists the clips it would have written under ``left_out``.
+    Returns {"written":[paths], "left_out":[keys], "skipped":[(key,reason)|label], "geo_id"}."""
     gltf, blob = _gltf_io.read_glb(gltf_path)
     if not gltf.get("animations"):
         return {"written": [], "skipped": [], "geo_id": geo_id, "no_anims": True}
@@ -482,7 +519,7 @@ def deploy_gltf_anim_edits(gltf_path, mod_folder, *, geo=None, geo_id=None, scal
             label_to_key.setdefault(str(lbl).lower(), k)      # also accept a catalog action label -> its id
     except Exception:   # noqa: BLE001  -- label fallback is best-effort; the ff9_anim_key stamp still routes
         pass
-    written, skipped, warnings, written_folders = [], [], [], set()
+    written, left_out, skipped, warnings, written_folders = [], [], [], [], set()
     # GROUP the parsed animations by their resolved clip (key, folder) first. A scene with the model imported
     # more than once stacks duplicate actions (run.001 ...) that all route to the same clip; writing them in
     # order would let a pristine/re-sampled duplicate CLOBBER the user's edit last-wins. Instead, per clip,
@@ -510,6 +547,9 @@ def deploy_gltf_anim_edits(gltf_path, mod_folder, *, geo=None, geo_id=None, scal
         if not edited:
             skipped.append((key, "unchanged"))                       # every copy matches the source -> keep bundled
             continue
+        if not write:
+            left_out.append(key)
+            continue
         if len(group) > 1:
             warnings.append(f"{len(group)} animations map to key {key} ({len(edited)} edited) -- "
                             f"using the edited one" + (" (last of several)" if len(edited) > 1 else ""))
@@ -525,7 +565,7 @@ def deploy_gltf_anim_edits(gltf_path, mod_folder, *, geo=None, geo_id=None, scal
         p.write_text(clip_to_anim_json(merged), encoding="utf-8", newline="\n")
         written.append(str(p))
         written_folders.add(folder)
-    return {"written": written, "skipped": skipped, "warnings": warnings, "geo_id": gid,
+    return {"written": written, "left_out": left_out, "skipped": skipped, "warnings": warnings, "geo_id": gid,
             "folders": sorted(written_folders) or [gid]}
 
 

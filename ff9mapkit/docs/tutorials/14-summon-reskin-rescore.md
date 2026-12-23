@@ -63,16 +63,17 @@ This step only reads. Nothing has been written.
 ### 2. Read what it found
 
 **Texture pages** draws every page the kit can decode, and counts the scenery cells it cannot
-(`summon-reskin export-art --ef 211` names each one). **Palettes and recolour** lists one row per
-palette with a swatch strip. Click a row to see its name (such as `pal.s0.x0_y247.e256`), its
+(`summon-reskin export-art --ef 211 --out art` names each one, in `art/texel.scaffold.toml`).
+**Palettes and recolour** lists one row per palette with a swatch strip. Click a row to see its name (such as `pal.s0.x0_y247.e256`), its
 measurements, its knobs, its **stock** and **built** swatches, and the pages drawn through it.
 
 Phoenix has two kinds of row:
 
-- **The `creature.part0`–`part5` rows will not build at a cold hue.** Phoenix is one of the two most
+- **The `creature.part0`–`part5` rows cannot all take one cold hue.** Phoenix is one of the two most
   saturated creatures in the game, and its fire colours get their brightness from their hue. Turned
-  cold, the light and dark parts start to change places, and the kit refuses. Leave these rows alone,
-  or use **Set to** with a hue within 25° of the stock one. Details: THE SATURATED-RAMP LAW in
+  cold, the light and dark parts start to change places, and the kit refuses. At blue it refuses all
+  six rows, and at violet (280°) it still refuses three. Leave these rows alone, or use **Set to**
+  with a hue within 15° of the stock one. Details: THE SATURATED-RAMP LAW in
   [SUMMONS.md](../SUMMONS.md#the-laws-behind-the-refusals-house-voice-study-grounded).
 - **The scenery rows (`pal.s0.x…`) are the ones to recolour.** Give most of them the same cold hue.
 
@@ -120,7 +121,9 @@ each row that falls under the luminance floor (0.90), with its number:
 - `pal.s0.x0_y246.e256` and `pal.s0.x192_y244.e16` pass at no cold hue. Click **Reset row** on each
   and leave them stock.
 
-Seven more rows are pure grey, so a hue change does nothing to them. `plan` lists them.
+Seven more rows are pure grey, so a hue change does nothing to them. **Plan** lists them under
+`targets the transform cannot move`. The coloured rows you leave alone are listed on their own line,
+`targets left at stock`.
 
 **The finished key, row by row.** These numbers have been cast in the game:
 
@@ -226,9 +229,14 @@ If nothing changed, the game used another file and logged nothing. Check three t
 Untick **Rehearse (dry run)**, then click **Revert**. With it ticked, **Revert** undoes only the
 rehearsal.
 
-Revert works on the folder the deploy wrote to, whatever **Mod folder** says now. It restores the
-file that was there before, or deletes the override if there was none. A build you never deployed has
-nothing to revert; delete its staging folder if you want it gone.
+One **Revert** undoes all your deploys of this recolour, however many times you changed a number and
+deployed again. If the mod folder had no `ef211` before the first one, Revert deletes the override
+and the stock Phoenix plays again. If it had one, Revert puts that file back.
+
+Revert works on the folder the last deploy wrote to, whatever **Mod folder** says now. If you want to
+deploy to a different mod folder, revert first: a deploy to the new folder replaces the script that
+undoes the old one. A build you never deployed has nothing to revert; delete its staging folder if
+you want it gone.
 
 Run a second time, it prints `already reverted` and changes nothing. If something else has been
 deployed over the file since, it prints `NOT REVERTED`, leaves the file alone and exits 1 (the tab
@@ -311,13 +319,18 @@ Three limits:
 
 - **The kit can't say how far a shot can widen.** Every shot is listed as budget UNKNOWN. A wider view
   can show the edges of the effect's own scenery, so judge the result in a cast.
-- **Most summons need one more key.** In 324 of the 372 effects, the battle chooses at least one
-  camera while the cast runs, and the kit cannot list that one for you. `build` refuses those until
-  you add `acknowledge_dynamic_ops = true` under `[rescore]`. Phoenix has none, so leave the key out
-  here. Details: [SUMMONS.md](../SUMMONS.md#the-dynamic-op-disclosure).
+- **Many ordinary battle effects need one more key, but no summon does.** In 324 of the game's 372
+  effects, the battle chooses at least one camera while the cast runs, and the kit cannot list that
+  one for you. `build` refuses those until you add `acknowledge_dynamic_ops = true` under
+  `[rescore]`. Leave the key out for a summon: `build` refuses it where it isn't needed. Details:
+  [SUMMONS.md](../SUMMONS.md#the-dynamic-op-disclosure).
 - **Some shots have more than one version, and the game picks one during the cast.** If the versions
-  differ, `build` refuses an edit to only one of them. Add `all_sequences = true` to the `[[edit]]` to
-  change them all. Phoenix's shot has one version.
+  differ, `build` refuses an edit to only one of them. Phoenix's shot has one version. Among the
+  summons, only Fenrir has shots like this, and its versions have their keyframes at different
+  frames. Write one `[[edit]]` for each version, with its own `sequence`, a `frame` that version has,
+  and a value that frame carries. The scaffold and the refusal both list them. In Fenrir's shot A
+  (`ef210`) only one version has a `focal` value; the others need `camera` or `target`. In other effects the versions often share
+  their frames, and there `all_sequences = true` on one `[[edit]]` changes them all.
 
 ## Shipping both together — orthogonality
 
@@ -451,6 +464,10 @@ expect_page_wh     = [128, 128]
 
 `build` applies the recolour first and the repaint on top. You get one file and one revert.
 
+If you are adding `[[reskin.texel]]` rows to a recolour spec you have already deployed, run
+`summon-reskin revert` on it before you add them. A spec with texel rows keeps its own revert, and that
+one only goes back to the recolour.
+
 If the recolour is already in a spec of its own, leave `[[reskin.target]]` out of this one and point
 to that spec:
 
@@ -505,8 +522,8 @@ of it with the same `[[reskin.texel]]` rows.
 ff9mapkit summon-reskin export-art --ef 211 --out art
 ```
 
-**Read the refusals first.** Many cells are refused, by name, in the report and in the scaffold.
-Usually the file never says what colour depth the cell has. The kit doesn't guess, because a wrong
+**Read the refusals first.** Many cells are refused. The report gives the count, and
+`art/texel.scaffold.toml` names each one with its reason. Usually the file never says what colour depth the cell has. The kit doesn't guess, because a wrong
 depth gives a wrong picture that still fits. For some of these, `--acknowledge-drawn-depth` exports
 them at the depth the effect draws them with; see
 [SUMMONS.md](../SUMMONS.md#acknowledge_drawn_depth--paint-a-page-the-effects-draws-give-a-depth-to).

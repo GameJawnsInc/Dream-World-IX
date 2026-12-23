@@ -879,6 +879,24 @@ def test_a_failed_luminance_gate_names_every_row_under_its_floor_and_what_to_do(
     assert g.ok and g.detail.startswith("min Spearman rho 1.0000 (") and "floor" not in g.detail
 
 
+def test_a_coloured_row_left_alone_is_not_listed_as_one_a_hue_change_cannot_move():
+    """Tutorial 14's finished Phoenix key listed 15 rows as grey: the seven that are, and the eight
+    coloured rows the page says to leave alone."""
+    blob = bytearray(build_synth_container(npart=3))
+    pal = RS.palette_map(bytes(blob), effect=999).by_name("creature.part1")
+    for o in range(pal.off, pal.off + pal.nbytes, 2):           # part1 becomes a grey ramp
+        v = 1 + (o // 2) % 31
+        struct.pack_into("<H", blob, o, v | v << 5 | v << 10)
+    blob = bytes(blob)
+    b = RS.build(_spec(blob, [{"name": "creature.part0", "hue_rotate": 5.0},
+                              {"name": "creature.part1", "hue_rotate": 90.0},
+                              {"name": "creature.part2"}]), "t", blob=blob)
+    say = {g.name.split(" (")[0]: g.detail for g in RS.self_check(b).quality}
+    grey, left = say["targets the transform cannot move"], say["targets left at stock"]
+    assert grey.startswith("creature.part1 -- ") and "part0" not in grey and "part2" not in grey
+    assert left.startswith("creature.part2 -- ") and "part0" not in left and "part1" not in left
+
+
 def test_self_check_blowout_gate_PASSES_when_only_a_few_ceiling_entries_clip():
     """Not a tripwire on ANY clip: a handful of already-at-the-ceiling entries is normal and must
     still pass, with the census REPORTED rather than hidden."""
@@ -1496,6 +1514,27 @@ def _deploy_for_real(spec, ef, stage, mod, capsys):
                     "--root", str(mod), "--no-previews"], capsys)
     assert rc == 0, cap.out + cap.err
     assert "DEPLOYED" in cap.out
+
+
+def test_two_deploys_and_one_revert_go_back_to_the_stock_summon(tmp_path, capsys, monkeypatch):
+    """The page's own loop through the CLI: deploy, change a number, deploy again, revert."""
+    game = tmp_path / "GAME"                       # a temp install -- never the machine's own
+    game.mkdir()
+    monkeypatch.setattr(config, "find_game_path", lambda explicit=None: game)
+    blob = build_synth_container(npart=1)
+    ef = tmp_path / "ef999.bytes"
+    ef.write_bytes(blob)
+    stage, mod = tmp_path / "stage", tmp_path / "MOD"
+    live = mod / "FF9_Data" / "SpecialEffects" / "ef999"
+    seen = set()
+    for hue in (5.0, 8.0):
+        spec = _write_spec(tmp_path, blob, [{"name": "creature.part0", "hue_rotate": hue}])
+        _deploy_for_real(spec, ef, stage, mod, capsys)
+        seen.add(live.read_bytes())
+    assert len(seen) == 2
+    rc, cap = _run(["summon-reskin", "revert", str(spec), "--out", str(stage)], capsys)
+    assert rc == 0, cap.out + cap.err
+    assert not live.exists(), "the first recolour is still live after the revert"
 
 
 def test_a_dry_run_after_a_real_deploy_leaves_the_live_record_alone(tmp_path, capsys, monkeypatch):

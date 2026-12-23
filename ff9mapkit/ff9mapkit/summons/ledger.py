@@ -8,8 +8,8 @@ misresolved or half-written override logs nothing at all and the stock effect si
 changed" is therefore the symptom of every mistake, which is why this ledger exists and why every rule
 below is enforced here rather than trusted to each call site.
 
-THE FIVE RULES
---------------
+THE RULES
+---------
 1. **A pre-existing file is BACKED UP before it is overwritten**, and the backup path is recorded.
 2. **A newly created file records ``None``**, so the revert DELETES it rather than restoring a file
    that never existed.
@@ -29,6 +29,13 @@ THE FIVE RULES
    one run again copied its backup back in -- an override nobody deployed, with no revert left for
    it. A file that is already what it was before the deploy is reported as reverted; one that is
    neither is left as it stands, named, and the script exits 1. ``--force`` is the old behaviour.
+7. **A redeploy keeps the first deploy's backup.** Deploy, adjust, deploy again is the ordinary way to
+   tune an edit, and each deploy replaces the one revert script of its lane. So when the file a deploy
+   replaces is the very file that script would have undone, :meth:`Ledger.write_revert_script` takes
+   the old plan's backup (or its "there was none") and one revert goes back to before the FIRST
+   deploy. A revert that ran leaves ``<script>.reverted`` beside the script: a spent plan is history,
+   and nothing is carried from it. Any other file in between is somebody else's and is backed up and
+   restored as itself.
 
 RELATIONSHIP TO ``summons/deploy.py``
 -------------------------------------
@@ -46,14 +53,49 @@ choose the destination.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 from typing import List, Optional
 
-__all__ = ["LedgerError", "Ledger", "REVERT_TEMPLATE"]
+__all__ = ["LedgerError", "Ledger", "REVERT_TEMPLATE", "SPENT_SUFFIX"]
+
+#: appended to a revert script's name for the note it leaves once it has run (rule 7). The template
+#: spells it out too, because the script imports nothing of the kit.
+SPENT_SUFFIX = ".reverted"
+
+
+def _spent_note(script: Path) -> Path:
+    return script.with_name(script.name + SPENT_SUFFIX)
+
+
+def _standing_plan(script: Path) -> Optional[dict]:
+    """The plan inside an earlier deploy's revert script, or ``None`` when there is nothing to carry:
+    no script, one that has already run, or one this module cannot read. ``None`` only means the new
+    deploy backs up what it finds, so a script that cannot be read is never an error."""
+    try:
+        if _spent_note(script).exists():
+            return None
+        m = re.search(r"^PLAN = json\.loads\((.*)\)$", script.read_text(encoding="utf-8"), re.M)
+        plan = json.loads(ast.literal_eval(m.group(1))) if m else None
+    except (OSError, ValueError, SyntaxError):
+        return None
+    return plan if isinstance(plan, dict) else None
+
+
+def _file_sha(path) -> Optional[str]:
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _same_path(a, b) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
 class LedgerError(RuntimeError):
@@ -146,20 +188,42 @@ class Ledger:
                 "list_rel": self.list_rel,
                 "mod_root": str(self.mod_root) if self.mod_root is not None else ""}
 
+    def _carried(self, files: List[dict], script: Path) -> List[dict]:
+        """``files`` with the ORIGINAL backup wherever this deploy replaced its own lane's last one
+        (rule 7). The backup taken a moment ago is the live file as it was, so its hash says whose
+        file that was."""
+        prior = _standing_plan(script)
+        # A ModFileList line belongs to the plan that added it, and a half-carried plan would remove
+        # the file and keep the line: such a plan is left alone whole. (Deploys refuse such a folder.)
+        if not prior or prior.get("list_line"):
+            return files
+        out = []
+        for e in files:
+            was = next((p for p in prior.get("files") or [] if _same_path(p["dest"], e["dest"])), None)
+            if (was and was.get("sha256") and e["backup"] and _file_sha(e["backup"]) == was["sha256"]
+                    and (was.get("backup") is None or Path(was["backup"]).is_file())):
+                e = dict(e, backup=was.get("backup"))
+            out.append(e)
+        return out
+
     def write_revert_script(self, out_dir, name: str,
                             prefix: str = "revert_summon_camera") -> Path:
         """Render :data:`REVERT_TEMPLATE` with this ledger's plan -> ``<out_dir>/<prefix>_<name>.py``.
 
         The plan is injected as ``repr(json.dumps(plan))`` -- a Python literal wrapping a JSON document
         -- so no path, quote or backslash in a recorded name can break out of the template.
+
+        A script of the same name is an earlier deploy's, and it is replaced: see rule 7.
         """
         from .. import fsutil
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
-        plan = json.dumps(self.revert_plan(), indent=2)
-        script = REVERT_TEMPLATE.replace("__PLAN__", repr(plan))
         p = out_dir / ("%s_%s.py" % (prefix, name))
+        plan = self.revert_plan()
+        plan["files"] = self._carried(plan["files"], p)
+        script = REVERT_TEMPLATE.replace("__PLAN__", repr(json.dumps(plan, indent=2)))
         fsutil.atomic_write_text(p, script, encoding="utf-8", newline="\n")
+        _spent_note(p).unlink(missing_ok=True)       # the new plan has not run yet
         return p
 
 
@@ -332,6 +396,12 @@ if left:
     print(f"summon override revert INCOMPLETE -- {left} file(s) left as they stand"
           + (" (dry run -- nothing written)." if DRY else "."))
     raise SystemExit(1)
+if not DRY and (ROOT is None or ROOT.resolve() == Path(PLAN["mod_root"]).resolve()):
+    # this plan is spent: the next deploy must not take its backup for the original
+    try:
+        Path(__file__ + ".reverted").write_text("this revert has run\\n", encoding="utf-8")
+    except OSError:
+        pass
 print("dry run -- nothing written." if DRY else "summon override revert complete.")
 '''
 

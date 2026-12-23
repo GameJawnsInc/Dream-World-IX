@@ -99,3 +99,12 @@ def test_textureless_model_fails_loud(monkeypatch):
                                                 "textures": {}})
     with pytest.raises(ValueError, match="no textures"):
         reskin.export_textures("GEO_X", ".")
+
+
+def test_the_reskin_hint_says_a_second_change_needs_a_relaunch(monkeypatch, capsys, tmp_path):
+    """The game keeps every texture it has loaded, so Reload field shows only the first change to a PNG."""
+    from ff9mapkit import cli
+    monkeypatch.setattr(reskin, "deploy_reskin", lambda *a, **k: {
+        "geo": "GEO_MAIN_F0_VIV", "geo_id": 8, "deployed": ["8_0"], "dir": "x"})
+    assert cli.main(["model-reskin", "GEO_MAIN_F0_VIV", "--texture", "8_0.png", "--deploy", str(tmp_path)]) == 0
+    assert "RELAUNCH to see a second change to the same texture" in capsys.readouterr().out

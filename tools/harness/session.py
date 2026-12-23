@@ -2660,8 +2660,8 @@ class Session:
 
         The ~ World tab's "Reload overworld on state" onto the dispatcher the game is on now: the WorldMap scene rebuilds
         and re-reads every loose block override, with no field visit, no bench field and no story change -- what the World
-        tab's "Show in game" needs after a promote (studies/overworld-editor/C27.md). The party lands where the dispatcher
-        puts him on a load, so a caller that wants a place teleports after.
+        tab's "Show in game" needs after a promote (studies/overworld-editor/C27.md). The party stays
+        where it was.
 
         Proven, not trusted: ``world.ticks`` (w_frameCounter) restarts at 0 on every world load, so the reload is a DROP in
         it, followed by the same world id back on the live map with its blocks loaded and its ticks running again. The

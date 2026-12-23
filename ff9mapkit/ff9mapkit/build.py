@@ -5210,7 +5210,7 @@ def lint_all(project: FieldProject) -> LintReport:
     rep.logic.extend(lint_player_arrivals(project))       # verbatim dead-keys + uncovered self-loop entrances
     rep.logic.extend(lint_entry_settle(project))          # settle honesty: verbatim dead-key / bad value / multicam
     rep.logic.extend(lint_text_block(project))            # a REAL location's block -> its dialogue is overwritten
-    rep.logic.extend(_summon.lint_notes(project.raw.get("summon", [])))  # cast-trigger (vfx1) reminder + ignored cross-lane keys
+    rep.logic.extend(_summon.lint_notes(project.raw.get("summon", []), project.raw))  # no ability casts it + ignored cross-lane keys
     for hook in (lambda: _motion.lint_notes(project.raw),  # a mover faster than the smoother interpolates
                  lambda: _motion_floor_notes(project),      # a mover over a floor that is not at height 0
                  lambda: _motion_bob_notes(project)):       # a bob a camera folds into the path (no bob seen)

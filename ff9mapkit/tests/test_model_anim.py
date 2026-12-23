@@ -217,6 +217,35 @@ def test_desample_cubicspline_takes_the_middle_of_each_triple():
     assert anim._desample(raw, "LINEAR") == raw
 
 
+def _spun(deg):
+    a = math.radians(deg) / 2
+    return [math.sin(a), 0.0, 0.0, math.cos(a)]
+
+
+def test_parse_writes_out_a_step_hold(tmp_path):
+    """An unsampled Blender export ships a Constant curve as STEP keys. FF9 clips have no STEP, so the hold must
+    arrive as keys, or the pose glides from one key to the next."""
+    path = tmp_path / "step.glb"
+    _anim_glb(path, key=1, times=[0.0, 1.0], quats=[_spun(0), _spun(90)], interp="STEP")
+    rot = anim.parse_gltf_animations(*_gltf_io.read_glb(path))[0]["bones"][5]["rot"]
+    assert len(rot) == 31 and rot[0][0] == 0.0 and rot[-1][0] == 1.0
+    assert all(q == pytest.approx(rot[0][1]) for _t, q in rot[:-1]), "held until the next key"
+    assert abs(sum(a * b for a, b in zip(rot[-1][1], rot[0][1]))) == pytest.approx(math.cos(math.radians(45)))
+
+
+def test_parse_writes_out_a_bezier_ease(tmp_path):
+    """A Bezier curve ships as CUBICSPLINE. With flat tangents it is slow at both ends: a quarter of the way in
+    time is 10/64 of the way in value, where a straight line between the two keys would say a quarter."""
+    path = tmp_path / "cubic.glb"
+    z3, z4 = (0.0,) * 3, (0.0,) * 4
+    _anim_glb(path, key=1, times=[0.0, 1.0], poss=[z3, (0, 0, 0), z3, z3, (64.0, 0, 0), z3],
+              quats=[z4, _spun(0), z4, z4, _spun(90), z4], interp="CUBICSPLINE")
+    b = anim.parse_gltf_animations(*_gltf_io.read_glb(path), scale=1.0)[0]["bones"][5]
+    assert anim._sample_curve(b["pos"], 0.25)[0] == pytest.approx(10.0, abs=0.1)
+    assert b["pos"][-1][1][0] == pytest.approx(64.0)
+    assert all(sum(c * c for c in q) == pytest.approx(1.0) for _t, q in b["rot"])
+
+
 # --------------------------------------------------------------------------- splice + edit-detection
 
 def _src_clip():

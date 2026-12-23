@@ -102,6 +102,72 @@ def test_texture_name_check_for_fbx():
     assert probs and "references no texture" in probs[0]
 
 
+def _ascii_fbx(bones) -> str:
+    """A small ASCII FBX the engine's reader accepts: ``bones`` = [(name, parent index or None)]."""
+    models = "".join(f'    Model: {10 + i}, "Model::{n}", "{"Root" if i == 0 else "LimbNode"}" {{\n    }}\n'
+                     for i, (n, _p) in enumerate(bones))
+    links = "".join(f'    C: "OO",{10 + i},{0 if p is None else 10 + p}\n' for i, (_n, p) in enumerate(bones))
+    return ('; FBX 7.4.0 project file\nObjects:  {\n    Geometry: 1, "Geometry::m", "Mesh" {\n    }\n'
+            f'{models}    Texture: 2, "Texture::t", "" {{\n        RelativeFilename: "body.png"\n    }}\n}}\n'
+            f'Connections:  {{\n{links}}}\n')
+
+
+def _binary_fbx(bones) -> bytes:
+    """The parts of a binary FBX the rig check reads, laid out as Blender writes them."""
+    import struct
+
+    def text(b):
+        return b"S" + struct.pack("<I", len(b)) + b
+    out = b"Kaydara FBX Binary  \x00\x1a\x00" + struct.pack("<I", 7400)
+    for i, (n, _p) in enumerate(bones):
+        out += b"\x05ModelL" + struct.pack("<q", 10 + i) + text(n.encode() + b"\x00\x01Model") + text(b"LimbNode")
+    for i, (_n, p) in enumerate(bones):
+        out += b"\x01C" + text(b"OO") + b"L" + struct.pack("<q", 10 + i) + b"L" + struct.pack("<q", 0 if p is None else 10 + p)
+    return out + b"body.png"
+
+
+_GOOD = [("bone000", None), ("bone001", 0), ("bone002", 1)]
+
+
+@pytest.mark.parametrize("make", [lambda b: _ascii_fbx(b).encode(), _binary_fbx], ids=["ascii", "binary"])
+@pytest.mark.parametrize("bones, needle", [
+    (_GOOD, None),
+    (_GOOD + [("bone002_end", 2)], None),                                  # Blender's default tip bones
+    ([("bone000", None), ("wing", 0), ("bone002", 1)], "'wing'"),
+    ([("bone000", None), ("bone002", 0)], "not contiguous"),
+    ([("bone000", None), ("bone001", None)], "exactly one root"),
+], ids=["good", "leaf tips", "renamed", "gap", "two roots"])
+def test_a_ready_fbx_is_imported_and_its_rig_checked(tmp_path, monkeypatch, make, bones, needle):
+    """Every ASCII .fbx crashed here (the validator returns the parsed file, which was added to the problem
+    list), and no .fbx had its bones checked, so a renamed bone only showed in the game."""
+    game, mod = tmp_path / "game", tmp_path / "mod"
+    game.mkdir()
+    fbx = tmp_path / "m.fbx"
+    fbx.write_bytes(make(bones))
+    monkeypatch.setattr(D.config, "find_game_path", lambda g=None: Path(game))
+    monkeypatch.setattr(D, "emit_hybrid", lambda spec, *a, **k: {"spec": spec, "lane": "hybrid"})
+    block = {"donor": 500, "id": 6201, "private_ef": 84}
+    if needle is None:
+        assert D.stage_import(fbx, block, mod_root=mod, out=lambda *_: None)["spec"]["model"] == str(fbx)
+    else:
+        with pytest.raises(D.SummonDeployError, match=needle):
+            D.stage_import(fbx, block, mod_root=mod, out=lambda *_: None)
+
+
+def test_the_kits_own_fbx_passes_the_rig_check():
+    """What summon-import itself writes from a .glb must be importable again."""
+    from ff9mapkit.models import fbx_skin, fbx_validate
+    bones = [{"name": f"bone{i:03d}", "parent": f"bone{i - 1:03d}" if i else None, "pos": (0.0, float(i), 0.0),
+              "rot": (0.0, 0.0, 0.0, 1.0), "scale": (1.0, 1.0, 1.0)} for i in range(3)]
+    tri = {"name": "m", "verts": [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], "normals": [(0.0, 0.0, 1.0)] * 3,
+           "uvs": [(0.0, 0.0)] * 3, "weights": [[(0, 1.0)]] * 3,
+           "submeshes": [{"material_idx": 0, "tris": [[0, 2, 1]]}]}
+    text, _meta = fbx_skin.emit_skinned_fbx({"geo": "GEO_X", "root_bone": "bone000", "bones": bones,
+                                             "materials": [], "meshes": [tri]})
+    assert D._fbx_rig(text.encode(), fbx_validate.parse(text)) == {
+        "bones": [{"name": b["name"], "parent": b["parent"]} for b in bones]}
+
+
 def test_clip_bone_number_to_hierarchy_path():
     """DESIGN 3.3 detail 1: clip['bones'] keyed by bone NUMBER is re-keyed to the nested hierarchy PATH."""
     parent_of = {"bone000": None, "bone001": "bone000", "bone002": "bone001"}

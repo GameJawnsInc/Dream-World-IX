@@ -580,3 +580,71 @@ def test_an_edit_onto_a_minted_id_keeps_the_stamped_source(tmp_path, monkeypatch
     r = G.deploy_edit(tmp_path / "vivi_edited.glb", tmp_path / "mod", geo_id=6000, write_anims=False)
     assert seen["like"] == "GEO_MAIN_F0_VIV" and r["id"] == 6000 and r["type_int"] == 2
     assert r["mode"] == "mesh-splice", r
+
+
+@pytest.mark.parametrize("geo_id, writes", [(None, True), (8, True), (6000, False)])
+def test_changed_clips_never_land_on_the_original_from_a_minted_import(tmp_path, monkeypatch, geo_id, writes):
+    """A changed clip belongs to the source model's folder, which the original plays too. Imported onto a minted
+    id it changed both; now it is left out, counted and said. Onto the source itself it is still written."""
+    from ff9mapkit.models import anim as A
+    from ff9mapkit.models import gltf as G
+    monkeypatch.setattr(G, "source_from_gltf", lambda p: ("GEO_MAIN_F0_VIV", None))
+    monkeypatch.setattr(G, "apply_gltf_edit", lambda *a, **k: {
+        "geo": "GEO_MAIN_F0_VIV", "geo_id": 8, "meshes": [], "materials": [], "textures": []})
+    monkeypatch.setattr(G, "_emit_model_to", lambda model, dest, tid: {"fbx": str(dest / f"{tid}.fbx"),
+                                                                        "textures": []})
+    monkeypatch.setattr(A.extract, "read_model", lambda *a, **k: {"bones": []})
+    monkeypatch.setattr(A, "_load_env5", lambda game=None: None)
+    monkeypatch.setattr(A._gltf_io, "anim_disc_map", lambda env: {8: {148}})
+    monkeypatch.setattr(A._gltf_io, "read_clip", lambda env, folder, key: {
+        "name": "x", "sample_rate": 30.0,
+        "bones": {"bone000": {"bone": 0, "rot": [(0.0, (0.0, 0.0, 0.0, 1.0))]}}})
+    monkeypatch.setattr(A, "parse_gltf_animations", lambda *a, **k: [
+        {"key": 148, "label": "idle", "bones": {0: {"rot": [(0.0, (0.0, 1.0, 0.0, 0.0))]}}}])
+    glb = tmp_path / "vivi_edited.glb"
+    _gltf_io.write_glb({"asset": {"version": "2.0"}, "animations": [{"name": "idle"}]}, b"", glb)
+    mod = tmp_path / "mod"
+    r = G.deploy_edit(glb, mod, geo_id=geo_id)
+    assert "error" not in r["anims"], r["anims"]
+    assert bool(list(mod.rglob("*.anim"))) is writes
+    if writes:
+        assert len(r["anims"]["written"]) == 1 and "note" not in r["anims"]
+    else:
+        assert r["anims"]["left_out"] == [148] and r["anims"]["written"] == []
+        assert "1 changed clip" in r["anims"]["note"] and "GEO_MAIN_F0_VIV" in r["anims"]["note"]
+
+
+def test_import_names_unweighted_vertices_not_bone_names(tmp_path):
+    """Blender's exporter adds a joint called neutral_bone for vertices without a weight. The author never made
+    that bone, so the error must talk about weights."""
+    path = tmp_path / "unweighted.glb"
+    _min_skinned_glb(path)
+    g, blob = _gltf_io.read_glb(path)
+    g["nodes"][0]["name"] = "neutral_bone"
+    _gltf_io.write_glb(g, blob, path)
+    with pytest.raises(ValueError, match="no bone weight.*Ungrouped Vertices") as e:
+        gltf.import_gltf(path, scale=1.0)
+    assert "Rename armature bones" not in str(e.value)
+
+
+def _import_cli(monkeypatch, capsys, mod, *, model_id, anims):
+    from ff9mapkit import cli
+    from ff9mapkit.models import gltf as G
+    monkeypatch.setattr(G, "deploy_edit", lambda *a, **k: {
+        "id": model_id, "type_int": 2, "mode": "mesh-splice", "source": None, "path": "x.fbx", "textures": [],
+        "anims": anims})
+    rc = cli.main(["model-import", "x.glb", "--id", str(model_id), "--deploy", str(mod)])
+    return rc, capsys.readouterr().out
+
+
+def test_cli_import_warns_about_an_unregistered_id_and_prints_the_clip_note(tmp_path, monkeypatch, capsys):
+    """An id with no 3DModel line is never loaded by the game: say so instead of "Reload field to see it". Not a
+    refusal: tutorial 12 imports into a scratch folder on purpose."""
+    anims = {"written": [], "left_out": [148], "note": "1 changed clip(s) not written: THE NOTE"}
+    rc, out = _import_cli(monkeypatch, capsys, tmp_path, model_id=6055, anims=anims)
+    assert rc == 0 and "6055 is not registered" in out and "to see the edit" not in out
+    assert "THE NOTE" in out and "no changed clips" not in out
+    (tmp_path / "DictionaryPatch.txt").write_text("3DModel 6055 GEO_NPC_F1_M055\n", encoding="utf-8")
+    rc, out = _import_cli(monkeypatch, capsys, tmp_path, model_id=6055, anims=anims)
+    assert rc == 0 and "not registered" not in out and "to see the edit" in out
+    assert "second change to the same texture" in out

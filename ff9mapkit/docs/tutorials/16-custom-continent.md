@@ -49,8 +49,8 @@ is.
    written. If it passes, a dialog shows the last lines of the report and asks **Deploy the world
    layout?** Click **Yes**.
 4. The layout is written into `FF9CustomMap-world`, with a copy for disc 4. The tab then scans the
-   folder and shows the four islands. Its summary counts **3 landmasses**, because A and B are joined
-   into one.
+   folder and shows the four islands. Its summary counts **3 landmasses**, because A and B are in
+   touching blocks and count as one. A strait separates them.
 
 Once a world is showing, **Deploy a world layout…** is gone. To deploy an edited layout again,
 click **3D view** and use the recipe bar's **Open…**. It deploys into the shown folder the same way,
@@ -64,7 +64,9 @@ replaces everything in the folder it goes to.
 
 1. In **Maps ▸ World**, check that the folder box at the top shows `FF9CustomMap-world`. The atlas
    draws islands A–D on the overworld's 24×20 block grid. **Rescan** reads the folder again.
-2. Click **3D view**, then **Edit the map ▸ Add an island**.
+2. Click **3D view** and set the first box above the view to **Only this folder**. The game does not
+   load the new folder until step 4, so the default view, **As the game loads it**, leaves your
+   islands out. Then click **Edit the map ▸ Add an island**.
 3. On the **Island** card, leave **Rolled shape** selected and set **Radius** to `46`, **Lobes** to
    `3` and **Shape** to `55`. The same number always draws the same coastline; **New shape** rolls
    another.
@@ -87,6 +89,9 @@ or remove land.
 The new picture shows after a relaunch, and only while `FF9CustomMap-world` sits above `MoguriMain`
 in `Memoria.ini`, because MoguriMain has a map picture of its own. Step 4 sets that order.
 
+Early in the story the big map shows only the Mist Continent, so your islands can't appear on it yet.
+They show once the game switches to the full world map (scenario 5990 and later).
+
 ## 4. See it in-game
 
 **Relaunch once**, because the game finds a new mod folder only at launch. The Memoria launcher adds
@@ -101,24 +106,24 @@ boxes:
 | island | X, Z | what it is |
 |---|---|---|
 | A | `64, -872` | cliffed highland |
-| B | `40, -1040` | shore and shallows, joined to A |
+| B | `40, -1040` | shore and shallows, across a strait from A |
 | C | `224, -1184` | a sandy beach you can land on |
-| D | `352, -1248` | an all-cliff peak; only an airship or a flying chocobo reaches it |
+| D | `357, -1253` | a grassy peak with cliffs all round; only an airship or a flying chocobo reaches it |
 | E | `344, -1152` | your island: grassland, walkable up to its cliff edge |
 
 For any other spot, select a block in the World tab and click **Copy centre coords**. It copies the
 two numbers for those boxes.
 
-**What you should see:** each island draws and walks, with no gap where A meets B. The world map
-shows the archipelago in the southwest ocean.
+**What you should see:** each island draws and walks, and the sea between A and B shows no seam.
+Once the story has opened the full world map, that map shows the archipelago in the southwest ocean.
 
 ## 5. The reload loop
 
 After the first relaunch, changes to the land need no relaunch. Promote the change, then press
 **~ → Go** in the game and use **Reload overworld on a state**. Enter the world state you are on;
 another one jumps the story. The menu's **Vehicle** section shows it, as *world state 9009* for example.
-The reload puts you at that state's starting point, so teleport back. Going into any field and back
-out also reloads the land.
+The party stays where it was. After this reload the small map is gone and the world map does not open.
+Go into any field and back out to get them back. That also reloads the land, so you can do only that.
 
 You need another relaunch only for a redrawn world map (step 3), a new mod folder, a changed
 `DictionaryPatch.txt` or `BattlePatch.txt`, or a new engine build. The kit
@@ -136,7 +141,8 @@ the draft to the game.
 
 - **Mountains, forests, hills:** **Add mountain** puts a real FF9 mountain on your island, and you can
   drag, turn, widen and heighten it. **Add forest** places a real forest. **Add a hill** raises a grass
-  hill. Try them on island E.
+  hill. Not every spot has room, and the card says why. On island E, try a mountain at 312, −1130
+  with **Angle** 270, then either the **forest-grove** forest at 344, −1182 or a hill at 348, −1184.
 - **Reshape the ground:** **Raise**, **Lower** or **Level** the ground under a disc, on any land, stock
   continents included. Change the height of land this way. A new piece of ground laid over old ground
   can't be walked on.
@@ -153,7 +159,13 @@ Every card also has **Copy command**, which copies the command its Accept runs.
   the last promote. It leaves `.bak-<time>` copies beside the files it restored, which you can delete.
   **Discard draft** deletes the draft. If the draft was promoted, revert first: the undo is kept in the
   draft and is deleted with it.
-- **The archipelago from step 1:** delete the files, then reload the world.
+- **The archipelago from step 1:** delete the files, then reload the world. First teleport off the
+  islands, or go into a field. Otherwise the reload leaves you standing in open sea; do not save there.
+
+  If the folder holds no other land, delete the whole `<mod folder>\FF9_Data\WorldMap` folder and go
+  on to item 3. The World tab then offers **Deploy a world layout…** again. Otherwise start with items
+  1 and 2.
+
   1. Under `<mod folder>\FF9_Data\WorldMap\Disc1\0_1\`, delete the folders `r12` to `r19`. They hold
      this layout and island E. If you have other land in those rows, delete only the files of
      columns 0 to 6 (`Block[0]…` to `Block[6]…`).

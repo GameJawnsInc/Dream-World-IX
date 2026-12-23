@@ -175,7 +175,7 @@ Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
   the user's own install (`ff9mapkit extract-templates`). Documented exceptions: FLAG_LORE's ≤110-char
   excerpts + the owner-granted `release/` demo (FROZEN; `test_provenance_tripwire.py` enforces both the
   gate and the freeze) — `ff9mapkit/docs/PROVENANCE.md`.
-- **Versions:** kit `1.0.0b24`, Blender add-on `0.9.37`. (b20, b21 and b23 were tagged but never published — release CI caught Linux-only failures each time.)
+- **Versions:** kit `1.0.0b24`, Blender add-on `0.9.38`. (b20, b21 and b23 were tagged but never published — release CI caught Linux-only failures each time.)
 
 ---
 

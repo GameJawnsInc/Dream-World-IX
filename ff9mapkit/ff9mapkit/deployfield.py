@@ -296,6 +296,9 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         # the fallback: behind the script's own sys.path pin, so a pinned kit that still exists still wins.
         _env = dict(os.environ)
         _env["PYTHONPATH"] = os.pathsep.join(p for p in (_env.get("PYTHONPATH"), KIT) if p)
+        # A script with no recorded folder looks the install up when it runs, and the claim above judged it to be
+        # THIS one's: an $FF9_GAME_PATH naming another install (under an explicit --game) must not redirect it.
+        _env["FF9_GAME_PATH"] = str(GAME)
         _pr = subprocess.run([sys.executable, str(prior)], creationflags=_flags, env=_env)
         if _pr.returncode:
             _abort(f"!! the prelude revert FAILED (exit {_pr.returncode}): {prior}\n"

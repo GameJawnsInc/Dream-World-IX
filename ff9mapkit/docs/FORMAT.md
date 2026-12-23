@@ -3629,8 +3629,8 @@ narrative + the Blender round-trip: [`docs/SUMMONS.md`](SUMMONS.md) /
 donor      = 227                    # REQUIRED. numeric SpecialEffect id OR its name ("Bahamut__Full").
                                     #   The native cast whose live bones/camera/staging we inherit.
 model      = "thomas_skinned.fbx"   # REQUIRED. your OWN retargeted mesh on the bone000..bone09N rig
-                                    #   summon-rig-ref exported (a path; a bare name resolves under
-                                    #   the field's asset dir).
+                                    #   summon-rig-ref --rest clip0 exported (a path; a bare name
+                                    #   resolves under the field's asset dir).
 lane       = "hybrid"               # "hybrid" (the s58 drive, DEFAULT) | "overlay" (DLL-free)
 
 # --- the mint (reuses models/mint.py's band + validator; naming is this pillar's own) ---
@@ -3642,8 +3642,8 @@ lane       = "hybrid"               # "hybrid" (the s58 drive, DEFAULT) | "overl
                                     #   *.png already sitting next to the model file.
 
 # --- the sequence host: a PRIVATE, stock-ABSENT effect id (never the donor's own folder) ---
-# private_ef = 84                   # default = auto-alloc the first stock-absent SpecialEffect id
-                                    #   with no ef{id:D3}/ folder in any stacked mod folder.
+# private_ef = 84                   # default = the first free one of 80, 84, 91 and the other absent
+                                    #   ids. Set it: a later deploy without it can take another id.
 
 # --- hybrid-lane engine knobs (map 1:1 onto [SfxHybrid] -- see SUMMONS.md) ---
 # hide_native        = true         # -> HideNative (default true)
@@ -3655,37 +3655,50 @@ lane       = "hybrid"               # "hybrid" (the s58 drive, DEFAULT) | "overl
                                     #   creature; the node-position spread already carries the scale)
 
 # --- optional data-path body hide (defense-in-depth for hybrid; the practical body hide for overlay) ---
-# hide_meshes = ["0033B990", "0033B9D0"]   # mesh KEYS spliced as HideMeshes=0x.. on the host .seq's
-                                    #   PlaySFX line. Default: omitted (hybrid's HideNative already
-                                    #   hides the body; overlay has no fallback, so set this there).
+# hide_meshes = ["0033B990", "0033B9D0", "0035BAD0", "0035BA90", "0034BA10", "0034BA50", "0097BD02"]
+                                    #   all seven of Bahamut's body meshes (leave one out and part of
+                                    #   him still shows). Mesh KEYS, spliced as HideMeshes=0x.. on the
+                                    #   host .seq's PlaySFX line. Default: omitted (hybrid's HideNative
+                                    #   already hides the body; overlay has no fallback, so set this there).
 
 # --- overlay-lane-only keys (ignored when lane = "hybrid") ---
 # clips   = "all"                   # which decoded donor clips to bake to .anim: "all"|"none"|index list
-# staging = "donor"                 # forward-compat knob; both values emit the same artifacts today
-                                    #   (the overlay host .seq always nests the donor cast for
-                                    #   camera+fly-by, and the .sfxmodel ships default anchor curves)
+# staging = "donor"                 # the donor's camera and timing play, and your model stays in one
+                                    #   place in the arena. To move, turn or resize it, write a
+                                    #   [summon.staging] table of curves instead
 ```
 
 | key | meaning |
 |---|---|
 | `donor` | **required unless `sequence` is set** (an ORIGINAL summon has no donor). The stock summon whose cast you inherit — a numeric `SpecialEffect` id (`227` = Bahamut) or its enum name (`"Bahamut__Full"`); resolved through a verified name→id catalog (`content/summon.py:SUMMON_DONORS`). Must be a real donor with creature content — one of the 24 stock-absent ids (see `private_ef`) is refused. |
-| `model` | **required.** Your own retargeted FBX/glTF, skinned onto the `bone000..bone09N` rig `summon-rig-ref` exported for this donor (same names + hierarchy — renaming/reparenting breaks Unity's by-path clip binding). Smooth multi-bone weights are legal for *your* mesh (only the *donor* creature is rigid one-bone-per-vertex). |
+| `model` | **required.** Your own retargeted FBX/glTF, skinned onto the `bone000..bone09N` rig `summon-rig-ref --rest clip0` exported for this donor (same names + hierarchy — renaming/reparenting breaks Unity's by-path clip binding). Smooth multi-bone weights are legal for *your* mesh (only the *donor* creature is rigid one-bone-per-vertex). |
 | `lane` | `"hybrid"` (default) — the s58 drive poses your model from the donor's live per-frame bones; needs the custom engine. `"overlay"` — DLL-free: your model plays the donor's motion clips, decoded once to loose `.anim` files in your mod folder, no live bone read. |
 | `id` / `name` / `group` / `form` | the mint identity, in the same ≥6000 band `[[mint]]` uses. `id` defaults to the next free id; `name` defaults to `GEO_<group>_<form>_M<offset:03d>` (reproduces `GEO_MON_B0_M201` for id 6201/group MON); `group` sets the silhouette-family token that drives `ModelType` (default `MON`); `form` is the form token, rarely changed (default `B0`). |
 | `textures` | explicit list of texture PNGs to deploy beside the model. Default: every `.png` file already sitting next to the model FBX. |
 | `private_ef` | the stock-**absent** `SpecialEffect` id that hosts the cast's `.seq` (and, overlay-only, the `.sfxmodel`/`FileList.txt`). **Never** the donor's own `ef{donor:D3}/` folder — a `FileList.txt`/`Model` line there silently replaces the WHOLE native cast (the donor-FileList replacement law), which is fatal to the hybrid lane. Default: auto-picked from the 24-id absent set; declare it explicitly to pin a value or to share one id across several `[[summon]]` blocks. Refused if it collides with `donor`, isn't actually absent, or already has real content. |
 | `hide_native` / `hide_mask` / `node_count` / `apply_column_scale` | **hybrid-only**, map 1:1 onto `[SfxHybrid]`'s `HideNative`/`HideMask`/`NodeCount`/`ApplyColumnScale` (see [SUMMONS.md](SUMMONS.md)). The `hide_mask`/`node_count` defaults (`0x3`/`93`) are Bahamut's own values — override them for a different donor. Leave `apply_column_scale` off unless your rig's bind pose is not a clean scale-1 rest — the node-position spread already carries the donor's authored scale sweep, so applying it again doubles the creature. |
-| `hide_meshes` | mesh **key** strings spliced onto the host `.seq`'s `PlaySFX` line as `HideMeshes=0x..`. Optional defense-in-depth for hybrid (`HideNative` already does the real hide); for overlay there's no engine feature to lean on, so this is the practical way to hide the donor's body. |
+| `hide_meshes` | mesh **key** strings spliced onto the host `.seq`'s `PlaySFX` line as `HideMeshes=0x..`. Optional defense-in-depth for hybrid (`HideNative` already does the real hide); for overlay there's no engine feature to lean on, so this is the practical way to hide the donor's body. The seven keys above are Bahamut's; the kit has no list for other summons. |
 | `clips` | **overlay-only.** Which decoded donor clips to bake to `.anim`: `"all"` (default), `"none"`, or an index list — **or a list of AUTHORED `.anim` file paths** (the two forms are told apart by content: all-numeric = donor indices). Authored clips are copied verbatim to `Animations/{id}/{key}.anim` with no `3DModelAnimation` line (the SFX path resolves clips by literal path), so they are recast-only. The key is the file stem when it is numeric, else a mint-band key the manifest is written from — the two can never disagree. |
-| `staging` | **overlay-only.** How the overlay lane gets camera + fly-by motion (the baked clip alone carries no meaningful root travel — every axis of every stock clip stays under ~250 units). `"donor"` (default) nests the donor cast in the host `.seq`, inheriting its camera/staging for free, and emits sane world-origin anchor curves. A **`[summon.staging]` table** instead (its presence selects curve mode) emits AUTHORED `Start`/`End` + `Movement`/`Rotation`/`Scaling` pieces + the `Animations` playlist — see [SUMMONS.md → An original summon](SUMMONS.md). Sub-tables: `[[summon.staging.move]]` / `.turn` / `.scale` (`duration`, `from`, `to`, `ease`; an omitted `from` inherits the previous piece's destination) and `[[summon.staging.play]]` (`clip`, `speed`, `repeat`). `move` and `turn` are REQUIRED — an omitted curve is never loaded and pins that channel at its zero seed (world origin / euler `(0,0,0)` over your FBX's own orientation); `scale` is optional (its seed is identity `1`). `ease` on a creature curve is `Constant` \| `Linear` \| `Sinus` \| `SinusIn` \| `SinusOut` — `Turning1`/`Turning2` are sprite-only and REFUSED (they read a `customParam` dict the FBX path passes as `null`, crashing every render frame). `anchor` = `caster` \| `target_average` \| `world` — a bare `target` is REFUSED (a multi-target cast nulls the target and every `TargetPosition*` becomes 0). |
+| `staging` | **overlay-only.** Where your model is and how it moves through the arena (the baked clip alone carries no meaningful root travel — every axis of every stock clip stays under ~250 units). `"donor"` (default) plays the donor's camera and timing, and holds your model in one place in the arena, at its own size, turned to `(0, 180, 180)`. It does **not** follow the donor's fly-by. A **`[summon.staging]` table** instead (its presence selects curve mode) emits AUTHORED `Start`/`End` + `Movement`/`Rotation`/`Scaling` pieces + the `Animations` playlist — see [SUMMONS.md → An original summon](SUMMONS.md). Sub-tables: `[[summon.staging.move]]` / `.turn` / `.scale` (`duration`, `from`, `to`, `ease`; an omitted `from` inherits the previous piece's destination) and `[[summon.staging.play]]` (`clip`, `speed`, `repeat`). Without `play` rows, a donor's own clips play once each, in order; with them, only the clips you list play. A donor's clips are named by number: `clip = "0"`, `clip = "1"` and so on, and a name the donor doesn't have is refused. `move` is REQUIRED: without it the model would sit at the world origin. `turn` is optional: without it the kit writes `[0, 180, 180]` for the whole cast, which keeps the model upright. `scale` is optional too (the model keeps its own size). Every row needs a `duration` of at least 1. `ease` on a creature curve is `Constant` \| `Linear` \| `Sinus` \| `SinusIn` \| `SinusOut` — `Turning1`/`Turning2` are sprite-only and REFUSED (they read a `customParam` dict the FBX path passes as `null`, crashing every render frame). `anchor` = `caster` \| `target_average` \| `world` — a bare `target` is REFUSED (a multi-target cast nulls the target and every `TargetPosition*` becomes 0). |
 | `sequence` | an AUTHORED `PlayerSequence.seq`, copied verbatim into `ef{private_ef}/` instead of splicing a donor's. Makes `donor` optional; nothing stock is read. The file is linted first (`summon-seq-lint`) — the engine drops an unknown operation, and ignores an unknown argument key, with no log at all. |
 | `particles` | **overlay-only.** Sprite `.sfxmodel` files copied verbatim beside the manifest, so a `CreateVisualEffect: … SFXModel=Data/SpecialEffects/ef{private_ef}/<name>` line in your sequence resolves. Every `SFXModel=` the sequence names must be in this list. |
 | `manifest` | the bare `.sfxmodel` file name `FileList.txt` reveals (default `creature_manifest.sfxmodel`). Must not contain a path separator — `FileList.txt`'s grammar splits on single spaces and the name resolves relative to the ef folder itself. |
 
 **Wiring the cast trigger is a separate, existing step.** `[[summon]]` does not touch
-`Actions.csv` — point the summoning ability's `vfx1` (kit key on `Actions.csv`'s `animationId1`
-column; see [BATTLE_DESIGN.md](BATTLE_DESIGN.md)) at this block's `private_ef` id. The build **reminds** you to do
-this (a lint note), never edits the ability for you.
+`Actions.csv`. Set both effect numbers of the ability that should cast it to this block's `private_ef`:
+
+```toml
+[[battle_action]]
+action = "Bahamut"   # the ability's name
+vfx1 = 84            # the [[summon]] block's private_ef
+vfx2 = 84
+```
+
+The game plays `vfx2` for the short version it often picks after a summon's first cast, and when an
+ability that can hit one or many is aimed at a single target. (With `short_sequence`, set `vfx2` to
+`short_private_ef` instead.) The ability table is read at launch, so deploy the field and relaunch.
+`lint` **reminds** you until an ability in the same file has both numbers. The other keys of the block:
+[BATTLE_DESIGN.md](BATTLE_DESIGN.md).
 
 **`build`/`lint` only validate this block** (schema, lane, donor/`private_ef` sanity) — deploying
 the model + `.seq` + DictionaryPatch line, and (hybrid lane) arming `[SfxHybrid]`, is the separate

@@ -16,14 +16,20 @@ at them) and `boletta_preview_*.png` (software renders, so you can see her befor
 Model-space facts this file encodes (they apply to ANY from-scratch model):
   * The struct space is the engine's: Y-DOWN (ground at y=0, the head at the most-negative y),
     FF9 units (a knee-high critter is ~300 tall), left-handed like Unity.
-  * Triangle WINDING is calibrated from a real model, not assumed -- FF9's cutout materials can
-    cull backfaces, and an inside-out mesh looks "fine" in a double-sided previewer while being
-    invisible in-game. `calibrate_winding` measures how a shipping mesh winds (outward, +1) and
-    falls back to that known value when no install is present.
+  * The FRONT points to -Z, like every stock model: `face = 0` on an [[npc]] then turns her toward
+    the camera, and the preview renderer shows the front at yaw 0. Her own left is +X.
+  * Triangle WINDING is calibrated from a real model, not assumed -- an inside-out mesh looks
+    "fine" in the double-sided previewer, but in the game you see into it: the near side is
+    missing (or nearly black, with Memoria's shaders turned on). `calibrate_winding` measures how a shipping
+    mesh winds (outward, +1) and falls back to that known value when no install is present. Every part
+    has to wind the same way: parts of the feet and the gills were once inside out, and only a test saw it.
   * Texture V: the struct's v=0 is the image BOTTOM (Unity convention). For a cylindrical strip
     that means the image's TOP rows must map to the model's TOP -- the first draft of this file
     got it backwards and rendered the painted face upside down (smile above the eyes). The
     preview renderer is how you catch that offline.
+  * Texture U on a wrapped strip: the ring needs one extra vertex, and the ring must start and end
+    where the strip's two edges meet (her back). Start it anywhere else and one segment squeezes
+    the whole strip into itself, back to front.
   * ONE merged mesh: a tiny standalone renderer can be one-shot disabled by the field's
     character-show pass (the Garnet-scrunchie lesson) -- keep every part in a single mesh.
 """
@@ -42,6 +48,7 @@ except ImportError:                 # repo checkout, script run directly: the ki
 
 GEO_NAME, GEO_ID = "GEO_NPC_F1_M300", 6300     # mint band >= 6000; token M300 = the id's band offset
 SEG = 14                                       # radial segments everywhere
+PREVIEWS = (("front", 0.0), ("three_q", 330.0), ("side", 270.0), ("back", 180.0))   # name -> yaw; 0 = the front
 
 # The rig: 5 bones, authored at REST (identity rotations -- the idle clip poses them).
 # Y-down: bone000 sits mid-body at world (0,-130,0); children are LOCAL offsets from the parent.
@@ -49,8 +56,8 @@ BONES = [
     {"name": "bone000", "parent": None,      "pos": (0.0, -130.0, 0.0),   "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},
     {"name": "bone001", "parent": "bone000", "pos": (0.0, -82.0, 0.0),    "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # stem top
     {"name": "bone002", "parent": "bone001", "pos": (0.0, -48.0, 0.0),    "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # cap
-    {"name": "bone003", "parent": "bone000", "pos": (-46.0, 114.0, 16.0), "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # foot L
-    {"name": "bone004", "parent": "bone000", "pos": (46.0, 114.0, 16.0),  "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # foot R
+    {"name": "bone003", "parent": "bone000", "pos": (46.0, 114.0, -16.0), "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # foot L
+    {"name": "bone004", "parent": "bone000", "pos": (-46.0, 114.0, -16.0), "rot": (0, 0, 0, 1), "scale": (1, 1, 1)},  # foot R
 ]
 
 
@@ -88,16 +95,22 @@ def build_texture() -> Image.Image:
     img = Image.new("RGBA", (256, 256), (232, 213, 176, 255))
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, 127, 137], fill=(236, 219, 184, 255))            # stem strip base
-    for px, s in ((46, 1.0), (82, -1.0)):                               # two oval eyes + glints
-        d.ellipse([px - 8, 42, px + 8, 66], fill=(42, 30, 28, 255))
-        d.ellipse([px - 4 + 3 * s, 46, px + 3 + 3 * s, 54], fill=(255, 255, 255, 255))
-    d.arc([56, 70, 72, 82], 15, 165, fill=(120, 84, 60, 255), width=3)  # smile below the eyes
-    d.ellipse([28, 62, 40, 72], fill=(240, 168, 148, 180))              # blush
-    d.ellipse([88, 62, 100, 72], fill=(240, 168, 148, 180))
+    # The face sits low on the stem: a field camera looks down, and the wide cap hides whatever is above it.
+    # Seen from above, the round stem lifts the outer end of each eye, which reads as a scowl. So the eyes sit
+    # close to the middle, and their outer ends are painted lower.
+    for px, s in ((54, 1.0), (74, -1.0)):                               # two oval eyes + glints
+        for cx, cy, rx, ry, fill in ((px, 81, 6, 11, (42, 30, 28, 255)), (px + 2 * s, 77, 2, 3, (255, 255, 255, 255))):
+            for col in range(round(cx - rx), round(cx + rx) + 1):
+                half = ry * (1.0 - ((col - cx) / (rx + 0.5)) ** 2) ** 0.5
+                mid = cy - 0.7 * s * (col - px)
+                d.line([col, round(mid - half), col, round(mid + half)], fill=fill)
+    d.arc([56, 96, 72, 108], 15, 165, fill=(120, 84, 60, 255), width=3)  # smile below the eyes
+    d.ellipse([30, 92, 42, 102], fill=(240, 168, 148, 180))              # blush
+    d.ellipse([86, 92, 98, 102], fill=(240, 168, 148, 180))
     d.ellipse([130, 4, 254, 128], fill=(196, 44, 40, 255))              # cap disc: red...
     for (sx, sy, sr) in ((192, 40, 11), (166, 76, 9), (216, 84, 8), (178, 52, 5), (208, 56, 6)):
         d.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=(246, 240, 228, 255))   # ...white spots
-    d.rectangle([132, 108, 168, 132], fill=(226, 202, 158, 255))        # under-cap gills (cream)
+    d.rectangle([128, 190, 160, 222], fill=(226, 202, 158, 255))        # under-cap gills (cream)
     d.rectangle([140, 142, 224, 176], fill=(150, 106, 74, 255))         # feet (warm brown)
     return img
 
@@ -117,7 +130,8 @@ def build_model(wind: int = 1) -> dict:
     def uvy(rowfrac):        # struct v (0 = image bottom) from an image-row fraction (0 = image top)
         return 1.0 - rowfrac
 
-    # ---- stem: tapered cylinder, y -20 (near ground) .. -212 (cap seat); azimuth 0 = +Z (the face)
+    # ---- stem: tapered cylinder, y -20 (near ground) .. -212 (cap seat). Azimuth 0 = +Z, her back:
+    # the ring starts and ends there, so the strip's edges meet there and the face lands at -Z
     STEM = [(-20.0, 58.0), (-70.0, 60.0), (-120.0, 57.0), (-165.0, 50.0), (-212.0, 42.0)]
     rows = []
     for (y, r) in STEM:
@@ -127,7 +141,8 @@ def build_model(wind: int = 1) -> dict:
         for s in range(SEG + 1):                                         # +1: seam vert for clean UV wrap
             az = 2.0 * math.pi * s / SEG
             x, z = math.sin(az) * r, math.cos(az) * r
-            u = 0.02 + 0.46 * (((s / SEG) + 0.5) % 1.0)                  # face lands mid-strip
+            # the strip runs left to right as you look at her face (+X is on the right from -Z)
+            u = 0.02 + 0.46 * (1.0 - s / SEG)
             # image TOP rows land at the stem TOP (rowfrac decreases with height) -- see module doc
             v = uvy(0.52 - 0.50 * (-y - 20.0) / 192.0)
             row.append(add_v((x, y, z), (math.sin(az), 0.0, math.cos(az)), (u, v), w))
@@ -141,8 +156,8 @@ def build_model(wind: int = 1) -> dict:
     # ---- cap: flattened hemisphere (radius 118, squash .62, overhanging the stem) + apex + under-ring
     CAP_C, CAP_R, CAP_SQ = -212.0, 118.0, 0.62
     cap_rows = []
-    for k in range(1, 5):
-        ring = math.radians(90.0 * (5 - k) / 5.0)                        # rim -> near-apex
+    for k in range(5):
+        ring = math.radians(90.0 * (5 - k) / 5.0)                        # rim (closed onto the gills) -> near-apex
         rr, yy = CAP_R * math.sin(ring), CAP_C - CAP_R * CAP_SQ * math.cos(ring)
         row = []
         for s in range(SEG + 1):
@@ -166,17 +181,17 @@ def build_model(wind: int = 1) -> dict:
     ring_in, ring_out = [], []
     for s in range(SEG + 1):                                             # flat annulus facing DOWN (+Y)
         az = 2.0 * math.pi * s / SEG
-        ring_in.append(add_v((math.sin(az) * 46.0, CAP_C, math.cos(az) * 46.0), (0.0, 1.0, 0.0),
-                             (0.56 + 0.02 * math.sin(az), uvy(0.47 + 0.02 * math.cos(az))), [(2, 1.0)]))
+        ring_in.append(add_v((math.sin(az) * 40.0, CAP_C, math.cos(az) * 40.0), (0.0, 1.0, 0.0),
+                             (0.56 + 0.02 * math.sin(az), uvy(0.805 + 0.02 * math.cos(az))), [(2, 1.0)]))
         ring_out.append(add_v((math.sin(az) * CAP_R, CAP_C, math.cos(az) * CAP_R), (0.0, 1.0, 0.0),
-                              (0.56 + 0.05 * math.sin(az), uvy(0.47 + 0.05 * math.cos(az))), [(2, 1.0)]))
+                              (0.56 + 0.05 * math.sin(az), uvy(0.805 + 0.05 * math.cos(az))), [(2, 1.0)]))
     for s in range(SEG):
-        TRIS.append(tri(ring_out[s], ring_in[s], ring_in[s + 1]))
-        TRIS.append(tri(ring_out[s], ring_in[s + 1], ring_out[s + 1]))
+        TRIS.append(tri(ring_out[s], ring_in[s + 1], ring_in[s]))
+        TRIS.append(tri(ring_out[s], ring_out[s + 1], ring_in[s + 1]))
 
     # ---- feet: two squashed ellipsoids, bottoms flattened just above the ground plane
-    for side, bone in ((-1.0, 3), (1.0, 4)):
-        cx0, cy0, cz0, rx, ry, rz = 46.0 * side, -16.0, 16.0, 30.0, 17.0, 38.0
+    for side, bone in ((1.0, 3), (-1.0, 4)):
+        cx0, cy0, cz0, rx, ry, rz = 46.0 * side, -16.0, -16.0, 30.0, 17.0, 38.0
         frows = []
         for k in range(1, 4):
             th = math.pi * k / 4.0
@@ -192,13 +207,13 @@ def build_model(wind: int = 1) -> dict:
         u0 = 0.62 + (0.16 if side > 0 else 0.0)
         topv = add_v((cx0, cy0 - ry, cz0), (0.0, -1.0, 0.0), (u0, uvy(0.62)), [(bone, 1.0)])
         botv = add_v((cx0, -1.0, cz0), (0.0, 1.0, 0.0), (u0, uvy(0.62)), [(bone, 1.0)])
-        for s in range(SEG):
+        for s in range(SEG):                                             # rows run top -> bottom here
             s2 = (s + 1) % SEG
             TRIS.append(tri(frows[0][s], topv, frows[0][s2]))
             for j in range(len(frows) - 1):
-                TRIS.append(tri(frows[j][s], frows[j + 1][s], frows[j + 1][s2]))
-                TRIS.append(tri(frows[j][s], frows[j + 1][s2], frows[j][s2]))
-            TRIS.append(tri(frows[-1][s], botv, frows[-1][s2]))
+                TRIS.append(tri(frows[j][s], frows[j + 1][s2], frows[j + 1][s]))
+                TRIS.append(tri(frows[j][s], frows[j][s2], frows[j + 1][s2]))
+            TRIS.append(tri(frows[-1][s], frows[-1][s2], botv))
     N = [tuple(c / (math.sqrt(sum(x * x for x in n)) or 1.0) for c in n) for n in N]
 
     return {
@@ -224,7 +239,7 @@ def main():
     (out / f"{GEO_ID}.fbx").write_text(text, encoding="ascii", newline="\n")
     model["textures"][str(GEO_ID)].save(out / f"{GEO_ID}.png")
     print(f"emitted {out / f'{GEO_ID}.fbx'}  (euler_max_err {meta['euler_max_err']:.2e})")
-    for tag, yaw in (("front", 195.0), ("three_q", 145.0)):
+    for tag, yaw in PREVIEWS:
         preview.render_model(model, size=320, yaw=yaw).save(HERE / f"boletta_preview_{tag}.png")
     print("previews written -- look at them before the game does")
 

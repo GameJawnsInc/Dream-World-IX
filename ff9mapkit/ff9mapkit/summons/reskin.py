@@ -3147,12 +3147,19 @@ def self_check(b: Build) -> SelfCheck:
                      "distinct entries: " + ", ".join("%s %d->%d" % (t.name, t.result.distinct_stock,
                                                                      t.result.distinct_new)
                                                       for t in b.enabled)))
-    inert = [t.name for t in b.enabled if not t.result.changed]
+    # Two reasons a row changed nothing, and only the first is about the palette: a coloured row that
+    # was simply never edited must not be reported as one a hue change cannot move.
+    unmoved = [t for t in b.enabled if not t.result.changed]
+    grey = [t.name for t in unmoved if t.result.sat_before == 0.0]
+    left = [t.name for t in unmoved if t.result.sat_before != 0.0]
     qual.append(Gate(True, "targets the transform cannot move (reported, not fatal)",
-                     "none" if not inert else
-                     ", ".join(inert) + " -- an achromatic palette is INVARIANT under a hue "
-                     "rotation and a saturation scale; only a channel-mix (a repaint's vocabulary) "
-                     "could move it"))
+                     "none" if not grey else
+                     ", ".join(grey) + " -- pure grey: an achromatic palette is INVARIANT under a hue "
+                     "rotation and a saturation scale"))
+    qual.append(Gate(True, "targets left at stock (reported, not fatal)",
+                     "none" if not left else
+                     ", ".join(left) + " -- these have colour to move, and their rows change nothing "
+                     "as written"))
     return SelfCheck(acc, rules, regions, orth, qual, changed, per_target)
 
 

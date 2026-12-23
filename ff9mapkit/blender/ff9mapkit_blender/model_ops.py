@@ -19,6 +19,36 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 from . import bridge
 
 
+FF9_FPS = 30        # every FF9 clip is keyed on 30ths of a second
+
+
+def _model_armatures(context, selection_only):
+    """The exported armatures that carry an active action (the active object's own first)."""
+    objs = context.selected_objects if selection_only else context.scene.objects
+    arms = [o for o in objs if o.type == "ARMATURE" and o.animation_data and o.animation_data.action]
+    active = context.view_layer.objects.active
+    if active is not None and active.type != "ARMATURE":
+        active = active.find_armature()
+    return sorted(arms, key=lambda o: o != active)
+
+
+def _why_bake(context, selection_only):
+    """What poses the exported bones besides their own quaternion keys: a phrase for the user, or "" for nothing.
+    Without sampling, Blender writes the keys as they are. An IK chain then keeps the old pose of every bone that does
+    not carry the constraint itself, and a full Euler turn between two keys comes out as no turn."""
+    objs = context.selected_objects if selection_only else context.scene.objects
+    why = []
+    for arm in (o for o in objs if o.type == "ARMATURE"):
+        bones = arm.pose.bones if getattr(arm, "pose", None) else ()
+        if any(not c.mute for b in bones for c in b.constraints):
+            why.append("bone constraints (such as IK)")
+        if any(b.rotation_mode != "QUATERNION" for b in bones):
+            why.append("bones with a rotation mode other than Quaternion")
+        if any("pose.bones" in d.data_path for d in getattr(arm.animation_data, "drivers", ())):
+            why.append("drivers on bones")
+    return " and ".join(dict.fromkeys(why))
+
+
 class FF9MK_OT_import_model(bpy.types.Operator, ImportHelper):
     bl_idname = "ff9mk.import_model"
     bl_label = "Import FF9 Model"
@@ -30,9 +60,17 @@ class FF9MK_OT_import_model(bpy.types.Operator, ImportHelper):
     filter_glob: bpy.props.StringProperty(default="*.glb;*.gltf", options={"HIDDEN"})
 
     def execute(self, context):
+        # Blender's importer turns seconds into frames at the scene's rate. At Blender's own 24 fps the 30 fps keys
+        # land between frames, so a clip Blender has to bake on export loses them. A scene that already holds
+        # actions keeps its rate: changing it would re-time them.
+        render = context.scene.render
+        old_rate = (render.fps, render.fps_base)
+        if not bpy.data.actions:
+            render.fps, render.fps_base = FF9_FPS, 1.0
         try:
             bpy.ops.import_scene.gltf(filepath=self.filepath)
         except (RuntimeError, AttributeError) as e:
+            render.fps, render.fps_base = old_rate
             self.report({"ERROR"}, f"glTF import failed ({e}); is the glTF 2.0 importer enabled?")
             return {"CANCELLED"}
         self.report({"INFO"}, f"imported {bpy.path.basename(self.filepath)}: edit the mesh/pose/clips, "
@@ -81,14 +119,37 @@ class FF9MK_OT_export_model(bpy.types.Operator, ExportHelper):
             # -- a scene with the model imported more than once stacks duplicate actions (run.001, run.002..)
             # that all route to the same clip and clobber each other last-wins; exporting the one active action
             # sidesteps that. "Export ALL actions" opts back to every action for a clean multi-clip edit.
+            #
+            # Sampling is OFF in both modes: a sampled export rewrites every clip on the scene's own frames, and the
+            # kit then reads clips nobody touched as edited. The exception is a pose the keys alone do not describe
+            # (_why_bake): only a sampled export writes what is on screen. The active-action mode also writes one clip under a
+            # fixed name ("Animation") and without its ff9_anim_key, so the kit could not tell which clip it was:
+            # name it after the action.
+            bake = _why_bake(context, self.selection_only)
+            kw = {}
+            if not self.all_actions:
+                arms = _model_armatures(context, self.selection_only)
+                if arms:
+                    kw["export_nla_strips_merged_animation_name"] = arms[0].animation_data.action.name
+                if len(arms) > 1:
+                    self.report({"WARNING"}, f"{len(arms)} animated armatures are in this export and their clips "
+                                             f"are mixed into one. Select one model and tick Selected objects only")
             bpy.ops.export_scene.gltf(
                 filepath=self.filepath, export_format="GLB", use_selection=self.selection_only,
                 export_yup=True, export_skins=True, export_animations=True,
                 export_animation_mode="ACTIONS" if self.all_actions else "ACTIVE_ACTIONS",
-                export_extras=True, export_apply=False)
+                export_extras=True, export_apply=False, export_force_sampling=bool(bake), **kw)
         except (RuntimeError, AttributeError) as e:
             self.report({"ERROR"}, f"glTF export failed ({e}); is the glTF 2.0 exporter enabled?")
             return {"CANCELLED"}
+        if bake:
+            text = f"This model has {bake}, so the export wrote a key for every frame, as the pose looks on screen. "
+            if self.all_actions:
+                text += ("That was done to every clip, so the kit will treat all of them as edited. To change one clip "
+                         "only, make it the active action and untick Export ALL actions")
+            else:
+                text += "Your own keys in the .blend are unchanged"
+            self.report({"WARNING"}, text)
         mod = bpy.path.abspath(self.mod_folder).strip() if self.mod_folder else "<your FF9CustomMap folder>"
         argv = bridge.model_import_argv(self.filepath, mod, like=self.like.strip() or None,
                                         no_anims=self.no_anims)

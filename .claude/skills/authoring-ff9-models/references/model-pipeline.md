@@ -40,7 +40,8 @@ lines below are verbatim from those sources; everything else is a pointer.
   auto-detects the source by mesh/node name and, when the vertex count changed, auto-falls back to a
   "HYBRID RE-RIG: keep the source's PRISTINE skeleton + id/type + and take the edited geometry +
   weights (by FF9 bone number) + embedded textures" — so `model-import <edited.glb> --deploy <mod>`
-  works with zero flags.
+  works with zero flags. Onto a minted id (`--id N`), the source's changed clips are left out: the mint
+  plays the original's clips, so writing them would change the original too.
 - `ff9mapkit model-preview` — pure-PIL software render, "TRUE per-bone skinning posed at the stand
   clip's frame 0".
 - Mesh GameObject NAMES are load-bearing (the Garnet `garnetShortHairTable` lesson): "the round-trip
