@@ -90,6 +90,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -103,7 +104,7 @@ ARGS = {"lamps": 1.0, "view": 1.0, "mist": 0.0, "sky": 1.0, "fill": 0.75, "red":
         # and the fills weaker, so the bell is lit from the west and shaded east; ``sunin`` 1 lets the sun in at the south-west arch
         # again (tested and left out: it lit the curb, the well's far inside and the bell's lip, light from the well)
         "relief": 0.7, "ridge": 0.6, "crease": 1.5, "mtop": 0.9, "faint": 0.6, "pale": 0.35, "cellx": 1900.0, "celln": 2300.0, "band": 1.5,
-        "beds": 0.45, "shade": 0.8, "near": 0.12, "candle": 260.0, "east": 0.6, "west": 1.8, "sunin": 0.0, "suntop": 0.0}
+        "beds": 0.45, "shade": 0.8, "near": 0.12, "candle": 260.0, "section": 0.3, "cut": 0.2, "east": 0.6, "west": 1.8, "sunin": 0.0, "suntop": 0.0}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -301,13 +302,16 @@ def build_section(joints):
     # course lines, stones and tones of its own (the four calls above, drawn into nothing now): a hard upright line down
     # the middle of the picture where every course stopped and changed. The courses run through now
     r1 = np.random.default_rng(3170351)
+    # (the seventh pass) WHAT THE ROOM IS CUT FROM IS DARK, as in the original rooms: lit by the sky's blue it was a violet
+    # wall over a third of the picture, and the brightest thing under the floor. ``--cut 1`` gives it back
+    cut = ARGS["cut"]
 
     def top1(s_):
         return min(top(s_), F) if LOW_X - 10.0 + s_ < 0.0 else F - 94.0
-    K.sawn_face(mb, r1, a, b1, -440.0, MONK_TOP, top=lambda s_: min(top1(s_), MONK_TOP), breaks=brk + [-LOW_X + 10.0], age="monk", shade=0.56, piece=p)
-    K.sawn_face(mb, r1, a, b1, MONK_TOP, F, top=top1, breaks=brk + [-LOW_X + 10.0], age="monk", course=(84.0, 100.0), shade=0.53, piece=p)
+    K.sawn_face(mb, r1, a, b1, -440.0, MONK_TOP, top=lambda s_: min(top1(s_), MONK_TOP), breaks=brk + [-LOW_X + 10.0], age="monk", shade=0.56 * cut, piece=p)
+    K.sawn_face(mb, r1, a, b1, MONK_TOP, F, top=top1, breaks=brk + [-LOW_X + 10.0], age="monk", course=(84.0, 100.0), shade=0.53 * cut, piece=p)
     # the floor in section: the boards' ends on a wall plate
-    A.box(mb("wood", p), ((0.0 + b1[0]) / 2, SAWN + 11.0, F - 59.5), (b1[0], 24.0, 71.0), hexc("#6d6258") * rng.uniform(0.95, 1.05))
+    A.box(mb("wood", p), ((0.0 + b1[0]) / 2, SAWN + 11.0, F - 59.5), (b1[0], 24.0, 71.0), hexc("#6d6258") * rng.uniform(0.95, 1.05) * (0.3 + 0.7 * cut))
     ends = ["#a9a092", "#9f9688", "#b2a99b", "#978e81"]
     js = list(joints) + [b1[0]]
     for xa, xb in zip(js[:-1], js[1:]):
@@ -472,7 +476,7 @@ def build_lights(flame_candle, flame_stair):
     # the same for the stair's well; and one from the south, under the awning, on the sawn section
     K.arch_light(S, "FillRoom", (0.0, FRONT + 4.0, F + 720.0), (0.0, 1.0), 1650.0, 1380.0, power=260.0 * fill, colour=(0.9, 0.93, 1.0), back=0.0)
     K.arch_light(S, "FillWell", (-570.0, FRONT + 4.0, 110.0), (0.0, 1.0), 1120.0, 420.0, power=60.0 * fill, colour=(0.9, 0.93, 1.0), back=0.0)
-    K.arch_light(S, "FillFront", (0.0, FRONT - 1700.0, -60.0), (0.0, 1.0), 3000.0, 700.0, power=380.0 * fill, colour=(1.0, 0.95, 0.87), back=0.0)
+    K.arch_light(S, "FillFront", (0.0, FRONT - 1700.0, -60.0), (0.0, 1.0), 3000.0, 700.0, power=380.0 * fill * ARGS["section"], colour=(1.0, 0.95, 0.87), back=0.0)
     if LAMPS:
         S.point("Candle", tuple(np.asarray(flame_candle, float) + np.array([0.0, 0.0, 6.0])), colour=(1.0, 0.56, 0.24), power=ARGS["candle"], radius=0.25)
         S.point("StairLamp", tuple(np.asarray(flame_stair, float) + np.array([0.0, -42.0, 8.0])), colour=(1.0, 0.6, 0.28), power=46.0, radius=0.3)
@@ -493,6 +497,7 @@ def main():
     MATS.update(K.interior_materials())
     if MIST_VALUE != 1.0:
         MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * MIST_VALUE)
+    weather.age(MATS, moss=0.0, lichen=0.2, cracks=0.5)
     K.build(MBS, MATS)
     build_lights(flame_candle, flame_stair)
     # the two lights: each one's spot (the mask is cut round it and round the floor under it), its reach, and the floor

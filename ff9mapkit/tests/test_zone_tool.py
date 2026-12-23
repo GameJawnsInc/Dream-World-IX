@@ -1135,6 +1135,8 @@ def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
     for args, words in ((("blockout/hm.py", "wire", "--room", "nosuch"), "no room is called nosuch: --room one of start, hub, cave, hub_after"),
                         (("artpass/art.py", "window"), "no room is called None"),
                         (("artpass/art.py", "window", "--room", "hub"), "blockout/hm.py cams --room <key> makes it"),
+                        (("artpass/art.py", "finish", "--room", "start"), "make the room's paint brief"),
+                        (("artpass/art.py", "finish", "--room", "start", "--look", "2"), "make the room's paint brief"),       # (its look.py is Highgale's)
                         (("blockout/walk_room.py",), "HG_ROOM is one of start, hub, cave, hub_after")):
         said = _tool(z, *args, fails=True)
         assert words in said and "Traceback" not in said, said

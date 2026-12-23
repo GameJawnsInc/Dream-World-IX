@@ -1,5 +1,5 @@
 # HG_YARD -- Thistle Spur, the Drill Yard. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/yard.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/yard.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room yard.
 # The logic (dialogue, flags, encounters) is hg_yard.field.toml, joined to these rows by name.
 
 [camera]
@@ -69,7 +69,7 @@ z = 1438
 [[layers]]               # the forge's light, added over what lies behind it
 image = "art/light_forge.png"
 position = [468, 109]
-size = [66, 63]
+size = [66, 62]
 z = 2288
 shader = "PSX/FieldMap_Abr_1"
 

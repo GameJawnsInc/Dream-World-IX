@@ -37,6 +37,8 @@ def painted(im):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--look", metavar="DIR", help="write only the pictures to judge by, here, and leave the room alone")
+    ap.add_argument("--bare", help="the room's plate painted without its flags (final.py: out/tower/plate_noflags.png): what is behind the pennant is taken "
+                                   "from it. Without: Mist is drawn across, row by row, and behind a painted cloud that shows")
     a = ap.parse_args()
     plates = {n: Image.open(ART / n).convert("RGB") for n in PLATES}
     for n, im in plates.items():
@@ -47,7 +49,13 @@ def main():
         print(f"{n}: the painted pennant is at {x0}-{x1}, {y0}-{y1}, {count} pixels")
         if x0 < P.PATCH[0] + 4 or y0 < P.PATCH[1] + 4 or y1 > P.PATCH[3] - 4:
             sys.exit(f"{n}: the pennant no longer fits the patch {P.PATCH} laid over it: set BOX, PATCH, POLE and HOIST in preview_pennant.py")
-    bare, pics = {n: P.clean(im) for n, im in plates.items()}, P.frames(plates["plate.png"])
+    if a.bare:
+        import flags as FL
+        cloth, behind = FL.Flag(tuple(P.BOX), int(P.HOIST), -1, 0.0), Image.open(a.bare).convert("RGB")
+        bare = {n: FL.out_of_plate(im, [cloth], behind) for n, im in plates.items()}
+    else:
+        bare = {n: P.clean(im) for n, im in plates.items()}
+    pics = P.frames(plates["plate.png"])
     low = max(int(np.nonzero(np.asarray(p)[..., 3].any(1))[0].max()) for p in pics) + P.BOX[1]
     print(f"the wave's lowest painted row is {low}, the box ends at {P.BOX[3]}")
     if a.look:

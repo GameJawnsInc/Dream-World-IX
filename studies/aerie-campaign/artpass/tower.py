@@ -58,6 +58,7 @@ import planlib as PL  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -69,7 +70,7 @@ WARM = K.SPUR_WARM                  # the room's grade (finish --warm): the kit 
 # one cloud's shadow [(x, n, up, rx, rn, strength)]: over the path's end and the lean-to, so the light stays on the tower
 CLOUDS = [(2050.0, -900.0, -1400.0, 700.0, 900.0, 0.38)]
 
-ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "hot": 3.2, "mistv": 1.0,
+ARGS = {"mirror": 1.0, "tilt": 0.0, "lift": 0.0, "cloud": 1.0, "bounce": 0.5, "red": 3.2, "grey": 0.35, "flag": 1.0, "cloths": 1.0, "hot": 3.2, "mistv": 1.0,
         "sky": 0.8, "veer": 22.0, "hard": 1.0, "swell": 1.0, "pale": 0.3, "saw": 0.45, "band": 0.13, "uneven": 1.0, "trough": 0.4, "crest": 0.35,
         "yard": 230.0, "back_bleach": 1.0, "clear_smoke": 1.0,
         "smoke": 900.0, "smoke_opacity": 0.6, "smoke_rise": 0.6, "pin_ledges": 0.85, "pin_crown": 1.6,
@@ -316,7 +317,8 @@ def flag(rng, at, w, h, c0, c1=None, tail=0.0, droop=0.1, piece=0):
             V = np.stack([lo, mid + back, hi], 1)
         else:
             V = np.stack([lo, hi], 1)
-        K.quad_grid(mb("pane", piece), V, np.broadcast_to((np.asarray(c, float)[None] * tone)[:, None, :], V.shape))
+        # (``--cloths 0``: none is drawn. What is behind them, for the moving ones: final.py's twin "noflags")
+        K.quad_grid(mb("pane", piece) if ARGS["cloths"] > 0 else B.MB(), V, np.broadcast_to((np.asarray(c, float)[None] * tone)[:, None, :], V.shape))
 
 
 # --------------------------------------------------------------------------- the tower
@@ -901,6 +903,7 @@ def main():
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
     for tier, o in zip(SMOKE_TIERS, (1.0, 0.62, 0.32)):                     # the plume thins as it drifts: the near third at --smoke_opacity
         MATS[tier] = K.mat_wisp(tier, ARGS["smoke_opacity"] * o, 2.4)
+    weather.age(MATS)
     K.build({k: v for k, v in MBS.items() if k[0] not in SMOKE_TIERS}, MATS)
     for (mat, piece), m in MBS.items():
         if mat in SMOKE_TIERS:

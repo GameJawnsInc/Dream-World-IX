@@ -1,5 +1,5 @@
 # HG_GATE -- Thistle Spur, the Spur Gate. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/gate.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/gate.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room gate.
 # The logic (dialogue, flags, encounters) is hg_gate.field.toml, joined to these rows by name.
 
 [camera]
@@ -70,8 +70,8 @@ z = 1872
 
 [[layers]]               # front piece 10: palisade, depth slice 10 of 37
 image = "art/front_palisade__09.png"
-position = [70, 116]
-size = [123, 41]
+position = [73, 116]
+size = [120, 38]
 z = 1881
 
 [[layers]]               # front piece 10: palisade, depth slice 11 of 37
@@ -82,8 +82,8 @@ z = 1881
 
 [[layers]]               # front piece 10: palisade, depth slice 12 of 37
 image = "art/front_palisade__11.png"
-position = [70, 125]
-size = [119, 34]
+position = [72, 125]
+size = [117, 30]
 z = 1891
 
 [[layers]]               # front piece 10: palisade, depth slice 13 of 37
@@ -106,8 +106,8 @@ z = 1900
 
 [[layers]]               # front piece 10: palisade, depth slice 16 of 37
 image = "art/front_palisade__15.png"
-position = [118, 141]
-size = [71, 24]
+position = [71, 141]
+size = [118, 24]
 z = 1910
 
 [[layers]]               # front piece 10: palisade, depth slice 17 of 37
@@ -142,8 +142,8 @@ z = 1919
 
 [[layers]]               # front piece 10: palisade, depth slice 22 of 37
 image = "art/front_palisade__21.png"
-position = [72, 157]
-size = [118, 24]
+position = [72, 152]
+size = [118, 29]
 z = 1928
 
 [[layers]]               # front piece 10: palisade, depth slice 23 of 37

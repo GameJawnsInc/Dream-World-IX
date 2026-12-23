@@ -1,5 +1,5 @@
 # HG_WINDPIPE -- The Gale Walk, the Windpipe. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/windpipe.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/windpipe.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room windpipe.
 # The logic (dialogue, flags, encounters) is hg_windpipe.field.toml, joined to these rows by name.
 
 [camera]

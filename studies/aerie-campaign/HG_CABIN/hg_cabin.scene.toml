@@ -1,5 +1,5 @@
 # HG_CABIN -- Thistle Spur, the Captain's Quarters. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/cabin.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/cabin.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room cabin.
 # The logic (dialogue, flags, encounters) is hg_cabin.field.toml, joined to these rows by name.
 
 [camera]
@@ -285,8 +285,8 @@ shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the stove's light, added over what lies behind it
 image = "art/light_stove.png"
-position = [34, 217]
-size = [122, 141]
+position = [35, 218]
+size = [120, 139]
 z = 1367
 shader = "PSX/FieldMap_Abr_1"
 

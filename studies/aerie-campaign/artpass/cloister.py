@@ -50,6 +50,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -704,6 +705,7 @@ def main():
     build_ledges(f2)
     build_flags(f2)
     MATS = K.materials()
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S)
     if ARGS["cloud"] > 0:

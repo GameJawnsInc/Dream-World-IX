@@ -78,6 +78,7 @@ import planlib as PL  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -100,7 +101,7 @@ CAMP_STRIP = None                   # the share of the hull stripped to its ribs
 # (a warm trapezoid in the game's frame from the path; third polish pass). It falls on nothing walkable
 CLOUDS = [(950.0, -1300.0, 300.0, 720.0, 520.0, 0.55), (720.0, -1380.0, -430.0, 330.0, 170.0, 0.75)]
 
-ARGS = {"flags": 1.0, "swing": -1.0, "cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.7, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0, "slab": 1.0, "cliffslab": 1.0, "reeds": 1.0, "near": 0.3}
+ARGS = {"flags": 1.0, "swing": -1.0, "cloud": 1.0, "bounce": 1.2, "fill": 0.5, "red": 1.8, "grey": 0.35, "rim": 0.36, "hard": 1.0, "camp": 0.38, "paint": 1.25, "knob": 1200.0, "flat": 0.0, "lift": -99.0, "slab": 1.0, "cliffslab": 1.0, "reeds": 1.0, "near": 0.3}
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
@@ -1099,6 +1100,7 @@ def main():
     MATS = K.materials(warm=WARM)
     air = K.unwarm(WARM) if WARM else 1.0
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * air * MIST_VALUE, far=np.asarray(K.FAR_AIR, float) * air)
+    weather.age(MATS)
     K.build(MBS, MATS)
     if SUN_DIR is None:
         sun = K.sunlight(S, lift=SUN_LIFT if ARGS["lift"] < -90 else ARGS["lift"], **SUN)
@@ -1113,6 +1115,15 @@ def main():
         # THE SUNLIT FORECOURT'S LIGHT THROWN BACK AT THE WALL: the wall looks south and the sun only rakes it; what
         # lights a wall over pale swept earth is the earth. One soft warm light, low, before the wall, looking at it
         S.area("CourtBounce", (GX, -560.0, H + 40.0), 1900.0, colour=(1.0, 0.9, 0.76), power=1100.0 * ARGS["fill"], aim=(0.0, 0.93, 0.36))
+        if weather.ON:
+            # (the seventh pass) and not on the earth itself: so near the ground, its own plane was a straight line across the
+            # forecourt, light on one side of it and dark on the other
+            import bpy
+            lamp, lit = bpy.data.objects["CourtBounce"], bpy.data.collections.new("CourtBounceLights")
+            for ob in bpy.data.objects:
+                if ob.type == "MESH" and not ob.name.startswith("earth"):
+                    lit.objects.link(ob)
+            lamp.light_linking.receiver_collection = lit
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")
     S.sc.cycles.transparent_max_bounces = 32                  # the camp's stovepipe smoke is lumps behind lumps (the stronger pass)
     S.render()

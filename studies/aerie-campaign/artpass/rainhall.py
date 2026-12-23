@@ -104,13 +104,14 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 1.0, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
+ARGS = {"lamps": 1.0, "fill": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "door": 1.0, "out": 0.12, "wheel": 1.0, "lamp": 1.0, "post": 1.0, "b1": 1.0, "flame": 1.0, "glow": 0.7, "mirror": 1.0, "sun": 0.5, "slot": 1.0,
         "flat": 0.0, "pebble": 0.8, "cutlit": 1.0, "cut": 0.5,
         # the stronger pass's changes; ``--spec 0 --wet 0.14 --soot 0 --sundrop 0 --frieze 0 --shade 0 --dry 0 --sky 0 --beam 1`` gives
         # back the fourth pass's scene (and ``--b1 0`` its plate)
@@ -120,6 +121,10 @@ for _i in range(0, len(_argv) - 1, 2):
     if _argv[_i].lstrip("-") in ARGS:
         ARGS[_argv[_i].lstrip("-")] = float(_argv[_i + 1])
 LAMPS = ARGS["lamps"] > 0
+# the blue rubbed into the Burmecians' cuts, gone grey with the years (the seventh pass: the kit's own was cobalt, and the
+# drops read as marks stuck on the wall)
+RUBBED_HEX = "#5a7690" if weather.ON else K.RAIN_BLUE
+RUBBED = K.B.hexc(RUBBED_HEX)
 
 S = BB.Stage("rainhall")
 PLN = S.room.plan()                 # the plan module: the shared shapes
@@ -333,7 +338,7 @@ def build_walls():
     K.masonry(mb, rs(6), (FAR_W, PASS[1]), (WEST, PASS[1]), 0.0, PASS_H, age="monk", course=COURSE, block=BLOCK, lichen=0.25)
     td = K._teardrop(15.0)
     for i, (dx, up) in enumerate(((-60.0, 600.0), (-98.0, 520.0), (-52.0, 450.0))):
-        for (grow, d, colr) in ((1.3, 15.0, K.col("rock_crack") * 0.9), (1.0, 16.0, hexc(K.RAIN_BLUE))):
+        for (grow, d, colr) in ((1.3, 15.0, K.col("rock_crack") * 0.9), (1.0, 16.0, RUBBED)):
             V = np.array([(WEST + dx + grow * p[0], PASS[1] - d, up + grow * p[1]) for p in td] + [(WEST + dx, PASS[1] - d, up + 6.0)])
             mb("dressed").add(V, colr, tris=[(k, (k + 1) % len(td), len(td)) for k in range(len(td))], smooth=False)
     # the east wall's low end, sawn on the slant from the stub up to the wall's top: one face whose top is the cut itself
@@ -485,7 +490,7 @@ def build_carving():
     # (the third from the west and the fifth: two lines down each, the figure's hood and shoulders each side of them)
     rain = [(-128.0, 138.0, -104.0), (-64.0, -104.0, -172.0), (64.0, -110.0, -166.0), (128.0, 120.0, -128.0),
             (-392.0, 168.0, -30.0), (-338.0, 96.0, -100.0), (268.0, 150.0, -110.0), (328.0, 178.0, -8.0)]
-    K.rain_wheel(mb, rs(11), (cx, n, up), (0.0, -1.0), r, rim=30.0, spokes=8, worn=0.6, petals=6, rain=rain, line=12.0, drop=17.0)
+    K.rain_wheel(mb, rs(11), (cx, n, up), (0.0, -1.0), r, rim=30.0, spokes=8, worn=0.6, petals=6, rain=rain, line=12.0, drop=17.0, blue=RUBBED_HEX)
     # the green the pipe leaves: down the wheel under the boss, and on down the wall to the floor (the pipe hides the
     # first of it from this camera; the wall under the wheel shows it)
     K.bronze_stain(mb, rs(12), (cx, n - 15.0, up - 30.0), 170.0, 70.0, (0.0, -1.0), strength=0.7)
@@ -880,6 +885,7 @@ def main():
     MATS["drop_sun"] = K.mat_drop("drop_sun", glow=1.6 * ARGS["glow"])
     if ARGS["sundrop"] > 0:
         MATS["drop"] = mat_drop_shade(glow=ARGS["shadow"] * ARGS["glow"])     # the eleven columns out of the sun: dimmer
+    weather.age(MATS, moss=0.5, lichen=0.3)
     K.build(MBS, MATS)
     build_lights(flames)
     # THE SHAFT: a layer (art.py shaft draws it from this), and a body of light that only reflections see

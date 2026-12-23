@@ -1,5 +1,5 @@
 # HG_SHRINE -- The Gale Walk, the Offering Shrine. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/shrine.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/shrine.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room shrine.
 # The logic (dialogue, flags, encounters) is hg_shrine.field.toml, joined to these rows by name.
 
 [camera]
@@ -281,7 +281,7 @@ z = 1649
 [[layers]]               # front piece 13: brow, depth slice 25 of 27
 image = "art/front_brow__24.png"
 position = [170, 245]
-size = [37, 69]
+size = [37, 70]
 z = 1659
 
 [[layers]]               # front piece 13: brow, depth slice 26 of 27
@@ -340,8 +340,8 @@ z = 1528
 
 [[layers]]               # the shrine's light, added over what lies behind it
 image = "art/light_shrine.png"
-position = [122, 129]
-size = [61, 34]
+position = [122, 130]
+size = [61, 32]
 z = 1952
 shader = "PSX/FieldMap_Abr_1"
 
