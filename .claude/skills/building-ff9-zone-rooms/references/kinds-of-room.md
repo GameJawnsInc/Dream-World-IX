@@ -157,7 +157,8 @@ that see each other; cave mouth; cave passage; cave hall or boss; interior; loft
 - **Floor plan.** Leave 500 to 600 between the posts. To bar the way with a person, stand him in the opening, lock the
   door on the same story flag, and give him a second spot aside for later (the village's).
 - **Picture.** Give it leaves, a bar, signs of a watch and a lit place beyond. Make the leaves a front piece of their
-  own, so that they can be shut later. Put a name on its own board, in whole letters at least 80 high.
+  own, so that they can be shut later: the Spur Gate is, until its first scene is over, and then swings open in four
+  pictures (`artpass/gate_leaves.py`). Put a name on its own board, in whole letters at least 80 high.
 - **Went wrong.** The village's arch had no leaves and dark wood behind it, and led nowhere; its posts, fence, notice
   board and trough gave 143 flagged spots. In Highgale, rock on the floor's edge stood in front of 46 percent of a
   walker (it is 110 back now), and the frame where the sentry's scene starts shows no camp over the wall.

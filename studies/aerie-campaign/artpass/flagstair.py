@@ -109,6 +109,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -749,6 +750,7 @@ def main():
     build_mist()
     MATS = K.materials()
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE)      # rock fades to the Mist as this room draws it
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S)
     if ARGS["cloud"] > 0:

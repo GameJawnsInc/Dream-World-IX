@@ -3600,6 +3600,25 @@ def _poly_sd(X, N, poly):
     return np.where(inside, d, -d), PX, PN
 
 
+def _poly_sd_near(X, N, poly, step):
+    """``_poly_sd`` for a fine grid (``X``, ``N`` as np.meshgrid gives them, ``step`` apart): exact within a few steps of the
+    polygon's edge, and far from it only the side (a large number, inside +). A lip has hundreds of corners, and a grid three
+    times finer worked out whole took the Offering Shrine's floors three minutes."""
+    k = 8
+    ys, xs = np.unique(np.append(np.arange(0, X.shape[0], k), X.shape[0] - 1)), np.unique(np.append(np.arange(0, X.shape[1], k), X.shape[1] - 1))
+    far, _x, _n = _poly_sd(X[np.ix_(ys, xs)], N[np.ix_(ys, xs)], poly)          # a coarse grid first
+    iy, ix = np.clip(np.searchsorted(ys, np.arange(X.shape[0]), "right") - 1, 0, len(ys) - 1), np.clip(np.searchsorted(xs, np.arange(X.shape[1]), "right") - 1, 0, len(xs) - 1)
+    rough = far[np.ix_(iy, ix)]                                                  # ... each fine point's coarse neighbour's
+    near = np.abs(rough) < (k * 1.5 + 4.0) * step
+    sd, PX, PN = np.where(rough > 0, 1e6, -1e6), X.copy(), N.copy()
+    sd[near], PX[near], PN[near] = _poly_sd(X[near], N[near], poly)
+    return sd, PX, PN
+
+
+FINER = 1.0                      # how many times finer ``plan_floor`` lays its grid than it is asked to (weather.py sets 3: at the steps the
+                                 # rooms ask for, 12 to 25, a joint 8 wide came out as a row of dashes wherever it ran a little aslant)
+
+
 def plan_floor(mb, poly, z, colour, *, holes=(), step=25.0, uv=None, mat="rock", piece=0):
     """A floor, a shelf or a ledge's top inside a plan polygon, WITH ITS EDGE EXACTLY THE POLYGON'S: a square grid
     ``step`` apart whose outermost nodes are moved onto the polygon's edge. (A grid cut where its cells fall outside
@@ -3614,13 +3633,15 @@ def plan_floor(mb, poly, z, colour, *, holes=(), step=25.0, uv=None, mat="rock",
     Move it 5 OUT past the face (``line + 5 * Face.nrm``), so the floor laps the lip: two sheets that only touch let
     a sight line through, and the picture has a sliver of sky there (``art.py seams`` finds them; ARTPASS.md). And run
     the polygon 100 and more under the foot of any face that stands on the floor: a face's foot moves with its relief."""
+    step = step / FINER
     p = np.asarray(poly, float)[:, :2]
     xs = np.arange(math.floor(p[:, 0].min() / step) * step - step, p[:, 0].max() + 2 * step, step)
     ns = np.arange(math.floor(p[:, 1].min() / step) * step - step, p[:, 1].max() + 2 * step, step)
     X, N = np.meshgrid(xs, ns)
-    sd, PX, PN = _poly_sd(X, N, p)
+    dist = _poly_sd if FINER == 1.0 else (lambda x_, n_, q_: _poly_sd_near(x_, n_, q_, step))
+    sd, PX, PN = dist(X, N, p)
     for h in holes:
-        hd, hx, hn = _poly_sd(X, N, h)
+        hd, hx, hn = dist(X, N, h)
         m = -hd < sd
         sd, PX, PN = np.where(m, -hd, sd), np.where(m, hx, PX), np.where(m, hn, PN)
     out = sd < 0
@@ -3630,11 +3651,21 @@ def plan_floor(mb, poly, z, colour, *, holes=(), step=25.0, uv=None, mat="rock",
     idx = np.arange(W * Hn).reshape(Hn, W)
     q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1)
     kq = (ok[:-1, :-1] & ok[:-1, 1:] & ok[1:, 1:] & ok[1:, :-1]) & ((sd[:-1, :-1] > 0) | (sd[:-1, 1:] > 0) | (sd[1:, 1:] > 0) | (sd[1:, :-1] > 0))
+    q = q[kq]
+    if FINER != 1.0:                                           # a fine grid is worked out where there is floor, and nowhere else
+        use, q = np.unique(q, return_inverse=True)
+        q = q.reshape(-1, 4)
+        X, N = X.ravel()[use], N.ravel()[use]
+
+        def four(f):                                           # the mean of four places in the cell: a joint thinner than the grid was a row of dashes
+            d = 0.27 * step
+            return lambda x, n: sum(np.asarray(f(x + i * d, n + j * d), float) for i, j in ((-1, -0.4), (0.4, -1), (1, 0.4), (-0.4, 1))) / 4.0
+        z, colour = four(z) if callable(z) else z, four(colour) if callable(colour) else colour
     Z = np.broadcast_to(np.asarray(z(X, N) if callable(z) else z, float), X.shape)
     C = np.asarray(colour(X, N) if callable(colour) else colour, float)
     C = np.broadcast_to(C, X.shape + (3,))
     U = None if uv is None else np.broadcast_to(np.asarray(uv(X, N), float), X.shape + (2,)).reshape(-1, 2)
-    A.add_quads(mb(mat, piece), np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q[kq], uv=U, smooth=True)
+    A.add_quads(mb(mat, piece), np.stack([X, N, Z], -1).reshape(-1, 3), C.reshape(-1, 3), q, uv=U, smooth=True)
 
 
 def limestone_floor(X, N, *, worn=None, damp=None, pale=0.0, joints=1.0, rows=(230.0, 0.34), cross=(330.0, 0.45), turn=18.0, seed=7):

@@ -59,6 +59,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 os.environ["HG_GORGE_LAY"] = "watch"          # THIS ROOM'S OWN LAY of the gorge (gorge.py: WIDER_WATCH), chosen before the import
 import gorge as GG  # noqa: E402
@@ -312,6 +313,15 @@ def build_flights():
     qx = float(PLN.X_WALL) + 2.0
     K.stones(mb("dressed", pc), [(qx, n_s - 47.0, HT - 122.0), (qx, n_s - 47.0, HT - 39.0)], [(92.0, 50.0, 84.0), (90.0, 46.0, 82.0)], [math.pi / 2, math.pi / 2],
              pick(rng, K.DRY_STONE, 2, 0.04), rng, chip=0.08)
+    if weather.ON:
+        # (the seventh pass) THE CUTTING'S NORTH SIDE, FACED. The module's wall stands 40 back under the landing's floor, and that
+        # floor's edge is cut on a grid: behind the last treads there was a ragged black slot. Two courses of dressed blocks flush
+        # with the opening, the upper one's tops a hair over the floor's edge
+        rf, x0, length = np.random.default_rng(317096), float(PLN.X_WALL), float(bx - PLN.X_WALL)
+        for z0, z1, count in ((HT - 158.0, HT - 70.0, 2), (HT - 69.0, HT + 2.0, 3)):
+            w = length / count
+            K.stones(mb("dressed"), [(x0 + w * (k + 0.5), an + hw + 24.0, (z0 + z1) / 2) for k in range(count)], [(w - 3.0, 52.0, z1 - z0)] * count, 0.0,
+                     pick(rf, K.DRY_STONE, count, 0.04), rf, chip=0.02)
     # THE WINCH FLIGHT'S WEST SIDE: the rim's face over the ledge stops a hand short of the flight's flank (a cliff's
     # line is drawn in at its ends) and the far air showed through, a pale strip from the rim to the ledge. Rock behind it
     wfx = float(PLN.WINCH_FLIGHT[0][0]) - 130.0
@@ -506,6 +516,7 @@ def main():
     where("the far post's head", P["far_post"]["head"], shrine=True)
     print("THE GAP in this room's lay: %.0f from the stub's end to this side's lip (a person is %.0f); the bridge's span %.0f" % (GG.gap()[0], K.PERSON, GG.gap()[1]))
     MATS = GG.materials(K.materials(), MIST_VALUE)
+    weather.age(MATS)
     K.build(MBS, MATS)
     build_lights()
     (S.room.out / "lights.json").write_text(json.dumps({}, indent=1), encoding="utf-8")

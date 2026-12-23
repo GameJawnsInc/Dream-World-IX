@@ -96,13 +96,14 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
 UP = K.UP
 sm = K.smooth
 
-ARGS = {"cloud": 1.0, "lamps": 1.0, "tower": 1.0,      # (--tower 0: no tower of vapour, to measure it against)
+ARGS = {"cloud": 1.0, "lamps": 1.0, "tower": 0.0,      # (--tower 1: the tower of vapour; the seventh pass paints the Mist as cloud and needs none)
         "slab": 1.0, "form": 1.0, "bay": 1.0, "puff": 1.0, "calm": 1.0}          # the stronger pass: 0 gives back the fourth pass's rock, Mist, bay
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -652,6 +653,17 @@ def broken_top(x, n, top, r, far, mist):
         K.pinnacle(mb, g, (x + dx * r, n + dn * r, top - 60.0), top + up * r, rr * r, taper=0.94, sides=sd, flat_top=True, far=far, mist=mist, segs=32, vapour=False)
 
 
+def crag(x, n, top, r, far, mist, lean):
+    """A pinnacle for a camera that looks down on it (the seventh pass: one round column with a flat head, seen from above,
+    was a chess piece however its head was broken): half a dozen squared columns of the same beds stood together, each broken
+    off at its own height, the tallest off the middle."""
+    g = np.random.default_rng(int(abs(x) + abs(n)))
+    for dx, dn, rr, down, sd in ((0.06, 0.16, 0.50, 0.0, 5), (0.46, -0.16, 0.42, 0.85, 4), (-0.44, 0.02, 0.44, 0.5, 5), (0.24, 0.56, 0.36, 1.25, 4), (-0.16, -0.50, 0.40, 1.5, 4),
+                                 (-0.56, 0.5, 0.30, 1.9, 5), (0.5, -0.62, 0.26, 2.0, 5)):
+        K.pinnacle(mb, g, (x + dx * r, n + dn * r, MIST - 400.0), top - down * r, rr * r, taper=0.82, sides=sd, flat_top=True, far=far, mist=mist,
+                   lean=(lean[0] * g.uniform(0.6, 1.2), lean[1] * g.uniform(0.6, 1.2)), segs=28, vapour=False, ledges=0.7, beds=0.8)
+
+
 def build_mist():
     rng = np.random.default_rng(317009)
     lipf = FACES["lip"]
@@ -678,8 +690,11 @@ def build_mist():
         g.bit_generator.state = rng.bit_generator.state             # its own copy of the stream: the column's beds and faces as they were
         kw = dict(taper=0.7, sides=5, far=far, mist=mist, lean=lean, segs=40, vapour=False, ledges=0.5, beds=0.7)
         K.pinnacle(lambda _m, _p=0: B.MB(), rng, (x, n, MIST - 400.0), top, r, crown=0.4, **kw)
-        K.pinnacle(mb, g, (x, n, MIST - 400.0), top - 0.3 * r, r, flat_top=True, **kw)
-        broken_top(x + lean[0], n + lean[1], top - 0.3 * r, r * 0.7, far, mist)
+        if weather.ON:
+            crag(x, n, top, 1.15 * r, far, mist, lean)
+        else:
+            K.pinnacle(mb, g, (x, n, MIST - 400.0), top - 0.3 * r, r, flat_top=True, **kw)
+            broken_top(x + lean[0], n + lean[1], top - 0.3 * r, r * 0.7, far, mist)
         K.mist_foot(lambda _m, _p=0: B.MB(), rng, (x, n, mist[1]), r)
     # the tower of vapour (kit.mist_tower): soft lumps of three sizes with no outline, up a leaning axis out of the swells
     # (no mound under it: a mound's lee side is a dark band beside the tower); its head is torn into wisps drawn off
@@ -718,6 +733,7 @@ def main():
     MATS["puddle"] = K.mat_puddle()
     if MIST_VALUE != 1.0:
         MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE)      # rock fades to the Mist as this room draws it
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S, lift=SUN_LIFT)
     if ARGS["cloud"] > 0:

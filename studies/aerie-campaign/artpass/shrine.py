@@ -58,6 +58,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 import gorge as GG  # noqa: E402  -- the gorge this room shares with the Watch Steps
 
 A, B = K.A, K.B
@@ -397,6 +398,7 @@ def save_battle():
     MATS = GG.materials(K.materials(), MIST_VALUE)
     MATS["lime"] = MATS["whitewash"]
     K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",)
+    weather.age(MATS)
     K.build(MBS, MATS)
     build_lights(flame)
     S.build_meshes()
@@ -424,6 +426,9 @@ def main():
     sh, flame, base = build_shrine()
     build_flags(sh)
     build_things()
+    if weather.ON:                                            # the seventh pass: grass and stones in the crack at the saddle's back wall
+        weather.growth.along(K, mb, 3170601, G.faces["massif"], HS, every=105.0, grass=0.6, cushion=0.2, stone=0.2,
+                             keep=lambda x, n: not (abs(x - SX) < 420.0 and n < SN + 60.0))
     build_wisp()
     for key in ("posts", "pulley", "far_post", "winch", "basket"):
         part = G.parts.get(key)
@@ -448,6 +453,7 @@ def main():
     for m in SPAN_MATS:
         MATS[m + SPAN] = MATS[m]
     K.NO_SHADOW = tuple(K.NO_SHADOW) + ("lime",) + tuple(m + SPAN for m in SPAN_MATS)
+    weather.age(MATS)
     K.build(MBS, MATS)
     if ARGS["wisp"] > 0:
         S.sc.cycles.transparent_max_bounces = 32              # the wisp is lumps behind lumps (the stronger pass)

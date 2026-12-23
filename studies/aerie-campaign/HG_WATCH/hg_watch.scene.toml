@@ -1,5 +1,5 @@
 # HG_WATCH -- The Gale Walk, the Watch Steps. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/watch.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/watch.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room watch.
 # The logic (dialogue, flags, encounters) is hg_watch.field.toml, joined to these rows by name.
 
 [camera]

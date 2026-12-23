@@ -29,6 +29,9 @@ the owner, with what its readers corrected: `studies/zone-planning/trials/highga
 lines: `story.toml`. Numbers: `BALANCE.md`. The look: `brief/`. The owner's answers: SCRIPT.md, *Owner decisions*, and here.
 Reasons: `README.md`.
 
+**How a picture is finished today.** `py studies/aerie-campaign/artpass/final.py --list` (README, *The finish and the weather*);
+`--room <key>` makes one again. The render and finish lines in README's room sections are older and give the old look.
+
 **Out of date.** README's status paragraph, its camera for the Watch Steps (it is `ext_wide`) and its random encounters;
 SCRIPT.md's "nothing wired"; 560 for a person in STYLE.md, ARTPASS.md and `kit.py`; ARTPASS.md knows nothing of the six passes
 after it (square rock beds, the Mist's calm ring, `people.py`, `ringstones.py`): building-ff9-zone-rooms,

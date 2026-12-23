@@ -63,6 +63,7 @@ import bl_block as BB  # noqa: E402
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc = B.hexc
@@ -71,7 +72,7 @@ UP = K.UP
 ARGS = {"lamps": 1.0, "sun": 1.0, "top": 1.0, "front": 1.0, "bounce": 1.0, "sky": 1.0, "door": 4.0, "out": 1.0, "stove": 2.5,
         "red": 1.52, "grey": 0.34, "seal": 1.36, "sgrey": 0.1, "lift": -10.0, "beam": 1.0, "leaf": 0.19, "lgrey": 0.45,
         "spgrey": 0.4, "ssil": 0.6, "sval": 0.85, "helm": 0.42,
-        "city": 1.0, "curl": 24.0, "cfall": 22.0, "slabs": 1.0, "stones": 0.55, "grate": 1.0}
+        "city": 1.0, "curl": 24.0, "cfall": 22.0, "slabs": 1.0, "stones": 0.55, "grate": 1.0, "wall": 0.42}
 # (the stronger pass: ``--slabs 0 --stones 1 --grate 0.62 --stove 1 --door 1`` is the scene before it)
 _argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for _i in range(0, len(_argv) - 1, 2):
@@ -273,6 +274,11 @@ def build_outside():
             mj = np.maximum(mj, on * np.clip(1.0 - (np.abs(X - xm) - 3.0) / 3.0, 0, 1))
         t = (0.36 * b_val[k] * (0.95 + 0.1 * hsh) * (0.96 + 0.06 * B.fbm(X / 260.0, Z / 90.0, 3, 9) + 0.04 * B.fbm(X / 45.0, Z / 380.0, 2, 6))
              * (1.0 - 0.3 * np.maximum(joint, 0.8 * mj)) * (1.0 - 0.34 * part) * (1.0 + 0.16 * top_lit) * (1.0 - 0.14 * top_dark))
+        if ARGS["wall"] < 1.0:
+            # (the seventh pass: even blue slabs with a dark line round each were a cartoon of a wall over a third of the picture.
+            # Darker, the lines half gone, and the face of the stone broken up; ``--wall 1`` gives them back)
+            t = t / ((1.0 - 0.3 * np.maximum(joint, 0.8 * mj)) * (1.0 - 0.34 * part)) * (1.0 - 0.18 * np.maximum(joint, 0.8 * mj)) * (1.0 - 0.24 * part)
+            t = t * ARGS["wall"] * (0.55 + 0.9 * B.fbm(X / 210.0 + 3, Z / 130.0, 4, 17)) * (0.78 + 0.44 * B.fbm(X / 34.0, Z / 24.0 + 5, 3, 23))
         bm = (0.5 * b_mix[k] + 0.5 * hsh)[..., None]
         return (lo * (1 - bm) + hi * bm) * t[..., None]
     nb = ZC + BULK + 420.0
@@ -1010,6 +1016,7 @@ def main():
     MATS["glass"] = B.mat_rough("glass", 6.0, 0.1, rough=0.85, bump=0.1)
     for key_ in [k_ for k_ in MBS if k_[0] == "glass"]:
         MBS[key_].C = [c * 0.45 for c in MBS[key_].C]
+    weather.age(MATS, moss=0.0, lichen=0.0, cracks=0.0, grain=0.45)      # (at full strength the deck under the lamps was frayed)
     K.build(MBS, MATS)
     sd = build_lights(stove_at)
     # THE WINDOWS' BEAMS, as layers (art.py shaft, after every finish): the dust in each beam, from the glass to the deck.

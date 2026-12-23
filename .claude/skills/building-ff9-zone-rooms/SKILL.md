@@ -80,15 +80,19 @@ default without looking: some are kept small so that finished rooms do not chang
 3. Compose without light: `art.py dry --room <key> --npz`, then `occlusion` and `seams` with `--tag dry`.
 4. Test small (`render --spp 24 --res 50 --tag test`), then **one full-size test** (`--spp 48 --res 100 --tag test`) through the
    whole finish. **Always name the tag**: without it a test is called `art` and overwrites the last final's render, which is not
-   in git. Take the finish options from ARTPASS.md, step 4, or the room's section in the README; the bare defaults are a
-   lamp-lit village's. Judge rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides
+   in git. In Highgale the renders, the finish options and all that follows a finish are one row a room in
+   `artpass/final.py` (`--list`), and `finish --look 2 --flat 1 --tag test` tries options without touching the room's art. For
+   a new zone start from ARTPASS.md, step 4, and have the scenes `import weather` (`look.py`, `weather.py`, `growth.py`): that
+   gives natural stone. Without them the finish paints brush strokes, which on pale stone came out as worms. Judge rock, wood, lamps, accent colors and small marks there, at the game's size: a half-size test hides
    them all.
 5. **Walk the room on that test's plate before a final is spent.** Several finals went on faults such a walk shows. Afterwards
    put the room's `art/` and scene.toml back from git, delete any extra `front_*__NN.png`, and delete the test's
    `out/<key>/pieces.json` and `light_layers.json`, or the next `rewire` writes them into the room.
-6. Finals at 160 samples: **three a room at most**. A lamp that lights the picture costs two, so finish all that stands near a
-   lamp first. Write the render and finish options in the commit.
-7. After every finish, first `art.py shaft --room <key>` if the scene has shafts of light or a flare, then the moving flags
+6. Finals at 64 samples (160 look the same once finished), **three a room at most**. A lamp that lights the picture costs two,
+   so finish all that stands near a lamp first. Write the render and finish options in the commit. A small correction that
+   moves no light is not a new final: `final.py --room <key> --fix x0,y0,x1,y1` renders that window and lays it into the rest.
+7. `artpass/final.py --room <key> --only finish` does the finish and all of this step up to the probe, in order. By hand: after
+   every finish, first `art.py shaft --room <key>` if the scene has shafts of light or a flare, then the moving flags
    (below): the finish has wiped both. Then `check`, `seams`, `occlusion --tag art --inset 80`, `people.py`;
    `run.py --room <key> --only rewire,build,lint,probe`; deploy; walk; read the frames.
 8. Read every look-at text and every line that names something against the finished picture. Change the text, or the picture.
@@ -119,9 +123,16 @@ default without looking: some are kept small so that finished rooms do not chang
   hand.
 - **A later state** is the same scene with some pieces changed and other light. Build the first so that those pieces come apart,
   and render both in one sitting. In Highgale none is built yet: give the room its row in `blockout/rooms.py` (`state_of` names
-  its base), take its `id` and `name` out of `zone.toml` (the tool refuses the zone while both state them), add a `[[field]]`
-  block to `campaign.toml`, give each neighbor a second door behind the first one (planning-ff9-zones, references/the-plan.md,
-  *Gaps, views, later states*), and copy the base room's plan, scene and logic file.
+  its base, `exits` all its doors), take its `id` and `name` out of `zone.toml` (the tool refuses the zone while both state them),
+  add a `[[field]]` block to `campaign.toml`, copy the base room's plan, scene and logic file, and give every door that leads to
+  the base its `later` row (`zone.py check` names the doors and the row; planning-ff9-zones, references/what-a-room-can-do.md,
+  *Ways through*). No neighbor's floor or doorway changes, unless the changed room gets a door of its own (the later Shrine's
+  bridge). A copied logic file has the old room's gates; one that `zone.py rooms` wrote has not, and the check says which are
+  missing. It has the old room's flags too: a chest, a find or a scene that both rooms have keeps its flag, number and all, or
+  the player has it twice (`lint-campaign` warns of such a pair: here it is right). What is new takes one of the new room's own.
+  The room walk goes through such a door once for each of its turns: it raises the flag, expects the later room and
+  clears the flag again. (Tested against a stand-in for the game: no room had such a door yet, so look at the first one's pictures
+  yourself.)
 - **A room's battle arena** is baked from its finished art, and again after every repaint: `authoring-ff9-battles`, and
   planning-ff9-zones, references/fights-and-rests.md.
 - One Blender at a time, one game for everybody, `out/` is not in git.
@@ -131,8 +142,9 @@ default without looking: some are kept small so that finished rooms do not chang
 - From each door, and from each place where something is looked at, the room's subject is in the window.
 - A stranger shown a game frame can name every prop. Nothing is the wrong size for the person beside it.
 - Every text agrees with the picture. A room that shows this one, or is shown in it, agrees with it.
-- Seams 0, occlusion explained, lint clean but for its warning that a flag which another room sets is never set here (every
-  second door has it, and it is right), the walk passed after the last change of floor or front piece.
+- Seams 0, occlusion explained, lint clean but for its warning that a flag which another room sets is never set here (right for a
+  person, a look-at, a menu row or a door that waits for one; a scene and a `later` row never get it), the walk passed after the
+  last change of floor or front piece.
 - What is still weak is at most three things, each written as "the owner decides" or "never on screen".
 - The owner has walked it. Until then say so, and do not call it finished because the checks are green: they were green
   before nearly every fault in [references/looks-wrong.md](references/looks-wrong.md).

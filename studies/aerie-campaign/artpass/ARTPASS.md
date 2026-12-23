@@ -74,7 +74,19 @@ look often; at most **three final renders**, then go on with what you have and s
 After a test of a room with cliffs and shelves: `py studies/aerie-campaign/artpass/art.py seams --room <key> --tag test`
 (0 pixels, or the land has a seam open: see what the Flag Stair found, below).
 
-**4. The paint-over and the cut.**
+**4. The finish and the cut.** Since the seventh pass (Highgale README, *The finish and the weather*) all 14 rooms are finished
+without brush strokes (`--look 2`, `look.py`) and their materials are aged (`weather.py`). A room's renders, finish options and
+everything that has to be done again after a finish are one row of `final.py`:
+
+    py studies/aerie-campaign/artpass/final.py --list
+    py studies/aerie-campaign/artpass/final.py --room <key>                     (all of it; --only render, --only finish for half)
+    py studies/aerie-campaign/artpass/final.py --room <key> --fix x0,y0,x1,y1   (one small place of the scene was changed, no light with it: only
+                                                                                that window is rendered, in picture pixels, and laid into the rest)
+    py studies/aerie-campaign/artpass/art.py finish --room <key> --tag test --look 2 --flat 1 <its options>     (a test: only out/<key>/flat_test.png)
+
+64 samples do: the same scene at 64 and at 160 differs by 1.4 levels of 255 in the finished picture, and no eye finds where.
+
+What follows is the finish before that, still there without `--look 2`; its warmth, exposure and value options mean the same in both.
 
     py studies/aerie-campaign/artpass/art.py finish --room <key> --warm 0.0 --warm-gain 1.2 --green-gain 0.95 --vignette 0.2
     py studies/aerie-campaign/artpass/art.py check  --room <key>

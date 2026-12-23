@@ -10,9 +10,10 @@ HEIGHT; 0 on a flat room), so a raised floor the engine did not raise fails.
 
 DOORS: each door whose far room is registered in the game is walked (from entrance 0, into its zone): the game must
 load the far room and put the player on that room's arrival for the door's entrance, at its floor height. A door to
-a room not yet deployed is skipped and named (walking it would black-screen the game). It never walks through a door:
-a door to a room not built yet leads to an unregistered id, which black-screens the game. Doors are the campaign
-walk's job once both sides exist.
+a room not yet deployed is skipped and named (walking it would black-screen the game). A door that turns with the
+story (the `later` rows of its [[gateway]] in the field.toml) is walked once as it is at first and once more after
+each flag that turns it; one that waits for a flag gets that flag first. The walk clears those flags again.
+(The turning is tested against a stand-in for the game, tests/test_zone_tool.py; no room had such a door yet.)
 
 Writes ../out/<key>/walk.json (gitignored).
 """
@@ -238,7 +239,7 @@ def event_messages(room):
 
 
 def scene_gates(room):
-    """The story-flag bits that keep the room's first-entry scenes from playing: each [[cutscene]]'s
+    """The story-flag bits that keep the room's first-entry scenes and its [[on_entry]] rows from playing: each one's
     ``requires_flag_clear``, resolved through the room's [[flag]] names, and its own once-flag (``flag``: the Flag
     Stair's S05 is a walk zone across the path, gated by nothing else). A wired scene takes control on entry or on a
     walk, so the walk sets these after New Game (HG_SCENES=1 keeps them clear and the walk then waits on the scene)."""
@@ -246,11 +247,27 @@ def scene_gates(room):
         raw = tomllib.load(fh)
     idx = {f.get("name"): f.get("index") for f in raw.get("flag", [])}
     bits = []
-    for c in raw.get("cutscene", []):
+    for c in [*raw.get("cutscene", []), *raw.get("on_entry", [])]:
         for name in (c.get("requires_flag_clear"), c.get("flag")):
             if name is not None:
                 bits.append(int(idx.get(name, name)))
     return bits
+
+
+def door_flags(room):
+    """door name -> (the flags it waits for, those that shut it, [(flag, the room's id it leads to once that is set)]), from
+    the [[gateway]] rows of the room's field.toml. Of the rows whose flag is set the last wins. ``None`` among those that
+    shut it: it is ``blocked`` and no flag opens it."""
+    with open(room.toml, "rb") as fh:
+        raw = tomllib.load(fh)
+    idx = {f.get("name"): f.get("index") for f in raw.get("flag", [])}
+
+    def bits(row, col):
+        return [int(idx.get(row[col], row[col]))] if row.get(col) is not None else []
+    return {gw.get("name"): (bits(gw, "requires_flag"), bits(gw, "requires_flag_clear") or
+                             [None] * (bool(gw.get("blocked")) and gw.get("requires_flag") is None),
+                             [(bits(row, "requires_flag")[0], int(row["to"])) for row in gw.get("later", [])])
+            for gw in raw.get("gateway", [])}
 
 
 def where(st):
@@ -280,11 +297,20 @@ def run(g):
     only = os.environ.get("HG_ONLY", "")
     g.newgame()
     g.no_encounters(True)
+    raised = set()
     for key in keys:
-        walk_one(g, key, only)
+        walk_one(g, key, only, raised)
 
 
-def walk_one(g, key, only=""):
+def keep_scenes_out(g, room, raised):
+    """Set the flags that keep the room's first-entry scenes from playing. ``raised`` keeps count: they stay set."""
+    for bit in scene_gates(room) if os.environ.get("HG_SCENES", "") != "1" else ():
+        g.flag(bit, True)
+        raised.add(bit)
+
+
+def walk_one(g, key, only="", raised=None):
+    raised = set() if raised is None else raised
     room = RM.Room(key)
     P = room.plan().P
     with open(room.scene_toml, "rb") as fh:
@@ -295,9 +321,7 @@ def walk_one(g, key, only=""):
         arr[int(a["entrance"])] = tuple(a["pos"])
     report = {"room": key, "arrivals": [], "spots": [], "events": []}
     msgs = event_messages(room)
-    if os.environ.get("HG_SCENES", "") != "1":
-        for bit in scene_gates(room):                          # its first-entry scene would take control (S01 here)
-            g.flag(bit, True)
+    keep_scenes_out(g, room, raised)                           # its first-entry scene would take control (S01 here)
 
     for ent in sorted(arr if only != "doors" else []):
         st = g.warp(room.id, entrance=ent)
@@ -347,23 +371,36 @@ def walk_one(g, key, only=""):
     # ---- doors to rooms already in the game
     reg = registered_ids(g)
     gws = sc.get("gateway", [])
+    flags_of = door_flags(room)
     report["doors"] = []
-    for gw in gws:
-        dst, ent = int(gw["to"]), int(gw["entrance"])
-        if dst not in reg:
-            report["doors"].append({"name": gw["name"], "to": dst, "skipped": "not deployed"})
-            g._log(f"{key} door {gw['name']}: {dst} not deployed, not walked")
-            continue
-        dkey = next(k for k in RM.ORDER if RM.ROOMS[k]["id"] == dst)
-        droom = RM.Room(dkey)
+
+    def walk_door(gw, shuts, rows, up, told=""):
+        """Through the door as it is while the flags ``up`` (and ``raised``) are set. ``told`` names this turn of it."""
+        ent = int(gw["entrance"])
+
+        def far():
+            return next((to for bit, to in reversed(rows) if bit in up | raised), int(gw["to"]))
+
+        def shut():
+            return "shut" if None in shuts else "shut by then" if {*shuts} & (up | raised) else ""
+        dst = None
+        while dst != far() or shut():                          # a flag that keeps the far room's scene out may turn the door, or shut it
+            dst = far()
+            dkey = next((k for k in RM.ORDER if RM.ROOMS[k]["id"] == dst), None)
+            why = shut() or ("not deployed" if dst not in reg else "no room of this zone" if dkey is None else "")
+            if why:
+                report["doors"].append({"name": gw["name"], "to": dst, "skipped": why, "flags": sorted(up)})
+                g._log(f"{key} door {gw['name']}{told}: to {dst}, {why}, not walked")
+                return
+            droom = RM.Room(dkey)
+            keep_scenes_out(g, droom, raised)                  # the far room's first-entry scene too (the Cloister's)
         with open(droom.scene_toml, "rb") as fh:
             dpl = tomllib.load(fh).get("player", {})
         land = {0: tuple(dpl["spawn"])}
         for a in dpl.get("arrival", []):
             land[int(a["entrance"])] = tuple(a["pos"])
-        if os.environ.get("HG_SCENES", "") != "1":
-            for bit in scene_gates(droom):                     # the far room's first-entry scene too (the Cloister's)
-                g.flag(bit, True)
+        for bit in {*shuts, *(b for b, _to in rows)} - up - raised:   # a room behind another door may have set one as we came in
+            g.flag(bit, False)
         g.warp(room.id, entrance=0)
         g.wait_control(timeout=20.0)
         goal = region_goal(wm, gw["zone"])
@@ -372,15 +409,31 @@ def walk_one(g, key, only=""):
             g.route_cross(goal[0], goal[1], expect=dst, walkmesh=wm, zone=gw["zone"], avoid=others, smooth=True,
                           unstick=True, basis="prior", prior=prior, timeout=40.0)
         except Exception as err:                                   # noqa: BLE001 -- judged below
-            g._log(f"{key} door {gw['name']}: {err!r}")
+            g._log(f"{key} door {gw['name']}{told}: {err!r}")
         st = g.wait_control(timeout=30.0)
         d = dist(where(st), land.get(ent, (1e9, 1e9)))
         g.check(st.field_id == dst and d <= ARRIVE_TOL,
-                f"{key} door {gw['name']}: lands in {droom.name} on its entrance-{ent} arrival",
+                f"{key} door {gw['name']}{told}: lands in {droom.name} on its entrance-{ent} arrival",
                 f"field {st.field_id}, at {where(st)}, arrival {land.get(ent)}")
-        y, h = height_reading(g, st, droom.plan().P, f"{key} door {gw['name']} -> {droom.name}")
+        y, h = height_reading(g, st, droom.plan().P, f"{key} door {gw['name']}{told} -> {droom.name}")
         report["doors"].append({"name": gw["name"], "to": dst, "field": st.field_id, "at": where(st), "y": y, "h": h,
-                                "shot": str(g.shot(f"{key}-door-{gw['name']}"))})
+                                "flags": sorted(up), "shot": str(g.shot(f"{key}-door-{gw['name']}{told}".replace(" ", "-")))})
+
+    for gw in gws:
+        waits, shuts, rows = flags_of.get(gw["name"], ([], [], []))
+        up = set()                                             # the flags set for this door alone
+        for bit in waits:
+            if bit not in raised:
+                g.flag(bit, True)
+                up.add(bit)
+        walk_door(gw, shuts, rows, up)
+        for bit, _to in rows:                                  # once more after each flag that turns it
+            if bit not in up | raised:
+                g.flag(bit, True)
+                up.add(bit)
+                walk_door(gw, shuts, rows, up, f" flag {bit}")
+        for bit in up - raised:
+            g.flag(bit, False)
 
     out = room.out / ("walk_doors.json" if only == "doors" else "walk.json")
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -14,7 +14,7 @@ Contents: 1. The order. 2. Giving rooms to agents. 3. Asking the owner. 4. Branc
 | 1. The plan | `README.md`, `zone.toml` | `zone.py check` has no errors; the owner has agreed the story, the rooms and who leads |
 | 2. Scratch rooms | an answer for everything no painted room has used: a new camera at every corner of its floor, the party, each mechanic a room is drawn round | each worked, or the plan has changed. Highgale's took an hour and gave two cameras and four build rules |
 | 3. The scene list | one paragraph a scene in `story.toml`, no lines: everybody on stage counted, marks, the first view, hour, trigger, flag | the kit features it lacks are listed, by how many scenes wait on each, and started |
-| 4. Blockout | every room built and walked, `zone.py rooms` first. A later state is a copy of its base room with its own id, doors and people | no check warns without a written reason; rooms that see each other were made one after the other |
+| 4. Blockout | every room built and walked, `zone.py rooms` first. A later state is a copy of its base room with its own id and people | no check warns without a written reason; rooms that see each other were made one after the other |
 | 5. The owner plays it | the blockout with its scenes wired in draft lines and stand-in fights, from New Game to the end | their notes are done. This is the cheapest look at scale, gaps, pace and behavior there is |
 | 6. Style guide and briefs | `brief/STYLE.md`, built on the laws, sun, wind and sizes the plan has fixed; `brief/<key>.md` | every ranked item is a `[[show]]` row that passes |
 | 7. Two pilot rooms | two finished rooms, one a side, with different cameras, and the shared kit | the owner has walked both, with people standing at their doors; what the look at them found is mended in the kit |
@@ -110,10 +110,10 @@ from the game. Balance numbers they go through with you: one section at a time, 
    state, a door under a flag, a mark, floor to stand on, a step the kit lacks ([what-a-room-can-do.md](what-a-room-can-do.md)),
    a number, the owner's word.
 3. Do first what the most rows wait for and what changes a floor or a picture. Then go in the order of play.
-4. Walk the story on the door graph once for each state of the zone: can the party get to the next scene, does nothing play
-   twice, does every room they can enter have an hour and people that fit? Start from New Game, with the level and gear the
-   first room really gives.
-5. Scenes need not wait for art. A later room can first be a copy of its base room with its own id, doors and people, wearing
+4. Walk the story on the door graph once for each state of the zone: can the party get to the next scene (once every room has
+   its file, `check` asks this one itself), does nothing play twice, does every room they can enter have an hour and people that
+   fit? Start from New Game, with the level and gear the first room really gives.
+5. Scenes need not wait for art. A later room can first be a copy of its base room with its own id and people, wearing
    the finished picture; its own picture replaces that one without touching the logic. (Not tried yet.)
 
 ## 6. When to stop

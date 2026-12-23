@@ -1,5 +1,5 @@
 # HG_BELLLOFT -- The Cloister of Nine Bells, the Bell Loft. PLACEMENT ONLY, written by studies/village-cave-campaign/blockout/wire.py
-# from plans/bellloft.py and rooms.py. Do not edit: change the plan and re-run wire.py.
+# from plans/bellloft.py and rooms.py. Do not edit: change the plan and re-run this zone's blockout/hm.py wire --room bellloft.
 # The logic (dialogue, flags, encounters) is hg_bellloft.field.toml, joined to these rows by name.
 
 [camera]
@@ -665,14 +665,14 @@ z = 1316
 [[layers]]               # the candle's light, added over what lies behind it
 image = "art/light_candle.png"
 position = [270, 120]
-size = [111, 184]
+size = [110, 184]
 z = 1223
 shader = "PSX/FieldMap_Abr_1"
 
 [[layers]]               # the stair's light, added over what lies behind it
 image = "art/light_stair.png"
-position = [0, 254]
-size = [140, 151]
+position = [0, 252]
+size = [140, 153]
 z = 1223
 shader = "PSX/FieldMap_Abr_1"
 

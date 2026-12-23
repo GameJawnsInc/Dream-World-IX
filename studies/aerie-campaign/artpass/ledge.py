@@ -96,6 +96,7 @@ import bl_block as BB  # noqa: E402  -- the Stage: this room's camera, plan rast
 
 sys.path.insert(0, str(HERE))
 import kit as K  # noqa: E402
+import weather  # noqa: E402
 
 A, B = K.A, K.B
 hexc, pick = B.hexc, B.pick
@@ -123,7 +124,8 @@ FOOT = -1750.0                      # the lower faces' foot: under the bank of M
 NEAR, SWELL = -1350.0, 90.0         # the bank of Mist in the bay (sunk SINK into the cleft: sink_of)
 FAR, FAR_SWELL = -4000.0, 340.0     # the open sea, seen only through the cleft's notch
 MIST_VALUE = ARGS["mist"] or 0.93   # the Mist's colour, scaled so that this room's grade lands it on the palette's (measured)
-FADE_ROWS = (302.0, 342.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second
+FADE_ROWS = (345.0, 385.0)          # rock is itself above the first canvas row and wholly the Mist's colour from the second (302, 342 until the
+                                    # seventh pass, which paints the cloud over it: gone that soon it was a flat pale band under each lip)
 FADE_EAST = 12.0                    # ... and that many rows sooner east of the cleft (the east landing's window ends 25 rows higher)
 FADE_Z = (-520.0, -1180.0)          # and by depth: itself above the first height, the Mist's from the second
 OVER = 5.0                          # how far a floor laps the lip of the face below it
@@ -323,6 +325,9 @@ def lower_face(rng, line, top, **kw):
     f = K.cliff(lambda _m, _p=0: tmp, rng, line, FOOT, top, side="right", hang=True, st=st, batter=0.03, relief=22.0, facets=(300.0, 800.0), corner=corner,
                 step=step, pin=42.0, lichen=0.12, streaks=0.6, shade=(60.0, -560.0, 0.55), **kw)
     V = np.concatenate(tmp.V).astype(float)
+    if weather.ON and callable(top):
+        # (the seventh pass) where the lip climbs, the face's rows ended in steps that stood out of the floor, a little saw
+        V[:, 2] = np.minimum(V[:, 2], np.asarray(top(V[:, 0], V[:, 1]), float) - 2.0)
     mb("rock").add(V, np.concatenate(tmp.C), quads=np.concatenate(tmp.Q), uv=np.stack([gorge_uv(V), np.maximum(fade_of(V), head_fade(V))], -1), smooth=True)
     f.st = st
     return f
@@ -872,11 +877,17 @@ def main():
     build_bridge(G)
     build_things()
     build_life()
+    if weather.ON:                                            # the seventh pass: grass and stones in the crack at each wall's foot
+        G_ = weather.growth
+        G_.along(K, mb, 3170501, FACES["upe"], floor_h, every=130.0, grass=0.62, cushion=0.18, stone=0.2, keep=lambda x, n: x > -60.0 and n < 40.0)
+        G_.along(K, mb, 3170502, FACES["upw"], floor_h, every=130.0, grass=0.6, cushion=0.2, stone=0.2)
+        G_.along(K, mb, 3170503, FACES["uph"], TERR, every=110.0, grass=0.6, cushion=0.25, stone=0.15)
     build_mist()
     MATS = K.materials()
     # this room's rock goes into the Mist as this room draws it, and inside the cleft into the Mist a gorge holds (uv.x)
     MATS["rock"] = K.mat_limestone("rock", mist=K.col("mist") * MIST_VALUE, far=K.col("mist") * MIST_VALUE * K.lerp(np.ones(3), K.col("mist_deep") / K.col("mist"), 0.25 * HEAD_K))
     MATS["rock_far"] = K.mat_limestone("rock_far", mist=K.col("mist") * MIST_VALUE, far=K.FAR_AIR * MIST_VALUE)
+    weather.age(MATS)
     K.build(MBS, MATS)
     K.sunlight(S, lift=SUN_LIFT)
     if ARGS["cloud"] > 0:

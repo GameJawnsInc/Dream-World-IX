@@ -55,7 +55,9 @@ UNDER = 6.0                              # battle units
 def bake(rebake):
     blend = OUT / "scene_battle.blend"
     if rebake or not blend.is_file():
-        log = A.sh([A.BLENDER, "-b", "--factory-startup", "-P", HERE / "shrine.py", "--", "--battle", "1"])
+        # (``--finer 1``: the rooms' floors are drawn on a grid three times as fine since the seventh pass, for their joints; a battle
+        # map cannot spend the triangles, and its texture is baked from the same surfaces)
+        log = A.sh([A.BLENDER, "-b", "--factory-startup", "-P", HERE / "shrine.py", "--", "--battle", "1", "--finer", "1"])
         if "battle scene saved" not in log:
             raise SystemExit(log[-3000:])
         rebake = True
@@ -99,8 +101,9 @@ def press_lip(part, band=90.0):
 def skirt(floor, rect, depth=26.0, step=20.0):
     """The front lip's own thickness. The floor is a sheet and the face under it starts a little lower and a little back:
     from the opening's low camera the sky showed through that slit, flickering along the whole lip. A strip hung from the
-    floor's edge, in the floor's colour a little way in (at the edge itself the paving's dark joints
-    drew it as a row of stripes)."""
+    floor's edge, in the floor's own picture a little way in (at the edge itself the paving's dark joints
+    drew it as a row of stripes; and one row of it, drawn out over the strip's whole height, was a comb: its foot lies as
+    much further in as the strip is high)."""
     face0, fd = np.array([-743.0, -1950.0]), np.array([0.7328, 0.6804])
     fn = np.array([fd[1], -fd[0]])
     P = np.asarray(floor["pos"], float).reshape(-1, 3, 3)
@@ -120,9 +123,9 @@ def skirt(floor, rect, depth=26.0, step=20.0):
     for a, b in zip(edge, edge[1:]):
         if a is None or b is None:
             continue
-        (A, B), t = [face0 + fd * q[0] + fn * q[1] for q in (a, b)], [((face0 + fd * q[0] + fn * (q[1] - 90.0)) - rect[:2]) / rect[2] for q in (a, b)]
+        (A, B), t = [face0 + fd * q[0] + fn * q[1] for q in (a, b)], [((face0 + fd * q[0] + fn * (q[1] - back)) - rect[:2]) / rect[2] for back in (90.0, 90.0 + depth) for q in (a, b)]
         c = [[*A, a[2]], [*B, b[2]], [*B, b[2] - depth], [*A, a[2] - depth]]
-        w = [t[0], t[1], t[1], t[0]]
+        w = [t[0], t[1], t[3], t[2]]
         n = np.cross(np.subtract(c[1], c[0]), np.subtract(c[2], c[0]))
         for tri in ((0, 1, 2), (0, 2, 3)):
             tri = tri if n[:2] @ fn > 0 else tri[::-1]
@@ -146,7 +149,7 @@ def main():
     A.texture("floor", PROJECT / f"{A.T_FLOOR}.png", lift=0.09, **kw)
     A.texture("rock", PROJECT / f"{A.T_ROCK}.png", lift=0.05, **kw)
     A.texture("props", PROJECT / f"{A.T_PROPS}.png", lift=0.03, **kw)
-    A.panorama(PROJECT / f"{A.T_SKY}.png", seed=_ID, count=9, tall=0.6, wobble=0.35)
+    A.panorama(PROJECT / f"{A.T_SKY}.png", seed=_ID, count=9, tall=0.6)
 
     data = json.loads((OUT / "arena.json").read_text(encoding="utf-8"))
     data["rock"] = press_lip(data["rock"])

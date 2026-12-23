@@ -1024,6 +1024,9 @@ def resolve_project_flags(raw: dict, extra_names: dict | None = None) -> dict:
         for k in _ENCOUNTER_FLAG_KEYS:
             if k in enc:
                 enc[k] = resolve(enc[k], name_map)
+    ate = raw.get("ate")                           # [ate] and its menu rows. No _FLAG_SECTIONS member: that would change
+    if isinstance(ate, dict):                      # which indices the automatic once-flags leave out
+        _resolve_item(ate, name_map)
     return name_map
 
 

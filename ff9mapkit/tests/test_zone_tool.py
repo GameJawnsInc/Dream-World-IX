@@ -9,6 +9,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,7 +40,7 @@ key = "start"
 id = 32000
 title = "Try, the start"
 camera = "ext"
-exits = { to_hub = ["hub", 1], to_hub_after = ["hub_after", 1] }
+exits = { to_hub = ["hub", 1] }
 subject = "the way in"
 leader = "vivi"
 light = "morning"
@@ -62,7 +63,7 @@ id = 32002
 title = "Try, the cave"
 kind = "cave"
 camera = "cave"
-exits = { to_hub = ["hub", 2], to_hub_after = ["hub_after", 2] }
+exits = { to_hub = ["hub", 2] }
 subject = "the boss's ground"
 leader = "vivi"
 fights = "boss"
@@ -73,7 +74,6 @@ id = 32003
 state_of = "hub"
 from = "flood"
 changes = "water stands in the square"
-exits = { to_start = ["start", 1], to_cave = ["cave", 1] }
 leader = "vivi"
 light = "evening"
 
@@ -187,6 +187,14 @@ def _live(old, new):
     return _edit(old, new, {32002: [("FF9CustomMap", "ZT_CAVE"), ("FF9CustomMap-x", "OTHER_CAVE")]})
 
 
+def _twice(first="flood", second="dawn"):
+    """The sound plan with a hub that changes a second time: the later room stands first in the table, and the beats say which flag comes first."""
+    text = SOUND.replace('[[room]]\nkey = "hub_after"', '[[room]]\nkey = "hub_last"\nid = 32004\nstate_of = "hub"\nfrom = "dawn"\nchanges = "dry again"\nleader = "vivi"\n\n'
+                         '[[room]]\nkey = "hub_after"', 1)
+    text = text.replace('sets = ["flood"]', f'sets = ["{first}"]').replace('[[beat]]\nid = "S04"', f'[[beat]]\nid = "S05"\nroom = "cave"\nsets = ["{second}"]\nwhat = "On."\n\n[[beat]]\nid = "S04"')
+    return text.replace("[[battle]]", '[[flag]]\nname = "dawn"\nindex = 12102\n\n[[battle]]', 1)
+
+
 def _files(files, text=SOUND, others=(), elsewhere=None):
     """The sound plan (or ``text``) with some of the zone's files beside it, and other studies' files (``elsewhere``)."""
     def make(tmp):
@@ -211,10 +219,7 @@ def _room(key, body="", who="VIV", field=""):
 
 def _drawn(key, *rows, doors=True):
     """A ground plan for a room of the sound zone: a plain floor with its doors and arrivals, then ``rows``."""
-    base = {"start": ['P.exit("to_hub", L.door_zone("west", -500, 150, 125)(-675))', 'P.exit("to_hub_after", L.door_zone("west", -500, 150, 125)(-800))',
-                      "P.arrival(1, (-300, -500), 0)"],
-            "cave": ['P.exit("to_hub", L.door_zone("west", -500, 150, 125)(-800))', 'P.exit("to_hub_after", L.door_zone("west", -500, 150, 125)(-675))',
-                     "P.arrival(1, (-300, -500), 0)"]}[key] if doors else []
+    base = ['P.exit("to_hub", L.door_zone("west", -500, 150, 250)(-800))', "P.arrival(1, (-300, -500), 0)"] if doors else []
     return {f"blockout/plans/{key}.py": "\n".join(["import planlib as L", f'P = L.Plan("{key}")', "P.walk.poly(L.rect(-800, -1500, 800, 400))",
                                                    "P.arrival(0, (0, -500), 0)", *base, *rows]) + "\n"}
 
@@ -225,14 +230,31 @@ def _story(scene="", rest=""):
                           'sets = ["arrived", "flood"]\n' + scene + 'lines = [\n  { who = "Vivi", say = "Um..." },\n]\n' + rest}
 
 
-GATES = ('[[flag]]\nname = "flood"\nindex = 12101\n[[gateway]]\nname = "to_hub"\nrequires_flag_clear = "flood"\n'
-         '[[gateway]]\nname = "to_hub_after"\nrequires_flag = "flood"\n')
+def _scene(sid, room, *sets):
+    """One more scene for ``_story``'s ``rest``."""
+    return (f'[[scene]]\nid = "{sid}"\nact = "I"\ntitle = "a"\nroom = "ZT_{room.upper()}"\nplayer = "Vivi"\ncast = ["Vivi"]\nsets = [{", ".join(chr(34) + f + chr(34) for f in sets)}]\n'
+            'lines = [{ who = "Vivi", say = "Um..." }]\n')
+
+
+def _cp1252(tmp):
+    """A file as Windows PowerShell's Set-Content writes it: the curly apostrophe is one byte."""
+    d = _zone(tmp)
+    f = d / "ZT_HUB" / "zt_hub.field.toml"
+    f.parent.mkdir(parents=True)
+    f.write_bytes("[field]\nid = 32001\n# the hub\u2019s\n".encode("cp1252"))
+    return checks.run(registry.load(d), live={}, others=[], repo=tmp)
+
+
+FLOOD = '[[flag]]\nname = "flood"\nindex = 12101\n'
+ROPE = '[[flag]]\nname = "rope"\nindex = 12010\n'                                  # a flag that no beat sets: a chest gives the rope
+HOLE = SOUND.replace('exits = { to_hub = ["hub", 1] }', 'exits = { to_hub = ["hub", 1], to_hole = ["hub_after", 5] }')
+TURNS = FLOOD + '[[gateway]]\nname = "to_hub"\nlater = [{ requires_flag = "flood", to = 32003 }]\n'
 OTHER = ('[zone]\ntitle = "O"\nprefix = "OO"\nentry = "a"\n[[room]]\nkey = "a"\nid = 32002\n[[battle]]\nid = 32001\nname = "OO_FIGHT"\n')
 NEAR = '[zone]\ntitle = "O"\nprefix = "ZT"\nentry = "hub"\nflag_base = 12100\n[[room]]\nkey = "hub"\nid = 32900\n'
 CAMP = '[campaign]\nname = "Try"\nmod_folder = "{0}"\nflag_base = {1}\nflags_per_field = {2}\n[[field]]\nname = "{3}"\nid = 32000\n'
 BEHIND = '[[room]]\nkey = "well"\nid = 32005\ntitle = "Try, the well"\nexits = { to_cave = ["cave", 3] }\nsubject = "water"\nleader = "vivi"\nsave = true\n'
-TWO_STATES = ('[[beat]]\nid = "S01"', '[[room]]\nkey = "hub_last"\nid = 32004\nstate_of = "hub"\nfrom = "flood"\nchanges = "dry again"\nexits = '
-                                     '{ to_start = ["start", 1], to_cave = ["cave", 1] }\nleader = "vivi"\n\n[[beat]]\nid = "S01"')
+TWO_STATES = ('[[beat]]\nid = "S01"', '[[room]]\nkey = "hub_last"\nid = 32004\nstate_of = "hub"\nfrom = "flood"\nchanges = "dry again"\nleader = "vivi"\n\n'
+                                     '[[beat]]\nid = "S01"')
 
 # (what goes wrong, how it is made, the level, words the finding must have)
 CASES = [
@@ -250,11 +272,19 @@ CASES = [
     ("an id another campaign has", _files({}, elsewhere={"old/campaign.toml": CAMP.format("x", 9000, 8, "OLD_ROOM")}), "error", "id 32000 is OLD_ROOM in"),
     ("nobody has looked in the game", lambda tmp: checks.run(registry.load(_zone(tmp)), live=None, others=[], repo=tmp), "note", "nobody has looked"),
     ("a door to nowhere", _edit('to_cave = ["cave", 1] }\nsubject', 'to_cave = ["cellar", 1] }\nsubject'), "error", "unknown room 'cellar'"),
-    ("a door with no way back", _edit('exits = { to_hub = ["hub", 2], to_hub_after = ["hub_after", 2] }', "exits = {}"), "error", "no door back to hub"),
+    ("a door with no way back", _edit('exits = { to_hub = ["hub", 2] }', "exits = {}"), "error", "no door back to hub"),
+    ("a room that comes back without its doors", _files({}, SOUND.replace('changes = "water stands', 'exits = { to_cave = ["cave", 1] }\nchanges = "water stands')
+                                                            .replace('room = "cave"\nneeds = ["arrived"]', 'room = "start"\nneeds = ["arrived"]')), "warning",
+     "start.to_hub: hub_after, where it leads once flood is set, has no door back to start"),
+    ("a second door to what the room becomes", _edit('exits = { to_hub = ["hub", 1] }', 'exits = { to_hub = ["hub", 1], to_hub_after = ["hub_after", 1] }'), "error",
+     "start.to_hub_after: is one door too many. start.to_hub leads to hub_after by itself once flood is set"),
+    ("a door into what comes later", _files({}, HOLE), "note",
+     "the door to_hole leads to hub_after, which is there only once flood is set: `zone.py rooms` writes it shut until then. If a door to hub stands there from the start, name hub"),
+    ("a door that is open too early", _files(_room("start", TURNS), HOLE), "error", "the door to_hole is open while flood is not set, and leads to hub_after, which is not there then"),
     ("two doors, one entrance", _edit('exits = { to_hub = ["hub", 2]', 'exits = { to_hub = ["hub", 1]'), "error", "entrance 1 is written by both"),
-    ("two doors of one room, one entrance", _edit('exits = { to_hub = ["hub", 1],', 'exits = { to_hub = ["hub", 1], to_hub_b = ["hub", 1],'), "error",
+    ("two doors of one room, one entrance", _edit('exits = { to_hub = ["hub", 1] }', 'exits = { to_hub = ["hub", 1], to_hub_b = ["hub", 1] }'), "error",
      "entrance 1 is written by both start.to_hub and start.to_hub_b"),
-    ("a room no door leads to", _edit('exits = { to_hub = ["hub", 1], to_hub_after = ["hub_after", 1] }', "exits = {}"), "error", "no way from the entry (start) to: hub"),
+    ("a room no door leads to", _edit('exits = { to_hub = ["hub", 1] }', "exits = {}"), "error", "no way from the entry (start) to: hub"),
     ("a door that writes entrance 0", _edit('to_start = ["start", 1], to_cave = ["cave", 1] }\nsubject',
                                             'to_start = ["start", 0], to_cave = ["cave", 1] }\nsubject'), "error", "entrance 0 is the default spawn"),
     ("story flags inside the rooms' blocks", _edit("story_flags = 12100", "story_flags = 12010"), "error", "inside the rooms' own blocks"),
@@ -266,6 +296,7 @@ CASES = [
     ("a shared flag with no number", _edit("index = 12101", 'index = "next"'), "error", "needs a name and an index"),
     ("a shared flag written twice", _edit('name = "flood"\nindex = 12101', 'name = "arrived"\nindex = 12101'), "error", "is written twice"),
     ("two shared flags, one number", _edit("index = 12101", "index = 12100"), "error", "already arrived's"),
+    ("one flag in two spellings", _edit('sets = ["flood"]', 'sets = ["Flood"]'), "error", "is also written Flood: write it one way everywhere"),
     ("a shared flag in a room's block", _edit("index = 12101", "index = 12009"), "error", "lies in the rooms' own blocks"),
     ("a room that numbers a shared flag its own way", _files(_room("cave", '[[flag]]\nname = "flood"\nindex = 12017\n')), "error", "the plan has flood at 12101"),
     ("two rooms that number a flag apart", _files({**_room("cave", '[[flag]]\nname = "x"\nindex = 12050\n'),
@@ -310,12 +341,12 @@ CASES = [
     ("a beat before its flag", _edit('needs = ["arrived"]', 'needs = ["bell_heard"]'), "error", "no beat before it sets that"),
     ("a beat in a room that is not there yet", _edit('room = "hub"\nwhat = "They meet', 'room = "hub_after"\nwhat = "They meet'), "warning",
      "is there only after flood"),
-    ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "which has been hub_after since an earlier beat set flood"),
+    ("a beat in a room that is no longer there", _edit('room = "hub_after"\nlight = "evening"', 'room = "hub"'), "warning", "plays in hub, which has been hub_after since flood was set"),
     ("beats in which the player only watches", _edit('\ndoes = "asks round"', ""), "note", "nobody says what the player does"),
     ("a placement file with a merge mark in it", _files({**_drawn("start"), "ZT_START/zt_start.scene.toml": "<<<<<<< HEAD\n"}), "error", "zt_start.scene.toml cannot be read"),
-    ("a person the logic file does not know", _files({**_drawn("start", 'P.npc("Moss", (300, -900), 0)'), **_room("start", GATES)}), "error",
+    ("a person the logic file does not know", _files({**_drawn("start", 'P.npc("Moss", (300, -900), 0)'), **_room("start", TURNS)}), "error",
      "the plan places the person Moss, and zt_start.field.toml has no [[npc]] of that name"),
-    ("a person the ground plan does not place", _files({**_drawn("start"), **_room("start", GATES + '[[npc]]\nname = "Moss"\npreset = "old_man"\n')}), "error",
+    ("a person the ground plan does not place", _files({**_drawn("start"), **_room("start", TURNS + '[[npc]]\nname = "Moss"\npreset = "old_man"\n')}), "error",
      "has a [[npc]] Moss that the plan does not place"),
     ("a floor that is too narrow everywhere", _files({"blockout/plans/start.py": 'import planlib as L\nP = L.Plan("start")\nP.walk.poly(L.rect(-80, -1500, 80, 400))\n'
                                                                                   "P.arrival(0, (0, -500), 0)\n"}), "warning", "nowhere wide enough to turn round in"),
@@ -323,16 +354,22 @@ CASES = [
      "its foot stands at 0, and the floor of start lies at 150 there"),
     ("a look-at on the very rim", _files(_drawn("start", 'P.event("well", L.rect(740, -400, 790, -300))')), "warning", "within 80 of the floor's edge"),
     ("random fights out of four the plan does not know", _files(_room("cave", "[encounter]\nscenes = [31999, 31999, 31998, 31998]\n")), "error", "starts the battle 31998"),
-    ("a gate that waits for a name its file does not have", _files(_room("start", "[[gateway]]" + GATES.split("[[gateway]]", 1)[1])), "error",
-     "waits for 'flood', and zt_start.field.toml has no [[flag]] row of that name"),
-    ("a leader written as a number", _files(_room("start", '[player]\nmodel = 5489\n' + GATES, who=None)), "error", "makes the player GEO_MAIN_F0_STN"),
+    ("a gate that waits for a name its file does not have", _files(_room("start", TURNS.removeprefix(FLOOD))), "error",
+     "the kit cannot load zt_start.field.toml: unknown flag name 'flood'"),
+    ("a person who waits for a name the file does not have", _files(_room("start", TURNS + '[[npc]]\nname = "Moss"\npreset = "old_man"\nrequires_flag = "floood"\n')), "error",
+     "the kit cannot load zt_start.field.toml: unknown flag name 'floood'"),
+    ("a door row in one bracket", _files(_room("start", TURNS.replace("[[gateway]]", "[gateway]"))), "error",
+     "zt_start.field.toml writes [gateway] for [[gateway]]: the kit cannot use a file like that"),
+    ("a player in two brackets", _files({f: t.replace("[player]", "[[player]]") for f, t in _room("start", TURNS).items()}), "error", "writes [[player]] for [player]"),
+    ("a room file that is not UTF-8", _cp1252, "error", "zt_hub.field.toml cannot be read: 'utf-8' codec can't decode byte 0x92"),
+    ("a leader written as a number", _files(_room("start", '[player]\nmodel = 5489\n' + TURNS, who=None)), "error", "makes the player GEO_MAIN_F0_STN"),
     ("a misspelled word in a camera of the zone's own", _edit("[[gap]]", "[camera.near]\npitch = 20\ndistanse = 4000\n[[gap]]"), "warning",
      "nothing reads 'distanse': is it 'distance'?"),
     ("a beat too early, with the script written", _files(_story(), SOUND.replace('what = "They meet the keeper."', 'what = "They meet the keeper."\nneeds = ["flood"]')), "error",
      "needs flood, and no beat before it sets that"),
     ("files of a room that is gone", _files({"blockout/plans/well.py": "", "ZT_WELL/zt_well.field.toml": ""}), "warning",
      "no room or battle of the plan owns blockout/plans/well.py, ZT_WELL"),
-    ("a gate on a door that is gone", _files(_room("start", GATES + '[[gateway]]\nname = "to_well"\nrequires_flag = "flood"\n')), "error",
+    ("a gate on a door that is gone", _files(_room("start", TURNS + '[[gateway]]\nname = "to_well"\nrequires_flag = "flood"\n')), "error",
      "has a [[gateway]] to_well that is no door of this room"),
     ("a fight the plan does not know", _files(_room("cave", '[[cutscene]]\nsteps = [{ battle = 31999 }]\n[encounter]\nscene = 22\n')), "error",
      "starts the battle 31999, and the plan has "),
@@ -344,9 +381,60 @@ CASES = [
     ("a look-at nobody can stand in", _files(_drawn("start", 'P.event("well", L.rect(2000, 2000, 2100, 2100))')), "warning", "the look-at well lies off the floor"),
     ("two halves of a room joined by a crack", _files(_drawn("start", "P.walk.cut_poly(L.rect(-100, -1600, 100, -560))", "P.walk.cut_poly(L.rect(-100, -440, 100, 500))")),
      "warning", "the only way is narrower than 200"),
-    ("a second door nobody put a flag on", _files(_room("start")), "error", "the door to_hub leads to hub and has no requires_flag_clear"),
-    ("a second door that opens on another flag", _files(_room("start", GATES.replace('requires_flag = "flood"', "requires_flag = 12005"))), "error",
-     "the door to_hub_after leads to hub_after and has requires_flag = 12005"),
+    ("a door that never turns", _files({**_room("start"), **_room("hub_after")}), "error",
+     "these doors do not lead here yet once flood is set: start.to_hub. Each takes, in the field.toml of the room it stands in, a [[gateway]] row with its name and later = [{ requires_flag = \"flood\", "
+     "to = 32003 }], and a [[flag]] row for flood"),
+    ("a door to a later room that is not built", _files(_room("start")), "note", "when it is built, these doors must turn to it: start.to_hub. Each takes"),
+    ("a door that turns to a room nobody has made", _files(_room("start", TURNS)), "note", "these doors turn to it once flood is set, and it has no files yet: start.to_hub"),
+    ("a door that turns to another entrance", _files(_room("start", TURNS.replace("to = 32003", "to = 32003, entrance = 2"))), "error",
+     "the door to_hub leads to hub_after by entrance 2 in zt_start.field.toml, and to hub by 1"),
+    ("a row that the plan has done with", _files(_room("start", TURNS), SOUND.replace('from = "flood"', 'from = "flood"\nby_scene = true')), "error",
+     "the door to_hub leads to hub_after in zt_start.field.toml when the plan has it lead to hub (flood set). Take its `later` rows out"),
+    ("a gate that the changed room forgot", _files({**_room("hub", ROPE + '[[gateway]]\nname = "to_cave"\nrequires_flag = "rope"\n'), **_room("hub_after")}), "warning",
+     "the door to_cave stands open here, and zt_hub.field.toml shuts it (requires_flag = 'rope'): a later room has the old room's doors and not their gates"),
+    ("a flag row without a number", _files(_room("start", '[[flag]]\nname = "flood"\n')), "error", "the kit cannot load zt_start.field.toml: [[flag]] #0: needs both `name` and `index`"),
+    ("a door that turns by another flag", _files(_room("start", TURNS.replace('requires_flag = "flood"', "requires_flag = 12005"))), "error",
+     "the door to_hub leads to hub in zt_start.field.toml when the plan has it lead to hub_after (flood set). It takes later = [{ requires_flag = \"flood\", to = 32003 }]"),
+    ("a door that turns behind the plan's back", _files(_room("hub", FLOOD + '[[gateway]]\nname = "to_cave"\nlater = [{ requires_flag = "flood", to = 32009 }]\n')), "error",
+     "the door to_cave turns to 32009 by flood in zt_hub.field.toml, and no room has that id: whoever takes it by then lands in nothing. Take the row out"),
+    ("a door that turns to another place", _files(_room("hub", FLOOD + '[[gateway]]\nname = "to_cave"\nlater = [{ requires_flag = "flood", to = 32000 }]\n')), "warning",
+     "the door to_cave turns to 32000 by flood in zt_hub.field.toml, and the plan does not know of it. So nobody checks"),
+    ("a door that turns to another zone's room", _files(_room("hub", FLOOD + '[[gateway]]\nname = "to_cave"\nlater = [{ requires_flag = "flood", to = 32055 }]\n'),
+                                                         others=[OTHER.replace("32002", "32055").replace("32001", "32056")]), "warning",
+     "the door to_cave turns to 32055 by flood in zt_hub.field.toml, and the plan does not know of it"),
+    ("a door that turns by a flag the story does not tell of", _files(_room("start", ROPE + TURNS.replace("}]", '}, { requires_flag = "rope", to = 32003 }]'))), "warning",
+     "the door to_hub turns to hub_after by rope in zt_start.field.toml, and in the plan that room is there by flood"),
+    ("a door that changes the flag it turns by", _files(_room("cave", TURNS.replace("later", 'set_flags = [{ flag = "flood", value = 1 }]\nlater'))), "error",
+     "the door to_hub changes the story's flags in zt_cave.field.toml (set_flags), and a door does that after it has chosen its way: whoever takes it comes into hub, which is hub_after by then"),
+    ("a door that only the file knows", _files(_room("start", TURNS + '[[gateway]]\nname = "crack"\nto = 32002\nentrance = 1\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n')), "warning",
+     "zt_start.field.toml has a door of its own (crack) to 32002, which is cave: the plan does not have it"),
+    ("a door that only the file knows, to nowhere", _files(_room("start", TURNS + "[[gateway]]\nto = 32077\nentrance = 1\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n")), "error",
+     "zt_start.field.toml has a door of its own to 32077, and no room has that id"),
+    ("a gate that nobody opens any more", _files({**_room("start", TURNS), **_room("hub", ROPE + '[[gateway]]\nname = "to_cave"\nrequires_flag = "rope"\n'), **_room("cave", TURNS),
+                                                   **_room("hub_after")}), "warning", "the door to_cave waits for rope, and no beat, no scene and no room's file sets that: it never opens"),
+    ("a flag that nobody clears", _files({**_room("start", TURNS + '[[cutscene]]\nset_flags = [{ flag = 12100 }]\nsteps = []\n'), **_room("hub"), **_room("cave", TURNS), **_room("hub_after")}, SOUND.replace('light = "evening"\nwhat', 'clears = ["arrived"]\nwhat')),
+     "warning", "the beat S04 (hub_after) clears it, says the plan, and no room's file does: it stays set for good. Clear it where that beat plays"),
+    ("a scene that stayed behind in the room as it was", _files({**_room("hub", '[[cutscene]]\nflag = "mended"\nsteps = []\n'), **_room("hub_after")}, SOUND.replace(
+        'light = "evening"\nwhat', 'sets = ["mended"]\nwhat')), "warning", "is set in hub_after, says the plan, and zt_hub.field.toml sets it instead. A scene does not move with its beat"),
+    ("a flag that another room's file sets as well", _files(_room("start", TURNS + '[[cutscene]]\nset_flags = [{ flag = "flood" }]\nsteps = []\n')), "warning",
+     "is set by the beat S03 (cave), says the plan, and zt_start.field.toml sets it too. The doors are judged by the plan"),
+    ("a chest that has another flag in the changed room", _files({**_room("hub", ROPE), **_room("hub_after", ROPE.replace("12010", "12026"))}), "warning",
+     "calls 12026 the flag rope, and hub has it at 12010: a chest, a scene or a gate that a room and its later state both have is one thing and keeps its number"),
+    ("a changed room's file that was copied", _files(_room("hub_after", "# This room's own flags are 12008-12015.\n")), "warning",
+     "it is a copy of hub's. Change that line. A chest, a find or a scene that both rooms have keeps its flag"),
+    ("a changed room's file with the block of another room", _files(_room("hub_after", "# This room's own flags are 12000-12007.\n")), "warning",
+     "change that line, and every flag the room took from the old block"),
+    ("a scene that goes back to the room as it was", _files(_room("cave", FLOOD + '[[cutscene]]\nthen_warp = 32001\nthen_entrance = 2\nset_flags = [{ flag = "flood" }]\nsteps = []\n')),
+     "warning", "a scene of zt_cave.field.toml leads to hub, which is hub_after by then: write 32003. A scene does not turn as a door does"),
+    ("a scene that leads to no room", _files(_room("start", "[[cutscene]]\nthen_warp = 32077\nsteps = []\n")), "error", "leads to 32077, and no room has that id"),
+    ("a scene that ends in another room and does not say where", _files(_room("start", '[[cutscene]]\nname = "in"\nthen_warp = 32002\nsteps = []\n')), "warning",
+     "the scene 'in' of zt_start.field.toml leads to cave and does not say where"),
+    ("a menu row that does not say where", _files(_room("start", '[[choice]]\noptions = [{ text = "Stay" }, { text = "Go", warp = 32002 }]\n')), "warning",
+     "the menu row 'Go' of zt_start.field.toml leads to cave and does not say where"),
+    ("a scene that ends at a spot nobody planned", _files(_room("start", "[cutscene]\nthen_warp = 32002\nthen_entrance = 7\nsteps = []\n")), "warning",
+     "a scene of zt_start.field.toml leads to cave by entrance 7, which no door uses and the plan does not know: put scene_entrances = [7] into cave's row"),
+    ("a beat that nobody can get to", _files({**_room("start", TURNS.replace("later", "blocked = true\nlater")), **_room("hub"), **_room("cave", TURNS), **_room("hub_after")}), "warning",
+     "plays in hub, and nobody can get there from where the story is before it (start): every door on the way is shut by then, or opens only later, and no scene ends there (then_warp)"),
     ("a room nothing happens in", _edit('id = "S01"\nroom = "start"', 'id = "S01"\nroom = "hub"'), "note", "what is the room for?"),
     # gaps and pairs
     ("a gap in no room", _edit('room = "cave"\nwhat = "the chasm"', 'room = "well"\nwhat = "the chasm"'), "error", "no room is called 'well'"),
@@ -361,19 +449,39 @@ CASES = [
     # later states
     ("a state that changes nothing", _edit('changes = "water stands in the square"', ""), "warning", "say what changes"),
     ("a state nothing brings", _edit('from = "flood"\n', ""), "warning", "which story flag turns the room into this"),
-    ("a state whose flag no beat sets", _edit('from = "flood"', 'from = "floodd"'), "warning", "no beat sets the flag floodd"),
-    ("a state whose flag no scene sets", _files(_story(), SOUND.replace('from = "flood"', 'from = "floodd"')), "warning",
-     "nothing in story.toml sets the flag floodd"),
-    ("a door past a later state", _edit(', to_hub_after = ["hub_after", 1] }', " }"), "warning", "start.to_hub (entrance 1). Each needs a second door just behind it"),
-    ("two states of one room", _edit(*TWO_STATES), "note", "set at the first change and stays set"),
+    ("a state whose flag no beat sets", _edit('from = "flood"', 'from = "floodd"'), "warning",
+     "nobody says when it is set: no beat does, and hub_after waits for it. So it is taken to come last of all, and the doors of the room where that happens are not looked at"),
+    ("a state whose flag no scene sets either", _files(_story(), SOUND.replace('from = "flood"', 'from = "floodd"')), "warning",
+     "nobody says when it is set: no beat does, and no scene of story.toml, and hub_after waits for it"),
+    ("a state whose flag the script forgot", _files({"story.toml": _story()["story.toml"].replace('"arrived", "flood"', '"arrived"')}), "warning", "nothing in story.toml sets it, and hub_after waits for it"),
+    ("a change of which nobody says when it comes", _files(_story(rest=_scene("Dawn", "cave", "dawn")), _twice().replace('sets = ["dawn"]\n', "")), "warning",
+     "nothing says whether the scene Dawn comes before or after S03 of the plan's beats, and rooms change there: the order is a guess, in the doors' rows too"),
+    ("a story that begins in a room nobody comes into yet", _edit('subject = "the way in"', 'subject = "the way in"\nfrom = "flood"'), "error",
+     "the story begins here, so it cannot wait for the flag flood"),
+    ("a door from the evening into the morning", _files({}), "note",
+     "its light is evening, and its open doors lead into rooms that still have the morning from before: to_start (start)"),
+    ("the old room while the changed one is there", _files({}, SOUND.replace('from = "flood"', 'from = "flood"\nby_scene = true')), "note",
+     "the player can walk out of it, and while it is there these doors lead back into hub as it was: start.to_hub, cave.to_hub"),
+    ("two states by one flag", _edit(*TWO_STATES), "error", "hub_after and hub_last are both what it is once flood is set"),
+    ("a state whose flag has no number", _edit('[[flag]]\nname = "flood"\nindex = 12101\n', ""), "warning", "has no number yet ([[flag]]), and hub_after waits for it: `zone.py rooms` would write the rows"),
+    ("two states and nobody says which comes first", lambda tmp: _run(tmp, _twice().replace('sets = ["arrived"]\n', "").replace('sets = ["flood"]\n', "").replace('sets = ["dawn"]\n', "")
+                                                                      .replace('needs = ["arrived"]\n', "")), "warning", "nobody says when it is set: no beat does, and hub_last waits for it"),
+    ("a later room nobody gets into", _files({}, SOUND.replace('changes = "water stands', 'exits = { to_start = ["start", 1] }\nchanges = "water stands').replace(
+        '[[beat]]\nid = "S01"', '[[room]]\nkey = "cave_after"\nid = 32006\nstate_of = "cave"\nfrom = "flood"\nchanges = "wet"\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)), "warning",
+     "nobody gets into this room: no door that the player can use leads here once it is there"),
     # rests
     ("a boss and no save", _edit("save = true\n", ""), "warning", "no save anywhere"),
+    ("a save that comes after the boss", _files({}, SOUND.replace("save = true\n", "").replace('from = "flood"', 'from = "flood"\nsave = true')), "warning",
+     "a boss, and no save is there by then: hub_after comes later or has changed before"),
+    ("a boss whose save has gone when the party comes back", _files({}, SOUND.replace('id = "S02"\nroom = "hub"', 'id = "S02"\nroom = "cave"').replace(
+        'id = "S04"\nroom = "hub_after"\nlight = "evening"', 'id = "S04"\nroom = "cave"')), "note",
+     "a boss, and at one of the beats here (flood set) no save is there: right only if the fight is another beat"),
     ("a save no door leads from", _files({}, SOUND.replace("save = true\n", "").replace('subject = "the way in"', 'subject = "the way in"\none_way = ["to_well"]')
-                                         .replace('to_hub_after = ["hub_after", 1] }', 'to_hub_after = ["hub_after", 1], to_well = ["well", 1] }')
+                                         .replace('exits = { to_hub = ["hub", 1] }', 'exits = { to_hub = ["hub", 1], to_well = ["well", 1] }')
                                          + BEHIND.replace('exits = { to_cave = ["cave", 3] }', "exits = {}")), "warning", "a boss, and no save leads to it (well)"),
     ("a boss two doors from the save", _files({}, SOUND.replace("save = true\n", "").replace('subject = "the way in"', 'subject = "the way in"\nsave = true')),
      "warning", "the nearest save is 2 doors away (start)"),
-    ("a save behind the boss", _files({}, SOUND.replace("save = true\n", "").replace('to_hub_after = ["hub_after", 2] }', 'to_hub_after = ["hub_after", 2], '
+    ("a save behind the boss", _files({}, SOUND.replace("save = true\n", "").replace('exits = { to_hub = ["hub", 2] }', 'exits = { to_hub = ["hub", 2], '
                                                                                      'to_well = ["well", 1] }') + BEHIND), "note", "(well) lies behind it"),
     ("a save the room's file lacks", _files(_room("hub")), "note", "the room's file has none yet"),
     # what the pictures must show
@@ -401,8 +509,8 @@ CASES = [
     ("a plan that does not run", _files({"blockout/plans/cave.py": "1 / 0\n"}), "error", "its plan does not run: ZeroDivisionError"),
     ("a plan without a door", _files(_drawn("cave", doors=False)), "error", "the plan draws no door zone for the exit to_hub"),
     ("a plan with a door too many", _files(_drawn("cave", 'P.exit("to_attic", L.door_zone("east", 0, 150, 250)(800))')), "error", "a door to_attic that the zone"),
-    ("a plan with nowhere to arrive", _files(_drawn("cave", "del P.arrivals[1]")), "error", "nobody has a place to arrive by entrance 1"),
-    ("two doors on one spot", _files(_drawn("cave", 'P.exits["to_hub_after"] = P.exits["to_hub"]')), "error", "to_hub and to_hub_after lie on one spot"),
+    ("a plan with nowhere to arrive", _files(_drawn("cave", "del P.arrivals[1]")), "error", "nobody has a place to arrive by entrance 1, which hub.to_cave and hub_after.to_cave use"),
+    ("two doors on one spot", _files(_drawn("cave", 'P.exits["to_well"] = P.exits["to_hub"]')), "error", "to_hub and to_well lie on one spot"),
     ("a pocket", _files(_drawn("cave", "P.walk.ribbon([(700, 0), (1500, 0)], 70, smooth=False)")), "warning", "the last place with room to turn"),
     ("a person inside a look-at's reach", _files(_drawn("cave", 'P.npc("Moss", (300, 0), 0)', 'P.event("stone", L.rect(400, -50, 500, 50))')), "note",
      "Moss is within reach (about 400) on 100% of the floor of the look-at stone"),
@@ -412,6 +520,8 @@ CASES = [
      "the zone half-typed cannot be read"),
     # the story
     ("a story with a slip in it", _files({"story.toml": '[story]\ntitle = "Try\n'}), "error", "cannot be read"),
+    ("a script that tells it the other way round", _files(_story(rest=_scene("S04", "hub_after") + _scene("S03", "cave", "flood"))), "warning",
+     "has the scene S04 before S03, and the plan has those beats the other way round. The doors are judged by the plan"),
     ("a scene in a room the plan lacks", _files({"story.toml": _story()["story.toml"].replace("ZT_START", "ZT_ATTIC")}), "error", "plays in ZT_ATTIC"),
     ("a scene with somebody else as the player", _files({"story.toml": _story()["story.toml"].replace('player = "Vivi"', 'player = "Quina"')}), "error",
      "has Quina as the player"),
@@ -442,7 +552,8 @@ def test_no_finding_is_without_a_case(tmp_path, monkeypatch):
     monkeypatch.setattr(checks, "Finding", spy)
     for n, (_name, make, _level, _words) in enumerate(CASES):
         make(tmp_path / str(n))
-    list(checks.check_leaders(registry.load(_unplanned(tmp_path / "old"))))
+    old = registry.load(_unplanned(tmp_path / "old"))
+    list(checks.check_leaders(old, checks.room_files(old)))
     calls = [c for c in ast.walk(ast.parse(Path(checks.__file__).read_text(encoding="utf-8"))) if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "Finding"]
     assert len(calls) > 60
     silent = [c.lineno for c in calls if not any(c.lineno <= n <= c.end_lineno for n in said)]
@@ -461,7 +572,8 @@ def _unplanned(tmp):
 
 
 def test_one_room_of_the_older_kind_that_forgets_the_leader(tmp_path):
-    got = list(checks.check_leaders(registry.load(_unplanned(tmp_path))))
+    z = registry.load(_unplanned(tmp_path))
+    got = list(checks.check_leaders(z, checks.room_files(z)))
     assert [(f.level, f.where) for f in got] == [("error", "b")] and "draws Zidane" in got[0].text
 
 
@@ -474,9 +586,13 @@ def test_a_view_that_goes_one_way_only_asks_the_room_that_looks(tmp_path):
 
 
 def test_a_room_only_a_scene_reaches_and_a_room_without_flags(tmp_path):
-    shut = SOUND.replace(', to_hub_after = ["hub_after", 1] }', " }").replace(', to_hub_after = ["hub_after", 2] }', " }")
-    assert any("second door just behind it" in f.text for f in _run(tmp_path, shut))
-    assert not any("second door" in f.text for f in _run(tmp_path, shut.replace('from = "flood"', 'from = "flood"\nby_scene = true')))
+    by_scene = SOUND.replace('from = "flood"', 'from = "flood"\nby_scene = true')
+    for n, (text, turned) in enumerate(((SOUND, ["hub_after"]), (by_scene, []))):
+        z = registry.load(_zone(tmp_path / str(n), text))
+        assert registry.turns(z, "hub") == turned and ("later" in scaffold.field_toml(z, "start")) == bool(turned)
+        assert set(registry.incoming(z, "hub_after")) == ({1, 2} if turned else set())
+        got = _files({**_room("start"), **_room("hub_after")}, text)(tmp_path / str(n))
+        assert any("do not lead here yet" in f.text for f in got) == bool(turned)
     full = SOUND.replace("story_flags = 12100", "story_flags = 12024").replace("index = 12100", "index = 12024").replace("index = 12101", "index = 12025")
     assert any("inside the rooms' own blocks (12000-12031)" in f.text for f in _run(tmp_path, full))
     late = full.replace('from = "flood"', 'from = "flood"\nno_flags = true')
@@ -495,12 +611,88 @@ def test_a_flag_that_a_beat_clears_gives_the_room_back(tmp_path):
     assert any("no beat before it sets that, for good: one clears it again" in f.text for f in _run(tmp_path, late))
 
 
-def test_two_doors_that_wait_for_the_plans_flag_are_right(tmp_path):
-    """By name or by number; and the room that is itself a later state has one door and needs no flag on it."""
-    for n, rows in enumerate((GATES, GATES.replace('= "flood"\n[[gateway]]', "= 12101\n[[gateway]]"))):
-        (tmp_path / str(n)).mkdir()
+def test_a_door_that_turns_by_the_plans_flag_is_right(tmp_path):
+    """By name (in the kit's reading of names) or by number, with the entrance said or not. A door that is shut by then, for good or by an earlier flag that
+    stays set, has nothing to turn to. A number the plan does not have yet is taken from the file; another name is not."""
+    gate = FLOOD + '[[flag]]\nname = "arrived"\nindex = 12100\n[[gateway]]\nname = "to_hub"\n{0}\n'
+    right = (TURNS, TURNS.replace('requires_flag = "flood"', "requires_flag = 12101"), TURNS.replace('requires_flag = "flood"', 'requires_flag = "12101"'),
+             TURNS.replace('requires_flag = "flood"', 'requires_flag = "Flood"'), TURNS.replace("to = 32003", "to = 32003, entrance = 1"),
+             gate.format('requires_flag_clear = "flood"'), gate.format('requires_flag_clear = "arrived"\nblocked = true'), gate.format("blocked = true"))
+    wrong = (gate.format("blocked = true\nblocked_scenario_max = 40"), ROPE + gate.format('requires_flag = "rope"'), ROPE + gate.format('requires_flag_clear = "rope"'),
+             gate.format('requires_flag = "arrived"'), TURNS.replace("to = 32003", "to = 32001"))
+    for n, (rows, fine) in enumerate([(r, True) for r in right] + [(r, False) for r in wrong]):
         got = _files({**_room("start", rows), **_room("hub_after")})(tmp_path / str(n))
-        assert not [f for f in got if "requires_flag" in f.text], got
+        assert bool([f for f in got if "to_hub" in f.text]) != fine, (rows, got)
+    unnumbered = SOUND.replace('[[flag]]\nname = "flood"\nindex = 12101\n', "")
+    for n, (row, fine) in enumerate(((TURNS.replace(FLOOD, "").replace('"flood"', "12077"), True), (ROPE + TURNS.replace(FLOOD, "").replace('"flood"', '"rope"'), False))):
+        got = _files({**_room("start", row), **_room("hub_after")}, unnumbered)(tmp_path / f"unnumbered-{n}")
+        assert unnumbered != SOUND and bool([f for f in got if "to_hub" in f.text]) != fine, got
+
+
+def test_a_scene_that_ends_where_the_plan_knows_is_right(tmp_path):
+    """By a door's entrance, by one the plan lists, in the room the scene plays in, or outside the zone."""
+    text = SOUND.replace('subject = "the boss\'s ground"', 'subject = "the boss\'s ground"\nscene_entrances = [7]')
+    for n, end in enumerate(("then_warp = 32001\nthen_entrance = 2", "then_warp = 32002\nthen_entrance = 7", "then_warp = 32000", "then_warp = 100", "then_warp = 32003\nthen_entrance = 1")):
+        got = _files(_room("start", f"[[cutscene]]\n{end}\nsteps = []\n"), text)(tmp_path / str(n))
+        assert not [f for f in got if " leads to " in f.text], got
+
+
+def test_the_changed_room_is_no_way_round_the_room_it_was(tmp_path):
+    """Highgale's Shrine: its save stands behind the boss, and the Shrine of the epilogue has the same doors."""
+    boss = SOUND.replace('exits = { to_hub = ["hub", 2] }', 'exits = { to_hub = ["hub", 2], to_well = ["well", 1] }').replace("save = true\n", "") + BEHIND
+    boss = boss.replace('[[beat]]\nid = "S01"', '[[room]]\nkey = "cave_after"\nid = 32006\nstate_of = "cave"\nfrom = "flood"\nchanges = "wet"\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)
+    z = registry.load(_zone(tmp_path, boss))
+    assert "well" in registry.doors_from(z, "start") and "well" not in registry.doors_from(z, "start", without="cave")
+    assert any("(well) lies behind it" in f.text for f in _run(tmp_path, boss))
+
+
+def test_a_room_that_changes_twice_is_turned_to_in_the_storys_order(tmp_path):
+    """Of the rows whose flag is set the last wins, so the order of the rows is the story's and not the table's."""
+    for n, (text, order) in enumerate(((_twice(), [12101, 12102]), (_twice("dawn", "flood"), [12102, 12101]))):
+        z = registry.load(_zone(tmp_path / str(n), text))
+        rows = registry.tomllib.loads(scaffold.field_toml(z, "start"))
+        number = {f["name"]: f["index"] for f in rows["flag"]}
+        assert [number[r["requires_flag"]] for r in rows["gateway"][0]["later"]] == order
+        at = {12101: "to = 32003", 12102: "to = 32004"}
+        for want, right in ((order, True), (order[::-1], False)):
+            body = FLOOD + '[[gateway]]\nname = "to_hub"\nlater = [' + ", ".join(f"{{ requires_flag = {f}, {at[f]} }}" for f in want) + "]\n"
+            got = _files({**_room("start", body), **_room("hub_after")}, text)(tmp_path / f"{n}-{right}")
+            assert any("in this order: of the rows whose flag is set the last wins" in f.text for f in got) != right, got
+        half = FLOOD + f'[[gateway]]\nname = "to_hub"\nlater = [{{ requires_flag = {order[0]}, {at[order[0]]} }}]\n'
+        got = [f for f in _files(_room("start", half), text)(tmp_path / f"{n}-half") if "these doors must turn to it" in f.text]
+        names = [{12101: "hub_after", 12102: "hub_last"}[f] for f in order]
+        assert [f.where for f in got] == [names[1]] and f"One list a door, in the order {', '.join(names)}" in got[0].text
+    assert registry.turns(registry.load(_zone(tmp_path / "from-between", _twice())), "hub_after") == ["hub_last"]
+
+
+def test_the_built_doors_lead_where_the_plan_says(tmp_path):
+    """From zone.toml to the script the game runs: tread on a door under each set of the story's flags. (Skipped where the kit's templates are missing.)"""
+    pytest.importorskip("scipy")
+    from .test_gateway_later import _door, _walk
+
+    from ff9mapkit.build import FieldProject, build_mod
+    from ff9mapkit.config import ModLayout
+    from ff9mapkit.eb import EbScript
+    z = _scaffolded(tmp_path, _twice())
+    flood, dawn = 12101, 12102
+    for key, door, leads in (("start", 32001, {(): (32001, 1), (flood,): (32003, 1), (dawn,): (32004, 1), (flood, dawn): (32004, 1)}),
+                             ("cave", 32001, {(): (32001, 2), (flood,): (32003, 2), (flood, dawn): (32004, 2)}),
+                             ("hub_after", 32000, {(flood,): (32000, 1), (flood, dawn): (32000, 1)})):
+        _tool(z, "blockout/hm.py", "wire", "--room", key)
+        build_mod([FieldProject.load(z.file(key, "toml"))], tmp_path / "mod" / key, mod_name="FF9CustomMap")
+        eb = EbScript.from_bytes(ModLayout(tmp_path / "mod" / key).eb_path("us", f"EVT_{z.rooms[key]['name']}.eb.bytes").read_bytes())
+        assert {flags: _walk(eb, _door(eb, door), flags)[:2] for flags in leads} == leads, key
+
+
+def test_a_later_room_has_the_doors_of_the_room_it_was(tmp_path):
+    """Word for word, and they lead to what the next room is by then; its own when it says so, and none when it says none."""
+    both = SOUND.replace('[[beat]]\nid = "S01"', '[[room]]\nkey = "start_after"\nid = 32004\nstate_of = "start"\nfrom = "flood"\nchanges = "wet"\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)
+    z = registry.load(_zone(tmp_path, both))
+    assert z.rooms["hub_after"]["exits"] == z.rooms["hub"]["exits"] == {"to_start": ("start", 1), "to_cave": ("cave", 1)} and registry.door_problems(z) == []
+    assert registry.leads(z, "start", {"flood"}) == "start_after" and registry.leads(z, "hub", {"flood"}) == "hub_after"
+    alone = registry.load(_zone(tmp_path, both.replace('changes = "wet"', 'changes = "wet"\nexits = {}')))
+    assert alone.rooms["start_after"]["exits"] == {} and registry.door_problems(alone) == []
+    assert [(src, ex, to) for src, ex, to, _flags in registry.later_dead_ends(alone)] == [("hub_after", "to_start", "start_after")]
 
 
 def test_an_entrance_that_only_a_scene_uses_needs_its_place_too(tmp_path):
@@ -557,14 +749,13 @@ def test_one_person_has_one_model_whatever_the_name(tmp_path):
     assert not [str(f) for f in checks.run(registry.load(d), live={}, others=[], repo=tmp_path) if f.level == "error"]
 
 
-def test_a_neighbor_that_turns_with_the_room_needs_no_second_door(tmp_path):
+def test_a_neighbor_that_turns_with_the_room_needs_no_row(tmp_path):
     """Two rooms that come back by one flag: by then nobody stands in the old one. Unless the flag is set while the party is there."""
-    both = SOUND.replace(', to_hub_after = ["hub_after", 1] }', " }").replace('[[beat]]\nid = "S01"', '[[room]]\nkey = "start_after"\nid = 32004\nstate_of = "start"\n'
-                         'from = "flood"\nchanges = "wet"\nexits = { to_hub_after = ["hub_after", 1] }\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)
-    asked = [f.text for f in _run(tmp_path, both) if "second door" in f.text and "lead to hub " in f.text]
-    assert asked == []
+    both = SOUND.replace('[[beat]]\nid = "S01"', '[[room]]\nkey = "start_after"\nid = 32004\nstate_of = "start"\nfrom = "flood"\nchanges = "wet"\nleader = "vivi"\n\n[[beat]]\nid = "S01"', 1)
     there = both.replace('room = "cave"\nneeds = ["arrived"]', 'room = "start"\nneeds = ["arrived"]')
-    assert any("start.to_hub (entrance 1)" in f.text for f in _run(tmp_path, there))
+    for n, (text, asked) in enumerate(((both, False), (there, True))):
+        got = _files({**_room("start"), **_room("hub_after")}, text)(tmp_path / str(n))
+        assert any("do not lead here yet once flood is set: start.to_hub." in f.text for f in got) == asked, got
 
 
 REFUSED = [
@@ -574,7 +765,7 @@ REFUSED = [
     ("a key of two words", ('key = "cave"', 'key = "the cave"'), "one plain word"),
     ("two rooms with one key", ('key = "cave"', 'key = "hub"'), "two rooms are called hub"),
     ("an id in words", ("id = 32002", 'id = "next"'), r"room cave needs an id \(a whole number\)"),
-    ("exits as a list", ('exits = { to_hub = ["hub", 2], to_hub_after = ["hub_after", 2] }', 'exits = ["hub"]'), "room cave: exits are written"),
+    ("exits as a list", ('exits = { to_hub = ["hub", 2] }', 'exits = ["hub"]'), "room cave: exits are written"),
     ("an exit without its entrance", ('to_hub = ["hub", 2]', 'to_hub = "hub"'), "room cave, exit to_hub"),
     ("a state of nothing", ('state_of = "hub"', 'state_of = "hall"'), "which is not a room"),
     ("one bracket", ("[[gap]]\nroom = \"cave\"", "[gap]\nroom = \"cave\""), "zone.toml: "),
@@ -617,17 +808,17 @@ def test_a_room_file_that_draws_zidane(tmp_path):
 def test_the_story_and_the_plan_say_the_same(tmp_path):
     d = _zone(tmp_path)
     story = ('[story]\ntitle = "Try"\n[[character]]\nname = "Vivi"\n[[act]]\nid = "I"\ntitle = "One"\n[[scene]]\nid = "S01"\nact = "I"\ntitle = "In"\n'
-             'room = "ZT_START"\nplayer = "Vivi"\ncast = ["Vivi"]\nsets = ["flood"]\nlines = [\n  { who = "Vivi", say = "Um..." },\n]\n')
-    path = d / "story.toml"
-    path.write_text(story, encoding="utf-8")
-    z = registry.load(d)
-    assert not [str(f) for f in checks.run(z, live={}, others=[], repo=tmp_path) if f.level != "note"]
-    path.write_text(story.replace('player = "Vivi"', 'player = "Quina"'), encoding="utf-8")
-    assert any(f.level == "error" and "has Quina as the player" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
-    path.write_text(story.replace('room = "ZT_START"', 'room = "ZT_CAVE"'), encoding="utf-8")
-    assert any("the plan's beat is in start" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
-    path.write_text(story.replace('sets = ["flood"]', ""), encoding="utf-8")
-    assert any("nothing in story.toml sets the flag flood" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path))
+             'room = "ZT_START"\nplayer = "Vivi"\ncast = ["Vivi"]\nsets = ["arrived"]\nlines = [\n  { who = "Vivi", say = "Um..." },\n]\n[[flag]]\nname = "flood"\nset_by = "the fight"\n')
+
+    def said(old="", new=""):
+        assert old in story
+        (d / "story.toml").write_text(story.replace(old, new) if old else story, encoding="utf-8")
+        return [str(f) for f in checks.run(registry.load(d), live={}, others=[], repo=tmp_path) if f.level != "note"]
+    assert said() == []
+    assert any(g.startswith("error") and "has Quina as the player" in g for g in said('player = "Vivi"', 'player = "Quina"'))
+    assert any("the plan's beat is in start" in g for g in said('room = "ZT_START"', 'room = "ZT_CAVE"'))
+    assert any("is set by the beat S03 (cave), says the plan, and the scene S01 of story.toml sets it too" in g for g in said('sets = ["arrived"]', 'sets = ["arrived", "flood"]'))     # the plan has it in S03
+    assert any("nothing in story.toml sets it, and hub_after waits for it" in g for g in said('[[flag]]\nname = "flood"\nset_by = "the fight"\n'))
 
 
 # --------------------------------------------------------------------------- the floor
@@ -785,8 +976,9 @@ def test_a_new_zone_from_plan_to_rooms(tmp_path):
     camp = registry.read_toml(z.dir / "campaign.toml")
     assert {(e["from"], e["to"], e["entrance"]) for e in camp["edge"]} >= {("ZT_START", "ZT_HUB", 1), ("ZT_CAVE", "ZT_HUB_AFTER", 2)}
     assert camp["campaign"]["mod_folder"] != "FF9CustomMap"
-    first = registry.read_toml(z.file("start", "toml"))                         # the door to a room that changes: shut and open by one flag
-    assert [(g["name"], g.get("requires_flag_clear"), g.get("requires_flag")) for g in first["gateway"]] == [("to_hub", "flood", None), ("to_hub_after", None, "flood")]
+    assert {(e["from"], e["to"]) for e in camp["edge"] if e.get("story_conditional")} == {("ZT_START", "ZT_HUB_AFTER"), ("ZT_CAVE", "ZT_HUB_AFTER")}
+    first = registry.read_toml(z.file("start", "toml"))                         # the door to a room that changes: one door, turned by the flag
+    assert first["gateway"] == [{"name": "to_hub", "later": [{"requires_flag": "flood", "to": 32003}]}]
     assert first["flag"] == [{"name": "flood", "index": 12101}]
     assert "S.sun(direction=rooms.ZONE.sun or" in z.file("start", "scene").read_text(encoding="utf-8")
     assert registry.read_toml(z.file("cave", "toml"))["player"]["model"] == "GEO_MAIN_F0_VIV"
@@ -800,14 +992,12 @@ def test_a_new_zone_from_plan_to_rooms(tmp_path):
 def test_a_door_without_a_numbered_flag_is_written_switched_off(tmp_path):
     z = registry.load(_zone(tmp_path, SOUND.replace("index = 12101", 'index = 0', 1).replace('name = "flood"\nindex = 0', 'name = "other"\nindex = 12101')))
     text = scaffold.field_toml(z, "start")
-    assert "gateway" not in registry.tomllib.loads(text) and "switched off until the flag has a number" in text
-    two = registry.load(_zone(tmp_path, SOUND.replace(*TWO_STATES, 1).replace("to_hub_after = [\"hub_after\", 1] }", "to_hub_after = [\"hub_after\", 1], to_hub_last = "
-                                                                             "[\"hub_last\", 1] }", 1)))
-    text = scaffold.field_toml(two, "start")
-    assert "gateway" not in registry.tomllib.loads(text) and "a flag of its own that the next change clears" in text
+    assert "gateway" not in registry.tomllib.loads(text) and "(switched off until flood has a number: a [[flag]] row in zone.toml, and one here)" in text
+    on = registry.tomllib.loads("\n".join(line.removeprefix("# ") for line in text.splitlines() if line.startswith(("# [[gateway]]", '# name = "to_hub"', "# later"))))
+    assert on["gateway"] == [{"name": "to_hub", "later": [{"requires_flag": "flood", "to": 32003}]}]
 
 
-def test_two_doors_behind_each_other_share_no_ground():
+def test_two_doors_edge_to_edge_share_no_ground():
     L = checks.planlib()
     old, new = L.door_zone("west", -500, 150, 125)(-800), L.door_zone("west", -500, 150, 125)(-675)
     assert checks._meet(old, old) and not checks._meet(old, new)
@@ -838,9 +1028,9 @@ def _command():
     return cli
 
 
-def _tool(zone, *args, fails=False):
+def _tool(zone, *args, fails=False, stdin=None):
     env = {**os.environ, "PYTHONPATH": str(ROOT / "ff9mapkit"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
-    r = subprocess.run([sys.executable, *map(str, args)], cwd=zone.dir, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+    r = subprocess.run([sys.executable, *map(str, args)], cwd=zone.dir, env=env, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
     assert (r.returncode != 0) == fails, (r.stdout + r.stderr)[-1500:]
     return r.stdout + r.stderr if fails else r.stdout
 
@@ -854,28 +1044,14 @@ def test_a_starting_floor_passes_its_own_checks(tmp_path):
         v, t, loops = P.walkmesh()
         assert P.check(loops, v, t) == []
         assert set(P.exits) == set(z.rooms[key]["exits"])
-        if key == "start":                                                       # walking west, he comes to the room as it was first
-            assert checks._mid(P.exits["to_hub"])[0] > checks._mid(P.exits["to_hub_after"])[0]
         assert set(P.arrivals) == {0, *registry.incoming(z, key)}
         assert [f for f in checks.check_plan(z, key, P) if f.level != "note"] == []
         assert L.CELL > 0
 
 
-THREE = SOUND.replace(*TWO_STATES, 1).replace('to_hub_after = ["hub_after", 1] }', 'to_hub_after = ["hub_after", 1], to_hub_last = ["hub_last", 1] }', 1)
-
-
-def test_three_doors_in_one_doorway_can_all_be_reached(tmp_path):
-    """The one along the edge is the deepest: a walker's middle stops 80 short of an edge."""
-    pytest.importorskip("scipy")
-    P = checks.load_plan(_scaffolded(tmp_path, THREE), "start")
-    v, t, loops = P.walkmesh()
-    assert set(P.exits) == {"to_hub", "to_hub_after", "to_hub_last"} and P.check(loops, v, t) == []
-    assert not any(checks._meet(P.exits[a], P.exits[b]) for a in P.exits for b in P.exits if a < b)
-
-
 def test_a_hub_with_more_doors_than_sides_is_written_and_says_what_is_left(tmp_path):
     many = SOUND + "".join(f'[[room]]\nkey = "r{n}"\nid = {32010 + n}\ntitle = "R"\nexits = {{ to_start = ["start", {n + 2}] }}\nsubject = "x"\nleader = "vivi"\n' for n in range(6))
-    many = many.replace('to_hub_after = ["hub_after", 1] }', 'to_hub_after = ["hub_after", 1], ' + ", ".join(f'to_r{n} = ["r{n}", 1]' for n in range(6)) + " }", 1)
+    many = many.replace('exits = { to_hub = ["hub", 1] }', 'exits = { to_hub = ["hub", 1], ' + ", ".join(f'to_r{n} = ["r{n}", 1]' for n in range(6)) + " }", 1)
     z = _scaffolded(tmp_path, many)
     assert (z.dir / "campaign.toml").is_file() and "STILL TO PLACE" in z.file("start", "plan").read_text(encoding="utf-8")
     got = checks.run(z, live={}, others=[], only=["start"], repo=tmp_path)
@@ -959,9 +1135,86 @@ def test_a_tool_says_in_a_line_what_is_missing(tmp_path):
     for args, words in ((("blockout/hm.py", "wire", "--room", "nosuch"), "no room is called nosuch: --room one of start, hub, cave, hub_after"),
                         (("artpass/art.py", "window"), "no room is called None"),
                         (("artpass/art.py", "window", "--room", "hub"), "blockout/hm.py cams --room <key> makes it"),
+                        (("artpass/art.py", "finish", "--room", "start"), "make the room's paint brief"),
+                        (("artpass/art.py", "finish", "--room", "start", "--look", "2"), "make the room's paint brief"),       # (its look.py is Highgale's)
                         (("blockout/walk_room.py",), "HG_ROOM is one of start, hub, cave, hub_after")):
         said = _tool(z, *args, fails=True)
         assert words in said and "Traceback" not in said, said
+
+
+WIRE = """
+import runpy, sys
+for key in sys.argv[1:]:                                        # hm.py wire for each, in one process
+    sys.argv[1:] = ["wire", "--room", key]
+    try:
+        runpy.run_path("blockout/hm.py", run_name="__main__")
+    except SystemExit as e:
+        if e.code:
+            raise
+"""
+WALK = """
+import json, os, sys, types
+os.environ.update(HG_ROOM="start", HG_ONLY="doors")
+sys.path.insert(0, "blockout")
+import walk_room as W
+CASES = json.loads(sys.stdin.read())                            # [the files' texts, door -> [[flag or 0, the room's id], ...]: what the game does, the ids it has, flags already set]
+
+class Game:
+    game_path, flags, checks = ".", set(), []
+    state = types.SimpleNamespace(field_id=0, player_x=0, player_y=0, player_z=0, player_model="x")
+    def flag(self, bit, value=True): (self.flags.add if value else self.flags.discard)(bit)
+    def check(self, ok, what, detail=""): self.checks.append([bool(ok), what])
+    def warp(self, fid, entrance=0): self.state.field_id = fid; return self.state
+    def wait_control(self, timeout=0): return self.state
+    def shot(self, name): return name
+    def route_cross(self, x, z, expect=None, zone=None, **_):
+        name = next(g["name"] for g in DOORS if g["zone"] == zone)
+        self.state.field_id = [to for flag, to in self.leads[name] if not flag or flag in self.flags][-1]
+        key = next(k for k in W.RM.ORDER if W.RM.ROOMS[k]["id"] == self.state.field_id)
+        at = W.RM.Room(key).plan().P.arrivals[next(int(g["entrance"]) for g in DOORS if g["name"] == name)][0]
+        self.state.player_x, self.state.player_z = at
+    def __getattr__(self, name): return lambda *a, **k: None
+
+DOORS = W.tomllib.load(open(W.RM.Room("start").scene_toml, "rb"))["gateway"]
+W.prior_of = W.walkmesh_of = lambda g, room: None
+W.region_goal = lambda wm, zone: (0, 0)
+W.registered_ids = lambda g: g.ids
+W.height_reading = lambda g, st, plan, what: (0, 0)
+said = []
+for files, leads, ids, already in CASES:
+    for path, text in files.items():
+        open(path, "w", encoding="utf-8").write(text)
+    g = Game()
+    g.flags, g.checks, g.leads, g.ids = {*already}, [], leads, {*ids}
+    W.run(g)
+    said.append({"checks": g.checks, "left": sorted(g.flags), "doors": json.load(open(W.RM.Room("start").out / "walk_doors.json"))["doors"]})
+print(json.dumps(said))
+"""
+
+
+def test_the_room_walk_goes_through_a_door_in_each_of_its_turns(tmp_path):
+    """A stand-in for the game plays the doors. The walk raises each flag that turns one, expects the later room, and clears the flags again."""
+    pytest.importorskip("scipy")
+    z = _scaffolded(tmp_path)
+    _tool(z, "-c", WIRE, *z.rooms)
+    flood, every = next(f["index"] for f in z.flags if f["name"] == "flood"), [r["id"] for r in z.rooms.values()]
+    start, hub = (z.file(k, "toml").read_text(encoding="utf-8") for k in ("start", "hub"))
+    turns, stays, shut = {"to_hub": [[0, 32001], [flood, 32003]]}, {"to_hub": [[0, 32001]]}, f"requires_flag_clear = {flood}\n"
+
+    def case(leads, gate="", more="", ids=every, already=(), turns=True):
+        texts = (start if turns else re.sub(r"later = .*\n", "", start)).replace('name = "to_hub"\n', 'name = "to_hub"\n' + gate), hub + "\n" + more
+        return [{z.file(k, "toml").relative_to(z.dir).as_posix(): t for k, t in zip(("start", "hub"), texts)}, leads, ids, already]
+    scene = f"[[cutscene]]\nrequires_flag_clear = {flood}\nsteps = []\n"
+    right, dead, absent, by_flag, locked, by_scene, both, alone, entry, wet = json.loads(_tool(z, "-c", WALK, stdin=json.dumps([
+        case(turns), case(stays), case(stays, ids=every[:3]), case(stays, shut), case(stays, 'blocked = true\nblocked_say = "Locked."\n'), case(turns, more=scene),
+        case(stays, shut, scene), case(stays, shut, scene, turns=False), case(turns, more='[[on_entry]]\nflag = 12015\nmessage = "Wet."\n'), case(turns, already=[flood])])).splitlines()[-1])
+    assert right["checks"] == [[True, "start door to_hub: lands in ZT_HUB on its entrance-1 arrival"], [True, f"start door to_hub flag {flood}: lands in ZT_HUB_AFTER on its entrance-1 arrival"]]
+    assert right["left"] == [] and [(d["to"], d["flags"]) for d in right["doors"]] == [(32001, []), (32003, [flood])]
+    assert wet == right                                                                                           # a room behind another door had set the flag
+    assert [ok for ok, _what in dead["checks"]] == [True, False]                                                  # a door that does not turn in the game
+    assert [[d.get("skipped") for d in got["doors"]] for got in (absent, by_flag, locked)] == [[None, "not deployed"], [None, "shut by then"], ["shut", "shut"]]
+    assert [(d["to"], d["field"]) for d in by_scene["doors"]] == [(32003, 32003)] and all(ok for ok, _what in by_scene["checks"]) and by_scene["left"] == [flood]       # its own scene raises it,
+    assert [d.get("skipped") for got in (both, alone) for d in got["doors"]] == ["shut by then"] * 2 and entry["left"] == [12015]      # and that may shut the door; an entry row is kept out by its own flag
 
 
 def test_a_door_that_changed_its_name_can_be_wired_again(tmp_path):
@@ -1048,19 +1301,19 @@ def test_an_entrance_of_a_scenes_own_is_in_the_starting_plans(tmp_path):
     assert "STILL TO PLACE: P.exit for nothing, P.arrival for 8" in z.file("hub_after", "plan").read_text(encoding="utf-8")
 
 
-def test_a_room_is_written_though_another_rooms_file_lacks_its_gates(tmp_path, capsys, monkeypatch):
+def test_a_room_is_written_though_another_rooms_doors_do_not_turn_to_it(tmp_path, capsys, monkeypatch):
     """A later state that came into the plan after its neighbor had a file: the new room is not to blame. And nothing is written where no tool would run."""
     zone = _command()
     monkeypatch.setattr(checks, "live_ids", lambda: {})
     at = SOUND.index('[[room]]\nkey = "hub_after"')
     end = SOUND.index("[[beat]]")
-    early = (SOUND[:at] + SOUND[end:]).replace(', to_hub_after = ["hub_after", 1]', "").replace(', to_hub_after = ["hub_after", 2]', "").replace('room = "hub_after"\nlight = "evening"', 'room = "hub"')
+    early = (SOUND[:at] + SOUND[end:]).replace('room = "hub_after"\nlight = "evening"', 'room = "hub"')
     d = _zone(tmp_path, early)
     assert zone.main(["rooms", str(d), "start", "hub"]) == 0
     (d / "zone.toml").write_text(SOUND, encoding="utf-8")
     assert zone.main(["rooms", str(d), "hub_after"]) == 0 and (d / "blockout" / "plans" / "hub_after.py").is_file()
     capsys.readouterr()
-    assert zone.main(["check", str(d), "--no-floors"]) == 1 and "has no requires_flag_clear" in capsys.readouterr().out
+    assert zone.main(["check", str(d), "--no-floors"]) == 1 and "these doors do not lead here yet once flood is set: start.to_hub" in capsys.readouterr().out
     away = tmp_path / "elsewhere"
     shutil.copytree(_zone(tmp_path, SOUND, "third"), away)
     with pytest.raises(registry.ZoneError, match="does not stand right under studies/"):
@@ -1096,13 +1349,11 @@ def test_a_placement_file_older_than_the_plan(tmp_path):
     P.walk.poly(L.rect(-800, -1500, 800, 400))
     P.arrival(0, (0, 0), 0)
     P.exit("to_hub", L.door_zone("west", -500, 150, 250)(-800))
-    P.exit("to_hub_after", L.door_zone("west", -500, 150, 250)(-800))
     f = z.file("cave", "scene_toml")
     f.parent.mkdir(parents=True)
     zone = [list(p) for p in P.exits["to_hub"]]
     camera = "".join(f"{k} = {json.dumps(v)}\n" for k, v in z.cameras["cave"].items() if not isinstance(v, dict))
-    text = f'[player]\nspawn = [0, 0]\n[[gateway]]\nname = "to_hub"\nto = 32001\nentrance = 2\nzone = {zone}\n' \
-           f'[[gateway]]\nname = "to_hub_after"\nto = 32003\nentrance = 2\nzone = {zone}\n[camera]\n{camera}'
+    text = f'[player]\nspawn = [0, 0]\n[[gateway]]\nname = "to_hub"\nto = 32001\nentrance = 2\nzone = {zone}\n[camera]\n{camera}'
     f.write_text(text, encoding="utf-8")
     assert list(checks.check_placement(z, "cave", P)) == []
     for old, new in (("spawn = [0, 0]", "spawn = [0, 50]"), ("to = 32001", "to = 32000"), ("entrance = 2", "entrance = 3")):
@@ -1131,13 +1382,14 @@ def test_a_placement_file_older_than_the_plan(tmp_path):
 
 
 def test_a_later_state_may_use_its_base_rooms_entrance_in_highgales_table(monkeypatch):
-    """blockout/rooms.py stopped the neighbors from wiring as soon as a later state was given its row."""
+    """blockout/rooms.py stopped the neighbors from wiring as soon as a later state was given its row. The state's own arrivals are its base's."""
     spec = importlib.util.spec_from_file_location("_hg_rooms", ROOT / "studies" / "aerie-campaign" / "blockout" / "rooms.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     before = {k: mod.incoming(k) for k in mod.ORDER}
     mod.ROOMS["yard_h"] = {**mod.ROOMS["yard"], "id": 31714, "name": "HG_YARD_H", "state_of": "yard"}
     assert {k: mod.incoming(k) for k in before} == before
+    assert mod.incoming("yard_h") == before["yard"] and mod.check_graph() == []
     mod.ROOMS["yard_h"].pop("state_of")
     with pytest.raises(ValueError, match="entrance 2 is written by both"):
         mod.incoming("gate")

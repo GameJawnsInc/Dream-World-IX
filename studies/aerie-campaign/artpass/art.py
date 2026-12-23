@@ -20,6 +20,8 @@ every path they read or write is this campaign's: out/<key>/, the HG_* member fo
     render      Blender builds artpass/<key>.py (this folder) and renders it -> out/<key>/render_<tag>.npz ...
                 Fails when the scene did not write a fresh render (Blender exits 0 when the script raises).
     finish      the paint-over and the cut -> HG_<NAME>/art/plate.png + front pieces, out/<key>/flat_<tag>.png
+                ``--look 2`` (all 14 rooms since the seventh pass) makes the picture with look.py in place of the brush
+                strokes; its own options are listed there
     check       the picture against the room's paint brief (studies/field-painting/check.py)
     kitcheck    does this room still build the same with kit.py as it stands as with an earlier kit? Two test renders
                 on the CPU (which repeats itself exactly; the graphics card does not), compared pass for pass. Exit 1
@@ -565,6 +567,23 @@ if __name__ == "__main__":
     if tool in OURS:
         OURS[tool](sys.argv[1:])
     else:
-        hm.use_our_rooms()
+        RM = hm.use_our_rooms()
         sys.argv[0] = str(VILLAGE_ART / f"{tool}.py")
-        runpy.run_path(str(VILLAGE_ART / f"{tool}.py"), run_name="__main__")
+        look = None
+        if tool == "finish":                                  # (a zone that borrows this tool has look.py from this folder, unless it has its own)
+            sys.path.insert(0, str(HERE))
+            sys.path.append(str(HERE.parents[1] / "aerie-campaign" / "artpass"))
+            import look
+        if look and look.take(sys.argv):                      # --look 2: our own picture-making in the village's finish
+            import importlib.util
+            sys.path.insert(0, str(VILLAGE_ART))
+            spec = importlib.util.spec_from_file_location("village_finish", VILLAGE_ART / "finish.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            look.ROOM = RM.Room(opt(sys.argv, "--room"))
+            mod.VF.develop = lambda *a, **k: look.develop(mod.VF, *a, **k)
+            if look.FLAT:
+                mod.VF.save = look.only_flat(mod.VF.save)
+            mod.main()
+        else:
+            runpy.run_path(str(VILLAGE_ART / f"{tool}.py"), run_name="__main__")

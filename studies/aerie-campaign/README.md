@@ -191,8 +191,9 @@ M1 Lift Landing -- M2 Cloister Terraces -- M3 Rain Hall
 - The lift in M1 is not a door out: the party never goes back down.
 - The Windpipe opens from the shrine's saddle, below the cut bridge, and comes out at the Roost.
 - **Epilogue:** HG_SHRINE_E's bridge is a door straight across to P6, the short way at last.
-- Later-state rooms replace their room in the door graph once their flag is set (HG_YARD_H from
-  `hunters_landed` until `evacuated`; the `_E` rooms from `bridge_rebuilt`).
+- The `_E` rooms replace theirs from `bridge_rebuilt` on: the doors that lead there get a `later` row each
+  (`py tools/zone.py check studies/aerie-campaign` names them). HG_YARD_H is entered by S16's scene alone, and no
+  door leads to it (`zone.toml`, `by_scene`).
 
 ### Room by room
 
@@ -522,6 +523,74 @@ The owner's call on 2026-12-09: the art passes run on Fable 5.2, not Opus.
   from each arrival, event, marker, door and place along the floor (at the plan's floor height), the rows shown
   from anywhere, and for each named world point where it is on the canvas and from where it is inside the window.
   Run it before a scene is composed.
+
+### The finish and the weather: the seventh pass, on all 14 rooms
+
+The owner asked for another beautification and cleanup pass over the 14 maps. Looked at side by side with the original
+game's own rooms, one fault stood in all of them, and it was not in any scene: it was in how a picture was finished.
+
+- **What was wrong.** The village's finish pulls a render's values onto the mood rooms' band with one curve. Most of a pale
+  cliff's values lie close together, exactly where that curve is steep, so a grain nobody would see became the strongest thing
+  on a floor. The brush strokes then drew that grain as short curling worms, on floors, walls and the great bell alike; the
+  Mist came out as whirls of colored dashes with hard cusps; the sharpening gave every joint and doorway a navy line. The
+  original rooms have none of it: natural stone, soft light, smooth cloud.
+- **The finish now** is `artpass/look.py` (`art.py finish --look 2`): the same mood band, warmth, lamps and front pieces, but
+  the curve moves only the broad light and shade, never steeply, and no strokes are drawn. Its header lists what each option
+  does. `--flat 1` writes `out/<key>/flat_<tag>.png` and nothing else, so a test leaves the room's art alone.
+- **The surfaces** had been one even tone each, with the finish left to make them interesting. `artpass/weather.py` ages the
+  kit's materials: dirt in the hollows, worn edges, runs of rain on steep faces, cracks in patches, lichen, moss, a drift
+  between warm and cool gray. Each material has its own amounts, and a room scales them (`weather.age(MATS, moss=0.0)`). Only
+  the camera sees the aged surface: looking about for hollows on every bounce made a render eight times as long and changed
+  nothing anybody could see.
+- **The Mist** is painted as a sea of cloud in the finish (`--sea level,height,scale,gain`), from the render's own depth: its
+  heads are lit from the sun's side, its hollows are the brief's deep lavender, and it lies softly round whatever stands in
+  it, so no rock ends on a hard line any more. Its level has to reach the scene's own Mist, or patches of that show. A room that
+  looks into two depths takes two seas; the second is kept to its own depth and height, or its edge stands as a line in the first.
+- **The plants and loose stones** (`artpass/growth.py`): needles in sprays for the pines (they read as laurel), low leafy mounds
+  for the cushion plants (they read as limes), flat-faced broken stones (they read as eggs), thin runs of bird lime (they read
+  as strips of paper), thistles a shade lighter. `along` and `scatter` put grass and stones where a room is bare.
+- **The floors' joints** are drawn as lines: `kit.FINER` lays `plan_floor` on a grid three times as fine. They were rows of dashes.
+
+**One room's picture is one command:** `py studies/aerie-campaign/artpass/final.py --room <key>` makes every render the room needs,
+the finish, the shafts, the moving flags, the gate's doors, the tower's second plate, then builds, lints and checks.
+`final.py --list` prints the table: **the finish lines in the rooms' sections below are those of the passes before this one.** A
+picture that is the same room with one thing changed (no flags, a half-open door, no mirror) is a window laid over the room's own
+render, graded with the very curves the room's own finish settled on (`--like art`): it differs from the plate in that one thing,
+and by at most 2 levels of 255 anywhere else.
+
+The old picture is still there: a scene run with `--weather 0` has the kit's plain materials, plants and coarse floors, and
+`finish` without `--look 2` paints strokes.
+
+**What it took from the scenes besides**, room by room (each behind a switch or `weather.ON`; floors, doors, cameras and texts as they were):
+
+| Room | In its scene | In its finish |
+|---|---|---|
+| Lift Landing | The two far stumps are crags of broken columns (`crag`): from this high camera one round column was a chess piece however its head was broken. The tower of vapor is gone (`--tower 0`): the cloud does its work. | sea at -3450 |
+| Cloister Terraces | Nothing but the new plants and surfaces. | two seas: the terraces' own at -2750 and, beyond it, the open one |
+| Rain Hall | The rock it is cut from is nearly black (`--out 0.12`). The blue rubbed into the Burmecians' cuts has gone gray with the years (`RUBBED_HEX`). | soft bloom; less color (`--sat-bias -9`): the drops are old slate-blue pigment, the stone is stone |
+| Bell Loft | The cut wall under the floor is nearly black (`--section 0.3 --cut 0.2`): it was a violet wall over a third of the picture. | cloud through the arches at -8250, so that the far tower stands on its rock again; less color |
+| Flag Stair | Nothing but the new plants and surfaces. | sea at -900 |
+| Long Ledge | The rock keeps its own color 40 rows further down (`FADE_ROWS`): gone sooner it was a flat pale band under each lip. Grass and stones at the walls' feet. The climbing lip no longer ends in little steps. | sea at -820, and a second one in the head of the cleft, which was a flat dark sheet |
+| Offering Shrine | Grass and stones along the saddle's back wall. | sea at -880, as in the Watch Steps: the two look into one gorge |
+| Windpipe | The rock it is cut from is nearly black, not navy (`--sawn 0.13`); its own light is less blue (`--cool 0.55 --fill 0.8`), so the frieze is limestone. | soft bloom |
+| Roost | Boulders, grass and cushion plants on the bare plateau. The bird lime is the stone's own white, not above it. | two seas: the gorge's and the open one |
+| Watch Steps | The cutting the stair climbs through has dressed stone on its north side: behind the last treads was a ragged black slot. | sea at -880 |
+| Spur Gate | The shield's red and gold rim glows half as much (`--rim 0.36`): it was a line drawn round it. The soft light in front of the wall no longer reaches the earth (`CourtBounce`): its own plane was a straight line across the forecourt. | sea at -3350 |
+| Drill Yard | Nothing but the new plants and surfaces. | sea at -3350; a gap at a cliff's foot is closed (15 pixels of the render, which `seams` still counts) |
+| Captain's Quarters | The rock behind the wreck is darker and broken as rock is (`--wall 0.42`); the deck's grain is half as strong. | a little less color, soft bloom |
+| Signal Tower | A switch that leaves its flags out (`--cloths 0`), for what is behind the moving ones. | sea at -5200, out to the horizon |
+
+**What was checked.** Seams 0 in 13 rooms (the yard's 15 pixels are closed in the finish); no walker hidden by more than 2% on
+any of the 31,863 places tried; `zone.py check` 0 errors; people of 530 stood at every door, arrival and look-at of the finished
+pictures. All 14 rooms were deployed and walked in the game with these pictures on 2026-12-22: 538 checks, none failed (one walk slipped through the Bell Loft's stair door while the machine stuttered; alone, that room passed 36 of 36).
+
+**The two battle arenas** were baked again from the rooms' new scenes (`--finer 1`: the same triangles as before) and looked at in
+the game. Their skies are new too (`stormroc_arena.py`, `panorama`): the Mist all round is the rooms' sea of cloud, and the far
+pinnacles are bedded, broken rock; they were even tapers with stripes, one of them on the screen through the whole of Eisenhild's fight.
+The strip that closes her floor's front edge carries the stone's own picture; it was a comb of stripes in the opening sweep.
+
+**What is left as it is.** The Signal Tower's sky has a hard edge to its haze and blurred clouds, and no player ever sees it. The
+Watch Steps and the Long Ledge are the palest rooms beside the original's: rock is nearly all there is in them.
 
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 

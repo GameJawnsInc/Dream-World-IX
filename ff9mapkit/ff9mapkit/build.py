@@ -411,6 +411,10 @@ class FieldProject:
                 raise
             raise FieldTomlError(e, hint) from e
         _fileformat.upgrade(base, "field", where=p.name)
+        for key in _ENTITY_LISTS:                  # one table where a list goes: the join below would drop it without a word
+            if isinstance(base.get(key), dict):
+                raise ValueError(f"{p.name}: [{key}] is written with one bracket. Write [[{key}]]: a field can have "
+                                 f"several of them.")
         scene = _find_scene(p, base)
         raw = _merge_scene(base, scene) if scene is not None else base
         if _load_instrument is not None:
@@ -7760,6 +7764,9 @@ def _lint_gateway_later(raw: dict) -> list[str]:
             out.append(f"{who} shuts when flag {gate} is set (requires_flag_clear), and that is the flag that would "
                        f"turn it to {hit[-1]} -- nobody gets there by it. Drop requires_flag_clear: `later` already "
                        f"says where the door leads once the flag is set.")
+        elif hit and hit[-1] == gw.get("to"):
+            out.append(f"{who} opens when flag {gate} is set (requires_flag), and a later row turns it by the same flag "
+                       f"to {hit[-1]}, where it leads anyway. That row does nothing: take it out.")
         elif hit:
             out.append(f"{who} opens when flag {gate} is set (requires_flag), and the same flag turns it to "
                        f"{hit[-1]} -- it never leads to {gw.get('to')}. Make {hit[-1]} its `to`, or use two flags.")

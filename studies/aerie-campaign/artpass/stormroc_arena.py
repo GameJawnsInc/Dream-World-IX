@@ -47,6 +47,8 @@ KIT = ROOT / "ff9mapkit"
 VILLAGE = ROOT / "studies" / "village-cave-campaign" / "blockout"
 sys.path.insert(0, str(KIT))
 from ff9mapkit.battle import fbx  # noqa: E402
+sys.path.insert(0, str(HERE))
+import look  # noqa: E402  (the rooms' finish: its cloud and its noise)
 
 _spec = importlib.util.spec_from_file_location("village_battle_arena", VILLAGE / "battle_arena.py")
 V = importlib.util.module_from_spec(_spec)
@@ -84,7 +86,9 @@ def bake(rebake):
     if rebake or not blend.is_file():
         if not (STUDY / "out" / "roost" / "cam.json").is_file():
             raise SystemExit("the Roost's plan is not built: run  py blockout/run.py --room roost  first")
-        last = sh([BLENDER, "-b", "--factory-startup", "-P", HERE / "roost.py", "--", "--battle", "1"]).strip().splitlines()
+        # (``--finer 1``: the rooms' floors are drawn on a grid three times as fine since the seventh pass, for their joints; a battle
+        # map cannot spend the triangles, and its texture is baked from the same surfaces)
+        last = sh([BLENDER, "-b", "--factory-startup", "-P", HERE / "roost.py", "--", "--battle", "1", "--finer", "1"]).strip().splitlines()
         print("  " + next((ln for ln in last if ln.startswith("battle scene")), last[-1]))
         rebake = True
     if rebake or not (OUT / "arena.json").is_file():
@@ -106,46 +110,106 @@ def texture(name, dst, lift=0.0, **kw):
           f"over 250: {(img.max(-1) > 250 / 255).mean() * 100:.1f}%")
 
 
-def panorama(dst, w=2048, h=1024, seed=31720, count=13, tall=1.0, wobble=1.0):
+DEEP, BODY, TOP = np.array([142.0, 144, 173]), np.array([190.0, 187, 208]), np.array([234.0, 231, 239])      # the Mist's hollows, its body, a sunlit head
+
+
+def cloud_sea(img, seed, drop=1.4, down=42.0, haze=5.0):
+    """The Mist below eye level, painted as the rooms' finish paints it since the seventh pass (look.py, ``billow``): heads ``drop``
+    times their own width below the eye, lit from the sun's side; into the haze over the last ``haze`` degrees under the
+    horizon. No further ``down`` than the arena's own floor lets anybody see."""
+    h, w = img.shape[:2]
+    rows = np.arange(h // 2, h // 2 + int(h * down / 180.0))
+    el = (rows + 0.5 - h / 2) / h * np.pi                     # how far down one looks
+    th = 2 * np.pi * (np.arange(w // 2) + 0.5) / (w // 2)     # (every second pixel across: the sea is soft)
+    far = (drop / np.tan(np.maximum(el, 0.004)))[:, None]
+    x, n = 40.0 + far * np.cos(th)[None, :], 40.0 + far * np.sin(th)[None, :]
+    foot = np.broadcast_to(np.hypot(far, drop) * (2 * np.pi / w) / np.sqrt(np.maximum(np.sin(el), 0.02))[:, None], x.shape)
+    c = look.billow(x, n, foot, seed=seed % 97)
+    d = np.maximum(0.05, 1.5 * foot)
+    rise = (look.billow(x + 0.88 * d, n + 0.48 * d, foot, 3, seed % 97) - look.billow(x - 0.88 * d, n - 0.48 * d, foot, 3, seed % 97)) / (2 * d)
+    k = np.tanh((look.SLOPE * rise + 0.7 * (look.noise(x * 0.33, n * 0.33, 2, 91) - 0.5) + 0.7 * look.HOLLOW * (c - 0.6)) * 1.2)
+    k = look.ndimage.gaussian_filter(k, (1.0, 0.6))[..., None]
+    v = np.where(k > 0, BODY + k * (TOP - BODY), BODY - k * (DEEP - BODY))
+    v = np.stack([look._to(v[..., q], w, len(rows)) for q in range(3)], -1)
+    q = np.clip(np.degrees(el) / haze, 0, 1)
+    q = q * q * (3 - 2 * q) * np.clip((down - np.degrees(el)) / 6.0, 0, 1)
+    img[rows] = img[rows] * (1 - q[:, None, None]) + v * q[:, None, None]
+    return img
+
+
+def rock_column(img, rng, cx, top, foot, half, near, fade_at, fade_over, lean=0.0):
+    """One mass of a far crag: it leans, its two sides step in and out where the beds are hard and soft, each in its own way, it is
+    wider at the foot, its top broke off aslant; lit on the sun's side, its edge soft, its foot lost in the Mist."""
+    h, w = img.shape[:2]
+    y0, y1 = max(0, int(top) - 4), min(h, int(foot) + 1)
+    pad = int(half * 2.4) + 6
+    yy = np.arange(y0, y1)
+    size = foot - top
+    f = np.clip((yy - top) / size, 0, 1)
+    s = float(rng.uniform(0, 900.0))
+    zero = np.zeros(len(yy))
+    bed = np.floor(f * 9.0 + 1.6 * look.noise(f * 6.0 + s, zero, 2, 5))      # which bed a row lies in: no two of one thickness
+
+    def side(q):
+        big = look.noise(f * 2.6 + s + q, zero + q, 3, 11) - 0.5
+        step = look.noise(bed * 0.91 + s + q, zero + 3.1 * q, 1, 23) - 0.5
+        fine = look.noise(f * 24.0 + s, zero + 7.7 * q, 2, 29) - 0.5
+        return np.maximum(0.12, 0.5 + 0.45 * f ** 1.7 + 0.46 * big + 0.30 * step + 0.10 * fine) * half
+    L, R = side(1.7), side(8.3)
+    mid = lean * half * (1 - f) + 0.5 * half * (look.noise(f * 2.0 + s, zero + 5.0, 2, 37) - 0.5)
+    px = np.arange(-pad, pad + 1)
+    slant = float(rng.uniform(0.05, 0.15)) * (1 if rng.uniform() < 0.5 else -1)
+    crown = top + size * (0.07 + slant * np.clip(px / half, -1.2, 1.2) * 0.5 + 0.13 * (look.noise(px / half * 1.7 + s, np.zeros(len(px)), 3, 31) - 0.35))
+    X = px[None, :] - mid[:, None]
+    e = 0.9
+    a = np.clip((X + L[:, None]) / e + 0.5, 0, 1) * np.clip((R[:, None] - X) / e + 0.5, 0, 1) * np.clip((yy[:, None] - crown[None, :]) / e + 0.5, 0, 1)
+    at = np.clip((X + L[:, None]) / np.maximum(L + R, 1)[:, None], 0, 1)
+    air, lit, shade = np.array([172.0, 171, 195]), np.array([216.0, 212, 217]), np.array([146.0, 146, 177])
+    q = np.clip((at - 0.45 + 0.7 * (look.noise(X / half * 1.6 + s, f[:, None] * 6.0, 3, 41) - 0.5) + 0.35 * (look.noise(bed * 1.3 + s, zero, 1, 43) - 0.5)[:, None]) / 0.3, 0, 1)
+    joint = np.concatenate([[0.0], (np.diff(bed) > 0) * 1.0])      # the dark line under a bed
+    joint = np.clip(look.ndimage.gaussian_filter1d(joint, 0.7) * 1.8, 0, 1)[:, None] * np.clip(look.noise(X / half * 1.3 + s, bed[:, None] * 2.3, 2, 47) * 2.2 - 0.5, 0, 1)
+    col = (shade[None, None] * (1 - q[..., None]) + lit[None, None] * q[..., None]) * (1.0 + 0.09 * (look.noise(bed * 0.7 + s, zero, 1, 53) - 0.5)[:, None] - 0.16 * joint)[..., None]
+    col = col * near + air[None, None] * (1 - near)
+    a = a * (1 - np.clip((yy - fade_at) / fade_over, 0, 1))[:, None]
+    cols = (px + int(round(cx))) % w                          # (it wraps round the seam)
+    img[np.ix_(yy, cols)] = img[np.ix_(yy, cols)] * (1 - a[..., None]) + col * a[..., None]
+
+
+def crag(img, rng, cx, top, foot, half, near, fade_at, fade_over):
+    """One far pinnacle of the bedded rock the cliffs here are: a mass with one or two broken shoulders leaning on it. (It was a ruled
+    taper with even stripes: on the screen, six times as large as in the picture, a stepped tower.)"""
+    turn = 1.0 if rng.uniform() < 0.5 else -1.0
+    size = foot - top
+    for at, tall, wide, lean in ((0.95, rng.uniform(0.42, 0.62), 0.8, -0.5), (0.0, 1.0, 1.0, rng.uniform(-0.25, 0.25)), (-0.8, rng.uniform(0.22, 0.42), 0.85, 0.5)):
+        rock_column(img, rng, cx + turn * half * at, foot - size * tall, foot, half * wide, near, fade_at, fade_over, turn * lean)
+
+
+def panorama(dst, w=4096, h=2048, seed=31720, count=13, tall=1.0, wide=1.0):
     """The sky layer's picture, all the way round (u = compass direction, v = height; the image's bottom row is
-    straight down): the SKY ramp, and standing out of the Mist the country the campaign is set in -- far pinnacles
-    in the air's colour, bedded, their feet lost in the Mist, and long low banks lying on the sea. The fight's
-    own camera (the Griffin's) sweeps the open sides first: with the ramp alone that was a blank sky."""
+    straight down): the SKY ramp, the Mist below it as a sea of cloud, and standing out of it the country the campaign is
+    set in -- far pinnacles in the air's colour, their feet lost in the Mist, and long low banks lying on the sea. The fight's
+    own camera (the Griffin's) sweeps the open sides first: with the ramp alone that was a blank sky. (4096 wide: the camera
+    takes in 39 degrees, so a pixel of this is three of the screen's.)"""
     rng = np.random.default_rng(seed)
     t = np.linspace(1.0, 0.0, h)                              # row 0 = overhead
     ts = [s_[0] for s_ in SKY]
     img = np.stack([np.interp(t, ts, [s_[1][c] for s_ in SKY]) for c in range(3)], -1)[:, None, :].repeat(w, 1)
-    yy = np.arange(h)[:, None]
-    xx = np.arange(w)[None, :]
+    img = cloud_sea(img, seed)
     horizon = h * 0.5
-    air, lit, shade = np.array([172.0, 171, 195]), np.array([214.0, 210, 216]), np.array([150.0, 150, 180])
     for k in range(count):
         cx = rng.uniform(0, w)
         near = rng.uniform(0.25, 1.0)                         # 1 = nearest: taller, wider, more contrast
         top = horizon - h * rng.uniform(0.03, 0.085) * (0.5 + near) * tall      # (twice this, they stood over the arena
-        half = w * rng.uniform(0.004, 0.008) * (0.5 + near)             #  like bottles on a shelf)
-        ph = rng.uniform(0, 6.28, 3)
-        foot = horizon + h * 0.03
-        for dx in (-w, 0, w):                                 # (it wraps round the seam)
-            x = xx - (cx + dx)
-            f = np.clip((yy - top) / (foot - top), 0, 1)      # 0 at the top, 1 at the foot
-            # wider downward; ledges of three sizes, none of them regular; a flat, broken top
-            width = half * (0.55 + 0.6 * f ** 0.7 + wobble * 0.07 * np.sin(yy * 0.23 + ph[0]) + wobble * 0.05 * np.sin(yy * 0.61 + ph[1])
-                            + 0.04 * np.sign(np.sin(yy * 0.09 + ph[2])))
-            inside = (np.abs(x) < width) & (yy >= top) & (yy <= foot)
-            side = np.clip(0.5 + x / (2 * np.maximum(width, 1)), 0, 1)        # lit on one side (the sun's)
-            beds = 0.97 + 0.03 * np.sin(yy * 1.3 + k * 1.7) * np.sin(yy * 0.37 + k)
-            col = (shade[None, None] * (1 - side[..., None]) + lit[None, None] * side[..., None]) * beds[..., None]
-            col = col * near + air[None, None] * (1 - near)   # the far ones go into the air
-            fade = np.clip((yy - (horizon - h * 0.035)) / (h * 0.05), 0, 1)[..., None]   # feet into the Mist
-            col = col * (1 - fade) + img * fade
-            img = np.where(inside[..., None], col, img)
+        half = w * rng.uniform(0.004, 0.008) * (0.5 + near) * wide      #  like bottles on a shelf)
+        rng.uniform(0, 6.28, 3)
+        crag(img, np.random.default_rng([seed, k]), cx, top, horizon + h * 0.03, half, near, horizon - h * 0.02, h * 0.045)
+    yy, xx = np.arange(h)[:, None], np.arange(w)[None, :]
     for k in range(9):                                        # banks lying on the sea
         cx, cy = rng.uniform(0, w), horizon + h * rng.uniform(-0.012, 0.03)
         rx, ry = w * rng.uniform(0.04, 0.11), h * rng.uniform(0.006, 0.014)
         for dx in (-w, 0, w):
             d = ((xx - cx - dx) / rx) ** 2 + ((yy - cy) / ry) ** 2
-            a_ = np.clip(1 - d, 0, 1)[..., None] ** 1.5 * 0.7
+            a_ = np.clip(1 - d, 0, 1)[..., None] ** 1.5 * 0.5
             img = img * (1 - a_) + np.array([238.0, 235, 242]) * a_
     Image.fromarray(img.round().clip(0, 255).astype(np.uint8), "RGB").save(dst)
 
