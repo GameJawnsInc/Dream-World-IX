@@ -137,46 +137,51 @@ def cloud_sea(img, seed, drop=1.4, down=42.0, haze=5.0):
     return img
 
 
-def column(img, rng, cx, top, foot, half, near, fade_at, fade_over):
-    """One broken column of a far crag: its two edges uneven each in its own way, a few beds of no one thickness, a crack down it,
-    lit on the sun's side, its edge soft, its foot lost in the Mist."""
+def rock_column(img, rng, cx, top, foot, half, near, fade_at, fade_over, lean=0.0):
+    """One mass of a far crag: it leans, its two sides step in and out where the beds are hard and soft, each in its own way, it is
+    wider at the foot, its top broke off aslant; lit on the sun's side, its edge soft, its foot lost in the Mist."""
     h, w = img.shape[:2]
     y0, y1 = max(0, int(top) - 4), min(h, int(foot) + 1)
-    pad = int(half * 1.6) + 4
+    pad = int(half * 2.4) + 6
     yy = np.arange(y0, y1)
-    f = np.clip((yy - top) / (foot - top), 0, 1)
+    size = foot - top
+    f = np.clip((yy - top) / size, 0, 1)
     s = float(rng.uniform(0, 900.0))
-    size = (foot - top)
+    zero = np.zeros(len(yy))
+    bed = np.floor(f * 9.0 + 1.6 * look.noise(f * 6.0 + s, zero, 2, 5))      # which bed a row lies in: no two of one thickness
 
-    def edge(q):                                              # 0.6 to 1.1 of its width, ledges where the rock stands out
-        u = yy / size
-        big = look.noise(u * 3.0 + s + q, np.zeros(len(yy)) + q, 3, 11)
-        ledge = look.noise(np.floor(u * 11.0 + 0.6 * look.noise(u * 5.0 + q, u * 0 + s, 2, 5)) * 0.73 + s, np.zeros(len(yy)) + 3.1 * q, 1, 23)
-        return 0.62 + 0.26 * f ** 0.8 + 0.26 * (big - 0.5) + 0.13 * (ledge - 0.5)
-    L, R = edge(1.7) * half, edge(8.3) * half
-    crown = top + size * 0.1 * look.noise(np.arange(-pad, pad + 1) / half * 1.4 + s, np.zeros(2 * pad + 1), 3, 31)      # a broken top, higher here than there
-    X = np.arange(-pad, pad + 1)[None, :]
+    def side(q):
+        big = look.noise(f * 2.6 + s + q, zero + q, 3, 11) - 0.5
+        step = look.noise(bed * 0.91 + s + q, zero + 3.1 * q, 1, 23) - 0.5
+        fine = look.noise(f * 24.0 + s, zero + 7.7 * q, 2, 29) - 0.5
+        return np.maximum(0.12, 0.5 + 0.45 * f ** 1.7 + 0.46 * big + 0.30 * step + 0.10 * fine) * half
+    L, R = side(1.7), side(8.3)
+    mid = lean * half * (1 - f) + 0.5 * half * (look.noise(f * 2.0 + s, zero + 5.0, 2, 37) - 0.5)
+    px = np.arange(-pad, pad + 1)
+    slant = float(rng.uniform(0.05, 0.15)) * (1 if rng.uniform() < 0.5 else -1)
+    crown = top + size * (0.07 + slant * np.clip(px / half, -1.2, 1.2) * 0.5 + 0.13 * (look.noise(px / half * 1.7 + s, np.zeros(len(px)), 3, 31) - 0.35))
+    X = px[None, :] - mid[:, None]
     e = 0.9
     a = np.clip((X + L[:, None]) / e + 0.5, 0, 1) * np.clip((R[:, None] - X) / e + 0.5, 0, 1) * np.clip((yy[:, None] - crown[None, :]) / e + 0.5, 0, 1)
-    side = np.clip((X + L[:, None]) / np.maximum(L + R, 1)[:, None], 0, 1)
-    air, lit, shade = np.array([172.0, 171, 195]), np.array([214.0, 210, 216]), np.array([150.0, 150, 180])
-    q = np.clip((side - 0.42 + 0.35 * (look.noise(X / half * 1.1 + s, yy[:, None] / size * 5.0, 3, 41) - 0.5)) / 0.34, 0, 1)
-    beds = look.noise(np.zeros(X.shape) + s, yy[:, None] / size * 9.0 + 0.35 * look.noise(X / half + s, yy[:, None] / size * 2.0, 2, 47), 3, 53)
-    crack = np.clip(1 - np.abs(X / half - 0.25 * np.sin(yy[:, None] / size * 5 + s) - 0.1) / 0.09, 0, 1) * np.clip(look.noise(X * 0 + s, yy[:, None] / size * 4.0, 2, 59) * 3 - 1.2, 0, 1)
-    col = (shade[None, None] * (1 - q[..., None]) + lit[None, None] * q[..., None]) * (0.95 + 0.12 * (beds - 0.5) - 0.12 * crack)[..., None]
+    at = np.clip((X + L[:, None]) / np.maximum(L + R, 1)[:, None], 0, 1)
+    air, lit, shade = np.array([172.0, 171, 195]), np.array([216.0, 212, 217]), np.array([146.0, 146, 177])
+    q = np.clip((at - 0.45 + 0.7 * (look.noise(X / half * 1.6 + s, f[:, None] * 6.0, 3, 41) - 0.5) + 0.35 * (look.noise(bed * 1.3 + s, zero, 1, 43) - 0.5)[:, None]) / 0.3, 0, 1)
+    joint = np.concatenate([[0.0], (np.diff(bed) > 0) * 1.0])      # the dark line under a bed
+    joint = np.clip(look.ndimage.gaussian_filter1d(joint, 0.7) * 1.8, 0, 1)[:, None] * np.clip(look.noise(X / half * 1.3 + s, bed[:, None] * 2.3, 2, 47) * 2.2 - 0.5, 0, 1)
+    col = (shade[None, None] * (1 - q[..., None]) + lit[None, None] * q[..., None]) * (1.0 + 0.09 * (look.noise(bed * 0.7 + s, zero, 1, 53) - 0.5)[:, None] - 0.16 * joint)[..., None]
     col = col * near + air[None, None] * (1 - near)
     a = a * (1 - np.clip((yy - fade_at) / fade_over, 0, 1))[:, None]
-    cols = (np.arange(-pad, pad + 1) + int(round(cx))) % w      # (it wraps round the seam)
+    cols = (px + int(round(cx))) % w                          # (it wraps round the seam)
     img[np.ix_(yy, cols)] = img[np.ix_(yy, cols)] * (1 - a[..., None]) + col * a[..., None]
 
 
 def crag(img, rng, cx, top, foot, half, near, fade_at, fade_over):
-    """One far pinnacle, of four columns that broke off at four heights. (It was one ruled taper with even stripes: on the screen, six
-    times as large as in the picture, a stepped tower.)"""
+    """One far pinnacle of the bedded rock the cliffs here are: a mass with one or two broken shoulders leaning on it. (It was a ruled
+    taper with even stripes: on the screen, six times as large as in the picture, a stepped tower.)"""
     turn = 1.0 if rng.uniform() < 0.5 else -1.0
-    for at, tall, wide in ((-0.62, 0.66, 0.62), (0.70, 0.50, 0.66), (0.04, 1.0, 0.74), (0.34, 0.33, 0.72)):
-        tall = tall if tall == 1.0 else tall * rng.uniform(0.8, 1.2)
-        column(img, rng, cx + turn * half * (at + rng.uniform(-0.1, 0.1)), foot - (foot - top) * tall, foot, half * wide * rng.uniform(0.9, 1.1), near, fade_at, fade_over)
+    size = foot - top
+    for at, tall, wide, lean in ((0.95, rng.uniform(0.42, 0.62), 0.8, -0.5), (0.0, 1.0, 1.0, rng.uniform(-0.25, 0.25)), (-0.8, rng.uniform(0.22, 0.42), 0.85, 0.5)):
+        rock_column(img, rng, cx + turn * half * at, foot - size * tall, foot, half * wide, near, fade_at, fade_over, turn * lean)
 
 
 def panorama(dst, w=4096, h=2048, seed=31720, count=13, tall=1.0, wide=1.0):

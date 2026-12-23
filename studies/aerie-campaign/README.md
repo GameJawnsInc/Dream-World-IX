@@ -580,6 +580,18 @@ The old picture is still there: a scene run with `--weather 0` has the kit's pla
 | Captain's Quarters | The rock behind the wreck is darker and broken as rock is (`--wall 0.42`); the deck's grain is half as strong. | a little less color, soft bloom |
 | Signal Tower | A switch that leaves its flags out (`--cloths 0`), for what is behind the moving ones. | sea at -5200, out to the horizon |
 
+**What was checked.** Seams 0 in 13 rooms (the yard's 15 pixels are closed in the finish); no walker hidden by more than 2% on
+any of the 31,863 places tried; `zone.py check` 0 errors; people of 530 stood at every door, arrival and look-at of the finished
+pictures. All 14 rooms were deployed and walked in the game with these pictures on 2026-12-22: 538 checks, none failed (one walk slipped through the Bell Loft's stair door while the machine stuttered; alone, that room passed 36 of 36).
+
+**The two battle arenas** were baked again from the rooms' new scenes (`--finer 1`: the same triangles as before) and looked at in
+the game. Their skies are new too (`stormroc_arena.py`, `panorama`): the Mist all round is the rooms' sea of cloud, and the far
+pinnacles are bedded, broken rock; they were even tapers with stripes, one of them on the screen through the whole of Eisenhild's fight.
+The strip that closes her floor's front edge carries the stone's own picture; it was a comb of stripes in the opening sweep.
+
+**What is left as it is.** The Signal Tower's sky has a hard edge to its haze and blurred clouds, and no player ever sees it. The
+Watch Steps and the Long Ledge are the palest rooms beside the original's: rock is nearly all there is in them.
+
 ### The Cloister Terraces (31701): the first pilot, the Bells' kit
 
     py studies/aerie-campaign/artpass/art.py occlusion --room cloister --tag blockout
