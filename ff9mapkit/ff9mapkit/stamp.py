@@ -31,6 +31,8 @@ from pathlib import Path
 from . import fsutil
 
 STAMP_NAME = ".ff9build.json"
+# The first line of StampDiff.refusal(): the Build tab reads it in a job's output, to offer the other way forward.
+MOVES = "this build MOVES state that an existing save already depends on:"
 STAMP_VERSION = 1
 
 # The journey link receipt (:mod:`ff9mapkit.linkreceipt`) -- named HERE, and imported from here by that
@@ -284,7 +286,7 @@ class StampDiff:
 
     def refusal(self) -> str:
         """Why the build stopped, and the two honest ways forward."""
-        L = ["this build MOVES state that an existing save already depends on:"]
+        L = [MOVES]
         for nm, a, b in self.moved_flags:
             L.append(f"  - {nm}: story-flag window {a[0]}-{a[1]} -> {b[0]}-{b[1]}")
         for nm, a, b in self.moved_blocks:

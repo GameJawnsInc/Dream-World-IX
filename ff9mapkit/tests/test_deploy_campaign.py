@@ -488,6 +488,33 @@ def test_the_last_step_does_not_promise_a_new_game_that_was_not_set(tmp_path, mo
     assert "3. New Game was NOT changed" in out and "now lands in" not in out
 
 
+def test_a_campaign_that_does_not_build_is_one_message(tmp_path, monkeypatch, capsys):
+    """A room taken out of a built campaign moves the flag numbers of the others. The stop was a Python traceback, from
+    the command and from the tool."""
+    from ff9mapkit import build, cli, provision, stamp
+    game = tmp_path / "game"
+    (game / "StreamingAssets").mkdir(parents=True)
+    (game / "FF9_Launcher.exe").write_bytes(b"")
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    for seam in ("deploy_backups_dir", "deploy_reverts_dir"):
+        monkeypatch.setattr(provision, seam, lambda: tmp_path / "undo")
+    monkeypatch.setattr(dc, "_worktree_cfg", lambda: {})
+    monkeypatch.setattr(campaign, "lint_campaign", lambda *a, **k: ([], []))
+    moved = stamp.StampDiff(moved_flags=[("IC_STP", (8776, 8839), (8712, 8775))], total=1)
+
+    def refuse(*a, **k):
+        raise build.BuildError(moved.refusal())
+    monkeypatch.setattr(campaign, "build_campaign", refuse)
+    toml = tmp_path / "campaign.toml"
+    toml.write_text(campaign.render_campaign_toml(_plan()), encoding="utf-8", newline="\n")
+    for run in (lambda a: cli.main(["deploy-campaign", *a]), dc.main):
+        assert run([str(toml), "--apply", "--no-warp"]) == 2
+        said = capsys.readouterr().err
+        assert said.startswith("error: the campaign does not build, so nothing was installed: " + stamp.MOVES), said
+        assert "IC_STP: story-flag window 8776-8839 -> 8712-8775" in said
+    assert not (game / "FF9CustomMap-ow").exists()
+
+
 def test_the_plan_names_the_folder_it_installs_into(tmp_path, capsys):
     """`deploy-campaign --mod-folder X` printed the campaign's own folder on the InstallationPath line, while
     the install writes X (the test above)."""

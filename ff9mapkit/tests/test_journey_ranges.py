@@ -9,10 +9,11 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from ff9mapkit import campaign, cli, deploy, journey
+from ff9mapkit import build, campaign, cli, deploy, journey, stamp
 from ff9mapkit.config import LANGS
 from ff9mapkit.flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR
 
+from .test_journey_doors import BODY, _install
 from .test_journeystart import _campaign, _script, _write
 
 F, T = FIRST_SAFE_FLAG, journey.TEXT_BLOCK_BASE
@@ -98,11 +99,29 @@ def test_the_manual_steps_give_the_same_numbers(tmp_path, monkeypatch):
         raise campaign.CampaignError("stop here")
     monkeypatch.setattr(campaign, "build_campaign", build)
     monkeypatch.setattr(deploy, "_game_or_none", lambda: None)
-    with pytest.raises(campaign.CampaignError):
+    with pytest.raises(deploy.DeployError, match="nothing was installed: stop here"):
         deploy.deploy_campaign(tmp_path / "beta_one" / "campaign.toml", game=tmp_path / "game", apply=True,
                                flag_base=args.flag_base, text_block_base=args.text_block_base, no_warp=True,
                                backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
     assert (seen["flag_base"], seen["text_block_base"]) == (F + 1024, T + 100)
+
+
+@pytest.mark.parametrize("single", [None, ""])
+def test_a_story_deployed_with_the_old_numbers_stops_once(tmp_path, monkeypatch, capsys, single):
+    """Saves of the second story hold the numbers it shared with the first. The deploy says so before it installs
+    anything, in the words the Build tab looks for, and goes on once it is told to."""
+    monkeypatch.setattr(build, "build_script", lambda *a, **k: _script(b"\x04"))
+    folders = ("alpha_one", "alpha_two", "beta_one", "beta_two")
+    m = _two_stories(tmp_path, **{f: dict.fromkeys((f"{f}_a".upper(), f"{f}_b".upper()), BODY) for f in folders})
+    alpha, _, beta, _ = journey.build_deploy_plan(m).campaign_steps
+    campaign.build_campaign(beta.campaign_path, flag_base=alpha.flag_base, text_block_base=alpha.text_block_base)
+    assert _install(m.path, tmp_path, monkeypatch, single) == (2, {})
+    said = capsys.readouterr().err
+    assert stamp.MOVES in said and "no game files touched" in said and "--reflow-flags" in said
+    rc, got = _install(m.path, tmp_path, monkeypatch, single, allow_reflow=True)
+    assert rc == 0 and len(set().union(*got.values())) == 9                                # 8 rooms and the hub
+    (tmp_path / "b").rename(tmp_path / "first backups")                                     # they are named by the second
+    assert _install(m.path, tmp_path, monkeypatch, single)[0] == 0
 
 
 def _dist(root, name, files):

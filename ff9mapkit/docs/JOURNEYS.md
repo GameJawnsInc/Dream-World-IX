@@ -336,7 +336,9 @@ across mod folders):
    each other's `gEventGlobal` bits. A later journey starts at the next step of 1024 flags (16 rooms), so an earlier
    story can gain rooms without moving the numbers that saves of the later one hold. When a file has more rooms than
    there are flags (5952), a journey that no longer fits reuses the numbers of another one, and `lint-journey` says
-   which. Dialogue text blocks work the same way, from 20000 in steps of 100, and are never reused.
+   which. Dialogue text blocks work the same way, from 20000 in steps of 100, and are never reused. A deploy that would
+   give a room other numbers than its last build stops, because saves hold them: `--reflow-flags` accepts the new ones,
+   and the Workspace asks.
 3. **Cross-campaign link resolution.** After id assignment, point every forked warp into another campaign of the
    journey at that campaign's room (`auto_seam_links`), and the exits that a `[[journey.link]]` names at its `to`.
    This is the "EVF_EXIT → IC_ENT" warp. A door in a room you made already names the room's id, so it needs nothing.

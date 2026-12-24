@@ -14,6 +14,22 @@ REPO = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO / "ff9mapkit" / "examples" / "world_hub" / "journeys.toml"
 
 
+def test_the_repo_tool_can_accept_moved_flag_numbers(monkeypatch):
+    """The app runs tools/deploy_journey.py in a checkout. A deploy that moves saved numbers stops with "re-run with
+    --reflow-flags", and the tool answered that with "unrecognized arguments"."""
+    import importlib.util
+    path = REPO / "tools" / "deploy_journey.py"
+    if not path.is_file():
+        pytest.skip("an installed copy has no tools/")
+    spec = importlib.util.spec_from_file_location("deploy_journey_tool", path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    seen = []
+    monkeypatch.setattr(tool.deploy, "deploy_journey", lambda path, **kw: seen.append(kw["allow_reflow"]) or {"rc": 0})
+    assert tool.main(["j.toml", "--apply", "--reflow-flags"]) == 0 and tool.main(["j.toml", "--apply"]) == 0
+    assert seen == [True, False]
+
+
 def test_render_unified_revert_runs_in_reverse_order():
     txt = deploy._render_unified_revert(["a.py", "b.py", None], "x")
     ast.parse(txt)

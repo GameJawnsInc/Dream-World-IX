@@ -2392,7 +2392,8 @@ class Workspace(QMainWindow):
         # They build argv via editor.jobs and stream through run_job -> the bottom Output panel.
         self.build_deploy = BuildDoc(self.pal, REPO, run=self.run_job, problems=self._show_problems,
                                      on_coop=lambda: self.tabs.setCurrentWidget(self.coop_doc),
-                                     before_go=self._save_before_build, after_go=self._after_build_go)
+                                     before_go=self._save_before_build, after_go=self._after_build_go,
+                                     job_text=lambda: "".join(getattr(self, "_job_out", None) or []))
         self.tabs.addTab(self.build_deploy, "Build && Deploy")   # && -- a lone & is eaten as a mnemonic
         self.import_field = ImportDoc(self.pal, KIT, run=self.run_job, problems=self._show_problems,
                                       on_forked=self._import_forked,       # a clean fork auto-opens its project

@@ -31,7 +31,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   story-flag numbers. Installed as one folder, rooms of one story showed the other's lines and the deploy reported
   success; as separate folders, it stopped and told you to remove a folder it did not name. Every campaign in the file
   now has numbers of its own. If you have deployed such a file before, the next deploy stops once and asks for
-  `--reflow-flags`, because the numbers of the later stories change.
+  `--reflow-flags`, because the numbers of the later stories change. The Workspace asks you instead.
+- **Build & Deploy can go on when story-flag numbers move.** Moving or removing a room of a campaign that you have built
+  before stopped the build with "re-run with --reflow-flags". Nothing in the app could do that, and
+  `tools/deploy_journey.py` did not know the option. The app now asks, and goes on if you say so.
+- `deploy-campaign` says in one message why a campaign does not build. It printed a Python traceback.
 - `lint-journey` reports a story flag that two campaigns use for different things. The Workspace numbers the first
   chest of every campaign alike, so opening one counted as opening the other.
 - Rebuilding a campaign removes the files of a room you renamed. They stayed in the mod, and since the game finds rooms

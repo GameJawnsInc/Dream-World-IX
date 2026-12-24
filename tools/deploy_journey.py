@@ -63,11 +63,15 @@ def main(argv=None) -> int:
                     help="(single-folder) install even if the merged journey collides with another FolderNames folder")
     ap.add_argument("--hub-out", dest="hub_out", default=None,
                     help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
+    ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
+                    help="accept a campaign build that MOVES an existing member's story-flag window or text block "
+                         "(refused by default: saves made before it would read the wrong ones)")
     args = ap.parse_args(argv)
 
     report = deploy.deploy_journey(
         args.journeys, apply=args.apply, newgame=args.newgame, apply_links=args.apply_links,
         single_folder=args.single_folder, allow_collision=args.allow_collision, hub_out=args.hub_out,
+        allow_reflow=args.reflow_flags,
         backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")
     return report["rc"]
 

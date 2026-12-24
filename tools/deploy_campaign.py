@@ -99,7 +99,7 @@ def main(argv=None) -> int:
             out_dist=args.out_dist, allow_reflow=args.reflow_flags,
             backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")
     except DeployError as e:
-        print(str(e), file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         return 2
     return report["rc"]
 

@@ -374,7 +374,7 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
             backups_dir=provision.deploy_backups_dir(),
             reverts_dir=provision.deploy_reverts_dir())
     except DeployError as e:
-        print(str(e), file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         return 2
     return report["rc"]
 

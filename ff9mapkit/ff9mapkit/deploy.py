@@ -361,8 +361,12 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         dist_root = prebuilt_dist
     else:
         out_d = Path(out_dist) if out_dist else (target.parent / "dist")
-        info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
-                                text_block_base=text_block_base, joined=joined, allow_reflow=allow_reflow)
+        from .build import BuildError
+        try:
+            info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
+                                    text_block_base=text_block_base, joined=joined, allow_reflow=allow_reflow)
+        except (C.CampaignError, BuildError) as e:
+            raise DeployError(f"the campaign does not build, so nothing was installed: {e}") from e
         dist_root = Path(info["out"])
         for w in info["warnings"]:
             out("  warn:", w)

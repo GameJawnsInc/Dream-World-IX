@@ -25,6 +25,7 @@ from . import widgets
 from .. import prefs
 from ..editor import feedback as fb
 from ..editor import jobs
+from ..stamp import MOVES
 
 
 class BuildDoc(QWidget):
@@ -32,7 +33,7 @@ class BuildDoc(QWidget):
     ``shell.run_job`` (streams a subprocess to Output + posts a verdict); ``problems`` =
     ``shell._show_problems`` (the in-process Check verdict + problems list)."""
 
-    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None, after_go=None):
+    def __init__(self, pal, repo_root, *, run, problems, on_coop=None, before_go=None, after_go=None, job_text=None):
         super().__init__()
         self.pal = pal
         self._on_coop = on_coop        # shell nav: switch to the Co-op tab (a quiet header cross-link)
@@ -56,6 +57,7 @@ class BuildDoc(QWidget):
         # ...and its end-of-click hook: Build / Deploy has ended, whether or not a job started (the shell drops
         # the save's .bak notes a click that started nothing left queued -- shell._after_build_go)
         self._after_go = after_go
+        self._job_text = job_text or (lambda: "")      # what the job that just ended printed (_stream reads why it stopped)
         self.kind = "field"
         self.invalid_reason = ""                       # why the target is kind "invalid" (jobs.detect_kind says)
         self.plan = None                               # the campaign plan when kind == "campaign"
@@ -989,6 +991,12 @@ class BuildDoc(QWidget):
                 always()
             if then is not None and code == 0:
                 then()
+            if code != 0 and "--reflow-flags" not in argv and MOVES in self._job_text() and self._confirm(
+                    subject, "Some rooms would get other story-flag or dialogue numbers than they had in the last build. "
+                    "The Output lists them. Saves made before now would read the wrong ones: a chest could fill again, "
+                    "or a scene play again.\n\nGo on with the new numbers? With No, nothing changes."):
+                self._stream([*argv, "--reflow-flags"], cwd=cwd, subject=subject, ok_headline=ok_headline,
+                             ok_next=ok_next, field_id=field_id, then=then, always=always)
         if not self._run(argv, cwd=cwd, subject=subject, ok_headline=ok_headline, ok_next=ok_next,
                          field_id=field_id, on_finished=_fin):
             self._busy(False)                          # a job was already running; nothing started

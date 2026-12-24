@@ -115,6 +115,44 @@ def test_a_revert_job_is_not_a_deploy(win, app, tmp_path):
     assert win._deployed_target is None
 
 
+# A stand-in for `deploy-journey --apply`: it stops the way a build does when saved numbers would move.
+_MOVES = """
+import sys
+from ff9mapkit import stamp
+if "--reflow-flags" in sys.argv:
+    sys.exit(print("deployed", sys.argv[1:]))
+moved = stamp.StampDiff(moved_flags=[("CAVE_ROOM1", (8712, 8775), (9736, 9799))], total=1)
+sys.exit("ABORT (no game files touched): campaign cave does not build -- " + moved.refusal())
+"""
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_a_deploy_that_moves_saved_numbers_asks_and_goes_on(win, app, monkeypatch, answer):
+    """It said "re-run with --reflow-flags", and nothing in the app could do that."""
+    bd, asked, after = win.build_deploy, [], []
+    monkeypatch.setattr(bd, "_confirm", lambda title, text: asked.append((title, text)) or answer)
+    bd._stream([sys.executable, "-c", _MOVES, "j.toml", "--apply"], cwd=None, subject="Deploy journey",
+               ok_headline="Deployed", then=lambda: after.append("rewired"))
+    for _ in range(2 if answer else 1):                 # the second run starts as the first one ends
+        win.proc.waitForFinished(10000)
+    _wait_done(win, app)
+    assert len(asked) == 1 and "saves" in asked[0][1].lower() and "--" not in asked[0][1]
+    log = win.output.toPlainText()
+    assert ("deployed ['j.toml', '--apply', '--reflow-flags']" in log) is answer
+    assert after == (["rewired"] if answer else []) and bd.go.isEnabled()
+
+
+def test_any_other_stop_asks_nothing(win, app, monkeypatch):
+    bd = win.build_deploy
+    monkeypatch.setattr(bd, "_confirm", lambda *a: pytest.fail("nothing to ask"))
+    for code in ("import sys; sys.exit('ABORT: the hub does not build')", "print('ok')"):
+        bd._stream([sys.executable, "-c", code], cwd=None, subject="Deploy journey", ok_headline="Deployed")
+        _wait_done(win, app)
+    bd._stream([sys.executable, "-c", _MOVES.replace("--reflow-flags", "--never"), "--reflow-flags"], cwd=None,
+               subject="Deploy journey", ok_headline="Deployed")
+    _wait_done(win, app)                                # told once already: it is not asked again
+
+
 class _Pipe:
     def __init__(self, chunks):
         self.chunks = list(chunks)
