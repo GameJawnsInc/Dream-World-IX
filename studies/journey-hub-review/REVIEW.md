@@ -54,10 +54,10 @@ are then missing:
 - **Its folder and dialogue block.** With a hub installed on top, a room deployed alone into another folder does not show.
   The deploy says so and asks for the whole journey again, so every small change costs a whole journey deploy.
 
-*Fixed.* A room already found its journey for the way home (`journey._campaign_of`). Now it takes the names, the range and the
-dialogue block from there too (`campaign.MemberOf`), and all 28 rooms of the three campaigns in `studies/` come out the same
-alone and in the whole build. A deploy without a named folder goes where the game shows the room, and keeps the numbers that
-the game has it with. Three more bugs came up on the way and are fixed: the undo of such a deploy left a room that led to a
+*Fixed.* A room already found its journey for the way home (`journey._campaign_of`). Now it takes the names and the range from
+there too (`campaign.MemberOf`). A deploy without a named folder goes where the game shows the room, and keeps the flags and
+the dialogue block that the game has it with. Each of the hub's 26 rooms, deployed alone on top of the whole journey, changed
+no file. Three more bugs came up on the way and are fixed: the undo of such a deploy left a room that led to a
 black screen; two campaigns' shops in one folder lost those of the first; and the completion journal listed its chapters once
 per campaign. (ran)
 

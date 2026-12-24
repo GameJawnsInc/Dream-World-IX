@@ -414,7 +414,8 @@ class FieldProject:
     # What this room's campaign gives it (campaign.MemberOf), for a room that is loaded by itself. None: it is in no
     # campaign, or the campaign's own build has set all of that above.
     member: object = None
-    # The dialogue block that whoever deploys this room has chosen for it. It goes before the file's and the campaign's.
+    # The dialogue block that the deploy of this room alone has for it, before the one in its file: the one that somebody
+    # chose, or the one that the journey gave the room in that mod folder.
     block: int | None = None
     # Story flags that rooms outside this one set: for the check that a flag which something here waits for is set at all.
     external_settable: frozenset = frozenset()
@@ -504,19 +505,12 @@ class FieldProject:
     def text_block(self) -> int:
         """The field's mesID -- the ``field/<text_block>.mes`` key. Defaults to :func:`default_text_block`
         (the field's OWN id), NOT the old shared literal 1073. An explicit ``text_block`` wins, which is what keeps a
-        fork on its donor's real block. A room of a story that a hub offers has the number the story gives it
-        (:meth:`ff9mapkit.campaign.MemberOf.text_block`), also when it is built by itself."""
+        fork on its donor's real block. The build of a whole journey gives its rooms others
+        (:func:`ff9mapkit.campaign._remap_text_blocks`)."""
         if self.block is not None:
             return self.block
-        if self.story_block is not None:
-            return self.story_block
         tb = self.field.get("text_block")
         return int(tb) if tb is not None else default_text_block(self.id)
-
-    @property
-    def story_block(self) -> "int | None":
-        """The number that a story gives this room, for a room that is built by itself. None: it gives none."""
-        return self.member.text_block(self.field.get("id")) if self.member is not None else None
 
     @property
     def register_text_block(self) -> bool:
@@ -528,11 +522,10 @@ class FieldProject:
 
         Auto-true whenever the block is NOT a real shipping mesID, so the value and its registration can never
         drift apart -- that decoupling is the failure mode, not a convenience. An explicit
-        ``register_text_block`` still wins; the journey remap (:func:`campaign._remap_text_blocks`) sets it
-        explicitly, and a fork on its donor's real block correctly resolves False (already in MesDB)."""
-        if self.block is None and self.story_block is not None:
-            return True
-        explicit = self.field.get("register_text_block")
+        ``register_text_block`` still wins, for the block that the file names; the journey remap
+        (:func:`campaign._remap_text_blocks`) sets it explicitly, and a fork on its donor's real block correctly
+        resolves False (already in MesDB)."""
+        explicit = self.field.get("register_text_block") if self.block is None else None
         if explicit is not None:
             return bool(explicit)
         return not is_real_text_block(self.text_block)

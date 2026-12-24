@@ -127,10 +127,21 @@ def _into_slot(proj, FID, name, text_block, game, MOD_FOLDER) -> list:
     return _as_in_the_game(proj, game, MOD_FOLDER) if itself and proj.member is not None else []
 
 
+def _journeys_block(folder, room) -> "int | None":
+    """The dialogue block for ``room``, ``(id, name)``, deployed alone into a mod folder that has it from a journey. The
+    journey gave its rooms other blocks than their files say, and the game looks for the lines there until its next start.
+    None in every other folder: the block that the room's file says."""
+    rows = _stamp.members(folder) if (_stamp.read(folder) or {}).get("context") == "journey" else []
+    block = next((m.get("text_block") for m in rows if (m.get("id"), m.get("name")) == room), None)
+    # Two forks of one place share a block, and one file: with the lines of one room it would take the other's away.
+    shared = block is not None and any(m.get("text_block") == block for m in rows if m.get("id") != room[0])
+    return B.default_text_block(room[0]) if shared else block
+
+
 def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     """A room of a campaign, deployed as itself, keeps the story flags and the dialogue block that the game has it with.
-    They come from its place among the rooms of the campaign, so a room added before it moves them, and the other rooms in
-    the game and the saves go by the old ones until all of it is deployed again. Returns what to say; raises
+    The flags come from its place among the rooms of the campaign, so a room added before it moves them, and the other rooms
+    in the game and the saves go by the old ones until all of it is deployed again. Returns what to say; raises
     :class:`build.BuildError` when the room would keep the player's place where another story's is."""
     try:
         game = Path(find_game_path(game))
@@ -141,16 +152,10 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     rows = [m for f in dict.fromkeys([MOD_FOLDER, *folder_order(game)]) for m in _stamp.members(game / f)]
     others = [m for m in rows if m.get("id") != proj.id]
     there = next((m for m in rows if (m.get("id"), m.get("name")) == (proj.id, proj.name)), None)
-    # only a number that the story gives: one in the room's own file is the author's
-    block = proj.story_block if proj.block is None else None
     flags = proj.flag_base, proj.flag_base + proj.flags_per_field - 1
-
-    def free(number):                                      # another room's lines are under it: this one's own then
-        return B.default_text_block(proj.id) if any(m.get("text_block") == number for m in others) else number
-
-    if there is None:                                      # new in the campaign: the numbers may still be another room's
-        if block is not None:
-            proj.block = free(block)
+    if proj.block is None:
+        proj.block = _journeys_block(game / MOD_FOLDER, (proj.id, proj.name))
+    if there is None:                                      # new in the campaign: its flags may still be another room's
         rooms = {(m.new_id, m.name) for m in proj.member.plan.members}
         shared = next((m["name"] for m in others if (m.get("id"), m.get("name")) in rooms and m.get("flag_lo") is not None
                        and m["flag_lo"] <= flags[1] and flags[0] <= m["flag_hi"]), None)
@@ -164,15 +169,12 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
         raise B.BuildError(f"the game's copy of {story.name} is from before {path.name} had its stories in this order, so "
                            f"this room would keep the player's place where another story's is. Deploy the hub with its "
                            f"stories: ff9mapkit deploy-journey {path} --apply")
-    said = []
-    if there.get("flag_lo") is not None and (there["flag_lo"], there["flag_hi"]) != flags:
-        proj.flag_base, proj.flags_per_field = there["flag_lo"], there["flag_hi"] - there["flag_lo"] + 1
-        said.append(f"the story flags {there['flag_lo']}-{there['flag_hi']} (now {flags[0]}-{flags[1]})")
-    if block is not None and there.get("text_block") is not None and free(there["text_block"]) != block:
-        proj.block = free(there["text_block"])
-        said.append(f"the dialogue block {proj.block} (now {block})")
-    return [f"note: {proj.name} keeps {' and '.join(said)}, as in the game's copy of its campaign. The numbers in the "
-            f"campaign's files have moved since; the next deploy of the whole campaign brings them."] if said else []
+    if there.get("flag_lo") is None or (there["flag_lo"], there["flag_hi"]) == flags:
+        return []
+    proj.flag_base, proj.flags_per_field = there["flag_lo"], there["flag_hi"] - there["flag_lo"] + 1
+    return [f"note: {proj.name} keeps the story flags {there['flag_lo']}-{there['flag_hi']} (now {flags[0]}-{flags[1]}), as "
+            f"in the game's copy of its campaign. The numbers in the campaign's files have moved since; the next deploy of "
+            f"the whole campaign brings them."]
 
 
 def _not_shown(game, MOD_FOLDER, FID, name) -> str:
@@ -658,7 +660,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     if status_icon_lines:
         print(f"  + {len(status_icon_lines)} custom-status icon line(s) (Buff/DebuffIcon) -> RELAUNCH to apply")
     if message_file_lines:
-        if all(ml.strip() in _dp_pre for ml in message_file_lines):   # a redeploy re-adding its own line
+        # a redeploy re-adding its own lines: the block is registered, and the room was on it before
+        if all(ln.strip() in _dp_pre for ln in (*message_file_lines, info["dictionary"][0])):
             print(f"  = {message_file_lines[0]}  (unchanged since the last deploy: text edits reach the game on "
                   f"~ Reload field)")
         else:

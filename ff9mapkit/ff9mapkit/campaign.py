@@ -601,11 +601,6 @@ def apply_seed_blocks(raw: dict, blocks: dict) -> None:
             raw[block] = list(raw.get(block, [])) + list(rows)   # fork rarely has its own -> usually just sets them)
 
 
-def _text_window(blocks, base: int) -> dict:
-    """``{text block: its number in the journey's window from base}``, for the blocks of ALL rooms of a campaign."""
-    return {b: int(base) + i for i, b in enumerate(sorted(set(blocks)))}
-
-
 def _remap_text_blocks(projects, base: int) -> dict:
     """JOURNEY cross-campaign text-shadow cure: remap this campaign's dialogue text blocks into a DISJOINT custom
     mesID window ``[base, base + distinct_blocks)``. Each DISTINCT original block (the donor mesID, shared by
@@ -613,7 +608,8 @@ def _remap_text_blocks(projects, base: int) -> dict:
     (intra-campaign :func:`build._reconcile_mes` preserved) while no sibling campaign's window can collide. Marks
     each field for MesDB registration (``build_mod`` emits a DictionaryPatch ``MessageFile`` line so DataPatchers'
     FieldScene gate passes; the .mes ships at ``field/<remapped>.mes``). Returns ``{original: remapped}``."""
-    remap = _text_window([p.text_block for p in projects], base)
+    distinct = sorted({p.text_block for p in projects})
+    remap = {b: int(base) + i for i, b in enumerate(distinct)}
     for p in projects:
         fld = p.raw.setdefault("field", {})
         fld["text_block"] = remap[p.text_block]            # follows to the FieldScene textid + field/<id>.mes
@@ -630,20 +626,23 @@ def shared_flag_names(plan: CampaignPlan, joined) -> dict:
 
 class MemberOf:
     """What a campaign gives ONE of its rooms, for a room that is checked, built or deployed by itself: the flag names it
-    can use, the story flags its unnumbered scenes and events take, its dialogue block, and which flags the other rooms
-    set. The same as in :func:`build_campaign`: one save holds both builds of the room, and so may one mod folder."""
+    can use, the story flags its unnumbered scenes and events take, and which flags the other rooms set. The same as in
+    :func:`build_campaign`, for one save holds both builds of the room.
+
+    Not its dialogue block. A journey gives its rooms other blocks than their files say (:func:`_remap_text_blocks`), but
+    only in the mod folder that it is deployed into: ``deployfield`` reads the room's there. In any other folder they would
+    be the numbers of another journey's rooms too, for every file of journeys counts from the same one."""
 
     def __init__(self, plan: CampaignPlan, folder, i: int, joined):
         self.plan, self.folder = plan, Path(folder)
         self.journeys_file = joined.file if joined else None
-        self._i, self._joined = i, joined
+        self._joined = joined
         try:
             numbers = joined.numbers if joined else None
         except ValueError:                                 # too many rooms for the numbers there are: no build of that
             numbers = None                                 # file goes through, and its own check says so
         self.flag_base = (numbers[0] if numbers else plan.flag_base) + i * plan.flags_per_field
         self.flags_per_field = plan.flags_per_field
-        self._first_block = numbers[1] if numbers else None
         self.unread = ""                                   # why the campaign's table of flag names can't be used
         try:
             self.flag_names = shared_flag_names(plan, joined)
@@ -651,39 +650,10 @@ class MemberOf:
             self.flag_names, self.unread = {}, f"The table of shared flags in {self.folder.name}/campaign.toml: {e}"
 
     @cached_property
-    def _rooms(self) -> list:
-        """Every room's tables, by place in the campaign. One that can't be read stands with its id alone."""
-        found = {i: raw for i, _m, raw in _member_tomls(self.plan, self.folder)}
-        return [found.get(i, {"field": {"id": m.new_id}}) for i, m in enumerate(self.plan.members)]
-
-    @cached_property
-    def _blocks(self) -> list:
-        from .build import default_text_block
-        fields = [raw.get("field") or {} for raw in self._rooms]
-        return [int(f["text_block"]) if f.get("text_block") is not None else default_text_block(int(f["id"]))
-                for f in fields]
-
-    def text_block(self, field_id: int) -> "int | None":
-        """The dialogue block that the journey gives this room, or None when it gives none. A copy in a test slot
-        (another ``field_id``) has the slot's own: with the room's it would replace the room's lines in the game. For the
-        same reason a room that shares its block (forks of one place) has one of its own when it is alone, its id."""
-        if self._first_block is None:
-            return None
-        try:
-            if int(self._rooms[self._i]["field"]["id"]) != int(field_id):
-                return None
-            mine = self._blocks[self._i]
-            if self._blocks.count(mine) > 1:
-                return int(field_id)
-            return _text_window(self._blocks, self._first_block)[mine]
-        except (KeyError, TypeError, ValueError):          # a room of the campaign has no usable id or block: its own
-            return None                                    # check says so, and the campaign is not built until then
-
-    @cached_property
     def settable(self) -> frozenset:
         """The story flags that some room of the campaign sets, and those the whole journey shares."""
         out = set(self._joined.flag_names.values()) if self._joined else set()
-        for raw in self._rooms:
+        for _i, _m, raw in _member_tomls(self.plan, self.folder):
             try:
                 resolve_project_flags(raw, self.flag_names)
             except _ROOM_ERRORS:                           # a name that nothing defines: that room's own check says so

@@ -61,14 +61,16 @@ Built and tested without the game. Nobody has played it yet.
 
 ### Fixed — one room by itself
 
-- **A room that you check or deploy by itself knows its campaign.** It gets the shared flags, its story flags and its
-  dialogue block from the `campaign.toml` and the `journeys.toml` around it, so it is the same room that the campaign
-  builds. A room that used a shared flag was refused before (`unknown flag name`). Scenes that name no flag used the same
-  one in every room, so one of two such scenes never played. And in a journey the room's lines went where the game did not
-  look for them.
-- **It keeps the numbers that the game has.** When rooms were added since the whole campaign was deployed, the numbers of the
-  others move. Your saves go by the old ones, so a room deployed alone stays on those until the next whole deploy, and the
-  deploy says so.
+- **A room that you check or deploy by itself knows its campaign.** It gets the shared flags and its story flags from the
+  `campaign.toml` and the `journeys.toml` around it, so it is the same room that the campaign builds. A room that used a
+  shared flag was refused before (`unknown flag name`). Scenes that name no flag used the same one in every room, so one of
+  two such scenes never played.
+- **It keeps the numbers that the game has.** In a journey's mod folder its lines stay in the dialogue block that the journey
+  gave it. They went into the room's own block, where the game looked only after a restart. And when rooms were added since
+  the whole campaign was deployed, the story flags of the others move. Your saves go by the old ones, so a room deployed
+  alone stays on those until the next whole deploy, and the deploy says so.
+- A deploy that puts a room on another dialogue block asks for a restart, also when the mod folder already has that block. It
+  said that **~ → Reload field** was enough, and the room had no lines.
 - **It goes where the game shows it.** A journey in a mod folder above `FF9CustomMap` has a copy of every room, and a room
   deployed alone went below that and did not show. Unless you name a folder, it now goes into the one that the game shows
   it from. The Workspace does the same with **Deploy at its own id**, and **Install to game** is off for such a room.
