@@ -118,5 +118,3 @@ should take from it is in planning-ff9-zones, references/stock-zones.md.
 - **Lint calls a camera steeper than 50 degrees or looking up unlike the game's** (`ff9mapkit/ff9mapkit/scene/cam.py`,
   `pitch_warning`; also said in `studies/aerie-campaign/blockout/rooms.py`). Measured over all 674 backgrounds, 207 are outside
   0 to 50.
-- **`lint-campaign` sees no doors in Highgale**: its `campaign.toml` has no `[[edge]]` rows. `zone.py rooms` writes them for a
-  new zone.

@@ -1,6 +1,21 @@
 # Journeys, campaigns, fields and the hub: review and proposals
 
-**Status:** review only, 2026-12-24, at `513e44fe`. No kit code was changed, and nothing was played in the game.
+**Status:** written 2026-12-24, at `513e44fe`. The bugs (A1 to A7, B1 and C1 to C5) have since been fixed; the table below
+says how. The fixes are tested without the game and have not been played. The rest of the text, its line numbers included,
+describes the kit before them.
+
+| Finding | What the kit does now | Commit |
+|---|---|---|
+| A1 | every command that makes a hub writes the same whole starting state, and `lint-journey` names a key nothing reads | `9a3ff573` |
+| A2, A5 | the hub's menu sets the starting state once, at the pick, for each journey by itself; with New Game straight into the story, its first room does it, once per save | `b053f8d0` |
+| A3, C2 | two campaigns with a same-named room are refused, and new campaigns get ids, a folder and room names of their own | `6654c1c6` |
+| A4 | every campaign of a `journeys.toml` has its own flags and dialogue ids | `233fd7dd` |
+| A6, A7 | New Game only goes to a room that is deployed, and no room can have id 16000 | `e1870f09` |
+| B1 | an ordinary door joins two campaigns, and a `[[journey.link]]` that can do nothing says so | `a62dea0c` |
+| C1 | the Map and the checks read the doors in the rooms' own files | `01c86f93` |
+| C3 | `lint-campaign`, `lint-journey` and the app's Check look at every room as its build does | `12664607` |
+| C4 | the New Game line reads the entry the game uses, in whichever folder it is, and `newgame` replaces it there | `cf3cb6aa` |
+| C5 | the app calls a fork a fork, and your own rooms your own | `4712ee89` |
 
 **How each finding was checked** (the tag at its end):
 
@@ -307,8 +322,8 @@ One tutorial closes the gap: S8, *Give your stories a hub*, after S7.
 
 Each step ships alone and gets one check in the game.
 
-1. **Make today's tools tell the truth:** A1 to A3, A5 to A7 and C1 to C5. All small. The probe should turn to GONE.
-2. **Let journeys live together:** a range per journey (A4), and doors between campaigns (B1).
+1. **Make today's tools tell the truth:** A1 to A3, A5 to A7 and C1 to C5. All small. The probe should turn to GONE. *Done.*
+2. **Let journeys live together:** a range per journey (A4), and doors between campaigns (B1). *Done.*
 3. **Start cards and the hub room**, with the converter.
 4. **The way back, finished marks and Continue.**
 5. **The app pages, tutorial S8 and the two reference pages.**

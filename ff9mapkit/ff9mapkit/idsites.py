@@ -142,6 +142,8 @@ def ways(raw) -> list:
         what, key = WAY_NAMES.get(site, ("script", None))
         ent = row.get(key, above.get(key) if site == _LATER else None) if key else None
         if not isinstance(ent, int) or isinstance(ent, bool):
-            ent = 0 if what == "door" and key else None        # a [[gateway]] always writes one
+            # a [[gateway]] always writes one; a `later` row does not say while its door has no `to` (its scene.toml
+            # half is not written yet)
+            ent = 0 if what == "door" and key and (site != _LATER or "to" in above) else None
         out.append(Way(what, dest, ent, site == _LATER or any(k in r for r in (row, above) for k in _GATES)))
     return out

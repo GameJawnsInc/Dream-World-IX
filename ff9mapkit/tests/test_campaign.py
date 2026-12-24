@@ -996,13 +996,14 @@ def test_the_rooms_own_doors_decide_how_they_connect(tmp_path):
     rooms = {"HUB": f"[[gateway]]\nto = 6001\nentrance = 3\n{zone}"                        # the row says entrance 1
                     '[[choice]]\nnpc = "Boatman"\noptions = [{ text = "Row out", warp = 6002 }, { text = "Stay" }]\n',
              "HALL": f"[[gateway]]\nto = 6001\nentrance = 9\n{zone}",                       # it leads back into itself
-             "ISLE": '[[gateway_carry]]\nbin = "ISLE.gateway3.bin"\nretarget = { 301 = 6001 }\n'}   # a fork's door: no entrance here
+             "ISLE": '[[gateway_carry]]\nbin = "ISLE.gateway3.bin"\nretarget = { 301 = 6001 }\n',   # a fork's door: no entrance here
+             "PIER": '[[gateway]]\nname = "out"\nlater = [{ requires_flag = 9000, to = 6001 }]\n'}   # half a door: a planned room
     plan = campaign.CampaignPlan(
         name="ICE", mod_folder="M", id_base=6000, flag_base=campaign.FIRST_SAFE_FLAG, flags_per_field=64, entry_name="HUB",
         entry_entrance=0, seams=[], members=[campaign.Member(0, 6000 + i, n, "editable", 11, "", f"{n}/{n}.field.toml", False)
                                              for i, n in enumerate([*rooms, "GONE"])],
         edges=[{"frm": a, "to": b, "entrance": e, "story_conditional": False} for a, b, e in
-               (("HUB", "HALL", 1), ("HALL", "ISLE", 1), ("ISLE", "HALL", 7), ("GONE", "HUB", 4))])
+               (("HUB", "HALL", 1), ("HALL", "ISLE", 1), ("ISLE", "HALL", 7), ("PIER", "HALL", 5), ("GONE", "HUB", 4))])
     for i, (name, body) in enumerate(rooms.items()):
         (tmp_path / name).mkdir()
         (tmp_path / name / f"{name}.field.toml").write_text(f'[field]\nid = {6000 + i}\nname = "{name}"\n{body}', encoding="utf-8")
@@ -1012,8 +1013,9 @@ def test_the_rooms_own_doors_decide_how_they_connect(tmp_path):
         "HUB": [("HALL", 3), ("ISLE", None)],          # the door as it is now, and the boatman's row, which names no entrance
         "HALL": [],                                    # its old door to ISLE is gone, and one into itself leads nowhere
         "ISLE": [("HALL", 7)],                         # the fork's entrance is only in campaign.toml
+        "PIER": [("HALL", 5)],                         # so is this one, until the room's scene.toml places the door
         "GONE": [("HUB", 4)]}                          # no file to read: the row is all there is
-    assert g.unreachable == ["GONE"] and g.dead_ends == ["HALL"]
+    assert g.unreachable == ["PIER", "GONE"] and g.dead_ends == ["HALL"]
     text = campaign.render_graph(campaign.load_campaign(tmp_path / "campaign.toml"))
     assert "    -> ISLE\n" in text and "(was 0)" not in text
 

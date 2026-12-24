@@ -338,6 +338,14 @@ def defaults(root):
 
 def map_doors(root):
     """C1. Doors the author drew, as the campaign's Map and lint see them."""
+    def drawn(folder, plan):
+        """(room, room) for every [[gateway]] in the rooms' own files, read here and not by the code under test."""
+        rooms, flags = {m.new_id: m.name for m in plan.members}, {f["name"]: f["index"] for f in plan.flags}
+        ways = [(m.name, rooms.get(row.get("to"))) for m in plan.members
+                for g in B.FieldProject.load(folder / m.toml_rel, flag_names=flags).raw.get("gateway", [])
+                for row in (g, *g.get("later", []))]
+        return {(a, b) for a, b in ways if b and a != b}
+
     d = campaign(root, "two", 6300, ["PORCH", "HALL"], doors={"PORCH": 6301, "HALL": 6300})
     g = C.campaign_graph(C.load_campaign(d / "campaign.toml"))
     said = [f"new campaign with a door each way: {len(g.unreachable)} of 2 rooms 'unreachable'"]
@@ -347,11 +355,11 @@ def map_doors(root):
         path = ROOT / rel / "campaign.toml"
         if path.is_file():
             plan = C.load_campaign(path)
-            g, before = C.campaign_graph(plan), len(plan.edges)
-            C.sync_gateway_edges(plan, path.parent)                         # in memory only: nothing is saved
-            said.append(f"{name}: {len(plan.members)} rooms, {before} connections shown, "
-                        f"{len(plan.edges) - before} missing, {len(g.unreachable)} 'unreachable'")
-            bad = bad or len(plan.edges) != before
+            g, doors = C.campaign_graph(plan), drawn(path.parent, plan)
+            missing = doors - {(n.name, e["to"]) for n in g.nodes for e in n.out_edges}
+            said.append(f"{name}: {len(plan.members)} rooms, {len(doors)} connected pairs in their files, "
+                        f"{len(missing)} not shown, {len(g.unreachable)} 'unreachable'")
+            bad = bad or bool(missing)
     return bad, "; ".join(said)
 
 

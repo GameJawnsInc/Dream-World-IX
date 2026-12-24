@@ -263,8 +263,9 @@ def written_here(zone):
 
 
 def campaign_toml(zone):
-    """The kit's own commands read a campaign.toml. The doors are in it as [[edge]] rows: without them lint-campaign calls
-    every room but the first unreachable."""
+    """The kit's own commands read a campaign.toml. The doors are in it as [[edge]] rows, as the plan has them. The kit follows
+    the doors in the rooms' own files (the scene.toml that ``hm.py wire`` writes places them) and asks these rows for what a
+    file does not say yet: which doors turn, and the entrance that a turned door arrives by."""
     made = [k for k in zone.rooms if zone.file(k, "toml").is_file()]
     first = zone.entry if zone.entry in made else made[0]
     out = [GENERATED, "#", "# A folder of its own on purpose: deploy-campaign replaces the whole mod folder it is given. While the zone is being made,",

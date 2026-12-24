@@ -9,11 +9,13 @@
 | Choice gate flags | 14744+ (single-field; `flags.AUTO_CHOICE_BASE`) | `content/choice.py` | single-field default (authored-flag skip); campaign → member `base+32..` | GLOB / save |
 | on_entry once-flags | 14784+ (single-field; `flags.AUTO_ONENTRY_BASE`) | `content/onentry.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
 | [ate] availability flag | 14824+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
-| Campaign flags | **8712+** (`FIRST_SAFE_FLAG`), 64/field | `campaign.py` | per-member `flag_base+i*K`, lint-bounded | GLOB / save |
+| Campaign flags | **8712+** (`FIRST_SAFE_FLAG`), 64/field | `campaign.py` | per-member `flag_base+i*K`, lint-bounded; a journey file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
+| Journey start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit, only for `deploy-journey --newgame entry` | GLOB / save |
 | Choice mask scratch | byte 2040 (bits 16320+) | `content/region.py` (`MASK_SCRATCH_IDX`) | campaign-global | GLOB / save |
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
 | Battle scenes | 1–177 real · 200+ mint | `battle/build.py` (`_REAL_BBG_MAX`) | manual | static reg |
 | Text block (mesId) | default = the field's own id (a fork keeps its donor's block) | `build.py` (`default_text_block`) | per-field, auto-registered | static reg |
+| Text blocks of a journey's campaigns | 20000+, one per member, each journey at a step of 100 | `journey.py` (`TEXT_BLOCK_BASE`) | per-campaign window, assigned at deploy | static reg |
 | TXID (per line) | 500+ | `content/text.py:23` | per-field, `base+i` | static reg |
 | Worldmap locations | 9000–9012 (engine-reserved) | `eventscan.py:27` | not allocatable | engine |
 | The ending | field id 16000 (engine-reserved: a warp to it plays the ending) | `pack.py` (`ENDING_ID`) | not allocatable | engine |
@@ -24,7 +26,8 @@ Band notes:
 - **Why `FIRST_SAFE_FLAG` = 8712:** everything below it is written by ordinary play — bits
   8192–8367 are stock Mognet mailbox slot bytes, 8376–8511 the Mognet GIVE/READ lock tables, and
   8512–8711 the read-mail payload bytes (whole-byte-written at any real moogle) — so a kit flag
-  there corrupts real letter state; 8712 (byte 1089) is the first clear bit.
+  there corrupts real letter state; 8712 (byte 1089) is the first clear bit. The one gap in that run,
+  bits 8592–8631, is the kit's own: the outpost word (8592–8607) and the journey start marker (8608).
 - **Campaign flags:** each member gets its own `flag_base + i*K` block (packed cutscene `+0`,
   events `+1..+31`, choices `+32..+63`), so two members' auto-allocated once-flags can never
   share a bit; `lint_campaign` errors on any member block or explicit flag inside the Mognet

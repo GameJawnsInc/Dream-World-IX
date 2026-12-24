@@ -43,10 +43,14 @@ entry = 4100                            # where it warps: a campaign's entry fie
 set_scenario = 2500                     # optional: story progress set before the warp (2500 = Ice Cavern)
 ```
 
-A journey through several campaigns adds `campaigns = [...]` and a `[journey.seed]` block (starting party,
-items and story progress). The game's own warps between those campaigns connect themselves at deploy; a
-`[[journey.link]]` row is only for sending one somewhere else. See
-[JOURNEYS.md](../JOURNEYS.md#2-schema--journeystoml).
+A journey through several campaigns adds `campaigns = [...]`, and it can have a `[journey.seed]` block
+(starting party, items and story progress). The hub sets the story progress and the party once, when the
+player picks the journey.
+
+Rooms you made lead from one campaign to the next through an ordinary door: a `[[gateway]]` whose `to` is the
+id of a room in the other campaign. In forked regions the game's own warps between the campaigns connect
+themselves at deploy, and a `[[journey.link]]` row is only for sending one somewhere else. See
+[JOURNEYS.md](../JOURNEYS.md#how-one-campaign-leads-to-the-next).
 
 The kit can also write a starting file that follows FF9's disc 1 story:
 
@@ -63,8 +67,9 @@ ff9mapkit lint-journey journeys.toml                        # check the file
 ff9mapkit assemble-journey journeys.toml --extract-camera   # check it, then write hub.field.toml
 ```
 
-`lint-journey` checks that the entries and links lead to real fields, and that no two campaigns use the
-same field ids or story flags. All installed mods share one set of ids.
+`lint-journey` checks every campaign's fields as the build does, that the doors, entries and links lead to
+real fields, and that no two campaigns use the same field ids, field names or story flags. All installed
+mods share one set of ids.
 
 `--extract-camera` copies the backdrop's camera from your game into the kit's cache. The hub needs it to
 build. `deploy-journey --apply` does this for you.
@@ -83,8 +88,8 @@ installs the hub. The journey above has no `campaigns`. It points at a field you
 A plain `--apply` leaves New Game alone:
 
 - `--newgame hub` starts New Game in the hub.
-- `--newgame entry` skips the menu and starts in the journey's entry field. It works only when the file
-  has a single journey.
+- `--newgame entry` skips the menu and starts in the journey's entry field, which then sets the journey's
+  starting state itself. It works only when the file has a single journey.
 
 Add the mod folders it prints to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`. Keep
 the printed order, with the hub's folder first, and use the same order in both lists. The launcher

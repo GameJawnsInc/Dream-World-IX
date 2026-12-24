@@ -200,8 +200,8 @@ ff9mapkit deploy <campaign>/<LEAKING>/<LEAKING>.field.toml      --id <leaking-id
 ```
 
 Record the appended member in the campaign (right-click the campaign root → **Add existing field…**, or
-`ff9mapkit add-field <campaign.toml> --existing <field.toml>`; add its `[[edge]]`s by hand) so a future stable-id
-re-fork keeps it. This is the template for plugging any single missed cross-zone field on a *live* campaign.
+`ff9mapkit add-field <campaign.toml> --existing <field.toml>`; its doors are read from its `field.toml`) so a future
+stable-id re-fork keeps it. This is the template for plugging any single missed cross-zone field on a *live* campaign.
 
 ---
 
@@ -236,7 +236,8 @@ mode   = "native"                     # "borrow" (area >= 10) | "native" (area <
 toml   = "IC_ENT/IC_ENT.field.toml"   # relative to campaign.toml
 # needs_export = true                 # set when the field had no usable background atlas
 
-# The connected graph as NAMED edges; each row mirrors a retargeted [[gateway]] in the member's field.toml.
+# The doors import-chain found in the real scripts, by room name. You don't write these: a room's own field.toml
+# says where its doors lead (see below).
 [[edge]]
 from     = "IC_ENT"
 to       = "IC_STP"
@@ -263,7 +264,7 @@ name  = "ice_path_unlocked"
 index = 9600
 ```
 
-`[[edge]]`/`[[seam]]` are the campaign's authoritative graph (validated in §4). Each member `field.toml` still carries its own `[[gateway]]` blocks (what `build` actually compiles); the campaign edges are the cross-field *truth* the lint checks them against. A per-member flag is declared in that member's `field.toml`, not here; only campaign-shared flags are top-level `[[flag]]` rows.
+**The doors are read from the rooms' own files.** The Map, `lint-campaign` and `lint-journey` look at each member's `field.toml` (and `scene.toml`), which is what `build` compiles, so a door you add, move or delete there shows at once. `[[edge]]` rows are what `import-chain` read in the real game's scripts. They only fill in what a file cannot say: the arrival entrance of a door that a fork carries as it was, or the doors of a room whose file cannot be read. For rooms of your own, write no `[[edge]]` rows. A `[[seam]]` declares a way out to a field the campaign does not have. A per-member flag is declared in that member's `field.toml`, not here; only campaign-shared flags are top-level `[[flag]]` rows.
 
 `mod_folder` is where the campaign deploys: `deploy-campaign` uses `--mod-folder` when you type it, otherwise this value (`FF9CustomMap` when the key is absent). `import-chain` writes it from its own `--mod-folder`, else `.ff9deploy.toml`, else `FF9CustomMap-ow`. The deploy replaces that whole folder (§5.2), so give each campaign a folder of its own.
 
@@ -360,8 +361,9 @@ The 13 members, all `mode = "native"`, ids 4100–4112 in BFS order: IC_ENT (300
 ### 4.3 Cross-field lint
 
 `lint_logic` (`build.lint_logic`) validates flags WITHIN one field only (dangling `requires_flag`, once-base collisions, dup names). `campaign.lint_campaign` is the campaign-level validator (auto-run by `build-all`; errors abort, warnings advise) that asserts, before `build_mod` writes the DictionaryPatch:
-- every `[[edge]] to` / `[[seam]]` / `[[ladder]] top_field` resolves to a member (or is an explicit seam);
+- every way out of a room (a `[[gateway]]`, a menu's warp, a ladder, a cutscene, a fork's own warp) leads to a member, to a declared `[[seam]]`, to a room of another campaign in the same journey, or to a real FF9 field (a warning: it leaves the campaign), and every `[[edge]]` names members;
 - ids are distinct and in range;
+- with `lint-campaign`, `lint-journey` and the Workspace's **Check**, each room is also checked the way its own build starts, so a room the build would refuse is reported there;
 - every cross-field `requires_flag` (a gated edge/NPC) is `set_flag` by **some** member — and ideally by one reachable *earlier* in the entry-rooted graph (an edge gated by flag N whose producer isn't in the imported set = a permanently-locked door). The §6 open question — auto-pull producers vs warn — defaults to **warn**, mirroring the linter's existing philosophy;
 - no two members write the same flag index unintentionally (the root-cause check, now cross-field);
 - distinct `text_block` per member (default 1073 is fine *because each custom field owns its own `.mes` at that block in its own mod folder* — but two members sharing a block in one folder would overwrite dialogue; worth a campaign assert). `lint_logic`'s `settable` vs `need_set` clash check (`build.lint_logic`) is the template.
@@ -410,7 +412,7 @@ Target folder: `--mod-folder` when you type it (before or after the verb), other
 
 ### 5.3 New-Game entry
 
-`tools/deploy_campaign.py` wires New Game via the proven `retarget_newgame_warp.py` — a **direct field-70 opening-override retarget**. `NewGame()` is stock and drops you at `fldMapNo` 70, so field 70 IS the real New-Game field; the deploy byte-patches the shared `FF9CustomMap` field-70 opening override `EVT_ALEX1_TS_OPENING` so its `Field()` literal points straight at the campaign's entry id. Route: **New Game → field 70 → `Field(entry)`** (direct retarget, no intermediary). A self-seeding verbatim chain bakes its own party/beat via `[startup]`/`[party]` (story_flags' starting-state capstone), so the entry field needs no party-creating hop. This **supersedes** the old field-100-hop `newgame_warp.py` (whose field-100 injection site doesn't exist on every install); `--stock` is a deprecated no-op (`argparse.SUPPRESS`, ignored — the field-70 retarget is universal). Reversible: backs up the 7-lang field-70 override + writes a revert; `revert_campaign.py` undoes the folder snapshot AND the warp.
+`deploy-campaign` wires New Game by a **direct field-70 opening-override retarget** (`newgame.py`). `NewGame()` is stock and drops you at `fldMapNo` 70, so field 70 IS the real New-Game field; the deploy patches the override of its script, `EVT_ALEX1_TS_OPENING`, in every `FF9CustomMap*` mod folder, so that the `Field()` literal points straight at the campaign's entry id. When the folder replace has wiped the override, or the only one is in a folder that the game does not load, it makes a new one from the stock script in the campaign's own folder. Route: **New Game → field 70 → `Field(entry)`** (direct retarget, no intermediary). A self-seeding verbatim chain bakes its own party/beat via `[startup]`/`[party]` (story_flags' starting-state capstone), so the entry field needs no party-creating hop. This **supersedes** the old field-100-hop `newgame_warp.py` (whose field-100 injection site doesn't exist on every install); `--stock` is a deprecated no-op (`argparse.SUPPRESS`, ignored — the field-70 retarget is universal). Reversible: backs up the 7-lang field-70 override + writes a revert; `revert_campaign.py` undoes the folder snapshot AND the warp.
 
 ### 5.4 Worktree / FolderNames / distinct-id constraints
 

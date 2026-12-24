@@ -209,10 +209,10 @@ extra (UnityPy).
 | command | what it does |
 |---|---|
 | `new-campaign <dir>` / `add-field <camp>` | Create an empty campaign / add a member: a blank room (`--name`), a fork of a real field (`--source`), or a field you already made, at its own id (`--existing <field.toml>`). |
-| `build-all <camp>` / `lint-campaign <camp>` | Compile / validate a `campaign.toml`. `build-all --newgame` also writes the New Game entry into the output folder, so a zip of it starts New Game in the campaign. |
+| `build-all <camp>` / `lint-campaign <camp>` | Compile / check a `campaign.toml` and its rooms. `lint-campaign` checks each room as the build does and follows the doors in the rooms' own files. `build-all --newgame` also writes the New Game entry into the output folder, so a zip of it starts New Game in the campaign. |
 | `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) in one verified transaction. Dry-run unless `--apply`. |
 | `gen-hub <journeys>` | Generate a World-Hub selector field from a `journeys.toml`. |
-| `lint-journey` / `assemble-journey` | Validate / assemble a multi-campaign journey (the namespace guarantee). |
+| `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the journey, then write its hub field. |
 | `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |
 | `deploy-campaign <camp>` | Reversibly install a built campaign + wire New Game (dry-run by default; `--apply`). |
 | `deploy-journey <journeys>` | Deploy a journey: campaigns + links + hub, one revert (dry-run by default; `--apply`). |

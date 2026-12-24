@@ -499,7 +499,7 @@ The build lints each `pos` against the walkmesh like the spawn. Entering with an
 no row (including a fresh New-Game/debug-menu warp) uses `[player] spawn` — the rows are pure overrides, so a
 field without them is byte-identical to before.
 
-Coverage is audited automatically. `lint-campaign` (and journey lint) walks the campaign's edge graph and
+Coverage is audited automatically. `lint-campaign` (and journey lint) reads the doors of every room and
 warns when several doors arrive at a member with distinct entrances but no rows (every door lands on one
 spawn), when sources all write the same entrance (the destination can't tell them apart), when an inbound
 entrance has no row (falls through to the default), and when a row's entrance is never routed (a typo).

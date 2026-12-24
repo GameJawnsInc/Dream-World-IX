@@ -83,9 +83,9 @@ ff9mapkit lint-campaign campaign\ice\campaign.toml
 ff9mapkit build-all campaign\ice\campaign.toml --out dist\ice
 ```
 
-`lint-campaign` checks that every door leads to a real field, and that the fields' ids are valid and all
-different. `build-all` builds every field into one mod folder. Use it to check the build or to make a
-folder to share. The deploy below does its own build.
+`lint-campaign` checks each field as the build does, that every door leads to a real field, and that the
+fields' ids are valid and all different. `build-all` builds every field into one mod folder. Use it to
+check the build or to make a folder to share. The deploy below does its own build.
 
 ## 5. Deploy and wire New Game
 

@@ -30,7 +30,8 @@ shape -- ONE ``journeys.toml`` whose ``[[journey]]`` rows are EITHER::
     [journey.seed]                      # the save this journey starts with: the hub's menu sets it at the pick
     scenario  = 0
     party     = ["Zidane", "Vivi"]
-    [[journey.link]]                    # how one campaign hands off to the next (the cross-campaign warp)
+    [[journey.link]]                    # only to send an exit of a FORKED room somewhere else: the game's own warps wire
+    #                                     themselves at deploy, and a room you made has a [[gateway]] to the other campaign
     from = { campaign = "evil_forest", field = "EVF_EXIT" }   # the boundary member (an out-of-chain seam)
     to   = { campaign = "ice_cavern",  field = "IC_ENT" }     # the next campaign's entry member
 

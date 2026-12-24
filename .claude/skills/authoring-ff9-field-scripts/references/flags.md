@@ -71,7 +71,9 @@ A `[[flag]]` is just a name→bit alias on the ONE global array. Table quoted ve
 
 > **campaign-shared is the workhorse** (a campaign is a self-contained arc; cross-arc progression usually rides the scenario counter); reach for journey-global only for a flag genuinely read across campaigns.
 
-A `[journey.seed] flags` entry uses the `[startup]` DICT format `[{ flag = "name", value = 1 }]`, NOT a bare name list.
+A `[journey.seed] flags` entry uses the `[startup]` DICT format `[{ flag = "name", value = 1 }]`, NOT a bare name list. The
+hub's menu writes them once, at the pick (`ff9mapkit/docs/JOURNEYS.md`, "The starting state"); a field's own `[startup]` runs at
+every entry.
 
 ## Pointers
 
