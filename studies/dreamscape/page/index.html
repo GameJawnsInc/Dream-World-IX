@@ -155,19 +155,22 @@ footer p { max-width: 46em; }
 @media (min-width: 720px) {
   .known .cols { grid-template-columns: 1fr 1fr; }
 }
-@media (min-width: 1280px) {
-  .hero { grid-template-columns: minmax(344px, 1fr) minmax(0, var(--wide)); gap: 0 38px; padding-top: 30px; --wide: calc(62vh * 398 / 224); }
+@media (min-width: 1000px) {
+  .hero { grid-template-columns: 292px minmax(0, 1fr); gap: 0 30px; padding-top: 30px; }
+  .hero h1 { font-size: 46px; }
   .hero .words { align-self: center; padding-bottom: 20px; gap: 18px; }
   .hero .frame { max-width: none; align-self: end; }
   .under { display: none; }
-}
-@media (min-width: 1000px) {
   .layers .wide { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.9fr); }
   .film .wide { grid-template-columns: minmax(260px, 1fr) minmax(0, 2.6fr); }
   .round .wide { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
   .ring { margin: 0 0 0 -4%; width: 104%; }
 }
-@media (max-width: 1279px) {
+@media (min-width: 1280px) {
+  .hero { grid-template-columns: minmax(344px, 1fr) minmax(0, var(--wide)); gap: 0 38px; --wide: calc(62vh * 398 / 224); }
+  .hero h1 { font-size: 52px; }
+}
+@media (max-width: 999px) {
   .hero .words .how { display: none; }
   .under { display: grid; gap: 14px; }
 }
@@ -304,7 +307,7 @@ footer p { max-width: 46em; }
         <h3>Checked on the finished files</h3>
         <ul>
           <li>In 320 views along the whole road, on both nights, there is no gap in the picture.</li>
-          <li>People go behind what stands in front of them, and never show through it.</li>
+          <li>At 1,721 places to stand, people go behind what is in front of them.</li>
           <li>The toolkit's checks find no error in the room.</li>
           <li>Nine moments as this page draws them match the preview that the room was built with.</li>
         </ul>
@@ -358,7 +361,7 @@ footer p { max-width: 46em; }
   const stage = $("#stage"), load = $("#load"), sees = $("#sees"), pin = $("#pin"), road = $("#road"), way = road.firstElementChild;
 
   // on a narrow page the tools stand under the road
-  const tools = $("#tools"), wide = matchMedia("(min-width: 1280px)");
+  const tools = $("#tools"), wide = matchMedia("(min-width: 1000px)");
   const place = () => (wide.matches ? $(".hero .words") : $(".under")).append(tools);
   wide.addEventListener("change", place);
   place();

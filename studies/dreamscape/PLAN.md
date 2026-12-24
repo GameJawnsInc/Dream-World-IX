@@ -83,18 +83,20 @@ dolls, not the game's models. The film's labels are set in Figtree and Caprasimo
 
 `python3 checks.py` (a minute), on the files that ship: no window anywhere in either night with a hole in it; the quilt below shows
 through the hole and nowhere else; no layer ever shows the edge where it was cut off; the parts laid together are the picture they
-came from; nobody is drawn over something nearer or behind something farther; whoever has walked up against the edge beside a thing to
-look at stands in its zone. 255 overlays, one fewer than the engine can hold.
+came from; nobody is drawn over something nearer (but for 0.003 % of a figure, at edges) or behind something farther; whoever has
+walked up against the edge beside a thing to look at stands in its zone. 255 overlays, one fewer than the engine can hold.
 `ff9mapkit lint` has two warnings, both meant: the one left behind stands where the player lay down, and the mage stands where the
-new hat will be. The deploy was rehearsed against a stand-in for the game folder, twice in a row, with other fields in it.
+new hat will be. `ff9mapkit lint-eb` on the built script warns once, of a press that takes control away and never gives it back: that is
+the press on the new hat, and entry 26, which answers it, does give it back; the check does not look from one entry into another.
+The deploy was rehearsed against a stand-in for the game folder, twice in a row, with other fields in it.
 
 All of that says the files agree with each other and with what the engine's source says. It does not say it looks right.
 
 ## The showcase page
 
 `page/` is the source of a page that shows the field to people who do not have it: one can walk the road in a browser, change the
-night, pull the layers apart and hear the tune. `make/page.py` writes the rest of it from the shipped files into `out/page/`, which is
-what gets published (30 MB, most of it the film):
+night, pull the layers apart and hear the tune. The artifact is called "Counterpane, a sewn dream". `make/page.py` writes the rest of
+it from the shipped files into `out/page/`, and that folder is the artifact (32 MB, most of it the film):
 
 ```bash
 python3 clay.py 812 42 1072 420 48                  # the unpainted stretch, two minutes, once
@@ -111,8 +113,10 @@ Walking in it did show faults of the field: zones that ended twenty units short 
 py tools/deploy_field.py studies/dreamscape/DR_COUNTERPANE/counterpane.field.toml --id 31800 --name DR_COUNTERPANE --mod-folder FF9CustomMap
 ```
 
-Check first that 31800 is free in that folder's `DictionaryPatch.txt`. ffmpeg must be on PATH for the tune. Restart the game once
-(new id, new song, new text), then warp to 31800. In this order, because each needs the one before:
+Check two things first: that 31800 is free in that folder's `DictionaryPatch.txt`, and that its
+`FF9_Data/EmbeddedAsset/Manifest/Sounds/MusicMetaData.txt`, if there is one, names no song from 1000 up (see *Found on the way*: this
+deploy would write over that tune; no other field in this repository brings one). ffmpeg must be on PATH for the tune. Restart the game
+once (new id, new song, new text), then warp to 31800. In this order, because each needs the one before:
 
 1. The room is there, and he stands on the quilt, not beside it or in the air.
 2. Walk right: the moon falls behind the road, the brass rail at the bottom slides past faster.
