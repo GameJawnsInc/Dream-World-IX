@@ -513,30 +513,38 @@ def scene_names_at(root) -> set:
     return {p.name for p in d.iterdir() if p.is_dir()} if d.is_dir() else set()
 
 
+def _other_folders(game_dir, target_folder: str, folder_names: list | None) -> list:
+    """``[(folder, relation)]`` of every folder in the list but ``target_folder``, the highest first; ``relation`` as in
+    :class:`NameCollision`. Reads ``Memoria.ini`` unless the list is passed, and is ``[]`` when it can't be read. Upper and
+    lower case are the same folder, as on Windows."""
+    order = folder_names
+    if order is None:
+        ini = Path(game_dir) / "Memoria.ini"
+        order = parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
+    names, us = [f.lower() for f in order], target_folder.lower()
+    at = names.index(us) if us in names else None
+    return [(f, "ambiguous" if at is None else "shadows_us" if i < at else "we_shadow")
+            for i, f in enumerate(order) if names[i] != us]
+
+
 def check_name_collisions(game_dir, target_folder: str, eb_names, scene_names,
-                          folder_names: list | None = None) -> list:
+                          folder_names: list | None = None, *, same=()) -> list:
     """Do any EVT/.eb or FBG-scene names a deploy puts in ``target_folder`` collide (same name) with one a
     DIFFERENT live FolderNames folder already ships? Returns a list of :class:`NameCollision` (``[]`` => clear).
     Reads ``Memoria.ini`` ``FolderNames`` (unless ``folder_names`` is passed); degrades to ``[]`` when the stack
     can't be read. The TARGET folder is EXCLUDED -- a redeploy of the same campaign replaces its own files in
-    place, which is not a collision. Only folders actually in the stack are checked (others aren't loaded)."""
+    place, which is not a collision. Only folders actually in the stack are checked (others aren't loaded).
+    ``same`` = the :func:`same_rooms` of this deploy, whose files are no collision either."""
     game_dir = Path(game_dir)
-    order = folder_names
-    if order is None:
-        ini = game_dir / "Memoria.ini"
-        order = parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
-    others = [f for f in order if f != target_folder]
-    if not others:
-        return []
-    ti = order.index(target_folder) if target_folder in order else None
     want = {"eb": set(eb_names), "scene": set(scene_names)}
     out: list = []
-    for f in others:
+    for f, rel in _other_folders(game_dir, target_folder, folder_names):
         have = {"eb": eb_names_at(game_dir / f), "scene": scene_names_at(game_dir / f)}
-        rel = "ambiguous" if ti is None else ("shadows_us" if order.index(f) < ti else "we_shadow")
+        ours = _same_in(same, f).values()
         for kind in ("eb", "scene"):
             for nm in sorted(want[kind] & have[kind]):
-                out.append(NameCollision(kind, nm, f, rel))
+                if re.sub(r"^(EVT|FBG_N\d+)_", "", nm) not in ours:
+                    out.append(NameCollision(kind, nm, f, rel))
     return out
 
 
@@ -654,28 +662,22 @@ def fork_donor_rows_for(game_dir, fid, folder_names: list | None = None, extra=(
     return out
 
 
-def check_id_collisions(game_dir, target_folder: str, ids, folder_names: list | None = None) -> list:
+def check_id_collisions(game_dir, target_folder: str, ids, folder_names: list | None = None, *, same=()) -> list:
     """Do any field/scene ``ids`` a deploy registers into ``target_folder`` collide with an id ANOTHER live
     FolderNames folder's ``DictionaryPatch`` already uses? (``EventDB`` is GLOBAL -> a shared id makes one side
     load the wrong ``.eb`` -> black screen.) Returns a list of :class:`IdCollision` (``[]`` => clear). Reads
     ``Memoria.ini`` ``FolderNames`` (unless ``folder_names`` passed); degrades to ``[]`` when unreadable. The
     TARGET folder is EXCLUDED (a redeploy reuses its own id, not a collision); only folders actually in the stack
     are checked (others aren't loaded). Distinct from :func:`check_name_collisions` -- that catches same-NAME
-    files; this catches same-ID registrations whose names may DIFFER (the case that guard misses)."""
+    files; this catches same-ID registrations whose names may DIFFER (the case that guard misses). ``same`` = the
+    :func:`same_rooms` of this deploy, whose ids are no collision either."""
     game_dir = Path(game_dir)
-    order = folder_names
-    if order is None:
-        ini = game_dir / "Memoria.ini"
-        order = parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
-    others = [f for f in order if f != target_folder]
-    if not others:
-        return []
     want = sorted({int(i) for i in ids})
     out: list = []
-    for f in others:
-        their = dictionary_ids_at(game_dir / f)
+    for f, _rel in _other_folders(game_dir, target_folder, folder_names):
+        their, ours = dictionary_ids_at(game_dir / f), _same_in(same, f)
         for i in want:
-            if i in their:
+            if i in their and i not in ours:
                 kind, name = their[i]
                 out.append(IdCollision(i, f, kind, name))
     return out
@@ -693,6 +695,71 @@ def id_collision_warning(collisions: list, target_folder: str) -> str | None:
     lines.append("Fix: use an id no other stacked folder registers -- e.g. your worktree's `.ff9deploy.toml` "
                  "scratch/campaign band. (Diagnose: grep -rn '<id>' FF9CustomMap*/DictionaryPatch.txt.)")
     return "\n".join(lines)
+
+
+# ---- the same room in two folders ----
+# A room that was installed by itself (`deploy --id` into the folder that everybody shares, or as part of its campaign) and
+# is installed again with its journey stands in two folders under the same id AND the same name. Nothing is torn by that:
+# the ids are registered folder by folder from the lowest up, the last one staying (DataPatchers), and every file of a room
+# is looked up by name from the highest folder down (AssetManager), so all of it comes out of the folder that stands
+# higher. What counts is which one does, and that the other one is not thrown out for it: it may hold more than these.
+
+@dataclass
+class SameRooms:
+    """The rooms of a deploy that one OTHER folder of the list has too: same id, same name. ``relation`` as in
+    :class:`NameCollision`; ``others`` = how many more fields and battles that folder registers."""
+    other_folder: str
+    relation: str
+    rooms: tuple                 # ((id, name), ...)
+    others: int = 0
+
+
+def _same_in(same, folder: str) -> dict:
+    """``{id: name}`` of the rooms that ``folder`` shares with the deploy."""
+    return {i: name for s in same if s.other_folder == folder for i, name in s.rooms}
+
+
+def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: list | None = None) -> list:
+    """What of ``registered`` (``{id: (kind, name)}``, as :func:`dictionary_ids_at` reads it off a build) the other
+    folders of the list have as well: one :class:`SameRooms` a folder, the highest first. A room in a test slot has the
+    slot's name, not its own, so two of those on one id are two rooms and stay a collision."""
+    from .deployfield import sandbox_name
+    rooms = {i: who for i, who in registered.items() if who[0] == "FieldScene" and who[1] != sandbox_name(i)}
+    out: list = []
+    for f, rel in _other_folders(game_dir, target_folder, folder_names):
+        their = dictionary_ids_at(Path(game_dir) / f)
+        same = tuple((i, who[1]) for i, who in sorted(rooms.items()) if their.get(i) == who)
+        if same:
+            out.append(SameRooms(f, rel, same, len(their) - len(same)))
+    return out
+
+
+def same_rooms_hide_us(same) -> bool:
+    """Does the game go on showing somebody else's copy of a room after this deploy?"""
+    return any(s.relation == "shadows_us" for s in same)
+
+
+def same_rooms_note(same, target_folder: str) -> str | None:
+    """What the deploy says about :func:`same_rooms`, a line for each folder, or None."""
+    lines = []
+    for s in same:
+        names = [name for _i, name in s.rooms]
+        has = (f"'{s.other_folder}' has {names[0]} too" if len(names) == 1 else
+               f"'{s.other_folder}' has {len(names)} of these rooms too ({', '.join(names[:3])}"
+               f"{f' and {len(names) - 3} more' if len(names) > 3 else ''})")
+        if s.relation == "shadows_us":
+            lines.append(f"{has}, and it stands above '{target_folder}' in Memoria.ini: the game goes on showing its copies. "
+                         f"Put '{target_folder}' above '{s.other_folder}', in FolderNames and in Priorities.")
+        elif s.relation == "we_shadow":
+            lines.append(f"{has}. The game uses the folder that stands higher in Memoria.ini, which is '{target_folder}'. "
+                         f"While it is in the list, a room that you deploy into '{s.other_folder}' alone does not show.")
+        else:
+            keep = (f"Keep '{s.other_folder}' in the list: it has {s.others} other field{'s'[:s.others != 1]} or "
+                    f"battle{'s'[:s.others != 1]}." if s.others else
+                    f"'{s.other_folder}' has no other field or battle.")
+            lines.append(f"{has}. The game uses the folder that stands higher in Memoria.ini, so put '{target_folder}' above "
+                         f"it. {keep}")
+    return "\n".join(lines) or None
 
 
 # ---- cross-folder 3DModel ID-collision guard (FF9BattleDB.GEO is GLOBAL -- and it is NOT EventDB) ----

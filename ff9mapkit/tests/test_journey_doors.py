@@ -58,8 +58,8 @@ def test_so_does_any_other_way_out_that_names_the_field(tmp_path, way):
     assert not [w for w in _lint(_pair(tmp_path, way))[1] if "unreachable" in w]
 
 
-def _install(path, tmp_path, monkeypatch, single, **kw):
-    """The whole of ``deploy-journey --apply``: only the game's blank room and the hub's camera are stood in."""
+def _game(tmp_path, monkeypatch):
+    """A made-up install. Only the game's blank room and the hub's camera are stood in."""
     monkeypatch.setattr(build, "build_script", lambda *a, **k: _script(b"\x04"))
     monkeypatch.setattr(hub, "extract_camera_into_spec", lambda *a, **k: None)
     (tmp_path / "c.bgx").write_text(cam.format_bgx_camera(guide.make_camera(45.0, 4500.0, fov_x_deg=42.2)), encoding="utf-8")
@@ -67,6 +67,12 @@ def _install(path, tmp_path, monkeypatch, single, **kw):
     (game / "StreamingAssets").mkdir(parents=True, exist_ok=True)
     (game / "FF9_Launcher.exe").write_bytes(b"")
     (game / "Memoria.ini").write_text('[Mod]\nFolderNames = "MoguriMain"\nPriorities = "MoguriMain"\n', encoding="utf-8")
+    return game
+
+
+def _install(path, tmp_path, monkeypatch, single, **kw):
+    """The whole of ``deploy-journey --apply``."""
+    game = _game(tmp_path, monkeypatch)
     report = deploy.deploy_journey(path, game=game, apply=True, single_folder=single, backups_dir=tmp_path / "b",
                                    reverts_dir=tmp_path / "r", verbose=True, **kw)
     return report["rc"], {d.name: set(dictionary_ids_at(d)) for d in game.glob("FF9CustomMap-*") if d.is_dir()}

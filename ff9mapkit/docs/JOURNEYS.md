@@ -262,9 +262,14 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 - **`--newgame hub`** starts New Game in the hub. **`--newgame entry`** goes straight into the story, for a file with one
   journey. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
   Game. The opening movie plays in either case.
-- **Each campaign keeps its own mod folder**, and the hub has one. The deploy prints the list for `FolderNames` **and**
-  `Priorities` in `Memoria.ini`, with the hub first. Write the same order into both: the launcher makes `FolderNames` out
-  of `Priorities`. Then relaunch once.
+- **Each campaign keeps its own mod folder**, and the hub has one. They belong at the top of the game's mod list, the hub
+  first. The deploy ends with the two lines for `Memoria.ini`: `FolderNames`, and the same list for `Priorities`, because
+  the launcher makes the first out of the second. The mods that you have in the list stay in it. Then relaunch once.
+- **The same room may be in another mod folder too**, from the time when you deployed it by itself. The game uses the
+  folder that stands higher in the list, so the journey's belongs above the other one. Don't take that one out for this:
+  it may hold rooms and battles that are nowhere else, and the deploy says how many. While the journey's folder is above
+  it, a room that you deploy into the lower one doesn't show, and its deploy says so. Another room with the same id or
+  name stops the deploy: `ff9mapkit reid` gives your campaign other ids.
 - **Two campaigns with the same `mod_folder` are refused**, because a deploy replaces a campaign's whole folder. Give each
   its own in its `campaign.toml`, or put everything into one folder: `--single-folder`, in the Workspace **Single mod
   folder**. The price is that a change to one campaign needs the whole journey again.

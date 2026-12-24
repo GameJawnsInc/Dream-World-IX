@@ -89,9 +89,10 @@ To copy the missing fields too, do step 5.
    deploy the whole journey again after each change. Unticked, each region gets its own folder.
 4. Click **Build / Deploy journey** and confirm. When it finishes, the Problems panel says whether it
    worked, and the end of the Output console lists the mod folders to turn on.
-5. Turn on those folders, in the order listed. Use the Memoria launcher, or add them to both
-   `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the same order. The launcher
-   rewrites `FolderNames` from `Priorities` each time you click Play.
+5. Put those folders at the top of the game's mod list, in the order listed. In the Memoria launcher that is
+   **MODS ▸ Installed Mods**. Or copy the `FolderNames` and `Priorities` lines from the console into `Memoria.ini`, with
+   the game and the launcher closed. It takes both: the launcher rewrites `FolderNames` from `Priorities` each time you
+   click Play.
 6. Relaunch the game if it is running. New field ids register only at startup.
 
 The toolkit is tested alongside Moguri Mod and Moguri Video. If you use other mods, back up their folders

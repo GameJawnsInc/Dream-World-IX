@@ -294,9 +294,9 @@ def test_resolve_bare(tmp_path):
 
 # ---- lint: the global id-disjointness guarantee (the whole job) -------------------------
 def _two_campaigns(tmp_path, base_a=6000, base_b=6100):
-    _make_campaign(tmp_path, "ca", members=["A1", "A2"], id_base=base_a,
+    _make_campaign(tmp_path, "ca", members=["A1", "A2"], id_base=base_a, mod_folder="FF9CustomMap-ca",
                    seams=[{"frm": "A2", "to_real": "WORLDMAP", "kind": "overworld", "note": "x"}])
-    _make_campaign(tmp_path, "cb", members=["B1", "B2"], id_base=base_b)
+    _make_campaign(tmp_path, "cb", members=["B1", "B2"], id_base=base_b, mod_folder="FF9CustomMap-cb")
 
 
 def test_lint_clean(tmp_path):
@@ -1048,8 +1048,13 @@ entry = { campaign = "evil_forest", field = "EVF_START" }
     said = [w for w in journey.lint_manifest(m)[1] if "mod_folder" in w]
     assert len(said) == 1 and "'evil_forest', 'ice_cavern' have the same mod_folder, 'shared'" in said[0]
     assert "--single-folder" in said[0] and not [w for w in journey.lint_manifest(m, one_folder=True)[1] if "mod_folder" in w]
-    assert "--apply REFUSES this" in journey.render_deploy_playbook(m)
-    assert "--apply REFUSES this" not in journey.render_deploy_playbook(m, one_folder=True)
+    # the dry run, too: and it prints no step by hand, each of which would replace the folder that the others are in
+    book = journey.render_deploy_playbook(m)
+    assert "--apply REFUSES this" in book and "'evil_forest' and 'ice_cavern' both -> 'shared'" in book
+    assert "--single-folder" in book and "deploy-campaign" not in book
+    book = journey.render_deploy_playbook(m, one_folder="FF9CustomMap-h", newgame="hub")
+    assert "REFUSES" not in book and "deploy-campaign" not in book and "shared" not in book
+    assert f"ff9mapkit deploy-journey {p.name} --apply --newgame hub --single-folder FF9CustomMap-h\n" in book
 
 
 def test_render_deploy_playbook(tmp_path):

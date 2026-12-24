@@ -20,9 +20,14 @@ def test_single_folder_marker_recognizes_own_redeploy(tmp_path):
     root = tmp_path / "FF9CustomMap-ff9playthrough"
     root.mkdir()
     assert not D._folder_is_ours(root, man)                              # no marker -> treated as a foreign mod
+    assert not D._folder_is_ours(root, SimpleNamespace(journeys=[]))     # ...by a hub without stories too
     (root / D._JOURNEY_MARKER).write_text(D._journey_signature(man), encoding="utf-8")
     assert D._folder_is_ours(root, man)                                  # our marker -> ours (overwrite is safe)
     assert not D._folder_is_ours(root, SimpleNamespace(journeys=[SimpleNamespace(id="other")]))  # different journey
+    more = SimpleNamespace(journeys=[SimpleNamespace(id="other"), *man.journeys])
+    assert D._folder_is_ours(root, more)                                 # a story more in the hub
+    (root / D._JOURNEY_MARKER).write_text(D._journey_signature(more), encoding="utf-8")
+    assert D._folder_is_ours(root, man)                                  # ...and one taken out again: said "UNRELATED mod"
 
 
 def _mkdist(root, *, fields, battle, csv_marker, asset, mesid, item_text=False):
@@ -107,6 +112,6 @@ def test_deploy_journey_argv_single_folder_flag():
     assert "--single-folder" in a and "--apply" in a
     b = jobs.deploy_journey_argv("/repo", "j.toml", apply=True, single_folder=False)
     assert "--single-folder" not in b
-    # single_folder is gated under --apply (a dry-run never merges)
+    # the dry run says what THAT deploy would do, and merges nothing
     c = jobs.deploy_journey_argv("/repo", "j.toml", single_folder=True)
-    assert "--single-folder" not in c and "--apply" not in c
+    assert "--single-folder" in c and "--apply" not in c

@@ -2868,8 +2868,9 @@ class JourneyCollisions:
     Computed BEFORE any install (``EventDB`` is GLOBAL across folders -- a shared id loads the wrong ``.eb`` ->
     black screen; CLAUDE.md §3).
 
-    ``external_*`` collide with a folder that is NOT part of this journey -- the real BLOCKER (a superseded prior
-    deploy / an unrelated mod on the same band); the fix is to drop that folder from ``FolderNames``.
+    ``external_*`` collide with a folder that is NOT part of this journey -- the real BLOCKER (an unrelated mod on the
+    same band, or an old deploy under other names). ``same`` are the journey's very rooms in such a folder
+    (:func:`ff9mapkit.deploystack.same_rooms`), which only block when the game would show that folder's copies.
     ``stale_own`` are this journey's OWN folders that still hold a PRIOR deploy whose ids overlap a SIBLING's
     final band -- harmless (each is wholesale-replaced on deploy), but they would trip ``deploy_campaign``'s
     per-folder id check mid-install, which is exactly why ``deploy_journey`` relaxes THAT one check
@@ -2879,6 +2880,7 @@ class JourneyCollisions:
     stale_own: tuple = ()         # (folder, (overlapping_ids, ...))
     external_folders: tuple = ()  # the distinct external folders that collide (the "remove these" headline)
     shared_blocks: tuple = ()     # (block, (mod_folder, ...)) -- text blocks shipped by >1 of THIS journey's campaigns
+    same: tuple = ()              # (my_folder, deploystack.SameRooms)
 
     @property
     def has_blockers(self) -> bool:
@@ -2887,7 +2889,9 @@ class JourneyCollisions:
         dialogue is silently replaced by the winner's -- the text-shadow trap, and a blocker by any reasonable
         reading. It was computed and rendered (render_collision_report) but left out of the predicate that
         decides whether to STOP, so the report said "collision" and the deploy proceeded."""
-        return bool(self.external_ids or self.external_names or self.shared_blocks)
+        from .deploystack import same_rooms_hide_us
+        return bool(self.external_ids or self.external_names or self.shared_blocks
+                    or same_rooms_hide_us(s for _mine, s in self.same))
 
 
 def _journey_registrations(plan, *, dists=None, hub_name=None):
@@ -2917,7 +2921,7 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
                 ids[m.new_id] = (s.mod_folder, m.name)
                 eb[f"EVT_{_campaign.built_name(Path(s.campaign_path).parent, m)}"] = s.mod_folder
     if plan.hub_field_id is not None and plan.hub_folder:   # the hub registers its own id (+ EVT name) too
-        ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, "hub"))
+        ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, _hub.name_token(hub_name) if hub_name else "hub"))
         if hub_name:
             eb.setdefault(f"EVT_{_hub.name_token(hub_name)}", plan.hub_folder)
     return ids, eb, scene
@@ -2944,45 +2948,41 @@ def shared_text_blocks(campaign_steps, dists) -> list:
     return [(b, tuple(sorted(fs))) for b, fs in sorted(block_folders.items()) if len(fs) > 1]
 
 
-def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None) -> JourneyCollisions:
+def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folder=None) -> JourneyCollisions:
     """Sweep this journey's FINAL ids/names against the live ``Memoria.ini`` ``FolderNames`` stack BEFORE any
-    install. Folders this journey OWNS are excluded from the blocker set (each is wholesale-replaced); a
-    leftover/superseded FOREIGN folder on the same band is the real blocker. Read-only -- touches no game files.
+    install. Folders this journey OWNS are excluded from the blocker set (each is wholesale-replaced); a FOREIGN
+    folder with something else on one of its ids or names is the real blocker. Read-only -- touches no game files.
     Pass ``dists`` (``{folder: dist_dir}``) after the offline build for an authoritative pass (FBG names too),
-    and ``hub_name`` (the ``[hub] name``) to also sweep the hub's ``EVT_<token>`` vs foreign folders."""
+    and ``hub_name`` (the ``[hub] name``) to also sweep the hub's ``EVT_<token>`` vs foreign folders.
+    ``one_folder`` = the folder that the whole journey is merged into: then that one alone is its own."""
     from . import deploystack as _DS
     game_dir = Path(game_dir)
     ini = game_dir / "Memoria.ini"
     order = _DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
-    own = {s.mod_folder for s in plan.campaign_steps}
-    if plan.hub_folder:
-        own.add(plan.hub_folder)
-    want_ids, want_eb, want_scene = _journey_registrations(plan, dists=dists, hub_name=hub_name)
+    want_ids, *want_files = _journey_registrations(plan, dists=dists, hub_name=hub_name)
+    if one_folder:
+        want_ids = {i: (one_folder, nm) for i, (_f, nm) in want_ids.items()}
+        want_files = [dict.fromkeys(names, one_folder) for names in want_files]
+    own = {one_folder} if one_folder else {s.mod_folder for s in plan.campaign_steps} | {plan.hub_folder} - {None}
+    others = [f for f in order if f.lower() not in {o.lower() for o in own}]        # only FOREIGN folders are blockers
     ext_ids: list = []
     ext_names: list = []
-    ext_folders: set = set()
-    for f in [x for x in order if x not in own]:           # only FOREIGN folders are blockers
-        their = _DS.dictionary_ids_at(game_dir / f)
-        for i in sorted(want_ids):
-            if i in their:
-                mf, nm = want_ids[i]
-                ok, on = their[i]
-                ext_ids.append((i, mf, nm, f, ok, on))
-                ext_folders.add(f)
-        their_eb = _DS.eb_names_at(game_dir / f)
-        for nm in sorted(want_eb):
-            if nm in their_eb:
-                ext_names.append(("eb", nm, want_eb[nm], f))
-                ext_folders.add(f)
-        their_sc = _DS.scene_names_at(game_dir / f)
-        for nm in sorted(want_scene):
-            if nm in their_sc:
-                ext_names.append(("scene", nm, want_scene[nm], f))
-                ext_folders.add(f)
+    same: list = []
+    for mf in dict.fromkeys(f for f, _nm in want_ids.values()):
+        ids = {i: ("FieldScene", nm) for i, (f, nm) in want_ids.items() if f == mf}
+        eb, scene = ({nm for nm, f in names.items() if f == mf} for names in want_files)
+        here = [s for s in _DS.same_rooms(game_dir, mf, ids, order) if s.other_folder in others]
+        same += [(mf, s) for s in here]
+        ext_ids += [(c.field_id, mf, ids[c.field_id][1], c.other_folder, c.other_kind, c.other_name)
+                    for c in _DS.check_id_collisions(game_dir, mf, ids, order, same=here) if c.other_folder in others]
+        ext_names += [(c.kind, c.name, mf, c.other_folder)
+                      for c in _DS.check_name_collisions(game_dir, mf, eb, scene, order, same=here)
+                      if c.other_folder in others]
+    ext_folders = {row[3] for row in (*ext_ids, *ext_names)}
     # informational: which of THIS journey's OWN folders still hold a SIBLING's band (replaced on deploy)
     own_final = set(want_ids)
     stale: list = []
-    for s in plan.campaign_steps:
+    for s in plan.campaign_steps if not one_folder else ():
         live = set(_DS.dictionary_ids_at(game_dir / s.mod_folder))
         sib = sorted(i for i in live & own_final if want_ids[i][0] != s.mod_folder)
         if sib:
@@ -2991,12 +2991,14 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None) -> Journe
     # stems). Informational, not a blocker: a shared block shows the WRONG text, it doesn't black-screen.
     shared = shared_text_blocks(plan.campaign_steps, dists) if dists else []
     return JourneyCollisions(tuple(ext_ids), tuple(ext_names), tuple(stale), tuple(sorted(ext_folders)),
-                             tuple(shared))
+                             tuple(shared), tuple(same))
 
 
 def render_collision_report(col: JourneyCollisions) -> str:
-    """A human-readable pre-flight report (``""`` when fully clean): names the superseded ``FolderNames``
-    folders to remove (the blocker), then notes this journey's own folders that will be replaced in place."""
+    """A human-readable pre-flight report (``""`` when fully clean): names the ``FolderNames`` folders with something
+    else on the journey's ids or names (the blocker), then those that have its very rooms, then this journey's own
+    folders that will be replaced in place."""
+    from . import deploystack as _DS
     from .chain import format_id_ranges
     lines: list = []
     if col.external_ids or col.external_names:
@@ -3007,9 +3009,14 @@ def render_collision_report(col: JourneyCollisions) -> str:
             lines.append(f"  - id {i}  ({mf} '{nm}')  collides with  '{f}' ({ok} '{on}')")
         for (kind, nm, mf, f) in col.external_names:
             lines.append(f"  - {kind} name '{nm}'  ({mf})  collides with  '{f}'")
-        lines.append("FIX: remove the superseded folder(s) from Memoria.ini [Mod] FolderNames -- "
-                     + ", ".join(col.external_folders) + " -- then re-deploy (this journey re-registers those "
-                     "bands itself). No game files were touched.")
+        lines.append("FIX: these are other fields, so give this journey's campaign other ids and names (`ff9mapkit reid`). "
+                     "Or, if you no longer need what is in " + ", ".join(col.external_folders) + ", remove it from "
+                     "Memoria.ini [Mod] FolderNames and Priorities. No game files were touched.")
+    if col.same:
+        if lines:
+            lines.append("")
+        lines += [("!! " if s.relation == "shadows_us" else "note: ") + _DS.same_rooms_note([s], mine)
+                  for mine, s in col.same]
     if col.stale_own:
         if lines:
             lines.append("")
@@ -3031,37 +3038,87 @@ def render_collision_report(col: JourneyCollisions) -> str:
     return "\n".join(lines)
 
 
+def _render_links(plan: JourneyDeployPlan) -> "list[str]":
+    """What each link between the campaigns does to the installed files, or why it does nothing."""
+    L = []
+    for lk in plan.links:
+        dst = f"[{lk.dst_campaign}/{lk.dst_field}]"
+        if lk.mode == "field_remap":
+            L.append(f"#    {lk.src_campaign}/{lk.src_field} (EVT, field {lk.src_id})  Field({list(lk.remap)[0]}) "
+                     f"-> Field({lk.dst_id})  {dst}")
+        elif lk.mode == "worldmap_inject":
+            L.append(f"#    {lk.src_campaign}/{lk.src_field} (EVT, field {lk.src_id})  overworld exit "
+                     f"-> Field({lk.dst_id}) region  {dst}  (elided world-map leg)")
+        else:
+            L.append(f"#    !! {lk.src_campaign}/{lk.src_field} -> {lk.dst_campaign}/{lk.dst_field}: NOT "
+                     f"auto-wired -- {lk.note}")
+    return L or ["#   (none: only an exit that a forked room brings along needs this step. A door in a room you made leads to "
+                 "the other campaign by itself.)"]
+
+
+def _render_newgame(plan: JourneyDeployPlan, newgame: str) -> "tuple[str, str]":
+    """``newgame`` as an option of the command (``""`` for none), and where New Game starts after that."""
+    if newgame == "hub":
+        return " --newgame hub", f"New Game starts in the hub (field {plan.hub_field_id})."
+    if newgame == "entry":
+        return " --newgame entry", f"New Game starts in field {plan.entry_field_id}, without the hub."
+    return "", "New Game stays as it is: add --newgame hub to start it in the hub, or get there with ~ -> Warp."
+
+
+def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, game) -> str:
+    """The steps of a deploy that merges the whole journey into ``folder``. None of them is a command of its own: the ones
+    that install a campaign by itself would replace the folder that its ``campaign.toml`` names."""
+    from .deploy import folder_list_steps
+    parts = [f"{s.folder} ({s.members} room{'s'[:s.members != 1]})" for s in plan.campaign_steps]
+    option, lands = _render_newgame(plan, newgame)
+    return "\n".join([
+        f"# === Journey deploy: all of it into ONE mod folder, {folder} ===",
+        "# With --apply, in one go, and one revert script takes all of it back:",
+        f"# 1. Build {', '.join(parts)}{' and ' if parts else ''}the hub. If one of them does not build, nothing is installed.",
+        f"# 2. Put them together as {folder}. What this folder has in it now is replaced, and kept in the backups. No other "
+        f"mod folder changes.",
+        "# 3. Point the exits of forked rooms at the next campaign:",
+        *_render_links(plan),
+        f"# 4. {lands}",
+        "",
+        f"ff9mapkit deploy-journey {jref} --apply{option} --single-folder {folder}",
+        "",
+        "# Then, by hand:",
+        *(f"# {line}" for line in folder_list_steps(game, [folder])),
+        "# 2. Relaunch the game once, because it reads the list of rooms only when it starts. Then PLAYTEST."]) + "\n"
+
+
 def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.field.toml>", repo_rel: str = "",
-                           journeys_ref: "str | None" = None, one_folder: bool = False) -> str:
+                           journeys_ref: "str | None" = None, one_folder: str = "", newgame: str = "none", game=None) -> str:
     """The ordered, copy-pasteable command sequence to deploy a journeys manifest in-game, built from the
     deploy plan. Each step is an EXISTING, individually revert-guarded tool (so the human applies + playtests
     incrementally -- "one change per in-game test"); the only journey-unique step is the link `.eb` remap
     (``deploy_journey.py --apply-links``). PURE text (no game touched). ``repo_rel`` prefixes campaign paths;
-    ``journeys_ref`` is the manifest path as the human will type it (default: its bare name). ``one_folder`` as for
-    :func:`lint_manifest`."""
-    plan = build_deploy_plan(manifest)
+    ``journeys_ref`` is the manifest path as the human will type it (default: its bare name). ``one_folder`` = the folder
+    that the whole journey is merged into. ``game`` = the install whose list of mod folders it names, if there is one."""
+    from .deploy import folder_list_steps
+    plan = build_deploy_plan(manifest, newgame=newgame)
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
+    if one_folder:
+        return _render_one_folder(plan, one_folder, jref, newgame, game)
+    if plan.folder_conflicts:                    # and no steps: by hand, each of them would replace the shared folder too
+        return "\n".join([
+            "# !! --apply REFUSES this: these campaigns have the same mod_folder, and a deploy replaces a campaign's whole "
+            "folder:", *(f"#    {a!r} and {b!r} both -> {mf!r}" for mf, a, b in plan.folder_conflicts),
+            "# Give each campaign a mod_folder of its own in its campaign.toml, or put everything into one folder: "
+            "--single-folder, in the Workspace *Single mod folder*."]) + "\n"
     files = [s for s in plan.campaign_steps if s.seed_blocks]
+    option, lands = _render_newgame(plan, newgame)
     L = ["# === Journey deploy playbook (apply + PLAYTEST each step in order) ===",
-         "# Memoria.ini [Mod] FolderNames must STACK every folder below; the hub folder is HIGHEST.",
-         "# Edit [Mod] Priorities to the SAME order in the same edit (game+launcher closed) -- the launcher",
-         "# rewrites FolderNames from Priorities at every Play click, so a FolderNames-only edit is reverted.",
-         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply` runs steps 1-3 (campaigns + links + hub) and "
-         "writes ONE revert. It leaves New Game alone unless you add --newgame hub|entry "
-         "(without it, reach the hub via the debug menu (~)).",
+         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply{option}` runs steps 1-3 (campaigns + links + hub) and "
+         f"writes ONE revert. {lands}",
          ("# A journey's starting state (story, flags, party) is set by the hub's menu, as the player picks it: going "
           "straight to its first room skips it." if plan.starts else ""),
          ("# (the manual steps below leave out the journey's New Game items / equipment / tuning -- --apply builds "
           "those)" if files else ""),
          ""]
     L = [x for i, x in enumerate(L) if x or i == len(L) - 1]   # drop a note that has nothing to say
-    if plan.folder_conflicts and not one_folder:
-        L.append("# !! --apply REFUSES this: these campaigns have the same mod_folder, and a deploy replaces a campaign's "
-                 "whole folder:")
-        for mf, a, b in plan.folder_conflicts:
-            L.append(f"#    {a!r} and {b!r} both -> {mf!r}. Give each campaign its OWN mod_folder, or add --single-folder.")
-        L.append("")
     L.append("# 1. Deploy each campaign into its own stacked folder, with story flags and dialogue blocks of its own "
              "(--no-warp: the hub owns New Game):")
     for s in plan.campaign_steps:
@@ -3076,29 +3133,16 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     L.append("")
     L.append("# 2. Wire the cross-campaign links (retarget each boundary .eb Field() exit -> the next entry):")
     wired = [lk for lk in plan.links if lk.retargetable]
-    for lk in plan.links:
-        dst = f"[{lk.dst_campaign}/{lk.dst_field}]"
-        if lk.mode == "field_remap":
-            L.append(f"#    {lk.src_campaign}/{lk.src_field} (EVT, field {lk.src_id})  Field({list(lk.remap)[0]}) "
-                     f"-> Field({lk.dst_id})  {dst}")
-        elif lk.mode == "worldmap_inject":
-            L.append(f"#    {lk.src_campaign}/{lk.src_field} (EVT, field {lk.src_id})  overworld exit "
-                     f"-> Field({lk.dst_id}) region  {dst}  (elided world-map leg)")
-        else:
-            L.append(f"#    !! {lk.src_campaign}/{lk.src_field} -> {lk.dst_campaign}/{lk.dst_field}: NOT "
-                     f"auto-wired -- {lk.note}")
+    L += _render_links(plan)
     if wired:
         L.append(f"ff9mapkit deploy-journey {jref} --apply-links")
         L.append("#    !! run --apply-links LAST + re-run it after ANY campaign re-deploy: deploy_campaign "
                  "wholesale-replaces a folder, which WIPES the link patch.")
     elif plan.links:
         L.append("#   (no auto-wirable links -- see the notes above)")
-    else:
-        L.append("#   (none: only an exit that a forked room brings along needs this step. A door in a room you made "
-                 "leads to the other campaign by itself.)")
     L.append("")
     L.append(f"# 3. Emit + deploy the hub field into its OWN folder {plan.hub_folder!r} (reach it via ~ -> Warp; "
-             "New Game stays untouched):")
+             "this alone leaves New Game as it is):")
     L.append(f"ff9mapkit assemble-journey {jref} --out {hub_toml} --extract-camera")
     if plan.hub_field_id is not None:
         L.append(f"ff9mapkit deploy {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder} --apply")
@@ -3117,17 +3161,10 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append("# Bare single-field journeys (already deployed elsewhere -- the hub just warps to them):")
         for jid, name, eid in plan.bare_entries:
             L.append(f"#    {name!r} [{jid}] -> field {eid}")
-    folders = dict.fromkeys([*([plan.hub_folder] if plan.hub_folder else []), *(s.mod_folder for s in plan.campaign_steps)])
+    folders = [f for f in (plan.hub_folder, *(s.mod_folder for s in plan.campaign_steps)) if f]
     if folders:
-        L.append("# Memoria.ini [Mod] FolderNames (HIGHEST first), then your video/passthrough mods below:")
-        L.append("#   FolderNames = " + ", ".join(f'"{f}"' for f in folders) + ', "<your other mods, e.g. Moguri>"')
-        L.append("#   Priorities  = the SAME entries in the SAME order (the launcher rewrites FolderNames from")
-        L.append("#   Priorities at every Play click -- a FolderNames-only edit is silently reverted).")
-    if plan.campaign_steps:
-        lo = min(s.id_lo for s in plan.campaign_steps)
-        hi = max(s.id_hi for s in plan.campaign_steps)
-        L.append(f"#   This journey uses field ids {lo}..{hi} -- REMOVE any OTHER custom-field folder that deploys "
-                 f"in that range (EventDB is GLOBAL -> a collision black-screens).")
+        L.append("# By hand, after the last step:")
+        L += [f"# {line}" for line in folder_list_steps(game, folders)]
     L.append("# Then RELAUNCH once (new ids register on a fresh launch) and PLAYTEST.")
     return "\n".join(L) + "\n"
 

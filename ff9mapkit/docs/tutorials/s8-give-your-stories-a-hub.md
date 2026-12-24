@@ -139,8 +139,8 @@ Go back to the hub, with a double-click on its row at the top of the tree. Then,
 2. Under **New Game landing**, select **Wire New Game → the hub (the player picks a story there)**.
 3. Press **Build / Deploy journey** and confirm. Your campaign goes into its own mod folder again, and the hub into one
    of its own, here `FF9CustomMap-my_hub`. **Revert journey** takes all of it back.
-4. Turn on the hub's folder, above the campaign's. Use the Memoria launcher's mod list, or add it to both
-   `FolderNames` and `Priorities` in `Memoria.ini`, in the same order. The end of the Output console has the line.
+4. Put the hub's folder at the top of the game's mod list, above the campaign's. Use the Memoria launcher's mod list, or
+   copy the two lines at the end of the Output console into `Memoria.ini`, with the game and the launcher closed.
 5. Relaunch the game.
 
 **What you should see:**

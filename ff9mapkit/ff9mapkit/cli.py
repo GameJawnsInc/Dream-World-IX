@@ -14214,7 +14214,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "revert (default is a dry-run that prints the playbook). New Game is NOT touched unless "
                           "you add --newgame hub|entry.")
     dje.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
-                     help="with --apply, where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
+                     help="where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
                           "the hub via the debug menu (~). hub = the hub selector menu. entry = straight into the opening field "
                           "of the file's ONE journey, which then sets the journey's starting state itself, once.")
     dje.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
@@ -14226,10 +14226,11 @@ def build_parser() -> argparse.ArgumentParser:
                      help="WRITES to the game now (no --apply needed): re-apply ONLY the cross-campaign door links "
                           "(re-run after any campaign re-deploy); a revert script is written")
     dje.add_argument("--single-folder", dest="single_folder", nargs="?", const="", default=None,
-                     help="with --apply, MERGE the whole journey into ONE stacked mod folder (a single FolderNames "
-                          "entry). Optional NAME (default FF9CustomMap-<hub>).")
+                     help="put the whole journey into ONE mod folder instead of one for each campaign. Optional NAME "
+                          "(default FF9CustomMap-<hub>).")
     dje.add_argument("--allow-collision", action="store_true", dest="allow_collision",
-                     help="(single-folder) install even if the merged journey collides with another FolderNames folder")
+                     help="(with --single-folder) install even if another mod folder has something else on one of its "
+                          "ids or names, or stands above it with the same rooms")
     dje.add_argument("--hub-out", dest="hub_out", default=None,
                      help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
     dje.set_defaults(func=_cmd_deploy_journey)

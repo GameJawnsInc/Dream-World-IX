@@ -113,7 +113,8 @@ Only TWO mutable blobs survive a save. Everything per-field is session-transient
 ## B. Static registries — merged at launch, never saved
 
 Process-global `static` dicts, rebuilt from every mod folder's DictionaryPatch at launch.
-**This is the cross-folder id-collision rule**: same id in two folders = one key clobbered.
+**This is the cross-folder id-collision rule**: same id in two folders = one key clobbered. The very same room in both
+(same id, same name) is no collision: the higher folder registers it last, and its files are found first.
 
 - `FF9DBAll.EventDB` — field id → `EVT_*` script (`FF9DBAll.Events.cs:7`); `FieldScene` line writes it (`DataPatchers.cs:380`).
 - `FF9BattleDB.SceneData` — `BSC_*` ↔ battle scene id; `MapModel` — scene → `BBG_*` (`DataPatchers.cs:413`).

@@ -210,3 +210,40 @@ def test_current_newgame_target_for_resolves_against_the_install(app, monkeypatc
     assert seen["mod"] == Path("C:/game") / "FF9CustomMap-ow"      # <game>/<folder name>
     doc.game_mod = None
     assert doc._current_newgame_target_for("FF9CustomMap") is None  # no install -> None, never raises
+
+
+# --------------------------------------------------------------------------- a journey: preview = the deploy set up here
+def _journey_doc(app, *, stories=2):
+    doc = _doc(app)
+    doc.kind = "journey"
+    doc.manifest = SimpleNamespace(hub={"name": "home"}, journeys=[object()] * stories)
+    doc._update_journey_hint()
+    return doc
+
+
+def test_the_preview_is_of_the_deploy_that_is_set_up(app):
+    """It printed the steps of a folder per campaign whatever was ticked: for two campaigns that share a mod folder,
+    commands that each replace it."""
+    doc = _journey_doc(app)
+    assert doc.rb_jour_preview.isChecked() and doc.cb_single_folder.isEnabled() and doc.ng_group.isEnabled()
+    doc.cb_single_folder.setChecked(True)
+    doc.rb_ng_hub.setChecked(True)
+    doc._go_journey("j.toml")
+    argv = doc._calls[0][0]
+    assert argv[-4:] == ["j.toml", "--single-folder", "--newgame", "hub"] and "--apply" not in argv
+    doc.rb_jour_links.setChecked(True)                        # neither says anything about the links alone
+    assert not doc.cb_single_folder.isEnabled() and not doc.ng_group.isEnabled()
+
+
+def test_a_journey_deploy_names_the_top_of_the_list_and_nothing_to_remove(app, monkeypatch):
+    doc = _journey_doc(app)
+    doc.rb_jour_apply.setChecked(True)
+    doc.cb_single_folder.setChecked(True)
+    asked = []
+    monkeypatch.setattr(doc, "_confirm", lambda title, text: asked.append(text) or True)
+    doc._go_journey("j.toml")
+    assert "New Game stays as it is. Reach the hub via ~ → Warp." in asked[0]
+    assert "put that folder at the top of the game's mod list, leave the rest of the list as it is" in asked[0]
+    argv, kw = doc._calls[0]
+    assert argv[-2:] == ["--apply", "--single-folder"] and "that folder at the top" in kw["ok_next"]
+    assert "remove" not in (asked[0] + kw["ok_next"]).lower()

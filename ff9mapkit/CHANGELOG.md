@@ -43,6 +43,27 @@ Built and tested without the game. Nobody has played it yet.
 
 ### Fixed — journeys and the hub
 
+- **Rooms that you deployed one by one no longer stop the journey they are in.** Each of them was reported as a collision
+  with itself, and the advice was to take the other mod folder out of the game's list, with everything else in it. The
+  game uses the folder that stands higher in the list, so the deploy now goes ahead and says which one that is. It stops
+  only if the other folder is above and the old copies would go on showing. Another room on the same id or with the same
+  name is still refused, and the message now says to change the ids.
+- **Deploying one room says when the change won't show**, because a folder above has the same room. It reported a
+  collision.
+- **A dry run of `deploy-journey` shows the deploy that you asked for.** With `--single-folder` it still listed one
+  `deploy-campaign` for each campaign, and for two campaigns with one `mod_folder` each of those would have replaced the
+  whole folder. It takes `--newgame` into account too, it ends with an error where `--apply` would stop, and the preview in
+  the Workspace has the same choices.
+- **The deploy ends with the two lines for `Memoria.ini`**, made from the list that you have. It used to print a pattern,
+  and told you to remove every folder with ids in the journey's range.
+- **A second deploy of a journey leaves New Game alone when it says so.** Without `--newgame` it reported "New Game
+  UNCHANGED", but the entry was in the folder that it replaced. After that, New Game went to the stock opening.
+- **Going from one folder to a folder for each campaign shows the new rooms.** The hub's folder kept the old scripts of
+  every campaign, and it stands above the others. A one-folder deploy also knows its own folder again after you took a
+  journey out of the file. It called it an unrelated mod.
+- **Starting one story no longer clears another one's flags.** A start sets the story's own flags back to 0, and it did
+  so for a whole range of numbers. Campaigns made in the Workspace all number their chests from 8712, so the range of one
+  story could hold the flags of another. A story that names a `flag_base` of its own now keeps it in the hub as well.
 - **Removing a journey no longer deletes what stands below it.** Removing the last one in a `journeys.toml` also deleted
   every shared `[[flag]]` under it, and removing another one took the comment above the next. Tuning for the last journey
   was written behind the flags.

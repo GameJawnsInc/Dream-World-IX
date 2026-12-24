@@ -48,7 +48,7 @@ def main(argv=None) -> int:
                          "unified revert (default is a dry-run that prints the playbook). New Game is NOT "
                          "touched unless you add --newgame hub|entry.")
     ap.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
-                    help="with --apply, where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
+                    help="where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
                          "the hub via the debug menu (~). hub = the hub selector menu. entry = STRAIGHT into the opening field "
                          "(single-journey only; keeps the real opening FMV), which then sets the journey's starting "
                          "state itself, once.")
@@ -57,10 +57,11 @@ def main(argv=None) -> int:
     ap.add_argument("--apply-links", action="store_true", dest="apply_links",
                     help="EXECUTE ONLY the cross-campaign link .eb remaps (re-run after any campaign re-deploy)")
     ap.add_argument("--single-folder", dest="single_folder", nargs="?", const="", default=None,
-                    help="with --apply, MERGE the whole journey into ONE stacked mod folder (a single FolderNames "
-                         "entry). Optional NAME (default: FF9CustomMap-<hub>).")
+                    help="put the whole journey into ONE mod folder instead of one for each campaign. Optional NAME "
+                         "(default: FF9CustomMap-<hub>).")
     ap.add_argument("--allow-collision", action="store_true", dest="allow_collision",
-                    help="(single-folder) install even if the merged journey collides with another FolderNames folder")
+                    help="(with --single-folder) install even if another mod folder has something else on one of its ids "
+                         "or names, or stands above it with the same rooms")
     ap.add_argument("--hub-out", dest="hub_out", default=None,
                     help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",

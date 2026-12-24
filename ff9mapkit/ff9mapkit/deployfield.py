@@ -995,12 +995,23 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
 
     # id-collision guard: this field id ALSO registered (as a FieldScene/BattleScene) by another stacked FolderNames
     # folder collides in the GLOBAL FF9DBAll.EventDB -> one side loads the wrong .eb -> black screen (the 30011 vs
-    # -bb CAMKEYS bug). A loud WARN (not abort) -- single-field test deploys are iterative.
+    # -bb CAMKEYS bug). A loud WARN (not abort) -- single-field test deploys are iterative. The very same room in
+    # another folder (its campaign or journey was deployed too) is no collision: the higher folder's copy shows.
     try:
-        from .deploystack import check_id_collisions, id_collision_warning
-        _iw = id_collision_warning(check_id_collisions(GAME, MOD_FOLDER, {FID}), MOD_FOLDER)
-        if _iw and not hub.other:              # the hub's room: said above, with the folder to use
-            print(f"\n  !! {_iw}")
+        from .deploystack import check_id_collisions, id_collision_warning, same_rooms, same_rooms_note
+        _same = same_rooms(GAME, MOD_FOLDER, {FID: ("FieldScene", name)})
+        _iw = id_collision_warning(check_id_collisions(GAME, MOD_FOLDER, {FID}, same=_same), MOD_FOLDER)
+        if not hub.other:                      # the hub's room: said above, with the folder to use
+            if _iw:
+                print(f"\n  !! {_iw}")
+            _over = next((s.other_folder for s in _same if s.relation == "shadows_us"), None)
+            if _over:                          # not "deploy it there": that takes the room out of the folder it is in now
+                from .deploy import whole_deploy
+                print(f"\n  !! This change does not show: '{_over}' has {name} too and stands above '{MOD_FOLDER}' in "
+                      f"Memoria.ini, so the game uses the copy in '{_over}'. {whole_deploy(GAME / _over)}, or take '{_over}' "
+                      f"out of the mod list for as long as you work on the room.")
+            elif _same and _same[0].relation == "ambiguous":
+                print("\n  note: " + same_rooms_note(_same, MOD_FOLDER).replace("\n", "\n  note: "))
     except Exception as _ge:
         print(f"  (id-collision guard unavailable -- fix it, collisions are now UNCHECKED: {_ge})")
 

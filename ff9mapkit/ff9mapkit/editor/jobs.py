@@ -995,20 +995,21 @@ def deploy_journey_argv(repo_root, journeys, *, apply=False, newgame="none", wir
     (the hub selector menu, seamless), or ``"entry"`` (STRAIGHT into the opening field, no menu -- single-journey
     only; keeps the real opening FMV). ``wire_newgame=True`` is a back-compat alias for ``newgame="hub"``.
     ``apply_links`` = re-apply ONLY the cross-campaign link ``.eb`` remaps (run after a campaign re-deploy).
-    ``single_folder`` (with ``apply``) = MERGE the whole journey into ONE stacked mod folder (a single
-    FolderNames entry) instead of one folder per campaign."""
+    ``single_folder`` = MERGE the whole journey into ONE stacked mod folder (a single FolderNames entry) instead of
+    one folder per campaign. The dry run takes it and ``newgame`` too: it prints the steps of THAT deploy, and refuses
+    what it would refuse."""
     mode = newgame if (newgame and newgame != "none") else "none"
     a = [sys.executable, _tool(repo_root, "deploy_journey.py"), str(journeys)]
+    if apply_links and not apply:
+        return [*a, "--apply-links"]
     if apply:
         a.append("--apply")
-        if single_folder:
-            a.append("--single-folder")
-        if mode != "none":
-            a += ["--newgame", mode]
-        elif wire_newgame:                    # back-compat alias (deploy_journey maps --wire-newgame -> hub)
-            a.append("--wire-newgame")
-    elif apply_links:
-        a.append("--apply-links")
+    if single_folder:
+        a.append("--single-folder")
+    if mode != "none":
+        a += ["--newgame", mode]
+    elif wire_newgame:                        # back-compat alias (deploy_journey maps --wire-newgame -> hub)
+        a.append("--wire-newgame")
     return a
 
 
@@ -1028,14 +1029,14 @@ def deploy_campaign_pkg_argv(path, *, wire_newgame=False, mod_folder="FF9CustomM
 def deploy_journey_pkg_argv(path, *, apply=False, newgame="none", apply_links=False, single_folder=False):
     """`ff9mapkit deploy-journey <path> [...]` -- the installed-copy journey deploy/dry-run (no repo tools)."""
     a = [sys.executable, "-m", "ff9mapkit", "deploy-journey", str(path)]
+    if apply_links and not apply:
+        return [*a, "--apply-links"]
     if apply:
         a.append("--apply")
-        if single_folder:
-            a.append("--single-folder")
-        if newgame and newgame != "none":
-            a += ["--newgame", newgame]
-    elif apply_links:
-        a.append("--apply-links")
+    if single_folder:
+        a.append("--single-folder")
+    if newgame and newgame != "none":
+        a += ["--newgame", newgame]
     return a
 
 
