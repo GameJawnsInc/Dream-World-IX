@@ -1561,6 +1561,118 @@ def _rel_is_clean(rel) -> bool:
     return not q.drive and not q.root and ".." not in q.parts
 
 
+def built_name(manifest_dir, member: Member) -> str:
+    """The name ``member``'s files are built under (``EVT_<name>.eb``, ``FBG_N<area>_<name>``): the ``[field] name``
+    in the room's own file. The campaign may call the room something else, so anything that looks a built file up
+    or compares two rooms' files asks here, not ``member.name`` -- which is the answer only when the room's file
+    cannot be read (the campaign's lint reports that)."""
+    path = Path(manifest_dir) / member.toml_rel
+    if not (_rel_is_clean(member.toml_rel) or _within(manifest_dir, path)):
+        return member.name
+    try:
+        fld = load_toml(path).get("field")
+    except (OSError, tomllib.TOMLDecodeError):
+        return member.name
+    name = fld.get("name") if isinstance(fld, dict) else None
+    return name if isinstance(name, str) and name else member.name
+
+
+# --- what a new campaign and its next room are called when the author does not say ----------------------
+
+def sibling_campaigns(manifest_dir) -> list:
+    """``[(folder name, CampaignPlan)]`` for every OTHER campaign beside this one (the direct subfolders of its
+    parent folder): the ones a journeys.toml there can join it with. One that cannot be read is left out."""
+    here = Path(manifest_dir).resolve()
+    out = []
+    try:
+        dirs = sorted(p for p in here.parent.iterdir() if p != here and (p / "campaign.toml").is_file())
+    except OSError:
+        return out
+    for d in dirs:
+        try:
+            out.append((d.name, load_campaign(d / "campaign.toml")))
+        except (OSError, ValueError, KeyError, TypeError):   # its own lint says what is wrong with it
+            continue
+    return out
+
+
+# A new campaign's first field id and mod folder were fixed (4000, FF9CustomMap), so two campaigns made with the
+# defaults claimed the same ids and, deployed, replaced each other. The two functions below pick ones that no other
+# campaign is using: not one BESIDE this one (sibling_campaigns), nor what the install at `game` already holds (None =
+# unknown). `pinned` is the checkout's own choice (.ff9deploy.toml): kept while it is free. Both return
+# (value, why it is not the usual one -- "" when it is).
+
+def free_id_base(name, manifest_dir, *, pinned=None, game=None) -> "tuple[int, str]":
+    """The first field id a new campaign gets when its author names none: the block its name hashes to
+    (:func:`pack.suggest_base`), or the ``pinned`` one, or the next free block after that."""
+    from . import deploystack, pack
+    taken = {i for _f, p in sibling_campaigns(manifest_dir) for i in (p.id_base, *(m.new_id for m in p.members))}
+    if game is not None:
+        taken |= deploystack.registered_field_ids(game)
+    if pinned is None:
+        return pack.suggest_free_base(pack.suggest_base(str(name)), taken), ""
+    base = pack.suggest_free_base(int(pinned), taken, avoid=())
+    return base, "" if base == int(pinned) else (f"Field ids start at {base}: some from {int(pinned)} up are "
+                                                 f"already used.")
+
+
+def free_mod_folder(name, manifest_dir, *, pinned=None, game=None) -> "tuple[str, str]":
+    """The mod folder a new campaign gets when its author names none: the usual one, or one named after the campaign
+    when another CAMPAIGN is in it. Rooms deployed there one by one do not count: a campaign made from them is meant
+    to replace them."""
+    from . import hub, stamp
+    here = Path(manifest_dir).resolve()
+    beside = {str(p.mod_folder).lower(): f for f, p in reversed(sibling_campaigns(here))}
+
+    def used_by(folder: str):
+        if folder.lower() in beside:
+            return beside[folder.lower()]
+        source = (stamp.read(Path(game) / folder) or {}).get("source") if game is not None else None
+        if isinstance(source, str) and PureWindowsPath(source).name == "campaign.toml" \
+                and Path(source).parent != here:
+            return PureWindowsPath(source).parent.name
+        return None
+
+    usual = str(pinned or "FF9CustomMap")
+    other = used_by(usual)
+    if other is None:
+        return usual, ""
+    own = f"{usual}-{hub.name_token(name, fallback='campaign').lower()}"
+    folder, n = own, 1
+    while used_by(folder) is not None:
+        folder, n = f"{own}{n + 1}", n + 1
+    return folder, (f"The campaign '{other}' is in {usual}, and deploying a campaign replaces its whole mod folder, "
+                    f"so this one gets a folder of its own: {folder}.")
+
+
+_TAG_SKIP = frozenset({"THE", "A", "AN", "OF", "AND", "MY"})
+
+
+def room_tag(name) -> str:
+    """The short tag a campaign's suggested room names start with: its name's first real word (``The Sunken
+    Cathedral`` -> ``SUNKEN``)."""
+    words = [w for w in re.split(r"[^A-Z0-9]+", str(name).upper()) if w]
+    return next((w for w in words if w not in _TAG_SKIP), words[0] if words else "CAMP")[:12]
+
+
+def suggest_room_name(plan: CampaignPlan, manifest_dir) -> str:
+    """A name for the campaign's next blank room: its tag and a number (``CAVE_ROOM1``). The tag matters -- the game
+    finds a room's script and art by NAME across every mod folder, so two campaigns that each have a ``ROOM1`` run
+    one script for both (``journey.lint_manifest`` refuses the pair). A campaign beside this one with the same tag
+    makes the whole campaign name the tag, unless this campaign's rooms carry the short one already."""
+    from . import hub
+    beside = [p for _f, p in sibling_campaigns(manifest_dir)]
+    mine, others = {m.name.upper() for m in plan.members}, {m.name.upper() for p in beside for m in p.members}
+    tag = room_tag(plan.name)
+    if not any(n.startswith(f"{tag}_") for n in mine) and (
+            any(room_tag(p.name) == tag for p in beside) or any(n.startswith(f"{tag}_") for n in others)):
+        tag = hub.name_token(plan.name, fallback="CAMP").upper()
+    n = len(plan.members) + 1
+    while f"{tag}_ROOM{n}" in mine | others:
+        n += 1
+    return f"{tag}_ROOM{n}"
+
+
 def _validate_member_name(name: str) -> str:
     """A member name is a simple token -- it becomes an on-disk subdir + the key edges/seams reference, so
     no path separators / traversal / surrounding whitespace."""

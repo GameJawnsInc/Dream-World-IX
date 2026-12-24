@@ -223,10 +223,12 @@ def same_names(root):
     man = journeys(root, '\n[[journey]]\nid = "story"\nname = "Story"\ncampaigns = ["village", "cave"]\n'
                          'entry = { campaign = "village", field = "ROOM1" }\n')
     errors, _w = J.lint_manifest(man)
+    if errors:                                                             # deploy-journey stops on a lint error
+        return False, f"refused by lint-journey: {errors[0].partition(' -- ')[0]}"
     rc, _said, game, plan = install(man, root, single=False)
     order = [plan.hub_folder] + [s.mod_folder for s in plan.campaign_steps]
     script, _t, n = wrong_rooms(game, order, owners(root, ("village", "cave")))
-    return bool(script) and rc == 0, (f"lint errors {len(errors)}, first install exit code {rc}, but {len(script)} "
+    return bool(script) and rc == 0, (f"lint errors 0, first install exit code {rc}, but {len(script)} "
                                       f"of {n} rooms run another room's script ({', '.join(script)})")
 
 
@@ -318,14 +320,15 @@ def own_campaigns(root):
 
 
 def defaults(root):
-    """C2. Two campaigns made with the command's own defaults."""
+    """C2. Two campaigns made with the command's own defaults, each with the room it suggests next."""
     for f in ("village", "cave"):
-        quiet(cli.main, ["new-campaign", str(root / f), "--name", f])
-        quiet(cli.main, ["add-field", str(root / f / "campaign.toml"), "--name", "ROOM1"])
+        _rc, said = quiet(cli.main, ["new-campaign", str(root / f), "--name", f])
+        quiet(cli.main, ["add-field", str(root / f / "campaign.toml"), "--name", said.split()[-1]])
     p = [C.load_campaign(root / f / "campaign.toml") for f in ("village", "cave")]
     same = [what for what, a in (("field id", [x.members[0].new_id for x in p]), ("mod folder", [x.mod_folder for x in p]),
                                  ("room name", [x.members[0].name for x in p])) if a[0] == a[1]]
-    return bool(same), f"both campaigns get the same {', '.join(same)} ({p[0].members[0].new_id}, {p[0].mod_folder})"
+    got = " and ".join(f"{x.members[0].name} ({x.members[0].new_id}, {x.mod_folder})" for x in p)
+    return bool(same), f"{'the same ' + ', '.join(same) if same else 'nothing in common'}: {got}"
 
 
 def map_doors(root):

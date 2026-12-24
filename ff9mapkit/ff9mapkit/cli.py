@@ -2540,19 +2540,27 @@ def _cmd_story(args: argparse.Namespace) -> int:
 
 def _cmd_new_campaign(args: argparse.Namespace) -> int:
     from pathlib import Path
-    from . import campaign
-    cfg = _deploy_cfg()
-    id_base = args.id_base if args.id_base is not None else int(cfg.get("campaign_id_base", 4000))
-    mod_folder = args.mod_folder or cfg.get("mod_folder") or "FF9CustomMap"
+    from . import campaign, health
+    cfg, id_base, mod_folder, why = _deploy_cfg(), args.id_base, args.mod_folder, []
+    game, _err = health.find_game()                          # None = no install: only the folders beside it count
     try:
+        if id_base is None:
+            id_base, note = campaign.free_id_base(args.name, args.dir, pinned=cfg.get("campaign_id_base"), game=game)
+            why.append(note)
+        if not mod_folder:
+            mod_folder, note = campaign.free_mod_folder(args.name, args.dir, pinned=cfg.get("mod_folder"), game=game)
+            why.append(note)
         plan = campaign.new_campaign(args.name, mod_folder, Path(args.dir), id_base=id_base,
                                      flag_base=args.flag_base, flags_per_field=args.flags_per_field)
-    except campaign.CampaignError as e:
+    except ValueError as e:                                  # CampaignError, or no free ids left to suggest
         print(str(e), file=sys.stderr)
         return 2
     cpath = Path(args.dir) / "campaign.toml"
     print(f"created empty campaign '{plan.name}' at {cpath} (id_base {plan.id_base}, "
-          f"mod_folder {plan.mod_folder}).\nNext: ff9mapkit add-field {cpath} --name ROOM1")
+          f"mod_folder {plan.mod_folder}).")
+    for note in filter(None, why):
+        print(f"  {note}")
+    print(f"Next: ff9mapkit add-field {cpath} --name {campaign.suggest_room_name(plan, args.dir)}")
     return 0
 
 
@@ -11221,9 +11229,11 @@ def build_parser() -> argparse.ArgumentParser:
     nc.add_argument("dir", help="directory to create campaign.toml in")
     nc.add_argument("--name", required=True, help="campaign / mod display name")
     nc.add_argument("--mod-folder", default=None, dest="mod_folder",
-                    help="Memoria mod folder (default: .ff9deploy.toml / FF9CustomMap)")
+                    help="Memoria mod folder (default: .ff9deploy.toml / FF9CustomMap, or one of its own when "
+                         "another campaign is already in that one)")
     nc.add_argument("--id-base", type=int, default=None, dest="id_base",
-                    help="first member field id (default: deploy cfg / 4000)")
+                    help="first member field id (default: a block of ids nothing in the install or in the campaigns "
+                         "beside this one uses, from .ff9deploy.toml's campaign_id_base when it has one)")
     nc.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base",
                     help=f"first story flag of the campaign's band (default {FIRST_SAFE_FLAG}, the first one "
                          f"free for mods)")

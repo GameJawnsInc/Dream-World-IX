@@ -313,7 +313,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         csv_note = (f"will PROMOTE to highest folder '{highest}' (reversible; single-owner -- "
                     f"clobbers that folder's prior start-state)")
     out(f"  start-state CSVs: {csv_note}")
-    plan_eb = {f"EVT_{m.name}" for m in plan.members}
+    plan_eb = {f"EVT_{C.built_name(target.parent, m)}" for m in plan.members}
     cwarn = DS.name_collision_warning(
         DS.check_name_collisions(game, mod_folder, plan_eb, set(), folder_names=order), mod_folder)
     if cwarn:

@@ -5161,20 +5161,42 @@ class Workspace(QMainWindow):
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the field"),
                                 [fb.Problem(fb.ERROR, str(e))])
 
-    def _plan_new_campaign(self, name, dest, *, mod_folder="FF9CustomMap", id_base=4000) -> dict:
+    def _plan_new_campaign(self, name, dest, *, mod_folder=None, id_base=None) -> dict:
         """Every New Campaign value checked and parsed -- the kwargs :meth:`_new_campaign` creates from --
-        or :class:`_BadInput` naming the box at fault (the dialog stays open on it)."""
+        or :class:`_BadInput` naming the box at fault (the dialog stays open on it). A blank mod folder or
+        first field id is one no other campaign uses (:meth:`_free_for_campaign`)."""
         name = "" if name is None else str(name).strip()
         if not name:
             raise _BadInput("name", "Name is empty. Type a name for the campaign.")
         dest = _dest_folder(dest, box="dest", what="Folder")
-        id_base = _custom_id_box(id_base, box="id_base", what="First field id")   # the one shared band voice
+        typed = "" if id_base is None else str(id_base).strip()
+        if typed:
+            id_base = _custom_id_box(typed, box="id_base", what="First field id")   # the one shared band voice
         if (dest / "campaign.toml").exists():
             raise _BadInput("dest", f"A campaign.toml already exists in {dest}. Choose an empty folder.")
         mod_folder = "" if mod_folder is None else str(mod_folder).strip()
-        return {"name": name, "dest": dest, "mod_folder": mod_folder or "FF9CustomMap", "id_base": id_base}
+        if not (typed and mod_folder):
+            free_id, free_folder, _why = self._free_for_campaign(name, dest)
+            mod_folder = mod_folder or free_folder
+            if not typed:                              # None = no free block left: "is empty. Type a field id..."
+                id_base = _custom_id_box(free_id, box="id_base", what="First field id")
+        return {"name": name, "dest": dest, "mod_folder": mod_folder, "id_base": id_base}
 
-    def _new_campaign(self, name, dest, *, mod_folder="FF9CustomMap", id_base=4000):
+    @staticmethod
+    def _free_for_campaign(name, dest):
+        """``(first field id, mod folder, why the folder is not the usual one)`` for a new campaign whose
+        author names neither (``campaign.free_id_base`` / ``free_mod_folder``). The id is None when the
+        custom band has no free block left."""
+        from .. import health
+        game, _err = health.find_game()
+        pinned, _fid = jobs.detect_deploy_target(REPO)
+        folder, why = C.free_mod_folder(name, dest, pinned=pinned, game=game)
+        try:
+            return C.free_id_base(name, dest, game=game)[0], folder, why
+        except ValueError:
+            return None, folder, why
+
+    def _new_campaign(self, name, dest, *, mod_folder=None, id_base=None):
         """Create an EMPTY campaign (``campaign.new_campaign``) and open it. Add rooms afterward from the
         campaign root. Returns the campaign.toml path. Raises ValueError / CampaignError on bad input."""
         p = self._plan_new_campaign(name, dest, mod_folder=mod_folder, id_base=id_base)
@@ -5188,21 +5210,37 @@ class Workspace(QMainWindow):
     def on_new_campaign(self):
         """New Campaign… dialog -> create + open an empty campaign.toml. The values are checked BEFORE it
         closes (:meth:`_plan_new_campaign`): a typo keeps the dialog open on the box at fault."""
-        mod_folder, _fid = jobs.detect_deploy_target(REPO)
         dlg = QDialog(self)
         dlg.setWindowTitle("New campaign")
         form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         name = QLineEdit()
         name.setPlaceholderText("My Campaign")
         dest = QLineEdit(self._default_new_dest())
-        mod = QLineEdit(mod_folder or "FF9CustomMap")
+        mod = QLineEdit()
         form.addRow("Name", name)
         form.addRow("Folder", self._dir_row(dest, "Choose the campaign folder (campaign.toml goes here)"))
         form.addRow("Mod folder", mod)
-        mod.setToolTip("The Memoria mod folder this campaign deploys into — leave as FF9CustomMap unless "
-                       "you keep separate mod stacks.")
+        mod.setToolTip("The folder in the game this campaign is deployed to. Deploying replaces the whole folder, "
+                       "so two campaigns need one each. Leave it empty for FF9CustomMap, or for a folder named "
+                       "after this campaign when another campaign is already there.")
+        why = widgets.caption("")
+        form.addRow(why)
         # the one band lesson, same as New Field / New Journey / Import (this box was the lone holdout)
-        idb = widgets.id_field(form, "First field id", value="4000", placeholder="")
+        idb = widgets.id_field(form, "First field id")
+
+        def suggest():
+            """Show what an empty box stands for, once there is a name to make it from."""
+            who, where = name.text().strip(), dest.text().strip() or self._default_new_dest()
+            free_id, folder, note = self._free_for_campaign(who, where) if who else ("auto", "auto", "")
+            idb.setPlaceholderText(f"{free_id} (suggested)" if free_id is not None else "")
+            mod.setPlaceholderText(f"{folder} (suggested)")
+            why.setText(note)
+            why.setVisible(bool(note))
+            widgets.grow_to_fit(dlg, changed=why)
+
+        suggest()
+        for box in (name, dest):                       # on leaving the box: it reads files, so not per letter
+            box.editingFinished.connect(suggest)
         note = QLabel("An empty campaign.toml is created here and opened. Right-click the campaign in the "
                       "tree (or its root) to <b>Add field…</b> (a new room) or <b>Add existing field…</b> (one "
                       "you already made).")
@@ -5212,8 +5250,7 @@ class Workspace(QMainWindow):
         plan = {}
         outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_new_campaign(name.text(), dest.text().strip() or self._default_new_dest(),
-                                            mod_folder=mod.text(),
-                                            id_base=idb.text().strip() or 4000),   # blank = the 4000 default
+                                            mod_folder=mod.text(), id_base=idb.text()),
             {"name": name, "dest": dest, "id_base": idb}, plan)))
         widgets.fit_dialog(dlg, ch=84)                 # the Folder PATH is the point of this form
         if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes
@@ -5687,8 +5724,10 @@ class Workspace(QMainWindow):
         dlg = QDialog(self)
         dlg.setWindowTitle("Add field to campaign")
         form = QFormLayout(dlg)
-        name = QLineEdit()
-        name.setPlaceholderText("ROOM2")
+        name = QLineEdit(C.suggest_room_name(self.plan, self.campaign_path.parent))
+        name.selectAll()                               # typing replaces the suggestion
+        name.setToolTip("The game finds a room's files by this name, across every mod folder. Two campaigns with "
+                        "a room of the same name cannot be in the game together.")
         form.addRow("Name", name)
         note = QLabel("A new blank, walkable room is scaffolded and added to this campaign.<br>"
                       "To bring in a room you already made, use <b>Add existing field…</b>. To fork a REAL "

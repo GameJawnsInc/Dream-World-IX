@@ -345,6 +345,66 @@ entry = 6001
     assert any("claimed by BOTH" in e and "6001" in e for e in errors)
 
 
+# --- rooms' FILE names are one namespace across every campaign, exactly like the ids ------------------------------
+
+_JOIN = """
+[[journey]]
+id = "arc"
+campaigns = ["village", "cave"]
+entry = { campaign = "village", field = "ROOM1" }
+"""
+
+
+def _rename_file(root, folder, room, name):
+    """Give a room's own file another ``[field] name`` (the cure the lint names); the campaign keeps its own."""
+    f = root / folder / room / f"{room}.field.toml"
+    f.write_text(f.read_text(encoding="utf-8").replace(f'name = "{room}"', f'name = "{name}"'), encoding="utf-8")
+
+
+def test_two_campaigns_with_a_same_named_room_are_refused(tmp_path):
+    # EVT_ROOM1.eb exists once per mod folder and the highest folder wins, so cave's ROOM1 ran village's script --
+    # and lint-journey, which compares ids, said nothing.
+    _make_campaign(tmp_path, "village", members=["ROOM1", "SQUARE"], id_base=6000)
+    _make_campaign(tmp_path, "cave", members=["Room1", "PIT"], id_base=6100)       # Windows: the same file
+    man = journey.load_journeys(_write_manifest(tmp_path, _JOIN))
+    errors, _ = journey.lint_manifest(man)
+    assert len(errors) == 1 and "'village' and 'cave' each have a room built as ROOM1" in errors[0], errors
+    assert "cave/Room1/Room1.field.toml" in errors[0] and 'name = "CAVE_ROOM1"' in errors[0], errors
+    assert "SQUARE" not in errors[0] and "PIT" not in errors[0], errors
+
+    _rename_file(tmp_path, "cave", "Room1", "CAVE_ROOM1")                          # ... and the cure it names works
+    assert journey.lint_manifest(journey.load_journeys(tmp_path / "journeys.toml"))[0] == []
+    _ids, eb, _scene = journey._journey_registrations(journey.build_deploy_plan(man))
+    assert set(eb) == {"EVT_ROOM1", "EVT_SQUARE", "EVT_CAVE_ROOM1", "EVT_PIT"}, "the install's own name sweep agrees"
+
+
+def test_a_room_named_like_the_hub_is_refused(tmp_path):
+    _make_campaign(tmp_path, "village", members=["ROOM1", "WORLD_HUB"], id_base=6000)
+    p = _write_manifest(tmp_path, _JOIN.replace(', "cave"', ""))                   # _hub_table's name: WORLD_HUB
+    errors, _ = journey.lint_manifest(journey.load_journeys(p))
+    assert len(errors) == 1 and "the hub and a room of campaign 'village' are both built as WORLD_HUB" in errors[0]
+
+
+def test_links_of_two_campaigns_same_named_rooms_stay_apart(tmp_path):
+    # both campaigns call their last room EXIT (their files do not share a name): the plan merged the two rooms'
+    # warps into one patch of village's script, and left cave's exit pointing at the real game.
+    _make_campaign(tmp_path, "village", members=["V1", "EXIT"], id_base=6000, sources={"V1": 100, "EXIT": 101},
+                   seams=[{"frm": "EXIT", "to_real": 200, "kind": "portal", "note": ""}], mod_folder="M-village")
+    _make_campaign(tmp_path, "cave", members=["C1", "EXIT"], id_base=6100, sources={"C1": 200, "EXIT": 201},
+                   seams=[{"frm": "EXIT", "to_real": 300, "kind": "portal", "note": ""}], mod_folder="M-cave")
+    _make_campaign(tmp_path, "tower", members=["T1"], id_base=6200, sources={"T1": 300}, mod_folder="M-tower")
+    _rename_file(tmp_path, "cave", "EXIT", "CAVE_EXIT")
+    man = journey.load_journeys(_write_manifest(tmp_path, """
+[[journey]]
+id = "arc"
+campaigns = ["village", "cave", "tower"]
+entry = { campaign = "village", field = "V1" }
+"""))
+    assert journey.lint_manifest(man)[0] == []
+    links = {lk.eb_name: (lk.src_mod_folder, lk.remap) for lk in journey.build_deploy_plan(man).links}
+    assert links == {"EVT_EXIT": ("M-village", {200: 6100}), "EVT_CAVE_EXIT": ("M-cave", {300: 6200})}, links
+
+
 def test_render_selector_hub_and_journey_row(tmp_path):
     # an empty World Hub (the journey selector): [hub] only, defaults to Mognet Central, loads structurally
     t = journey.render_selector_hub_toml(hub_name="World Hub", hub_id=4600)

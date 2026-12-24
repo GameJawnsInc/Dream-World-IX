@@ -113,6 +113,22 @@ def suggest_free_field_id(taken=(), *, start: int = FREE_ID_START, avoid=(TEST_S
                      f"{SCRATCH_ID_MIN}–{SCRATCH_ID_MAX}")
 
 
+def suggest_free_base(start: int, taken=(), *, avoid=(TEST_SLOT_ID,)) -> int:
+    """The first :data:`BLOCK_SIZE` ids in a row, from ``start`` on, that hold nothing in ``taken`` or ``avoid``
+    and miss the world-map hole -- the first field id a new campaign gets when its author names none. Tries one
+    block after another inside ``start``'s own band (content or scratch), then the band's blocks below ``start``.
+    Raises ``ValueError`` when the band has no free block."""
+    start = int(start)
+    busy = {int(i) for i in taken} | {int(i) for i in avoid} | set(range(WORLD_ID_LO, WORLD_ID_HI + 1))
+    bands = ((CUSTOM_ID_MIN, CUSTOM_ID_MAX), (SCRATCH_ID_MIN, SCRATCH_ID_MAX))
+    lo, hi = next((b for b in bands if b[0] <= start <= b[1]), (start, FIELD_ID_MAX))
+    for base in (*range(start, hi + 1, BLOCK_SIZE), *range(lo, start, BLOCK_SIZE)):
+        block = range(base, base + BLOCK_SIZE)
+        if block[-1] <= hi and busy.isdisjoint(block):
+            return base
+    raise ValueError(f"no {BLOCK_SIZE} free field ids in a row in {lo}–{hi}; type a first field id yourself")
+
+
 def renamed_mod_description(xml: str, name: str) -> str:
     """``ModDescription.xml`` text with its ``<Name>`` and ``<InstallationPath>`` set to ``name``. A mod built
     under one folder name and installed or zipped under another kept the old name, so the Memoria launcher's

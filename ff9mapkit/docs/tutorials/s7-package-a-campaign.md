@@ -35,10 +35,12 @@ Choose **Campaign ▸ New Campaign…** in the toolbar and fill in the form:
 
 - **Name** — what to call the campaign.
 - **Folder** — where to keep it.
-- **Mod folder** — leave it on `FF9CustomMap`, where your rooms are already deployed. Deploying a
-  campaign replaces that whole folder, so **anything else you deployed there is removed**.
-- **First field id** — the number a new blank room would get. Any free value will do, because the
-  rooms you add keep their own ids.
+- **Mod folder** — leave it empty. The campaign then goes into `FF9CustomMap`, where your rooms are
+  already deployed. Deploying a campaign replaces that whole folder, so **anything else you deployed
+  there is removed**. If another campaign is already in it, this one gets a folder of its own, and the
+  form says so.
+- **First field id** — the number a new blank room would get. Leave it empty too: the Workspace picks
+  numbers nothing else uses, and the rooms you add keep their own ids.
 
 Then bring in the rooms:
 

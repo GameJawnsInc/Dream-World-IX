@@ -582,6 +582,39 @@ def _member_has_seam(plan: "_campaign.CampaignPlan", name: str) -> bool:
     return bool(node and node.seams)
 
 
+def _shared_room_names(manifest: JourneyManifest, plans: dict) -> list:
+    """One error per pair of campaigns that build rooms under the same name, and one per room built under the hub's.
+    Names compare without case: they are file names, and Windows does not tell ``Room1`` from ``ROOM1``."""
+    rooms = {}                                    # folder -> {NAME: (the campaign's name for the room, its file)}
+    for folder, (plan, cdir) in plans.items():
+        rooms[folder] = {_campaign.built_name(cdir, m).upper(): (m.name, m.toml_rel) for m in plan.members}
+    errors = []
+
+    def _cure(folder, name) -> str:
+        member, rel = rooms[folder][name]
+        tag = _campaign.room_tag(folder)
+        return (f"Change `name` under [field] in the room's own file, for example `name = \"{tag}_{name}\"` in "
+                f"{folder}/{rel}" + ("" if member.upper() != name else f"; the campaign can go on calling it {member}"))
+
+    folders = list(rooms)
+    for i, a in enumerate(folders):
+        for b in folders[i + 1:]:
+            both = [n for n in rooms[a] if n in rooms[b]]
+            if both:
+                shown = ", ".join(both[:6]) + (f" and {len(both) - 6} more" if len(both) > 6 else "")
+                errors.append(f"campaigns {a!r} and {b!r} each have a room built as {shown} -- the game finds a room's "
+                              f"script and background by name, so one campaign's room would run the other's script. "
+                              f"{_cure(b, both[0])}.")
+    if manifest.hub.get("name"):
+        token = _hub.name_token(manifest.hub["name"])
+        for folder in folders:
+            if token.upper() in rooms[folder]:
+                errors.append(f"the hub and a room of campaign {folder!r} are both built as {token} -- the game finds "
+                              f"a room's script by name, so one would run the other's. Rename the hub ([hub] name), "
+                              f"or the room: {_cure(folder, token.upper())}.")
+    return errors
+
+
 def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[list, list]":
     """Validate a whole ``journeys.toml`` offline. Returns ``(errors, warnings)`` -- errors abort assembly,
     warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers docs/JOURNEYS.md §4.7:
@@ -679,6 +712,11 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
                               f"-- a campaign member / the hub registers it; re-point this journey.")
             # NB: NOT claimed into `owner` -- two bare journeys may legally warp to the same installed field
             # (the duplicate-destination case is the (a2) warning above, not a hard error).
+
+    # (d2) ... and the same for the rooms' FILE names. The game looks a room's script and background up by NAME in
+    #      every mod folder and the highest one wins, so a name two campaigns share runs one campaign's script in the
+    #      other's room -- with nothing on screen or in the log to say so.
+    errors.extend(_shared_room_names(manifest, plans))
 
     # (e) id band range (every registered id + every bare entry in the custom band)
     for fid, label in sorted(list(owner.items()) + [(b, f"a bare entry") for b in bare_ids]):
@@ -1559,7 +1597,7 @@ class LinkRewrite:
     src_field: str
     src_id: int
     src_mod_folder: str
-    eb_name: str                 # "EVT_<member>" -- the deployed .eb to patch (every lang copy)
+    eb_name: str                 # "EVT_<the room's [field] name>" -- the deployed .eb to patch (every lang copy)
     mode: str                    # "field_remap" | "worldmap_inject" | "none"
     remap: dict                  # {seam_to_real: dst_id}  (field_remap only; empty otherwise)
     dst_campaign: str
@@ -1659,6 +1697,13 @@ def _confirmed_no_walkout(src_dir, member_name: str) -> bool:
         return not _worldmap_region_funcs(binp.read_bytes())
     except Exception:                             # noqa: BLE001 -- any .eb parse failure -> legacy-safe (don't suppress)
         return False
+
+
+def _eb_name(plans: dict, folder: str, field_id: int) -> str:
+    """The built script a link patches: ``EVT_<name>`` of the campaign's room with this id."""
+    plan, cdir = plans[folder]
+    room = next(m for m in plan.members if m.new_id == field_id)
+    return f"EVT_{_campaign.built_name(cdir, room)}"
 
 
 def _seam_remap(src_plan: "_campaign.CampaignPlan", member_name: str, dst_id: int, *,
@@ -1769,7 +1814,7 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
         # (a cutscene hub like at_sln retargets ~14 Field()s), so merge them into a SINGLE multi-entry remap --
         # one .eb patch + one backup per member (no per-link read-after-write accumulation). worldmap_inject
         # links stay per-link (each body-replaces a distinct region).
-        field_groups: dict = {}                      # src_field -> merged remap (insertion-ordered)
+        field_groups: dict = {}                      # (src_campaign, src_field) -> merged remap (insertion-ordered)
         for lk in rj.links:
             src_plan = plans[lk["src_campaign"]][0]
             dst_plan = plans[lk["dst_campaign"]][0]
@@ -1779,27 +1824,28 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                              dst_reals=frozenset({dst_real}) if dst_real else frozenset(),
                              src_dir=plans[lk["src_campaign"]][1])
             if sr["mode"] == "field_remap" and sr["remap"]:
-                g = field_groups.get(lk["src_field"])
+                src = (lk["src_campaign"], lk["src_field"])   # BOTH: two campaigns may each have an ENTRANCE
+                g = field_groups.get(src)
                 if g is None:
-                    g = field_groups[lk["src_field"]] = {"remap": {}, "lk": lk, "src_plan": src_plan,
-                                                          "kinds": set(), "dsts": []}
+                    g = field_groups[src] = {"remap": {}, "lk": lk, "src_plan": src_plan,
+                                             "kinds": set(), "dsts": []}
                 g["remap"].update(sr["remap"])           # merge {to_real: dst_id}; distinct to_reals never collide
                 g["kinds"].update(sr["kinds"])
                 g["dsts"].append(lk["dst_campaign"])
             else:                                        # worldmap_inject / none -> one LinkRewrite per link
                 links.append(LinkRewrite(
                     src_campaign=lk["src_campaign"], src_field=lk["src_field"], src_id=lk["src_id"],
-                    src_mod_folder=src_plan.mod_folder, eb_name=f"EVT_{lk['src_field']}",
+                    src_mod_folder=src_plan.mod_folder, eb_name=_eb_name(plans, lk["src_campaign"], lk["src_id"]),
                     mode=sr["mode"], remap=sr["remap"],
                     dst_campaign=lk["dst_campaign"], dst_field=str(lk["dst_field"]), dst_id=lk["dst_id"],
                     dst_entrance=int(lk.get("dst_entrance", 0)),
                     seam_kinds=sr["kinds"], retargetable=sr["retargetable"], note=sr["note"]))
-        for sf, g in field_groups.items():               # one merged field_remap LinkRewrite per source member
+        for (_sc, sf), g in field_groups.items():        # one merged field_remap LinkRewrite per source member
             lk, n = g["lk"], len(g["remap"])
             dcs = sorted(set(g["dsts"]))
             links.append(LinkRewrite(
                 src_campaign=lk["src_campaign"], src_field=sf, src_id=lk["src_id"],
-                src_mod_folder=g["src_plan"].mod_folder, eb_name=f"EVT_{sf}",
+                src_mod_folder=g["src_plan"].mod_folder, eb_name=_eb_name(plans, lk["src_campaign"], lk["src_id"]),
                 mode="field_remap", remap=dict(g["remap"]),
                 dst_campaign=dcs[0] if len(dcs) == 1 else f"{len(dcs)} campaigns",
                 dst_field=f"{n} warp(s)" if n > 1 else str(lk["dst_field"]), dst_id=lk["dst_id"],
@@ -1854,7 +1900,7 @@ class JourneyCollisions:
 def _journey_registrations(plan, *, dists=None, hub_name=None):
     """This journey's FINAL registrations: ``{id: (mod_folder, name)}``, ``{eb_name: mod_folder}``,
     ``{scene_name: mod_folder}``. Reads the built dists when given (authoritative, incl. FBG scene names), else
-    derives ids + ``EVT_<member>`` names straight from each campaign manifest (no build -- the dry-run path).
+    derives ids + ``EVT_<name>`` names straight from each campaign's files (no build -- the dry-run path).
     ``hub_name`` (the ``[hub] name``) adds the hub's own ``EVT_<token>`` to the name axis -- a BG-borrow hub
     ships its ``.eb`` but NO novel FBG scene dir (it points at the borrowed real art), so EVT is its only own
     name."""
@@ -1876,7 +1922,7 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
             cp = _campaign.load_campaign(s.campaign_path)
             for m in cp.members:
                 ids[m.new_id] = (s.mod_folder, m.name)
-                eb[f"EVT_{m.name}"] = s.mod_folder
+                eb[f"EVT_{_campaign.built_name(Path(s.campaign_path).parent, m)}"] = s.mod_folder
     if plan.hub_field_id is not None and plan.hub_folder:   # the hub registers its own id (+ EVT name) too
         ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, "hub"))
         if hub_name:

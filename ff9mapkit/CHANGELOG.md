@@ -19,6 +19,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   after.
 - `lint-journey` warns when a first room's own `[startup]` or `[party]` replaces what the journey sets, and when two
   journeys give different New Game items, equipment or tuning. The game reads those once for the whole hub.
+- **Two campaigns with a same-named room no longer install.** The game finds a room's files by name and takes the first
+  mod folder that has them, so the second campaign's `ROOM1` ran the first one's script, with nothing to say so.
+  `lint-journey` now refuses the pair and names the line to change.
+- **Two campaigns made with the defaults no longer collide.** Every new campaign got field id 4000, the folder
+  `FF9CustomMap` and a suggested first room called `ROOM1`. `new-campaign` and the Workspace now pick ids that neither
+  your install nor the campaigns beside it use, give a second campaign a mod folder of its own, and suggest names that
+  start with the campaign's, such as `CAVE_ROOM1`.
+- When two campaigns each called a room `EXIT`, a journey put both rooms' warps into the first one's script.
 
 ### Fixed — animation edits from Blender
 

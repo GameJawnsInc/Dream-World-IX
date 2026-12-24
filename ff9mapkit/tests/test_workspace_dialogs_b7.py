@@ -434,6 +434,38 @@ def test_new_campaign_refuses_a_folder_that_holds_one(win, tmp_path):
     assert (tmp_path / "campaign.toml").read_text(encoding="utf-8") == "# someone else's\n"
 
 
+def test_a_second_campaign_left_blank_misses_the_first(win, tmp_path):
+    """The boxes said 4000 and FF9CustomMap for every campaign, so the second one claimed the first one's ids
+    and replaced it in the game. Empty, they now stand for values nothing else uses, and say which."""
+    from ff9mapkit import campaign as C
+    first = C.free_id_base("Cave", tmp_path / "cave")[0]
+    C.new_campaign("Village", "FF9CustomMap", tmp_path / "village", id_base=first)
+    free = C.free_id_base("Cave", tmp_path / "cave")[0]
+    assert free != first
+
+    def steps(dlg):
+        assert not _box(dlg, "Mod folder").text() and not _box(dlg, "First field id").text()
+        _box(dlg, "Name").setText("Cave")
+        _box(dlg, "Folder").setText(str(tmp_path / "cave"))
+        _box(dlg, "Folder").editingFinished.emit()
+        _pump()
+        assert _box(dlg, "Mod folder").placeholderText() == "FF9CustomMap-cave (suggested)"
+        assert _box(dlg, "First field id").placeholderText() == f"{free} (suggested)"
+        assert any("'village' is in FF9CustomMap" in lab.text() for lab in dlg.findChildren(QLabel)
+                   if lab.isVisible()), "the folder is not the usual one, and nothing says why"
+        _ok(dlg).click()
+    win._run_dialog = _Driver(steps)
+    win.on_new_campaign()
+    assert (win.plan.name, win.plan.mod_folder, win.plan.id_base) == ("Cave", "FF9CustomMap-cave", free)
+
+    def add(dlg):
+        assert _box(dlg, "Name").text() == "CAVE_ROOM1", "a ROOM1 would run the other campaign's script"
+        _ok(dlg).click()
+    win._run_dialog = _Driver(add)
+    win.on_add_field()
+    assert [m.name for m in win.plan.members] == ["CAVE_ROOM1"]
+
+
 # ---------------------------------------------------------------- N1: New Journey
 @pytest.mark.parametrize("label, bad, words", [
     ("Entry field id", "abc", ("Entry field id", "whole number")),
