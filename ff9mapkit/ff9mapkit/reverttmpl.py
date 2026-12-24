@@ -30,6 +30,9 @@ sha256 of the bytes it wrote) has no backup, and the revert DELETES it -- but on
 holds exactly those bytes, so a later deploy into the same block keeps its own text. Leaving a fresh file in
 place is not inert on a REAL FF9 block: FF9TextTool merges every folder's ``field/<block>.mes`` over the base
 game per txid, so a leftover goes on overwriting that location's dialogue after the deploy that wrote it is gone.
+
+A ``[music] file`` track IS left in place, its manifest row and its OGG: no field plays it any more, and the row
+keeps the song id for the next deploy of the same field (:mod:`deployfield` says why).
 """
 from __future__ import annotations
 
@@ -141,7 +144,7 @@ def build_revert_script(*, game, kit, backup_dir, stamp, mod_folder, fid, name, 
     final_msg = ("reverted: DictionaryPatch (incl. mint 3DModel/3DModelAnimation) + dialogue (freshly written "
                  ".mes removed) + start-state CSVs "
                  f"+ BattlePatch + TextPatch + ForkDonorPatch restored; {name} removed. (staged "
-                 "Models//Animations/ trees left inert on disk)")
+                 "Models//Animations/ trees and a [music] file's song left inert on disk)")
     return f'''#!/usr/bin/env python3
 import contextlib, hashlib, sys, shutil
 from pathlib import Path

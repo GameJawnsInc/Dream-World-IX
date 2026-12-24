@@ -6,13 +6,17 @@ The source-structure pins live in ``test_deploy_field_script.py``; these run the
 a FAKE game dir under tmp_path -- never the real install: deploy into a folder other fields share, redeploy
 (the prelude revert runs as a subprocess, exactly as in the dev loop), and run the generated revert.
 """
+import math
+import shutil
+import struct
 import subprocess
 import sys
+import wave
 from pathlib import Path
 
 import pytest
 
-from ff9mapkit import cli, deployfield, provision, reverttmpl
+from ff9mapkit import cli, deployfield, provision, reverttmpl, sound
 from ff9mapkit.battle import battlepatch as BP
 
 FOLDER = "FF9CustomMap-shared"
@@ -388,3 +392,115 @@ def test_a_revert_whose_game_folder_is_gone_says_so_and_writes_nothing(tmp_path,
     r = _run_revert(rep["revert"])
     assert r.returncode != 0 and "is gone" in r.stderr
     assert not other["game"].exists() and _tree(default["game"]) == before
+
+
+# ---- [music] file: each field's own track in a shared folder ------------------------------------------------
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+
+
+@pytest.fixture
+def stock_songs(monkeypatch):
+    rows = [{"id": 0, "resource_id": "Sounds01/BGM_/music006", "type": "Music"},
+            {"id": 9, "resource_id": "Sounds01/BGM_/music013", "type": "Music"}]
+    monkeypatch.setattr(sound, "read_manifest", lambda kind="music", game=None: [dict(r) for r in rows])
+
+
+def _music_field(tmp_path, name, hz):
+    """A field in its own folder with its own ``theme.wav``: ``hz`` is what tells the tracks apart."""
+    d = tmp_path / name
+    d.mkdir(exist_ok=True)
+    with wave.open(str(d / "theme.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(22050)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * hz * i / 22050)))
+                               for i in range(11025)))
+    return _field(d, name=name, extra='\n[music]\nfile = "theme.wav"\n')
+
+
+def _songs(world):
+    """{song id: audio bytes} of every song the live manifest adds."""
+    rows = sound.parse_manifest(sound.manifest_override_path(world["live"]).read_text(encoding="utf-8"))
+    assert {0, 9} <= {r["id"] for r in rows}, "the override REPLACES the stock table, so it must carry it"
+    assert len({r["id"] for r in rows}) == len(rows) == len({r["resource_id"] for r in rows})
+    return {r["id"]: (world["live"] / sound.override_rel_path(r["resource_id"])).read_bytes()
+            for r in rows if r["id"] >= 1000}
+
+
+def _played(world, fid):
+    """The song id field ``fid``'s live script plays on entry."""
+    from ff9mapkit import eventscan
+    from ff9mapkit.config import ModLayout
+    eb = ModLayout(world["live"]).eb_path("us", f"EVT_TEST{fid}.eb.bytes").read_bytes()
+    return eventscan.scan_music(eb)
+
+
+@needs_ffmpeg
+def test_two_fields_tracks_share_a_folder_and_a_redeploy_keeps_its_song(tmp_path, world, stock_songs, capsys):
+    """Each deploy builds in a fresh folder, where the first free song id was always 1000: the second field's
+    track overwrote the first's, and both fields played it."""
+    a, b = _music_field(tmp_path, "AAA", 220), _music_field(tmp_path, "BBB", 880)
+    assert _deploy(world, a, 31800)["rc"] == 0
+    first = _songs(world)
+    assert _deploy(world, b, 30510)["rc"] == 0
+    both = _songs(world)
+    ida, idb = _played(world, 31800), _played(world, 30510)
+    assert ida != idb and set(both) == {ida, idb}
+    assert both[ida] == first[ida], "the second deploy replaced the first field's track"
+    assert both[idb] != both[ida]
+
+    capsys.readouterr()
+    _music_field(tmp_path, "AAA", 440)                                  # a new take of the first field's track
+    assert _deploy(world, a, 31800)["rc"] == 0
+    again = _songs(world)
+    assert set(again) == {ida, idb} and _played(world, 31800) == ida, "a moved id is silent until a relaunch"
+    assert again[ida] != both[ida] and again[idb] == both[idb]
+    assert f"= [music] song id {ida} " in capsys.readouterr().out
+
+
+@needs_ffmpeg
+def test_an_undone_field_keeps_its_song_id_for_its_next_deploy(tmp_path, world, stock_songs):
+    a, b = _music_field(tmp_path, "AAA", 220), _music_field(tmp_path, "BBB", 880)
+    rep = _deploy(world, a, 31800)
+    ida = _played(world, 31800)
+    r = _run_revert(rep["revert"])
+    assert r.returncode == 0, r.stderr
+    assert ida in _songs(world), "the undo leaves the song: its row is what reserves the id"
+    assert _deploy(world, b, 30510)["rc"] == 0
+    assert _played(world, 30510) != ida
+    assert _deploy(world, a, 31800)["rc"] == 0
+    assert _played(world, 31800) == ida
+
+
+@needs_ffmpeg
+def test_a_song_id_taken_while_the_field_was_building_stops_the_deploy(tmp_path, world, stock_songs, monkeypatch,
+                                                                      capsys):
+    real = deployfield.B.build_mod
+
+    def build_then_lose_the_id(*a, **kw):
+        info = real(*a, **kw)
+        sound.mint_song(tmp_path / "AAA" / "theme.wav", world["live"], resource_id="Sounds01/BGM_/field30999",
+                        set_priority=False, game=world["game"])
+        return info
+
+    a = _music_field(tmp_path, "AAA", 220)
+    monkeypatch.setattr(deployfield.B, "build_mod", build_then_lose_the_id)
+    assert _deploy(world, a, 31800)["rc"] == 2
+    assert "took song id 1000" in capsys.readouterr().err
+    assert set(_songs(world)) == {1000} and not list(world["live"].rglob("field31800.ogg"))
+    monkeypatch.setattr(deployfield.B, "build_mod", real)
+    assert _deploy(world, a, 31800)["rc"] == 0 and _played(world, 31800) == 1001
+
+
+@needs_ffmpeg
+def test_one_build_of_two_fields_gives_each_its_own_song(tmp_path, world, stock_songs):
+    """The campaign path: both fields mint into ONE output folder, and a rebuild into it keeps both ids."""
+    from ff9mapkit import build as B
+    out = tmp_path / "dist"
+    want = {1000: "Sounds01/BGM_/field4100", 1001: "Sounds01/BGM_/field4101"}
+    for _ in range(2):
+        projs = [B.FieldProject.load(_music_field(tmp_path, n, hz)) for n, hz in (("AAA", 220), ("BBB", 880))]
+        for p, fid in zip(projs, (4100, 4101)):
+            p.raw["field"]["id"] = fid
+        B.build_mod(projs, out)
+        rows = sound.parse_manifest(sound.manifest_override_path(out).read_text(encoding="utf-8"))
+        assert {r["id"]: r["resource_id"] for r in rows if r["id"] >= 1000} == want
+        assert [p.raw["music"]["song"] for p in projs] == [1000, 1001]

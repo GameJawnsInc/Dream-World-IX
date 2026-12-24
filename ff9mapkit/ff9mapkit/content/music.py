@@ -142,16 +142,31 @@ def replace_field_music(eb_bytes, new_song: int, *, old_song: int | None = None)
     return bytes(buf), n, old_song
 
 
-def mint_field_theme(music_cfg, base_dir, mod_root, *, game=None):
+def has_own_track(music_cfg) -> bool:
+    """Does ``[music]`` ship a track of the field's own? (``file``, with no ``song``, which would win.)"""
+    cfg = music_cfg or {}
+    return bool(cfg.get("file")) and cfg.get("song") is None
+
+
+def field_song_resource(field_id) -> str:
+    """The ResourceID a field's own track is minted under. It names the FIELD, not the song id, so the override
+    manifest itself records which field owns which id: a rebuild finds its row and keeps the id, and two fields
+    never write one audio file."""
+    return f"Sounds01/BGM_/field{int(field_id)}"
+
+
+def mint_field_theme(music_cfg, base_dir, mod_root, *, field_id=None, game=None):
     """If ``[music]`` declares a custom ``file`` (and no explicit ``song``), MINT a new song id + deploy the
     OGG into ``mod_root`` (:func:`ff9mapkit.sound.mint_song`, DLL-free) and return the mint result dict; else
     ``None``. The caller then wires ``music['song'] = result['song_id']`` so the field's ``.eb`` plays it. A
-    minted new id needs no ``PriorityToOGG`` (no bundled ``.akb`` to lose to), so this does NOT touch the
-    game ini. Needs the FF9 install (reads the stock manifest to extend) + ffmpeg. Raises FileNotFoundError
-    on a missing file (relative to the field.toml dir)."""
+    song already minted for ``field_id`` in ``mod_root``'s manifest keeps its id (:func:`field_song_resource`);
+    otherwise it takes the first free id from 1000 up, the band proven in game. That id is NOT derived from the
+    field id: an in-place fork's id (10-3100) can fall among the stock songs. A minted new id needs no
+    ``PriorityToOGG`` (no bundled ``.akb`` to lose to), so this does NOT touch the game ini. Needs the FF9
+    install (reads the stock manifest to extend) + ffmpeg. Raises FileNotFoundError on a missing file (relative to the field.toml dir)."""
     from pathlib import Path
     cfg = music_cfg or {}
-    if not cfg.get("file") or cfg.get("song") is not None:
+    if not has_own_track(cfg):
         return None
     f = Path(cfg["file"])
     if not f.is_absolute():
@@ -159,5 +174,7 @@ def mint_field_theme(music_cfg, base_dir, mod_root, *, game=None):
     if not f.exists():
         raise FileNotFoundError(f"{f} not found")
     from .. import sound
-    return sound.mint_song(f, mod_root, kind="music", loop_start=cfg.get("loop_start"),
-                           loop_end=cfg.get("loop_end"), set_priority=False, game=game)
+    return sound.mint_song(f, mod_root, kind="music",
+                           resource_id=None if field_id is None else field_song_resource(field_id),
+                           loop_start=cfg.get("loop_start"), loop_end=cfg.get("loop_end"),
+                           set_priority=False, game=game)

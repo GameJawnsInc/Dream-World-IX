@@ -276,11 +276,16 @@ def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource
     """MINT a NEW song id (add, don't swap): extend the mod's override manifest with a fresh id + a new
     ResourceID and deploy the OGG. Accumulates onto an existing override manifest (mint several). Returns
     ``{song_id, resource_id, manifest, ogg, ...}``. TRIGGER it in a field: ``[music] song = <song_id>`` (or
-    ``RunSoundCode(0, <song_id>)`` in the ``.eb``). ``new_id`` auto-picks a free id in the mint band."""
+    ``RunSoundCode(0, <song_id>)`` in the ``.eb``). ``new_id`` auto-picks a free id in the mint band -- except
+    that a ``resource_id`` the manifest already holds KEEPS its id and only its audio is replaced: the resource
+    names one track, and a second id for it would be a registration the running game does not have."""
     if kind not in MINT_ID_BASE:
         raise ValueError(f"cannot mint a new {kind!r} id -- only {', '.join(MINT_ID_BASE)} are mintable")
     base = base_entries(mod_folder, kind, game=game)
-    if new_id is None:
+    kept = next((e for e in base if e["resource_id"] == resource_id), None) if new_id is None else None
+    if kept is not None:
+        new_id = kept["id"]
+    elif new_id is None:
         new_id = next_free_song_id(base, kind)
     elif any(e["id"] == int(new_id) for e in base):
         raise ValueError(f"{kind} id {new_id} already exists in the manifest -- omit --id to auto-pick a free one")
@@ -293,7 +298,8 @@ def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource
     stale = dest.with_name(dest.stem + ".akb.bytes")                                       # manifest row on failure
     if stale.exists():
         stale.unlink()
-    entries = base + [{"id": new_id, "resource_id": resource_id, "type": "Music" if kind == "music" else "SoundEffect"}]
+    entries = base if kept is not None else base + [
+        {"id": new_id, "resource_id": resource_id, "type": "Music" if kind == "music" else "SoundEffect"}]
     mpath = manifest_override_path(mod_folder, kind)
     mpath.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(mpath, serialize_manifest(entries))

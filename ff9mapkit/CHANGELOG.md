@@ -5,6 +5,13 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — two fields with their own music shared one song
+
+- Deploying a second field with `[music] file = "..."` into the same mod folder (`deploy --id N`, or
+  `tools/deploy_field.py`) replaced the first field's track. Each field now has its own song id and audio file, and
+  keeps them when you deploy it again. To repair a folder where this happened, deploy each of those fields once more
+  and relaunch the game.
+
 ### Fixed — animation edits from Blender
 
 - **Export Model** lost the clip you edited: Blender named it "Animation", so the import could not tell which clip it

@@ -13142,7 +13142,8 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
     # PriorityToOGG (no bundled .akb to lose to), so we don't touch the game ini. Needs the FF9 install
     # (reads the stock manifest to extend) + ffmpeg.
     try:
-        _theme = _music.mint_field_theme(project.raw.get("music"), project.base_dir, layout.root)
+        _theme = _music.mint_field_theme(project.raw.get("music"), project.base_dir, layout.root,
+                                         field_id=project.id)
     except Exception as e:                                # noqa: BLE001
         raise BuildError(f"[music] file: {e}")
     if _theme is not None:

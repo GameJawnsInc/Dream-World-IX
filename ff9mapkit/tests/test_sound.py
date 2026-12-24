@@ -133,6 +133,21 @@ def test_mint_song_writes_manifest_ogg_and_accumulates(tmp_path, monkeypatch):
     assert {e["id"] for e in S.parse_manifest(mpath.read_text())} == {0, 9, 1000, 1001}   # both preserved
 
 
+def test_mint_field_theme_keeps_a_fields_song_id_and_never_shares_it(tmp_path, monkeypatch):
+    """The manifest is the memory: a field's row names the field, so its next mint finds the same id."""
+    from ff9mapkit.content import music as M
+    monkeypatch.setattr(S, "read_manifest", lambda kind="music", game=None: S.parse_manifest(_MANIFEST))
+    monkeypatch.setattr(S, "encode_ogg", lambda src, dest, **kw: None)
+    monkeypatch.setattr(S, "ini_volume", lambda kind, game=None: None)
+    (tmp_path / "t.ogg").write_bytes(b"x")
+    mod = tmp_path / "mod"
+    ids = [M.mint_field_theme({"file": "t.ogg"}, tmp_path, mod, field_id=f)["song_id"]
+           for f in (31800, 30510, 31800, 351)]
+    assert ids == [1000, 1001, 1000, 1002]
+    rows = S.parse_manifest(S.manifest_override_path(mod).read_text(encoding="utf-8"))
+    assert [r["id"] for r in rows] == [0, 9, 1000, 1001, 1002]
+
+
 def test_mint_song_leaves_manifest_untouched_on_encode_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "read_manifest", lambda kind="music", game=None: S.parse_manifest(_MANIFEST))
     monkeypatch.setattr(S, "encode_ogg", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("bad input")))

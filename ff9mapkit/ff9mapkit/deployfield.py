@@ -228,6 +228,19 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         proj.raw["field"]["text_block"] = int(text_block_override)
     if (_orig_id, _orig_name) != (FID, TEST_NAME):
         print(f"sandbox: {_orig_name} (id {_orig_id}) -> {TEST_NAME} (id {FID}) for the test slot")
+    # [music] file = the field's own track. The build mints its song id from the manifest it finds in the output
+    # folder, and a fresh temp folder has none: every field got 1000 and overwrote the last one's track. Start
+    # the temp folder from the LIVE manifest, so the mint sees every id in use there and this field's own row,
+    # whose id it keeps (a new id registers only at launch, so a moving one would cost a relaunch per deploy).
+    from . import sound as _snd
+    from .content import music as _music
+    _own_song = _music.field_song_resource(FID) if _music.has_own_track(proj.raw.get("music")) else None
+    if _own_song:
+        _live_songs = _snd.manifest_override_path(find_game_path(game) / MOD_FOLDER)
+        if _live_songs.is_file():
+            _seed = _snd.manifest_override_path(tmp / "mod")
+            _seed.parent.mkdir(parents=True)
+            shutil.copyfile(_live_songs, _seed)
     info = B.build_mod([proj], tmp / "mod", mod_name=MOD_FOLDER)
     FBG = info["fields"][0]
     name = info["dictionary"][0].split()[4]                     # script/field name (field 4: ...area MAPID NAME textid)
@@ -344,6 +357,18 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                f"!! NOT deploying into {live.root} -- a wholesale campaign/journey install (or another "
                f"deploy/revert's live-mutation section) holds the folder lock. Nothing was touched; re-run "
                f"this deploy once the other operation finishes.")
+    # The song id was chosen at build time, before this lock: another deploy may have registered one since. Two
+    # tracks on one id is the silent swap the seeding above exists to stop, so check before anything is copied.
+    if _own_song:
+        _song = next(e for e in _snd.parse_manifest(_snd.manifest_override_path(tl.root).read_text(encoding="utf-8"))
+                     if e["resource_id"] == _own_song)
+        _live_manifest = _snd.manifest_override_path(live.root)
+        _songs_pre = (_snd.parse_manifest(_live_manifest.read_text(encoding="utf-8"))
+                      if _live_manifest.exists() else [])
+        if any((e["id"] == _song["id"]) != (e["resource_id"] == _own_song) for e in _songs_pre):
+            _abort(f"!! another deploy into {MOD_FOLDER} took song id {_song['id']} while field {FID} was building. "
+                   f"Nothing was copied, but this slot's prior deploy is already reverted: re-run this deploy and "
+                   f"its track gets a free id.")
     # bootstrap a fresh per-worktree mod folder: give it a ModDescription.xml (so Memoria's Mod Manager
     # recognizes it) and an empty DictionaryPatch.txt (so the backup/read steps below have a file).
     live.root.mkdir(parents=True, exist_ok=True)
@@ -428,37 +453,36 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                 shutil.copyfile(_af, live.face_atlas_dir / _af.name)
         print("  + Face Atlas override (custom menu portrait) -> RELAUNCH to apply (read at launch, not the menu reload)")
 
-    # [music] file = custom themes: ship the minted OGG(s) + the override MusicMetaData.txt (a NEW song id per
-    # theme). Merge the built manifest's custom (band >=1000) entries into any live override so successive
-    # deploys ACCUMULATE their themes. A minted new id needs no PriorityToOGG (no bundled .akb to lose to).
-    _src_sounds = tl.root / "StreamingAssets" / "Assets" / "Resources" / "Sounds"
-    if _src_sounds.is_dir():
-        shutil.copytree(_src_sounds, live.root / "StreamingAssets" / "Assets" / "Resources" / "Sounds",
-                        dirs_exist_ok=True)
-    _src_manifest = tl.root / "FF9_Data" / "EmbeddedAsset" / "Manifest" / "Sounds" / "MusicMetaData.txt"
-    if _src_manifest.is_file():
-        from . import sound as _snd
-        _live_manifest = live.root / "FF9_Data" / "EmbeddedAsset" / "Manifest" / "Sounds" / "MusicMetaData.txt"
-        _built = _snd.parse_manifest(_src_manifest.read_text(encoding="utf-8"))
+    # [music] file = the field's own track: ship its OGG (named after the field, so it replaces only this field's
+    # earlier copy) and ADD its row to the live override manifest. Every other row stays, so successive deploys
+    # accumulate their tracks. A minted id needs no PriorityToOGG (no bundled .akb to lose to).
+    # THE REVERT LEAVES THE SONG, row and OGG both, on purpose. Nothing plays it once the field is gone, and the
+    # row is what holds the id: the prelude revert runs on every redeploy, and a field deployed again after an
+    # undo gets the id the running game already registered, never one handed to another field in between.
+    if _own_song:
+        _rel = _snd.override_rel_path(_own_song)
+        (live.root / _rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tl.root / _rel, live.root / _rel)
         _live_manifest.parent.mkdir(parents=True, exist_ok=True)   # the lock sidecar needs the dir too
         # LOCKED read->merge->write on <MusicMetaData.txt>.lock -- same lost-update class as the patch files:
-        # deploys ACCUMULATE their minted song ids by merging into the live manifest, so two concurrent music
-        # deploys into one folder can drop each other's new ids in the read-to-write window.
+        # two concurrent music deploys into one folder can drop each other's new row in the read-to-write window.
         try:
             with locked_sidecar(_live_manifest):
-                if _live_manifest.exists():               # merge: live (stock + prior mints) + this deploy's new ids
+                if _live_manifest.exists():               # merge: live (stock + every field's song) + this one's
                     _base = _snd.parse_manifest(_live_manifest.read_text(encoding="utf-8"))
-                    _have = {e["id"] for e in _base}
-                    _new = [e for e in _built if e["id"] >= _snd.MINT_ID_BASE["music"] and e["id"] not in _have]
-                    _text = _snd.serialize_manifest(_base + _new)
+                    _text = _snd.serialize_manifest(
+                        _base if any(e["id"] == _song["id"] for e in _base) else _base + [_song])
                 else:
-                    _text = _src_manifest.read_text(encoding="utf-8")
+                    _text = _snd.manifest_override_path(tl.root).read_text(encoding="utf-8")
                 atomic_write_text(_live_manifest, _text, newline="\n")
         except FileLockTimeout as _lke:
             _abort(f"!! {_lke}\n"
-                   f"!! NOT merging the music manifest {_live_manifest} -- the theme's song id(s) would stay "
+                   f"!! NOT merging the music manifest {_live_manifest} -- the theme's song id would stay "
                    f"unregistered. Re-run this deploy once the other writer finishes.")
-        print("  + custom [music] theme(s) -> RELAUNCH to register the new song id(s) + set MusicVolume > 0")
+        if any(e["id"] == _song["id"] for e in _songs_pre):
+            print(f"  = [music] song id {_song['id']} (kept from an earlier deploy; RELAUNCH to hear a changed track)")
+        else:
+            print(f"  + [music] song id {_song['id']} -> RELAUNCH to register it + set MusicVolume > 0")
     mint_lines = info.get("mint_lines", [])
     # `3DModel <id> <NAME>` register a GEO id; `3DModelAnimation <key> <ANH_NAME>` register a custom anim (custom_battle_
     # anims). Drop stale registrations by the EXACT GEO id / anim key THIS deploy owns (carried in mint_lines) -- NEVER
