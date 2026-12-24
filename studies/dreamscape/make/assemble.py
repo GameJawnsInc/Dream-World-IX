@@ -32,8 +32,8 @@ CLOTH, IRIS, HILLS = L.FOLLOW["cloth"], L.FOLLOW["iris"], L.FOLLOW["hills"]
 # ticks a round; a field may have eight different ones
 DYE_T, IRIS_T, HAT_T = 240, 120, 360
 #          how deep each kind of layer lies (a smaller number is nearer; the people stand at 1,075 to 1,430)
-Z = dict(ball=4000, iris=3999, pupil=3996, cloth=3990, dye=3989, lids=3985, sleep=3984, scissors=3980, sheep=3978, hills=3920, stream=3910,
-         plate=3905, breath=3898, under=3897, under_shut=3896, light=3895, pulse=3892, glow=3889, near=480)
+Z = dict(ball=4000, iris=3999, pupil=3996, cloth=3990, dye=3989, lids=3985, sleep=3984, scissors=3980, sheep=3978, hills=3920, windows=3919, below=3915,
+         stream=3910, plate=3905, breath=3898, under=3897, under_shut=3896, light=3895, pulse=3892, glow=3889, near=480)
 
 
 def f32(a):
@@ -180,7 +180,25 @@ def hills():
     a = np.load(L.OUT / "hills_t.npy").astype(np.float32)
     al = a[..., 3:4].clip(0, 1)
     rgb = K.to_srgb((a[..., :3] / np.maximum(al, 1e-3)).clip(0, 1))
-    put("hills", np.concatenate([rgb, al], -1), H.BOX[0], H.BOX[1], a.shape[1] / (H.BOX[2] - H.BOX[0]), Z["hills"], parallax=HILLS, what="folds of the bedclothes, far off")
+    s = a.shape[1] / (H.BOX[2] - H.BOX[0])
+    put("hills", np.concatenate([rgb, al], -1), H.BOX[0], H.BOX[1], s, Z["hills"], parallax=HILLS, what="folds of the bedclothes, far off")
+    lit = (rgb[..., 0] > .70) & (rgb[..., 1] > .56) & (rgb[..., 0] - rgb[..., 2] > .24) & (al[..., 0] > .9)
+    lab, n = ndimage.label(lit)                                   # the houses' windows are the only round, evenly yellow things there
+    size = ndimage.sum(lit, lab, range(1, n + 1))
+    ok = [i + 1 for i, b in enumerate(ndimage.find_objects(lab)) if size[i] > 40 and size[i] > .68 * (b[0].stop - b[0].start) * (b[1].stop - b[1].start)]
+    m = ndimage.gaussian_filter(ndimage.binary_dilation(np.isin(lab, ok), iterations=2).astype(np.float32), .6)
+    dark = np.broadcast_to(np.array(K.oklch(.27, .055, 292), np.float32), rgb.shape)
+    put("asleep_windows", np.dstack([dark, m]), H.BOX[0], H.BOX[1], s, Z["windows"], night=True, parallax=HILLS, what="in the night when all is asleep")
+    print("  windows:", len(ok))
+
+
+def below():
+    """Down in the hole there is another quilt, and somebody walks on it (below.py)."""
+    d, q = np.load(L.OUT / "below.npz"), json.load(open(L.OUT / "below.json"))
+    put("below_quilt", d["quilt"], *q["box"][:2], L.S, Z["below"], parallax=q["follow"], what="through the hole in the road: the same road, far below")
+    for k, f in enumerate(q["films"]):
+        film(f["name"], list(d[f["name"]]), f["x"], f["y"], L.S, Z["below"] - 1 - k, f["order"], parallax=q["follow"], drift=f["drift"],
+             what="and somebody who comes along it, stops, looks up, and goes on")
 
 
 # ---------------------------------------------------------------- the plate and its lights
@@ -335,6 +353,13 @@ def nearest():
                 hat="this one does not look at the road", discs="pins, too near to be more than light")
     for k, r in enumerate(json.load(open(L.OUT / "near.json"))):
         im = a[r["name"]]
+        if r["name"] == "hat_shut":                              # it is highest in the 117th step of its own rise and fall
+            order = [None] * (HAT_T // 2)
+            for i in (99, 100, 123, 124, 128, 129):
+                order[i] = 0
+            film("near_hat_blink", [im], round(r["x"]), round(r["y"]), NE.S, Z["near"] - 5 * k, order, parallax=[NE.F, 1.0], drift=drift["hat"],
+                 what="and blinks, in both nights: it is the one that never sleeps")
+            continue
         put("near_" + r["name"], im, round(r["x"]), round(r["y"]), NE.S, Z["near"] - 5 * k, add=bool(r.get("add")), parallax=[NE.F, 1.0], drift=drift.get(r["name"]),
             what=what[r["name"]])
 
@@ -346,6 +371,7 @@ if __name__ == "__main__":
     sky(whole)
     films()
     hills()
+    below()
     plate()
     breath()
     lights()

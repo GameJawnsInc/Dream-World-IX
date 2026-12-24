@@ -92,12 +92,13 @@ class Field:
             x, y = x + dx, y + dy
         return x - left, y - top
 
-    def draw(self, left, top, tick=0, night=0, people=(), shut=None, skip=()):
+    def draw(self, left, top, tick=0, night=0, people=(), shut=None, skip=(), rest=False, clear=0.0):
         """``people``: (z, picture premultiplied RGBA at ``scale``, x, y of its top left corner on the canvas).
-        ``shut``: which picture of the eye's last film shows (0 none .. 3); by default what the night says."""
+        ``shut``: which picture of the eye's last film shows (0 none .. 3); by default what the night says.
+        ``rest``: every light at its middle, no film (for checks.py). ``clear``: what shows where no layer is (the game: black)."""
         S = self.scale
         W, H = round(WIN[0] * S), round(WIN[1] * S)
-        out = np.zeros((H, W, 3), np.float32)
+        out = np.full((H, W, 3), clear, np.float32)
         todo = [(s["z"], s["i"], s) for s in self.stack] + [(p[0], 1e6 + k, p) for k, p in enumerate(people)]
         for z, i, s in sorted(todo, key=lambda q: (-q[0], q[1])):
             if not isinstance(s, dict):
@@ -106,6 +107,8 @@ class Field:
             if s["name"] in skip or (s["name"] in self.sleeping and not night):
                 continue
             f = s["film"]
+            if rest and f is not None:
+                continue
             if f is None:
                 p = s["pics"][0]
             elif s["name"] == self.shutter:
@@ -116,7 +119,7 @@ class Field:
             if x > WIN[0] or y > WIN[1] or x + p.w < 0 or y + p.h < 0:
                 continue
             m = s["motion"]
-            k = np.array(LM.tint_at(m.tint, tick), np.float32) / 128 if m is not None and m.tint else None
+            k = np.array(LM.tint_at(m.tint, tick), np.float32) / 128 if m is not None and m.tint and not rest else None
             self.lay(out, p.a, x * S, y * S, p.add, k)
         return out
 
@@ -149,52 +152,69 @@ class Field:
             np.minimum(o, 1, out=o)
 
 
-# ---------------------------------------------------------------- somebody to stand there (a flat doll: size and place only)
-def doll(tall, wide, scale, colour):
-    """A plain upright figure, feet at the picture's bottom middle; ``tall`` and ``wide`` in game px."""
-    k = 4
-    w, h = int(wide * scale * k), int(tall * scale * k)
-    im = np.zeros((h, w, 4), np.float32)
-    yy, xx = np.mgrid[0:h, 0:w]
-    u, v = (xx - w / 2 + .5) / (w / 2), yy / h
-    body = (np.abs(u) < .42 + .40 * np.clip((v - .42) / .5, 0, 1)) & (v > .42) & (v < .95)
-    head = (u / .55) ** 2 + ((v - .33) / .13) ** 2 < 1
-    cap = (np.abs(u) < .75 * np.clip(v / .27, 0, 1) ** .8) & (v < .27)
-    feet = (np.abs(np.abs(u) - .33) < .22) & (v > .93)
-    c = np.array(colour, np.float32)
-    for m, q in ((feet, c * .35), (body, c), (head, np.array([.93, .80, .66])), (cap, c * .75 + .12)):
-        im[m, :3], im[m, 3] = q, 1
-    im[..., :3] *= (.80 + .25 * (1 - v))[..., None] * im[..., 3:]
-    return cv2.resize(im, (max(1, int(wide * scale)), max(1, int(tall * scale))), interpolation=cv2.INTER_AREA)
+# ---------------------------------------------------------------- somebody to stand there (puppets.py: stand-ins, not the game's models)
+WHO = {"vivi": "dreamer", "black_mage": "mage", "quina": "cook"}
+_dolls = {}
 
 
-def stand(field, x, z, height_w=350, wide_w=230, colour=(.30, .36, .72)):
-    """A person at a world point, for ``Field.draw``."""
+def doll(who, key, scale, k):
+    """A doll's picture, premultiplied, ``k`` times as large as on the road's middle line; the place of its feet in it, window px."""
+    at = (who, key, scale, round(k, 2))
+    if at not in _dolls:
+        d = _dolls.setdefault(who, np.load(L.OUT / f"puppet_{who}.npz"))
+        a = d[key].astype(np.float32) / 255
+        a[..., :3] *= a[..., 3:]
+        q = scale * at[3] / float(d["scale"])
+        w, h = max(1, round(a.shape[1] * q)), max(1, round(a.shape[0] * q))
+        a = cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA if q < 1 else cv2.INTER_LINEAR)
+        _dolls[at] = a, float(d["foot"][0]) * at[3], float(d["foot"][1]) * at[3]
+    return _dolls[at]
+
+
+def nearest_face(who, face, kind="s"):
+    """The picture whose facing is the closest to ``face``."""
+    if who not in _dolls:
+        _dolls[who] = np.load(L.OUT / f"puppet_{who}.npz")
+    have = sorted({int(k[1:].split("_")[0]) for k in _dolls[who].files if k[0] == kind and k[1:2].isdigit()})
+    return min(have, key=lambda f: abs((f - face + 128) % 256 - 128))
+
+
+def stand(field, x, z, who="dreamer", face=0, kind="s", step=None):
+    """Somebody at a world point, for ``Field.draw``: a soft round shadow, and they. ``kind``: s stands, u looks up, w walks."""
     y = float(L.height(x, z))
     c, r, depth = (float(v) for v in L.canvas(x, y, z))
-    _, r2, _ = (float(v) for v in L.canvas(x, y + height_w, z))
-    tall = r - r2
-    im = doll(tall, wide_w / L.PX, field.scale, colour)
-    return depth, im, c - im.shape[1] / field.scale / 2, r - im.shape[0] / field.scale
+    r2, r3 = float(L.canvas(x, y + 350, z)[1]), float(L.canvas(*_middle(0))[1] - L.canvas(*_middle(350))[1])
+    k = (r - r2) / r3
+    f = nearest_face(who, face, kind)
+    a, fx, fy = doll(who, f"{kind}{f}" + ("" if step is None else f"_{step}"), field.scale, k)
+    S = field.scale
+    w = (17 if who != "cook" else 23) * k * S
+    yy, xx = np.mgrid[-w * .5:w * .5, -w:w].astype(np.float32)
+    q = np.clip(1 - np.hypot(xx / w, yy / (w * .5)), 0, 1)
+    sh = np.zeros(q.shape + (4,), np.float32)
+    sh[..., 3] = np.clip(q * 1.5, 0, 1) ** 1.2 * .42
+    return [(depth + 1, sh, c - sh.shape[1] / S / 2, r - sh.shape[0] / S / 2 + .5), (depth, a, c - fx, r - fy)]
 
 
-COLOURS = {"vivi": (.30, .36, .72), "black_mage": (.55, .38, .20), "quina": (.90, .82, .80)}
+def _middle(up):
+    p = L.at(1152, 0)
+    return p[0], float(L.height(p[0], p[2])) + up, p[2]
 
 
-def people(field, night, at=None):
+def people(field, night, at=None, face=0, **kw):
     """The dreamer at (x, z), and whoever is there in that night."""
     import spots
-    out = [] if at is None else [stand(field, *at)]
-    for n, who, col, T, face, when, tall in spots.PEOPLE:
+    out = [] if at is None else stand(field, *at, face=face, **kw)
+    for n, who, col, T, f, when, tall in spots.PEOPLE:
         if when is None or when == night:
-            out.append(stand(field, *spots.ground(col, T), tall, 330 if who == "quina" else 230, COLOURS[who]))
+            out += stand(field, *spots.ground(col, T), WHO[who], f)
     return out
 
 
-def window(field, col, T=0.0, tick=0, night=0, folk=True, xz=None, **kw):
+def window(field, col, T=0.0, tick=0, night=0, folk=True, xz=None, face=0, kind="s", step=None, **kw):
     x, z = xz if xz is not None else L.at(col, T)[[0, 2]]
     left, top = field.view(x, float(L.height(x, z)), z)
-    return field.draw(left, top, tick, night, people(field, night, (x, z)) if folk else (), **kw), (left, top)
+    return field.draw(left, top, tick, night, people(field, night, (x, z), face, kind=kind, step=step) if folk else (), **kw), (left, top)
 
 
 def eight(a):
@@ -208,13 +228,14 @@ def save(a, path):
 def tour(field, out, cols=2):
     """One sheet a night: the window at every arrival, person and look-at."""
     import spots
-    where = [("spawn", spots.SPAWN["col"], spots.SPAWN["T"])] + [(n, (a + b) / 2, (c + d) / 2) for n, a, b, c, d, _ in spots.LOOK]
-    where += [("crest", 1602, 0), (spots.LIE_DOWN[0], sum(spots.LIE_DOWN[1:3]) / 2, sum(spots.LIE_DOWN[3:]) / 2)]
+    where = [("spawn", spots.SPAWN["col"], spots.SPAWN["T"], 0)] + [(n, (a + b) / 2, (c + d) / 2, spots.FACE.get(n, 128)) for n, a, b, c, d, _ in spots.LOOK]
+    where += [("crest", 1602, 0, 204), (spots.LIE_DOWN[0], sum(spots.LIE_DOWN[1:3]) / 2, sum(spots.LIE_DOWN[3:]) / 2, 128)]
+    where += [("the mage", 700, -90, 204), ("Quina", 1276, 60, 224)]
     where.sort(key=lambda w: w[1])
     for night in (0, 1):
         ims = []
-        for k, (n, c, T) in enumerate(where):
-            im, at = window(field, c, T, 97 * k + 40, night)
+        for k, (n, c, T, f) in enumerate(where):
+            im, at = window(field, c, T, 97 * k + 40, night, face=f)
             im = np.ascontiguousarray(eight(im))
             cv2.putText(im, f"{n}  col {c:.0f}  window {at[0]:.0f},{at[1]:.0f}", (6, 16), cv2.FONT_HERSHEY_SIMPLEX, .45, (255, 255, 255), 1, cv2.LINE_AA)
             ims.append(im)

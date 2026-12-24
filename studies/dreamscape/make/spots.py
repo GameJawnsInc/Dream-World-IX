@@ -18,7 +18,7 @@ BESIDE = dict(col=2053, T=-22, face=164)                         # at the feet o
 
 #           name          who (an [[npc]] preset)   col        T        face  night how tall
 PEOPLE = [("Mage", "black_mage", hats.MAGE[0], hats.MAGE[1], 24, 0, 480),
-          ("Quina", "quina", 1217, -238, 206, 0, 455),
+          ("Quina", "quina", 1312, -190, 52, 0, 455),
           ("Other", "vivi", BESIDE["col"], BESIDE["T"], BESIDE["face"], 1, 350)]
 
 # places the view goes to when somebody has lain down
@@ -29,18 +29,20 @@ LOOK = [("lamp", 168, 212, 95, 330, None),
         ("under_bed", 222, 268, -330, -165, None),
         ("sheep", 414, 462, 90, 340, None),
         ("hats", 604, 656, 230, 470, None),
-        ("near_hat", 700, 756, -330, -130, None),
+        ("near_hat", 848, 904, -330, -130, None),
         ("tape", 1076, 1132, 230, 470, None),
         ("button", 1136, 1184, -400, -200, None),
         ("needle", 1160, 1200, 230, 400, None),
-        ("thimble", 1290, 1334, -330, -120, None),
+        ("thimble", 1196, 1240, -330, -120, None),
         ("hole", 1352, 1414, -120, 20, None),
         ("hand", 1574, 1632, 40, 220, None),
         ("squares", 1796, 1846, -330, -130, None),
         ("eye", 1880, 1940, 40, 260, None),
         ("post", 2150, 2184, -340, -140, None)]
+# which way one looks at them (a facing byte; 128, away from the camera, where nothing is said): for the pictures only
+FACE = dict(under_bed=128, near_hat=0, button=52, thimble=204, hole=0, post=204, squares=204, eye=164, hand=160, sheep=160)
 # these two are no [[event]]: wire.py writes their corners into the logic file, where the row that needs them has a mark
-NEW_HAT = ("new_hat", 772, 822, -110, 20)                        # a [[cutscene]], only while all is asleep
+NEW_HAT = ("new_hat", 710, 786, -350, 170)                       # a [[cutscene]], only while all is asleep; all round it, for one comes from either side
 LIE_DOWN = ("lie_down", 2106, 2146, -340, -140)                  # the [[choice]]
 
 

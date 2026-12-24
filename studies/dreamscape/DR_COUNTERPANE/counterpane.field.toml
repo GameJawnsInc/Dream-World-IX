@@ -177,10 +177,9 @@ actors = ["player"]
 once = false
 requires_flag = "asleep"
 # >>>> the new hat (written by make/wire.py: do not edit between these marks)
-trigger = { zone = [[-3228, -1900], [-2803, -1899], [-2803, -1769], [-3228, -1770]], on = "press", bubble = true }
+trigger = { zone = [[-3754, -2140], [-3109, -2140], [-3109, -1620], [-3754, -1620]], on = "press", bubble = true }
 # <<<< the new hat
 steps = [
-  { actor = "player", turn = 128 },
   { actor = "player", say = "Um... Good morning.", speaker = "[VIVI]" },
   { wait = 60 },
 ]
@@ -193,11 +192,11 @@ mode = "toggle"
 anim = [{ name = "eye_sleep", speed = 32, settle = "last" }]
 # >>>> what the sleeping night shows (written by make/wire.py: do not edit between these marks)
 show = [
-  "asleep_bed_first.png", "asleep_bed_last.png", "asleep_shade.png", "asleep_hat1.png",
-  "asleep_hat3.png", "asleep_hat0.png", "asleep_hat.png", "asleep_thimble.png",
-  "asleep_hat4.png", "asleep_hat5.png"
+  "asleep_windows.png", "asleep_bed_first.png", "asleep_bed_last.png", "asleep_shade.png",
+  "asleep_hat1.png", "asleep_hat3.png", "asleep_hat0.png", "asleep_hat.png",
+  "asleep_thimble.png", "asleep_hat4.png", "asleep_hat5.png"
 ]
-close = { zone = [[-2915, -1605], [-2979, -1541], [-3069, -1541], [-3133, -1605], [-3133, -1695], [-3069, -1759], [-2979, -1759], [-2915, -1695]] }
+close = { zone = [[-3322, -1835], [-3386, -1771], [-3477, -1771], [-3541, -1835], [-3541, -1925], [-3477, -1989], [-3386, -1989], [-3322, -1925]] }
 # <<<< what the sleeping night shows
 
 [[choice]]
@@ -564,6 +563,128 @@ z = 3978
 rate = 128
 parallax = 0.6
 
+[[tile_animation]]       # and somebody who comes along it, stops, looks up, and goes on
+name = "below_come"
+images = [
+  "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_01.png", "art/below_come_01.png",
+  "art/below_come_01.png", "art/below_come_01.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png",
+  "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_00.png", "art/below_come_00.png",
+  "art/below_come_00.png", "art/below_come_00.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png",
+  "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_01.png", "art/below_come_01.png",
+  "art/below_come_01.png", "art/below_come_01.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png", "art/below_come_00.png",
+  "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_01.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png",
+  "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png", "art/below_come_none.png"
+]
+position = [1234, 304]
+size = [9, 12]
+z = 3914
+rate = 128
+parallax = [0.45, 0.2]
+drift = { to = [180, 0], period = 360, shape = "run" }
+
+[[tile_animation]]
+name = "below_look"
+images = [
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_00.png", "art/below_look_00.png",
+  "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png", "art/below_look_01.png",
+  "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png", "art/below_look_00.png",
+  "art/below_look_00.png", "art/below_look_00.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png",
+  "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png", "art/below_look_none.png"
+]
+position = [1274, 303]
+size = [10, 13]
+z = 3913
+rate = 128
+parallax = [0.45, 0.2]
+
+[[tile_animation]]
+name = "below_go"
+images = [
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_01.png", "art/below_go_01.png",
+  "art/below_go_01.png", "art/below_go_01.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png",
+  "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_00.png", "art/below_go_00.png",
+  "art/below_go_00.png", "art/below_go_00.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png",
+  "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_01.png", "art/below_go_01.png",
+  "art/below_go_01.png", "art/below_go_01.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png",
+  "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_00.png", "art/below_go_00.png",
+  "art/below_go_00.png", "art/below_go_00.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png", "art/below_go_01.png",
+  "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_00.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png",
+  "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png", "art/below_go_none.png"
+]
+position = [1176, 304]
+size = [9, 12]
+z = 3912
+rate = 128
+parallax = [0.45, 0.2]
+drift = { to = [180, 0], period = 360, shape = "run" }
+
 [[tile_animation]]       # the road's patches go round into the eye
 name = "stream"
 images = [
@@ -804,4 +925,45 @@ position = [784, 339]
 size = [20, 15]
 z = 1072
 rate = 128
+
+[[tile_animation]]       # and blinks, in both nights: it is the one that never sleeps
+name = "near_hat_blink"
+images = [
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_00.png", "art/near_hat_blink_00.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_00.png", "art/near_hat_blink_00.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_00.png", "art/near_hat_blink_00.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png",
+  "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png", "art/near_hat_blink_none.png"
+]
+position = [717, 268]
+size = [190, 98]
+z = 455
+rate = 128
+parallax = [-0.35, 1.0]
+drift = { to = [0, 86], period = 360, phase = 0.35 }
 # <<<< the films

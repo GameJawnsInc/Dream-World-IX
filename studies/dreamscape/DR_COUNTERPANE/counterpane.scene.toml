@@ -38,13 +38,13 @@ pos = [-3457, -1790]
 
 [[npc]]
 name = "Mage"
-pos = [-3024, -1650]
+pos = [-3431, -1880]
 face = 24
 
 [[npc]]
 name = "Quina"
-pos = [552, -2000]
-face = 206
+pos = [1359, -1943]
+face = 52
 
 [[npc]]
 name = "Other"
@@ -69,7 +69,7 @@ zone = [[-4655, -1560], [-4213, -1560], [-4213, -1320], [-4655, -1320]]
 
 [[event]]
 name = "near_hat"
-zone = [[-3839, -2120], [-3364, -2120], [-3364, -1920], [-3839, -1920]]
+zone = [[-2582, -2117], [-2106, -2110], [-2106, -1910], [-2582, -1917]]
 
 [[event]]
 name = "tape"
@@ -85,7 +85,7 @@ zone = [[68, -1538], [408, -1534], [408, -1364], [68, -1368]]
 
 [[event]]
 name = "thimble"
-zone = [[1172, -2085], [1546, -2081], [1546, -1871], [1172, -1875]]
+zone = [[374, -2095], [747, -2090], [747, -1880], [374, -1885]]
 
 [[event]]
 name = "hole"
@@ -189,6 +189,20 @@ size = [1805, 290]
 z = 3920
 parallax = 0.28
 
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_windows.png"
+position = [632, 231]
+size = [310, 65]
+z = 3919
+parallax = 0.28
+
+[[layers]]               # through the hole in the road: the same road, far below
+image = "art/below_quilt.png"
+position = [1146, 290]
+size = [270, 48]
+z = 3915
+parallax = [0.45, 0.2]
+
 [[layers]]               # the road, part 6 of 6
 image = "art/plate_5.png"
 position = [1917, 172]
@@ -239,8 +253,8 @@ z = 3896
 
 [[layers]]               # the shadow of the hat that was not there before
 image = "art/asleep_shade.png"
-position = [768, 280]
-size = [85, 50]
+position = [721, 292]
+size = [62, 51]
 z = 3896
 
 [[layers]]               # the patches of the road change their light, each in its own time: a third of it
@@ -429,12 +443,6 @@ position = [1166, 238]
 size = [119, 50]
 z = 1325
 
-[[layers]]               # the hat that was not there before
-image = "art/asleep_hat.png"
-position = [776, 282]
-size = [46, 39]
-z = 1318
-
 [[layers]]               # in front of whoever stands farther off than 1317
 image = "art/front_12.png"
 position = [1976, 258]
@@ -595,6 +603,12 @@ tint = { swing = 127, period = 84, phase = 0.3333 }
 image = "art/front_26.png"
 position = [1728, 228]
 size = [53, 12]
+z = 1267
+
+[[layers]]               # the hat that was not there before
+image = "art/asleep_hat.png"
+position = [723, 295]
+size = [47, 44]
 z = 1267
 
 [[layers]]               # in front of whoever stands farther off than 1264
@@ -887,7 +901,7 @@ drift = { to = [0, 14], period = 240 }
 
 [[layers]]               # this one does not look at the road
 image = "art/near_hat.png"
-position = [476, 252]
+position = [709, 252]
 size = [206, 114]
 z = 460
 parallax = [-0.35, 1.0]
@@ -897,6 +911,6 @@ drift = { to = [0, 86], period = 360, phase = 0.35 }
 image = "art/near_discs.png"
 position = [1097, 299]
 size = [414, 38]
-z = 455
+z = 450
 shader = "PSX/FieldMap_Abr_1"
 parallax = [-0.35, 1.0]

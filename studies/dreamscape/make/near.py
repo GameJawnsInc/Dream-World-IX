@@ -144,6 +144,9 @@ HAT = (-110, -62, 110, 72)                                      # px round the m
 
 
 def hat(spp):
+    """The one in the hat, and a patch of it with the eyes shut, to blink with. It blinks in both nights: it is the one that never
+    sleeps, for it does not look at the road but at whoever looks at all this."""
+    import bpy
     import hats
     st = stage("nearhat", *HAT)
     st.sky((.30, .42, .62), (.06, .10, .16), .45, 1.2)
@@ -158,8 +161,13 @@ def hat(spp):
     st.turn = (np.eye(3) * k, np.array([0, -hats.brim_height(h) * k, 0]) - c * k)
     hats.hat(st, h, 31, m)
     st.turn, hats.brim_height = None, share
-    a = display(st.render("nearhat", spp, S, save=False))
-    return soft(a, 1.5)
+    a = soft(display(st.render("nearhat", spp, S, save=False)), 1.5)
+    for ob in [o for o in bpy.data.objects if o.name.startswith("eye")]:
+        bpy.data.objects.remove(ob)
+    b = soft(display(st.render("nearhat", spp, S, save=False)), 1.5)
+    new = np.abs(a[..., :3] - b[..., :3]).max(-1) * (b[..., 3] > .98) > .02
+    b[..., 3] = np.clip(ndimage.gaussian_filter(ndimage.binary_dilation(new, iterations=4).astype(np.float32), 1.5) * 1.3, 0, 1)
+    return a, b
 
 
 # ---------------------------------------------------------------- the light of pins that are too near
@@ -197,8 +205,9 @@ def build(spp=48):
         im = lashes(low, 5 if lit else 8)
         x, y = place(col, L.WINDOW[0] / 2 - LASH[0] / 2, -LASH[1])
         add(f"lash_{name}", im, x, y)
-    x, y = place(800, 96 + HAT[0], 181 + HAT[1])
-    add("hat", hat(spp), x, y)
+    x, y = place(876, 226 + HAT[0], 181 + HAT[1])               # a little to the right of whoever has come to look at it
+    for name, im in zip(("hat", "hat_shut"), hat(spp)):
+        add(name, im, x, y)
     im, (x0, y0, w, h) = discs()
     x, y = place(PINS_AT, x0, y0)
     add("discs", im, x, y, add=True)
