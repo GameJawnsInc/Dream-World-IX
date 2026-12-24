@@ -113,7 +113,8 @@ campaign deploy replaces everything in the campaign's mod folder.
 `deploy-journey` changes New Game only with `--newgame hub` or `--newgame entry`.
 
 `ff9mapkit newgame <id>` points New Game at any deployed field. It writes immediately, so add
-`--dry-run` to preview. It refuses an id that no mod folder has, because New Game would open on a black
+`--dry-run` to preview. It changes the entry the game reads now, in whichever of your mod folders that is
+(a hub's, for example). It refuses an id that no mod folder has, because New Game would open on a black
 screen.
 
 A repo checkout has the same deploys as `tools\deploy_campaign.py` and `tools\deploy_journey.py`.

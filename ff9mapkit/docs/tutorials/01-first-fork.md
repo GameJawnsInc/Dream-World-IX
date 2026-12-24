@@ -111,7 +111,7 @@ There are two ways in:
 
   Launch the game and choose New Game. The opening movie plays, then you are in field 4310. The
   command prints the path of a `revert_newgame_from_stock.py` script. Run it to get the normal New Game
-  back. To point New Game at another field instead, use `newgame <other-id> --retarget`.
+  back. To point New Game at another field instead, use `newgame <other-id>`.
 
 - **Warp with the debug menu (~).** This needs the engine bundle. To install it, run
   `ff9mapkit setup --install-engine <zip>`. Launch the game once so the new id registers, load a save or

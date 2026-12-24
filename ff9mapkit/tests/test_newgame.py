@@ -432,6 +432,146 @@ def test_a_campaign_deploy_with_an_entry_nobody_deployed_leaves_new_game_alone(t
     assert "field 4701 is not deployed" in said[-1] and "corrupt" not in " ".join(said)
 
 
+# ================================================================================ which folder has the entry
+# The game reads field 70's script from the first folder it loads that has one. A hub's entry is in the hub's own
+# folder: the app looked in FF9CustomMap alone and said "the stock opening", and `newgame <id>` wrote a second entry
+# there, which the hub's hid.
+
+HUB, MAIN = "FF9CustomMap-hub", "FF9CustomMap"
+
+
+def _install(tmp_path, monkeypatch, stack, *, entries=(), rooms=None):
+    """A tmp install that loads ``stack``: ``entries`` = {folder: field its New Game entry leads to}, ``rooms`` =
+    {folder: field id it registers}, by default the hub's 4500 and FF9CustomMap's 4100."""
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game = tmp_path / "FF9"
+    for folder, fid in (rooms or {HUB: 4500, MAIN: 4100}).items():
+        (game / folder).mkdir(parents=True, exist_ok=True)
+        (game / folder / "DictionaryPatch.txt").write_text(f"FieldScene {fid} 21 GRGR R{fid} {fid}\n", encoding="utf-8")
+    for folder, field in dict(entries).items():
+        for p in newgame.override_paths(game / folder):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(_opening(field) if field else b"not a script")
+    names = ", ".join(f'"{f}"' for f in stack)
+    (game / "Memoria.ini").write_text(f"[Mod]\nFolderNames = {names}\n", encoding="utf-8")
+    return game
+
+
+def _wire(game, target, tmp_path, **kw):
+    return newgame.wire_from_stock(game, target, backups_dir=tmp_path / "bk", reverts_dir=tmp_path / "rv", **kw)
+
+
+def test_the_entry_in_use_is_the_first_one_the_game_loads(tmp_path, monkeypatch):
+    def seen(stack, **entries):
+        game = _install(tmp_path, monkeypatch, stack, entries={HUB: 4500, **entries})
+        return newgame.live_entry(game), newgame.entries(game)
+
+    assert seen([HUB, MAIN]) == ((HUB, 4500), [(HUB, 4500, True)])                      # not FF9CustomMap's business
+    assert seen([MAIN]) == (None, [(HUB, 4500, False)])                                 # deployed, not loaded yet
+    assert seen([HUB, MAIN], FF9CustomMap=4100)[0] == (HUB, 4500)
+    assert seen([MAIN, HUB], FF9CustomMap=4100) == ((MAIN, 4100), [(MAIN, 4100, True), (HUB, 4500, True)])
+    game = _install(tmp_path, monkeypatch, [HUB, MAIN], entries={HUB: None})
+    assert newgame.live_entry(game) == (HUB, None)                                      # it wins, readable or not
+    (game / "Memoria.ini").unlink()                                                     # no list: FF9CustomMap counts
+    assert newgame.live_entry(game) == (MAIN, 4100)
+    assert newgame.entries(tmp_path / "nowhere") == []
+
+
+@pytest.mark.parametrize("stack", [[HUB, MAIN], [MAIN, HUB]])
+def test_new_game_is_moved_where_the_game_reads_it(tmp_path, monkeypatch, capsys, stack):
+    """One entry, replaced in place, whichever folder comes first. The undo gives the hub its New Game back."""
+    game = _install(tmp_path, monkeypatch, stack, entries={HUB: 4500})
+    res = _wire(game, 4100, tmp_path)
+    assert res["ok"] and res["mod_folder"] == HUB and newgame.entries(game) == [(HUB, 4100, True)]
+    assert "NOTE" not in capsys.readouterr().out
+    runpy.run_path(str(res["revert"]), run_name="__main__")
+    assert newgame.entries(game) == [(HUB, 4500, True)]
+
+
+@pytest.mark.parametrize("stack, where", [
+    ([HUB, MAIN], MAIN),                                                                # as it always was
+    (["FF9CustomMap-b", HUB], "FF9CustomMap-b"),                                        # FF9CustomMap is not loaded
+    ([HUB], MAIN),                                                                      # nor the field's own folder
+])
+def test_a_first_entry_goes_to_a_folder_the_game_loads(tmp_path, monkeypatch, capsys, stack, where):
+    game = _install(tmp_path, monkeypatch, stack, rooms={HUB: 4500, "FF9CustomMap-b": 4100})
+    assert _wire(game, 4100, tmp_path)["mod_folder"] == where
+    out = capsys.readouterr().out
+    assert ("New Game does not use this entry yet: it is in FF9CustomMap, " in out) is (where not in stack)
+
+
+def test_another_mods_opening_is_not_replaced(tmp_path, monkeypatch, capsys):
+    """A mod that ships its own field 70 (a voice mod, say) keeps it, unless the author names its folder."""
+    def try_(stack, **kw):
+        game = _install(tmp_path, monkeypatch, stack, entries={"Voices": 50})
+        return game, _wire(game, 4100, tmp_path, **kw)
+
+    game, res = try_(["Voices", MAIN])
+    assert res["ok"] is False and res["error"].startswith("Voices has its own version of the opening")
+    assert newgame.entries(game) == [("Voices", 50, True)] and not (tmp_path / "bk").exists()
+    assert capsys.readouterr().out == (f"error: New Game was not changed: {res['error']}. To replace that mod's version "
+                                       "instead, name its folder with --mod-folder.\n")
+    game, res = try_([MAIN, "Voices"])                                                  # one of ours is loaded first
+    assert newgame.entries(game) == [(MAIN, 4100, True), ("Voices", 50, True)]
+    game, res = try_(["Voices", HUB], mod_folder="Voices")                              # they asked for it
+    assert newgame.live_entry(game) == ("Voices", 4100)
+
+
+def test_a_campaigns_folder_may_have_any_name(tmp_path, monkeypatch):
+    """The build leaves its stamp in the folder, so its entry is one of ours."""
+    game = _install(tmp_path, monkeypatch, ["Highgale", MAIN], entries={"Highgale": 4500})
+    assert _wire(game, 4100, tmp_path)["ok"] is False
+    (game / "Highgale" / ".ff9build.json").write_text("{}", encoding="utf-8")
+    assert _wire(game, 4100, tmp_path)["mod_folder"] == "Highgale" and newgame.live_entry(game) == ("Highgale", 4100)
+
+
+def test_an_entry_the_game_does_not_use_says_so(tmp_path, monkeypatch, capsys):
+    """A named folder is written as asked: a deploy names its own. The author hears who has New Game instead."""
+    game = _install(tmp_path, monkeypatch, [HUB, MAIN], entries={HUB: 4500})
+    assert _wire(game, 4100, tmp_path, mod_folder=MAIN)["ok"] is True
+    assert "NOTE: New Game still goes to field 4500: FF9CustomMap-hub has an entry" in capsys.readouterr().out
+    game = _install(tmp_path, monkeypatch, [MAIN], entries={HUB: 4500})
+    assert _wire(game, 4500, tmp_path, mod_folder=HUB)["ok"] is True
+    assert "it is in FF9CustomMap-hub, which Memoria.ini does not load" in capsys.readouterr().out
+    assert _wire(game, 4500, tmp_path, mod_folder=HUB, also=[HUB])["ok"] is True        # its deploy says it itself
+    assert "NOTE" not in capsys.readouterr().out
+    game = _install(tmp_path, monkeypatch, ["Highgale", HUB], entries={HUB: 4500, "Highgale": 6000})
+    assert _point("retarget", game, 4500, tmp_path)["ok"] is True                       # --retarget: FF9CustomMap* only
+    assert "New Game still goes to field 6000: Highgale has an entry" in capsys.readouterr().out
+
+
+def test_the_command_and_the_tool_leave_the_folder_to_the_writer(tmp_path, monkeypatch, capsys):
+    from ff9mapkit import cli, provision
+    monkeypatch.setattr(provision, "deploy_backups_dir", lambda: tmp_path / "bk")
+    monkeypatch.setattr(provision, "deploy_reverts_dir", lambda: tmp_path / "rv")
+    game = _install(tmp_path, monkeypatch, [HUB, MAIN], entries={HUB: 4500})
+    (game / "FF9_Launcher.exe").write_bytes(b"")
+    (game / "StreamingAssets").mkdir()
+    args = ["newgame", "4100", "--game", str(game)]
+    tool = Path(__file__).resolve().parents[2] / "tools" / "wire_newgame_from_stock.py"
+    if tool.is_file():                                                                  # a checkout; it only reports
+        monkeypatch.setattr("sys.argv", [str(tool), *args[1:], "--dry-run"])
+        with pytest.raises(SystemExit) as done:
+            runpy.run_path(str(tool), run_name="__main__")
+        assert done.value.code == 0 and "mod folder: FF9CustomMap-hub" in capsys.readouterr().out
+    assert cli.main(args) == 0 and newgame.entries(game) == [(HUB, 4100, True)]
+    assert cli.main([*args, "--mod-folder", MAIN]) == 0
+    assert newgame.entries(game) == [(HUB, 4100, True), (MAIN, 4100, True)]
+
+
+def test_a_campaign_does_not_lean_on_an_entry_the_game_no_longer_loads(tmp_path, monkeypatch):
+    """A hub taken out of Memoria.ini leaves its folder on disk. The next campaign re-aimed that entry, called New Game
+    wired, and New Game stayed the stock opening."""
+    from ff9mapkit import deploy
+    game = _install(tmp_path, monkeypatch, [MAIN], entries={HUB: 4500})
+    said = []
+    kw = {"backups_dir": tmp_path / "bk", "reverts_dir": tmp_path / "rv", "out": said.append, "verbose": False}
+    assert deploy.wire_new_game_after_install(game, 4100, MAIN, **kw)
+    assert newgame.live_entry(game) == (MAIN, 4100) and any("does not load" in s for s in said)
+    said.clear()
+    assert deploy.wire_new_game_after_install(game, 4100, MAIN, **kw) is None and len(said) == 1   # nothing left to do
+
+
 def _stock70():
     g = _install_game()
     try:

@@ -31,6 +31,10 @@ Two operations, both through :func:`content.verbatim.remap_fields` for the liter
 
 Both refuse a target the install does not have (:func:`target_problem`): New Game on it is a black screen.
 
+WHICH FOLDER. The game reads field 70's script from the first folder of ``Memoria.ini`` that has one
+(:func:`live_entry`), so an entry written into a folder below that one does nothing. Unless a caller names the folder,
+:func:`wire_from_stock` replaces the entry where the game reads it now (:func:`entry_folder`).
+
 Both back up the whole file and their reverts restore the whole file, so undoing the insertion needs nothing
 new. This is the package home of the logic the repo ``tools/wire_newgame_from_stock.py`` /
 ``tools/retarget_newgame_warp.py`` drive (now thin shims) and the installed ``ff9mapkit`` CLI calls. The
@@ -45,7 +49,8 @@ from pathlib import Path
 
 from . import extract
 from . import pack as _pack
-from .config import ModLayout
+from . import stamp as _stamped
+from .config import DEFAULT_MOD_FOLDER, ModLayout
 from .content import ambient as _ambient
 from .content.verbatim import FIELD_OP, remap_fields
 from .eb import EbScript
@@ -133,6 +138,83 @@ def _stacked_folders(game) -> list[str]:
         return parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
     except OSError:
         return []
+
+
+def entry_target(root) -> int | None:
+    """The field that the New Game entry in the mod folder ``root`` leads to; None when it has none the kit can read."""
+    for p in override_paths(root):
+        try:
+            target = newgame_target(p.read_bytes()) if p.is_file() else None
+        except Exception:                             # noqa: BLE001 -- a script that is not one: no entry to name
+            target = None
+        if target is not None:
+            return target
+    return None
+
+
+def entries(game) -> list[tuple]:
+    """Every New Game entry of the install (a mod folder's copy of field 70's script) as ``(folder, field, loaded)``.
+    Those that ``Memoria.ini`` loads come first, in its order: the game reads the first one. The rest sit in folders it
+    does not load. ``field`` is None for a script the kit cannot read. With no folder list to go by, the default folder
+    counts as loaded."""
+    game = Path(game)
+    stack = _stacked_folders(game) or [DEFAULT_MOD_FOLDER]
+    try:
+        here = sorted(p.name for p in game.iterdir() if p.is_dir())
+    except OSError:
+        here = []
+    listed = {f.casefold() for f in stack}
+    order = [(f, True) for f in stack] + [(f, False) for f in here if f.casefold() not in listed]
+    return [(f, entry_target(game / f), loaded) for f, loaded in order
+            if any(p.is_file() for p in override_paths(game / f))]
+
+
+def live_entry(game) -> tuple | None:
+    """``(folder, field)`` of the entry that New Game uses now, or None: the stock opening."""
+    return next(((f, field) for f, field, loaded in entries(game) if loaded), None)
+
+
+def _made_here(game, folder: str) -> bool:
+    """Whether the kit made this mod folder: by its name, or by the stamp that a build leaves in it."""
+    return (folder.casefold().startswith(DEFAULT_MOD_FOLDER.casefold())
+            or _stamped.stamp_path(Path(game) / folder).is_file())
+
+
+def entry_folder(game, target: int) -> tuple:
+    """``(folder, why not)``: the mod folder an entry for field ``target`` has to go to so that New Game uses it.
+
+    The entry in use is replaced where it is. It used to be left there and a second one written into ``FF9CustomMap``:
+    under a hub's folder that did nothing, and above it the hub's own was hidden for good. Another mod's version of the
+    opening is not the kit's to replace, so one of the kit's folders has to be loaded before it."""
+    stack = [f.casefold() for f in _stacked_folders(game)]
+    now = live_entry(game)
+    if now is not None and _made_here(game, now[0]):
+        return now[0], None
+    before = stack if now is None else stack[:stack.index(now[0].casefold())]
+    for f in (DEFAULT_MOD_FOLDER, *folders_with_field(game, target)):
+        if f.casefold() in before and _made_here(game, f):
+            return f, None
+    if now is None:
+        return DEFAULT_MOD_FOLDER, None
+    return None, (f"{now[0]} has its own version of the opening, and the game reads that one first. Put "
+                  f"{DEFAULT_MOD_FOLDER} above it in Memoria.ini (under [Mod], in both FolderNames and Priorities)")
+
+
+def _unused_note(game, target: int, folder: str | None, *, also=()) -> str | None:
+    """The sentence to print when New Game does not use the entry that was just written: ``folder`` is not loaded (and
+    no deploy that just installed it, ``also``, tells the author to add it), or another folder's entry comes first."""
+    stack = {f.casefold() for f in _stacked_folders(game)}
+    if folder and stack and folder.casefold() not in stack:
+        if folder.casefold() in {a.casefold() for a in also if a}:
+            return None
+        return (f"NOTE: New Game does not use this entry yet: it is in {folder}, which Memoria.ini does not load. Add "
+                "that folder to [Mod] FolderNames and Priorities, same order.")
+    now = live_entry(game)
+    if now is None or now[1] == int(target):
+        return None
+    where = "another script" if now[1] is None else f"field {now[1]}"
+    return (f"NOTE: New Game still goes to {where}: {now[0]} has an entry of its own, and Memoria.ini loads that folder "
+            f"before {folder or 'the ones changed here'}. Move it down in [Mod] FolderNames and Priorities, same order.")
 
 
 def folders_with_field(game, target: int, *, also=()) -> list[str]:
@@ -262,23 +344,32 @@ def build_override(stock: bytes, target: int, tk: int | None) -> bytes:
     return set_handoff(out, stop=tk != _ambient.ambient_id(stock))
 
 
-def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also=(), backups_dir, reverts_dir,
+def wire_from_stock(game, target: int, *, mod_folder: str | None = None, also=(), backups_dir, reverts_dir,
                     dry_run: bool = False, allow_unregistered: bool = False, verbose: bool = True) -> dict:
     """Create the field-70 New-Game override FROM STOCK and point it at ``target`` (all 7 langs).
 
     Extracts stock field 70 from p0data, repoints its ``Field(<stock-dest>)`` -> ``Field(target)``, sets the
     handoff for the target (see the module docstring), and writes the override into ``<game>/<mod_folder>/...``
-    for every language. Backs up any prior copy to ``backups_dir`` and writes ``revert_newgame_from_stock.py``
-    into ``reverts_dir``. Returns a report dict ``{ok, target, stock_dest, new_dest, handoff, target_ambient,
-    files, revert, dry_run, error}``. A target the install does not have is refused (:func:`target_problem`), a dry
-    run included; ``allow_unregistered`` writes it anyway, for a field you deploy afterwards. ``also`` = folders
-    installed by the same deploy that the user has yet to add to FolderNames: without them the target's script reads
-    as unknown and its handoff is guessed."""
+    for every language; with no ``mod_folder``, into the one that New Game uses (:func:`entry_folder`). Backs up any
+    prior copy to ``backups_dir`` and writes ``revert_newgame_from_stock.py`` into ``reverts_dir``. Returns a report
+    dict ``{ok, target, mod_folder, stock_dest, new_dest, handoff, target_ambient, files, revert, dry_run, error}``. A
+    target the install does not have is refused (:func:`target_problem`), a dry run included; ``allow_unregistered``
+    writes it anyway, for a field you deploy afterwards. ``also`` = folders installed by the same deploy that the user
+    has yet to add to FolderNames: without them the target's script reads as unknown and its handoff is guessed."""
     game = Path(game)
-    out_report: dict = {"ok": False, "target": target, "stock_dest": None, "new_dest": None, "handoff": None,
-                        "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run, "error": None}
+    out_report: dict = {"ok": False, "target": target, "mod_folder": mod_folder, "stock_dest": None, "new_dest": None,
+                        "handoff": None, "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run,
+                        "error": None}
     if _refused(out_report, game, also=[mod_folder, *also], allow_unregistered=allow_unregistered, verbose=verbose):
         return out_report
+    if mod_folder is None:
+        mod_folder, out_report["error"] = entry_folder(game, target)
+        out_report["mod_folder"] = mod_folder
+        if mod_folder is None:
+            if verbose:
+                print(f"error: New Game was not changed: {out_report['error']}. To replace that mod's version instead, "
+                      "name its folder with --mod-folder.")
+            return out_report
 
     data = extract.EventBundle(game=str(game)).eb_for_id(NEWGAME_FIELD)
     if not data:
@@ -309,6 +400,7 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also
         print(f"field {NEWGAME_FIELD} override: Field({stock_dest}) -> Field({new_dest})   "
               f"(New Game -> field {NEWGAME_FIELD} opening [FMV+fade preserved] -> Field({target}))")
         print("  " + _handoff_note(out_report["handoff"] == "stop", _ambient.ambient_id(data), tk, target))
+        print(f"  mod folder: {mod_folder}")
     if new_dest != target:
         if verbose:
             print("  verification FAILED: override does not warp to the target")
@@ -351,9 +443,10 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also
     out_report["ok"] = True
     if verbose:
         print(f"\nNew Game -> field {NEWGAME_FIELD} -> Field({target}).  RELAUNCH + New Game to test.")
-        note = _not_loaded_note(game, target, also=[mod_folder, *also])
-        if note:
-            print(note)
+        for note in (_not_loaded_note(game, target, also=[mod_folder, *also]),
+                     _unused_note(game, target, mod_folder, also=also)):
+            if note:
+                print(note)
     return out_report
 
 
@@ -514,9 +607,10 @@ def retarget(game, target: int, *, frm: int | None = None, name: str = DEFAULT_N
         out_report["revert"] = _emit_revert(reverts_dir, "revert_newgame_retarget.py", rl)
     if verbose:
         print(f"done -- {changed} override(s) {'would be ' if dry_run else ''}retargeted to Field({target}).")
-        note = _not_loaded_note(game, target, also=also)
-        if note:
-            print(note)
+        for note in (_not_loaded_note(game, target, also=also),
+                     _unused_note(game, target, None) if confirmed and not dry_run else None):
+            if note:
+                print(note)
     # override file(s) present but NONE wired to the target -> New Game NOT wired; fail so a caller aborts.
     if not dry_run and confirmed == 0:
         if verbose:

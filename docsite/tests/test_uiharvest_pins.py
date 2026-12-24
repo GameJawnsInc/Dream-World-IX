@@ -62,19 +62,19 @@ class _inject_world:
         from ff9mapkit import config
         from ff9mapkit.editor import jobs
         self.jobs, self.config, self.world = jobs, config, world
-        self._orig = (jobs.scan_deployed_reverts, jobs.current_newgame_target,
+        self._orig = (jobs.scan_deployed_reverts, jobs.newgame_entries,
                       jobs.detect_deploy_target, config.resolve_mod_folder)
 
     def __enter__(self):
         w = self.world
         self.jobs.scan_deployed_reverts = lambda *_a, **_k: [dict(r) for r in w["rows"]]
-        self.jobs.current_newgame_target = lambda *_a, **_k: w["newgame"]
+        self.jobs.newgame_entries = lambda *_a, **_k: [("FF9CustomMap", w["newgame"], True)]
         self.jobs.detect_deploy_target = lambda *_a, **_k: w["target"]
         self.config.resolve_mod_folder = lambda *_a, **_k: w["folder"]
         return self
 
     def __exit__(self, *exc):
-        (self.jobs.scan_deployed_reverts, self.jobs.current_newgame_target,
+        (self.jobs.scan_deployed_reverts, self.jobs.newgame_entries,
          self.jobs.detect_deploy_target, self.config.resolve_mod_folder) = self._orig
         return False
 

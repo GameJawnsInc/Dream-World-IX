@@ -354,8 +354,8 @@ class BuildDoc(QWidget):
                                "Works on a clean install too. The field has to be deployed already.")
         gv.addWidget(hint)
         # A persistent read of where New Game currently lands -- so a wholesale campaign/journey deploy's
-        # 'casualty' has a name here, not just in the deploy confirm. Refreshed on every tab-show + after a
-        # set/revert (jobs.current_newgame_target reads the deployed field-70 override).
+        # 'casualty' has a name here, not just in the deploy confirm. Refreshed on every tab-show + after every
+        # job that can change it (jobs.newgame_entries reads the deployed field-70 overrides).
         self.newgame_status = QLabel("")
         self.newgame_status.setWordWrap(True)
         self.newgame_status.setProperty("role", "muted")
@@ -363,20 +363,12 @@ class BuildDoc(QWidget):
         self.newgame_box = box
         return box
 
-    def _refresh_newgame_status(self, mod_folder="FF9CustomMap"):
-        """Show where New Game currently points (the field-70 override in ``mod_folder``), or that it uses
-        the stock opening. Silently blank when no install is found. ``mod_folder`` is the folder the change
-        just WROTE: Set New Game writes FF9CustomMap, a campaign's re-wire writes the campaign's own folder
-        -- reading any other folder reported a state the user had not just changed."""
-        if not hasattr(self, "newgame_status"):
-            return
-        tgt = self._current_newgame_target_for(mod_folder)
-        where = "" if mod_folder == "FF9CustomMap" else f" ({mod_folder})"
-        if tgt is not None:
-            self.newgame_status.setText(f"New Game currently points at field {tgt}{where}.")
-        else:
-            self.newgame_status.setText(f"New Game currently uses the stock opening{where} "
-                                        "(no custom entry deployed).")
+    def _refresh_newgame_status(self):
+        """Show where New Game goes: the entry the game reads, whichever mod folder has it (a hub's is in the hub's
+        own), or the stock opening."""
+        if hasattr(self, "newgame_status"):
+            self.newgame_status.setText(jobs.newgame_status(
+                jobs.newgame_entries(Path(self.game_mod).parent if self.game_mod else None)))
 
     def _battle_box(self):
         box = widgets.section("Deploy battle map")
@@ -1259,9 +1251,8 @@ class BuildDoc(QWidget):
         deploy just wiped) via the from-stock wiring. Runs after the deploy job finishes cleanly.
 
         The re-wire MUST target the SAME folder the casualty was read from (``self.plan.mod_folder``, via
-        :meth:`_current_newgame_target_for`) -- otherwise a campaign whose mod_folder is not FF9CustomMap
-        gets its override wiped in that folder and restored in FF9CustomMap (both argv builders default the
-        folder, so the fix is to pass it through)."""
+        :meth:`_current_newgame_target_for`): left to itself the writer takes the folder that New Game's entry
+        is read from now, which may be another campaign's."""
         if target is None:
             return
         # ``mod_folder`` is captured when the deploy STARTS: by its end another project may be open (plan
@@ -1275,7 +1266,7 @@ class BuildDoc(QWidget):
         self._stream(argv, cwd=cwd, subject="Re-wire New Game",
                      ok_headline=f"Re-wired New Game to field {target}",
                      ok_next="Relaunch the game, then New Game. Undo with 'Revert New Game'.",
-                     then=lambda: self._refresh_newgame_status(mod_folder))   # the folder it just wrote
+                     always=self._refresh_newgame_status)
 
     def _go_campaign(self, path):
         if self.rb_camp_build.isChecked():
@@ -1323,7 +1314,7 @@ class BuildDoc(QWidget):
                 if rewire_after else None)
         self._stream(argv, cwd=cwd, subject="Deploy campaign",
                      ok_headline=f"Deployed campaign '{self.plan.name}' → {self.plan.mod_folder}",
-                     ok_next=reach, then=then)
+                     ok_next=reach, then=then, always=self._refresh_newgame_status)
 
     def _go_journey(self, path):
         # Repo checkout -> the dev tool (cwd=repo, reverts to tools/scroll_out); installed copy -> the package
@@ -1378,7 +1369,7 @@ class BuildDoc(QWidget):
             self._stream(_jargv(apply=True, newgame=mode, single_folder=single),
                          cwd=jcwd, subject="Deploy journey",
                          ok_headline=f"Deployed journey '{name}'" + (" (single folder)" if single else ""),
-                         ok_next=stackmsg)
+                         ok_next=stackmsg, always=self._refresh_newgame_status)
 
     def _go_battle(self, battle):
         trig = self.trigger.text().strip()
@@ -1409,7 +1400,7 @@ class BuildDoc(QWidget):
                                               "(e.g. a deployed slice's entry, 4100).")
         problem = jobs.newgame_target_problem(Path(self.game_mod).parent, fid) if self.game_mod else None
         if problem:
-            return self._warn("New Game can't start there", problem + ".")
+            return self._warn("New Game was not changed", problem[0].upper() + problem[1:] + ".")
         if self._confirm("Point New Game here",
                          f"Point New Game straight at field {fid}?\n\nThis CREATES the field-70 override from "
                          "stock (the opening FMV is preserved) and REPLACES the current New-Game landing "
@@ -1421,9 +1412,9 @@ class BuildDoc(QWidget):
             else:
                 argv, cwd = jobs.newgame_from_stock_pkg_argv(fid), self.kit_cwd
             self._stream(argv, cwd=cwd, subject="Set New Game entry",
-                         ok_headline=f"New Game now lands on field {fid}",
+                         ok_headline=f"New Game's entry is set to field {fid}",
                          ok_next="Relaunch the game, then New Game. Undo with 'Revert New Game'.",
-                         then=self._refresh_newgame_status)
+                         always=self._refresh_newgame_status)
 
     def on_revert_newgame(self):
         argv = (jobs.revert_newgame_argv(self.repo) if self.has_tools else jobs.revert_newgame_pkg_argv())
@@ -1434,7 +1425,7 @@ class BuildDoc(QWidget):
             self._stream(argv, cwd=cwd, subject="Revert New Game",
                          ok_headline="Reverted the New-Game retarget",
                          ok_next="Relaunch to load the restored New-Game landing.",
-                         then=self._refresh_newgame_status)
+                         always=self._refresh_newgame_status)
 
     # ------------------------------------------------------------------ Revert
     def _revert_plan(self):
@@ -1536,4 +1527,5 @@ class BuildDoc(QWidget):
             # state once the deploy it advertised is actually gone (the Build tab's own Revert passes none).
             self._stream(argv, cwd=cwd, subject=f"Revert {what}",
                          ok_headline=f"Reverted the last {what} deploy",
-                         ok_next="Relaunch the game to load the restored state.", then=then)
+                         ok_next="Relaunch the game to load the restored state.", then=then,
+                         always=self._refresh_newgame_status)

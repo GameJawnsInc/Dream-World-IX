@@ -65,6 +65,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   fork takes from your game and that are not there yet are a warning, with the command that makes them.
 - `lint-journey` says when a row of the hub starts in a field that nothing in the project makes. The bundled World Hub has
   one. A field that is already deployed in your game is fine.
+- **Build & Deploy names the New Game entry that the game uses.** It looked in `FF9CustomMap` only, so with New Game on a
+  hub, whose entry is in the hub's own folder, it said "stock opening". It now follows `Memoria.ini`, and says so when an
+  entry is in a folder that the game does not load.
+- **`ff9mapkit newgame <id>` and Point New Game here change the entry in use.** They always wrote one into
+  `FF9CustomMap`, which did nothing while a hub's folder came first. `--retarget` is no longer needed for that. When
+  another mod has its own version of the opening, they stop and say how to get in front of it.
 
 ### Fixed — animation edits from Blender
 

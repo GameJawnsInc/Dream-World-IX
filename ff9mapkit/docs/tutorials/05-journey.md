@@ -98,9 +98,8 @@ want to choose one.
 Start New Game. You should arrive in the hub, and its menu should list each journey. Picking one takes
 you to its entry field.
 
-To point New Game somewhere else later without deploying again, use `ff9mapkit newgame <id> --retarget`.
-Don't leave out `--retarget`. The New Game setting is stored in the hub's mod folder, and a plain
-`newgame <id>` writes a second one into `FF9CustomMap`, which the hub's folder overrides.
+To point New Game somewhere else later without deploying again, use `ff9mapkit newgame <id>`. It changes
+the entry the game reads now, which is in the hub's mod folder.
 
 ## Next
 

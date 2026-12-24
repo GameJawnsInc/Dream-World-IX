@@ -238,18 +238,17 @@ def test_deploy_journey_argv(tmp_path):
 
 
 def test_newgame_from_stock_argv_carries_the_mod_folder(tmp_path):
-    """The re-wire must target the SAME folder the casualty was read from. Both argv builders default the
-    folder to FF9CustomMap, but a campaign whose mod_folder is something else needs it threaded through --
-    else the wholesale deploy wipes the override in that folder and the re-wire restores it in FF9CustomMap.
+    """The re-wire must target the SAME folder the casualty was read from, so the folder is threaded through --
+    else the wholesale deploy wipes the override in one folder and the re-wire restores it in another.
     LAW (not the number): whatever folder is passed lands on --mod-folder, in both the repo-tool and the
     installed-package variant."""
     dev = jobs.newgame_from_stock_argv(tmp_path, 6000, mod_folder="FF9CustomMap-ow")
     assert dev[-2:] == ["--mod-folder", "FF9CustomMap-ow"] and "6000" in dev
     pkg = jobs.newgame_from_stock_pkg_argv(6000, mod_folder="FF9CustomMap-ow")
     assert pkg[-2:] == ["--mod-folder", "FF9CustomMap-ow"] and "6000" in pkg
-    # the default is still FF9CustomMap (the common case is untouched)
-    assert jobs.newgame_from_stock_argv(tmp_path, 6000)[-2:] == ["--mod-folder", "FF9CustomMap"]
-    assert jobs.newgame_from_stock_pkg_argv(6000)[-2:] == ["--mod-folder", "FF9CustomMap"]
+    # nothing named -> the writer picks the folder New Game's entry is read from now (newgame.entry_folder)
+    assert jobs.newgame_from_stock_argv(tmp_path, 6000)[-1] == "6000"
+    assert jobs.newgame_from_stock_pkg_argv(6000)[-1] == "6000"
 
 
 def test_fork_command_argv(tmp_path):
@@ -266,10 +265,9 @@ def test_fork_command_argv(tmp_path):
 def test_newgame_argv(tmp_path):
     # the robust path the GUI uses: CREATE the field-70 override from stock (works on a clean install)
     a = jobs.newgame_from_stock_argv(tmp_path, 6000)
-    # target id is the positional arg; the folder rides on --mod-folder (default FF9CustomMap) so a re-wire
-    # can be aimed at a campaign's own folder -- see test_newgame_from_stock_argv_carries_the_mod_folder
-    assert a[1].replace("\\", "/").endswith("tools/wire_newgame_from_stock.py") and "6000" in a
-    assert a[-2:] == ["--mod-folder", "FF9CustomMap"]
+    # target id is the positional arg; the folder rides on --mod-folder so a re-wire can be aimed at a
+    # campaign's own folder -- see test_newgame_from_stock_argv_carries_the_mod_folder
+    assert a[1].replace("\\", "/").endswith("tools/wire_newgame_from_stock.py") and a[2:] == ["6000"]
     # the patch-only twin still available
     b = jobs.newgame_retarget_argv(tmp_path, 4100)
     assert b[1].replace("\\", "/").endswith("tools/retarget_newgame_warp.py") and b[-1] == "4100"
@@ -363,8 +361,7 @@ def test_revert_pkg_argv_reads_cache(tmp_path, monkeypatch):
 
 def test_newgame_pkg_argv_and_revert(tmp_path, monkeypatch):
     a = jobs.newgame_from_stock_pkg_argv(6000)
-    assert a[1:4] == ["-m", "ff9mapkit", "newgame"] and a[4] == "6000"
-    assert a[a.index("--mod-folder") + 1] == "FF9CustomMap"
+    assert a[1:] == ["-m", "ff9mapkit", "newgame", "6000"]              # no folder named: the command picks it
     from ff9mapkit import provision
     monkeypatch.setattr(provision, "deploy_reverts_dir", lambda: tmp_path / "rv")
     assert jobs.revert_newgame_pkg_argv() is None                       # empty cache

@@ -99,7 +99,7 @@ class _pin_live_state:
         from ff9mapkit import config, health
         from ff9mapkit.editor import jobs
         self.jobs, self.health, self.config = jobs, health, config
-        self._orig = (jobs.scan_deployed_reverts, jobs.current_newgame_target,
+        self._orig = (jobs.scan_deployed_reverts, jobs.newgame_entries,
                       jobs.detect_deploy_target, health.health_report, config.resolve_mod_folder)
 
     def __enter__(self):
@@ -120,14 +120,14 @@ class _pin_live_state:
             return rows
 
         self.jobs.scan_deployed_reverts = lambda *_a, **_k: [dict(r) for r in PINNED_LEDGER]
-        self.jobs.current_newgame_target = lambda *_a, **_k: PINNED_NEWGAME
+        self.jobs.newgame_entries = lambda *_a, **_k: [("FF9CustomMap", PINNED_NEWGAME, True)]
         self.jobs.detect_deploy_target = lambda *_a, **_k: PINNED_DEPLOY_TARGET
         self.health.health_report = report
         self.config.resolve_mod_folder = lambda *_a, **_k: PINNED_MOD_FOLDER   # health + detect_game_mod read it lazily
         return self
 
     def __exit__(self, *exc):
-        (self.jobs.scan_deployed_reverts, self.jobs.current_newgame_target,
+        (self.jobs.scan_deployed_reverts, self.jobs.newgame_entries,
          self.jobs.detect_deploy_target, self.health.health_report, self.config.resolve_mod_folder) = self._orig
         return False
 

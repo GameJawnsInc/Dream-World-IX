@@ -213,16 +213,20 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
     out(f"wiring New Game: field-70 override -> Field({entry_id})")
     res = newgame.retarget(game, entry_id, also=[mod_folder], backups_dir=backups_dir, reverts_dir=reverts_dir,
                            verbose=verbose)
-    if res["ok"]:
+    # an override left in a folder that the game does not load any more is no New Game entry: the campaign needs its own
+    have = newgame.entries(game)
+    stale = have and not any(loaded or f.casefold() == str(mod_folder).casefold() for f, _field, loaded in have)
+    if res["ok"] and not stale:
         return res["revert"]
     if res.get("error"):                                  # the entry itself (an --entry nobody deployed)
         out(f"  WARNING: New Game was not changed: {res['error']}. The campaign is installed.")
         return None
-    if res.get("found", 0) == 0:
-        out(f"  no live field-70 override found (a wholesale replace wipes one living in '{mod_folder}') "
-            f"-> recreating it FROM STOCK in '{mod_folder}'")
+    if stale or res.get("found", 0) == 0:
+        out((f"  the only field-70 override is in {have[0][0]}, which Memoria.ini does not load " if stale else
+             f"  no live field-70 override found (a wholesale replace wipes one living in '{mod_folder}') ")
+            + f"-> recreating it FROM STOCK in '{mod_folder}'")
         try:
-            wres = newgame.wire_from_stock(game, entry_id, mod_folder=mod_folder,
+            wres = newgame.wire_from_stock(game, entry_id, mod_folder=mod_folder, also=[mod_folder],
                                            backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=verbose)
         except Exception as e:                            # noqa: BLE001 -- the fallback must not fail the install
             wres = {"ok": False, "error": str(e)}
@@ -233,7 +237,7 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
                 + (f" ({wres.get('error')})" if wres.get("error") else "")
                 + f". The campaign is installed; wire New Game by hand "
                   f"(tools/wire_newgame_from_stock.py {entry_id}), or reach the chain via ~ -> Warp.")
-        return None
+        return res["revert"]
     out("  WARNING: field-70 override copies exist but none could be wired to the expected target -- New "
         "Game NOT wired (a corrupt/non-opening override, or one reshaped away from stock 70's warp so its "
         "ambient handoff cannot be set?). The campaign is installed; wire New Game by hand "
@@ -1085,8 +1089,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     if target is not None:
         out(f"\n=== 4. New Game -> {what} (field {target}, folder {hub_folder}) ===")
         res = _ng.wire_from_stock(game, target, mod_folder=hub_folder,
-                                  also=[s.mod_folder for s in plan.campaign_steps], backups_dir=backups_dir,
-                                  reverts_dir=reverts_dir, verbose=(out is print))
+                                  also=[hub_folder, *(s.mod_folder for s in plan.campaign_steps)],
+                                  backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
             return _abort("New-Game wiring (wire_from_stock) failed"
                           + (f": {res['error']}" if res.get("error") else ""))
@@ -1304,7 +1308,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     # (4) OPTIONAL New Game -> the merged folder (single-owner).
     if target is not None:
         out(f"\n=== 4. New Game -> {what} (field {target}, folder {folder}) ===")
-        res = _ng.wire_from_stock(game, target, mod_folder=folder, backups_dir=backups_dir,
+        res = _ng.wire_from_stock(game, target, mod_folder=folder, also=[folder], backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
             return _abort("New-Game wiring (wire_from_stock) failed"

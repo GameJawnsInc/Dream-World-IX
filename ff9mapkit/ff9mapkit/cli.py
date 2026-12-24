@@ -463,13 +463,14 @@ def _cmd_newgame(args: argparse.Namespace) -> int:
     except ConfigError as e:
         print(str(e), file=sys.stderr)
         return 2
+    typed = getattr(args, "_mod_folder_typed", True)         # main() records it: no folder named = the one in use
     bk, rv = provision.deploy_backups_dir(), provision.deploy_reverts_dir()
     if args.retarget:
         res = newgame.retarget(game, args.field_id, frm=args.frm, backups_dir=bk, reverts_dir=rv,
                                dry_run=args.dry_run, allow_unregistered=args.allow_unregistered)
     else:
-        res = newgame.wire_from_stock(game, args.field_id, mod_folder=args.mod_folder, backups_dir=bk,
-                                      reverts_dir=rv, dry_run=args.dry_run,
+        res = newgame.wire_from_stock(game, args.field_id, mod_folder=args.mod_folder if typed else None,
+                                      backups_dir=bk, reverts_dir=rv, dry_run=args.dry_run,
                                       allow_unregistered=args.allow_unregistered)
     if res.get("revert"):
         print(f"  revert: py {res['revert']}")
@@ -14139,7 +14140,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "stock; the opening FMV is preserved). The installed-copy New-Game wiring.")
     ng.add_argument("field_id", type=int, help="the field id New Game should land on (must be deployed/registered)")
     ng.add_argument("--mod-folder", dest="mod_folder", default=argparse.SUPPRESS,
-                    help="mod folder to write the override into (default FF9CustomMap)")
+                    help="mod folder to write the override into (default: the one New Game's entry is read from now, "
+                         "such as a hub's, else FF9CustomMap)")
     ng.add_argument("--retarget", action="store_true",
                     help="PATCH an existing field-70 override instead of creating one from stock")
     ng.add_argument("--from", dest="frm", type=int, default=None,

@@ -37,7 +37,9 @@ MAIN = main_repo_root()                                      # backups/reverts o
 def main() -> int:
     ap = argparse.ArgumentParser(description="Create the field-70 New-Game override from stock and point it at an id.")
     ap.add_argument("target", type=int, help="the entry field id New Game should warp into (e.g. the chain entry)")
-    ap.add_argument("--mod-folder", default="FF9CustomMap", help="mod folder to install the override into (default FF9CustomMap)")
+    ap.add_argument("--mod-folder", default=None,
+                    help="mod folder to install the override into (default: the one New Game's entry is read from now, "
+                         "such as a hub's, else FF9CustomMap)")
     ap.add_argument("--game", default=None, help="game install path (default: auto-detect)")
     ap.add_argument("--allow-unregistered", action="store_true",
                     help="write it even when no mod folder registers the field yet (refused by default: New Game on "

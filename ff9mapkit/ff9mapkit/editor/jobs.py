@@ -128,29 +128,41 @@ def current_newgame_target(mod_folder):
     wipe (that deploy wholesale-replaces the mod folder, taking the override with it). Returns the first
     ``Field()`` warp in the override's Main_Init -- the current New-Game destination. Never raises."""
     try:
-        from ..newgame import LANGS, OVERRIDE_REL, newgame_target
-        base = Path(mod_folder)
-        for lang in LANGS:
-            p = base / OVERRIDE_REL.format(lang=lang)
-            if p.is_file():
-                try:
-                    tgt = newgame_target(p.read_bytes())
-                except Exception:                            # noqa: BLE001 -- unparseable/corrupt -> None
-                    tgt = None
-                if tgt is not None:
-                    return tgt
-        return None
+        from ..newgame import entry_target
+        return entry_target(Path(mod_folder))
     except Exception:                                        # noqa: BLE001 -- bad path / import failure -> None
         return None
 
 
+def newgame_entries(game_dir):
+    """Every New Game entry of the install (:func:`ff9mapkit.newgame.entries`); ``[]`` when it cannot be read."""
+    try:
+        from ..newgame import entries
+        return entries(game_dir) if game_dir else []
+    except Exception:                                        # noqa: BLE001 -- a status line never raises
+        return []
+
+
+def newgame_status(entries) -> str:
+    """One line on where New Game goes, from :func:`newgame_entries`. It reads the whole folder list: a hub's entry is
+    in the hub's own mod folder, and looking in FF9CustomMap alone called that "the stock opening"."""
+    for folder, field, loaded in entries:
+        if loaded:
+            where = "" if folder == "FF9CustomMap" else f" ({folder})"
+            return (f"New Game currently points at field {field}{where}." if field is not None else
+                    f"New Game currently runs a script in {folder} that the kit cannot read.")
+    waiting = "".join(f" {folder} has an entry to field {field}, but Memoria.ini does not load that folder yet."
+                      for folder, field, _loaded in entries if field is not None)
+    return "New Game currently uses the stock opening" + (f".{waiting}" if waiting else " (no custom entry deployed).")
+
+
 def newgame_target_problem(game_dir, field_id):
     """Why New Game must not be pointed at ``field_id`` in the install ``game_dir`` -- the sentence the job itself would
-    stop with (:func:`ff9mapkit.newgame.target_problem`), asked before the author is asked to confirm. ``None`` when it
-    may, or when the install cannot be read (the job then says so)."""
+    stop with (:func:`ff9mapkit.newgame.target_problem`, then :func:`~ff9mapkit.newgame.entry_folder`), asked before the
+    author is asked to confirm. ``None`` when it may, or when the install cannot be read (the job then says so)."""
     try:
-        from ..newgame import target_problem
-        return target_problem(game_dir, int(field_id))
+        from ..newgame import entry_folder, target_problem
+        return target_problem(game_dir, int(field_id)) or entry_folder(game_dir, int(field_id))[1]
     except Exception:                                        # noqa: BLE001 -- a pre-check never blocks the button
         return None
 
@@ -1062,10 +1074,11 @@ def revert_journey_pkg_argv():
     return [sys.executable, str(p)] if p else None
 
 
-def newgame_from_stock_pkg_argv(field_id, *, mod_folder="FF9CustomMap"):
+def newgame_from_stock_pkg_argv(field_id, *, mod_folder=None):
     """`ff9mapkit newgame <id>` -- point New Game at a deployed field (create the field-70 override from
-    stock). The installed-copy equivalent of tools/wire_newgame_from_stock.py."""
-    return [sys.executable, "-m", "ff9mapkit", "newgame", str(field_id), "--mod-folder", str(mod_folder)]
+    stock). The installed-copy equivalent of tools/wire_newgame_from_stock.py; ``mod_folder`` as there."""
+    return [sys.executable, "-m", "ff9mapkit", "newgame", str(field_id),
+            *(["--mod-folder", str(mod_folder)] if mod_folder else [])]
 
 
 def revert_newgame_pkg_argv():
@@ -1109,7 +1122,7 @@ def revert_journey_argv(repo_root):
     return [sys.executable, str(s)] if s else None
 
 
-def newgame_from_stock_argv(repo_root, field_id, *, mod_folder="FF9CustomMap"):
+def newgame_from_stock_argv(repo_root, field_id, *, mod_folder=None):
     """Point New Game at a deployed field id by CREATING the field-70 override from STOCK
     (``tools/wire_newgame_from_stock.py``) -- the robust path: it extracts stock field 70, repoints its
     terminal ``Field(50)``->``Field(<id>)`` (all 7 langs, the opening FMV+fade preserved), and works even when
@@ -1117,11 +1130,11 @@ def newgame_from_stock_argv(repo_root, field_id, *, mod_folder="FF9CustomMap"):
     disc-1-proven New-Game wiring; the patch-only :func:`newgame_retarget_argv` no-ops when there's nothing to
     patch. Reversible (writes ``revert_newgame_from_stock.py``).
 
-    ``mod_folder`` MUST match the folder the wholesale deploy wiped (the tool defaults it to FF9CustomMap):
-    a re-wire that lands in FF9CustomMap after a campaign whose ``mod_folder`` is something else restores the
-    override in the WRONG folder. Mirrors :func:`newgame_from_stock_pkg_argv` and the tool's --mod-folder."""
+    ``mod_folder``: a re-wire after a wholesale deploy MUST name the folder that deploy wiped, or it restores the
+    override in the WRONG folder. ``None`` leaves the choice to the tool: the folder New Game's entry is read from now
+    (:func:`ff9mapkit.newgame.entry_folder`). Mirrors :func:`newgame_from_stock_pkg_argv`."""
     return [sys.executable, _tool(repo_root, "wire_newgame_from_stock.py"), str(field_id),
-            "--mod-folder", str(mod_folder)]
+            *(["--mod-folder", str(mod_folder)] if mod_folder else [])]
 
 
 def newgame_retarget_argv(repo_root, field_id):

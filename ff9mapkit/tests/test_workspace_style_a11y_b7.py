@@ -102,7 +102,7 @@ def make_win(app, tmp_path, monkeypatch, qt_drain):
 
     monkeypatch.setattr(jobs, "scan_deployed_reverts", pin("scan_deployed_reverts", list))
     monkeypatch.setattr(jobs, "detect_deploy_target", pin("detect_deploy_target", ("FF9CustomMap", None)))
-    monkeypatch.setattr(jobs, "current_newgame_target", pin("current_newgame_target", None))
+    monkeypatch.setattr(jobs, "newgame_entries", pin("newgame_entries", list))
     monkeypatch.setattr(config, "resolve_mod_folder", pin("resolve_mod_folder", "FF9CustomMap"))
     anim.set_enabled(False)
     made = []

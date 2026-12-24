@@ -199,17 +199,55 @@ def test_a_deploy_launched_with_nothing_aimed_marks_no_project(win, app, tmp_pat
     assert win._deployed_target is None and not win._deployed_revertible
 
 
-def test_the_new_game_status_reads_the_folder_the_rewire_wrote(app, monkeypatch):
+def test_the_new_game_line_reads_every_folder_the_game_loads(app, tmp_path, monkeypatch):
+    """A re-wire writes the campaign's own folder, and a hub's deploy the hub's. The line looked in FF9CustomMap alone
+    and said "the stock opening" with New Game on the hub."""
     from pathlib import Path
     from ff9mapkit.workspace.builddoc import BuildDoc
+
+    from .test_newgame import HUB, MAIN, _install
+    jobs_run = []
     doc = BuildDoc(pick_palette("dark"), Path(__file__).resolve().parents[2],
-                   run=lambda argv, **kw: True, problems=lambda *a, **k: None)
-    read = []
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda mf: read.append(mf) or 4100)
-    doc._refresh_newgame_status("FF9CustomMap-story")
-    assert read[-1] == "FF9CustomMap-story" and "FF9CustomMap-story" in doc.newgame_status.text()
-    doc._refresh_newgame_status()
-    assert read[-1] == "FF9CustomMap"
+                   run=lambda argv, **kw: jobs_run.append((argv, kw)) or True, problems=lambda *a, **k: None)
+    doc._confirm = lambda *a, **k: True
+
+    def line(stack, **entries):
+        doc.game_mod = _install(tmp_path, monkeypatch, stack, entries=entries) / MAIN
+        doc._refresh_newgame_status()
+        return doc.newgame_status.text()
+
+    assert line([HUB, MAIN]) == "New Game currently uses the stock opening (no custom entry deployed)."
+    assert line([MAIN], **{HUB: 4500}) == (
+        "New Game currently uses the stock opening. FF9CustomMap-hub has an entry to field 4500, but Memoria.ini does "
+        "not load that folder yet.")
+    assert line([HUB, MAIN]) == "New Game currently points at field 4500 (FF9CustomMap-hub)."
+    assert line([MAIN, HUB], FF9CustomMap=4100) == "New Game currently points at field 4100."
+
+    doc.newgame_id.setText("4100")                          # Point New Game here: the writer finds the folder
+    doc.on_set_newgame()
+    argv, kw = jobs_run.pop()
+    assert argv[-1] == "4100"
+    line([HUB, MAIN])                                       # what the job did to the disk...
+    doc.newgame_status.setText("")
+    kw["on_finished"](1)                                    # ...is shown when it ends, even badly
+    assert doc.newgame_status.text() == "New Game currently points at field 4500 (FF9CustomMap-hub)."
+
+
+def test_pointing_new_game_at_a_mod_that_has_its_own_opening_is_refused_before_it_asks(app, tmp_path, monkeypatch):
+    from pathlib import Path
+    from ff9mapkit.workspace.builddoc import BuildDoc
+
+    from .test_newgame import MAIN, _install
+    said, ran = [], []
+    doc = BuildDoc(pick_palette("dark"), Path(__file__).resolve().parents[2],
+                   run=lambda argv, **kw: ran.append(argv) or True, problems=lambda *a, **k: None)
+    doc._warn = lambda title, text: said.append((title, text))
+    doc._confirm = lambda *a, **k: True
+    doc.game_mod = _install(tmp_path, monkeypatch, ["Voices", MAIN], entries={"Voices": 50}) / MAIN
+    doc.newgame_id.setText("4100")
+    doc.on_set_newgame()
+    assert not ran and [t for t, _ in said] == ["New Game was not changed"]
+    assert said[0][1].startswith("Voices has its own version of the opening")
 
 
 # ------------------------------------------------------------------ batch 4: a new game path reaches the clip cache

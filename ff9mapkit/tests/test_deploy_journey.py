@@ -134,7 +134,7 @@ def test_new_game_can_read_the_rooms_this_deploy_installed(tmp_path, monkeypatch
     background sound was cut instead of carried over."""
     target, k = _fake_apply(tmp_path, monkeypatch)["wire"]
     assert target == 6000 and k["mod_folder"] == "FF9CustomMap-hub"
-    assert k["also"] == ["FF9CustomMap-one", "FF9CustomMap-two"]
+    assert k["also"] == ["FF9CustomMap-hub", "FF9CustomMap-one", "FF9CustomMap-two"]
 
 
 def test_the_first_room_is_built_with_the_start_new_game_skips(tmp_path, monkeypatch):

@@ -73,7 +73,7 @@ def test_point_new_game_stops_before_asking_when_the_field_is_not_deployed(app, 
     asked, warned = [], []
     doc._confirm = lambda title, text: asked.append(text) or True
     doc._warn = lambda title, text: warned.append(text)
-    for typed, why in (("4101", "field 4101 is not deployed"), ("16000", "the game's ending")):
+    for typed, why in (("4101", "Field 4101 is not deployed"), ("16000", "the game's ending")):
         doc.newgame_id.setText(typed)
         doc.on_set_newgame()
         assert why in warned[-1] and not asked and not doc._calls
@@ -157,8 +157,7 @@ def test_deploy_and_rewire_chains_the_newgame_rewire(app, monkeypatch):
 def test_rewire_targets_the_campaigns_own_mod_folder(app, monkeypatch):
     """The casualty is READ from the campaign's declared folder (_current_newgame_target_for resolves
     against <install>/<plan.mod_folder>), so the re-wire must WRITE the restored override back into that
-    SAME folder -- not the FF9CustomMap the argv builders default to. A campaign whose mod_folder is not
-    FF9CustomMap would otherwise get its override wiped in its folder and re-created in the wrong one."""
+    SAME folder. A campaign's override would otherwise be wiped in its folder and re-created in another."""
     doc = _campaign_doc(app)
     doc.plan.mod_folder = "FF9CustomMap-ow"                 # a NON-default folder (the whole point)
     monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)
@@ -193,10 +192,10 @@ def test_rewire_does_not_fire_on_a_failed_deploy(app, monkeypatch):
 def test_newgame_status_line_reads_the_current_target(app, monkeypatch):
     doc = _doc(app)
     doc.game_mod = Path("X")                                   # force the reader to run offline
-    monkeypatch.setattr(BD.jobs, "current_newgame_target", lambda mod: 4100)
+    monkeypatch.setattr(BD.jobs, "newgame_entries", lambda game: [("FF9CustomMap", 4100, True)])
     doc._refresh_newgame_status()
-    assert "4100" in doc.newgame_status.text()
-    monkeypatch.setattr(BD.jobs, "current_newgame_target", lambda mod: None)
+    assert doc.newgame_status.text() == "New Game currently points at field 4100."     # docsite harvests this line
+    monkeypatch.setattr(BD.jobs, "newgame_entries", lambda game: [])
     doc._refresh_newgame_status()
     assert "stock opening" in doc.newgame_status.text().lower()
 
