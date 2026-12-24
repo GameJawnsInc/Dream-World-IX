@@ -109,14 +109,32 @@ Walking in it did show faults of the field: zones that ended twenty units short 
 
 ## First playtest
 
+It needs this branch's toolkit: `master` does not know the sliding layers yet. On the computer with the game, from the main checkout
+(which stays on its branch), and once only; the last line makes the templates from the game, which a new checkout does not have:
+
+```bash
+git fetch origin claude/stoic-fermat-lmaecs
+git worktree add ../dwix-counterpane origin/claude/stoic-fermat-lmaecs
+cd ../dwix-counterpane/ff9mapkit
+py -m ff9mapkit extract-templates
+```
+
+Look at two things before the deploy, and stop if one is not so:
+
+- 31800 is free: no `DictionaryPatch.txt` of a mod folder that `Memoria.ini` names has a line `FieldScene 31800`. The number cannot be
+  another one, for the last bed leads to it.
+- `FF9CustomMap/FF9_Data/EmbeddedAsset/Manifest/Sounds/MusicMetaData.txt`, if there is one, names no song from 1000 up. The deploy
+  would copy this field's tune over that one, without a backup (*Found on the way*).
+
+Then, from the root of the new checkout, with ffmpeg on PATH for the tune:
+
 ```bash
 py tools/deploy_field.py studies/dreamscape/DR_COUNTERPANE/counterpane.field.toml --id 31800 --name DR_COUNTERPANE --mod-folder FF9CustomMap
 ```
 
-Check two things first: that 31800 is free in that folder's `DictionaryPatch.txt`, and that its
-`FF9_Data/EmbeddedAsset/Manifest/Sounds/MusicMetaData.txt`, if there is one, names no song from 1000 up (see *Found on the way*: this
-deploy would write over that tune; no other field in this repository brings one). ffmpeg must be on PATH for the tune. Restart the game
-once (new id, new song, new text), then warp to 31800. In this order, because each needs the one before:
+Restart the game once (new id, new song, new text), with the music volume above 0, and warp to 31800 (~, *Warp to field*). It is
+undone by `tools/scroll_out/revert_deploy_31800.py` in the main checkout. What to look at, in this order, because each needs the one
+before:
 
 1. The room is there, and he stands on the quilt, not beside it or in the air.
 2. Walk right: the moon falls behind the road, the brass rail at the bottom slides past faster.
