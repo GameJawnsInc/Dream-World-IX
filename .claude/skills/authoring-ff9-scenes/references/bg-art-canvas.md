@@ -22,6 +22,8 @@ says WHERE via the projection math.
 - Moving scenery (a flag, a fire) is `[[tile_animation]]` (FORMAT.md): a loop of pictures, stock's three ops at rate
   128, its commonest (stock flags: 4-8 pictures, rate 64-144). The SCRIPT starts it; `Loop:`/`FrameRate:` in a `.bgx`
   are wiped by `BG_init`. A scene holds 256 overlays.
+- A layer that slides with the camera, changes colour or drifts: `parallax`, `tint`, `drift` on its row (FORMAT.md,
+  *Layers that move and change colour*; content/layer_motion.py). Read from the engine, not yet seen in the game.
 - Paint-guide flow: project the walkmesh with `cam.to_canvas` → the human paints the floor where it
   projects; `solve_z_for_canvasY` inverts a painted floor row back to world z (`ff9mapkit camera` /
   `paint-template`, PIPELINE.md §2).

@@ -65,6 +65,7 @@ from .content import savepoint as _savepoint
 from .content import bed as _bed
 from .content import shadow as _shadow
 from .content import shop as _shop
+from .content import layer_motion as _layer_motion
 from .content import motion as _motion
 from .content import photo as _photo
 from .content import summon as _summon
@@ -1766,6 +1767,7 @@ def validate(project: FieldProject) -> list[str]:
         elif not project.path(layer["image"]).is_file():
             problems.append(f"[[layers]] image not found: {layer['image']}")
     _validate_tile_animations(project, problems)
+    problems += _layer_motion.problems(project.raw)
     problems += _shadow.problems((project.raw.get("player") or {}).get("shadow"), "[player]")
     problems += _player_model_problems(project)
     for i, n in enumerate(project.raw.get("npc", [])):
@@ -5222,6 +5224,10 @@ def lint_all(project: FieldProject) -> LintReport:
             rep.logic.extend(hook())
         except Exception as e:                            # noqa: BLE001
             rep.logic.append(f"[[prop]] motion lint could not finish: {type(e).__name__}: {e}")
+    try:                                                  # a layer that follows a camera which never moves
+        rep.logic.extend(_layer_motion.lint_notes(project.raw))
+    except Exception as e:                                # noqa: BLE001
+        rep.logic.append(f"[[layers]] parallax lint could not finish: {type(e).__name__}: {e}")
     try:                                                  # [photo]: ACTIONABLE notes only -- lint exits 1 on any note, so
         rep.logic.extend(_photo.lint_notes(project.raw))  # what is merely true of the field (its pan box, a pinned X)
     except Exception as e:                                # noqa: BLE001 -- is in the build's report instead
@@ -7501,6 +7507,17 @@ def tile_animation_layout(project: FieldProject) -> list:
         out.append((t, i, base))
         base += len(t.art)
     return out
+
+
+def layer_motion_layout(project: FieldProject) -> list:
+    """Every row with a ``parallax``, ``tint`` or ``drift`` on the overlays it drives (content.layer_motion): a
+    ``[[layers]]`` row is the overlay of its own number, a ``[[tile_animation]]`` row all its pictures'."""
+    layers = project.raw.get("layers", []) or []
+    rows = [_layer_motion.resolve(r, _layer_motion.layer_name(r, i), (i,)) for i, r in enumerate(layers)]
+    by_name = {r["name"]: r for r in project.raw.get("tile_animation") or []}
+    rows += [_layer_motion.resolve(by_name[t.name], f"[[tile_animation]] {t.name!r}", range(base, base + len(t.art)))
+             for t, _anim, base in tile_animation_layout(project)]
+    return [m for m in rows if m is not None]
 
 
 def gauge_layout(project: FieldProject):
@@ -9952,7 +9969,10 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     _mech_bodies = {m.name: _mechanism.fire_body(m) for m in _mechs}
     # [[tile_animation]] (content.tile_animation): a flag, a fire -- started here and again after a battle, whose return
     # rebuilds the scene without running Main_Init. Absent -> byte-identical.
-    _tile_starts = b"".join(_t.ops(_ta) for _t, _ta, _tb in tile_animation_layout(project))
+    # A layer's `parallax` and steady `tint` (content.layer_motion) are set at the same two places, for the same reason.
+    _living = layer_motion_layout(project)
+    _tile_starts = (b"".join(_t.ops(_ta) for _t, _ta, _tb in tile_animation_layout(project))
+                    + _layer_motion.start_ops(_living))
     if _tile_starts:
         from .eb import edit as _tile_edit
         eb = _tile_edit.insert_in_function(eb, 0, 0, 0, _tile_starts)
@@ -9997,6 +10017,13 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         _g_resolved, _g_donor = gauge_layout(project)
         eb, _g_slot = _object.seat_entry(eb, _gauge.entry_bytes(_g_resolved), loc=_gauge.LOC_BYTES)
         eb = _g_edit.activate_block(eb, opcodes.init_code(_g_slot, 0))
+    # a layer's swinging `tint` and its `drift` (content.layer_motion): one daemon entry for the field, its clocks its own
+    # locals. It names overlays, not objects, so nothing has to exist before it. Absent -> byte-identical.
+    _lm_entry, _lm_loc = _layer_motion.entry_bytes(_living)
+    if _lm_entry:
+        from .eb import edit as _lm_edit
+        eb, _lm_slot = _object.seat_entry(eb, _lm_entry, loc=_lm_loc)
+        eb = _lm_edit.activate_block(eb, opcodes.init_code(_lm_slot, 0))
     # scene is optional in the form (blank = no random battles): an [encounter] with no scene is inert
     # (nothing to fire / no BGM / no reinit), so gate on the scene actually being present.
     has_encounter = _encounter_armed(project.raw)

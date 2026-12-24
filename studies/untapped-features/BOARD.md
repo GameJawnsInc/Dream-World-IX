@@ -12,6 +12,7 @@ What FF9 does that the kit cannot author yet, or only partly. **Coverage** is th
 
 - **Verbatim forks remap `ChangeDisc`** (`652b8efa`). A fork of stock 70, 1800 or 2750 no longer changes disc into the real game; a fork id above 16383 is refused, because a disc change packs its field into 14 bits. Groundwork for #21 (chapter cards); the chapter-card verb itself is not built.
 - **`non_dying_boss` says it is inert** (`652b8efa`). The MON flag only drives HP logic under Memoria.ini `CustomBattleFlagsMeaning = 1` (default 0, install-wide). Setting it now warns, and the docs stop promising a boss that survives 0 HP. Bears on #13, #14 and #39 and on the NonDyingBossBattles theme.
+- **Painted layers take `parallax`, `tint` and `drift`** (`content/layer_motion.py`; `[[tile_animation]]` came before it). Covers the sliding and glowing part of #35; looping sheets (0x5C, snow and rain) are not built. Not yet seen in the game.
 - **`[difficulty]` keeps the stock boss HP buffer** (`a639241c`). Under the default ini, `enemy_hp` scaling had cut Beatrix 1 from 13630 to 6815, below the 10000 her AI ends the fight on; it now scales only the HP above the buffer. Lab-tested on Beatrix 1.
 
 ## Themes

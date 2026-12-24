@@ -103,6 +103,7 @@ Staging is `writing-ff9-zone-stories`, references/scenes-in-rooms.md. What the p
 | Wish | Block | Played | What it costs the plan |
 |---|---|---|---|
 | a painted flag, lamp or wheel that moves | `[[tile_animation]]` | Highgale | A loop of pictures (the Signal Tower's pennant has eight), always running. The still one must be left out of the painting: say so in the brief |
+| a sky that lags behind, a glow that breathes, light that runs along something | `parallax`, `tint`, `drift` on a `[[layers]]` or `[[tile_animation]]` row | no | Each needs a layer of its own, and a sliding one must be painted wider than the window. First used in `studies/dreamscape` |
 | a thing that turns, swings, bobs or travels | `[[prop]]` with `motion` | test room | A 3D model, not paint. 16 a room, with 8 different periods at most. It cannot start, stop or change with the story |
 | fire, smoke, sparks | `[[sps]]` | test room | Six ready-made kinds, or a copy of any effect in the game's rooms (`copy_from`), moved your own way. Drawn flat over the picture, so keep them where nothing stands in front. A new picture needs engine work |
 | music | `[music]` | test room | One track a room, whatever the story has reached; a file of your own loops by itself. A room without one keeps the last room's |

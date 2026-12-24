@@ -34,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..eb import opcodes
+from . import layer_motion as _layer_motion
 
 RUN_TILE_ANIMATION = 0x5F            # (anim, start picture)
 SET_TILE_ANIMATION_SPEED = 0x61      # (anim, rate i16)
@@ -42,7 +43,7 @@ LOOP = 16
 STOCK_RATE = 128                     # the rate stock's loops use most; its flags run at 64 to 144
 MIN_RATE, MAX_RATE = 1, 256
 MAX_OVERLAYS = 256                   # BGOVERLAY_DEF.indnum and BGANIMFRAME_DEF.target are bytes
-KEYS = ("name", "images", "position", "size", "z", "rate", "start", "shader", "camera")
+KEYS = ("name", "images", "position", "size", "z", "rate", "start", "shader", "camera") + _layer_motion.KEYS
 
 
 @dataclass(frozen=True)
@@ -142,7 +143,7 @@ def row_problems(row, i: int) -> list:
         p.append(f"{where}: shader = a shader name, as in [[layers]]")
     if not _int(row.get("camera", 0)) or row.get("camera", 0) < 0:
         p.append(f"{where}: camera = the camera that shows it (0 = the first)")
-    return p
+    return p + _layer_motion.row_problems(row, where)
 
 
 def problems(raw: dict) -> list:

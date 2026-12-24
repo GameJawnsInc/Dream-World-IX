@@ -277,6 +277,7 @@ player → use a small `z` for a foreground piece that should occlude the charac
 | `position` | | `[x, y]` top-left in logical canvas px (default `[0, 0]`). |
 | `size` | | `[w, h]` (default = the camera `range`, i.e. the full painting — `[384, 448]` for a normal field). |
 | `shader` | | default `PSX/FieldMap_Abr_None` (respects painted alpha). |
+| `parallax`, `tint`, `drift` | | slide with the camera, change colour, move: [below](#layers-that-move-and-change-colour-parallax-tint-drift). |
 
 > Painting the layers is a **human** task. `ff9mapkit guide` tells you exactly where the floor
 > and its edges land on the canvas for your camera.
@@ -285,6 +286,48 @@ player → use a small `z` for a foreground piece that should occlude the charac
 > each edge blends with the opposite one. A piece opaque along one edge (where the frame cuts it) and clear
 > along the other draws a 1-pixel line down the clear edge. Leave the outermost game pixel of the PNG clear
 > all round (4 texels at size x4). `build` and `lint` warn when a layer will draw the line.
+
+### Layers that move and change colour: `parallax`, `tint`, `drift`
+
+Three optional keys on a `[[layers]]` row, or on a [`[[tile_animation]]`](#tile_animation-optional-repeatable-a-painted-patch-that-moves)
+row, whose pictures share them. They are script ops the game has for its own scenery, sent to your picture. *Written from
+the engine's source and tested against it offline; not yet seen in the game.*
+
+```toml
+[[layers]]                        # a sky that lags behind as the camera scrolls
+image = "art/sky.png"
+position = [547, 61]
+size = [1210, 326]
+z = 3990
+parallax = 0.6
+
+[[layers]]                        # a lamp's glow that breathes, four seconds a breath
+image = "art/glow.png"
+position = [100, 50]
+size = [80, 80]
+z = 900
+shader = "PSX/FieldMap_Abr_1"     # light: added to what lies behind it
+tint = { base = 100, swing = 28, period = 120 }
+```
+
+| key | meaning |
+|---|---|
+| `parallax` | how much of the camera's travel the layer follows: `0` (default) moves with the picture, `1` stands still on the screen, a **negative** number is nearer than the picture and slides past faster. One number, or `[across, down]`. Needs a camera that scrolls; `lint` says so if it does not. |
+| `tint` | what its colours are multiplied by: `128` = as painted, `0` = black, `255` = twice as bright. A number, `[r, g, b]`, or a table `{ base, swing, period, phase }` that goes from `base + swing` to `base - swing` and back in `period` ticks (30 = 1 s). `base` is 128 if not given. Any of them may be `[r, g, b]`. |
+| `drift` | `{ to = [dx, dy], period, phase, shape }`: moves `dx, dy` canvas px from its painted place and back. `shape = "sway"` (default) slows at both ends; `"run"` goes there at one speed and starts again, for a strip that repeats. It moves in whole canvas px, so a slow drift is seen to step. |
+
+- `phase` is the part of the cycle it starts at, `0` up to `1`. A tint starts at its brightest, a drift at its painted place.
+- **A layer that slides must reach further than the window.** In the middle of the camera's scroll it stands where you put
+  it. With a painting `R` px wide and a window of 398 (16:9; a wider screen shows more), a layer that follows `f` is seen
+  over `398 + (1 - f) x (R - 398)` px, centred on `R / 2`. The same goes for the height, with 224.
+- **A front piece with `parallax` no longer lines up with the floor.** Give it to skies, far hills and things out of focus
+  close to the camera, not to what characters walk behind.
+- **Three stills make a wave that travels**, with no film. Paint `(1 + cos(p - k/3 of a turn)) / 3` of the light, for k = 0, 1
+  and 2, where `p` is any picture of phases (rings, a spiral, the way along a thread). Give the three layers the additive
+  shader above and `tint = { swing = 127, period = P, phase = 0 }`, with phase `2/3` for the second and `1/3` for the third.
+  The light then runs along `p`, `1` round of colour in `P` ticks. If the script ever failed you would see the light at rest.
+- A field runs at most 8 different periods; layers may share one. After a battle the colours take up where they were.
+- For fields that ship their own art (novel and `--editable`), as `[[tile_animation]]`.
 
 ---
 
@@ -312,6 +355,7 @@ z = 3990                          # just in front of a plate at 4000
 | `rate` | | how fast: `128` (default, the game's commonest) is a new picture every second tick, 15 a second; `256` is every tick, 30 a second; `64` every fourth. |
 | `start` | | the picture it begins on (default 0, as in most of the game's loops). To keep two flags from moving as one, the game gives them different rates, or paints both into one patch. |
 | `shader`, `camera` | | as in `[[layers]]`. |
+| `parallax`, `tint`, `drift` | | [as in `[[layers]]`](#layers-that-move-and-change-colour-parallax-tint-drift), for all its pictures. |
 
 - **Take the still one out of the plate first.** A flag painted into the background shows behind the moving one.
 - **Every picture needs the clear ring** `[[layers]]` art needs, and is checked for it.

@@ -5,6 +5,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — painted layers that slide, glow and drift
+
+- A `[[layers]]` or `[[tile_animation]]` row takes three new keys. `parallax` makes it follow part of the camera's
+  travel: a sky that lags behind, or something close to the camera that slides past. `tint` multiplies its colours and can
+  swing them in a cycle. `drift` moves it to and fro. They are the game's own script ops, for fields that ship their own
+  art. Tested offline against the engine's source, not yet seen in the game.
+- [FORMAT](docs/FORMAT.md) shows how three stills with a `tint` each make a wave of light that travels, without a film.
+
 ### Fixed — animation edits from Blender
 
 - **Export Model** lost the clip you edited: Blender named it "Animation", so the import could not tell which clip it

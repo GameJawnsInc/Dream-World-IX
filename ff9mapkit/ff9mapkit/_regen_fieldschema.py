@@ -412,6 +412,20 @@ later = [
   { requires_flag = "stub_rebuilt", to = 31716, entrance = 2 },
 ]
 """),
+    # [[layers]] parallax / tint / drift (content.layer_motion): no bundled example's layer moves or changes colour. Two
+    # more layers of vivi-hut's own pictures carry every key of both tables.
+    ("layer-motion", """
+[[layers]]
+image = "art/back.png"
+z = 3900
+parallax = [0.5, 0]
+tint = { base = 120, swing = [20, 0, 20], period = 60, phase = 0.25 }
+
+[[layers]]
+image = "art/floor.png"
+z = 3800
+drift = { to = [0, 4], period = 90, phase = 0.5, shape = "run" }
+"""),
 ]
 
 # Standalone stub projects (whole tomls, no vivi-hut base) -- for paths a vivi-hut graft can't
