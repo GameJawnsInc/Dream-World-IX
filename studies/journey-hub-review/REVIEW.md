@@ -4,7 +4,8 @@
 says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8](#8-order-of-work) were built;
 [§9](#9-your-call) says what came out differently from the proposal. The first real hub, over Highgale Heights and Black
 Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
-been played. The rest of the text, its line numbers included, describes the kit before all that.
+been played. [What is still open](#what-is-still-open) is from a second pass, at `bd8e2af8`. The rest of the text, its line
+numbers included, describes the kit before all that.
 
 | Finding | What the kit does now | Commit |
 |---|---|---|
@@ -23,12 +24,96 @@ been played. The rest of the text, its line numbers included, describes the kit 
 
 - **ran:** [`probes/journey_probe.py`](probes/journey_probe.py) builds small projects with the kit's own code and
   shows the problem. It needs no game and takes a few seconds. It prints PRESENT or GONE for each finding, so it can
-  check the fixes too: I tried six of them in memory (A1 to A4, A7 and C1), and each check turned to GONE.
+  check the fixes too: I tried six of them in memory (A1 to A4, A7 and C1), and each check turned to GONE. By now all ten
+  say GONE, and the two new ones, N1 and N2, say PRESENT.
 - **seen:** in the Workspace, opened with real projects.
 - **read:** in the code, not run.
 
 There was no FF9 install here, so compiled scripts were stand-in files that say whose they are. Paths are under
 `ff9mapkit/ff9mapkit/` unless they say otherwise. Engine facts come from the public Memoria source.
+
+## What is still open
+
+A second pass, after the hub was built, looked for new problems and went over every finding that has no row above. Nothing
+in this section was played in the game, and no kit code was changed for it.
+
+### New
+
+**N1. A room that is checked or deployed by itself does not know its campaign.** `ff9mapkit lint <room>`, `ff9mapkit
+deploy <room>` and the app's Check and Deploy read the room's file alone. Three things that its campaign gives it are then
+missing:
+
+- **The names of flags.** A room that uses a flag of its `campaign.toml` cannot be checked or deployed: *unknown flag name
+  'chapel_open'. Define it in a [[flag]] table.* All three rooms of *The Stolen Ember*, the repo's own example, fail like
+  that. The advice is wrong too: the flag is defined.
+- **Its own range of flags.** A scene or an event without a `flag` gets a number from a range that all such rooms share. Of
+  two rooms deployed one after the other, the second one's scene never plays in that save, and nothing says so. The app
+  writes a number into each row, so this happens to rooms written by hand.
+- **Its folder and dialogue block.** With a hub installed on top, a room deployed alone into another folder does not show.
+  The deploy says so and asks for the whole journey again, so every small change costs a whole journey deploy.
+
+*Fix:* small. A room already finds its journey for the way home (`journey._campaign_of`); take the names, the ranges and
+the folder from there too. (ran)
+
+**N2. A visit to a story can cost the player their levels, and a new start pays again.** Levels, gear, items and gil are one
+set for the whole save, and a story may set them: Highgale's first room does. A player who comes to the hub in the middle
+of a normal game with Freya at level 40 has her at 22 after a visit. `docs/JOURNEYS.md` says that a hub can stand in a
+normal game, and no check says a word about this. *Start over* pays Highgale's 2,500 gil every time, and what was bought
+with it stays. A story also starts with the wounds that the last one left.
+*Fix:* a set of things for each story, below. (ran; the wounds read)
+
+### A set of things for each story
+
+§4 and §5 said that this takes a large engine patch. It does not: a room's script can read all of it and set all of it.
+[`probes/own_things_probe.py`](probes/own_things_probe.py) has a sketch of that script, 473 bytes to put a story's things
+away and 628 to take the next one's out, and plays it by the engine's rules. In 200 trips between home and three stories,
+with random levels, gear, full bags and up to 9,999,999 gil, nobody arrived with other things than they had left there.
+Three versions broken on purpose were noticed.
+
+| Each story would have its own | Still one for the whole save |
+|---|---|
+| levels, experience, HP and MP | learned abilities, and which of them are switched on |
+| gear | the hidden growth from gear at a level-up |
+| items and key items | the order of the bag |
+| gil | cards |
+
+It would end N2, and a start card could then say levels, gear, items and gil. To settle on the way:
+
+- The lists are only in Memoria's own save file. Without them the script must change nothing, as the sketch does.
+- Characters and items that the kit adds need places of their own in a list.
+- A new start needs the bag and gear of a New Game, or what the card says.
+- In co-op the guest's copy of a room runs the same script. The host's story overwrites it afterwards, by the co-op notes;
+  read again before building it.
+- **First of all, one test room in the game.** Only then the hub.
+
+### From the first pass
+
+| Finding | Today | Worth doing |
+|---|---|---|
+| B2, B3 | done: §8, steps 3 and 4 | |
+| C6, C7 | mostly done: a story's start is on its card, and tutorial S8 reaches the hub. *New journey…* still asks for the hub's name, id and art first | no |
+| C8 | half done: the app changes a story's start and opens the hub's room. It cannot rename, remove or reorder a room, reorder stories, or change which campaigns make up one. By hand that is safe: the build refuses what would break a save | yes |
+| C9 | open: a deploy prints the lines for `Memoria.ini` and writes nothing. The writer that co-op has would do (`coop.mod_order_updates`) | yes, small |
+| C10 | half done: `docs/JOURNEYS.md` is new, `docs/CAMPAIGN_IMPORT.md` still opens with 85 lines of build status | small |
+| B5 | a way round: deploy with *Single mod folder*, then *Package (zip)…* (tutorial S8) | no |
+| B4 | open, and needs a patch: a list at New Game of the stories of every installed mod | later |
+| *Play from here* (§5) | mostly possible without a patch: New Game can already go to any room, and a room can apply its story's card. It waits for levels, gear, items and gil on the card | after the set of things |
+| Slices of the real game | start afresh at every pick, and have no way home unless somebody adds a door or a menu row (`lint-journey` says so). The game's own story flags could be put away in the same lists; not tried | after the set of things |
+
+### Looked at, nothing wrong
+
+- A story moved in the file, or a room taken out of it: the build refuses what would break a save, and *Continue* to a room
+  that is gone leads to the story's first room. (ran)
+- Two campaigns with the same saved table: `lint-journey` says so. (read)
+- A countdown that runs when the player goes home: every way home stops it. (read)
+
+### The order I would take
+
+1. N1: small, and it makes every later room quicker to try.
+2. The set of things for each story, beginning with the test room.
+3. C9, then C8.
+4. Slices that go on where they were left, and *Play from here*.
+5. B4, with the next engine patch.
 
 ## The short version
 
@@ -260,7 +345,8 @@ devices every player knows. The hub should be built from those three.
 **Limits to design around:**
 
 - Party levels, items and gil are one shared set per save unless the engine is patched. Starting items and equipment are
-  read once, at New Game, so a hub's journeys share those too.
+  read once, at New Game, so a hub's journeys share those too. *Wrong about the patch: see
+  [A set of things for each story](#a-set-of-things-for-each-story).*
 - Forked slices use the real game's flags, so they should keep starting fresh.
 - A door in the real game shares the player's own save. A card that sets the story counter or the party there would change
   their playthrough. Lint should refuse a story beat on such a door, and the ending should give the party back.
@@ -290,7 +376,7 @@ devices every player knows. The hub should be built from those three.
 | Read new rooms without a relaunch | the first deploy of a room shows at once | small; the loader has an unused switch for it |
 | Journeys in the `~` menu | start any card, state included, without walking to a hub | small, once cards ship as a file |
 | A journey list at New Game | the cards of every installed mod in one list; solves B4 | medium |
-| A party and inventory per journey | each story starts and resumes on its own | large |
+| A party and inventory per journey | each story starts and resumes on its own | large. *Not needed: [a script can do it](#a-set-of-things-for-each-story)* |
 
 The hub itself should never need a patch. Original stories run on stock Memoria today, and that is worth keeping.
 
@@ -332,7 +418,8 @@ Each step ships alone and gets one check in the game.
    point is in it.
 5. **The app pages, tutorial S8 and the two reference pages.** *Built:* `77df4b85`, `745192d6`, `408f7b80`, `fd535fd3`, and
    the pages themselves.
-6. **More doors:** *Play from here* first, then the list at New Game.
+6. **More doors:** *Play from here* first, then the list at New Game. *Open; the order is now
+   [this one](#the-order-i-would-take).*
 
 ## 9. Your call
 
@@ -357,10 +444,12 @@ What came out differently from the proposal:
 
 **Levels, items and gil** are one set for all stories (§4). §5 calls that a large engine patch. Reading the engine again,
 that is too strong: a field script can read and set a character's level, experience and equipment, and count, give and take
-items and gil (`DoEventCode.cs`). So a set for each story may be possible on the stock engine. Not tried.
+items and gil (`DoEventCode.cs`). So a set for each story may be possible on the stock engine. Tried since, outside the
+game, and it works: [A set of things for each story](#a-set-of-things-for-each-story).
 
 ## 10. Not checked
 
 - Nothing was played. A3 and A4 show which file the game would pick, not how it looks on screen.
-- The ending warp, the title-screen list and *Continue* are designs from reading the source.
+- The ending warp and the title-screen list are designs from reading the source. *Continue* is built and tested, not played.
+- The hub in co-op: read in the co-op notes only.
 - The Workspace was opened on Linux, so I judged its content, not its layout.

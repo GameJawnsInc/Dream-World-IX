@@ -6,8 +6,8 @@
 Each check builds small projects in a temporary folder with the kit's own code, runs the kit's own code on
 them, and prints PRESENT (the defect is still there) or GONE. The exit code is the number still PRESENT.
 
-No FF9 install is needed. Where a build would need files from the game, a STAND-IN build writes text files
-that only say whose script or dialogue they are. Everything the checks judge is the kit's real code: ids,
+No FF9 install is needed, only pytest. Where a build would need files from the game, a STAND-IN build writes text
+files that only say whose script or dialogue they are. Everything the checks judge is the kit's real code: ids,
 names, flag and text windows, lint, the deploy plan, the collision checks, the merge and the install.
 """
 from __future__ import annotations
@@ -21,6 +21,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "ff9mapkit"
@@ -105,14 +107,14 @@ def stand_in_builds(*, rooms=True):
             lines.append(f"FieldScene {m.new_id} {f['area']} {f['name']} {f['name']} {p.text_block}")
         (out / "DictionaryPatch.txt").write_text("\n".join(lines) + "\n")
         (out / "ModDescription.xml").write_text("<Mod/>")
-        return {}
+        return {"warnings": []}
 
     def build_mod(projs, out, **k):                                        # the hub: one registration, no assets
         if projs != [None]:
             return saved[1][2](projs, out, **k)
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "DictionaryPatch.txt").write_text("FieldScene 5900 21 PROBE_HUB GRGR 5900\n")
-        return {}
+        return {"warnings": []}
 
     real_load = B.FieldProject.load
     saved = [(C, "build_campaign", C.build_campaign), (B, "build_mod", B.build_mod),
@@ -120,7 +122,8 @@ def stand_in_builds(*, rooms=True):
              (N, "wire_from_stock", N.wire_from_stock)]
     C.build_campaign, B.build_mod = build_campaign if rooms else C.build_campaign, build_mod
     N.wire_from_stock = lambda *a, **k: {"ok": True, "revert": None}
-    J.generate_hub = lambda *a, **k: {"spec": SimpleNamespace(camera="camera_hub.bgx")}
+    J.generate_hub = lambda *a, **k: {"spec": SimpleNamespace(camera="camera_hub.bgx"), "path": Path("hub.field.toml"),
+                                      "home": None, "said": []}
     D._install_hub = lambda *a, **k: None
     B.FieldProject.load = staticmethod(lambda p, *a, **k: None if Path(p).name == "hub.field.toml"
                                        else real_load(p, *a, **k))
@@ -382,8 +385,59 @@ def ending_id(root):
     return True, "id 16000 is accepted like any other room id"
 
 
+SCENE = '\n[[cutscene]]\nsteps = [{ say = "What a place." }]\n'
+
+
+def room_alone(root):
+    """N1. The rooms of a campaign, each checked and built by itself as `ff9mapkit deploy <room> --id N` does."""
+    from tests._playthrough import Built, stand_in
+    from tests.test_journey_doors import BODY, DOOR
+    from tests.test_journeystart import _campaign
+    d = _campaign(root, "ember", 6000, ["ONE", "TWO", "GATE"], flags=[{"name": "bridge_down", "index": 11000}],
+                  extra={"ONE": BODY + SCENE, "TWO": BODY + SCENE,
+                         "GATE": BODY + DOOR.format(6000, 0) + 'requires_flag = "bridge_down"\n'})
+    said, seen = [], {}
+    try:
+        B.FieldProject.load(d / "GATE" / "GATE.field.toml")
+    except ValueError as e:
+        said.append(f"a room that names a flag of its campaign does not load: {str(e).split('.')[0]}")
+    with pytest.MonkeyPatch.context() as mp:
+        stand_in(mp)
+        C.build_campaign(d / "campaign.toml", out=root / "whole")
+        for room in ("ONE", "TWO"):
+            B.build_mod([B.FieldProject.load(d / room / f"{room}.field.toml")], root / room, mod_name="M")
+    for how, dists in (("in the campaign", ["whole"]), ("each by itself", ["ONE", "TWO"])):
+        g = Built(*(root / x for x in dists))
+        g.enter(6000, 0).watch().enter(6001, 0).watch()
+        seen[how] = len(g.shown)
+    said.append("two rooms with one opening scene each, played in one save: "
+                + ", ".join(f"{n} of 2 scenes play {how}" for how, n in seen.items()))
+    return len(said) > 1 or seen["each by itself"] < 2, "; ".join(said)
+
+
+def one_bag(root):
+    """N2. The levels and the gil of the save that a hub is in, after a visit to one of its stories."""
+    from tests import test_home_hub as T
+    from tests._playthrough import stand_in
+    T._aerie(root, extra={"LIFT": "\n[[on_entry]]\nflag = 11010\nlevels = { freya = 22 }\ngil = 2500\ntop_up = true\n"})
+    freya, path = T.FREYA, T._write(root, T.ROWS.split("\n\n")[0])
+    with pytest.MonkeyPatch.context() as mp:
+        stand_in(mp)
+        g = T._play(path, party=(T.ZIDANE, freya))
+    g.levels = {freya: 40}
+    g.talk(T.AERIE, "Begin").enter(T.HUB_ID, 0)
+    home, paid = g.levels[freya], 0
+    for _ in range(3):
+        g.gil = 0                                                          # all of it spent
+        g.talk(T.AERIE, "Start over", "Yes, start over").enter(T.HUB_ID, 0)
+        paid += g.gil
+    return home != 40 or paid > 0, (f"Freya leaves home at level 40 and is at {home} when she is back; three times "
+                                    f"'Start over' pay {paid} gil")
+
+
 CHECKS = {f.__name__.replace("_", "-"): f for f in (seed_drop, rewind, same_names, two_stories, shared_campaign,
-                                                    ending_id, own_campaigns, map_doors, defaults, lint_scope)}
+                                                    ending_id, own_campaigns, map_doors, defaults, lint_scope,
+                                                    room_alone, one_bag)}
 
 
 def main(argv) -> int:
