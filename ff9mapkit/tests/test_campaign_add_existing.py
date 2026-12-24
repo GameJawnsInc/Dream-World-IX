@@ -196,10 +196,50 @@ def test_a_refused_add_lands_in_problems_not_a_crash(win, tmp_path, monkeypatch)
     assert win.plan.members == [] and shown, "a field with no id is refused, and the reason is shown"
 
 
+def test_the_map_follows_a_door_as_soon_as_it_is_saved(win, tmp_path):
+    """The Map, the tree's red mark and the field's card say what the rooms' files say now. They used to stay as they
+    were when the campaign was opened: a door you had just made was not drawn, and its room stayed red."""
+    from ff9mapkit.workspace import shell
+    camp = tmp_path / "camp"
+    plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
+    for n in (1, 2):
+        C.add_existing_field(plan, camp, _room(tmp_path / f"ROOM{n}", f"ROOM{n}", 30000 + n))
+    assert win.open_campaign(camp / "campaign.toml")
+
+    def shown(asked=True):
+        assert win._doors_timer.isActive() is asked            # a save, a delete and an F5 each ask for it
+        win._doors_timer.stop()
+        win._follow_doors()
+        row = win._member_items["ROOM2"]
+        red = row.data(0, shell._TINT) == win.pal["error"]
+        assert red is (row.foreground(0).color().name() == win.pal["error"].lower())
+        assert red is any("unreachable" in ln for ln in win._field_xrefs("ROOM2"))
+        return {(e.frm, e.to) for e in win.map._layout.edges}, red
+
+    assert shown(asked=False) == (set(), True)
+    door = {"name": "arch", "to": 30002, "entrance": 0, "zone": [[-50, -50], [50, -50], [50, 50], [-50, 50]]}
+    win._doc("ROOM1").data["gateway"] = [door]
+    assert win._save_all()
+    assert shown() == ({("ROOM1", "ROOM2")}, False)
+    win._confirm = lambda *a: True
+    win._delete_object("ROOM1", "gateway", single=False, idx=0, label="Gateway")
+    assert shown() == (set(), True)
+    (camp / "ROOM1" / "ROOM1.scene.toml").write_text(
+        '[[gateway]]\nname = "arch"\nto = 30002\nzone = [[-50, -50], [50, -50], [50, 50], [-50, 50]]\n', encoding="utf-8")
+    win.on_refresh_scene()                                     # placed in Blender, then F5
+    assert shown() == ({("ROOM1", "ROOM2")}, False)
+
+
+def _doors(camp):
+    """How the campaign's rooms connect, as the Map draws it: ``{(from, to, entrance, gated)}``."""
+    g = C.campaign_graph(C.load_campaign(camp / "campaign.toml"))
+    return {(n.name, e["to"], e["entrance"], e["gated"]) for n in g.nodes for e in n.out_edges}
+
+
 def test_the_rooms_own_gateways_show_on_the_map(tmp_path):
     """S7 walk: two rooms joined by S3's gateways showed on the Map as two islands, the second "unreachable",
-    because the graph reads [[edge]] rows and Add existing wrote none. The doors are read in, whichever room
-    is added first."""
+    because the graph read [[edge]] rows and Add existing wrote none. It reads the rooms' own doors, whichever
+    room is added first, and campaign.toml holds no copy of them that could go stale."""
     a = _room(tmp_path / "ROOM1", "ROOM1", 30001, to=30002)
     b = _room(tmp_path / "ROOM2", "ROOM2", 30002, to=30001)
     stray = _room(tmp_path / "ROOM3", "ROOM3", 30003, to=100)        # a door out to the real game: no edge
@@ -207,11 +247,10 @@ def test_the_rooms_own_gateways_show_on_the_map(tmp_path):
     plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
     for p in (a, b, stray):
         C.add_existing_field(plan, camp, p)
-    pairs = {(e["frm"], e["to"]) for e in C.load_campaign(camp / "campaign.toml").edges}
-    assert pairs == {("ROOM1", "ROOM2"), ("ROOM2", "ROOM1")}
-    g = C.campaign_graph(C.load_campaign(camp / "campaign.toml"))
-    assert g.unreachable == ["ROOM3"], "ROOM2 is reached through ROOM1's door; ROOM3 has no door in"
-    assert C.sync_gateway_edges(plan, camp) == 0, "a second sync adds nothing"
+    assert _doors(camp) == {("ROOM1", "ROOM2", 0, False), ("ROOM2", "ROOM1", 0, False)}
+    loaded = C.load_campaign(camp / "campaign.toml")
+    assert C.campaign_graph(loaded).unreachable == ["ROOM3"], "ROOM2 is reached by ROOM1's door; ROOM3 has no door in"
+    assert loaded.edges == []
 
 
 def test_a_room_only_a_doors_later_row_leads_to_is_on_the_map(tmp_path):
@@ -224,10 +263,8 @@ def test_a_room_only_a_doors_later_row_leads_to_is_on_the_map(tmp_path):
     plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
     for p in (a, _room(tmp_path / "ROOM2", "ROOM2", 30002), _room(tmp_path / "ROOM3", "ROOM3", 30003)):
         C.add_existing_field(plan, camp, p)
-    loaded = C.load_campaign(camp / "campaign.toml")
-    edges = {(e["frm"], e["to"], int(e["entrance"]), bool(e["story_conditional"])) for e in loaded.edges}
-    assert edges == {("ROOM1", "ROOM2", 0, False), ("ROOM1", "ROOM3", 4, True)}
-    assert C.campaign_graph(loaded).unreachable == []
+    assert _doors(camp) == {("ROOM1", "ROOM2", 0, False), ("ROOM1", "ROOM3", 4, True)}
+    assert C.campaign_graph(C.load_campaign(camp / "campaign.toml")).unreachable == []
 
 
 def test_a_door_split_over_two_files_is_on_the_map_with_its_own_entrance(tmp_path):
@@ -244,8 +281,7 @@ def test_a_door_split_over_two_files_is_on_the_map_with_its_own_entrance(tmp_pat
     plan = C.new_campaign("MINE", "FF9CustomMap", camp, id_base=4000)
     for p in (a, _room(tmp_path / "ROOM2", "ROOM2", 30002), _room(tmp_path / "ROOM3", "ROOM3", 30003)):
         C.add_existing_field(plan, camp, p)
-    edges = {(e["frm"], e["to"], int(e["entrance"]), bool(e["story_conditional"]))
-             for e in C.load_campaign(camp / "campaign.toml").edges}
-    assert edges == {("ROOM1", "ROOM2", 5, False), ("ROOM1", "ROOM3", 5, True)}
+    assert _doors(camp) == {("ROOM1", "ROOM2", 5, False), ("ROOM1", "ROOM3", 5, True)}
     (camp / "ROOM1" / "ROOM1.scene.toml").write_text("[[gateway]\n", encoding="utf-8")        # it no longer parses:
-    assert C.sync_gateway_edges(plan, camp) == 1                    # the field.toml's rows are still read, nothing raises
+    assert _doors(camp) == set()                                    # nothing raises, and the check names the file
+    assert any("scene.toml unreadable" in e for e in C.lint_campaign(C.load_campaign(camp / "campaign.toml"), camp)[0])

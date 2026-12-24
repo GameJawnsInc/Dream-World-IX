@@ -173,18 +173,21 @@ def test_emitted_rows_build_and_scan_back(tmp_path):
 
 # ---- rung 3: the campaign-graph entrance audit (campaign.lint_campaign (g2)) --------------------
 def _campaign_plan(tmp_path, *, edges, member_content=None, verbatim=False, entry_entrance=0):
+    """Rooms A (6000) and B (6001). ``edges``: the doors, written into the file of the room each one stands in."""
     from ff9mapkit import campaign
     members = [campaign.Member(300, 6000, "A", "borrow", 11, "", "A/A.field.toml", False),
                campaign.Member(301, 6001, "B", "borrow", 11, "", "B/B.field.toml", False)]
     plan = campaign.CampaignPlan(name="C", mod_folder="M", id_base=6000,
                                  flag_base=campaign.FIRST_SAFE_FLAG, flags_per_field=64,
                                  entry_name="A", entry_entrance=entry_entrance,
-                                 members=members, edges=edges)
+                                 members=members, edges=[])
     plan.verbatim = verbatim
+    id_of = {m.name: m.new_id for m in members}
     for m in members:
         d = tmp_path / m.name
         d.mkdir(parents=True, exist_ok=True)
-        extra = (member_content or {}).get(m.name, "")
+        extra = (member_content or {}).get(m.name, "") + "".join(
+            f'\n[[gateway]]\nto = {id_of[e["to"]]}\nentrance = {e["entrance"]}\n' for e in edges if e["frm"] == m.name)
         (d / f"{m.name}.field.toml").write_text(
             f'[field]\nid = {m.new_id}\nname = "{m.name}"\narea = 11\n{extra}', encoding="utf-8")
     return plan

@@ -977,8 +977,9 @@ def test_add_blank_fields_and_edges_offline(tmp_path):
     assert plan.entry_name == "HUB"                                    # first add becomes entry
     assert (tmp_path / "HUB" / "hub.field.toml").is_file()             # pack scaffolded a buildable room
     assert (tmp_path / "HUB" / "art" / "back.png").is_file()
-    plan.edges.append({"frm": "HUB", "to": "NORTH", "entrance": 1, "story_conditional": False})
-    (tmp_path / "campaign.toml").write_text(campaign.render_campaign_toml(plan), encoding="utf-8")
+    room = tmp_path / "HUB" / "hub.field.toml"
+    room.write_text(room.read_text(encoding="utf-8") + "\n[[gateway]]\nto = 30101\nentrance = 1\n"
+                    "zone = [[-50, -50], [50, -50], [50, 50], [-50, 50]]\n", encoding="utf-8")
     # reload + lint the whole thing from disk: structurally valid, both ends real, HUB->NORTH resolves
     loaded = campaign.load_campaign(tmp_path / "campaign.toml")
     assert {m.name for m in loaded.members} == {"HUB", "NORTH"}
@@ -986,6 +987,35 @@ def test_add_blank_fields_and_edges_offline(tmp_path):
     assert errors == []
     g = campaign.campaign_graph(loaded)
     assert g.by_name["HUB"].out_edges == [{"to": "NORTH", "entrance": 1, "gated": False}]
+
+
+def test_the_rooms_own_doors_decide_how_they_connect(tmp_path):
+    """The Map, reachability and the arrival check read the doors in the rooms' files. A campaign.toml [[edge]] row says
+    only what a file cannot: it does not keep a door that is gone, nor the old entrance of one that was changed."""
+    zone = "zone = [[-50, -50], [50, -50], [50, 50], [-50, 50]]\n"
+    rooms = {"HUB": f"[[gateway]]\nto = 6001\nentrance = 3\n{zone}"                        # the row says entrance 1
+                    '[[choice]]\nnpc = "Boatman"\noptions = [{ text = "Row out", warp = 6002 }, { text = "Stay" }]\n',
+             "HALL": f"[[gateway]]\nto = 6001\nentrance = 9\n{zone}",                       # it leads back into itself
+             "ISLE": '[[gateway_carry]]\nbin = "ISLE.gateway3.bin"\nretarget = { 301 = 6001 }\n'}   # a fork's door: no entrance here
+    plan = campaign.CampaignPlan(
+        name="ICE", mod_folder="M", id_base=6000, flag_base=campaign.FIRST_SAFE_FLAG, flags_per_field=64, entry_name="HUB",
+        entry_entrance=0, seams=[], members=[campaign.Member(0, 6000 + i, n, "editable", 11, "", f"{n}/{n}.field.toml", False)
+                                             for i, n in enumerate([*rooms, "GONE"])],
+        edges=[{"frm": a, "to": b, "entrance": e, "story_conditional": False} for a, b, e in
+               (("HUB", "HALL", 1), ("HALL", "ISLE", 1), ("ISLE", "HALL", 7), ("GONE", "HUB", 4))])
+    for i, (name, body) in enumerate(rooms.items()):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"{name}.field.toml").write_text(f'[field]\nid = {6000 + i}\nname = "{name}"\n{body}', encoding="utf-8")
+    (tmp_path / "campaign.toml").write_text(campaign.render_campaign_toml(plan), encoding="utf-8")
+    g = campaign.campaign_graph(campaign.load_campaign(tmp_path / "campaign.toml"))
+    assert {n.name: [(e["to"], e["entrance"]) for e in n.out_edges] for n in g.nodes} == {
+        "HUB": [("HALL", 3), ("ISLE", None)],          # the door as it is now, and the boatman's row, which names no entrance
+        "HALL": [],                                    # its old door to ISLE is gone, and one into itself leads nowhere
+        "ISLE": [("HALL", 7)],                         # the fork's entrance is only in campaign.toml
+        "GONE": [("HUB", 4)]}                          # no file to read: the row is all there is
+    assert g.unreachable == ["GONE"] and g.dead_ends == ["HALL"]
+    text = campaign.render_graph(campaign.load_campaign(tmp_path / "campaign.toml"))
+    assert "    -> ISLE\n" in text and "(was 0)" not in text
 
 
 def test_add_field_rejects_duplicate_name(tmp_path):

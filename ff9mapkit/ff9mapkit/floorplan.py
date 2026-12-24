@@ -1671,7 +1671,7 @@ def _compose(plan, *, taken_ids, cache, cancel):
     # coverage for the campaign's own entry, which injects `<campaign entry>` into the ENTRY
     # member's inbound set alone (campaign.py:872-874). Emitting it on every room therefore buys
     # nothing and costs a spurious per-room advisory ("entrance 0 is not routed here by any
-    # campaign edge") that trains the author to ignore that lint. Its face must equal
+    # door of the campaign") that trains the author to ignore that lint. Its face must equal
     # [player] face because both compile to the SAME D9(6) const -- a disagreement is
     # unrepresentable, not merely odd.
     arrivals[entry].insert(0, {"entrance": 0, "pos": list(spawns[entry]), "face": SPAWN_FACE,

@@ -1018,6 +1018,11 @@ class Workspace(QMainWindow):
         self._drift_timer.timeout.connect(self._refresh_drift_chip)
         self._drift_snapshot = None                        # cached snapshot payload for the open project
         self._refresh_drift_chip()
+        self._graph = None                                 # how the open campaign's rooms connect (what the Map draws)
+        self._doors_timer = QTimer(self)                   # a save re-reads every room's doors: once per burst
+        self._doors_timer.setSingleShot(True)
+        self._doors_timer.setInterval(50)
+        self._doors_timer.timeout.connect(self._follow_doors)
 
     def _drift_files(self, *, from_disk=False):
         """``{label: parsed_toml}`` for the current deploy target -- the project's own comparable content.
@@ -5515,8 +5520,7 @@ class Workspace(QMainWindow):
         self.member_paths = {m.name: (self.campaign_path.parent / m.toml_rel).resolve()
                              for m in self.plan.members}
         self._populate()
-        g = C.campaign_graph(self.plan)
-        self.map.render(g, g.entry or (self.plan.members[0].name if self.plan.members else None))
+        self.map.render(self._graph, self._graph.entry)
         self._prefetch_thumbs()                    # the NEW member's art: without this its card kept the
         self._select_member(member.name)           # placeholder band until the campaign was reopened
         msg = f"Added {member.name} (id {member.new_id}) to {self.plan.name}"
@@ -6021,9 +6025,8 @@ class Workspace(QMainWindow):
         self._populate()
         self.statusBar().showMessage(
             f"{plan.name} — {len(plan.members)} fields — mod folder {plan.mod_folder}")
-        g = C.campaign_graph(plan)
-        entry = g.entry or (plan.members[0].name if plan.members else None)
-        self.map.render(g, entry)
+        entry = self._graph.entry
+        self.map.render(self._graph, entry)
         if entry:
             self._select_member(entry)
         self.tabs.setCurrentWidget(self.map)       # open a campaign -> land on its Map (its overview)
@@ -6059,7 +6062,7 @@ class Workspace(QMainWindow):
     def _populate(self):
         self.tree.clear()
         self._root_items = []
-        g = C.campaign_graph(self.plan)
+        g = self._graph = C.campaign_graph(self.plan)
         parent = self.tree
         if self.journey_name:
             jr = self._mk("journey", self.journey_name, "@journey")
@@ -6076,15 +6079,37 @@ class Workspace(QMainWindow):
         self._member_items = {}
         for node in g.nodes:
             mi = self._mk("field", node.name, node.name)
-            col = _health(node, self.pal)             # no health glyph in the words; status tints the field icon
-            if col:                                   # (entry green / warn amber / error red) -- text + icon
-                mi.setForeground(0, QBrush(QColor(col)))
-                mi.setData(0, _TINT, col)             # remembered so _refresh_dirty_marks keeps the tint + adds the dot
+            self._tint_member(mi, node)
             camp.addChild(mi)
             self._member_items[node.name] = mi
             mi.addChild(self._mk("__lazy__", "loading…"))   # placeholder -> lazy object load on expand
         self._refresh_dirty_marks()                         # reserve the icon slot from the first paint
         self._reapply_tree_filter()                         # the box's text still stands over the new rows
+
+    def _tint_member(self, mi, node):
+        """Give a member row its field's health colour (entry green / warn amber / error red), text and icon. No health
+        glyph in the words. A healthy interior field has none."""
+        col = _health(node, self.pal)
+        mi.setData(0, Qt.ItemDataRole.ForegroundRole, None)
+        if col:
+            mi.setForeground(0, QBrush(QColor(col)))
+        mi.setData(0, _TINT, col)                     # remembered so _refresh_dirty_marks keeps the tint + adds the dot
+
+    def _follow_doors(self):
+        """Redraw the Map and recolour the tree when the rooms' files connect them differently than they did: a door was
+        added, moved or deleted by a save, a reload or an F5 (each starts ``_doors_timer``, so a Save All asks once)."""
+        if self.plan is None or self.campaign_path is None:
+            return
+        g = C.campaign_graph(self.plan)
+        if g == self._graph:
+            return
+        self._graph = g
+        for node in g.nodes:
+            mi = self._member_items.get(node.name)
+            if mi is not None:
+                self._tint_member(mi, node)
+        self._refresh_dirty_marks()
+        self.map.rerender(g)
 
     # ---- lazy object load ----
     def _on_expand(self, item):
@@ -6272,6 +6297,7 @@ class Workspace(QMainWindow):
             self._note_clean_rows(member)
         self._touched.discard(member)              # a save clears the in-progress flag too
         self._refresh_dirty_marks()
+        self._doors_timer.start()                  # the file on disk may lead elsewhere now: the Map asks once
         bd = getattr(self, "behavior_doc", None)   # the Behavior doc's dirty flag is what its compile
         if (bd is not None and self.tabs.currentWidget() is bd   # report reads ("unsaved edits not
                 and self._behavior_target() == member):          # included" / STALE): a save must reach it
@@ -7450,6 +7476,7 @@ class Workspace(QMainWindow):
             self._refresh_objects(member)
             self.tree.blockSignals(False)
         self._refresh_dirty_marks()
+        self._doors_timer.start()
         self._refresh_undo_actions()
         if on_member and mi is not None:
             node = (self._object_item(member, sel[1], kind=sel[0]) if sel else None) or mi
@@ -10048,6 +10075,7 @@ class Workspace(QMainWindow):
         if mended:                                     # a scene file that could not be read now can
             said = f"{', '.join(mended)} can be read again — " + said
         self.statusBar().showMessage(said)
+        self._doors_timer.start()                      # a door may be placed in the scene file: the Map follows it
         self._refresh_spine()                          # a scene file broken or mended moves the spine's word
 
     def _say_refreshed_scene_errors(self, broken):
@@ -12671,10 +12699,9 @@ class Workspace(QMainWindow):
         return lines
 
     def _field_xrefs(self, name):
-        """The member's doors as clickable cross-references -- the SAME edges the Map draws, resolved from the
-        campaign manifest as loaded (plan.edges). NOTE: these reflect the campaign AS OPENED -- a gateway edit
-        isn't mirrored here until the campaign is reopened (the rollup/destination lines above DO read the live
-        doc), so we flag it when the field has unsaved edits."""
+        """The member's doors as clickable cross-references -- the SAME edges the Map draws, from the rooms' files AS
+        SAVED. A gateway edit shows here once it is saved (the rollup/destination lines above DO read the live doc),
+        so we flag it when the field has unsaved edits."""
         try:
             node = C.campaign_graph(self.plan).by_name.get(name)
         except Exception:                              # noqa: BLE001
@@ -12698,8 +12725,8 @@ class Workspace(QMainWindow):
             lines.append(self._warn_line("unreachable from the entry", ink="error_text", say="Problem"))
         elif node.dead_end:
             lines.append(self._muted("○ dead end — no exits"))
-        if name in self._unsaved():                    # the doors above are as-of-open; warn that edits aren't live
-            lines.append(self._muted("↻ doors as of campaign open — reopen to refresh after gateway edits"))
+        if name in self._unsaved():                    # the doors above are the saved ones
+            lines.append(self._muted("↻ doors as last saved — save to see a gateway edit here"))
         return lines
 
     def _inspect_group(self, member, key):
@@ -12748,8 +12775,9 @@ class Workspace(QMainWindow):
     def _door_lines(self, member, data):
         """On the Player card: which doors of the campaign land here, and WHERE each one lands -- the
         reverse of a gateway's "lands at" line. A door's ``entrance`` picks one of this field's arrival
-        rows; a door with no row for its entrance lands on the spawn. From the campaign's own door list
-        (the edges the Map draws), in the campaign check's words, so this never says more than it does."""
+        rows; a door with no row for its entrance lands on the spawn. A menu or a scene that names no entrance
+        lands as the last door did. From the campaign's own door list (the edges the Map draws), in the
+        campaign check's words, so this never says more than it does."""
         if self.plan is None:
             return []
         try:
@@ -12759,9 +12787,9 @@ class Workspace(QMainWindow):
         me = next((mm for mm in self.plan.members if mm.name == member), None)
         if node is None or me is None:
             return []
-        inbound = {}                                   # entrance -> the fields whose door writes it
+        inbound, unnamed = {}, []                      # entrance -> the fields whose door writes it
         for ie in node.in_edges:
-            inbound.setdefault(int(ie.get("entrance") or 0), []).append(ie["frm"])
+            (unnamed if ie["entrance"] is None else inbound.setdefault(ie["entrance"], [])).append(ie["frm"])
         if self.plan.entry_name == member:             # the campaign itself ENTERS through its entry field
             inbound.setdefault(int(self.plan.entry_entrance or 0), []).append(None)
         player = data.get("player") if isinstance(data.get("player"), dict) else {}
@@ -12772,7 +12800,7 @@ class Workspace(QMainWindow):
         for r in (player.get("arrival") or []):
             if isinstance(r, dict) and str(r.get("entrance", "")).lstrip("-").isdigit():
                 rows[int(r["entrance"])] = r.get("pos")
-        if not inbound and not rows:
+        if not inbound and not rows and not unnamed:
             return []
         m = self._muted
         lines = []
@@ -12787,10 +12815,14 @@ class Workspace(QMainWindow):
             else:
                 where = "lands on the spawn" + (m(f" — no arrival row for entrance {ent}") if rows else "")
             lines.append(f"from {who} " + m(f"(entrance {ent})") + f": {where}")
+        if unnamed:
+            lines.append(f"from {', '.join(self._goto_link(frm) for frm in dict.fromkeys(unnamed))} "
+                         + m("(names no entrance)") + ": " + (m("lands where the real game's door does") if
+                         "verbatim_eb" in data else "lands where the last door the party took would"))
         for ent in sorted(set(rows) - set(inbound)):
             lines.append(m(f"arrival {ent}: no door in this campaign arrives with entrance {ent}"))
-        if self._unsaved():                            # the door list is the campaign's AS OPENED
-            lines.append(m("↻ doors as of campaign open — reopen to refresh after gateway edits"))
+        if self._unsaved():                            # the door list is the rooms' files as saved
+            lines.append(m("↻ doors as last saved — save to see a gateway edit here"))
         return lines
 
     def _door_link(self, frm, to_id, entrance):
@@ -14308,8 +14340,10 @@ def _smoke(win):
     for m in members:
         (d / m.name).mkdir(parents=True, exist_ok=True)
         (d / m.toml_rel).write_text(
-            f'[field]\nid = {m.new_id}\nname = "{m.name}"\narea = 11\n\n[[npc]]\nname = "Guard"\n',
-            encoding="utf-8")
+            f'[field]\nid = {m.new_id}\nname = "{m.name}"\narea = 11\n\n[[npc]]\nname = "Guard"\n', encoding="utf-8")
+    with (d / "IC_ENT" / "IC_ENT.field.toml").open("a", encoding="utf-8") as f:       # the way to IC_COR: the Map draws
+        f.write('\n[[gateway]]\nname = "arch"\nto = 30101\nentrance = 2\n'          # the doors the rooms' files have
+                'zone = [[-50, -50], [50, -50], [50, 50], [-50, 50]]\n')
     # IC_COR gets a Blender-placed (scene.toml) NPC with NO field.toml [[npc]] def -> the GUI must surface
     # 'Patrol' as 'needs definition' (else build silently ships a player-clone). 'Guard' IS defined.
     (d / "IC_COR" / "IC_COR.scene.toml").write_text('[[npc]]\nname = "Patrol"\npos = [120, 60]\n',
@@ -14676,8 +14710,8 @@ def _smoke(win):
     win._delete_object("IC_ENT", "npc", single=False, idx=n_after_add - 1, label="NPC")
     assert len(win._doc("IC_ENT").data["npc"]) == n_after_add - 1, "the NPC was removed"
     assert win._payload(win.tree.currentItem())[0] == "group"            # landed on the NPCs group
-    win._delete_object("IC_ENT", "gateway", single=False, idx=0, label="Gateway")
-    assert "gateway" not in win._doc("IC_ENT").data, "an emptied list drops its key"
+    win._delete_object("IC_ENT", "gateway", single=False, idx=1, label="Gateway")
+    assert [g["to"] for g in win._doc("IC_ENT").data["gateway"]] == [30101], "the new door goes, the room's own stays"
     win._confirm = lambda *a: False                    # a declined confirm deletes nothing
     keep = len(win._doc("IC_ENT").data["npc"])
     win._delete_object("IC_ENT", "npc", single=False, idx=0, label="NPC")
@@ -14821,13 +14855,12 @@ def _smoke(win):
     assert win.tabs.currentWidget() is win.build_deploy, "a rail click opens that group's FIRST tab"
     assert _seg["Play"].isChecked() and not _seg["Battles"].isChecked(), "the clicked segment is the active one"
     win.tabs.setCurrentWidget(win.editor_page)                 # restore the Editor for the rest of the smoke
-    # per-ENTITY summaries: probe an NPC (with an HTML-ish name for the escaping path) + a member gateway,
+    # per-ENTITY summaries: probe an NPC (with an HTML-ish name for the escaping path) + the room's member gateway,
     # a real-FF9 gateway, and an out-of-campaign gateway, then clean up
     pdoc = win._doc("IC_ENT")
     pdoc.data.setdefault("npc", []).append({"name": "<b>Probe</b>", "preset": "vivi", "dialogue": "Hi, friend!"})
-    pdoc.data.setdefault("gateway", []).extend([{"name": "door", "to": 30101, "entrance": 2},
-                                                {"name": "real", "to": 100},      # a real FF9 field id
-                                                {"name": "oob", "to": 99999}])
+    pdoc.data["gateway"] += [{"name": "real", "to": 100},      # a real FF9 field id
+                             {"name": "oob", "to": 99999}]
     win.tree.blockSignals(True)
     win._refresh_objects("IC_ENT")
     win.tree.blockSignals(False)
@@ -14940,7 +14973,7 @@ def _smoke(win):
     assert "unknown archetype" in win.insp_body.text(), "...and that row's card says what is wrong"
     pdoc.data["npc"].pop()                             # drop the Typo probe
     pdoc.data["npc"].pop()                             # clean up the probes (and re-baseline)
-    pdoc.data.pop("gateway", None)
+    del pdoc.data["gateway"][1:]
     win.tree.blockSignals(True)
     win._refresh_objects("IC_ENT")
     win.tree.blockSignals(False)

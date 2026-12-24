@@ -406,7 +406,7 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
     tomllib (so P3's build-all can load it)."""
     L = ["# Campaign manifest emitted by ff9mapkit import-chain (P2).",
          "# Members are forked real fields with gateways RETARGETED to this chain's own ids.",
-         "# [[edge]] = in-chain connectivity (each is a live retargeted [[gateway]] in a member toml).",
+         "# [[edge]] = a door that import-chain read in the real game's script. A room's own doors are read from its field.toml.",
          "# [[seam]] = scripted/overworld/menu/portal connections that are NOT live gateways -- author by hand.",
          "",
          _format_stamp("campaign") + "   # the campaign.toml format: a newer kit upgrades it, an older one refuses it",
@@ -434,7 +434,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         if m.needs_export:
             L.append("needs_export = true   # logic-only stub: this field had no usable background atlas")
         L.append("")
-    L += ["# In-chain connectivity (each = a retargeted live [[gateway]] in the member toml)."]
+    if plan.edges:
+        L += ["# In-chain connectivity (each = a retargeted live [[gateway]] in the member toml)."]
     for e in plan.edges:
         L.append("[[edge]]")
         L.append(f'from = "{e["frm"]}"')
@@ -876,6 +877,36 @@ def room_ways(plan: CampaignPlan) -> dict:
     return {m.name: ways(raw) for _i, m, raw in _member_tomls(plan, plan.root)} if plan.root is not None else {}
 
 
+def connections(plan: CampaignPlan, ways: "dict | None" = None) -> list:
+    """Every way from one room of a campaign into another: ``[{"frm", "to", "entrance", "gated", "what"}]``, ``what`` as
+    in :class:`ff9mapkit.idsites.Way`. ``entrance`` None = it names none. ``ways``: :func:`room_ways`, when already read.
+
+    The rooms' own files say where their doors lead. An ``[[edge]]`` row of campaign.toml is what ``import-chain`` read in
+    the real game's script. It stands only for what the file cannot say -- the entrance of a door that a fork carries as
+    it was, the doors of a room whose file cannot be read -- so an old row does not keep a door that was moved or deleted."""
+    ways = room_ways(plan) if ways is None else ways
+    name_of = {m.new_id: m.name for m in plan.members}
+    out, vague = {}, []
+
+    def add(frm, to, entrance, gated, what):       # one row per arrival, open if any of the ways to it is
+        c = out.setdefault((frm, to, entrance, what),
+                           {"frm": frm, "to": to, "entrance": entrance, "gated": gated, "what": what})
+        c["gated"] = c["gated"] and gated
+
+    for frm, w in ((frm, w) for frm, ws in ways.items() for w in ws if w.dest in name_of):
+        row = (frm, name_of[w.dest], w.entrance, w.gated, w.what)
+        add(*row) if w.entrance is not None else vague.append(row)
+    unnamed = {row[:2] for row in vague}
+    for e in plan.edges:
+        if e.get("frm") not in ways or (e.get("frm"), e.get("to")) in unnamed:
+            add(e.get("frm"), e.get("to"), _as_int(e.get("entrance")), bool(e.get("story_conditional")), "door")
+    known = {key[:2] for key in out}
+    for row in vague:
+        if row[:2] not in known:
+            add(*row)
+    return list(out.values())
+
+
 def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
     """``[(member name, table name, tid, values)]`` for every persistent table a campaign's members declare."""
     from .content import behaviortoml as _BT
@@ -1218,26 +1249,21 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                             f"it leads first, with later = [{{ requires_flag = ..., to = ... }}] for the rest")
 
     # (g2) per-door ARRIVAL coverage -- the destination-side half of the entrance contract (the field-entry
-    #      arc, studies/field-entry). Every edge carries the entrance its gateway WRITES (D8:2 before
+    #      arc, studies/field-entry). Every connection carries the entrance its gateway WRITES (D8:2 before
     #      Field()); a synthesized/declarative member reads it only through its [[player.arrival]] rows --
     #      with none, every door lands on the one [player] spawn (the collapse a real field never has).
     #      A VERBATIM member ships the donor .eb whole (its real arrival table is carried), so only
     #      DEGRADED members are audited in a verbatim chain -- and rows ON a carried verbatim member are
     #      dead weight (the verbatim composition never reads [player] face/arrival).
-    inbound = {}                                   # member -> {entrance: {frm, ...}}
-    for e in plan.edges:
-        to = e.get("to")
-        if to in names:
-            ent = e.get("entrance")
-            inbound.setdefault(to, {}).setdefault(0 if ent is None else int(ent), set()).add(str(e.get("frm")))
-    # a scene, a menu row, a ladder or a lift that leads here and NAMES its arrival is a way in like a door. One
-    # that names none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
     from .idsites import ways as _ways
     name_of = {m.new_id: m.name for m in plan.members}
-    for m in plan.members:
-        for w in _ways(member_raw.get(m.name) or {}):
-            if w.dest in name_of and w.what != "door" and w.entrance is not None:
-                inbound.setdefault(name_of[w.dest], {}).setdefault(w.entrance, set()).add(f"{m.name}'s {w.what}")
+    inbound = {}                                   # member -> {entrance: {frm, ...}}
+    # a scene, a menu row, a ladder or a lift that leads here and NAMES its arrival is a way in like a door. One
+    # that names none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
+    for c in connections(plan, {nm: _ways(raw) for nm, raw in member_raw.items()}):
+        if c["to"] in names and c["entrance"] is not None:
+            inbound.setdefault(c["to"], {}).setdefault(c["entrance"], set()).add(
+                str(c["frm"]) + ("" if c["what"] == "door" else f"'s {c['what']}"))
     if joined and (degraded or not plan.verbatim):
         for who, dest, ent in joined.ways_in:      # ... and so is one from another campaign of the journey
             if dest in name_of:
@@ -1277,8 +1303,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                             f"has no [[player.arrival]] row -- that door falls through to the default "
                             f"[player] spawn. (advisory)")
         for ent in sorted(covered - set(ins) - ({entry_ent} if m.name == plan.entry_name else set())):
-            warnings.append(f"member {m.name}: [[player.arrival]] entrance {ent} is not routed here by any "
-                            f"campaign edge (inbound: {sorted(ins) if ins else 'none'}) -- a typo, or a "
+            warnings.append(f"member {m.name}: [[player.arrival]] entrance {ent} is not routed here by any door "
+                            f"of the campaign (inbound: {sorted(ins) if ins else 'none'}) -- a typo, or a "
                             f"door outside this campaign? (advisory)")
 
     if not errors:                                 # (h) cross-field flag dependencies (NAME gates included)
@@ -1408,8 +1434,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
 @dataclass
 class GraphNode:
     """A member resolved into its place in the chain: its live in/out doors (to member NAMES, not raw ids)
-    + onward seams, plus reachability/leaf flags. A pure derived view -- nothing here that isn't already
-    in the CampaignPlan."""
+    + onward seams, plus reachability/leaf flags. A derived view: nothing here that isn't in the campaign's own files."""
     name: str
     new_id: int
     real_id: int
@@ -1418,8 +1443,8 @@ class GraphNode:
     is_entry: bool
     reachable: bool                 # reachable from the entry via LIVE edges (seams don't count)
     dead_end: bool                  # no onward connection at all (no edges, no seams)
-    out_edges: list                 # [{"to": name, "entrance": int, "gated": bool}]
-    in_edges: list                  # [{"frm": name, "entrance": int, "gated": bool}]
+    out_edges: list                 # [{"to": name, "entrance": int|None, "gated": bool}]  (None = it names none)
+    in_edges: list                  # [{"frm": name, "entrance": int|None, "gated": bool}]
     seams: list                     # [{"to_real": int|"WORLDMAP", "kind": str, "note": str, "to_member"}]
 
 
@@ -1451,24 +1476,24 @@ def _as_int(v, default=0):
 
 def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
     """Resolve a CampaignPlan into a navigable graph: every member with its in/out live doors (to member
-    NAMES), onward seams, and reachability from the entry. PURE over the plan -- the retargeted gateways
-    live in the member field.tomls, but the manifest's [[edge]] rows mirror them 1:1, so connectivity is
-    fully derivable here (no member-toml read, no game install). Tolerant of a stale / hand-edited
-    manifest: an edge to a non-member is recorded in ``dangling_edges`` rather than raising (that's
+    NAMES), onward seams, and reachability from the entry. The doors are :func:`connections`: read from the
+    rooms' files as they are on disk now, so an edit shows on the next call (no game install needed; a plan
+    that is in no folder has its ``[[edge]]`` rows only). A door to the room itself is left out. Tolerant of a stale /
+    hand-edited manifest: an edge to a non-member is recorded in ``dangling_edges`` rather than raising (that's
     lint_campaign's job). Entry resolution mirrors deploy_campaign (explicit member name > first member)."""
     names = [m.name for m in plan.members]
     nameset = set(names)
     out_by = {n: [] for n in names}
     in_by = {n: [] for n in names}
     seams_by = {n: [] for n in names}
-    dangling_edges, dangling_seams = [], []
-    for e in plan.edges:
-        frm, to = e.get("frm"), e.get("to")
-        gated = bool(e.get("story_conditional"))
-        ent = _as_int(e.get("entrance"))
-        if frm not in nameset or to not in nameset:
-            dangling_edges.append(dict(e))
-            continue
+    dangling_edges = [dict(e) for e in plan.edges if e.get("frm") not in nameset or e.get("to") not in nameset]
+    dangling_seams = []
+    doors: dict = {}                                     # (from, to, entrance) -> gated: a door and a menu that arrive
+    for c in connections(plan):                          # at the same spot are one connection here
+        if c["frm"] in nameset and c["to"] in nameset and c["frm"] != c["to"]:
+            key = (c["frm"], c["to"], c["entrance"])
+            doors[key] = doors.get(key, True) and c["gated"]
+    for (frm, to, ent), gated in doors.items():
         out_by[frm].append({"to": to, "entrance": ent, "gated": gated})
         in_by[to].append({"frm": frm, "entrance": ent, "gated": gated})
     for s in plan.seams:
@@ -1538,9 +1563,10 @@ def render_graph(plan: CampaignPlan) -> str:
         if n.dead_end:
             tags.append("dead-end")
         tagstr = ("  [" + ", ".join(tags) + "]") if tags else ""
-        out.append(f"{n.name:<16} id={n.new_id} (was {n.real_id}){tagstr}")
+        out.append(f"{n.name:<16} id={n.new_id}" + (f" (was {n.real_id})" if n.real_id else "") + tagstr)
         for oe in n.out_edges:
-            out.append(f"    -> {oe['to']} (entrance {oe['entrance']})" + (" [gated]" if oe["gated"] else ""))
+            out.append(f"    -> {oe['to']}" + (f" (entrance {oe['entrance']})" if oe["entrance"] is not None else "")
+                       + (" [gated]" if oe["gated"] else ""))
         for s in n.seams:
             tgt = s["to_member"] or ("WORLDMAP" if s["to_real"] == "WORLDMAP" else s["to_real"])
             out.append(f"    ~> seam[{s['kind']}] -> {tgt}" + (f"  ({s['note']})" if s.get("note") else ""))
@@ -1945,52 +1971,8 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
     plan.members.append(member)
     if not plan.entry_name:
         plan.entry_name = name
-    sync_gateway_edges(plan, manifest_dir)
     _save_plan(plan, manifest_dir)
     return member
-
-
-def sync_gateway_edges(plan: CampaignPlan, manifest_dir) -> int:
-    """Add an ``[[edge]]`` row for every member ``[[gateway]]`` whose ``to`` -- or one of whose ``later``
-    destinations -- is another member's id, so the campaign graph (the Map tab, reachability) sees doors the
-    author drew themselves, and a room only a door's later destination leads to is not called unreachable. A
-    forked chain writes its edges at fork time; a room brought in with :func:`add_existing_field` came with its
-    own gateways and none, so S3's two connected rooms showed on the Map as two islands, the second
-    "unreachable". Never removes a row; skips an edge already there. Returns how many it added."""
-    from .build import _find_scene, _merge_entities
-    by_id = {m.new_id: m.name for m in plan.members}
-    have = {(e.get("frm"), e.get("to"), _as_int(e.get("entrance")) or 0) for e in plan.edges}
-    added = 0
-    for m in plan.members:
-        path = Path(manifest_dir) / m.toml_rel
-        try:
-            raw = load_toml(path)
-        except (OSError, tomllib.TOMLDecodeError, TypeError):
-            continue
-        gws = raw.get("gateway") or []
-        gws = gws if isinstance(gws, list) else [gws]
-        try:                       # the two-file split: a door's `to` and entrance may stand in the sibling scene.toml,
-            placed = (_find_scene(path, raw) or {}).get("gateway")          # its flags and `later` rows in this file
-        except (OSError, tomllib.TOMLDecodeError):
-            placed = None
-        for g in _merge_entities(gws, placed) if isinstance(placed, list) else gws:
-            if not isinstance(g, dict):
-                continue
-            later = g.get("later")
-            ways = [(g.get("to"), g.get("entrance"), bool(g.get("requires_flag") or g.get("requires_flag_clear")))]
-            ways += [(r.get("to"), r.get("entrance", g.get("entrance")), True)
-                     for r in (later if isinstance(later, list) else []) if isinstance(r, dict)]
-            for dest, entrance, gated in ways:
-                to = by_id.get(_as_int(dest))
-                if to is None or to == m.name:
-                    continue
-                ent = _as_int(entrance) or 0
-                if (m.name, to, ent) in have:
-                    continue
-                have.add((m.name, to, ent))
-                plan.edges.append({"frm": m.name, "to": to, "entrance": ent, "story_conditional": gated})
-                added += 1
-    return added
 
 
 # ---- SE-derived member sidecars: what a tracked checkout is missing + how to re-materialize it ----

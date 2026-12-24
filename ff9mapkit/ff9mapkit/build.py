@@ -89,6 +89,7 @@ from . import itemstats as _itemstats
 from .content import itemdata as _itemdata
 from . import data as _data
 from . import mapconfig as _mapconfig
+from . import tomlcache as _tomlcache
 from .eb import EbScript, opcodes
 from .eb import disasm as _disasm
 from .eb.disasm import iter_code
@@ -277,8 +278,7 @@ def _find_scene(field_path: Path, base: dict):
     if not sp.is_file():
         return None
     try:
-        with sp.open("rb") as fh:
-            scene = tomllib.load(fh)
+        scene = _tomlcache.load_toml(sp)
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:   # the bare error named no file: Check, Build
         raise SceneFileError(sp, e) from e      # and the CLI said "Invalid value (at line 2 ...)" -- or, for a
         # file saved in another encoding, "'utf-8' codec can't decode byte" -- as if the field.toml had it

@@ -537,7 +537,7 @@ _ALLOWED = {
     # (shell._health: unreachable red, needs-export amber, entry green) -- the tree's status channel, with the
     # field icon tinted to match. Only the member row's one tint: the journey and campaign rows beside it take
     # accent_text, and are not exempt.
-    ("shell.py", "_populate", "foreground", "QBrush(QColor(col))"): 1,
+    ("shell.py", "_tint_member", "foreground", "QBrush(QColor(col))"): 1,
     # A status GLYPH, not words: the ● before the map card's status word (mapview._status_pill's docstring: "a
     # status dot (shape, canonical hue) + muted text"). Only the dot's (text, ink) pair: the word's pair is text and
     # takes muted. test_the_map_cards_status_dot_clears_the_shape_floor reads both from a real map (and what it
@@ -1259,7 +1259,7 @@ def test_the_allow_list_exempts_one_ink_not_a_function():
         "the pill's word in the dot's hue": ("mapview.py", '(word, self.pal["muted"])', "(word, dot)"),
         "a second member-row tint": ("shell.py", "mi.setForeground(0, QBrush(QColor(col)))",
                                      "mi.setForeground(0, QBrush(QColor(col)))\n"
-                                     "                mi.setForeground(1, QBrush(QColor(col)))"),
+                                     "            mi.setForeground(1, QBrush(QColor(col)))"),
         "the journey row's name raw": ("shell.py",
                                        'jr.setForeground(0, QBrush(QColor(self._derived("accent_text"))))',
                                        'jr.setForeground(0, QBrush(QColor(self.pal["warn"])))'),

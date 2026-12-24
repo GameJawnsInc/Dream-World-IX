@@ -54,6 +54,11 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   refuse a door into its next campaign or a flag that only the journey names. That refusal also stopped
   `deploy-journey --apply` half way, with the first campaigns already installed.
 - `lint-journey` reports a door of a room you made that leads out into the game's own fields, as it does for forked rooms.
+- **The Map and the checks read the doors in your rooms.** They used to read the `[[edge]]` list of `campaign.toml`, which
+  only an import or a floorplan fills in. A campaign of your own rooms showed no connections and marked every room but the
+  first as unreachable. The Map, the tree and a field's card now follow each save and each **Refresh** (F5). An `[[edge]]`
+  row no longer stands for a door that the room does not have. It still counts where a forked room carries the game's own
+  script, which does not name its arrivals in the file.
 
 ### Fixed — animation edits from Blender
 

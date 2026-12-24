@@ -780,7 +780,7 @@ def test_emit_writes_a_buildable_campaign_tree(tmp_path):
 
 def test_the_emitted_campaign_lints_clean(tmp_path):
     """Including g2: the entrance-0 row goes on the ENTRY room only, so no room draws a spurious
-    'entrance 0 is not routed here by any campaign edge' advisory."""
+    'entrance 0 is not routed here by any door of the campaign' advisory."""
     from ff9mapkit import campaign as C
     F.emit(F.compose(_plan()), tmp_path, plan=_plan())
     plan = C.load_campaign(tmp_path / "campaign.toml")

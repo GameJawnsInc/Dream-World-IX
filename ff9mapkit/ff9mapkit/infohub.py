@@ -660,7 +660,7 @@ def _field_detail(entry: Entry, plan) -> Detail:
     if node is None:
         return d
     d.facts = [("kind", "campaign field"), ("id", str(node.new_id)),
-               ("source", str(node.real_id)), ("mode", node.mode)]
+               ("source", str(node.real_id) if node.real_id else "none (a room you made)"), ("mode", node.mode)]
     if node.is_entry:
         d.facts.append(("role", "campaign entry"))
     if node.needs_export:
@@ -669,11 +669,12 @@ def _field_detail(entry: Entry, plan) -> Detail:
         d.facts.append(("reachable", "NO -- no live-door path from the entry"))
     if node.dead_end:
         d.facts.append(("dead_end", "no onward connection"))
+    def at(edge):                                  # a menu or a scene may name no entrance
+        return f" (entrance {edge['entrance']})" if edge["entrance"] is not None else ""
     for oe in node.out_edges:
-        d.facts.append(("door", f"-> {oe['to']} (entrance {oe['entrance']})"
-                                + (" [gated]" if oe["gated"] else "")))
+        d.facts.append(("door", f"-> {oe['to']}{at(oe)}" + (" [gated]" if oe["gated"] else "")))
     for ie in node.in_edges:
-        d.facts.append(("entered_from", f"<- {ie['frm']} (entrance {ie['entrance']})"))
+        d.facts.append(("entered_from", f"<- {ie['frm']}{at(ie)}"))
     for s in node.seams:
         tgt = s["to_member"] or ("WORLDMAP" if s["to_real"] == "WORLDMAP" else s["to_real"])
         d.facts.append((f"seam:{s['kind']}", f"-> {tgt}"))

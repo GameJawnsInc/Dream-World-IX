@@ -180,10 +180,11 @@ class CampaignMap(QGraphicsView):
                                           node_h=8 + fm_t.height() + 2 + fm_s.height() + 9)
         self._draw()
 
-    def rerender(self):
-        """Redraw from the stored graph (e.g. when a background thumbnail lands) -- a no-op when empty."""
+    def rerender(self, graph=None):
+        """Redraw from the stored graph (e.g. when a background thumbnail lands), or from ``graph`` when the rooms'
+        doors changed. A no-op when empty."""
         if self._graph is not None:
-            self.render(self._graph, self._current)
+            self.render(graph or self._graph, self._current)
 
     def highlight(self, name):
         """Move the open-member accent to ``name``. Every tree selection lands here, so it RESTYLES the two

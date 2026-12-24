@@ -2496,7 +2496,8 @@ def _cmd_lint_campaign(args: argparse.Namespace) -> int:
         print(f"campaign '{plan.name}': FAILED -- {len(errors)} error(s), {len(warnings)} warning(s)",
               file=sys.stderr)
         return 2
-    print(f"campaign '{plan.name}' OK -- {len(plan.members)} members, {len(plan.edges)} edges, "
+    doors = sum(len(n.out_edges) for n in campaign.campaign_graph(plan).nodes)
+    print(f"campaign '{plan.name}' OK -- {len(plan.members)} members, {doors} connections, "
           f"{len(plan.seams)} seams, {len(warnings)} warning(s)")
     return 0
 
