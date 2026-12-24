@@ -26,6 +26,14 @@ location = "Counterpane"
 [player]
 model = "GEO_MAIN_F0_VIV"                 # Vivi dreams it
 
+# Its own tune (../make/music.py): it climbs a whole tone with every phrase and never gets any higher. The build gives it a new
+# song number, for which it needs ffmpeg, and the game knows that number only after a restart. Without it: song = 9 instead of the
+# three lines, which is Vivi's Theme.
+[music]
+file = "music/counterpane.ogg"
+loop_start = 611350                       # in samples: 24 bars, over and over
+loop_end = 2992750
+
 # ------------------------------------------------------------------------------------------------------ what it remembers
 [[flag]]
 name = "asleep"                           # which night it is: the mechanism's own flag
