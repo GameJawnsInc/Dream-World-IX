@@ -176,7 +176,7 @@ _CARDS = [
             "with one where the player left it, and marks the finished ones; one save holds them all.",
             "a room with a [[journey_menu]] beside a journeys.toml. A door, a menu row or a scene that leads to hub "
             "or end takes the player back there.",
-            ("world hub", "hub", "journey menu")),
+            ("world hub", "hub", "journey menu", "journey_menu")),
     Concept("overworld", "Overworld (world map)",
             "The big walkable world map between towns. The kit's world-* commands reshape its land, coastlines, "
             "encounters, and entrances.",

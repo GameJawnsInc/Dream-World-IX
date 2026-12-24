@@ -37,10 +37,13 @@ class Crumb:
     key: str = ""
 
 
-def trail(journey=None, campaign=None, field=None, obj_label=None, obj_key="") -> list:
+def trail(journey=None, campaign=None, field=None, obj_label=None, obj_key="", hub=None) -> list:
     """Build the ordered :class:`Crumb` list from whatever levels are currently resolved (each is
-    optional; an unopened level is simply omitted, so the trail grows as the user drills in)."""
+    optional; an unopened level is simply omitted, so the trail grows as the user drills in). ``hub``: the
+    field is the room of this hub, and no story's."""
     out = []
+    if hub:
+        out.append(Crumb(HUB, hub, "@journeys"))
     if journey:
         out.append(Crumb(JOURNEY, journey, "@journey"))
     if campaign:

@@ -1,8 +1,8 @@
 """What a room that borrows one of the game's pictures gets out of the game: the camera, the floor, and places to stand.
 
 Such a room is written without a look at the game, and these files never go into a repository, so whoever builds it has to
-get them. A hub that is a room (``[hub] room``) gets them at every ``deploy-journey``, and ``ff9mapkit fetch-assets`` does
-it for any one room: :func:`provide`."""
+get them. A hub that is a room (``[hub] room``) gets them at every ``deploy-journey``, any one room at its own deploy, and
+``ff9mapkit fetch-assets`` does it without one: :func:`provide`."""
 from __future__ import annotations
 
 import tempfile
@@ -15,14 +15,16 @@ from .hub import BESIDE, FLOOR_FILE, SPAWN, beside, picture_field
 from .tomltext import Doc, edited, read
 
 
-def provide(room_toml, *, game=None, force: bool = False, again: bool = False) -> list:
+def provide(room_toml, *, game=None, force: bool = False, again: bool = False, people: bool = True) -> list:
     """Get the files that the room :func:`lacks`, then see to it that the people of a new hub stand on its floor. Returns
     what was done, in sentences for a person. ``force`` = read the game even when the kit's store has the files; ``again``
-    = also write over what lies in the room's folder."""
+    = also write over what lies in the room's folder; ``people = False`` = leave the room's own file as it is, for a deploy
+    of a room that somebody may be working on."""
     got = fetch(room_toml, game=game, force=force, again=again)
     said = [f"{Path(room_toml).name}: got {' and '.join(p.name for p in got['written'])} of field {got['field']}, whose "
             f"picture it borrows"] if got else []
-    return said + place_people(room_toml, game=game, start=((got or {}).get("meta") or {}).get("player_start"))
+    return said + (place_people(room_toml, game=game, start=((got or {}).get("meta") or {}).get("player_start"))
+                   if people else [])
 
 
 # ---------------------------------------------------------------- the files
@@ -49,9 +51,10 @@ def fetch(room_toml, *, game=None, force: bool = False, again: bool = False) -> 
     fid, files = wanted
     try:
         got = _extract.cache_field(fid, game=game, force=force or again)
-    except Exception:                                # noqa: BLE001 -- the build does without a floor, not without a camera
+    except Exception as e:                           # noqa: BLE001 -- the build does without a floor, not without a camera
         if "camera" in files:
-            raise
+            raise RuntimeError(f"{Path(room_toml).name} borrows the picture of field {fid}, and its camera could not be "
+                               f"read from your game: {e}") from e
         return None
     files = {what: path for what, path in files.items() if got[what] is not None}
     for what, path in files.items():
@@ -61,10 +64,12 @@ def fetch(room_toml, *, game=None, force: bool = False, again: bool = False) -> 
 
 
 def _files(room_toml: Path, raw: dict) -> dict:
-    """Where the room looks for the camera and the floor of its picture, if that is in its own folder."""
+    """Where the room looks for the camera and the floor of its picture, if that is in its own folder. A floor that the room
+    does not name has one name for all rooms, so it is this room's only where no other room lies."""
     folder, camera, floor = room_toml.parent.resolve(), raw.get("camera"), raw.get("walkmesh")
+    alone = all(p.name == room_toml.name for p in folder.glob("*.field.toml"))
     said = {"camera": camera.get("borrow") if isinstance(camera, dict) else None,
-            "walkmesh": (floor.get("reference") if isinstance(floor, dict) else None) or FLOOR_FILE}
+            "walkmesh": (floor.get("reference") if isinstance(floor, dict) else None) or (FLOOR_FILE if alone else None)}
     at = {what: (folder / ref).resolve() for what, ref in said.items() if isinstance(ref, str) and ref}
     return {what: path for what, path in at.items() if path.is_relative_to(folder)}
 

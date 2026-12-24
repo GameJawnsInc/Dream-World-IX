@@ -69,6 +69,16 @@ def test_renaming_an_npc_takes_every_row_that_named_it():
     assert d["behavior"]["unit"] == [{"npc": "rob"}, {"npcs": ["ann", "rob"]}]
 
 
+def test_a_hubs_menu_goes_with_who_opens_it_and_with_its_flag():
+    """Renaming the keeper of the hub used to be the way to a hub whose menu nobody could open."""
+    data = {"flag": [{"name": "woken", "index": 8720}], "npc": [{"name": "Mogryo"}],
+            "journey_menu": {"npc": "Mog", "prompt": "Mog", "requires_flag": "woken", "journeys": ["Mog"]}}
+    assert fr.rename_refs(data, "npc", "Mog", "Mogryo") == ["journey_menu"]
+    data["flag"][0]["name"] = "awake"
+    assert fr.rename_refs(data, "flag", "woken", "awake") == ["journey_menu"]
+    assert data["journey_menu"] == {"npc": "Mogryo", "prompt": "Mog", "requires_flag": "awake", "journeys": ["Mog"]}
+
+
 def test_a_rename_leaves_words_alone():
     """A name is followed where it is a REFERENCE. The same word typed as text stays as typed."""
     d = _field()
@@ -239,7 +249,9 @@ def test_a_block_it_does_not_read_is_named_not_skipped_silently():
 def test_a_followed_file_has_no_strays():
     d = _field()
     d["npc"][0]["name"] = "rob"
+    d["journey_menu"] = {"npc": "bob", "prompt": "bob"}         # the prompt is a text, and stays what it was
     fr.rename_refs(d, "npc", "bob", "rob")
+    assert d["journey_menu"] == {"npc": "rob", "prompt": "bob"}
     assert fr.stray_mentions(d, "bob") == [], "the units it renamed are reported as left behind"
 
 

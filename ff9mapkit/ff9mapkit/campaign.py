@@ -1034,7 +1034,7 @@ def room_problems(load) -> tuple:
     errors, warnings = [], []
     for p in problems:
         if p.startswith(_FROM_THE_GAME):
-            warnings.append(f"{p}. The build needs it" + ("." if "extract-field" in p else
+            warnings.append(f"{p}. The build needs it" + ("." if "`ff9mapkit " in p or "extract-field" in p else
                             ": `ff9mapkit extract-field <id>` makes it from your own install."))
         else:
             errors.append(p)

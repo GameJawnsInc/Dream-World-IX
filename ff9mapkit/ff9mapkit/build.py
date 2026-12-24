@@ -1625,6 +1625,19 @@ def _picture_problems(f: dict) -> list:
             f"wrong place, and the screen stays black. Set area = {own[0]}."]
 
 
+_GET_IT = "`ff9mapkit fetch-assets"
+
+
+def _how_to_get(project: FieldProject) -> str:
+    """How to come by a file that is missing beside a room which borrows one of the game's pictures, as the end of the
+    sentence that names it. A deploy of the room does it too (:func:`ff9mapkit.hubroom.provide`)."""
+    from .hub import picture_field
+    area, name = project.field.get("area"), project.field.get("borrow_bg")
+    if project.toml_path is None or not isinstance(name, str) or picture_field(area, name) is None:
+        return ""
+    return f" -- {_GET_IT} {project.toml_path.name}` gets it from your game"
+
+
 def validate(project: FieldProject) -> list[str]:
     """Return a list of human-readable problems (empty => OK)."""
     problems = []
@@ -1702,6 +1715,7 @@ def validate(project: FieldProject) -> list[str]:
                         f"({_bare!r}); the build adds FBG_N<area>_ itself")
     elif isinstance(_bb, str) and _bb:
         problems += _picture_problems(f)          # the game finds a picture of its own under that picture's area only
+    how = _how_to_get(project)                        # ...and the kit gets the files of one that the room borrows
     cfgs = camera_cfgs(project)
     if not cfgs:
         problems.append("[camera] section is required")
@@ -1715,7 +1729,7 @@ def validate(project: FieldProject) -> list[str]:
                 problems.append(f"[camera] {e}")
             else:
                 if not bp.is_file():
-                    hint = ""
+                    hint = how
                     from . import provision
                     cache_fields = (provision.cache_dir() / "fields").resolve()
                     if bp.is_relative_to(cache_fields):    # the central-cache pattern, just unpopulated
@@ -1742,7 +1756,7 @@ def validate(project: FieldProject) -> list[str]:
     if wm.get("links") and not project.path(wm["links"]).is_file():
         problems.append(f"[walkmesh] links not found: {wm['links']}")
     if wm.get("reference") and not project.path(wm["reference"]).is_file():
-        problems.append(f"[walkmesh] reference not found: {wm['reference']}")
+        problems.append(f"[walkmesh] reference not found: {wm['reference']}{how}")
     wt = f.get("walkmesh_tri_toggles")           # reproduce a real field's load-time engine walkmesh hotfix
     if wt is not None:
         if not isinstance(wt, list):
@@ -5274,8 +5288,10 @@ def lint_all(project: FieldProject) -> LintReport:
         # without its [field] block tracebacked `KeyError: 'id'` here instead of saying what is missing.
         return LintReport(errors=list(_errors) or ["[field] id is required -- a field.toml needs a [field] "
                                                    "block with an id and a name"], source="not resolvable")
-    rep = LintReport(errors=_errors, logic=lint_logic(project), flags=lint_flag_bands(project),
-                     unknown=lint_unknown_keys(project))
+    later = [e for e in _errors if _GET_IT in e]          # not here yet, and nothing the author has to do
+    rep = LintReport(errors=[e for e in _errors if e not in later], logic=lint_logic(project),
+                     flags=lint_flag_bands(project), unknown=lint_unknown_keys(project))
+    rep.logic.extend(f"{e}. A deploy does that by itself" for e in later)
     rep.logic.extend(lint_region_overlaps(project))       # the TreadQuad law: overlapping tread regions starve
     rep.logic.extend(lint_edited_lines(project))          # a line edit that lands on somebody else's line abroad
     rep.logic.extend(lint_donor_door_overlaps(project))   # ...and against the donor's doors, which no row shows

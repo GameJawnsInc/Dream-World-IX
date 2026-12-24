@@ -26,6 +26,13 @@ def test_partial_trail_omits_unopened_levels():
     assert [c.level for c in t2] == [bc.JOURNEY, bc.CAMPAIGN, bc.FIELD]
 
 
+def test_a_hubs_room_stands_under_its_hub():
+    """And under no story and no campaign. The click goes to where the journeys are."""
+    t = bc.trail(hub="Home", field="HOME_ROOM", obj_label="Journey menu", obj_key="journey_menu")
+    assert [(c.level, c.label, c.key) for c in t] == [(bc.HUB, "Home", "@journeys"), (bc.FIELD, "HOME_ROOM", "HOME_ROOM"),
+                                                      (bc.OBJECT, "Journey menu", "journey_menu")]
+
+
 def test_object_needs_a_label_to_appear():
     # an empty object label is dropped (an object key alone is not a crumb)
     t = bc.trail(journey="A", campaign="C", field="F", obj_label="", obj_key="npc:0")
@@ -33,7 +40,7 @@ def test_object_needs_a_label_to_appear():
 
 
 def test_every_level_has_a_glyph():
-    for lvl in (bc.JOURNEY, bc.CAMPAIGN, bc.FIELD, bc.OBJECT):
+    for lvl in (bc.HUB, bc.JOURNEY, bc.CAMPAIGN, bc.FIELD, bc.OBJECT):
         assert lvl in bc.GLYPH and bc.GLYPH[lvl]
 
 

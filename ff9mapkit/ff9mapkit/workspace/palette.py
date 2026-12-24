@@ -22,7 +22,7 @@ from .widgets import add_row, attach_shadow, fit_dialog
 _CATEGORY = {
     "command": "Action", "view": "Go to", "recent": "Recent", "learn": "Learn",
     "field": "Go to", "object": "Go to", "group": "Go to", "campaign": "Go to",
-    "journey": "Go to", "jset": "Go to", "jcampaign": "Go to", "jbare": "Go to",
+    "journey": "Go to", "jset": "Go to", "jcampaign": "Go to", "jbare": "Go to", "jhubroom": "Go to",
 }
 # Keybinding hints for the commands that have a global shortcut (shown as a trailing key tag, after
 # SHORTCUT_GAP). Each one is a key the Workspace really binds (shell's QShortcut table; the fence reads it

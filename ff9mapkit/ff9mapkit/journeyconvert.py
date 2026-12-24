@@ -49,6 +49,18 @@ SEED = {"scenario": "scenario", "flags": "flags", "party": "party"}
 #: What ``[hub]`` keeps when it is a room: the rest is about how a generated one looks.
 HUB_KEYS = ("words", "savepoints")
 
+#: Headings of the :func:`sections` that are not about one story.
+THE_HUB, LEFT, FILES = "The hub", "Rows that stay as they are", "Files"
+THEN, FIRST = "What `ff9mapkit lint-journey` will say then", "Settle this first"
+
+
+class NotYet(JourneyError):
+    """The file does not pass its check as it is. ``errors`` = what the check says."""
+
+    def __init__(self, path: Path, errors: list):
+        super().__init__(f"{path.name} does not pass its check yet. Fix this first:\n  - " + "\n  - ".join(errors))
+        self.errors = errors
+
 
 @dataclass
 class Edit:
@@ -224,7 +236,7 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
     spec = _journey.manifest_to_hub_spec(manifest)
     errors = _hub.validate_hub(spec)[0]
     if errors:
-        conv.hub.append("it stays as it is, because it can't be built yet: " + "; ".join(errors))
+        conv.hub.append("it stays as it is, because it can't be built yet: " + "; ".join(e.rstrip(".") for e in errors))
         return
     rel = Path(room) if room else Path(spec.name)
     if not rel.name.endswith(".field.toml"):
@@ -262,14 +274,34 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
 
 
 # ---------------------------------------------------------------- the whole
+def worth(manifest) -> str:
+    """What :func:`plan` has to offer for a file with a hub: ``"home"`` when a row of it can become a story that is
+    remembered (one that copies rooms of the real game whole starts anew either way), else ``"room"`` when the hub is still
+    a generated one, else ``""``. It is quick, for a button that says so; whether the file passes its check is
+    :func:`plan`'s to say. A first room that is not there yet (a scaffold whose arcs are not forked) comes before all
+    this."""
+    if not manifest.hub:
+        return ""
+    old = [j for j in manifest.journeys if j.card is None and not j.is_bare]
+    try:
+        rows = _Rows(manifest)
+        if any(_journey._first_room(j, rows.plans)[0] is None for j in old):
+            return ""
+        if any(not rows.why_not(j) and not _journey._is_slice(j, rows.plans) for j in old):
+            return "home"
+    except ValueError:                               # a campaign that is not made yet, or a start that can't be read
+        return ""
+    return "" if manifest.hub_room is not None else "room"
+
+
 def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = False) -> Conversion:
     """What there is to do for this file, as text edits that were read back. ``room`` = where the hub's room goes (a folder
-    or a field.toml, from the journeys.toml). Raises :class:`JourneyError` when the file does not pass its check as it is,
-    or can't be edited safely."""
+    or a field.toml, from the journeys.toml). Raises :class:`NotYet` when the file does not pass its check as it is, and
+    :class:`JourneyError` when it can't be edited safely."""
     manifest = _journey.load_journeys(journeys_path)
     errors = _journey.lint_manifest(manifest)[0]
     if errors:
-        raise JourneyError(f"{manifest.path.name} does not pass its check yet. Fix this first:\n  - " + "\n  - ".join(errors))
+        raise NotYet(manifest.path, errors)
     rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(read(manifest.path))
     want = tomllib.loads(doc.text)
     for j in manifest.journeys if not keep_rows else ():
@@ -409,24 +441,21 @@ def _copied(src: Path, root: Path) -> str:
         f"field {src.parent.name}'s, from the kit's store of what came out of your game"
 
 
-def report(conv: Conversion) -> str:
-    """What the conversion does, for a person."""
-    L = [] if conv.edits else ["There is nothing to change."]
-    for name, says in conv.stories:
-        L += [name, *(f"  - {s}." for s in says)]
-    if conv.hub:
-        L += ["The hub", *(f"  - {s}." for s in conv.hub)]
-    if conv.left:
-        L += ["Rows that stay as they are", *(f"  - {jid}: {why}" for jid, why in conv.left)]
+def sections(conv: Conversion) -> list:
+    """What the conversion does, for a person: ``[(heading, [a line, ...])]``, one for each story first."""
+    root, out = conv.path.parent, [(name, [f"{s}." for s in says]) for name, says in conv.stories]
+    out.append((THE_HUB, [f"{s}." for s in conv.hub]))
+    out.append((LEFT, [f"{jid}: {why}" for jid, why in conv.left]))
     if conv.edits:
-        root = conv.path.parent
-        L += ["Files", *(f"  - {_hub._relpath(e.path, root)}" + (" (new)" if e.before is None else "") for e in conv.edits),
-              *(f"  - {_hub._relpath(dst, root)} (a copy of {_copied(src, root)})" for src, dst in conv.copies)]
-    if conv.warnings:
-        L += ["What `ff9mapkit lint-journey` will say then", *(f"  - {w}" for w in conv.warnings)]
-    if conv.errors:
-        L += ["Settle this first", *(f"  - {e}" for e in conv.errors)]
-    return "\n".join(L)
+        out.append((FILES, [f"{_hub._relpath(e.path, root)}{' (new)' if e.before is None else ''}" for e in conv.edits]
+                    + [f"{_hub._relpath(dst, root)} (a copy of {_copied(src, root)})" for src, dst in conv.copies]))
+    return [(heading, says) for heading, says in (*out, (THEN, conv.warnings), (FIRST, conv.errors)) if says]
+
+
+def report(conv: Conversion) -> str:
+    """The same as text."""
+    return "\n".join([*([] if conv.edits else ["There is nothing to change."]),
+                      *(line for heading, says in sections(conv) for line in (heading, *(f"  - {s}" for s in says)))])
 
 
 def diff(conv: Conversion) -> str:

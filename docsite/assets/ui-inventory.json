@@ -116,7 +116,7 @@
    },
    "build_deploy.rb_ng_hub": {
     "kind": "QRadioButton",
-    "text": "Wire New Game → the hub menu (pick the journey at Mognet; seamless)"
+    "text": "Wire New Game → the hub (the player picks a story there)"
    },
    "build_deploy.rb_ng_entry": {
     "kind": "QRadioButton",
@@ -629,6 +629,10 @@
     "kind": "QLabel",
     "text": "Mod folder"
    },
+   "auto (suggested)": {
+    "kind": "QLineEdit",
+    "placeholder": "auto (suggested)"
+   },
    "First field id": {
     "kind": "QLabel",
     "text": "First field id"
@@ -651,17 +655,17 @@
     "kind": "QLabel",
     "text": "Type"
    },
-   "Bare — the hub warps straight to one field": {
+   "World Hub — your stories start here, and the player can come back": {
     "kind": "QRadioButton",
-    "text": "Bare — the hub warps straight to one field"
+    "text": "World Hub — your stories start here, and the player can come back"
    },
    "Multi-campaign arc — chains campaigns one after another": {
     "kind": "QRadioButton",
     "text": "Multi-campaign arc — chains campaigns one after another"
    },
-   "World Hub — a New Game menu that lists the installed journeys": {
+   "Bare — the hub warps straight to one field": {
     "kind": "QRadioButton",
-    "text": "World Hub — a New Game menu that lists the installed journeys"
+    "text": "Bare — the hub warps straight to one field"
    },
    "Hub name": {
     "kind": "QLabel",
@@ -731,6 +735,18 @@
    "Pick FF9 regions…": {
     "kind": "QPushButton",
     "text": "Pick FF9 regions…"
+   },
+   "Stories": {
+    "kind": "QLabel",
+    "text": "Stories"
+   },
+   "Check the campaigns that this hub offers. Each one is a story.": {
+    "kind": "Prose",
+    "text": "Check the campaigns that this hub offers. Each one is a story."
+   },
+   "There is no campaign in that folder yet. Make them there, then add each with “Add journey…”.": {
+    "kind": "Prose",
+    "text": "There is no campaign in that folder yet. Make them there, then add each with “Add journey…”."
    },
    "OK": {
     "kind": "QPushButton",
@@ -1270,6 +1286,24 @@
    "battle_music": {
     "kind": "optint",
     "text": "Battle music id"
+   }
+  },
+  "form:journey-menu": {
+   "npc": {
+    "kind": "str",
+    "text": "NPC"
+   },
+   "prompt": {
+    "kind": "str",
+    "text": "Prompt"
+   },
+   "stay": {
+    "kind": "str",
+    "text": "Last row"
+   },
+   "journeys": {
+    "kind": "strlist",
+    "text": "Only these journeys"
    }
   },
   "form:music": {

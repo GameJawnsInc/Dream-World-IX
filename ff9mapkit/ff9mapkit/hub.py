@@ -255,8 +255,8 @@ def validate_hub(spec: HubSpec) -> "tuple[list, list]":
                       f"and reads 2 digits, so single-digit areas black-screen")
     if not spec.borrow_bg:
         errors.append("[hub] borrow_bg is required -- BG-borrow a real room (area >= 10) for the hub "
-                      "backdrop. Authoring novel hub art is out of the generator's scope (paint layers + a "
-                      "custom [camera]/[walkmesh] by hand, then hand-author the field.toml).")
+                      "backdrop. For a picture of your own, make the hub a room that you design: "
+                      '[hub] room = "HOME/home.field.toml", with a [journey_menu] in it (docs/JOURNEYS.md)')
     if not spec.camera:
         errors.append("[hub] camera is required -- the borrowed room's .bgx (extract it from your install; "
                       "it's gitignored, you supply the bytes). Or set borrow_field = <id> and run "

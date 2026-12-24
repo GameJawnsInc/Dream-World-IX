@@ -317,7 +317,7 @@ class BuildDoc(QWidget):
         self.ngg = QButtonGroup(self)
         self.rb_ng_none = QRadioButton("Don't wire New Game — reach the hub via ~ → Warp")
         self.rb_ng_none.setChecked(True)
-        self.rb_ng_hub = QRadioButton("Wire New Game → the hub menu (pick the journey at Mognet; seamless)")
+        self.rb_ng_hub = QRadioButton("Wire New Game → the hub (the player picks a story there)")
         self.rb_ng_entry = QRadioButton("Wire New Game → straight into the opening (no menu; keeps the real FMV)")
         self.rb_ng_entry.setToolTip("Single-journey arc only — a multi-journey hub has no single opening to land in.")
         for rb in (self.rb_ng_none, self.rb_ng_hub, self.rb_ng_entry):
@@ -1351,7 +1351,7 @@ class BuildDoc(QWidget):
         single = self.cb_single_folder.isChecked()
         name = (self.manifest.hub.get("name") if self.manifest and self.manifest.hub else None) or Path(path).stem
         njourneys = len(self.manifest.journeys) if self.manifest else "?"
-        route = {"hub": "New Game will land on the hub MENU (only one mod can own New Game: this replaces the "
+        route = {"hub": "New Game will land in the hub (only one mod can own New Game: this replaces the "
                         "current target).",
                  "entry": "New Game will land STRAIGHT in the opening field, no menu (only one mod can own New "
                           "Game: this replaces the current target; keeps the real opening FMV).",
@@ -1367,7 +1367,7 @@ class BuildDoc(QWidget):
         if self._confirm("Deploy journey",
                          f"Deploy journey '{name}' ({njourneys} journey(s)) in one shot — {layout}, the "
                          f"cross-campaign links, then the hub field?\n\n{route}\n\n{folders_note}"):
-            reach = {"hub": "New Game → the hub menu", "entry": "New Game → straight into the opening",
+            reach = {"hub": "New Game → the hub", "entry": "New Game → straight into the opening",
                      "none": "~ → Warp to the hub"}[mode]
             stackmsg = (f"Add the ONE merged folder to Memoria.ini [Mod] FolderNames AND Priorities, same order "
                         f"(drop the old per-campaign ones from BOTH), relaunch once, then {reach}. Playtest." if single else

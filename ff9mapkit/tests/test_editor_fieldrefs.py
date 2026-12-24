@@ -98,6 +98,15 @@ def test_a_doors_later_row_is_tied_to_its_flag():
     assert [r.note for r in fr.connections(data, "gateway:0")] == ["later #0"]
 
 
+@pytest.mark.parametrize("wrap, note", [(lambda m: m, ""), (lambda m: [m], ""), (lambda m: [{"zone": []}, m], "menu #1")])
+def test_a_hubs_menu_is_tied_to_who_opens_it(wrap, note):
+    data = {"flag": [{"name": "woken", "index": 8720}], "npc": [{"name": "Mog"}],
+            "journey_menu": wrap({"npc": "Mog", "requires_flag": "woken"})}
+    assert _ties("journey_menu", data) == {("asked by talking to", "npc:0"), ("is offered when set", "flag:0")}
+    assert _ties("npc:0", data) == {("opens", "journey_menu")} and _ties("flag:0", data) == {("when set, offers", "journey_menu")}
+    assert {r.note for r in fr.connections(data, "npc:0")} == {note}
+
+
 def test_a_name_that_matches_nothing_is_not_a_tie():
     """A campaign can declare the flag in another file. Not a link -- and not a complaint."""
     assert _ties("npc:2") == set()
@@ -140,6 +149,7 @@ def test_a_link_carries_the_name_the_tree_shows():
     {"cutscene": {"steps": ["x", {"path": "x"}, {"set_flag": []}], "actors": "bob", "set_flags": "x"}},
     {"startup": "x"}, {"startup": {"flags": ["x"]}}, {"flag": "x"}, {"flag": [{"index": "abc"}]},
     {"prop": [{"attach_to": 5}]}, {"player": "x"}, {"gateway": [{"zone": "x"}]}, {"npc": [{"pos": ["a", "b"]}]},
+    {"journey_menu": "x"}, {"journey_menu": [3, "x"]}, {"journey_menu": {"npc": 5, "zone": "x", "requires_flag": []}},
 ])
 def test_a_hand_edited_file_never_raises(data):
     for key in ("npc:0", "choice:0", "cutscene", "flag:0", "startup", "nonsense", ""):
@@ -156,6 +166,13 @@ def test_everything_with_a_place_is_on_the_map():
                   ("marker:0", "marker")}
     assert ("prop:0", "prop") not in by, "a held prop has no place of its own"
     assert ("npc:2", "npc") not in by, "an unplaced NPC is not drawn at the origin"
+
+
+def test_a_hubs_menu_in_a_zone_is_on_the_map():
+    zone = [[0, 0], [100, 0], [100, 100], [0, 100]]
+    (m,) = fr.sketch({"journey_menu": {"zone": zone, "trigger": "walk"}})
+    assert (m.key, m.kind, m.label, len(m.poly)) == ("journey_menu", "choice", "journey menu", 4)
+    assert fr.sketch({"journey_menu": {"npc": "Mog"}}) == []
 
 
 def test_zones_come_before_the_things_that_stand_on_them():

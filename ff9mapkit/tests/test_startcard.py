@@ -302,6 +302,22 @@ def test_the_windows_end_below_the_records(tmp_path):
         assert [s in e for s in said for e in found] == [True] * len(said) and len(found) == len(said)
 
 
+def test_a_story_that_needs_all_the_flags(tmp_path):
+    """What the error says to do works: a row with an `entry` in a journeys.toml of its own. Beside a story whose place is
+    kept it would not help."""
+    _aerie(tmp_path, card="")
+    _village(tmp_path)
+    plan = campaign.load_campaign(tmp_path / "aerie" / "campaign.toml")
+    plan.flags_per_field, plan.flags = (flags.KIT_STANDING_FLOOR - flags.FIRST_SAFE_FLAG) // 3, []
+    (tmp_path / "aerie" / "campaign.toml").write_text(campaign.render_campaign_toml(plan), encoding="utf-8")
+    story, other = ROWS.split("\n\n")
+    entry = story + '\nid = "aerie"\nname = "A"\nentry = { campaign = "aerie", field = "LIFT" }\n'
+    for rows, wrong in ((story, True), (f"{entry}\n{other}", True), (entry, False)):
+        errors = _lint(_write(tmp_path, rows), deep=False)[0]
+        assert bool([e for e in errors if "a journeys.toml of its own whose row has an `entry`" in e]) is wrong
+        assert wrong or errors == []
+
+
 def test_two_stories_never_share_their_flags(tmp_path):
     """Between journeys that start anew at every pick it is a warning. Here one save holds both."""
     for name, base in (("aerie", 6000), ("village", 6100)):

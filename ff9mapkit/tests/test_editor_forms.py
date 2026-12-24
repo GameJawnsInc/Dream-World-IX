@@ -305,8 +305,17 @@ def test_dialogue_preserves_interior_newlines_through_build_and_toml():
 
 def test_section_help_present_for_all_sections():
     for key in ("field", "camera", "dialogue", "encounter", "music", "cutscene",
-                "npc", "gateway", "event", "marker"):
+                "npc", "gateway", "event", "marker", "journey_menu"):
         assert forms.SECTION_HELP.get(key)
+
+
+def test_a_hubs_menu_round_trips():
+    """The keys of [journey_menu] that say who opens it and what it says. The rest of a [[choice]]'s keys stay in the file."""
+    menu = {"npc": "keeper", "prompt": "Where to,\nkupo?", "stay": "Stay here.", "journeys": ["sky", "village"]}
+    vals = forms.entity_to_values(forms.JOURNEY_MENU_SPEC, menu)
+    assert vals["journeys"] == "sky, village"
+    assert forms.build_entity(forms.JOURNEY_MENU_SPEC, vals) == menu
+    assert forms.build_entity(forms.JOURNEY_MENU_SPEC, {**vals, "prompt": " ", "stay": "", "journeys": ""}) == {"npc": "keeper"}
 
 
 # ---- F2: name-tolerant story-flag fields (FLAGREF / FLAGPAIR) ----------------------------

@@ -337,6 +337,13 @@ ENCOUNTER_SPEC = [
     Field("freq", "Frequency (0-255)", OPTINT, "default 255"),
     Field("battle_music", "Battle music id", OPTINT, "default 0 = battle theme"),
 ]
+JOURNEY_MENU_SPEC = [
+    Field("npc", "NPC", STR, "whom the player talks to for the menu (blank where a zone in the file opens it)"),
+    Field("prompt", "Prompt", STR, "the question above the journeys (blank = the hub's usual words)"),
+    Field("stay", "Last row", STR, "the row for a player who wants none of them (blank = the hub's usual words)"),
+    Field("journeys", "Only these journeys", STRLIST, "their ids, in the order of the menu (blank = every journey of the "
+          "journeys.toml)"),
+]
 MUSIC_SPEC = [
     Field("song", "Field BGM song id", OPTINT, "an existing game song, e.g. 9 = Vivi's Theme; blank = no "
                                                "field music (or make your own track with File below)",
@@ -507,6 +514,8 @@ SECTION_HELP = {
     "player": "Where (and which way) the player appears on entry. The spawn is the default landing; the "
               "per-door rows dispatch on the entrance the arriving gateway wrote, so each door can land + "
               "face the player differently (like real FF9 fields).",
+    "journey_menu": "Where the player picks a story: the journeys of the journeys.toml near this room, each to begin, to "
+                    "go on with or to start over.",
     "startup": "The story moment this field starts at (a forked field otherwise starts at the beginning of the "
                "story): sets the story beat and any story flags every time the field loads.",
     "cutscene": "A scripted scene. Steps run in order with control locked; a CAST (actors = [names]) lets "

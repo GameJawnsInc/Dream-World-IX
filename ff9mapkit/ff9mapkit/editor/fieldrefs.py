@@ -127,7 +127,7 @@ class _Site:
 _GATE = {"npc": ("appears", "shows", "hides"), "prop": ("appears", "shows", "hides"),
          "chest": ("appears", "shows", "hides"), "gateway": ("opens", "opens", "closes"),
          "event": ("fires", "arms", "disarms"), "cutscene": ("plays", "plays", "stops"),
-         "choice": ("is offered", "offers", "withdraws"),
+         "choice": ("is offered", "offers", "withdraws"), "journey_menu": ("is offered", "offers", "withdraws"),
          "encounter": ("random battles run", "starts random battles", "stops random battles")}
 _ONCE = {"chest": ("remembers it was opened in", "remembers the opening of"),
          "cutscene": ("plays once, remembered in", "remembers the playing of"),
@@ -251,6 +251,13 @@ def _sites(data) -> list:
         if "npc" in ch:
             out.append(_Site(f"choice:{i}", "npc", ch["npc"], _key_put(ch, "npc"),
                              "asked by talking to", "opens the choice"))
+    menus = forms.all_blocks(data.get("journey_menu"))  # a hub's menu, which the build makes a [[choice]] of
+    for k, m in enumerate(menus):
+        n = f"menu #{k}" if len(menus) > 1 else ""
+        item_flags("journey_menu", "journey_menu", m, n)
+        if "npc" in m:
+            out.append(_Site("journey_menu", "npc", m["npc"], _key_put(m, "npc"),
+                             "asked by talking to", "opens", n))
     blocks = forms.all_blocks(data.get("cutscene"))
     for k, b in enumerate(blocks):
         n = f"scene #{k}" if len(blocks) > 1 else ""        # 0-based, like the build's own messages
@@ -431,7 +438,7 @@ def rename_refs(data, section, old, new) -> list:
 # module does not read ([behavior] routes, [[mechanism]], [[platform]], ...)
 _MODELLED = frozenset({"field", "camera", "walkmesh", "layers", "scene", "player", "dialogue", "encounter",
                        "music", "party", "startup", "npc", "prop", "gateway", "event", "surface", "chest",
-                       "flag", "marker", "choice", "sps", "playable", "cutscene"})
+                       "flag", "marker", "choice", "sps", "playable", "cutscene", "journey_menu"})
 
 
 def stray_mentions(data, name) -> list:
@@ -521,6 +528,10 @@ def sketch(data, scene_pos=None) -> list:
             poly = _poly(zone, least=4)
             if poly:
                 out.append(Mark(f"{section}:{i}", section, row_label(section, i, e), poly=poly))
+    for m in forms.all_blocks(data.get("journey_menu")):    # a hub's menu that opens where the player walks
+        poly = _poly(m.get("zone"), least=4)
+        if poly:
+            out.append(Mark("journey_menu", "choice", "journey menu", poly=poly))
     player = data.get("player") if isinstance(data.get("player"), dict) else {}
     scene_player = scene_pos.get(("player", None))
     if isinstance(scene_player, dict):

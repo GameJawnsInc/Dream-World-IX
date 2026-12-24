@@ -343,8 +343,9 @@ def test_a_card_without_a_name_gets_the_one_in_the_menu(tmp_path):
 def test_a_file_that_does_not_pass_its_check_is_not_touched(tmp_path):
     _aerie(tmp_path)
     p = _write(tmp_path, PLAIN.format("aerie", "ROOF"))
-    with pytest.raises(JourneyError, match="does not pass its check yet"):
+    with pytest.raises(journeyconvert.NotYet, match="does not pass its check yet. Fix this first:\n  - ") as e:
         journeyconvert.plan(p)
+    assert e.value.errors == journey.lint_manifest(journey.load_journeys(p))[0] != []         # for a list of its own
 
 
 def test_two_stories_that_share_a_flag_have_to_be_settled_first(tmp_path, capsys):
@@ -439,6 +440,17 @@ def test_a_hub_that_can_not_be_built_yet_stays(tmp_path):
     conv = _convert(p)
     assert "it stays as it is, because it can't be built yet: [hub] borrow_bg is required" in conv.hub[0]
     assert conv.stories and _toml(p)["hub"] == {"name": "H", "id": 4500}
+
+
+def test_what_the_hub_still_lacks_is_one_sentence(tmp_path):
+    """Some of the check's lines end in a full stop and some don't."""
+    _aerie(tmp_path)
+    p = tmp_path / "journeys.toml"
+    p.write_text('[hub]\nname = "H"\nid = 4500\nborrow_bg = "GRGR_MAP420_GR_CEN_0"\narea = 21\ncamera = ""\nborrow_field = 0\n\n'
+                 + PLAIN.format("aerie", "LIFT"), encoding="utf-8")
+    (line,) = [ln for ln in journeyconvert.report(journeyconvert.plan(p)).splitlines() if "can't be built yet" in ln]
+    assert "to cache it automatically; [hub] borrow_field 0 must be" in line
+    assert line.endswith(".") and not line.endswith("..")
 
 
 def test_words_and_savepoints_stay_with_the_file(tmp_path):
@@ -586,6 +598,66 @@ def test_only_the_rows_or_only_the_hub(tmp_path):
     a, b = journeyconvert.plan(p, keep_hub=True), journeyconvert.plan(p, keep_rows=True)
     assert a.stories and not a.hub and b.hub and not b.stories and not b.left
     assert journeyconvert.plan(p, keep_hub=True, keep_rows=True).edits == []
+
+
+# ---------------------------------------------------------------- what it offers, in short and in full
+OLD, NEW, SINGLE = PLAIN.format("aerie", "LIFT"), '[[journey]]\ncampaigns = ["village"]\n', '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n'
+
+
+@pytest.mark.parametrize("rows, room, says", [
+    (OLD, False, "home"), (OLD, True, "home"), (OLD + NEW, True, "home"),      # a story that could be remembered
+    (NEW, False, "room"), (SINGLE, False, "room"), ("", False, "room"),        # none, but the hub is made anew each time
+    (NEW, True, ""), (SINGLE, True, ""),
+    (OLD + "\n" + OLD.replace('"aerie"', '"b"', 1), True, ""),                # two rows with one campaign both stay
+])
+def test_what_there_is_to_offer(tmp_path, rows, room, says):
+    """For a button that says so. It has to agree with what the conversion then finds to do."""
+    _aerie(tmp_path)
+    _village(tmp_path)
+    p = _write(tmp_path, SINGLE.replace('"x"', '"first"'))
+    if room:
+        _convert(p, keep_rows=True)
+    p.write_text(p.read_text(encoding="utf-8").replace(SINGLE.replace('"x"', '"first"'), "") + "\n" + rows, encoding="utf-8")
+    manifest = journey.load_journeys(p)
+    assert (manifest.hub_room is not None) == room and journeyconvert.worth(manifest) == says
+    if rows:
+        assert bool(journeyconvert.plan(p).edits) == bool(says)
+
+
+def test_a_slice_of_the_real_game_is_no_reason_for_a_home(tmp_path):
+    """It starts anew at every pick, before and after."""
+    f = _aerie(tmp_path) / "campaign.toml"
+    p = _write(tmp_path, OLD)
+    assert journeyconvert.worth(journey.load_journeys(p)) == "home"
+    f.write_text(f.read_text(encoding="utf-8").replace("[campaign]\n", "[campaign]\nverbatim = true\n", 1), encoding="utf-8")
+    assert journeyconvert.worth(journey.load_journeys(p)) == "room"
+
+
+@pytest.mark.parametrize("rows", [
+    PLAIN.format("aerie", "NOT_YET"),                                         # a room that is not made yet
+    '[[journey]]\nid = "a"\nname = "A"\ncampaigns = ["b"]\nentry = { campaign = "b", field = "X" }\n',      # nor a campaign
+    '[[journey]]\nid = "a"\nname = "A"\ncampaigns = ["aerie"]\n',            # nor a start
+])
+def test_a_plan_with_nothing_built_yet_is_offered_nothing(tmp_path, rows):
+    _aerie(tmp_path)
+    p = _write(tmp_path, rows)
+    manifest = journey.load_journeys(p)
+    assert journeyconvert.worth(manifest) == ("room" if manifest.journeys[0].card is not None else "")
+    p.write_text(rows, encoding="utf-8")                                      # and without a hub there is none to change
+    assert journeyconvert.worth(journey.load_journeys(p)) == ""
+
+
+def test_the_report_in_parts_is_the_whole_report(tmp_path):
+    _aerie(tmp_path)
+    conv = journeyconvert.plan(_write(tmp_path, OLD + "\n" + SINGLE))
+    parts = journeyconvert.sections(conv)
+    assert [h for h, _says in parts] == ["aerie", journeyconvert.THE_HUB, journeyconvert.LEFT, journeyconvert.FILES,
+                                         journeyconvert.THEN]
+    text = journeyconvert.report(conv).splitlines()
+    assert text == [line for h, says in parts for line in (h, *(f"  - {s}" for s in says))]
+    assert dict(parts)[journeyconvert.FILES][0] == "journeys.toml" and all(says for _h, says in parts)
+    conv.edits, conv.stories, conv.warnings = [], [], []
+    assert journeyconvert.report(conv).splitlines()[:2] == ["There is nothing to change.", journeyconvert.THE_HUB]
 
 
 # ---------------------------------------------------------------- the files

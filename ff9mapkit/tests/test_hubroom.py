@@ -4,12 +4,13 @@ the floor that a deploy gets for it, and the places where its two people can sta
 All pure: made-up floors under a made-up camera, and a stand-in for the kit's store of what came out of the game."""
 from __future__ import annotations
 
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, catalog, cli, crowding, extract, hub, hubroom, journey
+from ff9mapkit import build, campaign, catalog, cli, crowding, deploy, deployfield, extract, hub, hubroom, journey
 from ff9mapkit.cli import main
 from ff9mapkit.scene import bgi, cam, guide
 from ff9mapkit.scene.paint import HUMAN_HEIGHT
@@ -200,12 +201,41 @@ def test_its_missing_files_are_nothing_to_report(tmp_path):
     assert _lint(tmp_path) == ([], [])
 
 
+def test_the_check_of_the_room_alone_says_that_they_are_coming(tmp_path):
+    room = _hub(tmp_path)
+    rep = build.lint_all(build.FieldProject.load(room))
+    (note,) = [w for w in rep.warnings if "camera.bgx" in w]
+    assert rep.errors == [] and "`ff9mapkit fetch-assets home.field.toml` gets it from your game" in note
+    assert note.endswith("A deploy does that by itself")
+    assert any("fetch-assets home.field.toml" in p for p in build.validate(build.FieldProject.load(room)))   # a build stops
+    _change(room, ("[[npc]]", '[walkmesh]\nreference = "floor.bgi"\n\n[[npc]]'))
+    rep = build.lint_all(build.FieldProject.load(room))
+    assert rep.errors == [] and len([w for w in rep.warnings if "A deploy does that by itself" in w]) == 2
+    _change(room, (f'borrow_bg = "{MOGNET}"', 'borrow_bg = "MY_OWN_PICTURE"'))                        # nobody knows from where
+    rep = build.lint_all(build.FieldProject.load(room))
+    assert len(rep.errors) == 2 and not any("fetch-assets" in s for s in rep.errors + rep.warnings)
+
+
 def test_a_camera_that_no_deploy_can_get_is_reported(tmp_path):
     _change(_hub(tmp_path), (f'borrow_bg = "{MOGNET}"', 'borrow_bg = "MY_OWN_PICTURE"'),
             ("[[npc]]", '[walkmesh]\nreference = "floor.bgi"\n\n[[npc]]'))
     errors, (camera, floor) = _lint(tmp_path)
     assert errors == [] and "[camera] borrow scene not found" in camera and "The build needs it" in camera
     assert "[walkmesh] reference not found" in floor
+
+
+@pytest.mark.parametrize("picture, says", [
+    (MOGNET, "-- `ff9mapkit fetch-assets a.field.toml` gets it from your game. The build needs it."),
+    ("MY_OWN_PICTURE", ". The build needs it: `ff9mapkit extract-field <id>` makes it from your own install.")])
+def test_a_missing_camera_is_said_with_one_way_to_get_it(tmp_path, picture, says):
+    """In a room of a campaign, where the check names the way itself when the room does not know it."""
+    room = _hub(tmp_path)
+    text = room.read_text(encoding="utf-8").replace(f'borrow_bg = "{MOGNET}"', f'borrow_bg = "{picture}"')
+    a = room.with_name("a.field.toml")
+    a.write_text(text, encoding="utf-8")
+    errors, warnings = campaign.room_problems(lambda: build.FieldProject.load(a))
+    (camera,) = [w for w in warnings if "[camera] borrow scene not found" in w]
+    assert errors == [] and camera.endswith(says) and camera.count("`ff9mapkit ") == 1
 
 
 def test_a_camera_outside_the_room_is_reported_though_the_floor_is_coming(tmp_path):
@@ -259,6 +289,63 @@ def test_no_file_outside_the_room_is_written(tmp_path, store):
     _change(room, ('borrow = "camera.bgx"', 'borrow = "../camera.bgx"'),
             ("[[npc]]", '[walkmesh]\nreference = "../walkmesh.bgi"\n\n[[npc]]'))
     assert hubroom.lacks(room, again=True) is None and hubroom.provide(room, again=True) == []
+
+
+def test_a_floor_without_a_name_is_for_a_room_that_has_the_folder_to_itself(tmp_path, store):
+    """`walkmesh.bgi` is what every room calls it, and the floor of another picture would make each check of a room wrong."""
+    room = _hub(tmp_path)
+    (room.parent / "other.field.toml").write_text(room.read_text(encoding="utf-8"), encoding="utf-8")
+    assert set(hubroom.lacks(room)[1]) == {"camera"}
+    _change(room, ("[[npc]]", '[walkmesh]\nreference = "mine.bgi"\n\n[[npc]]'))
+    assert hubroom.lacks(room)[1]["walkmesh"] == room.parent / "mine.bgi"
+
+
+# ---------------------------------------------------------------- a deploy of the room alone
+def _stop_at_the_build(monkeypatch) -> list:
+    """What lay beside the room when the build began. Nothing is built: that takes the game's own files."""
+    seen = []
+
+    def begin(projects, *_a, **_kw):
+        seen.append(sorted(p.name for p in projects[0].base_dir.iterdir()))
+        raise build.BuildError("stop here")
+    monkeypatch.setattr(build, "build_mod", begin)
+    return seen
+
+
+def _at_a_slot(room, root):
+    return deployfield.deploy_field_at_id(room, field_id=4003, mod_folder="MF", game=root / "game",
+                                          backups_dir=root / "bk", reverts_dir=root / "rv")["rc"]
+
+
+def _to_a_folder(room, root):
+    (root / "game").mkdir(exist_ok=True)
+    try:
+        return deploy.deploy_field(room, game=root / "game", apply=True, backups_dir=root / "bk", reverts_dir=root / "rv")["rc"]
+    except deploy.DeployError as e:
+        print(e, file=sys.stderr)
+        return 2
+
+
+@pytest.mark.parametrize("deploy_it", [_at_a_slot, _to_a_folder])
+def test_a_deploy_of_the_room_alone_gets_its_files(tmp_path, store, monkeypatch, capsys, deploy_it):
+    """It is in the app, open by itself, where somebody presses Deploy. What they are writing stays theirs."""
+    store.floor = _floor((500, 500, 1500, 1500))                          # where nobody of a new hub stands
+    room, seen = _hub(tmp_path), _stop_at_the_build(monkeypatch)
+    text = room.read_text(encoding="utf-8")
+    assert deploy_it(room, tmp_path) == 2
+    said = capsys.readouterr()
+    assert seen == [["camera.bgx", "home.field.toml", "walkmesh.bgi"]] and "stop here" in said.err
+    assert "got camera.bgx and walkmesh.bgi of field 3100, whose picture it borrows" in said.out
+    assert room.read_text(encoding="utf-8") == text and hubroom.place_people(room)
+
+
+@pytest.mark.parametrize("deploy_it", [_at_a_slot, _to_a_folder])
+def test_without_the_game_it_says_what_it_needs(tmp_path, store, monkeypatch, capsys, deploy_it):
+    store.broken = True
+    room, seen = _hub(tmp_path), _stop_at_the_build(monkeypatch)
+    assert deploy_it(room, tmp_path) == 2 and seen == []
+    assert ("home.field.toml borrows the picture of field 3100, and its camera could not be read from your game: "
+            in capsys.readouterr().err)
 
 
 def test_a_room_without_a_floor_and_a_computer_without_the_game(tmp_path, store):

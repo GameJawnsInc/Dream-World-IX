@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import build as B
 from . import deploybackup as _bkp
+from . import hubroom
 from . import pack as _pack
 from . import reverttmpl as _revert
 from .config import LANGS, ModLayout, find_game_path
@@ -212,6 +213,12 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # (any id/name) tests here without colliding with a live field (see sandbox_name).
     TEST_NAME = name or sandbox_name(FID)
     OUT.mkdir(parents=True, exist_ok=True)
+
+    try:                                          # a room that borrows a picture can't be built without its camera
+        for line in hubroom.provide(TOML, game=game, people=False):
+            print(line)
+    except RuntimeError as e:
+        _abort(f"!! {e}")
 
     # build FIRST, into a private tempdir -- nothing live is touched yet. The prelude revert below used to run
     # before this, so ANY author error (a typo'd toml path at load, a lint refusal, a BuildError) aborted with

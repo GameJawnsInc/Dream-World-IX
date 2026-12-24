@@ -851,7 +851,7 @@ def test_lint_duplicate_journey_id(tmp_path):
 def test_lint_no_hub_warns(tmp_path):
     p = _write_manifest(tmp_path, '[[journey]]\nid = "x"\nentry = 4501\n', with_hub=False)
     errors, warnings = journey.lint_manifest(journey.load_journeys(p))
-    assert errors == [] and any("no [hub] table" in w for w in warnings)
+    assert errors == [] and any("no [hub] table" in w and '[hub] room = "HOME/home.field.toml"' in w for w in warnings)
 
 
 # ---- hub fold-in (reuse hub.render) -----------------------------------------------------

@@ -249,8 +249,8 @@ def test_the_row_of_a_story_leads_to_the_dialog(win, tmp_path, opens):
     hub = _hub(win, tmp_path, STORY + '\n[[journey]]\nid = "town"\ncampaigns = ["village"]\n')
     was, row = hub.read_bytes(), _row(win, 1)
     _drive(win, _change(name="The Town", party="quina"))
-    {"the page": lambda: _press(win.doc_host, "How it starts…"), "the Inspector": lambda: _link(win, "jseed:town"),
-     "a right click": lambda: _pick(win, row, "How it starts…")}[opens]()
+    {"the page": lambda: _press(win.doc_host, "How the story starts…"), "the Inspector": lambda: _link(win, "jseed:town"),
+     "a right click": lambda: _pick(win, row, "How the story starts…")}[opens]()
     assert _card(tmp_path, "village") == {"name": "The Town", "party": ["quina"]} and hub.read_bytes() == was
     assert win.plan is None and [j.name for j in win.manifest.journeys] == ["Highgale Heights", "The Town"]
     assert win._payload(win.tree.currentItem())[2] == "@journey:town"

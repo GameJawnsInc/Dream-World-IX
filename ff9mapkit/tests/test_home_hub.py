@@ -80,6 +80,20 @@ def _load(path, **kw):
     return build.FieldProject.load(path, **kw)
 
 
+def test_a_room_knows_whose_hub_it_is(tmp_path):
+    """For the app, which opens a room by itself: the file that names it, wherever it lies near the room."""
+    _aerie(tmp_path)
+    p = _own_hub(tmp_path, ROWS.split("\n\n")[0])
+    room = tmp_path / "HOME" / "HOME.field.toml"
+    assert journey.hub_of(room).path == p.resolve() == journey.hub_of(str(room)).path
+    assert journey.hub_of(tmp_path / "aerie" / "LIFT" / "LIFT.field.toml") is None         # a room of a story
+    assert journey.hub_of(_room(tmp_path, "", fid=4600, name="ELSE", folder="ELSE")) is None
+    p.write_text('[hub]\nid = 4500\nname = "H"\n' + ROWS, encoding="utf-8")               # the hub is a generated one
+    assert journey.hub_of(room) is None
+    p.write_text("[hub\n", encoding="utf-8")
+    assert journey.hub_of(room) is None
+
+
 # ---------------------------------------------------------------- the generated hub, played
 def test_begin_go_home_and_continue(tmp_path):
     g = _play(_two(tmp_path))

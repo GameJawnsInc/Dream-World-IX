@@ -246,7 +246,7 @@ def test_every_tree_section_key_resolves_to_its_own_card_or_none():
     from ff9mapkit.workspace import concepts
     from ff9mapkit.workspace.shell import _LISTS, _SINGLE
     want = {"field": "field", "encounter": "encounter", "prop": "prop", "gateway": "gateway",
-            "flag": "story-flag"}
+            "flag": "story-flag", "journey_menu": "world-hub"}
     keys = ["field", "camera"] + [k for k, _l in _SINGLE] + [k for k, _l in _LISTS]
     got = {k: (c.term if (c := concepts.resolve(k)) else None) for k in keys}
     assert got == {k: want.get(k) for k in keys}, got

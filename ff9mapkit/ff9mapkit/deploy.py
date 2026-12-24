@@ -26,6 +26,7 @@ from . import campaign as C
 from . import deploystack as DS
 from . import dictpatch as DP
 from . import fsutil
+from . import hubroom
 from . import newgame
 from .config import LANGS, ModLayout, find_game_path
 
@@ -675,6 +676,11 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
 
     # ===================== apply: touch the game (reversibly) =====================
     stamp = _stamp()
+    try:                                               # a room that borrows a picture can't be built without its camera
+        for line in hubroom.provide(target, game=game, people=False):
+            out(f"  {line}")
+    except RuntimeError as e:
+        raise DeployError(str(e))
     with tempfile.TemporaryDirectory(prefix="ff9deploy-") as _tmp:
         dist_root = Path(out_dist) if out_dist else Path(_tmp) / "dist"
         try:
@@ -899,7 +905,7 @@ def _newgame_landing(plan, newgame) -> "tuple[int | None, str, str | None]":
     """``(field id, what it is, why not)`` for ``newgame`` = none | hub | entry. Asked BEFORE a file is touched: a
     choice the manifest cannot serve was refused in the last step, with every folder already installed."""
     if newgame == "hub":
-        return plan.hub_field_id, "the hub menu", None
+        return plan.hub_field_id, "the hub", None
     if newgame == "entry":
         if plan.entry_field_id is None:
             return None, "", ("newgame='entry' starts New Game in the first room of THE journey, and this file has "

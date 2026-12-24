@@ -7,7 +7,7 @@ player STARTS, seeds the starting story state, and defines how each campaign HAN
 World Hub is a journey selector -- this module turns a ``journeys.toml`` registry into (a) the namespace
 guarantee that makes the whole thing buildable + (b) the hub field that selects + warps into each journey.
 
-**Why this is the hard part (docs/JOURNEYS.md ``§8``):** EventDB / SceneData / the ``gEventGlobal`` flag
+**Why this is the hard part:** EventDB / SceneData / the ``gEventGlobal`` flag
 heap are GLOBAL -- distinct ids + non-overlapping flag windows are required even across mod folders. A single
 campaign's ``assign_ids`` keeps its own members disjoint; only the *journey* layer can guarantee disjointness
 ACROSS every campaign of every journey that ships together (the hub offers them all, so they're all
@@ -389,8 +389,7 @@ def _campaign_path(root, folder) -> Path:
 
 def load_campaign_plans(manifest: JourneyManifest) -> dict:
     """Load every campaign folder referenced by the manifest exactly once: ``folder -> (CampaignPlan, dir)``.
-    Raises :class:`JourneyError` if a referenced folder has no readable ``campaign.toml`` (the prerequisite
-    docs/JOURNEYS.md §7 -- the campaigns come first)."""
+    Raises :class:`JourneyError` if a referenced folder has no readable ``campaign.toml``: the campaigns come first."""
     plans: dict = {}
     for j in manifest.journeys:
         for folder in j.campaigns:
@@ -400,7 +399,7 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
             if not cpath.is_file():
                 raise JourneyError(f"campaign folder {folder!r}: no campaign.toml at {cpath} -- make it first: "
                                    f"`ff9mapkit new-campaign {folder} --name <name>` for rooms of your own, or fork "
-                                   f"it (`ff9mapkit import-chain <seed> --out {folder}`; docs/JOURNEYS.md §7)")
+                                   f"it (`ff9mapkit import-chain <seed> --out {folder}`)")
             try:
                 plans[folder] = (_campaign.load_campaign(cpath), cpath.parent)
             except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:
@@ -562,6 +561,12 @@ def _manifests_near(folder):
                 yield load_journeys(root / "journeys.toml")
             except (OSError, ValueError):
                 continue
+
+
+def hub_of(room_toml) -> "JourneyManifest | None":
+    """The ``journeys.toml`` whose hub this room is (its ``[hub] room`` names the file). None for any other room."""
+    path = Path(room_toml).resolve()
+    return next((m for m in _manifests_near(path.parent) if m.hub_room is not None and m.hub_room.resolve() == path), None)
 
 
 def _readable_plans(manifest: JourneyManifest) -> dict:
@@ -1144,8 +1149,8 @@ def _fields_made_here(root) -> set:
 def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool = False,
                   game=None) -> "tuple[list, list]":
     """Validate a whole ``journeys.toml`` offline. Returns ``(errors, warnings)`` -- errors abort assembly,
-    warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers docs/JOURNEYS.md §4.7:
-    campaigns exist + parse + pass campaign-lint; the GLOBAL id-disjointness guarantee (§8 -- the whole job);
+    warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers:
+    campaigns exist + parse + pass campaign-lint; the GLOBAL id-disjointness guarantee (the whole job);
     per-journey flag windows fit; links resolve to real members + boundaries; entry valid; seed range-checked.
     ``deep=False`` skips the per-campaign :func:`lint_campaign` recursion (structure only) for speed; ``rooms`` is
     that check's own: every room is also checked as its build would. ``game``: the install, where the caller knows
@@ -1158,8 +1163,9 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         (warnings if manifest.hub else errors).append(
             "no [[journey]] rows yet -- add a journey (GUI: 'Add journey...') before deploying")
     if not manifest.hub:
-        warnings.append("no [hub] table -- the journey graph lints, but `assemble-journey` can't emit the "
-                        "hub field without it (add a [hub] block: name/id/borrow_bg/camera).")
+        warnings.append("no [hub] table -- the journeys pass their check, but there is no hub to pick them in. Add one: "
+                        '[hub] room = "HOME/home.field.toml", a room of yours with a [journey_menu] in it '
+                        "(docs/JOURNEYS.md).")
 
     # (a) journey id slugs: valid tokens, unique
     seen: set = set()
@@ -1242,7 +1248,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         if plan.journey is not None and (why := card_unread(manifest, folder)):
             warnings.append(f"campaign {folder!r}: its [journey] table has no effect here, because {why}.")
 
-    # (d) THE GLOBAL ID-DISJOINTNESS GUARANTEE (docs/JOURNEYS.md §8): every field the assembler REGISTERS -- a
+    # (d) THE GLOBAL ID-DISJOINTNESS GUARANTEE: every field the assembler REGISTERS -- a
     #     campaign member or the hub -- must have a globally unique id (one EventDB/SceneData namespace). A bare
     #     entry only REFERENCES an installed field (the hub warps to it), so it must not collide with a
     #     registered field, but two bare journeys MAY warp to the SAME destination (e.g. New Game vs New Game+).
@@ -1750,7 +1756,8 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
         if ceiling < high <= KIT_STANDING_FLOOR:
             errors.append(f"journey {j.id!r}: its campaigns need the flags up to {high - 1}, and from {ceiling} on the hub "
                           f"keeps the player's place in each story. Fewer rooms, a smaller flags_per_field -- or, for a "
-                          f"story that needs them all, a row with an `entry`: its picks start anew, and it keeps no place.")
+                          f"story that needs them all, a journeys.toml of its own whose row has an `entry`: it starts "
+                          f"anew at every pick, and no hub keeps a place in it.")
         elif high > KIT_STANDING_FLOOR:
             errors.append(f"journey {j.id!r}: campaigns need {high - FIRST_SAFE_FLAG} flags "
                           f"({FIRST_SAFE_FLAG}..{high - 1}) -- past the kit-standing floor "
@@ -3022,7 +3029,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append(f"ff9mapkit deploy {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder} --apply")
         L.append("# OPTIONAL New-Game landing (SINGLE-OWNER -- replaces your current target; into the hub folder):")
         L.append(f"ff9mapkit newgame {plan.hub_field_id} --mod-folder {plan.hub_folder}"
-                 f"   # New Game -> the hub MENU")
+                 f"   # New Game -> the hub")
         if plan.entry_field_id is not None and not plan.starts:
             L.append(f"ff9mapkit newgame {plan.entry_field_id} --mod-folder {plan.hub_folder}"
                      f"   # New Game -> STRAIGHT into the opening (single arc; keeps the real FMV)")
@@ -3196,7 +3203,7 @@ _ROOM_FILES = re.compile(r"/(fieldmaps|mapconfigdata|eventanimation|eventbinary/
 def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     """Union built mod dists into ONE merged dist at ``out`` -- the single-folder journey install (one stacked
     ``FolderNames`` entry instead of one per campaign). The journey GUARANTEES id / FBG-scene / EVT / text-block
-    disjointness across every campaign (the §8 namespace job + the 20000+ text-block windows), so the
+    disjointness across every campaign (the namespace job + the 20000+ text-block windows), so the
     per-field assets union with no clobber: ``StreamingAssets`` (FieldMaps, event scripts, ``<mesid>.mes`` text,
     mapconfig) is copied from each dist into one tree. A room's file that two dists hold with different contents is
     refused (:class:`JourneyError`), because one of the two rooms would get the other's; of any other such file (a
