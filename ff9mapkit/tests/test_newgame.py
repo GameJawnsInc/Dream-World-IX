@@ -584,6 +584,8 @@ def test_the_end_of_a_campaign_deploy_says_where_new_game_goes(tmp_path, monkeyp
     assert said([MAIN], FF9CustomMap=4100) == lands
     assert said([HUB], FF9CustomMap=4100) == lands                  # not loaded yet: step 1 above it says to add it
     assert said([MAIN], no_warp=True, FF9CustomMap=4100) == "New Game is unchanged"
+    assert deploy._new_game_now(tmp_path, 4100, "CAVE_ROOM1", no_warp=True, gone=4101) == (
+        "The New Game entry to field 4101 is gone (the !! line above says why)")
     for entries in ({}, {"FF9CustomMap": 4500}, {"FF9CustomMap": None}):
         assert said([MAIN], **entries) == "New Game was NOT changed (the WARNING above says why)"
     assert said(["Voices", MAIN], Voices=50, FF9CustomMap=4100) == (

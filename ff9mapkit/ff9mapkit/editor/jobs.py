@@ -137,22 +137,6 @@ def hub_room_target(path):
         return {"folder": None}
 
 
-def current_newgame_target(mod_folder):
-    """Where a deployed field-70 New-Game override points -- the field id New Game lands on -- or ``None``
-    when no override is deployed under ``mod_folder`` (or it can't be parsed).
-
-    ``mod_folder`` is the on-disk mod-folder DIRECTORY (e.g. ``<game>/FF9CustomMap``), not just its name.
-    Pure + side-effect-free (reads one ``.eb.bytes`` file, writes nothing), so it is unit-testable against
-    a scratch tree. Used to NAME the New-Game casualty a wholesale campaign/journey deploy would silently
-    wipe (that deploy wholesale-replaces the mod folder, taking the override with it). Returns the first
-    ``Field()`` warp in the override's Main_Init -- the current New-Game destination. Never raises."""
-    try:
-        from ..newgame import entry_target
-        return entry_target(Path(mod_folder))
-    except Exception:                                        # noqa: BLE001 -- bad path / import failure -> None
-        return None
-
-
 def newgame_entries(game_dir):
     """Every New Game entry of the install (:func:`ff9mapkit.newgame.entries`); ``[]`` when it cannot be read."""
     try:
@@ -1095,11 +1079,10 @@ def revert_journey_pkg_argv():
     return [sys.executable, str(p)] if p else None
 
 
-def newgame_from_stock_pkg_argv(field_id, *, mod_folder=None):
+def newgame_from_stock_pkg_argv(field_id):
     """`ff9mapkit newgame <id>` -- point New Game at a deployed field (create the field-70 override from
-    stock). The installed-copy equivalent of tools/wire_newgame_from_stock.py; ``mod_folder`` as there."""
-    return [sys.executable, "-m", "ff9mapkit", "newgame", str(field_id),
-            *(["--mod-folder", str(mod_folder)] if mod_folder else [])]
+    stock). The installed-copy equivalent of tools/wire_newgame_from_stock.py."""
+    return [sys.executable, "-m", "ff9mapkit", "newgame", str(field_id)]
 
 
 def revert_newgame_pkg_argv():
@@ -1143,19 +1126,17 @@ def revert_journey_argv(repo_root):
     return [sys.executable, str(s)] if s else None
 
 
-def newgame_from_stock_argv(repo_root, field_id, *, mod_folder=None):
+def newgame_from_stock_argv(repo_root, field_id):
     """Point New Game at a deployed field id by CREATING the field-70 override from STOCK
     (``tools/wire_newgame_from_stock.py``) -- the robust path: it extracts stock field 70, repoints its
     terminal ``Field(50)``->``Field(<id>)`` (all 7 langs, the opening FMV+fade preserved), and works even when
-    NO override exists yet (a clean install, or after a fresh wholesale campaign deploy wiped it). This is the
+    NO override exists yet (a clean install). This is the
     disc-1-proven New-Game wiring; the patch-only :func:`newgame_retarget_argv` no-ops when there's nothing to
     patch. Reversible (writes ``revert_newgame_from_stock.py``).
 
-    ``mod_folder``: a re-wire after a wholesale deploy MUST name the folder that deploy wiped, or it restores the
-    override in the WRONG folder. ``None`` leaves the choice to the tool: the folder New Game's entry is read from now
+    The tool picks the mod folder: the one New Game's entry is read from now
     (:func:`ff9mapkit.newgame.entry_folder`). Mirrors :func:`newgame_from_stock_pkg_argv`."""
-    return [sys.executable, _tool(repo_root, "wire_newgame_from_stock.py"), str(field_id),
-            *(["--mod-folder", str(mod_folder)] if mod_folder else [])]
+    return [sys.executable, _tool(repo_root, "wire_newgame_from_stock.py"), str(field_id)]
 
 
 def newgame_retarget_argv(repo_root, field_id):

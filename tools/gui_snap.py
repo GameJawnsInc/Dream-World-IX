@@ -5774,16 +5774,6 @@ def _open_palette_nomatch(win) -> None:
     p.exec()
 
 
-def _open_campaign_newgame(win) -> None:
-    """Open BuildDoc's named 'a campaign deploy will wipe your New Game entry' 3-button confirm with a
-    fabricated plan + casualty id, so the harness can grab a surface that only appears when a live New-Game
-    override exists on the machine."""
-    from types import SimpleNamespace
-    bd = win.build_deploy
-    bd.plan = SimpleNamespace(name="Demo Campaign", members=[0, 1, 2], mod_folder="FF9CustomMap")
-    bd._confirm_campaign_deploy(4100, "Reach each screen in-game via ~ -> Warp.")
-
-
 def _child_named(root, cls, name):
     """One widget by its ACCESSIBLE NAME -- the handle a form's Browse buttons carry (they all read
     "Browse…"). Raises rather than returning None: a snap that silently found no opener is the
@@ -5885,9 +5875,6 @@ DIALOG_OPENERS = {
     # the real opener is _fork_dialog (the first cut guessed `on_fork_battle` behind a hasattr guard,
     # which made this surface permanently, silently dead -- caught by the round's adversarial review)
     "fork-battle":   lambda w: w.battle._fork_dialog(),
-    # the named 3-button 'a campaign deploy will wipe your New Game entry' confirm -- fabricate a plan
-    # + a casualty so the modal has something to name (BuildDoc._confirm_campaign_deploy).
-    "campaign-newgame": _open_campaign_newgame,
     # rung P6: the World tab's Save as prefab dialog, opened by the function its menu entry calls (ask_save), on an
     # invented draft: a sink (greyed), then an island and the mountain and hill on it (ticked)
     "prefab-save":   lambda w: __import__("ff9mapkit.workspace.worldprefabsave", fromlist=["ask_save"]).ask_save(
@@ -6026,7 +6013,7 @@ TABS = ("build", "build-invalid", "import", "import-rooms", "coop", "models", "b
         "items", "scene-broken")
 DIALOGS = ("new-field", "new-campaign", "new-journey", "fork-regions", "import-fields", "setup", "setup-short",
            "palette", "palette-nomatch", "prefs", "about", "concept-map", "infohub", "updates", "fork-battle",
-           "fork-battle-reading", "campaign-newgame",
+           "fork-battle-reading",
            "anim-picker", "animset-picker", "prefab-save", "new-field-refused", "new-journey-refused",
            "new-field-refused-long", "new-campaign-refused-long", "new-journey-multi", "tuning")
 

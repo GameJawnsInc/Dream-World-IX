@@ -70,9 +70,9 @@ On **Play ▸ Build & Deploy**, with the campaign open:
 
 **What you should see:** after the opening movie, **New Game** starts in your first room.
 
-The box starts unticked each session, and every campaign deploy replaces the whole mod folder,
-including the New Game entry. If you deploy again without the box ticked, the Workspace asks first.
-Choose **Deploy & re-wire** to put the entry back. **Revert campaign** undoes the deploy.
+The box starts unticked each session. If you deploy again without it, New Game stays as it is. If New
+Game started in a room that you have since removed or renumbered, the deploy drops the entry and says
+so in the Output: tick the box and deploy once more. **Revert campaign** undoes the deploy.
 
 ## 3. Package a zip
 

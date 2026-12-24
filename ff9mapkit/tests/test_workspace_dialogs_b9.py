@@ -908,18 +908,6 @@ def test_the_form_picker_hands_the_card_service_to_every_catalog_pick(win, monke
     assert got.get("battle_cards") is win.battle_cards
 
 
-def test_the_campaign_deploy_confirm_answers_then_is_gone(win, monkeypatch):
-    from ff9mapkit.workspace import builddoc
-    dbl = _double(CLICK="Deploy anyway", ANSWER=int(QDialog.DialogCode.Accepted))
-    monkeypatch.setattr(builddoc, "QDialog", dbl)
-    bd = win.build_deploy
-    monkeypatch.setattr(bd, "plan", SimpleNamespace(name="Demo", members=[0, 1], mod_folder="FF9CustomMap"))
-    assert bd._confirm_campaign_deploy(4100, "Warp in with ~.") == "anyway"
-    _flush()
-    assert len(dbl.made) == 1 and _all_gone(dbl.made)
-    assert bd.findChildren(QDialog) == []
-
-
 # ====================================================== D1: the doc wizards that hand-rolled the free
 @pytest.mark.parametrize("wizard, asker", [("BranchWizard", "_ask_branch_dialog"),
                                            ("ArchetypeWizard", "_ask_stamp_dialog")])

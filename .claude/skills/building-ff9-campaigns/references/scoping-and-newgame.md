@@ -86,7 +86,8 @@ DEPLOYED assets — from `project-ff9-world-hub`:
 ## 6. THE RE-WIRE TRAP — `deploy-campaign` wipes the override
 
 **Closed in the kit since this was written:** `deploy_campaign` points New Game at its own campaign's entry after the replace, and
-makes the override from stock when it is gone (`ff9mapkit/ff9mapkit/deploy.py`, `wire_new_game_after_install`). The steps below
+makes the override from stock when it is gone (`ff9mapkit/ff9mapkit/deploy.py`, `wire_new_game_after_install`). With `--no-warp`
+it puts the folder's own override back, unless its field is no longer in the game (`_keep_new_game`). The steps below
 are for the case where it prints a WARNING, where another tool wiped the folder, or where New Game should go back to another
 campaign.
 

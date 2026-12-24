@@ -132,14 +132,14 @@ def test_a_deploy_that_moves_saved_numbers_asks_and_goes_on(win, app, monkeypatc
     bd, asked, after = win.build_deploy, [], []
     monkeypatch.setattr(bd, "_confirm", lambda title, text: asked.append((title, text)) or answer)
     bd._stream([sys.executable, "-c", _MOVES, "j.toml", "--apply"], cwd=None, subject="Deploy journey",
-               ok_headline="Deployed", then=lambda: after.append("rewired"))
+               ok_headline="Deployed", then=lambda: after.append("then"))
     for _ in range(2 if answer else 1):                 # the second run starts as the first one ends
         win.proc.waitForFinished(10000)
     _wait_done(win, app)
     assert len(asked) == 1 and "saves" in asked[0][1].lower() and "--" not in asked[0][1]
     log = win.output.toPlainText()
     assert ("deployed ['j.toml', '--apply', '--reflow-flags']" in log) is answer
-    assert after == (["rewired"] if answer else []) and bd.go.isEnabled()
+    assert after == (["then"] if answer else []) and bd.go.isEnabled()
 
 
 def test_any_other_stop_asks_nothing(win, app, monkeypatch):
@@ -192,17 +192,6 @@ def test_a_save_editor_preview_appends_to_the_log(win, app):
     assert win._job_index, "the Jobs index must survive a Preview"
 
 
-def test_the_rewire_uses_the_folder_captured_at_deploy_start(app):
-    from pathlib import Path
-    from ff9mapkit.workspace.builddoc import BuildDoc
-    calls = []
-    doc = BuildDoc(pick_palette("dark"), Path(__file__).resolve().parents[2],
-                   run=lambda argv, **kw: calls.append(argv) or True, problems=lambda *a, **k: None)
-    doc.plan = None                                    # another project is open by the time it fires
-    doc._rewire_newgame_after_deploy(4100, mod_folder="FF9CustomMap-camp")
-    assert calls and "FF9CustomMap-camp" in [str(a) for a in calls[-1]]
-
-
 # ------------------------------------------------------------------ the review of batch 3
 def test_a_preview_after_a_job_is_not_part_of_that_job(win, app):
     from ff9mapkit.workspace import logfind
@@ -238,7 +227,7 @@ def test_a_deploy_launched_with_nothing_aimed_marks_no_project(win, app, tmp_pat
 
 
 def test_the_new_game_line_reads_every_folder_the_game_loads(app, tmp_path, monkeypatch):
-    """A re-wire writes the campaign's own folder, and a hub's deploy the hub's. The line looked in FF9CustomMap alone
+    """A campaign's deploy writes the campaign's own folder, and a hub's the hub's. The line looked in FF9CustomMap alone
     and said "the stock opening" with New Game on the hub."""
     from pathlib import Path
     from ff9mapkit.workspace.builddoc import BuildDoc

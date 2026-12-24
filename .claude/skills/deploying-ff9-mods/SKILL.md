@@ -84,8 +84,8 @@ Revert buttons work from any tree.
 
 `deploy-campaign --apply` takes New Game for itself: it points every live field-70 override at that campaign's own entry,
 wherever New Game went before, and makes one from stock when its folder replace wiped the last
-(`deploy.wire_new_game_after_install`). `--no-warp` leaves the other folders' overrides alone, but one inside the replaced
-folder is lost. Run `py tools/wire_newgame_from_stock.py <entry-id>` by hand to give New Game back to another campaign, after a
+(`deploy.wire_new_game_after_install`). `--no-warp` leaves every override as it is; one inside the replaced
+folder is put back, unless its field is no longer in the game (the deploy prints a `!!` line). Run `py tools/wire_newgame_from_stock.py <entry-id>` by hand to give New Game back to another campaign, after a
 WARNING about New Game, or after another tool's edit. Detail: read memory `[[project-ff9-new-game-entry]]`.
 
 ## Handoff

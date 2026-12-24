@@ -71,7 +71,7 @@ those constants, so a slot added to the build without the rename following it fa
 home:fresh|midway|ready|veteran|open
 tab:build|import|models|battle|story|items          (tab:coop and tab:world are pinned-only)
 dlg:new-field|new-campaign|new-journey|fork-regions|import-fields|setup|prefs|about
-    |concept-map|infohub|updates|fork-battle|campaign-newgame|anim-picker|animset-picker
+    |concept-map|infohub|updates|fork-battle|anim-picker|animset-picker
 models:cliplist|player|filling|filtered|restpose|cachemenu
 sounds:guide|nogame|list|playing|naming
 summons:guide|nogame|browse|recolour|selfcheck|refused|view   (summons:real reads YOUR install; never in `all`)

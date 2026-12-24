@@ -1,8 +1,8 @@
 """Build & Deploy tab, the Build/deploy-safety wave: the one-key reversible loop (no modal by default),
-and naming the New-Game casualty a wholesale campaign deploy would wipe.
+and what a campaign deploy says about New Game.
 
 Headless (offscreen). Drives the real BuildDoc; `run` is a stub that records the argv + kwargs (and never
-starts a subprocess), so the deploy-chaining `on_finished` can be fired by hand.
+starts a subprocess), so `on_finished` can be fired by hand.
 """
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def test_install_to_game_keeps_its_confirm(app, tmp_path, monkeypatch):
     assert not doc._calls, "a declined install must not deploy"
 
 
-# --------------------------------------------------------------------------- item 4: name the casualty
+# --------------------------------------------------------------------------- item 4: a campaign deploy and New Game
 def _campaign_doc(app):
     doc = _doc(app)
     doc.kind = "campaign"
@@ -120,75 +120,38 @@ def _campaign_doc(app):
     return doc
 
 
-def test_campaign_deploy_names_the_casualty_in_the_3button(app, monkeypatch):
+@pytest.mark.parametrize("tools", [True, False])
+@pytest.mark.parametrize("wire", [False, True])
+def test_a_campaign_deploy_asks_once_and_says_what_becomes_of_new_game(app, tmp_path, monkeypatch, wire, tools):
+    """Without the tick the deploy leaves New Game's entry where it is, so there is nothing to warn about and nothing to
+    put back afterwards. It used to lose the entry: a dialog of its own offered a second job to restore it."""
+    from ff9mapkit import newgame
+
+    from .test_newgame import _opening
     doc = _campaign_doc(app)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)     # a live New Game entry
-    seen = {}
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy",
-                        lambda casualty, route: (seen.__setitem__("cas", casualty), "cancel")[1])
+    doc.has_tools = tools
+    doc.game_mod = tmp_path / "FF9CustomMap"
+    p = newgame.override_paths(doc.game_mod)[0]
+    p.parent.mkdir(parents=True)
+    p.write_bytes(_opening(4100))                                                  # New Game goes to the campaign now
+    doc.wire_newgame.setChecked(wire)
+    asked, answer = [], []
+    monkeypatch.setattr(doc, "_confirm", lambda title, text: asked.append(text) or answer[-1])
+    answer.append(False)
     doc._go_campaign("c.toml")
-    assert seen["cas"] == 6000, "the 3-button confirm was not shown with the casualty id"
-    assert not doc._calls, "Cancel must not deploy"
-
-
-def test_campaign_deploy_plain_confirm_when_no_casualty(app, monkeypatch):
-    doc = _campaign_doc(app)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: None)     # no live entry to wipe
-    used_3button = []
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy", lambda *a: used_3button.append(1) or "cancel")
-    monkeypatch.setattr(doc, "_confirm", lambda *a: True)                          # accept the plain confirm
+    assert len(asked) == 1 and not doc._calls, "a declined deploy must not run"
+    assert ("New Game stays as it is." in asked[0]) is not wire and ("wires New Game" in asked[0]) is wire
+    answer.append(True)
     doc._go_campaign("c.toml")
-    assert not used_3button, "no casualty -> the plain reversible confirm, not the 3-button"
-    assert doc._calls, "the deploy ran"
+    assert len(asked) == 2 and len(doc._calls) == 1
+    argv, kw = doc._calls[0]
+    assert ("--no-warp" in argv) is not wire
+    kw["on_finished"](0)
+    assert len(doc._calls) == 1, "one job does it all"
+    assert doc.newgame_status.text() == "New Game currently points at field 4100."
 
 
-def test_deploy_and_rewire_chains_the_newgame_rewire(app, monkeypatch):
-    doc = _campaign_doc(app)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy", lambda *a: "rewire")
-    doc._go_campaign("c.toml")
-    assert len(doc._calls) == 1, "the deploy job started"
-    doc._calls[0][1]["on_finished"](0)          # simulate a clean deploy finish -> the chain fires
-    assert len(doc._calls) == 2, "'Deploy & re-wire' must chain the New-Game re-wire after the deploy"
-    rewire = " ".join(str(x) for x in doc._calls[1][0])
-    assert "6000" in rewire and "newgame" in rewire.lower(), "the chained job re-points New Game at the casualty"
-
-
-def test_rewire_targets_the_campaigns_own_mod_folder(app, monkeypatch):
-    """The casualty is READ from the campaign's declared folder (_current_newgame_target_for resolves
-    against <install>/<plan.mod_folder>), so the re-wire must WRITE the restored override back into that
-    SAME folder. A campaign's override would otherwise be wiped in its folder and re-created in another."""
-    doc = _campaign_doc(app)
-    doc.plan.mod_folder = "FF9CustomMap-ow"                 # a NON-default folder (the whole point)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy", lambda *a: "rewire")
-    doc._go_campaign("c.toml")
-    doc._calls[0][1]["on_finished"](0)                     # clean deploy finish -> the re-wire chains
-    rewire = doc._calls[1][0]
-    assert "--mod-folder" in rewire, rewire
-    assert rewire[rewire.index("--mod-folder") + 1] == "FF9CustomMap-ow", rewire
-
-
-def test_deploy_anyway_does_not_rewire(app, monkeypatch):
-    doc = _campaign_doc(app)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy", lambda *a: "anyway")
-    doc._go_campaign("c.toml")
-    assert len(doc._calls) == 1
-    doc._calls[0][1]["on_finished"](0)          # a clean finish must NOT chain anything
-    assert len(doc._calls) == 1, "'Deploy anyway' leaves New Game unwired -- no chained re-wire"
-
-
-def test_rewire_does_not_fire_on_a_failed_deploy(app, monkeypatch):
-    doc = _campaign_doc(app)
-    monkeypatch.setattr(doc, "_current_newgame_target_for", lambda name: 6000)
-    monkeypatch.setattr(doc, "_confirm_campaign_deploy", lambda *a: "rewire")
-    doc._go_campaign("c.toml")
-    doc._calls[0][1]["on_finished"](2)          # a FAILED deploy (code != 0)
-    assert len(doc._calls) == 1, "a failed deploy must not chain the re-wire"
-
-
-# --------------------------------------------------------------------------- item 4: status line + reader
+# --------------------------------------------------------------------------- item 4: status line
 def test_newgame_status_line_reads_the_current_target(app, monkeypatch):
     doc = _doc(app)
     doc.game_mod = Path("X")                                   # force the reader to run offline
@@ -198,18 +161,6 @@ def test_newgame_status_line_reads_the_current_target(app, monkeypatch):
     monkeypatch.setattr(BD.jobs, "newgame_entries", lambda game: [])
     doc._refresh_newgame_status()
     assert "stock opening" in doc.newgame_status.text().lower()
-
-
-def test_current_newgame_target_for_resolves_against_the_install(app, monkeypatch):
-    doc = _doc(app)
-    doc.game_mod = Path("C:/game/FF9CustomMap")
-    seen = {}
-    monkeypatch.setattr(BD.jobs, "current_newgame_target",
-                        lambda mod: (seen.__setitem__("mod", mod), 6000)[1])
-    assert doc._current_newgame_target_for("FF9CustomMap-ow") == 6000
-    assert seen["mod"] == Path("C:/game") / "FF9CustomMap-ow"      # <game>/<folder name>
-    doc.game_mod = None
-    assert doc._current_newgame_target_for("FF9CustomMap") is None  # no install -> None, never raises
 
 
 # --------------------------------------------------------------------------- a journey: preview = the deploy set up here

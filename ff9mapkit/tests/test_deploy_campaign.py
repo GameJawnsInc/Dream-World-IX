@@ -472,6 +472,103 @@ def test_a_no_warp_deploy_never_installs_a_dists_new_game_entry(tmp_path):
     assert not any(p.exists() for p in newgame.override_paths(game / "FF9CustomMap-ng"))
 
 
+# ---------------------------------------------------------------- New Game, with --no-warp
+@pytest.fixture
+def aerie(tmp_path, monkeypatch, capsys):
+    """A campaign of three rooms, 6000-6002, in the game. ``again()`` deploys it once more with ``no_warp``; with
+    ``rooms`` or ``base`` its rooms are others by then. Returns ``(game, again)``; ``again`` returns what it said."""
+    from .test_hub_room_deploy import _load
+    from .test_journey_doors import _game
+    from .test_startcard import BODY, _campaign
+    monkeypatch.delenv("FF9_MOD_FOLDER", raising=False)
+    game = _game(tmp_path, monkeypatch)
+    _load(game, AERIE, "MoguriMain")
+
+    def again(rooms=("LIFT", "YARD", "HALL"), base=6000, **kw):
+        shutil.rmtree(tmp_path / "aerie", ignore_errors=True)
+        shutil.rmtree(tmp_path / "b", ignore_errors=True)                    # a backup is named by the second
+        cdir = _campaign(tmp_path, "aerie", base, list(rooms), extra=dict.fromkeys(rooms, BODY))
+        rep = deploy.deploy_campaign(cdir / "campaign.toml", game=game, mod_folder=AERIE, apply=True,
+                                     **{"no_warp": True, **kw}, backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r")
+        assert rep["ok"] is True
+        return capsys.readouterr().out
+    assert "3. New Game is unchanged." in again()
+    return game, again
+
+
+AERIE = "FF9CustomMap-aerie"
+
+
+def _overrides(game) -> dict:
+    return {p: p.read_bytes() for p in deploy.newgame.override_paths(game / AERIE) if p.is_file()}
+
+
+@pytest.mark.parametrize("field", [6000, 6002, 50])
+def test_a_no_warp_deploy_keeps_the_new_game_entry(aerie, field):
+    """The second deploy replaced the folder with the entry in it, and closed with "New Game is unchanged"."""
+    from .test_same_rooms import _entry
+    game, again = aerie
+    _entry(game, AERIE, field)
+    entry = _overrides(game)
+    for _ in range(2):
+        said = again()
+        assert "3. New Game is unchanged." in said and "!! New Game" not in said
+        assert len(entry) == 7 and _overrides(game) == entry
+        assert deploy.newgame.live_entry(game) == (AERIE, field)
+
+
+@pytest.mark.parametrize("change", [{"rooms": ("LIFT", "YARD")}, {"base": 6200}], ids=["removed", "renumbered"])
+def test_an_entry_to_a_room_that_is_gone_does_not_come_back(aerie, tmp_path, change):
+    """...it would be a black screen. The deploy says so, also in its last step, and its undo script has the entry."""
+    import runpy
+
+    from .test_same_rooms import _entry
+    game, again = aerie
+    _entry(game, AERIE, 6002)
+    entry = _overrides(game)
+    said = again(**change)
+    assert "!! New Game went to field 6002 until now, and does not any more: field 6002 is not deployed" in said
+    assert "3. The New Game entry to field 6002 is gone (the !! line above says why)." in said
+    assert "New Game is unchanged" not in said and not _overrides(game)
+    runpy.run_path(str(tmp_path / "r" / "revert_campaign.py"), run_name="__main__")
+    assert _overrides(game) == entry
+
+
+def test_an_entry_to_a_room_of_another_folder_stays(aerie):
+    from .test_same_rooms import _entry
+    game, again = aerie
+    (game / "FF9CustomMap").mkdir()
+    (game / "FF9CustomMap" / "DictionaryPatch.txt").write_text("FieldScene 7000 11 ELSE ELSE 7000\n", encoding="utf-8")
+    _entry(game, AERIE, 7000)
+    entry = _overrides(game)
+    assert "3. New Game is unchanged." in again() and _overrides(game) == entry
+
+
+def test_the_entry_kept_is_the_games_and_not_the_dists(tmp_path):
+    """A dist built with ``build-all --newgame`` carries an entry of its own (the test above)."""
+    from .test_same_rooms import _entry
+    game = tmp_path / "game"
+    dist = _minimal_campaign(tmp_path, AERIE)
+    _entry(game, AERIE, 4000)
+    entry = _overrides(game)
+    for p in deploy.newgame.override_paths(dist):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"OVERRIDE")
+    assert deploy.deploy_campaign(dist, game=game, mod_folder=AERIE, apply=True, no_warp=True, backups_dir=tmp_path / "b",
+                                  reverts_dir=tmp_path / "r", verbose=False)["ok"] is True
+    assert _overrides(game) == entry
+
+
+def test_with_wiring_the_wiring_alone_decides(aerie, monkeypatch):
+    """Nothing is put back before it: it makes the entry from the game's own script, as it did."""
+    from .test_same_rooms import _entry
+    game, again = aerie
+    _entry(game, AERIE, 6002)
+    seen = []
+    monkeypatch.setattr(deploy, "wire_new_game_after_install", lambda *a, **k: seen.append(_overrides(game)))
+    assert "New Game is unchanged" not in again(no_warp=False) and seen == [{}]
+
+
 def test_the_last_step_does_not_promise_a_new_game_that_was_not_set(tmp_path, monkeypatch, capsys):
     """The game has no New Game entry yet and its own script cannot be read: the deploy warned, and then closed with
     "New Game now lands in" the campaign."""

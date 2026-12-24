@@ -72,7 +72,7 @@ one-click rebuild: fork each arc, reconcile entry/links, deploy, playtest.
 New Game lands via the stock mod field-70 override (`Field(<id>)`), NOT a DLL edit; the target
 must be a REGISTERED field with deployed assets. `deploy-campaign --apply` points every live override at its own
 campaign's entry, whoever had New Game before, and makes one from stock when its folder replace wiped the last
-(`deploy.wire_new_game_after_install`; `--no-warp` skips it). Run `py tools/wire_newgame_from_stock.py <entry-id>`
+(`deploy.wire_new_game_after_install`; `--no-warp` keeps New Game as it was). Run `py tools/wire_newgame_from_stock.py <entry-id>`
 by hand to give New Game back, when it prints a WARNING, or after another tool's edit. Full checklist (incl. `deploy-journey --newgame` and
 the run-`--apply-links`-last rule): `references/scoping-and-newgame.md`; deep recipe:
 [[project-ff9-new-game-entry]].

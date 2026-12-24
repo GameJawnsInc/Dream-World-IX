@@ -58,6 +58,9 @@ Built and tested without the game. Nobody has played it yet.
   and told you to remove every folder with ids in the journey's range.
 - **A second deploy of a journey leaves New Game alone when it says so.** Without `--newgame` it reported "New Game
   UNCHANGED", but the entry was in the folder that it replaced. After that, New Game went to the stock opening.
+- **So does a second deploy of a campaign with `--no-warp`**, or in the Workspace without **Wire New Game entry**. If the
+  entry leads to a room that is no longer in the game, it goes, and the deploy says so. The Workspace no longer asks
+  whether to re-wire New Game after such a deploy.
 - **Going from one folder to a folder for each campaign shows the new rooms.** The hub's folder kept the old scripts of
   every campaign, and it stands above the others. A one-folder deploy also knows its own folder again after you took a
   journey out of the file. It called it an unrelated mod.

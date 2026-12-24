@@ -128,7 +128,7 @@ class BuildDoc(QWidget):
         v.addWidget(self._campaign_box())
         v.addWidget(self._journey_box())
         # Phase 6: the routine deploy is field / campaign / journey (the F9 button drives these). The niche
-        # battle target and the New-Game footgun (single-owner -- a wholesale campaign re-deploy WIPES it) are
+        # battle target and the New-Game entry (single-owner: setting it takes it from whoever had it) are
         # fenced behind an Advanced drawer so they're not visually co-equal with routine deploy.
         # Cross-tab beginner lever (ASK #12): the drawer's default open/shut tracks the mode -- Guided
         # collapses it (the routine deploy stays front-and-centre), Full opens every expert drawer inline.
@@ -358,8 +358,7 @@ class BuildDoc(QWidget):
                                "field. One entry at a time: it replaces the current one and skips any World Hub. "
                                "Works on a clean install too. The field has to be deployed already.")
         gv.addWidget(hint)
-        # A persistent read of where New Game currently lands -- so a wholesale campaign/journey deploy's
-        # 'casualty' has a name here, not just in the deploy confirm. Refreshed on every tab-show + after every
+        # A persistent read of where New Game currently lands. Refreshed on every tab-show + after every
         # job that can change it (jobs.newgame_entries reads the deployed field-70 overrides).
         self.newgame_status = QLabel("")
         self.newgame_status.setWordWrap(True)
@@ -1009,9 +1008,8 @@ class BuildDoc(QWidget):
     def _stream(self, argv, *, cwd, subject, ok_headline, ok_next="", field_id=None, then=None, always=None):
         # field_id (a real/test/own field-deploy target) rides to run_job so the shell's post-deploy spine
         # can offer a one-click Copy-warp receipt; None on build/campaign/journey (no single warp id).
-        # `then` (called on a code==0 finish) chains a follow-on job -- e.g. 'Deploy & re-wire' runs the
-        # New-Game re-wire after a campaign deploy succeeds. run_job's proc is NotRunning by the time
-        # on_finished fires, so starting the next job here is legal. `always` runs on EVERY finish, whatever
+        # `then` (called on a code==0 finish) chains a follow-on step. run_job's proc is NotRunning by the time
+        # on_finished fires, so starting the next job there is legal. `always` runs on EVERY finish, whatever
         # the exit code -- a repaint that must follow a job which can change the disk and still fail (an
         # install whose backup landed and whose build then failed armed a new undo).
         self._busy(True)
@@ -1238,77 +1236,6 @@ class BuildDoc(QWidget):
                          cwd=self.kit_cwd, subject="Build", ok_headline=f"Built into {out}",
                          ok_next="To share it: Package (zip)… zips this folder.")
 
-    def _current_newgame_target_for(self, mod_folder_name):
-        """The field id New Game currently lands on for a given mod-folder NAME, resolved against the
-        detected game install -- or ``None`` when there is no install, no override, or it can't be parsed."""
-        if not self.game_mod:
-            return None
-        try:
-            return jobs.current_newgame_target(Path(self.game_mod).parent / mod_folder_name)
-        except Exception:                              # noqa: BLE001 -- best-effort read; never blocks a deploy
-            return None
-
-    def _confirm_campaign_deploy(self, casualty, route):
-        """The named 3-button confirm shown when a wholesale campaign deploy would WIPE a live New-Game
-        entry: 'Deploy & re-wire' / 'Deploy anyway' / 'Cancel'. Returns ``"rewire"`` / ``"anyway"`` /
-        ``"cancel"``. A QDialog (not a QMessageBox) so it wears the app's dialog grammar and is grab-testable
-        by tools/gui_snap.py (dlg:campaign-newgame)."""
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Deploy campaign")
-        v = QVBoxLayout(dlg)
-        head = QLabel(f"Deploy campaign ‘{self.plan.name}’")
-        head.setProperty("role", "head")
-        v.addWidget(head)
-        body = widgets.Prose(
-            f"Reversibly installs {len(self.plan.members)} fields into {self.plan.mod_folder}. {route}\n\n"
-            f"Heads up: a wholesale campaign deploy replaces that folder, which wipes the New Game entry — "
-            f"it currently points at field {casualty}. Re-wire it back after the deploy, or deploy and "
-            f"leave New Game unwired.", widgets.CAPTION_W)
-        v.addWidget(body)
-        result = {"choice": "cancel"}
-
-        def _pick(choice):
-            result["choice"] = choice
-            dlg.accept()
-        rewire = QPushButton("Deploy && re-wire")      # && -> a literal '&' (a single & is a Qt mnemonic)
-        anyway = QPushButton("Deploy anyway")
-        cancel = QPushButton("Cancel")
-        rewire.clicked.connect(lambda: _pick("rewire"))
-        anyway.clicked.connect(lambda: _pick("anyway"))
-        cancel.clicked.connect(lambda: _pick("cancel"))
-        rewire.setDefault(True)                         # the recommended path; quiet/default tier (no accent)
-        row = QHBoxLayout()
-        row.addWidget(cancel)
-        row.addStretch(1)
-        row.addWidget(anyway)
-        row.addWidget(rewire)
-        v.addLayout(row)
-        widgets.fit_dialog(dlg, ch=74)
-        widgets.exec_and_free(dlg)                     # the choice is a plain dict entry, set before it closed
-        return result["choice"]
-
-    def _rewire_newgame_after_deploy(self, target, mod_folder=None):
-        """The 'Deploy & re-wire' follow-on: re-point New Game back at ``target`` (the id the wholesale
-        deploy just wiped) via the from-stock wiring. Runs after the deploy job finishes cleanly.
-
-        The re-wire MUST target the SAME folder the casualty was read from (``self.plan.mod_folder``, via
-        :meth:`_current_newgame_target_for`): left to itself the writer takes the folder that New Game's entry
-        is read from now, which may be another campaign's."""
-        if target is None:
-            return
-        # ``mod_folder`` is captured when the deploy STARTS: by its end another project may be open (plan
-        # None -> an AttributeError Qt swallowed) or another campaign (the wrong folder re-wired).
-        if mod_folder is None:
-            mod_folder = self.plan.mod_folder
-        if self.has_tools:
-            argv, cwd = jobs.newgame_from_stock_argv(self.repo, target, mod_folder=mod_folder), self.repo
-        else:
-            argv, cwd = jobs.newgame_from_stock_pkg_argv(target, mod_folder=mod_folder), self.kit_cwd
-        self._stream(argv, cwd=cwd, subject="Re-wire New Game",
-                     ok_headline=f"Re-wired New Game to field {target}",
-                     ok_next="Relaunch the game, then New Game. Undo with 'Revert New Game'.",
-                     always=self._refresh_newgame_status)
-
     def _go_campaign(self, path):
         if self.rb_camp_build.isChecked():
             ng = self.wire_newgame.isChecked()           # ticked with Build only: the entry goes INTO dist/, so
@@ -1319,21 +1246,11 @@ class BuildDoc(QWidget):
             return
         wire = self.wire_newgame.isChecked()
         route = ("It also wires New Game to enter the chain (experimental)." if wire
-                 else "Reach each screen in-game via ~ → Warp." if self.has_tools
-                 else "Reach the chain via New Game (if wired) or a door from an early field.")
-        # A wholesale campaign deploy REPLACES the mod folder, which WIPES the field-70 New-Game override.
-        # When one is live, name the casualty in a 3-button dialog and offer to re-wire it after the deploy;
-        # with none live there is nothing to warn about, so keep the plain reversible confirm.
-        casualty = self._current_newgame_target_for(self.plan.mod_folder) if not wire else None
-        rewire_after = False
-        if casualty is not None:
-            choice = self._confirm_campaign_deploy(casualty, route)
-            if choice == "cancel":
-                return
-            rewire_after = (choice == "rewire")
-        elif not self._confirm("Deploy campaign",
-                               f"Reversibly install campaign '{self.plan.name}' ({len(self.plan.members)} "
-                               f"fields) into:\n\n{self.plan.mod_folder}\n\n{route}"):
+                 else "New Game stays as it is. Reach each screen in-game via ~ → Warp." if self.has_tools
+                 else "New Game stays as it is. Reach the chain via New Game (if wired) or a door from an early field.")
+        if not self._confirm("Deploy campaign",
+                             f"Reversibly install campaign '{self.plan.name}' ({len(self.plan.members)} "
+                             f"fields) into:\n\n{self.plan.mod_folder}\n\n{route}"):
             return
         ids = [m.new_id for m in self.plan.members]
         entry = self.plan.members[0].new_id if self.plan.members else (min(ids) if ids else "?")
@@ -1349,13 +1266,9 @@ class BuildDoc(QWidget):
                  else f"Add '{self.plan.mod_folder}' to Memoria.ini FolderNames AND Priorities, same order "
                       f"(Memoria auto-detects it; a FolderNames-only hand edit is reverted by the launcher), "
                       f"relaunch once, then reach the chain via New Game / a gateway.")
-        # 'Deploy & re-wire' chains the New-Game re-wire after the deploy succeeds -- re-pointing New Game
-        # back at the casualty id the wholesale replace wiped (the existing wire-from-stock path).
-        then = ((lambda mf=self.plan.mod_folder: self._rewire_newgame_after_deploy(casualty, mod_folder=mf))
-                if rewire_after else None)
         self._stream(argv, cwd=cwd, subject="Deploy campaign",
                      ok_headline=f"Deployed campaign '{self.plan.name}' → {self.plan.mod_folder}",
-                     ok_next=reach, then=then, always=self._refresh_newgame_status)
+                     ok_next=reach, always=self._refresh_newgame_status)
 
     def _go_journey(self, path):
         # Repo checkout -> the dev tool (cwd=repo, reverts to tools/scroll_out); installed copy -> the package

@@ -252,23 +252,28 @@ def _new_game_entry(root) -> tuple:
     return newgame.entry_target(root), {p: p.read_bytes() for p in newgame.override_paths(root) if p.is_file()}
 
 
-def _keep_new_game(game, folder, entry, out) -> None:
+def _keep_new_game(game, folder, entry, out) -> int | None:
     """Put the ``entry`` (:func:`_new_game_entry`) back into the ``folder`` that was replaced around it. A journey's
-    deploy without ``--newgame`` said "New Game UNCHANGED" while the entry went with the old folder: after the second
-    deploy of a hub, New Game went to the stock opening, or wherever the next folder sends it."""
+    deploy without ``--newgame`` said "New Game UNCHANGED" while the entry went with the old folder, and so did a
+    campaign's with ``--no-warp``: after the second deploy, New Game went to the stock opening, or wherever the next
+    folder sends it. An entry to a field that is not in the game any more stays out: returns that field, else None."""
     target, files = entry
     problem = newgame.target_problem(game, target, also=[folder]) if target is not None else None
     if problem:
         out(f"  !! New Game went to field {target} until now, and does not any more: {problem}.")
-        return
+        return target
     for p, data in files.items():
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+    return None
 
 
-def _new_game_now(game, entry_id, entry_name, *, no_warp) -> str:
+def _new_game_now(game, entry_id, entry_name, *, no_warp, gone=None) -> str:
     """Where New Game goes at the end of a campaign deploy, read back from the game's folders: the wiring only warns when
-    it cannot do its part, and the closing line promised the campaign's first room all the same."""
+    it cannot do its part, and the closing line promised the campaign's first room all the same. ``gone`` = the field of
+    an entry that a ``no_warp`` deploy could not keep (:func:`_keep_new_game`)."""
+    if gone is not None:
+        return f"The New Game entry to field {gone} is gone (the !! line above says why)"
     if no_warp:
         return "New Game is unchanged"
     have = newgame.entries(game)
@@ -291,11 +296,12 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     SAFE BY DEFAULT: with ``apply=False`` it lints + prints the plan + collision preview and touches nothing.
     With ``apply=True`` it builds (unless ``target`` is a prebuilt dist dir), runs the name/id/text-shadow
     guards, snapshots the live folder to ``backups_dir``, wholesale-replaces it with the dist, retargets the
-    field-70 New-Game override (unless ``no_warp``), promotes start-state CSVs to the highest folder, and writes
-    ``revert_campaign.py`` into ``reverts_dir``. Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``.
+    field-70 New-Game override (with ``no_warp`` the folder keeps the one it had), promotes start-state CSVs to the
+    highest folder, and writes ``revert_campaign.py`` into ``reverts_dir``. Returns a report dict with ``rc`` (0 ok /
+    2 abort) + ``revert``.
     Raises :class:`DeployError` on a fatal misconfiguration. ``joined`` = the journey it is deployed for
     (:func:`ff9mapkit.campaign.build_campaign`). ``journey_step`` = the journey's own deploy does it: that one has said
-    where else the rooms are, and promises to leave New Game as it is."""
+    where else the rooms are, and says itself where New Game goes."""
     out, err = _emit(verbose)
     game = Path(game) if game is not None else find_game_path()
     backups_dir, reverts_dir = Path(backups_dir), Path(reverts_dir)
@@ -448,6 +454,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     # between snapshot and rmtree and be silently destroyed -- invisible to the wiped-regs guard, which
     # compares snapshot-time state. A TIMEOUT aborts loudly below (nothing installed, nothing touched).
     warp_revert = None
+    gone = None                                             # the field of a New Game entry that could not stay
     csv_reverts: list = []
     try:
         with fsutil.locked_mod_folder(live_root):
@@ -513,13 +520,13 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
                 report["applied"] = False
                 return report
             try:
-                new_game = _new_game_entry(live_root) if journey_step else (None, {})
+                new_game = _new_game_entry(live_root) if no_warp else (None, {})
                 shutil.rmtree(live_root, ignore_errors=True)
                 shutil.copytree(dist_root, live_root)
                 if no_warp:                                     # a dist built with --newgame carries the entry;
                     from .newgame import clear_override         # --no-warp means New Game is not this deploy's
-                    clear_override(live_root)                   # (a journey's hub owns it)
-                    _keep_new_game(game, mod_folder, new_game, out)
+                    clear_override(live_root)                   # (a journey's hub owns it), so what was there stays
+                    gone = _keep_new_game(game, mod_folder, new_game, out)
                 _md = ModLayout(live_root).mod_description      # the dist was built under the manifest's folder
                 if _md.exists():                                # name; --mod-folder installs it under another
                     from .pack import renamed_mod_description
@@ -599,7 +606,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     out("   launcher rewrites FolderNames from Priorities at every Play click, reverting a one-key edit.")
     out(f"2. RELAUNCH the game ONCE -- these are NEW ids ({member_ids[0]}..{member_ids[-1]}); their")
     out("   FieldScene lines only register on a fresh launch (~ Reload alone won't register a new id).")
-    out(f"3. {_new_game_now(game, entry_id, entry_name, no_warp=no_warp)}.  ~ -> Warp reaches any member.")
+    _gone = None if journey_step else gone                  # a journey sets New Game itself, or says so, after this
+    out(f"3. {_new_game_now(game, entry_id, entry_name, no_warp=no_warp, gone=_gone)}.  ~ -> Warp reaches any member.")
     out(f"Then PLAYTEST and report.   revert: py {rev}")
     report.update(ok=True, rc=0)
     return report

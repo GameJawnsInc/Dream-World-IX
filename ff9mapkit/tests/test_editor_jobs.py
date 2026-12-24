@@ -239,20 +239,6 @@ def test_deploy_journey_argv(tmp_path):
     assert "--newgame" in both and "entry" in both and "--wire-newgame" not in both
 
 
-def test_newgame_from_stock_argv_carries_the_mod_folder(tmp_path):
-    """The re-wire must target the SAME folder the casualty was read from, so the folder is threaded through --
-    else the wholesale deploy wipes the override in one folder and the re-wire restores it in another.
-    LAW (not the number): whatever folder is passed lands on --mod-folder, in both the repo-tool and the
-    installed-package variant."""
-    dev = jobs.newgame_from_stock_argv(tmp_path, 6000, mod_folder="FF9CustomMap-ow")
-    assert dev[-2:] == ["--mod-folder", "FF9CustomMap-ow"] and "6000" in dev
-    pkg = jobs.newgame_from_stock_pkg_argv(6000, mod_folder="FF9CustomMap-ow")
-    assert pkg[-2:] == ["--mod-folder", "FF9CustomMap-ow"] and "6000" in pkg
-    # nothing named -> the writer picks the folder New Game's entry is read from now (newgame.entry_folder)
-    assert jobs.newgame_from_stock_argv(tmp_path, 6000)[-1] == "6000"
-    assert jobs.newgame_from_stock_pkg_argv(6000)[-1] == "6000"
-
-
 def test_fork_command_argv(tmp_path):
     cmd = ("import-chain 300 --out ice_cavern --verbatim --id-base 6200 --name-prefix ICEC "
            "--mod-folder FF9CustomMap-icec --flags-per-field 16")
@@ -267,8 +253,7 @@ def test_fork_command_argv(tmp_path):
 def test_newgame_argv(tmp_path):
     # the robust path the GUI uses: CREATE the field-70 override from stock (works on a clean install)
     a = jobs.newgame_from_stock_argv(tmp_path, 6000)
-    # target id is the positional arg; the folder rides on --mod-folder so a re-wire can be aimed at a
-    # campaign's own folder -- see test_newgame_from_stock_argv_carries_the_mod_folder
+    # no folder named: the tool picks the one that New Game's entry is read from now (newgame.entry_folder)
     assert a[1].replace("\\", "/").endswith("tools/wire_newgame_from_stock.py") and a[2:] == ["6000"]
     # the patch-only twin still available
     b = jobs.newgame_retarget_argv(tmp_path, 4100)
@@ -518,27 +503,27 @@ def test_revert_install_pkg_argv_reads_cache(tmp_path, monkeypatch):
     assert r and r[-1].endswith("revert_install.py")
 
 
-# --------------------------------------------------------------------------- New-Game casualty reader
-def test_current_newgame_target_reads_the_deployed_override(tmp_path, monkeypatch):
-    # a deployed field-70 override under the mod folder -> current_newgame_target reads its Field() warp
+# --------------------------------------------------------------------------- the New Game entry's reader
+def test_entry_target_reads_the_deployed_override(tmp_path, monkeypatch):
+    # a deployed field-70 override under the mod folder -> entry_target reads its Field() warp
     from ff9mapkit import newgame
     p = tmp_path / newgame.OVERRIDE_REL.format(lang="us")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(b"\x00\x01\x02")                                     # bytes present...
     monkeypatch.setattr(newgame, "newgame_target", lambda data: 6000)  # ...parsed by the real reader
-    assert jobs.current_newgame_target(tmp_path) == 6000
+    assert newgame.entry_target(tmp_path) == 6000
 
 
-def test_current_newgame_target_none_when_absent_or_unparseable(tmp_path):
+def test_entry_target_none_when_absent_or_unparseable(tmp_path):
     from ff9mapkit import newgame
-    assert jobs.current_newgame_target(tmp_path) is None               # no override deployed -> None
+    assert newgame.entry_target(tmp_path) is None               # no override deployed -> None
     p = tmp_path / newgame.OVERRIDE_REL.format(lang="us")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(b"not a real eb file")                              # unparseable -> graceful None (no raise)
-    assert jobs.current_newgame_target(tmp_path) is None
+    assert newgame.entry_target(tmp_path) is None
 
 
-def test_current_newgame_target_round_trips_a_real_override(tmp_path):
+def test_entry_target_round_trips_a_real_override(tmp_path):
     """No stub: build a GENUINE field-70 override from stock, remap its warp -> 6000, and read it back
     through the real ``newgame_target`` bytecode parser. The monkeypatched sibling above proves only the
     plumbing (it hard-codes the parse); this is the CI guard against a field-70 format / entry-tag drift,
@@ -560,7 +545,7 @@ def test_current_newgame_target_round_trips_a_real_override(tmp_path):
     p = tmp_path / newgame.OVERRIDE_REL.format(lang="us")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(out)                                                 # a real override on disk...
-    assert jobs.current_newgame_target(tmp_path) == 6000              # ...read back with NO stub
+    assert newgame.entry_target(tmp_path) == 6000              # ...read back with NO stub
 
 
 # ------------------------------------------------- the shared undo home: MAIN repo, not the worktree
