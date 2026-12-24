@@ -14,8 +14,8 @@
 # <mod folder>/DictionaryPatch.txt) -- EventDB ids are global across folders.
 #
 # Flags: each member owns an 8-bit block from 10400 up in member order; the story flags all rooms share sit from
-# 10544 (README, *Flags*). The campaign lane is shared by design: this campaign is its own New Game and never
-# shares a playthrough with another campaign.
+# 10544 (README, *Flags*). Through the hub (../journeys.toml) this story and Black Lantern Village are in one save:
+# their flags never meet, and starting one of them leaves the other's alone.
 
 [campaign]
 name            = "Highgale Heights"
@@ -25,6 +25,12 @@ flag_base       = 10400
 flags_per_field = 8
 entry_field     = "HG_LIFT"
 entry_entrance  = 0
+
+# How the story starts: from the hub (../journeys.toml) and as a New Game of its own.
+# (ff9mapkit/docs/JOURNEYS.md, "How a story starts: the card"; in the Workspace *How the story starts...*)
+[journey]
+blurb = "Burmecia fell a year ago. Freya and Steiner follow a rumor of refugees, high on a windy cliff."
+party = ["freya", "steiner"]           # HG_LIFT's [party] says the same, at every visit
 
 [[field]]
 name = "HG_LIFT"

@@ -14,7 +14,8 @@
 # Flags: each member owns an 8-bit block from 8712 up in member order (square 8712-8719 ... lair
 # 8792-8799); the story flags all rooms share sit above, from 8800. This is the campaign lane, which the
 # live opening campaign also uses from 8712: the two must never share one playthrough (a separate New Game
-# is fine; both deployed in one save is not).
+# is fine; both deployed in one save is not). Highgale Heights may: through the hub (../journeys.toml) both are in
+# one save, their flags never meet, and starting one of them leaves the other's alone.
 
 [campaign]
 name            = "Black Lantern Village"
@@ -24,6 +25,12 @@ flag_base       = 8712
 flags_per_field = 8
 entry_field     = "HM_SQUARE"
 entry_entrance  = 0
+
+# How the story starts: from the hub (../journeys.toml) and as a New Game of its own.
+# (ff9mapkit/docs/JOURNEYS.md, "How a story starts: the card"; in the Workspace *How the story starts...*)
+[journey]
+blurb = "Zidane comes to a village of mages, hidden deep in the forest. Its people need his help."
+party = ["zidane"]
 
 [[field]]
 name = "HM_SQUARE"

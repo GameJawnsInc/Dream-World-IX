@@ -284,6 +284,8 @@ studies/*/out/
 # a painted room's renders, and its paint brief (the brief's boards hold game art)
 studies/field-painting/*/out/
 studies/village-cave-campaign/out/
+# what build-all and deploy-journey build of a campaign: the next deploy makes it again
+studies/**/dist/
 # The Stolen Ember example: the authored campaign.toml + member field.tomls are TRACKED; the
 # SE-derived fork sidecars regenerate from the user's install (see campaign.toml header).
 examples/stolen-ember/**/camera.bgx

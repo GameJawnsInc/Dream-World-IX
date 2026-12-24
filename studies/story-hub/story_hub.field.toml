@@ -1,0 +1,31 @@
+# STORY_HUB -- the room that the stories in ../journeys.toml start from and lead back to. It stands in no campaign.
+#
+# For now it borrows the picture of Mognet Central (field 3100): the player is a moogle, and Stiltzkin has the menu. It is a
+# room like any other, so a picture of its own, people, music and doors can come later (../../ff9mapkit/docs/FORMAT.md).
+
+[field]
+id = 4650                              # not one of the zones' numbers; 4500 and 4600 are other hubs
+name = "STORY_HUB"
+borrow_bg = "MGNT_MAP810_MN_MOG_0"
+area = 56
+borrow_field = 3100                    # the real room of this picture: the app shows it, and the game's fixes for it hold here
+hide_area_title = true                 # the title card on the picture names another place
+
+[camera]
+# camera.bgx and walkmesh.bgi come out of the game: `ff9mapkit deploy-journey` puts them beside this file. Never commit them.
+borrow = "camera.bgx"
+entry_settle = 45                      # hold the entry black while the camera settles
+
+# Nobody has seen these two places in the game. If one of them is off the picture's floor, `ff9mapkit deploy-journey` moves
+# that one onto it and writes the new place here. A place that you give them stays.
+[player]
+spawn = [0, 0]
+model = 220                            # a moogle
+
+[[npc]]
+name = "Stiltzkin"
+pos = [300, 0]
+model = 212
+
+[journey_menu]                         # a row for every [[journey]] of ../journeys.toml
+npc = "Stiltzkin"

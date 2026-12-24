@@ -78,7 +78,7 @@ cannot disagree.
 
 The boss's [behavior] block also publishes two flags of its own from the behavior band (`wake` 14867, `beaten` 14868). Each room owns an 8-bit block for its chests and one-time scenes, in member order from 8712 (square
 8712-8719 ... lair 8792-8799). This is the campaign lane the live opening campaign also uses, so the two
-must never share a playthrough.
+must never share a playthrough. Highgale Heights may: [the hub](../story-hub/README.md) keeps both stories in one save.
 
 **Battles.** Stock scenes, chosen to climb gently: the Old Road scene 67 (Evil Forest's weakest,
 Goblin/Fang, freq 32), the Thornwood scene 305 (Goblin/Fang, freq 48), the cave scene 22 (Ice Cavern:

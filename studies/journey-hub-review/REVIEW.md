@@ -2,8 +2,9 @@
 
 **Status:** written 2026-12-24, at `513e44fe`. The bugs (A1 to A7, B1 and C1 to C5) have since been fixed; the table below
 says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8](#8-order-of-work) were built;
-[§9](#9-your-call) says what came out differently from the proposal. All of it is tested without the game, and none of it
-has been played. The rest of the text, its line numbers included, describes the kit before all that.
+[§9](#9-your-call) says what came out differently from the proposal. The first real hub, over Highgale Heights and Black
+Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
+been played. The rest of the text, its line numbers included, describes the kit before all that.
 
 | Finding | What the kit does now | Commit |
 |---|---|---|

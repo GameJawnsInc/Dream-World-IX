@@ -96,7 +96,8 @@ nearest thing is named).
 **One caution for the build, not for the numbers.** Starting gear, the starting bag, ability costs, item
 prices and by-name enemy changes are written per mod folder, not per campaign: anything else deployed in the
 same folder sees them too. Highgale is its own New Game, but today it shares the folder `FF9CustomMap` with
-Black Lantern Village. Whether it gets a folder of its own is a build decision (see *Left open*).
+Black Lantern Village. Whether it gets a folder of its own is a build decision (see *Left open*). [The
+hub](../story-hub/README.md) puts both into one folder as well.
 
 ---
 

@@ -1,0 +1,18 @@
+# THE HUB OF THE TWO ZONES. One save holds both stories: Stiltzkin offers them in the hub's room, and the player can come
+# home to it and go on with either one later. How it goes into the game, what to try and what is still missing:
+# story-hub/README.md. What can stand in this file: ../ff9mapkit/docs/JOURNEYS.md.
+#
+#   py -m ff9mapkit lint-journey ../studies/journeys.toml --graph          (from ff9mapkit/)
+#
+# A story's place in this file is its place in a save, so a new story goes to the end.
+
+[hub]
+room = "story-hub/story_hub.field.toml"
+
+[[journey]]
+id = "highgale"
+campaigns = ["aerie-campaign"]            # how it starts: [journey] in aerie-campaign/campaign.toml
+
+[[journey]]
+id = "village"
+campaigns = ["village-cave-campaign"]     # how it starts: [journey] in village-cave-campaign/campaign.toml

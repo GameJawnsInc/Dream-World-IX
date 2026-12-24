@@ -1,0 +1,71 @@
+# The hub of the two zones
+
+One room that two stories start from and lead back to: [Highgale Heights](../aerie-campaign/README.md) and
+[Black Lantern Village](../village-cave-campaign/README.md). One save holds both. The player picks a story with Stiltzkin,
+goes home from a save point, and goes on with either story later.
+
+**Status:** built, and played through without the game. Nobody has seen it in the game yet.
+
+| File | What it says |
+|---|---|
+| [`../journeys.toml`](../journeys.toml) | which stories there are, and which room is the hub |
+| [`story_hub.field.toml`](story_hub.field.toml) | the hub's room, field 4650. For now it borrows the picture of Mognet Central |
+| `[journey]` in [Highgale's](../aerie-campaign/campaign.toml) and [the Village's](../village-cave-campaign/campaign.toml) `campaign.toml` | how each story starts: the text before it, and the party |
+
+How it works, and what else can stand in these files: [JOURNEYS.md](../../ff9mapkit/docs/JOURNEYS.md).
+
+## Put it into the game
+
+The deploy makes one mod folder of its own, `FF9CustomMap-story_hub`, with the hub and a copy of all 25 rooms. It changes no
+other folder, so it is not the `deploy-campaign` that both zones forbid.
+
+1. Run this from the repository's root. Without `--apply` it only says what it would do. In a new worktree, run
+   `py -m ff9mapkit extract-templates` in `ff9mapkit/` first.
+
+   ```bash
+   py tools/deploy_journey.py studies/journeys.toml --single-folder --newgame hub --apply
+   ```
+
+   Or in the Workspace: open `studies/journeys.toml` and go to *Play ▸ Build & Deploy*. Select *Deploy journey to game*,
+   tick *Single mod folder*, select *Wire New Game → the hub*, and press *Build / Deploy journey*.
+2. Start the game's launcher. *MODS ▸ Installed Mods* has the new folder at the end of the list. Select it and right-click
+   the up arrow, so that it stands at the top. Leave `FF9CustomMap` in the list: the battles of both bosses are only there.
+3. Start the game and choose *New Game*.
+
+While the folder stands at the top:
+
+- *New Game* leads to the hub, for every session that uses this install.
+- The game shows this folder's copies of the 25 rooms. A room that you deploy by itself into `FF9CustomMap` does not show,
+  and `deploy_field.py` says so. Deploy the journey again, or untick the folder while you work on the room.
+- The Root Chamber (`HM_LAIR`) is this branch's version. The later one in `FF9CustomMap` stays as it is.
+
+To take it out again, untick the folder in the launcher: *New Game* and the rooms are as they were before. Only a save made
+in the hub's room does not load without it, an autosave too. To remove the folder as well, run the `revert_journey.py` that
+the deploy names in its last line.
+
+## What to try, in this order
+
+1. **The hub's room.** You are a moogle, and Stiltzkin stands beside you. Are both on the floor, and can you walk around? If
+   one of the two places was off the floor, the deploy has moved it and written the new one into `story_hub.field.toml`.
+2. **Highgale Heights, *Begin*.** The Lift Landing with Freya. The menu shows Freya and Steiner, and nobody else.
+3. **The Cloister, Mobell, *Go home*.** The hub again. You are the moogle, and the menu shows Zidane.
+4. **Black Lantern Village, *Begin*.** The square with Zidane. Go into the inn, talk to the moogle there, and *Go home*.
+5. **Highgale Heights, *Continue*.** The Cloister, by the door you came in by, with Freya and Steiner. The first scene does
+   not play again.
+6. **Black Lantern Village, *Start over*.** The village begins again. Highgale's *Continue* still leads to the Cloister.
+7. **Save in a story, quit, and load.** *Go home* and *Continue* still work.
+
+The first room of a story (`HG_LIFT`, `HM_SQUARE`) also applies its card when you warp there with **~** in a save that has
+not been at a hub, and also where the room is deployed by itself: the party and the story point become the story's, once per
+save. The other rooms change nothing.
+
+## What is still missing
+
+- **An ending.** No room ends a story yet, so the hub never shows *(finished)*. It takes `"end"` as the place that a scene or
+  a door leads to ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the
+  owner decides.
+- **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
+- **The two texts before the stories** are drafts for the owner.
+- **Levels.** Freya and Steiner start at level 1. BALANCE.md works with 22, and no room sets that yet. The place for it is an
+  `[[on_entry]]` with `levels` in `HG_LIFT`: it runs once, and again after *Start over*.
+- Levels, items and gil belong to the whole save, not to a story.

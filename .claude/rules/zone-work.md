@@ -29,6 +29,9 @@ These folders hold a zone: a place of connected rooms made from scratch. Load th
 - Deploy one room at a time: `py tools/deploy_field.py <room>.field.toml --id <id> --name <NAME> --mod-folder FF9CustomMap`
   (both zones' rooms are registered in that folder, and the walk reads the deployed room from there). Never `deploy-campaign`
   Highgale or the village: it would replace that whole folder, every other session's work with it.
+- `studies/journeys.toml` makes both zones the stories of one hub (`studies/story-hub/README.md`). Its `deploy-journey` puts a
+  copy of every room into a folder of its own, `FF9CustomMap-story_hub`; run it only when the owner asks. While that folder
+  stands above `FF9CustomMap`, a room deployed by itself does not show, and `deploy_field.py` says so.
 - Other sessions share the game, the graphics card and these files. One Blender, one game; commit only your own files.
 - Never deploy HM_LAIR or HM_WARDEN from master: later versions of both stand on branches that were never merged
   (`zone.py status` names the commits).

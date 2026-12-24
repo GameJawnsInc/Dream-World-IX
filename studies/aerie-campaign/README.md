@@ -315,7 +315,9 @@ other campaigns' own windows (Black Lantern Village and the click-authoring play
 Ember from 8800) and above the old pre-partition kit bands at 8840-9600 that some older deployed bench
 fields still carry. **The campaign lane is shared by design** (the live opening campaign spans all of
 it), so like Black Lantern Village this campaign is its own New Game and never shares a playthrough with
-another campaign. Re-check against `flags.py` when the campaign file is written.
+another campaign. The one exception is [the hub](../story-hub/README.md), which keeps this story and Black Lantern
+Village in one save: their flags never meet, and starting one leaves the other's alone. Re-check against `flags.py`
+when the campaign file is written.
 
 Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`, `stormroc_down`,
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
