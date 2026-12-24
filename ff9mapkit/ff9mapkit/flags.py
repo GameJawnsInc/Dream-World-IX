@@ -113,6 +113,12 @@ SAFE_CUSTOM_END = NAMEPLATE_EXPLORED_FLOOR     # THE NUMBER TO PRINT. The custom
 # both times for the same lesson: bands need one owner and an enforced ceiling.
 KIT_STANDING_FLOOR = 14664                     # first bit of the kit-standing lane; campaign windows end below
 
+# THE HOME HUB'S RECORDS (home.py): where the player is in each story of a hub they can come back to. They lie at the TOP
+# of the campaign lane and grow down, the first story's highest -- there is no free band above the floor. Only a file with
+# such stories has them, and its campaign windows end below (home.floor); the opening campaign above has none.
+HOME_CURRENT_BYTE = KIT_STANDING_FLOOR // 8 - 1    # 1832: which story the player is in, bit 7 set; 0 at home
+HOME_RECORD_SIZE = 14                          # bytes per story
+
 # The single-field AUTO once-flag bands (consumed by build._FlagAlloc; content modules alias them).
 # A single-field build auto-allocates a GLOB once/gate flag per unflagged [[event]]/[[cutscene]]/
 # [[choice]]/[[on_entry]]/[ate] block. The allocator also skips any flag index the same project
@@ -265,6 +271,12 @@ NAMED_WORDS = [
 # Specific named bits are listed BEFORE the broad band they sit inside, so bit_region() resolves the
 # precise name first (e.g. bit 815 -> "mognet_central_discovered", not the broad "worldmap_unlocks").
 BIT_REGIONS = [
+    BitRegion("home_hub_records", HOME_CURRENT_BYTE * 8 - 8 * HOME_RECORD_SIZE * 8, HOME_CURRENT_BYTE * 8 + 7,
+              "In a hub the player can come back to: which story they are in (byte 1832) and, below it, "
+              "14 bytes per story with its room, entrance, party, story beat and outpost (the first eight "
+              "stories' are named here). In a file without such stories these are ordinary campaign flags, "
+              "so the region is not reserved: the journey check keeps the two apart.", False, "a",
+              "home.py Record"),
     BitRegion("kit_auto_once_bands", AUTO_EVENT_BASE, AUTO_ATE_BASE + AUTO_BAND_WIDTH - 1,
               "The kit-standing AUTO once-flag bands (event/cutscene/choice/on_entry/ate, "
               "AUTO_BAND_WIDTH bits each): build._FlagAlloc packs a single-field build's defaulted "

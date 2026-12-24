@@ -1,0 +1,401 @@
+"""The hub as a HOME: one save holds every story of a hub, and the player can go home and come back.
+
+A story is a ``[[journey]]`` row of ``journeys.toml`` that names its campaigns and no ``entry`` (:mod:`ff9mapkit.journey`):
+how it starts is written in its campaign (:class:`Card`). Leaving one story for another needs a memory of each, so every
+story has a RECORD of :data:`RECORD_SIZE` bytes in the save:
+
+====== ============================ ==========================================================================
+offset what                         written by
+====== ============================ ==========================================================================
+0      bit 0 under way, 1 finished  the first room (a start), the hub (an ending)
+1      not used
+2      the room the player is in    every room of the story, on every entry
+4      the entrance they came by    the same
+6-9    the party, 255 = nobody      the hub, when the player comes home
+10     the ScenarioCounter          the same
+12     the last outpost             the same
+====== ============================ ==========================================================================
+
+and one byte (:data:`CURRENT_BYTE`) says which story the player is in: its number with bit 7 set, or 0 at home. ONLY THE
+HUB SETS IT, and every room of a story looks at it before it does anything. So the same built room is right in a campaign
+that is installed without its hub: the byte is 0 there, nothing is recorded, and no door leads to a hub that is not there.
+
+Stories never share their flags (:func:`ff9mapkit.journey._flag_windows`), so those stay where they are. What does not
+come apart is what the game keeps once per save: levels, items, gil, and who has ever joined. A slice of the real game
+runs on the GAME's flags, and those are one set for all: such a story starts from the beginning at every pick
+(``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`).
+
+The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, the first story's
+highest: a file gains stories at its end without moving the others. They are taken only by a file that has such stories
+(:func:`floor`); a file without any may fill the lane to the top, and one long real-game campaign does.
+
+This module is the record and the script pieces that read and write it. Pure: ids and numbers in, bytes out.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from . import flags as _flags
+from .battle.deathrules import OUTPOST_BYTE
+from .content import choice as _choice, event as _event, party as _party, region as _region, startup as _startup
+from .eb import exprasm as _exprasm, opcodes
+
+CURRENT_BYTE = _flags.HOME_CURRENT_BYTE          # which story the player is in: its number + AWAY, or 0 at home
+AWAY = 0x80
+AWAY_FLAG = CURRENT_BYTE * 8 + 7                 # the same bit as a story flag: "this story was started at the hub"
+RECORD_SIZE = _flags.HOME_RECORD_SIZE
+MAX_STORIES = (CURRENT_BYTE - _flags.FIRST_SAFE_FLAG // 8) // RECORD_SIZE
+NOBODY = 255                                     # an empty place in the party, as a byte
+
+# The way home of a story that has ENDED is an arrival by entrance `this + the author's own`: one number that every kind
+# of exit already writes. The hub marks the story finished and puts the author's entrance back before anything reads it.
+END_ENTRANCE = 1000
+
+ZIDANE = 0                                       # who a New Game starts with, and a story that names nobody
+
+#: The game's own story flags, all but the two words a start sets itself (the ScenarioCounter and the entrance). They end
+#: where the letters between moogles begin: those belong to every moogle of the save, whichever story he stands in.
+GAME_FLAGS = (32, _flags.MOGNET_LOCK_LO - 1)
+
+
+@dataclass(frozen=True)
+class Record:
+    """Where one story's record lies in the save. ``number`` counts from 1, in the order of the file."""
+    number: int
+
+    @property
+    def base(self) -> int:
+        return CURRENT_BYTE - RECORD_SIZE * self.number
+
+    @property
+    def under_way(self) -> int:
+        """Story flag: the story has been started, so there is a place to go back to."""
+        return self.base * 8
+
+    @property
+    def finished(self) -> int:
+        """Story flag: the player has seen its ending. Starting over leaves it set."""
+        return self.base * 8 + 1
+
+    @property
+    def room(self) -> int:
+        return self.base + 2
+
+    @property
+    def entrance(self) -> int:
+        return self.base + 4
+
+    @property
+    def party(self) -> int:
+        return self.base + 6
+
+    @property
+    def beat(self) -> int:
+        return self.base + 10
+
+    @property
+    def outpost(self) -> int:
+        return self.base + 12
+
+    @property
+    def here(self) -> int:
+        """What :data:`CURRENT_BYTE` holds while the player is in this story."""
+        return AWAY | self.number
+
+
+def floor(stories: int) -> int:
+    """The first story flag that ``stories`` records take: the end of the lane the campaigns of that file have."""
+    if not stories:
+        return _flags.KIT_STANDING_FLOOR
+    if stories > MAX_STORIES:
+        raise ValueError(f"a hub can keep the place of {MAX_STORIES} stories, and this one has {stories}")
+    return Record(stories).base * 8
+
+
+@dataclass(frozen=True)
+class Card:
+    """How a story starts, with every name resolved to its number. ``party`` is the WHOLE party, in order."""
+    party: tuple = (ZIDANE,)
+    scenario: int = 0
+    flags: tuple = ()                # ((flag, 0 | 1), ...)
+    words: tuple = ()                # ((byte, value), ...)
+
+
+@dataclass(frozen=True)
+class Story:
+    """One story of the hub, as its rooms and the hub's menu need it."""
+    number: int
+    id: str
+    name: str
+    entry: int                       # its first room's field id
+    entrance: int = 0
+    blurb: str = ""
+    resume: bool = True              # False: every pick starts it from the beginning
+    start_over: bool = True          # the menu offers to begin again
+    rooms: tuple = ()                # its rooms' field ids, as ranges: ((first, last), ...)
+    card: Card = Card()
+    clears: "Clears | None" = None   # what a start puts back to 0, so that a second one runs like the first
+
+    @property
+    def record(self) -> Record:
+        return Record(self.number)
+
+    def has_room(self, room_id: int) -> bool:
+        return any(lo <= room_id <= hi for lo, hi in self.rooms)
+
+
+@dataclass(frozen=True)
+class Clears:
+    """The story flags a start puts back to 0: whole ``spans`` of them (``(first, last)``, the campaigns' windows) and
+    single ``bits`` (numbers a room names itself)."""
+    spans: tuple = ()
+    bits: tuple = ()
+
+    def all_bits(self) -> list:
+        return sorted({b for lo, hi in self.spans for b in range(lo, hi + 1)} | set(self.bits))
+
+
+@dataclass(frozen=True)
+class Place:
+    """What one room's build knows of the home hub. ``None`` in its stead = a room built by itself: it has no hub."""
+    hub: int                         # the hub's field id
+    stories: tuple = ()              # every Story of the hub, in its order
+    story: "Story | None" = None     # the one this room is in; None for the hub room itself, and for a room of none
+    first: bool = False              # the room the story starts in: it applies the card
+    adopt: bool = False              # New Game goes straight into this room, with the hub installed beside it: the story
+    #                                  counts as picked there, so the player can go home from it like from any other
+    texts: dict = field(default_factory=dict, compare=False)   # the words of the menu and the way home (:data:`WORDS`)
+
+    @property
+    def is_hub(self) -> bool:
+        return self.story is None and bool(self.stories)
+
+
+# ---------------------------------------------------------------- the pieces
+def _set(target: str, *value: str) -> bytes:
+    """``target = value`` as one statement; both are tokens of the expression assembler."""
+    return bytes([_region.EXPR_OP]) + _exprasm.assemble(" ".join((target, *value, "B_LET", "B_EXPR_END")))
+
+
+def _member(place: int) -> str:
+    """Who is in this place of the party (0-3), as the party commands number people; 65535 = nobody. Memoria's own
+    function PARTY_MEMBER (``EBin.cs:377``), in the call form the kit's saved tables use."""
+    return f"const({int(place)}) flex(10,1)"
+
+
+def empty_party() -> bytes:
+    """Everybody leaves. Asks each place who is in it, so it needs no list of people and takes the kit's own
+    characters too; for an empty place the command finds nobody and does nothing."""
+    return b"".join(opcodes.encode(_party.REMOVE_PARTY, _exprasm.assemble(_member(i) + " B_EXPR_END"), arg_flags=1)
+                    for i in range(4))
+
+
+def whole_party(ids) -> bytes:
+    """The party is exactly ``ids``, in that order."""
+    return empty_party() + b"".join(_party.add_member(i) for i in ids)
+
+
+def keep_body(rec: Record) -> bytes:
+    """Put into the record what the game has only one of: the party, the story beat and the last outpost."""
+    return (b"".join(_set(f"Global.Byte[{rec.party + i}]", _member(i)) for i in range(4))
+            + _set(f"Global.UInt16[{rec.beat}]", f"Global.UInt16[{_startup.SCENARIO_BYTE}]")
+            + _set(f"Global.UInt16[{rec.outpost}]", f"Global.UInt16[{OUTPOST_BYTE}]"))
+
+
+def give_back_body(rec: Record) -> bytes:
+    """The reverse of :func:`keep_body`."""
+    out = empty_party()
+    for i in range(4):
+        who = f"Global.Byte[{rec.party + i}]"
+        there = bytes([_region.EXPR_OP]) + _exprasm.assemble(f"{who} const({NOBODY}) B_NE B_EXPR_END")
+        out += _region.if_block(there, _set(f"Map.Bit[{_party.PARTY_SCRATCH}]", who, "B_PARTYADD"))
+    return (out + _set(f"Global.UInt16[{_startup.SCENARIO_BYTE}]", f"Global.UInt16[{rec.beat}]")
+            + _set(f"Global.UInt16[{OUTPOST_BYTE}]", f"Global.UInt16[{rec.outpost}]"))
+
+
+def clear_body(clears: "Clears | None") -> bytes:
+    """Put those story flags back to 0: two bytes at a time, then one, and bit by bit only where a byte is shared with
+    a flag that is not to be touched."""
+    bits = set(clears.all_bits()) if clears else set()
+    whole = [b for b in sorted({b >> 3 for b in bits}) if all(b * 8 + k in bits for k in range(8))]
+    out, taken = b"", set()
+    for b in whole:
+        if b in taken:
+            continue
+        if b + 1 in whole:
+            out += _region.set_var(_region.GLOB_UINT16, b, 0)
+            taken |= {b, b + 1}
+        else:
+            out += _region.set_var(_region.GLOB_BYTE, b, 0)
+            taken.add(b)
+    return out + b"".join(_region.set_var(_region.GLOB_BOOL, f, 0) for f in sorted(bits) if f >> 3 not in taken)
+
+
+def start_body(story: Story) -> bytes:
+    """The story from its beginning: what a run before this one left is cleared, then the card."""
+    card = story.card
+    return (clear_body(story.clears) + whole_party(card.party)
+            + _startup.startup_body(card.flags, card.scenario, card.words))
+
+
+def id_ranges(ids) -> tuple:
+    """``{5, 6, 7, 9}`` -> ``((5, 7), (9, 9))``."""
+    out: list = []
+    for i in sorted(set(ids)):
+        if out and i == out[-1][1] + 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return tuple((lo, hi) for lo, hi in out)
+
+
+def _in(rec: Record) -> bytes:
+    return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
+
+
+def _at_home() -> bytes:
+    return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, 0)
+
+
+# ---------------------------------------------------------------- a room of a story
+def room_body(place: Place, room_id: int) -> bytes:
+    """The very top of Main_Init, in every room of a story: remember that the player is here. In the first room it also
+    starts the story when the hub asks for that, and once per save when the player gets there without the hub."""
+    story = place.story
+    if story is None:
+        return b""
+    rec, out = story.record, b""
+    if place.first:
+        alone = start_body(story)
+        if place.adopt:                              # the hub is there, New Game only went past it
+            alone += (_region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
+                      + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+        out += _region.if_block(_at_home(), _region.if_block(             # a story under way is not wiped by a warp of
+            _region.cond_not(_region.GLOB_BOOL, rec.under_way),           # the debug menu from the hub
+            _startup.once_body(alone, _flags.JOURNEY_START_FLAG)))
+    here = b""
+    if place.first:
+        here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way),
+                                 start_body(story) + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+    here += (_region.set_var(_region.GLOB_UINT16, rec.room, int(room_id))
+             + _set(f"Global.Int16[{rec.entrance}]", f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"))
+    return out + _region.if_block(_in(rec), here)
+
+
+# ---------------------------------------------------------------- the hub
+def arrival_body(stories) -> bytes:
+    """The very top of the hub's Main_Init: put away the story the player comes from, whichever way they came (a door, a
+    save point, its ending, a warp of the debug menu), and be at home: no story, no beat, no outpost."""
+    ended = _region.cond_cmp(_region.GLOB_INT16, _region.FIELD_ENTRANCE_IDX, END_ENTRANCE, ">=")
+    out = b""
+    for s in stories:
+        out += _region.if_block(_in(s.record), keep_body(s.record) + _region.if_block(
+            ended, _region.set_var(_region.GLOB_BOOL, s.record.finished, 1)))
+    entrance = f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"
+    return (out + _region.if_block(ended, _set(entrance, entrance, f"const({END_ENTRANCE})", "B_MINUS"))
+            + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0)
+            + _region.set_var(_region.GLOB_UINT16, _startup.SCENARIO_BYTE, 0)
+            + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0))
+
+
+def _fade_out() -> bytes:
+    return opcodes.fade_filter(*_event.WARP_FADE) + opcodes.wait(25)
+
+
+def begin_body(story: Story) -> bytes:
+    """Go to the story's first room and let it start: the first time, and again."""
+    return (_region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
+            + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, story.record.here)
+            + _event.warp(story.entry, story.entrance, fade=True))
+
+
+def _gone(story: Story) -> bytes:
+    """The condition: the room in the record is none of the story's (it was taken out, or the ids moved)."""
+    room = f"Global.UInt16[{story.record.room}]"
+    inside = " ".join(f"{room} const({lo}) B_GE {room} const({hi}) B_LE B_ANDAND" + (" B_OROR" if k else "")
+                      for k, (lo, hi) in enumerate(story.rooms))
+    return bytes([_region.EXPR_OP]) + _exprasm.assemble(f"{inside} B_NOT B_EXPR_END")
+
+
+def continue_body(story: Story) -> bytes:
+    """Go back to the room the player left, by the entrance they came in by, with the party and the beat of then. A
+    room that is not there any more leads to the story's first one: ``Field()`` to it would be a black screen."""
+    rec = story.record
+    back = _region.if_block(_gone(story), _region.set_var(_region.GLOB_UINT16, rec.room, story.entry)
+                            + _region.set_var(_region.GLOB_INT16, rec.entrance, story.entrance)) if story.rooms else b""
+    return (_fade_out() + back + give_back_body(rec) + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
+            + _set(f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]", f"Global.Int16[{rec.entrance}]")
+            + opcodes.run_sound_code(*_event.WARP_SOUND) + _region.field_to_var(_region.GLOB_UINT16, rec.room))
+
+
+def ask_body(win: dict, text_id: int, bodies, *, window: int = 1, flags: int = 128, actor=None) -> bytes:
+    """A window with rows and what each row does. ``win`` is written like a ``[[choice]]``; its last row does nothing,
+    and Cancel picks it."""
+    return (_choice.pre_choose(win)[0] + _choice._prompt_window(text_id, window, flags, actor)
+            + _choice.switch_on_choice(bodies))
+
+
+def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None) -> bytes:
+    """What the hub's menu does when the player picks ``story``. ``windows`` = :func:`pick_windows` for it, ``text_ids``
+    = where each of them landed in the room's text. It opens windows of its own, so a menu has to dispatch it with
+    :func:`ff9mapkit.content.choice.switch_on_choice`."""
+    def ask(name, bodies):
+        return ask_body(windows[name], text_ids[name], bodies, window=window, flags=flags, actor=actor)
+    begin = begin_body(story)
+    first_time = ask("begin", [begin, b""]) if "begin" in windows else begin
+    if not story.resume:
+        return first_time
+    again = [ask("again", [begin, b""])] if story.start_over else []
+    return _region.if_else(_region.cond_truthy(_region.GLOB_BOOL, story.record.under_way),
+                           ask("continue", [continue_body(story), *again, b""]), first_time)
+
+
+# ---------------------------------------------------------------- the way home from a save point
+def leave_body(place: Place, windows: dict, text_ids: dict, *, entrance: int = 0, **ask) -> bytes:
+    """The save point's row: ask, then go home. The hub puts the story away."""
+    return ask_body(windows["leave"], text_ids["leave"], [_event.warp(place.hub, entrance, fade=True), b""], **ask)
+
+
+# ---------------------------------------------------------------- the words
+#: Everything the player reads that the author did not write. ``[hub] words`` can replace each one.
+WORDS = {
+    "prompt": "Kupo! Which journey will you take?",
+    "stay": "Stay here, kupo...",
+    "begin": "Begin",
+    "continue": "Continue",
+    "start_over": "Start over",
+    "not_now": "Not now",
+    "again": "Begin it again from the start? Your place in it is lost.\nItems, gil and levels stay with you.",
+    "yes": "Yes, start over",
+    "no": "No",
+    "finished": " (finished)",
+    "save": "Save",
+    "home": "Go home",
+    "leave": "Go home now? You can come back to this place.",
+    "leave_fresh": "Go home now? This story starts from the beginning next time.",
+    "leave_yes": "Go home",
+    "leave_no": "Stay here",
+}
+
+
+def _window(prompt: str, *rows: str, default: int = 0) -> dict:
+    return {"prompt": prompt, "options": [{"text": r} for r in rows], **({"default": default} if default else {})}
+
+
+def pick_windows(story: Story, words: dict) -> dict:
+    """The windows :func:`pick_body` opens for ``story``, by name, each written like a ``[[choice]]``."""
+    out = {}
+    if story.blurb:
+        out["begin"] = _window(story.blurb, words["begin"], words["not_now"])
+    if story.resume:
+        again = [words["start_over"]] if story.start_over else []
+        out["continue"] = _window(story.name, words["continue"], *again, words["not_now"])
+        if again:
+            out["again"] = _window(words["again"], words["yes"], words["no"], default=1)
+    return out
+
+
+def leave_windows(story: Story, words: dict) -> dict:
+    """The window :func:`leave_body` opens."""
+    return {"leave": _window(words["leave" if story.resume else "leave_fresh"], words["leave_yes"], words["leave_no"])}
