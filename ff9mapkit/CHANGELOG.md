@@ -71,6 +71,8 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - **`ff9mapkit newgame <id>` and Point New Game here change the entry in use.** They always wrote one into
   `FF9CustomMap`, which did nothing while a hub's folder came first. `--retarget` is no longer needed for that. When
   another mod has its own version of the opening, they stop and say how to get in front of it.
+- `deploy-campaign` says at the end where New Game goes. It always said that New Game now lands in the campaign, with
+  `--no-warp` too, and right after a warning that New Game could not be set.
 - The Workspace no longer speaks of your own rooms as forks. The page of a journey made of your own campaigns said "Fork
   the arcs (2/2 forked)", and a room you made said "source: real field 0".
 - For somebody who has never deployed, the line beside the Deploy button now names what is open. It called a hub "Your

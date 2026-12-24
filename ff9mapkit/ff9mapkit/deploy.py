@@ -245,6 +245,20 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
     return None
 
 
+def _new_game_now(game, entry_id, entry_name, *, no_warp) -> str:
+    """Where New Game goes at the end of a campaign deploy, read back from the game's folders: the wiring only warns when
+    it cannot do its part, and the closing line promised the campaign's first room all the same."""
+    if no_warp:
+        return "New Game is unchanged"
+    have = newgame.entries(game)
+    if not any(field == entry_id for _folder, field, _loaded in have):
+        return "New Game was NOT changed (the WARNING above says why)"
+    first = next(((folder, field) for folder, field, loaded in have if loaded), None)
+    if first is not None and first[1] != entry_id:            # another mod's opening: the kit does not replace it
+        return f"New Game goes to {entry_name} (field {entry_id}) once its folder is loaded before {first[0]}"
+    return f"New Game now lands in {entry_name} (field {entry_id})"
+
+
 # --------------------------------------------------------------------------- campaign deploy
 def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
@@ -544,8 +558,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     out("   launcher rewrites FolderNames from Priorities at every Play click, reverting a one-key edit.")
     out(f"2. RELAUNCH the game ONCE -- these are NEW ids ({member_ids[0]}..{member_ids[-1]}); their")
     out("   FieldScene lines only register on a fresh launch (~ Reload alone won't register a new id).")
-    out(f"3. New Game {'is unchanged' if no_warp else f'now lands in {entry_name} (field {entry_id})'}.  "
-        f"~ -> Warp reaches any member.")
+    out(f"3. {_new_game_now(game, entry_id, entry_name, no_warp=no_warp)}.  ~ -> Warp reaches any member.")
     out(f"Then PLAYTEST and report.   revert: py {rev}")
     report.update(ok=True, rc=0)
     return report

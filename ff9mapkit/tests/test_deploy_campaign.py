@@ -472,6 +472,22 @@ def test_a_no_warp_deploy_never_installs_a_dists_new_game_entry(tmp_path):
     assert not any(p.exists() for p in newgame.override_paths(game / "FF9CustomMap-ng"))
 
 
+def test_the_last_step_does_not_promise_a_new_game_that_was_not_set(tmp_path, monkeypatch, capsys):
+    """The game has no New Game entry yet and its own script cannot be read: the deploy warned, and then closed with
+    "New Game now lands in" the campaign."""
+    def unreadable(**_kw):
+        raise OSError("p0data7.bin cannot be read")
+    monkeypatch.setattr(deploy.newgame.extract, "EventBundle", unreadable)
+    game = tmp_path / "game"
+    game.mkdir()
+    dist = _minimal_campaign(tmp_path, "FF9CustomMap-ng")
+    rep = deploy.deploy_campaign(dist, game=game, mod_folder="FF9CustomMap-ng", apply=True,
+                                 backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r")
+    out = capsys.readouterr().out
+    assert rep["ok"] is True and "WARNING: could not recreate the field-70 override" in out
+    assert "3. New Game was NOT changed" in out and "now lands in" not in out
+
+
 def test_the_plan_names_the_folder_it_installs_into(tmp_path, capsys):
     """`deploy-campaign --mod-folder X` printed the campaign's own folder on the InstallationPath line, while
     the install writes X (the test above)."""

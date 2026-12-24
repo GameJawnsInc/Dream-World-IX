@@ -572,6 +572,24 @@ def test_a_campaign_does_not_lean_on_an_entry_the_game_no_longer_loads(tmp_path,
     assert deploy.wire_new_game_after_install(game, 4100, MAIN, **kw) is None and len(said) == 1   # nothing left to do
 
 
+def test_the_end_of_a_campaign_deploy_says_where_new_game_goes(tmp_path, monkeypatch):
+    """Its last step always read "New Game now lands in" the campaign, also under a warning that New Game could not be
+    set. It is read back from the game's folders now."""
+    from ff9mapkit import deploy
+    def said(stack, no_warp=False, **entries):
+        game = _install(tmp_path / str(len(list(tmp_path.iterdir()))), monkeypatch, stack, entries=entries)
+        return deploy._new_game_now(game, 4100, "CAVE_ROOM1", no_warp=no_warp)
+
+    lands = "New Game now lands in CAVE_ROOM1 (field 4100)"
+    assert said([MAIN], FF9CustomMap=4100) == lands
+    assert said([HUB], FF9CustomMap=4100) == lands                  # not loaded yet: step 1 above it says to add it
+    assert said([MAIN], no_warp=True, FF9CustomMap=4100) == "New Game is unchanged"
+    for entries in ({}, {"FF9CustomMap": 4500}, {"FF9CustomMap": None}):
+        assert said([MAIN], **entries) == "New Game was NOT changed (the WARNING above says why)"
+    assert said(["Voices", MAIN], Voices=50, FF9CustomMap=4100) == (
+        "New Game goes to CAVE_ROOM1 (field 4100) once its folder is loaded before Voices")
+
+
 def _stock70():
     g = _install_game()
     try:
