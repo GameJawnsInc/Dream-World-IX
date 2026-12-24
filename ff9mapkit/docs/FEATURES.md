@@ -108,7 +108,7 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | Item/equipment tuning (`[[weapon]]`/`[[armor]]`/`[[item]]`) + menu text (`[[item_text]]`) | ✓ | field.toml | [FORMAT](FORMAT.md#weapon--armor--item--equip_bonus--tune-existing-item-stats-optional-repeatable) |
 | Custom playable characters (`[[playable]]`) — new roster id, own name/stats/kit, custom battle model, save-persistent — zero DLL; a bench flag (`available_when`) needs `s172`, and keeping a benched member through the story's party resets needs `s171` | ✓ | Editor's Playable form (kits in field.toml) | [Tutorial 15](tutorials/15-playable-character.md), [FORMAT](FORMAT.md#playable--a-brand-new-custom-playable-character), [`examples/thirteenth-character/`](../examples/thirteenth-character) |
 
-## Campaigns, journeys & the World Hub
+## Campaigns, journeys & the hub
 
 | Capability | | Where | Docs |
 |---|---|---|---|
@@ -118,7 +118,10 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | A campaign's script as data (`story.toml`: acts, scenes, lines, ATEs, path talks, changing lines) + `story lint` | ✓ | Maps ▸ Screenplay | [STORY_FILES](STORY_FILES.md) |
 | Read, edit and review a campaign's script (route, outline, scene pages, lines, details, keep / rework / cut verdicts, room text, problems) | ✓ | **Maps ▸ Screenplay** | [STORY_FILES](STORY_FILES.md) |
 | Multi-campaign journeys: links, seeds, per-journey tuning (`journeys.toml`) | ✓ | Play ▸ Build & Deploy | [JOURNEYS](JOURNEYS.md) |
-| Generated World-Hub selector field (New Game → pick a journey → seeded warp) | ✓ | Play ▸ Build & Deploy | [JOURNEYS](JOURNEYS.md) |
+| A hub: New Game → a room where the player picks a journey, which begins with its own party, story point and flags | ✓ | **Journey ▸ New Journey…** | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md) |
+| A hub to come home to: one save holds every story, each with *Continue* and *Start over*, and doors, scenes and save points lead back (`to = "hub"`, `then_warp = "end"`) | ◐ | Journey page · the forms' field-id boxes | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md#the-way-home) |
+| How a story starts, on a card in its campaign (`[journey]`: party, story point, flags) | ◐ | right-click ▸ **How the story starts…** | [JOURNEYS](JOURNEYS.md#how-a-story-starts-the-card) |
+| The hub as a room of your own, with the menu on anybody in it (`[journey_menu]`); an older hub becomes one with `convert-journey` | ◐ | Editor's Journey menu form · **Make this hub a home…** | [FORMAT](FORMAT.md#journey_menu-optional-repeatable--the-menu-of-a-hub) |
 | FF9 reference-arc scaffold (`reference-arcs` — the disc-1 spine as a fork playbook) | ✓ | CLI only | [JOURNEYS](JOURNEYS.md) |
 | Reversible deploys, New Game wiring and a zip for players (`deploy`, `deploy-campaign`, `deploy-journey`, `newgame`, `build-all --newgame`, `pack`) | ✓ | **Play ▸ Build & Deploy** (F9 deploys; Wire New Game entry; Package (zip)…) | [S7](tutorials/s7-package-a-campaign.md), [tutorials 04–05](tutorials/README.md) |
 | Story-flag scopes: field / campaign / journey, with lint-enforced disjointness | ✓ | automatic at build | [GLOBAL_RESOURCES](GLOBAL_RESOURCES.md) |

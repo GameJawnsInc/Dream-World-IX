@@ -183,7 +183,7 @@ extra (UnityPy).
 | `build <field…>` | Compile project(s) into a Memoria mod (`--out`, `--mod-name`, `--author`). |
 | `lint <field>` | Every offline validator in one pass (schema, flags, geometry, layers, camera). |
 | `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). `--moguri both` makes one zip for players with Moguri Mod and one for players without, which a mod with forked rooms needs. |
-| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. |
+| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. A hub's room goes only with its own `--id`, `--name` and the hub's `--mod-folder`; without them the command prints the line to type. |
 | `export-art [target]` | Assemble a field's background PNGs offline (`--all`, `--composite`). |
 | `repaint-native <fork>` | Unpack a native fork's atlas into repaintable layers; `--pack` re-packs seamlessly. |
 
@@ -211,7 +211,7 @@ extra (UnityPy).
 | `new-campaign <dir>` / `add-field <camp>` | Create an empty campaign / add a member: a blank room (`--name`), a fork of a real field (`--source`), or a field you already made, at its own id (`--existing <field.toml>`). |
 | `build-all <camp>` / `lint-campaign <camp>` | Compile / check a `campaign.toml` and its rooms. `lint-campaign` checks each room as the build does and follows the doors in the rooms' own files. `build-all --newgame` also writes the New Game entry into the output folder, so a zip of it starts New Game in the campaign. |
 | `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) in one verified transaction. Dry-run unless `--apply`. |
-| `new-hub <dir>` | Make a hub for your stories: a `journeys.toml` with a row for each `--story FOLDER`, and the room where the player picks one and comes back to (`--name`, `--id`, `--borrow-bg PICTURE`). `<dir>` is the folder that holds your campaigns' folders. |
+| `new-hub <dir>` | Make a hub for your stories: a `journeys.toml` with a row for each `--story FOLDER`, and the room they start from and lead back to (`--name`, `--id`, `--borrow-bg PICTURE`). `<dir>` is the folder that holds your campaigns' folders. |
 | `gen-hub <journeys>` | Generate the hub alone, from the `[hub]` table of a `journeys.toml` whose hub is not a room of yours. |
 | `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the journey, then write its hub field. |
 | `convert-journey <journeys>` | Make the hub a home: move how each story starts out of the `journeys.toml` onto a card in its campaign, and the generated hub into a room of yours. Shows what it would do; `--apply` changes the files and keeps the old ones beside them. |
@@ -353,7 +353,7 @@ encounter, environment, marker, and minimap commands are stock-engine)*
 | `story-seed` | Emit a `[startup]` block seeding only the story bits a field reads, at a target beat. |
 | `floorplan` | Compose a hand-drawn multi-room `floorplan.json` into a wired dungeon. |
 | `verify-build` | What a built or installed mod folder is, and whether its files still match the build that wrote them. |
-| `fetch-assets` | Re-make a campaign's game-derived member files from your own install, without touching the authored tomls. |
+| `fetch-assets` | Re-make a campaign's game-derived member files from your own install, without touching the authored tomls. With the `.field.toml` of one room that borrows a picture: get that picture's camera and floor. |
 
 **Battle, sound and summons (more)**
 

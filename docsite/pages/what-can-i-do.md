@@ -2,9 +2,9 @@
 
 Every card below is one thing the toolkit can put in your mod: what it gives you, the couple of
 steps that try it in the Workspace, and where to go deeper. (A few deep features are still set by
-adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven except the summon transplant and co-op, which are
-marked experimental. Browse the whole list, or
-press **Shuffle** for a random card — again for another.
+adding a block to the field's `field.toml` in a text editor; those cards say so.) All of it is in-game proven except the
+summon transplant and co-op, which are marked experimental, and the home for your stories, which is not played yet.
+Browse the whole list, or press **Shuffle** for a random card — again for another.
 
 <p class="wcid-bar">
 <button id="wcid-shuffle" type="button">Shuffle — show me one</button>
@@ -96,6 +96,16 @@ zip a friend drops into their FF9 install, no toolkit on their machine.
 **Package (zip)…**.
 
 **Go deeper:** [S7 — Package a campaign](ff9mapkit/docs/tutorials/s7-package-a-campaign.md).
+
+## A home for your stories
+
+**You get:** a hub — the room your stories start from and lead back to. One save holds all of them, and each goes
+on where the player left it. Not played in the game yet.
+
+**Try it:** **Journey → New Journey…** → check your campaigns → give a room of each a gateway to `hub` →
+**Build / Deploy journey**.
+
+**Go deeper:** [S8 — Give your stories a hub](ff9mapkit/docs/tutorials/s8-give-your-stories-a-hub.md).
 
 ## A real save point
 

@@ -1,14 +1,14 @@
 ---
 name: building-ff9-campaigns
-description: Assemble multi-field FF9 campaigns and multi-campaign journeys / a World Hub, and wire the New Game entry. Use for `import-chain` (`--whole-zone` / `--ids` to scope one story-state visit), `build-all`/`lint-campaign`/`new-campaign`/`add-field`/`deploy-campaign`, `gen-hub`/`lint-journey`/`assemble-journey`/`deploy-journey`, `reference-arcs`, or `newgame`. Covers `import-chain` door-walk misses ~41% -> `--whole-zone`; a place's revisits are separate id clusters -> `--ids 100-117` forks one visit, not all 48 screens; `deploy-campaign` wholesale-replaces its mod folder (everything else in it is lost) and points New Game at its own entry; journey single-folder merge must concatenate EVERY root `*Patch.txt`; `reference-arcs` scaffolds a PLAN not a one-click rebuild; New Game lands via the stock field-70 `Field(<id>)` override (target must be a registered field). For forking a single field see `forking-ff9-fields`; for deploy mechanics see `deploying-ff9-mods`.
+description: Assemble multi-field FF9 campaigns, journeys, and the hub they start from and come home to, and wire the New Game entry. Use for `import-chain` (`--whole-zone` / `--ids` to scope one story-state visit), `build-all`/`lint-campaign`/`new-campaign`/`add-field`/`deploy-campaign`, `new-hub`/`convert-journey`/`gen-hub`/`lint-journey`/`deploy-journey`, a `[journey]` card, `[journey_menu]`, `reference-arcs`, or `newgame`. Covers `import-chain` door-walk misses ~41% -> `--whole-zone`; a place's revisits are separate id clusters -> `--ids 100-117` forks one visit, not all 48 screens; `deploy-campaign` wholesale-replaces its mod folder (everything else in it is lost) and points New Game at its own entry; journey single-folder merge must concatenate EVERY root `*Patch.txt`; `reference-arcs` scaffolds a PLAN not a one-click rebuild; New Game lands via the stock field-70 `Field(<id>)` override (target must be a registered field). For forking a single field see `forking-ff9-fields`; for deploy mechanics see `deploying-ff9-mods`.
 ---
 
 > Thin router — link the canonical doc (Layer 3) and the memory recipe (Layer 2); do NOT recopy opcode tables, TOML schemas, or coast laws — those live once in docs/ and memory/ and would rot if forked here.
 
 # Building FF9 Campaigns
 
-Multi-field campaigns (`campaign.toml`), multi-campaign journeys (`journeys.toml`), the World Hub
-selector, and New-Game wiring. A NEW place of rooms made from scratch (its premise, rooms, doors, art, scenes)
+Multi-field campaigns (`campaign.toml`), multi-campaign journeys (`journeys.toml`), the hub that
+offers them, and New-Game wiring. A NEW place of rooms made from scratch (its premise, rooms, doors, art, scenes)
 is planned with `planning-ff9-zones`. For forking/authoring a SINGLE field, use the `forking-ff9-fields`
 skill; for mod-folder / id-band / test-slot deploy mechanics, use `deploying-ff9-mods`.
 
@@ -31,7 +31,7 @@ wholesale mod-folder replace — never a per-id merge). Canonical doc + worked I
 
 ## Journey assembly + the single-folder merge
 
-`gen-hub` (emit the selector field from a `journeys.toml`) · `lint-journey` · `assemble-journey` ·
+`new-hub` (a `journeys.toml` + the hub's room) · `lint-journey` (`--graph`) ·
 `deploy-journey` (dry-run playbook by default; `--apply` one-shot). Cross-campaign links auto-wire
 from the forks' real `.eb` seams — a journey needs ZERO `[[journey.link]]` rows; both link modes
 are proven: `field_remap` (a `Field()` seam retargeted) and `worldmap_inject` (an overworld
@@ -40,12 +40,26 @@ the merge MUST concatenate EVERY root `*Patch.txt` (copying `ForkDonorPatch.txt`
 instead of concatenating broke the fork-donor engine gates). Schema: `ff9mapkit/docs/JOURNEYS.md`;
 merge recipe + live-fix: read memory [[project-ff9-journey-single-folder]].
 
-## World Hub
+## The hub is a home
 
-New Game -> hub (a journey-selector field) -> verbatim forks. The hub is thin: select -> seed ->
-warp; its folder is highest-priority and owns the field-70 override. Read
-[[project-ff9-world-hub]] — it also carries the fade-before-`Field()` warp rule and the
-vehicle-field seam edge case (a `WorldMap` op in a nav-menu func is NOT a walk-out boundary).
+New Game -> hub -> a story -> back to the hub; one save holds every story. The hub is a ROOM
+(`[hub] room` in `journeys.toml`) with a `[journey_menu]` in it; its folder is highest-priority and owns
+the field-70 override. What to know before you touch one (schema: `ff9mapkit/docs/JOURNEYS.md`):
+
+- **How a story starts is its card**, `[journey]` in the first campaign's `campaign.toml`. The row in
+  `journeys.toml` is only `campaigns = [...]`, and **its place in the file is its place in the save**: add
+  rows at the end.
+- **Ways home** (`to = "hub"` / `"end"`, `warp`, `then_warp`, the *Go home* row at a `[[savepoint]]`) open
+  only for a player who picked the story in the hub. A `~` warp into the story is not that.
+- **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
+  flags, and a save has one set of them.
+- The save record is `ff9mapkit/home.py`; `tests/_playthrough.py` plays whole hubs without the game. In
+  the game it is NOT proven yet.
+- **The older form still works:** a row with an `entry` (select -> seed -> warp, from the start each time)
+  under a generated hub (`gen-hub`). `convert-journey` turns one into the above.
+
+Read [[project-ff9-world-hub]] for the generated hub — it also carries the fade-before-`Field()` warp rule
+and the vehicle-field seam edge case (a `WorldMap` op in a nav-menu func is NOT a walk-out boundary).
 
 ## reference-arcs (a plan)
 
@@ -83,7 +97,8 @@ collision rules). The allocation-band table lives in `ff9mapkit/docs/GLOBAL_RESO
 ## Additional resources
 
 - `ff9mapkit/docs/CAMPAIGN_IMPORT.md` — import-chain / build-all / deploy-campaign, schema + worked example.
-- `ff9mapkit/docs/JOURNEYS.md` — the `journeys.toml` schema + the assembler reference.
+- `ff9mapkit/docs/JOURNEYS.md` — the hub, the cards, the ways home, the `journeys.toml` schema.
+- `ff9mapkit/docs/tutorials/s8-give-your-stories-a-hub.md` (Workspace) and `05-journey.md` (command line).
 - `ff9mapkit/docs/GLOBAL_RESOURCES.md` — global id/flag namespaces + the kit's allocation bands.
 - Memory: [[project-ff9-import-chain-coverage]], [[project-ff9-journey-single-folder]],
   [[project-ff9-new-game-entry]], [[project-ff9-first-continent-proposal]].

@@ -226,6 +226,12 @@ entry_field     = "IC_ENT"            # the member New Game lands in (§5.3)
 entry_entrance  = 0                   # the arrival entrance the entry field's player init switches on
 # verbatim      = true                # written by import-chain --verbatim: members ship their donor's whole .eb
 
+# Optional, by hand or in the Workspace: how the story starts (JOURNEYS.md, "How a story starts"). It holds for a
+# New Game into this campaign and for a hub that offers it. import-chain keeps it when you fork again.
+[journey]
+party    = ["Zidane", "Vivi", "Steiner", "Garnet"]
+scenario = "Ice Cavern"                # the story point: a number, or the name of a place
+
 # Members, id-sorted. A fresh fork assigns id = id_base + BFS index.
 [[field]]
 name   = "IC_ENT"
@@ -381,7 +387,7 @@ The §4.2 allocation is **index-based** (`id = id_base + BFS-index`, flag window
 
 `--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (can't carry → later windows shift), or a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
 
-**Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's `flag_base` in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine). Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
+**Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's `flag_base` in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine). The deploy notices: it compares the new numbers with those of the mod in the game (`stamp.py`), stops, and goes on only with `--reflow-flags`, or after a question in the Workspace. Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
 
 ---
 

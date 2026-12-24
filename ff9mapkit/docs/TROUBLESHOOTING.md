@@ -243,6 +243,21 @@ build left files in a campaign: delete the `dist` folder of each campaign it nam
 
 ---
 
+### A door, a scene or a save point doesn't lead back to the hub
+
+**Symptom.** A gateway with `to = "hub"` stays shut, a last scene with `then_warp = "end"` ends where it
+is, or a save point has no *Go home* row. Or the hub offers *Begin* for a story you were just in.
+
+**Cause.** These ways home open only for a player who picked the story in the hub. A player who got into
+the room with **~ → Warp to field**, by a New Game of that campaign alone, or with a save from before the
+hub had the story, is in none of its stories as far as the hub knows.
+
+**Fix.** Warp to the hub (its field id is 4600, unless you chose another), talk to whoever has the menu
+there, and pick the story. If the story is not in that menu, deploy the whole journey again: that puts in
+the row and the rooms it leads to.
+
+---
+
 ### A `Memoria.ini` `FolderNames` edit keeps reverting
 
 **Symptom.** A hand edit to `FolderNames` looks fine, then silently reverts at the next Play

@@ -296,7 +296,8 @@ prompt = "Active Time Event"   # the menu title
 mode = 1                        # ATE(mode): 1 = Blue, shows while the player has control (the default)
 options = [
   { text = "What's Vivi up to?", reply = "Vivi is out shopping!" },   # reply = a narration window
-  { text = "And Steiner?",       warp = 555 },                        # or warp to a cutscene field (hub->dest)
+  { text = "And Steiner?",       warp = 555 },                        # or warp to a cutscene field (hub->dest); in a
+                                                                       #   story of a journey hub also "hub" / "end"
   { text = "The bells",          warp = 556, requires_flag = "bells_down" },   # a row that waits: a [[flag]] name or an index
   { text = "Leave" },                                                  # last row = B-cancel
 ]

@@ -37,7 +37,7 @@ These sections have dedicated forms in the editor:
 
 > **Field**, **Player & entry**, **Dialogue**, **Encounter**, **Music**, **Cutscene**, **Party**,
 > **Startup beat**, **NPCs**, **Props**, **Gateways**, **Events**, **Surfaces**, **Chests**,
-> **Flags**, **Markers**, **Choices**, **Effects (SPS)**, and **Playables**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
+> **Flags**, **Markers**, **Choices**, **Journey menu**, **Effects (SPS)**, and **Playables**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
 > tables also have modal editors at campaign and journey scope.
 
 Every **other** documented section is authored **directly in TOML** (by hand or in your editor of
@@ -77,12 +77,19 @@ Use the terminal ([CLI.md](CLI.md)) for:
 effects all have Workspace panels: the Import tab, the Build & Deploy tab, and the **Sounds** tab.
 `audio-import`'s loop-point and quality options are still terminal-only.)
 
-### Custom hub art is set in the TOML, not the dialog
+### A hub's own words are set in `journeys.toml`, not in a form
 
-The **New Journey → World Hub** dialog takes the hub's background as a single free-text "borrow a
-real field" value (a FBG/MAPID like `N11_HUT`). Fuller custom hub art — setting the hub field's
-`area` and `borrow_field` explicitly — is done by editing the generated `journeys.toml` afterward.
-See [`JOURNEYS.md`](JOURNEYS.md).
+The Workspace edits a hub's room, its menu, and how each story starts. Two things have no form yet: the
+words the kit puts around the stories (*Begin*, *Continue*, *Go home*), and the switch that takes *Go
+home* out of their save points. They are `words` and `savepoints` under `[hub]`. See
+[`JOURNEYS.md`](JOURNEYS.md#which-stories-the-hub-offers-journeystoml).
+
+### Stories of one hub share items, gil and levels
+
+One save holds every story of a hub. Each keeps its own place, party, story point, story flags and
+saved tables. Items, equipment, gil, levels and learned abilities belong to the whole save, so what the
+player earns in one story comes along into the next. *Start over* closes a story's chests again but
+takes nothing away. The whole list: [`JOURNEYS.md`](JOURNEYS.md#what-a-save-holds).
 
 ### A dialogue edit can be "(saved)" yet still show the old line in-game (text-block shadow)
 

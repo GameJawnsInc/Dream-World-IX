@@ -82,7 +82,7 @@ the bench, and bone-mapped eidolons. The full list, with what each needs:
 ### Read next
 
 - **[SETUP.md](SETUP.md)** — install, first launch, a tour of the Workspace, the edit → deploy → play loop.
-- **[Tutorials](ff9mapkit/docs/tutorials/README.md)** — the core track (S1–S7) builds one mod step by
+- **[Tutorials](ff9mapkit/docs/tutorials/README.md)** — the core track (S1–S8) builds one mod step by
   step in the Workspace; standalone tutorials cover campaigns, battles, models, the overworld and co-op.
 - **[FEATURES.md](ff9mapkit/docs/FEATURES.md)** — the full capability list.
 - **[Troubleshooting](ff9mapkit/docs/TROUBLESHOOTING.md)** · **[Known issues](ff9mapkit/docs/KNOWN_ISSUES.md)**

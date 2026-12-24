@@ -186,7 +186,8 @@ steps = [
 Other things a scene can do:
 
 - Without a cast it is narration only: lines, waits and flag changes.
-- It can end by moving the player to another field. Set **Then warp to field** in **Settings**.
+- It can end by moving the player to another field. Set **Then warp to field** in **Settings**. In a story that a
+  [hub](s8-give-your-stories-a-hub.md) offers, `end` there sends the player home and marks the story as finished.
 - It can have several actors, the player included. Pick the actor of each step in **Who:**. A spoken
   line points its window at that actor.
 - Two steps can happen at once. Tick **Runs together with the previous step** on a walk, route,

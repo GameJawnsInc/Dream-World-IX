@@ -69,13 +69,17 @@ A `[[flag]]` is just a name→bit alias on the ONE global array. Table quoted ve
 
 > **Correctness rule** (`lint_manifest` enforces): a journey-global flag index must be in the safe band `[FIRST_SAFE_FLAG 8712, CHOICE_SCRATCH_FLOOR)` AND **ABOVE every journey's campaign windows** (`>= flag_high`) so it can't alias a member's auto once-flag.
 
+In a `journeys.toml` with stories the hub remembers (rows without an `entry`), it must also lie BELOW the hub's records, which
+take the top of the lane: `home.floor(n)`, `ff9mapkit/docs/GLOBAL_RESOURCES.md` ("What a hub remembers").
+
 > **campaign-shared is the workhorse** (a campaign is a self-contained arc; cross-arc progression usually rides the scenario counter); reach for journey-global only for a flag genuinely read across campaigns.
 
 A `[journey.seed] flags` entry uses the `[startup]` DICT format `[{ flag = "name", value = 1 }]`, NOT a bare name list. The
-hub's menu writes them once, at the pick (`ff9mapkit/docs/JOURNEYS.md`, "The starting state"); a field's own `[startup]` runs at
-every entry.
+hub's menu writes them once, at the pick (`ff9mapkit/docs/JOURNEYS.md`, "Rows with an `entry`"). A story with a card says the same
+in its `[journey] flags`, and its first room writes them once, when the story begins. A field's own `[startup]` runs at every
+entry.
 
 ## Pointers
 
 - Memory: `project-ff9-story-flags.md` (heap map + census + scopes + propagation bugs), `project-ff9-npc-on-verbatim.md` (chest flags on verbatim forks).
-- Docs: `ff9mapkit/docs/JOURNEYS.md` ("Journey-global story flags"), `ff9mapkit/docs/GLOBAL_RESOURCES.md`.
+- Docs: `ff9mapkit/docs/JOURNEYS.md` ("Story flags for all campaigns"), `ff9mapkit/docs/GLOBAL_RESOURCES.md`.

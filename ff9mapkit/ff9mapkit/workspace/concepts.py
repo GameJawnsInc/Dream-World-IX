@@ -172,7 +172,7 @@ _CARDS = [
             "merged at build time by entity name; a field.toml with no scene sibling builds fine.",
             ("field.toml", "scene.toml", "scene toml", "field toml")),
     Concept("world-hub", "World Hub",
-            "The room where the player picks one of your stories, and comes back to. Its menu starts a story, goes on "
+            "The room your stories start from and lead back to. Its menu starts a story, goes on "
             "with one where the player left it, and marks the finished ones; one save holds them all.",
             "a room with a [[journey_menu]] beside a journeys.toml. A door, a menu row or a scene that leads to hub "
             "or end takes the player back there.",

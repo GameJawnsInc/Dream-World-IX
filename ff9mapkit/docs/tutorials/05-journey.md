@@ -2,111 +2,162 @@
 
 ```toml
 [tutorial]
-goal = "Put campaigns behind a World Hub menu and start New Game there."
+goal = "Put a campaign into a hub, the room that stories start from and lead back to, and start New Game there."
 requires = ["game", "assets"]
 ```
 
-> **This is the command-line route.** [07 — Fork FF9 in the Workspace](07-gui-journey.md) builds a
-> journey in the Workspace. Use this page if you want to script it.
+> **This is the command-line route.** [S8 — Give your stories a hub](s8-give-your-stories-a-hub.md) does the same in
+> the Workspace. Use this page if you want to script it.
 
-A **journey** is one or more campaigns the player goes through in order. The kit generates a
-**World Hub** for your journeys: a field with a menu where New Game can start. The player picks a
-journey, the hub sets its starting state, and the player is warped in. One `journeys.toml` describes
-the hub and the journeys.
+A **journey** is a story the player can start. A **hub** is the room they pick one in and come back to. One
+`journeys.toml` lists the stories and names the hub's room. This page takes the Ice Cavern campaign of
+[tutorial 04](04-campaign.md) and makes it a story in a hub.
 
-**Prerequisites:** at least one built campaign or verbatim fork
-([tutorial 04](04-campaign.md) / [01](01-first-fork.md)). Schema reference:
+> **Not played yet:** the hub's memory of each story, its *Continue* and the ways back are checked without the game so
+> far.
+
+**Prerequisites:** a campaign ([tutorial 04](04-campaign.md)). The reference for all of this is
 [JOURNEYS.md](../JOURNEYS.md).
 
-## 1. Write `journeys.toml`
+## 1. Make the hub
 
-The smallest version has a hub and one `[[journey]]` block per menu row. `entry` is a field id you have
-deployed:
+```powershell
+ff9mapkit new-hub campaign --name MY_HUB --story ice
+```
+
+`campaign` is the folder that holds your campaigns' folders, and `ice` is one of them. The command writes two files:
+
+- `campaign\journeys.toml` lists the stories.
+- `campaign\MY_HUB\my_hub.field.toml` is the hub's room: Mognet Central, with a moogle to walk as and Stiltzkin to talk
+  to. It is a field project like any other, so you can change all of it.
+
+Repeat `--story` for each story. Two folders behind one `--story` are played as one, in that order. `--borrow-bg` takes
+another room of the game as the hub's picture (`ff9mapkit list-fields` has their names), and `--id` gives the hub another
+field id than 4600.
+
+## 2. Say how the story starts
+
+Add a `[journey]` table to `campaign\ice\campaign.toml`:
 
 ```toml
-[hub]
-name         = "WORLD_HUB"
-id           = 4500
-borrow_bg    = "GRGR_MAP420_GR_CEN_0"   # a real room as the backdrop (any area >= 10 field)
-area         = 21
-borrow_field = 950                      # the field the backdrop belongs to (camera source)
-prompt       = "Which journey will you take?"
-stay_text    = "Stay here."             # the trailing cancel row
-player_model = 220                      # walk the hub as a moogle
-player_spawn = [404, 127]               # where you stand on this backdrop's floor...
-narrator_pos = [600, 127]               # ...and the narrator, at least 152 units away or you block each other
-
-[[journey]]
-id    = "ice"
-name  = "The Ice Cavern"
-entry = 4100                            # where it warps: a campaign's entry field or a single fork
-set_scenario = 2500                     # optional: story progress set before the warp (2500 = Ice Cavern)
+[journey]
+name     = "The Ice Cavern"                          # its row in the hub's menu
+blurb    = "The only way out of the Mist."           # a text before it begins
+party    = ["Zidane", "Vivi", "Steiner", "Garnet"]   # the whole party
+scenario = "Ice Cavern"                              # the story point
 ```
 
-A journey through several campaigns adds `campaigns = [...]`, and it can have a `[journey.seed]` block
-(starting party, items and story progress). The hub sets the story progress and the party once, when the
-player picks the journey.
+`scenario` is the name of a place, or a number. Every key is optional. Without the table the story starts with Zidane
+alone, at the beginning of the game's story. It starts in the campaign's `entry_field`.
+[JOURNEYS.md](../JOURNEYS.md#how-a-story-starts-the-card) has the other keys.
 
-Rooms you made lead from one campaign to the next through an ordinary door: a `[[gateway]]` whose `to` is the
-id of a room in the other campaign. In forked regions the game's own warps between the campaigns connect
-themselves at deploy, and a `[[journey.link]]` row is only for sending one somewhere else. See
-[JOURNEYS.md](../JOURNEYS.md#how-one-campaign-leads-to-the-next).
+## 3. Give it a way back
 
-The kit can also write a starting file that follows FF9's disc 1 story:
+The cavern's exit leads to field 312, which you didn't fork, so the fork left that door out. Make it the end of the story
+instead. In `campaign\ice\IC_XIT\IC_XIT.field.toml`, find the `SEAM` comment about field 312, take the `# ` off the four
+lines of the `[[gateway]]` under it, and change its `to`:
+
+```toml
+to = "end"
+```
+
+Where a file has no such comment, write the `[[gateway]]` yourself, with a `zone` on the spot where the player should leave
+([FORMAT](../FORMAT.md#gateway-optional-repeatable)).
+
+`"end"` sends the player home and marks the story as finished. `"hub"` sends them home with the story still open. Both work
+as the target of a door, of a menu row (`warp`) and of a scene (`then_warp`). A
+[`[[savepoint]]`](../FORMAT.md#savepoint-optional-repeatable) in a room of the story has a *Go home* row by itself.
+
+They only work for a player who came from the hub. Deployed without one, the campaign plays as before, with that exit
+shut.
+
+## 4. Check it
 
 ```powershell
-ff9mapkit reference-arcs             # list the 12 regions and the field each one starts from
-ff9mapkit reference-arcs --emit .    # write ./journeys.toml; the commands to fork each region are at its top
-ff9mapkit reference-arcs --reconcile journeys.toml   # after forking: fill in the field the journey starts in
+ff9mapkit lint-journey campaign\journeys.toml --graph
 ```
 
-## 2. Validate and generate the hub
+`lint-journey` checks every campaign's fields as the build does, that the doors and links lead to real fields, and that no
+two campaigns use the same field ids, field names or story flags. `--graph` adds how each story starts, and which rooms
+lead back to the hub.
+
+## 5. Deploy
 
 ```powershell
-ff9mapkit lint-journey journeys.toml                        # check the file
-ff9mapkit assemble-journey journeys.toml --extract-camera   # check it, then write hub.field.toml
+ff9mapkit deploy-journey campaign\journeys.toml                         # dry run
+ff9mapkit deploy-journey campaign\journeys.toml --apply --newgame hub   # install
 ```
 
-`lint-journey` checks every campaign's fields as the build does, that the doors, entries and links lead to
-real fields, and that no two campaigns use the same field ids, field names or story flags. All installed
-mods share one set of ids.
-
-`--extract-camera` copies the backdrop's camera from your game into the kit's cache. The hub needs it to
-build. `deploy-journey --apply` does this for you.
-
-## 3. Deploy
-
-```powershell
-ff9mapkit deploy-journey journeys.toml                            # dry run: prints the steps
-ff9mapkit deploy-journey journeys.toml --apply --newgame hub      # install, and start New Game in the hub
-```
-
-The deploy installs every campaign in a journey's `campaigns` list, connects them, then builds and
-installs the hub. The journey above has no `campaigns`. It points at a field you have already deployed
-(tutorial 04 with `--apply`), so the deploy installs only the hub.
+The dry run prints the steps. With `--apply`, the deploy builds everything before it changes your game. Then it installs every campaign into its own mod folder and
+the hub into one of its own, `FF9CustomMap-my_hub`. One revert script undoes all of it.
 
 A plain `--apply` leaves New Game alone:
 
 - `--newgame hub` starts New Game in the hub.
-- `--newgame entry` skips the menu and starts in the journey's entry field, which then sets the journey's
-  starting state itself. It works only when the file has a single journey.
+- `--newgame entry` skips the hub and starts in the story itself. It works only when the file has a single journey.
 
 Add the mod folders it prints to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`. Keep
 the printed order, with the hub's folder first, and use the same order in both lists. The launcher
 rewrites `FolderNames` from `Priorities`. Then relaunch the game.
 
-To put the whole journey in one mod folder, add `--single-folder`, with a folder name after it if you
-want to choose one.
+To put everything into one mod folder, add `--single-folder`, with a folder name after it if you want to choose one.
 
-## 4. Verify
+After that, a change to the hub's room needs only that room:
 
-Start New Game. You should arrive in the hub, and its menu should list each journey. Picking one takes
-you to its entry field.
+```powershell
+ff9mapkit deploy campaign\MY_HUB\my_hub.field.toml --id 4600 --name MY_HUB --mod-folder FF9CustomMap-my_hub --apply
+```
+
+## 6. Verify
+
+Start New Game. You should arrive in the hub as a moogle. Talk to Stiltzkin: his menu lists each story, and picking one
+takes you to its first room. Walk through the cavern to its exit. You are in the hub again, the story is marked as
+finished, and picking it offers *Continue* and *Start over*.
 
 To point New Game somewhere else later without deploying again, use `ff9mapkit newgame <id>`. It changes
 the entry the game reads now, which is in the hub's mod folder.
 
+## Other stories a hub can offer
+
+### A room that is installed already
+
+Such a room, a single fork for example, has no campaign. Give it a row with an `entry` in `journeys.toml`. Every pick
+then starts it from the beginning:
+
+```toml
+[[journey]]
+id    = "dali"
+name  = "The Village of Dali"
+entry = 4200                 # the field id of the room
+set_scenario = 2600          # the story point
+```
+
+[JOURNEYS.md](../JOURNEYS.md#rows-with-an-entry) has the other keys of such a row.
+
+### Several campaigns as one story
+
+Rooms you made lead from one campaign to the next through an ordinary door. In forked regions the game's own warps
+connect themselves at deploy. [JOURNEYS.md](../JOURNEYS.md#how-one-campaign-leads-to-the-next) says how.
+
+### FF9's own story, region by region
+
+The kit writes a starting file that follows disc 1. It has a generated hub and one journey through 12 regions:
+
+```powershell
+ff9mapkit reference-arcs                             # list the regions
+ff9mapkit reference-arcs --emit .                    # write ./journeys.toml
+ff9mapkit reference-arcs --reconcile journeys.toml   # after forking them
+```
+
+The commands to fork each region are at the top of the new file. `--reconcile` then fills in the field that the journey
+starts in.
+
+### A file from before the hub was a home
+
+`ff9mapkit convert-journey journeys.toml` shows what it would change, and `--apply` does it.
+[JOURNEYS.md](../JOURNEYS.md#make-an-older-hub-a-home) says what becomes of each part.
+
 ## Next
 
-- Fork several regions and build a journey in the Workspace: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
-- Story flags shared by a whole journey, and starting states: [JOURNEYS.md](../JOURNEYS.md)
+- Fork several regions and play them as one journey, in the Workspace: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
+- What one save holds, and story flags that several campaigns share: [JOURNEYS.md](../JOURNEYS.md)

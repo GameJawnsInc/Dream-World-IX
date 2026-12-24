@@ -8,7 +8,8 @@ requires = ["game", "gui", "assets"]
 
 On this page you copy the opening of *Final Fantasy IX* into a mod, change one line of its dialogue,
 install it and play it, all in the Workspace. A copied region is called a **campaign**. Campaigns
-played one after another make a **journey**.
+played one after another make a **journey**. To let the player choose between stories of your own, see
+[S8 — Give your stories a hub](s8-give-your-stories-a-hub.md) instead.
 
 **Starting from:** Dream World IX installed and set up ([SETUP.md](../../../SETUP.md)), with its engine
 patches. Copied fields need the patches to behave like the originals. The installer adds them by default.

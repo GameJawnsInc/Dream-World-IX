@@ -108,18 +108,11 @@ Before you share the zip:
 - **Verbatim forks need the Dream World IX engine** to look and behave fully like the original
   (letterboxing, some after-battle fixes). Point your players at [ENGINE.md](../ENGINE.md).
 
-The core track ends here. Your mod has connected rooms, an NPC, a chest that remembers being opened,
-a cutscene, music, battles and a New Game entry. Two common features it doesn't use are save points
+Your mod is complete now: connected rooms, an NPC, a chest that remembers being opened, a cutscene, music,
+battles and a New Game entry. Two common features it doesn't use are save points
 ([SAVEPOINT.md](../SAVEPOINT.md)) and dialogue choices ([tutorial 08](08-dialogue-cutscene.md)).
 
-## Where to next
+## Next
 
-- [Fork a larger part of FF9](07-gui-journey.md) (tutorial 07).
-- [Make a field with your own art](03-original-art-field.md) (tutorial 03).
-- [Edit a character model](10-custom-model.md) (tutorial 10) or
-  [add a playable character](15-playable-character.md) (tutorial 15).
-- [Make a battle background](09-battle-background.md) (tutorial 09).
-- [Put a continent on the world map](16-custom-continent.md) (tutorial 16).
-- [Give NPCs behavior, or build a minigame](../BEHAVIOR.md) (reference, no tutorial yet).
-- [Do the core track from the terminal](c1-cli-fork-edit-deploy.md) (C1).
-- [Look up `field.toml`](../FORMAT.md), block by block.
+- [S8 — Give your stories a hub](s8-give-your-stories-a-hub.md): start New Game in a room that your stories
+  start from and lead back to.

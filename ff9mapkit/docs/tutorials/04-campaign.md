@@ -114,5 +114,5 @@ bundle, **~ → Go → Warp to field** takes you to any of the forked fields.
 
 ## Next
 
-- Put campaigns behind a menu the player picks from: [05 — Assemble a journey](05-journey.md)
+- Put it into a hub, the room that stories start from and lead back to: [05 — Assemble a journey](05-journey.md)
 - What a fork does and doesn't reproduce: [FORK_FIDELITY.md](../FORK_FIDELITY.md)

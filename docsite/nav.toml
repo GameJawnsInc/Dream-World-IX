@@ -17,6 +17,7 @@ pages = [
   "ff9mapkit/docs/tutorials/s5-cutscene-and-music.md",
   "ff9mapkit/docs/tutorials/s6-encounters.md",
   "ff9mapkit/docs/tutorials/s7-package-a-campaign.md",
+  "ff9mapkit/docs/tutorials/s8-give-your-stories-a-hub.md",
   "ff9mapkit/docs/tutorials/c1-cli-fork-edit-deploy.md",
   "ff9mapkit/docs/tutorials/c2-field-toml-by-hand.md",
   "ff9mapkit/docs/tutorials/c3-deploy-automation.md",

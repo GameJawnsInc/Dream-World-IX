@@ -440,7 +440,7 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None, room: b
         npos = beside(spawn)
     L = [
         "# ============================================================================",
-        "#  THE HUB: the room where the player picks one of your stories, and comes back to.",
+        "#  THE HUB: the room your stories start from and lead back to.",
         "#  It is a room like any other, and this file is yours: paint it, furnish it, put people in it",
         "#  (docs/FORMAT.md). Its menu is filled from the [[journey]] rows of the journeys.toml",
         "#  (docs/JOURNEYS.md).",

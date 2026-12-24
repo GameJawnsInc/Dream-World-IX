@@ -18,6 +18,7 @@ something you can check in the game.
 | S5 | [A cutscene and music](s5-cutscene-and-music.md) | A scene that plays once, and field music of your choice |
 | S6 | [Random encounters](s6-encounters.md) | Random battles, with a rate you set |
 | S7 | [Package a campaign](s7-package-a-campaign.md) | A campaign, a New Game entry, and a zip to share |
+| S8 | [Give your stories a hub](s8-give-your-stories-a-hub.md) | A room that your stories start from and lead back to |
 
 ## Track C — the command line (advanced)
 
@@ -43,7 +44,7 @@ the terminal.
 | 02 | [The dev loop](02-dev-loop.md) | Moved — now C3 above | |
 | 03 | [Original-art field](03-original-art-field.md) | A from-scratch field with your own painted background | an image editor |
 | 04 | [Fork a region into a campaign](04-campaign.md) | *Command line.* Fork a connected slice of FF9 into one mod. In the Workspace, see 07 | UnityPy |
-| 05 | [Assemble a journey](05-journey.md) | *Command line.* Chain campaigns behind a World-Hub selector, wire New Game. In the Workspace, see 07 | campaigns from 04 |
+| 05 | [Assemble a journey](05-journey.md) | *Command line.* Put a campaign into a hub, the room that stories start from and lead back to. In the Workspace, see S8 | a campaign from 04 |
 | 06 | [One field in the Workspace](06-gui-field.md) | Moved — now S1 + S2 above | |
 | 07 | [Fork FF9 in the Workspace](07-gui-journey.md) | Fork a multi-arc slice of the game into campaigns and a journey, edit a line, deploy | the engine bundle |
 | 08 | [Dialogue choices & a cutscene](08-dialogue-cutscene.md) | A branching choice menu + a scripted actor scene | a field from S1 or 03 |

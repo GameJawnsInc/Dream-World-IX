@@ -132,13 +132,13 @@ purely additive. Keep both files in the same folder (asset paths resolve there).
 |---|---|---|
 | `id` | ✓ | custom field id: 4000–9899 (not 9000–9012), or dev scratch 30000–32767; claim a block for your mod (see below). |
 | `name` | ✓ | base name → background folder `FBG_N<area>_<name>` and script `EVT_<name>.eb`. |
-| `area` | ✓ | area id, **must be `>= 10`** (the loader reads exactly 2 digits — single-digit areas black-screen). |
+| `area` | ✓ | area id, **must be `>= 10`** (the loader reads exactly 2 digits — single-digit areas black-screen). With `borrow_bg` it is the area of that picture; the build refuses any other, because the game would not find the picture. |
 | `text_block` | | dialogue `.mes` block id. Default: the field's own `id`, registered automatically (a fork keeps its donor's block). Never point it at a real game block: your text would overwrite that location's dialogue. A registration change needs a relaunch. |
 | `register_text_block` | | `true`/`false` overrides whether the build registers `text_block` (default: it registers any block that is not a real game block). |
 | `title` | | human title (used as the scene comment). |
-| `borrow_bg` | | **BG-borrow:** a real field's bare `MAPID` — the MAPID without the `FBG_N<area>_` prefix (e.g. `"KUIN_MAP310_KM_ENT_0"` with `area = 15`; the build forms `FBG_N<area>_<borrow_bg>`, and a prefixed value is refused) — whose art/walkmesh/camera the engine renders while running *your* `.eb`, with no custom scene shipped. `[[layers]]` are unneeded, but a `[camera] borrow = "camera.bgx"` block is still required (the build refuses a borrow field without `[camera]`): that camera drives movement, scroll and content guidance. `[walkmesh] reference` is optional (validation only). Without `borrow_bg` (and no `[field] bgs`) the build ships a full custom scene. The central reuse-a-real-room key; `import` writes it for you. |
+| `borrow_bg` | | **BG-borrow:** a real field's bare `MAPID` — the MAPID without the `FBG_N<area>_` prefix (e.g. `"KUIN_MAP310_KM_ENT_0"` with `area = 15`; the build forms `FBG_N<area>_<borrow_bg>`, and a prefixed value is refused) — whose art/walkmesh/camera the engine renders while running *your* `.eb`, with no custom scene shipped. `[[layers]]` are unneeded, but a `[camera] borrow = "camera.bgx"` block is still required (the build refuses a borrow field without `[camera]`): that camera drives movement, scroll and content guidance. `[walkmesh] reference` is optional (validation only). When these files are missing beside the room, a deploy gets them out of your game, and `ff9mapkit fetch-assets <field.toml>` does it without one. Without `borrow_bg` (and no `[field] bgs`) the build ships a full custom scene. The central reuse-a-real-room key; `import` writes it for you. |
 | `source_field` | | the real field id this fork mirrors (`import` writes it on a BG-borrow, `--native` or `--editable` fork). Deploy turns it into a `ForkDonorPatch` row so the donor's per-field engine behavior (walkmesh hotfixes, occlusion, menu location) fires on your id. |
-| `borrow_field` | | the World Hub's form of `source_field` (`gen-hub` writes it); read the same way. |
+| `borrow_field` | | the real field whose picture the room borrows, for a room that is no fork of it. The kit writes it for a new hub. Read the same way as `source_field`. |
 | `bgs` | | **NATIVE scene:** a real per-tile-depth `.bgs` (`scene.bgs.bytes`) shipped as the field's scene, rendered through the seamless native path like Moguri. Needs `atlas` and a `[walkmesh]` `bgi`/`obj`. Written by `import --native`; wins over `borrow_bg`. |
 | `atlas` | | the native scene's tile atlas PNG (with `bgs`). Repaint it, or round-trip it with `ff9mapkit repaint-native`. |
 | `atlas_tile_size` | | the tile size the `atlas` is packed at (`import --native` records it): 32 for the game's own art, 64 with Moguri Mod installed. The game cuts every atlas by one setting, so a room draws scrambled on an install that uses the other size; a deploy and `pack` warn, and `pack --moguri both` converts the rooms into a zip for each. `repaint-native` uses it, else it is derived from the `.bgs`. |
@@ -1417,7 +1417,7 @@ npc = "Ferryman"
 prompt = "Where to?"
 options = [{ text = "Home", warp = "hub" }, { text = "Nowhere yet" }]
 
-[cutscene]                                 # the last scene: the player goes home, and the story is finished
+[cutscene]                                 # the last scene of the story
 steps = [{ say = "And that was that." }]
 then_warp = "end"
 ```
@@ -2900,7 +2900,7 @@ written last is asked first, open or shut, and the lever would never answer.)
 
 ## `[journey_menu]` (optional, repeatable) — the menu of a hub
 
-A **hub** is the room where the player picks one of your stories, and comes back to. This table gives the room its menu: a
+A **hub** is the room your stories start from and lead back to. This table gives the room its menu: a
 row for each `[[journey]]` of the `journeys.toml`. Put that file beside the room's own file, or one or two folders up.
 [JOURNEYS.md](JOURNEYS.md) says what goes into it, and how a campaign says how its story starts.
 
@@ -2912,9 +2912,9 @@ pos = [0, -400]
 
 [journey_menu]
 npc = "Narrator"                                   # talk to them to open the menu
-# prompt   = "Kupo! Which journey will you take?"  # these three are what you get without them
-# stay     = "Stay here, kupo..."                  # the last row: nothing happens, and Cancel picks it
-# journeys = ["highgale", "village"]               # only these, in this order (default: all of them)
+# prompt   = "Kupo! Which journey will you take?"  # the question (this is the default)
+# stay     = "Stay here, kupo..."                  # the last row, also for Cancel
+# journeys = ["highgale", "village"]               # only these, in this order
 ```
 
 What a pick does depends on the story:

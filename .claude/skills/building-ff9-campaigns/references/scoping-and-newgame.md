@@ -2,7 +2,7 @@
 
 Distilled from memory `project-ff9-import-chain-coverage`, `project-ff9-new-game-entry`, and
 `project-ff9-world-hub`, plus `ff9mapkit/docs/CAMPAIGN_IMPORT.md` (§2.7) and
-`ff9mapkit/docs/JOURNEYS.md` (§5). Load-bearing rules below are quoted VERBATIM from those files
+`ff9mapkit/docs/JOURNEYS.md` ("Check, deploy, New Game"). Load-bearing rules below are quoted VERBATIM from those files
 (blockquotes); everything else is a pointer — read the named source before going deeper.
 
 ## Contents
@@ -123,7 +123,7 @@ Checklist after ANY `deploy-campaign` / `deploy_campaign.py` / journey re-deploy
 > **New Game is NOT touched by default** (GameJawns flagged the auto-retarget as hijacking): the field-70
 > override is SINGLE-OWNER, so forcing it would clobber an existing hub (e.g. the live World Hub 4500).
 
-Pick the landing with `--newgame {none,hub,entry}` (`ff9mapkit/docs/JOURNEYS.md` §5): **none** =
+Pick the landing with `--newgame {none,hub,entry}` (`ff9mapkit/docs/JOURNEYS.md`, "Check, deploy, New Game"): **none** =
 reach the hub via the debug menu (~); **hub** = the selector menu (`retarget_newgame_warp`); **entry** = straight
 into the opening field (`wire_newgame_from_stock`; single-journey arcs). And the sibling rule — the
 same wholesale-replace wipe hits the cross-campaign link patches:

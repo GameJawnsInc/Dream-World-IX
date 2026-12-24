@@ -1,8 +1,9 @@
 # Journeys, campaigns, fields and the hub: review and proposals
 
 **Status:** written 2026-12-24, at `513e44fe`. The bugs (A1 to A7, B1 and C1 to C5) have since been fixed; the table below
-says how. The fixes are tested without the game and have not been played. The rest of the text, its line numbers included,
-describes the kit before them.
+says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8](#8-order-of-work) were built;
+[§9](#9-your-call) says what came out differently from the proposal. All of it is tested without the game, and none of it
+has been played. The rest of the text, its line numbers included, describes the kit before all that.
 
 | Finding | What the kit does now | Commit |
 |---|---|---|
@@ -324,18 +325,38 @@ Each step ships alone and gets one check in the game.
 
 1. **Make today's tools tell the truth:** A1 to A3, A5 to A7 and C1 to C5. All small. The probe should turn to GONE. *Done.*
 2. **Let journeys live together:** a range per journey (A4), and doors between campaigns (B1). *Done.*
-3. **Start cards and the hub room**, with the converter.
-4. **The way back, finished marks and Continue.**
-5. **The app pages, tutorial S8 and the two reference pages.**
-6. **More doors:** the save moogle and *Play from here* first, then the list at New Game.
+3. **Start cards and the hub room**, with the converter. *Built, not played:* `5a28347d`, `4c0dd7f6`, `0570ef6d`,
+   `0d751d74`, `7b4d3872`, `fd8bcd59`.
+4. **The way back, finished marks and Continue.** *Built, not played:* `5a28347d`, `0570ef6d`, `36d43630`. The row at a save
+   point is in it.
+5. **The app pages, tutorial S8 and the two reference pages.** *Built:* `77df4b85`, `745192d6`, `408f7b80`, `fd535fd3`, and
+   the pages themselves.
+6. **More doors:** *Play from here* first, then the list at New Game.
 
 ## 9. Your call
 
 1. **Is the hub a home or a menu?** As a home, one save holds every story, and you return with your party and progress.
    As a menu, every pick is a fresh start. I recommend a home for original stories and a fresh start for forked slices,
    chosen on the card.
+   **Decided: a home.** Stories of your own go on where the player left them. Slices with `--verbatim` rooms start fresh.
+   `resume` on the card changes either.
 2. **May cards replace `journeys.toml`?** Everything in §4 is possible without them, but each door would then need its own
    copy of the starting state.
+   **Settled in between.** The card holds all of the start. The `journeys.toml` stays, as the list of stories: their order
+   is their place in the save, and it says which campaigns make up one story and which room is the hub.
+
+What came out differently from the proposal:
+
+| Proposed | Built | Why |
+|---|---|---|
+| `[[journey]]` in a campaign, with `id` and `start` | one `[journey]` table; the story starts in the campaign's `entry_field` | a campaign has one entry already, and two places to say it would disagree |
+| `ends = "hub"` on the card | `"hub"` and `"end"` where a field id goes: a door, a menu row, a scene | a story can have several ways back, and only its rooms know where they are |
+| a *Journeys* row in the save moogle's menu | a *Go home* row | the choice of a story stays in one place, the hub |
+| *Continue* warps to the last room | the same, and it also gives back the party, the story point and the outpost, and gives the hub its own again | otherwise one story would run on with the party of another |
+
+**Levels, items and gil** are one set for all stories (§4). §5 calls that a large engine patch. Reading the engine again,
+that is too strong: a field script can read and set a character's level, experience and equipment, and count, give and take
+items and gil (`DoEventCode.cs`). So a set for each story may be possible on the stock engine. Not tried.
 
 ## 10. Not checked
 

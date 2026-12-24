@@ -10,6 +10,8 @@ Subcommands are wired up incrementally as the library lands:
     build     - compile a field.toml into a Memoria mod folder              (Phase 4)
     new       - scaffold a new field project directory                      (Phase 5)
     pack      - package a built mod for distribution                        (Phase 5)
+    new-hub   - make a hub: a journeys.toml with your stories, and the room they start from and come home to
+    convert-journey  - make an older hub (rows with an entry, a generated room) such a home
     gen-hub   - generate a World-Hub field.toml from a journeys.toml registry (P6)
     lint-journey     - validate a multi-campaign journeys.toml (id/flag disjointness, links resolve)
     assemble-journey - lint + emit the World-Hub field for bare AND multi-campaign journeys
@@ -11024,8 +11026,8 @@ def build_parser() -> argparse.ArgumentParser:
     aj.add_argument("--force", action="store_true", help="re-extract the camera even if already cached")
     aj.set_defaults(func=_cmd_assemble_journey)
 
-    nh = sub.add_parser("new-hub", help="make a hub for your stories: a journeys.toml, and the room where the player picks "
-                        "one and comes back to")
+    nh = sub.add_parser("new-hub", help="make a hub for your stories: a journeys.toml, and the room they start from and "
+                        "lead back to")
     nh.add_argument("dir", help="the folder that holds the folders of your campaigns")
     nh.add_argument("--name", required=True, help="the hub's name; its room gets a folder of that name")
     nh.add_argument("--story", nargs="+", action="append", default=[], metavar="FOLDER",

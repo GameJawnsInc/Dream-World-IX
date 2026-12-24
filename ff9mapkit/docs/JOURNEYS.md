@@ -1,134 +1,404 @@
-# Journeys — multi-campaign arcs (the journey schema reference)
+# Journeys and the hub
 
-> **In the Workspace:** **New Journey…** creates one and [tutorial 07](tutorials/07-gui-journey.md)
-> walks it through deploy. This page is the `journeys.toml` schema reference underneath it.
+> **In the Workspace:** **Journey ▸ New Journey…** makes a hub, and
+> [tutorial S8](tutorials/s8-give-your-stories-a-hub.md) walks it through. **On the command line** it is
+> `ff9mapkit new-hub`, in [tutorial 05](tutorials/05-journey.md). This page is the reference: what goes into which file,
+> and what the kit does with it.
 
-> **Status (updated 2026-06-13):** schema **ADOPTED**; the GUI's forward-compat display held
-> (no change needed — the only `_journey_label` touch-point was never hit). **`gen-hub` is BUILT + shipped**
-> — the single-field / single-campaign form (a bare-int `entry` + a `[hub]` table + an optional
-> starting state); two journeys ship (Dali → field 4100, Treno → field 4501, both verbatim fields). The
-> **multi-campaign assembler** (`campaigns` / `[[journey.link]]` / `[journey.seed]`) is **BUILT + ★ IN-GAME
-> PROVEN** (`ff9mapkit/journey.py` + `lint-journey`/`assemble-journey` + `ff9mapkit deploy-journey` —
-> load/resolve/lint/hub-emit + the deploy orchestration & playbook; see §9): a forked Ice Cavern → Ice
-> Cavern/Outside arc, the cavern boundary warping campaign A into campaign B (2026-06-13) — BOTH link
-> mechanisms now proven in-game: `field_remap` (a portal/scripted seam's `Field()` retargeted) AND
-> `worldmap_inject` (the elided **world-map leg** — an overworld `WorldMap` exit body-replaced with a
-> `Field()` warp). **The assembler is COMPLETE.** This doc is the journey schema reference + job list.
->
-> **Ownership split:** the journey layer owns the World Hub + `gen-hub` + the assembler + the hub
-> player-rig, and the state a journey starts with (§2, *The starting state*). A field's own `[startup]` and
-> `[party]` belong to that field and run at every visit. The GUI only *surfaces* the hierarchy.
+A **journey** is a story the player can start. A **hub** is the room they pick one in and come back to. One save holds
+every story of the hub. The player can leave one half way, play another, and go on with the first where they left it.
 
----
+| Word | What it is | Where it is written |
+|---|---|---|
+| **Field** | one room | its `field.toml` |
+| **Campaign** | rooms that are built and installed together | `campaign.toml` |
+| **Journey** | a story the player can start | a card in its `campaign.toml`, and a row in `journeys.toml` |
+| **Hub** | the room that offers the journeys | a room of yours, which `journeys.toml` names |
 
-## 1. Concept
+> **Not played yet:** the hub's memory of each story, its *Continue* and the ways back are built and checked without the
+> game so far. The rows with an [`entry`](#rows-with-an-entry) and the links between forked campaigns are proven in the
+> game.
 
-A **journey** is a complete playable arc = **one or more chained campaigns**, picked at the World Hub.
-Today a `campaign.toml` (`import-chain`) is a connected slice of fields; a journey sits **one level up**:
-it names an ordered set of campaigns, says where the player **starts**, sets the **starting story state**,
-and defines how each campaign **hands off** to the next. The campaigns can be forks of the game's zones, rooms you
-made yourself, or both.
+## The files
 
-Worked example — **Evil Forest → Ice Cavern** (consecutive in FF9: escape the forest → world map → the
-cavern). As a single journey, the inter-campaign world-map segment is **elided** to a direct field warp
-(a journey chains
-campaigns by a `Field()` warp from one campaign's exit to the next's entry, not by a real overworld leg).
-
-Two shapes the hub can offer (both valid; the schema covers both):
-- **A — separate journeys:** the hub menu lists *Evil Forest* and *Ice Cavern* as two pickable arcs (each
-  one campaign). This already fits a 1-campaign journey.
-- **B — one chained arc:** a single *"Escape to the Ice Cavern"* journey that plays Evil Forest then hands
-  off into Ice Cavern. **This is the new model below.**
-
----
-
-## 2. Schema — `journeys.toml`
-
-A `journeys.toml` is a **`[hub]` table** (how the selector field presents) plus one or more
-**`[[journey]]`** rows. There are **three journey forms, simplest first — `campaigns` is NOT mandatory**:
-
-| Form | `entry` | What it is | Who builds it |
-|---|---|---|---|
-| **Single field** | `entry = <field id>` (bare int) | one verbatim field (the shipped Dali 4100 / Treno 4501) | `gen-hub` — **BUILT** |
-| **Single campaign** | `entry = <field id>` of a member | one `campaign.toml` slice | `gen-hub` — **BUILT** |
-| **Multi-campaign arc** | `entry = { campaign, field }` + `campaigns = [...]` | chained campaigns | the **assembler** — BUILT + ★ IN-GAME PROVEN (§9) |
+```text
+my-stories/
+  journeys.toml             the stories, and which room is the hub
+  Rest/rest.field.toml      the hub: a room like any other, with a menu in it
+  highgale/campaign.toml    a story: its rooms, and how it starts
+  village/campaign.toml     another one
+```
 
 ```toml
-# journeys.toml -- the World-Hub registry.  `ff9mapkit gen-hub journeys.toml` emits the selector field.
+# journeys.toml
+[hub]
+room = "Rest/rest.field.toml"
 
-[hub]                                  # how the selector field itself presents (gen-hub consumes this)
+[[journey]]
+campaigns = ["highgale"]
+
+[[journey]]
+campaigns = ["village"]
+```
+
+```toml
+# highgale/campaign.toml
+[campaign]
+name        = "Highgale Heights"
+entry_field = "HG_LIFT"                # the room the story starts in
+
+[journey]                              # the card: how the story starts
+blurb = "Two knights and a very old lift."
+party = ["freya", "steiner"]
+```
+
+```toml
+# Rest/rest.field.toml
+[[npc]]
+name = "Stiltzkin"
+
+[journey_menu]                         # the menu: a row for every [[journey]]
+npc = "Stiltzkin"
+```
+
+The snippets show only what belongs to the hub. Keep the folders close: a campaign, and the hub's room, look for the
+`journeys.toml` one or two folders above their own, and no further.
+
+## How a story starts: the card
+
+The `[journey]` table of a `campaign.toml` says how the story that starts in that campaign begins. In the Workspace it is
+**How the story starts…**, on the campaign and on its row under the hub. Every key is optional. Without the table the story
+starts with Zidane alone, at the beginning of the game's story.
+
+| Key | What it does | Default |
+|---|---|---|
+| `name` | the story's row in the hub's menu | the campaign's name |
+| `blurb` | a text the player reads before the story begins, with *Begin* and *Not now* | none: the pick begins it |
+| `party` | the **whole** party, up to four, by name or id | Zidane alone |
+| `scenario` | the story point: a number, or the name of a place such as `"Dali"` | `0` |
+| `flags` | story flags that are set (`1`) or clear (`0`): `[{ flag = "lift_down", value = 1 }]`. A `[[flag]]` name of the first room, the campaign or the `journeys.toml`, or a number. | none |
+| `words` | 16-bit story values: `[{ byte = 1200, value = 5 }]` | none |
+| `resume` | `true`: the hub remembers where the player left the story. `false`: every pick starts it from the beginning. | `true`, or `false` when the story has a `--verbatim` fork ([why](#what-a-save-holds)) |
+| `start_over` | `false` takes *Start over* out of the menu | `true` |
+
+- **It starts in the campaign's `entry_field`**, by its `entry_entrance`. When a journey has several campaigns, the card of
+  the first one counts.
+- **`party` is everybody.** Whoever is not on it is not in the party, so a story never starts with the party of another.
+- **The card works without a hub.** A campaign that no `journeys.toml` lists applies it in its first room, once per save.
+  So the same campaign can be a New Game of its own.
+- **Leave `[startup]` and `[party]` out of the first room.** They belong to the room and run at every visit, after the
+  card. `lint-journey` names what they replace.
+- **Items, gear, gil and levels go into the first room**, in an [`[[on_entry]]`](FORMAT.md) with `items`, `equip`, `gil`
+  and `levels`. It gives them once, and once more after *Start over*.
+
+## Which stories the hub offers: `journeys.toml`
+
+One `[[journey]]` row per story, in the order of the menu. In the Workspace, **Add journey…** writes one.
+
+| Key | What it does |
+|---|---|
+| `campaigns` | the story's campaigns, in the order they are played: folders with a `campaign.toml` in them. The story starts in the first one. |
+| `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. |
+| `[[journey.link]]` | sends a forked room's exit to a room of another campaign ([below](#how-one-campaign-leads-to-the-next)) |
+| `exits` | ids of the game's own fields that the story's forked rooms lead out to on purpose, so the check stays quiet about them |
+| `[journey.seed]` | `inventory` and `equipment` for New Game ([one set for the whole mod](#new-games-own-files)) |
+| `[[journey.tuning.<block>]]` | character and ability balance, as a `field.toml` writes it (also one set for the whole mod) |
+
+- **Add new stories at the end.** A story's place in the file is its place in the save. When a row moves, the next deploy
+  stops and says so, because older saves would find another story's place there. `--reflow-flags` goes on anyway, and the
+  Workspace asks.
+- **A campaign belongs to one story.** Two rows that name the same one are refused.
+- A hub keeps the player's place in up to 52 stories.
+- A row can also start in a room that is installed already. That is the older form, [with an `entry`](#rows-with-an-entry).
+  Both kinds can stand in one file.
+
+The `[hub]` table says which room is the hub. The rest is about how the hub looks, and is in that room's file.
+
+| Key | What it does |
+|---|---|
+| `room` | the hub's `field.toml` |
+| `savepoints` | `false` takes the *Go home* row out of every save point of the stories |
+| `words` | the kit's own words, where you want others: `words = { begin = "Let's go!", stay = "Not today." }` |
+
+The words you can change, and what they are when you don't:
+
+| Word | Default |
+|---|---|
+| `prompt`, `stay` | "Kupo! Which journey will you take?", "Stay here, kupo..." (a `[journey_menu]` can have its own) |
+| `begin`, `not_now` | "Begin", "Not now" |
+| `continue`, `start_over` | "Continue", "Start over" |
+| `again`, `yes`, `no` | "Begin it again from the start?" with what is lost and what stays, "Yes, start over", "No" |
+| `finished` | " (finished)", behind the name of a story that has ended |
+| `home` | "Go home", the row at a save point |
+| `leave`, `leave_fresh`, `leave_yes`, `leave_no` | "Go home now? You can come back to this place.", the same for a story that starts anew next time, "Go home", "Stay here" |
+
+## The hub's room
+
+The hub is a room like any other. Paint it, furnish it, put people, music and doors in it ([FORMAT.md](FORMAT.md)). What
+makes it the hub is the `room` line in `journeys.toml`, and what makes it useful is a
+[`[journey_menu]`](FORMAT.md#journey_menu-optional-repeatable--the-menu-of-a-hub): somebody to talk to, or a spot to walk
+onto, that opens the menu. That section says what each pick does.
+
+- **A new hub borrows one of the game's pictures**, with the player and a narrator on it. Its camera and its floor come out
+  of your own game: a deploy gets them, and `ff9mapkit fetch-assets Rest/rest.field.toml` does it without one. Don't commit
+  `camera.bgx` and `walkmesh.bgi`.
+- **A new hub does not know the floor of its picture.** Where the player or the narrator would stand off it,
+  `deploy-journey` moves them onto it. A place that you give them stays.
+- **The hub is in no campaign.** It is installed by itself, before the stories.
+- **A door is not a start.** When a `[[gateway]]` leads from the hub into a room of a story, nothing is set up and the
+  player's place is not kept. Let the menu begin it. A `[[journey_menu]]` with a `journeys` list of one story can stand at
+  each door or painting.
+- **Other rooms can have the menu too**, as long as they are in no story: a moogle in a town, for example. The player still
+  comes home to the hub.
+
+Once the hub is in the game, a change to its room needs only that room. In the Workspace, open it and press **Deploy**
+(**F9**): it goes to the folder the hub is in. Then **~ → Reload field**. On the command line, `--id` and `--name` are the
+room's own, and the mod folder is the hub's:
+
+```bash
+ff9mapkit deploy Rest/rest.field.toml --id 4500 --name REST --mod-folder FF9CustomMap-rest --apply
+```
+
+A new story, or one in another place of the list, needs the whole journey again. The kit refuses the room alone when the
+stories in the game are numbered otherwise.
+
+## The way home
+
+A story needs a way back, or the player can only leave it by loading another save. `lint-journey` warns about a story that
+has none.
+
+| Way | How |
+|---|---|
+| A save point | nothing to do: every `[[savepoint]]` of a story has a *Go home* row. `home = false` leaves it out. |
+| A door | `[[gateway]] to = "hub"` |
+| A row of a menu | `warp = "hub"` |
+| The last scene | `[cutscene] then_warp = "end"`: the player goes home, and the story is finished. A door or a row can say `"end"` too. |
+
+They only work for a player who came from the hub, so the same rooms can also be a New Game of their own.
+[The way home](FORMAT.md#the-way-home-to--hub-to--end) in the format page has the rules. A room of a `--verbatim` fork
+can't have a save point of yours, but it takes a door or a menu row.
+
+## What a save holds
+
+| Each story has its own | One for the whole save |
+|---|---|
+| the room the player left, and the way they came into it | levels and learned abilities |
+| the party | equipment and items |
+| the story point | gil |
+| its story flags and saved tables | who has ever joined, for *Switch party members* |
+
+- **The hub has a party and a story point of its own too.** The player gets them back on coming home. So a hub can also
+  stand in the middle of a normal game.
+- ***Start over* puts the left column back to the beginning.** The right one stays. An opened chest is closed again, so
+  what was in it can be had twice.
+- **Forked slices of the real game start from the beginning at every pick** (`resume = false`). A `--verbatim` room runs on
+  the game's own story flags, and those are one set for all. Such a start clears them, as a New Game has them. So don't
+  offer one in a hub that the player reaches from a real playthrough: its story progress would be gone.
+- *Continue* brings the player to the room they left by the entrance they had come in by, not to the spot they stood on.
+- The places take the top of the numbers that campaigns have for story flags. A file whose campaigns need every last one
+  ([5,952](GLOBAL_RESOURCES.md)) can't have such stories: give it rows with an `entry`.
+
+## Several campaigns in one story
+
+`campaigns = ["village", "cave"]` plays two campaigns as one story. Each stays a mod of its own, with its own folder.
+
+### How one campaign leads to the next
+
+- **From a room you made: an ordinary door.** Give the room a `[[gateway]]` whose `to` is the field id of a room in the
+  other campaign, as inside one campaign. `lint-journey` checks that the room exists.
+- **From a forked room: the game's own exits.** The deploy finds every warp to a field that another campaign of the
+  journey has forked, and points it at the fork. An exit to the world map leads to the next campaign in the list, when no
+  forked warp joins the two. You write nothing for either.
+- **`[[journey.link]]` sends a forked room's exit somewhere else.** `from.field` (alias `seam`) names the room with the
+  exit, and the deploy rewrites that exit to `to`'s field. It cannot add an exit: on a room without one it does nothing,
+  and `lint-journey` says so.
+
+```toml
+[[journey]]
+campaigns = ["evil_forest", "ice_cavern"]
+
+[[journey.link]]
+from = { campaign = "evil_forest", field = "EVF_EXIT" }
+to   = { campaign = "ice_cavern",  field = "IC_ENT", entrance = 0 }
+```
+
+`lint-journey` warns when nothing leads to one of the campaigns, and `--graph` lists what joins them.
+
+### Story flags for all campaigns (`[[flag]]`)
+
+A `[[flag]]` in `journeys.toml` is a named story flag that every room of every campaign can use, as in
+`requires_flag = "met_quina"`. There are three places for such a name, and they differ only in who knows it:
+
+| Declared in | Known to | In the Workspace |
+|---|---|---|
+| `field.toml` | one room | the room's **Flags** |
+| `campaign.toml` | every room of the campaign | right-click the campaign ▸ **Shared flags…** |
+| `journeys.toml` | every room of every campaign | right-click the hub ▸ **Shared flags…** |
+
+```toml
+[[flag]]
+name  = "met_quina"
+index = 12000
+```
+
+Its number lies in [8712, 14664), above the campaigns' own and below the hub's memory. `lint-journey` says when it does
+not. Most stories need the middle one only. A flag of the `journeys.toml` belongs to no story, so *Start over* leaves it alone.
+
+## Check, deploy, New Game
+
+```bash
+ff9mapkit lint-journey journeys.toml                          # check everything
+ff9mapkit lint-journey journeys.toml --graph                  # ... and show each story
+ff9mapkit deploy-journey journeys.toml                        # dry run: the steps
+ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Game: the hub
+```
+
+- **One undo for all of it.** `--apply` installs every campaign, joins them, then installs the hub. It writes one revert
+  script, which the Workspace runs with **Revert journey**. If a step fails, the deploy stops there and the script takes
+  back what was done.
+- **Everything is built before anything is installed.** A fault in one room, or in the hub's camera, stops the deploy while
+  the game is still as it was.
+- **`--newgame hub`** starts New Game in the hub. **`--newgame entry`** goes straight into the story, for a file with one
+  journey. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
+  Game. The opening movie plays in either case.
+- **Each campaign keeps its own mod folder**, and the hub has one. The deploy prints the list for `FolderNames` **and**
+  `Priorities` in `Memoria.ini`, with the hub first. Write the same order into both: the launcher makes `FolderNames` out
+  of `Priorities`. `--single-folder` puts everything into one folder instead. Then relaunch once.
+- **After you deploy one campaign by itself**, run `ff9mapkit deploy-journey journeys.toml --apply-links` when forked
+  rooms join it to another one. Its deploy replaces the whole folder, and with it the rewritten exits. Ordinary doors need
+  nothing.
+- **A deploy that would give rooms other numbers stops**, because saves hold them. `--reflow-flags` accepts the new ones,
+  and the Workspace asks. Adding rooms to a story does not move the numbers of the next one: each starts at a step of
+  1024 flags, which is 16 rooms of the usual size.
+
+### New Game's own files
+
+`[journey.seed]` `inventory` and `equipment`, and every `[[journey.tuning.<block>]]`, go into files that the game reads
+once, at New Game, for the whole mod. All stories of a hub share them, and `lint-journey` says when two rows want
+different ones. What only one story gives belongs into its first room, in an `[[on_entry]]`.
+
+```toml
+[[journey]]
+campaigns = ["highgale"]
+
+[journey.seed]
+inventory = [["Potion", 5], ["Tent", 2]]
+
+[[journey.tuning.character]]          # the same blocks as in a field.toml
+character = "Vivi"
+magic     = 50
+```
+
+## Rows with an `entry`
+
+A `[[journey]]` row can also name the room it starts in. Then **every pick starts it from the beginning**, the way the row
+says, and the hub keeps no place of it. Use one for a room that is installed already, such as a single fork, or for a
+large forked campaign that needs every story flag there is (in a `journeys.toml` of its own). Files from before the hub
+was a home have only such rows, and they work as they always did.
+
+```toml
+[[journey]]
+id    = "dali"                         # required here
+name  = "The Village of Dali"          # its row in the menu
+entry = 4100                           # the id of a room that is installed
+set_scenario = 2600                    # the story point
+```
+
+A row with an `entry` can have `campaigns` too. `entry` then names a room of one of them, and the deploy installs them:
+
+```toml
+[[journey]]
+id        = "escape_ice"
+name      = "Escape to the Ice Cavern"
+campaigns = ["evil_forest", "ice_cavern"]
+entry     = { campaign = "evil_forest", field = "EVF_START" }   # its name, or its id
+
+[journey.seed]
+scenario = 0
+party    = ["Zidane", "Vivi"]
+```
+
+How it starts is on the row, or in its `[journey.seed]`. Both mean the same, so pick one:
+
+| On the row | In `[journey.seed]` | What the pick does |
+|---|---|---|
+| `set_scenario` | `scenario` | sets the story point |
+| `set_flags` | `flags` | sets story flags: `[{ flag = "met_vivi", value = 1 }]`, by `[[flag]]` name or by number |
+| `set_words` | | writes 16-bit values: `[{ byte = 297, value = 1 }]` |
+| `party_remove`, `party_add` | `party` | takes people out of the party, then adds some. Whoever else is in the party stays. |
+| `entrance` | | the entrance the player arrives by |
+
+If a row has both, the seed's `scenario` replaces the row's, and its flags are written last. The hub's menu sets all of it
+at the pick, so walking back into the first room changes nothing. With `--newgame entry` there is no menu: the first room
+sets it, once per save.
+
+### The generated hub
+
+Without a `room` in `[hub]`, the kit writes the hub itself: `hub.field.toml` beside the `journeys.toml`, again at every
+deploy, from these keys. Don't edit that file.
+
+```toml
+[hub]
 name         = "WORLD_HUB"
 id           = 4500
 borrow_bg    = "GRGR_MAP420_GR_CEN_0"  # a real room as the backdrop (any area >= 10 field)
 area         = 21
-borrow_field = 950                     # the real field this room IS (gen-hub --extract-camera caches its camera)
+borrow_field = 950                     # the real field of that picture
 camera       = "camera_hub.bgx"
 prompt       = "Kupo! Which journey will you take?"
-stay_text    = "Stay here, kupo..."    # the trailing no-warp (cancel) row
+stay_text    = "Stay here, kupo..."    # the last row: nothing happens
 player_model = 220                     # walk the hub as a Moogle (220 = the save moogle)
 player_spawn = [404, 127]
 narrator       = "Stiltzkin"
 narrator_model = 212                   # Stiltzkin's real rig (GEO_NPC_F3_MOG)
-narrator_pos   = [600, 127]                # clear of the spawn: an NPC and the player need 152 apart
-# entry_settle = 45                    # optional FRAMES held black on entry (hides the smooth-cam warp-in
-#                                      # ease; default 45, 0 = off; true/false = default/off; "auto" = computed
-#                                      # from the spawn's warp-in delta at build time)
-
-# --- the SHIPPED form: one row per journey, a bare-int entry + an optional starting state ---
-[[journey]]
-id    = "dali"                         # stable slug (hub-choice key + seed namespace)
-name  = "The Village of Dali"          # the pretty menu label
-entry = 4100                           # a FIELD ID -- warp straight here (a verbatim fork OR a campaign entry)
-set_scenario = 2600                    # the story beat it starts at: the menu sets it, then warps
-
-# --- the multi-campaign ARC form (assembler BUILT + ★ in-game proven, §9): campaigns + links + a seed ---
-[[journey]]
-id        = "escape_ice"
-name      = "Escape to the Ice Cavern"
-campaigns = ["evil_forest", "ice_cavern"]                       # ORDERED folders, each with a campaign.toml
-entry     = { campaign = "evil_forest", field = "EVF_START" }   # member NAME (preferred) or field id
-
-  [journey.seed]                       # the save this journey starts with: the hub's menu sets it at the pick
-  scenario  = 0                        #   the story beat (the same thing as set_scenario on the row)
-  party     = ["Zidane", "Vivi"]       #   these join the party
-  # flags   = [{ flag = "met_vivi", value = 1 }]   # story flags, by [[flag]] name or index
-  # inventory / equipment: New Game's bag and gear, ONE set for the whole mod (see "The starting state" below)
-
-  # MOD-GLOBAL player/ability balance (BaseStats / abilities / leveling), the SAME blocks a field.toml carries,
-  # namespaced under the journey. Injected into the ENTRY member's field.toml at deploy (no new emitter); the
-  # engine reads ONE Data/*.csv per mod, so this is per-journey-clean for a single-journey hub.
-  [[journey.tuning.character]]         # -> BaseStats.csv
-  character = "Vivi"
-  magic     = 50
-  [[journey.tuning.battle_action]]     # -> Actions.csv  (also: status / leveling / ability_gem / command_set / ...)
-  action    = "Fire"
-  power     = 40
-
-  # only for sending a forked room's exit somewhere else (see "How one campaign leads to the next"):
-  [[journey.link]]                     # how evil_forest hands the player to ice_cavern (the elided world-map leg)
-  from = { campaign = "evil_forest", field = "EVF_EXIT" }       # the BOUNDARY member: a member NAME whose
-                                                                #   onward seam is retargeted (`seam` = alias)
-  to   = { campaign = "ice_cavern",  field = "IC_ENT" }         # the entry member of ice_cavern
+narrator_pos   = [600, 127]            # at least 152 from the spawn
+# entry_settle = 45                    # frames held black on entry; 0 = off
 ```
 
-### The starting state
+`ff9mapkit gen-hub journeys.toml` writes the hub alone, for a file without `campaigns`. `ff9mapkit assemble-journey
+journeys.toml --extract-camera` writes it for any file and gets the camera out of your game. `deploy-journey` does both.
 
-A journey's starting state is what the save holds when the player arrives in its first room. You can write it on the
-`[[journey]]` row (`set_scenario`, `set_flags`, `set_words`, `party_add`, `party_remove`) or in `[journey.seed]`
-(`scenario`, `flags`, `party`). Both mean the same, so pick one. If a journey has both, the seed's scenario replaces the
-row's and its flags are written last. `gen-hub`, `assemble-journey` and `deploy-journey` all read both.
+## Make an older hub a home
 
-- **The hub's menu sets it once, as the player picks the journey.** Walking back into the first room later changes
-  nothing.
-- **`deploy-journey --newgame entry` skips the menu**, so the journey's first room sets it instead, once per save. Save
-  bit 8608 records that it is done.
-- **`inventory`, `equipment` and `[journey.tuning]` are different.** They go into New Game's own files, which the game
-  reads once, for the whole mod. Behind a hub with several journeys they apply to all of them. For items that only one
-  journey gives, put an `[[on_entry]]` block in its first room (§9).
-- **The first room's own `[startup]` or `[party]` runs after the pick, at every visit**, so it replaces what the journey
-  set. `lint-journey` names the values that are lost.
+```bash
+ff9mapkit convert-journey journeys.toml            # say what would change
+ff9mapkit convert-journey journeys.toml --diff     # ... and every line
+ff9mapkit convert-journey journeys.toml --apply    # change the files
+```
 
-### Rows generated by `story-seed --hub`
+In the Workspace, the journey's page has **Make this hub a home…**. It shows the same before it changes anything.
+
+| Was | Becomes |
+|---|---|
+| a row with `campaigns` and an `entry`, with its start | a row with the `campaigns`. The start is on the card in the first campaign's `campaign.toml`, and the `entry` is its `entry_field`. |
+| the `[hub]` keys | `room = "<folder>/<name>.field.toml"`: a room of yours, with the same picture, people and words |
+
+The stories start as before, down to who is in the party once the first room has loaded. The old files stay beside the new
+ones, with `.bak-` and the time at the end of their names. Everything the command does not touch keeps its order and its
+comments. What it can't move stays as it is, and it says why: a row whose room is installed already has no `campaign.toml`
+to put a card in. `--keep-hub` converts only the rows, `--keep-rows` only the hub, and `--room <folder>` says where the
+hub's room goes.
+
+**Older saves** go on where they are. The hub does not know about them, though: the ways home stay shut for them, and a
+pick begins the story from the start.
+
+### By hand
+
+A message that ends in *"docs/JOURNEYS.md says what to change by hand"* means that a file is written in a way the kit can't
+edit without risking the rest of it. Nothing was changed. Do it yourself:
+
+1. **In the first campaign's `campaign.toml`:** set `entry_field` to the room's name and `entry_entrance` to the entrance,
+   both under `[campaign]`. Add a `[journey]` table and give it what the row said: `name`, `scenario`, `flags`, `words`, and
+   `party` with everybody who is in it at the start.
+2. **In `journeys.toml`:** take `entry`, `entrance`, `name`, `set_scenario`, `set_flags`, `set_words`, `party_add` and
+   `party_remove` out of the row, and `scenario`, `flags` and `party` out of its `[journey.seed]`. `id` and `campaigns` stay.
+3. **For the hub:** run `convert-journey` again. If it still can't, copy `hub.field.toml` into a folder of its own, replace
+   its `[[choice]]` with a `[journey_menu]` that has the same `npc`, and write `[hub] room = "<folder>/<file>"` in place of
+   the other `[hub]` keys.
+
+`ff9mapkit lint-journey journeys.toml` says whether it all fits.
+
+## Rows generated by `story-seed --hub`
 
 `ff9mapkit story-seed --chain <dir> --beat N --hub journeys.toml --entry <member id>` derives a whole
 story seed for a chain of verbatim forks and installs it as one `[[journey]]` row, between
@@ -164,14 +434,15 @@ member and its entrance). There are two phases:
   entrance 6. Every other one is refused (see **Verified only** below). The entry is behind one exit
   gateway of the advance room. Stock ran the advance in place, handed control back, and the player walked
   out through that exit. The row also carries:
-  - `entrance = N`;
-  - each read bit that holds one literal value on every path through every SC := beat store;
-  - what the exit writes on its way to `Field()`, ignoring code that cannot run at that beat;
-  - `party_remove` for each member the advance removes with `if PARTYCHK(c) RemoveParty(c)`. A re-add of
-    that member that every path from the remove to the store passes cancels the remove; a conditional
-    re-add is assumed not taken.
-  Comments name every site. They also list the bits with no single value at the hand-over (see below) and
-  the conditional re-adds.
+    - `entrance = N`;
+    - each read bit that holds one literal value on every path through every SC := beat store;
+    - what the exit writes on its way to `Field()`, ignoring code that cannot run at that beat;
+    - `party_remove` for each member the advance removes with `if PARTYCHK(c) RemoveParty(c)`. A re-add of
+      that member that every path from the remove to the store passes cancels the remove; a conditional
+      re-add is assumed not taken.
+
+Comments in the row name every site. They also list the bits with no single value at the hand-over (see
+below) and the conditional re-adds.
 
 **Flags.**
 
@@ -187,6 +458,7 @@ replaces the plain row of the same chain and beat. The library call (`storyseed.
 same id by default. The four flags are refused without `--chain`, `--beat` and `--hub`.
 
 **`--after-advance` refuses**, and never guesses:
+
 - a missing or wrong `--entrance`;
 - a beat no member's script advances to;
 - an entry into the advance room itself, where stock hands back in place;
@@ -227,6 +499,7 @@ chain. On a smaller chain the same hand-over is accepted, and its row can differ
 351 stamps no `set_words`).
 
 **Adding a proven hand-over** takes two steps:
+
 1. A story-trace session proves it in the game. A harness under `studies/story-trace/` builds the
    candidate row with `storyseed.unproven_candidate_row` (the same data the proven row will stamp; its id
    ends in `_candidate` unless you pass `slug=`, and its first comment says it is unproven) and installs it
@@ -240,314 +513,24 @@ chain. On a smaller chain the same hand-over is accepted, and its row can differ
 
 `--pre-phase-control` builds a plain row and is not affected.
 
-**Locations:** a **project-root** `journeys.toml` (above campaign folders, for arcs) OR one beside a
-`campaign.toml` / in the world_hub dir (the shipped single-field/campaign journeys). The GUI reads both.
+## How a deploy puts it together
 
-### How one campaign leads to the next
+What the kit does with the files above, for whoever wants to know what is in a mod or in a save.
 
-- **From a room you made: an ordinary door.** Give the room a `[[gateway]]` whose `to` is the field id of a room in the
-  other campaign, as inside one campaign. `lint-journey` checks that the room exists.
-- **From a forked room: the game's own exits.** The deploy finds every warp to a field that another campaign of the
-  journey has forked, and points it at the fork. An exit to the world map leads to the next campaign in the list, when no
-  forked warp joins the two. You write nothing for either.
-- **`[[journey.link]]` sends a forked room's exit somewhere else.** `from.field` (alias `seam`) names the room with the
-  exit, and the deploy rewrites that exit to `to`'s field. It cannot add an exit: on a room without one it does nothing,
-  and `lint-journey` says so.
-
-`lint-journey` warns when nothing leads to one of the campaigns, and `--graph` lists what joins them.
-
-### Journey-global story flags (`[[flag]]`)
-
-A **top-level `[[flag]]`** table in `journeys.toml` declares **journey-global** named story flags — the
-**whole-game** tier, shared across **every campaign** of the manifest and propagated to every member by name
-at deploy (so any field, in any campaign, can `requires_flag = "<name>"` it). This is the top of the
-**flag-scope hierarchy**, all of which are the *same* global `gEventGlobal` bit array — only the *naming
-scope* differs:
-
-| scope | declared in | shared with | edit in GUI |
-|---|---|---|---|
-| field-local | `field.toml` `[[flag]]` | one field (e.g. a chest's opened bit) | the field's **Flags** tree section |
-| campaign-shared | `campaign.toml` `[[flag]]` | every member of one campaign | campaign root → **Shared flags…** |
-| journey-global | `journeys.toml` `[[flag]]` | every campaign of one journey | journey hub root → **Shared flags…** |
-
-```toml
-[[flag]]                 # journey-global: cross-campaign story state
-name  = "met_quina"
-index = 12000            # safe band [8712, 16048) AND above every campaign's flag window
-```
-
-Each index must be in the safe custom band **and ABOVE every campaign's auto-flag window** (so it can't
-collide with a member's auto once-flags) — `lint-journey` enforces this and the unique-name/index rules.
-Most shared state is **campaign-shared** (a campaign is a self-contained arc; cross-arc progression usually
-rides the scenario counter); reach for journey-global only for a flag genuinely read across campaigns.
-
----
-
-## 3. Data model
-
-```
-Hub       { name, id, borrow_bg, area, borrow_field, camera, text_block, prompt, stay_text,
-            player_model, player_spawn, narrator, narrator_model, narrator_pos, entry_settle? }
-Journey   { id, name, entry: int | Ref, entrance?: int,
-            set_scenario?, set_flags?, set_words?, party_add?, party_remove?,      # the starting state, on the row
-            seed?: Seed, tuning?: {...},                                           # ...or in a table of its own
-            campaigns?: [folder], links?: [Link],                  # the ARC form only
-            exits?: [int] }                                        # DECLARED intended-boundary field ids: a forked
-            #                                                        field's warp to one is the arc's edge (a deliberate
-            #                                                        exit to vanilla / a not-yet-forked next zone), so
-            #                                                        the leak lint stays quiet about it -- leaving only
-            #                                                        the UNdeclared (real-bug) leaks, e.g. a grey ATE.
-Ref       { campaign: folder, field: member_name | int }          # resolves to a global field id at assemble
-Link      { from: {campaign, field}, to: Ref }                   # from.field = the boundary member (alias seam)
-Seed      { scenario?, flags?, party?, inventory?, equipment? }   # inventory / equipment: mod-wide, for New Game
-```
-
-A `journeys.toml` parses to `{ Hub, [Journey] }`. `gen-hub` builds the single-field/campaign form (bare-int `entry`)
-and refuses a file with a `campaigns` list; the assembler builds both (`journey.py`, §4/§9). One loader reads the file
-for all of them. It is pure and tk-free (it mirrors `campaign.load_campaign`), so it's headless-testable.
-
----
-
-## 4. The assembler's responsibilities (COMPLETE + ★ in-game proven; see §9)
-
-> The **single-field / single-campaign** path is already shipped by **`gen-hub`** (it reads `[hub]` + each
-> `[[journey]]`'s bare-int `entry` + its starting state and emits the selector field). This section is
-> the **multi-campaign assembler** — the part that turns `campaigns = [...]` + `[[journey.link]]` +
-> `[journey.seed]` into a deployable chained arc.
->
-> **Status (2026-06-13): COMPLETE + ★ IN-GAME PROVEN.** Built in `ff9mapkit/journey.py` +
-> `tools/deploy_journey.py` — #1 id-band disjointness (validated globally), #2 flag-window assignment
-> (`build_campaign(flag_base=)` / `deploy_campaign --flag-base`), #3 link `.eb` retarget
-> (`apply_link_rewrites`, BOTH link modes: `field_remap` + the overworld-seam **`worldmap_inject`** world-map
-> leg, below), #5 hub emit, #6 deploy orchestration + the `deploy_journey` playbook, #7 the full journey lint.
-> #4's CSV promotion is reused from `deploy_campaign`. A real chained journey (Ice Cavern → Outside) was
-> playtested in-game with both link modes firing. Detail in §9.
-
-A `build_journey(journey, out)` / `deploy_journey(...)` that orchestrates the existing per-campaign tools.
-The hard parts are **global-namespace** ones (EventDB/SceneData are global — distinct ids required even
-across mod folders):
-
-1. **Disjoint id bands.** Each campaign already takes `id_base, +1, +2, …` (`assign_ids`). Across a
-   journey, the assembler must hand each campaign a **non-overlapping** band (custom 4000–9899, or scratch
-   30000–32767; Int16 cap 32767). Reuse `campaign.validate_ids` per campaign + a cross-campaign overlap
-   check.
-2. **Disjoint flag bands.** Campaigns allocate `flags_per_field` flags from `flag_base` (`FIRST_SAFE_FLAG`,
-   safe band ≥ 8712). The assembler gives each campaign of the file a flag window of its own, so no two clobber
-   each other's `gEventGlobal` bits. A later journey starts at the next step of 1024 flags (16 rooms), so an earlier
-   story can gain rooms without moving the numbers that saves of the later one hold. When a file has more rooms than
-   there are flags (5952), a journey that no longer fits reuses the numbers of another one, and `lint-journey` says
-   which. Dialogue text blocks work the same way, from 20000 in steps of 100, and are never reused. A deploy that would
-   give a room other numbers than its last build stops, because saves hold them: `--reflow-flags` accepts the new ones,
-   and the Workspace asks.
-3. **Cross-campaign link resolution.** After id assignment, point every forked warp into another campaign of the
-   journey at that campaign's room (`auto_seam_links`), and the exits that a `[[journey.link]]` names at its `to`.
-   This is the "EVF_EXIT → IC_ENT" warp. A door in a room you made already names the room's id, so it needs nothing.
-4. **The starting state.** The hub's menu row sets all of it at the pick (`starting_state`). For `--newgame entry`, the
-   journey's first room is built to set it, once per save. The seed's inventory and equipment and the `[tuning]` are
-   built as New Game CSVs and promoted to the highest mod folder (`deploy_campaign` does that, and it aborts on a
-   cross-folder EVT/FBG name collision; `--allow-name-collision` overrides).
-5. **World-Hub generation.** Emit the hub field's `[[choice]]` rows — one per journey — each
-   `warp = <journey entry global id>` + its starting state. Per journey the hub needs only
-   `{name, entry id, starting state}`.
-6. **Deploy orchestration.** `deploy_campaign` each member campaign reversibly into the mod folder
-   (disjoint ids), deploy the hub, and wire New Game when `--newgame hub` or `--newgame entry` asks for it. EVT/FBG
-   names are one global namespace, so no two campaigns may have a room of the same name; `import-chain --name-prefix`
-   keeps forks apart.
-7. **Journey lint.** `lint_manifest` returns `(errors, warnings)`, like `campaign.lint_campaign`; §9 lists what it
-   checks.
-
----
-
-## 5. The GUI display contract (DONE, forward-compatible)
-
-> **Update (2026-06-18):** the Workspace now also **authors the multi-campaign arc incrementally** — the
-> bottom-up "fork a region at a time → faithful chain" loop (the base game has no World Hub; the faithful
-> recreation is New Game → opening → a chained arc). **New Journey ▸ Multi ▸ Pick FF9 regions…** seeds the arc
-> from the catalog (renders `refarc.render_arc_journey_toml` → the fork playbook + entry/link templates), and a
-> multi-campaign journey gains **Add region to arc…** (overview button / journey tree context / Ctrl-K palette →
-> `refarc.append_region_to_arc`): it appends the region to `campaigns`, allocates a **disjoint id band**
-> (max existing playbook band + `ARC_ID_SPAN`) + a unique name-prefix/mod-folder + the chain flag width, appends
-> the `import-chain` line to the header playbook (so the Fork panel offers a Fork button), and drops a commented
-> `[[journey.link]]` template. The entry member is filled by **Fill entry from forks**
-> (`reconcile_arc_journey`) after the regions are forked; the cross-campaign links auto-wire at deploy. So: *seed → grow → fork each → reconcile → deploy.*
-> At deploy time the **Build & Deploy** journey panel (and `ff9mapkit deploy-journey --newgame {none,hub,entry}`) picks
-> where New Game lands: **none** (unchanged; reach the hub via the debug menu (~)), **hub** (the selector menu), or
-> **entry** (STRAIGHT into the opening field, no menu; single-journey arc only, since a multi-journey hub has no single
-> opening). Both keep the real opening FMV. For a faithful single-arc
-> recreation, **entry** is the base-game-true front door.
-
-The PySide6 Workspace also **displays** a journey when one exists:
-
-- It reads a `journeys.toml` **beside** the open `campaign.toml` *and* **one level up** (project root).
-- A journey **matches the open campaign** when the campaign's **folder name is in `campaigns`** (the
-  multi-campaign form) **or** its `entry` field id names one of the campaign's members (single-campaign).
-- On a match, the breadcrumb shows `◆ <journey name> ▸ ▣ <campaign> ▸ ● <field> ▸ ▸ <object>` and the
-  navigator nests the campaign under a journey root. No match → honest `campaign ▸ field ▸ object`.
-
-So the instant a `journeys.toml` in this schema exists, the GUI lights up — **no GUI change
-needed** beyond what's shipped. If the schema's field names change, the only GUI touch-point is
-`Workspace._journey_label()` in `ff9mapkit/ff9mapkit/workspace/shell.py` (one method).
-
-> **Validated (2026-06-13):** the schema was adopted and the GUI lit up with **zero changes** — the
-> `_journey_label()` touch-point was never hit. The bare-int `entry = <field id>` form (the shipped Dali
-> 4100 / Treno 4501 journeys) is matched by `entry in member_ids` and is already smoke-tested; the
-> `campaigns`-list form is matched by folder name. All three journey forms display today.
-
-**Possible follow-up (GUI, optional):** extend the navigator so a journey root expands to **all its
-campaigns** (load each `campaigns` folder's `campaign.toml`) → each campaign's fields. Today the navigator
-shows one campaign at a time; a multi-campaign tree is a nav enhancement, not required for the breadcrumb.
-
----
-
-## 6. Decisions — resolved by the shipped `gen-hub`, vs still open for the assembler
-
-**Resolved (gen-hub, shipped):**
-- **`journeys.toml` location** — both: a **project-root** file for arcs, or the **world_hub dir** for the
-  shipped single-field journeys. The GUI reads both.
-- **`entry` form** — a **bare field id** is the shipped form (single field / campaign). For arcs,
-  `entry = { campaign, field }` with a member **name** (resolved to an id at assemble).
-- **Starting state** — one state, written on the row or in `[journey.seed]`, and set by the pick (§2). It used to be
-  two layers, and the seed ran in the first room at every visit.
-
-**Resolved by the assembler's offline core (2026-06-13; full rationale in §9):**
-- **The elided world-map leg** — a bare cross-campaign `Field()` warp (the `[[journey.link]]`, realized at
-  deploy time); no interstitial field for now. The link `from` names the boundary member (`field`, alias
-  `seam`); lint flags a source with no out-of-chain seam.
-- **One mod folder per journey, or shared?** Each campaign keeps its own `mod_folder` (from its
-  `campaign.toml`); the assembler stacks them via `FolderNames` (as the shipped -sf / -ow journeys do). The
-  hub owns the highest folder + New Game.
-- **Replay / one-way** — one-way; New Game switches journeys (confirmed).
-
----
-
-## 7. Prerequisites — you need the campaigns first
-
-A journey references campaigns that exist: one folder each, beside the `journeys.toml`, with a `campaign.toml` in it.
-For rooms of your own, make one with `ff9mapkit new-campaign <folder> --name <name>` (or **New Campaign…** in the
-Workspace). For the worked example, **Ice Cavern exists**; **Evil Forest must be forked**:
-
-```bash
-# needs the assets extra (UnityPy) + the game install; the Workspace's Import tab does the same
-ff9mapkit import-chain <evil-forest-seed-field>   # forks a connected slice into one campaign.toml
-# find the seed field id:  ff9mapkit list-fields evft   (Evil Forest's zone token; e.g. 250 = its entrance)
-```
-
-Then a minimal `journeys.toml` at the project root referencing both folders (§2) drives the assembler.
-
----
-
-## 8. Ownership seams (collision rules)
-
-- The **journey layer** owns this model + the assembler + the hub + the field-70 New-Game retarget.
-- The **starting state** has one reader and one checker for every route (`journeystart.py`): the hub's menu row, the
-  first room under `--newgame entry`, and the lint.
-- The **GUI** owns only *display* (§5).
-- **Global namespace:** EventDB/SceneData/flag bands are global — the assembler is the *only* place that
-  can guarantee disjoint id + flag bands across a journey's campaigns. That guarantee is the whole job.
-
----
-
-## 9. Implementation status (assembler COMPLETE + ★ IN-GAME PROVEN)
-
-`ff9mapkit/journey.py` + CLI `lint-journey` / `assemble-journey` + `tools/deploy_journey.py` implement the
-**assembler** — the §8 namespace guarantee, the hub fold-in, AND the deploy orchestration (both link modes:
-`field_remap` + `worldmap_inject`), fully unit-testable with no game install (`tests/test_journey.py`, 38
-tests) and **proven in-game** (the Ice Cavern → Outside arc, below — both link mechanisms). The
-schema is unified with the proven single-field hub journeys.
-
-**The unified `journeys.toml`** — one file, `[hub]` (presentation, `ff9mapkit.hub`'s schema) + `[[journey]]`
-rows that are **either** a *bare* single-field journey (the proven floor — `entry = <field id>`,
-an optional starting state) **or** the *multi-campaign* shape from §2 (`campaigns` / `entry = {campaign, field}`
-/ `[journey.seed]` / `[[journey.link]]`). `gen-hub` builds **only** the bare rows (rejects multi-campaign);
-`assemble-journey` resolves **both** (a bare row = the degenerate zero-campaign journey) and folds
-`hub.render_hub_field_toml` in as its hub-emit step — one renderer, both paths.
-
-**Built (offline, no game):**
-- `load_journeys` — pure tk-free loader (mirrors `campaign.load_campaign`): `JourneyManifest{hub, journeys}`,
-  `Journey{id, name, campaigns, entry: JourneyRef, seed: JourneySeed, links: [JourneyLink], set_scenario}`.
-- `resolve_journey` / `load_campaign_plans` — resolve entry/link member names → **global field ids**, assign
-  each campaign of the file a **disjoint flag window** and dialogue text blocks of its own (§4, item 2).
-- `lint_manifest` — **the namespace guarantee**: every referenced campaign exists + parses + passes
-  `lint_campaign`; **global id-disjointness** across every campaign of every journey + bare entries (one
-  EventDB/SceneData namespace — all registered at launch, so a collision is a hard launch failure regardless
-  of which journey is picked); no two campaigns have a room of the same name; per-journey flag windows fit below
-  `KIT_STANDING_FLOOR` (bit 14664); no story flag is used twice, even where a room's file gives the number (a chest's
-  `flag`, a campaign's `[[flag]]`); doors and links lead to rooms that exist, and something leads to every campaign;
-  entry valid; the starting state is one the hub's build takes. The `lint-journey` command, the Workspace's **Check**
-  and `deploy-journey` also check every room as its build would (`rooms=True`).
-- `manifest_to_hub_spec` / `generate_hub` — emit the hub field.toml for bare + multi-campaign journeys.
-- `render_journey_plan` — the read-only resolved view (`lint-journey --graph`).
-- `build_deploy_plan` / `render_deploy_playbook` / `apply_link_rewrites` (+ `build_campaign(flag_base=)`,
-  `deploy_campaign.py --flag-base`, `tools/deploy_journey.py`) — the **deploy orchestration**: each campaign
-  into its own stacked mod folder at its disjoint flag window (`--no-warp`; the hub owns New Game), each
-  cross-campaign link realized by byte-patching the boundary member's deployed `.eb` (all langs,
-  revert-guarded), then the hub (+ New Game when asked). `deploy_journey.py` (dry-run) prints the ordered,
-  copy-pasteable **playbook** of these individually revert-guarded steps; its `--apply-links` executes the one
-  journey-unique step (the link `.eb` patches). **Two link modes** (`_seam_remap` picks):
-    * `field_remap` — a scripted/portal seam (one `Field(to_real)` op): `content.verbatim.remap_fields`
-      retargets it → the next entry, length-preserving.
-    * `worldmap_inject` — an **overworld** seam (exit-to-world-map: a `WorldMap` op, no field id, so nothing
-      to retarget): `eb.edit.replace_function_body` swaps the boundary's tag-2 walk-out region handler for the
-      proven field-109 gateway warp body (`Field(dst)` + arrival entrance), **reusing the region's existing
-      map-edge zone** — no new entry slot, no zone authoring, no double-exit. This is the **elided world-map
-      leg**: "leave to the world map" becomes "warp into the next campaign". A link `to.entrance` sets the
-      arrival entrance; a boundary with no onward seam (or several `Field()` targets) is `none` (not wired).
-
-**The §6 open decisions, resolved:**
-1. **Location** — project root, campaign folders **relative to the journeys.toml** (`manifest.root`). A
-   single-campaign demo beside its `campaign.toml` also works (folders are relative either way).
-2. **Targets** — member **NAME** preferred (resolved to a global id at assemble); a raw id is accepted but
-   lint **warns** (brittle to re-id).
-3. **Elided world-map leg** — a bare cross-campaign `Field()` warp, no interstitial field. ★ DONE +
-   IN-GAME PROVEN via `worldmap_inject` (body-replace the boundary's `WorldMap` walk-out region with a
-   `Field(dst)` warp, reusing its zone — *not* a separately-injected region, which would risk a double-exit).
-   The link `from` names the **boundary member** (key `field`, alias `seam`); a source with no onward seam at
-   all is flagged `none` (nothing to wire).
-4. **Seed** — `[journey.seed]` and the row's own keys are one starting state, set by the hub's pick (§2).
-5. **Mod folders** — each campaign keeps its own `mod_folder` (from its `campaign.toml`); the assembler
-   stacks them via `FolderNames`. The hub owns the highest folder + New Game.
-6. **Replay** — one-way; New Game switches journeys (confirmed).
-
-**★ IN-GAME PROVEN (2026-06-13):** a forked **Ice Cavern → Ice Cavern/Outside** arc — `import-chain 300
---verbatim` (12 fields, 6200–6211) + `import-chain 312 --verbatim --max-fields 1` (1 field, 6300), each into
-its own stacked mod folder at its disjoint flag window. After the playbook (deploy both `--no-warp
---flag-base`, then `deploy_journey --apply-links`), the cross-campaign link fires. BOTH link modes proven:
-- **`field_remap`** — walking out the cavern **exit** (`JICE_IC_XIT`, 6211, a portal seam) lands in the
-  **forked** Outside (6300): the boundary's `Field(312)` retargeted → 6300.
-- **`worldmap_inject` (the elided world-map leg)** — walking out the cavern **entrance**'s WORLD-MAP exit
-  (`JICE_IC_ENT`, 6200, a pure overworld seam — `WorldMap` op, no field id) lands in the forked Outside
-  (6300): its tag-2 walk-out region body-replaced with the proven `Field(6300)` warp, reusing the region's
-  own map-edge zone. So "leave to the world map" became "warp into the next campaign" (2026-06-13).
-
-★ **Note:** `deploy_campaign` wholesale-replaces a folder, so `--apply-links` must run **last** and
-be **re-run after any campaign re-deploy** (else the link patch is wiped — the symptom is landing in the real
-target id). The playbook warns this.
-
-**The assembler is COMPLETE.** Both polish items below are now BUILT (kit 0.9.87, offline-proven; awaiting an
-in-game playtest of the one-shot path):
-- **`deploy_journey --apply` (one-shot)** — runs the playbook in order (each campaign `--no-warp` at its
-  flag window → the link rewrites → emit + deploy the hub field), capturing each sub-tool's own revert into
-  ONE reverse-order `revert_journey.py` (in the reverts folder; the Build tab's **Revert journey** runs it). Fail-closed: any sub-step non-zero aborts after
-  writing the partial revert. **New Game is NOT touched by default** — the field-70 override is SINGLE-OWNER,
-  so forcing it would hijack an existing hub (e.g. a live World Hub); reach the new hub via **~ → Warp**, or
-  pass `--newgame hub` (or `entry`) to make New Game land there. Ends by printing the manual FolderNames +
-  relaunch steps (manual, outside the tool; edit `Priorities` to the same order in the same edit — the
-  launcher rewrites `FolderNames` from `Priorities` at every Play click). `--apply-links` still runs only the link step (re-apply after a
-  campaign re-deploy). **Pre-flight (step 0):** emit the hub + **auto-extract its `[hub] borrow_field`
-  camera** (`assemble-journey --extract-camera` / `generate_hub(extract_camera=)`) and build-check it
-  offline, so a missing camera aborts BEFORE any campaign is deployed — never mid-deploy after the campaigns
-  + links have landed.
-- **`[journey.seed]`** — its **scenario, flags and party** are part of the starting state: `journey.starting_state`
-  resolves them with the row's own keys, and the hub's `[[choice]]` row writes them before its warp. For `--newgame
-  entry`, `campaign.build_campaign(journey_start=)` builds the first room to write the same values at the top of its
-  Main_Init, guarded by `flags.JOURNEY_START_FLAG` (bit 8608). **inventory/equipment** and `[journey.tuning]` go another
-  way: `campaign.build_campaign(seed_blocks=)` → `apply_seed_blocks` merges them into the ENTRY member in memory (no
-  field.toml is rewritten), whose build writes the mod-GLOBAL New Game CSVs (read once at New Game, SHARED across a
-  hub's journeys). `lint-journey` **warns** about that, and when two journeys want different ones.
-- **Per-journey starting items — DONE (scripted, no global collision):** add an `[[on_entry]]` block to the
-  journey's ENTRY member field.toml: `items = [["Potion", 5], ["Tent", 1]]`, `gil = 200`, `flag = <N>`
-  (an explicit once-flag in the entry campaign's window). It bakes `give_item`/`give_gil` into the entry
-  fork's own `.eb`, **once-gated** (given exactly once per save) and optionally `requires_scenario`-gated —
-  so each journey gets its own bag/gil with zero cross-journey leak (unlike the mod-global CSV). Equipment
-  (auto-equip) has no scripted op yet → a follow-up; items + gil are the proven path
-  (`content.onentry.on_entry_body` `item_pairs`/`gil`; `build._apply_on_entry`).
+- **Ids and names.** The game registers every field of every installed mod when it starts, by id and by name. So no two
+  campaigns of a file can share a field id or a room's name, and neither can the hub. `ff9mapkit reid` moves a campaign to
+  other ids, and `import-chain --name-prefix` keeps forks apart.
+- **Story flags.** Campaigns get their numbers from [8712, 14664), from the bottom up, `flags_per_field` for every room.
+  The campaigns of one journey lie end to end. The next journey starts at the next step of 1024, so the one before it can
+  grow. When a file has more rooms than there are numbers, a row with an `entry` shares those of another one, and
+  `lint-journey` says which. Stories that the hub remembers never share: the check refuses the file.
+- **The hub's memory.** 14 bytes for the hub and 14 for each story, below flag 14664, and one byte that says which story
+  the player is in. Only the hub sets that byte. A room of a story looks at it before it does anything, which is why the
+  same room also works without the hub. The layout is at the top of `ff9mapkit/home.py`.
+- **Dialogue.** Each campaign gets text blocks of its own, from 20000, in steps of 100 per journey. Two campaigns never have
+  the same one. Rooms of one campaign that shared a block still share it.
+- **Exits of forked rooms** are rewritten in the installed files, in one of two ways. A warp to a field gets the new field's
+  id (`field_remap`). An exit to the world map becomes a warp, on the spot where that exit was (`worldmap_inject`). A room
+  whose only way to the world map is a menu or a vehicle can't be linked, and the check says so.
+- **The steps.** Each campaign goes into its own mod folder, without touching New Game. Then the exits, then the hub, then
+  New Game if you asked for it. Every step can be undone, and `revert_journey.py` undoes all of them in reverse order.

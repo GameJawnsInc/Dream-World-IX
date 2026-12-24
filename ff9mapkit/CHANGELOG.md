@@ -5,8 +5,62 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Added — the hub is a home
+
+Built and tested without the game. Nobody has played it yet.
+
+- **The player can come back to the hub.** One save holds every story. The hub's menu begins one, goes on with one
+  where the player left it (*Continue*), starts it over, and marks the finished ones. Each story has a place, a party,
+  a story point, story flags and saved tables of its own. Items, equipment, gil and levels belong to the whole save.
+- **`[journey]` in a `campaign.toml` says how its story starts:** its name in the menu, a text before it begins, the
+  party, the story point, flags and values. It holds for a pick in the hub and for a New Game into the campaign alone.
+  In the `journeys.toml` such a story is one line, `campaigns = ["highgale"]`. In the Workspace it is **How the story
+  starts…**, on the campaign and on its row under the hub.
+- **Ways home.** A gateway's `to`, a menu row's `warp` and a scene's `then_warp` can say `"hub"`, or `"end"`, which also
+  marks the story as finished. Save points in a story have a *Go home* row. They only open for a player who came from
+  the hub, so the same campaign still works by itself.
+- **The hub is a room of yours.** `[hub] room` in the `journeys.toml` names it, and a `[journey_menu]` puts the menu on
+  somebody in it, or on a spot. Other rooms that are in no story can have the menu too. In the Workspace the room
+  stands under its hub in the tree, and the menu has a form.
+- **New Journey… makes such a hub** and lists the campaigns in its folder, to tick the ones it should offer. **Add
+  journey…** offers *A story of my own*. On the command line it is the new `ff9mapkit new-hub`.
+- **`ff9mapkit convert-journey` makes an older hub a home.** It shows what it would change, and `--apply` does it and
+  keeps the old files beside the new ones. In the Workspace: **Make this hub a home…**. Rows with an `entry` still work
+  as they did.
+- **Forked slices of the real game start anew at every pick**, unless you say otherwise. A `--verbatim` room runs on the
+  game's own story flags, and a save has one set of those.
+- New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
+  on the command line.
+
+### Added — rooms that borrow a picture
+
+- **A deploy gets the camera and the floor of the picture out of your game** when they are missing beside the room.
+  `ff9mapkit fetch-assets <room.field.toml>` does it without a deploy.
+- **A new hub's player and narrator stand on the floor of its picture.** The first journey deploy moves them if they
+  would stand off it, in a wall, or outside the picture. A place that you gave them stays.
+- A picture under the wrong `area` is refused, with the right number. So is a picture of an area below 10. Both gave a
+  black screen.
+
 ### Fixed — journeys and the hub
 
+- **Removing a journey no longer deletes what stands below it.** Removing the last one in a `journeys.toml` also deleted
+  every shared `[[flag]]` under it, and removing another one took the comment above the next. Tuning for the last journey
+  was written behind the flags.
+- **Deploy with the hub's room open updates the hub.** The room went into `FF9CustomMap` as a second copy, below the
+  hub's own folder, and the game went on showing the old one. Now it goes where the hub is. `ff9mapkit deploy` without
+  `--id` could replace the hub's whole folder, with the New Game entry in it. It refuses that, and prints the command
+  that updates the room.
+- **A door to the world map can be saved from its form.** The **To field id** box took only numbers. It now takes
+  `worldmap`, `hub` and `end`, or you pick them from its list. The Map and the Inspector show such exits.
+- **Add region to arc…** extends the journey you selected. It always extended the first one that had campaigns.
+- The Inspector shows a card for a journey's row. It was made and never shown.
+- Dialogs with a list or a long form open tall enough to show it.
+- A deploy of a hub, or of another room that hides its area title, reads the game's list of those titles once per game
+  version. It used to read a 590 MB file every time.
+- `deploy-journey` passes on what the builds of its campaigns warn about.
+- `lint-campaign` no longer advises `[[player.arrival]]` rows for a `--verbatim` fork in a campaign you put together
+  yourself. Such a room ignores them.
+- A `[[choice]]` or `[ate]` that can hide rows is refused when it has more than 16 of them: the game reads 16.
 - **A journey's starting state arrives whole.** `assemble-journey` and `deploy-journey` left out the `set_flags`,
   `set_words`, `party_add` and `party_remove` of a hub row, and `gen-hub` left out `[journey.seed]`. All three now read
   the same file the same way. `lint-journey` names a wrong value, and a key that nothing reads.

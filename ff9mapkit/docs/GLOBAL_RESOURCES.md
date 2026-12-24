@@ -11,6 +11,7 @@
 | [ate] availability flag | 14824+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
 | Campaign flags | **8712+** (`FIRST_SAFE_FLAG`), 64/field | `campaign.py` | per-member `flag_base+i*K`, lint-bounded; a journey file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
 | Journey start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit, only for `deploy-journey --newgame entry` | GLOB / save |
+| What a hub remembers of its stories | byte 1832 and, below it, 14 bytes for the hub and 14 per story (at most 52) | `home.py` (`Record`) | only in a `journeys.toml` with stories that have a card; its campaigns' windows end below it (`journey._ceiling`) | GLOB / save |
 | Choice mask scratch | byte 2040 (bits 16320+) | `content/region.py` (`MASK_SCRATCH_IDX`) | campaign-global | GLOB / save |
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
 | Battle scenes | 1–177 real · 200+ mint | `battle/build.py` (`_REAL_BBG_MAX`) | manual | static reg |
@@ -33,6 +34,10 @@ Band notes:
   share a bit; `lint_campaign` errors on any member block or explicit flag inside the Mognet
   band 8376–8711, and on a member block that crosses the kit-standing floor (bit 14664,
   `flags.KIT_STANDING_FLOOR`), where the kit's own bands begin.
+- **What a hub remembers:** for each story the room, the entrance, the party, the story point and the outpost, and
+  whether it is under way or finished. It lies at the top of the campaigns' lane, so a file with such stories has fewer
+  numbers left for its campaigns: 5,720 with one story, 5,496 with three, 4,712 with ten. Without such stories the whole
+  lane belongs to the campaigns: 5,952 numbers, [8712, 14664).
 - **Named cross-field flags:** a gate one field sets and another reads goes through the campaign
   `[[flag]]` table (`{name, index}`), which resolves the name to one campaign-wide index — the
   only safe cross-field gate; shared/named flags live in a band above the per-member blocks
