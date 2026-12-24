@@ -39,6 +39,7 @@ OUR_ID_SITES = {
     (("ate", "options"), "warp"): SCALAR,        # the same, in the Active Time Event menu
     (("cutscene",), "then_warp"): SCALAR,        # auto-return destination    build.py:2654
     (("platform",), "warp_to"): SCALAR,          # elevator/platform exit     build.py:1693-1695
+    (("deathrules", "on_defeat"), "warp_to"): SCALAR,   # where a lost fight sends the party (battle/deathrules.py)
     # `new` is OURS but ONLY on a kind="field" row; `old` is the donor literal (logic_edit.py:115).
     # The gate is not optional: on kind="gil"/"flag_index" the same key holds an amount or a flag index,
     # and the custom id band overlaps both, so an unconditional rewrite corrupts an unrelated number.
@@ -48,6 +49,10 @@ OUR_ID_SITES = {
     (("gateway_carry",), "retarget"): TABLE_VALUES,
     (("gateway_carry", "retarget"), None): SECTION_VALUES,
 }
+
+# Listed above, so reid moves them and lint checks them, but not a way from one room to another: nobody walks there. What
+# asks where a room LEADS (the Map, "reachable", a door's other exits) must leave these out.
+NOT_A_WAY = frozenset({(("deathrules", "on_defeat"), "warp_to")})
 
 # The ways out that are no [[gateway]]: (section path, destination key) -> (the key that names the arrival, what to call it).
 ARRIVAL_KEYS = {
@@ -74,14 +79,16 @@ def _rows(raw, key):
 def _tables(raw, path):
     """``(label, row)`` for every table a site's ``path`` names: the rows of ``[[a]]`` (or the one ``[a]``), and
     for a two-part path the rows nested in each of them (``[[gateway]] later = [{...}]``, or the same rows
-    written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row)."""
+    written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row) or the one table nested there
+    (``[deathrules] on_defeat = {...}``, or ``[deathrules.on_defeat]``)."""
     head, *rest = path
     single = raw.get(head)
     out = [(f"[[{head}]]", r) for r in _rows(raw, head)]
     if isinstance(single, dict):                   # the same block written as a single [table]
         out.append((f"[{head}]", single))
     for key in rest:
-        out = [(f"{label} {key}", r) for label, row in out for r in _rows(row, key)]
+        out = [(f"{label} {key}", r) for label, row in out
+               for r in ([row[key]] if isinstance(row.get(key), dict) else _rows(row, key))]
     return out
 
 
@@ -90,7 +97,8 @@ def _int(v):
 
 
 def dest_ids(raw) -> list:
-    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id)``.
+    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id, is it a way out)``: False
+    for the :data:`NOT_A_WAY` sites, which must name a real room like any other but lead nobody through a door.
 
     Excludes the member's own ``[field] id``. Excludes every donor-side key listed in the module
     docstring. Both the reid rewrite and the (e3) door check are driven from this, so neither can
@@ -106,7 +114,7 @@ def dest_ids(raw) -> list:
                 if block == "logic_edit" and row.get("kind") != "field":
                     continue                       # `new` is only a field id on a kind="field" row
                 if _int(row.get(key)):
-                    out.append((f"{label} {key}", int(row[key])))
+                    out.append((f"{label} {key}", int(row[key]), (path, key) not in NOT_A_WAY))
         elif kind == TABLE_VALUES:
             holders = _rows(raw, block)
             single = raw.get(block)
@@ -117,7 +125,7 @@ def dest_ids(raw) -> list:
                 if isinstance(rt, dict):
                     for dk, dv in rt.items():
                         if _int(dv):
-                            out.append((f"{block} retarget {dk} ->", int(dv)))
+                            out.append((f"{block} retarget {dk} ->", int(dv), True))
     return out
 
 
