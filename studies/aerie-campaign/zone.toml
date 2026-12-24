@@ -168,6 +168,21 @@ light = "dawn"
 needs = ["bridge_rebuilt"]
 what = "All nine bells are rung, and the terraces hear them. The Cloister has only its afternoon picture."
 
+# ---- what must be in the game's window when a scene speaks of it, from where the leader stands at that line
+[[show]]
+room = "shrine"
+what = "S07: Steiner at the wheel as he calls her, from where she steps into the scene's zone"
+at = [-89, -1479]
+high = 530
+from = [[-173, -2090], [-94, -2179]]
+
+[[show]]
+room = "shrine"
+what = "S07: the wheel, from there and from the edge where she kneels"
+at = [394, -1225, 79]
+high = 132
+from = [[-173, -2090], [-94, -2179], [151, -1693]]
+
 # ---- the flags the whole zone shares (README.md, *Flags*, then SCRIPT.md, *Flags*, from corvin_met on). A room's own are in its block.
 [[flag]]
 name = "arrived"

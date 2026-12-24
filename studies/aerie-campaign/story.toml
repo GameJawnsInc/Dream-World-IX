@@ -404,14 +404,15 @@ sets = ["cable_found"]
 staging = """
 
 - **Starts:** a walk zone across the lower shelf, between the foot of the flight and the Windpipe's mouth, so nobody can miss it (owner): `trigger = { zone = [[-502, -1740], [-414, -1658], [69, -2178], [-19, -2260]], on = "walk" }`, cast Steiner (NPC) and the player, once. Sets `cable_found`. Checked on the room's walkmesh: the tunnel cannot be reached without crossing it, and no floor of the saddle above lies in it.
-- **Staging:** Steiner steps out ahead and walks to the `pulley` spot (42, -1576), looks UP and points: the wheel hangs under the lip of the rock, with the basket on the cable beside it. Freya follows him there. The `pulley` examine event needs no gate now; it reads as it does today, before the tunnel or on the way back.
+- **Staging:** Steiner steps out ahead to the end of the shelf and points across at the wheel, and the view goes with him and stays: the wheel, the basket on the cable and the winch across the gorge are all in it. Freya follows, kneels at the edge to look at the wheel, and gets up to talk. The wheel is painted at hip height, past the edge and out of reach, so nobody looks up at it or touches it.
+- **The `pulley` look-at** can only be read after this scene, so it has one text: the changed one, below.
 - **What it does:** the player learns there is a basket, that it is worked from the spur, and that somebody on the Bells' side helps with it. S13 says who."""
 room = "HG_SHRINE"
 cast = ["Steiner"]
 player = "Freya"
 lines = [
-  {who = "Steiner", do = "walks to `pulley`, looks up, points", say = "Freya! There's a pulley up under that rock, and a basket on the cable!"},
-  {who = "Freya", do = "walks to `pulley`, reaches up to the wheel", say = "...This grease is fresh. Somebody on this side has been looking after it."},
+  {who = "Steiner", do = "walks to the end of the shelf, points at the wheel", say = "Freya! There's a pulley up under that rock, and a basket on the cable!"},
+  {who = "Freya", do = "comes up beside him, kneels at the edge", say = "...This grease is fresh. Somebody on this side has been looking after it."},
   {who = "Steiner", say = "So the grain comes over from the spur? Why would soldiers send it here?"},
   {who = "Freya", say = "Perhaps they want something for it."},
   {who = "Steiner", say = "We could ride across and ask them!"},
@@ -1514,7 +1515,7 @@ event = "pulley"
 after = "cable_found"
 text = """
 The pulley, its wheel black with fresh grease.
-The basket beside it is empty."""
+The basket hangs near the far side, with a sack in it."""
 
 [[examine_change]]
 room = "HG_BELLLOFT"
