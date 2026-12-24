@@ -213,6 +213,7 @@ extra (UnityPy).
 | `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) in one verified transaction. Dry-run unless `--apply`. |
 | `gen-hub <journeys>` | Generate a World-Hub selector field from a `journeys.toml`. |
 | `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the journey, then write its hub field. |
+| `convert-journey <journeys>` | Make the hub a home: move how each story starts out of the `journeys.toml` onto a card in its campaign, and the generated hub into a room of yours. Shows what it would do; `--apply` changes the files and keeps the old ones beside them. |
 | `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |
 | `deploy-campaign <camp>` | Reversibly install a built campaign + wire New Game (dry-run by default; `--apply`). |
 | `deploy-journey <journeys>` | Deploy a journey: campaigns + links + hub, one revert (dry-run by default; `--apply`). |

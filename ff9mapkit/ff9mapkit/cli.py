@@ -1810,6 +1810,32 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_convert_journey(args: argparse.Namespace) -> int:
+    """Turn a journeys.toml whose rows say how each story starts into one whose campaigns say it, with the hub as a room.
+    DRY-RUN unless ``--apply``: this rewrites the author's own files."""
+    from . import journeyconvert
+    try:
+        conv = journeyconvert.plan(args.journeys, room=args.room, keep_hub=args.keep_hub, keep_rows=args.keep_rows)
+        print(journeyconvert.report(conv))
+        if args.diff:
+            print(journeyconvert.diff(conv))
+        if conv.errors:
+            print("\nNothing was written.", file=sys.stderr)
+            return 2
+        if not conv.edits:
+            return 0
+        if not args.apply:
+            print("\nDRY RUN -- nothing was written. Re-run with --apply to change the files (--diff shows every line).")
+            return 0
+        written, kept = journeyconvert.apply(conv)
+    except (OSError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"\nwrote {len(written)} file(s)." + (f" What they said before is beside them, in {kept[0].name} and the like."
+                                              if kept else ""))
+    return 0
+
+
 def _cmd_reference_arcs(args: argparse.Namespace) -> int:
     """The FF9 reference-arc scaffold -- the north-star planning + fork-and-test harness. List the curated
     arc->seed table, print the fork PLAYBOOK, or EMIT a multi-campaign journeys.toml laying the arcs out as a
@@ -10954,6 +10980,18 @@ def build_parser() -> argparse.ArgumentParser:
                          "[camera] borrow to it (needs the install + UnityPy)")
     aj.add_argument("--force", action="store_true", help="re-extract the camera even if already cached")
     aj.set_defaults(func=_cmd_assemble_journey)
+
+    cj = sub.add_parser("convert-journey", help="make the hub a home: move how each story starts from the journeys.toml "
+                        "into its campaign ([journey]), and the generated hub into a room of yours. Shows what it would "
+                        "do; --apply does it")
+    cj.add_argument("journeys", help="path to a journeys.toml whose rows have an `entry`")
+    cj.add_argument("--apply", action="store_true", help="change the files (the old ones are kept beside them)")
+    cj.add_argument("--diff", action="store_true", help="also show every line that changes")
+    cj.add_argument("--room", default=None, metavar="FOLDER",
+                    help="where the hub's room goes, from the journeys.toml (default: a folder named like the hub)")
+    cj.add_argument("--keep-hub", dest="keep_hub", action="store_true", help="leave the [hub] table as it is")
+    cj.add_argument("--keep-rows", dest="keep_rows", action="store_true", help="leave the [[journey]] rows as they are")
+    cj.set_defaults(func=_cmd_convert_journey)
 
     ra = sub.add_parser("reference-arcs", help="FF9 reference-arc scaffold: list the curated arc->seed table, "
                         "print the fork playbook, or emit a chained journeys.toml (the north-star harness)")
