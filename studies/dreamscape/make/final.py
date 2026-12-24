@@ -5,6 +5,7 @@
     where  the world point and the object behind every texel, for the cutter
     eyes   the places with eyes, once half shut and once shut
     breath the last bed with the one asleep in it, BREATHS times from breathed out to breathed in
+    night  what is different in the night when all is asleep: one hat more, and half the night gone from the thimble
 Everything goes to out/F_*.npy; a second run of one part leaves the others alone.
 """
 from __future__ import annotations
@@ -21,6 +22,7 @@ import kit
 import layout as L
 import plate
 import road
+import sewing
 
 S = float(L.S)
 BREATHS = 8
@@ -102,6 +104,52 @@ def breathe(st, b, step_x):
     me.update()
 
 
+def night_boxes():
+    x, y, z = hats.foot(hats.MAGE)
+    c0, r0, _ = L.canvas(x, y, z)
+    r1 = L.canvas(x, y + hats.MAGE[2], z)[1]
+    col, T, tall, r = sewing.THIMBLE
+    t = L.at(col, T)
+    c, up, _ = L.canvas(t[0], t[1] + tall, t[2])
+    w = r / L.PX
+    return dict(hat=(int(c0) - 30, int(r1) - 10, int(c0) + 66, int(r0) + 10), thimble=(int(c - w) - 6, int(up - w * .5) - 6, int(c + w) + 6, int(up + w * .5) + 6))
+
+
+def night(st, spp):
+    plate.light(st, "key")
+    del st.shine                                                 # the new things shine too: count again
+    before = set(bpy.data.objects)
+    hats.hat(st, hats.MAGE, 22, hats.materials())
+    for ob in set(bpy.data.objects) - before:
+        if ob.type == "LIGHT":
+            bpy.data.objects.remove(ob)
+        elif ob.name.startswith("eye"):
+            ob.hide_render = True                                # it is asleep
+    old = bpy.data.objects["night"]
+    sky = old.data.materials[0]
+    for n in ("night", "thimblein"):
+        bpy.data.objects.remove(bpy.data.objects[n])
+    col, T, tall, r = sewing.THIMBLE
+    c = L.at(col, T, 4)
+    st.lathe("thimblein", [(r * .80, tall * .36), (r * .86, tall * .5), (r * .90, tall - 64), (r * .92, tall - 30), (r * .96, tall - 3), (r * 1.0, tall - 3)], c,
+             kit.metal("silverin2", sewing.K.oklch(.56, .05, 285), .40), 96)
+    q, a = np.linspace(0, 1, 24), np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    P = np.stack([np.stack([k * r * .855 * np.cos(a), np.full(64, tall * .47) + 4 * np.sin(k * 15), k * r * .855 * np.sin(a)], -1) for k in q]) + c
+    uv = np.stack([np.stack([.5 + .46 * k * np.cos(a), .5 + .46 * k * np.sin(a)], -1) for k in q])
+    idx = np.arange(24 * 64).reshape(24, 64)
+    nx = np.roll(idx, -1, 1)
+    st.mesh("night2", P.reshape(-1, 3), np.stack([idx[:-1].ravel(), nx[:-1].ravel(), nx[1:].ravel(), idx[1:].ravel()], 1)[:, ::-1], sky, uv.reshape(-1, 2))
+    out = {}
+    for n, b in night_boxes().items():
+        plate.light(st, "key")
+        w = st.where("night_" + n, S, box=b)
+        new = [k for k, v in st.names.items() if v.endswith("22") or "22_" in v]
+        out[f"{n}_id"] = np.isin(w[..., 3].astype(int), new)
+        out[f"{n}_key"], out[f"{n}_sky"] = both(st, "n", spp, b)
+        out[f"{n}_box"] = np.array(b)
+    save("night", **out)
+
+
 if __name__ == "__main__":
     spp = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     what = sys.argv[2:] or ["key", "sky", "where", "eyes", "breath"]
@@ -124,6 +172,8 @@ if __name__ == "__main__":
             ims.append(both(st, "b", spp, box))
         save("breath", key=np.stack([a for a, _ in ims]), sky=np.stack([b for _, b in ims]), box=np.array(box))
         breathe(st, 0.0, 9.0)
+    if "night" in what:
+        night(st, spp)
     for p in ("key", "sky"):
         if p in what:
             plate.light(st, p)

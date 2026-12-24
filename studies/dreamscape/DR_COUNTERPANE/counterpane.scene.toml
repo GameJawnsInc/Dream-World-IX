@@ -1,0 +1,902 @@
+# DR_COUNTERPANE -- Counterpane. PLACEMENT ONLY, written by studies/dreamscape/make/wire.py from layout.py (the camera, the road),
+# spots.py (who and what is where) and the pictures assemble.py made. Do not edit: change those and run wire.py again.
+# What is said and what happens is counterpane.field.toml, joined to these rows by name.
+
+[camera]
+pitch = 28
+distance = 19400
+proj = 2100
+depth_offset = -3182
+range = [2304, 448]
+[camera.scroll]
+enabled = true
+
+[walkmesh]
+obj = "walkmesh.obj"
+
+[player]
+spawn = [-7967, -1560]
+face = 0
+
+[[player.arrival]]          # beside the one asleep in the last bed
+entrance = 1
+pos = [7653, -1624]
+face = 164
+
+
+[[marker]]
+name = "first_bed"
+pos = [-7967, -1560]
+
+[[marker]]
+name = "the_crest"
+pos = [3822, -1740]
+
+[[marker]]
+name = "the_hats"
+pos = [-3457, -1790]
+
+[[npc]]
+name = "Mage"
+pos = [-3024, -1650]
+face = 24
+
+[[npc]]
+name = "Quina"
+pos = [552, -2000]
+face = 206
+
+[[npc]]
+name = "Other"
+pos = [7653, -1624]
+face = 164
+
+[[event]]
+name = "lamp"
+zone = [[-8358, -1405], [-7984, -1405], [-7984, -1170], [-8358, -1170]]
+
+[[event]]
+name = "under_bed"
+zone = [[-7899, -1830], [-7509, -1830], [-7509, -1665], [-7899, -1665]]
+
+[[event]]
+name = "sheep"
+zone = [[-6268, -1630], [-5861, -1671], [-5861, -1421], [-6268, -1380]]
+
+[[event]]
+name = "hats"
+zone = [[-4655, -1560], [-4213, -1560], [-4213, -1320], [-4655, -1320]]
+
+[[event]]
+name = "near_hat"
+zone = [[-3839, -2120], [-3364, -2120], [-3364, -1920], [-3839, -1920]]
+
+[[event]]
+name = "tape"
+zone = [[-646, -1540], [-170, -1540], [-170, -1300], [-646, -1300]]
+
+[[event]]
+name = "button"
+zone = [[-136, -2170], [272, -2166], [272, -1966], [-136, -1970]]
+
+[[event]]
+name = "needle"
+zone = [[68, -1538], [408, -1534], [408, -1364], [68, -1368]]
+
+[[event]]
+name = "thimble"
+zone = [[1172, -2085], [1546, -2081], [1546, -1871], [1172, -1875]]
+
+[[event]]
+name = "hole"
+zone = [[1699, -1869], [2225, -1862], [2225, -1722], [1699, -1729]]
+
+[[event]]
+name = "hand"
+zone = [[3584, -1700], [4077, -1703], [4077, -1523], [3584, -1520]]
+
+[[event]]
+name = "squares"
+zone = [[5470, -2107], [5895, -2110], [5895, -1910], [5470, -1907]]
+
+[[event]]
+name = "eye"
+zone = [[6183, -1738], [6693, -1730], [6693, -1510], [6183, -1518]]
+
+[[event]]
+name = "post"
+zone = [[8477, -1840], [8766, -1840], [8766, -1640], [8477, -1640]]
+
+[[layers]]               # the ball of the eye, behind the cut in the cloth
+image = "art/sky_ball.png"
+position = [1035, 111]
+size = [626, 176]
+z = 4000
+parallax = 0.72
+
+[[layers]]               # the iris runs outward: a third of its light
+image = "art/sky_iris_0.png"
+position = [1344, 147]
+size = [97, 96]
+z = 3999
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.72
+tint = { swing = 127, period = 120, phase = 0 }
+
+[[layers]]
+image = "art/sky_iris_1.png"
+position = [1344, 146]
+size = [97, 98]
+z = 3998
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.72
+tint = { swing = 127, period = 120, phase = 0.6667 }
+
+[[layers]]
+image = "art/sky_iris_2.png"
+position = [1344, 146]
+size = [97, 98]
+z = 3997
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.72
+tint = { swing = 127, period = 120, phase = 0.3333 }
+
+[[layers]]               # the pupil, and in it the bed you came from
+image = "art/sky_pupil.png"
+position = [1369, 166]
+size = [42, 48]
+z = 3996
+parallax = 0.72
+
+[[layers]]               # the sky: what is sewn on it, and the cut
+image = "art/sky_cloth.png"
+position = [546, 60]
+size = [1212, 328]
+z = 3990
+parallax = 0.6
+
+[[layers]]               # the sky's dyes run: a third of their light
+image = "art/sky_dye_0.png"
+position = [546, 60]
+size = [1212, 328]
+z = 3989
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.6
+tint = { swing = 127, period = 240, phase = 0 }
+
+[[layers]]
+image = "art/sky_dye_1.png"
+position = [546, 60]
+size = [1212, 328]
+z = 3988
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.6
+tint = { swing = 127, period = 240, phase = 0.6667 }
+
+[[layers]]
+image = "art/sky_dye_2.png"
+position = [546, 60]
+size = [1212, 328]
+z = 3987
+shader = "PSX/FieldMap_Abr_1"
+parallax = 0.6
+tint = { swing = 127, period = 240, phase = 0.3333 }
+
+[[layers]]               # folds of the bedclothes, far off
+image = "art/hills.png"
+position = [251, 138]
+size = [1805, 290]
+z = 3920
+parallax = 0.28
+
+[[layers]]               # the road, part 6 of 6
+image = "art/plate_5.png"
+position = [1917, 172]
+size = [388, 228]
+z = 3905
+
+[[layers]]               # the road, part 5 of 6
+image = "art/plate_4.png"
+position = [1533, 2]
+size = [395, 400]
+z = 3904
+
+[[layers]]               # the road, part 4 of 6
+image = "art/plate_3.png"
+position = [1149, 185]
+size = [395, 235]
+z = 3903
+
+[[layers]]               # the road, part 3 of 6
+image = "art/plate_2.png"
+position = [765, 169]
+size = [395, 273]
+z = 3902
+
+[[layers]]               # the road, part 2 of 6
+image = "art/plate_1.png"
+position = [381, 196]
+size = [395, 247]
+z = 3901
+
+[[layers]]               # the road, part 1 of 6
+image = "art/plate_0.png"
+position = [-1, 172]
+size = [393, 222]
+z = 3900
+
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_bed_first.png"
+position = [183, 312]
+size = [60, 12]
+z = 3896
+
+[[layers]]
+image = "art/asleep_bed_last.png"
+position = [2067, 311]
+size = [54, 13]
+z = 3896
+
+[[layers]]               # the shadow of the hat that was not there before
+image = "art/asleep_shade.png"
+position = [768, 280]
+size = [85, 50]
+z = 3896
+
+[[layers]]               # the patches of the road change their light, each in its own time: a third of it
+image = "art/light_0.png"
+position = [396, 194]
+size = [1788, 252]
+z = 3895
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 192, phase = 0 }
+
+[[layers]]
+image = "art/light_1.png"
+position = [396, 194]
+size = [1788, 252]
+z = 3894
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 192, phase = 0.6667 }
+
+[[layers]]
+image = "art/light_2.png"
+position = [396, 194]
+size = [1784, 252]
+z = 3893
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 192, phase = 0.3333 }
+
+[[layers]]               # light runs along the red thread: a third of it
+image = "art/pulse_0.png"
+position = [246, 135]
+size = [1848, 196]
+z = 3892
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_1.png"
+position = [248, 135]
+size = [1856, 200]
+z = 3891
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_2.png"
+position = [248, 135]
+size = [1856, 196]
+z = 3890
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # what the lamp, the pins and the thimble spill: a third of it
+image = "art/glow_0.png"
+position = [68, 92]
+size = [1414, 259]
+z = 3889
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 150, phase = 0 }
+
+[[layers]]
+image = "art/glow_1.png"
+position = [70, 94]
+size = [1412, 256]
+z = 3888
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 150, phase = 0.6667 }
+
+[[layers]]
+image = "art/glow_2.png"
+position = [75, 98]
+size = [1404, 256]
+z = 3887
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 150, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1434
+image = "art/front_00.png"
+position = [644, 265]
+size = [44, 12]
+z = 1434
+
+[[layers]]               # in front of whoever stands farther off than 1412
+image = "art/front_01.png"
+position = [557, 232]
+size = [344, 59]
+z = 1412
+
+[[layers]]               # in front of whoever stands farther off than 1395
+image = "art/front_02.png"
+position = [533, 229]
+size = [368, 65]
+z = 1395
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_6_0.png"
+position = [642, 282]
+size = [48, 16]
+z = 1394
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_near_6_1.png"
+position = [642, 282]
+size = [48, 16]
+z = 1393
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_6_2.png"
+position = [647, 283]
+size = [40, 12]
+z = 1392
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1373
+image = "art/front_03.png"
+position = [505, 229]
+size = [557, 71]
+z = 1373
+
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_hat1.png"
+position = [648, 256]
+size = [28, 18]
+z = 1371
+
+[[layers]]
+image = "art/asleep_hat3.png"
+position = [868, 262]
+size = [24, 17]
+z = 1371
+
+[[layers]]               # in front of whoever stands farther off than 1368
+image = "art/front_04.png"
+position = [1272, 274]
+size = [9, 11]
+z = 1368
+
+[[layers]]               # in front of whoever stands farther off than 1352
+image = "art/front_05.png"
+position = [502, 229]
+size = [559, 79]
+z = 1352
+
+[[layers]]               # in front of whoever stands farther off than 1350
+image = "art/front_06.png"
+position = [1274, 260]
+size = [124, 29]
+z = 1350
+
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_hat0.png"
+position = [535, 266]
+size = [24, 16]
+z = 1350
+
+[[layers]]               # in front of whoever stands farther off than 1343
+image = "art/front_07.png"
+position = [1826, 277]
+size = [14, 10]
+z = 1343
+
+[[layers]]               # in front of whoever stands farther off than 1341
+image = "art/front_08.png"
+position = [1831, 259]
+size = [158, 29]
+z = 1341
+
+[[layers]]               # in front of whoever stands farther off than 1331
+image = "art/front_09.png"
+position = [481, 230]
+size = [540, 79]
+z = 1331
+
+[[layers]]               # in front of whoever stands farther off than 1330
+image = "art/front_10.png"
+position = [1393, 242]
+size = [53, 24]
+z = 1330
+
+[[layers]]               # in front of whoever stands farther off than 1325
+image = "art/front_11.png"
+position = [1166, 238]
+size = [119, 50]
+z = 1325
+
+[[layers]]               # the hat that was not there before
+image = "art/asleep_hat.png"
+position = [776, 282]
+size = [46, 39]
+z = 1318
+
+[[layers]]               # in front of whoever stands farther off than 1317
+image = "art/front_12.png"
+position = [1976, 258]
+size = [13, 7]
+z = 1317
+
+[[layers]]               # in front of whoever stands farther off than 1310
+image = "art/front_13.png"
+position = [1008, 236]
+size = [185, 67]
+z = 1310
+
+[[layers]]               # in front of whoever stands farther off than 1309
+image = "art/front_14.png"
+position = [737, 249]
+size = [221, 39]
+z = 1309
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_5_0.png"
+position = [1151, 234]
+size = [44, 64]
+z = 1309
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]               # in front of whoever stands farther off than 1308
+image = "art/front_15.png"
+position = [503, 242]
+size = [193, 26]
+z = 1308
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_5_1.png"
+position = [1152, 235]
+size = [44, 68]
+z = 1308
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_5_2.png"
+position = [1152, 235]
+size = [44, 68]
+z = 1307
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1306
+image = "art/front_16.png"
+position = [480, 280]
+size = [34, 25]
+z = 1306
+
+[[layers]]               # in front of whoever stands farther off than 1302
+image = "art/front_17.png"
+position = [1347, 228]
+size = [99, 23]
+z = 1302
+
+[[layers]]
+image = "art/front_18.png"
+position = [695, 305]
+size = [29, 7]
+z = 1302
+
+[[layers]]               # in front of whoever stands farther off than 1292
+image = "art/front_19.png"
+position = [481, 259]
+size = [82, 42]
+z = 1292
+
+[[layers]]
+image = "art/front_20.png"
+position = [1009, 236]
+size = [107, 23]
+z = 1292
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_4_0.png"
+position = [1067, 235]
+size = [52, 72]
+z = 1291
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]               # in front of whoever stands farther off than 1290
+image = "art/front_21.png"
+position = [620, 244]
+size = [284, 33]
+z = 1290
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_4_1.png"
+position = [1073, 235]
+size = [44, 64]
+z = 1290
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_4_2.png"
+position = [1067, 235]
+size = [52, 72]
+z = 1289
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1281
+image = "art/front_22.png"
+position = [1351, 212]
+size = [388, 28]
+z = 1281
+
+[[layers]]               # in front of whoever stands farther off than 1280
+image = "art/front_23.png"
+position = [688, 301]
+size = [37, 22]
+z = 1280
+
+[[layers]]               # in front of whoever stands farther off than 1275
+image = "art/front_24.png"
+position = [643, 247]
+size = [242, 15]
+z = 1275
+
+[[layers]]               # in front of whoever stands farther off than 1272
+image = "art/front_25.png"
+position = [1437, 210]
+size = [135, 18]
+z = 1272
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_3_0.png"
+position = [1553, 209]
+size = [20, 20]
+z = 1271
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_near_3_1.png"
+position = [1554, 214]
+size = [16, 16]
+z = 1270
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_3_2.png"
+position = [1553, 209]
+size = [20, 24]
+z = 1269
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1267
+image = "art/front_26.png"
+position = [1728, 228]
+size = [53, 12]
+z = 1267
+
+[[layers]]               # in front of whoever stands farther off than 1264
+image = "art/front_27.png"
+position = [688, 296]
+size = [36, 23]
+z = 1264
+
+[[layers]]               # in front of whoever stands farther off than 1256
+image = "art/front_28.png"
+position = [967, 315]
+size = [20, 7]
+z = 1256
+
+[[layers]]               # in front of whoever stands farther off than 1248
+image = "art/front_29.png"
+position = [1773, 226]
+size = [26, 12]
+z = 1248
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_2_0.png"
+position = [1702, 213]
+size = [100, 28]
+z = 1247
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_near_2_1.png"
+position = [1702, 213]
+size = [100, 28]
+z = 1246
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_2_2.png"
+position = [1701, 212]
+size = [100, 32]
+z = 1245
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1243
+image = "art/front_30.png"
+position = [691, 311]
+size = [296, 13]
+z = 1243
+
+[[layers]]               # in front of whoever stands farther off than 1235
+image = "art/front_31.png"
+position = [1632, 178]
+size = [22, 10]
+z = 1235
+
+[[layers]]               # in front of whoever stands farther off than 1231
+image = "art/front_32.png"
+position = [971, 319]
+size = [12, 5]
+z = 1231
+
+[[layers]]               # in front of whoever stands farther off than 1223
+image = "art/front_33.png"
+position = [1632, 172]
+size = [31, 13]
+z = 1223
+
+[[layers]]               # in front of whoever stands farther off than 1214
+image = "art/front_34.png"
+position = [461, 323]
+size = [168, 17]
+z = 1214
+
+[[layers]]               # in front of whoever stands farther off than 1195
+image = "art/front_35.png"
+position = [447, 318]
+size = [515, 30]
+z = 1195
+
+[[layers]]               # in front of whoever stands farther off than 1179
+image = "art/front_36.png"
+position = [1243, 292]
+size = [43, 40]
+z = 1179
+
+[[layers]]               # in front of whoever stands farther off than 1177
+image = "art/front_37.png"
+position = [449, 321]
+size = [515, 30]
+z = 1177
+
+[[layers]]               # in front of whoever stands farther off than 1171
+image = "art/front_38.png"
+position = [1074, 315]
+size = [38, 22]
+z = 1171
+
+[[layers]]               # in front of whoever stands farther off than 1169
+image = "art/front_39.png"
+position = [251, 265]
+size = [18, 20]
+z = 1169
+
+[[layers]]
+image = "art/front_40.png"
+position = [2035, 265]
+size = [21, 23]
+z = 1169
+
+[[layers]]               # in front of whoever stands farther off than 1159
+image = "art/front_41.png"
+position = [249, 264]
+size = [19, 21]
+z = 1159
+
+[[layers]]               # in front of whoever stands farther off than 1158
+image = "art/front_42.png"
+position = [2028, 226]
+size = [28, 59]
+z = 1158
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_1_0.png"
+position = [248, 277]
+size = [24, 12]
+z = 1158
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_near_1_1.png"
+position = [248, 278]
+size = [24, 12]
+z = 1157
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_1_2.png"
+position = [248, 278]
+size = [24, 12]
+z = 1156
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1154
+image = "art/front_43.png"
+position = [527, 323]
+size = [320, 26]
+z = 1154
+
+[[layers]]               # in front of whoever stands farther off than 1153
+image = "art/front_44.png"
+position = [1216, 297]
+size = [235, 43]
+z = 1153
+
+[[layers]]               # in front of whoever stands farther off than 1151
+image = "art/front_45.png"
+position = [917, 308]
+size = [195, 30]
+z = 1151
+
+[[layers]]               # in front of whoever stands farther off than 1139
+image = "art/front_46.png"
+position = [2010, 199]
+size = [25, 36]
+z = 1139
+
+[[layers]]               # in front of whoever stands farther off than 1138
+image = "art/front_47.png"
+position = [919, 320]
+size = [190, 18]
+z = 1138
+
+[[layers]]               # and along it where it hangs in front of you
+image = "art/pulse_near_0_0.png"
+position = [2016, 203]
+size = [44, 88]
+z = 1138
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0 }
+
+[[layers]]
+image = "art/pulse_near_0_1.png"
+position = [2008, 198]
+size = [52, 92]
+z = 1137
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.6667 }
+
+[[layers]]
+image = "art/pulse_near_0_2.png"
+position = [2008, 198]
+size = [48, 92]
+z = 1136
+shader = "PSX/FieldMap_Abr_1"
+tint = { swing = 127, period = 84, phase = 0.3333 }
+
+[[layers]]               # in front of whoever stands farther off than 1132
+image = "art/front_48.png"
+position = [1217, 292]
+size = [236, 42]
+z = 1132
+
+[[layers]]               # in front of whoever stands farther off than 1130
+image = "art/front_49.png"
+position = [542, 307]
+size = [61, 40]
+z = 1130
+
+[[layers]]               # in front of whoever stands farther off than 1128
+image = "art/front_50.png"
+position = [758, 312]
+size = [68, 37]
+z = 1128
+
+[[layers]]               # in front of whoever stands farther off than 1116
+image = "art/front_51.png"
+position = [1215, 284]
+size = [241, 36]
+z = 1116
+
+[[layers]]               # the thimble, drunk empty
+image = "art/asleep_thimble.png"
+position = [1240, 286]
+size = [51, 33]
+z = 1115
+
+[[layers]]               # in front of whoever stands farther off than 1110
+image = "art/front_52.png"
+position = [542, 304]
+size = [283, 36]
+z = 1110
+
+[[layers]]               # in front of whoever stands farther off than 1093
+image = "art/front_53.png"
+position = [547, 311]
+size = [274, 32]
+z = 1093
+
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_hat4.png"
+position = [563, 337]
+size = [20, 14]
+z = 1091
+
+[[layers]]               # in front of whoever stands farther off than 1073
+image = "art/front_54.png"
+position = [766, 337]
+size = [44, 9]
+z = 1073
+
+[[layers]]               # in the night when all is asleep
+image = "art/asleep_hat5.png"
+position = [784, 339]
+size = [20, 15]
+z = 1071
+
+[[layers]]               # the foot rail of the one who looks
+image = "art/near_rail_first.png"
+position = [-342, 276]
+size = [414, 92]
+z = 480
+parallax = [-0.35, 1.0]
+
+[[layers]]               # and their lashes
+image = "art/near_lash_first.png"
+position = [-456, 87]
+size = [642, 76]
+z = 475
+parallax = [-0.35, 1.0]
+drift = { to = [0, -9], period = 240 }
+
+[[layers]]               # the same rail, the lamp out
+image = "art/near_rail_last.png"
+position = [2232, 276]
+size = [414, 92]
+z = 470
+parallax = [-0.35, 1.0]
+
+[[layers]]               # and their lashes, heavier
+image = "art/near_lash_last.png"
+position = [2118, 87]
+size = [642, 82]
+z = 465
+parallax = [-0.35, 1.0]
+drift = { to = [0, 14], period = 240 }
+
+[[layers]]               # this one does not look at the road
+image = "art/near_hat.png"
+position = [476, 252]
+size = [206, 114]
+z = 460
+parallax = [-0.35, 1.0]
+drift = { to = [0, 86], period = 360, phase = 0.35 }
+
+[[layers]]               # pins, too near to be more than light
+image = "art/near_discs.png"
+position = [1097, 299]
+size = [414, 38]
+z = 455
+shader = "PSX/FieldMap_Abr_1"
+parallax = [-0.35, 1.0]

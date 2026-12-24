@@ -31,6 +31,9 @@ HATS = [(536, 560, 860, 330, 74, 66, "spiral", (-.30, .10), True),
         (772, -420, 140, 62, 14, 330, "spiral", (.1, 0), False),
         (470, -300, 190, 84, 19, 76, "spiral", (.2, 0), False),
         (978, -120, 170, 74, 17, 64, "dots", (.1, 0), False)]
+# Where somebody stands who says good morning to them. In the night when all is asleep nobody stands there, and one hat more grows:
+# final.py draws it by itself, floor.py keeps the ground under it apart, so that it can be closed.
+MAGE = (796, 140, 430, 176, 40, 74, "plain", (.32, -.04), True)
 
 
 def foot(h):

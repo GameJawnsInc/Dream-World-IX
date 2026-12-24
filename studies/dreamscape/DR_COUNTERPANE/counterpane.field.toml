@@ -1,0 +1,807 @@
+format = 1
+# DR_COUNTERPANE -- Counterpane, a dream in one long picture. LOGIC, written by hand.
+#
+# A quilt runs off a brass bed and becomes the road. It passes a patch of hats that are looking, a table's worth of sewing
+# things, a hand that holds the road up, and the place where the road comes undone into an eye. Then it climbs onto the same
+# bed again. Somebody small is asleep in that one, and there is room for one more.
+#
+# TWO NIGHTS, one flag ("asleep"). Whoever lies down in the last bed changes the night: the eye shuts, everybody under a hat
+# closes theirs, Quina has drunk the thimble, and where the black mage stood there is one hat more. The view leaves the last
+# bed and goes all the way back, and there you are, on the first one. The one it left behind is still there when you come round
+# again. Lie down once more and all of it wakes.
+#
+# Placement (camera, floor, layers, where everybody and everything is) is counterpane.scene.toml, written by ../make/wire.py from
+# ../make/layout.py, spots.py and the pictures; the build lays it over this file by name. wire.py also writes the parts of this
+# file that stand between its marks, and nothing else in it.
+#
+# The room warps to itself (31800) at the last bed: deploy it with --id 31800, or change the two `warp`s with the id.
+
+[field]
+id = 31800
+name = "DR_COUNTERPANE"
+area = 11
+title = "Counterpane"
+location = "Counterpane"
+
+[player]
+model = "GEO_MAIN_F0_VIV"                 # Vivi dreams it
+
+# ------------------------------------------------------------------------------------------------------ what it remembers
+[[flag]]
+name = "asleep"                           # which night it is: the mechanism's own flag
+index = 12000
+
+[[flag]]
+name = "to_sleep"                         # somebody has just lain down while all were awake: the first of the two views back
+index = 12001
+
+[[flag]]
+name = "to_wake"                          # ... and while all were asleep: the second
+index = 12002
+
+[[flag]]
+name = "began"                            # the first arrival is over
+index = 12003
+
+[[flag]]
+name = "woke"                             # all awake again, after a night when all was asleep
+index = 12004
+
+# --------------------------------------------------------------------------------------------------------------- the people
+# He has stood among the hats for so long that one has to look twice. In the other night there is a hat where he stood.
+[[npc]]
+name = "Mage"
+preset = "black_mage"
+speaker = "Black Mage"
+dialogue = "They never answer.\nI say good morning anyway."
+requires_flag_clear = "asleep"
+
+[[cutscene]]                              # once he has been one of them himself
+actors = ["Mage"]
+trigger = { npc = "Mage" }
+once = false
+requires_flag = "woke"
+steps = [ { actor = "Mage", say = "I dreamed I was one of them.\nIt was very quiet.", speaker = "Black Mage" } ]
+
+[[npc]]
+name = "Quina"
+preset = "quina"
+speaker = "[QUIN]"
+dialogue = "This soup have little stars in it!\nI drink whole thing, then I know what they taste like."
+requires_flag_clear = "asleep"
+
+[[cutscene]]
+actors = ["Quina"]
+trigger = { npc = "Quina" }
+once = false
+requires_flag = "woke"
+steps = [ { actor = "Quina", say = "Thimble full again!\nThis very good dream.", speaker = "[QUIN]" } ]
+
+# The one the view leaves behind. Never there unless all is asleep.
+[[npc]]
+name = "Other"
+preset = "vivi"
+speaker = "[VIVI]"
+dialogue = "Shh...\nI only just got him to sleep."
+requires_flag = "asleep"
+
+# -------------------------------------------------------------------------------------------------- what there is to look at
+# Every line is true in both nights.
+[[event]]
+name = "lamp"
+trigger = "action"
+once = false
+message = "The lamp is still on.\nSomebody meant to read a little longer."
+
+[[event]]
+name = "under_bed"
+trigger = "action"
+once = false
+message = "Something lives under the bed.\nIt has always been very quiet about it."
+
+[[event]]
+name = "sheep"
+trigger = "action"
+once = false
+message = "Sheep are going over the moon, one at a time.\nYou count as far as thirteen and have to start again."
+
+[[event]]
+name = "hats"
+trigger = "action"
+once = false
+message = "A hat, planted like a turnip.\nThere is somebody under it, standing very still."
+
+[[event]]
+name = "near_hat"
+trigger = "action"
+once = false
+message = "One of them has its back to you.\nIt is looking at somebody else."
+
+[[event]]
+name = "tape"
+trigger = "action"
+once = false
+message = "A tape measure.\nAfter twelve comes thirteen, and after thirteen comes thirteen."
+
+[[event]]
+name = "button"
+trigger = "action"
+once = false
+message = "The road is buttoned on here,\nso that it won't come off in the night."
+
+[[event]]
+name = "needle"
+trigger = "action"
+once = false
+message = "A needle as tall as a tower, left standing in the road.\nSomebody means to come back and finish."
+
+[[event]]
+name = "thimble"
+trigger = "action"
+once = false
+message = "A thimble full of night, with the stars still in it.\nOr it was, when you last looked."
+
+[[event]]
+name = "hole"
+trigger = "action"
+once = false
+message = "A hole, worn right through the quilt.\nFar below, somebody is walking on another one. They stop, and look up."
+
+[[event]]
+name = "hand"
+trigger = "action"
+once = false
+message = "A gloved hand holds the road up by a pinch of cloth.\nThe thread round its finger is there to remind it of something."
+
+[[event]]
+name = "squares"
+trigger = "action"
+once = false
+message = "The squares are coming loose here.\nThey go up one by one. You have never seen one come down."
+
+[[event]]
+name = "eye"
+trigger = "action"
+once = false
+message = "There is an eye behind the sky.\nIt is only pretending not to look at you."
+
+[[event]]
+name = "post"
+trigger = "action"
+once = false
+message = "It is your hat.\nYou are wearing your hat."
+
+# The hat that was not there before. He does what the mage did, and gets what the mage got.
+[[cutscene]]
+actors = ["player"]
+once = false
+requires_flag = "asleep"
+# >>>> the new hat (written by make/wire.py: do not edit between these marks)
+trigger = { zone = [[-3228, -1900], [-2803, -1899], [-2803, -1769], [-3228, -1770]], on = "press", bubble = true }
+# <<<< the new hat
+steps = [
+  { actor = "player", turn = 128 },
+  { actor = "player", say = "Um... Good morning.", speaker = "[VIVI]" },
+  { wait = 60 },
+]
+
+# ------------------------------------------------------------------------------------------------------------ the last bed
+[[mechanism]]
+name = "asleep"
+flag = "asleep"
+mode = "toggle"
+anim = [{ name = "eye_sleep", speed = 32, settle = "last" }]
+# >>>> what the sleeping night shows (written by make/wire.py: do not edit between these marks)
+show = [
+  "asleep_bed_first.png", "asleep_bed_last.png", "asleep_shade.png", "asleep_hat1.png",
+  "asleep_hat3.png", "asleep_hat0.png", "asleep_hat.png", "asleep_thimble.png",
+  "asleep_hat4.png", "asleep_hat5.png"
+]
+close = { zone = [[-2915, -1605], [-2979, -1541], [-3069, -1541], [-3133, -1605], [-3133, -1695], [-3069, -1759], [-2979, -1759], [-2915, -1695]] }
+# <<<< what the sleeping night shows
+
+[[choice]]
+prompt = "Somebody small is asleep here.\nThere is room for one more."
+trigger = "action"
+# >>>> where one lies down (written by make/wire.py: do not edit between these marks)
+zone = [[8103, -1840], [8443, -1840], [8443, -1640], [8103, -1640]]
+# <<<< where one lies down
+
+  [[choice.options]]                      # all awake -> all asleep
+  text = "Lie down"
+  requires_flag_clear = "asleep"
+  set_flags = [{ flag = "to_sleep", value = 1 }, { flag = "woke", value = 0 }]
+  mechanism = "asleep"
+  warp = 31800
+  entrance = 1
+
+  [[choice.options]]                      # all asleep -> all awake
+  text = "Lie down"
+  requires_flag = "asleep"
+  set_flags = [{ flag = "to_wake", value = 1 }, { flag = "woke", value = 1 }]
+  mechanism = "asleep"
+  warp = 31800
+  entrance = 1
+
+  # The way out, when this room gets one: fill in the field it wakes up in.
+  # [[choice.options]]
+  # text = "Wake up"
+  # warp = 0
+  # entrance = 0
+
+  [[choice.options]]
+  text = "Keep walking"
+
+# -------------------------------------------------------------------------------------------------------------- the scenes
+# The first arrival.
+[[cutscene]]
+actors = ["player"]
+once = false
+requires_flag_clear = "began"
+set_flags = [{ flag = "began", value = 1 }]
+steps = [
+  { wait = 30 },
+  { actor = "player", animation = "yawn" },
+  { actor = "player", say = "(I don't remember going to bed...)", speaker = "[VIVI]" },
+]
+
+# Lying down while all are awake. The room comes back asleep, with him beside the bed; the one who is drawn there from now on is
+# "Other", so the dreamer himself is put out of sight, and nobody sees him go. The view goes back over the whole sleeping road.
+[[cutscene]]
+actors = ["player"]
+once = false
+requires_flag = "to_sleep"
+set_flags = [{ flag = "to_sleep", value = 0 }]
+steps = [
+  { actor = "player", hide = true },
+  { wait = 45 },
+  { camera = "the_crest", frames = 100, height = 324 },
+  { actor = "player", teleport = "first_bed" },
+  { actor = "player", turn = 0 },
+  { actor = "player", show = true },
+  { camera = "the_hats", frames = 160, height = 324 },
+  { wait = 15 },
+  { camera = "first_bed", frames = 120, height = 324 },
+  { camera = "player", frames = 8 },
+  { actor = "player", animation = "yawn" },
+  { actor = "player", say = "(I don't remember waking up...)", speaker = "[VIVI]" },
+]
+
+# Lying down while all are asleep: the same way back, and everything on it is opening its eyes.
+[[cutscene]]
+actors = ["player"]
+once = false
+requires_flag = "to_wake"
+set_flags = [{ flag = "to_wake", value = 0 }]
+steps = [
+  { wait = 45 },
+  { camera = "the_crest", frames = 100, height = 324 },
+  { actor = "player", teleport = "first_bed" },
+  { actor = "player", turn = 0 },
+  { camera = "the_hats", frames = 160, height = 324 },
+  { wait = 15 },
+  { camera = "first_bed", frames = 120, height = 324 },
+  { camera = "player", frames = 8 },
+  { actor = "player", animation = "yawn" },
+  { actor = "player", say = "(I don't remember going to bed...)", speaker = "[VIVI]" },
+]
+
+# ---------------------------------------------------------------------------------------------------------- what moves by itself
+# >>>> the films (written by make/wire.py: do not edit between these marks)
+[[tile_animation]]       # the eye in the sky blinks
+name = "eye_blink"
+images = [
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_00.png", "art/eye_blink_00.png", "art/eye_blink_01.png", "art/eye_blink_01.png",
+  "art/eye_blink_02.png", "art/eye_blink_02.png", "art/eye_blink_02.png", "art/eye_blink_02.png", "art/eye_blink_01.png", "art/eye_blink_01.png",
+  "art/eye_blink_00.png", "art/eye_blink_00.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_00.png", "art/eye_blink_01.png", "art/eye_blink_02.png", "art/eye_blink_02.png", "art/eye_blink_01.png", "art/eye_blink_00.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_00.png",
+  "art/eye_blink_01.png", "art/eye_blink_02.png", "art/eye_blink_02.png", "art/eye_blink_01.png", "art/eye_blink_00.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png",
+  "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png", "art/eye_blink_none.png"
+]
+position = [1310, 140]
+size = [344, 104]
+z = 3985
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]       # and shuts, when somebody lies down
+name = "eye_sleep"
+images = ["art/eye_sleep_none.png", "art/eye_sleep_00.png", "art/eye_sleep_01.png", "art/eye_sleep_02.png"]
+position = [1310, 140]
+size = [344, 104]
+z = 3984
+parallax = 0.6
+
+[[tile_animation]]       # the scissors are still cutting
+name = "scissors"
+images = [
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_01.png", "art/scissors_02.png",
+  "art/scissors_03.png", "art/scissors_04.png", "art/scissors_05.png", "art/scissors_06.png", "art/scissors_06.png", "art/scissors_07.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_01.png", "art/scissors_02.png",
+  "art/scissors_03.png", "art/scissors_04.png", "art/scissors_05.png", "art/scissors_06.png", "art/scissors_06.png", "art/scissors_07.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png",
+  "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_00.png", "art/scissors_01.png",
+  "art/scissors_02.png", "art/scissors_03.png", "art/scissors_04.png", "art/scissors_05.png", "art/scissors_06.png", "art/scissors_06.png",
+  "art/scissors_07.png", "art/scissors_00.png"
+]
+position = [1149, 140]
+size = [197, 139]
+z = 3980
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]       # a sheep goes over the moon
+name = "sheep_0"
+images = [
+  "art/sheep_0_00.png", "art/sheep_0_01.png", "art/sheep_0_02.png", "art/sheep_0_03.png", "art/sheep_0_04.png", "art/sheep_0_05.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png",
+  "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png", "art/sheep_0_none.png"
+]
+position = [861, 180]
+size = [70, 83]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]
+name = "sheep_1"
+images = [
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_00.png", "art/sheep_1_01.png", "art/sheep_1_02.png", "art/sheep_1_03.png", "art/sheep_1_04.png", "art/sheep_1_05.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png",
+  "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png", "art/sheep_1_none.png"
+]
+position = [822, 136]
+size = [81, 86]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]
+name = "sheep_2"
+images = [
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_00.png", "art/sheep_2_01.png", "art/sheep_2_02.png", "art/sheep_2_03.png", "art/sheep_2_04.png", "art/sheep_2_05.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png",
+  "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png", "art/sheep_2_none.png"
+]
+position = [783, 127]
+size = [86, 54]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]
+name = "sheep_3"
+images = [
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_00.png", "art/sheep_3_01.png", "art/sheep_3_02.png", "art/sheep_3_03.png", "art/sheep_3_04.png", "art/sheep_3_05.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png",
+  "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png", "art/sheep_3_none.png"
+]
+position = [748, 128]
+size = [83, 62]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]
+name = "sheep_4"
+images = [
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_00.png", "art/sheep_4_01.png", "art/sheep_4_02.png", "art/sheep_4_03.png", "art/sheep_4_04.png", "art/sheep_4_05.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png",
+  "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png", "art/sheep_4_none.png"
+]
+position = [713, 147]
+size = [79, 95]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]
+name = "sheep_5"
+images = [
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_00.png", "art/sheep_5_01.png", "art/sheep_5_02.png", "art/sheep_5_03.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png",
+  "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png", "art/sheep_5_none.png"
+]
+position = [693, 202]
+size = [63, 61]
+z = 3978
+rate = 128
+parallax = 0.6
+
+[[tile_animation]]       # the road's patches go round into the eye
+name = "stream"
+images = [
+  "art/stream_00.png", "art/stream_01.png", "art/stream_02.png", "art/stream_03.png", "art/stream_04.png", "art/stream_05.png",
+  "art/stream_06.png", "art/stream_07.png", "art/stream_08.png", "art/stream_09.png", "art/stream_10.png", "art/stream_11.png",
+  "art/stream_12.png", "art/stream_13.png", "art/stream_14.png", "art/stream_15.png", "art/stream_16.png", "art/stream_17.png",
+  "art/stream_18.png", "art/stream_19.png", "art/stream_20.png", "art/stream_21.png", "art/stream_22.png", "art/stream_23.png",
+  "art/stream_24.png", "art/stream_25.png", "art/stream_26.png", "art/stream_27.png", "art/stream_28.png", "art/stream_29.png",
+  "art/stream_30.png", "art/stream_31.png", "art/stream_32.png", "art/stream_33.png", "art/stream_34.png", "art/stream_35.png",
+  "art/stream_36.png", "art/stream_37.png", "art/stream_38.png", "art/stream_39.png"
+]
+position = [1225, 108]
+size = [342, 172]
+z = 3910
+rate = 128
+parallax = 0.72
+
+[[tile_animation]]       # somebody small breathes under the last quilt
+name = "breath"
+images = [
+  "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_01.png",
+  "art/breath_01.png", "art/breath_01.png", "art/breath_01.png", "art/breath_02.png", "art/breath_02.png", "art/breath_03.png",
+  "art/breath_03.png", "art/breath_03.png", "art/breath_04.png", "art/breath_04.png", "art/breath_04.png", "art/breath_05.png",
+  "art/breath_05.png", "art/breath_05.png", "art/breath_06.png", "art/breath_06.png", "art/breath_06.png", "art/breath_07.png",
+  "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png",
+  "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png", "art/breath_07.png",
+  "art/breath_07.png", "art/breath_07.png", "art/breath_06.png", "art/breath_06.png", "art/breath_06.png", "art/breath_06.png",
+  "art/breath_05.png", "art/breath_05.png", "art/breath_05.png", "art/breath_04.png", "art/breath_04.png", "art/breath_03.png",
+  "art/breath_03.png", "art/breath_03.png", "art/breath_02.png", "art/breath_02.png", "art/breath_02.png", "art/breath_01.png",
+  "art/breath_01.png", "art/breath_01.png", "art/breath_01.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png",
+  "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png", "art/breath_00.png",
+  "art/breath_00.png", "art/breath_00.png"
+]
+position = [2071, 221]
+size = [100, 50]
+z = 3898
+rate = 128
+
+[[tile_animation]]       # somebody blinks
+name = "blink_bed_first"
+images = [
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_00.png", "art/blink_bed_first_01.png",
+  "art/blink_bed_first_01.png", "art/blink_bed_first_00.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png", "art/blink_bed_first_none.png",
+  "art/blink_bed_first_none.png"
+]
+position = [183, 312]
+size = [60, 12]
+z = 3897
+rate = 128
+
+[[tile_animation]]
+name = "blink_bed_last"
+images = [
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_00.png", "art/blink_bed_last_01.png", "art/blink_bed_last_01.png",
+  "art/blink_bed_last_00.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png", "art/blink_bed_last_none.png",
+  "art/blink_bed_last_none.png"
+]
+position = [2067, 311]
+size = [54, 13]
+z = 3897
+rate = 128
+
+[[tile_animation]]
+name = "blink_hat1"
+images = [
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_00.png",
+  "art/blink_hat1_01.png", "art/blink_hat1_01.png", "art/blink_hat1_00.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png",
+  "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png", "art/blink_hat1_none.png"
+]
+position = [648, 256]
+size = [28, 18]
+z = 1372
+rate = 128
+
+[[tile_animation]]
+name = "blink_hat3"
+images = [
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_00.png", "art/blink_hat3_01.png", "art/blink_hat3_01.png", "art/blink_hat3_00.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png",
+  "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png", "art/blink_hat3_none.png"
+]
+position = [868, 262]
+size = [24, 17]
+z = 1372
+rate = 128
+
+[[tile_animation]]
+name = "blink_hat0"
+images = [
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_00.png", "art/blink_hat0_01.png", "art/blink_hat0_01.png", "art/blink_hat0_00.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png", "art/blink_hat0_none.png",
+  "art/blink_hat0_none.png"
+]
+position = [535, 266]
+size = [24, 16]
+z = 1351
+rate = 128
+
+[[tile_animation]]
+name = "blink_hat4"
+images = [
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_00.png", "art/blink_hat4_01.png", "art/blink_hat4_01.png", "art/blink_hat4_00.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png",
+  "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png", "art/blink_hat4_none.png"
+]
+position = [563, 337]
+size = [20, 14]
+z = 1092
+rate = 128
+
+[[tile_animation]]
+name = "blink_hat5"
+images = [
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_00.png", "art/blink_hat5_01.png", "art/blink_hat5_01.png",
+  "art/blink_hat5_00.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png", "art/blink_hat5_none.png",
+  "art/blink_hat5_none.png"
+]
+position = [784, 339]
+size = [20, 15]
+z = 1072
+rate = 128
+# <<<< the films

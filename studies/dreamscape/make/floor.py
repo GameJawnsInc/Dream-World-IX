@@ -24,6 +24,7 @@ REACH, PAST = 80.0, 20.0                                        # the engine kee
 X0, X1 = L.BED_L["head"] + 330.0, L.BED_R["head"] - 330.0        # from pillow to pillow
 Z0, Z1 = -2900.0, -640.0
 SPAWN = (L.BED_L["head"] + 640.0, -1700.0)
+STAND = 125.0                                                   # the ground under the mage, a disc of its own: closed when a hat grows there
 
 
 def grid():
@@ -160,6 +161,10 @@ def mesh(x, z, f, mid, off=8.0):
             q = np.stack([bx + rr * np.cos(a), bz + rr * np.sin(a)], 1)
             rim.append(q[far(q, f) > 25])
         inner = np.concatenate([inner] + rim)
+    p = hats.foot(hats.MAGE)[[0, 2]]
+    a = np.arange(10) / 10 * 2 * np.pi
+    inner = inner[np.hypot(*(inner - p).T) > STAND + 90]
+    inner = np.concatenate([inner, p[None], p + STAND * np.stack([np.cos(a), np.sin(a)], 1)])
     for turn in range(60):
         V = np.concatenate(lines + [inner])
         tri = Delaunay(V)
@@ -197,7 +202,7 @@ def mesh(x, z, f, mid, off=8.0):
             if e[t] <= off or len(add) >= 30:
                 break
             q = P[t, k[t]]
-            if far(q[None])[0] > 0 and all(np.hypot(*(q - a)) > 90 for a in add) and np.hypot(*(V - q).T).min() > 45:
+            if far(q[None])[0] > 0 and np.hypot(*(q - p)) > STAND + 40 and all(np.hypot(*(q - a)) > 90 for a in add) and np.hypot(*(V - q).T).min() > 45:
                 add.append(q)
         if not add:
             break
