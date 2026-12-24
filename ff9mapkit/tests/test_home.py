@@ -290,11 +290,11 @@ def test_the_way_home_from_a_save_point():
     assert "come back" in windows["leave"]["prompt"]
     assert "from the beginning" in home.leave_windows(DALI, home.WORDS)["leave"]["prompt"]
     g = Home(HIGHGALE).new_game().pick("Highgale", "Begin")
-    body = home.leave_body(place, windows, {"leave": g._write(windows["leave"])}, entrance=2)
+    body = home.leave_body(place, windows, {"leave": g._write(windows["leave"])})
     g.picks = ["Stay here"]
     assert g.run(body).at == 30100
     g.picks = ["Go home"]
-    assert g.run(body).at == HUB and g["Global.Int16[2]"] == 2 and g.place(HIGHGALE)["room"] == 30100
+    assert g.run(body).at == HUB and g["Global.Int16[2]"] == 0 and g.place(HIGHGALE)["room"] == 30100
 
 
 def test_the_flags_a_start_clears():

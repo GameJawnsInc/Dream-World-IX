@@ -1526,9 +1526,9 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                                 f"point. (advisory)")
 
     if joined is None and not in_journey:          # (h2) no journey has it, but its rooms offer those near it
-        from .hometoml import asks
+        from .hometoml import offers
         from .journey import flags_beside
-        if any(asks(raw) for raw in member_raw.values()):
+        if any(offers(raw) for raw in member_raw.values()):
             errors += flags_beside(plan, manifest_dir)
 
     if rooms:                                      # (i) what the build would stop at in each room

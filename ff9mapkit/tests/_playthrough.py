@@ -3,20 +3,42 @@
 :class:`Game` is one save and the rooms it is played in. Unlike :class:`_ebengine.Engine` its variables are BYTES, as the
 engine keeps them (``EBin.GetVariableValueInternal`` / ``SetVariableValueInternal``): a word, a byte and a bit of the same
 place see each other. The party has four places in order (``EventEngine.partyadd``, ``PARTYDELETE``). A window with rows
-stops for the player: the next label of ``picks``, which has to be one of the rows on show. ``Field()`` ends the script
-and runs the Main_Init of the room it leads to. An opcode that touches none of this does nothing."""
+stops for the player: the next label of ``picks``, which has to be one of the rows on show. ``free`` = the player can
+walk (``DisableMove``, ``EnableMove``). ``Field()`` ends the script
+and runs the Main_Init of the room it leads to; a room that does it in its first tick, before any Wait, is an error, for
+the engine drops that one (``EventEngine.StartEvents``). An opcode that touches none of this does nothing."""
 import re
 from pathlib import Path
 
 from ._ebengine import _ARITH, _wrap26
-from ff9mapkit import dialogue
-from ff9mapkit.eb import EbScript, disasm as D
+from ff9mapkit import build, dialogue
+from ff9mapkit.content import gateway, region
+from ff9mapkit.eb import EbScript, disasm as D, opcodes
+from ff9mapkit.eb.model import pack_entry
 
 NOBODY = 65535                                      # what PARTY_MEMBER says of an empty place
 _SIZE = {"Byte": 1, "SByte": 1, "Int16": 2, "UInt16": 2, "Int24": 3, "UInt24": 3}
 _COMPARE = {"B_LT": lambda a, b: a < b, "B_GT": lambda a, b: a > b, "B_LE": lambda a, b: a <= b,
             "B_GE": lambda a, b: a >= b, "B_EQ": lambda a, b: a == b, "B_NE": lambda a, b: a != b,
             "B_ANDAND": lambda a, b: bool(a) and bool(b), "B_OROR": lambda a, b: bool(a) or bool(b)}
+
+
+def stand_in(monkeypatch) -> None:
+    """What a build takes out of the game's own scripts, made of the kit's opcodes: for a checkout that has none of it."""
+    from .test_tile_animation import _blank
+    monkeypatch.setattr(build._data, "blank_field_bytes", _blank)
+    monkeypatch.setattr(build._data, "region_template", exit_template)
+    monkeypatch.setattr(build._ambient, "restore_clear", bytes)
+
+
+def exit_template() -> bytes:
+    """Stands in for the piece of the game's script that every door is made from (``ff9mapkit.data.region_template``): the
+    same layout, idle where the game walks the player out and fades."""
+    init = region.set_region([(0, 0)] * 5) + opcodes.RETURN
+    end = region.set_field_entrance(0) + opcodes.field(0) + opcodes.RETURN
+    n = gateway.REL_FIELD + 3 - gateway.REL_RANGE - len(region.MOVEMENT_GATE) - len(end)
+    idle = opcodes.wait(1) * (n // 3) + opcodes.ENABLE_MOVE * (n % 3)
+    return pack_entry(region.REGION_ENTRY_TYPE, [(0, init), (region.RANGE_TAG, region.MOVEMENT_GATE + idle + end)])
 
 
 class Game:
@@ -29,6 +51,8 @@ class Game:
         self.at, self.trail = None, []
         self.picks, self.shown = [], []
         self._mask, self._picked = -1, 0
+        self._first_tick, self.free = False, True
+        self.steps = {}                              # {field id: {tag: what the player does}}
 
     @property
     def party(self) -> list:
@@ -75,6 +99,8 @@ class Game:
             elif tok == "flex(10,1)":                # PARTY_MEMBER
                 who = self.places[self._value(st.pop())]
                 st.append(NOBODY if who is None else who)
+            elif tok == "B_KEYON":                   # the button is only asked for while the player presses it
+                st[-1] = 1
             elif tok == "B_NOT":
                 st.append(int(not self._value(st.pop())))
             elif tok in ("B_LET", "B_OR_LET"):
@@ -124,17 +150,24 @@ class Game:
                     pc = D.jump_target(ins)
             elif ins.op == 0x04:
                 break
+            elif ins.op == 0x22:                     # Wait
+                self._first_tick = False
+            elif ins.op in (0x2D, 0x2E):             # DisableMove, EnableMove
+                self.free = ins.op == 0x2E
             elif ins.op == 0x0B:
                 edges = ins.switch().edges
                 pc = next((e.target for e in edges if e.value == last), edges[-1].target)
             elif ins.op == 0x7C:                     # EnableDialogChoices
                 self._mask = self._operand(body, ins)
-            elif ins.op in (0x1F, 0x95):             # WindowSync, WindowSyncEx: the text id comes last
+            elif ins.op in (0x1F, 0x20, 0x95, 0x96):     # WindowSync, WindowAsync and with a speaker: the text id is last
                 self._window(ins.args[-1])
+            elif ins.op == 0x14 and ins.args[1] == 250:  # RunScriptSync on the player
+                self.run(self.steps[self.at][ins.args[2]])
             elif ins.op == 0xDD:                     # RemoveParty
                 who = self._operand(body, ins)
                 self.places = [None if p == who else p for p in self.places]
             elif ins.op == 0x2B:                     # Field
+                assert not self._first_tick, "a warp in the first tick of a room: the engine drops it"
                 return self.enter(self._operand(body, ins))
         return self
 
@@ -148,9 +181,11 @@ class Game:
         if entrance is not None:
             self["Global.Int16[2]"] = entrance
         assert room in self.rooms, f"field {room} is not there: a black screen"
-        self.at, self.map = room, bytearray(80)
+        self.at, self.map, self._first_tick, self.free = room, bytearray(80), True, True
         self.trail.append(room)
-        return self.run(self.rooms[room])
+        self.run(self.rooms[room])
+        self._first_tick = False
+        return self
 
     def flags(self, *indices) -> list:
         return [self[f"Global.Bit[{i}]"] for i in indices]
@@ -161,7 +196,7 @@ class Built(Game):
 
     def __init__(self, *dists, party=(0,)):
         super().__init__(party=party)
-        self.texts_of, self.menus, self.zones = {}, {}, {}
+        self.texts_of, self.menus, self.zones, self.doors, self.scenes, self.ates = {}, {}, {}, {}, {}, {}
         for dist in dists:
             self.install(dist)
 
@@ -172,12 +207,16 @@ class Built(Game):
             _word, room, *_borrowed, name, block = line.split()
             script = EbScript.from_bytes(next(Path(dist).rglob(f"us/EVT_{name}.eb.bytes")).read_bytes())
             self.rooms[int(room)] = _function(script, 0, 0)
+            entries = [{f.tag: _function(script, e, f.tag) for f in script.entry(e).funcs}
+                       for e in range(1, len(script.entries)) if not script.entry(e).empty]
             # what a talk (tag 3), a press or a step into a zone (3, 2) runs, where that opens a window
-            self.menus[int(room)] = [body for e in range(1, len(script.entries)) for tag in (3, 2)
-                                     for body in [_function(script, e, tag)]
-                                     if any(i.op in (0x1F, 0x95) for i in D.iter_code(body, 0, len(body)))]
-            self.zones[int(room)] = [_function(script, e, 0) for e in range(1, len(script.entries))
-                                     if _function(script, e, 2)]
+            self.menus[int(room)] = [e[tag] for e in entries for tag in (3, 2) if tag in e and _does(e[tag], 0x1F, 0x95)]
+            self.zones[int(room)] = [e[0] for e in entries if 2 in e]
+            self.doors[int(room)] = [e[2] for e in entries if 2 in e and _does(e[2], 0x2B)]
+            # an entry that opens a window by itself: once is a scene, in a loop is the menu behind Press SELECT
+            self.scenes[int(room)] = [e[0] for e in entries if list(e) == [0] and _does(e[0], 0x1F, 0x95)]
+            self.ates[int(room)] = [e[1] for e in entries if list(e) == [0, 1] and _does(e[1], 0x1F, 0x95)]
+            self.steps[int(room)] = {tag: body for e in entries for tag, body in e.items() if tag > 3}
             mes = next(Path(dist).rglob(f"us/field/{block}.mes"), None)
             self.texts_of[int(room)] = {n: _window_text(e.text) for n, e in
                                         dialogue.parse_mes(mes.read_text(encoding="utf-8") if mes else "").items()}
@@ -195,6 +234,25 @@ class Built(Game):
         self.run(self.menus[self.at][who])
         assert self.picks == [], f"never asked for {self.picks}"
         return self
+
+    def walk_out(self, door=0) -> "Built":
+        """Walk into the ``door``-th exit of the room."""
+        return self.run(self.doors[self.at][door])
+
+    def watch(self, scene=0) -> "Built":
+        """Let the ``scene``-th scene of the room play, if its story point has come."""
+        return self.run(self.scenes[self.at][scene])
+
+    def press_select(self, *rows) -> "Built":
+        """Open the menu behind Press SELECT, and answer. It is one round of its loop: up to the jump back."""
+        self.picks = list(rows)
+        self.run(self.ates[self.at][0][:-3])
+        assert self.picks == [], f"never asked for {self.picks}"
+        return self
+
+
+def _does(body: bytes, *ops) -> bool:
+    return any(i.op in ops for i in D.iter_code(body, 0, len(body)))
 
 
 def _function(script, entry: int, tag: int) -> bytes:

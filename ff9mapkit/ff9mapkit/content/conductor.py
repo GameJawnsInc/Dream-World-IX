@@ -535,7 +535,7 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
                reorder: int = _cutscene.REORDER_WAIT, tag_calls=None, join_tags=None,
                gate: bytes = b"", end_writes: bytes = b"", watchdog_flag: int | None = None,
                lock_menu: bool = False, stay_locked: bool = False, talk_bits: tuple | None = None,
-               then_entrance: int | None = None) -> bytes:
+               then_entrance: int | None = None, then_if: bytes = b"") -> bytes:
     """The conductor function body, run from a standalone ``InitCode``-armed code entry.
 
     ``talk_bits`` (``(waiting, go)`` from :func:`talk_scene_bits`) makes it a TALK-STARTED scene: inside the
@@ -554,6 +554,7 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
     control (the warp sits OUTSIDE the once-gate so it always fires); the fade avoids the destination loading
     in the clear. With ``then_warp`` set, no ``EnableMove`` is emitted (the destination restores control).
     ``then_entrance`` names the arrival there, as a door does; ``None`` leaves the one the last door wrote.
+    ``then_if`` as in :func:`ff9mapkit.content.cutscene.build_body`.
 
     Control lock (the load-bearing part -- two in-game iterations to get right, 2026-06-28): a fixed warmup
     can't beat the field's entry control-grant, which re-enables control as the fade + scrolling-camera settle
@@ -595,31 +596,36 @@ def build_body(steps, uid_by_name, txids, once_flag: int | None, *, flag_class=_
         inner += opcodes.ate(0)                       # disarm before control returns (close the bracket)
     if owns_control and watchdog_flag is not None:    # lower the flag BEFORE re-granting (on the warp path the
         inner += _region.set_var(_region.MAP_BOOL, int(watchdog_flag), 0)   # MAP array resets at field unload)
-    if owns_control and then_warp is None:
+    restore = b""
+    if owns_control:
         if stay_locked:
             # the ONE-WAY latch (stock's 156): end still locked + latch so nothing re-grants (the
             # Main_Reinit grant gate tests the same bit). Stock's enable macro skips the STFM restore
             # inside its 156 guard too, so a walk scene leaves the mask -- matched here.
-            inner += _region.set_var(_region.MAP_BOOL, _region.STAY_LOCKED_IDX, 1)
+            restore = _region.set_var(_region.MAP_BOOL, _region.STAY_LOCKED_IDX, 1)
         else:
             if lock_menu:
-                inner += opcodes.ENABLE_MENU          # the menu mask is independent of the move lock --
-            inner += opcodes.ENABLE_MOVE              # clear it or the menu stays dead after the scene
+                restore += opcodes.ENABLE_MENU        # the menu mask is independent of the move lock --
+            restore += opcodes.ENABLE_MOVE            # clear it or the menu stays dead after the scene
             if walks:
-                inner += opcodes.set_triangle_flag_mask(255)   # restore with the enable, like the stock macro
+                restore += opcodes.set_triangle_flag_mask(255)   # restore with the enable, like the stock macro
+    if then_warp is None:
+        inner += restore
     # the DIRECTOR advance (#13): set_scenario/set_flags bytes INSIDE the once-gate (before the once-flag
     # set) -- the story advances exactly once, only when the scene actually played. Empty -> byte-identical.
     inner += end_writes
     if once_flag is not None:
         inner += _region.set_var(flag_class, once_flag, 1)
-    if then_warp is not None and talk:
-        inner += _event.warp(int(then_warp), then_entrance, fade=True)   # a talk scene warps only when it played
-    if once_flag is not None:
-        body = _region.if_block(_region.cond_not(flag_class, once_flag), inner)
-    else:
-        body = inner
-    if then_warp is not None and not talk:
-        body += _event.warp(int(then_warp), then_entrance, fade=True)
+    after = b""
+    if then_warp is not None:                         # a talk scene warps only when it played, as does a conditional one
+        warp = _event.warp(int(then_warp), then_entrance, fade=True)
+        if then_if:
+            inner += _cutscene.warp_or_stay(then_if, warp, restore)
+        elif talk:
+            inner += warp
+        else:
+            after = warp
+    body = (_region.if_block(_region.cond_not(flag_class, once_flag), inner) if once_flag is not None else inner) + after
     # the DIRECTOR gate (#13): a story-gate prologue (cutscene.early_return_unless, stacked for AND) FIRST --
     # outside its beat the scene (once-flag, warp and all) simply doesn't run. Empty -> byte-identical.
     return gate + body + opcodes.RETURN
@@ -632,12 +638,13 @@ def inject_conductor(data, steps, uid_by_name, txids, *, once_flag: int | None =
                      tag_calls=None, join_tags=None, reserve_party_band: bool = False,
                      gate: bytes = b"", end_writes: bytes = b"", watchdog_flag: int | None = None,
                      lock_menu: bool = False, stay_locked: bool = False, talk_bits: tuple | None = None,
-                     then_entrance: int | None = None) -> bytes:
+                     then_entrance: int | None = None, then_if: bytes = b"") -> bytes:
     """Seat the conductor as a single-function code entry and arm it via ``InitCode`` in Main_Init.
     Returns new .eb bytes. ``tag_calls`` (a dict ``step_index -> (uid, tag)``) maps each tag-kind step
     (walk/path/teleport/face_player) to its pre-generated per-actor tag; ``join_tags`` (``uid ->
     join_tag``) maps each PARALLEL-walking actor to its bare-RETURN join tag. ``then_warp`` ends the
-    scene with a fade + ``Field()`` (parity with narration), arriving at ``then_entrance`` when given.
+    scene with a fade + ``Field()`` (parity with narration), arriving at ``then_entrance`` when given;
+    with ``then_if`` only while that holds (:func:`build_body`).
 
     Activation PINS to the Main_Init insert path -- never a Wait filler -- so the conductor always ticks
     BEFORE the watchdog and the player entry (see THE TICK-ORDER LAW on :func:`inject_watchdog`; a
@@ -652,7 +659,7 @@ def inject_conductor(data, steps, uid_by_name, txids, *, once_flag: int | None =
                       ate_mode=ate_mode, tag_calls=tag_calls, join_tags=join_tags,
                       gate=gate, end_writes=end_writes, watchdog_flag=watchdog_flag,
                       lock_menu=lock_menu, stay_locked=stay_locked, talk_bits=talk_bits,
-                      then_entrance=then_entrance)
+                      then_entrance=then_entrance, then_if=then_if)
     entry = bytes([0x00, 0x01]) + struct.pack("<HH", 0, 4) + body
     out, slot = _object.seat_entry(data, entry, reserve_party_band=reserve_party_band)
     return edit.activate_block(out, opcodes.init_code(slot, 0))

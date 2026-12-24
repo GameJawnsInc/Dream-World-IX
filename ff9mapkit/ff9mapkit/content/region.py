@@ -210,6 +210,12 @@ def cond_not(var_class, idx: int) -> bytes:
 CMP_TOKENS = {"==": T_EQ, "<": T_LT, ">": T_GT, "<=": T_LE, ">=": T_GE}
 
 
+def cond_all(conds) -> bytes:
+    """One condition out of several: it holds when every one of them does."""
+    first, *rest = (bytes(c)[1:-1] for c in conds)        # each without its own statement opcode and end
+    return bytes([EXPR_OP]) + first + b"".join(c + bytes([T_ANDAND]) for c in rest) + bytes([T_END])
+
+
 def cond_cmp(var_class, idx: int, value: int, op: str = "==") -> bytes:
     """``if (VAR <op> value)`` condition expr -> ``05 <var> 7D <value:i16> <cmp> 7F``. ``op`` is one of
     :data:`CMP_TOKENS` (``== < > <= >=``). This is the general form the roster/scenario gates read + write --

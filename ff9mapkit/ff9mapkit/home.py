@@ -180,6 +180,9 @@ class Place:
     #                                  ((row number, id, the [[choice]] option), ...)
     absent: tuple = ()               # the ids of the stories whose campaign is not there yet
     wrong: str = ""                  # why the hub of the file can't be read, so that nothing can be offered here
+    plain: str = ""                  # the journey this room is in, when that is no story: the hub's menu sets its whole
+    #                                  start, and keeps no place of it
+    savepoints: bool = True          # the save points of a story have a row that leads home
 
     def story_named(self, sid) -> "Story | None":
         return next((s for s in self.stories if s.id == sid), None)
@@ -276,11 +279,15 @@ def alone_body(place: Place) -> bytes:
     return _startup.once_body(card_body(place.alone), _flags.JOURNEY_START_FLAG) if place.alone is not None else b""
 
 
-def room_body(place: Place, room_id: int) -> bytes:
+def room_body(place: Place, room_id: int, *, ending: bool = False) -> bytes:
     """The very top of Main_Init, in every room of a hub's story: remember that the player is here. In the first room it
     also starts the story when the hub asks for that, and once per save when the player gets there without the hub: a New
     Game straight into it, so there is nothing yet to clear. A room built at an id that is not the story's (a test slot)
-    gets nothing: it would be recorded as the place to come back to."""
+    gets nothing: it would be recorded as the place to come back to.
+
+    ``ending`` = nobody can walk out of this room (:func:`ff9mapkit.hometoml.ending_room`), so it is no place to come back
+    to either: the one before it stays. The first room always counts, or a story that is started over would still hold
+    the place of the run before."""
     story = place.story
     if story is None or place.hub is None or not story.has_room(room_id):
         return b""
@@ -295,9 +302,23 @@ def room_body(place: Place, room_id: int) -> bytes:
     if place.first:
         here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way),
                                  start_body(story) + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
-    here += (_region.set_var(_region.GLOB_UINT16, rec.room, int(room_id))
-             + _set(f"Global.Int16[{rec.entrance}]", f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"))
-    return out + _region.if_block(_in(rec), here)
+    if place.first or not ending:
+        here += (_region.set_var(_region.GLOB_UINT16, rec.room, int(room_id))
+                 + _set(f"Global.Int16[{rec.entrance}]", f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"))
+    return out + (_region.if_block(_in(rec), here) if here else b"")
+
+
+def shut_in_body(place: Place, ways) -> bytes:
+    """For a room that nobody can walk out of (:func:`ff9mapkit.hometoml.ending_room`): home at once, when none of its
+    scenes can take the player out any more. ``ways`` = for each of those scenes the conditions under which it still can.
+    The warp waits a frame, because the engine drops one in a room's first tick (``EventEngine.StartEvents`` doesn't look
+    at what ``ProcessEvents`` says)."""
+    if not all(ways):                                # one of them plays at every visit
+        return b""
+    out = opcodes.wait(1) + _event.warp(place.hub, 0)
+    for conds in ways:
+        out = _region.if_not_block(_region.cond_all(conds), out)
+    return _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, AWAY_FLAG), out)
 
 
 # ---------------------------------------------------------------- the hub
@@ -374,9 +395,9 @@ def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, f
 
 
 # ---------------------------------------------------------------- the way home from a save point
-def leave_body(place: Place, windows: dict, text_ids: dict, *, entrance: int = 0, **ask) -> bytes:
-    """The save point's row: ask, then go home. The hub puts the story away."""
-    return ask_body(windows["leave"], text_ids["leave"], [_event.warp(place.hub, entrance, fade=True), b""], **ask)
+def leave_body(place: Place, windows: dict, text_ids: dict, *, before: bytes = b"", **ask) -> bytes:
+    """The save point's row: ask, then go home. The hub puts the story away. ``before`` as in :func:`begin_body`."""
+    return ask_body(windows["leave"], text_ids["leave"], [before + _event.warp(place.hub, 0, fade=True), b""], **ask)
 
 
 # ---------------------------------------------------------------- the words
@@ -392,7 +413,6 @@ WORDS = {
     "yes": "Yes, start over",
     "no": "No",
     "finished": " (finished)",
-    "save": "Save",
     "home": "Go home",
     "leave": "Go home now? You can come back to this place.",
     "leave_fresh": "Go home now? This story starts from the beginning next time.",

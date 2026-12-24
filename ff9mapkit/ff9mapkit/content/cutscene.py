@@ -601,12 +601,17 @@ def early_return_unless(cond: bytes) -> bytes:
 REORDER_WAIT = 2
 
 
+def warp_or_stay(then_if: bytes, warp: bytes, restore: bytes) -> bytes:
+    """The end of a scene that only leads out while ``then_if`` holds: its ``warp``, or else what gives control back."""
+    return _region.if_else(then_if, warp, restore) if restore else _region.if_block(then_if, warp)
+
+
 def build_body(steps, once_flag: int | None, flag_class=CUTSCENE_FLAG_CLASS,
                reorder: int = REORDER_WAIT, *, ate_mode: int | None = None,
                then_warp: int | None = None, gate: bytes = b"", end_writes: bytes = b"",
                owns_control: bool = True, lock_menu: bool = False, stay_locked: bool = False,
                grant_spin: bool = False, watchdog_flag: int | None = None,
-               then_entrance: int | None = None) -> bytes:
+               then_entrance: int | None = None, then_if: bytes = b"") -> bytes:
     """The cutscene function body: a brief reorder ``Wait`` (so the lock outlives Main_Init's EnableMove)
     then ``DisableMove`` + the ordered ``steps`` + ``EnableMove``, all gated ``if (!once_flag) { ...;
     once_flag = 1 }`` when ``once_flag`` is set (so it plays once).
@@ -626,7 +631,10 @@ def build_body(steps, once_flag: int | None, flag_class=CUTSCENE_FLAG_CLASS,
     ``then_entrance`` names the arrival: it is written to the entrance variable just before that warp, as a
     door writes its own (:func:`ff9mapkit.content.event.warp`), and the destination's ``[[player.arrival]]``
     row for it places the player. ``None`` writes nothing, and the variable then still holds what the last
-    door the player used wrote -- that is where they arrive."""
+    door the player used wrote -- that is where they arrive.
+
+    ``then_if`` (a condition expression) = the scene only warps while that holds, and otherwise gives control back like
+    a scene without a warp. Such a warp sits INSIDE the once-gate: the room can be walked in again when it has played."""
     # owns_control=False (parity with the conductor's key, previously conductor-only -- the
     # narration lane silently ignored it): no reorder wait, no lock, no restore -- the scene plays
     # with the player free (a background narration). lock_menu adds the savepoint's DisableMenu
@@ -662,32 +670,36 @@ def build_body(steps, once_flag: int | None, flag_class=CUTSCENE_FLAG_CLASS,
         inner += opcodes.ate(0)
     if owns_control and grant_spin and watchdog_flag is not None:
         inner += _region.set_var(_region.MAP_BOOL, int(watchdog_flag), 0)   # lower BEFORE the re-grant
-    if owns_control and then_warp is None:
+    restore = b""
+    if owns_control:
         if stay_locked:
             # the ONE-WAY latch (stock's 156, movement survey 3/ 10 item 7): the scene ends with the
             # player still locked and latches STAY_LOCKED so nothing re-grants -- not even a scripted
             # battle's Main_Reinit (its grant gate tests the same bit). Per-visit by construction
             # (the MAP array resets on field load). A timed-sequence / point-of-no-return ending.
-            inner += _region.set_var(_region.MAP_BOOL, _region.STAY_LOCKED_IDX, 1)
-        else:
-            if lock_menu:
-                inner += opcodes.ENABLE_MENU
-            inner += opcodes.ENABLE_MOVE                  # restore control (a normal cutscene stays put)
+            restore = _region.set_var(_region.MAP_BOOL, _region.STAY_LOCKED_IDX, 1)
+        else:                                             # restore control (a normal cutscene stays put)
+            restore = (opcodes.ENABLE_MENU if lock_menu else b"") + opcodes.ENABLE_MOVE
+    if then_warp is None:
+        inner += restore
     # the DIRECTOR advance (#13): set_scenario/set_flags bytes (built by the caller) INSIDE the once-gate
     # (before the once-flag set) -- the story advances exactly once, only when the scene actually played;
     # with then_warp the writes land before the warp fires. Empty -> byte-identical.
     inner += end_writes
     if once_flag is not None:
         inner += _region.set_var(flag_class, once_flag, 1)
-        body = _region.if_block(_region.cond_not(flag_class, once_flag), inner)
-    else:
-        body = inner
+    after = b""
     if then_warp is not None:
         # fade=True: fade to black BEFORE the warp, like every field transition (gateway/ladder/choice).
         # Without it the destination loads in the clear and you see its camera-init frames (the static-
         # screen bug). A real grey-ATE return may already be black behind the ATE banner, but the kit
         # doesn't reproduce that, so an explicit source-side fade is the safe default. See event.warp.
-        body += _event.warp(int(then_warp), then_entrance, fade=True)   # AUTO-RETURN: fade to black, then transition
+        warp = _event.warp(int(then_warp), then_entrance, fade=True)    # AUTO-RETURN: fade to black, then transition
+        if then_if:
+            inner += warp_or_stay(then_if, warp, restore)
+        else:
+            after = warp
+    body = (_region.if_block(_region.cond_not(flag_class, once_flag), inner) if once_flag is not None else inner) + after
     # the DIRECTOR gate (#13): a story-gate PROLOGUE (early_return_unless, stacked for AND) placed FIRST --
     # outside its beat/state the scene (once-flag, warp and all) simply doesn't run. Empty -> byte-identical.
     return gate + body + opcodes.RETURN
@@ -699,12 +711,12 @@ def inject_cutscene(data, steps, *, once_flag: int | None = None, flag_class=CUT
                     gate: bytes = b"", end_writes: bytes = b"",
                     owns_control: bool = True, lock_menu: bool = False, stay_locked: bool = False,
                     grant_spin: bool = False, watchdog_flag: int | None = None,
-                    then_entrance: int | None = None) -> bytes:
+                    then_entrance: int | None = None, then_if: bytes = b"") -> bytes:
     """Append a cutscene code entry (the sequence in :func:`build_body`) and run it on field load via
     an ``InitCode`` (over a Wait filler, or inserted into Main_Init). Returns new .eb bytes.
     ``ate_mode`` (not None) styles it as a compulsory ATE (the ``ATE(mode)`` HUD bracket); ``then_warp``
     (a field id) makes it auto-return with ``Field(then_warp)`` at the end, arriving at ``then_entrance``
-    when that is given. ``gate`` / ``end_writes`` =
+    when that is given, and only while ``then_if`` holds when that is. ``gate`` / ``end_writes`` =
     the director story-gate prologue + end-of-scene story advance; ``owns_control`` / ``lock_menu`` /
     ``grant_spin`` / ``watchdog_flag`` = the control-bracket levers (see :func:`build_body`).
 
@@ -714,7 +726,7 @@ def inject_cutscene(data, steps, *, once_flag: int | None = None, flag_class=CUT
     body = build_body(steps, once_flag, flag_class, ate_mode=ate_mode, then_warp=then_warp,
                       gate=gate, end_writes=end_writes,
                       owns_control=owns_control, lock_menu=lock_menu, stay_locked=stay_locked,
-                      grant_spin=grant_spin, watchdog_flag=watchdog_flag, then_entrance=then_entrance)
+                      grant_spin=grant_spin, watchdog_flag=watchdog_flag, then_entrance=then_entrance, then_if=then_if)
     entry = bytes([0x00, 0x01]) + struct.pack("<HH", 0, 4) + body
     slot = EbScript.from_bytes(data).first_free_slot()
     out = edit.append_entry(data, slot, entry)

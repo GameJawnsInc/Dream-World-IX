@@ -15,6 +15,16 @@ begins it, continues it or starts it over (:func:`ff9mapkit.home.pick_body`).
 A story's row is written as TWO, of which the game shows one: its name, and its name with the finished mark. That takes
 the menu's mask, which has 16 bits; a longer menu goes without the marks.
 
+And the way back: in a room of a story, an exit can say ``"hub"`` or ``"end"`` where a field id goes::
+
+    [[gateway]]     to = "hub"                                    # a door home. It is shut while there is no hub
+    [[gateway]]     later = [{ to = "hub" }]                      # ... or only leads there while there is one
+    [[choice]]      options = [{ text = "Go home", warp = "hub" }]   # the row is not there without one
+    [cutscene]      then_warp = "end"                             # the same, and the story is finished
+
+Every one of them asks the save whether the story was started at the hub (:data:`ff9mapkit.home.AWAY_FLAG`), so a room is
+built once, and is right with its hub and without it.
+
 :func:`desugar` runs when a field.toml is loaded, before its flag names are resolved. What is wrong is not raised there:
 it is kept for ``build.validate`` (:data:`ERRORS`) and the lint (:data:`NOTES`), which say everything at once. Pure.
 """
@@ -22,15 +32,19 @@ it is kept for ``build.validate`` (:data:`ERRORS`) and the lint (:data:`NOTES`),
 from __future__ import annotations
 
 import re
+from typing import NamedTuple
 
-from . import home as _home
-from .content import choice as _choice
+from . import home as _home, idsites as _idsites
+from .content import choice as _choice, cutscene as _cutscene
 
 MENU = "journey_menu"
 ROW = "journey"                      # on a [[choice]] option: the id of a journey
 STORY = "_story"                     # ... and what the build reads in its place: the story's number
 ERRORS, NOTES = "_home_error", "_home_note"
 SOURCE = "_written_as"               # on a [[choice]] that was something else in the file: what the author calls it
+HUB, END = "hub", "end"              # what an exit's destination can be instead of a field id
+WAY = "_way_home"                    # ... and which of them it was: the hub's id stands in its place then
+NO_HUB = "_no_hub"                   # on a door that leads home while there is no hub: it stays shut
 
 #: What a menu hands on to the ``[[choice]]`` it becomes.
 _CHOICE_KEYS = ("npc", "zone", "trigger", "bubble", "once", "flag", "requires_flag", "requires_flag_clear", "speaker",
@@ -45,9 +59,13 @@ def menus(raw: dict) -> list:
     return [found] if isinstance(found, dict) else [m for m in found or [] if isinstance(m, dict)]
 
 
+def _rows(table, key: str) -> list:
+    rows = table.get(key) if isinstance(table, dict) else None
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def _options(ch) -> list:
-    rows = ch.get("options") if isinstance(ch, dict) else None
-    return [o for o in rows if isinstance(o, dict)] if isinstance(rows, list) else []
+    return _rows(ch, "options")
 
 
 def _choices(raw: dict) -> list:
@@ -55,8 +73,8 @@ def _choices(raw: dict) -> list:
     return found if isinstance(found, list) else []
 
 
-def asks(raw: dict) -> bool:
-    """Whether a room's file says something about journeys, as it is written: before :func:`desugar`."""
+def offers(raw: dict) -> bool:
+    """Whether a room's file offers journeys, as it is written: before :func:`desugar`."""
     return bool(menus(raw)) or any(ROW in o for ch in _choices(raw) for o in _options(ch))
 
 
@@ -77,22 +95,25 @@ def as_written(raw: dict, message: str) -> str:
 def desugar(raw: dict, ask) -> None:
     """Rewrite ``raw`` in place. ``ask()`` gives the room's :class:`ff9mapkit.home.Place` or None; that reads other
     files, so it is only asked by a room that says something about journeys."""
-    written, bad, notes = menus(raw), [], []
+    written, exits, bad, notes = menus(raw), ways_home(raw), [], []
     if any(ROW in o for o in _options(raw.get("ate"))):
         bad.append("[ate]: a row can't have `journey`. The journeys are picked from a [journey_menu] or a [[choice]].")
-    if asks(raw):
-        _write_menus(raw, written, ask, bad, notes)
+    if exits or offers(raw):
+        try:
+            place, unread = ask(), ""
+        except ValueError as e:                          # the journeys.toml says something that can't be
+            place, unread = None, str(e)
+        if offers(raw):
+            _write_menus(raw, written, place, unread, bad, notes)
+        if exits:
+            _lead_home(raw, exits, place, unread, bad, notes)
     for key, found in ((ERRORS, bad), (NOTES, notes)):
         if found:
             raw[key] = found
 
 
-def _write_menus(raw: dict, written: list, ask, bad: list, notes: list) -> None:
-    try:
-        place, wrong = ask(), ""
-    except ValueError as e:                              # the journeys.toml says something that can't be
-        place, wrong = None, str(e)
-    wrong = wrong or _wrong_room(place)
+def _write_menus(raw: dict, written: list, place, unread: str, bad: list, notes: list) -> None:
+    wrong = unread or _wrong_room(place)
     if wrong:
         bad.append(f"{'[journey_menu]' if written else 'a [[choice]] row with `journey`'}: {wrong}")
         place = None
@@ -203,3 +224,161 @@ def _no_such(sid, place) -> str:
         return f"journey {sid!r} is in the journeys.toml, but its campaign is not made yet, or its campaign.toml can't be read."
     known = [s.id for s in place.stories] + [i for _n, i, _row in place.others]
     return f"there is no journey {sid!r} in the journeys.toml. It has {', '.join(map(repr, known))}."
+
+
+# ---------------------------------------------------------------- the ways home
+class Exit(NamedTuple):
+    """An exit that leads home, as the file says it."""
+    who: str                         # what the author calls it, with what it says
+    word: str                        # HUB or END
+    kind: str                        # "door", "later", "row", "scene": they can. "ladder", "lift": they can't
+    row: dict                        # its table ...
+    key: str                         # ... and the keys there: the destination,
+    entrance: str                    # and the entrance
+
+
+def way_home(value) -> str:
+    """:data:`HUB` or :data:`END` when that is what the destination of an exit says, in any capitals; else ``""``."""
+    word = value.strip().lower() if isinstance(value, str) else ""
+    return word if word in (HUB, END) else ""
+
+
+def ways_home(raw: dict) -> list:
+    """Every :class:`Exit` that leads home, as a room's file is written: before :func:`desugar`."""
+    out = []
+
+    def look(who, row, key, kind, entrance="entrance"):
+        word = way_home(row.get(key))
+        if word:
+            out.append(Exit(f'{who} {key} = "{word}"', word, kind, row, key, entrance))
+
+    for i, gw in enumerate(_rows(raw, "gateway")):
+        who = f"[[gateway]] {gw['name']!r}" if gw.get("name") else f"[[gateway]] #{i}"
+        look(who, gw, "to", "door")
+        for j, r in enumerate(_rows(gw, "later")):
+            look(f"{who} later #{j}", r, "to", "later")
+    for c, ch in enumerate(_choices(raw)):
+        for i, o in enumerate(_options(ch)):
+            look(f"[[choice]] #{c} option {i}", o, "warp", "row")
+    for i, o in enumerate(_options(raw.get("ate"))):
+        look(f"[ate] option {i}", o, "warp", "row")
+    scenes = _cutscene.blocks(raw.get("cutscene"))
+    for k, cs in enumerate(scenes):
+        look("[cutscene]" if len(scenes) == 1 else f"[cutscene] #{k}", cs, "then_warp", "scene", "then_entrance")
+    for i, la in enumerate(_rows(raw, "ladder")):
+        look(f"[[ladder]] #{i}", la, "top_field", "ladder")
+    for i, pf in enumerate(_rows(raw, "platform")):
+        look(f"[[platform]] #{i}", pf, "warp_to", "lift")
+    return out
+
+
+#: What an exit does while there is nowhere for it to lead.
+_UNTIL_THEN = {"door": "the door stays shut", "later": "the door leads where it does without this row",
+               "row": "the row is left out of its menu", "scene": "the scene ends in this room"}
+_CANT = {"ladder": "a ladder can't be shut, and there may be no hub to go to. Let it end at the top, with a [[gateway]] there.",
+         "lift": "a lift can't be shut, and there may be no hub to go to. Let it stop at a floor, with a [[gateway]] there."}
+
+
+def _lead_home(raw: dict, exits: list, place, unread: str, bad: list, notes: list) -> None:
+    """Put the hub's id where the words are, and beside it what the build needs to know. Without a hub to go to, the
+    exits do what they do in a story that is installed without its hub."""
+    own = raw["field"].get("id") if isinstance(raw.get("field"), dict) else None
+    wrong, missing = _no_home(place, unread, own)
+    hub = None if wrong or missing else place.hub
+    can = [e for e in exits if e.kind not in _CANT]
+    if wrong:                                            # it is about the room, so once will do
+        bad.append(f"{exits[0].who}: {wrong}")
+    elif missing and can:
+        until = dict.fromkeys(_UNTIL_THEN[e.kind] for e in can)
+        notes.append(f"{', '.join(e.who for e in can)}: {missing} Until then {' and '.join(until)}.")
+    for e in exits:
+        if e.kind in _CANT:
+            bad.append(f"{e.who}: {_CANT[e.kind]}")
+            e.row[e.key] = hub or 1                      # nothing is built past that; the other checks need a number
+            continue
+        at = e.row.get(e.entrance, 0)
+        if not isinstance(at, int) or isinstance(at, bool) or not 0 <= at < _home.END_ENTRANCE:
+            bad.append(f"{e.who}: {e.entrance} = {at!r} must be 0..{_home.END_ENTRANCE - 1}, the entrance of a "
+                       f"[[player.arrival]] row of the hub.")
+            at = 0
+        if e.kind == "door":
+            if e.row.get("ate"):
+                bad.append(f"{e.who}: a forced-ATE exit (ate = true) leads to one scene, and can't lead home. Drop one of the two.")
+            for r in _rows(e.row, "later"):              # a row that names no entrance takes the door's, as it was
+                r.setdefault("entrance", at)
+        if hub is None and e.kind == "scene":
+            e.row.pop(e.key)
+            e.row.pop(e.entrance, None)
+            continue
+        if hub is None and e.kind == "row":              # its place stays taken: `default` and `cancel` count the rows
+            e.row.pop(e.key)
+            e.row.pop(e.entrance, None)
+            e.row["disabled"] = True
+            continue
+        e.row[e.key] = hub if hub is not None else own if isinstance(own, int) else 1
+        e.row[e.entrance] = at + (_home.END_ENTRANCE if e.word == END else 0)
+        if e.kind == "row":
+            e.row[_choice.WHEN_KEY] = (_home.AWAY_FLAG, 1)
+            continue
+        e.row[WAY] = e.word
+        if hub is None:
+            e.row[NO_HUB] = True
+    home_rows = [e.row for e in exits if e.kind == "row"]
+    for who, menu in [(f"[[choice]] #{c}", ch) for c, ch in enumerate(_choices(raw))] + [("[ate]", raw.get("ate"))]:
+        rows = _options(menu)
+        if rows and all(any(o is r for r in home_rows) for o in rows):
+            bad.append(f"{who}: every row leads home, so without the hub the menu would be empty. Add a row that stays here.")
+
+
+def _no_home(place, unread: str, own) -> tuple:
+    """Why nothing can lead home from this room (field ``own``): ``(what is wrong, what is not there yet)``, both empty
+    when it can."""
+    if unread or (place is not None and place.wrong):
+        return unread or place.wrong, ""
+    if place is not None and place.hub is not None and place.hub == own:
+        return "this room is the hub. Whoever is in it is home already.", ""
+    if place is not None and place.plain:
+        return (f"journey {place.plain!r} says in the journeys.toml how it starts (`entry`), and the hub keeps no place of "
+                f"such a journey. Give its first campaign a [journey] table and take `entry` out of the row. Or write the "
+                f"hub's field id here."), ""
+    if place is None or place.story is None:
+        return "", ("there is no hub to go to yet. No journeys.toml beside this room's campaign, or one or two folders up, "
+                    "lists that campaign, or another campaign of its story is not made yet.")
+    if place.hub is None:
+        return "", "there is no hub to go to yet: the journeys.toml has no [hub] with an id."
+    return "", ""
+
+
+def save_leads_home(sp: dict, place) -> bool:
+    """Whether the menu of a ``[[savepoint]]`` has the row that leads home: in every room of a story that has a hub, unless
+    the save point (``home = false``) or the file (``[hub] savepoints = false``) says no. It is hidden while the story is
+    played without the hub, like every way home."""
+    return bool(place is not None and place.story is not None and place.hub is not None and place.savepoints
+                and sp.get("home", True) and sp.get("dialogue", True))
+
+
+def ending_room(raw: dict, place) -> bool:
+    """Whether nothing leads out of this (loaded) room but its scenes, and one of them goes home: a room that was made
+    for the last scene. Whoever got back in there after it has played would be shut in. So Continue does not lead there
+    (:func:`ff9mapkit.home.room_body`), and whoever gets in when none of its scenes can play any more is sent home at
+    once (:func:`ff9mapkit.home.shut_in_body`)."""
+    if "verbatim_eb" in raw or not any(cs.get(WAY) for cs in _cutscene.blocks(raw.get("cutscene"))):
+        return False
+    others = (_rows(raw, "gateway_carry") or [gw for gw in _rows(raw, "gateway") if not _never_opens(gw)]
+              or [w for w in _idsites.ways(raw) if w.what not in ("scene", "door")]
+              or [o for ch in _choices(raw) for o in _options(ch) if "worldmap" in o]
+              or [la for la in _rows(raw, "ladder") if la.get("top_action") == "worldmap"]
+              or [sp for sp in _rows(raw, "savepoint") if save_leads_home(sp, place)])
+    return not others
+
+
+def _never_opens(gw: dict) -> bool:
+    """Whether a ``[[gateway]]`` is only there to say that it is closed: ``blocked = true``, and no story state opens it."""
+    return gw.get("blocked") is True and not any(
+        k in gw for k in ("requires_flag", "requires_flag_clear", "blocked_scenario_min", "blocked_scenario_max", WAY))
+
+
+def words_home(raw: dict, place) -> set:
+    """:data:`HUB`, :data:`END`, both or neither: how the player can get home from a room, as its file is written."""
+    return ({e.word for e in ways_home(raw)}
+            | {HUB for sp in _rows(raw, "savepoint") if save_leads_home(sp, place)})

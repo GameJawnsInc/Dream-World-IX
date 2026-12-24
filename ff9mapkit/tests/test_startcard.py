@@ -191,8 +191,9 @@ def test_the_files_checks_pass_and_say_what_a_missing_card_means(tmp_path):
     _aerie(tmp_path)
     _village(tmp_path)
     errors, warnings = _lint(_write(tmp_path, ROWS))
-    assert errors == [] and len(warnings) == 1
+    assert errors == [] and len(warnings) == 3
     assert "campaign 'village' has no [journey] table" in warnings[0] and "Zidane alone" in warnings[0]
+    assert all("none of its rooms leads back to the hub" in w for w in warnings[1:])
 
 
 @pytest.mark.parametrize("line", ['set_scenario = 5', 'party_add = ["vivi"]', 'entrance = 2',

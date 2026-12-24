@@ -1355,7 +1355,7 @@ A region the player walks into to warp to another field.
 
 | key | meaning |
 |---|---|
-| `to` | target field id — or the string **`"worldmap"`**: the walk-out region returns the player to the **world map** via the base game's own shared exit cascade (carried verbatim at build time; the story-correct `wldMapNo` is selected by ScenarioCounter band × region key, and the overworld position persists like leaving any real town). |
+| `to` | target field id — or the string **`"worldmap"`**: the walk-out region returns the player to the **world map** via the base game's own shared exit cascade (carried verbatim at build time; the story-correct `wldMapNo` is selected by ScenarioCounter band × region key, and the overworld position persists like leaving any real town). In a story that a hub starts, also **`"hub"`** or **`"end"`**: [the way home](#the-way-home-to--hub-to--end). |
 | `region_key` | *(worldmap only, default `62`)* the `D8:2` region key. `62` = the game's generic-return arm: every story band runs `D8:2=0; WorldMap(9009)` — the all-vehicle free-roam superset, arriving **exactly where the player stood** (the persisted-position arrival). Other cased keys are the real-town pattern (the key stays set and the destination world teleports you to its hardcoded door). `0`/un-cased keys DO NOT WARP (the cascade's switch default is a bare return) — the build refuses them. |
 | `arrive` | *(worldmap only, optional)* `[x, z]` world coordinates — pin the world **arrival point deterministically**, returning to the **same world state the player entered from** (the entrance trigger records it; the exit presets the engine's position vars and warps back computed). Place it **≥ ~8u clear of the entrance's trigger tiles, facing away** — an arrival adjacent to a tread trigger makes accidental instant re-entry likely (in-game proven). Without `arrive`, the exit runs the generic cascade and lands at the routed world's default point. `arrive_face` (0–255, default 0=south) sets the facing. |
 | `world` | *(worldmap only, optional)* a world id: the exit goes **straight to that world** (`WorldMap(world)`), with no recorded state and no cascade — the way into a **blank world** (`9013`–`9099`, registered by `ff9mapkit world-blank`; needs the custom engine). Requires `arrive` (a blank world's own arrival point is open sea); `region_key` does not apply. |
@@ -1391,7 +1391,7 @@ later = [
 | key (in a `later` row) | meaning |
 |---|---|
 | `requires_flag` | the story flag that turns the door (index or `[[flag]]` name). |
-| `to` | the field it leads to from then on. |
+| `to` | the field it leads to from then on (or [home](#the-way-home-to--hub-to--end)). |
 | `entrance` | the entrance to arrive at there. Default: the door's own `entrance`. |
 
 - **Rows go in story order, and the last row whose flag is set wins.** Story flags stay set, so at dawn `bells_down`
@@ -1401,6 +1401,44 @@ later = [
   whether it opens at all, and `set_scenario` / `set_flags` are written whichever way it leads. They are written after
   the `later` flags are read, so a door that sets its own `later` flag leads to `to` that once.
 - It works on a `--verbatim` fork too, for a door you add.
+
+### The way home (`to = "hub"`, `to = "end"`)
+
+A **hub** is the room where the player picks one of your stories ([JOURNEYS.md](JOURNEYS.md)). In a room of such a story,
+an exit can lead back there. Write `"hub"` where the field id goes, or `"end"` when the story is over:
+
+```toml
+[[gateway]]                                # a door home
+to = "hub"
+zone = [[-200, -100], [200, -100], [200, -400], [-200, -400]]
+
+[[choice]]                                 # a row of a menu ([ate] rows can say it too)
+npc = "Ferryman"
+prompt = "Where to?"
+options = [{ text = "Home", warp = "hub" }, { text = "Nowhere yet" }]
+
+[cutscene]                                 # the last scene: the player goes home, and the story is finished
+steps = [{ say = "And that was that." }]
+then_warp = "end"
+```
+
+- **`"hub"` keeps the story where it is.** *Continue* in the hub's menu brings the player back to this room, by the way
+  they came into it, with the party and the story point of that moment.
+- **`"end"` does the same and marks the story as finished** in the hub's menu.
+- **It only works for a player who came from the hub.** In a story that a New Game starts, or whose campaign is installed
+  without the hub, the door stays shut, the row is not on its menu, and the scene gives control back in this room. So
+  you build a room once. `lint` says which exits are waiting for a hub.
+- **A door can lead somewhere else for those players:** `to = 4002` with `later = [{ to = "hub" }]`. A `later` row that
+  leads home needs no `requires_flag`. With one, both must hold.
+- `entrance` / `then_entrance` is an entrance of the hub, `0` to `999` (default `0`): its `[[player.arrival]]` row says
+  where the player stands.
+- **Save points have a *Go home* row by themselves** (see [`[[savepoint]]`](#savepoint-optional-repeatable)).
+- A `[[ladder]]`, a `[[platform]]` and an `ate = true` exit can't say it: there may be no hub to go to, and they can't be
+  shut.
+
+**The last room.** When only scenes lead out of a room and one of them leads home, *Continue* brings the player to the
+room before it. If they walk into the last room again after its scenes have played, they go home at once: nothing else
+leads out of it.
 
 **Two gateways on one spot do not work, whatever flags they carry.** The game asks only the first zone that holds the
 player, and a shut gate still answers, so one of the two never opens. Which one depends on what else is in the room:
@@ -1657,6 +1695,7 @@ zone = [[-400,-900],[400,-900],[400,-500],[-400,-500]]   # the press area (4 or 
 | `shop` | a `[[shop]]` id — adds the **Mogshop** row, opening that shop's inventory (`Menu(2, id)`). The `[[shop]]` must exist in the same field. Label: `shop_row`. |
 | `party` | `true` adds the **Switch party members** row (`Party` + `UpdatePartyUID`). `party_locked` = bitmask of character slots the player may not remove (default 1 = slot 0). Label: `party_row`. |
 | `party_min` | how many characters the player must select (0–4). **Leave it unset** — the default emits a runtime clamp to the party's live size, which is the only softlock-safe form: the party screen's sole exit is `selected >= party_min`, so a fixed `4` with fewer than four characters available traps the player (stock never hits this — its party row only appears late-game with a full roster). With a full party the clamp equals stock's own `Party(4, 1)`. |
+| `home` | the **Go home** row, in a room of a story that a hub starts: it asks, and takes the player back to the hub. *Continue* there brings them back to this save point's room. Default `true`; `false` leaves it out here, and `[hub] savepoints = false` in the `journeys.toml` leaves it out of every save point. A player who did not come from the hub doesn't see it, and a room of no story never has it. Its wording: `home`, `leave`, `leave_yes` and `leave_no` in `[hub] words`. |
 | `act` | the Moogle's **save choreography** — default `true`. On the confirmed Yes it hops (clip 6503 + the real SFX), the **book + feather** props appear and open, the Moogle opens its book (4645) while `act_text` shows, the save menu runs, then everything reverses (the census-invariant template of all 57 real save moogles — `SAVEPOINT.md`). Needs `moogle` and `dialogue`. `false` = the still moogle. |
 | `act_text` | the line during the act — shipped stock-shaped: `[IMME]` + your text + `[TIME=20]` (immediate, auto-dismiss), NO speaker and NO quotes, mirroring the real field-300 entry byte-for-byte. |
 | `menu_pos` | where the Moogle's windows sit (`[MPOS=x,y]` = the window's **top-left** corner, y measured down from the top). Defaults to `"stock"` — FF9's own pair, the option list at `(20, 16)` and every sub-window at `(30, 26)` — because that top-left pin is what real moogles use *and* what leaves headroom for the **MOGNET caption** above the frame (an auto-placed menu clips it). Give `[x, y]` to pin them all somewhere else, or `false` for the engine's auto-placement. A pinned window draws **no tail** (the engine never places one on the absolute path), so those entries ship tail-less, exactly like stock's. |
@@ -1671,7 +1710,8 @@ zone = [[-400,-900],[400,-900],[400,-500],[-400,-500]]   # the press area (4 or 
 
 The menu shows only the rows you configure, in FF9's own order — **Save · Tent · Mognet · Mogshop ·
 Switch party members · Cancel** — so a bare `[[savepoint]]` is still Save/Cancel and a fully-dressed one
-matches a real save moogle (minus stock's `Debug` row, which is never emitted).
+matches a real save moogle (minus stock's `Debug` row, which is never emitted). In a story that a hub starts, the kit's
+own **Go home** comes before Cancel.
 
 ### `[savepoint.mognet]` — join FF9's real Mognet network as a NEW moogle
 
@@ -2783,7 +2823,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].set_flags` | *(optional)* several story bits at once, set or cleared: `[{ flag = <index\|name>, value = 0\|1 }, …]` (a bed that ends the night sets the morning's flag and clears the night's). `set_flag` takes one. |
 | `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
 | `options[].rename` | *(optional)* a character — a canon name (`"vivi"`, `"dagger"`…) or an id, custom `12`–`63` included — whose **rename screen** this row opens, starting from the current name, then returns here. Stock's own renamer sequence (Daguerreo's `Wait(5); Menu(1, 12 + id); Wait(10)`); a custom character's screen shows its `[[playable]]` `profile` and `rename_art`. |
-| `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to**. |
+| `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to**. In a story that a hub starts, also `"hub"` or `"end"`: [the way home](#the-way-home-to--hub-to--end). |
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
 | `options[].set_words` | *(optional)* 16-bit words of the save to write: `[{ byte = <0–2046>, value = <0–65535> }, …]`. |
 | `options[].party_add` / `party_remove` | *(optional)* who joins and who leaves the party: a list of names or ids, as in `[party]`. |
@@ -3333,7 +3373,7 @@ Cutscene-level keys (alongside `steps`):
 | `set_flags` | `[{ flag = <index\|name>, value = 0\|1 }, …]` — story bits written at scene end (same only-when-played semantics). |
 | `after_battle` | `true` — the scene is also offered on the **return from a battle** in this room, not only when the room is entered. A scene is armed when the room loads, and a battle's return is not a load, so a scene whose gate the fight itself opens (a `[behavior]` battle's `after` table setting its `requires_flag`) would otherwise wait for the next visit. Its gates are checked as on entry. The room must start battles (`[encounter]` or a `[behavior]` `battle`). |
 | `actors` | the **cast** — a list of `[[npc]]` names (and/or `"player"`) the scene drives. Absent = narration. See *Cast scenes* below. |
-| `then_warp` | a **field id** (positive int) to `Field()`-warp to (after a fade) when the scene ends — how a forced-ATE scene returns you. Works on both flavors. |
+| `then_warp` | a **field id** (positive int) to `Field()`-warp to (after a fade) when the scene ends — how a forced-ATE scene returns you. Works on both flavors. In a story that a hub starts, also `"end"` or `"hub"`: [the way home](#the-way-home-to--hub-to--end). |
 | `then_entrance` | the entrance to arrive at in `then_warp`'s field (`0`–`32767`; a [`[[player.arrival]]`](#playerarrival-optional-repeatable--per-door-arrival-spots) row there places the party). Leave it out and the party comes in where the last door they used points. |
 | `trigger` | `{ npc = "<name>" }` — a **talk-started scene**: instead of playing on entry, the scene waits until the player talks to that `[[npc]]`, then locks control and plays. `{ zone = [[x, z], …] }` — a **zone-started scene**: it plays when the player steps into the zone (`on = "walk"`, the default) or presses the action button in it (`on = "press"`; `bubble = true` shows the "!" there while the scene waits). See *Scenes that wait for the player* below. Cast scenes only. |
 | `ate` | `true` styles the cutscene as a compulsory **Active Time Event** (the grey banner flavor) — `ATE(mode)…ATE(0)` HUD arm + a winATE caption. |

@@ -626,13 +626,33 @@ class Home:
             out.append((j.number, j.id, row if j.entrance is None else {**row, "entrance": j.entrance}))
         return tuple(out)
 
+    def ways_home(self, j: Journey) -> "tuple[list, list]":
+        """``(the rooms of story j that lead back to the hub, those of them that also finish it)``."""
+        back, end = [], []
+        place = _home.Place(self.hub, story=next(s for s in self.stories if s.number == j.number), savepoints=self._savepoints)
+        for f in j.campaigns:
+            for _i, m, raw in _campaign._member_tomls(*self.plans[f]):
+                words = _hometoml.words_home(raw, place)
+                if words or any(w.dest == self.hub for w in _ways(raw)):
+                    back.append(m.name)
+                if _hometoml.END in words:
+                    end.append(m.name)
+        return back, end
+
+    @property
+    def _savepoints(self) -> bool:
+        """Whether the save points of the stories lead home (``[hub] savepoints``)."""
+        return self._manifest.hub.get("savepoints", True) is not False
+
     def place(self, folder: "str | None", room_id: int, *, adopt: bool = False) -> "_home.Place | None":
         """What room ``room_id`` of campaign ``folder`` is to the stories (:class:`ff9mapkit.home.Place`). ``folder``
         None = the hub's own room, or one of a campaign that the file doesn't list."""
         wrong = self._manifest.hub_wrong and f"{self._manifest.path.name}: {self._manifest.hub_wrong}"
         j = next((j for j in self.rows if folder in j.campaigns), None)
         if j is None:
-            return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong)
+            plain = next((j.id for j in self._manifest.journeys if j.card is None and folder in j.campaigns), "")
+            return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong,
+                               plain=plain)
         if wrong:                                        # else the story would be built as if it had no hub
             raise JourneyError(wrong)
         story = next(s for s in self.stories if s.number == j.number)
@@ -641,7 +661,8 @@ class Home:
             return _home.Place(None, self.stories, story, first=first, alone=story.card if first else None)
         if first:
             story = replace(story, clears=self._clears(j, story))
-        return _home.Place(self.hub, self.stories, story, first=first, adopt=adopt and first, texts=self.words)
+        return _home.Place(self.hub, self.stories, story, first=first, adopt=adopt and first, texts=self.words,
+                           savepoints=self._savepoints)
 
     def _clears(self, j: Journey, story: _home.Story) -> _home.Clears:
         """What a run of story ``j`` leaves in the save: its campaigns' own flags, the numbers and saved tables that
@@ -1119,6 +1140,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     if unknown := [k for k in _words_of(manifest) if k not in _home.WORDS]:
         warnings.append(f"[hub] words: nothing reads {', '.join(map(repr, unknown))}. There are "
                         f"{', '.join(_home.WORDS)}.")
+    if not isinstance(manifest.hub.get("savepoints", True), bool):
+        errors.append(f"[hub] savepoints must be true or false (got {manifest.hub['savepoints']!r})")
 
     # (a4) a hub that is a room of yours: nothing below makes sense while that room can't be the hub
     if manifest.hub_room is not None:
@@ -1242,6 +1265,13 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         _lint_journey(j, plans, errors, warnings, windows, ways, journey_flags=jflags,
                       ceiling=_ceiling(manifest.journeys))
 
+    # (f1) a story that nobody can leave: the hub keeps its place, and there is no way to get there
+    for j in home.rows if home.hub is not None else ():
+        if any(plans[f][0].members for f in j.campaigns) and not home.ways_home(j)[0]:
+            warnings.append(f"journey {j.id!r}: none of its rooms leads back to the hub. A [[savepoint]] has a row for that "
+                            f"by itself, and a [[gateway]] can say to = \"hub\". The last scene says then_warp = \"end\", "
+                            f"which also marks the story as finished.")
+
     # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
     set_by: dict = {}
     for j in manifest.journeys:
@@ -1357,7 +1387,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
 
 #: What a [hub] that is a room of yours can say besides. The other keys are about a hub that is generated.
-_HUB_ROOM_KEYS = ("room", "id", "name", "words")
+_HUB_ROOM_KEYS = ("room", "id", "name", "words", "savepoints")
 
 
 def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "tuple[list, list]":
@@ -1373,7 +1403,7 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
         _resolve_project_flags(raw, manifest_flag_names(manifest))
     except _campaign._ROOM_ERRORS as e:                   # a flag name nothing defines, or a scene.toml that can't be read
         return [f"{what}: {e}"], warnings
-    if not _hometoml.asks(raw):
+    if not _hometoml.offers(raw):
         warnings.append(f"{what} offers no journey, so nobody can begin one there. Add a [journey_menu].")
     into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
     for w in _ways(raw):
@@ -2318,6 +2348,7 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
     _plain = {f: p for f, (p, _) in plans.items()}   # {folder: CampaignPlan} for campaign_connectivity
     ways = RoomWays(_plain)
     jflags = manifest_flag_names(manifest)
+    home = Home(manifest, plans)
     for j in manifest.journeys:
         try:
             rj = resolve_journey(j, plans, manifest.journeys)
@@ -2332,6 +2363,10 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
             out.append(f"* {j.name}  [{j.id}]  -> field {rj.entry_id}  (bare single-field){seed}")
             continue
         out.append(f"* {j.name}  [{j.id}]  -> entry field {rj.entry_id}{seed}")
+        if j.card is not None and home.hub is not None:
+            back, end = home.ways_home(j)
+            out.append(f"    back to the hub from: {', '.join(back) or 'nowhere yet'}   finished in: "
+                       f"{', '.join(end) or 'no room yet'}")
         for folder in j.campaigns:
             ids = rj.campaign_ids[folder]
             lo, hi, k = rj.flag_windows[folder]

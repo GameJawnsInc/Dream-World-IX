@@ -501,7 +501,48 @@ name = "TALEROOM"
 id = 31995
 toml = "TALEROOM/TALEROOM.field.toml"
 """,
-        "TALE/TALEROOM/TALEROOM.field.toml": '[field]\nid = 31995\nname = "TALEROOM"\narea = 11\n',
+        # ... and a room of that journey, with every way home
+        "TALE/TALEROOM/TALEROOM.field.toml": """
+[field]
+id = 31995
+name = "TALEROOM"
+area = 11
+
+[camera]
+pitch = 48
+distance = 4500
+fov = 42.2
+
+[walkmesh]
+quad = [[-1400, -2400], [1400, -2400], [1400, -800], [-1400, -800]]
+
+[player]
+spawn = [0, -1350]
+
+[[npc]]
+name = "Asker"
+preset = "vivi"
+pos = [-600, -1200]
+
+[[gateway]]
+to = "hub"
+later = [{ requires_flag = 8800, to = "end", entrance = 1 }, { to = "hub" }]
+zone = [[-1400, -2400], [-900, -2400], [-900, -2100], [-1400, -2100]]
+
+[[choice]]
+npc = "Asker"
+prompt = "A stub question?"
+options = [{ text = "Go home", warp = "hub" }, { text = "No" }]
+
+[[savepoint]]
+zone = [[300, -1100], [700, -1100], [700, -900], [300, -900]]
+moogle = false
+home = true
+
+[cutscene]
+steps = [{ say = "The end of a stub." }]
+then_warp = "end"
+""",
     },
 }
 
@@ -583,7 +624,7 @@ def _stub_items(tmp: Path) -> list[Path]:
         for rel, text in _STUB_FILES.get(name, {}).items():
             (d / rel).parent.mkdir(parents=True, exist_ok=True)
             (d / rel).write_text(text, encoding="utf-8")
-        out.append(f)
+        out += sorted(d.rglob("*.field.toml"))
     for name, gen in _GENERATED_EXAMPLES.items():
         d = tmp / f"gen-{name}"
         shutil.copytree(_EXAMPLES / name, d)

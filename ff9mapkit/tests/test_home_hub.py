@@ -2,7 +2,7 @@
 its stories, and a hub that is a room of your own.
 
 Unlike test_home.py, which plays the script pieces, these build whole rooms and read the scripts and the texts out of the
-built mod. The build needs the game's blank room; ``home`` stands in for it, so they run on any checkout."""
+built mod. The build needs pieces of the game; ``standin`` stands in for them, so they run on any checkout."""
 from __future__ import annotations
 
 import pytest
@@ -13,7 +13,7 @@ from ff9mapkit.content import choice
 from ff9mapkit.content.behavior import TIMER_DISARM
 from ff9mapkit.scene import cam, guide
 
-from ._playthrough import Built
+from ._playthrough import Built, stand_in
 from .test_journey_doors import BODY, DOOR, _install
 from .test_journeystart import _campaign, _write
 from .test_startcard import CARD, HUB_ID, ROWS, STEINER, FREYA, VIVI, ZIDANE, _aerie, _lint, _village, _with_card
@@ -28,8 +28,7 @@ MENU = '\n[journey_menu]\nnpc = "keeper"\n'
 
 @pytest.fixture(autouse=True)
 def standin(monkeypatch):
-    monkeypatch.setattr(build._data, "blank_field_bytes", _blank)
-    monkeypatch.setattr(build._ambient, "restore_clear", bytes)
+    stand_in(monkeypatch)
 
 
 def _room(root, extra, *, fid=HUB_ID, name="HOME", folder="HOME"):
@@ -188,7 +187,7 @@ def test_a_room_of_yours_is_the_hub(tmp_path):
              '\n[[journey_menu]]\nnpc = "guard"\njourneys = ["village"]\n')
     p = _own_hub(tmp_path, ROWS, two)
     errors, warnings = _lint(p, rooms=True)
-    assert errors == [] and not [w for w in warnings if "hub" in w]
+    assert errors == [] and not [w for w in warnings if "[hub]" in w or "the hub's room" in w]
     g = _play(p)
     assert not (tmp_path / "hub.field.toml").exists()                    # nothing is written for it
     assert [len(m) for m in g.menus.values()].count(2) == 1

@@ -189,6 +189,11 @@ dead, and the prompt carries the live remaining count via text var 7 + `[NUMB=7]
 (`EventEngine.DoEventCode` PARTYMENU 0xB2: arg1 = minimum party size, arg2 = a bitmask of locked
 character slots); the donor calls `Party(4, 1)`.
 
+**Go home** is the kit's own row, not one of stock's. It is only in rooms of a story that a hub starts
+([JOURNEYS.md](JOURNEYS.md)), just before Cancel, and `home = false` leaves it out. A player who did not come from the
+hub must not see it, so this menu has a mask like stock's: `savepoint.menu_config` writes `EnableDialogChoices` before
+*every* opening of the window, because the engine keeps the last mask it was given.
+
 > ⚠ **The min-size softlock** (in-game 2026-07-18). `PartySettingUI.FF9Party_Check` is the *only* exit
 > from the party screen — `OnKeyCancel` runs it and, when it fails, just buzzes and stays — and it reads
 > `selected >= party_ct`. So a literal `Party(4, …)` with fewer than four characters available is

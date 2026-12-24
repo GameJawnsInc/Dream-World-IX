@@ -252,14 +252,17 @@ def later_exits(later, on_exit_body: bytes = b"") -> bytes:
     ``later`` = ``[(flag, target, entrance), ...]`` in STORY ORDER, and the last row whose flag is set wins --
     story flags stay set, so by the second change the first one's flag is set as well. They are therefore
     tested last row first. The flags are read BEFORE the door's own on-exit writes, which each branch carries:
-    a door that raises the very flag it turns on leads to ``to`` that once, and elsewhere from then on."""
+    a door that raises the very flag it turns on leads to ``to`` that once, and elsewhere from then on.
+    ``flag`` can be several, as a tuple: they must all be set."""
     rows = list(later)
     if not rows:
         return b""
     out = _region.MOVEMENT_GATE
     for flag, target, entrance in reversed(rows):
-        out += _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, int(flag)),
-                                on_exit_body + exit_code(target, entrance) + opcodes.RETURN)
+        body = on_exit_body + exit_code(target, entrance) + opcodes.RETURN
+        for f in reversed(flag if isinstance(flag, tuple) else (flag,)):
+            body = _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, int(f)), body)
+        out += body
     return out
 
 
@@ -267,7 +270,7 @@ def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int 
                    spawn_wait_n: int = 2, spawn_wait_occurrence: int = 0,
                    gate_flag: int | None = None, gate_require_set: bool = True,
                    on_exit_body: bytes = b"", reserve_party_band: bool = False,
-                   blocked_body: bytes = b"", later=()) -> bytes:
+                   blocked_body: bytes = b"", later=(), to_gate: bytes = b"") -> bytes:
     """Inject an exit gateway to ``Field(target)`` arriving at ``entrance``. Returns new bytes.
 
     ``gate_flag`` (a GlobBool index) locks the exit behind a story flag: the region's trigger returns
@@ -287,7 +290,10 @@ def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int 
 
     ``later`` (``[(flag, target, entrance), ...]``, :func:`later_exits`) = where the door leads instead once a
     story flag is set. It stands BEHIND the flag gate -- a shut door is shut whatever it would lead to -- and in
-    front of the on-exit writes, a copy of which goes with each destination. No rows -> byte-identical."""
+    front of the on-exit writes, a copy of which goes with each destination. No rows -> byte-identical.
+
+    ``to_gate`` (a prologue that returns, :func:`ff9mapkit.content.region.flag_gate`) shuts the door's own ``target``
+    alone: it stands behind the later destinations, which stay open."""
     zone = list(zone)
     if len(zone) != 5:
         raise ValueError("zone must be 5 points (convex quad + doubled last vertex); see quad_zone()")
@@ -302,10 +308,12 @@ def inject_gateway(eb_bytes, target: int, *, entrance: int = 0, zone, slot: int 
     out = edit.activate(out, opcodes.init_region(slot, 0), spawn_wait_n=spawn_wait_n,
                         spawn_wait_occurrence=spawn_wait_occurrence)
     # Order matters: prepend the on-exit writes first, then the later destinations, then the flag gate, so the
-    # final Range reads [flag gate] -> [later destinations] -> [usercontrol guard + writes] -> [template warp].
-    # (Each prepend goes to Range's start.)
+    # final Range reads [flag gate] -> [later destinations] -> [to_gate] -> [usercontrol guard + writes] -> [template
+    # warp]. (Each prepend goes to Range's start.)
     if on_exit_body:
         out = _region.prepend_range_gate(out, slot, _region.MOVEMENT_GATE + on_exit_body)
+    if to_gate:
+        out = _region.prepend_range_gate(out, slot, to_gate)
     later_body = later_exits(later, on_exit_body)
     if later_body:
         out = _region.prepend_range_gate(out, slot, later_body)

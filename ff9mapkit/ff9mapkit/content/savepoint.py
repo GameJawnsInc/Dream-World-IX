@@ -543,18 +543,30 @@ def inject_act_cluster(data, x: int, z: int):
 # availability mask over all seven rows; we emit only the configured rows, which is equivalent for a
 # static configuration and keeps the [CHOO] list and the dispatch trivially in step. `Debug` is stock's
 # own dev row and is never emitted. Cancel is always last.
-MENU_ROW_ORDER = ("save", "tent", "mognet", "shop", "party")
+MENU_ROW_ORDER = ("save", "tent", "mognet", "shop", "party", "home")
 
 
-def menu_rows(cfg) -> list:
+def menu_rows(cfg, *, home: bool = False) -> list:
     """The row KEYS this save point shows, in the donor's order, always ending in ``"cancel"``.
-    ``cfg`` is the ``[[savepoint]]`` table; a row appears when its feature is configured."""
+    ``cfg`` is the ``[[savepoint]]`` table; a row appears when its feature is configured. ``home`` = the row that leads
+    back to the hub (:func:`ff9mapkit.hometoml.save_leads_home`): the room says that, not the table."""
     on = {"save": True,
           "tent": bool(cfg.get("tent")),
           "mognet": bool(cfg.get("mognet") and str(cfg.get("mognet", {}).get("name", ""))),
           "shop": cfg.get("shop") is not None,
-          "party": bool(cfg.get("party"))}
+          "party": bool(cfg.get("party")), "home": home}
     return [k for k in MENU_ROW_ORDER if on[k]] + ["cancel"]
+
+
+def menu_config(rows, when=None) -> tuple:
+    """``(setup, tag)`` of the menu with these rows: what runs before each opening of its window, and what stands in front
+    of its text. ``when`` = ``{row key: story flag}`` of the rows that are only there while a flag is set; without one the
+    menu shows them all, and needs no setup. Cancel is always the last row -- see :func:`choice.pre_choose`."""
+    n = len(rows)
+    if not any(k in (when or {}) for k in rows):
+        return b"", f"[PCHC={n},{n - 1}]"
+    return _choice.pre_choose({"options": [{_choice.WHEN_KEY: (when[k], 1)} if k in when else {} for k in rows],
+                               "cancel": n - 1})
 
 
 MENU_REOPEN_BIT = 336          # MAP.Bit[336+k] -- the "return to the moogle's menu" latch for save
@@ -571,7 +583,7 @@ def menu_reopen_bit(index: int = 0) -> int:
 
 
 def save_dispatch_menu(prompt_txid: int, rows, bodies, *, prologue: bytes = b"",
-                       reopen_rows=(), reopen_index: int = 0) -> bytes:
+                       reopen_rows=(), reopen_index: int = 0, setup: bytes = b"") -> bytes:
     """The moogle's talk body for ANY configured row set: lock control, open the prompt, dispatch with
     :func:`choice.switch_on_choice` (op_0B -- one sysvar-9 read, so nested confirms are safe), restore.
 
@@ -579,7 +591,9 @@ def save_dispatch_menu(prompt_txid: int, rows, bodies, *, prologue: bytes = b"",
     any missing key emit nothing). The row ORDER here must match the ``[CHOO]`` list the build writes --
     both derive from :func:`menu_rows`, so they cannot drift. ``prologue`` runs after the control lock
     and before the first window -- the build passes ``SetTextVariable(0, <moogle id>)`` there so a
-    network moogle's windows can speak as their roster identity (``mognet.VAR_SPEAKER``).
+    network moogle's windows can speak as their roster identity (``mognet.VAR_SPEAKER``). ``setup``
+    (:func:`menu_config`) runs right before the menu each time it opens: the windows of a row in between
+    leave their own rows in the engine's mask.
 
     ``reopen_rows`` names rows that are SUBMENUS of this menu -- completing (or cancelling) one
     returns to the moogle's menu instead of ending the talk, exactly the stock cycle ("Mognet is a
@@ -595,7 +609,7 @@ def save_dispatch_menu(prompt_txid: int, rows, bodies, *, prologue: bytes = b"",
         if r in reopen and b:
             b += _region.set_var(_region.MAP_BOOL, bit, 1)
         dispatch_bodies.append(b)
-    core = (opcodes.window_sync(CHOICE_WINDOW, CHOICE_FLAGS, prompt_txid)
+    core = (bytes(setup) + opcodes.window_sync(CHOICE_WINDOW, CHOICE_FLAGS, prompt_txid)
             + _choice.switch_on_choice(dispatch_bodies))
     if reopen:
         clear = _region.set_var(_region.MAP_BOOL, bit, 0)
