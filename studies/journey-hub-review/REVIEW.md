@@ -4,8 +4,9 @@
 says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8](#8-order-of-work) were built;
 [§9](#9-your-call) says what came out differently from the proposal. The first real hub, over Highgale Heights and Black
 Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
-been played. [What is still open](#what-is-still-open) is from a second pass, at `bd8e2af8`. The rest of the text, its line
-numbers included, describes the kit before all that.
+been played. [What is still open](#what-is-still-open) is from a second pass, at `bd8e2af8`. Of its two findings N1 is fixed,
+and for N2 there is a test room to try in the game. The rest of the text, its line numbers included, describes the kit
+before all that.
 
 | Finding | What the kit does now | Commit |
 |---|---|---|
@@ -19,13 +20,14 @@ numbers included, describes the kit before all that.
 | C3 | `lint-campaign`, `lint-journey` and the app's Check look at every room as its build does | `12664607` |
 | C4 | the New Game line reads the entry the game uses, in whichever folder it is, and `newgame` replaces it there | `cf3cb6aa` |
 | C5 | the app calls a fork a fork, and your own rooms your own | `4712ee89` |
+| N1 | a room that is checked or deployed by itself is the one that its campaign builds, and goes into the folder that the game shows it from | `82e71a80` |
 
 **How each finding was checked** (the tag at its end):
 
 - **ran:** [`probes/journey_probe.py`](probes/journey_probe.py) builds small projects with the kit's own code and
   shows the problem. It needs no game and takes a few seconds. It prints PRESENT or GONE for each finding, so it can
   check the fixes too: I tried six of them in memory (A1 to A4, A7 and C1), and each check turned to GONE. By now all ten
-  say GONE, and the two new ones, N1 and N2, say PRESENT.
+  say GONE, and N1 with them. N2 says PRESENT.
 - **seen:** in the Workspace, opened with real projects.
 - **read:** in the code, not run.
 
@@ -34,14 +36,14 @@ There was no FF9 install here, so compiled scripts were stand-in files that say 
 
 ## What is still open
 
-A second pass, after the hub was built, looked for new problems and went over every finding that has no row above. Nothing
-in this section was played in the game, and no kit code was changed for it.
+A second pass, after the hub was built, looked for new problems and went over every finding that had no row above. Nothing
+in this section was played in the game. N1 is fixed since.
 
 ### New
 
-**N1. A room that is checked or deployed by itself does not know its campaign.** `ff9mapkit lint <room>`, `ff9mapkit
-deploy <room>` and the app's Check and Deploy read the room's file alone. Three things that its campaign gives it are then
-missing:
+**N1. A room that is checked or deployed by itself does not know its campaign.** *Fixed, see below.* `ff9mapkit lint <room>`,
+`ff9mapkit deploy <room>` and the app's Check and Deploy read the room's file alone. Three things that its campaign gives it
+are then missing:
 
 - **The names of flags.** A room that uses a flag of its `campaign.toml` cannot be checked or deployed: *unknown flag name
   'chapel_open'. Define it in a [[flag]] table.* All three rooms of *The Stolen Ember*, the repo's own example, fail like
@@ -52,39 +54,44 @@ missing:
 - **Its folder and dialogue block.** With a hub installed on top, a room deployed alone into another folder does not show.
   The deploy says so and asks for the whole journey again, so every small change costs a whole journey deploy.
 
-*Fix:* small. A room already finds its journey for the way home (`journey._campaign_of`); take the names, the ranges and
-the folder from there too. (ran)
+*Fixed.* A room already found its journey for the way home (`journey._campaign_of`). Now it takes the names, the range and the
+dialogue block from there too (`campaign.MemberOf`), and all 28 rooms of the three campaigns in `studies/` come out the same
+alone and in the whole build. A deploy without a named folder goes where the game shows the room, and keeps the numbers that
+the game has it with. Three more bugs came up on the way and are fixed: the undo of such a deploy left a room that led to a
+black screen; two campaigns' shops in one folder lost those of the first; and the completion journal listed its chapters once
+per campaign. (ran)
 
 **N2. A visit to a story can cost the player their levels, and a new start pays again.** Levels, gear, items and gil are one
 set for the whole save, and a story may set them: Highgale's first room does. A player who comes to the hub in the middle
 of a normal game with Freya at level 40 has her at 22 after a visit. `docs/JOURNEYS.md` says that a hub can stand in a
 normal game, and no check says a word about this. *Start over* pays Highgale's 2,500 gil every time, and what was bought
 with it stays. A story also starts with the wounds that the last one left.
-*Fix:* a set of things for each story, below. (ran; the wounds read)
+*Fix:* a set of things for each story, below. It waits for the test room. (ran; the wounds read)
 
 ### A set of things for each story
 
-§4 and §5 said that this takes a large engine patch. It does not: a room's script can read all of it and set all of it.
-[`probes/own_things_probe.py`](probes/own_things_probe.py) has a sketch of that script, 473 bytes to put a story's things
-away and 628 to take the next one's out, and plays it by the engine's rules. In 200 trips between home and three stories,
-with random levels, gear, full bags and up to 9,999,999 gil, nobody arrived with other things than they had left there.
-Three versions broken on purpose were noticed.
+§4 and §5 said that this takes a large engine patch. By the engine's code it does not: a room's script can read all of it and
+set all of it. [`studies/own-things`](../own-things/README.md) is **one test room for the game** that does it, with a menu to
+go into a story and home again, and a window that says what arrived wrong. Played without the game, on random saves with
+random levels, gear, bags and gil, nothing did, and seven versions broken on purpose were noticed. **What the game does is
+still to be seen.** Only then the hub.
 
 | Each story would have its own | Still one for the whole save |
 |---|---|
-| levels, experience, HP and MP | learned abilities, and which of them are switched on |
+| levels, experience, HP and MP | learned abilities |
 | gear | the hidden growth from gear at a level-up |
 | items and key items | the order of the bag |
 | gil | cards |
 
-It would end N2, and a start card could then say levels, gear, items and gil. To settle on the way:
+One thing gets lost: **support abilities can go off and stay off.** When somebody comes to a lower level, the magic stones no
+longer pay for all of them, the engine switches the rest off, and a script cannot switch one on again. That needs a small
+patch, one new command. Without it, whoever changes level between home and a story has to switch some on by hand.
 
-- The lists are only in Memoria's own save file. Without them the script must change nothing, as the sketch does.
+It would end N2, and a start card could then say levels, gear, items and gil. What the hub has to mind then is in the test
+room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-has-to-mind). Two more to settle:
+
 - Characters and items that the kit adds need places of their own in a list.
 - A new start needs the bag and gear of a New Game, or what the card says.
-- In co-op the guest's copy of a room runs the same script. The host's story overwrites it afterwards, by the co-op notes;
-  read again before building it.
-- **First of all, one test room in the game.** Only then the hub.
 
 ### From the first pass
 
@@ -109,8 +116,8 @@ It would end N2, and a start card could then say levels, gear, items and gil. To
 
 ### The order I would take
 
-1. N1: small, and it makes every later room quicker to try.
-2. The set of things for each story, beginning with the test room.
+1. N1: done.
+2. The set of things for each story: play the test room, then build it into the hub.
 3. C9, then C8.
 4. Slices that go on where they were left, and *Play from here*.
 5. B4, with the next engine patch.
@@ -345,7 +352,7 @@ devices every player knows. The hub should be built from those three.
 **Limits to design around:**
 
 - Party levels, items and gil are one shared set per save unless the engine is patched. Starting items and equipment are
-  read once, at New Game, so a hub's journeys share those too. *Wrong about the patch: see
+  read once, at New Game, so a hub's journeys share those too. *Perhaps wrong about the patch: see
   [A set of things for each story](#a-set-of-things-for-each-story).*
 - Forked slices use the real game's flags, so they should keep starting fresh.
 - A door in the real game shares the player's own save. A card that sets the story counter or the party there would change
@@ -376,7 +383,7 @@ devices every player knows. The hub should be built from those three.
 | Read new rooms without a relaunch | the first deploy of a room shows at once | small; the loader has an unused switch for it |
 | Journeys in the `~` menu | start any card, state included, without walking to a hub | small, once cards ship as a file |
 | A journey list at New Game | the cards of every installed mod in one list; solves B4 | medium |
-| A party and inventory per journey | each story starts and resumes on its own | large. *Not needed: [a script can do it](#a-set-of-things-for-each-story)* |
+| A party and inventory per journey | each story starts and resumes on its own | large. *Perhaps not needed: [a script may do it](#a-set-of-things-for-each-story)* |
 
 The hub itself should never need a patch. Original stories run on stock Memoria today, and that is worth keeping.
 
@@ -444,8 +451,8 @@ What came out differently from the proposal:
 
 **Levels, items and gil** are one set for all stories (§4). §5 calls that a large engine patch. Reading the engine again,
 that is too strong: a field script can read and set a character's level, experience and equipment, and count, give and take
-items and gil (`DoEventCode.cs`). So a set for each story may be possible on the stock engine. Tried since, outside the
-game, and it works: [A set of things for each story](#a-set-of-things-for-each-story).
+items and gil (`DoEventCode.cs`). So a set for each story may be possible on the stock engine. There is a test room for it
+since: [A set of things for each story](#a-set-of-things-for-each-story).
 
 ## 10. Not checked
 

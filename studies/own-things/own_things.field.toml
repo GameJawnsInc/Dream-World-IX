@@ -1,0 +1,89 @@
+# OWNTHINGS -- the test room for separate levels, gear, items and gil in every story of a hub. README.md says how to play it.
+#
+# This file is the room: somebody with a menu, and a door that leads back in. What the first three rows DO is not in it:
+# own_things.py builds and deploys the room and puts a piece of script in front of each reply. Deployed by itself, the menu
+# opens and shows numbers that mean nothing.
+
+[field]
+id = 31070                             # a number for trials: nothing else uses it
+name = "OWNTHINGS"
+area = 11
+title = "Test room"
+
+# the flat room of the persistent-tables benches, seen in the game often enough
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -837]
+
+[[flag]]
+name = "in_the_story"                  # whose things the player carries; the menu shows the row that fits
+index = 13300
+
+[[npc]]
+name = "keeper"
+model = "GEO_NPC_F0_CSO"
+pos = [400, -837]
+
+# The numbers come from Map variables that own_things.py fills in before a reply opens.
+[[choice]]
+npc = "keeper"
+prompt = "What do you want to try?"
+
+[[choice.options]]
+text = "Go into the story."
+requires_flag_clear = "in_the_story"
+set_flag = ["in_the_story", 1]
+values = ["expr:Map.Int16[50]", "expr:Map.Int16[52]", "expr:Map.Int16[54]", "expr:Map.Int16[56]", "expr:Map.Int16[58]", "expr:Map.Int16[60]", "expr:Map.Int16[62]"]
+reply = """You are in the story now.
+Wrong on arrival:
+gil [NUMB=0], levels [NUMB=1], gear [NUMB=2],
+items [NUMB=3], HP or MP [NUMB=4].
+Abilities on: [NUMB=5], now [NUMB=6]."""
+
+[[choice.options]]
+text = "Go home."
+requires_flag = "in_the_story"
+set_flag = ["in_the_story", 0]
+values = ["expr:Map.Int16[50]", "expr:Map.Int16[52]", "expr:Map.Int16[54]", "expr:Map.Int16[56]", "expr:Map.Int16[58]", "expr:Map.Int16[60]", "expr:Map.Int16[62]"]
+reply = """You are home again.
+Wrong on arrival:
+gil [NUMB=0], levels [NUMB=1], gear [NUMB=2],
+items [NUMB=3], HP or MP [NUMB=4].
+Abilities on: [NUMB=5], now [NUMB=6]."""
+
+[[choice.options]]
+text = "Make sixty trips."
+values = ["expr:Map.Int16[50]", "expr:Map.Int16[52]", "expr:Map.Int16[54]", "expr:Map.Int16[56]", "expr:Map.Int16[58]", "expr:Map.Int16[60]", "expr:Map.Int16[62]", "expr:Map.Int16[64]"]
+reply = """Sixty trips made.
+Wrong on arrival:
+gil [NUMB=0], levels [NUMB=1], gear [NUMB=2],
+items [NUMB=3], HP or MP [NUMB=4].
+Abilities on: [NUMB=5], now [NUMB=6].
+Of 5 mistakes made on purpose,
+[NUMB=7] were found."""
+
+[[choice.options]]
+text = "Nothing."
+
+# The right edge of the floor leads back into this room: the game saves by itself on the way in.
+[[gateway]]
+to = 31070
+zone = [[1000, 257], [1000, -1931], [1220, -1931], [1220, 257]]
