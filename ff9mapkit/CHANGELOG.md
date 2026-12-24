@@ -47,7 +47,7 @@ Built and tested without the game. Nobody has played it yet.
   with itself, and the advice was to take the other mod folder out of the game's list, with everything else in it. The
   game uses the folder that stands higher in the list, so the deploy now goes ahead and says which one that is. It stops
   only if the other folder is above and the old copies would go on showing. Another room on the same id or with the same
-  name is still refused, and the message now says to change the ids.
+  name is still refused, and the message now says what to change: the campaign's ids, or the id in the hub's own file.
 - **Deploying one room says when the change won't show**, because a folder above has the same room. It reported a
   collision.
 - **A dry run of `deploy-journey` shows the deploy that you asked for.** With `--single-folder` it still listed one

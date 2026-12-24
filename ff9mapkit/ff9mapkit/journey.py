@@ -201,6 +201,11 @@ class JourneyManifest:
         """The field.toml of a hub you designed (``[hub] room``). None = the hub is generated from the table."""
         return self.root / str(self.hub["room"]) if self.hub.get("room") else None
 
+    @property
+    def hub_at(self) -> str:
+        """Where the hub's field id and its name are written, for a message that asks for others."""
+        return f"[field] in {self.hub['room']}" if self.hub.get("room") else f"[hub] in {self.path.name}"
+
 
 # ---------------------------------------------------------------- the resolved plan
 @dataclass
@@ -2616,6 +2621,8 @@ class JourneyDeployPlan:
     #                                        stacks HIGHEST, NOT the ambient deploy-time highest (which a journey
     #                                        re-stack/band-collision may drop) and NOT a campaign folder (whose
     #                                        wholesale re-deploy would wipe the override).
+    hub_token: str = ""                   # the hub's name as its files have it (EVT_<token>), and
+    hub_at: str = ""                      # where its id and name are written (JourneyManifest.hub_at)
 
 
 def seed_to_field_blocks(seed: "JourneySeed | None") -> dict:
@@ -2843,7 +2850,8 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
     single_entry = entry_ids[0] if len(manifest.journeys) == 1 else None    # "straight into the opening" target
     return JourneyDeployPlan(hub_field_id=hub_id, campaign_steps=steps, links=links, bare_entries=bare,
                              folder_conflicts=conflicts, entry_field_id=single_entry,
-                             hub_folder=hub_folder(manifest, {s.mod_folder for s in steps}), starts=starts)
+                             hub_folder=hub_folder(manifest, {s.mod_folder for s in steps}), starts=starts,
+                             hub_token=_hub.name_token(manifest.hub.get("name", "hub")), hub_at=manifest.hub_at)
 
 
 def hub_folder(manifest: JourneyManifest, campaigns) -> "str | None":
@@ -2881,6 +2889,7 @@ class JourneyCollisions:
     external_folders: tuple = ()  # the distinct external folders that collide (the "remove these" headline)
     shared_blocks: tuple = ()     # (block, (mod_folder, ...)) -- text blocks shipped by >1 of THIS journey's campaigns
     same: tuple = ()              # (my_folder, deploystack.SameRooms)
+    fix: str = ""                 # what to change about external_* (other_numbers)
 
     @property
     def has_blockers(self) -> bool:
@@ -2925,6 +2934,18 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
         if hub_name:
             eb.setdefault(f"EVT_{_hub.name_token(hub_name)}", plan.hub_folder)
     return ids, eb, scene
+
+
+def other_numbers(plan, ids, names) -> str:
+    """What to change when another mod folder has something else on these ``ids`` and file ``names`` of the journey. The
+    hub's stand in one file; a campaign's rooms are moved together, and that would not help the hub."""
+    ids, names = set(ids), set(names)
+    hubs = {n for n in names if re.fullmatch(rf"(EVT|FBG_N\d+)_{re.escape(plan.hub_token)}", n)}
+    own = [what for what, hit in (("id", plan.hub_field_id in ids), ("name", hubs)) if hit]
+    todo = [f"give the hub another {' and another '.join(own)}, under {plan.hub_at}"] if own else []
+    if ids - {plan.hub_field_id} or names - hubs:
+        todo.append("give this journey's campaign other ids and names (`ff9mapkit reid`)")
+    return ", and ".join(todo)
 
 
 def shared_text_blocks(campaign_steps, dists) -> list:
@@ -2991,7 +3012,8 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folde
     # stems). Informational, not a blocker: a shared block shows the WRONG text, it doesn't black-screen.
     shared = shared_text_blocks(plan.campaign_steps, dists) if dists else []
     return JourneyCollisions(tuple(ext_ids), tuple(ext_names), tuple(stale), tuple(sorted(ext_folders)),
-                             tuple(shared), tuple(same))
+                             tuple(shared), tuple(same),
+                             other_numbers(plan, [row[0] for row in ext_ids], [row[1] for row in ext_names]))
 
 
 def render_collision_report(col: JourneyCollisions) -> str:
@@ -3009,9 +3031,9 @@ def render_collision_report(col: JourneyCollisions) -> str:
             lines.append(f"  - id {i}  ({mf} '{nm}')  collides with  '{f}' ({ok} '{on}')")
         for (kind, nm, mf, f) in col.external_names:
             lines.append(f"  - {kind} name '{nm}'  ({mf})  collides with  '{f}'")
-        lines.append("FIX: these are other fields, so give this journey's campaign other ids and names (`ff9mapkit reid`). "
-                     "Or, if you no longer need what is in " + ", ".join(col.external_folders) + ", remove it from "
-                     "Memoria.ini [Mod] FolderNames and Priorities. No game files were touched.")
+        lines.append(f"FIX: these are other fields, so {col.fix}. Or, if you no longer need what is in "
+                     + ", ".join(col.external_folders) + ", remove it from Memoria.ini [Mod] FolderNames and Priorities. "
+                     "No game files were touched.")
     if col.same:
         if lines:
             lines.append("")

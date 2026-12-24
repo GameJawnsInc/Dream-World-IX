@@ -212,6 +212,27 @@ def test_another_room_on_one_of_its_ids_still_stops_it(zones, capsys, single):
         assert [d.name for d in (root / "game").glob("FF9CustomMap*/")] == [SHARED]
 
 
+@pytest.mark.parametrize("single", ["", None])
+@pytest.mark.parametrize("theirs, fix", [
+    ([(HUB_ID, "ELSE")], "give the hub another id, under [field] in HOME/HOME.field.toml."),
+    ([(7001, "HOME")], "give the hub another name, under [field] in HOME/HOME.field.toml."),
+    ([(HUB_ID, "ELSE"), (6002, "OTHER")], "give the hub another id, under [field] in HOME/HOME.field.toml, and give this "
+                                          "journey's campaign other ids and names (`ff9mapkit reid`)."),
+])
+def test_what_is_the_hubs_own_is_changed_in_the_hubs_room(zones, capsys, single, theirs, fix):
+    """...and moving a campaign, which was the only advice, would not have helped it."""
+    game = zones.parent / "game"
+    with (game / SHARED / "DictionaryPatch.txt").open("a", encoding="utf-8") as f:
+        f.write("".join(_line(fid, name) + "\n" for fid, name in theirs))
+    scripts = game / SHARED / "StreamingAssets/assets/resources/commonasset/eventengine/eventbinary/field/us"
+    for _fid, name in theirs:
+        (scripts / f"EVT_{name}.eb.bytes").write_bytes(b"\0")
+    for apply in (False, True):
+        assert _journey(zones, single, apply=apply) == 2
+        said = _said(capsys)
+        assert fix in said.replace("Give the hub", "give the hub") and "import-chain" not in said and "scratch/campaign" not in said
+
+
 # ---------------------------------------------------------------- one room, alone, afterwards
 @pytest.mark.parametrize("single, over, again", [
     ("", HUB, f"Deploy the journey in '{HUB}' again (ff9mapkit deploy-journey)"),

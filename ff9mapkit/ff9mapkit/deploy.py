@@ -1455,11 +1455,13 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     # (1.5) collision guards vs the FOREIGN FolderNames stack (the merged folder's own ids/names are fine).
     order, registered = folder_order(game), DS.dictionary_ids_at(merged)
     same = DS.same_rooms(game, folder, registered, folder_names=order)
-    nwarn = DS.name_collision_warning(
-        DS.check_name_collisions(game, folder, DS.eb_names_at(merged), DS.scene_names_at(merged),
-                                 folder_names=order, same=same), folder)
-    iwarn = DS.id_collision_warning(
-        DS.check_id_collisions(game, folder, registered.keys(), folder_names=order, same=same), folder)
+    names = DS.check_name_collisions(game, folder, DS.eb_names_at(merged), DS.scene_names_at(merged),
+                                     folder_names=order, same=same)
+    ids = DS.check_id_collisions(game, folder, registered.keys(), folder_names=order, same=same)
+    fix = J.other_numbers(plan, [c.field_id for c in ids], [c.name for c in names])
+    # ... which is said below; the advice of these two is for a chain of forks and for a test slot
+    nwarn, iwarn = (w and w.partition("\nFix: ")[0]
+                    for w in (DS.name_collision_warning(names, folder), DS.id_collision_warning(ids, folder)))
     # the TEXT-BLOCK guard this path never ran: unlike _apply_journey (whose per-step deploy_campaign calls
     # carry it), the single-folder path builds campaigns directly and installs the merged dist itself.
     twarn = DS.text_shadow_warning(
@@ -1471,8 +1473,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
             out("\n  !! " + w)
     if (nwarn or iwarn) and not allow_collision:
         err("\nABORT before install (no game files touched): another mod folder has something else on these ids or "
-            "names. Give this journey's campaign other ones (ff9mapkit reid). Or, if you no longer need that folder, "
-            "remove it from FolderNames and Priorities. --allow-collision installs anyway.")
+            f"names. {fix[:1].upper()}{fix[1:]}. Or, if you no longer need that folder, remove it from FolderNames and "
+            "Priorities. --allow-collision installs anyway.")
         return 2, None
     if same:
         out("\n" + _say_same(same, folder))
