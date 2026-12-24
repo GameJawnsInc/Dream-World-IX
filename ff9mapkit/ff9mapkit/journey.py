@@ -569,6 +569,11 @@ def hub_of(room_toml) -> "JourneyManifest | None":
     return next((m for m in _manifests_near(path.parent) if m.hub_room is not None and m.hub_room.resolve() == path), None)
 
 
+def home_of(manifest: JourneyManifest) -> "Home":
+    """The stories of the file (:class:`Home`), of the campaigns that can be read."""
+    return Home(manifest, {f: (p, p.root) for f, p in _readable_plans(manifest).items()})
+
+
 def _readable_plans(manifest: JourneyManifest) -> dict:
     """``{folder: CampaignPlan}`` of the file's campaigns, without those that are not made yet or that their own check
     has something to say about."""
@@ -620,7 +625,7 @@ def home_near(folder, hub_id=None) -> "Home | None":
     """The :class:`Home` of the ``journeys.toml`` near a room that is in no journey of it: the file whose hub the room
     is, else the nearest one. A moogle in such a room may offer those journeys."""
     near = sorted(_manifests_near(Path(folder)), key=lambda m: hub_id is None or m.hub.get("id") != hub_id)
-    return Home(near[0], {f: (p, p.root) for f, p in _readable_plans(near[0]).items()}) if near else None
+    return home_of(near[0]) if near else None
 
 
 class Home:
@@ -2772,18 +2777,23 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                 note=f"{n} cross-campaign warp(s) -> {', '.join(dcs)}"))
     hub_id = int(manifest.hub["id"]) if manifest.hub.get("id") is not None else None
     single_entry = entry_ids[0] if len(manifest.journeys) == 1 else None    # "straight into the opening" target
-    hub_folder = None
-    if hub_id is not None:                       # a dedicated journey-owned folder for the hub + New-Game override
-        from . import hub as _hub
-        base = f"FF9CustomMap-{_hub.name_token(manifest.hub.get('name', 'hub')).lower()}"
-        camp = {s.mod_folder for s in steps}     # keep it distinct from EVERY campaign folder (no re-deploy clobber)
-        hub_folder, i = base, 1                   # loop (not one-shot) so the fallback can't itself collide
-        while hub_folder in camp:
-            hub_folder = f"{base}-hub{'' if i == 1 else i}"
-            i += 1
     return JourneyDeployPlan(hub_field_id=hub_id, campaign_steps=steps, links=links, bare_entries=bare,
-                             folder_conflicts=conflicts, entry_field_id=single_entry, hub_folder=hub_folder,
-                             starts=starts)
+                             folder_conflicts=conflicts, entry_field_id=single_entry,
+                             hub_folder=hub_folder(manifest, {s.mod_folder for s in steps}), starts=starts)
+
+
+def hub_folder(manifest: JourneyManifest, campaigns) -> "str | None":
+    """The mod folder that a deploy gives the hub and its New Game entry: one of their own, and never one of the
+    ``campaigns``' folders, which the next deploy replaces whole. None for a file without a hub."""
+    from . import hub as _hub
+    if manifest.hub.get("id") is None:
+        return None
+    base = f"FF9CustomMap-{_hub.name_token(manifest.hub.get('name', 'hub')).lower()}"
+    name, i = base, 1
+    while name in campaigns:                     # a loop: the second choice can be taken too
+        name = f"{base}-hub{'' if i == 1 else i}"
+        i += 1
+    return name
 
 
 # ---- pre-flight collision sweep (the "remove these stale folders" report, before any install) ----

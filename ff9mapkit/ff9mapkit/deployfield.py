@@ -40,6 +40,7 @@ from . import hubroom
 from . import pack as _pack
 from . import reverttmpl as _revert
 from .config import LANGS, ModLayout, find_game_path
+from .deploy import hub_room_alone
 from .eb import EbScript, disasm
 from .fsutil import FileLockTimeout, atomic_write_text, locked_mod_folder, locked_sidecar
 
@@ -126,6 +127,12 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
         return report
     slot_name = name or sandbox_name(FID)
     report.update(field_id=FID, name=slot_name)
+    hub = hub_room_alone(toml, FID, mod_folder, game)
+    if hub.stop:
+        print(f"error: {hub.stop}", file=sys.stderr)
+        return report
+    for line in hub.said:
+        print(f"  warn  [hub] {line}")
     rep = B.lint_all(proj)
     for tag, items in rep.tagged:
         for w in items:
@@ -209,6 +216,11 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         _abort(f"!! {_e}")
     if in_place_on_donor(FID, proj.raw) and B.startup_rewrites_story(proj.raw) == FID:
         print(f"  !! WARNING: {B.startup_in_place_warning(FID)}")
+    hub = hub_room_alone(TOML, FID, MOD_FOLDER, game)
+    if hub.stop:
+        raise B.BuildError(hub.stop)
+    for line in hub.said:
+        print(f"warning: {line}")
     # The custom-field slot is a SANDBOX: force the test build to id FID + a fixed name so ANY field.toml
     # (any id/name) tests here without colliding with a live field (see sandbox_name).
     TEST_NAME = name or sandbox_name(FID)
@@ -987,7 +999,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     try:
         from .deploystack import check_id_collisions, id_collision_warning
         _iw = id_collision_warning(check_id_collisions(GAME, MOD_FOLDER, {FID}), MOD_FOLDER)
-        if _iw:
+        if _iw and not hub.other:              # the hub's room: said above, with the folder to use
             print(f"\n  !! {_iw}")
     except Exception as _ge:
         print(f"  (id-collision guard unavailable -- fix it, collisions are now UNCHECKED: {_ge})")

@@ -6234,7 +6234,8 @@ class Workspace(QMainWindow):
         self.act_check.setEnabled(True)
         self.act_lint_cli.setEnabled(False)       # lint-campaign is campaign-only
         self._populate_field(name)
-        self.statusBar().showMessage(f"{name} — standalone field — {path}")
+        what = "standalone field" if self._loose_hub is None else "the room that is your hub"
+        self.statusBar().showMessage(f"{name} — {what} — {path}")
         self._select_member(name)
         self.tabs.setCurrentWidget(self.editor_page)   # a standalone field has no map -> show its Editor
         self._refresh_flag_names()                    # re-annotate an already-open Story State save with this field
@@ -12694,6 +12695,9 @@ class Workspace(QMainWindow):
             if kind == "journey":                       # its Deploy starts on the preview: the tab has the choice
                 return ("Your journey is ready — put it in your game from Build & Deploy.",
                         [("Open Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy), False)])
+            if self._loose_hub is not None and not (getattr(bd, "hub_target", None) or {}).get("folder"):
+                return ("Your game does not have this hub yet — open it and deploy that: its stories come with it.",
+                        [("Open the hub", self._open_hub_of_room, False)])
             what = {"campaign": "campaign", "battle": "battle map"}.get(kind, "field")
             return (f"Your {what} is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])

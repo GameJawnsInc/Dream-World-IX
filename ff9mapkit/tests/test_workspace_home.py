@@ -22,6 +22,7 @@ from ff9mapkit import journeyconvert                                            
 from ff9mapkit.workspace import palette, shell, widgets                                # noqa: E402
 
 from .test_startcard import _aerie, _village                                           # noqa: E402
+from .test_journey_page import newcomer                                                # noqa: E402, F401
 from .test_workspace_dialogs_b7 import (_Driver, _no_modal_past_the_seam,              # noqa: E402, F401
                                         _no_real_install, _ok, _pump, _said, app, win)
 
@@ -397,6 +398,21 @@ def test_the_ways_back(win, root, opens):
      "double-click": lambda: win._on_tree_double(hub),
      "menu": lambda: _menu(win, hub)["Open the hub"]()}[opens]()
     assert win.manifest is not None and win.journey_root == p.resolve() and win._loose is None and win._loose_hub is None
+
+
+def test_a_hub_that_is_not_in_the_game_yet_is_not_deployed_alone(win, root, newcomer):  # noqa: F811
+    """The line for somebody who never deployed sent them to Deploy the room by itself: a menu of stories that the game
+    does not have."""
+    p = _a_room(win, root)
+    assert win.open_field(root / ROOM)
+    assert win.statusBar().currentMessage().startswith("Home — the room that is your hub — ")
+    text, actions = win._next_actions()
+    assert text == "Your game does not have this hub yet — open it and deploy that: its stories come with it."
+    assert [a[0] for a in actions] == ["Open the hub"]
+    win.build_deploy.hub_target = {"folder": "FF9CustomMap-home"}                     # there it is
+    assert win._next_actions()[0] == "Your field is ready — press Deploy to put it in your game."
+    actions[0][1]()
+    assert win.journey_root == p.resolve()
 
 
 def test_unsaved_edits_of_the_room_mark_the_hub_above_it(win, root):

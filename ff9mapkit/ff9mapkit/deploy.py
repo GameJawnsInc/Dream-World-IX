@@ -21,6 +21,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 from . import campaign as C
 from . import deploystack as DS
@@ -28,7 +29,7 @@ from . import dictpatch as DP
 from . import fsutil
 from . import hubroom
 from . import newgame
-from .config import LANGS, ModLayout, find_game_path
+from .config import ConfigError, LANGS, ModLayout, find_game_path
 
 
 def _regs_wiped(live, dist_root) -> list:
@@ -627,6 +628,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
     Raises :class:`DeployError` on a fatal misconfiguration."""
     out, err = _emit(verbose)
     from .build import BuildError, FieldProject, build_mod, lint_all
+    from .journey import hub_of
     game = Path(game) if game is not None else find_game_path()
     backups_dir, reverts_dir = Path(backups_dir), Path(reverts_dir)
     target = Path(target)
@@ -636,6 +638,9 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         proj = FieldProject.load(target)
     except (OSError, ValueError) as e:
         raise DeployError(f"failed to load {target}: {e}")
+    hub = hub_of(target)
+    if hub is not None:
+        raise DeployError(_hub_has_a_folder(target, hub, game))
 
     folder = mod_folder or default_field_folder(proj.name)
     live_root = game / folder
@@ -940,6 +945,86 @@ def _single_folder_name(manifest, single_folder) -> str:
         return nm if nm.startswith("FF9CustomMap") else f"FF9CustomMap-{nm}"
     token = _hub.name_token(manifest.hub.get("name", "journey")).lower() if manifest.hub else "journey"
     return f"FF9CustomMap-{token}"
+
+
+def hub_in_game(game, manifest) -> "str | None":
+    """The mod folder in which the game has the hub of a ``journeys.toml``, the highest if there are two: one of its own,
+    or the one that the whole journey was merged into. None = it is not installed."""
+    from .deployfield import sandbox_name
+    from .journey import home_of, hub_folder
+    fid = manifest.hub.get("id")
+    if fid is None:
+        return None
+    named = {("FieldScene", name) for name in (str(manifest.hub.get("name")), sandbox_name(fid))}
+    own = hub_folder(manifest, {plan.mod_folder for plan, _dir in home_of(manifest).plans.values()})
+    return next((f for f in dict.fromkeys([*folder_order(game), own])
+                 if DS.dictionary_ids_at(Path(game) / f).get(fid) in named), None)
+
+
+def _with_its_stories(manifest) -> str:
+    return f"Deploy the hub with its stories: ff9mapkit deploy-journey {manifest.path} --apply"
+
+
+def _hub_has_a_folder(toml, manifest, game) -> str:
+    """Why :func:`deploy_field` leaves the hub's room alone. The folder that it would give the room is another one than the
+    game has the hub in; or it is that one (Windows does not mind upper and lower case), and what a journey's deploy put
+    there beside the room goes with it: the New Game entry."""
+    fid, name, at = manifest.hub["id"], manifest.hub["name"], hub_in_game(game, manifest)
+    if at is None:
+        return f"{name} is the hub of {manifest.path.name}: its menu leads to other rooms. {_with_its_stories(manifest)}"
+    return (f"{name} is the hub of {manifest.path.name}, and the game has it in {at}, a folder with more than this room in it. "
+            f"To renew only the room: ff9mapkit deploy {toml} --id {fid} --name {name} --mod-folder {at} --apply")
+
+
+def _named(names, most=4) -> str:
+    """``A, B and C``; of many the first ones, and how many more there are."""
+    if len(names) > most:
+        names = [*names[:most - 1], f"{len(names) - most + 1} more"]
+    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+
+
+class HubAlone(NamedTuple):
+    """What a deploy of the hub's room by itself runs into (:func:`hub_room_alone`)."""
+    stop: str = ""                   # why it must not be deployed so
+    said: tuple = ()                 # what to say about it
+    other: str = ""                  # another mod folder that already has this hub
+
+
+def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
+    """What the game has to have before the room ``toml`` is deployed without its stories, if it is the hub of a
+    ``journeys.toml``: its menu leads to rooms that other deploys install, and finds the player's place in a story by the
+    story's number in the file. Nothing for any other room, or without an install to ask: the deploy says that itself."""
+    from . import stamp
+    from .journey import home_of, hub_of
+    from .pack import CUSTOM_ID_MIN
+    manifest = hub_of(toml)
+    if manifest is None:
+        return HubAlone()
+    try:
+        game = find_game_path(game)
+    except ConfigError:
+        return HubAlone()
+    home, at, order = home_of(manifest), hub_in_game(game, manifest), folder_order(game)
+    if at not in order:                              # Memoria.ini doesn't load it yet: look where the deploys put things
+        order += [f for f in (at, *(plan.mod_folder for plan, _dir in home.plans.values())) if f]
+    roots = [Path(game) / f for f in dict.fromkeys(order)]
+    numbers = {m.get("id"): m.get("story") for r in reversed(roots) for m in (stamp.read(r) or {}).get("members", [])}
+    again = _with_its_stories(manifest)
+    moved = [s.name for s in home.stories if any(s.has_room(i) and n != s.number for i, n in numbers.items())]
+    if moved:
+        return HubAlone(stop=f"the game's copy of {_named(moved)} is from before {manifest.path.name} had its stories "
+                             f"in this order, so this hub would look for the player's place in the wrong one. {again}")
+    said, other = [], at if at not in (None, str(mod_folder)) and int(field_id) == manifest.hub["id"] else ""
+    if other:
+        said.append(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them shows. "
+                    f"Deploy it where it is: --mod-folder {at}")
+    there = set().union(*(DS.dictionary_ids_at(r) for r in roots))
+    rows = [(s.name, s.entry) for s in home.stories] + [(row["text"], row["warp"]) for _n, _id, row in home.others]
+    absent = [name for name, entry in rows if entry >= CUSTOM_ID_MIN and entry not in there]
+    if absent:
+        said.append(f"{_named(absent)} {'are' if len(absent) > 1 else 'is'} not in the game yet: picking "
+                    f"{'one of them' if len(absent) > 1 else 'it'} opens a black screen. {again}")
+    return HubAlone(said=tuple(said), other=other)
 
 
 def _install_hub(hub_toml, hub_id, hub_folder, game, *, home, backups_dir, reverts_dir, stamp, out):

@@ -118,6 +118,25 @@ def field_inplace_target(path):
             "startup": startup_rewrites_story(d) == donor}     # in place, its [startup] rewrites players' story
 
 
+def hub_room_target(path):
+    """For the room that is the hub of a ``journeys.toml``: ``{"folder": the mod folder in which the game has that hub}``
+    (:func:`ff9mapkit.deploy.hub_in_game`; None = not installed yet). A journey's deploy gives its hub a folder of its
+    own, above the one that single rooms are deployed into, so a copy there would never show. ``None`` for any other
+    field."""
+    try:
+        from ..journey import hub_of
+        manifest = hub_of(path)
+    except Exception:                                        # noqa: BLE001 -- its own check says what is wrong with it
+        return None
+    if manifest is None:
+        return None
+    try:
+        from .. import config, deploy
+        return {"folder": deploy.hub_in_game(config.find_game_path(), manifest)}
+    except Exception:                                        # noqa: BLE001 -- no install to ask
+        return {"folder": None}
+
+
 def current_newgame_target(mod_folder):
     """Where a deployed field-70 New-Game override points -- the field id New Game lands on -- or ``None``
     when no override is deployed under ``mod_folder`` (or it can't be parsed).
@@ -895,8 +914,9 @@ def deploy_field_argv(repo_root, field, *, field_id=None):
     return a
 
 
-def deploy_field_own_id_argv(repo_root, field, field_id, name):
+def deploy_field_own_id_argv(repo_root, field, field_id, name, *, mod_folder=None):
     """Reversibly deploy a field at its OWN id and name: ``deploy_field.py <field> --id <id> --name <name>``.
+    ``mod_folder`` = another folder than this checkout's (the hub's room, :func:`hub_room_target`).
 
     The gap this fills: the test slot is reversible but overrides the field's id, and the game install
     uses the real id but is a wholesale ``build`` with no revert script. This is both -- the field lands
@@ -905,8 +925,8 @@ def deploy_field_own_id_argv(repo_root, field, field_id, name):
 
     ``--name`` is REQUIRED here: without it deploy_field sandboxes the name to ``TEST<id>``, which is
     right for a throwaway slot and wrong for a field installed under its own identity."""
-    return [sys.executable, _tool(repo_root, "deploy_field.py"), str(field),
-            "--id", str(field_id), "--name", str(name)]
+    a = [sys.executable, _tool(repo_root, "deploy_field.py"), str(field), "--id", str(field_id), "--name", str(name)]
+    return a + ["--mod-folder", str(mod_folder)] if mod_folder else a
 
 
 def deploy_field_inplace_argv(repo_root, field, target):

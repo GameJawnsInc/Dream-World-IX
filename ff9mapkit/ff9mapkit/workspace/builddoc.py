@@ -27,6 +27,9 @@ from ..editor import feedback as fb
 from ..editor import jobs
 from ..stamp import MOVES
 
+INSTALL_CAPTION = ("At the field's own id, in the mod folder players use. Other fields there are left as they are; the "
+                   "folder is backed up first, so Revert undoes it.")
+
 
 class BuildDoc(QWidget):
     """Build / deploy a field, campaign, journey, or battle map, as a Workspace document. ``run`` =
@@ -67,6 +70,8 @@ class BuildDoc(QWidget):
         self.inplace_target = None                      # {donor,name,text_block,is_forest} for a verbatim fork of a real field
         self._inplace_available = False                 # in-place radio is live (a verbatim fork of a real field)
         self._inplace_autoselected_for = None            # donor id we last auto-checked In-place FOR (see _sync_inplace)
+        self.hub_target = None                          # {folder} for the room that is the hub of a journeys.toml
+        self._own_for_hub = False                       # ...for which the kit checked "its own id" (see _sync_hub)
         self.mod_folder, self.worktree_id = jobs.detect_deploy_target(self.repo)
         self.game_mod = jobs.detect_game_mod(self.repo)        # follows THIS checkout's .ff9deploy.toml pin
         self._build_ui()
@@ -236,9 +241,7 @@ class BuildDoc(QWidget):
         widgets.option(self.rb_own,
                        "At the id your field declares. Other fields in the folder are left as they are, and "
                        "Revert undoes it.", gv)
-        widgets.option(self.rb_game,
-                       "At the field's own id, in the mod folder players use. Other fields there are left as "
-                       "they are; the folder is backed up first, so Revert undoes it.", gv)
+        widgets.option(self.rb_game, INSTALL_CAPTION, gv)
         # "Build only — to a folder:" keeps its sentence: it is a FIELD LABEL for the adjacent QLineEdit,
         # not prose. Cutting it orphans the input.
         gv.addLayout(of)
@@ -537,6 +540,7 @@ class BuildDoc(QWidget):
         if kind == "field":
             self.field_id, self.field_name = jobs.field_id_name(path) if path else (None, None)
             self.inplace_target = jobs.field_inplace_target(path) if path else None
+            self.hub_target = jobs.hub_room_target(path) if path else None
             if self.field_id is not None and not self.newgame_id.text().strip():
                 self.newgame_id.setText(str(self.field_id))   # convenience: prefill the New-Game target once
         self._render_kind()
@@ -600,10 +604,31 @@ class BuildDoc(QWidget):
                 self.status.setText(f"Field project: {Path(p).name}")
             else:
                 self.status.setText("Pick a field, campaign, journey, or battle file.")
+            self._sync_hub()
             self._sync_own_id()
             self._sync_inplace()
             self._apply_saved_dest()
             self._update_dest()
+
+    def _default_dest(self):
+        """The destination of a field for which neither the user nor the file asks for another one."""
+        return self.rb_test if self.has_tools else self.rb_game if self.game_mod else self.rb_other
+
+    def _own_folder(self) -> str:
+        """The mod folder a field goes into at its own id: where the game has the hub, for the hub's room."""
+        return (self.hub_target or {}).get("folder") or self.mod_folder
+
+    def _sync_hub(self):
+        """The hub's own room goes where the game has its hub (:func:`jobs.hub_room_target`), at its own id: the doors
+        that lead home lead there. Install to game would put a second one below it, which the game never shows."""
+        there = (self.hub_target or {}).get("folder")
+        self.rb_game.setEnabled(bool(self.game_mod) and not there)
+        caption = f"Not for this room: the game has the hub in {there}. Deploy it at its own id." if there else INSTALL_CAPTION
+        self.rb_game.description_label.setText(caption)
+        self.rb_game.setAccessibleDescription(caption)
+        if not there and self._own_for_hub and self.rb_own.isChecked():
+            self._set_dest_checked(self._default_dest())      # the kit's own pick ends with the room it was for
+        self._own_for_hub = False
 
     def _sync_own_id(self):
         """Label the own-id radio with the id the loaded field declares, and keep it selectable only when
@@ -615,8 +640,7 @@ class BuildDoc(QWidget):
                             else "Deploy at its own id")
         self.rb_own.setEnabled(known)
         if not known and self.rb_own.isChecked():        # a forced fallback, not a user pick -> don't persist
-            self._set_dest_checked(self.rb_test if self.has_tools
-                                   else self.rb_game if self.game_mod else self.rb_other)
+            self._set_dest_checked(self._default_dest())
 
     def _sync_inplace(self):
         """Show/label the In-place radio for a verbatim fork of a real field, and DEFAULT to it the FIRST time
@@ -634,8 +658,7 @@ class BuildDoc(QWidget):
         if not show:
             self._inplace_autoselected_for = None
             if self.rb_inplace.isChecked():            # a prior fork's default -> fall back to a live option
-                self._set_dest_checked(self.rb_test if self.has_tools
-                                       else self.rb_game if self.game_mod else self.rb_other)
+                self._set_dest_checked(self._default_dest())
             return
         forest = " (Chocobo forest — keeps the dig HUD)" if t["is_forest"] else ""
         self.rb_inplace.setText(f"In-place on field {t['donor']} — replaces the real room in the game{forest}")
@@ -687,7 +710,7 @@ class BuildDoc(QWidget):
             self.rev.setEnabled(True)              # the test deploy writes a revert script
             self.rev.setToolTip("Undo the last test-slot deploy (restores the slot's previous contents).")
         elif self.rb_own.isChecked():
-            msg = f"→ field {own} in {self.mod_folder} · reversible"
+            msg = f"→ field {own} in {self._own_folder()} · reversible"
             self.rev.setText("Revert own-id deploy")
             self.rev.setEnabled(True)              # the deploy writes revert_deploy_<own id>.py
             self.rev.setToolTip(f"Undo the last deploy of field {own} (restores its previous contents).")
@@ -706,6 +729,9 @@ class BuildDoc(QWidget):
             self.rev.setText("Revert")
             self.rev.setEnabled(False)             # building into a plain folder deploys nothing to revert
             self.rev.setToolTip("Builds into a plain folder — nothing was deployed to the game to revert.")
+        if self.hub_target and not self.hub_target["folder"] and (self.rb_own.isChecked() or self.rb_game.isChecked()):
+            warn = True                            # alone it is a menu whose every row leads to a black screen
+            msg += " · this hub is not in your game yet: open the hub and deploy that, its stories come with it"
         self.dest.setText(msg)
         widgets.set_state(self.dest, "warn" if warn else "")
 
@@ -751,6 +777,10 @@ class BuildDoc(QWidget):
         if mine in radios and radios[mine].isEnabled():
             if not radios[mine].isChecked():
                 self._set_dest_checked(radios[mine])
+            return
+        if (self.hub_target or {}).get("folder"):
+            self._own_for_hub = True                     # the ways home lead to that id: this is where to see it
+            self._set_dest_checked(self.rb_own)
             return
         if self._inplace_available and self.rb_inplace.isChecked():
             return                                       # don't override the fork's auto-selected In-place
@@ -1112,13 +1142,13 @@ class BuildDoc(QWidget):
             if self._after_go is not None:
                 self._after_go()
 
-    def _field_deploy_job(self, field, *, field_id, name=None, text_block=None, dev_argv):
+    def _field_deploy_job(self, field, *, field_id, name=None, text_block=None, mod_folder=None, dev_argv):
         """``(argv, cwd)`` for a per-id field deploy: ``dev_argv`` (the checkout's tools/deploy_field.py, run from
         the repo) on a dev checkout, else the package's ``ff9mapkit deploy --id`` -- the same deploy code either
         way (tools/deploy_field.py is a shim over ff9mapkit.deployfield), into the folder this tab names."""
         if self.has_tools:
             return dev_argv, self.repo
-        return (jobs.deploy_field_pkg_argv(field, field_id=field_id, mod_folder=self.mod_folder, name=name,
+        return (jobs.deploy_field_pkg_argv(field, field_id=field_id, mod_folder=mod_folder or self.mod_folder, name=name,
                                            text_block=text_block), self.kit_cwd)
 
     @staticmethod
@@ -1158,11 +1188,13 @@ class BuildDoc(QWidget):
         elif self.rb_own.isChecked():
             own = self.field_id
             nm = self.field_name or Path(field).stem
-            argv, cwd = self._field_deploy_job(field, field_id=own, name=nm,
-                                               dev_argv=jobs.deploy_field_own_id_argv(self.repo, field, own, nm))
+            hub = (self.hub_target or {}).get("folder")
+            argv, cwd = self._field_deploy_job(field, field_id=own, name=nm, mod_folder=hub,
+                                               dev_argv=jobs.deploy_field_own_id_argv(self.repo, field, own, nm,
+                                                                                      mod_folder=hub))
             self._stream(argv, cwd=cwd,
                          subject=f"Deploy to field {own}",
-                         ok_headline=f"Deployed field {own} ({self.mod_folder})",
+                         ok_headline=f"Deployed field {own} ({self._own_folder()})",
                          ok_next=self._reach_line(f"~ → Warp to field {own}") + " Undo this deploy any time.",
                          field_id=own)
         elif self.rb_game.isChecked():

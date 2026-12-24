@@ -317,6 +317,14 @@ def _at_a_slot(room, root):
                                           backups_dir=root / "bk", reverts_dir=root / "rv")["rc"]
 
 
+def _nobodys_hub(root):
+    """The same room without its menu: a hub is not given a folder of its own (test_hub_room_deploy.py)."""
+    room = _hub(root)
+    (root / "journeys.toml").unlink()
+    room.write_text(room.read_text(encoding="utf-8").split("\n[journey_menu]")[0] + "\n", encoding="utf-8")
+    return room
+
+
 def _to_a_folder(room, root):
     (root / "game").mkdir(exist_ok=True)
     try:
@@ -326,23 +334,27 @@ def _to_a_folder(room, root):
         return 2
 
 
-@pytest.mark.parametrize("deploy_it", [_at_a_slot, _to_a_folder])
-def test_a_deploy_of_the_room_alone_gets_its_files(tmp_path, store, monkeypatch, capsys, deploy_it):
+ALONE = pytest.mark.parametrize("room_in, deploy_it", [(_hub, _at_a_slot), (_nobodys_hub, _to_a_folder)])
+
+
+@ALONE
+def test_a_deploy_of_the_room_alone_gets_its_files(tmp_path, store, monkeypatch, capsys, room_in, deploy_it):
     """It is in the app, open by itself, where somebody presses Deploy. What they are writing stays theirs."""
     store.floor = _floor((500, 500, 1500, 1500))                          # where nobody of a new hub stands
-    room, seen = _hub(tmp_path), _stop_at_the_build(monkeypatch)
+    room, seen = room_in(tmp_path), _stop_at_the_build(monkeypatch)
     text = room.read_text(encoding="utf-8")
     assert deploy_it(room, tmp_path) == 2
     said = capsys.readouterr()
     assert seen == [["camera.bgx", "home.field.toml", "walkmesh.bgi"]] and "stop here" in said.err
     assert "got camera.bgx and walkmesh.bgi of field 3100, whose picture it borrows" in said.out
-    assert room.read_text(encoding="utf-8") == text and hubroom.place_people(room)
+    assert room.read_text(encoding="utf-8") == text
+    assert room_in is not _hub or hubroom.place_people(room)              # ...though there was somebody to move
 
 
-@pytest.mark.parametrize("deploy_it", [_at_a_slot, _to_a_folder])
-def test_without_the_game_it_says_what_it_needs(tmp_path, store, monkeypatch, capsys, deploy_it):
+@ALONE
+def test_without_the_game_it_says_what_it_needs(tmp_path, store, monkeypatch, capsys, room_in, deploy_it):
     store.broken = True
-    room, seen = _hub(tmp_path), _stop_at_the_build(monkeypatch)
+    room, seen = room_in(tmp_path), _stop_at_the_build(monkeypatch)
     assert deploy_it(room, tmp_path) == 2 and seen == []
     assert ("home.field.toml borrows the picture of field 3100, and its camera could not be read from your game: "
             in capsys.readouterr().err)
