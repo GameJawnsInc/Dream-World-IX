@@ -1387,7 +1387,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     #      with none, every door lands on the one [player] spawn (the collapse a real field never has).
     #      A VERBATIM member ships the donor .eb whole (its real arrival table is carried), so only
     #      DEGRADED members are audited in a verbatim chain -- and rows ON a carried verbatim member are
-    #      dead weight (the verbatim composition never reads [player] face/arrival).
+    #      dead weight (the verbatim composition never reads [player] face/arrival). A verbatim fork that somebody
+    #      put into a campaign of their own is one too: there only the room itself says so.
     from .idsites import ways as _ways
     name_of = {m.new_id: m.name for m in plan.members}
     inbound = {}                                   # member -> {entrance: {frm, ...}}
@@ -1410,7 +1411,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             continue
         rows = (raw.get("player") or {}).get("arrival") or []
         covered = {int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
-        if plan.verbatim and m.name not in degraded:
+        if "verbatim_eb" in raw or (plan.verbatim and m.name not in degraded):
             if rows:
                 warnings.append(f"member {m.name}: [[player.arrival]] rows are IGNORED on a verbatim member "
                                 f"-- the donor .eb carries its own real per-door arrival table (use "

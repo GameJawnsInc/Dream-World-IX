@@ -482,8 +482,23 @@ def test_a_story_that_nobody_can_leave(tmp_path):
         _aerie(tmp_path, extra={"YARD": SAVE + none})
         assert len(said()) == 1
     _aerie(tmp_path, extra={"YARD": SAVE})
+    assert said() == []
+    _aerie(tmp_path)
+    assert "A [[savepoint]] has a row for that by itself" in said()[0]
     p.write_text(p.read_text(encoding="utf-8").replace("\n\n[[journey]]", "\nsavepoints = false\n\n[[journey]]"), encoding="utf-8")
+    assert "[[savepoint]]" not in said()[0] and 'A [[gateway]] can say to = "hub"' in said()[0]
+    _aerie(tmp_path, extra={"YARD": SAVE})
     assert len(said()) == 1
+
+
+def test_no_save_point_is_advised_where_there_can_be_none(tmp_path):
+    """A room that copies a real one whole ignores a [[savepoint]]."""
+    p, whole = _write(tmp_path, ROW), '\n[verbatim_eb]\nbin = "donor.bin"\n'
+
+    def said(*rooms) -> bool:
+        _aerie(tmp_path, extra=dict.fromkeys(rooms, whole))
+        return "A [[savepoint]]" in next(w for w in _lint(p)[1] if "none of its rooms leads back to the hub" in w)
+    assert (said(), said("LIFT", "YARD"), said("LIFT", "YARD", "HALL")) == (True, True, False)
 
 
 # ---------------------------------------------------------------- what the app and the graph of rooms say of them

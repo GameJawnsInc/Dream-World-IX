@@ -698,6 +698,12 @@ class Home:
                     end.append(m.name)
         return back, end
 
+    def can_save_home(self, j: Journey) -> bool:
+        """Whether a save point could lead home in story ``j``: not in a room that is copied whole, which has none of
+        yours."""
+        return self._savepoints and any("verbatim_eb" not in raw for f in j.campaigns
+                                        for _i, _m, raw in _campaign._member_tomls(*self.plans[f]))
+
     @property
     def _savepoints(self) -> bool:
         """Whether the save points of the stories lead home (``[hub] savepoints``)."""
@@ -1334,9 +1340,11 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     # (f1) a story that nobody can leave: the hub keeps its place, and there is no way to get there
     for j in home.rows if home.hub is not None else ():
         if any(plans[f][0].members for f in j.campaigns) and not home.ways_home(j)[0]:
-            warnings.append(f"journey {j.id!r}: none of its rooms leads back to the hub. A [[savepoint]] has a row for that "
-                            f"by itself, and a [[gateway]] can say to = \"hub\". The last scene says then_warp = \"end\", "
-                            f"which also marks the story as finished.")
+            save = home.can_save_home(j)
+            warnings.append(f"journey {j.id!r}: none of its rooms leads back to the hub. "
+                            + ("A [[savepoint]] has a row for that by itself, and a" if save else "A")
+                            + " [[gateway]] can say to = \"hub\". The last scene says then_warp = \"end\", "
+                              "which also marks the story as finished.")
 
     # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
     set_by: dict = {}

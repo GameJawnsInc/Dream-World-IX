@@ -265,6 +265,16 @@ def test_campaign_lint_verbatim_members_exempt_and_rows_flagged(tmp_path):
     assert any("IGNORED on a verbatim member" in x for x in w)
 
 
+def test_campaign_lint_knows_a_verbatim_fork_in_a_campaign_made_by_hand(tmp_path):
+    """New Campaign + Add existing field, as the core track builds it: only the rooms say that they are whole copies. The
+    advice was to give them [[player.arrival]] rows, which they ignore."""
+    whole = '\n[verbatim_eb]\nbin = "x.bin"\n'
+    assert _arrival_warnings(tmp_path, edges=_TWO_DOORS, member_content={"B": whole}) == []
+    rows = '\n[[player.arrival]]\nentrance = 1\npos = [0, 0]\n'
+    w = _arrival_warnings(tmp_path, edges=_TWO_DOORS, member_content={"B": whole + rows})
+    assert ["IGNORED on a verbatim member" in x for x in w] == [True]
+
+
 # ---- rung 3: the field-local checks (build.lint_player_arrivals) --------------------------------
 def test_field_lint_verbatim_dead_keys(tmp_path):
     from ff9mapkit import build
