@@ -24,7 +24,7 @@ They checked 50 and 60 of its statements at the source.
 
 **To mend before the first step**
 
-- The pair's start (step 2) must also give the four known skills of BALANCE.md, section 2. Reis's Wind is not taught by the gear
+- *Done 2026-12-24, in the first room.* The pair's start (step 2) must also give the four known skills of BALANCE.md, section 2. Reis's Wind is not taught by the gear
   they start with and needs its own `[[learn]]` step: without it the simulator falls from 95 to about 50 wins in 100 against the
   Stormroc, and from 76 to under 20 against Eisenhild.
 - The talks do wait for something: B2 and B5 need flags that are set earlier in the same visit, and a gate is read as the room

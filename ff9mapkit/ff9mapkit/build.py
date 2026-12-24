@@ -796,6 +796,109 @@ def _equip_misfit(who, slot: str, item, item_id: int) -> list:
     return out
 
 
+ON_ENTRY_ACTIONS = ("message", "set_scenario", "set_flags", "items", "gil", "levels", "learn", "equip", "remove_items")
+
+
+def _on_entry_items(rows) -> list:
+    """``[(item, count), ...]`` of an ``[[on_entry]]``'s ``items`` / ``remove_items``: a bare item is one of it."""
+    return [(r[0], int(r[1]) if len(r) > 1 else 1) if isinstance(r, (list, tuple)) else (r, 1) for r in rows or []]
+
+
+def _ability_preset(char_id: int) -> "int | None":
+    """Which ability list a character learns from (the engine's CharacterPresetId): the eight main characters have
+    the list of their own number. The others have two each, or one of their own making: None, not looked up."""
+    return char_id if 0 <= char_id <= 7 else None
+
+
+def _validate_on_entry_learn(h: dict, label: str, problems: list, extra) -> None:
+    """``learn = { character = ["Ability", ...] }``. The abilities' names are in the install's own lists: with no
+    install to read, only an ``AA:``/``SA:`` token can be checked."""
+    learn = h["learn"]
+    if not isinstance(learn, dict) or not learn:
+        problems.append(f'{label} learn must be a table of character = ["Ability", ...] '
+                        f'(learn = {{ freya = ["Lancer"] }})')
+        return
+    for who, abilities in learn.items():
+        try:
+            preset = _ability_preset(_party.resolve_member(who, extra))
+        except ValueError as e:
+            problems.append(f"{label} learn: {e}")
+            continue
+        if not isinstance(abilities, list) or not abilities:
+            problems.append(f'{label} learn: {who} must be a list of abilities, e.g. ["Lancer"] -- got {abilities!r}')
+            continue
+        for ability in abilities:
+            if not (_abilities.is_token(ability) or _abilities.available()):
+                continue
+            try:
+                ability_id = _abilities.resolve(preset, ability)
+            except ValueError as e:
+                problems.append(f"{label} learn: {who}: {e}")
+                continue
+            if ability_id > _onentry.ABILITY_MAX:
+                problems.append(f"{label} learn: {who}: {ability!r} is not one of the game's own abilities, and the "
+                                f"command that teaches one can name only those -- put it on the character's list "
+                                f"with [[learn]]")
+
+
+def _lint_on_entry_learn(raw: dict) -> list:
+    """An ability that an ``[[on_entry]]`` teaches somebody who does not have it on their list: the engine skips it
+    without a word. A note and no error, for a ``[[learn]]`` in another room of the mod may put it there."""
+    out: list = []
+    if raw.get("learn"):                                 # this room changes the lists itself: nothing to go by
+        return out
+    for k, h in enumerate(raw.get("on_entry", []) or []):
+        learn = h.get("learn") if isinstance(h, dict) else None
+        for who, abilities in (learn.items() if isinstance(learn, dict) else ()):
+            try:
+                own = {a.abil_id for a in _abilities.pool_for_preset(_ability_preset(_party.resolve_member(who)))}
+                missing = [a for a in abilities if own and _abilities.resolve(None, a) not in own]
+            except (ValueError, TypeError):              # said by validate(), or a [[playable]] with a list of its own
+                continue
+            for ability in missing:
+                out.append(f"[[on_entry]] #{k} learn: {ability!r} is not on {who}'s own list, and the game skips such "
+                           f"an ability without a word (`ff9mapkit items --abilities` shows the lists; a [[learn]] in "
+                           f"another room can put it there)")
+    return out
+
+
+def _validate_on_entry_bag(h: dict, label: str, problems: list) -> None:
+    """``items`` and ``remove_items`` (``[["Potion", 5], ...]``), ``gil``, and ``top_up`` over the two that give."""
+    ids: dict = {}
+    for key in ("items", "remove_items"):
+        if key not in h:
+            continue
+        rows = h[key]
+        if not isinstance(rows, list) or not rows:
+            problems.append(f'{label} {key} must be a non-empty list [["Potion", 5], ...]')
+            continue
+        for row in rows:
+            try:
+                (item, count), = _on_entry_items([row])
+                ids.setdefault(key, {})[_items.resolve(item)] = item
+            except (ValueError, IndexError, TypeError) as e:
+                problems.append(f"{label} {key}: {e}")
+                continue
+            if (key == "remove_items" or h.get("top_up")) and not 1 <= count <= _CHEST_ITEM_CAP:
+                problems.append(f"{label} {key}: {item!r} {count} -- a count is 1 to {_CHEST_ITEM_CAP}, all that the "
+                                f"bag holds of an item")
+    for item in sorted(set(ids.get("items", {})) & set(ids.get("remove_items", {}))):
+        problems.append(f"{label} gives {ids['items'][item]!r} in items and takes it out again in remove_items")
+    gil = h.get("gil")
+    if "gil" in h and (isinstance(gil, bool) or not isinstance(gil, int)):
+        problems.append(f"{label} gil must be an integer (positive adds, negative subtracts)")
+        gil = None
+    if "top_up" not in h:
+        return
+    if not isinstance(h["top_up"], bool):
+        problems.append(f"{label} top_up must be true or false")
+    elif h["top_up"] and "items" not in h and "gil" not in h:
+        problems.append(f"{label} top_up has nothing to fill up -- it goes with items and gil")
+    elif h["top_up"] and gil is not None and not 1 <= gil <= _onentry.GIL_MAX:
+        problems.append(f"{label} gil = {gil} with top_up -- that is the amount the party has afterwards, "
+                        f"1 to {_onentry.GIL_MAX}")
+
+
 def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
     """Validate the ``[[on_entry]]`` list -- field-load beats (a ``message`` and/or ``set_scenario`` /
     ``set_flags`` story writes) optionally gated by ``requires_scenario`` (a ScenarioCounter ``== N``)
@@ -810,9 +913,11 @@ def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
         if not isinstance(h, dict):
             problems.append(f"{label} must be a table")
             continue
-        if not any(k in h for k in ("message", "set_scenario", "set_flags", "items", "gil", "levels", "equip")):
-            problems.append(f"{label} does nothing -- give it a message, set_scenario, set_flags, items, "
-                            f"gil, levels and/or equip")
+        if not any(k in h for k in ON_ENTRY_ACTIONS):
+            problems.append(f"{label} does nothing -- give it a {', '.join(ON_ENTRY_ACTIONS[:-1])} "
+                            f"and/or {ON_ENTRY_ACTIONS[-1]}")
+        if "learn" in h:
+            _validate_on_entry_learn(h, label, problems, extra)
         # per-entry starting gear: put a piece on a character, once. Once for the same reason as the level: a
         # second run would undo whatever the player has changed since.
         if "equip" in h:
@@ -866,18 +971,7 @@ def _validate_on_entry(hooks, names: dict, problems: list, extra=None) -> None:
         if "message" in h and not isinstance(h["message"], str):
             problems.append(f"{label} message must be a string")
         # per-entry starting items/gil (scripted give, once-gated -- the per-journey bag, NOT the global CSV)
-        if "items" in h:
-            its = h["items"]
-            if not isinstance(its, list) or not its:
-                problems.append(f'{label} items must be a non-empty list [["Potion", 5], ...]')
-            else:
-                for it in its:
-                    try:
-                        _items.resolve(it[0] if isinstance(it, (list, tuple)) else it)
-                    except (ValueError, IndexError, TypeError) as e:
-                        problems.append(f"{label} items: {e}")
-        if "gil" in h and (isinstance(h["gil"], bool) or not isinstance(h["gil"], int)):
-            problems.append(f"{label} gil must be an integer (positive adds, negative subtracts)")
+        _validate_on_entry_bag(h, label, problems)
         _validate_story_writes(h, label, names, problems,
                                scenario_key="set_scenario", flags_key="set_flags")
         rs = h.get("requires_scenario")
@@ -4309,6 +4403,7 @@ def _lint_logic(project: FieldProject) -> list[str]:
                        f"{sorted(shown)}) that a carry-text fork can't remap -- it will render WRONG/missing text. "
                        f"Use --verbatim (ships the whole donor .mes) or author the message.")
 
+    out.extend(_lint_on_entry_learn(raw))
     # (a --verbatim fork now fires BOTH [startup] and [[on_entry]] -- state-advances AND narration messages
     # (the message is appended to the donor .mes above its txids, build._verbatim_on_entry_messages) -- so
     # there is no longer a verbatim-specific on_entry limitation to warn about.)
@@ -8713,17 +8808,23 @@ def _apply_on_entry(project: FieldProject, eb: bytes, on_entry_txids: dict, auto
                 warnings.append(f"[[on_entry]] #{k}: narration message dropped in a verbatim fork (the donor "
                                 f".mes ships verbatim, with no slot for authored text); the gated state-advance "
                                 f"still fires.")
-        item_pairs = [(it[0] if isinstance(it, (list, tuple)) else it,
-                       int(it[1]) if isinstance(it, (list, tuple)) and len(it) > 1 else 1)
-                      for it in h.get("items", [])]
         level_pairs = [(_party.resolve_member(who, oe_playables), int(level))
                        for who, level in (h.get("levels") or {}).items()]
+        learn_pairs = []
+        for who, abilities in (h.get("learn") or {}).items():
+            char_id = _party.resolve_member(who, oe_playables)
+            for ability in abilities:
+                try:
+                    learn_pairs.append((char_id, _abilities.resolve(_ability_preset(char_id), ability)))
+                except ValueError as e:
+                    raise BuildError(f"field {project.name}: [[on_entry]] #{k} learn: {who}: {e}") from None
         equip_triples = [(_party.resolve_member(who, oe_playables), _onentry.EQUIP_SLOTS[slot], _items.resolve(item))
                          for who, slots in (h.get("equip") or {}).items() for slot, item in slots.items()]
         _w, _f, _uid = _window_attrs(h, npc_slots, label=f"[[on_entry]] #{k}")
         hooks.append({"message_txid": txid, "set_flag_pairs": pairs,
-                      "scenario": sc, "item_pairs": item_pairs, "gil": h.get("gil"),
-                      "level_pairs": level_pairs, "equip_triples": equip_triples,
+                      "scenario": sc, "item_pairs": _on_entry_items(h.get("items")), "gil": h.get("gil"),
+                      "level_pairs": level_pairs, "equip_triples": equip_triples, "learn_pairs": learn_pairs,
+                      "take_pairs": _on_entry_items(h.get("remove_items")), "top_up": bool(h.get("top_up")),
                       "once_flag": once_flag, "requires_flag": rf,
                       "requires_set": bool(h.get("requires_set", True)), "requires_scenario": rsc,
                       "message_window": _w, "message_flags": _f, "message_actor_uid": _uid,

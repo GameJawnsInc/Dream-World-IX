@@ -448,6 +448,15 @@ def _bare_flags(raw):
             yield from _bare_flags(v)
 
 
+def _named_above(zone):
+    """The flags that the ``journeys.toml`` over the zone names for all of its stories: no zone's block holds them, on purpose."""
+    if str(R.KIT) not in sys.path:
+        sys.path.insert(0, str(R.KIT))
+    from ff9mapkit import journey
+    joined = journey.joined_beside(zone.dir)
+    return set(joined.flag_names.values()) if joined else set()
+
+
 def _refused(path):
     """Why the kit cannot load a room's file, in the kit's own words, or nothing."""
     if str(R.KIT) not in sys.path:
@@ -469,6 +478,7 @@ def check_files(zone, files):
         left += [f for sub in ("brief", "rooms") for f in sorted((zone.dir / sub).glob("*.md")) if f.stem not in zone.rooms and not f.stem.isupper()]
         if left:
             yield Finding("warning", "files", f"no room or battle of the plan owns {', '.join(f.relative_to(zone.dir).as_posix() for f in left)}: left from one that is gone?")
+    shared = {f.get("index") for f in zone.flags} | _named_above(zone)
     for key, r in zone.rooms.items():
         path = zone.file(key, "toml")
         if not path.is_file():
@@ -501,14 +511,13 @@ def check_files(zone, files):
             yield Finding("warning", key, f"{path.name} says that this room's own flags are {said[1]}-{said[2]}, and the plan gives it " + (f"{win[0]}-{win[1]}" if win else "none") + (
                 f": it is a copy of {of}'s. Change that line. A chest, a find or a scene that both rooms have keeps its flag, or the player has it twice; what is new here takes one of its own"
                 if copied else ": change that line, and every flag the room took from the old block"))
-        shared = {f.get("index") for f in zone.flags}
         mine = {f.get("index"): f.get("name") for f in _rows(raw.get("flag")) if _whole(f.get("index"))}
         for n, name in [*mine.items(), *((n, None) for n in sorted({*_bare_flags(raw)} - {*mine}))]:
             holds = next((k for k in zone.rooms for w in [zone.flag_window(k)] if w and isinstance(n, int) and w[0] <= n <= w[1]), key)
             theirs = files[holds].raw if holds != key else {}
             if zone.planned and win and holds == key and n in SAFE_FLAGS and not win[0] <= n <= win[1] and n not in shared:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in no room's block and is none of the zone's shared flags "
-                                            f"([[flag]]); this room's own: {win[0]}-{win[1]}")
+                                            f"([[flag]]), nor one that a journeys.toml over the zone names; this room's own: {win[0]}-{win[1]}")
             known = {(f.get("name"), f.get("index")) for f in _rows(theirs.get("flag"))} if name else {*(f.get("index") for f in _rows(theirs.get("flag"))), *_bare_flags(theirs)}
             if zone.planned and holds != key and ((name, n) if name else n) not in known:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in the block of {holds}, and that room does not know it"

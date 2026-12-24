@@ -144,9 +144,11 @@ one character's HP a fight, and a boss that a careful player simply wins.
   stretch is tuned for: the Stormroc's pay went from 1,500 to 3,000 for that (BALANCE 6).
 - **Expect a full bag at the boss** (99 and 98 wins in 100). A far tighter purse did not prevent it (BALANCE 6, 7).
 - **Decide early whether the zone gets its own mod folder.** Prices, item stats, `[start_inventory]`, `[[equipment]]`,
-  `[[learn]]` and `[deathrules]` reach everything in the folder; what `[[on_entry]]` gives (levels, gear, items, gil) does
-  not.
-- **Wire levels, gear and bag into the first room before the first boss.** Highgale's pair still arrives at level 1.
+  `[[learn]]` and `[deathrules]` reach everything in the folder; what `[[on_entry]]` gives (levels, skills, gear, items,
+  gil) does not.
+- **Wire levels, skills, gear and bag into the first room before the first boss**, and count what a New Game brings: its
+  500 gil, its bag, and the old gear that the new one sends into the bag sell for more than a lean purse holds. Highgale's
+  first room (`HG_LIFT`) fills up to the planned amounts (`top_up`) and takes the rest out (`remove_items`).
 
 ## 8. The simulator's limits
 

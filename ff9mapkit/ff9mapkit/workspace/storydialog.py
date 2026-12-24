@@ -75,7 +75,8 @@ class StoryDialog(QDialog):
                                "The hub takes them back to the room they left. Without this every visit starts from the "
                                "beginning, and clears what the save knows of the game's own story.", lay)
         again = widgets.option(QCheckBox("Offer to start over"),
-                               "The hub shows Start over beside Continue. Items, gil and levels stay with the player.",
+                               "The hub shows Start over beside Continue. Items and gil stay with the player. So do levels, "
+                               "unless the first room sets them.",
                                lay)
         go_on.setChecked(was["resume"])
         again.setChecked(was["start_over"])

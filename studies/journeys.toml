@@ -9,6 +9,10 @@
 [hub]
 room = "story-hub/story_hub.field.toml"
 
+[[flag]]                                  # Highgale's first room has emptied the bag that a New Game comes with. A flag
+name = "new_game_bag_emptied"             # named here belongs to no story, so "Start over" leaves it set
+index = 12000
+
 [[journey]]
 id = "highgale"
 campaigns = ["aerie-campaign"]            # how it starts: [journey] in aerie-campaign/campaign.toml

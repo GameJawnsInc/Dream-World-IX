@@ -32,6 +32,16 @@ Built and tested without the game. Nobody has played it yet.
 - New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
   on the command line.
 
+### Added — a room can set a party up to the last Potion
+
+Built and tested without the game. Nobody has played it yet.
+
+- **`[[on_entry]] learn`** lets characters know abilities from the start, in this save only:
+  `learn = { freya = ["Lancer"] }`. `[[learn]]` changes what a character can learn, for the whole mod folder.
+- **`top_up = true`** makes `items` and `gil` the amounts the party has at least afterwards, instead of a gift on top.
+  What a New Game or another story of the hub left in the bag counts.
+- **`remove_items`** takes things out of the bag, also the pieces that `equip` has just taken off.
+
 ### Added — rooms that borrow a picture
 
 - **A deploy gets the camera and the floor of the picture out of your game** when they are missing beside the room.

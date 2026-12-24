@@ -560,6 +560,21 @@ def test_no_finding_is_without_a_case(tmp_path, monkeypatch):
     assert silent == [], f"no case provokes the findings at checks.py lines {silent}"
 
 
+def test_a_flag_that_the_file_over_the_zone_names_is_nobodys_mistake(tmp_path):
+    """A ``journeys.toml`` names flags for all of its stories, and they lie in no zone's blocks. Any other number still does not pass."""
+    over = '[hub]\nid = 4650\n[[flag]]\nname = "for_all"\nindex = {0}\n[[journey]]\nid = "try"\ncampaigns = ["{1}"]\n'
+    room, words = _room("cave", "[[on_entry]]\nflag = 12050\n"), "uses the flag 12050, which lies in no room's block"
+
+    def said(where, **more):
+        got = _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12000, 8, "ZT_START"), **room}, **more)(tmp_path / where)
+        return [f for f in got if words in f.text]
+    folder = _zone(tmp_path / "name").name
+    assert said("alone")
+    assert said("another number", elsewhere={"journeys.toml": over.format(12060, folder)})
+    assert said("another zone's", elsewhere={"journeys.toml": over.format(12050, "somewhere-else")})
+    assert not said("named", elsewhere={"journeys.toml": over.format(12050, folder)})
+
+
 def _unplanned(tmp):
     """A zone of the older kind (rooms.py, no planning columns) in which one room sets the player's model and one does not."""
     d = tmp / "studies" / "old"

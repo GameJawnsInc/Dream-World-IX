@@ -5,8 +5,7 @@
 # Art: the art pass (../artpass/lift.py), cut into the plate and front pieces under art/; the blockout was ../blockout/scenes/lift.py.
 #
 # The campaign starts here (New Game lands on the jetty, off the basket): this room sets the party, Freya and
-# Steiner, and Freya leads at the Burmecian end (the plan's checks proved both in the game). The arrival scene
-# (the sentry crosses spears at Steiner's armour, Freya vouches for him) is the logic pass's, not the blockout's.
+# Steiner, and what they set out with; Freya leads at the Burmecian end (the plan's checks proved both in the game).
 
 [field]
 id = 31700
@@ -18,6 +17,27 @@ location = "Highgale Heights/Lift Landing"
 [party]                  # Zidane is slot 0 at New Game: out first, so Freya takes slot 0 (the leader)
 remove = ["zidane"]
 add = ["freya", "steiner"]
+
+# What the pair sets out with (BALANCE.md, section 2: the lean start), whether the player comes from a New Game or from
+# the hub. `top_up`: what is in the bag already counts, so New Game's own 500 gil and 7 Potions are not a gift on top.
+[[on_entry]]
+flag = 10400                     # this room's first flag. "Start over" at the hub clears it, and the pair sets out anew
+levels = { freya = 22, steiner = 22 }
+learn = { freya = ["Lancer", "Reis's Wind"], steiner = ["Minus Strike", "Cover"] }
+items = [["Potion", 10], ["Hi-Potion", 4], ["Phoenix Down", 3], ["Tent", 1]]
+gil = 2500
+top_up = true
+
+[on_entry.equip]
+freya = { weapon = "Partisan", head = "Barbut", wrist = "Silver Gloves", body = "Linen Cuirass" }
+steiner = { weapon = "Mythril Sword", head = "Barbut", wrist = "Silver Gloves", body = "Linen Cuirass" }
+
+# The rest of a New Game's bag, and the gear that the new gear has just replaced. Sold, they are worth more than the whole
+# purse, and the first stall is meant to be one real choice. Once in a save: ../../journeys.toml names the flag too, so
+# "Start over" leaves it set, and nobody loses an Ether they found.
+[[on_entry]]
+flag = 12000
+remove_items = [["Ether", 2], ["Remedy", 2], "Phoenix Pinion", "Javelin", "Rubber Helm", "Bronze Gloves", "Broadsword", "Bronze Helm", "Bronze Armor"]
 
 [player]
 model = "GEO_MAIN_F0_FRJ"        # Freya

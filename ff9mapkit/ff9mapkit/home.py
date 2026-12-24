@@ -410,7 +410,7 @@ WORDS = {
     "continue": "Continue",
     "start_over": "Start over",
     "not_now": "Not now",
-    "again": "Begin it again from the start?\nYour place in it is lost.\nItems, gil and levels stay with you.",
+    "again": "Begin it again from the start?\nYour place in it is lost.\nItems and gil stay with you.",
     "yes": "Yes, start over",
     "no": "No",
     "finished": " (finished)",

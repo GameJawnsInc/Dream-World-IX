@@ -67,6 +67,7 @@ MASK_SCRATCH_IDX = 2040
 # --- expression opcodes / tokens ---
 EXPR_OP = 0x05        # expression statement (its single operand is a token stream)
 T_CONST = 0x7D        # 0x7D <i16>
+T_CONST4 = 0x7E       # 0x7E <4 bytes>: a longer constant, of which the engine keeps 26 bits with their sign
 T_NOT = 0x0E
 T_EQ = 0x20
 T_ASSIGN = 0x2C       # B_LET ('=')
@@ -107,9 +108,10 @@ T_OBJVAR = 0x78       # B_OBJSPECA: read an object var -> 78 <uid> <field> (uid 
 KEY_SELECT = 1        # EventInput.Select (1u) -- the ATE menu trigger
 KEY_START = 8         # EventInput.Start (8u)
 
-# A couple of useful system-variable codes (EventEngine.GetSysvar switch): 2 = usercontrol
+# A few useful system-variable codes (EventEngine.GetSysvar switch): 2 = usercontrol
 # (IsMovementEnabled), 9 = ETb.GetChoose() = the index the player picked in the last choice window.
 SYSVAR_USERCONTROL = 2
+SYSVAR_GIL = 6            # the party's gil
 SYSVAR_MES_SIGNAL = 8     # ETb.gMesSignal -- the text->script clock (SetDialogProgression / [SIGL]/[INCS])
 SYSVAR_CHOICE = 9
 

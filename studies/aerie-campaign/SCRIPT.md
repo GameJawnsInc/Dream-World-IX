@@ -85,6 +85,7 @@ Every scene's once-flag, and every flag this script adds. Rooms own 8 bits each 
 
 | flag | where | kind | proposed index | set by |
 |---|---|---|---|---|
+| (no name) | M1 | room | 10400 | the pair's start (BALANCE.md, section 2) |
 | `corvin_met` | M2 | story (M4 reads it) | 10557 | S02 |
 | `drip_talk` | M3 | room | 10416 | S04 |
 | `gust_seen` | P1 | room | 10432 | S05 |

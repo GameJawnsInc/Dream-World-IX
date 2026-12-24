@@ -47,7 +47,9 @@ the deploy names in its last line.
 
 1. **The hub's room.** You are a moogle, and Stiltzkin stands beside you. Are both on the floor, and can you walk around? If
    one of the two places was off the floor, the deploy has moved it and written the new one into `story_hub.field.toml`.
-2. **Highgale Heights, *Begin*.** The Lift Landing with Freya. The menu shows Freya and Steiner, and nobody else.
+2. **Highgale Heights, *Begin*.** The Lift Landing with Freya. The menu shows Freya and Steiner, and nobody else. Both are
+   at level 22 with full HP and MP. The bag holds 10 Potions, 4 Hi-Potions, 3 Phoenix Downs and a Tent, and there are
+   2,500 gil. Freya knows Lancer and Reis's Wind, Steiner knows Minus Strike and Cover.
 3. **The Cloister, Mobell, *Go home*.** The hub again. You are the moogle, and the menu shows Zidane.
 4. **Black Lantern Village, *Begin*.** The square with Zidane. Go into the inn, talk to the moogle there, and *Go home*.
 5. **Highgale Heights, *Continue*.** The Cloister, by the door you came in by, with Freya and Steiner. The first scene does
@@ -70,6 +72,8 @@ save. The other rooms change nothing.
   ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the owner decides.
 - **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
 - **The two texts before the stories** are drafts for the owner.
-- **Levels.** Freya and Steiner start at level 1. BALANCE.md works with 22, and no room sets that yet. The place for it is an
-  `[[on_entry]]` with `levels` in `HG_LIFT`: it runs once, and again after *Start over*.
-- Levels, items and gil belong to the whole save, not to a story.
+- Levels, items and gil belong to the whole save, not to a story. Highgale's first room fills the bag and the purse up to
+  what its story needs. The first time, it also takes out what a New Game had put there: 2 Ethers, 2 Remedies and a
+  Phoenix Pinion, also for a player who has been in the Village before.
+- ***Start over* puts Freya and Steiner back to level 22** and into the gear they set out with. What they wore goes into
+  the bag.

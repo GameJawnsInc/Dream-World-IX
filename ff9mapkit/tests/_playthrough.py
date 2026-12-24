@@ -4,7 +4,8 @@
 engine keeps them (``EBin.GetVariableValueInternal`` / ``SetVariableValueInternal``): a word, a byte and a bit of the same
 place see each other. The party has four places in order (``EventEngine.partyadd``, ``PARTYDELETE``). A window with rows
 stops for the player: the next label of ``picks``, which has to be one of the rows on show. ``free`` = the player can
-walk (``DisableMove``, ``EnableMove``). ``Field()`` ends the script
+walk (``DisableMove``, ``EnableMove``). ``bag``, ``gil``, ``levels``, ``gear`` (five slots a character) and ``knows`` go
+by the engine's own rules (``ff9item``, ``CharacterEquipment.Change``). ``Field()`` ends the script
 and runs the Main_Init of the room it leads to; a room that does it in its first tick, before any Wait, is an error, for
 the engine drops that one (``EventEngine.StartEvents``). An opcode that touches none of this does nothing."""
 import re
@@ -17,6 +18,7 @@ from ff9mapkit.eb import EbScript, disasm as D, opcodes
 from ff9mapkit.eb.model import pack_entry
 
 NOBODY = 65535                                      # what PARTY_MEMBER says of an empty place
+NOTHING = 255                                       # the item id of an empty slot
 _SIZE = {"Byte": 1, "SByte": 1, "Int16": 2, "UInt16": 2, "Int24": 3, "UInt24": 3}
 _COMPARE = {"B_LT": lambda a, b: a < b, "B_GT": lambda a, b: a > b, "B_LE": lambda a, b: a <= b,
             "B_GE": lambda a, b: a >= b, "B_EQ": lambda a, b: a == b, "B_NE": lambda a, b: a != b,
@@ -48,6 +50,7 @@ class Game:
         self.rooms, self.texts = dict(rooms or {}), dict(texts or {})
         self.save, self.map = bytearray(2048), bytearray(80)
         self.places = [*party, None, None, None, None][:4]
+        self.bag, self.gil, self.levels, self.gear, self.knows = {}, 0, {}, {}, set()
         self.at, self.trail = None, []
         self.picks, self.shown = [], []
         self._mask, self._picked = -1, 0
@@ -94,8 +97,11 @@ class Game:
             elif re.fullmatch(r"(Global|Map)\.\w+\[\d+\]", tok):
                 st.append(tok)
             elif sysvar:
-                assert sysvar.group(1) in ("2", "9"), f"no rule for {tok}"
-                st.append(1 if sysvar.group(1) == "2" else self._picked)     # 2 = the player can walk
+                known = {"2": 1, "6": self.gil, "9": self._picked}           # 2 = the player can walk
+                assert sysvar.group(1) in known, f"no rule for {tok}"
+                st.append(known[sysvar.group(1)])
+            elif tok == "B_HAVE_ITEM":
+                st.append(self.bag.get(self._value(st.pop()), 0))
             elif tok == "flex(10,1)":                # PARTY_MEMBER
                 who = self.places[self._value(st.pop())]
                 st.append(NOBODY if who is None else who)
@@ -124,6 +130,26 @@ class Game:
             return True
         self.places[self.places.index(None)] = who
         return False
+
+    def _add_item(self, item: int, n: int) -> None:
+        """``FF9Item_Add``: 99 of a thing at the most, and the count is a byte."""
+        if item != NOTHING:
+            have = self.bag.get(item, 0)
+            self.bag[item] = (have + min(min(99, n), 99 - have)) % 256
+            self.bag = {i: c for i, c in self.bag.items() if c}
+
+    def _take_item(self, item: int, n: int) -> None:
+        """``FF9Item_Remove``: what is there, and no more."""
+        self.bag[item] = self.bag.get(item, 0) - min(self.bag.get(item, 0), n)
+        self.bag = {i: c for i, c in self.bag.items() if c}
+
+    def _wear(self, who: int, slot: int, item: int) -> None:
+        """``CharacterEquipment.Change``: the old piece goes into the bag, the new one comes out of it if it is there."""
+        gear = self.gear.setdefault(who, [NOTHING] * 5)
+        if gear[slot] != item:
+            self._add_item(gear[slot], 1)
+            self._take_item(item, 1)
+            gear[slot] = item
 
     def _window(self, text_id: int) -> None:
         says, rows = self.texts.get(text_id, ("", []))
@@ -166,6 +192,20 @@ class Game:
             elif ins.op == 0xDD:                     # RemoveParty
                 who = self._operand(body, ins)
                 self.places = [None if p == who else p for p in self.places]
+            elif ins.op == 0x48:                     # AddItem
+                self._add_item(*self._operands(body, ins))
+            elif ins.op == 0x49:                     # RemoveItem
+                self._take_item(*self._operands(body, ins))
+            elif ins.op in (0xCE, 0xCF):             # AddGil, RemoveGil
+                n = self._operand(body, ins)
+                self.gil = min(9999999, self.gil + n % 2**32) if ins.op == 0xCE else max(0, self.gil - n)
+            elif ins.op == 0xF4:                     # LearnAbility
+                self.knows.add(tuple(self._operands(body, ins)))
+            elif ins.op == 0x112:                    # SetCharacterEquipment
+                self._wear(*self._operands(body, ins))
+            elif ins.op == 0x113:                    # SetCharacterLevel
+                who, level = self._operands(body, ins)
+                self.levels[who] = level
             elif ins.op == 0x2B:                     # Field
                 assert not self._first_tick, "a warp in the first tick of a room: the engine drops it"
                 return self.enter(self._operand(body, ins))
@@ -173,7 +213,19 @@ class Game:
 
     def _operand(self, body: bytes, ins) -> int:
         """The first operand: a number, or what its expression comes to."""
-        return self._eval(D.pretty_expr(body, ins.off + 2)[0]) if ins.arg_is_expr[0] else ins.args[0]
+        return self._operands(body, ins)[0]
+
+    def _operands(self, body: bytes, ins) -> list:
+        """Every operand: a number, or what its expression comes to."""
+        pos, out = ins.off + (3 if ins.op >= 0x100 else 2), []           # past the opcode and the byte that says which
+        for i, (arg, computed) in enumerate(zip(ins.args, ins.arg_is_expr)):
+            if computed:
+                text, pos = D.pretty_expr(body, pos)
+                out.append(self._eval(text))
+            else:
+                pos += D.argsize(ins.op, i)
+                out.append(arg)
+        return out
 
     # -- the player -----------------------------------------------------------------------------
     def enter(self, room: int, entrance: "int | None" = None) -> "Game":
@@ -197,6 +249,7 @@ class Built(Game):
     def __init__(self, *dists, party=(0,)):
         super().__init__(party=party)
         self.texts_of, self.menus, self.zones, self.doors, self.scenes, self.ates = {}, {}, {}, {}, {}, {}
+        self.beats = {}
         for dist in dists:
             self.install(dist)
 
@@ -216,6 +269,8 @@ class Built(Game):
             # an entry that opens a window by itself: once is a scene, in a loop is the menu behind Press SELECT
             self.scenes[int(room)] = [e[0] for e in entries if list(e) == [0] and _does(e[0], 0x1F, 0x95)]
             self.ates[int(room)] = [e[1] for e in entries if list(e) == [0, 1] and _does(e[1], 0x1F, 0x95)]
+            # what the room starts beside its Main_Init and is over in the same tick: an [[on_entry]] without a message
+            self.beats[int(room)] = [e[0] for e in entries if list(e) == [0] and _at_once(e[0])]
             self.steps[int(room)] = {tag: body for e in entries for tag, body in e.items() if tag > 3}
             mes = next(Path(dist).rglob(f"us/field/{block}.mes"), None)
             self.texts_of[int(room)] = {n: _window_text(e.text) for n, e in
@@ -226,7 +281,11 @@ class Built(Game):
         self.texts = self.texts_of.get(room, {})
         for start in self.zones.get(room, []):       # what a zone does when the room loads
             self.run(start)
-        return super().enter(room, entrance)
+        super().enter(room, entrance)
+        if self.at == room:
+            for beat in self.beats.get(room, []):
+                self.run(beat)
+        return self
 
     def talk(self, *rows, who=0) -> "Built":
         """Open the ``who``-th menu of the room, and answer. An answer that is never asked for is an error."""
@@ -253,6 +312,13 @@ class Built(Game):
 
 def _does(body: bytes, *ops) -> bool:
     return any(i.op in ops for i in D.iter_code(body, 0, len(body)))
+
+
+def _at_once(body: bytes) -> bool:
+    """It opens no window, waits for nothing, leads nowhere and never goes back in its own code."""
+    code = list(D.iter_code(body, 0, len(body)))
+    return (not _does(body, 0x1F, 0x20, 0x95, 0x96, 0x22, 0x2B)
+            and all((D.jump_target(i) or 0) >= i.end for i in code if i.op in (0x01, 0x02, 0x03)))
 
 
 def _function(script, entry: int, tag: int) -> bytes:

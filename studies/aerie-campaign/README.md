@@ -323,6 +323,9 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
+One flag stands outside the band on purpose: **12000**, once the first room has emptied a New Game's bag. The hub's
+`journeys.toml` names it too, so *Start over* leaves it set.
+
 ## Battles
 
 - **Encounters:** P2 and P5 (birds and wind creatures), P4 (cave). After `hunters_landed` until

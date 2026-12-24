@@ -10,7 +10,10 @@ lint, the flag-setter accounting, and byte-identity when the block is absent.
 """
 from __future__ import annotations
 
-from ff9mapkit.build import (FieldProject, build_mod, validate, lint_flag_bands, lint_logic,
+import pytest
+
+from ._playthrough import Game
+from ff9mapkit.build import (BuildError, FieldProject, build_mod, validate, lint_flag_bands, lint_logic,
                              build_script, collect_text)
 from ff9mapkit.config import ModLayout
 from ff9mapkit.content import region, onentry, startup
@@ -264,6 +267,173 @@ def test_on_entry_equip_must_fit_the_slot_and_the_character(tmp_path):
     assert any("is not a head piece" in x for x in wrong_slot)
     wrong_person = _level_problems(tmp_path, '[[on_entry]]\nequip = { freya = { weapon = "Mythril Sword" } }\nflag = 8720\n')
     assert any("freya cannot wear" in x for x in wrong_person)
+
+
+# --------------------------------------------------------------- abilities known from the start ---
+
+LANCER, REIS_WIND, MINUS_STRIKE, COVER = 117, 118, 142, 192 + 37      # AA:117, AA:118, AA:142, SA:37
+
+
+def test_learn_ability_is_the_engines_command():
+    # LearnAbility = F4 <argflag 0> <character: 1 byte> <ability: 1 byte>. A support ability is 192 + its number.
+    assert onentry.learn_ability(4, LANCER) == bytes.fromhex("f4 00 04 75")
+    assert onentry.learn_ability(3, COVER) == bytes.fromhex("f4 00 03 e5")
+    from ff9mapkit.eb import disasm
+    assert disasm.OP_NAMES[onentry.LEARN_ABILITY] == "LearnAbility"
+
+
+@pytest.fixture
+def ability_lists(tmp_path, monkeypatch):
+    """An install with nothing in it but Freya's and Steiner's ability lists (a few rows of each)."""
+    from ff9mapkit import abilities, config
+    lists = tmp_path / "game" / "StreamingAssets" / "Data" / "Characters" / "Abilities"
+    lists.mkdir(parents=True)
+    (lists / "Freya.csv").write_text("# Id;AP\nAA:117;20;# Lancer\nAA:118;40;# Reis\u2019s Wind\nSA:37;30;# Cover\n",
+                                     encoding="utf-8")
+    (lists / "Steiner.csv").write_text("AA:142;35;# Minus Strike\nSA:37;20;# Cover\n", encoding="utf-8")
+    monkeypatch.setattr(config, "find_game_path", lambda *a, **k: tmp_path / "game")
+    abilities._reset_cache()
+    monkeypatch.setattr(abilities, "available", lambda *a, **k: True)
+    yield
+    abilities._reset_cache()
+
+
+LEARN = """
+[[on_entry]]
+learn = { freya = ["Lancer", "Reis's Wind"], steiner = ["minus strike", "Cover"] }
+flag = 8720
+"""
+
+
+def _hook_bytes(tmp_path, monkeypatch, block: str) -> bytes:
+    """The one entry beat of a room that carries ``block``, as the build writes it (no template needed)."""
+    from ff9mapkit import build
+    got = []
+    monkeypatch.setattr(onentry, "inject_on_entries", lambda eb, hooks, **k: got.extend(hooks) or eb)
+    p = tmp_path / "f.field.toml"
+    p.write_text(BASE + block, encoding="utf-8")
+    build._apply_on_entry(FieldProject.load(p), b"", {}, None)
+    return onentry.on_entry_body(**got[0])
+
+
+def test_abilities_are_named_as_the_game_names_them(tmp_path, monkeypatch, ability_lists):
+    assert _problems(tmp_path, BASE + LEARN) == []
+    body = _hook_bytes(tmp_path, monkeypatch, LEARN)
+    want = b"".join(onentry.learn_ability(*pair)
+                    for pair in ((4, LANCER), (4, REIS_WIND), (3, MINUS_STRIKE), (3, COVER)))
+    assert want in body
+
+
+def test_a_wrong_ability_is_caught(tmp_path, ability_lists):
+    def said(value):
+        return "\n".join(_level_problems(tmp_path, f"[[on_entry]]\nlearn = {value}\nflag = 8720\n"))
+    assert "unknown ability 'Lancet'" in said('{ freya = ["Lancet"] }')
+    assert "unknown party member" in said('{ freyja = ["Lancer"] }')
+    assert "must be a list of abilities" in said('{ freya = "Lancer" }')
+    assert "must be a table of character" in said('["Lancer"]')
+    # a made ability has a number the command cannot hold
+    assert "with [[learn]]" in said('{ freya = ["AA:192"] }')
+
+
+def test_an_ability_that_somebody_cannot_have_is_noted(tmp_path, ability_lists):
+    # the engine skips it without a word. A note and no error: a [[learn]] in another room may put it on the list.
+    def noted(block):
+        assert _level_problems(tmp_path, block) == []
+        return [n for n in lint_logic(FieldProject.load(tmp_path / "f.field.toml")) if "own list" in n]
+    assert noted(LEARN) == []
+    (note,) = noted('[[on_entry]]\nlearn = { steiner = ["Lancer", "Cover"], freya = ["AA:117"] }\nflag = 8720\n')
+    assert "'Lancer' is not on steiner's own list" in note
+    assert "'AA:142' is not on freya's own list" in noted('[[on_entry]]\nlearn = { freya = ["AA:142"] }\nflag = 8720\n')[0]
+    own = '\n[[learn]]\npreset = "steiner"\nability = [{ ability = "AA:117", ap = 30 }]\n'
+    assert noted('[[on_entry]]\nlearn = { steiner = ["AA:117"] }\nflag = 8720\n' + own) == []
+
+
+def test_a_name_needs_the_game_and_a_number_does_not(tmp_path, monkeypatch):
+    from ff9mapkit import abilities
+    monkeypatch.setattr(abilities, "pool_for_preset", lambda *a, **k: [])          # no install to read
+    monkeypatch.setattr(abilities, "_GLOBAL_NAMES", None)
+    by_number = '\n[[on_entry]]\nlearn = { freya = ["AA:117"], steiner = ["SA:37"] }\nflag = 8720\n'
+    assert _problems(tmp_path, BASE + by_number) == [] == _problems(tmp_path, BASE + LEARN)   # a name: not checked
+    assert onentry.learn_ability(4, LANCER) in _hook_bytes(tmp_path, monkeypatch, by_number)
+    with pytest.raises(BuildError, match="learn: freya: unknown ability 'Lancer'"):
+        _hook_bytes(tmp_path, monkeypatch, LEARN)
+    abilities._reset_cache()
+
+
+# --------------------------------------------------------------- the bag: at least this, and not that ---
+
+POTION, HI_POTION, ETHER, JAVELIN, PARTISAN = 236, 237, 238, 31, 33
+
+
+def test_top_up_gives_what_is_missing():
+    body = onentry.on_entry_body(item_pairs=[("Potion", 10), ("Hi-Potion", 4)], gil=2500, top_up=True, once_flag=8300)
+    new_game = Game()
+    new_game.bag, new_game.gil = {POTION: 7}, 500
+    new_game.run(body)
+    assert (new_game.bag, new_game.gil) == ({POTION: 10, HI_POTION: 4}, 2500)
+    rich = Game()                                              # somebody who comes with more keeps it
+    rich.bag, rich.gil = {POTION: 40, HI_POTION: 4}, 9000
+    rich.run(body)
+    assert (rich.bag, rich.gil) == ({POTION: 40, HI_POTION: 4}, 9000)
+    new_game.bag, new_game.gil = {}, 0                         # and once is once
+    assert (new_game.run(body).bag, new_game.gil) == ({}, 0)
+
+
+def test_without_top_up_the_amounts_come_on_top():
+    body = onentry.on_entry_body(item_pairs=[("Potion", 10)], gil=2500, once_flag=8300)
+    g = Game()
+    g.bag, g.gil = {POTION: 7}, 500
+    assert (g.run(body).bag, g.gil) == ({POTION: 17}, 3000)
+    assert body == onentry.on_entry_body(item_pairs=[("Potion", 10)], gil=2500, once_flag=8300, top_up=False,
+                                         learn_pairs=(), take_pairs=())
+
+
+def test_a_purse_can_be_larger_than_a_short_number():
+    for want in (32767, 32768, 65536, onentry.GIL_MAX):
+        g = Game()
+        g.gil = 500
+        assert g.run(onentry.on_entry_body(gil=want, top_up=True)).gil == want
+
+
+def test_what_the_new_gear_replaced_can_leave_the_bag():
+    # Freya comes with the game's own Javelin: the Partisan sends it into the bag, and remove_items takes it out
+    g = Game()
+    g.gear[4], g.bag = [JAVELIN, 255, 255, 255, 255], {ETHER: 2}
+    g.run(onentry.on_entry_body(equip_triples=[(4, 0, PARTISAN)], take_pairs=[("Javelin", 1), ("Ether", 5)], once_flag=8300))
+    assert g.gear[4][0] == PARTISAN and g.bag == {}            # as many as there are: 5 Ethers asked for, 2 taken
+
+
+BAG = """
+[[on_entry]]
+items = [["Potion", 10], "Tent"]
+gil = 2500
+top_up = true
+remove_items = [["Ether", 2], "Javelin"]
+flag = 8720
+"""
+
+
+def test_the_bag_is_built_as_it_is_written(tmp_path, monkeypatch):
+    assert _problems(tmp_path, BASE + BAG) == []
+    g = Game()
+    g.bag, g.gil = {POTION: 7, ETHER: 3, JAVELIN: 1}, 500
+    g.run(_hook_bytes(tmp_path, monkeypatch, BAG))
+    assert g.bag == {POTION: 10, 253: 1, ETHER: 1} and g.gil == 2500 and g.flags(8720) == [1]
+
+
+def test_a_bag_that_cannot_be_meant_is_caught(tmp_path):
+    def said(*lines):
+        return "\n".join(_level_problems(tmp_path, "[[on_entry]]\nflag = 8720\n" + "\n".join(lines) + "\n"))
+    assert said('remove_items = ["Ether"]') == ""                                  # an action of its own
+    assert "remove_items must be a non-empty list" in said('remove_items = "Ether"')
+    assert "remove_items:" in said('remove_items = ["No Such Thing"]')
+    assert "a count is 1 to 99" in said('remove_items = [["Ether", 0]]')
+    assert "gives 'Ether' in items and takes it out again" in said('items = ["Ether"]', 'remove_items = ["ether"]')
+    assert "top_up has nothing to fill up" in said('top_up = true', 'levels = { freya = 22 }')
+    assert "top_up must be true or false" in said('top_up = "yes"', 'gil = 100')
+    assert "the amount the party has afterwards" in said('top_up = true', 'gil = -100')
+    assert "a count is 1 to 99" in said('top_up = true', 'items = [["Potion", 120]]')
+    assert "does nothing" in said('requires_scenario = 100')
 
 
 # --------------------------------------------------------------- end-to-end build ---

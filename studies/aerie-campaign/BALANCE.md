@@ -45,7 +45,7 @@ nearest thing is named).
 | Starting gil | **yes** | A once-only gift on entering the first room (`[[on_entry]] gil`). The same "give gil" command chests and events use, played many times. |
 | **Starting level** | **yes** (added and played 2026-12-09) | `[[on_entry]] levels = { freya = 22, steiner = 22 }` on the first room, once only, beside the starting gil. It sends the engine's own "set this character's level" command, then fills HP and MP. Played on a scratch room: the menu and the battle both read level 22, Freya 982/982 HP and 78/78 MP with 26 magic stones, Steiner 1,134/1,134 and 63/63 with 25; the result screen of the first won fight opened on exactly 22,486 experience, 3,906 to the next level. |
 | **Starting row** | **built** | `[[character_param]] row` (per mod folder). It matters: **the game starts Freya in the back row**, which halves her spear blows and halves physical blows on her (seen in the recorded fights). The player can also change it in the menu (Order). Not played. |
-| Abilities already learned | **built** | `[[learn]]` rewrites a character's ability list with new costs; a cost of 0 means "known from the start". Played on a custom character's list. Freya's and Steiner's own lists use the same file and loader, not yet played. |
+| Abilities already learned | **built** (2026-12-24) | `[[on_entry]] learn` on the first room: known at once, in this save only. That is what the Lift Landing does. Not played. The other way is per mod folder: `[[learn]]` rewrites a character's ability list with new costs; a cost of 0 means "known from the start". Played on a custom character's list. Freya's and Steiner's own lists use the same file and loader, not yet played. |
 | AP partly earned toward an ability | **no** | Nearest: lower that ability's cost with `[[learn]]`, so less is left to earn. |
 | Which learned abilities start switched on | **no** | The player switches them on in the menu. The party has the magic stones to do it at once. |
 | A character's base stats (speed, strength, magic, spirit, magic stones) | **yes** | `[[character]]`. Played (a retuned Vivi at New Game). Not planned here: Freya and Steiner keep their own. |
@@ -191,6 +191,7 @@ simulator instead of hours of play.
 | The simulator fights with the four Breaks, the Blood Sword and the items that cure a status | **built and tested** (2026-12-09) | Section 4 needed them: Steiner's Armor Break, and Eye Drops against the Windpipe's bats. The careful player uses a Break when it pays and cures a status from the bag; Blind now lasts into the next fight, as in the game. Not checked against a recording |
 | The simulator plays a boss that changes when its HP is low (`phases`) | **built and tested** (2026-12-09) | Section 5 needed it for the Stormroc. A retune names a share of the enemy's HP and the attacks it uses under it. Not checked against a recording |
 | Starting gear (`[[on_entry]] equip`) | **built and played** (2026-12-09) | The room's own script puts a piece of gear on a character, once (the engine's `SetCharacterEquipment`): the old piece goes to the bag. The Regen check needed it, to give the pair Reis's Wind and the sword arts without a per-folder table. It is also a way to set the lean start's gear (section 2) with no mod folder of the campaign's own. Played: the four skills the new pieces lend were in the battle menu. Not looked at: that the old pieces were in the bag afterwards |
+| A start that comes out exact (`[[on_entry]] learn`, `top_up`, `remove_items`) | **built** (2026-12-24), not played | Characters know abilities from the start; the bag and the purse are filled up to an amount instead of getting it on top; and what is not to be there goes out again. Section 2 needed all three |
 | Random battles that stop on a story flag | **built, on master** (`[encounter] requires_flag_clear` and `requires_flag`; merged `92683178`). Not played in the game from this campaign | Section 4: the birds stop when the Stormroc falls. Today `[encounter]` has no "until this flag" switch. The addition is small: the room sets its frequency to 0 once the flag is set |
 | A set fight that names its formation | not built, optional | Section 4: "two bats here, three there" exactly. Without it the battle's own odds decide, and those can be set |
 | A bed: a free full rest at a rest point | **built, on master** (`[[bed]]`, merged `ae57ff50`: the stock inn's own sequence, free or paid) | Section 6: the Rain Hall and the barracks. All HP and MP back and statuses gone; the same engine commands the Tent option already writes. Until then a Tent is what there is |
@@ -484,8 +485,15 @@ The reasons:
 - **2,500 gil is one real choice** at the first stall: a better spear, or armour for both, or a dozen
   Hi-Potions. Not all three.
 
-All of it is things the kit sets today, except the abilities known (`[[learn]]` on their own lists: built, not
-played) and the row, which needs nothing because it is the game's default.
+**It is in the first room since 2026-12-24** (the two `[[on_entry]]` in
+[`HG_LIFT`](HG_LIFT/hg_lift.field.toml)) and has not been played. The row needs nothing, because it is the game's
+default. Two things to know:
+
+- **The bag and the purse are filled up to these amounts,** not added to. A New Game brings 500 gil, 7 Potions, 2
+  Hi-Potions, 2 Phoenix Downs and a Tent, and from [the hub](../story-hub/README.md) the player may come with more.
+  Nobody loses anything by it.
+- **The rest of a New Game's bag is taken out, once in a save:** 2 Ethers, 2 Remedies, the Phoenix Pinion and the six
+  pieces of gear that the pair takes off. They sell for 4,760 gil, almost twice the purse.
 
 ### What each choice is worth
 
@@ -1537,7 +1545,7 @@ say otherwise":
 | The same fight one command at a time | the stock setting has no recording at all |
 | ~~The pair's skills~~ and Eisenhild's attacks, timed | the skills: **done on the same run** (Reis's Wind, Lancer, Armor Break, Minus Strike). Still on an estimate: Mental Break, and her three attacks (4 and 8 seconds) |
 | The scouts' attack odds | guessed as even (section 4) |
-| `[[learn]]` on Freya's and Steiner's own lists; magic stones after loading a save | built or read from source, not seen |
+| The start in the Lift Landing (section 2): the four known abilities, the bag, the purse; magic stones after loading a save | built or read from source, not seen |
 | Built and never played: a moogle's shop row, an item's price, the no-running switch, a battle's formation odds, the one-number edits to Beatrix's script, the Stormroc's hand-written branch | each rides on played parts |
 
 **What the simulator cannot say:** Trance is half in (Steiner's, not Freya's), and each will Trance about once
@@ -1669,7 +1677,9 @@ Carried on 2026-12-09.
 
 ## Left open
 
-- **`[[learn]]` on Freya's and Steiner's own lists is built but not played.** Section 2 will lean on it.
+- **The start is in the Lift Landing and nobody has looked at it in the game** (section 2). Look at the menu there: level
+  22 and full HP and MP, the gear, Lancer and Reis's Wind on Freya, Minus Strike and Cover on Steiner, 10 Potions, 4
+  Hi-Potions, 3 Phoenix Downs, a Tent and nothing else, 2,500 gil.
 - **A full rest at the Rain Hall needs a small addition**; until then the Tent option is what exists. Section 6
   wants the same bed at the barracks in the Drill Yard.
 - **Hunter scouts cannot be random battles that start on a flag.** Visible scouts on the path are what the kit
@@ -1685,9 +1695,8 @@ Carried on 2026-12-09.
   them at the forge as a choice, not as a step up.
 - **`README.md`'s Battles section still says random encounters** on the Long Ledge, the Roost and the Windpipe.
   Section 4 is the agreed plan (set fights, random ones on top); the README line is changed at the build.
-- **A mod folder of its own for this campaign?** The bag, ability costs and prices are per folder; section 6's
-  400 gil Tent is one of those prices. Starting gear no longer is: a room can put it on (`[[on_entry]] equip`,
-  *Kit additions*).
+- **A mod folder of its own for this campaign?** Ability costs and prices are per folder; section 6's 400 gil Tent is
+  one of those prices. Nothing of the start is: the first room gives it all (*Kit additions*).
 - **Four of the party's skills are timed** (2026-12-09: Reis's Wind 8.9 s, Armor Break 9.8, Lancer 4.1, Minus
   Strike 4.0), from one to three uses each. Mental Break and the rest still use the estimate of 6 seconds.
 - **Freya's row.** She starts in the back row by the game's default; `[[character_param]] row` can change it.

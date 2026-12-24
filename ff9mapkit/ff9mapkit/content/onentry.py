@@ -32,6 +32,7 @@ from __future__ import annotations
 import struct
 
 from .. import flags as _flags
+from .. import items as _items
 from ..eb import EbScript, edit, opcodes
 from . import region as _region
 from . import cutscene as _cutscene
@@ -111,8 +112,52 @@ def set_equipment(char_id: int, slot: int, item_id: int) -> bytes:
     return opcodes.encode(SET_CHARACTER_EQUIPMENT, int(char_id), int(slot), int(item_id))
 
 
+LEARN_ABILITY = 0xF4               # LearnAbility(character, ability): both operands are one byte
+ABILITY_MAX = 255                  # 0-191 = the action ability AA:n, 192 + n = the support ability SA:n
+
+
+def learn_ability(char_id: int, ability_id: int) -> bytes:
+    """Let a character know an ability for good, without the gear that teaches it.
+
+    ``LearnAbility`` (``F4``) is ``ff9abil.FF9Abil_SetMaster``: in this save the ability's AP becomes what it costs
+    to master, on this character. Nothing in a mod folder changes, unlike ``[[learn]]``. An ability that is not on the
+    character's own list is skipped by the engine without a word; the kit's lint says so when it can read the
+    install's lists. A support ability is known, not switched on: that stays the player's, with magic stones.
+    """
+    return opcodes.encode(LEARN_ABILITY, int(char_id), int(ability_id))
+
+
+GIL_MAX = 9999999                  # the purse's own limit
+
+
+def _missing(want: int, have: bytes) -> tuple:
+    """``(the test have < want, the operand want - have)``: how much there is to add, worked out by the script."""
+    # B_CONST is a signed 16-bit number; the engine's longer constant, B_CONST4, holds any amount of gil
+    n = int(want)
+    const = (bytes([_region.T_CONST]) + _region._i16(n) if n <= 0x7FFF
+             else bytes([_region.T_CONST4]) + struct.pack("<i", n))
+    return (bytes([_region.EXPR_OP]) + have + const + bytes([_region.T_LT, _region.T_END]),
+            const + have + bytes([_region.T_MINUS, _region.T_END]))
+
+
+def top_up_item(item_id: int, want: int) -> bytes:
+    """``if (GetItemCount(item) < want) { AddItem(item, want - GetItemCount(item)) }``: the bag holds at least
+    ``want`` of it afterwards, and what is there already counts. The test is needed: a party that has more would
+    lose the difference (the engine's bag counts in bytes, and adding a negative number takes away)."""
+    have = bytes([_region.T_CONST]) + _region._i16(int(item_id)) + bytes([_region.T_ITEMCOUNT])
+    short, need = _missing(want, have)
+    return _region.if_block(short, opcodes.encode(0x48, int(item_id), need, arg_flags=0b10))
+
+
+def top_up_gil(want: int) -> bytes:
+    """``if (GetGil < want) { AddGil(want - GetGil) }``: the purse holds at least ``want`` afterwards."""
+    short, need = _missing(want, _region.push_sysvar(_region.SYSVAR_GIL))
+    return _region.if_block(short, opcodes.encode(0xCE, need, arg_flags=0b1))
+
+
 def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenario: int | None = None,
                   item_pairs=(), gil: int | None = None, level_pairs=(), equip_triples=(),
+                  learn_pairs=(), take_pairs=(), top_up: bool = False,
                   once_flag: int | None = None, requires_flag: int | None = None,
                   requires_set: bool = True, requires_scenario: int | None = None,
                   message_window: int = 1, message_flags: int = 128,
@@ -131,8 +176,11 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
             [WindowSync(message_txid)]             # the narration beat
             <set_scenario>; <set_flags...>         # the story-state advance
             <set_level...>                         # per-entry starting levels (level, then full HP/MP)
-            <give_item...>; <give_gil>             # per-entry starting bag/gil (scripted, not the global CSV)
+            <learn_ability...>                     # abilities known from the start
+            <give_item...>; <give_gil>             # per-entry starting bag/gil (scripted, not the global CSV);
+                                                   #   top_up: up to those amounts, counting what is there
             <set_equipment...>                     # per-entry starting gear (after the bag it may come from)
+            <take_item...>                         # out of the bag again (after the gear that went into it)
             [EnableMove]
         }
         return
@@ -157,19 +205,26 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
     # would put a character who has since levelled up back to the start.
     for char_id, level in level_pairs:
         writes += set_level(int(char_id), int(level))
+    for char_id, ability_id in learn_pairs:
+        writes += learn_ability(int(char_id), int(ability_id))
     # Per-entry STARTING ITEMS (a journey's per-destination bag/gil, scripted -- not the mod-GLOBAL
     # New-Game CSV that a whole hub shares). They sit inside the once-block, so they're given exactly
     # ONCE per save (the once-flag dedups), and behind the optional requires_scenario beat gate.
     if item_pairs or gil is not None:
         from . import event as _event
         for item_id, count in item_pairs:
-            writes += _event.give_item(item_id, int(count))
+            writes += (top_up_item(_items.resolve(item_id), int(count)) if top_up
+                       else _event.give_item(item_id, int(count)))
         if gil is not None:
-            writes += _event.give_gil(int(gil))
+            writes += top_up_gil(int(gil)) if top_up else _event.give_gil(int(gil))
     # Per-entry STARTING GEAR: after the bag, so a piece this same hook gives is there to be worn, and inside
     # the once-block, because a second run would undo whatever the player has changed since.
     for char_id, slot, item_id in equip_triples:
         writes += set_equipment(int(char_id), int(slot), int(item_id))
+    # OUT OF THE BAG, last: a piece that the starting gear has just replaced lies in it by now. The engine takes
+    # as many as there are and no more.
+    for item_id, count in take_pairs:
+        writes += opcodes.remove_item(_items.resolve(item_id), int(count))
 
     if message_txid is not None:
         from . import event as _event

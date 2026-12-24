@@ -85,7 +85,7 @@ MUSIC_BACK_TICKS = 96
 MUSIC_BACK_VOLUME = 127          # the kit's song volume (RunSoundCode(0, song) plays at 127) -- see the docstring
 REST_HOLD = 136                  # the frames the screen stays black, after the restore
 PLAYER_UID = 250
-SYSVAR_GIL = 6                   # GetSysvar(6) = party.gil
+SYSVAR_GIL = _region.SYSVAR_GIL  # GetSysvar(6) = party.gil
 MAX_PRICE = 32767                # the gil test's constant is a signed 16-bit immediate
 
 # --- the window and the default wording (kit-written, never a quote of the game's text) ---------------

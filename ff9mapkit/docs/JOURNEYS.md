@@ -89,8 +89,11 @@ those count, and the check says what to write here instead.
   So the same campaign can be a New Game of its own.
 - **Leave `[startup]` and `[party]` out of the first room.** They belong to the room and run at every visit, after the
   card. `lint-journey` names what they replace.
-- **Items, gear, gil and levels go into the first room**, in an [`[[on_entry]]`](FORMAT.md) with `items`, `equip`, `gil`
-  and `levels`. It gives them once, and once more after *Start over*.
+- **Items, gear, gil, levels and known abilities go into the first room**, in an [`[[on_entry]]`](FORMAT.md) with
+  `items`, `equip`, `gil`, `levels` and `learn`. It gives them once, and once more after *Start over*. With
+  `top_up = true` the bag and the purse are filled up to those amounts, so what a New Game or another story left there
+  counts. What must happen only once in a save, *Start over* or not, takes a [flag that the `journeys.toml`
+  names](#story-flags-for-all-campaigns-flag).
 
 ## Which stories the hub offers: `journeys.toml`
 
@@ -190,8 +193,9 @@ can't have a save point of yours, but it takes a door or a menu row.
 
 - **The hub has a party and a story point of its own too.** The player gets them back on coming home. So a hub can also
   stand in the middle of a normal game.
-- ***Start over* puts the left column back to the beginning.** The right one stays. An opened chest is closed again, so
-  what was in it can be had twice.
+- ***Start over* puts the left column back to the beginning.** The right one stays, but for what the first room sets
+  anew: `levels` and `equip` in its `[[on_entry]]` put the party back to those. An opened chest is closed again, so what
+  was in it can be had twice.
 - **Forked slices of the real game start from the beginning at every pick** (`resume = false`). A `--verbatim` room runs on
   the game's own story flags, and those are one set for all. Such a start clears them, as a New Game has them. So don't
   offer one in a hub that the player reaches from a real playthrough: its story progress would be gone.
