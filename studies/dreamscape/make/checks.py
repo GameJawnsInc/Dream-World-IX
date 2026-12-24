@@ -6,6 +6,7 @@
     edges     no layer that is nearer than the road ever shows where it was cut off
     whole     the parts laid over each other, all lights at rest, are the picture they were taken from
     occlusion for everybody who can stand anywhere: what is nearer than they are lies in front of them, the rest behind
+    zones     whoever has walked up against the edge of the ground beside a thing to look at stands in its zone
 """
 from __future__ import annotations
 
@@ -142,6 +143,21 @@ def whole():
     say(seam < side * 1.6 + .002, f"whole: where two pictures of the road meet it is {seam:.4f} off, beside that {side:.4f}")
 
 
+def fronts():
+    """The depth of the nearest front piece at every place of the picture, two texels a game px (9999 = none there)."""
+    zmin = np.full((L.H * 2, L.W * 2), 9999.0, np.float32)
+    M = np.load(L.OUT / "pieces.npz")
+    for k, p in enumerate(json.load(open(L.OUT / "pieces.json"))):
+        m = M[f"p{k}"]
+        full = np.zeros((L.H * 4 + 64, L.W * 4 + 64), bool)
+        y, x = max(p["y"], 0), max(p["x"], 0)
+        m = m[y - p["y"]:, x - p["x"]:]
+        full[y:y + m.shape[0], x:x + m.shape[1]] = m > 127
+        q = full[:L.H * 4, :L.W * 4][::2, ::2]
+        zmin[q] = np.minimum(zmin[q], p["z"])
+    return zmin
+
+
 def occlusion(step=9):
     nm = cut.names()
     w = cut.where()[::2, ::2]                                    # two texels a game px
@@ -153,16 +169,7 @@ def occlusion(step=9):
     up = np.zeros(ids.shape, np.float32)
     up[on] = P[:, 1] - L.height(P[:, 0], P[:, 2])
     flat = np.isin(ids, [k for k, v in nm.items() if v.startswith(cut.SKIP)])
-    zmin = np.full(ids.shape, 9999.0, np.float32)
-    M = np.load(L.OUT / "pieces.npz")
-    for k, p in enumerate(json.load(open(L.OUT / "pieces.json"))):
-        m = M[f"p{k}"]
-        full = np.zeros((L.H * 4 + 64, L.W * 4 + 64), bool)
-        y, x = max(p["y"], 0), max(p["x"], 0)
-        m = m[y - p["y"]:, x - p["x"]:]
-        full[y:y + m.shape[0], x:x + m.shape[1]] = m > 127
-        q = full[:L.H * 4, :L.W * 4][::2, ::2]
-        zmin[q] = np.minimum(zmin[q], p["z"])
+    zmin = fronts()
     x, z, mid, _ = floor.region()
     iz, ix = np.nonzero(mid)
     k = (iz % step == 0) & (ix % step == 0)
@@ -188,8 +195,15 @@ def occlusion(step=9):
         f"hidden by something farther; the worst place {worst[0]:.1%} at column {worst[1][0]}, z {worst[1][1]}")
 
 
+def zones():
+    g = floor.region()
+    rows = [(r[0], spots.strip(r, g, 90)) for r in spots.LOOK + [spots.LIE_DOWN]]
+    left = [f"{n} leaves {max(w):.0f} units free" for n, w in rows if max(w) > 10]
+    say(not left, f"zones: {len(rows)} of them, " + (", ".join(left) or "none leaves a strip") + " along the edge")
+
+
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ("files", "windows", "whole", "occlusion"):
+    for name in sys.argv[1:] or ("files", "windows", "whole", "occlusion", "zones"):
         globals()[name]()
     print("all as it should be" if not bad else f"{len(bad)} WRONG")
     sys.exit(bool(bad))

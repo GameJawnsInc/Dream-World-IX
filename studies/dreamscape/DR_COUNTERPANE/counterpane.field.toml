@@ -211,7 +211,7 @@ close = { zone = [[-3322, -1835], [-3386, -1771], [-3477, -1771], [-3541, -1835]
 prompt = "Somebody small is asleep here.\nThere is room for one more."
 trigger = "action"
 # >>>> where one lies down (written by make/wire.py: do not edit between these marks)
-zone = [[8103, -1840], [8443, -1840], [8443, -1640], [8103, -1640]]
+zone = [[8103, -1920], [8443, -1920], [8443, -1560], [8103, -1560]]
 # <<<< where one lies down
 
   [[choice.options]]                      # all awake -> all asleep

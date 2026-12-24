@@ -76,17 +76,34 @@ night`, `finish`, `below`, `near`, `assemble`, `wire`.
 
 To look at it without the game: `play.py` (single windows, `--tour` for every place in both nights) and `film.py` (the whole walk
 as a film). They read the shipped files and take motion and timing from the kit's own modules. The people in them are cloth
-dolls, not the game's models.
+dolls, not the game's models. The film's labels are set in Figtree and Caprasimo (open fonts), as `out/fonts/text.ttf`, `name.ttf` and
+`title.ttf`; without them it takes a plain one.
 
 ## What has been checked, and what that is worth
 
 `python3 checks.py` (a minute), on the files that ship: no window anywhere in either night with a hole in it; the quilt below shows
 through the hole and nowhere else; no layer ever shows the edge where it was cut off; the parts laid together are the picture they
-came from; nobody is drawn over something nearer or behind something farther. 255 overlays, one fewer than the engine can hold.
+came from; nobody is drawn over something nearer or behind something farther; whoever has walked up against the edge beside a thing to
+look at stands in its zone. 255 overlays, one fewer than the engine can hold.
 `ff9mapkit lint` has two warnings, both meant: the one left behind stands where the player lay down, and the mage stands where the
 new hat will be. The deploy was rehearsed against a stand-in for the game folder, twice in a row, with other fields in it.
 
 All of that says the files agree with each other and with what the engine's source says. It does not say it looks right.
+
+## The showcase page
+
+`page/` is the source of a page that shows the field to people who do not have it: one can walk the road in a browser, change the
+night, pull the layers apart and hear the tune. `make/page.py` writes the rest of it from the shipped files into `out/page/`, which is
+what gets published (30 MB, most of it the film):
+
+```bash
+python3 clay.py 812 42 1072 420 48                  # the unpainted stretch, two minutes, once
+python3 page.py                                     # after film.py and music.py; under a minute
+python3 pagetest.py 3.2                             # nine moments of the page's player against play.py
+```
+
+`page/field.js` draws the field's own layers with the motion, light and film tables of the kit, tick by tick; it has no rule of its own.
+Walking in it did show faults of the field: zones that ended twenty units short of the quilt's edge, and a lamp one missed by a step.
 
 ## First playtest
 

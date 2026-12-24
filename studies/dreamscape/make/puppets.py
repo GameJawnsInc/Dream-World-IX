@@ -182,7 +182,7 @@ def cook(st, m, w=None, up=0.0):
 
 
 #          who       builder   facings, each with the steps it is needed in: "w" two steps, "s" standing, "u" looking up
-DOLLS = dict(dreamer=(dreamer, {204: "wsu", 52: "ws", 0: "swu", 128: "suw", 224: "s", 160: "su", 32: "su", 96: "s", 164: "s"}),
+DOLLS = dict(dreamer=(dreamer, {204: "wsu", 52: "ws", 0: "swu", 128: "suw", 224: "sw", 160: "suw", 32: "suw", 96: "sw", 164: "s"}),
              mage=(mage, {24: "s", 52: "s", 204: "s"}),
              cook=(cook, {206: "s", 52: "s", 24: "s"}))
 
