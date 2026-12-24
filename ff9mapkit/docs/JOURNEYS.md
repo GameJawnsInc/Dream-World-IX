@@ -526,8 +526,10 @@ What the kit does with the files above, for whoever wants to know what is in a m
   other ids, and `import-chain --name-prefix` keeps forks apart.
 - **Story flags.** Campaigns get their numbers from [8712, 14664), from the bottom up, `flags_per_field` for every room.
   The campaigns of one journey lie end to end. The next journey starts at the next step of 1024, so the one before it can
-  grow. When a file has more rooms than there are numbers, a row with an `entry` shares those of another one, and
-  `lint-journey` says which. Stories that the hub remembers never share: the check refuses the file.
+  grow. A campaign of a story that names another `flag_base` than 8712 in its `campaign.toml` keeps it, while nothing
+  else in the file has those numbers. When a file has more rooms than there are numbers, a row with an `entry` shares
+  those of another one, and `lint-journey` says which. Stories that the hub remembers never share: the check refuses the
+  file.
 - **The hub's memory.** 14 bytes for the hub and 14 for each story, below flag 14664, and one byte that says which story
   the player is in. Only the hub sets that byte. A room of a story looks at it before it does anything, which is why the
   same room also works without the hub. The layout is at the top of `ff9mapkit/home.py`.

@@ -732,19 +732,26 @@ class Home:
     def _clears(self, j: Journey, story: _home.Story) -> _home.Clears:
         """What a run of story ``j`` leaves in the save: its campaigns' own flags, the numbers and saved tables that
         their rooms name themselves, and for a slice of the real game the game's flags too. A flag that the file names
-        for all of its campaigns belongs to none of them, and stays."""
+        for all of its campaigns belongs to none of them, and stays. So does one among the campaigns' own that only the
+        rooms of another story name."""
+        others = [f for f in self.plans if f not in j.campaigns]
         spans = [self.windows[f][:2] for f in j.campaigns]
-        bits = {i for f in j.campaigns for i, who in self.flag_uses.get(f, {}).items()
-                if is_safe_custom(i) and any(not auto for auto, _who in who)}
-        bits -= {b for lo, hi in spans for b in range(lo, hi + 1)} | set(self.flag_names.values())
+        within = {b for lo, hi in spans for b in range(lo, hi + 1)}
+
+        def named(folders) -> set:
+            return {i for f in folders for i, who in self.flag_uses.get(f, {}).items()
+                    if is_safe_custom(i) and any(not auto for auto, _who in who)}
+        for_all, own = set(self.flag_names.values()), named(j.campaigns)
+        used = own.union(*(self.flag_uses.get(f, {}) for f in j.campaigns))
+        keep = within & (for_all | named(others) - used)
 
         def tables(folders) -> set:
             return {tid for f in folders for _room, _name, tid, _v in _campaign.member_persistent_tables(*self.plans[f])}
         mine = tables(j.campaigns)
         if mine:                                     # one that another story keeps too is no more this one's to empty
-            mine -= tables(f for f in self.plans if f not in j.campaigns)
-        return _home.Clears(tuple(spans if story.resume else [_home.GAME_FLAGS, *spans]), tuple(sorted(bits)),
-                            tuple(sorted(mine)))
+            mine -= tables(others)
+        return _home.Clears(tuple(spans if story.resume else [_home.GAME_FLAGS, *spans]),
+                            tuple(sorted(own - within - for_all)), tuple(sorted(mine)), tuple(sorted(keep)))
 
 
 def _words_of(manifest: JourneyManifest) -> dict:
@@ -846,7 +853,11 @@ def _flag_windows(journeys, plans: dict) -> dict:
     :data:`FIRST_SAFE_FLAG` for the first journey. Every further journey gets numbers of its own too while there are any
     below the kit's own flags -- a room can lead back to the hub, and then one save holds both stories. A journey that
     no longer fits starts again at the bottom, on numbers another one uses, and :func:`lint_manifest` says so. Only a
-    journey that is too big by itself ends past :func:`_ceiling`, which is an error there."""
+    journey that is too big by itself ends past :func:`_ceiling`, which is an error there.
+
+    A campaign of a STORY that names a ``flag_base`` of its own keeps it while nothing else has those numbers: its rooms
+    name flags that lie around them, and a build of it alone uses them. In a row with an ``entry`` it does not count, and
+    never did: saves of such a journey hold the numbers laid out here."""
     ceiling = _ceiling(journeys)
     together: dict = {}                               # folder -> every campaign that some journey plays beside it
     for j in journeys:
@@ -854,11 +865,21 @@ def _flag_windows(journeys, plans: dict) -> dict:
             together.setdefault(folder, set()).update(j.campaigns)
     windows: dict = {}
     end = FIRST_SAFE_FLAG
+
+    def free(lo, size) -> bool:
+        return lo + size <= ceiling and all(hi < lo or lo + size <= first for first, hi, _k in windows.values())
+
     for j in journeys:
         new = _unplaced(j, plans, windows)
         span = {f: max(1, len(plans[f][0].members)) * max(1, plans[f][0].flags_per_field) for f in new}
-        at = next((lo for lo in (_next_step(end, FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
-                   if lo + sum(span.values()) <= ceiling), None)
+        for folder in new if j.card is not None else ():
+            lo, k = plans[folder][0].flag_base, plans[folder][0].flags_per_field
+            if lo > FIRST_SAFE_FLAG and free(lo, span[folder]):
+                windows[folder] = (lo, lo + span.pop(folder) - 1, k)
+        new = [f for f in new if f in span]
+        size = sum(span.values())
+        at = next((lo for step in _FLAG_STEPS for lo in range(_next_step(end, FIRST_SAFE_FLAG, step), ceiling, step)
+                   if free(lo, size)), None)
         for folder in new:
             if at is not None:
                 lo, at = at, at + span[folder]

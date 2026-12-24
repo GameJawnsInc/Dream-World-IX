@@ -499,6 +499,20 @@ def test_a_second_start_clears_what_the_first_one_left(tmp_path):
     assert e.run(behavior.persist_forget(6004880) + room).vec[6004880] == [3, 4]
 
 
+def test_a_start_leaves_the_numbers_that_another_story_names(tmp_path):
+    """A room may name a flag that lies among those the file gives another campaign: the Workspace numbers a chest from the
+    campaign's own flag_base. Only this story's are put back; one that both use is reported, and counts as this one's."""
+    chest = '\n[[chest]]\npos = [0, -300]\nitem = ["Potion", 1]\nflag = {}\n'
+    _aerie(tmp_path, extra={"YARD": chest.format(8730)})
+    well = _village(tmp_path) / "WELL" / "WELL.field.toml"
+    well.write_text(well.read_text(encoding="utf-8") + chest.format(8720) + chest.format(8730), encoding="utf-8")
+    m = journey.load_journeys(_write(tmp_path, ROWS + '\n[[flag]]\nname = "for_all"\nindex = 8740\n'))
+    h = journey.Home(m, journey.load_campaign_plans(m))
+    clears = h.place("aerie", 6000).story.clears
+    assert h.windows["aerie"][:2] == (8712, 8903) and clears.keep == (8720, 8740)
+    assert clears.all_bits() == [*(i for i in range(8712, 8904) if i not in (8720, 8740)), 11000]
+
+
 def test_a_slice_of_the_game_starts_anew_and_says_so(tmp_path):
     cdir = _aerie(tmp_path, '\n[journey]\nscenario = 2600\n')
     p = _write(tmp_path, '[[journey]]\ncampaigns = ["aerie"]\n')

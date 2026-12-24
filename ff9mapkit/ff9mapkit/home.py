@@ -156,13 +156,14 @@ class Story:
 class Clears:
     """What a start puts back: whole ``spans`` of story flags (``(first, last)``, the campaigns' windows), single
     ``bits`` (numbers a room names itself), and the saved ``tables`` its rooms keep (``[[behavior.table]] persist``, by
-    id), which fill themselves with their first values again."""
+    id), which fill themselves with their first values again. ``keep`` = numbers in the spans that somebody else owns."""
     spans: tuple = ()
     bits: tuple = ()
     tables: tuple = ()
+    keep: tuple = ()
 
     def all_bits(self) -> list:
-        return sorted({b for lo, hi in self.spans for b in range(lo, hi + 1)} | set(self.bits))
+        return sorted(({b for lo, hi in self.spans for b in range(lo, hi + 1)} | set(self.bits)) - set(self.keep))
 
 
 @dataclass(frozen=True)

@@ -120,6 +120,22 @@ def test_starting_over_asks_once_more(tmp_path):
     assert (g.at, g["Global.UInt16[0]"], g.flags(11000)) == (6000, 300, [1])
 
 
+def test_one_story_begun_or_begun_again_keeps_what_was_done_in_the_other(tmp_path):
+    """The chest that the village's room numbers itself has a number among those the first story of the file gets."""
+    path = _two(tmp_path)
+    well = tmp_path / "village" / "WELL" / "WELL.field.toml"
+    well.write_text(well.read_text(encoding="utf-8") + '\n[[chest]]\npos = [0, -300]\nitem = "Potion"\nflag = 8720\n',
+                    encoding="utf-8")
+    g = _play(path).talk(VILLAGE)
+    g["Global.Bit[8720]"] = g["Global.Bit[8725]"] = 1
+    g.enter(HUB_ID, 0).talk(AERIE, "Begin")
+    assert (g.at, g.flags(8720, 8725)) == (6000, [1, 0])
+    g.enter(HUB_ID, 0).talk(AERIE, "Start over", "Yes, start over")
+    assert (g.at, g.flags(8720)) == (6000, [1])
+    g.enter(HUB_ID, 0).talk(VILLAGE, "Start over", "Yes, start over")
+    assert (g.at, g.flags(8720)) == (6100, [0])
+
+
 def test_a_finished_story_is_marked_in_the_menu(tmp_path):
     g = _play(_two(tmp_path)).talk(AERIE, "Begin").enter(HUB_ID, home.END_ENTRANCE + 3)
     assert g["Global.Int16[2]"] == 3

@@ -19,10 +19,11 @@ from .test_journeystart import _campaign, _script, _write
 F, T = FIRST_SAFE_FLAG, journey.TEXT_BLOCK_BASE
 
 
-def _laid_out(*journeys, **rooms):
-    """``{campaign: (first flag, first block)}`` for journeys written as ``"a b"``, and rooms per campaign."""
-    js = [NS(campaigns=j.split(), card=None, number=i + 1) for i, j in enumerate(journeys)]
-    plans = {f: (NS(members=[None] * n, flags_per_field=64), None) for f, n in rooms.items()}
+def _laid_out(*journeys, own=(), stories=False, **rooms):
+    """``{campaign: (first flag, first block)}`` for journeys written as ``"a b"``, and rooms per campaign. ``own`` = the
+    ``flag_base`` that a campaign.toml names; ``stories`` = the rows have no ``entry``."""
+    js = [NS(campaigns=j.split(), card=stories or None, number=i + 1) for i, j in enumerate(journeys)]
+    plans = {f: (NS(members=[None] * n, flags_per_field=64, flag_base=dict(own).get(f, F)), None) for f, n in rooms.items()}
     flags, blocks = journey._flag_windows(js, plans), journey._text_block_windows(js, plans)
     for f, (lo, hi, _k) in flags.items():
         assert hi - lo + 1 == rooms[f] * 64
@@ -65,6 +66,31 @@ def test_a_campaign_in_two_journeys_has_one_window_and_keeps_clear_of_both():
     got = _laid_out("a s", "s b", a=50, s=20, b=40)
     a, s, b = ((got[f][0], got[f][0] + n * 64 - 1) for f, n in (("a", 50), ("s", 20), ("b", 40)))
     assert _apart(a, s) and _apart(s, b) and not _apart(a, b)        # b has no numbers left, and never plays with a
+
+
+def test_a_campaign_of_a_story_keeps_the_numbers_that_its_own_file_names():
+    """Its rooms name flags around them, and a save that it made alone holds them."""
+    rooms = dict(a=3, b=2, c=1)
+    got = _laid_out("a", "b", "c", own={"a": F + 1700}, stories=True, **rooms)
+    assert [got[f][0] - F for f in "abc"] == [1700, 0, 1024]              # the next one is laid out as if it were not there
+    assert _laid_out("b", "a", "c", own={"a": F + 1700}, stories=True, **rooms) == {
+        "b": (F, T), "a": (F + 1700, T + 100), "c": (F + 1024, T + 200)}
+
+
+@pytest.mark.parametrize("base, why", [(F + 64, "the first campaign has them"), (F - 8, "the game's own"),
+                                       (KIT_STANDING_FLOOR - 100, "the hub's memory"), (F, "what every file says")])
+def test_numbers_that_are_not_free_are_not_kept(base, why):
+    assert _laid_out("a", "b", own={"b": base}, stories=True, a=3, b=2)["b"][0] == F + 1024, why
+
+
+def test_what_is_laid_out_goes_round_the_numbers_that_a_campaign_kept():
+    got = _laid_out("a", "b", "c d", own={"a": F + 100}, stories=True, a=20, b=2, c=1, d=1)
+    assert [got[f][0] - F for f in "abcd"] == [100, 2048, 3072, 3072 + 64]
+
+
+def test_a_row_with_an_entry_is_laid_out_as_it_always_was():
+    """Whatever flag_base its campaigns name: saves of a journey that is installed hold these numbers."""
+    assert _laid_out("a b", own={"b": F + 1700}, a=3, b=1) == {"a": (F, T), "b": (F + 192, T + 3)}
 
 
 # ---------------------------------------------------------------- what is installed
