@@ -1812,6 +1812,41 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_new_hub(args: argparse.Namespace) -> int:
+    """A hub for stories of your own, as the app's New Journey makes it: a journeys.toml with a row for each of them, and
+    the room that is the hub (:func:`ff9mapkit.journey.new_hub`)."""
+    from pathlib import Path
+    from . import journey, pack
+    root = Path(args.dir)
+
+    def seen_from_root(f):
+        """A folder as the file writes it. Tab completes it from where the shell is, which may be somewhere else."""
+        f, top = Path(f).parent if Path(f).name == "campaign.toml" else Path(f), root.resolve()
+        there = root / f if (root / f / "campaign.toml").is_file() else f
+        return there.resolve().relative_to(top) if there.resolve().is_relative_to(top) else f
+
+    try:
+        folders = iter(journey.story_folders(root, [seen_from_root(f) for story in args.story for f in story]))
+        stories = [{"campaigns": [next(folders) for _ in story]} for story in args.story]
+        new = journey.new_hub(hub_name=args.name, hub_id=pack.check_custom_id(args.id, "--id"), borrow_bg=args.borrow_bg,
+                              journeys=stories)
+        path = new.write(root)
+        manifest = journey.load_journeys(path)
+    except (OSError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"created the hub {manifest.hub['name']} (field {args.id}): {path}, and its room {root / new.room}")
+    for j in manifest.journeys:
+        print(f"  story: {j.name}  ({', '.join(j.campaigns)})")
+    rest = [f for f in journey.campaigns_below(root) if not any(f in j.campaigns for j in manifest.journeys)]
+    if rest:
+        print(f"  not in it: {', '.join(rest)}. For a story of its own, add to journeys.toml:  [[journey]]  "
+              f"campaigns = [\"{rest[0]}\"]")
+    print(f"Next: a [journey] table in its campaign.toml says how a story starts, and a door with to = \"hub\" leads back "
+          f"(docs/JOURNEYS.md).\nThen: ff9mapkit lint-journey {path}\n      ff9mapkit deploy-journey {path} --newgame hub --apply")
+    return 0
+
+
 def _cmd_convert_journey(args: argparse.Namespace) -> int:
     """Turn a journeys.toml whose rows say how each story starts into one whose campaigns say it, with the hub as a room.
     DRY-RUN unless ``--apply``: this rewrites the author's own files."""
@@ -10988,6 +11023,18 @@ def build_parser() -> argparse.ArgumentParser:
                          "[camera] borrow to it (needs the install + UnityPy)")
     aj.add_argument("--force", action="store_true", help="re-extract the camera even if already cached")
     aj.set_defaults(func=_cmd_assemble_journey)
+
+    nh = sub.add_parser("new-hub", help="make a hub for your stories: a journeys.toml, and the room where the player picks "
+                        "one and comes back to")
+    nh.add_argument("dir", help="the folder that holds the folders of your campaigns")
+    nh.add_argument("--name", required=True, help="the hub's name; its room gets a folder of that name")
+    nh.add_argument("--story", nargs="+", action="append", default=[], metavar="FOLDER",
+                    help="a story: the folder of its campaign, or of several, the one it starts in first. Repeat it for each "
+                         "story")
+    nh.add_argument("--id", type=int, default=4600, help="the hub's field id (default 4600)")
+    nh.add_argument("--borrow-bg", default=None, dest="borrow_bg", metavar="PICTURE",
+                    help="the room of the game that it looks like, from list-fields (default: Mognet Central)")
+    nh.set_defaults(func=_cmd_new_hub)
 
     cj = sub.add_parser("convert-journey", help="make the hub a home: move how each story starts from the journeys.toml "
                         "into its campaign ([journey]), and the generated hub into a room of yours. Shows what it would "
