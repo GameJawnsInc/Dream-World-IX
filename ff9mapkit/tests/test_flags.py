@@ -184,11 +184,12 @@ def test_lock_margin_byte_is_named_bit_by_bit():
 def test_readmail_payload_hole_is_named():
     """The payload band's stock-clear hole (bytes 1074-1078; the 2026-09-24 sweep of 818 field, 13 world
     and 562 battle .eb found no access at any width) is not payload scratch: bytes 1074-1075 are the kit's
-    save-backed OUTPOST word, the rest is clear. Both keep the band's reservation."""
+    save-backed OUTPOST word, bit 8608 its journey start, the rest is clear. All keep the band's reservation."""
     from ff9mapkit.battle.deathrules import OUTPOST_BYTE
     word = range(OUTPOST_BYTE * 8, OUTPOST_BYTE * 8 + 16)
     assert {flags.bit_region(b).name for b in word} == {"deathrules_outpost_word"}
-    assert {flags.bit_region(b).name for b in range(1076 * 8, 1079 * 8)} == {"readmail_payload_hole"}
+    assert flags.JOURNEY_START_FLAG == 1076 * 8 and flags.bit_region(1076 * 8).name == "journey_start"
+    assert {flags.bit_region(b).name for b in range(1076 * 8 + 1, 1079 * 8)} == {"readmail_payload_hole"}
     assert flags.bit_region(1074 * 8 - 1).name == flags.bit_region(1079 * 8).name == "mognet_readmail_payload"
     assert all(flags.is_reserved(b) for b in range(flags.READMAIL_PAYLOAD_LO, flags.READMAIL_PAYLOAD_HI + 1))
 

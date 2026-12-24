@@ -5,15 +5,21 @@ and dropped set_flags, set_words, party_add and party_remove. The same file gave
 what it had left out. All pure: hand-written campaigns, no game install."""
 from __future__ import annotations
 
+import struct
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, hub, journey, journeystart
+from ff9mapkit import build, campaign, eblint, flags, hub, journey, journeystart
 from ff9mapkit.campaign import CampaignPlan, Member
 from ff9mapkit.cli import main
+from ff9mapkit.config import ModLayout
+from ff9mapkit.content import choice, region
+from ff9mapkit.eb import EbScript
 from ff9mapkit.flags import FIRST_SAFE_FLAG
+
+from ._ebengine import Engine
 
 HUB = ('[hub]\nname = "H"\nid = 4500\narea = 21\nborrow_bg = "GRGR_MAP420_GR_CEN_0"\ncamera = "c.bgx"\n'
        'player_spawn = [404, 127]\nnarrator_pos = [600, 127]\n\n')
@@ -167,6 +173,151 @@ def test_the_hubs_in_this_repo_lint_as_they_did(path):
     if not (REPO / path).is_file():
         pytest.skip("not in this checkout")
     assert journey.lint_manifest(journey.load_journeys(REPO / path)) == ([], [])
+
+
+# ---------------------------------------------------------------- New Game straight into the first room
+def _script(body: bytes) -> bytes:
+    """A one-function event script whose Main_Init is ``body``."""
+    head = bytearray(0x80)
+    head[:2], head[3] = b"EV", 1
+    code = bytes([0, 1]) + struct.pack("<HH", 0, 4) + body
+    return bytes(head) + struct.pack("<HHBBH", 8, len(code), 0, 0, 0) + code
+
+
+def _enter(eb: bytes, save: Engine) -> dict:
+    """Walk into the room whose script is ``eb``: run its Main_Init on ``save``. What the save holds afterwards."""
+    script = EbScript.from_bytes(eb)
+    func = script.entry(0).func_by_tag(0)
+    save.run(script.data[func.abs_start:func.abs_end])
+    return {"party": set(save.party), **{k: v for k, v in save.scalars.items() if k.startswith("Global.")}}
+
+
+START = journeystart.Start(2600, [{"flag": 8720, "value": 1}], [{"byte": 297, "value": 1}], ["vivi", "steiner"], ["garnet"])
+ROOM = ('[field]\nid = 30000\nname = "FIRST"\narea = 11\ntext_block = 1073\n\n[camera]\npitch = 45\n\n[walkmesh]\n'
+        'quad = [[-1000, -100], [1000, -100], [1000, -1000], [-1000, -1000]]\n\n[player]\nspawn = [0, -300]\n')
+
+
+def _built(tmp_path, monkeypatch, start, *, forked, body=b"\x04"):
+    """The first room's script as a build ships it, for a forked room or one from scratch."""
+    toml = tmp_path / "first.field.toml"
+    toml.write_text(ROOM + ('\n[verbatim_eb]\nbin = "d.bin"\ndonor = 300\n' if forked else ""), encoding="utf-8")
+    (tmp_path / "d.bin").write_bytes(_script(body))
+    monkeypatch.setattr(build, "build_script", lambda *a, **k: _script(body))      # needs the game's blank room
+    project = build.FieldProject.load(toml)
+    project.journey_start = start
+    out = tmp_path / "mod"
+    build.build_mod([project], out, mod_name="FF9CustomMap")
+    ebs = {p.read_bytes() for p in out.rglob("EVT_FIRST.eb.bytes")}
+    assert len(ebs) == 1 and ModLayout(out).eb_path("us", "EVT_FIRST.eb.bytes").is_file()
+    return ebs.pop()
+
+
+@pytest.mark.parametrize("forked", [False, True])
+def test_the_first_room_sets_the_start_once(tmp_path, monkeypatch, forked):
+    """It was the room's own [startup] / [party], which run at EVERY entry: walking back in put the story back to its
+    first beat, and undid whatever the player had done with the party."""
+    eb = _built(tmp_path, monkeypatch, journeystart.option(START), forked=forked)
+    assert eblint.lint_eb(eb) == []
+    save = Engine()                                                      # New Game clears the save's variables
+    save.party = {0, 2}
+    assert _enter(eb, save) == {"party": {0, 1, 3}, "Global.UInt16[0]": 2600, "Global.UInt16[297]": 1,
+                                "Global.Bit[8720]": 1, f"Global.Bit[{flags.JOURNEY_START_FLAG}]": 1}
+    save.party = {0, 2}                                                  # the player plays on, and walks back in
+    save.scalars.update({"Global.UInt16[0]": 2660, "Global.UInt16[297]": 7, "Global.Bit[8720]": 0})
+    assert _enter(eb, save) == {"party": {0, 2}, "Global.UInt16[0]": 2660, "Global.UInt16[297]": 7,
+                                "Global.Bit[8720]": 0, f"Global.Bit[{flags.JOURNEY_START_FLAG}]": 1}
+
+
+def test_the_room_gets_the_bytes_the_hubs_menu_row_runs(tmp_path, monkeypatch):
+    p = _write(tmp_path, FULL_ROW + JOURNEY_FLAG)
+    m = journey.load_journeys(p)
+    journey.generate_hub(p, out_path=tmp_path / "hub.field.toml")
+    row = {k: v for k, v in _options(tmp_path / "hub.field.toml")[0].items() if k not in ("text", "warp", "entrance")}
+    start = journeystart.option(journey.starting_state(m.journeys[0], {}, journey.manifest_flag_names(m))[0])
+    eb = _built(tmp_path, monkeypatch, start, forked=False)
+    assert choice.option_body(row) in eb and len(choice.option_body(row)) > 40
+
+
+def test_the_start_runs_before_the_rooms_own(tmp_path, monkeypatch):
+    """As it does through the hub, where the pick is over before the room loads."""
+    own = region.set_var(region.GLOB_UINT16, 0, 2610)
+    eb = _built(tmp_path, monkeypatch, journeystart.option(START), forked=True, body=own + b"\x04")
+    assert _enter(eb, Engine())["Global.UInt16[0]"] == 2610
+
+
+@pytest.mark.parametrize("forked", [False, True])
+def test_a_room_with_no_start_is_built_as_before(tmp_path, monkeypatch, forked):
+    assert _built(tmp_path, monkeypatch, None, forked=forked) == _script(b"\x04")
+
+
+SEEDED = ('[[journey]]\nid = "{0}"\ncampaigns = ["{1}"]\nentry = {{ campaign = "{1}", field = "A1" }}\n'
+          '[journey.seed]\nscenario = {2}\nparty = ["Vivi"]\n\n')
+
+
+def test_only_new_game_into_the_first_room_puts_the_start_in_it(tmp_path):
+    _campaign(tmp_path, "ca", 6000, ["A1", "A2"])
+    m = journey.load_journeys(_write(tmp_path, SEEDED.format("a", "ca", 2600)))
+    for newgame in ("none", "hub"):
+        plan = journey.build_deploy_plan(m, newgame=newgame)
+        assert [s.start for s in plan.campaign_steps] == [None], newgame
+    step, = journey.build_deploy_plan(m, newgame="entry").campaign_steps
+    assert step.start == journeystart.Start(2600, party_add=["Vivi"]) and step.seed_blocks is None
+
+
+def test_a_campaign_two_journeys_start_in_gives_each_its_own(tmp_path):
+    """It was built with the first journey's start in its first room, so the second journey began as the first."""
+    _campaign(tmp_path, "ca", 6000, ["A1", "A2"])
+    m = journey.load_journeys(_write(tmp_path, SEEDED.format("day", "ca", 2600) + SEEDED.format("night", "ca", 7000)))
+    step, = journey.build_deploy_plan(m, newgame="hub").campaign_steps
+    assert step.start is None and step.is_entry
+    assert [r.set_scenario for r in journey.manifest_to_hub_spec(m).journeys] == [2600, 7000]
+    assert journey.lint_manifest(m) == ([], [])
+
+
+def test_the_new_game_files_of_two_journeys(tmp_path):
+    """Each file exists once for the whole hub: the first journey's stands, one only the second writes is kept, and
+    the lint says so."""
+    _campaign(tmp_path, "ca", 6000, ["A1"])
+    body = SEEDED.format("day", "ca", 1) + 'inventory = [["Potion", 5]]\n'
+    second = SEEDED.format("night", "ca", 2) + ('inventory = [["Ether", 1]]\nequipment = [{ character = "Vivi" }]\n'
+                                                '[[journey.tuning.character]]\ncharacter = "Vivi"\nmagic = 50\n')
+    m = journey.load_journeys(_write(tmp_path, body.replace("\n\ninv", "\ninv") + second.replace("\n\ninv", "\ninv")))
+    step, = journey.build_deploy_plan(m).campaign_steps
+    assert step.seed_blocks == {"start_inventory": {"items": [["Potion", 5]]}, "equipment": [{"character": "Vivi"}],
+                                "player_csv": {"character": [{"character": "Vivi", "magic": 50}]}}
+    said = [w for w in journey.lint_manifest(m)[1] if "only one of them counts" in w]
+    assert len(said) == 1 and "'day', 'night' each set [journey.seed] start_inventory" in said[0]
+
+
+@pytest.mark.parametrize("room, says", [
+    ("[startup]\nscenario = 2610\n", "every time it is entered"),
+    ("[startup]\nscenario = 2610\nonce = 8900\n", "the first time it is entered"),
+    ('[startup]\nscenario = "Dali"\n', "story "),
+    ('[party]\nremove = ["vivi"]\n', "no Vivi in the party"),
+])
+def test_a_first_room_that_overrides_the_start_is_reported(tmp_path, room, says):
+    _campaign(tmp_path, "ca", 6000, ["A1", "A2"], extra={"A1": room})
+    m = journey.load_journeys(_write(tmp_path, SEEDED.format("a", "ca", 7000)))
+    errors, warnings = journey.lint_manifest(m)
+    said = [w for w in warnings if "its first room A1 sets its own starting state" in w]
+    assert errors == [] and len(said) == 1 and says in said[0], warnings
+
+
+@pytest.mark.parametrize("room", ["", "[startup]\nscenario = 7000\n", '[startup]\nflags = [{ flag = 8800 }]\n',
+                                  '[party]\nadd = ["vivi", "quina"]\n'])
+def test_a_first_room_that_agrees_is_not(tmp_path, room):
+    _campaign(tmp_path, "ca", 6000, ["A1", "A2"], extra={"A1": room})
+    assert journey.lint_manifest(journey.load_journeys(_write(tmp_path, SEEDED.format("a", "ca", 7000)))) == ([], [])
+
+
+def test_replaced():
+    a = journeystart.Start(2600, [{"flag": 1, "value": 1}, {"flag": 2, "value": 1}], [{"byte": 236, "value": 3}],
+                           ["Vivi"], ["Garnet"])
+    b = journeystart.Start(2610, [{"flag": 1, "value": 0}, {"flag": 2, "value": 1}], [{"byte": 236, "value": 0}],
+                           ["dagger"], [1])
+    assert journeystart.replaced(a, b) == ["story 2610, not 2600", "flag 1 = 0, not 1", "word 236 = 0, not 3",
+                                           "no Vivi in the party", "Garnet in the party"]
+    assert journeystart.replaced(a, journeystart.Start()) == journeystart.replaced(journeystart.Start(), b) == []
 
 
 # ---------------------------------------------------------------- the words for it

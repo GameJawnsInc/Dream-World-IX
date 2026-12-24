@@ -529,29 +529,18 @@ def validate_ids(plan: CampaignPlan):
 
 
 def apply_seed_blocks(raw: dict, blocks: dict) -> None:
-    """Merge story-flags capstone blocks (``startup`` / ``party`` / ``start_inventory`` / ``equipment``) AND a
-    journey ``[journey.tuning]`` bundle (``player_csv``) into a member's ``FieldProject.raw`` IN PLACE -- additive
-    (scenario replaces, flags + party-adds union, the bag / equipment lists replace, the player CSV blocks EXTEND).
-    The journey assembler's levers (:func:`ff9mapkit.journey.seed_to_field_blocks` /
-    :func:`ff9mapkit.journey.tuning_to_field_blocks` produce ``blocks``) seed a journey's ENTRY member without
-    rewriting its forked field.toml on disk, so the fork stays clean and a re-deploy is idempotent. Empty
-    ``blocks`` -> no mutation (byte-identical build)."""
+    """Merge a journey's MOD-WIDE New Game blocks -- ``start_inventory`` / ``equipment`` from ``[journey.seed]`` and the
+    ``player_csv`` bundle from ``[journey.tuning]`` -- into a member's ``FieldProject.raw`` IN PLACE (the bag / equipment
+    lists replace, the player CSV blocks EXTEND). They ride the ENTRY member because its build writes those files
+    (:func:`ff9mapkit.journey.seed_to_field_blocks` / :func:`ff9mapkit.journey.tuning_to_field_blocks` produce
+    ``blocks``); its field.toml on disk is never rewritten, so the fork stays clean and a re-deploy is idempotent. Empty
+    ``blocks`` -> no mutation (byte-identical build).
+
+    The journey's STORY STATE (scenario, flags, words, party) is not merged here, and must not be: a room's
+    ``[startup]`` runs at every entry, so the story went back to its first beat each time the player walked back into
+    the first room. The hub's pick sets it, or :func:`build_campaign` ``journey_start`` sets it once."""
     if not blocks:
         return
-    if "startup" in blocks:
-        su = raw.setdefault("startup", {})
-        if "scenario" in blocks["startup"]:
-            su["scenario"] = blocks["startup"]["scenario"]
-        if blocks["startup"].get("flags"):
-            su["flags"] = list(su.get("flags", [])) + list(blocks["startup"]["flags"])
-        if blocks["startup"].get("reveal_markers"):
-            su["reveal_markers"] = list(su.get("reveal_markers", [])) + list(blocks["startup"]["reveal_markers"])
-    if "party" in blocks:
-        add = list(raw.setdefault("party", {}).get("add", []))
-        for m in blocks["party"].get("add", []):
-            if m not in add:
-                add.append(m)
-        raw["party"]["add"] = add
     if "start_inventory" in blocks:
         raw["start_inventory"] = blocks["start_inventory"]
     if "equipment" in blocks:
@@ -578,7 +567,7 @@ def _remap_text_blocks(projects, base: int) -> dict:
 
 
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
-                   flag_base=None, seed_blocks=None, text_block_base=None, extra_flag_names=None,
+                   flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, extra_flag_names=None,
                    allow_reflow=False, newgame=False, game=None) -> dict:
     """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
     ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
@@ -595,11 +584,12 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     journey run together -- they must not clobber each other's bits; :mod:`ff9mapkit.journey`). Applied
     before lint, so the per-member auto-flag blocks + the safe-band checks both use the override.
 
-    ``seed_blocks`` (the journey ``[journey.seed]`` capstone + ``[journey.tuning]``): a dict of ``startup``/
-    ``party``/``start_inventory``/``equipment``/``player_csv`` blocks merged into the ENTRY member's project
-    before build (:func:`apply_seed_blocks`) -- so the journey boots at its seeded beat/party AND its mod-global
-    player tuning (the ``.eb`` + CSV channels) without rewriting the forked entry field.toml. ``None`` -> no
-    seeding."""
+    ``seed_blocks``: a journey's mod-wide New Game blocks (``start_inventory``/``equipment``/``player_csv``), merged
+    into the ENTRY member's project before build (:func:`apply_seed_blocks`). ``None`` -> none.
+
+    ``journey_start``: a journey's starting state (a RESOLVED :class:`ff9mapkit.journeystart.Start`) for the ENTRY
+    member to set itself, ONCE per save (:func:`ff9mapkit.build._apply_journey_start`). Only for New Game straight into
+    that room: through the hub, the pick sets it before the room loads. ``None`` -> the room sets nothing."""
     from .build import FieldProject, build_mod
     campaign_path = Path(campaign_path)
     manifest_dir = campaign_path.parent
@@ -660,13 +650,11 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     # to define a safe-band flag (a named [[flag]] is campaign-unique by name), so chests can't alias.
     # the entry member's project (by member index) -> precise non-entry lint for the mod-global new-game blocks
     entry_project = next((projects[i] for i, m in enumerate(plan.members) if m.name == plan.entry_name), None)
-    if seed_blocks and entry_project is not None:        # the journey [journey.seed] capstone, on the entry only
+    if entry_project is not None:                        # the journey's parts that the ENTRY room's build carries
         apply_seed_blocks(entry_project.raw, seed_blocks)
-        # the seed can introduce flag NAMES (a journey-global [[flag]] or a campaign-shared one) into the entry's
-        # [startup] AFTER FieldProject.load already resolved the on-disk names -> resolve again so the seeded
-        # names become indices too (idempotent: an already-resolved int passes through). Else build.validate
-        # rejects the seeded `flags = [{flag = "<name>"}]` as "unknown flag name".
-        resolve_project_flags(entry_project.raw, extra_names=campaign_names)
+        if journey_start is not None and not journey_start.is_empty:
+            from .journeystart import option as _start_option
+            entry_project.journey_start = _start_option(journey_start)
     from . import newgame as _newgame
     _newgame.clear_override(out)                         # a dist carries the New Game entry only when THIS build
     #                                                      asks for it: a stale one from an earlier --newgame build

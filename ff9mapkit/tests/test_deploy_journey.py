@@ -79,12 +79,12 @@ def test_cli_registers_both_deploy_commands(tmp_path, monkeypatch):
         assert not (tmp_path / "deploy").exists()
 
 
-def _fake_apply(tmp_path, monkeypatch):
+def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
     """Run ``_apply_journey`` with every builder and installer faked; returns the kwargs each step was given."""
     from types import SimpleNamespace as NS
     from ff9mapkit import build, campaign, journey, newgame
-    seen = {"campaigns": [], "order": []}
-    monkeypatch.setattr(campaign, "build_campaign", lambda *a, **k: None)
+    seen = {"campaigns": [], "order": [], "built": []}
+    monkeypatch.setattr(campaign, "build_campaign", lambda *a, **k: seen["built"].append(k))
     monkeypatch.setattr(journey, "manifest_flag_names", lambda m: {})
     monkeypatch.setattr(journey, "generate_hub", lambda *a, **k: {"spec": NS(camera="c.bgx")})
     monkeypatch.setattr(journey, "preflight_collisions", lambda *a, **k: NS(has_blockers=False))
@@ -105,10 +105,12 @@ def _fake_apply(tmp_path, monkeypatch):
         seen["wire"] = (target, k)
         return {"ok": True, "revert": None}
     monkeypatch.setattr(newgame, "wire_from_stock", fake_wire)
-    steps = [NS(folder=f, campaign_path=tmp_path / f / "campaign.toml", flag_base=8712, seed_blocks=None,
-                text_block_base=None, mod_folder=f"FF9CustomMap-{f}", id_lo=6000, id_hi=6001) for f in ("one", "two")]
-    plan = NS(folder_conflicts=[], hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps,
-              entry_field_id=6000, folder_names=["FF9CustomMap-hub"], links=[], id_ranges=[])
+    steps = [journey.CampaignDeployStep(folder=f, campaign_path=tmp_path / f / "campaign.toml", flag_base=8712,
+                                        mod_folder=f"FF9CustomMap-{f}", id_lo=lo, id_hi=lo + 1, members=2,
+                                        is_entry=f == "one", start=entry_start if f == "one" else None)
+             for f, lo in (("one", 6000), ("two", 6010))]
+    plan = journey.JourneyDeployPlan(hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps, links=[],
+                                     bare_entries=[], folder_conflicts=[], entry_field_id=6000)
     manifest = NS(hub={"name": "H"}, path=tmp_path / "journeys.toml")
     said = []
     rc, _rev = deploy._apply_journey(manifest, plan, game=tmp_path, newgame="entry", hub_out=None,
@@ -133,3 +135,30 @@ def test_new_game_can_read_the_rooms_this_deploy_installed(tmp_path, monkeypatch
     target, k = _fake_apply(tmp_path, monkeypatch)["wire"]
     assert target == 6000 and k["mod_folder"] == "FF9CustomMap-hub"
     assert k["also"] == ["FF9CustomMap-one", "FF9CustomMap-two"]
+
+
+def test_the_first_room_is_built_with_the_start_new_game_skips(tmp_path, monkeypatch):
+    from ff9mapkit.journeystart import Start
+    start = Start(scenario=2600)
+    assert [k["journey_start"] for k in _fake_apply(tmp_path, monkeypatch, entry_start=start)["built"]] == [start, None]
+
+
+@pytest.mark.parametrize("single", [None, ""])
+def test_new_game_into_the_opening_of_two_journeys_is_refused_first(tmp_path, monkeypatch, single):
+    """It was refused in step 4 of 4: after every campaign, the links and the hub were installed."""
+    from ff9mapkit import campaign, journey
+
+    def built(*_a, **_k):
+        raise AssertionError("something was built")
+    monkeypatch.setattr(campaign, "build_campaign", built)
+    monkeypatch.setattr(journey, "generate_hub", built)
+    p = tmp_path / "journeys.toml"
+    p.write_text('[hub]\nname = "H"\nid = 4500\narea = 21\nborrow_bg = "X"\ncamera = "c.bgx"\n\n'
+                 '[[journey]]\nid = "a"\nentry = 4100\n\n[[journey]]\nid = "b"\nentry = 4200\n', encoding="utf-8")
+    game = tmp_path / "game"
+    game.mkdir()
+    for apply in (True, False):
+        report = deploy.deploy_journey(p, game=game, apply=apply, newgame="entry", single_folder=single,
+                                       backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
+        assert report["rc"] == 2 and not report["ok"], apply
+    assert not list(game.iterdir()) and not (tmp_path / "b").exists() and not (tmp_path / "r").exists()

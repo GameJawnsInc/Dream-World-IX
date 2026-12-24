@@ -867,6 +867,36 @@ def _run_links(plan, game, stamp, *, backups_dir, reverts_dir, mod_folder_overri
     return str(rev), ok
 
 
+def _newgame_landing(plan, newgame) -> "tuple[int | None, str, str | None]":
+    """``(field id, what it is, why not)`` for ``newgame`` = none | hub | entry. Asked BEFORE a file is touched: a
+    choice the manifest cannot serve was refused in the last step, with every folder already installed."""
+    if newgame == "hub":
+        return plan.hub_field_id, "the hub menu", None
+    if newgame == "entry":
+        if plan.entry_field_id is None:
+            return None, "", ("newgame='entry' starts New Game in the first room of THE journey, and this file has "
+                              "more than one (or none) -- use newgame='hub' and let the player pick")
+        return plan.entry_field_id, "the opening, no menu", None
+    return None, "", None
+
+
+def _start_skipped(plan, newgame) -> "str | None":
+    """What to say when New Game goes straight into a room this deploy does not build: nothing sets the starting
+    state there. (A campaign's own first room is built to set it: ``build_deploy_plan(newgame="entry")``.)"""
+    if newgame != "entry" or not plan.starts or any(s.start is not None for s in plan.campaign_steps):
+        return None
+    return (f"New Game goes straight into field {plan.entry_field_id}, which this deploy does not build, so nothing "
+            f"sets the journey's starting state ({next(iter(plan.starts.values()))}). Use --newgame hub, or put it in "
+            f"that room's own [startup] / [party].")
+
+
+def _say_start(plan, newgame, out) -> None:
+    """Under the manual steps: where the starting state comes from, for whoever tests with a warp."""
+    if plan.starts and newgame != "entry":
+        out("   (The hub's menu sets a journey's starting state as you pick it: warping straight to a first room "
+            "skips it.)")
+
+
 def _single_folder_name(manifest, single_folder) -> str:
     """The one merged ``FF9CustomMap-*`` folder name: an explicit ``single_folder`` if non-empty, else derived
     from the hub name (distinct from any campaign's own folder)."""
@@ -921,7 +951,7 @@ def _install_hub(hub_toml, hub_id, hub_folder, game, *, backups_dir, reverts_dir
 
 def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, reverts_dir, out, err,
                    allow_reflow=False):
-    """The ONE-SHOT in-game deploy: each campaign (seeded entry) -> links -> hub -> New Game, with ONE unified
+    """The ONE-SHOT in-game deploy: each campaign -> links -> hub -> New Game, with ONE unified
     revert. Returns ``(rc, unified_revert_path_or_None)``."""
     import tempfile
 
@@ -939,6 +969,10 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         return 2, None
     if plan.hub_field_id is None:
         err("ABORT: the manifest has no [hub] id to deploy New Game into.")
+        return 2, None
+    target, what, problem = _newgame_landing(plan, newgame)
+    if problem:
+        err(f"ABORT (no game files touched): {problem}.")
         return 2, None
 
     hub_name = manifest.hub.get("name") if manifest.hub else None
@@ -977,12 +1011,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     built: dict = {}
     for s in plan.campaign_steps:
         dist = s.campaign_path.parent / "dist"
-        seednote = f" + seed {s.seed_blocks}" if s.seed_blocks else ""
+        seednote = f" + New Game files {s.seed_blocks}" if s.seed_blocks else ""
         out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             text_block_base=s.text_block_base, extra_flag_names=J.manifest_flag_names(manifest),
-                             allow_reflow=allow_reflow)
+                             journey_start=s.start, text_block_base=s.text_block_base,
+                             extra_flag_names=J.manifest_flag_names(manifest), allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1041,12 +1075,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     _flush()
 
     # (4) OPTIONALLY point New Game at this journey -- into the SAME dedicated hub folder. SINGLE-OWNER, opt-in.
-    if newgame in ("hub", "entry"):
-        if newgame == "entry" and plan.entry_field_id is None:
-            return _abort("newgame='entry' needs a SINGLE-journey manifest (a multi-journey hub has no single "
-                          "opening -- use newgame='hub').")
-        target = plan.hub_field_id if newgame == "hub" else plan.entry_field_id
-        what = "the hub menu" if newgame == "hub" else "the opening, no menu"
+    if target is not None:
         out(f"\n=== 4. New Game -> {what} (field {target}, folder {hub_folder}) ===")
         res = _ng.wire_from_stock(game, target, mod_folder=hub_folder,
                                   also=[s.mod_folder for s in plan.campaign_steps], backups_dir=backups_dir,
@@ -1079,6 +1108,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
             f"PLAYTEST. (The hub still exists; reach it via ~ -> Warp {plan.hub_field_id}.)")
     else:
         out(f"3. Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST.")
+    _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)
 
@@ -1122,6 +1152,10 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     if plan.hub_field_id is None:
         err("ABORT: the manifest has no [hub] id to deploy New Game into.")
         return 2, None
+    target, what, problem = _newgame_landing(plan, newgame)
+    if problem:
+        err(f"ABORT (no game files touched): {problem}.")
+        return 2, None
     folder = _single_folder_name(manifest, single_folder)
     stamp = _stamp()
     live_root = Path(game) / folder
@@ -1148,8 +1182,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         out(f"  building {s.folder} (flag_base {s.flag_base}) -> {dist}")
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             text_block_base=s.text_block_base, extra_flag_names=J.manifest_flag_names(manifest),
-                             allow_reflow=allow_reflow)
+                             journey_start=s.start, text_block_base=s.text_block_base,
+                             extra_flag_names=J.manifest_flag_names(manifest), allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1164,9 +1198,10 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         return 2, None
     out(f"  all {len(built)} campaign(s) + the hub build OK")
 
-    # (1) MERGE every dist (+ the hub) into one merged dist (entry campaign LAST so its start-state wins).
-    entry_step = next((s for s in plan.campaign_steps if s.seed_blocks), None) or (
-        plan.campaign_steps[0] if plan.campaign_steps else None)
+    # (1) MERGE every dist (+ the hub) into one merged dist, the campaign a journey starts in LAST: its New Game files
+    #     win (the one that sets them, when journeys start in several).
+    entry_step = next((s for s in plan.campaign_steps if s.seed_blocks), None) \
+        or next((s for s in plan.campaign_steps if s.is_entry), None)
     entry_dist = built.get(entry_step.folder) if entry_step else None
     all_dists = [hub_dist] + [built[s.folder] for s in plan.campaign_steps]
     merged = tmp / "merged"
@@ -1253,11 +1288,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         return _abort("a cross-campaign link did not apply (see !! above)")
 
     # (4) OPTIONAL New Game -> the merged folder (single-owner).
-    if newgame in ("hub", "entry"):
-        if newgame == "entry" and plan.entry_field_id is None:
-            return _abort("newgame='entry' needs a SINGLE-journey manifest (use newgame='hub').")
-        target = plan.hub_field_id if newgame == "hub" else plan.entry_field_id
-        what = "the hub menu" if newgame == "hub" else "the opening, no menu"
+    if target is not None:
         out(f"\n=== 4. New Game -> {what} (field {target}, folder {folder}) ===")
         res = _ng.wire_from_stock(game, target, mod_folder=folder, backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
@@ -1281,11 +1312,11 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         out(f"   This journey uses field ids {lo}..{hi} -- REMOVE any OTHER custom-field folder in that range "
             f"(incl. this journey's OLD per-campaign folders, now superseded).")
     out("2. RELAUNCH once -- the new ids only register on a fresh launch.")
-    if newgame in ("hub", "entry"):
-        tgt = plan.hub_field_id if newgame == "hub" else plan.entry_field_id
-        out(f"3. New Game lands on field {tgt}; PLAYTEST.")
+    if target is not None:
+        out(f"3. New Game lands on field {target}; PLAYTEST.")
     else:
         out(f"3. Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.")
+    _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)
 
@@ -1316,8 +1347,11 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
             err("  error:", e)
         return report
 
-    plan = J.build_deploy_plan(manifest)
+    plan = J.build_deploy_plan(manifest, newgame=newgame)
     out(J.render_journey_plan(manifest))
+    skipped = _start_skipped(plan, newgame)
+    if skipped:
+        out("  warn:", skipped)
     game = game if game is not None else _game_or_none()
 
     if apply:
@@ -1345,6 +1379,10 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
         return report
 
     # --- dry-run: the playbook ---
+    problem = _newgame_landing(plan, newgame)[2]
+    if problem:                                     # what --apply would refuse, the dry run refuses too
+        err(f"--apply would stop here: {problem}.")
+        return report
     hub_o = hub_out or str((jpath.parent / "hub.field.toml"))
     out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath)))
     if single_folder is not None:

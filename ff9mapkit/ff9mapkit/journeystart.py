@@ -58,6 +58,15 @@ class Start:
         return self.scenario is None and not (self.flags or self.words or self.party_add or self.party_remove)
 
 
+def option(start: Start) -> dict:
+    """``start`` (resolved) as the keys of a ``[[choice]]`` option: what the hub room's menu row holds beside its warp.
+    A room that applies it with no menu (:func:`ff9mapkit.build._apply_journey_start`) compiles these same keys, so the
+    two ways in leave the same save."""
+    keys = {"set_scenario": start.scenario, "set_flags": start.flags, "set_words": start.words,
+            "party_add": start.party_add, "party_remove": start.party_remove}
+    return {k: v for k, v in keys.items() if v not in (None, [])}
+
+
 # ---------------------------------------------------------------- reading (the types; a wrong one raises ``error``)
 def whole(value, what: str, error=ValueError) -> "int | None":
     """``value`` as a whole number, ``None`` staying ``None``. A quoted number is taken, as it always was; a bool, a
@@ -180,6 +189,25 @@ def resolve(start: Start, *, called=ROW, flag_names=None, custom=None) -> "tuple
             else:
                 out.append(who)
     return Start(start.scenario, flags, words, party["party_add"], party["party_remove"]), bad
+
+
+def replaced(start: Start, room: Start) -> list:
+    """What of ``start`` does not survive the first room: ``room`` is what that room's own ``[startup]`` / ``[party]``
+    writes when it loads, which is after the pick. One phrase per value that ends up different (both RESOLVED)."""
+    out = []
+    if None not in (start.scenario, room.scenario) and start.scenario != room.scenario:
+        out.append(f"story {room.scenario}, not {start.scenario}")
+    for key, index, what in (("flags", "flag", "flag"), ("words", "byte", "word")):
+        theirs = {r[index]: r["value"] for r in getattr(room, key)}
+        for at, value in {r[index]: r["value"] for r in getattr(start, key)}.items():
+            if theirs.get(at, value) != value:
+                out.append(f"{what} {at} = {theirs[at]}, not {value}")
+    in_start, in_room = ({k: {_party.resolve_member(n) for n in getattr(x, k)} for k in ("party_add", "party_remove")}
+                         for x in (start, room))
+    name = _party.CHAR_OLD_INDEX.get
+    out += [f"no {name(i, i)} in the party" for i in sorted(in_start["party_add"] & in_room["party_remove"])]
+    out += [f"{name(i, i)} in the party" for i in sorted(in_start["party_remove"] & in_room["party_add"])]
+    return out
 
 
 def describe(start: Start) -> str:

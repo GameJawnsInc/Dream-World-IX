@@ -395,6 +395,9 @@ class FieldProject:
     # authored flag indices).
     flag_base: int | None = None
     flags_per_field: int = 64    # width of this member's flag block -> the overflow guard's choice cap
+    # A journey's starting state, for the room New Game goes STRAIGHT into (set by campaign.build_campaign): the keys
+    # of the hub menu row that would have set it (journeystart.option). None => the hub sets it, or there is none.
+    journey_start: dict | None = None
     # The authored file this project was loaded from (None when constructed from a dict, as tests
     # and generators do). lint_unknown_keys re-reads it to check what the USER typed, pre-merge.
     toml_path: Path | None = None
@@ -8308,6 +8311,20 @@ def _apply_startup(project: FieldProject, eb: bytes) -> bytes:
     return _startup.inject_startup(eb, presets, sc, words, byte_writes, once, always_words)
 
 
+def _apply_journey_start(project: FieldProject, eb: bytes) -> bytes:
+    """The journey's starting state at the very top of Main_Init, run ONCE per save (``flags.JOURNEY_START_FLAG``).
+
+    Only for New Game straight into a journey's first room (``project.journey_start``). Every other way in passes the
+    hub, whose menu row sets the same state before its warp -- so this compiles that row's own keys, and runs before
+    anything the room does, its own ``[startup]`` included, exactly as if the menu had been there. ONCE, because the
+    room is also walked back into: an unguarded start there puts the story back to its first beat at every return."""
+    if not project.journey_start:
+        return eb
+    from .eb import edit as _ebedit
+    body = _choice.option_body(project.journey_start)
+    return _ebedit.insert_in_function(eb, 0, 0, 0, _startup.once_body(body, _flags.JOURNEY_START_FLAG))
+
+
 def _apply_party(project: FieldProject, eb: bytes, warnings: list | None = None) -> bytes:
     """Prepend the ``[party]`` add/remove sequence to Main_Init (party MEMBERSHIP -- who's in the menu/battle;
     decoupled from who you control). Shared by :func:`build_script` (synthesize) AND the verbatim-`.eb` path in
@@ -13394,6 +13411,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
             if carry_plan:
                 from .content import textcarry as _textcarry
                 suffix = _textcarry.carried_mes_body(carry_plan, lang)
+        eb = _apply_journey_start(project, eb)                  # LAST, so it runs FIRST (both paths meet here)
         layout.eb_path(lang, f"EVT_{project.name}.eb.bytes").write_bytes(eb)
         mes_parts[lang] = (base, inplace, suffix)
         _shipped_ebs.append(eb)

@@ -38,12 +38,14 @@ class Engine:
     """Just enough of EBin to run Main_Init / adjust bodies: 0x05 expression statements, the 0x01 /
     0x02 jumps, the vector store with the ENGINE's write rules (index == Count APPENDS; index 0 on a
     missing id CREATES; anything else on a missing/short vector is DROPPED), size writes (grow
-    zero-fills, shrink truncates, negative ignored, missing id creates), and Global/Map scalars.
-    Every other opcode is a no-op. const() is signed 16-bit, const4() is 26-bit sign-extended."""
+    zero-fills, shrink truncates, negative ignored, missing id creates), Global/Map scalars, and who is in the
+    ``party`` (B_PARTYADD / RemoveParty, ``CharacterOldIndex`` ids). Every other opcode is a no-op.
+    const() is signed 16-bit, const4() is 26-bit sign-extended."""
 
     def __init__(self, vectors=None):
         self.vec = {k: list(v) for k, v in (vectors or {}).items()}
         self.scalars: dict = {}
+        self.party: set = set()
 
     # -- references -----------------------------------------------------------------------------
     def _read(self, x):
@@ -110,6 +112,11 @@ class Engine:
                 val, ref = self._read(st.pop()), st.pop()
                 self._write(ref, val)
                 st.append(val)
+            elif tok == "B_PARTYADD":                # EventEngine.partyadd (:769): 1 = the four places are taken
+                who = self._read(st.pop())
+                full = who not in self.party and len(self.party) >= 4
+                self.party |= set() if full else {who}
+                st.append(int(full))
             else:
                 b, a = self._read(st.pop()), self._read(st.pop())
                 if tok in _ARITH:
@@ -140,6 +147,8 @@ class Engine:
                 if last == 0:
                     pc = D.jump_target(ins)
                     continue
+            elif ins.op == 0xDD:                     # RemoveParty
+                self.party.discard(ins.imm(0))
             pc = ins.end
         return self
 

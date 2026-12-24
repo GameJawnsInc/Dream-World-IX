@@ -28,9 +28,11 @@ sys.path[:0] = [str(KIT), str(KIT / "tests")]
 WORK = Path(tempfile.mkdtemp(prefix="journey-probe-"))
 os.environ["HOME"] = os.environ["LOCALAPPDATA"] = str(WORK / "home")      # never the user's own prefs or caches
 
-from ff9mapkit import build as B, campaign as C, cli, deploy as D, hub as H, journey as J, pack  # noqa: E402
+from _ebengine import Engine                                                                       # noqa: E402
+from ff9mapkit import build as B, campaign as C, cli, deploy as D, hub as H, journey as J, newgame as N, pack  # noqa: E402
 from ff9mapkit.config import LANGS, ModLayout                                                     # noqa: E402
-from ff9mapkit.content import startup as S                                                        # noqa: E402
+from ff9mapkit.content import choice                                                              # noqa: E402
+from ff9mapkit.eb import EbScript                                                                 # noqa: E402
 
 HUB = '''[hub]
 name = "PROBE_HUB"
@@ -80,8 +82,9 @@ def fake_game(where: Path) -> Path:
 
 
 @contextlib.contextmanager
-def stand_in_builds():
-    """Swap only the byte-producing builds: a room's script and dialogue say whose they are."""
+def stand_in_builds(*, rooms=True):
+    """Swap only the byte-producing builds: a room's script and dialogue say whose they are. ``rooms=False``: the
+    campaigns build for real, only the hub (whose camera comes from the game) is a stand-in."""
     def build_campaign(campaign_path, out=None, *, text_block_base=None, **_):
         campaign_path, out = Path(campaign_path), Path(out)
         plan = C.load_campaign(campaign_path)
@@ -104,15 +107,19 @@ def stand_in_builds():
         (out / "ModDescription.xml").write_text("<Mod/>")
         return {}
 
-    def build_mod(_projs, out, **_):                                       # the hub: one registration, no assets
+    def build_mod(projs, out, **k):                                        # the hub: one registration, no assets
+        if projs != [None]:
+            return saved[1][2](projs, out, **k)
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "DictionaryPatch.txt").write_text("FieldScene 5900 21 PROBE_HUB GRGR 5900\n")
         return {}
 
     real_load = B.FieldProject.load
     saved = [(C, "build_campaign", C.build_campaign), (B, "build_mod", B.build_mod),
-             (J, "generate_hub", J.generate_hub), (D, "_install_hub", D._install_hub)]
-    C.build_campaign, B.build_mod = build_campaign, build_mod
+             (J, "generate_hub", J.generate_hub), (D, "_install_hub", D._install_hub),
+             (N, "wire_from_stock", N.wire_from_stock)]
+    C.build_campaign, B.build_mod = build_campaign if rooms else C.build_campaign, build_mod
+    N.wire_from_stock = lambda *a, **k: {"ok": True, "revert": None}
     J.generate_hub = lambda *a, **k: {"spec": SimpleNamespace(camera="camera_hub.bgx")}
     D._install_hub = lambda *a, **k: None
     B.FieldProject.load = staticmethod(lambda p, *a, **k: None if Path(p).name == "hub.field.toml"
@@ -138,6 +145,33 @@ def install(man, root: Path, *, single: bool):
         else:
             (rc, _), _p = quiet(D._apply_journey, man, plan, **kw)
     return rc, "\n".join(said), game, plan
+
+
+def fork(d: Path, room: str) -> None:
+    """Make a room of a campaign made here a fork of a room whose script does nothing, so it builds without the game."""
+    from test_eblint import _eb
+    p = next(d.rglob(f"{room.lower()}.field.toml"))
+    (p.parent / "donor.bin").write_bytes(_eb(b"\x04"))
+    p.write_text(p.read_text(encoding="utf-8") + '\n[verbatim_eb]\nbin = "donor.bin"\ndonor = 300\n', encoding="utf-8")
+
+
+def walk_in(root: Path, room: str, newgame: str):
+    """Install the journeys of ``root`` for real, New Game wired to ``newgame``. Returns what walking into ``room`` runs."""
+    game = fake_game(root / f"via-{newgame}")
+    with stand_in_builds(rooms=False):
+        report, said = quiet(D.deploy_journey, root / "journeys.toml", game=game, apply=True, newgame=newgame,
+                             hub_out=root / "hub.field.toml", backups_dir=game.parent / "backups",
+                             reverts_dir=game.parent / "reverts")
+    assert report["ok"], said
+    eb = EbScript.from_bytes(next(game.rglob(f"EVT_{room}.eb.bytes")).read_bytes())
+    f = eb.entry(0).func_by_tag(0)
+    return lambda save: save.run(eb.data[f.abs_start:f.abs_end])
+
+
+def pick(man, row: int) -> Engine:
+    """New Game, then row ``row`` of the hub's menu: the save as the first room finds it."""
+    opt = tomllib.loads(H.render_hub_field_toml(J.manifest_to_hub_spec(man)))["choice"][0]["options"][row]
+    return Engine().run(choice.option_body({k: v for k, v in opt.items() if k not in ("text", "warp", "entrance")}))
 
 
 def wrong_rooms(game: Path, order, owner) -> "tuple[list, list, int]":
@@ -213,32 +247,43 @@ def seed_drop(root):
     return bool(lost), f"lint errors {len(errors)}; gen-hub writes {kept['gen-hub']}, assemble-journey loses {lost}"
 
 
+STORY, FLAG = "Global.UInt16[0]", "Global.Bit[8720]"
+
+
 def rewind(root):
     """A2. A journey's starting state when the player walks back into the first room."""
-    from _ebengine import Engine
-    blocks = J.seed_to_field_blocks(J._seed_from({"scenario": 100, "flags": [{"flag": 8720, "value": 0}]}))
-    su = blocks["startup"]
-    body = S.startup_body([(f["flag"], f["value"]) for f in su["flags"]], scenario=su["scenario"],
-                          once_flag=su.get("once"))
-    e = Engine()
-    e.run(body)
-    e.scalars["Global.UInt16[0]"], e.scalars["Global.Bit[8720]"] = 900, 1         # the player plays on
-    e.run(body)                                                                   # ... and comes back
-    now = (e.scalars["Global.UInt16[0]"], e.scalars["Global.Bit[8720]"])
-    return now != (900, 1), f"story counter 900 and a set flag become {now[0]} and {now[1]} on the way back in"
+    fork(campaign(root, "alpha", 6000, ["A1"]), "A1")
+    man = journeys(root, '\n[[journey]]\nid = "a"\nname = "A"\ncampaigns = ["alpha"]\nentry = { campaign = "alpha", '
+                         'field = "A1" }\n  [journey.seed]\n  scenario = 100\n  flags = [{ flag = 8720, value = 0 }]\n')
+    said, bad = [], False
+    for newgame, how in (("hub", "through the hub"), ("entry", "straight into the room")):
+        enter, save = walk_in(root, "A1", newgame), pick(man, 0) if newgame == "hub" else Engine()
+        enter(save)
+        first = save.scalars.get(STORY)
+        save.scalars.update({STORY: 900, FLAG: 1})                                # the player plays on
+        enter(save)                                                               # ... and comes back
+        now = (save.scalars[STORY], save.scalars[FLAG])
+        bad = bad or first != 100 or now != (900, 1)
+        said.append(f"{how}: the story starts at {first}; coming back at 900 with a flag set gives {now[0]} and {now[1]}")
+    return bad, "; ".join(said)
 
 
 def shared_campaign(root):
     """A5. One campaign offered twice, with two different starts."""
-    campaign(root, "alpha_one", 6000, ["A1"])
-    campaign(root, "alpha_two", 6100, ["A2"])
+    fork(campaign(root, "alpha_one", 6000, ["A1"]), "A1")
+    fork(campaign(root, "alpha_two", 6100, ["A2"]), "A2")
     row = ('\n[[journey]]\nid = "{i}"\nname = "{i}"\ncampaigns = [{c}]\n'
            'entry = {{ campaign = "alpha_one", field = "A1" }}\n  [journey.seed]\n  scenario = {s}\n  party = [{p}]\n')
     man = journeys(root, row.format(i="normal", c='"alpha_one", "alpha_two"', s=100, p='"Zidane", "Vivi"')
                    + row.format(i="plus", c='"alpha_one"', s=5000, p='"Freya", "Steiner"'))
     errors, _w = J.lint_manifest(man)
-    beats = [s.seed_blocks["startup"]["scenario"] for s in J.build_deploy_plan(man).campaign_steps if s.seed_blocks]
-    return 5000 not in beats, f"lint errors {len(errors)}; starts asked for: 100 and 5000; starts installed: {beats}"
+    enter, beats = walk_in(root, "A1", "hub"), []
+    for i in range(2):
+        save = pick(man, i)
+        enter(save)
+        beats.append((save.scalars.get(STORY), sorted(save.party)))
+    return beats != [(100, [0, 1]), (5000, [3, 4])], (f"lint errors {len(errors)}; starts asked for: 100 with Zidane and "
+                                                      f"Vivi, 5000 with Freya and Steiner; got (story, party): {beats}")
 
 
 def own_campaigns(root):

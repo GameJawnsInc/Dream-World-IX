@@ -91,10 +91,14 @@ def startup_body(presets, scenario=None, words=(), byte_writes=(), once_flag=Non
     for idx, val in presets:
         out += _region.set_var(_region.GLOB_BOOL, int(idx), 1 if val else 0)
     if out and once_flag is not None:
-        out = _region.if_block(
-            _region.cond_eq(_region.GLOB_BOOL, int(once_flag), 0),
-            out + _region.set_var(_region.GLOB_BOOL, int(once_flag), 1))
+        out = once_body(out, once_flag)
     return out
+
+
+def once_body(body: bytes, flag: int) -> bytes:
+    """``if (Bit[flag] == 0) { body; Bit[flag] = 1 }`` -- ``body`` runs once per save (New Game clears the bits)."""
+    return _region.if_block(_region.cond_eq(_region.GLOB_BOOL, int(flag), 0),
+                            body + _region.set_var(_region.GLOB_BOOL, int(flag), 1))
 
 
 def inject_startup(eb, presets, scenario=None, words=(), byte_writes=(), once_flag=None,

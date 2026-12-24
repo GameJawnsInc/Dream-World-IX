@@ -984,19 +984,16 @@ def test_worldmap_warp_body_carries_field_and_entrance():
     assert b"\x04\x00" in body                                # entrance 4 (D8:2 i16)
 
 
-# ---- [journey.seed] capstone (scenario/party -> entry .eb; inventory/equipment -> global CSV) ----------
+# ---- [journey.seed] inventory/equipment -> the mod-wide New Game CSVs (the story state: test_journeystart.py) ----
 def test_seed_to_field_blocks():
     seed = journey.JourneySeed(scenario=2600, party=["Zidane", "Vivi", "Steiner"],
                                raw={"scenario": 2600, "party": ["Zidane", "Vivi", "Steiner"],
                                     "flags": [{"flag": 8712, "value": 1}],
                                     "inventory": [["Potion", 5]],
                                     "equipment": [{"character": "Vivi", "weapon": "Mage Masher"}]})
-    b = journey.seed_to_field_blocks(seed)
-    assert b["startup"]["scenario"] == 2600
-    assert b["startup"]["flags"] == [{"flag": 8712, "value": 1}]
-    assert b["party"] == {"add": ["Vivi", "Steiner"]}                 # Zidane dropped (New Game seeds slot 0)
-    assert b["start_inventory"] == {"items": [["Potion", 5]]}
-    assert b["equipment"] == [{"character": "Vivi", "weapon": "Mage Masher"}]
+    assert journey.seed_to_field_blocks(seed) == {                    # and no [startup] / [party]: a room runs those
+        "start_inventory": {"items": [["Potion", 5]]},                # at EVERY entry
+        "equipment": [{"character": "Vivi", "weapon": "Mage Masher"}]}
 
 
 def test_seed_to_field_blocks_empty():
@@ -1006,16 +1003,16 @@ def test_seed_to_field_blocks_empty():
 
 def test_apply_seed_blocks_merges():
     raw = {"field": {"id": 6000}, "party": {"add": ["Vivi"]}}
-    campaign.apply_seed_blocks(raw, {"startup": {"scenario": 2600}, "party": {"add": ["Vivi", "Steiner"]},
-                                     "start_inventory": {"items": [["Potion", 5]]}})
-    assert raw["startup"]["scenario"] == 2600
-    assert raw["party"]["add"] == ["Vivi", "Steiner"]                 # union, no duplicate
-    assert raw["start_inventory"] == {"items": [["Potion", 5]]}
+    campaign.apply_seed_blocks(raw, {"start_inventory": {"items": [["Potion", 5]]},
+                                     "equipment": [{"character": "Vivi", "weapon": "Mage Masher"}]})
+    assert raw == {"field": {"id": 6000}, "party": {"add": ["Vivi"]}, "start_inventory": {"items": [["Potion", 5]]},
+                   "equipment": [{"character": "Vivi", "weapon": "Mage Masher"}]}
 
 
-def test_apply_seed_blocks_empty_noop():
+@pytest.mark.parametrize("nothing", [{}, None])
+def test_apply_seed_blocks_empty_noop(nothing):
     raw = {"field": {"id": 1}}
-    campaign.apply_seed_blocks(raw, {})
+    campaign.apply_seed_blocks(raw, nothing)
     assert raw == {"field": {"id": 1}}
 
 
@@ -1029,15 +1026,15 @@ entry = { campaign = "ca", field = "A1" }
 [journey.seed]
 scenario = 1600
 party = ["Zidane", "Vivi"]
+inventory = [["Potion", 5]]
 [[journey.link]]
 from = { campaign = "ca", field = "A2" }
 to = { campaign = "cb", field = "B1" }
 """)
     plan = journey.build_deploy_plan(journey.load_journeys(p))
     by = {s.folder: s for s in plan.campaign_steps}
-    assert by["ca"].seed_blocks["startup"]["scenario"] == 1600
-    assert by["ca"].seed_blocks["party"] == {"add": ["Vivi"]}
-    assert by["cb"].seed_blocks is None                              # non-entry campaign: no seed
+    assert by["ca"].seed_blocks == {"start_inventory": {"items": [["Potion", 5]]}} and by["ca"].is_entry
+    assert by["cb"].seed_blocks is None and not by["cb"].is_entry    # non-entry campaign: no seed
     # single-journey manifest -> the opening entry id is exposed (the --newgame entry target = ca/A1)
     assert plan.entry_field_id is not None and by["ca"].id_lo <= plan.entry_field_id <= by["ca"].id_hi
 
@@ -1215,7 +1212,16 @@ to = { campaign = "cb", field = "B1" }
 """)
     book = journey.render_deploy_playbook(journey.load_journeys(p))
     assert "--apply`" in book                                        # the one-shot is advertised
-    assert "SEED (via --apply): scenario=1600" in book               # the entry campaign line notes the seed
+    assert "starting state (story, flags, party) is set by the hub's menu" in book
+    assert "--apply --newgame entry   # New Game -> STRAIGHT into the opening" in book
+    assert "ff9mapkit newgame 6000" not in book                      # a hand-made override would skip the start
+    assert "with --apply also" not in book                           # no New Game files in this one
+
+    p.write_text(p.read_text(encoding="utf-8").replace("scenario = 1600", 'inventory = [["Potion", 5]]')
+                 .replace('party = ["Zidane", "Vivi"]\n', ""), encoding="utf-8", newline="\n")
+    book = journey.render_deploy_playbook(journey.load_journeys(p))
+    assert "# with --apply also: start_inventory" in book and "leave out the journey's New Game items" in book
+    assert "ff9mapkit newgame 6000" in book and "set by the hub's menu" not in book
 
 
 def _game_ready():

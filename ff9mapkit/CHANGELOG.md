@@ -5,6 +5,21 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 ## [Unreleased]
 
+### Fixed — journeys and the hub
+
+- **A journey's starting state arrives whole.** `assemble-journey` and `deploy-journey` left out the `set_flags`,
+  `set_words`, `party_add` and `party_remove` of a hub row, and `gen-hub` left out `[journey.seed]`. All three now read
+  the same file the same way. `lint-journey` names a wrong value, and a key that nothing reads.
+- **Walking back into a journey's first room no longer restarts its story.** The starting state was built into that
+  room and ran at every visit, so the story went back to its first beat and the party changed back. The hub's menu now
+  sets it, once, as the player picks the journey. With `deploy-journey --newgame entry`, which skips the menu, the
+  first room sets it once per save. A save made with an older deploy gets it one last time.
+- **Two journeys can start in the same campaign with different starting states.** Both used to get the first one's.
+- `deploy-journey --newgame entry` on a file with several journeys is refused before anything is installed, and not
+  after.
+- `lint-journey` warns when a first room's own `[startup]` or `[party]` replaces what the journey sets, and when two
+  journeys give different New Game items, equipment or tuning. The game reads those once for the whole hub.
+
 ### Fixed — animation edits from Blender
 
 - **Export Model** lost the clip you edited: Blender named it "Animation", so the import could not tell which clip it

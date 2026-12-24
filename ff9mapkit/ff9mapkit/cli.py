@@ -14092,12 +14092,13 @@ def build_parser() -> argparse.ArgumentParser:
                               "+ hub, one unified revert. Default = the dry-run playbook; --apply does the install.")
     dje.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     dje.add_argument("--apply", action="store_true",
-                     help="ONE-SHOT: deploy every campaign (seeded entry) + links + the hub field, one unified "
+                     help="ONE-SHOT: deploy every campaign + links + the hub field, one unified "
                           "revert (default is a dry-run that prints the playbook). New Game is NOT touched unless "
                           "you add --newgame hub|entry.")
     dje.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
                      help="with --apply, where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
-                          "the hub via the debug menu (~). hub = the hub selector menu. entry = straight into the opening field.")
+                          "the hub via the debug menu (~). hub = the hub selector menu. entry = straight into the opening field "
+                          "of the file's ONE journey, which then sets the journey's starting state itself, once.")
     dje.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                      help="back-compat alias for --newgame hub.")
     dje.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",

@@ -44,7 +44,8 @@ from dataclasses import dataclass, field
 #   bits 8632-8711    Mognet open at any moogle with known letters) and row SENDERS (Byte[1079..1088]).
 #                     A custom flag here is CLOBBERED by ordinary play -- never allocate in either run.
 #   bits 8592-8631  = the payload hole (bytes 1074-1078), stock-clear; the kit's outpost word lives
-#                     here (battle/deathrules.py OUTPOST_BYTE = 1074, bits 8592-8607).
+#                     here (battle/deathrules.py OUTPOST_BYTE = 1074, bits 8592-8607), and then the
+#                     JOURNEY_START_FLAG (bit 8608).
 # The choice-visibility scratch sits at byte 2040 = bits 16320+, the netsync co-op cells
 # (engine-written peer presence/position, bytes 2032-2039 = bits 16256-16319) sit just below it,
 # and the [[qte]] modal scratch band (bytes 2018-2031 = bits 16144-16255, content/qte.py) just below
@@ -60,6 +61,13 @@ MOGNET_LOCK_TABLE_HI = 8503                    # the last bit that IS a lock (th
                                                # band but holds no lock: a COUNT of locks stops here
 CHEST_FLAG_LO, CHEST_FLAG_HI = MOGNET_LOCK_LO, MOGNET_LOCK_HI   # deprecated alias (the old mislabel)
 READMAIL_PAYLOAD_LO, READMAIL_PAYLOAD_HI = 8512, 8711   # stock read-mail scratch bytes 1064-1088 (reserved)
+JOURNEY_START_FLAG = 8608                      # byte 1076, bit 0: "this save has had its journey's starting
+                                               # state". Set by the first room of a journey that New Game
+                                               # goes STRAIGHT into (build._apply_journey_start), so
+                                               # walking back into that room leaves the story alone. One
+                                               # fixed bit, not one picked from the room's own block: a
+                                               # picked bit moves when the author adds a flag, and a
+                                               # moved guard runs the start again in a save under way.
 NAMEPLATE_EXPLORED_FLOOR = 16048               # bytes 2006-2017: the EXTENDED-NAMEPLATE explored words
                                                # (world/entrance.py EXTENDED_EXPLORED_RANGES -- 6 UInt16
                                                # words, one save-persistent "visited" bit per virgin
@@ -358,8 +366,12 @@ BIT_REGIONS = [
               "entry and read by the wipe-warp prologue's computed Field(). Save-backed kit state, not "
               "scratch -- it sits in the read-mail payload's stock-clear hole.", True, "a",
               "battle/deathrules.py OUTPOST_BYTE"),
-    BitRegion("readmail_payload_hole", 8608, 8631, "The rest of the read-mail payload's hole (bytes "
-              "1076-1078): stock-clear -- no field/world/battle script touches bytes 1074-1078 at any width. "
+    BitRegion("journey_start", JOURNEY_START_FLAG, JOURNEY_START_FLAG, "This save has had its journey's "
+              "starting state (story, flags, party). Set once by the first room of a journey New Game goes "
+              "straight into; a journey picked at a hub never needs it. Save-backed kit state in the "
+              "read-mail payload's stock-clear hole.", True, "a", "build._apply_journey_start"),
+    BitRegion("readmail_payload_hole", JOURNEY_START_FLAG + 1, 8631, "The rest of the read-mail payload's hole "
+              "(bytes 1076-1078): stock-clear -- no field/world/battle script touches bytes 1074-1078 at any width. "
               "Named so a write here reads as a surprise, not payload scratch; reserved with the band.",
               True, "a", "census 2026-07-19 (byte-var sweep); var sweep 2026-09-24 (every var type, bytes "
               "1074-1078, calibrated on 1073/1079)"),
@@ -367,8 +379,8 @@ BIT_REGIONS = [
               "scratch: row VARIANTS Byte[1064-1073] (bits 8512-8591) and row SENDERS Byte[1079-1088] "
               "(bits 8632-8711), whole-byte-written on every Mognet open at any moogle with known "
               "letters -- ordinary play clobbers any custom bit here. The stock-clear hole bytes "
-              "1074-1078 (bits 8592-8631) between the runs are named above (the outpost word + the "
-              "clear rest). NEVER allocate anywhere in this band.", True, "a",
+              "1074-1078 (bits 8592-8631) between the runs are named above (the outpost word, the journey "
+              "start + the clear rest). NEVER allocate anywhere in this band.", True, "a",
               "census 2026-07-19 (byte-var sweep: 1064-1073/1079-1088 are the ONLY stock byte vars >= 1046)"),
     BitRegion("qte_scratch", QTE_SCRATCH_FLOOR, COOP_CELLS_FLOOR - 1,
               "The [[qte]] modal scratch band (bytes 2018-2031: bout state, combo/points channels; "

@@ -27,7 +27,7 @@ shape -- ONE ``journeys.toml`` whose ``[[journey]]`` rows are EITHER::
     name      = "Escape to the Ice Cavern"
     campaigns = ["evil_forest", "ice_cavern"]    # ORDERED folder names (each holds a campaign.toml)
     entry     = { campaign = "evil_forest", field = "EVF_START" }   # member NAME (preferred) or raw id
-    [journey.seed]                      # == the story_flags New-Game capstone (NOT a parallel mechanism)
+    [journey.seed]                      # the save this journey starts with: the hub's menu sets it at the pick
     scenario  = 0
     party     = ["Zidane", "Vivi"]
     [[journey.link]]                    # how one campaign hands off to the next (the cross-campaign warp)
@@ -61,6 +61,7 @@ from . import pack as _pack
 from .content.startup import SCENARIO_MAX                     # noqa: F401 -- the app's dialogs read it from here
 from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END
 from .flags import collect_flag_defs as _collect_flag_defs
+from .flags import resolve_scenario as _resolve_scenario
 from .tomlcache import load_toml as _load_toml
 
 ID_LO, ID_HI = _pack.CUSTOM_ID_MIN, _pack.FIELD_ID_MAX   # custom field-id band (Int16 cap; CLAUDE.md §3)
@@ -472,10 +473,9 @@ def _start_flag_names(j: Journey, plans: dict, journey_flags=None) -> dict:
     up: its own ``[[flag]]`` rows win, then its campaign's, then the journey-wide ones. A journey through no campaign
     has only the last."""
     names = dict(journey_flags or {})
-    plan, cdir = plans.get(j.entry.campaign, (None, None)) if not j.is_bare else (None, None)
+    plan = plans.get(j.entry.campaign, (None,))[0] if not j.is_bare else None
     if plan is not None:
-        room = next((m for m in plan.members if j.entry.field in (m.name, m.new_id)), None)
-        for table in ({"flag": plan.flags}, _member_raw(plan, cdir, room) if room is not None else {}):
+        for table in ({"flag": plan.flags}, _first_room(j, plans)[1]):
             try:
                 names.update(_collect_flag_defs(table))
             except ValueError:                       # a bad table: its own lint says what is wrong with it
@@ -510,6 +510,28 @@ def starting_state(j: Journey, plans: dict, journey_flags=None) -> "tuple[_start
     seed, bad_seed = _start.resolve(j.seed.start, called=_start.SEED, flag_names=names,
                                     custom=lambda: _custom_characters(j, plans))
     return _start.join(row, seed), bad + bad_seed
+
+
+def _first_room(j: Journey, plans: dict) -> "tuple[object | None, dict]":
+    """``(member, its own file parsed)`` of the room a journey starts in; ``(None, {})`` when it is not one of a
+    campaign's (a bare row), or does not resolve."""
+    plan, cdir = plans.get(j.entry.campaign, (None, None)) if not j.is_bare else (None, None)
+    room = next((m for m in plan.members if j.entry.field in (m.name, m.new_id)), None) if plan is not None else None
+    return room, (_member_raw(plan, cdir, room) if room is not None else {})
+
+
+def _room_stamp(raw: dict, names: dict, custom) -> "_start.Start":
+    """What a room's own ``[startup]`` / ``[party]`` writes when it loads, in the shape of a journey's starting state
+    (RESOLVED; a wrong value is left out here, the room's own build names it)."""
+    su, party = (t if isinstance(t, dict) else {} for t in (raw.get("startup"), raw.get("party")))
+    beat = su.get("scenario")
+    try:
+        beat = _resolve_scenario(beat) if isinstance(beat, str) else _start.whole(beat, "[startup] scenario")
+        own = _start.from_row({"set_scenario": beat, "set_flags": su.get("flags"), "set_words": su.get("words"),
+                               "party_add": party.get("add"), "party_remove": party.get("remove")}, "the room")
+    except ValueError:
+        return _start.Start()
+    return _start.resolve(own, flag_names=names, custom=custom)[0]
 
 
 def resolve_journey(journey: Journey, plans: dict) -> ResolvedJourney:
@@ -673,6 +695,18 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
         _lint_journey(j, plans, errors, warnings, journey_flags=jflags)
+
+    # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
+    set_by: dict = {}
+    for j in manifest.journeys:
+        if not j.is_bare:                        # nothing applies them on a bare row (row_notes says so)
+            for what, value in _new_game_blocks(j).items():
+                set_by.setdefault(what, []).append((j.id, value))
+    for what, rows in set_by.items():
+        if any(value != rows[0][1] for _jid, value in rows):
+            warnings.append(f"journeys {', '.join(repr(jid) for jid, _v in rows)} each set {what}, to different "
+                            f"things. The game reads it once, at New Game, for every journey of the hub, so only one "
+                            f"of them counts. Per-journey items: an [[on_entry]] with items in each first room.")
 
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
     #     index in the safe band AND ABOVE every journey's campaign windows (so it can't collide with any
@@ -950,7 +984,18 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, *, jour
                                 f"via `exits = [...]`.")
 
     # the starting state: the same checks the hub room's own build makes, so a file that lints clean builds
-    errors.extend(f"journey {j.id!r}: {bad}" for bad in starting_state(j, plans, journey_flags)[1])
+    start, wrong = starting_state(j, plans, journey_flags)
+    errors.extend(f"journey {j.id!r}: {bad}" for bad in wrong)
+    # ...and whether it survives the first room, whose own [startup] / [party] runs after the pick
+    room, raw = _first_room(j, plans)
+    lost = _start.replaced(start, _room_stamp(raw, _start_flag_names(j, plans, journey_flags),
+                                              lambda: _custom_characters(j, plans)))
+    if lost:
+        su = raw.get("startup")
+        when = "the first time" if isinstance(su, dict) and su.get("once") is not None else "every time"
+        warnings.append(f"journey {j.id!r}: its first room {room.name} sets its own starting state {when} it is "
+                        f"entered ([startup] / [party] in its field.toml), after the journey's: the player gets "
+                        f"{'; '.join(lost)}. Take those values out of the room, or make the two agree.")
     if not j.is_bare and any(j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
         warnings.append(f"journey {j.id!r}: [journey.seed] inventory/equipment map to the MOD-GLOBAL New-Game "
                         f"CSVs (read once at New Game, SHARED across every journey of the hub) -- clean only "
@@ -958,7 +1003,7 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, *, jour
                         f"promoted to the highest folder. For PER-JOURNEY items, add an `[[on_entry]] "
                         f"items = [[\"Potion\", 5]] gil = 200 flag = <N>` block to the entry member's "
                         f"field.toml -- scripted, once-gated, baked into the entry fork's own .eb (no global "
-                        f"leak). scenario/party already seed cleanly that way.")
+                        f"leak). The story, flags and party are per journey already: its pick at the hub sets them.")
 
     # [journey.tuning] -- mod-global player/ability CSV deltas injected into the entry member at deploy
     if j.tuning:
@@ -1492,8 +1537,12 @@ class CampaignDeployStep:
     id_hi: int
     flag_base: int
     members: int
-    seed_blocks: "dict | None" = None    # the [journey.seed] capstone (entry campaign only; build_campaign seed=)
+    seed_blocks: "dict | None" = None    # the MOD-WIDE New Game files (inventory / equipment / [tuning]) of the journeys
+    #                                      that start here (entry campaign only; build_campaign seed_blocks=)
     text_block_base: int = 0             # disjoint custom text-block window base (0 => no remap); build_campaign(text_block_base=)
+    is_entry: bool = False               # a journey starts in this campaign
+    start: "_start.Start | None" = None  # the starting state its first room sets ONCE: only with New Game straight into
+    #                                      that room (build_campaign journey_start=). Otherwise the hub's pick sets it.
 
 
 @dataclass
@@ -1535,6 +1584,7 @@ class JourneyDeployPlan:
     entry_field_id: "int | None" = None   # the resolved opening entry id IF the manifest has exactly ONE
     #                                        journey (else None) -- the "New Game -> straight into the opening,
     #                                        no hub menu" target (deploy_journey.py --newgame entry)
+    starts: dict = field(default_factory=dict)   # {journey id: its starting state in words}; only the ones that have one
     hub_folder: "str | None" = None       # the DEDICATED mod folder the hub field + the New-Game override deploy
     #                                        into (FF9CustomMap-<hub token>) -- a journey-OWNED folder the user
     #                                        stacks HIGHEST, NOT the ambient deploy-time highest (which a journey
@@ -1543,27 +1593,14 @@ class JourneyDeployPlan:
 
 
 def seed_to_field_blocks(seed: "JourneySeed | None") -> dict:
-    """Translate a ``[journey.seed]`` into the story_flags New-Game capstone blocks the build already consumes
-    (``startup`` / ``party`` / ``start_inventory`` / ``equipment``) -- NO new mechanism (docs/JOURNEYS.md §4.4).
-    Returns only the blocks the seed sets (empty seed -> ``{}``). ``scenario`` + ``party`` are the
-    **per-journey-clean** levers: they bake into the entry fork's OWN ``.eb`` (no cross-journey collision).
-    ``inventory`` / ``equipment`` map to the **mod-global** New-Game CSVs (`InitialItems`/`DefaultEquipment`,
-    read once at New Game, SHARED across a hub's journeys) -- clean only for a single-journey hub; for a
-    multi-journey hub prefer scripted ``give_item`` on the entry (a follow-up). Party drops ``Zidane`` (New
-    Game already seeds slot 0)."""
-    if seed is None or seed.is_empty:
+    """The part of a ``[journey.seed]`` that is NOT story state: ``inventory`` / ``equipment``, as the
+    ``start_inventory`` / ``equipment`` blocks a field build already turns into the MOD-WIDE New Game CSVs
+    (`InitialItems`/`DefaultEquipment`, read once at New Game, SHARED across a hub's journeys -- so they suit a hub with
+    one journey; give per-journey items with an ``[[on_entry]]`` in the first room). ``{}`` when the seed has neither.
+    Its story, flags and party are :func:`starting_state`: the hub's pick sets those."""
+    if seed is None:
         return {}
     blocks: dict = {}
-    startup: dict = {}
-    if seed.scenario is not None:
-        startup["scenario"] = seed.scenario
-    if seed.raw.get("flags"):
-        startup["flags"] = seed.raw["flags"]
-    if startup:
-        blocks["startup"] = startup
-    add = [p for p in seed.party if str(p).strip().lower() != "zidane"]
-    if add:
-        blocks["party"] = {"add": add}
     inv = seed.raw.get("start_inventory", seed.raw.get("inventory"))
     if inv is not None:
         blocks["start_inventory"] = inv if isinstance(inv, dict) else {"items": inv}
@@ -1581,6 +1618,26 @@ def tuning_to_field_blocks(tuning: dict) -> dict:
     from .battle.build import _PLAYER_CSV_KEYS                # the canonical block list (don't re-enumerate)
     blocks = {k: list(tuning[k]) for k in _PLAYER_CSV_KEYS if tuning.get(k)}
     return {"player_csv": blocks} if blocks else {}
+
+
+def _new_game_blocks(j: Journey) -> dict:
+    """``{what the author wrote: its value}`` for everything of ``j`` that lands in the mod-wide New Game files."""
+    out = {f"[journey.seed] {k}": v for k, v in seed_to_field_blocks(j.seed).items()}
+    out.update({f"[journey.tuning] {k}": v for k, v in tuning_to_field_blocks(j.tuning).get("player_csv", {}).items()})
+    return out
+
+
+def _fill_blocks(have: dict, more: dict) -> dict:
+    """``have`` plus the blocks of ``more`` it lacks. Two journeys can start in one campaign, and each New Game file
+    exists once: the first journey's block stands (:func:`lint_manifest` says so when they differ), and a file only the
+    second one writes is not dropped."""
+    out = {k: dict(v) if k == "player_csv" else v for k, v in have.items()}
+    for k, v in more.items():
+        if k == "player_csv":
+            out[k] = {**v, **out.get(k, {})}
+        else:
+            out.setdefault(k, v)
+    return out
 
 
 def _confirmed_no_walkout(src_dir, member_name: str) -> bool:
@@ -1662,17 +1719,25 @@ def _seam_remap(src_plan: "_campaign.CampaignPlan", member_name: str, dst_id: in
             "note": "no onward seam on the boundary member -- nothing to retarget into the next campaign"}
 
 
-def build_deploy_plan(manifest: JourneyManifest) -> JourneyDeployPlan:
+def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> JourneyDeployPlan:
     """Resolve the whole manifest into its in-game deploy plan (PURE over the manifest + campaign plans; no
     game install). Lint first (:func:`lint_manifest`) -- this assumes a clean manifest. Each multi-campaign
     journey contributes its campaigns (each at its disjoint flag window, into its own mod folder) + link
-    rewrites; bare journeys are recorded as already-deployed hub targets."""
+    rewrites; bare journeys are recorded as already-deployed hub targets.
+
+    ``newgame`` = where New Game is to land (``none`` | ``hub`` | ``entry``). Only ``entry`` changes the plan: New Game
+    then never passes the hub, so the one journey's first room carries its starting state itself."""
     plans = load_campaign_plans(manifest)
+    jflags = manifest_flag_names(manifest)
     steps, links, bare, conflicts = [], [], [], []
+    starts: dict = {}                            # journey id -> its starting state in words
     folder_seen: dict = {}                       # mod_folder -> the campaign folder that claimed it
     done_folders: set = set()                    # campaign folders already turned into a step (dedup)
     entry_ids: list = []                         # each journey's resolved entry id (for the single-journey case)
     for j in manifest.journeys:
+        start = starting_state(j, plans, jflags)[0]
+        if not start.is_empty:
+            starts[j.id] = _start.describe(start)
         if j.is_bare:
             bare.append((j.id, j.name, int(j.entry.field)))
             entry_ids.append(int(j.entry.field))
@@ -1685,19 +1750,21 @@ def build_deploy_plan(manifest: JourneyManifest) -> JourneyDeployPlan:
                 ids = rj.campaign_ids[folder]
                 lo, _hi, _k = rj.flag_windows[folder]
                 tb_base = (rj.text_block_windows or {}).get(folder, 0)
-                seed_blocks = {}
-                if folder == j.entry.campaign:            # the entry member carries the seed AND the [tuning] CSVs
-                    seed_blocks = dict(seed_to_field_blocks(j.seed))
-                    seed_blocks.update(tuning_to_field_blocks(j.tuning))
                 steps.append(CampaignDeployStep(
                     folder=folder, campaign_path=_campaign_path(manifest.root, folder),
                     mod_folder=plan.mod_folder, id_lo=min(ids), id_hi=max(ids), flag_base=lo,
-                    members=len(ids), seed_blocks=seed_blocks or None, text_block_base=tb_base))
+                    members=len(ids), text_block_base=tb_base))
                 done_folders.add(folder)
                 prior = folder_seen.get(plan.mod_folder)
                 if prior is not None and prior != folder:
                     conflicts.append((plan.mod_folder, prior, folder))
                 folder_seen.setdefault(plan.mod_folder, folder)
+        first = next(s for s in steps if s.folder == j.entry.campaign)      # EVERY journey's, a shared campaign's too
+        first.is_entry = True
+        first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**seed_to_field_blocks(j.seed),
+                                                                   **tuning_to_field_blocks(j.tuning)}) or None
+        if newgame == "entry" and len(manifest.journeys) == 1 and not start.is_empty:
+            first.start = start
         # BATCH the field_remap links by source member: many cross-campaign warps land on ONE member's .eb
         # (a cutscene hub like at_sln retargets ~14 Field()s), so merge them into a SINGLE multi-entry remap --
         # one .eb patch + one backup per member (no per-link read-after-write accumulation). worldmap_inject
@@ -1750,7 +1817,8 @@ def build_deploy_plan(manifest: JourneyManifest) -> JourneyDeployPlan:
             hub_folder = f"{base}-hub{'' if i == 1 else i}"
             i += 1
     return JourneyDeployPlan(hub_field_id=hub_id, campaign_steps=steps, links=links, bare_entries=bare,
-                             folder_conflicts=conflicts, entry_field_id=single_entry, hub_folder=hub_folder)
+                             folder_conflicts=conflicts, entry_field_id=single_entry, hub_folder=hub_folder,
+                             starts=starts)
 
 
 # ---- pre-flight collision sweep (the "remove these stale folders" report, before any install) ----
@@ -1938,18 +2006,20 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     plan = build_deploy_plan(manifest)
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
-    seeded = [s for s in plan.campaign_steps if s.seed_blocks]
+    files = [s for s in plan.campaign_steps if s.seed_blocks]
     L = ["# === Journey deploy playbook (apply + PLAYTEST each step in order) ===",
          "# Memoria.ini [Mod] FolderNames must STACK every folder below; the hub folder is HIGHEST.",
          "# Edit [Mod] Priorities to the SAME order in the same edit (game+launcher closed) -- the launcher",
          "# rewrites FolderNames from Priorities at every Play click, so a FolderNames-only edit is reverted.",
-         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply` runs steps 1-3 (campaigns + links + hub) + "
-         "seeds the entry + writes ONE revert. It leaves New Game alone unless you add --newgame hub|entry "
+         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply` runs steps 1-3 (campaigns + links + hub) and "
+         "writes ONE revert. It leaves New Game alone unless you add --newgame hub|entry "
          "(without it, reach the hub via the debug menu (~)).",
-         ("# (the manual steps below do NOT apply [journey.seed] -- use --apply for a seeded journey)"
-          if seeded else ""),
+         ("# A journey's starting state (story, flags, party) is set by the hub's menu, as the player picks it: going "
+          "straight to its first room skips it." if plan.starts else ""),
+         ("# (the manual steps below leave out the journey's New Game items / equipment / tuning -- --apply builds "
+          "those)" if files else ""),
          ""]
-    L = [x for i, x in enumerate(L) if x or i == len(L) - 1]   # drop the empty seeded-note line if absent
+    L = [x for i, x in enumerate(L) if x or i == len(L) - 1]   # drop a note that has nothing to say
     if plan.folder_conflicts:
         L.append("# !! MOD-FOLDER CLOBBER -- these campaigns share a folder (deploy_campaign wholesale-replaces "
                  "it):")
@@ -1959,14 +2029,8 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     L.append("# 1. Deploy each campaign into its own stacked folder, at its disjoint flag window (--no-warp: "
              "the hub owns New Game):")
     for s in plan.campaign_steps:
-        seed_note = ""
-        if s.seed_blocks:
-            bits = []
-            if s.seed_blocks.get("startup", {}).get("scenario") is not None:
-                bits.append(f"scenario={s.seed_blocks['startup']['scenario']}")
-            if s.seed_blocks.get("party", {}).get("add"):
-                bits.append(f"party+={s.seed_blocks['party']['add']}")
-            seed_note = f"   # SEED (via --apply): {', '.join(bits)}" if bits else "   # SEED (via --apply)"
+        names = [n for k, v in (s.seed_blocks or {}).items() for n in (v if k == "player_csv" else [k])]
+        seed_note = f"   # with --apply also: {', '.join(names)}" if names else ""
         L.append(f"ff9mapkit deploy-campaign {pre}{s.campaign_path.as_posix() if not pre else s.folder + '/campaign.toml'} "
                  f"--apply --no-warp --mod-folder {s.mod_folder} --flag-base {s.flag_base}"
                  f"   # ids {s.id_lo}..{s.id_hi}{seed_note}")
@@ -2003,9 +2067,13 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append("# OPTIONAL New-Game landing (SINGLE-OWNER -- replaces your current target; into the hub folder):")
         L.append(f"ff9mapkit newgame {plan.hub_field_id} --mod-folder {plan.hub_folder}"
                  f"   # New Game -> the hub MENU")
-        if plan.entry_field_id is not None:
+        if plan.entry_field_id is not None and not plan.starts:
             L.append(f"ff9mapkit newgame {plan.entry_field_id} --mod-folder {plan.hub_folder}"
                      f"   # New Game -> STRAIGHT into the opening (single arc; keeps the real FMV)")
+        elif plan.campaign_steps and plan.entry_field_id is not None:
+            L.append(f"ff9mapkit deploy-journey {jref} --apply --newgame entry"
+                     f"   # New Game -> STRAIGHT into the opening. That skips the hub, so this builds the first room to "
+                     f"set the starting state itself ({next(iter(plan.starts.values()))})")
     L.append("")
     if plan.bare_entries:
         L.append("# Bare single-field journeys (already deployed elsewhere -- the hub just warps to them):")

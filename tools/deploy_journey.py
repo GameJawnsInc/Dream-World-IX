@@ -44,13 +44,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Deploy a multi-campaign journey manifest (orchestrator).")
     ap.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     ap.add_argument("--apply", action="store_true",
-                    help="ONE-SHOT: deploy every campaign (seeded entry) + links + the hub field, with one "
+                    help="ONE-SHOT: deploy every campaign + links + the hub field, with one "
                          "unified revert (default is a dry-run that prints the playbook). New Game is NOT "
                          "touched unless you add --newgame hub|entry.")
     ap.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
                     help="with --apply, where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
                          "the hub via the debug menu (~). hub = the hub selector menu. entry = STRAIGHT into the opening field "
-                         "(single-journey only; keeps the real opening FMV).")
+                         "(single-journey only; keeps the real opening FMV), which then sets the journey's starting "
+                         "state itself, once.")
     ap.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                     help="back-compat alias for --newgame hub.")
     ap.add_argument("--apply-links", action="store_true", dest="apply_links",
