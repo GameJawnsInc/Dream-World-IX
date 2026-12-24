@@ -17,7 +17,8 @@ Usage:
   py docsite/build.py --out DIR       # build elsewhere (tests use a tempdir)
   py -m http.server -d docsite/_site  # preview
 
-Build-time deps (never shipped in the output): markdown + pygments. The output is dependency-free
+Build-time deps (never shipped in the output): markdown-it-py + mdit-py-plugins + pygments (all in
+the kit's `dev` extra). The output is dependency-free
 static HTML + one small ES module -- previewable from file server, deployable by plain copy.
 """
 
@@ -42,7 +43,8 @@ try:  # stdlib on 3.11+
 except ImportError:  # pragma: no cover
     import tomli as tomllib  # type: ignore
 
-import markdown as _markdown
+from markdown_it import MarkdownIt
+from mdit_py_plugins.deflist import deflist_plugin
 
 # ------------------------------------------------------------------------------------ source census
 
@@ -126,8 +128,46 @@ def assign_heading_ids(html: str) -> tuple[str, list[dict], dict[str, int]]:
 
 # ----------------------------------------------------------------------------------- page pipeline
 
-MD_EXTENSIONS = ["extra", "codehilite", "sane_lists"]
-MD_CONFIG = {"codehilite": {"guess_lang": False, "css_class": "codehilite"}}
+def _code_block(self, tokens, idx, options, env) -> str:
+    """A fenced or indented code block, highlighted with the classes `_write_pygments_css` styles.
+    An unknown or missing language renders as plain text -- never guessed."""
+    from pygments import highlight
+    from pygments.formatters import HtmlFormatter
+    from pygments.lexers import TextLexer, get_lexer_by_name
+    from pygments.util import ClassNotFound
+    tok = tokens[idx]
+    lang = tok.info.split()[0] if tok.info.strip() else ""
+    try:
+        lexer = get_lexer_by_name(lang) if lang else TextLexer()
+    except ClassNotFound:
+        lexer = TextLexer()
+    return highlight(tok.content, lexer, HtmlFormatter(cssclass="codehilite", wrapcode=True))
+
+
+def _code_inline(self, tokens, idx, options, env) -> str:
+    """Inline code. The parser has already folded its line breaks to spaces; a span opened with a
+    fence's delimiter (a fence the parser did not accept as one) gets the break after its first
+    word back, so `list_gate` can tell it from ordinary code like `python x.py`."""
+    tok = tokens[idx]
+    code = tok.content
+    if len(tok.markup) >= 3:
+        code = re.sub(r"^(\s*\S+) ", r"\1\n", code)
+    return f"<code>{_html.escape(code)}</code>"
+
+
+def _markdown_parser() -> MarkdownIt:
+    """CommonMark plus GitHub's tables and strikethrough: the docs are written and proofread on
+    GitHub, so the site must parse them by the same rules (a list may follow a paragraph line
+    directly; nesting goes by the item's own text column, not by four spaces). Definition lists are
+    the one extra GitHub lacks -- GLOSSARY.md uses them."""
+    md = MarkdownIt("commonmark").enable(["table", "strikethrough"]).use(deflist_plugin)
+    md.add_render_rule("fence", _code_block)
+    md.add_render_rule("code_block", _code_block)
+    md.add_render_rule("code_inline", _code_inline)
+    return md
+
+
+_MD = _markdown_parser()
 
 
 @dataclass
@@ -193,8 +233,7 @@ def _meta_strip_html(meta: dict) -> str:
 
 
 def render_markdown(text: str) -> str:
-    md = _markdown.Markdown(extensions=MD_EXTENSIONS, extension_configs=MD_CONFIG)
-    return md.convert(text)
+    return _MD.render(text)
 
 
 def page_from_source(src: Path) -> Page:
@@ -495,6 +534,33 @@ def cli_gate(pages: dict[str, Page], parser: argparse.ArgumentParser) -> list[st
     return errors
 
 
+_PRE_RE = re.compile(r"<pre\b.*?</pre>", re.S)
+_LEAKED_ITEM_RE = re.compile(r"^[ \t]*(?:<p>)?(?:[-*+]|\d{1,3}[.)])[ \t]+\S.*", re.M)
+_LEAKED_FENCE_RE = re.compile(r"<code>(?:`{3,}|~{3,})?[ \t]*[A-Za-z][\w+#-]*[ \t]*\n")
+
+
+def list_gate(rendered: dict[str, str]) -> list[str]:
+    """No list or code fence may leak into running text, on any built page. This one reads the
+    HTML, because the defect is only there: a parser stricter than GitHub's turns "- item" lines
+    into a run-on paragraph (283 of them once, on 23 pages) while the source looks fine on GitHub.
+
+    A rendered item starts with <li>, so outside <pre> any line still starting with a list marker
+    is a leak. An inline <code> opening with a bare word and a line break is a fence that was read
+    as inline code (`_code_inline` keeps that line break for this check)."""
+    errors = []
+    for rel, body in rendered.items():
+        text = _PRE_RE.sub("", body)
+        for m in _LEAKED_ITEM_RE.finditer(text):
+            line = _html.unescape(_TAG_RE.sub("", m.group(0))).strip()
+            errors.append(f"{rel}: a list item is shown as plain text: {line[:70]!r} (if it is no "
+                          f"list, only a sentence wrapped before a number or dash, move the break)")
+        for m in _LEAKED_FENCE_RE.finditer(text):
+            code = _html.unescape(text[m.start() + len("<code>"):m.end() + 50])
+            errors.append(f"{rel}: a code fence is shown as inline code: {code!r} (indent the "
+                          f"fence to its list item's text)")
+    return errors
+
+
 # ------------------------------------------------------------------------------- the CLI reference
 
 _PARSER = None
@@ -739,6 +805,7 @@ def build(out_dir: Path) -> dict[str, Page]:
     rw.errors += ui_gate(pages)
     rw.errors += cli_gate(pages, the_parser())
     rw.errors += tutorials_index_gate(pages)
+    rw.errors += list_gate(rendered)
     if rw.errors:
         raise SystemExit("build errors (" + str(len(rw.errors)) + "):\n  " + "\n  ".join(rw.errors))
 

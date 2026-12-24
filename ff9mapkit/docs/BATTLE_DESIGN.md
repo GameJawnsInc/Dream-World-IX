@@ -591,8 +591,8 @@ All derivable **offline** from the fields above + the known formulas:
 *forked* scene's enemy combat identity — HP/MP/gil/exp, the 4 stats, level, category, hit-rate, the 4 def/evade,
 blue-magic, win-card, the 4 element-affinity bytes + 3 status masks (by name), drop/steal ids, `SB2_PUT`
 placement, MonsterCount, Camera, pattern AP + the opening camera (raw17); `monster_count` re-composes every
-pattern and re-authors the eb `Main_Init` bindings (≤4 existing types). **CSV deltas** (`actiondelta.py`, Phase
-3) rebalance the 192 shared player abilities + the 33 statuses. **`BattlePatch.txt`** (`battlepatch.py`, Phase 4)
+pattern and re-authors the eb `Main_Init` bindings (≤4 existing types). **CSV deltas** (`actiondelta.py`,
+Phase 3) rebalance the 192 shared player abilities + the 33 statuses. **`BattlePatch.txt`** (`battlepatch.py`, Phase 4)
 reaches ANY scene by name **without forking** — the BP-only rate arrays / `BonusElement` / `MaxDamageLimit` /
 `WinCardRate`, the enemy ATTACK table, scene flags, pattern Rate/AP — plus the cross-scene
 `AnyEnemyByName:`/`AnyAttackByName:` channel. Offline **lint** (`scenelint.py`, Phase 2) sits over all of it.

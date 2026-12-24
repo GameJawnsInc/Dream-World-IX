@@ -1363,7 +1363,7 @@ A region the player walks into to warp to another field.
 | `requires_flag` / `requires_flag_clear` | GlobBool index (or a `[[flag]]` name) — the exit only **fires** when that story flag is SET / CLEAR (a locked door that opens once a switch flag is set). |
 | `later` | *(optional)* where the door leads **instead** once a story flag is set: `[{ requires_flag = <index or name>, to = <field id>, entrance = <n> }, …]`. See [A door that leads elsewhere later](#a-door-that-leads-elsewhere-later-later). Not on a `"worldmap"` or `ate = true` exit. |
 | `set_scenario` | *(optional)* on taking this exit, set the **ScenarioCounter** — an int (`0`–`32767`) or an area name (`"Dali (underground)"`). Advances the story so the **next** field boots at the right beat. |
-| `set_flags` | *(optional)* on taking this exit, set/clear story bits: `[{flag = <index|name>, value = 0|1}, …]`. |
+| `set_flags` | *(optional)* on taking this exit, set/clear story bits: `[{flag = <index\|name>, value = 0\|1}, …]`. |
 
 > `set_scenario` / `set_flags` are the **write-side complement to `[startup]`** (which asserts the beat on
 > *entry*): they let a forked field **chain** progress the story as you move through it. The writes fire only on

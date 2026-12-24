@@ -360,8 +360,8 @@ py -m ff9mapkit world-prefab desert-peak-isle --cell 21,1 --turn 90 --mod-folder
 
 `--turn 90|180|270` places the same walked land turned by a quarter turn. The prefab is built at its catalog site,
 held to its fingerprint, and turned block by block; the written land must be the catalog's land turned. `--list`
-shows which turns each prefab allows. A prefab whose land rides a stock object, as `beach-chain` does, stays at turn
-0. A turn not yet walked in game says so when you place it: walk its rim once.
+shows which turns each prefab allows. A prefab whose land rides a stock object, as `beach-chain` does, stays at
+turn 0. A turn not yet walked in game says so when you place it: walk its rim once.
 
 To make a prefab of your own from a landmass you built, save it from the World tab (**Edit the map → Save the draft as
 a prefab…**) or from a draft or recipe:

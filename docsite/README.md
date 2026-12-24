@@ -13,9 +13,16 @@ py docsite/build.py
 py -m http.server -d docsite/_site
 ```
 
-Build-time deps: `markdown` + `pygments` (never shipped — the output is dependency-free static
-HTML). The build **fails** on a broken internal link, a missing anchor, or a nav entry naming a
-missing file; heading anchors are GitHub-slugger-compatible so links authored against GitHub keep
+Build-time deps: `markdown-it-py` + `mdit-py-plugins` + `pygments` (never shipped — the output is
+dependency-free static HTML):
+
+```
+py -m pip install markdown-it-py mdit-py-plugins pygments
+```
+
+The pages are parsed as CommonMark plus GitHub's tables, so a source that reads right on GitHub
+reads the same here. The build **fails** on a broken internal link, a missing anchor, a nav entry
+naming a missing file, or a list or code fence that ends up as running text; heading anchors are GitHub-slugger-compatible so links authored against GitHub keep
 working here.
 
 - `pages/` — site-only pages (the front page), authored as if at the repo root.

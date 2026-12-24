@@ -20,6 +20,53 @@ sys.path.insert(0, str(HERE.parent))
 import build as B  # noqa: E402
 
 
+# ------------------------------------------------------------------------ GitHub-parity markdown
+
+def test_a_list_may_follow_a_paragraph_line():
+    html = B.render_markdown("**Build new places**\n- Paint\n- Walk\n")
+    assert html.count("<li>") == 2 and "- Paint" not in html
+
+
+def test_item_content_nests_at_the_items_own_indent():
+    """Two or three spaces are enough, as on GitHub: a fence, a paragraph and a nested list all
+    stay inside their item, and the numbering goes on after them."""
+    html = B.render_markdown("1. One\n\n   ```toml\n   [[gateway]]\n   ```\n\n   More.\n   - sub\n"
+                             "2. Two\n")
+    assert html.count("<ol>") == 1 and html.count("<li>") == 3
+    assert html.count('<div class="codehilite"><pre>') == 1 and "toml" not in html
+    assert html.index("More.") < html.index("sub") < html.index("</ol>")
+
+
+def test_the_renderer_keeps_what_the_docs_use():
+    md = B.render_markdown
+    assert "<dt><strong>Field</strong></dt>" in md("**Field**\n: One screen.\n")
+    assert "<td><code>a|b</code></td>" in md("| h |\n|---|\n| `a\\|b` |\n")
+    assert '<p class="x">' in md('<p class="x">\n<button>b</button>\n</p>\n')
+    assert "<s>gone</s>" in md("~~gone~~")
+    assert "&lt;id&gt;" in md("```nosuchlang\n<id>\n```\n")     # an unknown language: plain, escaped
+
+
+@pytest.mark.parametrize("html,leaks", [
+    ("<p>Intro\n- one\n- two</p>", 2),
+    ("<p>- one</p>", 1),
+    ("<ul>\n<li>outer\n  - inner</li>\n</ul>", 1),          # a tight item has no <p> to look in
+    ("<p>Steps:\n2. two</p>", 1),
+    ("<p><code>toml\n[[gateway]] id = 1</code></p>", 1),
+    ("<ul>\n<li>one</li>\n</ul>\n<p>a - b, <code>python x.py</code></p>", 0),
+    ("<pre><code>- one\n2. two</code></pre>", 0),
+    ("<p><strong>bold</strong>\n-1 is a number, 1995.</p>", 0),
+])
+def test_list_gate_has_teeth(html, leaks):
+    assert len(B.list_gate({"x.html": html})) == leaks
+
+
+def test_list_gate_sees_a_fence_the_parser_read_as_inline_code():
+    """Through the real renderer: a fence indented too far under a paragraph line is no fence."""
+    html = B.render_markdown("Text\n      ```toml\n      [[gateway]]\n      ```\n")
+    assert len(B.list_gate({"x.html": html})) == 1
+    assert B.list_gate({"x.html": B.render_markdown("Run `` python x.py `` now")}) == []
+
+
 # ------------------------------------------------------------------------------- slug parity
 
 @pytest.mark.parametrize("text,slug", [
@@ -78,6 +125,12 @@ def test_every_source_has_a_page(site):
     for src in srcs:
         rel = B.out_rel(src)
         assert rel in pages and (out / rel).is_file(), f"no page for {src}"
+
+
+def test_no_built_page_leaks_a_list_or_a_fence(site):
+    """The gate again, over the written files: what a reader gets, template and all."""
+    out, pages = site
+    assert B.list_gate({rel: (out / rel).read_text(encoding="utf-8") for rel in pages}) == []
 
 
 def test_cli_reference_census_matches_the_parser(site):

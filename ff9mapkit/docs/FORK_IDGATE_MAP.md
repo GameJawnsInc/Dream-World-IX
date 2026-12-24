@@ -392,7 +392,7 @@ unwrapped by scope; wrap it too if you fork the epilogue. FUNCTIONAL 142 / COSME
 | 301 | `EventEngine.ProcessEvents.cs:25` | No-Encounter setting: clears GlobBool 238/239 on Ice Cavern/Ice Path. |
 | 302 | `EventEngine.ProcessEvents.cs:31` | No-Encounter setting: clears GlobBool 206/207 on Ice Cavern/Ice Path. |
 | 2921 | `EventEngine.ProcessEvents.cs:37` | No-Encounter setting: sets GlobUInt16_40 = 10 on Memoria/To the Origin (to skip a forced-encounter sequence). |
-| 257 | `EventEngine.ProcessEvents.cs:109` | On Evil Forest/Nest, gates event-code processing on the dialog being fully visible (canProcessCode = !DialogManager.Activate || Co |
+| 257 | `EventEngine.ProcessEvents.cs:109` | On Evil Forest/Nest, gates event-code processing on the dialog being fully visible (canProcessCode = !DialogManager.Activate \|\| Co |
 | 52 | `EventEngine.ProcessEvents.cs:518` | Keeps two specific actors (sid 6 & 13) visible on field 52 while a flag (var 6357) is set, instead of disabling their renderers. |
 | 2855 | `EventEngine.ProcessTurn.cs:18` | During a specific scripted turn (turnAdd==32766) for model 273 at scenario 9370, wrap the candidate turn angle 'a' into [-180,180] |
 | 2855 | `EventEngine.ProcessTurn.cs:35` | Mirror of line 18 for the opposite turn direction (turnAdd==32767): wrap angle 'a' into [-180,180] before the completion compariso |
