@@ -12,10 +12,11 @@
 # vegetable terraces up the rim and the washing lines past it; the forge at the back right; the path north to the
 # Signal Tower. Doors: to_gate (the bottom edge), to_cabin (the cabin's door), to_tower (the path north).
 #
-# Left to the logic pass: Margit's shop (Alexandrian blades for Steiner; marker "forge"), the first meeting with Sir
-# Konrad, the room's states (HG_YARD_H, the hunters' airship landed on the drill ground at marker "airship", the first
-# hunter fight; HG_YARD_E, the hull being stripped), Mothie's Mognet letters to Mobell. This room's flag block is
-# 10488-10495 (member 11); none used yet.
+# Left to the logic pass: Margit's shop (Alexandrian blades for Steiner; marker "forge"), the room's states (HG_YARD_H,
+# the hunters' airship landed on the drill ground at marker "airship", the first hunter fight; HG_YARD_E, the hull being
+# stripped), Mothie's Mognet letters to Mobell. For the shop: Margit's first line, which nobody hears since S12 plays on
+# the way in: "Sergeant Margit, quartermaster. If it's steel, I made it, mended it, or signed for it. The blades are
+# Alexandrian pattern. I only know the one." This room's flag block is 10488-10495 (member 11); none used yet.
 #
 # The [[savepoint]] (Mothie) is not joined by name (the scene.toml carries no savepoint rows): its zone and pos are
 # copied by hand from the plan's SAVE_ZONE and its "save" marker -- plans/yard.py warns when this copy is stale.
@@ -33,30 +34,34 @@ model = "GEO_MAIN_F0_STN"        # Steiner leads at the Spur end (SCRIPT.md: fro
 [[npc]]
 name = "Margit"
 preset = "alexandria_soldier"    # stand-in: Sergeant Margit, the quartermaster, at her forge
-dialogue = "Sergeant Margit, quartermaster. If it's steel, I made it, mended it, or signed for it.\nThe blades are Alexandrian pattern. I only know the one."
+dialogue = "The Thistle was carrying supplies for a whole army. We've grain and oil to spare, if nothing else."     # after S12, as Konrad's and the Corporal's
 speaker = "Sergeant Margit"
 
 [[npc]]
 name = "Konrad"
 preset = "pluto_knight"
-dialogue = "Sir Konrad, Knights of Pluto. Retired, you might say.\nA knight keeps his helmet bright, whatever else he has let tarnish."
+anims = { stand = 13026, walk = 520, run = 519, left = 518, right = 522 }     # he sits on the ground beside his bench (sit_ground_2); the other four are the model's own
+animset = 87             # where the speech window hangs: clear of his face when he stands, not far over it when he sits
+dialogue = "Go on in. She's in the cabin at the stern."     # after S12, which plays on the way in: nobody can talk to him before it
 speaker = "Sir Konrad"
 
 [[npc]]
 name = "Corporal"
 preset = "alexandria_soldier"
-dialogue = "Guard! Cut! Recover! ...Again!\nThe captain says we drill every morning, so we stay soldiers. Nobody's told us what for."
+dialogue = "Is it true you've got a pardon? For all of us?"
 speaker = "Corporal"
 
 [[npc]]
 name = "DrillA"
 preset = "alexandria_soldier"
+anims = { stand = 3816, walk = 1919, run = 1923, left = 1925, right = 1917 }     # on guard before the dummies (kamae_2); the other four are the model's own
 dialogue = "Hup! Hah!\nThe dummy's winning. Don't tell the corporal."
 speaker = "Soldier"
 
 [[npc]]
 name = "DrillB"
 preset = "alexandria_soldier"
+anims = { stand = 3816, walk = 1919, run = 1923, left = 1925, right = 1917 }
 dialogue = "We used to drill against the spear dummies too.\nNobody wanted to, after a while. Nobody said why."
 speaker = "Soldier"
 
@@ -65,6 +70,87 @@ name = "OneArm"
 preset = "alexandria_soldier"
 dialogue = "Big Hen had the arm, last summer, out on the Walk.\nI can still peg a line of washing faster than anyone on this rock."
 speaker = "Soldier"
+
+[[npc]]                  # Freya walks behind Steiner, out of view; the scene has her step out of him
+name = "Freya"
+preset = "freya"
+hidden = true
+pos = [310, -1400]       # on his other side, before the drill square (she is not here until the scene)
+face = 54
+dialogue = "..."
+
+[[flag]]
+name  = "konrad_met"
+index = 10558            # SCRIPT.md, Flags: S12 has played
+
+[[marker]]               # where Steiner stops: the head of the walk, before the drill square's white line
+name = "steiner_yard"
+pos = [0, -1480]
+
+[[marker]]               # where Konrad comes to him, round the square's near corner
+name = "konrad_yard"
+pos = [-360, -1400]
+
+# S12 "Sir Konrad" (story.toml). First entry. The view goes to Konrad before Steiner names him, and Steiner's window for that
+# line hangs under his face (`tail`): over it, it would cover the man it is about. Konrad has no helmet to polish; his bench
+# with the tin and the rags is in the picture beside him.
+[[cutscene]]
+actors = ["Corporal", "DrillA", "DrillB", "Konrad", "Freya", "player"]
+once = false
+requires_flag_clear = "konrad_met"
+set_flags = [{ flag = "konrad_met", value = 1 }]
+steps = [
+  { actor = "player", path = [[0, -2000], "steiner_yard"] },   # up the walk
+  { actor = "Corporal", turn = 24 },                     # to the party
+  { actor = "Corporal", open = "...Hold. HOLD. Visitors.", speaker = "Corporal", window = 1 },
+  { actor = "DrillA", stand = "idle", via = "kamae_3" }, # the drill stops
+  { actor = "DrillB", stand = "idle", via = "kamae_3" },
+  { actor = "DrillA", turn = 42 },
+  { actor = "DrillB", turn = 27, with_prev = true },
+  { wait_window = 1 },
+  { actor = "player", turn = 123 },                      # across the square, to the man on the ground
+  { camera = "Konrad", frames = 40, height = 150, with_prev = true },
+  { wait = 20 },
+  { camera = "player", frames = 30 },
+  { actor = "player", stand = "look_surprised_2", via = "look_surprised_1" },
+  { actor = "player", say = "That... that is Sir Konrad, formerly of the Knights of Pluto.", speaker = "[STNR]", tail = "LOR" },
+  { actor = "Konrad", stand = "idle", via = "sit_ground_3" },     # he gets up and comes over
+  { actor = "player", stand = "idle", via = "look_surprised_3" },
+  { actor = "Konrad", path = ["konrad_yard"] },
+  { actor = "Konrad", turn = 201 },
+  { actor = "player", turn = 73, with_prev = true },
+  { actor = "Konrad", say = "Adelbert. You grew into the armor after all.", speaker = "Sir Konrad" },
+  { actor = "Freya", walk = [310, -1400], out_of = "player" },
+  { actor = "Freya", turn = 54 },
+  { actor = "Freya", say = "You have a personal relationship with this man, Steiner?", speaker = "[FRYA]" },
+  { actor = "player", turn = 182 },                      # to her
+  { actor = "player", say = "I've known Konrad since I was just a squire.", speaker = "[STNR]" },
+  { actor = "player", say = "He was just as loyal to Alexandria as I.", speaker = "[STNR]" },
+  { actor = "Konrad", say = "It sounds like you doubted ever encountering me here.", speaker = "Sir Konrad" },
+  { actor = "player", turn = 73 },                       # back to him
+  { actor = "player", say = "A short while ago I might have.", speaker = "[STNR]" },
+  { actor = "player", say = "It appears we've both faced our own doubts with Brahne.", speaker = "[STNR]" },
+  { actor = "Konrad", say = "They ordered us to march on Cleyra. I walked away. I've had a year on this rock to reflect.", speaker = "Sir Konrad" },
+  { actor = "Konrad", stand = "gakkari_2", via = "gakkari_1" },   # his head sinks
+  { actor = "Konrad", say = "It's obvious now our orders were unforgivable.", speaker = "Sir Konrad" },
+  { actor = "Konrad", stand = "idle", via = "gakkari_3" },
+  { actor = "Konrad", say = "Enough reflecting on the past, though. You've come here for a reason.", speaker = "Sir Konrad" },
+  { actor = "Freya", turn = 64 },                        # to him
+  { actor = "Freya", say = "Steiner bears a royal pardon for the deserters.", speaker = "[FRYA]" },
+  { wait = 20 },
+  { actor = "Konrad", turn = 76 },                       # away, to the cabin
+  { actor = "Konrad", open = "The captain's in her cabin. She'll know why you've come.", speaker = "Sir Konrad", window = 1 },
+  { actor = "Corporal", turn = 192 },                    # the drill goes on
+  { actor = "DrillA", turn = 192, with_prev = true },
+  { actor = "DrillB", turn = 192, with_prev = true },
+  { actor = "DrillA", stand = "kamae_2", via = "kamae_1" },
+  { actor = "DrillB", stand = "kamae_2", via = "kamae_1" },
+  { wait_window = 1 },
+  { actor = "Konrad", path = [[-150, -350]] },           # and he goes back to his bench
+  { actor = "Freya", walk = "@player", into = true, with_prev = true },
+  { actor = "Konrad", turn = 0 },
+  { actor = "Konrad", stand = "sit_ground_2", via = "sit_ground_1" },
+]
 
 [[savepoint]]                    # Mothie, right of the way in (plans/yard.py: SAVE_ZONE, marker "save")
 zone = [[640, -2210], [1060, -2210], [1060, -1790], [640, -1790]]
@@ -80,7 +166,7 @@ message = "The Thistle's stern cabin, broken off in the crash and lying askew.\n
 name = "roster"
 trigger = "action"
 once = false
-message = "The duty roster: watches, drill, the forge, the garden, the cable.\nOne name has been scratched out, carefully, and nobody has written over it."
+message = "The duty roster: watches, drill, the forge, the garden, the cable.\nOne name has been scratched out, carefully, and nobody has written over it.\nUnder the scratched-out name, very small: \"Burmecia. North gate.\""
 
 [[event]]
 name = "hull"

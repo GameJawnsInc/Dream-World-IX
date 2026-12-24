@@ -134,12 +134,18 @@ stalled on Steiner, who stopped on Freya's line in the same moment (5ed5bfaec).
   child's jump, `konchiku` for a scold and `angry_talk` for a no (34ed4984f). An `old_man` sits only on a chair.
 - **Hold a pose with `stand`, and enter it with `via` in the same step**: `stand = "hiza_2", via = "hiza_1"` kneels,
   `stand = "idle", via = "hiza_3"` rises. An `animation` plays once and falls back to the idle, and as two steps the
-  idle showed for a frame (cdb9f4754). Give the leader her idle back before the end.
+  idle showed for a frame (cdb9f4754). Give the leader her idle back before the end. Somebody who sits from the first frame
+  on has that pose as `stand` in the row's `anims` (write all five clips); `stand = "idle"` is still the model's upright one
+  (S12, Konrad).
 - **A scene can open a door or work a lever**: `{ mechanism = "gate" }`, the name of a `[[mechanism]]` in the room (S11). Its
   pull sets its flag, so let the scene wait on that same flag (`requires_flag_clear`) and leave `set_flags` out: with a flag
   each, a mismatch would shut somebody out for good.
 - **A line said while somebody else moves**: `open` it in a window of its own (`window = 1`), let the others move, then
   `{ wait_window = 1 }` (S11, the sentry running about under Steiner's "will you STAND STILL").
+- **A speech window can hide the person the line is about.** Its lower edge hangs about `4 * animset + 50` units over the
+  speaker's feet and goes below them by itself only where there is no room above. `tail = "LOR"` puts it below (S12, as
+  Steiner names Konrad behind him). A named character whose row has no `animset` hangs it over their own face; Steiner,
+  Freya and Zidane have theirs, for the others write 87 to 104. From the engine's code, not compared with the game yet.
 - **The view moves only where the painting is larger than the window**: 224 rows up and down on a 448-row canvas, sideways
   only on a 768-wide one. A target further off is cut back to the edge without a word. S16's rising airship gets 75 of the
   tower's 224 rows only because its step says `height = 1200`: 3000 would reach the top of the painting. Plan a long look

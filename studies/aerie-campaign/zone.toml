@@ -183,6 +183,20 @@ at = [394, -1225, 79]
 high = 132
 from = [[-173, -2090], [-94, -2179], [151, -1693]]
 
+[[show]]
+room = "yard"
+what = "S12: Konrad on the ground by his bench, from where Steiner stops and names him"
+at = [-150, -350]
+high = 300
+from = [[0, -1480]]
+
+[[show]]
+room = "yard"
+what = "S12: the Corporal, as he halts the drill"
+at = [650, -500]
+high = 530
+from = [[0, -1480]]
+
 # ---- the flags the whole zone shares (README.md, *Flags*, then SCRIPT.md, *Flags*, from corvin_met on). A room's own are in its block.
 [[flag]]
 name = "arrived"

@@ -519,9 +519,9 @@ requires_clear = ["konrad_met"]
 sets = ["konrad_met"]
 staging = """
 - **Starts:** first entry (`konrad_met` clear). Sets `konrad_met`.
-- **Cast:** Konrad, Corporal, Freya (NPC), player (Steiner).
-- **Staging:** the drill stops as the party comes up the walk. Konrad sits polishing his helmet; Steiner sees him and stops dead. Konrad stands and walks to him. This is Steiner's turn: his own hero deserted.
-- **Lines that change after this** (*Lines that change*): the duty roster's examine text gains a line, the Corporal and DrillB lines change."""
+- **Cast:** Konrad, Corporal, the two soldiers at drill, Freya (NPC), player (Steiner).
+- **Staging:** the drill stops as the party comes up the walk; Steiner stops at its head, before the drill square. The view goes over to what he sees: Konrad, sitting on the ground by his bench. There is no helmet to put in his hands; the tin and the rags are in the picture. He gets up and comes round the square's corner to Steiner, and Freya steps up on Steiner's other side. His head sinks at "unforgivable". At the end he turns toward the cabin, goes back and sits down, and the drill goes on. This is Steiner's turn: his own hero deserted.
+- **Lines that change after this** (*Lines that change*): Konrad's, the Corporal's and Margit's lines, and the duty roster's examine text gains a line. The scene plays on the way in, so nobody hears the lines before it, and the room has only the later ones. Margit's first line waits for her shop."""
 room = "HG_YARD"
 cast = ["Konrad", "Corporal", "Freya"]
 player = "Steiner"
