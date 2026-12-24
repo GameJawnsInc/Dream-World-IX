@@ -29,6 +29,8 @@ Two operations, both through :func:`content.verbatim.remap_fields` for the liter
   handoff for the new target -- insert the stop, or remove it (``eb.edit.remove_in_function``) when the new
   target owns 643. An override not in stock 70's warp shape is refused, never half-wired.
 
+Both refuse a target the install does not have (:func:`target_problem`): New Game on it is a black screen.
+
 Both back up the whole file and their reverts restore the whole file, so undoing the insertion needs nothing
 new. This is the package home of the logic the repo ``tools/wire_newgame_from_stock.py`` /
 ``tools/retarget_newgame_warp.py`` drive (now thin shims) and the installed ``ff9mapkit`` CLI calls. The
@@ -42,6 +44,7 @@ import shutil
 from pathlib import Path
 
 from . import extract
+from . import pack as _pack
 from .config import ModLayout
 from .content import ambient as _ambient
 from .content.verbatim import FIELD_OP, remap_fields
@@ -122,18 +125,73 @@ def set_handoff(data, stop: bool) -> bytes:
     return b
 
 
+def _stacked_folders(game) -> list[str]:
+    """The mod folders ``Memoria.ini`` loads, highest priority first; ``[]`` when it cannot be read."""
+    from .deploystack import parse_folder_names
+    ini = Path(game) / "Memoria.ini"
+    try:
+        return parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
+    except OSError:
+        return []
+
+
+def folders_with_field(game, target: int, *, also=()) -> list[str]:
+    """Every mod folder of the install whose DictionaryPatch registers ``target`` as a FIELD: the folders the game
+    loads, the others on disk, and ``also``. (A ``BattleScene`` line on the number is not a room to start in.)"""
+    from .deploystack import dictionary_ids_at
+    game = Path(game)
+    try:
+        here = sorted(p.name for p in game.iterdir() if p.is_dir())
+    except OSError:
+        here = []
+    names = {f.casefold(): f for f in [*here, *(a for a in also if a), *_stacked_folders(game)]}   # one per folder
+    return [f for f in names.values() if dictionary_ids_at(game / f).get(int(target), ("",))[0] == "FieldScene"]
+
+
+def target_problem(game, target: int, *, also=()) -> str | None:
+    """Why New Game must not be pointed at field ``target`` of this install, as one sentence; ``None`` when it may.
+    Both writers below printed "must be REGISTERED" and wrote the warp anyway, so a mistyped id, or a room nobody
+    had deployed yet, was a black screen on New Game. The game's own fields need no registration."""
+    if int(target) == _pack.ENDING_ID:
+        return f"field {target} is {_pack.ENDING_TEXT}"
+    if int(target) in extract.ID_TO_EVT or folders_with_field(game, target, also=also):
+        return None
+    return (f"field {target} is not deployed: no mod folder in the game registers it as a field, so New Game would "
+            "open on a black screen. Deploy it first")
+
+
+def _refused(report: dict, game, *, also, allow_unregistered: bool, verbose: bool) -> bool:
+    """Judge ``report["target"]`` before a writer touches a file; True = stop, with the reason in the report."""
+    target = report["target"]
+    problem = target_problem(game, target, also=also)
+    if problem is None or (allow_unregistered and int(target) != _pack.ENDING_ID):
+        return False
+    report["error"] = problem
+    if verbose:
+        print(f"error: New Game was not changed: {problem}.")      # "error:" at the line head = the app's Problems row
+    return True
+
+
+def _not_loaded_note(game, target: int, *, also) -> str | None:
+    """The sentence to print when ``target`` is on disk but in no folder ``Memoria.ini`` loads: New Game is a black
+    screen until one is. ``None`` when it is loaded, unknown, one of the game's own fields, or in a folder this deploy
+    just installed (``also``), which the deploy tells the author to stack itself."""
+    stacked = {f.casefold() for f in _stacked_folders(game)}
+    where = [] if int(target) in extract.ID_TO_EVT else folders_with_field(game, target)
+    if not stacked or not where or {f.casefold() for f in where} & (stacked | {a.casefold() for a in also if a}):
+        return None
+    return (f"NOTE: field {target} is in {where[0]}, which Memoria.ini does not load yet. Add that folder to [Mod] "
+            "FolderNames and Priorities, same order, or New Game opens on a black screen.")
+
+
 def target_script(game, target: int, *, mod_folder: str | None = None, also=(), lang: str = "us") -> bytes | None:
     """The ``.eb`` the game runs for field ``target``, or None when it cannot be read. The id's name comes from
     the first ``Memoria.ini`` FolderNames folder (then ``mod_folder`` and ``also``, those not listed yet) whose
     DictionaryPatch registers it -- the file is ``EVT_<NAME>.eb.bytes``, served by the first folder that ships
     it. A stock id no folder registers runs a folder's override of its stock script, else the install's own."""
-    from .deploystack import dictionary_ids_at, parse_folder_names
+    from .deploystack import dictionary_ids_at
     game = Path(game)
-    ini = game / "Memoria.ini"
-    try:
-        order = parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
-    except OSError:
-        order = []
+    order = _stacked_folders(game)
     order += [f for f in dict.fromkeys([mod_folder, *also]) if f and f not in order]
     roots = [game / f for f in order if (game / f).is_dir()]
     name = next((reg[target][1] for reg in map(dictionary_ids_at, roots)
@@ -205,19 +263,22 @@ def build_override(stock: bytes, target: int, tk: int | None) -> bytes:
 
 
 def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also=(), backups_dir, reverts_dir,
-                    dry_run: bool = False, verbose: bool = True) -> dict:
+                    dry_run: bool = False, allow_unregistered: bool = False, verbose: bool = True) -> dict:
     """Create the field-70 New-Game override FROM STOCK and point it at ``target`` (all 7 langs).
 
     Extracts stock field 70 from p0data, repoints its ``Field(<stock-dest>)`` -> ``Field(target)``, sets the
     handoff for the target (see the module docstring), and writes the override into ``<game>/<mod_folder>/...``
     for every language. Backs up any prior copy to ``backups_dir`` and writes ``revert_newgame_from_stock.py``
     into ``reverts_dir``. Returns a report dict ``{ok, target, stock_dest, new_dest, handoff, target_ambient,
-    files, revert, dry_run}``. The target MUST be a registered field (deploy the chain first) or New Game warps
-    to an unregistered id = black screen. ``also`` = folders installed by the same deploy that the user has yet to add
-    to FolderNames: without them the target's script reads as unknown and its handoff is guessed."""
+    files, revert, dry_run, error}``. A target the install does not have is refused (:func:`target_problem`), a dry
+    run included; ``allow_unregistered`` writes it anyway, for a field you deploy afterwards. ``also`` = folders
+    installed by the same deploy that the user has yet to add to FolderNames: without them the target's script reads
+    as unknown and its handoff is guessed."""
     game = Path(game)
     out_report: dict = {"ok": False, "target": target, "stock_dest": None, "new_dest": None, "handoff": None,
-                        "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run}
+                        "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run, "error": None}
+    if _refused(out_report, game, also=[mod_folder, *also], allow_unregistered=allow_unregistered, verbose=verbose):
+        return out_report
 
     data = extract.EventBundle(game=str(game)).eb_for_id(NEWGAME_FIELD)
     if not data:
@@ -289,8 +350,10 @@ def wire_from_stock(game, target: int, *, mod_folder: str = "FF9CustomMap", also
     out_report["revert"] = _emit_revert(reverts_dir, "revert_newgame_from_stock.py", rl)
     out_report["ok"] = True
     if verbose:
-        print(f"\nNew Game -> field {NEWGAME_FIELD} -> Field({target}).  RELAUNCH + New Game to test "
-              f"(target {target} must be REGISTERED -- deploy the chain first).")
+        print(f"\nNew Game -> field {NEWGAME_FIELD} -> Field({target}).  RELAUNCH + New Game to test.")
+        note = _not_loaded_note(game, target, also=[mod_folder, *also])
+        if note:
+            print(note)
     return out_report
 
 
@@ -404,25 +467,28 @@ def _retarget_one(path: Path, target: int, frm: int | None, tk: int | None, *, b
     return 1, True, (str(path), str(backup))
 
 
-def retarget(game, target: int, *, frm: int | None = None, name: str = DEFAULT_NAME, backups_dir, reverts_dir,
-             dry_run: bool = False, verbose: bool = True) -> dict:
+def retarget(game, target: int, *, frm: int | None = None, name: str = DEFAULT_NAME, also=(), backups_dir,
+             reverts_dir, dry_run: bool = False, allow_unregistered: bool = False, verbose: bool = True) -> dict:
     """Retarget the field-70 override's ``Field()`` warp to ``target`` across every live override copy, and set
     each copy's ambient handoff for that target (the module docstring's rule).
 
-    Returns ``{ok, target, changed, confirmed, found, target_ambient, files, revert, dry_run}``. ``ok`` is False
-    when override files are present but NONE end up warping the target with the right handoff (a corrupt,
+    Returns ``{ok, target, changed, confirmed, found, target_ambient, files, revert, dry_run, error}``. ``ok`` is
+    False when override files are present but NONE end up warping the target with the right handoff (a corrupt,
     non-opening or hand-reshaped override -> New Game NOT wired), so a caller can abort instead of falsely
-    reporting success."""
+    reporting success. A target the install does not have is refused, and ``also`` names folders the same deploy just
+    installed, as in :func:`wire_from_stock`."""
     out_report: dict = {"ok": False, "target": target, "changed": 0, "confirmed": 0, "found": 0,
-                        "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run}
+                        "target_ambient": None, "files": [], "revert": None, "dry_run": dry_run, "error": None}
     targets = live_overrides(game, name)
     out_report["found"] = len(targets)
+    if _refused(out_report, game, also=also, allow_unregistered=allow_unregistered, verbose=verbose):
+        return out_report
     if not targets:
         if verbose:
             print(f"no live override found: ensure a mod folder contains {name}.eb.bytes "
                   f"(Memoria.ini FolderNames). Nothing to do.")
         return out_report
-    tk = target_ambient(game, target)
+    tk = target_ambient(game, target, also=also)
     out_report["target_ambient"] = tk
     if verbose:
         print(f"{'[dry-run] ' if dry_run else ''}retargeting New Game -> Field({target}) "
@@ -448,6 +514,9 @@ def retarget(game, target: int, *, frm: int | None = None, name: str = DEFAULT_N
         out_report["revert"] = _emit_revert(reverts_dir, "revert_newgame_retarget.py", rl)
     if verbose:
         print(f"done -- {changed} override(s) {'would be ' if dry_run else ''}retargeted to Field({target}).")
+        note = _not_loaded_note(game, target, also=also)
+        if note:
+            print(note)
     # override file(s) present but NONE wired to the target -> New Game NOT wired; fail so a caller aborts.
     if not dry_run and confirmed == 0:
         if verbose:

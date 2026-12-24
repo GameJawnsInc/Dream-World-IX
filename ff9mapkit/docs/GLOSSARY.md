@@ -11,7 +11,7 @@ A quick reference to the terms used across the Dream World IX / `ff9mapkit` docs
 **Field**
 : One explorable screen in FF9 — a fixed-perspective pre-rendered background you walk around on
   (a room, a corridor, a town square). FF9 ships ~674 of them. A custom field gets its own id
-  (from 4000 up, avoiding 9000–9012, the engine's world-map slots); the kit compiles one `field.toml` into one field.
+  (from 4000 up, avoiding 9000–9012, the engine's world-map slots, and 16000, the game's ending); the kit compiles one `field.toml` into one field.
 
 **Walkmesh**
 : The invisible per-floor geometry that defines where the player can stand and how far back/forward

@@ -766,6 +766,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
                           f"world script in the GLOBAL EventDB, so any field->overworld transition black-screens "
                           f"(the EVT_WORLD_* .eb is sought in the World/ folder under the fork's name). Re-fork this "
                           f"campaign at an id-base whose whole range is clear of {WORLD_ID_LO}-{WORLD_ID_HI}.")
+        elif fid == _pack.ENDING_ID:
+            errors.append(f"{label}: field id {fid} is {_pack.ENDING_TEXT}; give the room another id")
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:

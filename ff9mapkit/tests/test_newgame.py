@@ -92,7 +92,7 @@ def test_wire_from_stock_dryrun_matches_tool(tmp_path):
     g = _install_game()
     try:
         res = newgame.wire_from_stock(g, 6000, backups_dir=tmp_path / "bk", reverts_dir=tmp_path / "rv",
-                                      dry_run=True, verbose=False)
+                                      dry_run=True, verbose=False, allow_unregistered=True)   # whatever is deployed
     except Exception as e:                                   # UnityPy missing / bundle unreadable
         pytest.skip(f"needs install + UnityPy: {e}")
     assert res["ok"] is True
@@ -327,6 +327,109 @@ def test_target_script_follows_the_folder_stack(tmp_path):
     assert newgame.target_ambient(game, 4800, mod_folder="C") == 643   # ... unless it is the folder being wired
     assert newgame.target_ambient(game, 4800, mod_folder="A", also=["A", "C"]) == 643   # ... or one just installed
     assert newgame.target_ambient(game, 31999) is None              # registered nowhere, not a stock id
+
+
+# ================================================================================ the target must exist
+# New Game took any number: a mistyped id, or a room nobody had deployed yet, was a black screen on New Game.
+
+def _point(how, game, target, tmp_path, **kw):
+    """Point New Game at ``target`` by one of the two writers, with the dirs every call needs."""
+    fn = newgame.wire_from_stock if how == "from stock" else newgame.retarget
+    if how == "from stock":
+        kw.setdefault("mod_folder", "FF9CustomMap-t")
+    return fn(game, target, backups_dir=tmp_path / "bk", reverts_dir=tmp_path / "rv", **kw)
+
+
+def _files(root):
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("how", ["from stock", "retarget"])
+@pytest.mark.parametrize("target, why", [
+    (4701, "no mod folder in the game registers it as a field"),        # mistyped, or never deployed
+    (4702, "no mod folder in the game registers it as a field"),        # the number of a battle scene
+    (16000, "the game's ending"),
+])
+def test_new_game_is_never_pointed_at_a_field_the_install_does_not_have(tmp_path, monkeypatch, capsys, how, target,
+                                                                       why):
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game, root = _game(tmp_path, target=4700, own=643, overrides={"us": _opening(4700)})
+    with (root / "DictionaryPatch.txt").open("a", encoding="utf-8") as f:
+        f.write("BattleScene 4702 MYBATTLE BBG_B001\n")
+    before = _files(game)
+    res = _point(how, game, target, tmp_path)
+    assert res["ok"] is False and why in res["error"] and str(target) in res["error"]
+    assert _files(game) == before and res["revert"] is None and not (tmp_path / "bk").exists()
+    out = capsys.readouterr().out
+    assert out.startswith("error: New Game was not changed") and why in out     # the app reads "error:" lines
+
+
+@pytest.mark.parametrize("how", ["from stock", "retarget"])
+def test_new_game_still_goes_to_a_deployed_field_or_one_of_the_games_own(tmp_path, monkeypatch, capsys, how):
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game, root = _game(tmp_path, target=4700, own=643, overrides={"us": _opening(50)})
+    for target in (4700, 100):                                          # 100 is one of the game's own rooms
+        assert _point(how, game, target, tmp_path)["ok"] is True
+        assert newgame.newgame_target((root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()) == target
+    assert "NOTE" not in capsys.readouterr().out
+
+
+def test_new_game_into_a_folder_the_game_does_not_load_yet_says_so(tmp_path, monkeypatch, capsys):
+    """On disk but not in FolderNames: the field is there, and New Game is still a black screen until it is."""
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game, _root = _game(tmp_path, target=4700, own=643)
+    other = game / "FF9CustomMap-late"
+    other.mkdir()
+    (other / "DictionaryPatch.txt").write_text("FieldScene 4800 21 GRGR LATE 4800\n", encoding="utf-8")
+    assert _point("from stock", game, 4800, tmp_path)["ok"] is True
+    out = capsys.readouterr().out
+    assert "field 4800 is in FF9CustomMap-late, which Memoria.ini does not load yet" in out
+    # ... but a deploy that just installed the folder tells the author to stack it itself
+    assert _point("from stock", game, 4800, tmp_path, also=["FF9CustomMap-late"])["ok"] is True
+    assert "NOTE" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("how", ["from stock", "retarget"])
+def test_allow_unregistered_points_new_game_at_a_field_you_deploy_later(tmp_path, monkeypatch, how):
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game, root = _game(tmp_path, target=4700, own=643, overrides={"us": _opening(4700)})
+    assert _point(how, game, 4701, tmp_path, allow_unregistered=True)["ok"] is True
+    assert newgame.newgame_target((root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()) == 4701
+    assert _point(how, game, 16000, tmp_path, allow_unregistered=True)["ok"] is False      # never a room
+
+
+def test_the_command_and_the_tool_refuse_and_the_flag_reaches_the_writer(tmp_path, monkeypatch, capsys):
+    import subprocess
+    import sys
+    from ff9mapkit import cli, provision
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    monkeypatch.setattr(provision, "deploy_backups_dir", lambda: tmp_path / "bk")
+    monkeypatch.setattr(provision, "deploy_reverts_dir", lambda: tmp_path / "rv")
+    game, root = _game(tmp_path, target=4700, own=643)
+    (game / "FF9_Launcher.exe").write_bytes(b"")
+    (game / "StreamingAssets").mkdir(exist_ok=True)
+    args = ["newgame", "4701", "--mod-folder", "FF9CustomMap-t", "--game", str(game)]
+    assert cli.main(args) == 2 and "field 4701 is not deployed" in capsys.readouterr().out
+    assert cli.main([*args, "--allow-unregistered"]) == 0
+    assert newgame.newgame_target((root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()) == 4701
+    tool = Path(__file__).resolve().parents[2] / "tools" / "wire_newgame_from_stock.py"
+    if tool.is_file():                                                 # a checkout, not an installed copy
+        got = subprocess.run([sys.executable, str(tool), "4702", "--game", str(game)], capture_output=True, text=True)
+        assert got.returncode == 2 and "field 4702 is not deployed" in got.stdout, got.stdout + got.stderr
+
+
+def test_a_campaign_deploy_with_an_entry_nobody_deployed_leaves_new_game_alone(tmp_path, monkeypatch):
+    """``deploy-campaign --entry 4701`` takes any id. The campaign installs; New Game keeps its landing, and the
+    reason is the id, not "a corrupt override"."""
+    from ff9mapkit import deploy
+    monkeypatch.setattr(newgame.extract, "EventBundle", _FakeBundle)
+    game, root = _game(tmp_path, target=4700, own=643, overrides={"us": _opening(4700)})
+    said = []
+    got = deploy.wire_new_game_after_install(game, 4701, "FF9CustomMap-t", backups_dir=tmp_path / "bk",
+                                             reverts_dir=tmp_path / "rv", out=said.append, verbose=False)
+    assert got is None
+    assert newgame.newgame_target((root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()) == 4700
+    assert "field 4701 is not deployed" in said[-1] and "corrupt" not in " ".join(said)
 
 
 def _stock70():

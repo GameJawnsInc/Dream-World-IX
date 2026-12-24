@@ -61,6 +61,27 @@ def test_reversible_deploy_skips_the_confirm_by_default(app, tmp_path, monkeypat
     assert confirmed, "with the pref ON the reversible confirm must fire again"
 
 
+def test_point_new_game_stops_before_asking_when_the_field_is_not_deployed(app, tmp_path):
+    """The button took any number, asked "Point New Game straight at field N?" and wrote it: a black screen on New
+    Game. It now says why not, and the job never starts."""
+    game = tmp_path / "FF9"
+    mod = game / "FF9CustomMap"
+    mod.mkdir(parents=True)
+    (mod / "DictionaryPatch.txt").write_text("FieldScene 4100 11 GRGR ROOM 4100\n", encoding="utf-8")
+    doc = _doc(app)
+    doc.game_mod = mod
+    asked, warned = [], []
+    doc._confirm = lambda title, text: asked.append(text) or True
+    doc._warn = lambda title, text: warned.append(text)
+    for typed, why in (("4101", "field 4101 is not deployed"), ("16000", "the game's ending")):
+        doc.newgame_id.setText(typed)
+        doc.on_set_newgame()
+        assert why in warned[-1] and not asked and not doc._calls
+    doc.newgame_id.setText("4100")
+    doc.on_set_newgame()
+    assert asked and doc._calls and "4100" in doc._calls[-1][0]
+
+
 def test_install_to_game_keeps_its_confirm(app, tmp_path, monkeypatch):
     """The one-key skip is for REVERSIBLE deploys only -- Install-to-game (a real write into the shipping
     folder) keeps its unconditional confirm regardless of the pref."""

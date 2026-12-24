@@ -198,11 +198,12 @@ def test_validate_refuses_the_world_hole_and_the_real_band(tmp_path):
 
     for in_hole in (9000, 9005, 9012):
         assert any("world-map hole" in x for x in _probs(in_hole)), in_hole
+    assert any("the game's ending" in x for x in _probs(16000))        # a warp there plays the ending
     assert any("is in the REAL-band" in x for x in _probs(1663))       # a real Alexandria-band id
     assert any("is in the REAL-band" in x for x in _probs(3999))       # the band edge
-    for ok in (4003, 8999, 9013, 30000, 32767):                        # the hole's edges + both bands stay usable
+    for ok in (4003, 8999, 9013, 15999, 16001, 30000, 32767):          # the hole's edges + both bands stay usable
         probs = _probs(ok)
-        assert not any(("world-map hole" in x) or ("REAL-band" in x) for x in probs), (ok, probs)
+        assert not any(("world-map hole" in x) or ("REAL-band" in x) or ("ending" in x) for x in probs), (ok, probs)
 
     # THE one lawful sub-4000 case: a fork sitting on its OWN donor id -- an in-place edit of that real
     # field, whose FieldScene line matches the vanilla registration (nothing repointed). A fork of a

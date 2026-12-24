@@ -897,6 +897,17 @@ def test_lint_world_band_id_collision(tmp_path):
     assert not any("world-map id band" in e for e in errs2), errs2
 
 
+def test_lint_refuses_the_id_the_engine_plays_its_ending_for(tmp_path):
+    """A row that starts at 16000 (or a campaign with a room there) is not a story: the warp plays the ending."""
+    _make_campaign(tmp_path, "late", members=["A1", "A2"], id_base=15999, mod_folder="mf-late")
+    body = ('[[journey]]\nid = "j"\nname = "J"\ncampaigns = ["late"]\n'
+            'entry = { campaign = "late", field = "A1" }\n'
+            '[[journey]]\nid = "k"\nname = "K"\nentry = 16000\n')
+    errs, _w = journey.lint_manifest(journey.load_journeys(_write_manifest(tmp_path, body)))
+    said = [e for e in errs if "the game's ending" in e]
+    assert any("campaign 'late'" in e for e in said) and any("a bare entry" in e for e in said), errs
+
+
 def test_deploy_plan_overworld_seam_worldmap_inject(tmp_path):
     # EVF_EXIT's only seam is overworld (no Field() op) -> the link is auto-wired by worldmap_inject
     # (body-replace the walk-out region with a Field(dst) warp -- the elided world-map leg)

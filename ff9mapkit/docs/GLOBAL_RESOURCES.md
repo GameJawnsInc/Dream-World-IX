@@ -16,6 +16,7 @@
 | Text block (mesId) | default = the field's own id (a fork keeps its donor's block) | `build.py` (`default_text_block`) | per-field, auto-registered | static reg |
 | TXID (per line) | 500+ | `content/text.py:23` | per-field, `base+i` | static reg |
 | Worldmap locations | 9000–9012 (engine-reserved) | `eventscan.py:27` | not allocatable | engine |
+| The ending | field id 16000 (engine-reserved: a warp to it plays the ending) | `pack.py` (`ENDING_ID`) | not allocatable | engine |
 | Models / anims / items | fixed engine tables | `_modeldb.py`/`_animdb.py`/`_itemdb.py` | read-only | engine |
 
 Band notes:

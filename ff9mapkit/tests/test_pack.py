@@ -79,6 +79,10 @@ def test_check_custom_id_speaks_the_hand_copied_band_voice():
         assert "world-map hole" in str(hole.value) and "used by the world map" in str(hole.value)
     assert pack.check_custom_id(pack.WORLD_ID_LO - 1) == 8999   # the edges stay usable
     assert pack.check_custom_id(pack.WORLD_ID_HI + 1) == 9013
+    # ... and so is the number the engine plays its ending for (HonoluluFieldMain, FLDSCRPT_EVTNO_ENDING)
+    with pytest.raises(ValueError, match="the game's ending"):
+        pack.check_custom_id(16000)
+    assert pack.check_custom_id(15999) == 15999 and pack.check_custom_id(16001) == 16001
 
     # THE REWIRE IS DONE: the New pickers must no longer hand-copy the band literal -- they validate through
     # this one validator now. If a call site re-hand-copies the string (the drift this dedupe existed to

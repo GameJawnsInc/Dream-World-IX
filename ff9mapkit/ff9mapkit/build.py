@@ -1651,6 +1651,8 @@ def validate(project: FieldProject) -> list[str]:
                 problems.append(f"[field] id {_fid} is in the world-map hole: {_pack.WORLD_ID_LO}–"
                                 f"{_pack.WORLD_ID_HI} are used by the world map (a field there breaks walking "
                                 "out onto it); pick another id.")
+            elif _fid == _pack.ENDING_ID:
+                problems.append(f"[field] id {_fid} is {_pack.ENDING_TEXT}; pick another id.")
         except (TypeError, ValueError):
             problems.append(f"[field] id must be an integer (got {f['id']!r})")
     if "area" in f and int(f["area"]) < 10:

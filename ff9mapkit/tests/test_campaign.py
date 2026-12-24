@@ -371,6 +371,34 @@ def test_validate_ids_refuses_the_engine_reserved_world_hole():
     campaign.validate_ids(_plan_with_ids([8999, 9013]))           # either side of the hole is fine
 
 
+def test_no_room_gets_the_id_the_engine_plays_its_ending_for(tmp_path):
+    """HonoluluFieldMain compares every field jump with 16000 (FLDSCRPT_EVTNO_ENDING) before it looks for a room, and
+    plays the ending on a match. A room at 16000 built and installed like any other."""
+    with pytest.raises(campaign.CampaignError, match="the game's ending"):
+        campaign.validate_ids(_plan_with_ids([15999, 16000]))
+    # an added room steps over the ids the engine keeps, instead of taking one the build refuses
+    assert campaign._next_member_id(_plan_with_ids([15999])) == 16001
+    assert campaign._next_member_id(_plan_with_ids([8999])) == 9013
+    # and a finished field cannot bring one in
+    plan = campaign.new_campaign("C", "FF9CustomMap-c", tmp_path / "c", id_base=6000)
+    for fid, why in ((16000, "the game's ending"), (9004, "world-map hole")):
+        p = tmp_path / f"R{fid}" / f"R{fid}.field.toml"
+        p.parent.mkdir()
+        p.write_text(f'[field]\nid = {fid}\nname = "R{fid}"\narea = 11\n', encoding="utf-8")
+        with pytest.raises(campaign.CampaignError, match=why):
+            campaign.add_existing_field(plan, tmp_path / "c", p)
+    assert not (tmp_path / "c" / "R16000").exists()                # refused before anything is copied
+
+
+def test_a_fork_past_the_engines_ids_steps_over_them():
+    from types import SimpleNamespace
+    from ff9mapkit import extract
+    reals = [i for i in sorted(extract.ID_TO_FBG)][:4]
+    walk = SimpleNamespace(nodes={r: {"found": True} for r in reals})
+    _members, new_id, _names = campaign.assign_ids(walk, id_base=15998)
+    assert [new_id[r] for r in reals] == [15998, 15999, 16001, 16002]
+
+
 def test_validate_ids():
     campaign.validate_ids(_plan_with_ids([6000, 6001, 6002]))            # ok
     for bad in ([6000, 6000], [3999], [40000], []):

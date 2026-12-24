@@ -216,7 +216,7 @@ extra (UnityPy).
 | `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |
 | `deploy-campaign <camp>` | Reversibly install a built campaign + wire New Game (dry-run by default; `--apply`). |
 | `deploy-journey <journeys>` | Deploy a journey: campaigns + links + hub, one revert (dry-run by default; `--apply`). |
-| `newgame <id>` | Point New Game at a deployed field id (field-70 override; FMV preserved; `--retarget`). |
+| `newgame <id>` | Point New Game at a deployed field id (field-70 override; FMV preserved; `--retarget`). Refuses an id no mod folder has. |
 
 **Battle backgrounds & tuning**
 

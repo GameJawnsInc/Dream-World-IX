@@ -1176,7 +1176,7 @@ def preflight_ids(count, *, id_base, taken=()):
                 f"ran out of band at {cand}: custom field ids are {ID_MIN}-{ID_MAX} (fldMapNo is "
                 f"Int16, so a higher id registers but is unreachable)")
         run = list(range(cand, cand + count))
-        bad = next((i for i in run if i in taken or WORLD_LO <= i <= WORLD_HI or i > ID_MAX), None)
+        bad = next((i for i in run if i in taken or i in _pack.ENGINE_IDS or i > ID_MAX), None)
         if bad is None:
             return run
         cand = (WORLD_HI + 1) if WORLD_LO <= bad <= WORLD_HI else bad + 1
@@ -1474,11 +1474,11 @@ def _compose(plan, *, taken_ids, cache, cancel):
             raise ComposeError(f"two rooms share field id {dup[0]} -- EventDB and SceneData are "
                                f"GLOBAL dicts, so a collision is the classic null-.eb black screen")
         bad = [f"{n} (id {i})" for n, i in ids.items()
-               if not (ID_MIN <= i <= ID_MAX) or WORLD_LO <= i <= WORLD_HI]
+               if not (ID_MIN <= i <= ID_MAX) or i in _pack.ENGINE_IDS]
         if bad:
             raise ComposeError(f"field ids out of the usable band: {', '.join(bad)} -- "
                                f"{ID_MIN}-{ID_MAX} minus the reserved engine world-map hole "
-                               f"{WORLD_LO}-{WORLD_HI}")
+                               f"{WORLD_LO}-{WORLD_HI} and {_pack.ENDING_ID}, the game's ending")
         clash = [f"{n} (id {i})" for n, i in ids.items() if i in set(taken_ids)]
         if clash:
             raise ComposeError(f"already registered in the live game: {', '.join(clash)} -- pick "

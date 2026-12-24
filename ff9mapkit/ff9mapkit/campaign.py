@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 from . import chain
+from . import pack as _pack
 # Safe GLOB story-flag allocation band -- single source of truth in ``flags`` (re-censused 2026-07-19
 # with byte-addressed vars included): real FF9 uses the Mognet lock band 8376-8511 AND the read-mail
 # payload bytes 1064-1088 (bits 8512-8711, whole-byte-clobbered by ordinary play); the choice scratch
@@ -130,7 +131,7 @@ def assign_ids(result, *, id_base: int, name_prefix: str = "", prior=None, reser
         if real in prior:                                      # re-discovered: freeze its id + name
             new_id[real], name_of[real] = prior[real]
         else:                                                  # net-new donor: a fresh non-colliding id
-            while cursor in used:
+            while cursor in used or cursor in _pack.ENGINE_IDS:
                 cursor += 1
             new_id[real] = cursor
             used.add(cursor)
@@ -517,15 +518,16 @@ def validate_ids(plan: CampaignPlan):
         raise CampaignError(f"member ids out of range {sorted(set(bad))}: must be 4000-32767 (fldMapNo is Int16)")
     # The engine-RESERVED world-map hole. EventDB[9000..9012] are the world-state dispatchers
     # (EVT_WORLD_WORLD00..12), so a FieldScene there clobbers the world scripts. The journey tier guards it
-    # (journey.WORLD_ID_LO/HI), the floorplan pre-flight guards it, and reid refuses to move onto it -- but
+    # (pack.WORLD_ID_LO/HI), the floorplan pre-flight guards it, and reid refuses to move onto it -- but
     # the CAMPAIGN lane, which every one of those ultimately builds through, did not. A hand-edited manifest
     # or a plain `add-field` walking the allocator up from 8990 lands in it with nothing to say so.
-    from .journey import WORLD_ID_HI, WORLD_ID_LO
-    hole = sorted({i for i in ids if WORLD_ID_LO <= i <= WORLD_ID_HI})
+    hole = sorted({i for i in ids if _pack.WORLD_ID_LO <= i <= _pack.WORLD_ID_HI})
     if hole:
         raise CampaignError(
-            f"member ids {hole} are in the world-map hole: {WORLD_ID_LO}–{WORLD_ID_HI} are used by the world "
-            "map; give those members other ids.")
+            f"member ids {hole} are in the world-map hole: {_pack.WORLD_ID_LO}–{_pack.WORLD_ID_HI} are used by the "
+            "world map; give those members other ids.")
+    if _pack.ENDING_ID in ids:
+        raise CampaignError(f"member id {_pack.ENDING_ID} is {_pack.ENDING_TEXT}; give that member another id.")
 
 
 def apply_seed_blocks(raw: dict, blocks: dict) -> None:
@@ -1559,8 +1561,12 @@ def set_shared_flags(plan: CampaignPlan, manifest_dir, flags) -> Path:
 
 def _next_member_id(plan: CampaignPlan) -> int:
     """Next free member id: max existing + 1 (ids needn't be contiguous; removes leave gaps), or id_base
-    for the first member. Never renumbers existing members (that would rewrite their retargeted gateways)."""
-    return max((m.new_id for m in plan.members), default=plan.id_base - 1) + 1
+    for the first member. Never renumbers existing members (that would rewrite their retargeted gateways).
+    Steps over the ids the engine keeps: a room made at 9000 was one the build then refused."""
+    nid = max((m.new_id for m in plan.members), default=plan.id_base - 1) + 1
+    while nid in _pack.ENGINE_IDS:
+        nid += 1
+    return nid
 
 
 def _within(base, path, *, base_resolved=False) -> bool:
@@ -1860,6 +1866,10 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
         raise CampaignError(f"{src.name}: its [field] has no id -- set the Field ID first")
     if not (4000 <= fid <= 32767):
         raise CampaignError(f"{src.name}: field id {fid} is outside the custom band 4000-32767")
+    try:
+        _pack.check_custom_id(fid)
+    except ValueError as e:                              # an id the engine keeps: the build would refuse it
+        raise CampaignError(f"{src.name}: {e}") from None
     name = _validate_member_name(name if name is not None else str(fld.get("name") or src.stem.split(".")[0]))
     if any(m.name == name for m in plan.members):
         raise CampaignError(f"member name {name!r} is already in this campaign")

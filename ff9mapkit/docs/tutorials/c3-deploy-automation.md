@@ -34,7 +34,8 @@ press **F9**.
    Without `--apply` it prints the plan and writes nothing.
 
    For throwaway slots, use an id from 30000 to 32767. An id above 32767 can't be reached. Never use
-   9000-9012: the game keeps those for the world map, and a field there shows a black screen.
+   9000-9012: the game keeps those for the world map, and a field there shows a black screen. 16000 is
+   the game's ending, so no field can have that id either.
 
    With `--id`, the deploy:
 
@@ -112,7 +113,8 @@ campaign deploy replaces everything in the campaign's mod folder.
 `deploy-journey` changes New Game only with `--newgame hub` or `--newgame entry`.
 
 `ff9mapkit newgame <id>` points New Game at any deployed field. It writes immediately, so add
-`--dry-run` to preview.
+`--dry-run` to preview. It refuses an id that no mod folder has, because New Game would open on a black
+screen.
 
 A repo checkout has the same deploys as `tools\deploy_campaign.py` and `tools\deploy_journey.py`.
 

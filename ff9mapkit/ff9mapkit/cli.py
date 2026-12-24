@@ -466,10 +466,11 @@ def _cmd_newgame(args: argparse.Namespace) -> int:
     bk, rv = provision.deploy_backups_dir(), provision.deploy_reverts_dir()
     if args.retarget:
         res = newgame.retarget(game, args.field_id, frm=args.frm, backups_dir=bk, reverts_dir=rv,
-                               dry_run=args.dry_run)
+                               dry_run=args.dry_run, allow_unregistered=args.allow_unregistered)
     else:
         res = newgame.wire_from_stock(game, args.field_id, mod_folder=args.mod_folder, backups_dir=bk,
-                                      reverts_dir=rv, dry_run=args.dry_run)
+                                      reverts_dir=rv, dry_run=args.dry_run,
+                                      allow_unregistered=args.allow_unregistered)
     if res.get("revert"):
         print(f"  revert: py {res['revert']}")
     return 0 if res["ok"] else 2
@@ -14141,6 +14142,9 @@ def build_parser() -> argparse.ArgumentParser:
     ng.add_argument("--from", dest="frm", type=int, default=None,
                     help="(--retarget) the override's current target id (default: auto-detected)")
     ng.add_argument("--game", default=argparse.SUPPRESS, help="game install path (default: auto-detect)")
+    ng.add_argument("--allow-unregistered", action="store_true", dest="allow_unregistered",
+                    help="point New Game at a field no mod folder has yet (refused by default: New Game on it is a "
+                         "black screen); deploy that field before you start the game")
     ng.add_argument("--dry-run", action="store_true", help="report only; write nothing")
     ng.set_defaults(func=_cmd_newgame)
 

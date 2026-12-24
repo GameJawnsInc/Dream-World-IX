@@ -39,6 +39,9 @@ def main() -> int:
     ap.add_argument("target", type=int, help="the entry field id New Game should warp into (e.g. the chain entry)")
     ap.add_argument("--mod-folder", default="FF9CustomMap", help="mod folder to install the override into (default FF9CustomMap)")
     ap.add_argument("--game", default=None, help="game install path (default: auto-detect)")
+    ap.add_argument("--allow-unregistered", action="store_true",
+                    help="write it even when no mod folder registers the field yet (refused by default: New Game on "
+                         "it is a black screen)")
     ap.add_argument("--dry-run", action="store_true", help="report only; write nothing")
     args = ap.parse_args()
 
@@ -49,7 +52,7 @@ def main() -> int:
 
     res = newgame.wire_from_stock(game, args.target, mod_folder=args.mod_folder,
                                   backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out",
-                                  dry_run=args.dry_run)
+                                  dry_run=args.dry_run, allow_unregistered=args.allow_unregistered)
     if res["revert"]:
         # a runnable hint: relative only when the cwd actually contains it (a worktree cwd does not --
         # the revert lands in the MAIN repo's scroll_out), else the absolute path.

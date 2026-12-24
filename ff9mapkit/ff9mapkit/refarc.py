@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import flags as _flags
+from . import pack as _pack
 
 _DATA = Path(__file__).resolve().parent / "data" / "reference_arcs.toml"
 
@@ -277,13 +278,16 @@ def regenerate_region_catalog(out=None, pattern=None, *, split_visits=True, gap=
 # --------------------------------------------------------------------------- per-arc fork parameters
 def arc_id_base(index: int, *, base: int = DEFAULT_ID_BASE, span: int = ARC_ID_SPAN) -> int:
     """The disjoint ``--id-base`` for arc ``index`` (0-based) so no two arcs share an EventDB id band -- and so no
-    band lands on the engine-reserved world-map ids 9000-9012 (the band that would hold them is skipped, shifting
-    that arc + every higher one up one span; the journey/campaign lint hard-errors a stray id in that band too)."""
+    band lands on the engine-reserved world-map ids 9000-9012 or on 16000, the game's ending (the band that would
+    hold them is skipped, shifting that arc + every higher one up one span; the journey/campaign lint hard-errors a
+    stray id there too)."""
     nb = base + index * span
     # the BAND [nb, nb+span) reaches into 9000-9012, not just nb itself landing there -- a non-span-aligned base
     # can straddle the reserved range from below (nb < 9000 < nb+span) without ever starting inside it.
     if nb + span > _WORLD_RESERVED_BASE:
         nb += span                                # reserve the 9000-9012 band; push past it
+    if nb + span > _pack.ENDING_ID:
+        nb += span                                # ... and the one that holds the ending
     return nb
 
 

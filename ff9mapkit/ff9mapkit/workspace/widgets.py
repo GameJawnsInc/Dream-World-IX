@@ -1215,7 +1215,8 @@ def caption(text="", *, parent=None, width=None):
 # Import's fork-id box not at all -- so it is written once, as the caption `id_field` stamps beneath every
 # id input. (The numbers are pack's, spelled out rather than interpolated because the string is a design
 # choice reviewed in the strings pass, not a derived value.)
-BAND_HINT = "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
+BAND_HINT = ("Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); "
+             "real ids are locked.")
 
 
 def id_field(form, label, *, value="", placeholder="auto (suggested)"):

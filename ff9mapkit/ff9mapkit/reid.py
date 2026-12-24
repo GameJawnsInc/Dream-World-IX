@@ -34,6 +34,7 @@ from pathlib import Path
 
 from . import campaign as _campaign
 from . import fsutil
+from . import pack as _pack
 
 # --- what a value at a given (section path, key) MEANS -----------------------------------
 # The kinds and the site table itself live in :mod:`ff9mapkit.idsites`, shared with lint's (e3) door
@@ -341,7 +342,6 @@ def _parse_mapping(pairs) -> dict:
 def _validate_targets(plan, remap: dict, reserved) -> None:
     """Refuse a move that cannot work, BEFORE any file is touched."""
     from .coop import COOP_FIELD, COOP_MOD
-    from .journey import WORLD_ID_HI, WORLD_ID_LO
     # The co-op room is registered from its OWN folder, which is deliberately absent from Memoria.ini
     # FolderNames ("never touched by campaign redeploys") -- so the live-registration sweep structurally
     # CANNOT see it and a scratch-band move onto it would pass every gate the kit has.
@@ -352,11 +352,13 @@ def _validate_targets(plan, remap: dict, reserved) -> None:
     if bad:
         raise ReidError(f"target ids {bad} are outside the custom band -- must be 4000-32767 (the live "
                         f"fldMapNo is Int16, so a higher id registers but is unreachable).")
-    hole = sorted({i for i in remap.values() if WORLD_ID_LO <= i <= WORLD_ID_HI})
+    hole = sorted({i for i in remap.values() if _pack.WORLD_ID_LO <= i <= _pack.WORLD_ID_HI})
     if hole:
-        raise ReidError(f"target ids {hole} land in the engine-RESERVED world-map hole {WORLD_ID_LO}-"
-                        f"{WORLD_ID_HI} (EVT_WORLD_WORLD00..12) -- a FieldScene there clobbers the world-map "
+        raise ReidError(f"target ids {hole} land in the engine-RESERVED world-map hole {_pack.WORLD_ID_LO}-"
+                        f"{_pack.WORLD_ID_HI} (EVT_WORLD_WORLD00..12) -- a FieldScene there clobbers the world-map "
                         f"scripts. Pick a base that clears it.")
+    if _pack.ENDING_ID in remap.values():
+        raise ReidError(f"target id {_pack.ENDING_ID} is {_pack.ENDING_TEXT}. Pick a base that clears it.")
     dups = sorted({i for i in final if final.count(i) > 1})
     if dups:
         raise ReidError(f"the move collides inside the campaign: ids {dups} would be held by two members. "

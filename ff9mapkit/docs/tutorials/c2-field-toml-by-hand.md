@@ -20,7 +20,7 @@ Open `myroom\MYROOM.field.toml`. The parts every field has:
 
 ```toml
 [field]
-id = 4100             # your field's id: 4000 to 32767, except 9000-9012 (the world map uses those)
+id = 4100             # your field's id: 4000 to 32767, except 9000-9012 (the world map) and 16000 (the ending)
 name = "MYROOM"       # names the script and the background folder
 area = 36             # 10 to 99 (the game reads exactly two digits)
 ```

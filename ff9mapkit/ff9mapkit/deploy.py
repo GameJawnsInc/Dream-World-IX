@@ -211,9 +211,13 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
     live inside ``mod_folder``, so the campaign's snapshot restore already undoes them -- chaining the
     wire revert AFTER the snapshot restore would delete the snapshot's own restored override."""
     out(f"wiring New Game: field-70 override -> Field({entry_id})")
-    res = newgame.retarget(game, entry_id, backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=verbose)
+    res = newgame.retarget(game, entry_id, also=[mod_folder], backups_dir=backups_dir, reverts_dir=reverts_dir,
+                           verbose=verbose)
     if res["ok"]:
         return res["revert"]
+    if res.get("error"):                                  # the entry itself (an --entry nobody deployed)
+        out(f"  WARNING: New Game was not changed: {res['error']}. The campaign is installed.")
+        return None
     if res.get("found", 0) == 0:
         out(f"  no live field-70 override found (a wholesale replace wipes one living in '{mod_folder}') "
             f"-> recreating it FROM STOCK in '{mod_folder}'")
@@ -1081,7 +1085,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
                                   also=[s.mod_folder for s in plan.campaign_steps], backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
-            return _abort("New-Game wiring (wire_from_stock) failed")
+            return _abort("New-Game wiring (wire_from_stock) failed"
+                          + (f": {res['error']}" if res.get("error") else ""))
         cap = _capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py")
         if cap:
             captured.append(cap)
@@ -1299,7 +1304,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         res = _ng.wire_from_stock(game, target, mod_folder=folder, backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
-            return _abort("New-Game wiring (wire_from_stock) failed")
+            return _abort("New-Game wiring (wire_from_stock) failed"
+                          + (f": {res['error']}" if res.get("error") else ""))
         cap = _capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py")
         if cap:
             captured.append(cap)

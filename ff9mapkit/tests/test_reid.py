@@ -301,6 +301,7 @@ def test_a_gil_logic_edit_is_neither_moved_nor_flagged(tmp_path):
 # ---- refusals ----------------------------------------------------------------------------
 @pytest.mark.parametrize("kw, needle", [
     (dict(id_base=9005), "world-map hole"),
+    (dict(id_base=15999), "the game's ending"),            # 2 members -> 15999/16000
     (dict(id_base=100), "outside the custom band"),
     (dict(id_base=32767), "outside the custom band"),      # 2 members -> 32767/32768
     (dict(mapping=["6000=6001"]), "collides inside the campaign"),

@@ -582,9 +582,9 @@
     "kind": "QLineEdit",
     "placeholder": "auto (suggested)"
    },
-   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked."
    },
    "Area (10–99)": {
     "kind": "QLabel",
@@ -633,9 +633,9 @@
     "kind": "QLabel",
     "text": "First field id"
    },
-   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked."
    },
    "OK": {
     "kind": "QPushButton",
@@ -688,9 +688,9 @@
     "kind": "QLineEdit",
     "placeholder": "auto (suggested)"
    },
-   "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked.": {
+   "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked.": {
     "kind": "Prose",
-    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them); real ids are locked."
+    "text": "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked."
    },
    "Hub art (borrow a real field)": {
     "kind": "QLabel",

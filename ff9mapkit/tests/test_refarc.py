@@ -34,6 +34,7 @@ def test_arc_id_base_skips_reserved_world_band():
     bases = [refarc.arc_id_base(i) for i in range(73)]            # a big region-catalog-sized set marches past 9000
     for b in bases:
         assert not (b <= 9012 and b + refarc.ARC_ID_SPAN > 9000), f"band {b}..{b + refarc.ARC_ID_SPAN - 1} hits 9000-9012"
+        assert not b <= 16000 < b + refarc.ARC_ID_SPAN, f"band {b}.. holds 16000, which the engine plays its ending for"
     assert bases == sorted(set(bases))                            # still disjoint + monotonic
     assert refarc.arc_id_base(14) == 8800                         # last band below the reserved one is unchanged
     assert refarc.arc_id_base(15) == 9200                         # the naive-9000 band is bumped past 9000-9199

@@ -144,6 +144,17 @@ def current_newgame_target(mod_folder):
         return None
 
 
+def newgame_target_problem(game_dir, field_id):
+    """Why New Game must not be pointed at ``field_id`` in the install ``game_dir`` -- the sentence the job itself would
+    stop with (:func:`ff9mapkit.newgame.target_problem`), asked before the author is asked to confirm. ``None`` when it
+    may, or when the install cannot be read (the job then says so)."""
+    try:
+        from ..newgame import target_problem
+        return target_problem(game_dir, int(field_id))
+    except Exception:                                        # noqa: BLE001 -- a pre-check never blocks the button
+        return None
+
+
 # --------------------------------------------------------------------------- install / deploy targets
 def detect_game_mod(repo_root=None):
     """The mod folder an INSTALL lands in -- ``<game>/<folder>`` -- or ``None`` if the install can't be found.

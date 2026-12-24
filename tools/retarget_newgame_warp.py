@@ -39,6 +39,9 @@ def main() -> int:
     ap.add_argument("--from", dest="frm", type=int, default=None,
                     help="the override's current target id (default: auto-detected from the override)")
     ap.add_argument("--name", default=newgame.DEFAULT_NAME, help=f"override base name (default {newgame.DEFAULT_NAME})")
+    ap.add_argument("--allow-unregistered", action="store_true",
+                    help="write it even when no mod folder registers the field yet (refused by default: New Game on "
+                         "it is a black screen)")
     ap.add_argument("--dry-run", action="store_true", help="report only; write nothing")
     args = ap.parse_args()
 
@@ -50,11 +53,11 @@ def main() -> int:
 
     res = newgame.retarget(game, args.target, frm=args.frm, name=args.name,
                            backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out",
-                           dry_run=args.dry_run)
+                           dry_run=args.dry_run, allow_unregistered=args.allow_unregistered)
     if res["found"] == 0:
         return 1
     if res["revert"]:
-        print(f"  RELAUNCH + New Game to test. (target {args.target} must be a REGISTERED field -- deploy it first.)")
+        print("  RELAUNCH + New Game to test.")
         # a runnable hint: relative only when the cwd actually contains it (a worktree cwd does not -- the
         # revert lands in the MAIN repo's scroll_out), else the absolute path. Mirrors
         # wire_newgame_from_stock; the old relative_to(REPO) RAISED ValueError from a worktree.

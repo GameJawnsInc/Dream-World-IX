@@ -38,6 +38,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   by name, they could still replace the room of another campaign that has the old name.
 - The step-by-step commands that `deploy-journey` prints now give the same numbers as `--apply`, through the new
   `deploy-campaign --text-block-base`.
+- **New Game is only pointed at a field you have deployed.** `ff9mapkit newgame` and **Point New Game here** took any
+  number, and a mistyped one was a black screen on New Game. Both now stop and say so. `--allow-unregistered` writes it
+  anyway, for a field you deploy afterwards. If the field's mod folder is not in `Memoria.ini` yet, the command says that
+  too.
+- **Field id 16000 is refused.** The game uses that number for its ending, so walking into a room with that id would
+  have played the ending. A campaign that grows past 8999 or 15999 now steps over the ids the game keeps.
 
 ### Fixed — animation edits from Blender
 

@@ -1406,11 +1406,14 @@ class BuildDoc(QWidget):
         if not fid.isdigit():
             return self._warn("Bad field id", "Enter the numeric field id New Game should land on "
                                               "(e.g. a deployed slice's entry, 4100).")
+        problem = jobs.newgame_target_problem(Path(self.game_mod).parent, fid) if self.game_mod else None
+        if problem:
+            return self._warn("New Game can't start there", problem + ".")
         if self._confirm("Point New Game here",
                          f"Point New Game straight at field {fid}?\n\nThis CREATES the field-70 override from "
                          "stock (the opening FMV is preserved) and REPLACES the current New-Game landing "
                          "(only one mod can own it), skipping any World Hub. Works even on a clean install / a fresh fork. "
-                         "The field must already be deployed/registered; relaunch the game to test."):
+                         "Relaunch the game to test."):
             # repo -> the dev tool; installed -> ff9mapkit newgame (same from-stock override, revert to cache)
             if self.has_tools:
                 argv, cwd = jobs.newgame_from_stock_argv(self.repo, fid), self.repo

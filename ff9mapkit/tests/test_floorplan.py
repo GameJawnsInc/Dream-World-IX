@@ -608,6 +608,7 @@ def test_two_bevelled_strips_that_only_the_aabb_judge_thinks_overlap():
 def test_preflight_skips_taken_ids_and_the_engine_world_hole():
     assert F.preflight_ids(3, id_base=30500, taken={30501}) == [30502, 30503, 30504]
     assert F.preflight_ids(3, id_base=8999, taken=set()) == [9013, 9014, 9015]
+    assert F.preflight_ids(3, id_base=15998, taken=set()) == [16001, 16002, 16003]      # 16000 is the ending
     assert F.preflight_ids(2, id_base=30500, taken=set()) == [30500, 30501]
 
 

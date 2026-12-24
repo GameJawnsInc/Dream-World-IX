@@ -37,6 +37,12 @@ SCRATCH_ID_MAX = FIELD_ID_MAX
 # private guard for this; pack owns the constants now (journey.WORLD_ID_LO/HI re-exports them) and
 # :func:`check_custom_id` refuses the hole, so a caller of the shared validator gets the law for free.
 WORLD_ID_LO, WORLD_ID_HI = 9000, 9012
+# The engine's ENDING number, also inside the custom band. HonoluluFieldMain compares every field jump with
+# FF9Define.FLDSCRPT_EVTNO_ENDING before it looks for a room, and on a match loads the "Ending" scene. So a room
+# given this id built, installed and looked like any other, and walking into it ended the game.
+ENDING_ID = 16000
+ENDING_TEXT = "the game's ending: a warp to it plays the ending instead of loading the room"
+ENGINE_IDS = frozenset({*range(WORLD_ID_LO, WORLD_ID_HI + 1), ENDING_ID})   # what an id allocator steps over
 
 
 def suggest_base(mod_name: str) -> int:
@@ -70,8 +76,9 @@ def check_custom_id(value, what: str = "field id") -> int:
     """Parse + band-check a user-entered custom field id; return it as an int.
 
     A custom field id lives in ``[CUSTOM_ID_MIN..FIELD_ID_MAX]`` (real ids are locked; the scratch band
-    is the top of it) and must miss the engine-reserved world-map hole ``WORLD_ID_LO..WORLD_ID_HI``
-    (a FieldScene there clobbers a world dispatcher -- see the constant's comment). Raises ``ValueError``
+    is the top of it) and must miss the ids the engine keeps (:data:`ENGINE_IDS`): the world-map hole
+    ``WORLD_ID_LO..WORLD_ID_HI`` (a FieldScene there clobbers a world dispatcher) and :data:`ENDING_ID` (a warp
+    there plays the ending) -- see the constants' comments. Raises ``ValueError``
     on a non-number or an out-of-band value, in the exact voice the Workspace New pickers hand-copied at
     four sites -- ``"{what} {id} out of the custom band 4000-32767 (real ids are locked)"`` -- so this
     one validator can replace them without changing a character of what the user reads. ``what`` names
@@ -90,6 +97,8 @@ def check_custom_id(value, what: str = "field id") -> int:
         # clobbers them. "world-map hole" stays in the words -- editor/feedback.py keys its plain help on it)
         raise ValueError(f"{what} {n} is in the world-map hole: {WORLD_ID_LO}–{WORLD_ID_HI} are used by "
                          "the world map; pick another id")
+    if n == ENDING_ID:
+        raise ValueError(f"{what} {n} is {ENDING_TEXT}; pick another id")
     return n
 
 
@@ -106,7 +115,7 @@ def suggest_free_field_id(taken=(), *, start: int = FREE_ID_START, avoid=(TEST_S
     ``ValueError`` when the content band is full (it never reaches into the scratch band on its own)."""
     skip = {int(i) for i in taken} | {int(i) for i in avoid}
     for n in range(max(int(start), CUSTOM_ID_MIN), CUSTOM_ID_MAX + 1):
-        if WORLD_ID_LO <= n <= WORLD_ID_HI or n in skip:
+        if n in ENGINE_IDS or n in skip:
             continue
         return n
     raise ValueError(f"no free custom field id in {start}–{CUSTOM_ID_MAX}; type one in the scratch band "
@@ -115,11 +124,11 @@ def suggest_free_field_id(taken=(), *, start: int = FREE_ID_START, avoid=(TEST_S
 
 def suggest_free_base(start: int, taken=(), *, avoid=(TEST_SLOT_ID,)) -> int:
     """The first :data:`BLOCK_SIZE` ids in a row, from ``start`` on, that hold nothing in ``taken`` or ``avoid``
-    and miss the world-map hole -- the first field id a new campaign gets when its author names none. Tries one
+    and miss the engine's own ids -- the first field id a new campaign gets when its author names none. Tries one
     block after another inside ``start``'s own band (content or scratch), then the band's blocks below ``start``.
     Raises ``ValueError`` when the band has no free block."""
     start = int(start)
-    busy = {int(i) for i in taken} | {int(i) for i in avoid} | set(range(WORLD_ID_LO, WORLD_ID_HI + 1))
+    busy = {int(i) for i in taken} | {int(i) for i in avoid} | ENGINE_IDS
     bands = ((CUSTOM_ID_MIN, CUSTOM_ID_MAX), (SCRATCH_ID_MIN, SCRATCH_ID_MAX))
     lo, hi = next((b for b in bands if b[0] <= start <= b[1]), (start, FIELD_ID_MAX))
     for base in (*range(start, hi + 1, BLOCK_SIZE), *range(lo, start, BLOCK_SIZE)):

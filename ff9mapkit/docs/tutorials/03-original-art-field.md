@@ -42,7 +42,7 @@ Click **Field ▸ New Field…** on the toolbar (or press **Ctrl-N**) and fill i
 - **Field id**: leave it empty and the kit picks an id from the name. The same name always gets the
   same id, and the kit does not check it against rooms you already have. Look at **Deployed here** on
   **Play ▸ Build & Deploy**. If the id is taken, type another from 4000 to 32767, except 9000 to 9012,
-  which the world map uses.
+  which the world map uses, and 16000, which is the game's ending.
 - **Area (10–99)**: keep `11`. The game reads exactly two digits, so a shorter or longer number
   breaks the background. The box refuses those.
 - **Camera pitch**: how far the camera tilts down, in degrees. The default is `48`. FF9's own

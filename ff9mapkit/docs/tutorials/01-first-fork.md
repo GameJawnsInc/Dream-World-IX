@@ -61,8 +61,8 @@ Editor draws the floor on the art.
   That is simpler to edit but keeps less of the original.
   [FORK_FIDELITY.md](../FORK_FIDELITY.md) compares the modes.
 - `--id 4310` sets the field's id. Without it the import picks the next free id from 4100 and prints it
-  (`field id: N`). Any id from 4000 to 32767 works, except 9000–9012, which the world map uses. For a mod
-  you will share, stay between 4000 and 9899. No other installed mod may use the same id. See [GLOBAL_RESOURCES.md](../GLOBAL_RESOURCES.md).
+  (`field id: N`). Any id from 4000 to 32767 works, except 9000–9012, which the world map uses, and 16000,
+  which is the game's ending. For a mod you will share, stay between 4000 and 9899. No other installed mod may use the same id. See [GLOBAL_RESOURCES.md](../GLOBAL_RESOURCES.md).
 
 ## 3. Add an NPC
 

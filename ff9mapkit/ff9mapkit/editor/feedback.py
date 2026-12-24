@@ -226,6 +226,13 @@ _REWRITES = (
      "The id you picked is one of the 13 slots (9000–9012) the game engine itself uses for the overworld's "
      "scripts, so a custom field there would break walking out onto the world map.",
      "Pick a different id — 4000–9899 avoiding 9000–9012, or 30000+ for a test slot."),
+    ("the game's ending",
+     "The game itself uses the number 16000 for its ending, so a door to a field with that id would play the ending "
+     "instead of opening your room.",
+     "Pick a different id — 4000–9899 avoiding 9000–9012, or 30000+ for a test slot."),
+    ("is not deployed: no mod folder",
+     "The game has no field with that id yet, so starting there would show a black screen.",
+     "Deploy the field (or its campaign or journey) first, then point New Game at it."),
     ("is in the real-band",
      "The id you picked belongs to the real game's own screens, so your field would replace one of them "
      "and that screen would stop working in normal play.",
