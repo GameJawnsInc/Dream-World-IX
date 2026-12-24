@@ -243,11 +243,8 @@ def test_campaigns_that_can_not_be_a_story(tmp_path, folders, says):
 def test_a_new_hub_lists_stories_and_installed_fields(tmp_path):
     _with_card(_campaign(tmp_path / "far", "aerie", 6200, ["PIER"], extra={"PIER": BODY}), "\n[journey]\n")
     _aerie(tmp_path)
-    text = journey.render_selector_hub_toml(hub_id=4500, journeys=[{"campaigns": ["aerie"]}, {"campaigns": ["far/aerie"]},
-                                                                  {"id": "dali", "name": "Dali", "entry": 4100}])
-    p = tmp_path / "journeys.toml"
-    p.write_text(text, encoding="utf-8")
-    m = journey.load_journeys(p)
+    m = journey.load_journeys(journey.new_hub(hub_id=4500, journeys=[
+        {"campaigns": ["aerie"]}, {"campaigns": ["far/aerie"]}, {"id": "dali", "name": "Dali", "entry": 4100}]).write(tmp_path))
     assert [(j.id, j.card is not None, j.entry.field) for j in m.journeys] == [
         ("aerie", True, "LIFT"), ("aerie_2", True, "PIER"), ("dali", False, 4100)]
 

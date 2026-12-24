@@ -1611,6 +1611,20 @@ _LADDER_KEYS = frozenset({
 # the keys the loop reads (test_ladder_key_vocabulary_covers_every_key_the_build_reads).
 
 
+def _picture_problems(f: dict) -> list:
+    """What is wrong with borrowing one of the game's pictures under this room's area. A picture that is not the game's own
+    (another mod's) is left alone."""
+    own, area = _catalog.picture(f["borrow_bg"]), f.get("area")
+    if own is None or area == own[0] or not isinstance(area, int) or not 10 <= area <= 99:    # the last two are told already
+        return []
+    if own[0] < 10:
+        return [f"[field] borrow_bg = {f['borrow_bg']!r} is a picture of area {own[0]}, and a room can't borrow one of an "
+                f"area below 10: the screen stays black. Import it instead (`ff9mapkit import {own[1]} --native`), or pick "
+                f"another picture."]
+    return [f"[field] area = {area}, but {f['borrow_bg']} is a picture of area {own[0]}: the game would look for it in the "
+            f"wrong place, and the screen stays black. Set area = {own[0]}."]
+
+
 def validate(project: FieldProject) -> list[str]:
     """Return a list of human-readable problems (empty => OK)."""
     problems = []
@@ -1686,6 +1700,8 @@ def validate(project: FieldProject) -> list[str]:
         _bare = _bb.split("_", 2)[2] if _bb.count("_") >= 2 else _bb
         problems.append(f"[field] borrow_bg = {_bb!r} starts with FBG_: give the bare map name "
                         f"({_bare!r}); the build adds FBG_N<area>_ itself")
+    elif isinstance(_bb, str) and _bb:
+        problems += _picture_problems(f)          # the game finds a picture of its own under that picture's area only
     cfgs = camera_cfgs(project)
     if not cfgs:
         problems.append("[camera] section is required")
@@ -13215,8 +13231,9 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
         where = f" {project.toml_path.name}" if project.toml_path is not None else ""
         hint = ""
         if any("borrow scene not found" in p or "reference not found" in p for p in problems):
+            one = "fetch-assets <its .field.toml>" if project.field.get("borrow_bg") else "extract-field <id>"
             hint = ("\n  (a fork's camera and walkmesh are read from your install: for a campaign run "
-                    "`ff9mapkit fetch-assets <campaign.toml>` first; for one field, `ff9mapkit extract-field <id>`)")
+                    f"`ff9mapkit fetch-assets <campaign.toml>` first; for one field, `ff9mapkit {one}`)")
         raise BuildError(f"invalid field project{where}:\n  - " + "\n  - ".join(problems) + hint)
 
     fbg = project.fbg

@@ -18,19 +18,24 @@ reads the user's own install at author time.
 from __future__ import annotations
 
 import functools
+import json
+import tempfile
+from pathlib import Path
 
-from . import config, extract
+from . import config, extract, fsutil
 
 MANIFEST_NAME = "mapLocalizeAreaTitle"      # the TextAsset's m_Name (matched with/without a .txt suffix)
 
 
+def _cache_path(res: Path) -> Path:
+    st = res.stat()
+    return Path(tempfile.gettempdir()) / "ff9mapkit-titles" / f"{MANIFEST_NAME}.{st.st_size}-{int(st.st_mtime)}.json"
+
+
 @functools.lru_cache(maxsize=4)
 def _manifest(game_key: str | None = None) -> dict:
-    """``{donor_fbg: (startOvrIdx, endOvrIdx)}`` parsed from resources.assets; ``{}`` if unavailable."""
-    try:
-        UnityPy = extract._unitypy()
-    except Exception:
-        return {}
+    """``{donor_fbg: (startOvrIdx, endOvrIdx)}`` parsed from resources.assets; ``{}`` if unavailable. The table is kept in
+    the temp folder: reading 590 MB takes seconds, and every deploy of a room that hides a title asks for it."""
     try:
         game = config.find_game_path(game_key)
     except config.ConfigError:
@@ -41,8 +46,13 @@ def _manifest(game_key: str | None = None) -> dict:
     for res in candidates:
         if not res.exists():
             continue
+        cache = _cache_path(res)
         try:
-            env = UnityPy.load(str(res))
+            return {k: tuple(v) for k, v in json.loads(cache.read_text(encoding="utf-8")).items()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass                                   # not read yet, or a broken file: read the game's
+        try:
+            env = extract._unitypy().load(str(res))
         except Exception:
             continue
         for obj in env.objects:
@@ -65,6 +75,11 @@ def _manifest(game_key: str | None = None) -> dict:
                         out[cols[0]] = (int(cols[3]), int(cols[4]))
                     except ValueError:
                         continue           # header / malformed row
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                fsutil.atomic_write_text(cache, json.dumps(out))
+            except OSError:
+                pass                       # it is read again next time
             return out
     return {}
 

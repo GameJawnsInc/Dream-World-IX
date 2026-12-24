@@ -40,7 +40,7 @@ from . import journey as _journey
 from . import journeystart as _start
 from .content import party as _party
 from .journey import JourneyError
-from .tomltext import Doc, edited, fmt, read
+from .tomltext import Doc, edited, read
 
 #: What moves out of a row, and the key of the card that says it there. "" = the campaign's own entry says it.
 ROW = {"name": "name", "entry": "", "entrance": "", **{key: _start.CARD[k] for k, key in _start.ROW.items()}}
@@ -196,22 +196,24 @@ def _row_edit(doc: Doc, want: dict, j) -> dict:
 
 # ---------------------------------------------------------------- the hub's room
 def _camera(conv: Conversion, manifest, spec, folder: Path) -> None:
-    """Where the room finds the camera of the picture it borrows. A room reads files of its own folder and the kit's store
-    of what came out of the game, and no others, so a camera beside the journeys.toml is copied."""
+    """The room keeps the camera of the picture it borrows in its own folder, as an imported room does: it may read no
+    file elsewhere but in the kit's store, and a path into that store holds on this computer only. What there is comes
+    along. The next deploy gets what is missing (:func:`ff9mapkit.hubroom.provide`)."""
     from . import provision
-    store, mine = (provision.cache_dir() / "fields").resolve(), (manifest.root / spec.camera).resolve()
-    stored = mine if mine.is_relative_to(store) else None
-    if stored is None and mine.is_file():
-        conv.copies.append((mine, folder / mine.name))
-        spec.camera = mine.name
-        return
-    if stored is None and spec.borrow_field:
-        stored = provision.field_cache_dir(spec.borrow_field) / "camera.bgx"
-    spec.camera = _hub._relpath(stored, folder) if stored else mine.name
-    if stored is None or not stored.is_file():
-        conv.hub.append("it still needs the camera of the room whose picture it borrows: "
-                        + (f"`ff9mapkit extract-field {spec.borrow_field}` gets it from your game" if spec.borrow_field else
-                           f"put it into {folder.name} as {spec.camera}"))
+    given, known = (manifest.root / spec.camera).resolve(), _hub.picture_field(spec.area, spec.borrow_bg)
+    of = spec.borrow_field or known
+    store = provision.field_cache_dir(of) if of else None
+    camera = given if given.is_file() or store is None else store / _hub.CAMERA_FILE
+    spec.camera = camera.name
+    if camera.is_file():
+        conv.copies.append((camera, folder / camera.name))
+        if store is not None and (store / _hub.FLOOR_FILE).is_file():
+            conv.copies.append((store / _hub.FLOOR_FILE, folder / _hub.FLOOR_FILE))
+    elif known:
+        conv.hub.append("the next deploy gets the camera of its picture from your game")
+    else:
+        conv.hub.append(f"it still needs the camera of the room whose picture it borrows: put it into {folder.name} as "
+                        f"{camera.name}" + (f" (`ff9mapkit extract-field {of}` gets it from your game)" if of else ""))
 
 
 def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None:
@@ -226,7 +228,7 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
         return
     rel = Path(room) if room else Path(spec.name)
     if not rel.name.endswith(".field.toml"):
-        rel = rel / f"{rel.name.lower()}.field.toml"
+        rel = _hub.room_file(rel)
     path = manifest.root / rel
     if manifest.root.resolve() not in _journey._near(path.resolve().parent):
         raise JourneyError(f"--room {rel}: the hub's room has to lie in the folder of the journeys.toml, or one or two "
@@ -234,6 +236,8 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
     if path.exists() or path.parent.resolve() in {Path(d).resolve() for _plan, d in rows.plans.values()}:
         raise JourneyError(f"{path.parent} is taken. Say where the hub's room goes: --room NAME.")
     _camera(conv, manifest, spec, path.parent)
+    if list(spec.narrator_pos or spec.player_spawn or [0, 0]) == list(spec.player_spawn or [0, 0]):
+        conv.hub.append(f"{spec.narrator} stood on the spot where the player starts, and stands {_hub.BESIDE} east of it now")
     text, stay = _hub.render_hub_field_toml(spec, room=True), set()
     for t in doc.about("hub"):
         if t.path == ("hub",) or t.path[1] in HUB_KEYS:
@@ -244,8 +248,7 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
     if any("#" in ln for ln in old):                 # the author's notes are about the room, so they go there
         text += "\n# ---- what [hub] in journeys.toml said before it became this room ----\n" + \
             "".join(f"# {ln}".rstrip() + "\n" for ln in old)
-    doc.insert(next(t for t in doc.about("hub") if t.head).end,
-               [f"room = {fmt(rel.as_posix())}   # the hub is a room of yours: edit it like any other"])
+    doc.insert(next(t for t in doc.about("hub") if t.head).end, [_hub.room_line(rel)])
     want["hub"] = {"room": rel.as_posix(), **{k: v for k, v in want["hub"].items() if k in HUB_KEYS}}
     conv.edits.append(Edit(path, None, text))
     conv.hub.insert(0, f"it becomes a room of yours, {rel.as_posix()}: field {spec.id} and the same look, until you change "
@@ -400,6 +403,12 @@ def _forget_cached() -> None:
     tomlcache.clear()
 
 
+def _copied(src: Path, root: Path) -> str:
+    """Where a copy comes from, for a person: a path from the journeys.toml, or the store with its long one."""
+    return _hub._relpath(src, root) if src.resolve().is_relative_to(root.resolve()) else \
+        f"field {src.parent.name}'s, from the kit's store of what came out of your game"
+
+
 def report(conv: Conversion) -> str:
     """What the conversion does, for a person."""
     L = [] if conv.edits else ["There is nothing to change."]
@@ -412,7 +421,7 @@ def report(conv: Conversion) -> str:
     if conv.edits:
         root = conv.path.parent
         L += ["Files", *(f"  - {_hub._relpath(e.path, root)}" + (" (new)" if e.before is None else "") for e in conv.edits),
-              *(f"  - {_hub._relpath(dst, root)} (a copy of {_hub._relpath(src, root)})" for src, dst in conv.copies)]
+              *(f"  - {_hub._relpath(dst, root)} (a copy of {_copied(src, root)})" for src, dst in conv.copies)]
     if conv.warnings:
         L += ["What `ff9mapkit lint-journey` will say then", *(f"  - {w}" for w in conv.warnings)]
     if conv.errors:

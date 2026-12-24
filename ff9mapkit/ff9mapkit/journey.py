@@ -58,6 +58,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
 from . import campaign as _campaign
 from . import fileformat as _fileformat
@@ -1469,10 +1470,13 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
                                     for i, where in _campaign.written_flags(raw).items()})
     if rooms:
         from .build import FieldProject
+        from .hubroom import lacks
         rerr, rwarn = _campaign.room_problems(lambda: FieldProject.load(
             manifest.hub_room, flag_names=None, home=home.place(None, manifest.hub["id"])))
+        coming = (lacks(manifest.hub_room) or (None, ()))[1]              # the next deploy gets these from the game
+        coming = tuple(s for s in _campaign._FROM_THE_GAME if any(s.startswith(f"[{file}]") for file in coming))
         errors += [f"{what}: {e}" for e in rerr]
-        warnings += [f"{what}: {w}" for w in rwarn]
+        warnings += [f"{what}: {w}" for w in rwarn if not w.startswith(coming)]
     return errors, warnings
 
 
@@ -1948,8 +1952,8 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
 
 def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=None, force=False) -> dict:
     """Load a ``journeys.toml``, lint it, and emit the hub ``field.toml`` (resolving bare + multi-campaign
-    journeys alike). Returns ``{path, spec, home, errors, warnings, extracted}``. Raises :class:`JourneyError` on a
-    lint error. The existing build/deploy path then compiles the emitted hub field. (gen-hub is the bare-only
+    journeys alike). Returns ``{path, spec, home, errors, warnings, extracted, said}``. Raises :class:`JourneyError` on
+    a lint error. The existing build/deploy path then compiles the emitted hub field. (gen-hub is the bare-only
     twin; this is the full assembler's hub step.)
 
     A hub that is a ROOM of yours (``[hub] room``) is not written: ``path`` is that room's file, wherever ``out_path``
@@ -1959,7 +1963,8 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
     ``extract_camera`` (needs the install + UnityPy): auto-provision the hub's backdrop camera from ``[hub]
     borrow_field`` into the gitignored workspace cache and point the emitted ``[camera] borrow`` at it -- so a
     journey assemble/deploy "just works" without a manual extract step (the same lever as ``gen-hub
-    --extract-camera``)."""
+    --extract-camera``). A room of yours gets the files of its picture that are missing into its own folder, and a new one
+    then learns where its people can stand (:func:`ff9mapkit.hubroom.provide`); ``said`` = what that did, in sentences."""
     manifest = load_journeys(journeys_path)
     errors, warnings = lint_manifest(manifest)
     if errors:
@@ -1967,8 +1972,9 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
     spec = manifest_to_hub_spec(manifest)
     place = Home(manifest, load_campaign_plans(manifest)).place(None, spec.id)
     if manifest.hub_room is not None:
+        from .hubroom import provide
         return {"path": manifest.hub_room, "spec": spec, "home": place, "errors": errors, "warnings": warnings,
-                "extracted": None}
+                "extracted": None, "said": provide(manifest.hub_room, game=game, force=force) if extract_camera else []}
     herr, hwarn = _hub.validate_hub(spec)
     if herr:
         raise JourneyError("hub validation failed:\n  - " + "\n  - ".join(herr))
@@ -1985,7 +1991,7 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
     text = _hub.render_hub_field_toml(spec, source=manifest.path.name)
     out_path.write_text(text, encoding="utf-8", newline="\n")
     return {"path": out_path, "spec": spec, "home": place, "errors": errors,
-            "warnings": list(warnings) + list(hwarn), "extracted": extracted}
+            "warnings": list(warnings) + list(hwarn), "extracted": extracted, "said": []}
 
 
 def _finds(room_toml, manifest: JourneyManifest) -> bool:
@@ -2204,38 +2210,52 @@ def set_journey_seed(text: str, jid: str, *, scenario=None, party=None) -> str:
     return _with_row(doc, want, jid)
 
 
-def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, hub_area=None,
-                             borrow_field=None, journeys=None) -> str:
-    """A WORLD-HUB (journey-selector) ``journeys.toml``: ``[hub]`` + one ``[[journey]]`` row per story of your own
-    (:func:`render_story_row`) or already-installed slice (:func:`render_journey_row`). New Game lands on the hub;
-    each row is a menu choice. The hub backdrop defaults to MOGNET CENTRAL (FF9's journey nexus + a real
-    ``borrow_field`` so ``deploy_journey --apply`` auto-extracts the camera). ``journeys`` = list of ``{campaigns}``
-    or ``{id, name, entry, scenario?}``; an empty list emits commented examples to fill (in the GUI: 'Add
-    journey...')."""
-    if borrow_bg is None:                              # default the hub to Mognet Central (the journey nexus)
-        from . import refarc as _refarc
-        borrow_bg, hub_area, borrow_field = _refarc.HUB_BORROW_BG, _refarc.HUB_BORROW_AREA, _refarc.HUB_BORROW_FIELD
-    L = ["# A WORLD HUB. New Game lands here, and each [[journey]] row below is a choice in its menu:",
+class NewHub(NamedTuple):
+    """The two files of a hub that is new, as text: the journeys.toml, and the room that is the hub."""
+    journeys: str
+    room: Path                                # where the room's file goes, from the folder of the journeys.toml
+    room_text: str
+
+    def taken(self, folder) -> "str | None":
+        """What stands in the way of writing them into ``folder``, or None."""
+        folder = Path(folder)
+        for p in (folder / "journeys.toml", folder / self.room, (folder / self.room).parent / "campaign.toml"):
+            if p.exists():
+                return str(p)
+        return None
+
+    def write(self, folder) -> Path:
+        """Write both, and return the journeys.toml. Never over a file that is there."""
+        if self.taken(folder):
+            raise JourneyError(f"{self.taken(folder)} is there already. Nothing was written.")
+        path, room = Path(folder) / "journeys.toml", Path(folder) / self.room
+        room.parent.mkdir(parents=True, exist_ok=True)
+        room.write_text(self.room_text, encoding="utf-8", newline="\n")
+        path.write_text(self.journeys, encoding="utf-8", newline="\n")
+        return path
+
+
+def new_hub(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, journeys=None) -> NewHub:
+    """A hub for stories of your own: a ``journeys.toml`` with a ``[[journey]]`` row for each of them
+    (:func:`render_story_row`) or for a slice that is installed already (:func:`render_journey_row`), and the hub itself, a
+    ROOM like any other from the start. It looks like ``borrow_bg``, by default Mognet Central, the home of FF9's moogles;
+    its area and its camera follow from the picture. ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry,
+    scenario?}``; with none there are commented examples to fill (in the GUI: 'Add journey...'). Raises
+    :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
+    from . import refarc as _refarc
+    bg, area, _field = _hub.backdrop(borrow_bg or _refarc.HUB_BORROW_BG)
+    spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=int(hub_id), area=area, borrow_bg=bg, camera=_hub.CAMERA_FILE,
+                        narrator_model=_hub.STILTZKIN_MODEL)
+    room = _hub.room_file(spec.name)
+    L = ["# YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
          "#  - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
          "#    one save holds them all.",
          "#  - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
          "# Add a row for each (GUI: 'Add journey...'), then deploy + point New Game at the hub. docs/JOURNEYS.md",
          "",
          "[hub]",
-         f'name = "{_hub.name_token(hub_name)}"      # an EVT_/FBG_ token (no spaces -- becomes the field name)',
-         f"id = {int(hub_id)}                  # the hub field id (custom band, >= 4000)"]
-    if hub_area is not None:
-        L.append(f"area = {int(hub_area)}                  # the borrowed room's FBG area (FBG_N<area>_...)")
-    else:                                              # custom borrow_bg with no area -> the default 21 is likely wrong
-        L.append("# area = 21          # SET ME: must equal the borrowed room's real FBG area (the default 21 is "
-                 "usually WRONG for a custom room -> black screen)")
-    L.append(f'borrow_bg = "{_toml_str(borrow_bg)}"   # the room whose art the hub reuses (`list-fields`)')
-    if borrow_field is not None:
-        L.append(f"borrow_field = {int(borrow_field)}              # the real field -> `deploy_journey --apply` "
-                 "auto-extracts its camera")
-    else:
-        L.append("# borrow_field = <real field id>   # uncomment so `deploy_journey --apply` auto-extracts the camera")
-    L.append("")
+         _hub.room_line(room),
+         ""]
     rows = list(journeys or [])
     if rows:
         taken = {r["id"] for r in rows if r.get("id")}
@@ -2258,7 +2278,7 @@ def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=Non
               '# name = "Dali"',
               "# entry = 4100          # the installed field New Game warps into for this journey",
               "# set_scenario = 2600   # optional: seed the story beat"]
-    return "\n".join(L) + "\n"
+    return NewHub("\n".join(L) + "\n", room, _hub.render_hub_field_toml(spec, room=True))
 
 
 # ---------------------------------------------------------------- real connectivity (the seam oracle)

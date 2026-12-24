@@ -5457,7 +5457,7 @@ class Workspace(QMainWindow):
         :class:`_BadInput` naming the box at fault (the dialog stays open on it). Only the boxes the
         chosen ``kind`` shows are checked: a Bare entry id means nothing to a World Hub. The ``campaigns`` of a World Hub
         are a story each, those of a multi-campaign arc are one."""
-        from .. import journey as J
+        from .. import hub as H, journey as J
         name = "" if name is None else str(name).strip()
         if not name:
             raise _BadInput("name", "Hub name is empty. Type a name for the hub, such as My Hub.")
@@ -5476,15 +5476,24 @@ class Workspace(QMainWindow):
                 scenario = None
         if (dest / "journeys.toml").exists():
             raise _BadInput("dest", f"A journeys.toml already exists in {dest}. Choose another folder.")
+        own = self._own_story(dest, kind, campaigns)
         try:
             if kind == "hub":
                 campaigns = [J.story_folders(dest, [f])[0] for f in campaigns or ()]
-            elif self._own_story(dest, kind, campaigns):
+            elif own:
                 campaigns = J.story_folders(dest, campaigns)
                 if words := self._protected_campaign_words(dest / campaigns[0] / "campaign.toml"):
                     raise _BadInput("campaigns", words)
         except J.JourneyError as e:
             raise _BadInput("campaigns", str(e)) from None
+        if kind == "hub" or own:                       # its hub is a room of the author's, in a folder of its own
+            try:
+                there = self._home_hub(name, hub_id, borrow_bg).taken(dest)
+            except H.HubError as e:
+                raise _BadInput("borrow", f"Hub art: {e}") from None
+            if there:
+                raise _BadInput("name", f"The hub becomes a room in a folder of its name, and {there} is there already. "
+                                        f"Give the hub another name.")
         return {"name": name, "dest": dest, "kind": kind, "hub_id": hub_id, "borrow_bg": borrow_bg,
                 "jid": jid, "jname": jname, "entry": entry, "scenario": scenario, "campaigns": campaigns}
 
@@ -5492,7 +5501,8 @@ class Workspace(QMainWindow):
                      jname="Intro", entry=4100, scenario=None, campaigns=None):
         """Write a journeys.toml from the New-Journey choices + open it. ``kind='bare'`` = a complete file;
         ``kind='hub'`` = a hub with a story for each of the ``campaigns``; ``kind='multi'`` = one story of campaigns that
-        are there, else hub + first journey filled in, links/seed left to fill; ``kind='refarc'`` = the FF9
+        are there, else hub + first journey filled in, links/seed left to fill (a hub of stories is a room, with a file of
+        its own beside it: :func:`ff9mapkit.journey.new_hub`); ``kind='refarc'`` = the FF9
         reference-arc scaffold (the disc-1 story spine as a chained journey + the per-arc import-chain fork
         playbook, via `refarc`). Returns the path. Raises ValueError (a :class:`_BadInput`) on a value it
         cannot use -- an empty name, a bad id, an existing manifest -- checked by :meth:`_plan_new_journey`."""
@@ -5502,22 +5512,21 @@ class Workspace(QMainWindow):
         campaigns = p["campaigns"]
         jpath = dest / "journeys.toml"
         dest.mkdir(parents=True, exist_ok=True)
-        from .. import journey as J, refarc as RA
+        from .. import refarc as RA
         # the generic N11_HUT placeholder OR the Mognet bg -> use refarc's full Mognet-Central default
         # (borrow_bg + area + borrow_field, so `deploy_journey --apply` auto-extracts the camera); a truly
         # custom borrow_bg is passed through (just the bg + a commented borrow_field hint).
         bg = (borrow_bg or "").strip()
         use = None if bg in ("", "N11_HUT", RA.HUB_BORROW_BG) else bg
+        text = None
         if kind == "refarc":
             text = RA.render_arc_journey_toml(RA.load_reference_arcs(), hub_name=name, hub_id=hub_id, borrow_bg=use)
         elif kind == "hub":
-            text = J.render_selector_hub_toml(hub_name=name, hub_id=hub_id, borrow_bg=use,
-                                              journeys=[{"campaigns": [f]} for f in campaigns])
+            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": [f]} for f in campaigns]).write(dest)
         elif self._own_story(dest, kind, campaigns):
             # what the boxes said about the journey, unless they still say "intro": its id here, its name on its card
             jid, jname = ("" if (s or "").strip().lower() == "intro" else (s or "").strip() for s in (jid, jname))
-            text = J.render_selector_hub_toml(hub_name=name, hub_id=hub_id, borrow_bg=use,
-                                              journeys=[{"campaigns": campaigns, "id": jid}])
+            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": campaigns, "id": jid}]).write(dest)
             if jname:
                 first = dest / campaigns[0] / "campaign.toml"
                 was = C.load_campaign(first)
@@ -5534,10 +5543,19 @@ class Workspace(QMainWindow):
             text = _render_journey_toml(hub_name=name, hub_id=hub_id, borrow_bg=borrow_bg or "N11_HUT",
                                         jid=jid or "intro", jname=jname or "Intro", kind=kind,
                                         entry=entry, scenario=scenario, campaigns=campaigns)
-        jpath.write_text(text, encoding="utf-8", newline="\n")
+        if text is not None:
+            jpath.write_text(text, encoding="utf-8", newline="\n")
         self._last_new_dir = str(dest)
         self.open_journey(jpath)
         return jpath
+
+    @staticmethod
+    def _home_hub(name, hub_id, borrow_bg, journeys=()):
+        """The files of a hub for stories (:func:`ff9mapkit.journey.new_hub`). Nothing typed for its art, or the Bare
+        kind's placeholder: it looks like Mognet Central."""
+        from .. import journey as J
+        bg = (borrow_bg or "").strip()
+        return J.new_hub(hub_name=name, hub_id=hub_id, borrow_bg=None if bg == "N11_HUT" else bg, journeys=journeys)
 
     def _own_story(self, dest, kind, campaigns) -> bool:
         """Whether a multi-campaign arc is one story of the author's own: every campaign it names is there already, and
@@ -5667,8 +5685,8 @@ class Workspace(QMainWindow):
         plan = {}
         outer.addWidget(self._ok_cancel(dlg, self._input_check(
             lambda: self._plan_new_journey(**_values()),
-            {"name": name, "dest": dest, "hub_id": hub_id, "jid": jid, "entry": entry, "scenario": scenario,
-             "campaigns": campaigns},
+            {"name": name, "dest": dest, "hub_id": hub_id, "borrow": borrow, "jid": jid, "entry": entry,
+             "scenario": scenario, "campaigns": campaigns},
             plan), clear_on=(bare_rb.toggled, multi_rb.toggled, hub_rb.toggled)))   # a kind hides boxes
 
         _NOTES = {
@@ -5679,7 +5697,8 @@ class Workspace(QMainWindow):
                "Campaigns that are there already become one story, which begins in the first of them.",
             2: "New Game lands in the hub, and one save holds every story: the player can leave one, play another, and "
                "go on with the first where it was. <b>Add journey…</b> adds more stories later, and fields that are "
-               "installed already. The hub looks like <b>Mognet Central</b> until you change it.",
+               "installed already. The hub is a room of its own, and it looks like <b>Mognet Central</b> until you "
+               "change it.",
         }
         def _toggle():
             rbs = [bare_rb, multi_rb, hub_rb]
@@ -16143,8 +16162,9 @@ def _smoke(win):
     # WORLD HUB (the journey selector): create an empty hub, then add menu rows pointing at installed slices.
     jhub = win._new_journey("My World Hub", d / "jhub", kind="hub")
     assert jhub.exists() and win.manifest is not None and len(win.manifest.journeys) == 0, "empty selector hub"
-    ht = jhub.read_text(encoding="utf-8")
-    assert win.manifest.hub.get("borrow_field") == 3100 and "[hub]" in ht, "hub defaults to Mognet Central"
+    _hroom = d / "jhub" / "My_World_Hub" / "my_world_hub.field.toml"
+    assert win.manifest.hub_room == _hroom and 'borrow_bg = "MGNT_MAP810_MN_MOG_0"' in _hroom.read_text(encoding="utf-8"), \
+        "the hub is a room of its own, and looks like Mognet Central"
     assert win.manifest.hub.get("name") == "My_World_Hub", "hub name coerced to an EVT/FBG token (no spaces)"
     # an empty selector hub is a WARNING (a fill-me-in scaffold), NOT a red error (the original UX complaint)
     from .. import journey as _Jh

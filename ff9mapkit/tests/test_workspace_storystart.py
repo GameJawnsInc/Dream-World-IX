@@ -386,7 +386,9 @@ def test_new_journey_opens_on_a_hub_and_lists_the_campaigns_in_the_folder(win, t
         _ok(dlg).click()
     _journey_dialog(win, steps)
     now = _read(tmp_path / "journeys.toml")
-    assert now["hub"]["name"] == "World_Hub" and [r["campaigns"] for r in now["journey"]] == [["aerie"], ["far/village"]]
+    assert now["hub"] == {"room": "World_Hub/world_hub.field.toml"}       # the hub is a room of the author's
+    assert win.manifest.hub["name"] == "World_Hub" and win.manifest.hub_room.is_file()
+    assert [r["campaigns"] for r in now["journey"]] == [["aerie"], ["far/village"]]
     assert [j.card is not None for j in win.manifest.journeys] == [True, True]
 
 
@@ -394,6 +396,46 @@ def test_a_new_hub_can_be_empty(win, tmp_path):
     _aerie(tmp_path)
     _journey_dialog(win, lambda dlg: _ok(dlg).click())
     assert win.manifest.journeys == [] and win.manifest.hub["id"] == 4600
+
+
+HUB_ID, ART = "Hub field id", "Hub art (borrow a real field)"
+
+
+@pytest.mark.parametrize("typed, art, area", [(None, "MGNT_MAP810_MN_MOG_0", 56), ("", "MGNT_MAP810_MN_MOG_0", 56),
+                                              ("grgr_map420_gr_cen_0", "GRGR_MAP420_GR_CEN_0", 21)])
+def test_a_new_hub_looks_like_the_picture_that_was_asked_for(win, tmp_path, typed, art, area):
+    """The area belongs to the picture, so nobody has to know it. With a wrong one the screen stayed black."""
+    def steps(dlg):
+        if typed is not None:
+            _box(dlg, ART).setText(typed)
+        _ok(dlg).click()
+    _journey_dialog(win, steps)
+    field = _read(win.manifest.hub_room)["field"]
+    assert (field["borrow_bg"], field["area"], field["id"]) == (art, area, 4600)
+
+
+@pytest.mark.parametrize("typed, says", [
+    ("GRGR_MAP420_GR_CEN", "Hub art: the game has no picture 'GRGR_MAP420_GR_CEN'. Did you mean GRGR_MAP420_GR_CEN_0?"),
+    ("ICCV_MAP085_IC_ENT_0", "Hub art: ICCV_MAP085_IC_ENT_0 is a picture of area 5")])
+def test_a_picture_that_a_hub_can_not_have_is_refused_in_the_dialog(win, tmp_path, typed, says):
+    def steps(dlg):
+        _box(dlg, ART).setText(typed)
+        _refused(dlg, ART, says)
+    _journey_dialog(win, steps)
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_hub_does_not_move_into_a_campaigns_folder(win, tmp_path):
+    _aerie(tmp_path)
+
+    def steps(dlg):
+        _box(dlg, "Hub name").setText("aerie")
+        _refused(dlg, "Hub name", f"The hub becomes a room in a folder of its name, and {tmp_path / 'aerie' / 'campaign.toml'} "
+                                  f"is there already. Give the hub another name.")
+        _box(dlg, "Hub name").setText("Sky Lobby")
+        _ok(dlg).click()
+    _journey_dialog(win, steps)
+    assert win.manifest.hub_room == tmp_path / "Sky_Lobby" / "sky_lobby.field.toml"
 
 
 @pytest.mark.parametrize("jid, name, row, card", [
@@ -408,12 +450,17 @@ def test_an_arc_of_campaigns_that_are_there_is_one_story(win, tmp_path, jid, nam
     def steps(dlg):
         _kind(dlg, "Multi")
         for label, text in (("Hub name", "Home"), ("First journey id", jid), ("First journey name", name),
-                            ("Campaign folders", "village, aerie")):
+                            ("Campaign folders", "village, aerie"), (HUB_ID, "4777"), (ART, "GRGR_MAP420")):
             _box(dlg, label).setText(text)
+        _refused(dlg, ART, "Hub art: the game has no picture 'GRGR_MAP420'.")
+        _box(dlg, ART).setText("GRGR_MAP420_GR_CEN_0")
         _ok(dlg).click()
     _journey_dialog(win, steps)
     assert _read(tmp_path / "journeys.toml")["journey"] == [row] and _card(tmp_path, "village") == card
     assert win.manifest.journeys[0].name == (card or {"name": "village"})["name"]
+    assert win.manifest.hub_room == tmp_path / "Home" / "home.field.toml"
+    field = _read(win.manifest.hub_room)["field"]
+    assert (field["id"], field["borrow_bg"]) == (4777, "GRGR_MAP420_GR_CEN_0")
 
 
 def test_an_arc_that_names_a_campaign_twice_is_refused_in_the_dialog(win, tmp_path):

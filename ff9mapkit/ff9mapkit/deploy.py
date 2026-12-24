@@ -978,6 +978,15 @@ def _install_hub(hub_toml, hub_id, hub_folder, game, *, home, backups_dir, rever
     return str(rev)
 
 
+def _pass_on(err, what, warnings, *, shown: int = 20) -> None:
+    """What a build says without refusing: somebody stands off the floor, a door leads nowhere. A journey deploy builds
+    for the author, so nobody else tells them."""
+    for w in warnings[:shown]:
+        err(f"  warning: {what}: {w}")
+    if len(warnings) > shown:
+        err(f"  ... and {len(warnings) - shown} more warnings about {what}")
+
+
 def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, reverts_dir, out, err,
                    allow_reflow=False):
     """The ONE-SHOT in-game deploy: each campaign -> links -> hub -> New Game, with ONE unified
@@ -1043,24 +1052,28 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         seednote = f" + New Game files {s.seed_blocks}" if s.seed_blocks else ""
         out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
         try:
-            C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
-                             adopt=s.adopt, allow_reflow=allow_reflow)
+            done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
+                                    journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                                    adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
+        _pass_on(err, f"campaign {s.folder}", done["warnings"])
         built[s.folder] = dist
     try:
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
         hub_toml = info["path"]
         with tempfile.TemporaryDirectory() as td:
-            B.build_mod([B.FieldProject.load(hub_toml, home=info["home"])], Path(td) / "mod", mod_name="preflight")
+            done = B.build_mod([B.FieldProject.load(hub_toml, home=info["home"])], Path(td) / "mod", mod_name="preflight")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         if manifest.hub_room is None and any(k in str(e).lower() for k in ("borrow", "camera", "scene", ".bgx")):
             err("  Provision the hub camera: set [hub] borrow_field = <real field id> (auto-extracted via "
                 "UnityPy), or place the [hub] camera .bgx beside the journeys.toml.")
         return 2, None
+    for line in info["said"]:
+        out(f"  {line}")
+    _pass_on(err, "the hub", done["warnings"])
     out(f"  all {len(built)} campaign(s) + the hub build OK -> {hub_toml}"
         + (f"  (camera: {info['spec'].camera})" if manifest.hub_room is None else ""))
 
@@ -1213,21 +1226,25 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         dist = s.campaign_path.parent / "dist"
         out(f"  building {s.folder} (flag_base {s.flag_base}) -> {dist}")
         try:
-            C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
-                             adopt=s.adopt, allow_reflow=allow_reflow)
+            done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
+                                    journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                                    adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
+        _pass_on(err, f"campaign {s.folder}", done["warnings"])
         built[s.folder] = dist
     tmp = Path(tempfile.mkdtemp(prefix="ff9-journey-merge-"))
     hub_dist = tmp / "hub_dist"
     try:
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
-        B.build_mod([B.FieldProject.load(info["path"], home=info["home"])], hub_dist, mod_name="hub")
+        done = B.build_mod([B.FieldProject.load(info["path"], home=info["home"])], hub_dist, mod_name="hub")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         return 2, None
+    for line in info["said"]:
+        out(f"  {line}")
+    _pass_on(err, "the hub", done["warnings"])
     out(f"  all {len(built)} campaign(s) + the hub build OK")
 
     # (1) MERGE every dist (+ the hub) into one merged dist, the campaign a journey starts in LAST: its New Game files

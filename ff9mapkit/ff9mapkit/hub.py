@@ -67,6 +67,7 @@ from .content import choice as _choice, entry_settle as _es
 # The iconic save Moogle (GEO_NPC_F0_MOG). NOT 199 (GEO_NPC_F5, a bat-winged variant that surprised the
 # world-hub playtest -- memory project-ff9-world-hub). Both share the MOG movement clips via catalog.npc_anims.
 MOOGLE_MODEL = 220
+STILTZKIN_MODEL = 212      # his own rig (GEO_NPC_F3_MOG), read off Mognet Central; walked up to in examples/world_hub
 DEFAULT_AREA = 21
 DEFAULT_PROMPT = _home.WORDS["prompt"]
 DEFAULT_STAY = _home.WORDS["stay"]
@@ -80,6 +81,12 @@ DEFAULT_ENTRY_SETTLE = 45
 # cannot be safe here: every real mesID is owned by a real location, so the previous pick of 8 put the hub's
 # menu text on top of ICE CAVERN's dialogue (13 real fields, 300-312), and 1073 sat on Black Mage Village.
 DEFAULT_TEXT_BLOCK = None
+#: Where the player starts in a hub's room when nobody said where, and how far east of them the narrator stands: an NPC and
+#: the player need 152 between them, and people who talk stand 250 to 400 apart (the laying-out-ff9-fields skill).
+SPAWN, BESIDE = [0, 0], 300
+#: What a room keeps beside its field.toml of the real room whose picture it borrows, as an import does: the camera, which
+#: the build needs, and the floor, which it only checks the room's people and doors against.
+CAMERA_FILE, FLOOR_FILE = "camera.bgx", "walkmesh.bgi"
 MENU_ROWS = _choice.SCREEN_LINES - 1      # journeys + the stay row, under a question of one line
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")     # a field/journey name -> EVT_/FBG_ token + comment/subdir-safe
@@ -363,6 +370,45 @@ def _ambient_npc_block(n: dict, idx: int) -> list:
     return out
 
 
+def backdrop(borrow_bg) -> "tuple[str, int, int]":
+    """``(borrow_bg, area, field id)`` of the game's own picture by this name, with or without the ``FBG_N<area>_`` in
+    front of it. Raises :class:`HubError` for one that a hub can't stand in front of, in words for whoever typed it."""
+    from .catalog import picture, pictures_like
+    name = re.sub(r"^FBG_N\d\d_", "", str(borrow_bg).strip().upper())
+    found = picture(name)
+    if found is None:
+        like = pictures_like(name)
+        raise HubError(f"the game has no picture {name!r}. " + (f"Did you mean {' or '.join(like)}?" if like else
+                       "`ff9mapkit list-fields` lists them; the name begins behind FBG_N and the two digits."))
+    if found[0] < 10:
+        raise HubError(f"{name} is a picture of area {found[0]}, and a room can't borrow one of an area below 10: the screen "
+                       f"stays black. Pick another one.")
+    return name, *found
+
+
+def room_file(folder) -> Path:
+    """Where the room in ``folder`` lies: ``World_Hub`` -> ``World_Hub/world_hub.field.toml``."""
+    folder = Path(folder)
+    return folder / f"{folder.name.lower()}.field.toml"
+
+
+def room_line(rel) -> str:
+    """What ``[hub]`` says when the hub is a room of the author's."""
+    return f'room = "{_q(Path(rel).as_posix())}"   # the hub is a room of yours: edit it like any other'
+
+
+def beside(spawn) -> list:
+    """Where the narrator of a hub's room stands, when nobody said where."""
+    return [spawn[0] + BESIDE, spawn[1]]
+
+
+def picture_field(area, borrow_bg) -> "int | None":
+    """The real field that this picture is of, when ``area`` is the picture's own."""
+    from .catalog import picture
+    found = picture(borrow_bg)
+    return found[1] if found and found[0] == area else None
+
+
 def _area_title_lines(spec) -> list:
     """Emit the area-title autohide when the hub BG-borrows a real AREA-TITLE room (Ice Cavern, Mognet
     Central, ...): that room's localized title overlay is Active by default and the synthesized hub has no
@@ -387,8 +433,11 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None, room: b
     file as a room of their own (``[hub] room``): it is written once, and its menu reads the rows in every case."""
     src = f" from {source}" if source else ""
     cancel = len(spec.journeys)            # the trailing stay row's 0-based index = number of journeys
+    of = (spec.borrow_field or picture_field(spec.area, spec.borrow_bg)) if room else None
     spawn = spec.player_spawn or [0, 0]
     npos = spec.narrator_pos or list(spawn)
+    if room and list(npos) == list(spawn):
+        npos = beside(spawn)
     L = [
         "# ============================================================================",
         "#  THE HUB: the room where the player picks one of your stories, and comes back to.",
@@ -413,14 +462,23 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None, room: b
         f'name = "{_q(spec.name)}"',
         f'borrow_bg = "{_q(spec.borrow_bg)}"   # a real room as the backdrop (area >= 10)',
         f"area = {spec.area}",
+        *([f"borrow_field = {of}   # the real room of this picture: the app shows it, and the game's fixes for it hold here"]
+          if of else []),
         *([f"text_block = {spec.text_block}"] if spec.text_block is not None else []),
-        *_area_title_lines(spec),
+        *(["hide_area_title = true   # the title card on the picture, if it has one, names another place"] if room else
+          _area_title_lines(spec)),
         "",
         "[camera]",
-        f'borrow = "{_q(spec.camera)}"   # the borrowed room\'s camera (gitignored; extract from your install)',
+        *(["# The camera of the picture comes out of your game. Don't commit it: `ff9mapkit deploy-journey` gets it again."]
+          if of else []),
+        f'borrow = "{_q(spec.camera)}"   # the borrowed room\'s camera' + (
+            "" if of else " (gitignored; extract from your install)"),
         *([f"entry_settle = {_settle_toml(spec.entry_settle)}   # hold black on entry so the camera "
            f"settles unseen (no warp-in ease); 0 = off, \"auto\" = computed"] if spec.entry_settle else []),
         "",
+        *(["# A new hub does not know the floor of its picture. When the player or the narrator would stand off it,",
+           "# `ff9mapkit deploy-journey` moves them onto it. A place that you give them stays."]
+          if of and not spec.player_spawn else []),
         "[player]",
         f"spawn = [{spawn[0]}, {spawn[1]}]",
         f"model = {_model_toml(spec.player_model)}   # walk the hub as the Moogle ([player] model=)",

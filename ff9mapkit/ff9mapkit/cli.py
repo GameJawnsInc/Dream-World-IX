@@ -1792,11 +1792,13 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     if manifest.hub_room is None:
         print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
     else:
-        print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}: nothing is written. Its journeys:")
+        print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}, so it is not generated. Its journeys:")
     for line in hub.menu_lines(spec):
         print(line)
     for w in info.get("warnings", []):
         print("warning: " + w, file=sys.stderr)
+    for line in info["said"]:
+        print(line)
     ex = info.get("extracted")
     if ex:
         print(f"camera: {'reused cached' if ex.get('cached') else 'extracted'} field {spec.borrow_field} "
@@ -2710,16 +2712,22 @@ def _cmd_add_field(args: argparse.Namespace) -> int:
 def _cmd_fetch_assets(args: argparse.Namespace) -> int:
     """Re-materialize a campaign's gitignored SE-derived member sidecars (camera.bgx / walkmesh.bgi /
     native scene / carried bins) from the user's OWN install. The authored tomls are never touched --
-    this is how a fresh clone regenerates e.g. examples/stolen-ember's buildable state."""
+    this is how a fresh clone regenerates e.g. examples/stolen-ember's buildable state. Given ONE room's
+    field.toml: the camera and the floor of the real picture it borrows."""
     from pathlib import Path
 
-    from . import campaign
+    from . import campaign, hubroom
     if not _has_unitypy():
         print("fetch-assets needs UnityPy (reads FF9's p0data assetbundles). Install it:\n"
               "    py -m pip install UnityPy", file=sys.stderr)
         return 2
     cpath = Path(args.campaign)
     try:
+        if cpath.name.endswith(".field.toml"):
+            said = hubroom.provide(cpath, game=args.game, again=args.force)
+            print("\n".join(said) or "nothing to fetch: the files of the picture that this room borrows are here, or it "
+                                     "borrows none of the game's")
+            return 0
         plan = campaign.load_campaign(cpath)
         missing = campaign.missing_assets(plan, cpath.parent)
         if not missing and not args.force:
@@ -11305,7 +11313,8 @@ def build_parser() -> argparse.ArgumentParser:
                              "(camera.bgx / walkmesh.bgi / native scene / carried bins) from your OWN "
                              "install, without touching the authored tomls (regenerates e.g. "
                              "examples/stolen-ember on a fresh clone; needs UnityPy)")
-    fa.add_argument("campaign", help="path to the campaign.toml manifest")
+    fa.add_argument("campaign", help="path to the campaign.toml manifest, or to one room's .field.toml: the camera and "
+                                     "the floor of the picture it borrows")
     fa.add_argument("--force", action="store_true",
                     help="re-extract + overwrite sidecars that already exist (authored tomls still untouched)")
     fa.set_defaults(func=_cmd_fetch_assets)

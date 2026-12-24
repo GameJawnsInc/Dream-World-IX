@@ -80,3 +80,70 @@ def test_manifest_reader_overlay_ranges():
     assert areatitle.title_range("FBG_N56_MGNT_MAP810_MN_MOG_0") == (46, 47)   # Mognet Central
     assert areatitle.title_range("FBG_N05_ICCV_MAP085_IC_ENT_0") == (2, 3)     # Ice Cavern Entrance
     assert areatitle.title_range("FBG_N99_NOT_A_REAL_FIELD_0") is None         # no area title
+
+
+# ---------------------------------------------------------------- the table is read out of 590 MB once
+TABLE = "FBG,x,y,start,end\nFBG_N56_MGNT_MAP810_MN_MOG_0,0,0,46,47\nFBG_N05_ICCV_MAP085_IC_ENT_0,0,0,2,3\nbroken,0,0,x,y\n"
+MOGNET, ICE = "FBG_N56_MGNT_MAP810_MN_MOG_0", "FBG_N05_ICCV_MAP085_IC_ENT_0"
+
+
+@pytest.fixture
+def install(tmp_path, monkeypatch):
+    """A game with the table in its resources.assets, and a temp folder of its own; ``read`` = how often that file was."""
+    from types import SimpleNamespace as NS
+
+    from ff9mapkit import areatitle, extract
+    res = tmp_path / "game" / "x64" / "FF9_Data" / "resources.assets"
+    res.parent.mkdir(parents=True)
+    res.write_bytes(b"590 MB")
+    game = NS(res=res, read=0, table=TABLE, temp=tmp_path / "temp")
+    game.temp.mkdir()
+    monkeypatch.setattr(areatitle.tempfile, "gettempdir", lambda: str(game.temp))
+    monkeypatch.setattr(areatitle.config, "find_game_path", lambda key=None: tmp_path / "game")
+
+    def load(path):
+        assert path == str(res)
+        game.read += 1
+        asset = NS(m_Name=f"{areatitle.MANIFEST_NAME}.txt", m_Script=game.table)
+        return NS(objects=[NS(type=NS(name="Texture2D")), NS(type=NS(name="TextAsset"), read=lambda: asset)])
+    monkeypatch.setattr(extract, "_unitypy", lambda: NS(load=load))
+    areatitle._manifest.cache_clear()
+    game.ask = lambda name: (areatitle._manifest.cache_clear(), areatitle.title_range(name))[1]     # as the next deploy does
+    yield game
+    areatitle._manifest.cache_clear()
+
+
+def test_the_next_deploy_does_not_read_the_game_again(install):
+    assert (install.ask(MOGNET), install.ask(ICE), install.ask("FBG_N21_GRGR_MAP420_GR_CEN_0")) == ((46, 47), (2, 3), None)
+    assert install.read == 1 and len(list(install.temp.rglob("*.json"))) == 1
+
+
+def test_another_version_of_the_game_is_read(install):
+    install.ask(MOGNET)
+    install.table = TABLE.replace("46,47", "48,49")
+    install.res.write_bytes(b"591 MB, patched")
+    assert install.ask(MOGNET) == (48, 49) and install.read == 2
+
+
+@pytest.mark.parametrize("broken", ["", "[1, 2]", '{"FBG": 5}', "\x00"])
+def test_a_broken_table_is_read_from_the_game_again(install, broken):
+    install.ask(MOGNET)
+    kept, = install.temp.rglob("*.json")
+    kept.write_text(broken, encoding="utf-8")
+    assert install.ask(MOGNET) == (46, 47) and install.read == 2
+    assert install.ask(MOGNET) == (46, 47) and install.read == 2
+
+
+def test_a_temp_folder_that_can_not_be_written_costs_only_time(install):
+    install.temp.rmdir()
+    install.temp.write_text("a file", encoding="utf-8")
+    assert install.ask(MOGNET) == (46, 47) == install.ask(MOGNET) and install.read == 2
+
+
+def test_without_unitypy_there_is_no_table_and_nothing_is_kept(install, monkeypatch):
+    from ff9mapkit import extract
+
+    def absent():
+        raise RuntimeError("extraction needs UnityPy")
+    monkeypatch.setattr(extract, "_unitypy", absent)
+    assert install.ask(MOGNET) is None and not list(install.temp.iterdir())

@@ -405,34 +405,30 @@ entry = { campaign = "village", field = "V1" }
     assert links == {"EVT_EXIT": ("M-village", {200: 6100}), "EVT_CAVE_EXIT": ("M-cave", {300: 6200})}, links
 
 
-def test_render_selector_hub_and_journey_row(tmp_path):
-    # an empty World Hub (the journey selector): [hub] only, defaults to Mognet Central, loads structurally
-    t = journey.render_selector_hub_toml(hub_name="World Hub", hub_id=4600)
-    p = tmp_path / "journeys.toml"
-    p.write_text(t, encoding="utf-8")
+def _new_hub(root, *rows):
+    """A new hub in ``root``, with these rows added to its journeys.toml. Returns that file."""
+    p = journey.new_hub(hub_name="Hub").write(root)
+    p.write_text(p.read_text(encoding="utf-8") + "".join("\n" + r for r in rows), encoding="utf-8")
+    return p
+
+
+def test_a_new_hub_and_the_rows_in_it(tmp_path):
+    p = journey.new_hub(hub_name="World Hub", hub_id=4600).write(tmp_path)
     m = journey.load_journeys(p)
-    assert m.hub["id"] == 4600 and m.hub["borrow_field"] == 3100 and m.hub["area"] == 56 and m.journeys == []
-    assert m.hub["name"] == "World_Hub", "a spaced hub name is coerced to an EVT/FBG token"
-    assert all(ord(c) < 128 for c in t), "the generated, hand-edited file must be ASCII"
-    # an empty selector hub ([hub] + no rows) is a WARNING, not a hard error (a valid fill-me-in scaffold)
+    assert m.hub_room == tmp_path / "World_Hub" / "world_hub.field.toml" and m.journeys == []
+    assert (m.hub["id"], m.hub["name"]) == (4600, "World_Hub"), "a spaced hub name is coerced to an EVT/FBG token"
+    assert all(f.read_text(encoding="utf-8").isascii() for f in (p, m.hub_room)), "hand-edited files must be ASCII"
+    # an empty hub (no rows) is a WARNING, not a hard error (a valid fill-me-in scaffold)
     eerr, ewarn = journey.lint_manifest(m)
-    assert eerr == [] and any("add a journey" in w for w in ewarn), (eerr, ewarn)
-    # add two bare rows (selector menu) -> they parse, resolve, and lint clean
-    t2 = (t + "\n" + journey.render_journey_row("dali", "Dali", 4100, scenario=2600)
-          + "\n" + journey.render_journey_row("treno", "Treno", 4501))
-    p.write_text(t2, encoding="utf-8")
+    assert eerr == [] and len(ewarn) == 1 and "add a journey" in ewarn[0], (eerr, ewarn)
+    # add two bare rows -> they parse, resolve, and lint clean
+    p.write_text(p.read_text(encoding="utf-8") + "\n" + journey.render_journey_row("dali", "Dali", 4100, scenario=2600)
+                 + "\n" + journey.render_journey_row("treno", "Treno", 4501), encoding="utf-8")
     for fid in (4100, 4501):                                     # the two fields they start in, beside the file
         (tmp_path / f"F{fid}.field.toml").write_text(f"[field]\nid = {fid}\n", encoding="utf-8")
     m2 = journey.load_journeys(p)
     assert [(j.id, j.entry.field, j.hub_scenario) for j in m2.journeys] == [("dali", 4100, 2600), ("treno", 4501, None)]
     assert journey.lint_manifest(m2) == ([], [])
-    # a CUSTOM borrow_bg has NO live Mognet area/borrow_field -- a 'SET ME' area placeholder warns instead of
-    # silently defaulting to 21 (the documented BG-borrow black screen).
-    t3 = journey.render_selector_hub_toml(borrow_bg="GRGR_MAP420_GR_CEN_0")
-    lines3 = t3.splitlines()
-    assert 'borrow_bg = "GRGR_MAP420_GR_CEN_0"' in t3
-    assert not any(ln.startswith("area =") for ln in lines3) and "# area = 21" in t3 and "SET ME" in t3
-    assert not any(ln.startswith("borrow_field") for ln in lines3)   # no LIVE borrow_field for a custom room
 
 
 def test_render_journey_row_validates():
@@ -443,12 +439,8 @@ def test_render_journey_row_validates():
 
 
 def test_remove_journey_row(tmp_path):
-    t = (journey.render_selector_hub_toml(hub_name="Hub")
-         + "\n" + journey.render_journey_row("a", "A", 4100)
-         + "\n" + journey.render_journey_row("b", "B", 4200)
-         + "\n" + journey.render_journey_row("c", "C", 4300))
-    t2 = journey.remove_journey_row(t, "b")                      # remove the MIDDLE row
-    p = tmp_path / "j.toml"
+    p = _new_hub(tmp_path, *(journey.render_journey_row(i, i.upper(), f) for i, f in (("a", 4100), ("b", 4200), ("c", 4300))))
+    t2 = journey.remove_journey_row(p.read_text(encoding="utf-8"), "b")          # remove the MIDDLE row
     p.write_text(t2, encoding="utf-8")
     assert [j.id for j in journey.load_journeys(p).journeys] == ["a", "c"], "middle gone, rest intact"
     assert all(ord(ch) < 128 for ch in t2)
@@ -653,11 +645,8 @@ def test_set_journey_seed_refuses_a_layout_it_cannot_edit():
 def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):
     """A row that warps straight into an installed room starts with its party like any other: the pick stamps it. It
     used to be dropped, with a warning that sent the author to the room's own [party]."""
-    t = (journey.render_selector_hub_toml(hub_name="Hub") + "\n"
-         + journey.render_journey_row("a", "A", 4100))
-    t = journey.set_journey_seed(t, "a", party=["Vivi"])
-    p = tmp_path / "j.toml"
-    p.write_text(t, encoding="utf-8")
+    p = _new_hub(tmp_path, journey.render_journey_row("a", "A", 4100))
+    p.write_text(journey.set_journey_seed(p.read_text(encoding="utf-8"), "a", party=["Vivi"]), encoding="utf-8")
     (tmp_path / "A.field.toml").write_text("[field]\nid = 4100\n", encoding="utf-8")
     m = journey.load_journeys(p)
     assert journey.lint_manifest(m) == ([], [])
@@ -665,11 +654,8 @@ def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):
 
 
 def test_lint_warns_on_duplicate_bare_entry(tmp_path):
-    t = (journey.render_selector_hub_toml(hub_name="Hub")
-         + "\n" + journey.render_journey_row("a", "A", 4100)
-         + "\n" + journey.render_journey_row("b", "B", 4100))   # two rows -> the SAME field (a copy-paste)
-    p = tmp_path / "j.toml"
-    p.write_text(t, encoding="utf-8")
+    p = _new_hub(tmp_path, journey.render_journey_row("a", "A", 4100),
+                 journey.render_journey_row("b", "B", 4100))         # two rows -> the SAME field (a copy-paste)
     errs, warns = journey.lint_manifest(journey.load_journeys(p))
     assert errs == [] and any("both warp to field 4100" in w for w in warns), (errs, warns)
 
@@ -1276,11 +1262,8 @@ def test_lint_journey_tuning(tmp_path):
 
 
 def test_lint_bare_journey_tuning_warns(tmp_path):
-    t = (journey.render_selector_hub_toml(hub_name="Hub") + "\n"
-         + journey.render_journey_row("a", "A", 4100)
-         + '\n[[journey.tuning.character]]\ncharacter = "Vivi"\nmagic = 50\n')
-    p = tmp_path / "j.toml"
-    p.write_text(t, encoding="utf-8")
+    p = _new_hub(tmp_path, journey.render_journey_row("a", "A", 4100)
+                 + '\n[[journey.tuning.character]]\ncharacter = "Vivi"\nmagic = 50\n')
     _e, warn = journey.lint_manifest(journey.load_journeys(p))
     assert any("BARE single-field journey" in w and "[journey.tuning]" in w for w in warn), warn
 

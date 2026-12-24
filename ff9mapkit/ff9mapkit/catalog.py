@@ -618,6 +618,19 @@ def fields(query=None) -> list:
     return sorted(out, key=lambda r: (r[0], r[1]))
 
 
+def picture(borrow_bg) -> "tuple[int, int] | None":
+    """``(area, field id)`` of the real room that a ``[field] borrow_bg`` is the picture of. None for a picture that is
+    not the game's."""
+    want = f"_{borrow_bg}".lower()
+    return next(((int(k[5:7]), v[0]) for k, v in FBG_TO_EVT.items() if k[7:] == want), None)
+
+
+def pictures_like(name, n=3) -> list:
+    """The names of pictures that look like ``name``, for whoever mistyped one: only those that a room can borrow."""
+    want, names = str(name).upper(), [k[8:].upper() for k in FBG_TO_EVT if k.startswith("fbg_n") and int(k[5:7]) >= 10]
+    return ([p for p in names if want in p] or difflib.get_close_matches(want, names, n=n, cutoff=0.6))[:n]
+
+
 # ----------------------------------------------------------- cross-kind ------
 def search(query: str) -> dict:
     """Discovery across every catalog: ``{'models': [...], 'items': [...], 'scenes': [...],

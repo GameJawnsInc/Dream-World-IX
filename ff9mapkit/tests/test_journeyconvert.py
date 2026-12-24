@@ -393,7 +393,8 @@ DRESS = ('[[hub.props]]   # a light\nprop = "save_point"\npos = [300, 100]\n\n'
 
 
 def test_the_hub_becomes_a_room_that_looks_the_same(tmp_path):
-    """Built from the table and from the room: only the menu is written in another way, and it says the same."""
+    """Built from the table and from the room: the menu is written in another way and says the same, and the room knows
+    whose picture it borrows."""
     _camera(tmp_path)
     bare = '[[journey]]\nid = "dali"\nname = "Dali"\nentry = 30840\nentrance = 2\nset_scenario = 2600\nparty_add = ["vivi"]\n\n'
     p = _write(tmp_path, LOOK + DRESS + bare)
@@ -404,8 +405,9 @@ def test_the_hub_becomes_a_room_that_looks_the_same(tmp_path):
                         "journey": _toml(p)["journey"]}
     room = _toml(tmp_path / "H" / "h.field.toml")
     assert room.pop("journey_menu") == {"npc": "Moggle", "prompt": "Which road?", "stay": "None"} and raw.pop("choice")
+    assert (room["field"].pop("borrow_field"), room["field"].pop("hide_area_title")) == (950, True)
     assert room == raw and room["field"]["id"] == 4500 and room["player"]["model"] == 98 and len(room["npc"]) == 2
-    assert "it becomes a room of yours, H/h.field.toml" in conv.hub[0]
+    assert "it becomes a room of yours, H/h.field.toml" in conv.hub[0] and not any("stood on the spot" in s for s in conv.hub)
     assert any("hub.field.toml beside the journeys.toml was the generated one" in s for s in conv.hub)
     said = (tmp_path / "H" / "h.field.toml").read_text(encoding="utf-8")
     assert "this file is yours" in said and "overwritten" not in said and "WORLD HUB" not in said
@@ -415,6 +417,19 @@ def test_the_hub_becomes_a_room_that_looks_the_same(tmp_path):
         g.talk("Dali")
     assert old.shown == new.shown == [("Which road?", ["Dali", "None"])] and _start(old) == _start(new)
     assert _start(new)[:4] == (30840, 2, [ZIDANE, VIVI], 2600)
+
+
+@pytest.mark.parametrize("line, at", [("player_spawn = [404, 127]\n", [404, 127]), ("", [0, 0]),
+                                      ("player_spawn = [40, 50]\nnarrator_pos = [40, 50]\n", [40, 50])])
+def test_a_narrator_on_the_players_spot_steps_aside(tmp_path, line, at):
+    """The generated hub put the two on one spot when nobody said where the narrator stands."""
+    p = tmp_path / "journeys.toml"
+    p.write_text(HUB.replace("player_spawn = [404, 127]\nnarrator_pos = [600, 127]\n", line)
+                 + '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n', encoding="utf-8", newline="\n")
+    conv = _convert(p)
+    room = _toml(tmp_path / "H" / "h.field.toml")
+    assert room["player"]["spawn"] == at and room["npc"][0]["pos"] == [at[0] + 300, at[1]]
+    assert "Stiltzkin stood on the spot where the player starts, and stands 300 east of it now" in conv.hub
 
 
 def test_a_hub_that_can_not_be_built_yet_stays(tmp_path):
@@ -477,16 +492,18 @@ def test_its_camera_comes_along(tmp_path):
     assert room.path(room.raw["camera"]["borrow"]).is_file() and build.validate(room) == []
 
 
-@pytest.mark.parametrize("there", [True, False])
+@pytest.mark.parametrize("floor", [True, False])
 @pytest.mark.parametrize("line", ["", "camera = \"{0}\"\n"])
-def test_a_camera_from_the_kits_store_is_read_there(tmp_path, monkeypatch, there, line):
-    """`extract-field` keeps one copy for every room, and a room may read it."""
+def test_a_camera_from_the_kits_store_is_copied(tmp_path, monkeypatch, floor, line):
+    """`extract-field` keeps one copy for every room, but a path into that store holds on this computer only. The floor is
+    there for the build to check the room's people against."""
     monkeypatch.setenv("FF9MAPKIT_DATA", str(tmp_path / "store"))
-    stored = provision.field_cache_dir(950) / "camera.bgx"
-    if there:
-        stored.parent.mkdir(parents=True)
-        _camera(stored.parent)
-        (stored.parent / "c.bgx").rename(stored)
+    store = provision.field_cache_dir(950)
+    store.mkdir(parents=True)
+    _camera(store)
+    (store / "c.bgx").rename(store / "camera.bgx")
+    if floor:
+        (store / "walkmesh.bgi").write_bytes(b"floor")
     root = tmp_path / "home"
     root.mkdir()
     p = root / "journeys.toml"
@@ -494,14 +511,35 @@ def test_a_camera_from_the_kits_store_is_read_there(tmp_path, monkeypatch, there
                  + '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n', encoding="utf-8", newline="\n")
     conv = _convert(p)
     room = build.FieldProject.load(root / "H" / "h.field.toml")
-    assert room.path(room.raw["camera"]["borrow"]) == stored.resolve() and conv.copies == []
-    assert any("`ff9mapkit extract-field 950` gets it" in s for s in conv.hub) is not there
+    assert room.path(room.raw["camera"]["borrow"]) == (root / "H" / "camera.bgx").resolve()
+    assert (root / "H" / "camera.bgx").read_bytes() == (store / "camera.bgx").read_bytes()
+    assert (root / "H" / "walkmesh.bgi").exists() is floor
+    said = journeyconvert.report(conv)
+    assert "H/camera.bgx (a copy of field 950's, from the kit's store of what came out of your game)" in said
+    assert ("H/walkmesh.bgi (a copy of" in said) is floor and "camera" not in " ".join(conv.hub)
 
 
-def test_a_camera_that_is_nowhere_is_asked_for(tmp_path):
-    conv = _convert(_write(tmp_path, '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n'))
-    assert any("put it into H as c.bgx" in s for s in conv.hub)
-    assert _toml(tmp_path / "H" / "h.field.toml")["camera"]["borrow"] == "c.bgx"
+def test_a_camera_that_is_nowhere_comes_with_the_next_deploy(tmp_path):
+    """The kit knows which of the game's rooms a picture is of."""
+    p = _write(tmp_path, '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n')
+    conv = _convert(p)
+    assert "the next deploy gets the camera of its picture from your game" in conv.hub and conv.copies == []
+    assert _toml(tmp_path / "H" / "h.field.toml")["camera"]["borrow"] == "camera.bgx"
+    said = " ".join(conv.warnings + journey.lint_manifest(journey.load_journeys(p), rooms=True)[1])
+    assert "field 30800" in said and "camera" not in said and "walkmesh" not in said
+
+
+@pytest.mark.parametrize("line, says, name", [
+    ("", "put it into H as c.bgx", "c.bgx"),
+    ("borrow_field = 950\n", "put it into H as camera.bgx (`ff9mapkit extract-field 950` gets it from your game)", "camera.bgx")])
+def test_the_camera_of_somebody_elses_picture_is_asked_for(tmp_path, monkeypatch, line, says, name):
+    monkeypatch.setenv("FF9MAPKIT_DATA", str(tmp_path / "store"))
+    p = tmp_path / "journeys.toml"
+    p.write_text(HUB.replace("GRGR_MAP420_GR_CEN_0", "MY_OWN_PICTURE") + line + '[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n',
+                 encoding="utf-8", newline="\n")
+    conv = _convert(p)
+    assert f"it still needs the camera of the room whose picture it borrows: {says}" in conv.hub
+    assert _toml(tmp_path / "H" / "h.field.toml")["camera"]["borrow"] == name
 
 
 @pytest.mark.parametrize("room, at", [(None, "H/h.field.toml"), ("rooms/MyHub", "rooms/MyHub/myhub.field.toml"),
