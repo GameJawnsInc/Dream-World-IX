@@ -31,6 +31,25 @@ def test_object_params_prefer_catalog_then_defaults():
     assert N._npc_object_params(999999, None) == (50, (0, 65), (14, 14, 22))   # off-catalog -> defaults
 
 
+def test_a_party_member_speaks_from_his_own_head():
+    """The catalog has no party members, so Steiner beside Freya got the moogle's head height: his speech window hung from his
+    waist and covered his face."""
+    from ff9mapkit import archetypes
+    for who, height in (("steiner", 104), ("freya", 104), ("zidane_npc", 93)):
+        model, animset, _anims, _line = archetypes.resolve(who)
+        assert model not in NPC_PARAMS and animset is None
+        assert N._npc_object_params(model, animset) == (height, (0, 65), (14, 14, 22))     # nothing else about them changes
+        assert N._npc_object_params(model, 87)[0] == 87                                    # a row's own animset wins
+
+
+def test_a_party_member_is_placed_with_that_head_height():
+    from .test_tile_animation import _blank                       # runs without the game's own blank room
+    eb = EbScript.from_bytes(N.inject_npc(_blank("us"), 100, 200, model=5489))
+    heights = {i.args[0]: i.args[1] for e in eb.entries if not e.empty and e.func_by_tag(0)
+               for i in eb.instrs(e.func_by_tag(0)) if i.op == 0x2F}
+    assert heights[5489] == 104
+
+
 def test_npc_anims_real_clips_vs_byname_guard():
     got = catalog.npc_anims(212)                                  # Stiltzkin: an F3-MOG rig
     assert {s: catalog.animation_name(v) for s, v in got.items()} == \

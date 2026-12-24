@@ -56,6 +56,11 @@ NPC_ENTRY_TYPE = 2                       # real NPC object entries are type 2 (s
 DEFAULT_LOGICAL_SIZE = (14, 14, 22)      # collision box; the common real value (moogles + most humans)
 MOOGLE_ANIMSET = 50                      # the moogle SetModel animset (real Mosh/Mogliana/Stiltzkin)
 DEFAULT_ANIMSET = 50                     # phased fallback for an unknown model (refined by the per-model catalog)
+# Head heights of people the per-model catalog leaves out: it holds GEO_NPC and GEO_MON rigs only. The engine hangs a
+# speech window 4 * height + 50 units over the feet (ETb.GetMesPos). On a grown person (530) the moogle's 50 is the waist, so
+# a party member placed as an NPC had his own window over his face. Zidane's and Steiner's are the game's own
+# (SetModel(98, 93) in field 250, SetModel(5489, 104) in 154 and 164 to 166); Freya's model is as tall as Steiner's.
+HEAD_HEIGHTS = {98: 93, 5489: 104, 192: 104}
 # (SelfMask, TargetMask), in the order SetHeadFocusMask (0x8B) reads them. THE PAIRING IS
 # DIRECTIONAL: A turns its head toward B iff A.TargetMask & B.SelfMask != 0, at 31..2000u
 # (EventEngine.ProcessNeck.CollisionNeck:127 -- the runtime test; DoEventCode NECKID:2042 sets the
@@ -112,13 +117,13 @@ def _npc_object_params(model, animset):
     """``(animset, head_focus, logical_size)`` for an NPC model. The baked per-model catalog
     (:data:`ff9mapkit._npcparams.NPC_PARAMS`, the real values 156 NPC/creature rigs use) is authoritative;
     an explicit ``animset`` still wins. Off-catalog models fall back to the confirmed moogle set / safe
-    defaults."""
+    defaults, the head height to :data:`HEAD_HEIGHTS` first."""
     p = NPC_PARAMS.get(int(model))
     if p:
         av = int(animset) if animset is not None else p["animset"]
         return av, p["head_focus"], p["logical_size"]
     is_moog = int(model) in MOOGLE_MODELS
-    av = int(animset) if animset is not None else (MOOGLE_ANIMSET if is_moog else DEFAULT_ANIMSET)
+    av = int(animset) if animset is not None else (MOOGLE_ANIMSET if is_moog else HEAD_HEIGHTS.get(int(model), DEFAULT_ANIMSET))
     hf = MOOGLE_HEAD_FOCUS if is_moog else DEFAULT_HEAD_FOCUS
     return av, hf, DEFAULT_LOGICAL_SIZE
 

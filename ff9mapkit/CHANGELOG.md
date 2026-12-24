@@ -51,6 +51,12 @@ Built and tested without the game. Nobody has played it yet.
 - A picture under the wrong `area` is refused, with the right number. So is a picture of an area below 10. Both gave a
   black screen.
 
+### Fixed — speech windows over a party member's face
+
+- **Steiner, Freya and Zidane placed as an `[[npc]]` speak from their own head height.** They had a moogle's, so the window
+  hung from their waist and covered their face. Worked out from the engine's code, not seen in the game yet. Other named
+  characters still have the moogle's: set `animset` to about 90 to 100 on their row.
+
 ### Fixed — journeys and the hub
 
 - **Rooms that you deployed one by one no longer stop the journey they are in.** Each of them was reported as a collision
