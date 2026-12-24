@@ -27,6 +27,17 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   your install nor the campaigns beside it use, give a second campaign a mod folder of its own, and suggest names that
   start with the campaign's, such as `CAVE_ROOM1`.
 - When two campaigns each called a room `EXIT`, a journey put both rooms' warps into the first one's script.
+- **One hub can hold several stories made of several campaigns.** The rooms of every journey got the same dialogue and
+  story-flag numbers. Installed as one folder, rooms of one story showed the other's lines and the deploy reported
+  success; as separate folders, it stopped and told you to remove a folder it did not name. Every campaign in the file
+  now has numbers of its own. If you have deployed such a file before, the next deploy stops once and asks for
+  `--reflow-flags`, because the numbers of the later stories change.
+- `lint-journey` reports a story flag that two campaigns use for different things. The Workspace numbers the first
+  chest of every campaign alike, so opening one counted as opening the other.
+- Rebuilding a campaign removes the files of a room you renamed. They stayed in the mod, and since the game finds rooms
+  by name, they could still replace the room of another campaign that has the old name.
+- The step-by-step commands that `deploy-journey` prints now give the same numbers as `--apply`, through the new
+  `deploy-campaign --text-block-base`.
 
 ### Fixed — animation edits from Blender
 

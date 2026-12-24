@@ -367,7 +367,8 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
             args.target, mod_folder=args.mod_folder if typed else None, entry=args.entry, apply=args.apply,
             allow_artless=args.allow_artless, no_warp=args.no_warp,
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
-            flag_base=args.flag_base, no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
+            flag_base=args.flag_base, text_block_base=args.text_block_base,
+            no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
             out_dist=args.out_dist, allow_reflow=args.reflow_flags,
             allow_link_wipe=getattr(args, 'allow_link_wipe', False),
             backups_dir=provision.deploy_backups_dir(),
@@ -14084,6 +14085,9 @@ def build_parser() -> argparse.ArgumentParser:
                      help="install even when a field/scene id collides with another FolderNames folder (default ABORT)")
     dca.add_argument("--flag-base", type=int, default=None, dest="flag_base",
                      help="override the campaign's flag_base (the journey assembler's disjoint-window lever)")
+    dca.add_argument("--text-block-base", type=int, default=None, dest="text_block_base",
+                     help="put the campaign's dialogue on text blocks counted from this number (what a journey does, so "
+                          "that no two of its campaigns share one)")
     dca.add_argument("--no-promote-csv", action="store_true", dest="no_promote_csv",
                      help="do NOT promote the entry field's start-state CSVs to the highest FolderNames folder")
     dca.add_argument("--promote-csv-to", dest="promote_csv_to", default=None,

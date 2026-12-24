@@ -41,7 +41,7 @@ def test_text_block_windows_disjoint_per_campaign():
              "b": (types.SimpleNamespace(members=[0]), None),           # 1 member  -> span 1
              "c": (types.SimpleNamespace(members=[0, 1]), None)}        # 2 members -> span 2
     base = journey.TEXT_BLOCK_BASE
-    assert journey._text_block_windows(j, plans) == {"a": base, "b": base + 3, "c": base + 4}
+    assert journey._text_block_windows([j], plans) == {"a": base, "b": base + 3, "c": base + 4}
 
 
 # ---- fixture builders (no game) ---------------------------------------------------------
@@ -186,7 +186,7 @@ to = { campaign = "ice_cavern", field = "IC_ENT" }
 """)
     m = journey.load_journeys(p)
     plans = journey.load_campaign_plans(m)
-    rj = journey.resolve_journey(m.journeys[0], plans)
+    rj = journey.resolve_journey(m.journeys[0], plans, m.journeys)
     assert rj.entry_id == 6000                                  # EVF_START member id
     assert rj.campaign_ids == {"evil_forest": [6000, 6001], "ice_cavern": [6100, 6101]}
     # flag windows laid end-to-end from FIRST_SAFE_FLAG: forest 2*64, cavern 2*32
@@ -211,7 +211,7 @@ from = { campaign = "ca", field = "BOUNDARY_MEMBER" }
 to = { campaign = "cb", field = "B1" }
 """)
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m))   # must NOT raise
+    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m.journeys)   # must NOT raise
     assert rj.entry_id == 6000
     assert any(l["src_campaign"] == "ca" and l["dst_campaign"] == "cb" for l in rj.links)  # cb auto-wired
     errors, warnings = journey.lint_manifest(m)
@@ -288,7 +288,7 @@ def test_connectivity_shared_donor_names_all_siblings(tmp_path):
 def test_resolve_bare(tmp_path):
     p = _write_manifest(tmp_path, '[[journey]]\nid = "treno"\nentry = 4501\nset_scenario = 7550\n')
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], {})
+    rj = journey.resolve_journey(m.journeys[0], {}, m.journeys)
     assert rj.entry_id == 4501 and rj.flag_windows == {} and rj.links == []
 
 
@@ -658,7 +658,7 @@ entry = { campaign = "evli_forest", field = "EVF_START" }
     m = journey.load_journeys(p)
     plans = journey.load_campaign_plans(m)
     with pytest.raises(journey.JourneyError, match="entry campaign 'evli_forest'"):
-        journey.resolve_journey(m.journeys[0], plans)
+        journey.resolve_journey(m.journeys[0], plans, m.journeys)
 
 
 def test_render_journey_plan_tolerates_entry_campaign_typo(tmp_path):
@@ -1645,7 +1645,7 @@ def test_text_block_windows_refuse_to_pass_the_int16_ceiling():
     def windows(sizes):
         jr = J.Journey.__new__(J.Journey)
         jr.campaigns = [f"c{i}" for i in range(len(sizes))]
-        return J._text_block_windows(jr, {f"c{i}": (_P(n), None) for i, n in enumerate(sizes)})
+        return J._text_block_windows([jr], {f"c{i}": (_P(n), None) for i, n in enumerate(sizes)})
 
     w = windows([3, 4])                          # ordinary journey: end-to-end, disjoint, no overlap
     assert w["c0"] == J.TEXT_BLOCK_BASE and w["c1"] == J.TEXT_BLOCK_BASE + 3

@@ -293,7 +293,8 @@ class StampDiff:
             "",
             "A flag window is computed from a member's POSITION (flag_base + i * flags_per_field) and stored "
             "nowhere, so deleting or reordering a member -- or changing flags_per_field -- slides every later "
-            "member's bits. Those bits are save-persistent: a save made before this build would read the "
+            "member's bits. In a journeys.toml, so does a change to a campaign that is listed before this one. "
+            "Those bits are save-persistent: a save made before this build would read the "
             "WRONG ones (doors already open, cutscenes replaying, a gated NPC permanently mute).",
             "",
             "If no save matters (a fresh playtest, a campaign never released), re-run with --reflow-flags to "

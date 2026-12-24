@@ -379,7 +379,7 @@ The §4.2 allocation is **index-based** (`id = id_base + BFS-index`, flag window
 
 `--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (can't carry → later windows shift), or a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
 
-**Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs each campaign's flag window back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER journey campaign shifts every LATER campaign's `flag_base`** → a save in a later campaign desyncs its story flags (ids still fine). Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
+**Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's `flag_base` in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine). Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
 
 ---
 

@@ -240,7 +240,7 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
 # --------------------------------------------------------------------------- campaign deploy
 def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
-                    flag_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
+                    flag_base=None, text_block_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
                     allow_reflow=False, allow_link_wipe=False,
                     backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install a built campaign mod into ``<game>/<mod_folder>`` + wire New Game to its entry.
@@ -339,7 +339,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     else:
         out_d = Path(out_dist) if out_dist else (target.parent / "dist")
         info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
-                                allow_reflow=allow_reflow)
+                                text_block_base=text_block_base, allow_reflow=allow_reflow)
         dist_root = Path(info["out"])
         for w in info["warnings"]:
             out("  warn:", w)
@@ -1205,7 +1205,13 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     entry_dist = built.get(entry_step.folder) if entry_step else None
     all_dists = [hub_dist] + [built[s.folder] for s in plan.campaign_steps]
     merged = tmp / "merged"
-    info = J.merge_dists(all_dists, out=merged, folder_name=folder, entry_dist=entry_dist)
+    try:
+        info = J.merge_dists(all_dists, out=merged, folder_name=folder, entry_dist=entry_dist)
+    except J.JourneyError as e:
+        err(f"\nABORT (no game files touched): {e}")
+        return 2, None
+    for name, lost, won in info["replaced"]:
+        out(f"  !! {name} is in both {lost} and {won}, and the two differ: the game gets {won}'s.")
     (merged / _JOURNEY_MARKER).write_text(_journey_signature(manifest), encoding="utf-8")   # so a re-deploy knows it's ours
     out(f"\n=== 1. merge -> one folder '{folder}' ({info['fields']} fields, {info['dists_merged']} dist(s)) ===")
 

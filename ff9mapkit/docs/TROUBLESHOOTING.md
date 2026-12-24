@@ -235,13 +235,11 @@ and a safe alternative block; the Script panel also flags a dialogue edit on any
 py -c "from ff9mapkit.deploystack import check_text_block_shadow, shadow_warning; from ff9mapkit.config import find_game_path; print(shadow_warning(check_text_block_shadow(find_game_path(None), '<your-mod-folder>', <block>)) or 'clear')"
 ```
 
-**Journey deploys are windowed against the sharper cross-campaign case.** A fresh journey deploy
-gives each campaign a **disjoint custom text-block window** (each block registered via a
+**Journey deploys are windowed against the sharper cross-campaign case.** A journey deploy
+gives each campaign in the file **custom text blocks of its own** (each registered via a
 DictionaryPatch `MessageFile` line), so two campaigns whose donors share a mesID no longer collide,
-regardless of `FolderNames` order. `deploy_journey` still warns (`TEXT-BLOCK COLLISION: block N
-shipped by …`) when a mix of old (un-windowed) and new folders is hand-stacked — reorder
-`FolderNames` so the campaign whose dialogue matters most sits highest, or re-deploy the whole
-journey so every campaign gets a window.
+regardless of `FolderNames` order. If `deploy-journey` still stops with `TEXT-BLOCK COLLISION`, an earlier
+build left files in a campaign: delete the `dist` folder of each campaign it names and deploy again.
 
 ---
 

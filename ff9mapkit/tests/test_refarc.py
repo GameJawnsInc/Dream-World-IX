@@ -267,7 +267,7 @@ def test_reconcile_fills_entry_no_link_rows(tmp_path):
     m = journey.load_journeys(p)
     j = m.journeys[0]
     assert j.entry.campaign == "arc_a" and j.entry.field == "A1" and j.links == []   # zero explicit links
-    rj = journey.resolve_journey(j, journey.load_campaign_plans(m))     # connectivity AUTO-DERIVED here
+    rj = journey.resolve_journey(j, journey.load_campaign_plans(m), m.journeys)     # connectivity AUTO-DERIVED here
     edges = {(l["src_campaign"], l["src_field"], l["dst_campaign"], l["dst_field"]) for l in rj.links}
     assert ("arc_a", "A2", "arc_b", "B1") in edges                     # precise Field 200 -> B1
     assert ("arc_b", "B2", "arc_c", "C1") in edges                     # overworld -> arc_c entry (listed order)
@@ -322,7 +322,7 @@ def test_auto_wire_precise_arrival_over_overworld(tmp_path):
     p = tmp_path / "journeys.toml"
     p.write_text(out, encoding="utf-8")
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m))
+    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m.journeys)
     edges = {(l["src_campaign"], l["src_field"], l["dst_campaign"], l["dst_field"]) for l in rj.links}
     assert ("arc_a", "A2", "arc_b", "B2") in edges                 # precise B2 (real 201), not the entry B1
 
@@ -363,7 +363,7 @@ def test_reconcile_is_resumable_under_incremental_forks(tmp_path):
     p = tmp_path / "journeys.toml"
     p.write_text(out2, encoding="utf-8")
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m))
+    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m.journeys)
     edges = {(l["src_campaign"], l["dst_campaign"]) for l in rj.links}      # whole chain auto-wires
     assert ("arc_a", "arc_b") in edges and ("arc_b", "arc_c") in edges
 
@@ -535,7 +535,7 @@ def test_append_region_then_reconcile_wires_the_new_boundary(tmp_path):
     p.write_text(out, encoding="utf-8")
     m = journey.load_journeys(p)
     assert m.journeys[0].links == []                                       # no link rows -- auto-wired at deploy
-    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m))
+    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m.journeys)
     edges = {(l["src_campaign"], l["dst_campaign"]) for l in rj.links}
     assert ("arc_a", "arc_b") in edges and ("arc_b", "arc_c") in edges
 

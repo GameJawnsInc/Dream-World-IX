@@ -312,8 +312,11 @@ across mod folders):
    30000–32767; Int16 cap 32767). Reuse `campaign.validate_ids` per campaign + a cross-campaign overlap
    check.
 2. **Disjoint flag bands.** Campaigns allocate `flags_per_field` flags from `flag_base` (`FIRST_SAFE_FLAG`,
-   safe band ≥ 8712). The assembler must give each campaign a non-overlapping flag window so two campaigns
-   in one journey don't clobber each other's `gEventGlobal` bits.
+   safe band ≥ 8712). The assembler gives each campaign of the file a flag window of its own, so no two clobber
+   each other's `gEventGlobal` bits. A later journey starts at the next step of 1024 flags (16 rooms), so an earlier
+   story can gain rooms without moving the numbers that saves of the later one hold. When a file has more rooms than
+   there are flags (5952), a journey that no longer fits reuses the numbers of another one, and `lint-journey` says
+   which. Dialogue text blocks work the same way, from 20000 in steps of 100, and are never reused.
 3. **Cross-campaign link resolution.** After id assignment, rewrite the onward seam of each
    `[[journey.link]].from` boundary member to the assembled global field id of `to`. This is the
    "EVF_EXIT → IC_ENT" warp. (A seam whose
@@ -441,11 +444,12 @@ optional `set_scenario`) **or** the *multi-campaign* shape from §2 (`campaigns`
 - `load_journeys` — pure tk-free loader (mirrors `campaign.load_campaign`): `JourneyManifest{hub, journeys}`,
   `Journey{id, name, campaigns, entry: JourneyRef, seed: JourneySeed, links: [JourneyLink], set_scenario}`.
 - `resolve_journey` / `load_campaign_plans` — resolve entry/link member names → **global field ids**, assign
-  each campaign a **disjoint flag window** (laid end-to-end from `FIRST_SAFE_FLAG`).
+  each campaign of the file a **disjoint flag window** and dialogue text blocks of its own (§4, item 2).
 - `lint_manifest` — **the namespace guarantee**: every referenced campaign exists + parses + passes
   `lint_campaign`; **global id-disjointness** across every campaign of every journey + bare entries (one
   EventDB/SceneData namespace — all registered at launch, so a collision is a hard launch failure regardless
-  of which journey is picked); per-journey flag windows fit below `KIT_STANDING_FLOOR` (bit 14664); links resolve to
+  of which journey is picked); per-journey flag windows fit below `KIT_STANDING_FLOOR` (bit 14664); no story flag is
+  used twice, even where a room's file gives the number (a chest's `flag`, a campaign's `[[flag]]`); links resolve to
   real members + flag a non-boundary source; chain connectivity; entry valid; seed range-checked.
 - `manifest_to_hub_spec` / `generate_hub` — emit the hub field.toml for bare + multi-campaign journeys.
 - `render_journey_plan` — the read-only resolved view (`lint-journey --graph`).

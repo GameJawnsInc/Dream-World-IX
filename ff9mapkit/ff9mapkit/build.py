@@ -14366,6 +14366,25 @@ def _foreign_donor_lines(fork_donor_patch, new_lines) -> list:
     return keep
 
 
+def _remove_leftovers(layout: ModLayout, last: "dict | None", projects) -> None:
+    """Delete the files that the LAST build of this folder (``last``, its stamp) made for a room or a dialogue block
+    this one no longer has. The game finds a room's files by NAME and its dialogue by number, registered or not: a room
+    renamed because another campaign had its name still shipped the old files, which went on hiding the other's."""
+    names, blocks = {p.name.lower() for p in projects}, {p.text_block for p in projects}
+    for m in (last or {}).get("members", []):
+        name, block = str(m.get("name", "")), m.get("text_block")
+        if name.lower() not in names and Path(name).name == name:
+            files = [layout.eb_path(lang, f"EVT_{name}.eb.bytes") for lang in LANGS]
+            for f in (*files, layout.mapconfig_path(f"EVT_{name}"), layout.eventanimation_path(f"EVT_{name}")):
+                f.unlink(missing_ok=True)
+            for d in layout.fieldmaps_dir.glob("FBG_N*"):
+                if d.name.split("_", 2)[2:] == [name]:                      # FBG_N<area>_<name>
+                    shutil.rmtree(d)
+        if block not in blocks:
+            for lang in LANGS:
+                layout.mes_path(lang, block).unlink(missing_ok=True)
+
+
 def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", description="",
               langs=LANGS, entry_project=None, preserve_existing=False,
               allow_reflow=False, stamp_source=None, stamp_context="standalone") -> dict:
@@ -14400,7 +14419,8 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     # save-persistent. Computing the stamp here (it is pure over `projects`) means a build that would move
     # one REFUSES instead of being reported after the fact.
     _new_stamp = _stamp.compute(projects, mod_name=mod_name, source=stamp_source, context=stamp_context)
-    _stamp_diff = _stamp.diff(_stamp.read(layout.root), _new_stamp)
+    _last_stamp = _stamp.read(layout.root)
+    _stamp_diff = _stamp.diff(_last_stamp, _new_stamp)
     if _stamp_diff.blocking and not allow_reflow:
         raise BuildError(_stamp_diff.refusal())
     _assign_suffix_offsets(projects)                    # disjoint on_entry/logic_add txid windows on shared blocks
@@ -14560,6 +14580,9 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
         f"    <Description>{description}</Description>\n"
         "</Mod>\n",
         encoding="utf-8", newline="\n")
+
+    if not preserve_existing:                           # (a shipping folder holds other builds' rooms too)
+        _remove_leftovers(layout, _last_stamp, projects)
 
     # LAST, so the stamp only ever describes a build that actually completed: an exception above leaves the
     # PREVIOUS stamp in place, and the next run diffs against the last good build rather than a phantom.

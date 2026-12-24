@@ -190,7 +190,6 @@ class ResolvedJourney:
     entry_id: int
     campaign_ids: dict                   # folder -> [member new_ids]
     flag_windows: dict                   # folder -> (lo, hi, per_field)
-    flag_high: int                       # high-water flag index (exclusive) within this journey
     links: list                          # [{src_campaign, src_field, src_id, dst_campaign, dst_field, dst_id}]
     text_block_windows: dict = None      # folder -> base custom mesID of its disjoint text-block window
 
@@ -354,51 +353,89 @@ def _member_id(plan: "_campaign.CampaignPlan", fieldref, *, what: str) -> int:
         raise JourneyError(f"{what}: {fieldref!r} is neither a member name nor a field id")
 
 
-def _flag_windows(journey: Journey, plans: dict) -> "tuple[dict, int]":
-    """Lay each campaign of a journey end-to-end in the safe flag band: campaign k gets
-    ``len(members) * flags_per_field`` bits starting where k-1 ended, from :data:`FIRST_SAFE_FLAG`. Campaigns
-    in ONE journey run together (you can be mid-arc across a boundary), so their windows must not overlap.
-    Returns ``({folder: (lo, hi, per_field)}, high_water_exclusive)``. (Different journeys are mutually
-    exclusive -- one New Game = one journey -- so their windows MAY reuse the same band; lint only requires a
-    journey's own total to fit below the choice scratch.)"""
+# A journey after the first starts at the next of these steps, not right behind the one before it, so that a story can
+# gain rooms without moving the next story's numbers: a save holds them, and a build that moves them is refused
+# (:mod:`ff9mapkit.stamp`). The smaller steps are for a file that is running out of flags.
+_FLAG_STEPS = (1024, 512, 1)          # 16 rooms of the default size, 8, none
+_TEXT_STEP = 100
+
+
+def _next_step(at: int, base: int, step: int) -> int:
+    """The first of ``base``, ``base + step``, ``base + 2 * step`` ... that is not below ``at``."""
+    return base - (base - at) // step * step
+
+
+def _unplaced(journey, plans: dict, placed) -> list:
+    """The campaigns of one journey that no journey before it has, in its order."""
+    return [f for f in dict.fromkeys(journey.campaigns) if f in plans and f not in placed]
+
+
+def _flag_windows(journeys, plans: dict) -> dict:
+    """``{folder: (lo, hi, per_field)}``: the story flags that the rooms of each campaign get, for a whole
+    ``journeys.toml``. A campaign has ONE window however many journeys list it.
+
+    The campaigns of one journey run together, so their windows never overlap: they lie end to end, from
+    :data:`FIRST_SAFE_FLAG` for the first journey. Every further journey gets numbers of its own too while there are any
+    below the kit's own flags -- a room can lead back to the hub, and then one save holds both stories. A journey that
+    no longer fits starts again at the bottom, on numbers another one uses, and :func:`lint_manifest` says so. Only a
+    journey that is too big by itself ends past :data:`KIT_STANDING_FLOOR`, which is an error there."""
+    together: dict = {}                               # folder -> every campaign that some journey plays beside it
+    for j in journeys:
+        for folder in j.campaigns:
+            together.setdefault(folder, set()).update(j.campaigns)
     windows: dict = {}
-    cur = FIRST_SAFE_FLAG
-    for folder in journey.campaigns:
-        plan, _ = plans[folder]
-        span = max(1, len(plan.members)) * plan.flags_per_field
-        windows[folder] = (cur, cur + span - 1, plan.flags_per_field)
-        cur += span
-    return windows, cur
+    end = FIRST_SAFE_FLAG
+    for j in journeys:
+        new = _unplaced(j, plans, windows)
+        span = {f: max(1, len(plans[f][0].members)) * max(1, plans[f][0].flags_per_field) for f in new}
+        at = next((lo for lo in (_next_step(end, FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
+                   if lo + sum(span.values()) <= KIT_STANDING_FLOOR), None)
+        for folder in new:
+            if at is not None:
+                lo, at = at, at + span[folder]
+            else:                                     # no numbers left: the first gap beside those it plays with
+                lo = FIRST_SAFE_FLAG
+                for a, b, _k in sorted(windows[f] for f in together[folder] if f in windows):
+                    if lo + span[folder] <= a:
+                        break
+                    lo = max(lo, b + 1)
+            windows[folder] = (lo, lo + span[folder] - 1, plans[folder][0].flags_per_field)
+            end = max(end, lo + span[folder])
+    return windows
 
 
-# A journey's campaigns stack together, so their dialogue text blocks (donor mesIDs) must not collide -- the
-# engine serves ONE folder's field/<block>.mes per mesID. Give each campaign a DISJOINT window of CUSTOM mesIDs
-# laid end-to-end from this base (well above real FF9 mesIDs + the kit default 1073); each block is registered
-# via a DictionaryPatch MessageFile line (build_mod). build_campaign(text_block_base=) does the per-campaign remap.
+# The campaigns of a file stack together, so their dialogue text blocks (donor mesIDs) must not collide -- the engine
+# serves ONE folder's field/<block>.mes per mesID, and in a single mod folder there is only one such file. Give each
+# campaign a DISJOINT window of CUSTOM mesIDs from this base (well above real FF9 mesIDs + the kit default 1073); each
+# block is registered via a DictionaryPatch MessageFile line (build_mod). build_campaign(text_block_base=) does the
+# per-campaign remap.
 TEXT_BLOCK_BASE = 20000
 # The engine CONSUMES a mesID as Int16 (`fldLocNo = (Int16)eventIDToMESID[fldMapNo]`), so 32767 is a hard
 # ceiling -- above it the value wraps negative, the .mes path resolves to nothing, and the field renders NO
 # dialogue with no error. `_text_block_windows` refuses to lay windows past it.
 TEXT_BLOCK_CEILING = 32767
 
-def _text_block_windows(journey: Journey, plans: dict) -> dict:
-    """``{folder: base_mesID}`` -- each campaign's disjoint custom text-block window base, laid end-to-end from
-    :data:`TEXT_BLOCK_BASE`. A campaign's span is its member count (at most one distinct block per member), so
-    windows never overlap. Mirrors :func:`_flag_windows`; the cross-campaign text-shadow cure."""
+
+def _text_block_windows(journeys, plans: dict) -> dict:
+    """``{folder: base_mesID}``: where the dialogue text blocks of each campaign start, for a whole ``journeys.toml``. A
+    campaign's span is its member count (at most one distinct block per member). Unlike the flags these are never used
+    twice, whatever the journeys: all of them are installed at once, so two campaigns on one block show one's dialogue
+    in the other's rooms."""
     windows: dict = {}
-    cur = TEXT_BLOCK_BASE
-    for folder in journey.campaigns:
-        plan, _ = plans[folder]
-        windows[folder] = cur
-        cur += max(1, len(plan.members))
+    end = TEXT_BLOCK_BASE
+    for j in journeys:
+        at = _next_step(end, TEXT_BLOCK_BASE, _TEXT_STEP)
+        for folder in _unplaced(j, plans, windows):
+            windows[folder] = at
+            end = at = at + max(1, len(plans[folder][0].members))
     # A mesID is CONSUMED as Int16 (`HonoluluFieldMain` casts eventIDToMESID[...] before UpdateFieldText), so a
     # window past 32767 wraps negative and the field loads ZERO dialogue -- silently. It would also have to run
     # through the 30000+ scratch band that hand-authored blocks use first. Refuse rather than emit either.
-    if cur > TEXT_BLOCK_CEILING:
+    if end > TEXT_BLOCK_CEILING:
         raise JourneyError(
-            f"this journey's text-block windows would run to {cur}, past the Int16 mesID ceiling "
+            f"the text-block windows of this file's campaigns would run to {end}, past the Int16 mesID ceiling "
             f"({TEXT_BLOCK_CEILING}) -- the engine casts the mesID to Int16, so a block above it wraps negative "
-            f"and the field loads NO dialogue. Split the journey, or give its largest campaigns explicit "
+            f"and the field loads NO dialogue. Split the file, or give its largest campaigns explicit "
             f"text_blocks. (Windows start at {TEXT_BLOCK_BASE}, one id per member.)")
     return windows
 
@@ -534,24 +571,23 @@ def _room_stamp(raw: dict, names: dict, custom) -> "_start.Start":
     return _start.resolve(own, flag_names=names, custom=custom)[0]
 
 
-def resolve_journey(journey: Journey, plans: dict) -> ResolvedJourney:
+def resolve_journey(journey: Journey, plans: dict, journeys) -> ResolvedJourney:
     """Resolve a journey into the global namespace using the pre-loaded campaign plans (see
     :func:`load_campaign_plans`): the entry field id, per-campaign member id lists, assigned flag windows, and
-    the cross-campaign links. Links are the explicit ``[[journey.link]]`` OVERRIDES + every other cross-campaign
+    the cross-campaign links. ``journeys`` = every journey of the file: where this one's windows start depends on the
+    ones before it. Links are the explicit ``[[journey.link]]`` OVERRIDES + every other cross-campaign
     warp AUTO-DERIVED from the real ``.eb`` seams (:func:`auto_seam_links`) -- so a journey deploys leak-proof
     with no link rows. PURE over the manifest + plans (no game install). Raises :class:`JourneyError` (not a
     raw KeyError) if ``journey.entry.campaign`` isn't one of ``journey.campaigns`` -- callers that haven't
     already lint-checked the manifest (e.g. :func:`render_journey_plan`) should expect this."""
     if journey.is_bare:
         return ResolvedJourney(journey=journey, entry_id=int(journey.entry.field),
-                               campaign_ids={}, flag_windows={}, flag_high=FIRST_SAFE_FLAG, links=[],
-                               text_block_windows={})
+                               campaign_ids={}, flag_windows={}, links=[], text_block_windows={})
 
     entry_plan = _entry_campaign_plan(journey, plans)
     entry_id = _member_id(entry_plan, journey.entry.field, what=f"journey {journey.id!r} entry")
     campaign_ids = {f: [m.new_id for m in plans[f][0].members] for f in journey.campaigns}
-    flag_windows, flag_high = _flag_windows(journey, plans)
-    text_block_windows = _text_block_windows(journey, plans)
+    flags, blocks = _flag_windows(journeys, plans), _text_block_windows(journeys, plans)
 
     links, override_members = [], set()
     for lk in journey.links:                          # explicit links are OVERRIDES (the author takes the member)
@@ -569,8 +605,8 @@ def resolve_journey(journey: Journey, plans: dict) -> ResolvedJourney:
     plain = {f: plans[f][0] for f in journey.campaigns if f in plans}
     links.extend(auto_seam_links(journey.campaigns, plain, exclude_members=override_members))
     return ResolvedJourney(journey=journey, entry_id=entry_id, campaign_ids=campaign_ids,
-                           flag_windows=flag_windows, flag_high=flag_high, links=links,
-                           text_block_windows=text_block_windows)
+                           flag_windows={f: flags[f] for f in journey.campaigns}, links=links,
+                           text_block_windows={f: blocks[f] for f in journey.campaigns})
 
 
 # ---------------------------------------------------------------- lint (the namespace guarantee)
@@ -661,6 +697,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
     # (c) per-campaign lint (structure/flags/art) -- prefix each finding with its folder. Hand each campaign
     #     the journey-GLOBAL flag names so a member gating on a cross-campaign flag RESOLVES (lint == build).
     jflags = manifest_flag_names(manifest) if manifest.flags else {}
+    windows = _flag_windows(manifest.journeys, plans)
     if deep:
         for folder, (plan, cdir) in plans.items():
             try:
@@ -732,7 +769,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
-        _lint_journey(j, plans, errors, warnings, journey_flags=jflags)
+        _lint_journey(j, plans, errors, warnings, windows, journey_flags=jflags)
 
     # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
     set_by: dict = {}
@@ -746,19 +783,21 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
                             f"things. The game reads it once, at New Game, for every journey of the hub, so only one "
                             f"of them counts. Per-journey items: an [[on_entry]] with items in each first room.")
 
+    # (f3) ... and the story flags run out before the journeys do: some then share numbers (_flag_windows)
+    twice = {j.id for j in manifest.journeys for k in manifest.journeys if j is not k
+             for f in j.campaigns for g in k.campaigns
+             if f != g and windows[f][0] <= windows[g][1] and windows[g][0] <= windows[f][1]}
+    if twice:
+        warnings.append(f"journeys {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} share story-flag "
+                        f"numbers: the {KIT_STANDING_FLOOR - FIRST_SAFE_FLAG} there are don't stretch to numbers of "
+                        f"their own for all. That is fine while a save plays only one of them, so don't let a room lead "
+                        f"back to the hub. A smaller flags_per_field in their campaigns needs fewer.")
+
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
-    #     index in the safe band AND ABOVE every journey's campaign windows (so it can't collide with any
-    #     member's auto once-flag). Propagated to every member by name at build (build_campaign extra_flag_names).
+    #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
+    #     once-flag). Propagated to every member by name at build (build_campaign extra_flag_names).
     if manifest.flags:
-        def _jflag_high(j):
-            cur = FIRST_SAFE_FLAG
-            for folder in j.campaigns:
-                e = plans.get(folder)
-                plan = e[0] if isinstance(e, tuple) else e
-                if plan is not None:
-                    cur += max(1, len(plan.members)) * plan.flags_per_field
-            return cur
-        max_high = max((_jflag_high(j) for j in manifest.journeys if not j.is_bare), default=FIRST_SAFE_FLAG)
+        above = _flags_end(windows)
         seen_n, seen_i = set(), set()
         for f in manifest.flags:
             nm = str(f.get("name", "")).strip()
@@ -775,9 +814,13 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
             if not (FIRST_SAFE_FLAG <= idx < SAFE_CUSTOM_END):
                 errors.append(f"journey-global flag {nm!r} index {idx} is outside the safe band "
                               f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END})")
-            elif idx < max_high:
-                errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
-                              f"(< {max_high}) -- put journey-global flags ABOVE every campaign (>= {max_high}).")
+            else:
+                for folder, (lo, hi, _k) in windows.items():
+                    if lo <= idx <= hi:
+                        errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
+                                      f"({folder!r}: {lo}-{hi}) -- put journey-global flags ABOVE every campaign "
+                                      f"(>= {above}).")
+                        break
             if idx in seen_i:
                 errors.append(f"journey-global flag index {idx} is used by two flags")
             seen_i.add(idx)
@@ -820,7 +863,86 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
                 errors.extend(perr)
                 warnings.extend(pwarn)
 
+    # (g4) ... and the numbers the ROOMS use: windows keep the automatic flags apart, but a number written in a file (a
+    #      chest's `flag`, a [[flag]] table) is the same wherever the journey puts the windows.
+    if deep:
+        ferr, fwarn = _flag_clashes(manifest, plans, windows, jflags)
+        errors.extend(ferr)
+        warnings.extend(fwarn)
+
     return errors, warnings
+
+
+def _flag_clashes(manifest: JourneyManifest, plans: dict, windows: dict, jflags: dict) -> "tuple[list, list]":
+    """``(errors, warnings)``: one story flag that two campaigns use for two things, so that what happens in one counts
+    as done in the other. The Workspace numbers a chest inside its room's own block and every campaign counts its blocks
+    from the same flag, so the first chest of any two campaigns has the same number.
+
+    Between campaigns of one journey: an error where one side is an AUTOMATIC flag, whose number nobody chose, else a
+    warning (an author may mean it, as :func:`ff9mapkit.campaign.lint_campaign` allows inside one campaign). Between
+    journeys it matters only to a save that plays both. A flag named in the file's own ``[[flag]]`` is shared on
+    purpose."""
+    errors, warnings, uses = [], [], {}
+    for folder, (plan, cdir) in plans.items():
+        try:
+            found = _campaign.flag_uses(plan, cdir, flag_base=windows[folder][0], names=jflags)
+        except ValueError:                            # a malformed [[flag]] table: the campaign's own lint said so
+            continue
+        uses[folder] = {i: who for i, who in found.items() if i >= FIRST_SAFE_FLAG and i not in jflags.values()}
+    taken = set(jflags.values()).union(*uses.values()) if uses else set()
+    free = next((i for i in range(KIT_STANDING_FLOOR - 1, FIRST_SAFE_FLAG - 1, -1)      # from the top: windows grow up
+                 if i not in taken and not any(lo <= i <= hi for lo, hi, _k in windows.values())), None)
+    other = "another number" + (f", for example {free}" if free is not None else "")
+
+    def said(folder, rows) -> "tuple[bool, str]":     # (automatic, words): what the author wrote says more than that
+        auto, who = min(rows)
+        return auto, (f"the automatic flag of {who}" if auto else who) + f" (campaign {folder!r})"
+
+    for folder, (plan, _) in plans.items():           # a campaign against ITS OWN rooms, once the journey moved them
+        lo, hi, _k = windows[folder]
+        if lo == plan.flag_base or folder not in uses:
+            continue
+        for i, rows in sorted(uses[folder].items()):
+            written = [who for auto, who in rows if not auto]
+            autos = [who for auto, who in rows if auto]
+            named = [who for who in written if who.startswith("the shared flag")]
+            if (autos and written) or (named and lo <= i <= hi):
+                errors.append(f"campaign {folder!r}: {(named or written)[0]} is number {i}, and in this file its rooms "
+                              f"get {lo}-{hi} for their automatic flags" + (f" ({autos[0]} has {i})" if autos else "")
+                              + f". Give it {other}.")
+
+    folders, told = list(uses), set()
+    for n, a in enumerate(folders):
+        for b in folders[n + 1:]:
+            both = [i for i in sorted(uses[a]) if i in uses[b]
+                    and not all(auto for auto, _who in uses[a][i] + uses[b][i])]
+            if not both:
+                continue
+            both.sort(key=lambda i: not (said(a, uses[a][i])[0] or said(b, uses[b][i])[0]))      # an automatic one first
+            i = both[0]
+            (auto_a, who_a), (auto_b, who_b) = said(a, uses[a][i]), said(b, uses[b][i])
+            more = f" ({len(both) - 1} more between the two)" if len(both) > 1 else ""
+            if any(a in j.campaigns and b in j.campaigns for j in manifest.journeys):
+                line = (f"story flag {i} is used twice{more}: {who_a} and {who_b}. When one is set, the other counts as "
+                        f"done too. Give {who_a if auto_b else who_b} {other}")
+                if auto_a or auto_b:
+                    errors.append(f"{line}.")
+                else:
+                    warnings.append(f"{line}, unless they are meant to be one: then name it in a [[flag]] of "
+                                    f"{manifest.path.name}.")
+                continue
+            ja, jb = (next(j.id for j in manifest.journeys if f in j.campaigns) for f in (a, b))
+            if (ja, jb) not in told:
+                told.add((ja, jb))
+                warnings.append(f"journeys {ja!r} and {jb!r} use some of the same story flags, for example {i}{more}: "
+                                f"{who_a} and {who_b}. That matters only if one save can play both, as when a room "
+                                f"leads back to the hub.")
+    return errors, warnings
+
+
+def _flags_end(windows: dict) -> int:
+    """The first story flag above every campaign's window."""
+    return max((hi + 1 for _lo, hi, _k in windows.values()), default=FIRST_SAFE_FLAG)
 
 
 def manifest_flag_names(manifest: JourneyManifest) -> dict:
@@ -835,24 +957,18 @@ def manifest_flag_names(manifest: JourneyManifest) -> dict:
 
 def shared_flag_reservation(manifest: JourneyManifest) -> "tuple[int, set]":
     """``(floor, reserved)`` for picking a NEW journey-global flag index in the GUI: ``floor`` = above every
-    journey's campaign windows (so it can't hit a member's auto once-flag), ``reserved`` = every campaign's
+    campaign's window (so it can't hit a member's auto once-flag), ``reserved`` = every campaign's
     already-used shared-flag index (so a journey flag can't alias a campaign-shared one). Best-effort -- a
     campaign that doesn't load is skipped (lint is the authoritative net)."""
-    from . import campaign as _campaign
-    floor, reserved = FIRST_SAFE_FLAG, set()
-    for j in manifest.journeys:
-        cur = FIRST_SAFE_FLAG
-        for folder in j.campaigns:
-            try:
-                plan = _campaign.load_campaign(manifest.root / folder / "campaign.toml")
-            except Exception:                            # noqa: BLE001 -- unreadable member -> skip (lint flags it)
-                continue
-            cur += max(1, len(plan.members)) * plan.flags_per_field
-            for f in (plan.flags or []):
-                if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool):
-                    reserved.add(f["index"])
-        floor = max(floor, cur)
-    return floor, reserved
+    plans: dict = {}
+    for folder in dict.fromkeys(f for j in manifest.journeys for f in j.campaigns):
+        try:
+            plans[folder] = (_campaign.load_campaign(_campaign_path(manifest.root, folder)), manifest.root / folder)
+        except Exception:                                # noqa: BLE001 -- unreadable member -> skip (lint flags it)
+            continue
+    reserved = {f["index"] for plan, _ in plans.values() for f in (plan.flags or [])
+                if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}
+    return _flags_end(_flag_windows(manifest.journeys, plans)), reserved
 
 
 _FLAG_HEADER_MARK = "# Journey-global story flags"   # our rendered header line; stripped on re-write (no accumulation)
@@ -935,7 +1051,8 @@ def row_notes(j: Journey) -> list:
     return out
 
 
-def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, *, journey_flags=None) -> None:
+def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows: dict, *,
+                  journey_flags=None) -> None:
     """Per-journey semantic checks (entry resolves, flag window fits, links resolve to real members +
     boundaries, the chain is connected, starting state in range). Appends to the shared errors/warnings lists."""
     warnings.extend(row_notes(j))
@@ -962,7 +1079,7 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, *, jour
         # Flag windows fit below the KIT-STANDING floor -- the SAME ceiling campaign.lint_campaign (a3)
         # enforces per member. This used the choice-scratch floor, 1656 bits higher, so a journey could
         # pass here and then hard-error at build: a lint disagreeing with the build it exists to predict.
-        _, high = _flag_windows(j, plans)
+        high = max(windows[f][1] for f in j.campaigns) + 1
         if high > KIT_STANDING_FLOOR:
             errors.append(f"journey {j.id!r}: campaigns need {high - FIRST_SAFE_FLAG} flags "
                           f"({FIRST_SAFE_FLAG}..{high - 1}) -- past the kit-standing floor "
@@ -1105,7 +1222,7 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
     jflags = manifest_flag_names(manifest)
     hub_journeys, bad = [], []
     for j in manifest.journeys:
-        rj = resolve_journey(j, plans)
+        rj = resolve_journey(j, plans, manifest.journeys)
         st, wrong = starting_state(j, plans, jflags)
         bad += [f"journey {j.id!r}: {w}" for w in wrong]
         hub_journeys.append(_hub.Journey(
@@ -1532,7 +1649,7 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
     jflags = manifest_flag_names(manifest)
     for j in manifest.journeys:
         try:
-            rj = resolve_journey(j, plans)
+            rj = resolve_journey(j, plans, manifest.journeys)
         except JourneyError as e:
             out.append(f"* {j.name}  [{j.id}]  !! cannot resolve: {e}")
             continue
@@ -1787,7 +1904,7 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
             bare.append((j.id, j.name, int(j.entry.field)))
             entry_ids.append(int(j.entry.field))
             continue
-        rj = resolve_journey(j, plans)
+        rj = resolve_journey(j, plans, manifest.journeys)
         entry_ids.append(rj.entry_id)
         for folder in j.campaigns:
             plan, _ = plans[folder]
@@ -2006,7 +2123,7 @@ def render_collision_report(col: JourneyCollisions) -> str:
     folders to remove (the blocker), then notes this journey's own folders that will be replaced in place."""
     from .chain import format_id_ranges
     lines: list = []
-    if col.has_blockers:
+    if col.external_ids or col.external_names:
         lines.append("PRE-FLIGHT COLLISION: this journey re-registers ids/names that a Memoria.ini FolderNames "
                      "folder NOT part of this journey still uses. FF9DBAll.EventDB is GLOBAL across folders, so a "
                      "shared id loads the WRONG .eb (-> black screen).")
@@ -2027,18 +2144,14 @@ def render_collision_report(col: JourneyCollisions) -> str:
     if col.shared_blocks:
         if lines:
             lines.append("")
-        lines.append("TEXT-BLOCK COLLISION: these dialogue text blocks (mesIDs) are shipped by MORE THAN ONE of "
-                     "this journey's campaigns. Stacked, the engine serves ONE folder's field/<block>.mes for ALL "
-                     "of them -- the lower-priority campaigns' fields show the WRONG text (incl. [[logic_edit]] "
-                     "dialogue rewrites), and no FolderNames order satisfies all of them:")
+        lines.append("TEXT-BLOCK COLLISION: more than one of these campaigns ships the same dialogue text block (mesID). "
+                     "The engine serves ONE folder's field/<block>.mes for every room that uses it, so the other "
+                     "campaign's rooms would show the wrong dialogue, and no FolderNames order cures that:")
         for (b, fs) in col.shared_blocks:
             lines.append(f"  - block {b}: {', '.join(fs)}")
-        lines.append("FIX: a shared mesID can't satisfy all campaigns at once. The cure SHIPPED (2026-06-20): "
-                     "a full journey re-deploy gives every campaign a disjoint custom text-block window "
-                     "(`MessageFile` registration, no engine rebuild), so re-build + re-deploy the whole journey "
-                     "rather than hand-mixing dists. This warning is the backstop for a stack that predates it. "
-                     "NOT yet coordinated ACROSS journeys: each journey's windows restart at TEXT_BLOCK_BASE, so "
-                     "two multi-campaign journeys deployed into one folder can still meet.")
+        lines.append("FIX: delete the dist folder of each of these campaigns and deploy again. A deploy gives every "
+                     "campaign text blocks of its own, so these files are left from an earlier build. No game files "
+                     "were touched.")
     return "\n".join(lines)
 
 
@@ -2072,13 +2185,14 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         for mf, a, b in plan.folder_conflicts:
             L.append(f"#    {a!r} and {b!r} both -> {mf!r}. Give each campaign its OWN mod_folder.")
         L.append("")
-    L.append("# 1. Deploy each campaign into its own stacked folder, at its disjoint flag window (--no-warp: "
-             "the hub owns New Game):")
+    L.append("# 1. Deploy each campaign into its own stacked folder, with story flags and dialogue blocks of its own "
+             "(--no-warp: the hub owns New Game):")
     for s in plan.campaign_steps:
         names = [n for k, v in (s.seed_blocks or {}).items() for n in (v if k == "player_csv" else [k])]
         seed_note = f"   # with --apply also: {', '.join(names)}" if names else ""
         L.append(f"ff9mapkit deploy-campaign {pre}{s.campaign_path.as_posix() if not pre else s.folder + '/campaign.toml'} "
-                 f"--apply --no-warp --mod-folder {s.mod_folder} --flag-base {s.flag_base}"
+                 f"--apply --no-warp --mod-folder {s.mod_folder} --flag-base {s.flag_base} "
+                 f"--text-block-base {s.text_block_base}"
                  f"   # ids {s.id_lo}..{s.id_hi}{seed_note}")
     if not plan.campaign_steps:
         L.append("#   (no multi-campaign journeys -- all journeys are bare single fields, already deployed)")
@@ -2279,12 +2393,20 @@ def _record_link_receipts(plan, game_root, results, *, mod_folder_override=None)
 MERGED_DESCRIPTION = "Merged journey (single folder) by ff9mapkit"
 
 
+#: The files the game reads for ONE room: its background, script, map settings, animations and dialogue.
+_ROOM_FILES = re.compile(r"/(fieldmaps|mapconfigdata|eventanimation|eventbinary/field|text/[^/]+/field)/")
+
+
 def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     """Union built mod dists into ONE merged dist at ``out`` -- the single-folder journey install (one stacked
     ``FolderNames`` entry instead of one per campaign). The journey GUARANTEES id / FBG-scene / EVT / text-block
     disjointness across every campaign (the §8 namespace job + the 20000+ text-block windows), so the
     per-field assets union with no clobber: ``StreamingAssets`` (FieldMaps, event scripts, ``<mesid>.mes`` text,
-    mapconfig) is copied from each dist into one tree. The root ``DictionaryPatch.txt`` + ``BattlePatch.txt`` are
+    mapconfig) is copied from each dist into one tree. A room's file that two dists hold with different contents is
+    refused (:class:`JourneyError`), because one of the two rooms would get the other's; of any other such file (a
+    whole-game table, a model) the last dist's is used and ``replaced`` names it.
+
+    The root ``DictionaryPatch.txt`` + ``BattlePatch.txt`` are
     CONCATENATED verbatim (NOT deduped -- ``Music: 0`` repeats legitimately per song-0 battle, and every
     FieldScene/MessageFile line is already unique by the disjointness guarantee). The one real collision is the
     FIXED-PATH start-state CSVs (``StreamingAssets/Data/...``): the New-Game seed must be ONE campaign's, so
@@ -2305,6 +2427,23 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     def _is_patch(name: str) -> bool:
         return name.endswith("Patch.txt")
     parts: dict = {}                                                                  # patch filename -> [chunks]
+    copied: dict = {}                      # path in lower case (Windows tells no difference) -> (whose, the file)
+    replaced: list = []                                                               # [(path, whose lost, whose won)]
+
+    def _copy(src: Path, rel: Path, d: Path):
+        name, whose = rel.as_posix(), d.parent.name if d.name == "dist" else d.name
+        first, theirs = copied.get(name.lower(), (None, None))
+        if theirs and not name.startswith(".") and theirs.read_bytes() != src.read_bytes():
+            if _ROOM_FILES.search("/" + name.lower()):
+                raise JourneyError(f"{first} and {whose} both ship {name}, and the two differ: in one mod folder a room "
+                                   f"of one would get the other's. Nothing was installed. If no room uses that file any "
+                                   f"more, an earlier build left it: delete their dist folders and deploy again.")
+            replaced.append((name, first, whose))
+        copied[name.lower()] = whose, src
+        dst = out / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+
     for d in ordered:
         if not d.is_dir():
             continue
@@ -2316,11 +2455,9 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
                 continue
             if item.name == "ModDescription.xml":                                     #   written once below
                 continue
-            dst = out / item.name                                                     #   StreamingAssets/, FF9_Data/
-            if item.is_dir():                                                         #   (<mesid>.mes dialogue!),
-                shutil.copytree(item, dst, dirs_exist_ok=True)   # disjoint assets union; CSVs -> entry (last) wins
-            else:
-                shutil.copyfile(item, dst)                                            #   any other root file
+            for f in sorted(item.rglob("*")) if item.is_dir() else [item]:            #   StreamingAssets/, FF9_Data/
+                if f.is_file():                                                       #   (<mesid>.mes dialogue!), any
+                    _copy(f, f.relative_to(d), d)                                     #   other root file
     for name, chunks in parts.items():
         (out / name).write_text("\n".join(chunks) + "\n", encoding="utf-8", newline="\n")
     (out / "ModDescription.xml").write_text(
@@ -2331,5 +2468,5 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     n_fields = sum(1 for line in "\n".join(parts.get("DictionaryPatch.txt", [])).splitlines()
                    if line.strip().startswith("FieldScene"))
     return {"dist": str(out), "dists_merged": len(dirs), "fields": n_fields,
-            "patch_files": sorted(parts),
+            "patch_files": sorted(parts), "replaced": replaced,
             "battle_lines": sum(c.count("Battle:") for c in parts.get("BattlePatch.txt", []))}

@@ -831,24 +831,53 @@ def persistent_table_conflicts(decls) -> "tuple[list, list]":
     return errors, warnings
 
 
-def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
-    """``[(member name, table name, tid, values)]`` for every persistent table a campaign's members
-    declare. Unreadable / escaping / missing member tomls are skipped -- :func:`lint_campaign` reports
-    those, so the journey's cross-campaign pass never double-reports or crashes on them."""
-    from .content import behaviortoml as _BT
+def _member_tomls(plan: CampaignPlan, manifest_dir):
+    """``(place, member, its field.toml)`` for every member. Unreadable / escaping / missing files are skipped --
+    :func:`lint_campaign` reports those, so a check ACROSS campaigns never double-reports or crashes on them."""
     manifest_dir = Path(manifest_dir)
     base = manifest_dir.resolve()
-    out = []
-    for m in plan.members:
+    for i, m in enumerate(plan.members):
         p = manifest_dir / m.toml_rel
         if not (_rel_is_clean(m.toml_rel) or _within(base, p, base_resolved=True)) or not p.is_file():
             continue
         try:
-            raw = load_toml(p)
+            yield i, m, load_toml(p)
         except (OSError, tomllib.TOMLDecodeError):
             continue
-        out.extend((m.name, nm, tid, vals) for nm, tid, vals in _BT.persistent_tables(raw))
-    return out
+
+
+def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
+    """``[(member name, table name, tid, values)]`` for every persistent table a campaign's members declare."""
+    from .content import behaviortoml as _BT
+    return [(m.name, nm, tid, vals) for _i, m, raw in _member_tomls(plan, manifest_dir)
+            for nm, tid, vals in _BT.persistent_tables(raw)]
+
+
+def flag_uses(plan: CampaignPlan, manifest_dir, *, flag_base: int, names=None) -> dict:
+    """``{flag index: [(automatic, who)]}``: every story flag a campaign writes. The automatic ones are counted from
+    ``flag_base``, which a journey chooses; a number written in a file is the same in every journey. ``names`` = the
+    journey's own named flags. Raises ``ValueError`` on a malformed ``[[flag]]`` table."""
+    from .build import _FlagAlloc, auto_flag_slots
+    uses: dict = {}
+    shared = collect_flag_defs({"flag": plan.flags})
+    for nm, idx in shared.items():
+        uses.setdefault(idx, []).append((False, f"the shared flag {nm!r}"))
+    known = {**(names or {}), **shared}
+    for i, m, raw in _member_tomls(plan, manifest_dir):
+        try:
+            resolve_project_flags(raw, extra_names=known)
+        except ValueError:                             # a flag name nothing defines: lint_campaign says so
+            continue
+        auto = auto_flag_slots(raw, _FlagAlloc(flag_base + i * plan.flags_per_field), flags_per_field=plan.flags_per_field)
+        for idx, row in auto.items():
+            uses.setdefault(idx, []).append((True, f"{m.name}'s {row}"))
+        for section, rows in raw.items():
+            latches, writes = set(), set()
+            _flag_roles({section: rows}, latches, writes)
+            for idx in latches | writes:
+                uses.setdefault(idx, []).append(
+                    (False, f"{m.name}'s " + (f"[[{section}]]" if isinstance(rows, list) else f"[{section}]")))
+    return uses
 
 
 def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
