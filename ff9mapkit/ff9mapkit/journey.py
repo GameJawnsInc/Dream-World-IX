@@ -56,10 +56,13 @@ from pathlib import Path
 from . import campaign as _campaign
 from . import fileformat as _fileformat
 from . import hub as _hub
+from . import journeystart as _start
 from . import pack as _pack
+from .content.startup import SCENARIO_MAX                     # noqa: F401 -- the app's dialogs read it from here
 from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END
+from .flags import collect_flag_defs as _collect_flag_defs
+from .tomlcache import load_toml as _load_toml
 
-SCENARIO_MAX = 32767
 ID_LO, ID_HI = _pack.CUSTOM_ID_MIN, _pack.FIELD_ID_MAX   # custom field-id band (Int16 cap; CLAUDE.md §3)
 WORLD_ID_LO, WORLD_ID_HI = _pack.WORLD_ID_LO, _pack.WORLD_ID_HI   # engine-RESERVED world-map location ids
 #                                             (EVT_WORLD_WORLD00..12, the WorldMap()/wldMapNo values; owner + the
@@ -98,12 +101,15 @@ class JourneyLink:
 
 @dataclass
 class JourneySeed:
-    """The journey's starting story-state -- the story_flags New-Game capstone, verbatim (NOT a parallel seed
-    mechanism). ``raw`` is the whole ``[journey.seed]`` table so the inventory/equipment passthrough the
-    capstone supports survives untouched; ``scenario`` + ``party`` are pulled out for lint + the hub seed."""
+    """The journey's ``[journey.seed]`` table. ``raw`` is the whole of it, so the inventory/equipment it can also carry
+    survives untouched; ``scenario`` + ``party`` are pulled out. :attr:`start` is the part a pick stamps."""
     scenario: "int | None" = None
     party: list = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+
+    @property
+    def start(self) -> "_start.Start":
+        return _start.Start(scenario=self.scenario, flags=list(self.raw.get("flags") or []), party_add=list(self.party))
 
     @property
     def is_empty(self) -> bool:
@@ -121,24 +127,39 @@ class Journey:
     entry: JourneyRef
     seed: JourneySeed
     links: list                          # [JourneyLink]
-    set_scenario: "int | None" = None    # bare-row hub-side beat seed (the proven single-field lever)
+    set_scenario: "int | None" = None    # the row's own starting state (`story-seed --hub` writes these five), as
+    set_flags: list = field(default_factory=list)       # written: names unresolved. starting_state() joins it with
+    set_words: list = field(default_factory=list)       # the [journey.seed] table and resolves both.
+    party_add: list = field(default_factory=list)
+    party_remove: list = field(default_factory=list)
     entrance: "int | None" = None        # arrival entrance into the entry field (frames the entry camera)
     tuning: dict = field(default_factory=dict)   # [journey.tuning]: mod-GLOBAL player/ability CSV deltas (the same
     #                                  blocks a field.toml carries), injected into the entry member at deploy
     exits: tuple = ()                    # DECLARED intended-boundary field ids: a forked field's warp to one of
                                          #   these is the arc's edge (a deliberate exit to vanilla / a not-yet-forked
                                          #   next zone), NOT a bug -> the leak lint stays quiet about it.
+    unread: list = field(default_factory=list)          # a sentence per key of the row nothing reads (a typo)
 
     @property
     def is_bare(self) -> bool:
         return not self.campaigns
 
     @property
+    def row_start(self) -> "_start.Start":
+        """The starting state in the row's own keys, as written."""
+        return _start.Start(self.set_scenario, self.set_flags, self.set_words, self.party_add, self.party_remove)
+
+    @property
+    def start(self) -> "_start.Start":
+        """The whole starting state, the row's keys and the ``[journey.seed]`` table together, as written.
+        :func:`starting_state` is the resolved one a hub is built from."""
+        return _start.join(self.row_start, self.seed.start)
+
+    @property
     def hub_scenario(self) -> "int | None":
-        """The beat the hub seeds before warping in: the seed's scenario if present, else the bare-row
-        ``set_scenario``. (For a multi-campaign journey the seed is applied as the full capstone on the entry
-        field; the hub still seeds the scenario so the menu-warp/select path lands on the right beat.)"""
-        return self.seed.scenario if self.seed.scenario is not None else self.set_scenario
+        """The beat the hub seeds before warping in: the seed's scenario if present, else the row's
+        ``set_scenario``."""
+        return self.start.scenario
 
 
 @dataclass
@@ -205,14 +226,14 @@ def _link_from(raw: dict, jid: str) -> JourneyLink:
                        dst=_ref_from(to, what=f"journey {jid!r} link 'to'"), dst_entrance=entrance)
 
 
-def _seed_from(raw) -> JourneySeed:
+def _seed_from(raw, what: str = "journey") -> JourneySeed:
     if raw is None:
         return JourneySeed()
     if not isinstance(raw, dict):
-        raise JourneyError(f"[journey.seed] must be a table (got {type(raw).__name__})")
-    sc = raw.get("scenario")
-    party = list(raw.get("party", []))
-    return JourneySeed(scenario=int(sc) if sc is not None else None, party=party, raw=dict(raw))
+        raise JourneyError(f"{what}: [journey.seed] must be a table (got {type(raw).__name__})")
+    st = _start.from_seed(raw, what, JourneyError)
+    return JourneySeed(scenario=st.scenario, party=st.party_add,
+                       raw={**raw, "flags": st.flags} if "flags" in raw else dict(raw))
 
 
 def _tuning_from(raw) -> dict:
@@ -259,18 +280,22 @@ def load_journeys(path) -> JourneyManifest:
         if not campaigns and links:
             raise JourneyError(f"journey {jid!r}: a bare single-field journey can't have [[journey.link]]s "
                                f"(links chain campaigns; this journey has none)")
-        sc = j.get("set_scenario")
-        ent = j.get("entrance")
         try:
             exits = tuple(int(x) for x in (j.get("exits") or []))
         except (TypeError, ValueError):
             raise JourneyError(f"journey {jid!r}: 'exits' must be a list of field ids (ints)")
+        what = f"journey {jid!r}"
+        st = _start.from_row(j, what, JourneyError)
+        seed = _seed_from(j.get("seed"), what)
         journeys.append(Journey(
             id=jid, name=str(j.get("name") or _hub._humanize(jid)), campaigns=campaigns, entry=entry,
-            seed=_seed_from(j.get("seed")), links=links,
-            set_scenario=int(sc) if sc is not None else None,
-            entrance=int(ent) if ent is not None else None,
-            tuning=_tuning_from(j.get("tuning")), exits=exits))
+            seed=seed, links=links, set_scenario=st.scenario, set_flags=st.flags, set_words=st.words,
+            party_add=st.party_add, party_remove=st.party_remove,
+            entrance=_start.whole(j.get("entrance"), f"{what}: entrance", JourneyError),
+            tuning=_tuning_from(j.get("tuning")), exits=exits,
+            unread=(_start.unread(j, _start.ROW_KEYS, what, other=_start.SEED_KEYS, other_what="in [journey.seed]")
+                    + _start.unread(seed.raw, _start.SEED_KEYS, f"{what}: [journey.seed]", other=_start.ROW_KEYS,
+                                    other_what="on the [[journey]] row itself"))))
 
     flags = [{"name": str(f.get("name", "")), "index": f.get("index")}
              for f in (data.get("flag", []) or []) if isinstance(f, dict)]
@@ -429,6 +454,62 @@ def _entry_campaign_plan(journey: "Journey", plans: dict) -> "_campaign.Campaign
         raise JourneyError(f"journey {journey.id!r}: entry campaign {folder!r} is not in this journey's "
                            f"campaigns {journey.campaigns}")
     return plans[folder][0]
+
+
+def _member_raw(plan: "_campaign.CampaignPlan", cdir, member) -> dict:
+    """A member room's own file, parsed; ``{}`` when it is missing or unreadable (the campaign's lint says so)."""
+    path = Path(cdir) / member.toml_rel
+    if not (_campaign._rel_is_clean(member.toml_rel) or _campaign._within(cdir, path)):
+        return {}
+    try:
+        return _load_toml(path)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def _start_flag_names(j: Journey, plans: dict, journey_flags=None) -> dict:
+    """``{name: index}`` a starting state's flag NAMES are looked up in, as the entry room's own file would look them
+    up: its own ``[[flag]]`` rows win, then its campaign's, then the journey-wide ones. A journey through no campaign
+    has only the last."""
+    names = dict(journey_flags or {})
+    plan, cdir = plans.get(j.entry.campaign, (None, None)) if not j.is_bare else (None, None)
+    if plan is not None:
+        room = next((m for m in plan.members if j.entry.field in (m.name, m.new_id)), None)
+        for table in ({"flag": plan.flags}, _member_raw(plan, cdir, room) if room is not None else {}):
+            try:
+                names.update(_collect_flag_defs(table))
+            except ValueError:                       # a bad table: its own lint says what is wrong with it
+                pass
+    return names
+
+
+def _custom_characters(j: Journey, plans: dict) -> dict:
+    """``{lowercased name: id}`` of every ``[[playable]]`` character the rooms of ``j``'s campaigns define."""
+    from .content import playable as _playable
+    out: dict = {}
+    for plan, cdir in (plans[f] for f in j.campaigns if f in plans):
+        for m in plan.members:
+            rows = _member_raw(plan, cdir, m).get("playable")
+            if rows:
+                try:
+                    found = _playable.registry(_playable.parse_all(rows))
+                except ValueError:                   # a bad table: the room's own build says what is wrong with it
+                    continue
+                for name, cid in found.items():
+                    out.setdefault(name, cid)
+    return out
+
+
+def starting_state(j: Journey, plans: dict, journey_flags=None) -> "tuple[_start.Start, list]":
+    """The state picking ``j`` stamps before its warp, RESOLVED (flags as indices, custom characters as ids), and a
+    sentence for every value in it that is wrong. THE one answer to "what does this journey start with": the hub, the
+    lint, the deploy plan and the app all ask here. ``journey_flags`` = :func:`manifest_flag_names`."""
+    names = _start_flag_names(j, plans, journey_flags)
+    row, bad = _start.resolve(j.row_start, called=_start.ROW, flag_names=names,
+                              custom=lambda: _custom_characters(j, plans))
+    seed, bad_seed = _start.resolve(j.seed.start, called=_start.SEED, flag_names=names,
+                                    custom=lambda: _custom_characters(j, plans))
+    return _start.join(row, seed), bad + bad_seed
 
 
 def resolve_journey(journey: Journey, plans: dict) -> ResolvedJourney:
@@ -591,7 +672,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
-        _lint_journey(j, plans, errors, warnings)
+        _lint_journey(j, plans, errors, warnings, journey_flags=jflags)
 
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
     #     index in the safe band AND ABOVE every journey's campaign windows (so it can't collide with any
@@ -674,9 +755,8 @@ def manifest_flag_names(manifest: JourneyManifest) -> dict:
     """``{normalized name: index}`` for the journey-GLOBAL ``[[flag]]`` table -- the names propagated to every
     campaign member at build (:func:`ff9mapkit.campaign.build_campaign` ``extra_flag_names``) so ANY field can
     gate on a cross-campaign flag. Normalized like the campaign name map; ``{}`` on a malformed table."""
-    from .flags import collect_flag_defs
     try:
-        return collect_flag_defs({"flag": manifest.flags})
+        return _collect_flag_defs({"flag": manifest.flags})
     except ValueError:
         return {}
 
@@ -769,14 +849,26 @@ def set_manifest_flags_text(text: str, flags) -> str:
     return new if new.endswith("\n") else new + "\n"
 
 
-def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list) -> None:
+def row_notes(j: Journey) -> list:
+    """What there is to say about one row as written: a key nothing reads, two different beats, items nothing gives.
+    gen-hub and the lint both print it."""
+    out = list(j.unread)
+    if None not in (j.set_scenario, j.seed.scenario) and j.set_scenario != j.seed.scenario:
+        out.append(f"journey {j.id!r}: set_scenario = {j.set_scenario} and [journey.seed] scenario = "
+                   f"{j.seed.scenario} disagree, and the second one wins -- keep one of them")
+    if j.is_bare and any(j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
+        out.append(f"journey {j.id!r}: nothing applies [journey.seed] inventory/equipment here -- this row warps into "
+                   f"a room that is already installed, and those are written by a campaign's deploy. Give them in "
+                   f"that room's own field.toml instead: an [[on_entry]] with items and equip.")
+    return out
+
+
+def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, *, journey_flags=None) -> None:
     """Per-journey semantic checks (entry resolves, flag window fits, links resolve to real members +
-    boundaries, the chain is connected, seed in range). Appends to the shared errors/warnings lists."""
+    boundaries, the chain is connected, starting state in range). Appends to the shared errors/warnings lists."""
+    warnings.extend(row_notes(j))
     # entry
-    if j.is_bare:
-        if j.set_scenario is not None and not (0 <= j.set_scenario <= SCENARIO_MAX):
-            errors.append(f"journey {j.id!r}: set_scenario {j.set_scenario} out of range (0-{SCENARIO_MAX})")
-    else:
+    if not j.is_bare:
         for folder in j.campaigns:
             if folder not in plans:               # already errored in load_campaign_plans, but be defensive
                 return
@@ -857,21 +949,9 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list) -> None
                                 f"{_ids(doors)} -- likely the arc's edge; fork the next zone or declare it intended "
                                 f"via `exits = [...]`.")
 
-    # seed range (== story_flags capstone; deeper item/party validation is story_flags' at apply-time)
-    if j.seed.scenario is not None and not (0 <= j.seed.scenario <= SCENARIO_MAX):
-        errors.append(f"journey {j.id!r}: [journey.seed] scenario {j.seed.scenario} out of range "
-                      f"(0-{SCENARIO_MAX})")
-    for pc in j.seed.party:
-        if not isinstance(pc, str) or not pc.strip():
-            errors.append(f"journey {j.id!r}: [journey.seed] party entries must be character names (got {pc!r})")
-    if j.is_bare and [p for p in j.seed.party if isinstance(p, str) and p.strip().lower() != "zidane"]:
-        warnings.append(f"journey {j.id!r}: [journey.seed] party is set but this is a BARE single-field journey "
-                        f"-- the party seed is injected into a MULTI-campaign entry's .eb at deploy, so it WON'T "
-                        f"take effect for a bare row (only the seed scenario applies, hub-side). Put the base "
-                        f"party on the entry FIELD's own [party]/[startup] (the Editor tab), or make this a "
-                        f"multi-campaign journey.")
-    if j.seed.raw.get("inventory") is not None or j.seed.raw.get("start_inventory") is not None \
-            or j.seed.raw.get("equipment") is not None:
+    # the starting state: the same checks the hub room's own build makes, so a file that lints clean builds
+    errors.extend(f"journey {j.id!r}: {bad}" for bad in starting_state(j, plans, journey_flags)[1])
+    if not j.is_bare and any(j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
         warnings.append(f"journey {j.id!r}: [journey.seed] inventory/equipment map to the MOD-GLOBAL New-Game "
                         f"CSVs (read once at New Game, SHARED across every journey of the hub) -- clean only "
                         f"for a single-journey hub, and shadowed under the campaigns' --no-warp deploy unless "
@@ -931,18 +1011,25 @@ def _lint_chain_connectivity(j: Journey, errors: list, warnings: list, *, plain=
 
 # ---------------------------------------------------------------- hub fold-in (reuse hub.py's renderer)
 def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
-    """Resolve every journey (bare + multi-campaign) to its global entry id + hub-side scenario seed and build
-    the :class:`ff9mapkit.hub.HubSpec` -- so the assembler's hub-emit step IS gen-hub's renderer
-    (:func:`ff9mapkit.hub.render_hub_field_toml`), one source of truth. Raises :class:`JourneyError` if there's
-    no ``[hub]`` table (nothing to render into)."""
+    """Resolve every journey (bare + multi-campaign) to its global entry id + its whole starting state
+    (:func:`starting_state`) and build the :class:`ff9mapkit.hub.HubSpec`. EVERY command that builds a hub comes
+    through here (gen-hub by way of :func:`ff9mapkit.hub.load_journeys`), and one renderer writes the result
+    (:func:`ff9mapkit.hub.render_hub_field_toml`). Raises :class:`JourneyError` if there's no ``[hub]`` table
+    (nothing to render into), or a starting state holds a value the room build would refuse."""
     if not manifest.hub:
         raise JourneyError("no [hub] table in the manifest -- can't emit a hub field (add a [hub] block).")
     plans = load_campaign_plans(manifest)
-    hub_journeys = []
+    jflags = manifest_flag_names(manifest)
+    hub_journeys, bad = [], []
     for j in manifest.journeys:
         rj = resolve_journey(j, plans)
-        hub_journeys.append(_hub.Journey(id=j.id, name=j.name, entry=rj.entry_id,
-                                         set_scenario=j.hub_scenario, entrance=j.entrance))
+        st, wrong = starting_state(j, plans, jflags)
+        bad += [f"journey {j.id!r}: {w}" for w in wrong]
+        hub_journeys.append(_hub.Journey(
+            id=j.id, name=j.name, entry=rj.entry_id, entrance=j.entrance, set_scenario=st.scenario,
+            set_flags=st.flags, set_words=st.words, party_add=st.party_add, party_remove=st.party_remove))
+    if bad:                                          # resolve() leaves a wrong value OUT: never build without it quietly
+        raise JourneyError("a journey's starting state can't be built:\n  - " + "\n  - ".join(bad))
     return _hub.hubspec_from_table(manifest.hub, hub_journeys)
 
 
@@ -1029,20 +1116,28 @@ def remove_journey_row(text: str, jid: str) -> str:
     raise JourneyError(f"no journey {jid!r} to remove in this manifest")
 
 
-def render_journey_seed(*, scenario=None, party=None) -> str:
-    """One ``[journey.seed]`` sub-table -- the destination-side story_flags capstone (the beat + base party a
-    journey starts at). Pure text; returns ``""`` when neither is set. ``party`` = character names (the build
-    drops ``Zidane``, whom New Game already seeds in slot 0)."""
-    party = [str(p).strip() for p in (party or []) if str(p).strip()]
-    if scenario is None and not party:
-        return ""
-    L = ["[journey.seed]                       # the story-state capstone this journey starts at"]
+def _seed_lines(scenario, party) -> list:
+    """The two ``[journey.seed]`` keys the Workspace's dialog owns, as TOML lines."""
+    L = []
     if scenario is not None:
-        L.append(f"scenario = {int(scenario)}        # the story beat to seed on entry")
+        L.append(f"scenario = {int(scenario)}        # the story beat this journey starts at")
     if party:
-        arr = ", ".join(f'"{_toml_str(p)}"' for p in party)
-        L.append(f"party = [{arr}]   # the base party; applied to a MULTI-campaign entry's .eb at deploy")
-    return "\n".join(L) + "\n"
+        arr = ", ".join(str(p) if isinstance(p, int) else f'"{_toml_str(p)}"' for p in party)
+        L.append(f"party = [{arr}]   # who is in the party when it starts")
+    return L
+
+
+def _party_names(party) -> list:
+    """The dialog's party as written: blanks dropped, an id kept a number."""
+    return [p if isinstance(p, int) else str(p).strip() for p in (party or []) if str(p).strip()]
+
+
+def render_journey_seed(*, scenario=None, party=None) -> str:
+    """One ``[journey.seed]`` sub-table -- the beat + party a journey starts with, stamped when it is picked. Pure
+    text; returns ``""`` when neither is set. ``party`` = character names, or a custom character's id."""
+    L = _seed_lines(scenario, _party_names(party))
+    return "\n".join(["[journey.seed]                       # the story state this journey starts with", *L]) + "\n" \
+        if L else ""
 
 
 def render_journey_tuning(tuning) -> str:
@@ -1108,13 +1203,30 @@ def set_journey_tuning(text: str, jid: str, tuning) -> str:
     raise JourneyError(f"no journey {jid!r} to tune in this manifest")
 
 
+_SEED_KEY = re.compile(r"\s*(?:scenario|party)\s*=")
+
+
+def _value_end(lines: list, i: int, stop: int) -> int:
+    """The line after the ``key = value`` that starts on ``lines[i]``: an array can run over several."""
+    for k in range(i + 1, stop + 1):
+        try:
+            tomllib.loads("\n".join(lines[i:k]))
+            return k
+        except tomllib.TOMLDecodeError:
+            continue
+    return i + 1
+
+
 def set_journey_seed(text: str, jid: str, *, scenario=None, party=None) -> str:
-    """Upsert journey ``jid``'s ``[journey.seed]`` in a journeys.toml's TEXT, preserving its other rows /
-    sub-tables / comments. An existing seed is REPLACED in place (or REMOVED when scenario+party are both
-    empty). The seed is placed before the block's first sub-table (``[journey.seed]`` / ``[[journey.link]]``),
-    so it reads right after the journey's scalar rows. Pure text. Raises :class:`JourneyError` if no journey
-    with that id is present."""
-    party = [str(p).strip() for p in (party or []) if str(p).strip()]
+    """Set the beat and party journey ``jid`` starts with, in a journeys.toml's TEXT, preserving its other rows /
+    sub-tables / comments. An existing ``[journey.seed]`` keeps every OTHER key it has (``flags``, ``inventory``,
+    ``equipment``): this writes ``scenario`` and ``party`` only, so the dialog that calls it cannot delete what it
+    does not show. The table is removed when nothing is left in it, and a new one is placed before the block's first
+    sub-table, so it reads right after the journey's own rows. Pure text. Raises :class:`JourneyError` if no journey
+    with that id is present, or the file is laid out in a way this cannot edit (it checks its own result)."""
+    scenario = None if scenario is None else int(scenario)
+    party = _party_names(party)
+    fresh = _seed_lines(scenario, party)
     lines = text.splitlines()
     starts = [i for i, ln in enumerate(lines) if _JOURNEY_HDR.match(ln)]
     for k, s in enumerate(starts):
@@ -1127,25 +1239,51 @@ def set_journey_seed(text: str, jid: str, *, scenario=None, party=None) -> str:
                 break
         if bid != jid:
             continue
-        for i in range(s, end):                            # 1) strip an existing [journey.seed] (header .. next
-            if _SEED_HDR.match(lines[i]):                  #    real TABLE header / block end -- NOT a value-array line)
-                j = i + 1
-                while j < end and not _TABLE_HDR.match(lines[j]):
-                    j += 1
-                del lines[i:j]
-                end -= (j - i)
-                break
-        seed = render_journey_seed(scenario=scenario, party=party)   # 2) insert the fresh seed (if any) before
-        if seed:                                                     #    the block's first remaining sub-table
-            ins = end
-            for i in range(s + 1, end):
-                if _TABLE_HDR.match(lines[i]):
-                    ins = i
-                    break
-            lines[ins:ins] = [""] + seed.rstrip("\n").split("\n")
-        out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))            # never pile up blank lines
-        return out.rstrip("\n") + "\n"
+        head = next((i for i in range(s, end) if _SEED_HDR.match(lines[i])), None)
+        if head is not None:                               # edit the table there is
+            stop = next((i for i in range(head + 1, end) if _TABLE_HDR.match(lines[i])), end)
+            i, others = head + 1, False
+            while i < stop:
+                if _SEED_KEY.match(lines[i]):
+                    n = _value_end(lines, i, stop) - i
+                    del lines[i:i + n]
+                    stop, end = stop - n, end - n
+                else:
+                    others = others or bool(lines[i].strip()) and not lines[i].lstrip().startswith("#")
+                    i += 1
+            if fresh or others:
+                lines[head + 1:head + 1] = fresh
+            else:                                          # nothing left in it: the table goes too
+                del lines[head:stop]
+        elif fresh:                                        # a new table, before the block's first sub-table
+            ins = next((i for i in range(s + 1, end) if _TABLE_HDR.match(lines[i])), end)
+            lines[ins:ins] = ["", *render_journey_seed(scenario=scenario, party=party).rstrip("\n").split("\n")]
+        out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip("\n") + "\n"      # never pile up blank lines
+        _check_seed_edit(text, out, jid, scenario, party)
+        return out
     raise JourneyError(f"no journey {jid!r} to seed in this manifest")
+
+
+def _check_seed_edit(before: str, after: str, jid: str, scenario, party) -> None:
+    """The edit is line by line, so read the result back: this journey's seed is what was asked for plus what it had,
+    and the rest of the file says what it said. Anything else raises, and the caller writes nothing."""
+    def rows(t):
+        data = tomllib.loads(t)
+        js = data.pop("journey", [])
+        return data, [{k: v for k, v in j.items() if k != "seed"} for j in js], [dict(j.get("seed") or {}) for j in js]
+    want = [("scenario", scenario), ("party", party or None)]
+    try:
+        top, others, seeds = rows(before)
+        at = next(i for i, j in enumerate(others) if str(j.get("id")) == jid)
+        seeds[at] = {**{k: v for k, v in seeds[at].items() if k not in ("scenario", "party")},
+                     **{k: v for k, v in want if v is not None}}
+        if rows(after) == (top, others, seeds):
+            return
+        why = "the result would not say what was asked"
+    except (tomllib.TOMLDecodeError, StopIteration, AttributeError, TypeError) as e:
+        why = str(e) or type(e).__name__
+    raise JourneyError(f"journey {jid!r}: its starting state is written in a way this can't edit safely ({why}) -- "
+                       f"change [journey.seed] in the file by hand. Nothing was written.")
 
 
 def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, hub_area=None,
@@ -1308,13 +1446,15 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
     except JourneyError as e:
         return "\n".join(out) + f"\n!! cannot resolve campaigns: {e}\n"
     _plain = {f: p for f, (p, _) in plans.items()}   # {folder: CampaignPlan} for campaign_connectivity
+    jflags = manifest_flag_names(manifest)
     for j in manifest.journeys:
         try:
             rj = resolve_journey(j, plans)
         except JourneyError as e:
             out.append(f"* {j.name}  [{j.id}]  !! cannot resolve: {e}")
             continue
-        seed = f"  seed scenario={j.hub_scenario}" if j.hub_scenario is not None else ""
+        starts = _start.describe(starting_state(j, plans, jflags)[0])
+        seed = f"  starts with: {starts}" if starts else ""
         if j.is_bare:
             out.append(f"* {j.name}  [{j.id}]  -> field {rj.entry_id}  (bare single-field){seed}")
             continue
@@ -1334,8 +1474,6 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
         # the REAL connectivity from each campaign's .eb seams (zones/id order are a convenience, not a rule)
         for line in render_connectivity(j.campaigns, _plain, wired=wired, conn=conn):
             out.append("    " + line)
-        if j.seed.party:
-            out.append(f"    party: {', '.join(j.seed.party)}")
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

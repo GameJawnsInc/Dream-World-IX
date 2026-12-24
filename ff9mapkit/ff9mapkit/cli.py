@@ -1712,9 +1712,8 @@ def _cmd_gen_hub(args: argparse.Namespace) -> int:
         return 2
     spec = info["spec"]
     print(f"generated hub '{spec.name}' (id {spec.id}, {info['journeys']} journey(s)) -> {info['path']}")
-    for j in spec.journeys:
-        seed = f", seed {j.set_scenario}" if j.set_scenario is not None else ""
-        print(f"  {j.name!r} -> field {j.entry}{seed}")
+    for line in hub.menu_lines(spec):
+        print(line)
     for w in info.get("warnings", []):
         print(f"warning: {w}", file=sys.stderr)
     ex = info.get("extracted")
@@ -1761,7 +1760,7 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     field.toml resolving BOTH bare single-field and multi-campaign journeys (gen-hub handles only the bare
     form). Pure offline codegen -- build/deploy the emitted hub like any field; the per-campaign deploy +
     cross-campaign link wiring is the in-game step (tools/deploy_campaign.py per member, then the hub)."""
-    from . import journey
+    from . import hub, journey
     try:
         manifest = journey.load_journeys(args.journeys)
         if getattr(args, "graph", False) or args.dry_run:
@@ -1787,9 +1786,8 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
         return 2
     spec = info["spec"]
     print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
-    for j in spec.journeys:
-        seed = f", seed {j.set_scenario}" if j.set_scenario is not None else ""
-        print(f"  {j.name!r} -> field {j.entry}{seed}")
+    for line in hub.menu_lines(spec):
+        print(line)
     for w in info.get("warnings", []):
         print("warning: " + w, file=sys.stderr)
     ex = info.get("extracted")

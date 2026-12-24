@@ -1,0 +1,195 @@
+"""What picking a journey STAMPS into the save before its warp: the one reader and checker of that starting state.
+
+A ``[[journey]]`` in ``journeys.toml`` can say it in two places, and both mean "when this journey is picked, the save
+looks like this"::
+
+    [[journey]]
+    set_scenario = 2600                               # the row's own keys (what `story-seed --hub` writes)
+    set_flags    = [{ flag = 2647, value = 1 }]
+    set_words    = [{ byte = 297, value = 1 }]
+    party_add    = ["vivi", "steiner"]
+    party_remove = ["garnet"]
+    [journey.seed]                                    # the table the Workspace writes
+    scenario = 2600
+    flags    = [{ flag = "met_vivi", value = 1 }]     # a [[flag]] name or an index, as in a field's [startup]
+    party    = ["Zidane", "Vivi"]
+
+WHY ONE MODULE. Two readers parsed this file. gen-hub's kept the row's keys and dropped the table; the assembler's kept
+the table and dropped four of the row's keys. So the same file gave a different hub depending on the command, and the
+state that was lost was lost without a word. Both routes now read here, and a key nothing reads is reported.
+
+Pure: no game install, no file access. :mod:`ff9mapkit.hub` and :mod:`ff9mapkit.journey` both import it, so it imports
+neither.
+"""
+from __future__ import annotations
+
+import difflib
+import re
+from dataclasses import dataclass, field
+
+from . import flags as _flags
+from .content import party as _party
+from .content import startup as _startup
+
+FLAG_BITS = 2048 * 8                 # gEventGlobal is 2048 bytes: a flag index past it is written nowhere
+
+#: What each value is CALLED where the author wrote it, so a message names a key they can find.
+ROW = {"scenario": "set_scenario", "flags": "set_flags", "words": "set_words",
+       "party_add": "party_add", "party_remove": "party_remove"}
+SEED = {"scenario": "[journey.seed] scenario", "flags": "[journey.seed] flags", "words": "[journey.seed] words",
+        "party_add": "[journey.seed] party", "party_remove": "[journey.seed] party"}
+
+#: Every key something reads. A key outside these is a typo or a guess, and it used to vanish.
+ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits", "entrance", *ROW.values())
+SEED_KEYS = ("scenario", "party", "flags", "inventory", "start_inventory", "equipment")
+
+
+@dataclass
+class Start:
+    """One starting state. ``flags`` = ``[{flag, value}]`` and ``words`` = ``[{byte, value}]``, in write order."""
+    scenario: "int | None" = None
+    flags: list = field(default_factory=list)
+    words: list = field(default_factory=list)
+    party_add: list = field(default_factory=list)
+    party_remove: list = field(default_factory=list)
+
+    @property
+    def is_empty(self) -> bool:
+        return self.scenario is None and not (self.flags or self.words or self.party_add or self.party_remove)
+
+
+# ---------------------------------------------------------------- reading (the types; a wrong one raises ``error``)
+def whole(value, what: str, error=ValueError) -> "int | None":
+    """``value`` as a whole number, ``None`` staying ``None``. A quoted number is taken, as it always was; a bool, a
+    fraction or a word is refused by name (``int()`` takes the first two and crashes on the third)."""
+    if value is None or (isinstance(value, int) and not isinstance(value, bool)):
+        return value
+    if isinstance(value, str) and re.fullmatch(r"\s*[-+]?\d+\s*", value):
+        return int(value)
+    raise error(f"{what} must be a whole number (got {value!r})")
+
+
+def _tables(value, what: str, shape: str, error) -> list:
+    """A list of tables; one table on its own counts as a list of one."""
+    rows = [] if value is None else [value] if isinstance(value, dict) else value
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise error(f"{what} must be a list of {shape} (got {value!r})")
+    return [dict(r) for r in rows]
+
+
+def _names(value, what: str, error) -> list:
+    """A list of characters, each a name or an id; one on its own counts as a list of one. An id stays a number."""
+    names = [] if value is None else value if isinstance(value, list) else [value]
+    for n in names:
+        if isinstance(n, bool) or not isinstance(n, (str, int)) or not str(n).strip():
+            raise error(f"{what} must be a list of character names or ids (got {n!r})")
+    return list(names)
+
+
+def from_row(row: dict, what: str, error=ValueError) -> Start:
+    """The starting state in a ``[[journey]]`` row's own keys."""
+    return Start(
+        scenario=whole(row.get("set_scenario"), f"{what}: set_scenario", error),
+        flags=_tables(row.get("set_flags"), f"{what}: set_flags", "{flag = <index or name>, value = 0|1}", error),
+        words=_tables(row.get("set_words"), f"{what}: set_words", "{byte = <0-2046>, value = <0-65535>}", error),
+        party_add=_names(row.get("party_add"), f"{what}: party_add", error),
+        party_remove=_names(row.get("party_remove"), f"{what}: party_remove", error))
+
+
+def from_seed(seed: dict, what: str, error=ValueError) -> Start:
+    """The starting state in a ``[journey.seed]`` table. Its inventory and equipment are not part of it: those go into
+    the mod-wide New Game files, not into a pick (:func:`ff9mapkit.journey.seed_to_field_blocks`)."""
+    return Start(
+        scenario=whole(seed.get("scenario"), f"{what}: [journey.seed] scenario", error),
+        flags=_tables(seed.get("flags"), f"{what}: [journey.seed] flags", "{flag = <index or name>, value = 0|1}",
+                      error),
+        party_add=_names(seed.get("party"), f"{what}: [journey.seed] party", error))
+
+
+def join(row: Start, seed: Start) -> Start:
+    """The two as one state. Where both speak, the table wins: its scenario replaces the row's, and its flags are
+    written after the row's."""
+    add = list(row.party_add)
+    add += [n for n in seed.party_add if str(n).strip().lower() not in {str(a).strip().lower() for a in add}]
+    return Start(scenario=seed.scenario if seed.scenario is not None else row.scenario,
+                 flags=[*row.flags, *seed.flags], words=[*row.words, *seed.words],
+                 party_add=add, party_remove=[*row.party_remove, *seed.party_remove])
+
+
+def unread(table: dict, known, what: str, *, other=(), other_what: str = "") -> list:
+    """A sentence for each key of ``table`` that nothing reads, with the key it was probably meant to be.
+    ``other`` = the keys of the place next door, for a key written in the wrong one of the two."""
+    out = []
+    for k in table:
+        if k in known:
+            continue
+        near = difflib.get_close_matches(str(k), known, 1, 0.6)
+        over = [] if near else difflib.get_close_matches(str(k), other, 1, 0.6)
+        hint = (f" -- did you mean {near[0]!r}?" if near else
+                f" -- did you mean {over[0]!r} {other_what}?" if over else "")
+        out.append(f"{what}: nothing reads {str(k)!r}, so it has no effect{hint}")
+    return out
+
+
+# ---------------------------------------------------------------- checking (the values; every problem at once)
+def resolve(start: Start, *, called=ROW, flag_names=None, custom=None) -> "tuple[Start, list]":
+    """``start`` with each flag NAME turned into its index and each custom character's name into its id (the hub room
+    has neither table), and a sentence for every value the hub room's own build would refuse. ``called`` = what the
+    keys are named where the author wrote them (:data:`ROW` / :data:`SEED`). ``custom`` = a function giving
+    ``{lowercased name: id}`` of the ``[[playable]]`` characters in reach; asked only when a name is not a stock one."""
+    bad: list = []
+    if start.scenario is not None and not (0 <= start.scenario <= _startup.SCENARIO_MAX):
+        bad.append(f"{called['scenario']} {start.scenario} out of range (0-{_startup.SCENARIO_MAX})")
+    flags = []
+    for row in start.flags:
+        if "flag" not in row:
+            bad.append(f"{called['flags']}: each row is {{flag = <index or name>, value = 0|1}} (got {row!r})")
+            continue
+        try:
+            idx = _flags.resolve(row["flag"], flag_names or {})
+        except ValueError as e:
+            bad.append(f"{called['flags']}: {e}")
+            continue
+        value = row.get("value", 1)
+        if not 0 <= idx < FLAG_BITS:
+            bad.append(f"{called['flags']}: flag {idx} is outside the save's story flags (0-{FLAG_BITS - 1})")
+        elif value not in (0, 1):
+            bad.append(f"{called['flags']}: flag {row['flag']!r} value must be 0 or 1 (got {value!r})")
+        else:
+            flags.append({"flag": idx, "value": int(value)})
+    words = []
+    for row in start.words:
+        byte, value = row.get("byte"), row.get("value")
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in (byte, value)) \
+                or not (0 <= byte <= _startup.WORD_BYTE_MAX and 0 <= value <= _startup.WORD_VALUE_MAX):
+            bad.append(f"{called['words']}: each row is {{byte = 0-{_startup.WORD_BYTE_MAX}, "
+                       f"value = 0-{_startup.WORD_VALUE_MAX}}} (got {row!r})")
+        else:
+            words.append({"byte": byte, "value": value})
+    party = {"party_add": [], "party_remove": []}
+    for key, out in party.items():
+        for who in getattr(start, key):
+            try:
+                _party.resolve_member(who)
+            except ValueError as e:
+                cid = (custom() if custom else {}).get(str(who).strip().lower())
+                if cid is None:
+                    bad.append(f"{called[key]}: {e}")
+                else:
+                    out.append(int(cid))                 # the hub room has no [[playable]] table to look a name up in
+            else:
+                out.append(who)
+    return Start(start.scenario, flags, words, party["party_add"], party["party_remove"]), bad
+
+
+def describe(start: Start) -> str:
+    """One line for a person: ``story 2600, 2 flags, 1 word, party +Vivi +Steiner -Garnet``. ``""`` when nothing is
+    stamped."""
+    def some(n, what):
+        return f"{n} {what}{'' if n == 1 else 's'}"
+    who = [f"+{n}" for n in start.party_add] + [f"-{n}" for n in start.party_remove]
+    bits = [f"story {start.scenario}" if start.scenario is not None else "",
+            some(len(start.flags), "flag") if start.flags else "",
+            some(len(start.words), "word") if start.words else "",
+            "party " + " ".join(who) if who else ""]
+    return ", ".join(b for b in bits if b)

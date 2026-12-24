@@ -4286,8 +4286,8 @@ class Workspace(QMainWindow):
         lbl.setProperty("role", "muted")
         row.addWidget(lbl)
         seed_b = QPushButton("Set base party / seed…")
-        seed_b.setToolTip("Edit [journey.seed] — the base party + start beat seeded into the entry member at "
-                          "deploy (the story-flags capstone)")
+        seed_b.setToolTip("Edit [journey.seed] — the party and story beat this journey starts with, set when the "
+                          "player picks it")
         seed_b.clicked.connect(lambda _=False, j=jid: self.on_set_journey_seed(j))
         row.addWidget(seed_b)
         tune_b = QPushButton("Set tuning…")
@@ -4606,9 +4606,8 @@ class Workspace(QMainWindow):
             return False
 
     def on_set_journey_seed(self, jid):
-        """Edit a journey's ``[journey.seed]`` -- its BASE PARTY + start beat (the destination-side story_flags
-        capstone). A dialog prefilled from the current seed. For a BARE single-field journey the party seed
-        won't apply (warned -> set it on the entry field's [party]); the start beat still applies hub-side."""
+        """Edit a journey's ``[journey.seed]`` -- its BASE PARTY + start beat, which picking the journey sets. A
+        dialog prefilled from the current seed; the table's other keys (flags, items, equipment) are kept."""
         if self.manifest is None or not self.journey_root:
             return
         j = next((x for x in self.manifest.journeys if x.id == jid), None)
@@ -4617,23 +4616,16 @@ class Workspace(QMainWindow):
         dlg = QDialog(self)
         dlg.setWindowTitle(f"Base party / seed — {jid}")
         form = QFormLayout(dlg)
-        party = QLineEdit(", ".join(j.seed.party))
+        party = QLineEdit(", ".join(str(p) for p in j.seed.party))     # a custom character can be an id
         party.setPlaceholderText("Zidane, Vivi, Dagger   (character names, comma-separated)")
         scenario = QLineEdit("" if j.seed.scenario is None else str(j.seed.scenario))
         scenario.setPlaceholderText("optional story beat (the seed scenario)")
         form.addRow("Base party", party)
         form.addRow("Start beat", scenario)
         form.addRow(widgets.caption("Leave blank unless a fork/report gave you a beat number."))
-        if j.is_bare:
-            note = QLabel("This is a BARE single-field journey: the base PARTY won't apply (it's injected into "
-                          "a MULTI-campaign entry's script at deploy). Set the party on the entry FIELD's [party] "
-                          "in the Editor instead. The start beat still seeds hub-side.")
-            note.setProperty("role", "muted")
-            widgets.set_state(note, "warn")           # the warn ink AND the alert-warn mark (no glyph)
-        else:
-            note = QLabel("The base party + start beat seed the journey's entry member at deploy (the story_flags "
-                          "capstone). Zidane is implicit — New Game already seeds him in slot 0.")
-            note.setProperty("role", "muted")
+        note = QLabel("Both are set when the player picks this journey, just before its first room loads. Zidane is "
+                      "in the party already at New Game.")
+        note.setProperty("role", "muted")
         note.setWordWrap(True)
         form.addRow(note)
         form.addRow(self._ok_cancel(dlg))
@@ -4646,17 +4638,18 @@ class Workspace(QMainWindow):
     def _apply_journey_seed(self, jid, scenario_text, party_text) -> bool:
         """Validate + upsert journey ``jid``'s ``[journey.seed]`` in the open hub, then re-open (re-lint +
         re-list). Returns True on success. The dialog-free core of :meth:`on_set_journey_seed` (headlessly
-        testable). ``party_text`` is a comma-separated name list; blank scenario clears the start beat."""
+        testable). ``party_text`` is a comma-separated list of names (or a custom character's id); blank scenario
+        clears the start beat."""
         import tomllib
         from .. import journey as J
         try:
-            party = [p.strip() for p in str(party_text).split(",") if p.strip()]
+            party = [int(p) if p.isdecimal() else p for p in map(str.strip, str(party_text).split(",")) if p]
             sc = int(scenario_text) if str(scenario_text).strip() else None
             text = J.set_journey_seed(Path(self.journey_root).read_text(encoding="utf-8"), jid,
                                       scenario=sc, party=party)
             tomllib.loads(text)                    # belt-and-suspenders: the result must still parse
             self._write_journey(text)
-            self.open_journey(self.journey_root)   # re-lint (the bare-party warning surfaces here) + re-list
+            self.open_journey(self.journey_root)   # re-lint (a wrong name or beat surfaces here) + re-list
             self.statusBar().showMessage(f"Set base party / seed for '{jid}'")
             return True
         except (ValueError, TypeError, J.JourneyError, tomllib.TOMLDecodeError, OSError) as e:
@@ -11677,13 +11670,13 @@ class Workspace(QMainWindow):
             if j is not None:
                 lines.append(self._muted("single-field journey" if j.is_bare
                                          else f"{len(j.campaigns)}-campaign arc"))
-                if j.seed.party:
-                    lines.append(f"base party: {', '.join(j.seed.party)}")
+                from ..journeystart import describe
+                starts = describe(j.start)
+                if starts:
+                    lines.append(f"starts with: {starts}")
                 if j.tuning:
                     nrows = sum(len(v) for v in j.tuning.values() if isinstance(v, list))
                     lines.append(self._muted(f"tuning: {nrows} player-CSV row(s)"))
-                if j.hub_scenario is not None:
-                    lines.append(self._muted(f"start beat: {j.hub_scenario}"))
                 lines.append(self._link(f"jseed:{j.id}", "Set base party / seed…") + self._muted(" · ")
                              + self._link(f"jtuning:{j.id}", "Set tuning…"))
             else:
@@ -15860,12 +15853,13 @@ def _smoke(win):
     _jrow = win.tree.topLevelItem(0).child(0)                            # the first [[journey]] node
     assert any(lbl.startswith("Remove journey") for lbl, _ in win._context_actions(_jrow)), win._payload(_jrow)
     assert any(lbl == "Set base party / seed…" for lbl, _ in win._context_actions(_jrow)), "seed action offered"
-    # Set base party / seed: upsert [journey.seed], round-trips; bare-journey party warns; Inspector + clear work
+    # Set base party / seed: upsert [journey.seed], round-trips; a single-field journey takes it too; Inspector +
+    # clear work
     assert win._apply_journey_seed("dali", "2600", "Zidane, Vivi") is True
     _dj = next(j for j in win.manifest.journeys if j.id == "dali")
     assert _dj.seed.party == ["Zidane", "Vivi"] and _dj.seed.scenario == 2600
-    assert any("BARE single-field journey" in w for w in _Jh.lint_manifest(win.manifest)[1]), "bare-party warns"
-    assert any("base party: Zidane, Vivi" in s for s in win._inspect_build("journey", "@journey:dali", None))
+    assert not _Jh.lint_manifest(win.manifest)[1], "nothing to warn about: the pick sets the party"
+    assert any("story 2600, party +Zidane +Vivi" in s for s in win._inspect_build("journey", "@journey:dali", None))
     # do-now #3: the journey-tier authoring is now a VISIBLE compartment, not right-click-only -- the Inspector
     # card carries clickable seed/tuning links (routed through _inspect_link) + the overview mounts a per-journey
     # action button row when a [[journey]] row is selected.

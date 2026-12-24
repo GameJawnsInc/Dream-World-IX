@@ -56,9 +56,8 @@ import os
 import re
 
 from . import deploystack as _deploystack
-from . import fileformat as _fileformat
+from . import journeystart as _start
 from . import pack as _pack
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -81,7 +80,6 @@ DEFAULT_ENTRY_SETTLE = 45
 # menu text on top of ICE CAVERN's dialogue (13 real fields, 300-312), and 1073 sat on Black Mage Village.
 DEFAULT_TEXT_BLOCK = None
 PAGING_SOFT_MAX = 8              # journeys + the stay row beyond ~this need menu scrolling -- verify in-game
-SCENARIO_MAX = 32767
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")     # a field/journey name -> EVT_/FBG_ token + comment/subdir-safe
 
@@ -100,11 +98,10 @@ class HubError(ValueError):
 
 @dataclass
 class Journey:
-    """One row of the journey menu, in the ``docs/JOURNEYS.md`` schema: a stable ``id`` slug (the hub-choice
-    key + seed namespace), a pretty ``name`` (the menu label + the GUI breadcrumb), the ``entry`` field it
-    warps into, and an optional ``set_scenario`` seed applied hub-side before the warp. (A *multi-campaign*
-    journey -- ``campaigns`` / ``entry = {campaign, field}`` / ``[journey.seed]`` / ``[[journey.link]]`` --
-    is the future journey ASSEMBLER's job; gen-hub builds the single-entry form, ``entry = <field id>``.)"""
+    """One row of the journey menu, RESOLVED: the ``name`` on the menu, the ``entry`` field id it warps into, and the
+    starting state the pick stamps before that warp (:mod:`ff9mapkit.journeystart`), with flags as indices and custom
+    characters as ids. ``id`` is the stable slug. :func:`ff9mapkit.journey.manifest_to_hub_spec` makes one from every
+    ``[[journey]]`` row, whichever command asked."""
     id: str
     name: str
     entry: int
@@ -115,8 +112,12 @@ class Journey:
     # pick BEFORE the warp, so the destination members stay pure verbatim forks with no [startup].
     set_flags: "list" = field(default_factory=list)      # each: {flag = <bit>, value = 0|1}
     set_words: "list" = field(default_factory=list)      # each: {byte = <idx>, value = <u16>}
-    party_add: "list" = field(default_factory=list)      # member names (resolve_member's vocabulary)
+    party_add: "list" = field(default_factory=list)      # names, or a custom character's id (12-63)
     party_remove: "list" = field(default_factory=list)
+
+    @property
+    def start(self) -> "_start.Start":
+        return _start.Start(self.set_scenario, self.set_flags, self.set_words, self.party_add, self.party_remove)
 
 
 @dataclass
@@ -142,6 +143,8 @@ class HubSpec:
     props: "list" = field(default_factory=list)          # each: {prop=<archetype>|model=N, pos, pose?, face?}
     ambient_npcs: "list" = field(default_factory=list)    # each: {archetype=<name>|model=N, pos, dialogue?}
     journeys: "list[Journey]" = field(default_factory=list)
+    notes: "list" = field(default_factory=list)          # what the reader had to say about the rows; validate_hub
+    #                                                      passes them on as warnings
 
     @property
     def narrator_model_resolved(self):
@@ -155,10 +158,9 @@ def _humanize(name: str) -> str:
 
 def hubspec_from_table(h: dict, journeys: "list[Journey]") -> HubSpec:
     """Build a :class:`HubSpec` from a parsed ``[hub]`` table + a resolved journey list. The single source
-    of truth for the ``[hub]`` presentation schema -- both :func:`load_journeys` (gen-hub's single-entry
-    rows) and the multi-campaign journey assembler (:mod:`ff9mapkit.journey`, which resolves campaign entries
-    to global ids before calling here) construct their HubSpec through this. Raises :class:`HubError` on a
-    missing required key; semantic checks stay in :func:`validate_hub`."""
+    of truth for the ``[hub]`` presentation schema: :func:`ff9mapkit.journey.manifest_to_hub_spec` resolves the rows
+    and calls here, for every command that builds a hub. Raises :class:`HubError` on a missing required key;
+    semantic checks stay in :func:`validate_hub`."""
     if "name" not in h:
         raise HubError("[hub] missing required key 'name' (becomes EVT_<name>.eb / FBG_N<area>_<name>)")
     if "id" not in h:
@@ -192,51 +194,36 @@ def hubspec_from_table(h: dict, journeys: "list[Journey]") -> HubSpec:
 
 
 def load_journeys(path) -> HubSpec:
-    """Parse a ``journeys.toml`` into a :class:`HubSpec`. Raises :class:`HubError` on a STRUCTURAL problem
-    (no ``[hub]`` table, a ``[[journey]]`` missing ``id``/``entry``, or a multi-campaign journey that needs the
-    assembler); semantic checks (id band, dup ids, missing ``borrow_bg`` ...) are :func:`validate_hub`'s job so
-    the CLI can print them all at once."""
-    p = Path(path)
-    with open(p, "rb") as fh:
-        data = tomllib.load(fh)
-    if "hub" not in data:
-        raise HubError(f"{p}: not a journeys manifest (no [hub] table)")
-    _fileformat.upgrade(data, "journeys", where=p.name, error=HubError)
+    """Parse a ``journeys.toml`` into a :class:`HubSpec`, for gen-hub: the single-entry rows only. Raises
+    :class:`HubError` on a STRUCTURAL problem (no ``[hub]`` table, a ``[[journey]]`` missing ``id``/``entry``, or a
+    journey through campaigns, which needs the assembler); semantic checks (id band, dup ids, missing
+    ``borrow_bg`` ...) are :func:`validate_hub`'s job so the CLI can print them all at once.
 
-    journeys = []
-    for i, j in enumerate(data.get("journey", [])):
-        if "campaigns" in j or isinstance(j.get("entry"), dict):
-            raise HubError(f"[[journey]] #{i}: a multi-campaign journey (campaigns / entry = {{campaign, "
-                           f"field}}) needs the journey ASSEMBLER (`ff9mapkit assemble-journey`, "
-                           f"docs/JOURNEYS.md), not gen-hub. gen-hub builds the single-entry form: "
-                           f"entry = <field id>.")
-        if "id" not in j:
-            raise HubError(f"[[journey]] #{i}: missing required key 'id' (the stable slug; docs/JOURNEYS.md)")
-        jid = str(j["id"])
-        if "entry" not in j:
-            raise HubError(f"[[journey]] {jid!r}: missing required key 'entry' (the journey's entry field id)")
-        sc = j.get("set_scenario")
-        ent = j.get("entrance")
-        journeys.append(Journey(
-            id=jid,
-            name=str(j.get("name") or _humanize(jid)),
-            entry=int(j["entry"]),
-            set_scenario=int(sc) if sc is not None else None,
-            entrance=int(ent) if ent is not None else None,
-            set_flags=[dict(p) for p in j.get("set_flags", [])],
-            set_words=[dict(w) for w in j.get("set_words", [])],
-            party_add=[str(n) for n in j.get("party_add", [])],
-            party_remove=[str(n) for n in j.get("party_remove", [])],
-        ))
-
-    return hubspec_from_table(data["hub"], journeys)
+    It has NO READER OF ITS OWN. :mod:`ff9mapkit.journey` parses and resolves the file, as it does for
+    assemble-journey and deploy-journey, so the same file gives the same hub whichever command reads it."""
+    from . import journey as _journey                   # it imports this module, so only at call time
+    try:
+        man = _journey.load_journeys(path)
+        if not man.hub:
+            raise HubError(f"{Path(path)}: not a journeys manifest (no [hub] table)")
+        for i, j in enumerate(man.journeys):
+            if not j.is_bare:
+                raise HubError(f"[[journey]] #{i} {j.id!r}: a journey through campaigns (campaigns / entry = "
+                               f"{{campaign, field}}) needs the journey ASSEMBLER (`ff9mapkit assemble-journey`, "
+                               f"docs/JOURNEYS.md), not gen-hub. gen-hub builds the single-entry form: "
+                               f"entry = <field id>.")
+        spec = _journey.manifest_to_hub_spec(man)
+        spec.notes = [n for j in man.journeys for n in _journey.row_notes(j)]
+        return spec
+    except _journey.JourneyError as e:
+        raise HubError(str(e)) from None
 
 
 def validate_hub(spec: HubSpec) -> "tuple[list, list]":
     """Validate a :class:`HubSpec`. Returns ``(errors, warnings)`` -- errors abort generation, warnings are
     advisory (like :func:`ff9mapkit.campaign.lint_campaign`). The emitted field.toml then runs the kit's own
     :func:`ff9mapkit.build.validate` at build time; this catches the hub-spec-level problems early + clearly."""
-    errors, warnings = [], []
+    errors, warnings = [], list(spec.notes)
 
     if not spec.name or not _NAME_RE.match(spec.name):
         errors.append(f"[hub] name {spec.name!r} must be a non-empty token (A-Z, 0-9, _) -- it becomes "
@@ -275,25 +262,7 @@ def validate_hub(spec: HubSpec) -> "tuple[list, list]":
         elif j.entry == spec.id:
             warnings.append(f"[[journey]] {j.id!r}: entry {j.entry} is the hub itself -- picking it warps "
                             f"the hub onto itself")
-        if j.set_scenario is not None and not (0 <= j.set_scenario <= SCENARIO_MAX):
-            errors.append(f"[[journey]] {j.id!r}: set_scenario {j.set_scenario} out of range "
-                          f"(0-{SCENARIO_MAX})")
-        for p in j.set_flags:
-            if not (isinstance(p, dict) and isinstance(p.get("flag"), int)
-                    and int(p.get("value", 1)) in (0, 1)):
-                errors.append(f"[[journey]] {j.id!r}: set_flags rows are "
-                              f"{{flag = <bit index>, value = 0|1}} (got {p!r})")
-        for w in j.set_words:
-            if not (isinstance(w, dict) and isinstance(w.get("byte"), int)
-                    and isinstance(w.get("value"), int)):
-                errors.append(f"[[journey]] {j.id!r}: set_words rows are "
-                              f"{{byte = <idx>, value = <u16>}} (got {w!r})")
-        try:
-            from .content import party as _party_mod
-            for n in (*j.party_add, *j.party_remove):
-                _party_mod.resolve_member(n)
-        except ValueError as e:
-            errors.append(f"[[journey]] {j.id!r}: party member: {e}")
+        errors += [f"[[journey]] {j.id!r}: {bad}" for bad in _start.resolve(j.start)[1]]
 
     spawn = spec.player_spawn or [0, 0]      # the narrator defaults to the player spawn -> they'd overlap
     npos = spec.narrator_pos if spec.narrator_pos is not None else spawn
@@ -473,10 +442,9 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None) -> str:
             rows = ", ".join("{ byte = %d, value = %d }" % (int(w["byte"]), int(w["value"]))
                              for w in j.set_words)
             L.append(f"set_words = [ {rows} ]   # save-backed words (e.g. the ATE availability state)")
-        if j.party_add:
-            L.append("party_add = [ " + ", ".join(f'"{_q(n)}"' for n in j.party_add) + " ]")
-        if j.party_remove:
-            L.append("party_remove = [ " + ", ".join(f'"{_q(n)}"' for n in j.party_remove) + " ]")
+        for key, who in (("party_add", j.party_add), ("party_remove", j.party_remove)):
+            if who:                                      # a custom character's id stays a number: quoted, it is no name
+                L.append(f"{key} = [ " + ", ".join(str(n) if isinstance(n, int) else f'"{_q(n)}"' for n in who) + " ]")
         if j.entrance is not None:
             L.append(f"entrance = {j.entrance}   # arrival entrance -> frames the entry camera (no static frame)")
         L.append("")
@@ -484,6 +452,16 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None) -> str:
     L.append(f'text = "{_q(spec.stay_text)}"   # no warp -- closes the menu')
     L.append("")
     return "\n".join(L)
+
+
+def menu_lines(spec: HubSpec) -> list:
+    """The menu as gen-hub and assemble-journey print it: where each row goes and everything its pick stamps, so a
+    starting state that is missing something can be seen before it is played."""
+    out = []
+    for j in spec.journeys:
+        starts = _start.describe(j.start)
+        out.append(f"  {j.name!r} -> field {j.entry}" + (f", starts with {starts}" if starts else ""))
+    return out
 
 
 def _relpath(target, start_dir) -> str:

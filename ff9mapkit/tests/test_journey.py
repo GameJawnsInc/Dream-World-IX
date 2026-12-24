@@ -458,15 +458,52 @@ def test_set_journey_seed_preserves_links(tmp_path):
     assert ja.seed.party == ["Vivi"] and len(ja.links) == 1
 
 
-def test_lint_warns_bare_journey_party(tmp_path):
-    # a BARE journey with a seed party -> warn (it won't apply at deploy; only a multi-campaign entry injects it)
+def test_set_journey_seed_keeps_what_the_dialog_does_not_show(tmp_path):
+    """The Workspace's dialog writes a beat and a party. Saving it replaced the whole [journey.seed] table, so the
+    flags, items and equipment written there were gone."""
+    base = ('[hub]\nname = "H"\nid = 4600\n\n'
+            '[[journey]]\nid = "a"\nentry = 4100\n'
+            '[journey.seed]\n# why this beat\nscenario = 2600   # the old beat\n'
+            'party = [\n  "Zidane",\n  "Vivi",   # scared\n]\n'
+            'flags = [{ flag = 8720, value = 1 }]\ninventory = [["Potion", 5]]\n'
+            '[[journey.seed.equipment]]\ncharacter = "Vivi"\nweapon = "Mage Masher"\n\n'
+            '[[journey]]\nid = "z"\nentry = 4200\nset_scenario = 9\n')
+    p = tmp_path / "journeys.toml"
+
+    def seed(text, jid="a"):
+        p.write_text(text, encoding="utf-8")
+        return next(j for j in journey.load_journeys(p).journeys if j.id == jid).seed
+
+    kept = {"flags": [{"flag": 8720, "value": 1}], "inventory": [["Potion", 5]],
+            "equipment": [{"character": "Vivi", "weapon": "Mage Masher"}]}
+    t = journey.set_journey_seed(base, "a", scenario=2700, party=["Steiner"])
+    assert seed(t).raw == {"scenario": 2700, "party": ["Steiner"], **kept}
+    assert "# why this beat" in t and t.count("[journey.seed]") == 1
+    t = journey.set_journey_seed(t, "a")                             # both cleared: the rest still stands
+    assert seed(t).raw == kept
+    t = journey.set_journey_seed(t, "a", scenario=5, party=["Vivi", 12])   # a custom character is an id
+    assert seed(t).raw == {"scenario": 5, "party": ["Vivi", 12], **kept}
+    assert seed(t, "z").is_empty and next(j for j in journey.load_journeys(p).journeys if j.id == "z").set_scenario == 9
+
+
+def test_set_journey_seed_refuses_a_layout_it_cannot_edit():
+    """An inline `seed = {...}` is valid TOML the line editor cannot see; adding a table beside it broke the file."""
+    base = '[[journey]]\nid = "a"\nentry = 4100\nseed = { scenario = 1, flags = [{ flag = 8720 }] }\n'
+    with pytest.raises(journey.JourneyError, match="by hand"):
+        journey.set_journey_seed(base, "a", scenario=2)
+
+
+def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):
+    """A row that warps straight into an installed room starts with its party like any other: the pick stamps it. It
+    used to be dropped, with a warning that sent the author to the room's own [party]."""
     t = (journey.render_selector_hub_toml(hub_name="Hub") + "\n"
          + journey.render_journey_row("a", "A", 4100))
     t = journey.set_journey_seed(t, "a", party=["Vivi"])
     p = tmp_path / "j.toml"
     p.write_text(t, encoding="utf-8")
-    _err, warn = journey.lint_manifest(journey.load_journeys(p))
-    assert any("BARE single-field journey" in w for w in warn), warn
+    m = journey.load_journeys(p)
+    assert journey.lint_manifest(m) == ([], [])
+    assert [(j.entry, j.party_add) for j in journey.manifest_to_hub_spec(m).journeys] == [(4100, ["Vivi"])]
 
 
 def test_lint_warns_on_duplicate_bare_entry(tmp_path):

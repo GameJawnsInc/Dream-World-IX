@@ -412,26 +412,27 @@ def test_a_protected_copy_note_is_a_marked_warn_label(win):
     _marked(lab)
 
 
-def test_the_bare_journey_seed_note_is_marked(win, tmp_path, monkeypatch):
-    """The base-party dialog of a BARE single-field journey warns that the party will not apply: the warn ink and
-    the mark, no sign in the words (it set the state bare, with the sign, before)."""
+def test_the_seed_dialog_says_the_same_for_every_journey(win, tmp_path, monkeypatch):
+    """The base-party dialog told a single-field journey that its party would not apply, under a warn mark. It does
+    now (the pick sets it), so no journey gets a warning, and a custom character's id is shown and not a crash."""
     hub = tmp_path / "journeys.toml"
     hub.write_text("", encoding="utf-8")
-    jny = SimpleNamespace(id="j1", name="One", tuning={}, is_bare=True, campaigns=None,
-                          seed=SimpleNamespace(party=[], scenario=None))
-    monkeypatch.setattr(win, "manifest", SimpleNamespace(journeys=[jny], flags=[]), raising=False)
-    monkeypatch.setattr(win, "journey_root", str(hub), raising=False)
-    seen = []
+    said = []
 
     def probe(dlg):
-        notes = [lab for lab in dlg.findChildren(QLabel) if "BARE single-field journey" in lab.text()]
-        seen.append(len(notes))
-        if notes:
-            _marked(notes[0])
+        said.append(([lab.text() for lab in _warned(dlg)],
+                     [lab.text() for lab in dlg.findChildren(QLabel) if "picks this journey" in lab.text()],
+                     [e.text() for e in _edits(dlg)]))
         return False
     win._run_dialog = probe
-    win.on_set_journey_seed("j1")
-    assert seen == [1], "the dialog ran without its bare-journey note"
+    for bare in (True, False):
+        jny = SimpleNamespace(id="j1", name="One", tuning={}, is_bare=bare, campaigns=None,
+                              seed=SimpleNamespace(party=["Vivi", 13], scenario=2600))
+        monkeypatch.setattr(win, "manifest", SimpleNamespace(journeys=[jny], flags=[]), raising=False)
+        monkeypatch.setattr(win, "journey_root", str(hub), raising=False)
+        win.on_set_journey_seed("j1")
+    assert said[0] == said[1] and said[0][0] == [] and len(said[0][1]) == 1
+    assert said[0][2] == ["Vivi, 13", "2600"]
 
 
 def _edits(dlg):
