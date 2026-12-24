@@ -299,6 +299,7 @@ def region_rows(data: dict) -> list:
     region laws: the TREADQUAD overlap judge (``build.region_overlap_pairs`` — one owner
     with the lint) and the engine-fan audit (``imagefield.zone_fan_audit``)."""
     from .. import build                            # lazy: the judge, not the builder
+    from .. import hometoml                         # the words for a place without a field id
     from .. import pack                             # the one owner of the id bands
     rows = []
     for kind in ("gateway", "event"):
@@ -313,7 +314,7 @@ def region_rows(data: dict) -> list:
             if len(pts) == 5 and pts[-1] == pts[-2]:
                 pts = pts[:4]
             if kind == "gateway":
-                label = f"{e.get('name') or 'gateway'} → {e.get('to', '?')}"
+                label = f"{e.get('name') or 'gateway'} → {hometoml.place_said(e.get('to')) or e.get('to', '?')}"
                 if e.get("entrance"):
                     label += f" e{e['entrance']}"
             else:
@@ -1744,9 +1745,10 @@ class PlaceDoc(QWidget):
             return
         row = (self._data.get("gateway", []) or [])[r["data_index"]]
         cur = row.get("to")
-        if cur is not None and not isinstance(cur, int):   # "worldmap" (or any non-id): the id
-            self._refresh(f"{r['label']} leads to the world map, not a field — change where it "
-                          "leads in the Editor form (Gateways).", "warn")   # (the id dialog cannot say it)
+        if cur is not None and not isinstance(cur, int):   # "worldmap", "hub": the id dialog cannot say it
+            from .. import hometoml
+            self._refresh(f"{row.get('name') or 'The door'} leads to {hometoml.place_said(cur) or repr(cur)}, not a "
+                          "field — change where it leads in the Editor form (Gateways).", "warn")
             return
         snap = self._snapshot()
         to = self._ask_field_id(cur or 0)

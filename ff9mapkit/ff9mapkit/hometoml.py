@@ -43,6 +43,7 @@ STORY = "_story"                     # ... and what the build reads in its place
 ERRORS, NOTES = "_home_error", "_home_note"
 SOURCE = "_written_as"               # on a [[choice]] that was something else in the file: what the author calls it
 HUB, END = "hub", "end"              # what an exit's destination can be instead of a field id
+WORLDMAP = "worldmap"                # ... and what a door's `to` could be all along
 WAY = "_way_home"                    # ... and which of them it was: the hub's id stands in its place then
 NO_HUB = "_no_hub"                   # on a door that leads home while there is no hub: it stays shut
 
@@ -243,6 +244,26 @@ def way_home(value) -> str:
     return word if word in (HUB, END) else ""
 
 
+_PLACES = {HUB: "the hub", END: "the hub, with the story finished", WORLDMAP: "the world map"}
+
+
+def place_said(value) -> str:
+    """The place that the destination of an exit says with a word, for people to read. ``""`` for a field id, and for a
+    word that is none of them."""
+    return _PLACES.get(value.strip().lower(), "") if isinstance(value, str) else ""
+
+
+def places_out(raw: dict) -> list:
+    """``[(what, place)]``: the ways out of a room that lead to a place without a field id, as its file is written.
+    ``what`` is "door", "menu", "scene" or "ladder" as in :class:`ff9mapkit.idsites.Way`, ``place`` as people read it."""
+    kinds = {"later": "door", "row": "menu"}
+    out = [(kinds.get(e.kind, e.kind), _PLACES[e.word]) for e in ways_home(raw) if e.kind not in _CANT]
+    world = {"door": [gw for gw in _rows(raw, "gateway") if place_said(gw.get("to")) == _PLACES[WORLDMAP]],
+             "menu": [o for ch in _choices(raw) for o in _options(ch) if WORLDMAP in o] + _rows(raw, "ferry"),
+             "ladder": [la for la in _rows(raw, "ladder") if la.get("top_action") == WORLDMAP]}
+    return list(dict.fromkeys(out + [(what, _PLACES[WORLDMAP]) for what, rows in world.items() if rows]))
+
+
 def ways_home(raw: dict) -> list:
     """Every :class:`Exit` that leads home, as a room's file is written: before :func:`desugar`."""
     out = []
@@ -262,7 +283,7 @@ def ways_home(raw: dict) -> list:
             look(f"[[choice]] #{c} option {i}", o, "warp", "row")
     for i, o in enumerate(_options(raw.get("ate"))):
         look(f"[ate] option {i}", o, "warp", "row")
-    scenes = _cutscene.blocks(raw.get("cutscene"))
+    scenes = [raw["cutscene"]] if isinstance(raw.get("cutscene"), dict) else _rows(raw, "cutscene")
     for k, cs in enumerate(scenes):
         look("[cutscene]" if len(scenes) == 1 else f"[cutscene] #{k}", cs, "then_warp", "scene", "then_entrance")
     for i, la in enumerate(_rows(raw, "ladder")):
@@ -366,8 +387,8 @@ def ending_room(raw: dict, place) -> bool:
         return False
     others = (_rows(raw, "gateway_carry") or [gw for gw in _rows(raw, "gateway") if not _never_opens(gw)]
               or [w for w in _idsites.ways(raw) if w.what not in ("scene", "door")]
-              or [o for ch in _choices(raw) for o in _options(ch) if "worldmap" in o]
-              or [la for la in _rows(raw, "ladder") if la.get("top_action") == "worldmap"]
+              or [o for ch in _choices(raw) for o in _options(ch) if WORLDMAP in o]
+              or [la for la in _rows(raw, "ladder") if la.get("top_action") == WORLDMAP]
               or [sp for sp in _rows(raw, "savepoint") if save_leads_home(sp, place)])
     return not others
 

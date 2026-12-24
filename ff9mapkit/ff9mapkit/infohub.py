@@ -676,8 +676,7 @@ def _field_detail(entry: Entry, plan) -> Detail:
     for ie in node.in_edges:
         d.facts.append(("entered_from", f"<- {ie['frm']}{at(ie)}"))
     for s in node.seams:
-        tgt = s["to_member"] or ("WORLDMAP" if s["to_real"] == "WORLDMAP" else s["to_real"])
-        d.facts.append((f"seam:{s['kind']}", f"-> {tgt}"))
+        d.facts.append((s["kind"] if s.get("place") else f"seam:{s['kind']}", f"-> {_camp.leads_to(s)}"))
     return d
 
 

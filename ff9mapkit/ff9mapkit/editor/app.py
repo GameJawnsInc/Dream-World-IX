@@ -559,7 +559,7 @@ class EditorApp:
     # The mounted form's readers, and what they read when the form was mounted. Assigning ``getters`` (every
     # form mount, and _clear_form) re-takes the snapshot, so no mount path can forget it: _fold_form parses
     # and writes back only the values TYPED since, which is what lets a value from the FILE that the form
-    # cannot read back (a gateway's ``to = "worldmap"``) ride along untouched instead of blocking every way
+    # cannot read back (a gateway's ``to = "the docks"``) ride along untouched instead of blocking every way
     # off the row -- a row switch, Save, Open, New, and the window's close button.
     @property
     def getters(self):
@@ -662,6 +662,8 @@ class EditorApp:
                     # hand-authored word outside the set still SHOWS, and the parser refuses it on save)
                     mk = (lambda h, v=var, ff=f: ttk.Combobox(h, textvariable=v, state="readonly",
                                                               values=("",) + tuple(ff.choices or ())))
+                elif f.choices:                         # a number, or one of these words in its place
+                    mk = (lambda h, v=var, ff=f: ttk.Combobox(h, textvariable=v, values=ff.choices))
                 else:
                     mk = (lambda h, v=var: ttk.Entry(h, textvariable=v))
                 # a catalog-backed field gets a "Browse..." picker -- but only for the kinds THIS editor's
@@ -695,7 +697,7 @@ class EditorApp:
         # search for the part of the box the catalog knows ("Potion, 5" -> Potion), and keep the rest of
         # the box when the pick lands (Ether -> "Ether, 5") -- forms.pick_query / merge_pick, as the Qt form
         name = picker.pick(self.root, kinds=kinds, title=f"Pick {field.label}",
-                           initial=forms.pick_query(field.kind, var.get()),
+                           initial=forms.pick_query(field.kind, var.get(), field.choices),
                            campaign_context=self.campaign_plan, want_id=forms.wants_id(field))
         if name:
             var.set(forms.merge_pick(field.kind, var.get(), name))
@@ -1100,8 +1102,8 @@ class EditorApp:
         """Fold the mounted form into the doc: ``None`` when it folded (or nothing is mounted), else the parse
         error's text, with the doc untouched. Only the values TYPED since the form mounted (the ``getters``
         snapshot) are parsed and written; an untouched key keeps the doc's own value. Re-parsing the lot made
-        a value from the file that the form cannot read back -- a gateway's ``to = "worldmap"``, the world-map
-        exit -- an error on every row switch, Save, Open and New, and the close button could never close."""
+        a value from the file that the form cannot read back -- a gateway's ``to = "the docks"`` -- an error on
+        every row switch, Save, Open and New, and the close button could never close."""
         if not self.active or not self.getters:
             return None
         a = self.active

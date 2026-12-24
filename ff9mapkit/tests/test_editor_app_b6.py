@@ -44,8 +44,8 @@ _REPO = Path(__file__).resolve().parents[2]           # this checkout (tools/rep
 
 _TOML = ('[field]\nid = 30999\nname = "X"\narea = 11\n\n'
          '[[npc]]\nname = "Vivi"\npreset = "vivi"\ndialogue = "hi"\n')
-# a value the FORM cannot read back: the world-map exit (continent-v1/waystation.field.toml ships one)
-_WORLDMAP = _TOML + '\n[[gateway]]\nname = "exit"\nto = "worldmap"\n'
+# a value the FORM cannot read back: a word that is no place an exit can lead to
+_UNREADABLE = _TOML + '\n[[gateway]]\nname = "exit"\nto = "the docks"\n'
 _CUTSCENE = _TOML + '\n[cutscene]\nsteps = [{ say = "one" }]\n'
 _CHOICE = _TOML + '\n[[choice]]\nnpc = "Vivi"\nprompt = "Well?"\n\n[[choice.options]]\ntext = "Yes"\n'
 
@@ -231,10 +231,10 @@ def test_new_with_a_typed_bad_value_stays_and_says_why(root, tmp_path, monkeypat
 
 
 def test_a_file_value_the_form_cannot_read_back_never_traps_the_row_or_the_window(root, tmp_path, _clean_room):
-    """A gateway's to = "worldmap" (the world-map exit) is a value the form's whole-number field cannot read
-    back. Re-parsing it on every fold made it an error on every row switch, Save, New and close: the window
-    could not be closed, and the only ways out broke the exit."""
-    ed = _editor(root, tmp_path, toml=_WORLDMAP)
+    """A gateway's to = "the docks" is a value its form cannot read back. Re-parsing it on every fold made it an
+    error on every row switch, Save, New and close: the window could not be closed, and the only ways out changed
+    the exit. (It was the world-map exit, to = "worldmap", which the box takes by now.)"""
+    ed = _editor(root, tmp_path, toml=_UNREADABLE)
     _select(ed, root, "gateway:0")
     assert ed._active_iid() == "gateway:0"
     _select(ed, root, "field")
@@ -245,16 +245,33 @@ def test_a_file_value_the_form_cannot_read_back_never_traps_the_row_or_the_windo
     ed._ask_yes_no_cancel = lambda title, msg: pytest.fail("nothing was edited -- no prompt")
     _close(root)
     assert destroyed == [True] and not _clean_room
-    assert ed.doc.data["gateway"][0]["to"] == "worldmap"
+    assert ed.doc.data["gateway"][0]["to"] == "the docks"
+
+
+@pytest.mark.parametrize("word", ["hub", "end", "worldmap"])
+def test_an_exit_takes_the_words_for_a_place_without_a_field_id(root, tmp_path, _clean_room, word):
+    ed = _editor(root, tmp_path, toml=_TOML + '\n[[gateway]]\nname = "exit"\nto = "worldmap"\n')
+    _select(ed, root, "gateway:0")
+    assert _var(ed, "to").get() == "worldmap"
+    boxes = [root]
+    for w in boxes:                                       # breadth-first: the list grows as it is read
+        boxes += w.winfo_children()
+    offered = [w for w in boxes if w.winfo_class() == "TCombobox" and word in w.cget("values")]
+    assert len(offered) == 1 and str(offered[0].cget("state")) != "readonly", "a list to pick from, and a box to type in"
+    _var(ed, "to").set(word)
+    _var(ed, "name").set("way out")
+    assert ed.on_save() is True and not _clean_room
+    text = ed.doc.path.read_text(encoding="utf-8")
+    assert f'to = "{word}"' in text and 'name = "way out"' in text
 
 
 def test_editing_another_key_keeps_the_value_the_form_cannot_read(root, tmp_path, _clean_room):
-    ed = _editor(root, tmp_path, toml=_WORLDMAP)
+    ed = _editor(root, tmp_path, toml=_UNREADABLE)
     _select(ed, root, "gateway:0")
     _var(ed, "name").set("world exit")
     assert ed.on_save() is True and not _clean_room
     text = ed.doc.path.read_text(encoding="utf-8")
-    assert 'to = "worldmap"' in text and 'name = "world exit"' in text
+    assert 'to = "the docks"' in text and 'name = "world exit"' in text
 
 
 def test_new_asks_before_replacing_an_edited_field(root, tmp_path, monkeypatch):

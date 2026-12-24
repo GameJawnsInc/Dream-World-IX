@@ -90,8 +90,9 @@ class Field:
     advanced: bool = False            # an expert field -> the Guided beginner mode tucks it into a per-form
                                       # 'Advanced options' drawer (Phase 7). Fields whose help starts with
                                       # "advanced" are auto-detected too; this flags the rest (e.g. the mesID).
-    choices: tuple = None             # ENUM: the words the key accepts (blank = omit it)
-    choice_labels: dict = None        # ENUM: {word: what the Qt dropdown SHOWS for it}. The file still takes
+    choices: tuple = None             # ENUM: the words the key accepts (blank = omit it). INT / OPTINT: words
+                                      # the box takes in place of a number (:data:`GATEWAY_WORDS`)
+    choice_labels: dict = None        # {word: what the Qt dropdown SHOWS for it}. The file still takes
                                       # the bare word; a code like UPR is not something to memorise.
     blank_label: str = None           # ENUM: the words on the dropdown's first row (the key left out) --
                                       # what the build does then, instead of a bare "(not set)"
@@ -132,6 +133,12 @@ def _tail_field(default="UPR", note=""):
                  choice_labels=TAIL_LABELS, blank_label=f"Default: {TAIL_LABELS[default]}")
 
 
+# WHERE AN EXIT LEADS THAT HAS NO FIELD ID: the words its box takes in place of one. Spelled here, not imported,
+# because this module stays import-light -- test_editor_forms holds them equal to the build's own (hometoml).
+HOME_WORDS = ("hub", "end")
+GATEWAY_WORDS = HOME_WORDS + ("worldmap",)
+EXIT_LABELS = {"hub": "hub: back to the hub", "end": "end: back to the hub, and the story is finished",
+               "worldmap": "worldmap: out to the world map"}
 _FACING_HELP = ("click the compass, or type the game's own number: 0 = south, 64 = west, 128 = north, "
                 "192 = east")
 # WHERE A POSITION COMES FROM. These hints used to end "usually placed in Blender", which sent the
@@ -178,7 +185,8 @@ NPC_SPEC = [
 ]
 GATEWAY_SPEC = [
     Field("name", "Name", STR, "a label (links to its Blender marker)"),
-    Field("to", "To field id", INT, "the field id to send the player to"),
+    Field("to", "To field id", INT, "the field id to send the player to, or one of the list: back to the hub, "
+          "the end of the story, the world map", choices=GATEWAY_WORDS, choice_labels=EXIT_LABELS),
     Field("entrance", "Entrance", OPTINT, "which entrance to arrive at (default 0)"),
     Field("zone", "Zone (x z; x z; ...)", ZONE, "the trigger quad; " + _PLACE_ZONE),
     Field("requires_flag", "Opens when flag set", FLAGREF, "only usable once this flag (name/idx) is set",
@@ -187,7 +195,8 @@ GATEWAY_SPEC = [
           catalog="flag"),
     Field("later", "Later leads to", LATERLIST,
           "where it leads instead once a story flag is set: 'flag, field id' or 'flag, field id, entrance'. "
-          "Several rows (split by ';') go in story order; the last one whose flag is set wins",
+          "Several rows (split by ';') go in story order; the last one whose flag is set wins. hub or end can "
+          "stand for the field id, and then the flag can be left out",
           placeholder="flag, field id"),
     # a CLOSED exit (build._gateway_block_branches): stock Dali's turn-back. The tick is the one switch -- the
     # three keys under it only shape what happens, so unticking really opens the exit and keeps the line.
@@ -405,8 +414,8 @@ CUTSCENE_SPEC = [
           "story flags to set when the scene ends: each a name or number, then 1 or 0",
           catalog="flag", placeholder=FLAGLIST_PLACEHOLDER),
     Field("then_warp", "Then warp to field", OPTINT,
-          "when the scene ends, fade out and go to this field (its id)",
-          catalog="field"),
+          "when the scene ends, fade out and go to this field (its id), or back to the hub",
+          catalog="field", choices=HOME_WORDS, choice_labels=EXIT_LABELS),
     Field("then_entrance", "Arrive at entrance", OPTINT,
           "which entrance of that field the party comes in by; blank = wherever the last door they used points"),
     Field("flag", "Once-flag override", OPTINT,
@@ -454,6 +463,10 @@ CHOICE_OPTION_SPEC = [
           catalog="item"),
     Field("gil", "Gil", OPTINT, "gil; a negative amount charges the player (e.g. -100)"),
     Field("set_flag", "Set flag (name/idx, val)", FLAGPAIR, "raise a story flag, e.g. boss_dead, 1"),
+    Field("warp", "Go to field", OPTINT, "the field this row leads to (its id), or back to the hub; blank = the "
+          "party stays here", catalog="field", choices=HOME_WORDS, choice_labels=EXIT_LABELS),
+    Field("entrance", "Arrive at entrance", OPTINT, "which entrance of that field the party comes in by; blank = "
+          "wherever the last door they used points"),
 ]
 DIALOGUE_SPEC = [
     Field("wrap", "Auto-wrap width", OPTINT, "max chars per line (default 28); set 0 to turn wrapping off"),
@@ -511,7 +524,8 @@ SECTION_HELP = {
     "chest": "An openable, savable treasure chest: a model you PRESS to open → it gives an item/gil, shows the "
              "centered 'Received' box, and stays open across saves.",
     "marker": "Named points on the floor. A cutscene walk/path can reach them by name (no coords).",
-    "choice": "Talk to an NPC → a menu → branch. Each option can reply, give item/gil, set a flag.",
+    "choice": "Talk to an NPC → a menu → branch. Each option can reply, give item/gil, set a flag, lead to another "
+              "field.",
 }
 
 # cutscene steps: each is a dict with exactly one action key.
@@ -940,12 +954,20 @@ def owned_keys(spec) -> list:
     return keys
 
 
-def pick_query(kind, text) -> str:
+def number_or(words=()) -> str:
+    """What a whole-number box takes, in words: ``words`` are its :attr:`Field.choices`."""
+    *most, last = ("a whole number", *(words or ()))
+    return f"{', '.join(most)} or {last}" if most else last
+
+
+def pick_query(kind, text, words=()) -> str:
     """What a field's Browse picker SEARCHES for, given the field's current text. An ITEMCOUNT box holds
-    ``"Potion, 5"``; the item catalog knows ``Potion`` and never the whole box (0 hits). Every other kind
-    searches its whole text. Spent by both pickers (the Workspace's ``forms_qt.build_form`` and the tk
-    editor's ``_pick_catalog``)."""
+    ``"Potion, 5"``; the item catalog knows ``Potion`` and never the whole box (0 hits). ``words``: the ones the box
+    takes in place of an id (``Field.choices``), which no catalog knows. Every other kind searches its whole text.
+    Spent by both pickers (the Workspace's ``forms_qt.build_form`` and the tk editor's ``_pick_catalog``)."""
     text = _str(text).strip()
+    if text.lower() in (words or ()):
+        return ""
     if kind == ITEMCOUNT:
         return text.partition(",")[0].strip()
     if kind in (FLAGDICTLIST, SCENARIOREF):          # a LIST the pick adds to / a number or an area name:
@@ -1136,24 +1158,36 @@ def format_arrivallist(v):
 def parse_laterlist(s):
     """[[gateway]] later rows: semicolon/newline rows, each ``"flag, field id"`` or ``"flag, field id, entrance"``
     (the flag a name or a number) -> a list of ``{requires_flag, to[, entrance]}`` dicts in the same (story)
-    order. Empty -> None. Round-trips with :func:`format_laterlist`."""
+    order. A row that leads home says one of :data:`HOME_WORDS` for the field id; it needs no flag, and is then the
+    word alone, or ``", hub, 2"`` with an entrance. Empty -> None. Round-trips with :func:`format_laterlist`."""
     out = []
     for row in re.split(r"[;\n]+", _str(s)):
         if not row.strip():
             continue
         parts = [p.strip() for p in row.split(",")]
-        if len(parts) not in (2, 3) or not parts[0] or not all(_is_int(p) for p in parts[1:]):
+        if len(parts) == 1:                             # the word alone
+            parts.insert(0, "")
+        flag, to, *entrance = parts if len(parts) in (2, 3) else ("", "")
+        home = to.lower() in HOME_WORDS
+        if not (home or (flag and _is_int(to))) or not all(_is_int(p) for p in entrance):
             raise ValueError(f"row {row.strip()!r}: expected 'flag, field id' or 'flag, field id, entrance'")
-        d = {"requires_flag": parse_flagref(parts[0]), "to": int(parts[1])}
-        if len(parts) == 3:
-            d["entrance"] = int(parts[2])
+        d = {"requires_flag": parse_flagref(flag)} if flag else {}
+        d["to"] = to if home else int(to)
+        if entrance:
+            d["entrance"] = int(entrance[0])
         out.append(d)
     return out or None
 
 
 def format_laterlist(v):
-    return "; ".join(f"{d['requires_flag']}, {int(d['to'])}"
-                     + (f", {int(d['entrance'])}" if d.get("entrance") is not None else "") for d in v)
+    rows = []
+    for d in v:
+        home = _str(d["to"]).strip().lower() in HOME_WORDS
+        parts = [_str(d.get("requires_flag")) if home else str(d["requires_flag"]), d["to"] if home else str(int(d["to"]))]
+        if d.get("entrance") is not None:
+            parts.append(str(int(d["entrance"])))
+        rows.append(", ".join(parts if parts[0] or len(parts) == 3 else parts[1:]))
+    return "; ".join(rows)
 
 
 def parse_bytedictlist(s):
@@ -1256,7 +1290,7 @@ def format_animset(v):
 
 def _parse_field(kind, raw, choices=None):
     """Parse one widget value to its TOML value (or None to omit). Raises ValueError on bad input.
-    ``choices``: an ENUM field's words (``Field.choices``)."""
+    ``choices``: the field's words (``Field.choices``)."""
     if kind == ENUM:
         return parse_enum(raw, choices)
     if kind == POLYZONE:
@@ -1266,16 +1300,14 @@ def _parse_field(kind, raw, choices=None):
     if kind in (STR, PRESET):
         s = _str(raw).strip()
         return s or None
-    if kind == INT:
+    if kind in (INT, OPTINT):
         s = _str(raw).strip()
-        if s == "":
-            return None
+        if s.lower() in (choices or ()):             # a word in place of the number, as it is written
+            return s
         try:
-            return int(s)
+            return int(s) if s else None
         except ValueError:
-            raise ValueError(f"expected a whole number, got {s!r}")
-    if kind == OPTINT:
-        return parse_optint(raw)
+            raise ValueError(f"expected {number_or(choices)}, got {s!r}") from None
     if kind == FLOAT:
         return parse_optfloat(raw)
     if kind == COORD:
@@ -1332,8 +1364,8 @@ def build_entity(spec, values: dict) -> dict:
         except ValueError as e:
             raise ValueError(f"{f.label or f.key}: {e}") from e
         if v is None and f.kind == INT:                # INT is the REQUIRED int kind (OPTINT is the optional one):
-            raise ValueError(f"{f.label or f.key}: a whole number is required")   # a blank one is an error, not a
-        if v is not None:                              # silent drop (the GUI callers surface this as 'fix the field')
+            raise ValueError(f"{f.label or f.key}: {number_or(f.choices)} is required")   # a blank one is an error, not
+        if v is not None:                              # a silent drop (the GUI callers surface this as 'fix the field')
             out[f.key] = v
     return out
 
@@ -1513,9 +1545,16 @@ def chest_summary(row: dict) -> str:
     return ""
 
 
+def option_leads(o: dict):
+    """Where a menu row leads: a field id, or a word for a place without one (``hometoml.place_said``). None = the
+    party stays."""
+    return o.get("warp", "worldmap" if "worldmap" in o else None)
+
+
 def option_summary(o: dict) -> str:
-    """One-line label for an option row, e.g. ``Yes  [reply, item, -100g, flag 8001]``."""
-    txt = o.get("text") or "(no text)"
+    """One-line label for an option row, e.g. ``Yes  [reply, item, -100g, flag 8001]`` or ``Go home  [to the hub]``."""
+    from .. import hometoml as _hometoml                # lazy: this module stays import-light
+    txt = o.get("text") or (f"the story {o['journey']!r}" if o.get("journey") else "(no text)")
     tags = []
     if o.get("reply"):
         tags.append("reply")
@@ -1525,4 +1564,9 @@ def option_summary(o: dict) -> str:
         tags.append(f"{int(o['gil']):+}g")
     if o.get("set_flag"):
         tags.append(f"flag {o['set_flag'][0]}")
+    leads = option_leads(o)
+    if leads is not None:
+        tags.append(f"to {_hometoml.place_said(leads) or f'field {leads}'}")
+    if o.get("journey") and o.get("text"):
+        tags.append(f"the story {o['journey']!r}")
     return txt + (f"  [{', '.join(tags)}]" if tags else "")

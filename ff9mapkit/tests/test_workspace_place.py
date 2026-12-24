@@ -1200,6 +1200,16 @@ def test_a_door_into_the_world_map_hole_warns_on_the_art(to, warned):
     assert bool(row["warn"] and "world-map hole" in row["warn"]) is warned, row["warn"]
 
 
+@pytest.mark.parametrize("to, says", [("hub", "out leads to the hub, not a field"), ("the docks", "out leads to 'the docks', not")])
+def test_set_gateway_target_leaves_a_word_alone(app, monkeypatch, to, says):
+    """...and says which place it is: every word was called the world map."""
+    d, calls = _regions_on(app, {"field": {"source_field": 351}, "gateway": [
+        {"name": "out", "to": to, "zone": [[0, 500], [100, 500], [100, 600], [0, 600]]}]})
+    monkeypatch.setattr(d, "_ask_field_id", lambda cur: pytest.fail("a word is no number to ask for"))
+    d._on_region_retarget(0)
+    assert calls == [] and says in d.status.text(), d.status.text()
+
+
 def test_set_gateway_target_leaves_a_world_map_door_alone(app, monkeypatch):
     """Review finding P12. The quad menu offered Set gateway target on a to="worldmap" door; its
     integer dialog could not say "worldmap", and OK turned the door into a field warp."""

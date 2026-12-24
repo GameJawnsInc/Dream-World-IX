@@ -1542,7 +1542,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
 @dataclass
 class GraphNode:
     """A member resolved into its place in the chain: its live in/out doors (to member NAMES, not raw ids)
-    + onward seams, plus reachability/leaf flags. A derived view: nothing here that isn't in the campaign's own files."""
+    + onward seams, plus reachability/leaf flags. A derived view: nothing here that isn't in the campaign's own files.
+
+    A seam leads out of the campaign: a ``[[seam]]`` row (:func:`leads_to` says where), or a way out of the room's file
+    that leads to a place without a field id, which it names as ``place`` ("the hub", "the world map")."""
     name: str
     new_id: int
     real_id: int
@@ -1553,7 +1556,7 @@ class GraphNode:
     dead_end: bool                  # no onward connection at all (no edges, no seams)
     out_edges: list                 # [{"to": name, "entrance": int|None, "gated": bool}]  (None = it names none)
     in_edges: list                  # [{"frm": name, "entrance": int|None, "gated": bool}]
-    seams: list                     # [{"to_real": int|"WORLDMAP", "kind": str, "note": str, "to_member"}]
+    seams: list                     # [{"to_real": int|"WORLDMAP", "kind": str, "note": str, "to_member", "place"}]
 
 
 @dataclass
@@ -1582,6 +1585,11 @@ def _as_int(v, default=0):
         return default
 
 
+def leads_to(seam: dict) -> str:
+    """Where a seam of a :class:`GraphNode` leads, for people to read."""
+    return str(seam.get("place") or seam.get("to_member") or seam.get("to_real") or "?")
+
+
 def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
     """Resolve a CampaignPlan into a navigable graph: every member with its in/out live doors (to member
     NAMES), onward seams, and reachability from the entry. The doors are :func:`connections`: read from the
@@ -1589,6 +1597,7 @@ def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
     that is in no folder has its ``[[edge]]`` rows only). A door to the room itself is left out. Tolerant of a stale /
     hand-edited manifest: an edge to a non-member is recorded in ``dangling_edges`` rather than raising (that's
     lint_campaign's job). Entry resolution mirrors deploy_campaign (explicit member name > first member)."""
+    from . import hometoml, idsites
     names = [m.name for m in plan.members]
     nameset = set(names)
     out_by = {n: [] for n in names}
@@ -1596,8 +1605,9 @@ def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
     seams_by = {n: [] for n in names}
     dangling_edges = [dict(e) for e in plan.edges if e.get("frm") not in nameset or e.get("to") not in nameset]
     dangling_seams = []
+    raws = {m.name: raw for _i, m, raw in _member_tomls(plan, plan.root)} if plan.root is not None else {}
     doors: dict = {}                                     # (from, to, entrance) -> gated: a door and a menu that arrive
-    for c in connections(plan):                          # at the same spot are one connection here
+    for c in connections(plan, {nm: idsites.ways(raw) for nm, raw in raws.items()}):   # at the same spot are one here
         if c["frm"] in nameset and c["to"] in nameset and c["frm"] != c["to"]:
             key = (c["frm"], c["to"], c["entrance"])
             doors[key] = doors.get(key, True) and c["gated"]
@@ -1611,6 +1621,11 @@ def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
                                   "note": s.get("note", ""), "to_member": s.get("to_member")})
         else:                                            # a seam from a non-member -> surface it, don't drop it
             dangling_seams.append(dict(s))
+    for nm, raw in raws.items():                         # the hub and the world map have no field id to be a door to
+        listed = any(s["to_real"] == "WORLDMAP" for s in seams_by[nm])
+        seams_by[nm] += [{"to_real": None, "kind": what, "note": "", "to_member": None, "place": place}
+                         for what, place in hometoml.places_out(raw)
+                         if not (listed and place == hometoml.place_said(hometoml.WORLDMAP))]
 
     entry_valid = plan.entry_name in nameset
     entry = plan.entry_name if entry_valid else (names[0] if names else None)
@@ -1676,8 +1691,8 @@ def render_graph(plan: CampaignPlan) -> str:
             out.append(f"    -> {oe['to']}" + (f" (entrance {oe['entrance']})" if oe["entrance"] is not None else "")
                        + (" [gated]" if oe["gated"] else ""))
         for s in n.seams:
-            tgt = s["to_member"] or ("WORLDMAP" if s["to_real"] == "WORLDMAP" else s["to_real"])
-            out.append(f"    ~> seam[{s['kind']}] -> {tgt}" + (f"  ({s['note']})" if s.get("note") else ""))
+            out.append((f"    ~> {s['place']} ({s['kind']})" if s.get("place") else f"    ~> seam[{s['kind']}] -> {leads_to(s)}")
+                       + (f"  ({s['note']})" if s.get("note") else ""))
         if not n.out_edges and not n.seams:
             out.append("    (no onward connections)")
         out.append("")

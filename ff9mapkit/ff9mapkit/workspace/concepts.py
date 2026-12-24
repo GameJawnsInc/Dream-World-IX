@@ -60,9 +60,10 @@ _CARDS = [
             "pure field-script data — it works on the stock engine.",
             ("encounters", "random battle")),
     Concept("campaign", "Campaign",
-            "Several fields forked together into one mod, with the doors between them hooked up so you can walk "
-            "from one screen to the next.",
-            "built with import-chain; a campaign chains fields.",
+            "Several fields in one mod, with doors between them so you can walk from one screen to the next: rooms "
+            "you made, screens forked from the game, or both.",
+            "a campaign.toml; a campaign chains fields. New campaign starts an empty one, import-chain forks a "
+            "stretch of the game into one.",
             ("campaigns",)),
     Concept("journey", "Journey",
             "A whole playable adventure — one or more campaigns strung together, chosen from a World Hub, with "
@@ -171,10 +172,11 @@ _CARDS = [
             "merged at build time by entity name; a field.toml with no scene sibling builds fine.",
             ("field.toml", "scene.toml", "scene toml", "field toml")),
     Concept("world-hub", "World Hub",
-            "A menu screen a New Game can land on that lists your installed journeys and warps the player into "
-            "the one they pick, setting up its story state.",
-            "generated with gen-hub.",
-            ("world hub", "hub")),
+            "The room where the player picks one of your stories, and comes back to. Its menu starts a story, goes on "
+            "with one where the player left it, and marks the finished ones; one save holds them all.",
+            "a room with a [[journey_menu]] beside a journeys.toml. A door, a menu row or a scene that leads to hub "
+            "or end takes the player back there.",
+            ("world hub", "hub", "journey menu")),
     Concept("overworld", "Overworld (world map)",
             "The big walkable world map between towns. The kit's world-* commands reshape its land, coastlines, "
             "encounters, and entrances.",

@@ -1509,6 +1509,14 @@
    "set_flag": {
     "kind": "flagpair",
     "text": "Set flag (name/idx, val)"
+   },
+   "warp": {
+    "kind": "optint",
+    "text": "Go to field"
+   },
+   "entrance": {
+    "kind": "optint",
+    "text": "Arrive at entrance"
    }
   },
   "form:dialogue": {

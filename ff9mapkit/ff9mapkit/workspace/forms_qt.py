@@ -7,8 +7,8 @@ editor. The renderer is thin; all parsing/validation stays in ``editor.forms`` (
 
 Mapping: BOOL -> QCheckBox, PRESET -> an editable QComboBox seeded with the archetype names (a custom
 string is still accepted), ENUM -> a non-editable QComboBox of its fixed words, FACING -> a number box
-with a compass beside it (:mod:`.facingdial`), everything else -> a
-QLineEdit. A catalog-backed field also gets a "Browse…"
+with a compass beside it (:mod:`.facingdial`), a whole number that takes a word too -> :class:`_WordBox`,
+everything else -> a QLineEdit. A catalog-backed field also gets a "Browse…"
 button wired to :class:`CatalogPicker`, which reuses the UI-agnostic ``infohub.browse`` spine (exactly
 like the tkinter editor's picker) so the two stay in lockstep.
 """
@@ -21,12 +21,12 @@ import math
 import re
 import threading
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QSize, Qt, Signal
 from PySide6.QtGui import QFontMetricsF, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QStyledItemDelegate, QTextEdit,
-    QToolButton, QVBoxLayout, QWhatsThis, QWidget,
+    QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter, QStyle, QStyledItemDelegate,
+    QStyleOptionComboBox, QTextEdit, QToolButton, QVBoxLayout, QWhatsThis, QWidget,
 )
 
 from . import concepts, facingdial, style, widgets
@@ -138,6 +138,66 @@ class _PickBox(QLineEdit):
         chrome = max(0, self.sizeHint().width() - 17 * x)      # QLineEdit's hint is 17 x's + its chrome
         text = min(fm.horizontalAdvance(self.placeholderText() or "x" * 10), 18 * x)
         return max(self.minimumSizeHint().width(), text + chrome)
+
+
+class _ExitWords(QAbstractListModel):
+    """The words of a :class:`_WordBox`. Its list SHOWS what a word does; the box is given the word (Qt fills an
+    editable combo from the EditRole of a row, and draws the list from the DisplayRole)."""
+
+    def __init__(self, field, parent):
+        super().__init__(parent)
+        labels = field.choice_labels or {}
+        self._rows = [(w, labels.get(w, w)) for w in field.choices]
+
+    def rowCount(self, parent=QModelIndex()):              # noqa: N802 (Qt override)
+        return 0 if parent.isValid() else len(self._rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if index.isValid() and role in (Qt.ItemDataRole.EditRole, Qt.ItemDataRole.DisplayRole):
+            return self._rows[index.row()][role == Qt.ItemDataRole.DisplayRole]
+        return None
+
+
+class _WordBox(QComboBox):
+    """A whole-number box that takes a word too (:attr:`forms.Field.choices` on an INT or OPTINT): the number is typed,
+    a word is typed or picked from the list. It stands where a line edit would, and answers like one."""
+
+    def __init__(self, field, current):
+        super().__init__()
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)      # Enter must not add the typed id to the list
+        self.setCompleter(None)
+        self.setModel(_ExitWords(field, self))
+        self.setCurrentIndex(-1)                                   # a new model selects its first row
+        self.setEditText(current)
+
+    def text(self) -> str:
+        return self.currentText()
+
+    def setText(self, text):                               # noqa: N802 (as QLineEdit has it)
+        self.setEditText(text)
+
+    def setPlaceholderText(self, text):                    # noqa: N802 (Qt override: the combo's own is for no row picked)
+        self.lineEdit().setPlaceholderText(text)
+
+    def placeholderText(self) -> str:                      # noqa: N802
+        return self.lineEdit().placeholderText()
+
+    def sizeHint(self):                                    # noqa: N802 (Qt override): the room a number box gives
+        s, opt = super().sizeHint(), QStyleOptionComboBox()        # its number, not just that of the longest word,
+        self.initStyleOption(opt)                                  # and the arrow beside it
+        arrow = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, opt,
+                                            QStyle.SubControl.SC_ComboBoxArrow, self).width()
+        return QSize(max(s.width(), self.lineEdit().sizeHint().width() + arrow), s.height())
+
+    def floor_width(self) -> int:
+        """The width below which a catalog row puts its button underneath (:class:`_PickRow`)."""
+        return super().sizeHint().width()
+
+    def showPopup(self):                                   # noqa: N802 (Qt override): as wide as what the words do
+        v = self.view()
+        v.setMinimumWidth(max(self.width(), v.sizeHintForColumn(0) + 28))
+        super().showPopup()
 
 
 class _PickRow(QWidget):
@@ -545,7 +605,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
         # an id-bearing field (e.g. the encounter battle scene) wants the picked entry's id, not its name.
         # The picker searches for the part of the box it can find (an item box "Potion, 5" -> Potion) and
         # its answer replaces only that part (Ether -> "Ether, 5"): forms.pick_query / forms.merge_pick
-        query = forms.pick_query(field.kind, getter())
+        query = forms.pick_query(field.kind, getter(), field.choices)
         if _is_model_scoped(field):
             # An ANIMATION picker is meaningless without the rig: "which clips can this block play" is a
             # question about the model the block WEARS, and that is a precedence (archetype/preset ->
@@ -609,7 +669,9 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             widget, setter = te, te.setPlainText
             getters[f.key] = lambda box=te: box.toPlainText().replace("\\n", "\n")
         else:
-            le = (_PickBox if f.catalog and pick is not None else QLineEdit)(str(values.get(f.key, "") or ""))
+            current = str(values.get(f.key, "") or "")
+            le = (_WordBox(f, current) if f.choices else
+                  (_PickBox if f.catalog and pick is not None else QLineEdit)(current))
             _ph = forms.placeholder_for(f)          # never promises a name the field's parser would refuse
             if _ph:
                 le.setPlaceholderText(_ph)
@@ -622,7 +684,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             # snap harness) hears the same button five times over.
             b.setAccessibleName(f"Browse {f.label}")
             b.clicked.connect(lambda _=False, ff=f, g=getters[f.key], st=setter: browse(ff, g, st))
-            if isinstance(widget, _PickBox):
+            if isinstance(widget, (_PickBox, _WordBox)):
                 v.addWidget(_PickRow(widget, b))       # Browse drops under the box when the column is narrow
             else:                                      # (a combo: the box has no placeholder to protect)
                 row = QHBoxLayout()
@@ -639,7 +701,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             b.clicked.connect(lambda _=False, ff=f, g=getters[f.key], st=setter: browse_file(ff, g, st))
             row.addWidget(b)
             v.addLayout(row)
-        elif short_numbers and f.kind in _SHORT_KINDS and isinstance(widget, QLineEdit):
+        elif short_numbers and f.kind in _SHORT_KINDS and isinstance(widget, (QLineEdit, _WordBox)):
             # AlignLeft is what keeps it short: an aligned widget is given its size hint, not the cell.
             # (A cap in px would have centred it in the cell, and would not hear the text-size dial.)
             v.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
@@ -740,7 +802,7 @@ def build_form(spec, values: dict, palette: dict, pick=None, wrap_width=DEFAULT_
             try:
                 v = forms._parse_field(f.kind, getters[f.key](), f.choices)
                 if v is None and f.kind == forms.INT:  # INT is the REQUIRED whole number (OPTINT may be blank)
-                    raise ValueError("a whole number is required here")
+                    raise ValueError(f"{forms.number_or(f.choices)} is required here")
             except ValueError as e:
                 n.setText(str(e))                       # a notice: its error state wears the mark
                 n.setProperty("state", "error")         # -> the notice[state=error] rule, at the body rung

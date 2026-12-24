@@ -34,6 +34,76 @@ def test_parse_laterlist_reads_rows_in_story_order():
             forms.parse_laterlist(bad)
 
 
+@pytest.mark.parametrize("text, rows", [
+    ("hub", [{"to": "hub"}]), (", hub, 2", [{"to": "hub", "entrance": 2}]), ("bells_down, end", [{"requires_flag": "bells_down", "to": "end"}]),
+    ("8721, hub, 3; End", [{"requires_flag": 8721, "to": "hub", "entrance": 3}, {"to": "End"}]),
+    ("hub, 2", [{"requires_flag": "hub", "to": 2}]),              # a flag may be called that: the place is the second word
+    ("hub, hub", [{"requires_flag": "hub", "to": "hub"}]),
+])
+def test_a_later_row_that_leads_home_needs_no_flag(text, rows):
+    assert forms.parse_laterlist(text) == rows and forms.format_laterlist(rows) == text
+
+
+@pytest.mark.parametrize("bad", [", hub, x", "a, b, hub", "worldmap", "bells_down, worldmap", "bells_down, hub, 1, 2", ", "])
+def test_a_later_row_with_a_word_that_is_no_place_is_refused(bad):
+    with pytest.raises(ValueError, match="flag, field id"):
+        forms.parse_laterlist(bad)
+
+
+def test_the_words_an_exit_takes_are_the_builds_own():
+    from ff9mapkit import hometoml
+    assert forms.HOME_WORDS == (hometoml.HUB, hometoml.END) and forms.GATEWAY_WORDS == forms.HOME_WORDS + (hometoml.WORLDMAP,)
+    assert set(forms.EXIT_LABELS) == set(forms.GATEWAY_WORDS) == set(hometoml._PLACES)
+    assert all(label.startswith(f"{w}: ") for w, label in forms.EXIT_LABELS.items())
+
+
+_EXITS = [(forms.GATEWAY_SPEC, "to", forms.GATEWAY_WORDS), (forms.CUTSCENE_SPEC, "then_warp", forms.HOME_WORDS),
+          (forms.CHOICE_OPTION_SPEC, "warp", forms.HOME_WORDS)]
+
+
+@pytest.mark.parametrize("spec, key, words", _EXITS)
+def test_an_exit_takes_a_word_in_place_of_a_field_id(spec, key, words):
+    f = next(f for f in spec if f.key == key)
+    assert f.choices == words and set(words) <= set(f.choice_labels) and forms.wants_id(f)
+    for value in (*words, "HUB", 4201):
+        values = forms.entity_to_values(spec, {key: value})
+        assert values[key] == str(value) and forms.build_entity(spec, values)[key] == value
+    assert forms.build_entity(spec, {key: " hub "})[key] == "hub"
+    if key != "to":                                                        # a door must lead somewhere
+        assert key not in forms.build_entity(spec, {key: "  "})
+
+
+@pytest.mark.parametrize("spec, key, words", _EXITS)
+def test_a_word_that_is_none_names_the_ones_there_are(spec, key, words):
+    says = r"expected a whole number, " + ("hub, end or worldmap" if len(words) == 3 else "hub or end") + ", got 'the docks'"
+    with pytest.raises(ValueError, match=says):
+        forms.build_entity(spec, {key: "the docks"})
+    if key != "to":
+        with pytest.raises(ValueError, match=", got 'worldmap'"):           # only a door leads there with the bare word
+            forms.build_entity(spec, {key: "worldmap"})
+
+
+def test_the_other_number_boxes_take_a_number_and_no_word():
+    with pytest.raises(ValueError, match="^Entrance: expected a whole number, got 'hub'$"):
+        forms.build_entity(forms.GATEWAY_SPEC, {"to": "hub", "entrance": "hub"})
+    with pytest.raises(ValueError, match="^To field id: a whole number, hub, end or worldmap is required$"):
+        forms.build_entity(forms.GATEWAY_SPEC, {"to": ""})
+
+
+def test_a_row_of_a_menu_says_where_it_leads():
+    said = lambda **o: forms.option_summary({"text": "Go", **o})                          # noqa: E731
+    assert said() == "Go" and said(warp=4201) == "Go  [to field 4201]" and said(warp="hub", gil=-5) == "Go  [-5g, to the hub]"
+    assert said(warp="end") == "Go  [to the hub, with the story finished]"
+    assert said(worldmap={"arrive": [0, 0]}) == "Go  [to the world map]" and said(journey="town") == "Go  [the story 'town']"
+    assert forms.option_summary({"journey": "town"}) == "the story 'town'" and forms.option_summary({}) == "(no text)"
+    assert [forms.option_leads(o) for o in ({}, {"warp": 5}, {"worldmap": {}})] == [None, 5, "worldmap"]
+
+
+def test_browse_does_not_search_for_a_word_in_place_of_an_id():
+    assert forms.pick_query(forms.OPTINT, " Hub", forms.HOME_WORDS) == "" and forms.pick_query(forms.OPTINT, "hub") == "hub"
+    assert forms.pick_query(forms.OPTINT, "Dali", forms.HOME_WORDS) == "Dali"
+
+
 def test_a_later_row_the_form_cannot_show_is_named_not_dropped():
     """A hand-typed row without its `to`: opening the form says which field holds what. It must not come up blank,
     or the next save would delete the row."""

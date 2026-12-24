@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from ff9mapkit import build, campaign, home, hometoml, journey
+from ff9mapkit import build, campaign, home, hometoml, infohub, journey
 from ff9mapkit.cli import main
 from ff9mapkit.content.behavior import TIMER_DISARM
 
@@ -484,6 +484,55 @@ def test_a_story_that_nobody_can_leave(tmp_path):
     _aerie(tmp_path, extra={"YARD": SAVE})
     p.write_text(p.read_text(encoding="utf-8").replace("\n\n[[journey]]", "\nsavepoints = false\n\n[[journey]]"), encoding="utf-8")
     assert len(said()) == 1
+
+
+# ---------------------------------------------------------------- what the app and the graph of rooms say of them
+@pytest.mark.parametrize("value, says", [
+    ("hub", "the hub"), (" END ", "the hub, with the story finished"), ("WorldMap", "the world map"), ("the docks", ""),
+    (4201, ""), (None, ""), ("4201", ""),
+])
+def test_a_place_without_a_field_id_has_a_name(value, says):
+    assert hometoml.place_said(value) == says
+
+
+def test_the_places_a_room_leads_to_besides_other_rooms():
+    raw = {"gateway": [{"to": 6001, "later": [{"to": "end"}, {"to": "hub"}]}, {"to": "HUB"}, {"to": "worldmap"}, {"to": "worldmap"},
+                       {"to": "hub", "ate": True}],
+           "choice": [{"options": [{"warp": "hub"}, {"warp": 6001}, {"worldmap": {"arrive": [0, 0]}}, {}]}],
+           "ate": {"options": [{"warp": "end"}]}, "cutscene": [{"then_warp": "end"}, {"then_warp": 6001}],
+           "ladder": [{"top_action": "worldmap"}, {"top_action": "field", "top_field": "hub"}], "platform": [{"warp_to": "hub"}]}
+    over = "the hub, with the story finished"
+    assert hometoml.places_out(raw) == [("door", over), ("door", "the hub"), ("menu", "the hub"), ("menu", over), ("scene", over),
+                                        ("door", "the world map"), ("menu", "the world map"), ("ladder", "the world map")]
+    assert hometoml.places_out({"ferry": [{"destination": [{}]}]}) == [("menu", "the world map")]
+    assert hometoml.places_out({"gateway": [{"to": 1}, {}, 5], "choice": {}, "cutscene": 3, "ladder": [{"top_action": "floor"}]}) == []
+
+
+def test_the_graph_of_rooms_shows_the_ways_home(tmp_path, capsys):
+    """...so a last room is no dead end there, and the Map says that it leads out."""
+    rooms = {"YARD": '\n[[gateway]]\nto = "worldmap"\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n' + DOOR.format('"hub"', 0)}
+    _aerie(tmp_path, extra=rooms | {"HALL": SCENE})
+    plan = campaign.load_campaign(tmp_path / "aerie" / "campaign.toml")
+    g = campaign.campaign_graph(plan)
+    leads = {n.name: [(s["kind"], campaign.leads_to(s)) for s in n.seams] for n in g.nodes}
+    assert leads == {"LIFT": [], "YARD": [("door", "the hub"), ("door", "the world map")],
+                     "HALL": [("scene", "the hub, with the story finished")]}
+    assert g.by_name["HALL"].out_edges == [] and g.dead_ends == ["LIFT"]
+    card = infohub.detail(next(e for e in infohub.browse("HALL", kinds=["field"], campaign_context=plan)), campaign_context=plan)
+    assert ("scene", "-> the hub, with the story finished") in card.facts and "dead_end" not in dict(card.facts)
+    main(["lint-campaign", str(tmp_path / "aerie" / "campaign.toml"), "--graph"])
+    out = capsys.readouterr().out
+    assert "    ~> the hub (door)\n    ~> the world map (door)\n" in out and "    ~> the hub, with the story finished (scene)\n" in out
+
+
+def test_a_way_out_that_the_campaigns_file_lists_is_shown_once(tmp_path):
+    """A forked room's exit to the world map stands as a ``[[seam]]`` row with the note of the fork."""
+    _aerie(tmp_path, extra={"YARD": '\n[[gateway]]\nto = "worldmap"\nzone = [[0, 0], [9, 0], [9, 9], [0, 9]]\n' + DOOR.format('"hub"', 0)})
+    p = tmp_path / "aerie" / "campaign.toml"
+    p.write_text(p.read_text(encoding="utf-8") + '\n[[seam]]\nfrom = "YARD"\nto_real = "WORLDMAP"\nkind = "overworld"\nnote = "the gate"\n',
+                 encoding="utf-8")
+    node = campaign.campaign_graph(campaign.load_campaign(p)).by_name["YARD"]
+    assert [(s["kind"], campaign.leads_to(s), s["note"]) for s in node.seams] == [("overworld", "WORLDMAP", "the gate"), ("door", "the hub", "")]
 
 
 def _plan(path) -> str:

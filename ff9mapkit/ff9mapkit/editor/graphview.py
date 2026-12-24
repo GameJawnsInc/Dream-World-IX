@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .. import campaign
+
 
 @dataclass
 class LaidNode:
@@ -144,9 +146,8 @@ def compute_layout(graph, *, node_w=160, node_h=50, hgap=38, vgap=72, margin=30,
     for n in graph.nodes:
         a = laid[n.name]
         for i, s in enumerate(n.seams):
-            tgt = s.get("to_member") or ("WORLDMAP" if s.get("to_real") == "WORLDMAP" else s.get("to_real"))
             sy = a.cy + (i - (len(n.seams) - 1) / 2) * 18
-            seams.append(LaidSeam(frm=n.name, label=f"{s.get('kind')} -> {tgt}",
+            seams.append(LaidSeam(frm=n.name, label=f"{s.get('kind')} -> {campaign.leads_to(s)}",
                                   nx=a.x + a.w, ny=sy, x=a.x + a.w + seam_gap, y=sy))
 
     nlev = max(levels) + 1
@@ -306,7 +307,6 @@ class GraphView:
 
 def _smoke():
     """Headless-ish self-test: pure layout asserts (no display) + a Tk render+click if a display exists."""
-    from .. import campaign
     M = campaign.Member
     members = [M(300, 30100, "ENT", "borrow", 11, "", "ENT/ent.field.toml", False),
                M(301, 30101, "COR", "borrow", 11, "", "COR/cor.field.toml", False),

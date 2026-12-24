@@ -56,7 +56,7 @@ npc = "bob"
 prompt = "Open the gate?"
 [[choice.options]]
 text = "Yes"
-warp = 4003
+party_add = ["vivi"]
 [[choice.options]]
 text = "No"
 '''
@@ -256,14 +256,14 @@ def test_the_journey_writer_refuses_a_protected_or_broken_hub(win, tmp_path, mon
 
 # ------------------------------------------------------------------ the review of batch 2
 def test_an_option_fold_keeps_the_keys_its_form_does_not_show(win, app):
-    """The fold replaced the whole option dict: a warp (not on the form) vanished on the next boundary."""
+    """The fold replaced the whole option dict: a party add (not on the form) vanished on the next boundary."""
     from ff9mapkit.editor import forms
-    assert "warp" not in {f.key for f in forms.CHOICE_OPTION_SPEC}, "fixture: warp must be off the form"
+    assert "party_add" not in {f.key for f in forms.CHOICE_OPTION_SPEC}, "fixture: party_add must be off the form"
     _select(win, app, "choice:0")
     _option_text_box(win, "Yes").setText("Go")
     assert win._save_all() is True
     opt = win._doc(_M).data["choice"][0]["options"][0]
-    assert opt["text"] == "Go" and opt["warp"] == 4003
+    assert opt["text"] == "Go" and opt["party_add"] == ["vivi"]
 
 
 def _footer_save(win):

@@ -11400,18 +11400,18 @@ class Workspace(QMainWindow):
                 self._fold_error = [fb.Problem(fb.ERROR, str(e))]
                 self._show_problems(fb.Verdict(fb.ERROR, "Bad option"), list(self._fold_error))
                 return False
-            if not opt.get("text"):
+            tgt = ensure_opts()[r]
+            if not (opt.get("text") or tgt.get("journey")):      # a story's row shows the story's name
                 self._fold_error = [fb.Problem(fb.ERROR, "An option needs text (the menu row shown).")]
                 self._show_problems(fb.Verdict(fb.ERROR, "Bad option"), list(self._fold_error))
                 return False
-            tgt = ensure_opts()[r]                 # IN PLACE: keys the form does not show (a warp, an
-            for f in forms.CHOICE_OPTION_SPEC:     # entrance, a party add) stay, as the header fold keeps
-                tgt.pop(f.key, None)               # its own -- replacing the dict dropped them
-            tgt.update(opt)
+            for f in forms.CHOICE_OPTION_SPEC:     # IN PLACE: keys the form does not show (a landing on the
+                tgt.pop(f.key, None)               # world map, a party add) stay, as the header fold keeps
+            tgt.update(opt)                        # its own -- replacing the dict dropped them
             st["mounted"] = vals
             it = opts_list.item(r)
             if it is not None:
-                it.setText(forms.option_summary(opt))
+                it.setText(forms.option_summary(tgt))
             self._touch(member)
             self._checkpoint(member, "edit choice option", f"choice:{idx}")
             return True
@@ -12763,8 +12763,8 @@ class Workspace(QMainWindow):
             lines.append("← reached from: " + ", ".join(
                 self._goto_link(ie["frm"]) + (" (gated)" if ie.get("gated") else "") for ie in node.in_edges))
         for s in node.seams:
-            tgt = s.get("to_member") or s.get("to_real") or "?"
-            lines.append(f"⇢ seam ({_esc(s.get('kind', ''))}): "
+            kind, tgt = _esc(s.get("kind", "")), C.leads_to(s)
+            lines.append((f"⇢ {kind}: " if s.get("place") else f"⇢ seam ({kind}): ")
                          + (self._goto_link(tgt) if s.get("to_member") else _esc(tgt)))
         if not node.reachable and not node.is_entry:
             # error_text: text, not the hue. say=: the words alone read as a plain fact under CONNECTIONS, and the
@@ -13159,8 +13159,11 @@ class Workspace(QMainWindow):
                 out.append(m(f"“{_esc(_snip(e['dialogue']))}”"))
             return out + self._gate_lines(e, data)
         if section == "gateway":
+            from .. import hometoml
             dest, broken = self._resolve_dest(e.get("to"))
             out = ["gateway → " + dest]
+            if hometoml.way_home(e.get("to")):
+                out.append(m("shut while the story is played without its hub"))
             if e.get("entrance") is not None:
                 out.append(m(f"entrance: {_esc(e['entrance'])}"))
             from .. import flags as _flags
@@ -13225,6 +13228,8 @@ class Workspace(QMainWindow):
         if section == "choice":
             out = [f"choice: “{_esc(_snip(e.get('prompt', '')))}”",
                    m(f"{len(e.get('options', []) or [])} option(s)")]
+            out += [f"“{_esc(_snip(o.get('text') or '', 28))}” → {self._resolve_dest(forms.option_leads(o))[0]}"
+                    for o in e.get("options") or [] if isinstance(o, dict) and forms.option_leads(o) is not None]
             if e.get("npc"):
                 if not (data is not None and fieldrefs.row_named(data, "npc", e["npc"]) is not None):
                     out.append(m(f"on NPC: {_esc(e['npc'])}"))
@@ -13325,6 +13330,8 @@ class Workspace(QMainWindow):
                 out.append(self._muted(f"once: {str(b.get('once', True)).lower()}"))
                 if steps:
                     out.append(self._muted(f"first: {_esc(forms.step_summary(steps[0]))}"))
+                if b.get("then_warp") is not None:
+                    out.append(f"then → {self._resolve_dest(b['then_warp'])[0]}")
             return out
         if key == "player" and isinstance(data, dict):
             return self._player_lines(data, member)
@@ -13714,7 +13721,11 @@ class Workspace(QMainWindow):
     def _resolve_dest(self, to):
         """A gateway's destination id -> (display html, broken?). A campaign member -> a clickable name; a
         real FF9 field -> its (shortened) FBG folder; otherwise it's dangling (a warning). Coerces ``to`` to an int
-        once so the member / real-field / dangling branches agree (a hand-edited toml may hold a string)."""
+        once so the member / real-field / dangling branches agree (a hand-edited toml may hold a string). A word
+        that stands for a place without a field id ("hub", "worldmap") -> the place."""
+        from .. import hometoml
+        if place := hometoml.place_said(to):
+            return place, False
         raw = to
         try:
             to = int(to)
