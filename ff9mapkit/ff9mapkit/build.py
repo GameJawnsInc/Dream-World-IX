@@ -255,6 +255,9 @@ def _toml_hint(text: str, err) -> str | None:
     part" at the line where the ``{`` opened, which reads as if that line's key were wrong."""
     import re
     ln = getattr(err, "lineno", None)
+    if not ln:                                  # Python before 3.14 names the line only in the message
+        said = re.search(r"\(at line (\d+), column \d+\)", str(err))
+        ln = int(said[1]) if said else None
     if not ln:
         return None
     lines = text.splitlines()
