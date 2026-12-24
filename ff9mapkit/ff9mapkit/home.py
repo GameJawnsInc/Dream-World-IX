@@ -167,14 +167,22 @@ class Clears:
 
 @dataclass(frozen=True)
 class Place:
-    """What one room's build knows of its story and of the home hub. ``None`` in its stead = a room of no story."""
-    hub: "int | None"                # the hub's field id. None: the story's campaign is played by itself, no hub lists it
+    """What one room's build knows of its story and of the home hub. ``None`` in its stead = there is neither."""
+    hub: "int | None"                # the hub's field id; None = there is none
     stories: tuple = ()              # every Story of the hub, in its order
     story: "Story | None" = None     # the one this room is in; None for the hub room itself, and for a room of none
     first: bool = False              # the room the story starts in: it applies the card
+    alone: "Card | None" = None      # the card of a story that no hub starts, for its first room to apply
     adopt: bool = False              # New Game goes straight into this room, with the hub installed beside it: the story
     #                                  counts as picked there, so the player can go home from it like from any other
     texts: dict = field(default_factory=dict, compare=False)   # the words of the menu and the way home (:data:`WORDS`)
+    others: tuple = ()               # the rows of the file that are no stories, for a menu that lists all of them:
+    #                                  ((row number, id, the [[choice]] option), ...)
+    absent: tuple = ()               # the ids of the stories whose campaign is not there yet
+    wrong: str = ""                  # why the hub of the file can't be read, so that nothing can be offered here
+
+    def story_named(self, sid) -> "Story | None":
+        return next((s for s in self.stories if s.id == sid), None)
 
 
 # ---------------------------------------------------------------- the pieces
@@ -263,16 +271,19 @@ def _in(rec: Record) -> bytes:
 
 
 # ---------------------------------------------------------------- a room of a story
+def alone_body(place: Place) -> bytes:
+    """The very top of Main_Init, in the first room of a story that no hub starts: its card, once per save."""
+    return _startup.once_body(card_body(place.alone), _flags.JOURNEY_START_FLAG) if place.alone is not None else b""
+
+
 def room_body(place: Place, room_id: int) -> bytes:
-    """The very top of Main_Init, in every room of a story: remember that the player is here. In the first room it also
-    starts the story when the hub asks for that, and once per save when the player gets there without the hub: a New Game
-    straight into it, so there is nothing yet to clear. A room built at an id that is not the story's (a test slot) gets
-    nothing: it would be recorded as the place to come back to."""
+    """The very top of Main_Init, in every room of a hub's story: remember that the player is here. In the first room it
+    also starts the story when the hub asks for that, and once per save when the player gets there without the hub: a New
+    Game straight into it, so there is nothing yet to clear. A room built at an id that is not the story's (a test slot)
+    gets nothing: it would be recorded as the place to come back to."""
     story = place.story
-    if story is None or not story.has_room(room_id):
+    if story is None or place.hub is None or not story.has_room(room_id):
         return b""
-    if place.hub is None:
-        return _startup.once_body(card_body(story.card), _flags.JOURNEY_START_FLAG) if place.first else b""
     rec, out = story.record, b""
     if place.first:
         alone = card_body(story.card)
@@ -311,9 +322,10 @@ def _fade_out() -> bytes:
     return opcodes.fade_filter(*_event.WARP_FADE) + opcodes.wait(25)
 
 
-def begin_body(story: Story) -> bytes:
-    """Go to the story's first room and let it start: the first time, and again."""
-    return (keep_body(HOME) + _region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
+def begin_body(story: Story, before: bytes = b"") -> bytes:
+    """Go to the story's first room and let it start: the first time, and again. ``before`` = what this room has to do
+    whenever the player leaves it."""
+    return (before + keep_body(HOME) + _region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, story.record.here)
             + _event.warp(story.entry, story.entrance, fade=True))
 
@@ -326,13 +338,13 @@ def _gone(story: Story) -> bytes:
     return bytes([_region.EXPR_OP]) + _exprasm.assemble(f"{inside} B_NOT B_EXPR_END")
 
 
-def continue_body(story: Story) -> bytes:
+def continue_body(story: Story, before: bytes = b"") -> bytes:
     """Go back to the room the player left, by the entrance they came in by, with the party and the beat of then. A
     room that is not there any more leads to the story's first one: ``Field()`` to it would be a black screen."""
     rec = story.record
     back = _region.if_block(_gone(story), _region.set_var(_region.GLOB_UINT16, rec.room, story.entry)
                             + _region.set_var(_region.GLOB_INT16, rec.entrance, story.entrance)) if story.rooms else b""
-    return (_fade_out() + back + keep_body(HOME) + give_back_body(rec)
+    return (before + _fade_out() + back + keep_body(HOME) + give_back_body(rec)
             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
             + _set(f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]", f"Global.Int16[{rec.entrance}]")
             + opcodes.run_sound_code(*_event.WARP_SOUND) + _region.field_to_var(_region.GLOB_UINT16, rec.room))
@@ -345,19 +357,20 @@ def ask_body(win: dict, text_id: int, bodies, *, window: int = 1, flags: int = 1
             + _choice.switch_on_choice(bodies))
 
 
-def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None) -> bytes:
+def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None,
+              before: bytes = b"") -> bytes:
     """What the hub's menu does when the player picks ``story``. ``windows`` = :func:`pick_windows` for it, ``text_ids``
-    = where each of them landed in the room's text. It opens windows of its own, so a menu has to dispatch it with
-    :func:`ff9mapkit.content.choice.switch_on_choice`."""
+    = where each of them landed in the room's text, ``before`` as in :func:`begin_body`. It opens windows of its own, so
+    a menu has to dispatch it with :func:`ff9mapkit.content.choice.switch_on_choice`."""
     def ask(name, bodies):
         return ask_body(windows[name], text_ids[name], bodies, window=window, flags=flags, actor=actor)
-    begin = begin_body(story)
+    begin = begin_body(story, before)
     first_time = ask("begin", [begin, b""]) if "begin" in windows else begin
     if not story.resume:
         return first_time
     again = [ask("again", [begin, b""])] if story.start_over else []
     return _region.if_else(_region.cond_truthy(_region.GLOB_BOOL, story.record.under_way),
-                           ask("continue", [continue_body(story), *again, b""]), first_time)
+                           ask("continue", [continue_body(story, before), *again, b""]), first_time)
 
 
 # ---------------------------------------------------------------- the way home from a save point
@@ -375,7 +388,7 @@ WORDS = {
     "continue": "Continue",
     "start_over": "Start over",
     "not_now": "Not now",
-    "again": "Begin it again from the start? Your place in it is lost.\nItems, gil and levels stay with you.",
+    "again": "Begin it again from the start?\nYour place in it is lost.\nItems, gil and levels stay with you.",
     "yes": "Yes, start over",
     "no": "No",
     "finished": " (finished)",

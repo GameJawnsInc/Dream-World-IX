@@ -46,7 +46,8 @@ ff9mapkit build my_room.field.toml --out dist --mod-name MyMod --author you
 [`[startup]`](#startup--assert-the-story-beat-preset-state-at-field-entry) ·
 [`[[on_entry]]`](#on_entry--fire-a-beat-on-field-entry-gated-once) ·
 [`[party]`](#party--addremove-party-members-at-field-entry) ·
-[`[cutscene]`](#cutscene--cutscene-optional)
+[`[cutscene]`](#cutscene--cutscene-optional) ·
+[`[journey_menu]`](#journey_menu-optional-repeatable--the-menu-of-a-hub)
 
 **Items & shops** —
 [`[[playable]]`](#playable--a-brand-new-custom-playable-character) ·
@@ -2782,8 +2783,11 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].set_flags` | *(optional)* several story bits at once, set or cleared: `[{ flag = <index\|name>, value = 0\|1 }, …]` (a bed that ends the night sets the morning's flag and clears the night's). `set_flag` takes one. |
 | `options[].mechanism` | *(optional)* a `[[mechanism]]` **name** — picking this row pulls that lever (after the row's flag and item writes, before any warp). |
 | `options[].rename` | *(optional)* a character — a canon name (`"vivi"`, `"dagger"`…) or an id, custom `12`–`63` included — whose **rename screen** this row opens, starting from the current name, then returns here. Stock's own renamer sequence (Daguerreo's `Wait(5); Menu(1, 12 + id); Wait(10)`); a custom character's screen shows its `[[playable]]` `profile` and `rename_art`. |
-| `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to** — the World-Hub journey destination the choice launches. |
+| `options[].warp` | *(optional)* a **field id** (a positive int) this row **warps to**. |
 | `options[].set_scenario` | *(optional)* a ScenarioCounter value (`0`–`32767`) set alongside the `warp` (seed the destination's story beat as you enter it). |
+| `options[].set_words` | *(optional)* 16-bit words of the save to write: `[{ byte = <0–2046>, value = <0–65535> }, …]`. |
+| `options[].party_add` / `party_remove` | *(optional)* who joins and who leaves the party: a list of names or ids, as in `[party]`. |
+| `options[].journey` | *(optional)* the `id` of a `[[journey]]`: this row stands for that story of the hub. See [`[journey_menu]`](#journey_menu-optional-repeatable--the-menu-of-a-hub). |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |
 | `options[].recall` | *(optional)* a `[[numeric_input]]` **name** — re-loads `[NUMB=0]` from that input's **saved result** before this row's `reply`. Required on any row that renders the number at a *later* time than the input itself: slot 0 is transient display state shared by every stepper's echo, so without `recall` a readback row shows whatever number was displayed last (possibly another stepper's). |
 | `options[].values` | *(optional)* a list of up to 8 `"expr:<RPN tokens>"` sources (e.g. `values = ["expr:const(1)"]`); value *i* is published to `gMesValue` slot *i* before the `reply` opens, so the reply can show it with `[NUMB=i]` or pick a `[[text_table]]` row with `[TEXT=<bank>,i]`. |
@@ -2800,6 +2804,11 @@ text = "Leave it."                     # non-destructive: press again to retry (
 branch) still uses the **absolute** index. The kit emits the `EnableDialogChoices` opcode + a
 `[PCHC]`/`[PCHM]` text tag (Memoria `Dialog.SetupChoose`); a plain choice with none of these set is
 byte-identical to before. Grounded + in-engine-probe-verified against the field-100 ATE menu.
+
+> **Engine limitation (16 rows):** the game reads which rows to show from 16 bits. A menu that can leave rows out
+> (`disabled`, `requires_flag`, `requires_flag_clear`) can't have more than 16 rows; the build refuses it. A menu that
+> always shows every row has no such limit, but the window doesn't scroll: about 12 lines fit on the screen, the question
+> included.
 
 > **Engine limitation (default + disable don't combine):** `default` and `cancel` work on their own,
 > and `disabled` works on its own. But a `default` that sits **at or after** a `disabled` row is **not
@@ -2846,6 +2855,53 @@ disappears** — the consuming option removes the region (no leftover interactio
 won't re-create it on later visits while the flag is set. (Want an "it won't budge" message instead?
 Add an `[[event]]` on the same spot gated `requires_flag = 8720`. Not a second `[[choice]]`: of two menus on one spot the one
 written last is asked first, open or shut, and the lever would never answer.)
+
+---
+
+## `[journey_menu]` (optional, repeatable) — the menu of a hub
+
+A **hub** is the room where the player picks one of your stories, and comes back to. This table gives the room its menu: a
+row for each `[[journey]]` of the `journeys.toml`. Put that file beside the room's own file, or one or two folders up.
+[JOURNEYS.md](JOURNEYS.md) says what goes into it, and how a campaign says how its story starts.
+
+```toml
+[[npc]]
+name = "Narrator"
+preset = "vivi"
+pos = [0, -400]
+
+[journey_menu]
+npc = "Narrator"                                   # talk to them to open the menu
+# prompt   = "Kupo! Which journey will you take?"  # these three are what you get without them
+# stay     = "Stay here, kupo..."                  # the last row: nothing happens, and Cancel picks it
+# journeys = ["highgale", "village"]               # only these, in this order (default: all of them)
+```
+
+What a pick does depends on the story:
+
+| the story | its row |
+|---|---|
+| not begun yet | begins it. With a `blurb` on the campaign's card, that text comes first, with *Begin* and *Not now*. |
+| under way | *Continue* goes back to the room the player left, by the same way in, with the party and the story point they had. *Start over* asks once more and then begins it again. |
+| ended | the name has "(finished)" behind it. The player can still continue it or start it over. |
+| `resume = false` on its card | begins it anew at every pick. A story made of the game's own rooms does so unless you say otherwise. |
+| a row with an `entry` | goes to that room with the start its row describes, at every pick. |
+
+| key | meaning |
+|---|---|
+| `npc` / `zone` / `trigger` / `bubble` / `once` / `flag` / `requires_flag` / `requires_flag_clear` | who or what opens the menu, and when: as on a `[[choice]]`. |
+| `prompt` / `stay` | the question, and the last row. |
+| `journeys` | a list of `id`s. Without it the menu has every journey of the file, in the file's order. |
+| `speaker` / `tail` / `style` / `window` / `window_pos` / `box` / `actor` / `instant` | the look of the window, as on a `[[choice]]`. The questions that a pick asks look the same. |
+
+- **More than one menu:** write `[[journey_menu]]` with two brackets, each with its own `npc` or `zone` and a `journeys`
+  list. That makes one door or one painting per story, for example.
+- **Rows of your own among them:** write a `[[choice]]` instead. `journey = "highgale"` on a row stands for the story.
+  Such a row can have its own `text`, a `requires_flag` or a `requires_flag_clear`, and nothing else.
+- **Any room that is in no story can have this menu**, not only the hub: a moogle in a town, for example. The player
+  comes back to the hub whichever room they set out from. A room of a story can't have one.
+- **"(finished)" takes a second row for each story**, and the game only reads 16. So a menu shows it for up to 7 stories.
+  Past that `lint` says so, and the names stay plain.
 
 ---
 

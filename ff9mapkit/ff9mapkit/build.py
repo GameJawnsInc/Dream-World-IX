@@ -85,6 +85,7 @@ from . import eventanim as _eventanim
 from . import fileformat as _fileformat     # the format = N line: a newer file is refused, an older one upgraded
 from . import flags as _flags
 from . import home as _home
+from . import hometoml as _hometoml
 from . import items as _items
 from . import itemstats as _itemstats
 from .content import itemdata as _itemdata
@@ -436,6 +437,10 @@ class FieldProject:
         raw = _merge_scene(base, scene) if scene is not None else base
         if _load_instrument is not None:
             raw = _load_instrument(raw)
+        project = cls(raw, p.parent, toml_path=p, place=home)
+        # [journey_menu] and `journey` rows -> [[choice]] (hometoml): before the names below, since such a menu may
+        # be gated by one like any other
+        _hometoml.desugar(raw, lambda: project.home)
         # Resolve named flag references (a [[flag]] table + optional campaign-level `flag_names`) to
         # integer indices BEFORE any int() reads them. A project with no named flags is left unchanged
         # (numeric flags pass through), so single-field builds stay byte-identical.
@@ -447,7 +452,7 @@ class FieldProject:
         # [household] -> [behavior]/[[npc]]/[[prop]]/[[marker]]/[[choice]] (content.household): the sims
         # life sim; owns the behavior table exactly as [siege] does.
         _household.desugar(raw)
-        return cls(raw, p.parent, toml_path=p, place=home)
+        return project
 
     # convenience accessors
     @property
@@ -3049,6 +3054,7 @@ def validate(project: FieldProject) -> list[str]:
         if "verbatim_eb" in project.raw:
             problems.append("[siege] is not supported on a verbatim fork -- it synthesizes "
                             "the field's whole behavior layer")
+    problems += project.raw.get(_hometoml.ERRORS) or []    # [journey_menu] and `journey` rows
     # [household] (content.household): validated against the surface the author WROTE; the desugared
     # blocks get the full downstream validation for free.
     problems += _household.problems(project.raw)
@@ -3277,6 +3283,10 @@ def validate(project: FieldProject) -> list[str]:
                                 f"(-1 = last row)")
             if all(o.get("disabled") for o in opts):
                 problems.append(f"[[choice]] #{c} has every option disabled (nothing selectable)")
+            if n > _choice.MASK_ROWS and _choice.can_hide(opts):
+                problems.append(f"[[choice]] #{c} has {n} rows and can leave some of them out (disabled, requires_flag). "
+                                f"The game never shows the rows after the first {_choice.MASK_ROWS} of such a menu. "
+                                f"Split it into two menus.")
             for oi, o in enumerate(opts):
                 # `entrance` rides a warp row (event.warp writes D8:2 before the Field()) -- it was
                 # consumed by the emitter but invisible to the schema harvest until this probe
@@ -3624,6 +3634,10 @@ def validate(project: FieldProject) -> list[str]:
     # (collect_text), so probing the presentation keys here would harvest them as accepted-but-inert.
     _ate_block = project.raw.get("ate")
     if isinstance(_ate_block, dict):
+        _ate_rows = [o for o in _ate_block.get("options", []) or [] if isinstance(o, dict)]
+        if len(_ate_rows) > _choice.MASK_ROWS and _choice.can_hide(_ate_rows):
+            problems.append(f"[ate] has {len(_ate_rows)} rows and can leave some of them out (disabled, requires_flag). "
+                            f"The game never shows the rows after the first {_choice.MASK_ROWS} of such a menu.")
         for oi, o in enumerate(_ate_block.get("options", []) or []):
             if isinstance(o, dict):
                 _check_window_attrs(f"[ate] option {oi}", o, allow_dim=False,
@@ -3838,7 +3852,7 @@ def validate(project: FieldProject) -> list[str]:
                                     f"the script that generates it)")
         except Exception as e:
             problems.append(f"[[mint]] #{i}: {e}")
-    return problems
+    return [_hometoml.as_written(project.raw, p) for p in problems]
 
 
 def cutscene_once_flag_problems(project, names=None, pair="[cutscene] #{} and #{}") -> list[str]:
@@ -3916,6 +3930,11 @@ _VERBATIM_IGNORED_BLOCKS = {
 
 
 def lint_logic(project: FieldProject) -> list[str]:
+    """What :func:`_lint_logic` finds, in the words of the file: a ``[journey_menu]`` is compiled as a ``[[choice]]``."""
+    return [_hometoml.as_written(project.raw, note) for note in _lint_logic(project)]
+
+
+def _lint_logic(project: FieldProject) -> list[str]:
     """Story/flag sanity checks on the merged project -- catch logic/content that silently can't work as rooms
     grow. Advisory (returned as build warnings; the `lint` CLI exits non-zero on any). Checks:
       * synthesize-path content authored on a VERBATIM fork (silently dropped -- the donor's real .eb runs);
@@ -3924,7 +3943,15 @@ def lint_logic(project: FieldProject) -> list[str]:
       * two solid rows standing closer than their collision reaches allow (:mod:`ff9mapkit.crowding`);
       * duplicate entity names (the scene<->field merge key would be ambiguous)."""
     raw = project.raw
-    out = []
+    out = list(raw.get(_hometoml.NOTES) or [])             # [journey_menu] and `journey` rows
+    menus_of: dict = {}
+    for c, ch in enumerate(raw.get("choice", []) or []):
+        if isinstance(ch, dict) and ch.get("npc"):
+            menus_of.setdefault(ch["npc"], []).append(f"[[choice]] #{c}")
+    for who, mine in menus_of.items():
+        if len(mine) > 1:
+            out.append(f"NPC {who!r} has {len(mine)} menus ({', '.join(mine)}): only {mine[-1]} opens when the player "
+                       f"talks to them. Put the rows into one, or give the other to somebody else.")
     for j, ev in enumerate(raw.get("event", []) or []):
         if ev.get("message") == "..." and not (ev.get("received") and "give_item" in ev):
             out.append(f"[[event]] {ev.get('name') or '#' + str(j)}: message is still the drawn-zone "
@@ -8342,17 +8369,58 @@ def _apply_journey_start(project: FieldProject, eb: bytes) -> bytes:
 
 
 def _apply_home(project: FieldProject, eb: bytes) -> bytes:
-    """A room of a story remembers that the player is in it, and the first one starts the story; the hub puts away the
-    story the player comes from (:mod:`ff9mapkit.home`). At the very top of Main_Init, like the start above. A room of
-    no story -> unchanged (byte-identical)."""
+    """A room of a story remembers that the player is in it, and the first one starts the story; the hub, and every
+    other room that offers the stories, puts away the one the player comes from (:mod:`ff9mapkit.home`). At the very top
+    of Main_Init, like the start above. A room that has to do with none -> unchanged (byte-identical)."""
     place = project.home
     if place is None:
         return eb
-    body = _home.arrival_body(place.stories) if project.id == place.hub else _home.room_body(place, project.id)
+    if not place.stories:
+        body = b""
+    elif project.id == place.hub or _hometoml.offers_stories(project.raw):       # at whatever id it is built (a test slot)
+        body = _home.arrival_body(place.stories)
+    else:
+        body = _home.room_body(place, project.id)
+    body = _home.alone_body(place) + body
     if not body:
         return eb
     from .eb import edit as _ebedit
     return _ebedit.insert_in_function(eb, 0, 0, 0, body)
+
+
+def _menu_body(project: FieldProject, ch: dict, ct: dict, *, who: str, npc_slots=None, **acts) -> bytes:
+    """What one ``[[choice]]`` runs, without a RETURN: its window, then what the picked row does. ``ct`` = where its
+    texts are (:func:`collect_text`), ``acts`` = what :func:`content.choice.option_body` needs beside the row."""
+    rows, replies = ch.get("options", []), ct.get("replies", {})
+    window, flags, uid = _window_attrs(ch, npc_slots, label=who)
+    stories = _story_windows(project, ch)
+    bodies = []
+    for oi, o in enumerate(rows):
+        if _hometoml.STORY in o:
+            story, windows = stories[o[_hometoml.STORY]]
+            bodies.append(_home.pick_body(story, windows, ct["stories"][story.number], window=window, flags=flags,
+                                          actor=uid, before=acts.get("pre_warp", b"")))
+        else:
+            bodies.append(_choice.option_body(o, replies.get(oi), **acts))
+    setup, _ = _choice.pre_choose(ch)
+    if stories or any("input" in o or "qte" in o for o in rows):
+        # such a row opens windows of its own -> the nested-window sysvar-9 law: dispatch via the ONE-READ switch, not
+        # the re-reading per-row branch
+        return _choice.switch_body(ct["prompt"], bodies, setup=setup, window=window, flags=flags, actor_uid=uid,
+                                   share=bool(stories))
+    return _choice.region_body(ct["prompt"], bodies, setup=setup, window=window, flags=flags, actor_uid=uid)
+
+
+def _story_windows(project: FieldProject, ch: dict) -> dict:
+    """``{number: (Story, {name: window})}`` of the stories on a ``[[choice]]``: the windows a pick opens, each written
+    like a ``[[choice]]`` (:func:`ff9mapkit.home.pick_windows`) and dressed like the menu it is opened from."""
+    numbers = dict.fromkeys(o[_hometoml.STORY] for o in ch.get("options", []) if _hometoml.STORY in o)
+    if not numbers:
+        return {}
+    look = {k: ch[k] for k in ("speaker", "tail", "style", "window_pos", "box", "instant") if k in ch}
+    stories = {s.number: s for s in project.home.stories}
+    return {n: (stories[n], {name: {**look, **win} for name, win in
+                             _home.pick_windows(stories[n], project.home.texts).items()}) for n in numbers}
 
 
 def _apply_party(project: FieldProject, eb: bytes, warnings: list | None = None) -> bytes:
@@ -8968,14 +9036,32 @@ def _choice_replies(ch: dict) -> list:
     return [(oi, o) for oi, o in enumerate(ch.get("options", [])) if o.get("reply")]
 
 
+def _choice_entry(ch: dict, wrap) -> tuple:
+    """A menu's one text entry, prompt and rows together, as ``(line, tail, strt)``. The question is wrapped, the rows
+    are not (a row is short by design), but they do take colour markup: the prompt gets it by with_speaker, so without
+    this the two halves of one entry disagree."""
+    q = _text.with_speaker(ch.get("speaker"), ch.get("prompt", ""))
+    if wrap is not None:
+        q = _text.wrap_text(q, wrap)[0]
+    opts = [_text.apply_markup(str(o.get("text", ""))) for o in ch.get("options", [])]
+    pre_tag = _choice.pre_choose(ch)[1]   # [PCHC]/[PCHM] config tag (default/cancel/disabled); "" if none
+    # stock's tag order is [MPOS][PCHC/PCHM]...: a window_pos pin leads the entry (and, like every pinned window, ships
+    # tail-less unless an explicit tail insists -- the engine draws none anyway)
+    line = (_text.menu_pos_tag(ch.get("window_pos")) + pre_tag + q + _text.CHOICE_OPEN
+            + ("\n" + _text.CHOICE_INDENT).join(opts))
+    if _text.choice_instant(ch):          # [IMME] = pop the menu fully drawn, no type-on (stock: every one)
+        line += _text.CHOICE_IMME
+    return line, _text.default_tail(ch), tuple(int(v) for v in ch["box"]) if ch.get("box") is not None else None
+
+
 def _verbatim_choice_messages(project: FieldProject, langs) -> tuple[dict, dict]:
     """For a verbatim fork's NPC-attached ``[[choice]]`` menus: build each choice's PROMPT entry (the
     ``[CHOO]`` prompt + option rows, prefixed with the pre_choose ``[PCHM]``/``[PCHC]`` tag) + each option's
     optional ``reply`` line, at txids ABOVE the donor `.mes` + the on_entry/logic_add/npc/event/chest blocks
     (all disjoint). Only a choice whose ``npc`` names an injected ``[[npc]]`` is built (a zone choice is not
     wired on verbatim). Returns ``(choice_txids, suffix_by_lang)`` with ``choice_txids[c] = {"prompt": id,
-    "replies": {oi: id}}`` keyed by the index into ``project.raw['choice']`` -- the same shape the synthesize
-    path hands to inject_npc. ``({}, {})`` when no NPC choice is present. The script side (pre_choose mask +
+    "replies": {oi: id}}`` keyed by the index into ``project.raw['choice']`` -- the same shape the synthesize path hands
+    to :func:`_menu_body`, with the windows of its stories if it has any. ``({}, {})`` when no NPC choice is present. The script side (pre_choose mask +
     branch) is byte-identical to the synth path; only the TEXT routes through the appended channel here."""
     voiced = _verbatim_npc_choices(project)                  # the ONE selection the count reads too
     if not voiced:
@@ -8985,41 +9071,36 @@ def _verbatim_choice_messages(project: FieldProject, langs) -> tuple[dict, dict]
             + _verbatim_event_message_count(project) + _verbatim_chest_message_count(project))
     wrap = _wrap_width(project)
     lines, tails, strts, choice_txids = [], [], [], {}
+    def add(line, tail, strt):
+        lines.append(line)
+        tails.append(tail)
+        strts.append(strt)
+        return base + len(lines) - 1                         # build_mes assigns base + line-index, in order
+
     for c, ch in voiced:
-        q = _text.with_speaker(ch.get("speaker"), ch.get("prompt", ""))
-        if wrap is not None:
-            q = _text.wrap_text(q, wrap)[0]
-        # choice ROWS are not wrapped (a row is short by design) but they do take colour markup --
-        # the prompt gets it via with_speaker, so without this the two halves of one entry disagree
-        opts = [_text.apply_markup(str(o.get("text", ""))) for o in ch.get("options", [])]
-        pre_tag = _choice.pre_choose(ch)[1]                  # [PCHC]/[PCHM] config tag (default/cancel/hide)
-        prompt_line = (_text.menu_pos_tag(ch.get("window_pos")) + pre_tag + q + _text.CHOICE_OPEN
-                       + ("\n" + _text.CHOICE_INDENT).join(opts))
-        if _text.choice_instant(ch):                         # [IMME] = pop the menu fully drawn (stock: every one)
-            prompt_line += _text.CHOICE_IMME
-        prompt_txid = base + len(lines)                      # build_mes assigns base + line-index, in order
-        lines.append(prompt_line)
-        tails.append(_text.default_tail(ch))                 # pinned/detached -> tail-less (the geometry law)
-        strts.append(tuple(int(v) for v in ch["box"]) if ch.get("box") is not None else None)
+        prompt_txid = add(*_choice_entry(ch, wrap))
         replies = {}
         for oi, o in _choice_replies(ch):                    # the ONE reply selection the count reads too
             line = _text.with_speaker(o.get("speaker"), o["reply"])
             if wrap is not None:
                 line = _text.wrap_text(line, wrap)[0]
             line, strt, tail = _text.dress_window(o, line)
-            replies[oi] = base + len(lines)
-            lines.append(line)
-            tails.append(tail)
-            strts.append(strt)
+            replies[oi] = add(line, tail, strt)
         choice_txids[c] = {"prompt": prompt_txid, "replies": replies}
+        stories = _story_windows(project, ch)
+        if stories:
+            choice_txids[c]["stories"] = {n: {name: add(*_choice_entry(win, wrap)) for name, win in windows.items()}
+                                          for n, (_story, windows) in stories.items()}
     suffix, _ = _text.build_mes(lines, start_txid=base, tails=tails, strts=strts)
     return choice_txids, {lang: suffix for lang in langs}
 
 
 def _verbatim_choice_message_count(project: FieldProject) -> int:
-    """Number of `.mes` lines the NPC-choice block appends (1 prompt + 1 per option with a ``reply``, per
-    NPC-attached choice) -- so a block stacked above it (prop dialogue) sits at a disjoint window."""
-    return sum(1 + len(_choice_replies(ch)) for _c, ch in _verbatim_npc_choices(project))
+    """Number of `.mes` lines the NPC-choice block appends (1 prompt + 1 per option with a ``reply`` + the windows of
+    the stories on it, per NPC-attached choice) -- so a block stacked above it (prop dialogue) sits at a disjoint
+    window."""
+    return sum(1 + len(_choice_replies(ch)) + sum(len(w) for _s, w in _story_windows(project, ch).values())
+               for _c, ch in _verbatim_npc_choices(project))
 
 
 def _verbatim_voiced_props(project: FieldProject) -> list:
@@ -9366,13 +9447,7 @@ def _inject_verbatim_npcs(project: FieldProject, eb: bytes, npc_txids: dict, *, 
         sb = None
         if name in choice_by_npc:
             c, ch = choice_by_npc[name]
-            ct = choice_txids[c]
-            replies = ct.get("replies", {})
-            opt_bodies = [_choice.option_body(o, replies.get(oi))
-                          for oi, o in enumerate(ch.get("options", []))]
-            setup, _ = _choice.pre_choose(ch)
-            _cw, _cf, _ = _window_attrs(ch, None, label=f"[[choice]] npc={name!r}")
-            sb = _choice.speak_body(ct["prompt"], opt_bodies, setup=setup, window=_cw, flags=_cf)
+            sb = _menu_body(project, ch, choice_txids[c], who=f"[[choice]] npc={name!r}") + opcodes.RETURN
         elif n.get("opens_shop") is not None:
             # the greeting is this NPC's own `dialogue` line (txid above); no dialogue -> straight to the shop.
             sb = _shop.shop_speak_body(int(n["opens_shop"]),
@@ -10130,20 +10205,9 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
         sb = None
         if n.get("name") in choice_by_npc:
             c, ch = choice_by_npc[n["name"]]
-            ct = choice_txids.get(c, {})
-            replies = ct.get("replies", {})
-            opt_bodies = [_choice.option_body(o, replies.get(oi), input_slots=input_slots,
-                                              input_specs=input_specs, qte_slots=qte_slots,
-                                              pre_warp=_timer_disarm, mechanisms=_mech_bodies)
-                          for oi, o in enumerate(ch.get("options", []))]
-            setup, _ = _choice.pre_choose(ch)
-            _cw, _cf, _ = _window_attrs(ch, None, label=f"[[choice]] npc={n.get('name')!r}")
-            if any("input" in o or "qte" in o for o in ch.get("options", [])):
-                # an `input` row opens the stepper's windows -> switch dispatch (sysvar-9 law)
-                sb = _choice.switch_body(ct["prompt"], opt_bodies, setup=setup,
-                                         window=_cw, flags=_cf) + opcodes.RETURN
-            else:
-                sb = _choice.speak_body(ct["prompt"], opt_bodies, setup=setup, window=_cw, flags=_cf)
+            sb = _menu_body(project, ch, choice_txids.get(c, {}), who=f"[[choice]] npc={n.get('name')!r}",
+                            input_slots=input_slots, input_specs=input_specs, qte_slots=qte_slots,
+                            pre_warp=_timer_disarm, mechanisms=_mech_bodies) + opcodes.RETURN
         elif n.get("opens_shop") is not None:
             # a shopkeeper: talk -> (optional greeting window ->) open the shop (Menu(2, id)). The greeting
             # is this NPC's own `dialogue` line (txid assigned above); no dialogue -> straight to the shop.
@@ -10398,21 +10462,11 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
     for c, ch in enumerate(project.raw.get("choice", [])):
         if "zone" not in ch:
             continue
-        ct = choice_txids.get(c, {})
-        replies = ct.get("replies", {})
-        opt_bodies = [_choice.option_body(o, replies.get(oi), input_slots=input_slots,
-                                          input_specs=input_specs, qte_slots=qte_slots,
-                                          pre_warp=_timer_disarm, mechanisms=_mech_bodies)
-                      for oi, o in enumerate(ch.get("options", []))]
-        setup, _ = _choice.pre_choose(ch)
-        # an `input`/`qte` row opens its own windows -> the nested-window sysvar-9 law:
-        # dispatch that menu via the ONE-READ switch, not the re-reading per-row branch.
-        _rbody = (_choice.switch_body
-                  if any("input" in o or "qte" in o for o in ch.get("options", []))
-                  else _choice.region_body)
+        menu = _menu_body(project, ch, choice_txids.get(c, {}), who=f"[[choice]] #{c}", npc_slots=npc_slots,
+                          input_slots=input_slots, input_specs=input_specs, qte_slots=qte_slots,
+                          pre_warp=_timer_disarm, mechanisms=_mech_bodies)
         zone = [tuple(p) for p in ch["zone"][:4]]
         gf, gs = _gate_of(ch)
-        _w, _f, _uid = _window_attrs(ch, npc_slots, label=f"[[choice]] #{c}")
         if (ch.get("trigger") or "action") == "action":
             # one-shot lever = requires_flag_clear + a "consume" option that sets that flag. When the
             # flag ends up set (consume picked), TerminateEntry the region so its interaction prompt
@@ -10422,14 +10476,12 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             # lever shows no prompt on later visits either.
             one_shot = gf is not None and not gs
             if one_shot:
-                body = (_rbody(ct["prompt"], opt_bodies, setup=setup, window=_w, flags=_f, actor_uid=_uid)
-                        + _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, gf),
-                                           opcodes.terminate_entry(255)) + opcodes.RETURN)
+                body = (menu + _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, gf),
+                                                opcodes.terminate_entry(255)) + opcodes.RETURN)
                 body = _region.flag_gate(_region.GLOB_BOOL, gf, require_set=gs) + body
                 init_body = _region.gated_set_region(zone, _region.GLOB_BOOL, gf)
             else:
-                body = _rbody(ct["prompt"], opt_bodies, setup=setup, window=_w, flags=_f,
-                              actor_uid=_uid) + opcodes.RETURN
+                body = menu + opcodes.RETURN
                 if gf is not None:
                     body = _region.flag_gate(_region.GLOB_BOOL, gf, require_set=gs) + body
                 init_body = None
@@ -10446,9 +10498,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
             fidx = int(ch["flag"]) if "flag" in ch else _auto.choice(choice_flag_counter)
             if "flag" not in ch:
                 choice_flag_counter += 1
-            rb = _event.event_range_body(_rbody(ct["prompt"], opt_bodies, setup=setup, window=_w,
-                                                flags=_f, actor_uid=_uid), fidx,
-                                         flag_class=_region.GLOB_BOOL, requires_flag=gf, requires_set=gs)
+            rb = _event.event_range_body(menu, fidx, flag_class=_region.GLOB_BOOL, requires_flag=gf, requires_set=gs)
             reset = b"" if ch.get("once", True) else _region.set_var(_region.GLOB_BOOL, fidx, 0)
             eb, _slot = _region.inject_region(eb, zone, rb, init_extra=reset)
             zone_choice_slots[c] = _slot
@@ -12553,7 +12603,7 @@ def collect_text(project: FieldProject):
     gateway titles, [[coop]] gate fire messages) shares one .mes block, in that order
     (so a field with no events/cutscene/choices/on_entry/ate/chests/coop is byte-identical to the old layout).
     ``cutscene_txids`` is a list (one per 'say' step); ``choice_txids[c]`` = ``{"prompt": id, "replies":
-    {opt_index: id}}``; ``on_entry_txids[k]`` = the txid of hook ``k``'s message (only for hooks that have
+    {opt_index: id}}``, and in a menu with stories ``"stories": {number: {window: id}}`` too; ``on_entry_txids[k]`` = the txid of hook ``k``'s message (only for hooks that have
     one); ``chest_txids[k]`` = the txid of chest ``k``'s Received box, and ``chest_txids[CHEST_FULL_KEY]``
     the field's one "Cannot carry" box when any chest holds an item. A dialogue-less default-talk
     ``[[npc]]`` (:func:`_npc_needs_default_talk`) allocates its OWN silent line, added LAST -- its talk
@@ -12608,24 +12658,9 @@ def collect_text(project: FieldProject):
             if _line is not None:
                 cs_pos.append(_add(step, _line))
     # choices: the prompt + option rows are ONE entry (prompt[CHOO][MOVE]opt0\n[MOVE]opt1...); each
-    # option's optional `reply` is its own entry. The question is wrapped; the menu rows are not (a row
-    # is short by design -- an over-wide one is caught by lint, not silently re-flowed).
+    # option's optional `reply` is its own entry.
     for c, ch in enumerate(project.raw.get("choice", [])):
-        q = _text.with_speaker(ch.get("speaker"), ch.get("prompt", ""))
-        if wrap is not None:
-            q = _text.wrap_text(q, wrap)[0]
-        # choice ROWS are not wrapped (a row is short by design) but they do take colour markup --
-        # the prompt gets it via with_speaker, so without this the two halves of one entry disagree
-        opts = [_text.apply_markup(str(o.get("text", ""))) for o in ch.get("options", [])]
-        pre_tag = _choice.pre_choose(ch)[1]   # [PCHC]/[PCHM] config tag (default/cancel/disabled); "" if none
-        # stock's tag order is [MPOS][PCHC/PCHM]...: a window_pos pin leads the entry (and, like every
-        # pinned window, ships tail-less unless an explicit tail insists -- the engine draws none anyway)
-        prompt_line = (_text.menu_pos_tag(ch.get("window_pos")) + pre_tag + q + _text.CHOICE_OPEN
-                       + ("\n" + _text.CHOICE_INDENT).join(opts))
-        if _text.choice_instant(ch):          # [IMME] = pop the menu fully drawn, no type-on (stock: every one)
-            prompt_line += _text.CHOICE_IMME
-        ch_strt = tuple(int(v) for v in ch["box"]) if ch.get("box") is not None else None
-        ch_prompt_pos[c] = _add_raw(prompt_line, _text.default_tail(ch), strt=ch_strt)
+        ch_prompt_pos[c] = _add_raw(*_choice_entry(ch, wrap))
         for oi, o in enumerate(ch.get("options", [])):
             if o.get("reply"):
                 ch_reply_pos[(c, oi)] = _add(o, o["reply"])
@@ -12954,6 +12989,11 @@ def collect_text(project: FieldProject):
             if wrap is not None:
                 _ng = _text.wrap_text(_ng, wrap)[0]
             ni_pos[("bed", _bk, "no_gil")] = _add_raw(_ng, None)
+    # the windows a story opens when it is picked on a hub's menu. After every window above, so a field without such a
+    # menu keeps the previous text layout byte-identical.
+    st_pos = {(c, n): {name: _add_raw(*_choice_entry(win, wrap)) for name, win in windows.items()}
+              for c, ch in enumerate(project.raw.get("choice", []))
+              for n, (_story, windows) in _story_windows(project, ch).items()}
     # [[text_table]] banks: this field's own [TBLE] string tables, one .mes entry each (rows are
     # \n-separated after the tag -- DialogBoxSymbols.cs:35-38). Added LAST, after every window entry,
     # so a field with no [[text_table]] keeps the previous text layout byte-identical. Tail-less,
@@ -12996,6 +13036,8 @@ def collect_text(project: FieldProject):
                         "replies": {oi: mapping[ch_reply_pos[(cc, oi)]]
                                     for (cc, oi) in ch_reply_pos if cc == c}}
                     for c, p in ch_prompt_pos.items()}
+    for (c, n), windows in st_pos.items():
+        choice_txids[c].setdefault("stories", {})[n] = {name: mapping[p] for name, p in windows.items()}
     on_entry_txids = {k: mapping[p] for k, p in oe_pos.items()}
     ate_txids = ({"prompt": mapping[ate_prompt_pos],
                   "replies": {oi: mapping[p] for oi, p in ate_reply_pos.items()}}

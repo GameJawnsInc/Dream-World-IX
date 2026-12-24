@@ -936,17 +936,18 @@ def _single_folder_name(manifest, single_folder) -> str:
     return f"FF9CustomMap-{token}"
 
 
-def _install_hub(hub_toml, hub_id, hub_folder, game, *, backups_dir, reverts_dir, stamp, out):
+def _install_hub(hub_toml, hub_id, hub_folder, game, *, home, backups_dir, reverts_dir, stamp, out):
     """Build the hub field.toml and install it into its DEDICATED folder via a non-destructive OVERLAY (so a
     prior New-Game override in that folder survives -- matching deploy_field's per-id merge spirit), snapshotting
-    first. Returns the per-step revert path."""
+    first. ``home`` = what it is to the journeys (:func:`ff9mapkit.journey.generate_hub`). Returns the per-step revert
+    path."""
     import tempfile
 
     from . import build as B
     live_root = Path(game) / hub_folder
     tmp = Path(tempfile.mkdtemp(prefix="ff9-hub-"))
     dist = tmp / "mod"
-    B.build_mod([B.FieldProject.load(hub_toml)], dist, mod_name=hub_folder)
+    B.build_mod([B.FieldProject.load(hub_toml, home=home)], dist, mod_name=hub_folder)
     # the hub ships a text block of its own and had NO collision check at all -- and it usually installs to a
     # HIGH-priority folder, so a squat here shadows every lower folder as well as the vanilla location.
     try:
@@ -1051,15 +1052,17 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         built[s.folder] = dist
     try:
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
+        hub_toml = info["path"]
         with tempfile.TemporaryDirectory() as td:
-            B.build_mod([B.FieldProject.load(hub_toml)], Path(td) / "mod", mod_name="preflight")
+            B.build_mod([B.FieldProject.load(hub_toml, home=info["home"])], Path(td) / "mod", mod_name="preflight")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
-        if any(k in str(e).lower() for k in ("borrow", "camera", "scene", ".bgx")):
+        if manifest.hub_room is None and any(k in str(e).lower() for k in ("borrow", "camera", "scene", ".bgx")):
             err("  Provision the hub camera: set [hub] borrow_field = <real field id> (auto-extracted via "
                 "UnityPy), or place the [hub] camera .bgx beside the journeys.toml.")
         return 2, None
-    out(f"  all {len(built)} campaign(s) + the hub build OK -> {hub_toml}  (camera: {info['spec'].camera})")
+    out(f"  all {len(built)} campaign(s) + the hub build OK -> {hub_toml}"
+        + (f"  (camera: {info['spec'].camera})" if manifest.hub_room is None else ""))
 
     col = J.preflight_collisions(plan, game, dists=built, hub_name=hub_name)
     if col.has_blockers:
@@ -1095,8 +1098,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (3) deploy the hub field into its DEDICATED folder
     out(f"\n=== 3. hub (folder {hub_folder}) ===")
     try:
-        hub_rev = _install_hub(hub_toml, plan.hub_field_id, hub_folder, game, backups_dir=backups_dir,
-                               reverts_dir=reverts_dir, stamp=stamp, out=out)
+        hub_rev = _install_hub(hub_toml, plan.hub_field_id, hub_folder, game, home=info["home"],
+                               backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
     except Exception as e:                                # noqa: BLE001
         return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
     captured.append(hub_rev)
@@ -1220,8 +1223,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     tmp = Path(tempfile.mkdtemp(prefix="ff9-journey-merge-"))
     hub_dist = tmp / "hub_dist"
     try:
-        J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
-        B.build_mod([B.FieldProject.load(hub_toml)], hub_dist, mod_name="hub")
+        info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
+        B.build_mod([B.FieldProject.load(info["path"], home=info["home"])], hub_dist, mod_name="hub")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         return 2, None
@@ -1420,7 +1423,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     if problem:                                     # what --apply would refuse, the dry run refuses too
         err(f"--apply would stop here: {problem}.")
         return report
-    hub_o = hub_out or str((jpath.parent / "hub.field.toml"))
+    hub_o = str(manifest.hub_room or hub_out or jpath.parent / "hub.field.toml")
     out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath)))
     if single_folder is not None:
         folder = _single_folder_name(manifest, single_folder)

@@ -36,6 +36,11 @@ from . import event as _event, region as _region
 # load), not by a transient MAP flag.
 CHOICE_FLAG_BASE = _flags.AUTO_CHOICE_BASE
 
+# How many lines a window can have, the question and the rows together. The game draws a menu all at once: nothing in its
+# dialog code scrolls one. A line is 68 high, the frame 100, and windows stay within 964 of the screen's 1080
+# (Dialog.cs: DialogLineHeight, DialogPhraseYPadding + DialogYPadding, DialogLimitTop / DialogLimitBottom).
+SCREEN_LINES = 12
+
 
 # ------------------------------------------------------- per-option LIVE VALUES (gMesValue) ---
 #: ``ETb.SetMesValue`` clamps ``scriptID`` to 0..7 against ``gMesValue = new Int32[8]``
@@ -368,9 +373,21 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
     return b"".join(parts)
 
 
+#: A row's second condition, ``(story flag, 1 | 0)``: the row is there while the flag is set | clear. Not an author's key:
+#: a hub's journey row is written as two (:mod:`ff9mapkit.hometoml`), one of them for once the story is finished.
+WHEN_KEY = "_when"
+
+MASK_ROWS = 16                    # EnableDialogChoices takes 16 bits: a row past them is hidden for good once any is
+
+
 def _gated(o: dict) -> bool:
     """An option whose visibility depends on a story flag at runtime (flag-gated hide)."""
-    return "requires_flag" in o or "requires_flag_clear" in o
+    return "requires_flag" in o or "requires_flag_clear" in o or bool(o.get(WHEN_KEY))
+
+
+def can_hide(options) -> bool:
+    """Whether a row of this menu can be missing from it, so that the menu needs the mask."""
+    return any(o.get("disabled") or _gated(o) for o in options)
 
 
 def dynamic_mask_setup(options, default: int) -> bytes:
@@ -387,11 +404,15 @@ def dynamic_mask_setup(options, default: int) -> bytes:
     for i, o in enumerate(options):
         if o.get("disabled") or not _gated(o):
             continue
+        shown = _region.or_var(_region.GLOB_UINT16, _region.MASK_SCRATCH_IDX, 1 << i)
+        if o.get(WHEN_KEY):
+            flag, on = o[WHEN_KEY]
+            shown = _region.if_block((_region.cond_truthy if on else _region.cond_not)(_region.GLOB_BOOL, int(flag)), shown)
         if "requires_flag" in o:
-            cond = _region.cond_truthy(_region.GLOB_BOOL, int(o["requires_flag"]))
-        else:
-            cond = _region.cond_not(_region.GLOB_BOOL, int(o["requires_flag_clear"]))
-        parts.append(_region.if_block(cond, _region.or_var(_region.GLOB_UINT16, _region.MASK_SCRATCH_IDX, 1 << i)))
+            shown = _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, int(o["requires_flag"])), shown)
+        elif "requires_flag_clear" in o:
+            shown = _region.if_block(_region.cond_not(_region.GLOB_BOOL, int(o["requires_flag_clear"])), shown)
+        parts.append(shown)
     mask_expr = _region.var_expr(_region.GLOB_UINT16, _region.MASK_SCRATCH_IDX)
     parts.append(opcodes.enable_dialog_choices_var(mask_expr, default))
     return b"".join(parts)
@@ -480,7 +501,7 @@ SWITCH_OP = 0x0B          # JMP_SWITCH (contiguous). Layout, from eb.disasm.deco
                           # anchor = the instruction's offset + 1; target = anchor + reloff.
 
 
-def switch_on_choice(option_bodies) -> bytes:
+def switch_on_choice(option_bodies, *, share: bool = False) -> bytes:
     """Dispatch on the player's dialog choice with ONE read, via ``op_05{GetSysvar(9)}`` + ``op_0B``.
 
     **Why this exists, and when you MUST use it instead of :func:`branch`.** ``branch`` emits an
@@ -497,7 +518,9 @@ def switch_on_choice(option_bodies) -> bytes:
 
     ``option_bodies`` is one body per row, in row order; an empty/None body means "do nothing" (it gets
     an arm that jumps straight to the end, NOT a fall-through into the next row's body). Execution
-    resumes after the whole block for every arm, including the default (an out-of-range pick)."""
+    resumes after the whole block for every arm, including the default (an out-of-range pick).
+
+    ``share``: rows with the same body lead to one copy of it. For a menu that writes a row twice, one for each state."""
     n = len(option_bodies)
     if n == 0:
         return b""
@@ -510,30 +533,31 @@ def switch_on_choice(option_bodies) -> bytes:
     # Each arm ends with an unconditional hop to the common exit, so arms never fall into each other.
     # Lay the arms out first to learn their sizes, then back-fill the jumps.
     hop = 3                                             # JMP_UNCOND + i16
-    sizes = [len(b) + hop for b in bodies]
+    arm_of = [bodies.index(b) if share else i for i, b in enumerate(bodies)]
+    arms = sorted(set(arm_of))                          # the rows whose body is written out
     head = 2 + 2 * (2 + n)                              # op + count + base + default + n case offsets
-    starts, p = [], head
-    for s in sizes:
-        starts.append(p)
-        p += s
+    starts, p = {}, head
+    for i in arms:
+        starts[i] = p
+        p += len(bodies[i]) + hop
     end = p                                             # the common exit, just past the last arm
     anchor = 1                                          # decode_switch: anchor = instr.off + 1
     out = bytearray([SWITCH_OP, n])
     out += (0).to_bytes(2, "little")                    # base = 0 (rows are 0..n-1)
     out += (end - anchor).to_bytes(2, "little")         # default (out-of-range pick) -> the exit
-    for st in starts:
-        out += (st - anchor).to_bytes(2, "little")
-    for i, b in enumerate(bodies):
-        out += b
-        skip = end - (starts[i] + len(b) + hop)         # bytes to skip to reach the exit
+    for i in arm_of:
+        out += (starts[i] - anchor).to_bytes(2, "little")
+    for i in arms:
+        out += bodies[i]
+        skip = end - (starts[i] + len(bodies[i]) + hop)  # bytes to skip to reach the exit
         out += bytes([_region.JMP_UNCOND]) + skip.to_bytes(2, "little")
     return push + bytes(out)
 
 
 def switch_body(prompt_txid: int, option_bodies, *, window: int = 1, flags: int = 128,
-                setup: bytes = b"", actor_uid: int | None = None) -> bytes:
+                setup: bytes = b"", actor_uid: int | None = None, share: bool = False) -> bytes:
     """:func:`region_body`'s switch-dispatched twin: lock control, (optional pre-choose ``setup``), open
     the prompt window, then :func:`switch_on_choice`, then restore control. **No RETURN** -- the caller
     adds it. Use this instead of :func:`region_body` for a multi-body or nested menu."""
     return (opcodes.DISABLE_MOVE + setup + _prompt_window(prompt_txid, window, flags, actor_uid)
-            + switch_on_choice(option_bodies) + opcodes.ENABLE_MOVE)
+            + switch_on_choice(option_bodies, share=share) + opcodes.ENABLE_MOVE)

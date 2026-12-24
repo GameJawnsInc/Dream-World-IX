@@ -62,13 +62,16 @@ from pathlib import Path
 from . import campaign as _campaign
 from . import fileformat as _fileformat
 from . import home as _home
+from . import hometoml as _hometoml
 from . import hub as _hub
 from . import journeystart as _start
 from . import pack as _pack
 from .content.startup import SCENARIO_MAX                     # noqa: F401 -- the app's dialogs read it from here
 from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END, is_safe_custom
 from .flags import collect_flag_defs as _collect_flag_defs
+from .flags import resolve_project_flags as _resolve_project_flags
 from .flags import resolve_scenario as _resolve_scenario
+from .idsites import ways as _ways
 from .tomlcache import load_toml as _load_toml
 
 ID_LO, ID_HI = _pack.CUSTOM_ID_MIN, _pack.FIELD_ID_MAX   # custom field-id band (Int16 cap; CLAUDE.md §3)
@@ -180,14 +183,21 @@ class JourneyManifest:
     schema) + the parsed journeys + the manifest path (its parent is the project root the campaign folders are
     relative to). ``flags`` = the top-level ``[[flag]]`` table: JOURNEY-GLOBAL named story flags (the whole-game
     tier -- shared across EVERY campaign, propagated to every member by name; cross-campaign story state)."""
-    hub: dict
+    hub: dict                            # of a hub that is a ROOM (``room = "<field.toml>"``): with the id and the name
+    #                                      that room has in its own file
     journeys: list                       # [Journey]
     path: Path
     flags: list = field(default_factory=list)   # [{name, index}] journey-global named flags (cross-campaign)
+    hub_wrong: str = ""                  # why the room that is the hub can't be read
 
     @property
     def root(self) -> Path:
         return self.path.parent
+
+    @property
+    def hub_room(self) -> "Path | None":
+        """The field.toml of a hub you designed (``[hub] room``). None = the hub is generated from the table."""
+        return self.root / str(self.hub["room"]) if self.hub.get("room") else None
 
 
 # ---------------------------------------------------------------- the resolved plan
@@ -347,7 +357,27 @@ def load_journeys(path) -> JourneyManifest:
 
     flags = [{"name": str(f.get("name", "")), "index": f.get("index")}
              for f in (data.get("flag", []) or []) if isinstance(f, dict)]
-    return JourneyManifest(hub=dict(data.get("hub", {})), journeys=journeys, path=p, flags=flags)
+    hub, wrong = _hub_table(p.parent, dict(data.get("hub", {})))
+    return JourneyManifest(hub=hub, journeys=journeys, path=p, flags=flags, hub_wrong=wrong)
+
+
+def _hub_table(root: Path, hub: dict) -> "tuple[dict, str]":
+    """The ``[hub]`` table, and what is wrong with the room it names. ``room = "HOME/home.field.toml"`` makes the hub a
+    room you designed: its field id and name are in that file, and everything that asks for them asks the table."""
+    if not hub.get("room"):
+        return hub, ""
+    room = root / str(hub["room"])
+    try:
+        own = _load_toml(room).get("field")
+        own = {"id": int(own["id"]), "name": str(own["name"])}
+    except OSError:
+        return hub, f"[hub] room = {hub['room']!r}: there is no such file at {room}"
+    except (ValueError, KeyError, TypeError) as e:       # a TOML error is a ValueError
+        return hub, f"[hub] room = {hub['room']!r}: that file has no [field] with an id and a name ({e})"
+    if hub.get("id") not in (None, own["id"]):
+        return hub, (f"[hub] id = {hub['id']} but its room {hub['room']!r} is field {own['id']}. The room's own file says "
+                     f"it: take the id out of [hub].")
+    return {**hub, **own}, ""
 
 
 # ---------------------------------------------------------------- resolution
@@ -394,9 +424,10 @@ class Joined:
     and :func:`ff9mapkit.campaign.build_campaign`: the fields a door of it may lead to besides its own rooms, the ways
     in from them, and the story flags its rooms can name. Each part is read when a check first asks for it."""
 
-    def __init__(self, manifest: JourneyManifest, folder: str, *, plans: dict, ways: "RoomWays | None" = None):
+    def __init__(self, manifest: JourneyManifest, folder: str, *, plans: dict, ways: "RoomWays | None" = None,
+                 home: "Home | None" = None):
         self.where = manifest.path.name
-        self._manifest, self._folder, self._all = manifest, folder, plans
+        self._manifest, self._folder, self._all, self._home = manifest, folder, plans, home
         self._plans = {f: p for f, p in plans.items() if f != folder}
         self._ways = RoomWays(self._plans) if ways is None else ways
 
@@ -426,7 +457,7 @@ class Joined:
     @cached_property
     def home(self) -> "Home":
         """The stories of the file (:class:`Home`)."""
-        return Home(self._manifest, {f: (p, p.root) for f, p in self._all.items()})
+        return self._home or Home(self._manifest, {f: (p, p.root) for f, p in self._all.items()})
 
     def place(self, room_id: int, *, adopt: bool = False) -> "_home.Place | None":
         """What this campaign's room ``room_id`` is to them."""
@@ -469,9 +500,14 @@ def joined_beside(campaign_dir, ids=()) -> "Joined | None":
     return None
 
 
+def _near(folder: Path) -> list:
+    """The folders whose ``journeys.toml`` can speak of what lies in ``folder``: the one above it, itself, two up."""
+    return list(dict.fromkeys((folder.parent, folder, folder.parent.parent)))
+
+
 def _manifests_near(folder):
     """Every ``journeys.toml`` that can speak of what lies in ``folder``, nearest first."""
-    for root in dict.fromkeys((folder.parent, folder, folder.parent.parent)):
+    for root in _near(folder):
         if (root / "journeys.toml").is_file():
             try:
                 yield load_journeys(root / "journeys.toml")
@@ -491,10 +527,8 @@ def _readable_plans(manifest: JourneyManifest) -> dict:
     return plans
 
 
-def place_of(room_toml, field_id) -> "_home.Place | None":
-    """What the room in this file is to the stories around it (:class:`ff9mapkit.home.Place`), for a build of that room
-    by itself. Its campaign is the ``campaign.toml`` that lists it, beside it or one folder up. The hub's own room, and a
-    room of no campaign, only have the ``journeys.toml`` near them. None = no story anywhere here."""
+def _campaign_of(room_toml) -> "tuple[_campaign.CampaignPlan, Path] | None":
+    """The campaign a room belongs to, with its folder: the ``campaign.toml`` that lists it, beside it or one folder up."""
     here = Path(room_toml).resolve()
     for folder in (here.parent, here.parent.parent):
         if not (folder / "campaign.toml").is_file():
@@ -504,10 +538,35 @@ def place_of(room_toml, field_id) -> "_home.Place | None":
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if any((folder / m.toml_rel).resolve() == here for m in plan.members):
-            joined = joined_beside(folder, {m.new_id for m in plan.members})
-            return joined.place(field_id) if joined else alone_place(plan, folder, field_id)
-    near = sorted(_manifests_near(here.parent), key=lambda m: m.hub.get("id") != field_id)     # its own hub's file first
-    return Home(near[0], {f: (p, p.root) for f, p in _readable_plans(near[0]).items()}).place(None, field_id) if near else None
+            return plan, folder
+    return None
+
+
+def place_of(room_toml, field_id) -> "_home.Place | None":
+    """What the room in this file is to the stories around it (:class:`ff9mapkit.home.Place`), for a build of that room
+    by itself. The hub's own room, and a room of no campaign, only have the ``journeys.toml`` near them. None = no story
+    anywhere here."""
+    if mine := _campaign_of(room_toml):
+        plan, folder = mine
+        return places_of(plan, folder, joined_beside(folder, {m.new_id for m in plan.members}))(field_id)
+    near = home_near(Path(room_toml).resolve().parent, field_id)
+    return near.place(None, field_id) if near else None
+
+
+def places_of(plan: "_campaign.CampaignPlan", folder, joined: "Joined | None", *, adopt: bool = False):
+    """``room id -> its Place`` (:class:`ff9mapkit.home.Place`, or None) for the rooms of one campaign: from the file that
+    lists it (``joined``), else from its own card and the file near it, which files are read once here."""
+    if joined:
+        return lambda room_id: joined.place(room_id, adopt=adopt)
+    near = home_near(Path(folder).resolve())
+    return lambda room_id: alone_place(plan, folder, room_id, near)
+
+
+def home_near(folder, hub_id=None) -> "Home | None":
+    """The :class:`Home` of the ``journeys.toml`` near a room that is in no journey of it: the file whose hub the room
+    is, else the nearest one. A moogle in such a room may offer those journeys."""
+    near = sorted(_manifests_near(Path(folder)), key=lambda m: hub_id is None or m.hub.get("id") != hub_id)
+    return Home(near[0], {f: (p, p.root) for f, p in _readable_plans(near[0]).items()}) if near else None
 
 
 class Home:
@@ -517,7 +576,10 @@ class Home:
     def __init__(self, manifest: JourneyManifest, plans: dict):
         self.plans = plans                           # folder -> (CampaignPlan, its folder)
         self._manifest = manifest
+        self.where = manifest.path.name
+        self.floor = _ceiling(manifest.journeys)     # the first story flag of the records
         self.rows = [j for j in manifest.journeys if j.card is not None and all(f in plans for f in j.campaigns)]
+        self.absent = tuple(j.id for j in manifest.journeys if not all(f in plans for f in j.campaigns))
         hub = manifest.hub.get("id")
         self.hub = hub if isinstance(hub, int) and not isinstance(hub, bool) else None
         self.words = {**_home.WORDS, **{k: str(v) for k, v in _words_of(manifest).items() if k in _home.WORDS}}
@@ -527,25 +589,57 @@ class Home:
         return _flag_windows(self._manifest.journeys, self.plans)
 
     @cached_property
-    def _flag_names(self) -> dict:
+    def flag_names(self) -> dict:
+        """``{name: index}`` of the file's own ``[[flag]]`` table: shared by all of its rooms on purpose."""
         return manifest_flag_names(self._manifest)
+
+    @cached_property
+    def flag_uses(self) -> dict:
+        """``{folder: {story flag: [(automatic, who)]}}`` of every campaign (:func:`ff9mapkit.campaign.flag_uses`). One
+        with a malformed ``[[flag]]`` table is left out: its own check says so."""
+        out = {}
+        for folder, (plan, cdir) in self.plans.items():
+            try:
+                out[folder] = _campaign.flag_uses(plan, cdir, flag_base=self.windows[folder][0], names=self.flag_names)
+            except ValueError:
+                continue
+        return out
 
     @cached_property
     def stories(self) -> tuple:
         """Every :class:`ff9mapkit.home.Story`, in the order of the file."""
-        return tuple(_story(j, self.plans, self._flag_names) for j in self.rows)
+        return tuple(_story(j, self.plans, self.flag_names) for j in self.rows)
+
+    @cached_property
+    def others(self) -> tuple:
+        """The rows that are no stories, as a menu writes them: ``(row number, id, the [[choice]] option)``. Such a pick
+        sets the whole start itself. One that doesn't resolve is left out: the check of the file says why."""
+        out = []
+        for j in self._manifest.journeys:
+            if j.card is not None or j.id in self.absent:
+                continue
+            try:
+                entry = j.entry.field if j.is_bare else _member_id(self.plans[j.entry.campaign][0], j.entry.field, what=j.id)
+            except (KeyError, JourneyError):
+                continue
+            row = {"text": j.name, "warp": entry, **_start.option(starting_state(j, self.plans, self.flag_names)[0])}
+            out.append((j.number, j.id, row if j.entrance is None else {**row, "entrance": j.entrance}))
+        return tuple(out)
 
     def place(self, folder: "str | None", room_id: int, *, adopt: bool = False) -> "_home.Place | None":
         """What room ``room_id`` of campaign ``folder`` is to the stories (:class:`ff9mapkit.home.Place`). ``folder``
-        None = the hub's own room, or one of no campaign. None = the file has no stories."""
-        if not self.rows:
-            return None
+        None = the hub's own room, or one of a campaign that the file doesn't list."""
+        wrong = self._manifest.hub_wrong and f"{self._manifest.path.name}: {self._manifest.hub_wrong}"
         j = next((j for j in self.rows if folder in j.campaigns), None)
         if j is None:
-            return _home.Place(self.hub, self.stories, texts=self.words)
+            return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong)
+        if wrong:                                        # else the story would be built as if it had no hub
+            raise JourneyError(wrong)
         story = next(s for s in self.stories if s.number == j.number)
         first = room_id == story.entry
-        if first and self.hub is not None:
+        if self.hub is None:
+            return _home.Place(None, self.stories, story, first=first, alone=story.card if first else None)
+        if first:
             story = replace(story, clears=self._clears(j, story))
         return _home.Place(self.hub, self.stories, story, first=first, adopt=adopt and first, texts=self.words)
 
@@ -553,18 +647,18 @@ class Home:
         """What a run of story ``j`` leaves in the save: its campaigns' own flags, the numbers and saved tables that
         their rooms name themselves, and for a slice of the real game the game's flags too. A flag that the file names
         for all of its campaigns belongs to none of them, and stays."""
-        spans, bits, tables = [self.windows[f][:2] for f in j.campaigns], set(), set()
-        for folder in j.campaigns:
-            plan, cdir = self.plans[folder]
-            tables.update(tid for _room, _name, tid, _values in _campaign.member_persistent_tables(plan, cdir))
-            try:
-                uses = _campaign.flag_uses(plan, cdir, flag_base=self.windows[folder][0], names=self._flag_names)
-            except ValueError:                       # a malformed [[flag]] table: the campaign's own lint says so
-                continue
-            bits.update(i for i, who in uses.items() if is_safe_custom(i) and any(not auto for auto, _who in who))
-        bits -= {b for lo, hi in spans for b in range(lo, hi + 1)} | set(self._flag_names.values())
+        spans = [self.windows[f][:2] for f in j.campaigns]
+        bits = {i for f in j.campaigns for i, who in self.flag_uses.get(f, {}).items()
+                if is_safe_custom(i) and any(not auto for auto, _who in who)}
+        bits -= {b for lo, hi in spans for b in range(lo, hi + 1)} | set(self.flag_names.values())
+
+        def tables(folders) -> set:
+            return {tid for f in folders for _room, _name, tid, _v in _campaign.member_persistent_tables(*self.plans[f])}
+        mine = tables(j.campaigns)
+        if mine:                                     # one that another story keeps too is no more this one's to empty
+            mine -= tables(f for f in self.plans if f not in j.campaigns)
         return _home.Clears(tuple(spans if story.resume else [_home.GAME_FLAGS, *spans]), tuple(sorted(bits)),
-                            tuple(sorted(tables)))
+                            tuple(sorted(mine)))
 
 
 def _words_of(manifest: JourneyManifest) -> dict:
@@ -592,16 +686,17 @@ def _story(j: Journey, plans: dict, journey_flags=None) -> _home.Story:
         rooms=_home.id_ranges(m.new_id for f in j.campaigns for m in plans[f][0].members))
 
 
-def alone_place(plan: "_campaign.CampaignPlan", manifest_dir, room_id) -> "_home.Place | None":
+def alone_place(plan: "_campaign.CampaignPlan", manifest_dir, room_id, near: "Home | None" = None) -> "_home.Place | None":
     """The :class:`ff9mapkit.home.Place` of a room whose campaign no ``journeys.toml`` lists: its story starts as its
-    ``[journey]`` table says, and that is all. None for a campaign without that table."""
+    ``[journey]`` table says, and that is all. ``near`` = :func:`home_near`: the journeys that the room may offer."""
+    place = near.place(None, room_id) if near else None
     if plan.journey is None:
-        return None
+        return place
     j = Journey(id=plan.name, name=plan.name, campaigns=[""], entry=JourneyRef("", plan.entry_name), seed=JourneySeed(),
                 links=[], entrance=plan.entry_entrance,
                 card=_start.read_card(plan.journey, "[journey] in campaign.toml", JourneyError))
     story = _story(j, {"": (plan, Path(manifest_dir))})
-    return _home.Place(None, story=story, first=room_id == story.entry)
+    return replace(place or _home.Place(None), alone=story.card if room_id == story.entry else None)
 
 
 # The scaffold placeholders a freshly-built / just-reconciled journey leaves for the human to fill: an entry
@@ -1025,6 +1120,16 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         warnings.append(f"[hub] words: nothing reads {', '.join(map(repr, unknown))}. There are "
                         f"{', '.join(_home.WORDS)}.")
 
+    # (a4) a hub that is a room of yours: nothing below makes sense while that room can't be the hub
+    if manifest.hub_room is not None:
+        inside = None if manifest.hub_wrong else _campaign_of(manifest.hub_room)
+        if manifest.hub_wrong or inside:
+            errors.append(manifest.hub_wrong or (
+                f"[hub] room = {manifest.hub['room']!r} is a room of the campaign in {inside[1]}. The hub is installed on "
+                f"its own, before any campaign, so it can't be in one: take its [[field]] out of that campaign.toml. Doors "
+                f"between the hub and the campaign's rooms still work."))
+            return errors, warnings
+
     # (b) load every referenced campaign (folder exists + parses). Bare journeys reference none.
     try:
         plans = load_campaign_plans(manifest)
@@ -1036,14 +1141,15 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #     file adds to it: the other campaigns' rooms, which a door may lead to, and the journey-GLOBAL flag names a
     #     member may gate on. The deploy's build is handed the same (build_deploy_plan), so lint == build.
     jflags = manifest_flag_names(manifest) if manifest.flags else {}
-    windows = _flag_windows(manifest.journeys, plans)
+    home = Home(manifest, plans)
+    windows = home.windows
     plain = {folder: plan for folder, (plan, _dir) in plans.items()}
     ways = RoomWays(plain)
     if deep:
         for folder, (plan, cdir) in plans.items():
             try:
                 cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True, rooms=rooms,
-                                                      joined=Joined(manifest, folder, plans=plain, ways=ways))
+                                                      joined=Joined(manifest, folder, plans=plain, ways=ways, home=home))
             except (_campaign.CampaignError, ValueError) as e:
                 errors.append(f"campaign {folder!r}: {e}")
                 continue
@@ -1239,14 +1345,105 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     # (g4) ... and the numbers the ROOMS use: windows keep the automatic flags apart, but a number written in a file (a
     #      chest's `flag`, a [[flag]] table) is the same wherever the journey puts the windows.
     if deep:
-        ferr, fwarn = _flag_clashes(manifest, plans, windows, jflags)
+        ferr, fwarn = _flag_clashes(manifest, home)
         errors.extend(ferr)
         warnings.extend(fwarn)
+        if manifest.hub_room is not None:
+            herr, hwarn = _lint_hub_room(manifest, home, rooms=rooms)
+            errors.extend(herr)
+            warnings.extend(hwarn)
 
     return errors, warnings
 
 
-def _flag_clashes(manifest: JourneyManifest, plans: dict, windows: dict, jflags: dict) -> "tuple[list, list]":
+#: What a [hub] that is a room of yours can say besides. The other keys are about a hub that is generated.
+_HUB_ROOM_KEYS = ("room", "id", "name", "words")
+
+
+def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "tuple[list, list]":
+    """``(errors, warnings)`` about the room that is the hub, as its own file has it. ``rooms`` = also run the check that
+    its build starts with."""
+    errors, warnings, what = [], [], f"the hub's room {manifest.hub['room']!r}"
+    unread = [k for k in manifest.hub if k not in _HUB_ROOM_KEYS]
+    if unread:
+        warnings.append(f"[hub] {', '.join(unread)}: nothing reads {'it' if len(unread) == 1 else 'them'}, because the hub "
+                        f"is a room of its own. Its file {manifest.hub['room']!r} says such things.")
+    try:
+        raw = _campaign.load_room(manifest.hub_room)
+        _resolve_project_flags(raw, manifest_flag_names(manifest))
+    except _campaign._ROOM_ERRORS as e:                   # a flag name nothing defines, or a scene.toml that can't be read
+        return [f"{what}: {e}"], warnings
+    if not _hometoml.asks(raw):
+        warnings.append(f"{what} offers no journey, so nobody can begin one there. Add a [journey_menu].")
+    into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
+    for w in _ways(raw):
+        if w.dest in into:
+            warnings.append(f"{what}: a {w.what} leads into field {w.dest}, a room of the story {into[w.dest]!r}. Whoever "
+                            f"goes in there has not begun the story: nothing is set up, and their place in it is not kept. "
+                            f"A [journey_menu] or a [[choice]] row with `journey = \"{into[w.dest]}\"` begins it.")
+    errors += _outside_flags(home, {i: [f"{what} ({s})" for s in where]
+                                    for i, where in _campaign.written_flags(raw).items()})
+    if rooms:
+        from .build import FieldProject
+        rerr, rwarn = _campaign.room_problems(lambda: FieldProject.load(
+            manifest.hub_room, flag_names=None, home=home.place(None, manifest.hub["id"])))
+        errors += [f"{what}: {e}" for e in rerr]
+        warnings += [f"{what}: {w}" for w in rwarn]
+    return errors, warnings
+
+
+def _outside_flags(home: "Home", uses: dict) -> list:
+    """What is wrong with the story flags of rooms that are in no story but share a save with all of them: the hub, a town
+    where a moogle offers the journeys. ``uses`` = ``{flag: [who writes it]}``. A number that a campaign of the file has
+    too would mean two things at once."""
+    taken: dict = {}
+    for folder, found in home.flag_uses.items():
+        for i, who in found.items():
+            taken.setdefault(i, f"{min(who)[1]} (campaign {folder!r})")
+    out, free = [], _free_flag(home, uses)
+    for i, who in sorted(uses.items()):
+        if i in home.flag_names.values() or not is_safe_custom(i):    # shared on purpose; the game's own are said elsewhere
+            continue
+        lies = next((f"in the {lo}-{hi} that the rooms of campaign {f!r} get"
+                     for f, (lo, hi, _k) in home.windows.items() if lo <= i <= hi), "")
+        if home.floor <= i < KIT_STANDING_FLOOR:
+            lies = f"in the {home.floor}-{KIT_STANDING_FLOOR - 1} where the hub keeps the player's place in each story"
+        if lies or i in taken:
+            out.append(f"{who[0]} sets story flag {i}, which is {lies or 'also that of ' + taken[i]}. One save holds both. "
+                       f"Give it another number" + (f", for example {free}." if free is not None else "."))
+    return out
+
+
+def flags_beside(plan: "_campaign.CampaignPlan", folder) -> list:
+    """The same for a campaign that no row lists, while its rooms offer the journeys of the file near it."""
+    near = home_near(Path(folder).resolve())
+    if near is None:
+        return []
+    uses, errors = {}, []
+    lo, hi = plan.flag_base, plan.flag_base + len(plan.members) * max(1, plan.flags_per_field) - 1
+    meets = next((f"the rooms of campaign {f!r} get {a}-{b}" for f, (a, b, _k) in near.windows.items()
+                  if a <= hi and lo <= b), "")
+    if near.floor <= hi < KIT_STANDING_FLOOR:
+        meets = f"the hub keeps the player's place in each story from {near.floor}"
+    if meets:
+        base = next((at for at in (_next_step(_flags_end(near.windows), FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
+                     if at + hi - lo < near.floor), None)
+        errors.append(f"its rooms offer the journeys of {near.where}, so one save holds this campaign and those stories. Its "
+                      f"rooms get the story flags {lo}-{hi}, and {meets}. "
+                      + (f"Set flag_base = {base} in [campaign]." if base is not None else
+                         "There are none left that would fit: a smaller flags_per_field in the campaigns needs fewer."))
+    try:
+        found = _campaign.flag_uses(plan, folder, flag_base=lo)
+    except ValueError:                                    # a malformed [[flag]] table: said already
+        return errors
+    for i, who in found.items():
+        written = [w for auto, w in who if not auto]
+        if written:
+            uses[i] = written
+    return errors + _outside_flags(near, uses)
+
+
+def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]":
     """``(errors, warnings)``: one story flag that two campaigns use for two things, so that what happens in one counts
     as done in the other. The Workspace numbers a chest inside its room's own block and every campaign counts its blocks
     from the same flag, so the first chest of any two campaigns has the same number.
@@ -1255,16 +1452,10 @@ def _flag_clashes(manifest: JourneyManifest, plans: dict, windows: dict, jflags:
     warning (an author may mean it, as :func:`ff9mapkit.campaign.lint_campaign` allows inside one campaign). Between
     journeys it matters only to a save that plays both. A flag named in the file's own ``[[flag]]`` is shared on
     purpose."""
-    errors, warnings, uses = [], [], {}
-    for folder, (plan, cdir) in plans.items():
-        try:
-            found = _campaign.flag_uses(plan, cdir, flag_base=windows[folder][0], names=jflags)
-        except ValueError:                            # a malformed [[flag]] table: the campaign's own lint said so
-            continue
-        uses[folder] = {i: who for i, who in found.items() if i >= FIRST_SAFE_FLAG and i not in jflags.values()}
-    taken = set(jflags.values()).union(*uses.values()) if uses else set()
-    free = next((i for i in range(_ceiling(manifest.journeys) - 1, FIRST_SAFE_FLAG - 1, -1)     # from the top: windows
-                 if i not in taken and not any(lo <= i <= hi for lo, hi, _k in windows.values())), None)
+    errors, warnings, plans, windows, named = [], [], home.plans, home.windows, home.flag_names.values()
+    uses = {folder: {i: who for i, who in found.items() if i >= FIRST_SAFE_FLAG and i not in named}
+            for folder, found in home.flag_uses.items()}
+    free = _free_flag(home)
     other = "another number" + (f", for example {free}" if free is not None else "")
 
     def said(folder, rows) -> "tuple[bool, str]":     # (automatic, words): what the author wrote says more than that
@@ -1316,6 +1507,14 @@ def _flag_clashes(manifest: JourneyManifest, plans: dict, windows: dict, jflags:
                                 f"{who_a} and {who_b}. That matters only if one save can play both, as when a room "
                                 f"leads back to the hub.")
     return errors, warnings
+
+
+def _free_flag(home: "Home", taken=()) -> "int | None":
+    """A story flag for something new: no campaign's rooms get it, nothing writes it. From the top, where windows grow to
+    last. ``taken`` = more that are not to be used."""
+    used = set(home.flag_names.values()).union(taken, *home.flag_uses.values())
+    return next((i for i in range(home.floor - 1, FIRST_SAFE_FLAG - 1, -1)
+                 if i not in used and not any(lo <= i <= hi for lo, hi, _k in home.windows.values())), None)
 
 
 def _flags_end(windows: dict) -> int:
@@ -1651,9 +1850,13 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
         rj = resolve_journey(j, plans, manifest.journeys)
         st, wrong = starting_state(j, plans, jflags)
         bad += [f"journey {j.id!r}: {w}" for w in wrong]
+        story = None
+        if j.card is not None:
+            story = (_start.describe_card(j.card) or "zidane alone") + (
+                "" if _story(j, plans, jflags).resume else ", from the beginning at every pick")
         hub_journeys.append(_hub.Journey(
-            id=j.id, name=j.name, entry=rj.entry_id, entrance=j.entrance, set_scenario=st.scenario,
-            set_flags=st.flags, set_words=st.words, party_add=st.party_add, party_remove=st.party_remove))
+            id=j.id, name=j.name, entry=rj.entry_id, entrance=j.entrance, set_scenario=st.scenario, set_flags=st.flags,
+            set_words=st.words, party_add=st.party_add, party_remove=st.party_remove, story=story))
     if bad:                                          # resolve() leaves a wrong value OUT: never build without it quietly
         raise JourneyError("a journey's starting state can't be built:\n  - " + "\n  - ".join(bad))
     return _hub.hubspec_from_table(manifest.hub, hub_journeys)
@@ -1661,9 +1864,13 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
 
 def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=None, force=False) -> dict:
     """Load a ``journeys.toml``, lint it, and emit the hub ``field.toml`` (resolving bare + multi-campaign
-    journeys alike). Returns ``{path, spec, errors, warnings, extracted}``. Raises :class:`JourneyError` on a
+    journeys alike). Returns ``{path, spec, home, errors, warnings, extracted}``. Raises :class:`JourneyError` on a
     lint error. The existing build/deploy path then compiles the emitted hub field. (gen-hub is the bare-only
     twin; this is the full assembler's hub step.)
+
+    A hub that is a ROOM of yours (``[hub] room``) is not written: ``path`` is that room's file, wherever ``out_path``
+    points. ``home`` = what the hub is to the journeys (:class:`ff9mapkit.home.Place`), for the
+    :class:`ff9mapkit.build.FieldProject` of whoever builds it: this file then speaks for them, wherever the hub's lies.
 
     ``extract_camera`` (needs the install + UnityPy): auto-provision the hub's backdrop camera from ``[hub]
     borrow_field`` into the gitignored workspace cache and point the emitted ``[camera] borrow`` at it -- so a
@@ -1674,19 +1881,32 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
     if errors:
         raise JourneyError("journeys.toml lint failed:\n  - " + "\n  - ".join(errors))
     spec = manifest_to_hub_spec(manifest)
+    place = Home(manifest, load_campaign_plans(manifest)).place(None, spec.id)
+    if manifest.hub_room is not None:
+        return {"path": manifest.hub_room, "spec": spec, "home": place, "errors": errors, "warnings": warnings,
+                "extracted": None}
     herr, hwarn = _hub.validate_hub(spec)
     if herr:
         raise JourneyError("hub validation failed:\n  - " + "\n  - ".join(herr))
     out_path = Path(out_path) if out_path else (manifest.root / "hub.field.toml")
     if out_path.is_dir():
         out_path = out_path / "hub.field.toml"
+    if spec.stories and not _finds(out_path, manifest):
+        hwarn.append(f"the menu of {out_path} is read from a journeys.toml beside it, or one or two folders up, and "
+                     f"{manifest.path} is none of those. `deploy-journey` installs this hub all the same; to build or "
+                     f"deploy it by itself, write it beside the journeys.")
     extracted = None
     if extract_camera:
         extracted = _hub.extract_camera_into_spec(spec, out_path.parent, game=game, force=force)
     text = _hub.render_hub_field_toml(spec, source=manifest.path.name)
     out_path.write_text(text, encoding="utf-8", newline="\n")
-    return {"path": out_path, "spec": spec, "errors": errors, "warnings": list(warnings) + list(hwarn),
-            "extracted": extracted}
+    return {"path": out_path, "spec": spec, "home": place, "errors": errors,
+            "warnings": list(warnings) + list(hwarn), "extracted": extracted}
+
+
+def _finds(room_toml, manifest: JourneyManifest) -> bool:
+    """Whether a build of this room by itself finds ``manifest`` (:func:`_manifests_near`)."""
+    return manifest.path.resolve() in [root / "journeys.toml" for root in _near(Path(room_toml).resolve().parent)]
 
 
 # ---------------------------------------------------------------- read-only resolved view
@@ -2352,8 +2572,8 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
     then never passes the hub, so the one journey's first room carries its starting state itself."""
     plans = load_campaign_plans(manifest)
     plain = {f: p for f, (p, _dir) in plans.items()}
-    ways = RoomWays(plain)
-    jflags = manifest_flag_names(manifest)
+    ways, home = RoomWays(plain), Home(manifest, plans)
+    jflags = home.flag_names
     steps, links, bare, conflicts = [], [], [], []
     starts: dict = {}                            # journey id -> its starting state in words
     folder_seen: dict = {}                       # mod_folder -> the campaign folder that claimed it
@@ -2379,7 +2599,7 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                     folder=folder, campaign_path=_campaign_path(manifest.root, folder),
                     mod_folder=plan.mod_folder, id_lo=min(ids), id_hi=max(ids), flag_base=lo,
                     members=len(ids), text_block_base=tb_base,
-                    joined=Joined(manifest, folder, plans=plain, ways=ways)))
+                    joined=Joined(manifest, folder, plans=plain, ways=ways, home=home)))
                 done_folders.add(folder)
                 prior = folder_seen.get(plan.mod_folder)
                 if prior is not None and prior != folder:

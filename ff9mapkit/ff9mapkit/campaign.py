@@ -588,18 +588,13 @@ def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, pla
     per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed by build._FlagAlloc; lint_campaign
     asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
     build.validate REQUIRES every chest to pin a DEFINED safe-band flag, a named [[flag]] or index; campaign members
-    share the flag NAME space, so name it.) ``place`` = what the room is to the campaign's story (:func:`_place`)."""
+    share the flag NAME space, so name it.) ``place`` = what the room is to the campaign's story and to the hub it is
+    offered at (:func:`ff9mapkit.journey.places_of`)."""
     from .build import FieldProject
     proj = FieldProject.load(toml_path, flag_names=flag_names, home=place)
     proj.flag_base = plan.flag_base + i * plan.flags_per_field
     proj.flags_per_field = plan.flags_per_field         # the overflow guard's per-member block width
     return proj
-
-
-def _place(plan: CampaignPlan, manifest_dir, joined, room_id: int, *, adopt=False):
-    """What a room of this campaign is to its story and to the hub it is offered at (:class:`ff9mapkit.home.Place`)."""
-    from .journey import alone_place
-    return joined.place(room_id, adopt=adopt) if joined else alone_place(plan, manifest_dir, room_id)
 
 
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
@@ -647,6 +642,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         raise CampaignError("campaign lint failed:\n  - " + "\n  - ".join(lint_errors))
     out = Path(out) if out else (manifest_dir / "dist")
 
+    from .journey import places_of
+    place = places_of(plan, manifest_dir, joined, adopt=adopt)
     campaign_names = collect_flag_defs({"flag": plan.flags})   # shared [[flag]] names (lint already validated)
     for nm, idx in (joined.flag_names if joined else {}).items():   # journey-GLOBAL named flags (cross-CAMPAIGN gates);
         campaign_names.setdefault(nm, idx)                     # the campaign's own name wins on a clash (journey lint forbids it)
@@ -659,7 +656,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
             raise CampaignError(
                 f"member {m.name} needs in-game art before build: export it once (Memoria.ini [Export] "
                 f"Field=1) + re-fork --editable, or pass --allow-artless to build it with no background.")
-        proj = _member_project(plan, i, toml_path, campaign_names, _place(plan, manifest_dir, joined, m.new_id, adopt=adopt))
+        proj = _member_project(plan, i, toml_path, campaign_names, place(m.new_id))
         # Do NOT override text_block to a per-member id. The FieldScene textid (6th DictionaryPatch token)
         # MUST already be a key in FF9DBAll.MesDB, or DataPatchers SKIPS the whole scene registration
         # (DataPatchers.cs:392-395 `if (!MesDB.ContainsKey(mesID)) continue;` -- verified in-game: textid
@@ -962,13 +959,21 @@ def flag_uses(plan: CampaignPlan, manifest_dir, *, flag_base: int, names=None) -
         auto = auto_flag_slots(raw, _FlagAlloc(flag_base + i * plan.flags_per_field), flags_per_field=plan.flags_per_field)
         for idx, row in auto.items():
             uses.setdefault(idx, []).append((True, f"{m.name}'s {row}"))
-        for section, rows in raw.items():
-            latches, writes = set(), set()
-            _flag_roles({section: rows}, latches, writes)
-            for idx in latches | writes:
-                uses.setdefault(idx, []).append(
-                    (False, f"{m.name}'s " + (f"[[{section}]]" if isinstance(rows, list) else f"[{section}]")))
+        for idx, sections in written_flags(raw).items():
+            uses.setdefault(idx, []).extend((False, f"{m.name}'s {section}") for section in sections)
     return uses
+
+
+def written_flags(raw: dict) -> dict:
+    """``{story flag: ["[[event]]", ...]}``: the numbers that a room's own file sets, and in which of its tables. Its flag
+    names must be resolved already."""
+    out: dict = {}
+    for section, rows in raw.items():
+        latches, writes = set(), set()
+        _flag_roles({section: rows}, latches, writes)
+        for idx in latches | writes:
+            out.setdefault(idx, []).append(f"[[{section}]]" if isinstance(rows, list) else f"[{section}]")
+    return out
 
 
 def _journey_of(plan: CampaignPlan, manifest_dir):
@@ -982,31 +987,40 @@ def _journey_of(plan: CampaignPlan, manifest_dir):
 _FROM_THE_GAME = ("[camera] borrow scene not found", "[walkmesh] reference not found")
 
 
-def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict) -> tuple:
-    """``(errors, warnings)`` of the check that the build starts each room with (:func:`ff9mapkit.build.validate`), for
-    the members named in ``rooms``."""
+def room_problems(load) -> tuple:
+    """``(errors, warnings)`` of the check that the build starts a room with (:func:`ff9mapkit.build.validate`).
+    ``load()`` gives its project."""
     from .build import validate
+    try:
+        problems = validate(load())
+    except ValueError as e:                           # what the build says when it reads the file
+        problems = [str(e)]
+    except Exception as e:                            # noqa: BLE001 -- the build would stop on it: say so, go on checking
+        problems = [f"the build could not read it ({type(e).__name__}: {e})"]
+    errors, warnings = [], []
+    for p in problems:
+        if p.startswith(_FROM_THE_GAME):
+            warnings.append(f"{p}. The build needs it" + ("." if "extract-field" in p else
+                            ": `ff9mapkit extract-field <id>` makes it from your own install."))
+        else:
+            errors.append(p)
+    return errors, warnings
+
+
+def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, joined=None) -> tuple:
+    """The same for the members named in ``rooms``."""
+    from .journey import places_of
+    place = places_of(plan, manifest_dir, joined)
     manifest_dir = Path(manifest_dir)
     errors, warnings = [], []
     lacking = [name for name in missing_assets(plan, manifest_dir) if name in rooms]
     for i, m in enumerate(plan.members):
         if m.name not in rooms:
             continue
-        try:
-            problems = validate(_member_project(plan, i, manifest_dir / m.toml_rel, flag_names))
-        except ValueError as e:                       # what the build says when it reads the file
-            problems = [str(e)]
-        except Exception as e:                        # noqa: BLE001 -- the build would stop on it: say so, go on checking
-            problems = [f"the build could not read it ({type(e).__name__}: {e})"]
-        for p in problems:
-            if m.name in lacking and " not found: " in p:
-                continue                              # one row below stands for all of a fork's missing files
-            if p.startswith(_FROM_THE_GAME):
-                warnings.append(f"member {m.name}: {p}. The build needs it"
-                                + ("." if "extract-field" in p else ": `ff9mapkit extract-field <id>` makes it from your "
-                                                                   "own install."))
-            else:
-                errors.append(f"member {m.name}: {p}")
+        found = room_problems(lambda: _member_project(plan, i, manifest_dir / m.toml_rel, flag_names, place(m.new_id)))
+        for said, into in zip(found, (errors, warnings)):
+            into += [f"member {m.name}: {p}" for p in said       # one row below stands for all of a fork's missing files
+                     if not (m.name in lacking and " not found: " in p)]
     if lacking:
         shown = ", ".join(lacking[:6]) + (f" and {len(lacking) - 6} more" if len(lacking) > 6 else "")
         warnings.append(f"{shown}: files taken from the game are missing, and the build needs them. Run "
@@ -1511,8 +1525,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                                 f"empty. Give each chest its own flag, unless picking one of them is the "
                                 f"point. (advisory)")
 
+    if joined is None and not in_journey:          # (h2) no journey has it, but its rooms offer those near it
+        from .hometoml import asks
+        from .journey import flags_beside
+        if any(asks(raw) for raw in member_raw.values()):
+            errors += flags_beside(plan, manifest_dir)
+
     if rooms:                                      # (i) what the build would stop at in each room
-        room_errors, room_warnings = _room_problems(plan, manifest_dir, member_raw, known)
+        room_errors, room_warnings = _room_problems(plan, manifest_dir, member_raw, known, joined)
         errors += [e for e in room_errors if e not in errors]     # both find a flag name that nothing defines
         warnings += room_warnings
     return errors, warnings

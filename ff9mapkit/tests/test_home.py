@@ -329,8 +329,9 @@ def test_the_flag_page_names_the_records():
     assert flags.is_safe_custom(home.AWAY_FLAG)                         # a file without stories may use them
 
 
-def test_a_room_without_a_story_gets_nothing():
+def test_a_room_without_a_story_or_a_hub_gets_nothing():
     assert home.room_body(home.Place(HUB, (HIGHGALE,)), 30100) == b""
+    assert home.room_body(home.Place(None, (HIGHGALE,), HIGHGALE, first=True), 30100) == b""
 
 
 @pytest.mark.parametrize("body", [

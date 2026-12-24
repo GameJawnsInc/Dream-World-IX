@@ -6,9 +6,11 @@ place see each other. The party has four places in order (``EventEngine.partyadd
 stops for the player: the next label of ``picks``, which has to be one of the rows on show. ``Field()`` ends the script
 and runs the Main_Init of the room it leads to. An opcode that touches none of this does nothing."""
 import re
+from pathlib import Path
 
 from ._ebengine import _ARITH, _wrap26
-from ff9mapkit.eb import disasm as D
+from ff9mapkit import dialogue
+from ff9mapkit.eb import EbScript, disasm as D
 
 NOBODY = 65535                                      # what PARTY_MEMBER says of an empty place
 _SIZE = {"Byte": 1, "SByte": 1, "Int16": 2, "UInt16": 2, "Int24": 3, "UInt24": 3}
@@ -68,8 +70,8 @@ class Game:
             elif re.fullmatch(r"(Global|Map)\.\w+\[\d+\]", tok):
                 st.append(tok)
             elif sysvar:
-                assert sysvar.group(1) == "9", f"no rule for {tok}"
-                st.append(self._picked)
+                assert sysvar.group(1) in ("2", "9"), f"no rule for {tok}"
+                st.append(1 if sysvar.group(1) == "2" else self._picked)     # 2 = the player can walk
             elif tok == "flex(10,1)":                # PARTY_MEMBER
                 who = self.places[self._value(st.pop())]
                 st.append(NOBODY if who is None else who)
@@ -152,3 +154,55 @@ class Game:
 
     def flags(self, *indices) -> list:
         return [self[f"Global.Bit[{i}]"] for i in indices]
+
+
+class Built(Game):
+    """The same with the rooms of built mods: their scripts, and their windows as the English text file has them."""
+
+    def __init__(self, *dists, party=(0,)):
+        super().__init__(party=party)
+        self.texts_of, self.menus, self.zones = {}, {}, {}
+        for dist in dists:
+            self.install(dist)
+
+    def install(self, dist) -> "Built":
+        for line in (Path(dist) / "DictionaryPatch.txt").read_text(encoding="utf-8").splitlines():
+            if not line.startswith("FieldScene"):
+                continue
+            _word, room, *_borrowed, name, block = line.split()
+            script = EbScript.from_bytes(next(Path(dist).rglob(f"us/EVT_{name}.eb.bytes")).read_bytes())
+            self.rooms[int(room)] = _function(script, 0, 0)
+            # what a talk (tag 3), a press or a step into a zone (3, 2) runs, where that opens a window
+            self.menus[int(room)] = [body for e in range(1, len(script.entries)) for tag in (3, 2)
+                                     for body in [_function(script, e, tag)]
+                                     if any(i.op in (0x1F, 0x95) for i in D.iter_code(body, 0, len(body)))]
+            self.zones[int(room)] = [_function(script, e, 0) for e in range(1, len(script.entries))
+                                     if _function(script, e, 2)]
+            mes = next(Path(dist).rglob(f"us/field/{block}.mes"), None)
+            self.texts_of[int(room)] = {n: _window_text(e.text) for n, e in
+                                        dialogue.parse_mes(mes.read_text(encoding="utf-8") if mes else "").items()}
+        return self
+
+    def enter(self, room, entrance=None):
+        self.texts = self.texts_of.get(room, {})
+        for start in self.zones.get(room, []):       # what a zone does when the room loads
+            self.run(start)
+        return super().enter(room, entrance)
+
+    def talk(self, *rows, who=0) -> "Built":
+        """Open the ``who``-th menu of the room, and answer. An answer that is never asked for is an error."""
+        self.picks = list(rows)
+        self.run(self.menus[self.at][who])
+        assert self.picks == [], f"never asked for {self.picks}"
+        return self
+
+
+def _function(script, entry: int, tag: int) -> bytes:
+    e = script.entry(entry)
+    func = None if e.empty else e.func_by_tag(tag)
+    return script.data[func.abs_start:func.abs_end] if func else b""
+
+
+def _window_text(text: str) -> tuple:
+    says, _, rows = text.partition("[CHOO]")
+    return (dialogue.strip_tags(says).strip("\n"), [dialogue.strip_tags(r) for r in rows.split("\n")] if rows else [])

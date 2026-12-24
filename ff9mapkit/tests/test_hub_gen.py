@@ -228,7 +228,7 @@ def test_validate_warns_text_block_on_a_real_block_and_paging():
     _, warnings = hub.validate_hub(_spec(text_block=None))       # derived from the hub's field id -> clear
     assert not any("REAL FF9 block" in w for w in warnings)
 
-    many = _spec(journeys=[hub.Journey(f"j{i}", f"J{i}", 4501 + i) for i in range(hub.PAGING_SOFT_MAX + 1)])
+    many = _spec(journeys=[hub.Journey(f"j{i}", f"J{i}", 4501 + i) for i in range(hub.MENU_ROWS)])
     _, warnings = hub.validate_hub(many)
     assert any("menu rows" in w for w in warnings)
 

@@ -102,10 +102,11 @@ def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
     seen = {"campaigns": [], "order": [], "built": []}
     monkeypatch.setattr(campaign, "build_campaign", lambda *a, **k: seen["built"].append(k))
     monkeypatch.setattr(journey, "manifest_flag_names", lambda m: {})
-    monkeypatch.setattr(journey, "generate_hub", lambda *a, **k: {"spec": NS(camera="c.bgx")})
+    monkeypatch.setattr(journey, "generate_hub", lambda *a, **k: {
+        "spec": NS(camera="c.bgx"), "path": tmp_path / "hub.field.toml", "home": None})
     monkeypatch.setattr(journey, "preflight_collisions", lambda *a, **k: NS(has_blockers=False))
     monkeypatch.setattr(journey, "render_collision_report", lambda c: "")
-    monkeypatch.setattr(build.FieldProject, "load", classmethod(lambda cls, p: None))
+    monkeypatch.setattr(build.FieldProject, "load", classmethod(lambda cls, p, home=None: None))
     monkeypatch.setattr(build, "build_mod", lambda *a, **k: None)
 
     def fake_deploy(dist, **k):
@@ -127,7 +128,7 @@ def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
              for f, lo in (("one", 6000), ("two", 6010))]
     plan = journey.JourneyDeployPlan(hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps, links=[],
                                      bare_entries=[], folder_conflicts=[], entry_field_id=6000)
-    manifest = NS(hub={"name": "H"}, path=tmp_path / "journeys.toml")
+    manifest = NS(hub={"name": "H"}, hub_room=None, path=tmp_path / "journeys.toml")
     said = []
     rc, _rev = deploy._apply_journey(manifest, plan, game=tmp_path, newgame="entry", hub_out=None,
                                      backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", out=said.append,

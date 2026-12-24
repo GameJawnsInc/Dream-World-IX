@@ -1789,7 +1789,10 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     spec = info["spec"]
-    print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
+    if manifest.hub_room is None:
+        print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
+    else:
+        print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}: nothing is written. Its journeys:")
     for line in hub.menu_lines(spec):
         print(line)
     for w in info.get("warnings", []):

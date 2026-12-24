@@ -10,7 +10,7 @@ pipeline completed). See ff9mapkit/fieldschema.py; regenerate with
 # generated-from: examples by _regen_fieldschema.py
 
 VOCAB = {
-    '': ('_household_conflict', '_household_error', '_siege_conflict', '_siege_error', 'ability_feature', 'ability_gem', 'armor', 'ate', 'battle_action', 'battle_attack', 'battle_bgm', 'battle_enemy', 'battle_patch', 'bed', 'behavior', 'camera', 'camera_zone', 'carry_text', 'character', 'character_param', 'chest', 'chocobo', 'choice', 'command_set', 'coop', 'cutscene', 'deathrules', 'dialogue', 'difficulty', 'encounter', 'equip_bonus', 'equipment', 'event', 'ferry', 'field', 'flag', 'folklore', 'gateway', 'gateway_carry', 'gauge', 'household', 'item', 'item_effect', 'item_text', 'jump', 'ladder', 'layers', 'learn', 'leveling', 'logic_add', 'logic_edit', 'lowhp', 'magic_sword_set', 'marker', 'mechanism', 'mint', 'music', 'npc', 'numeric_input', 'object', 'on_entry', 'party', 'photo', 'platform', 'playable', 'player', 'player_func', 'prop', 'qte', 'rebalance', 'save_moogle', 'savepoint', 'scene', 'shop', 'siege', 'sps', 'sps_edit', 'start_inventory', 'startup', 'status', 'status_set', 'summon', 'surface', 'synthesis', 'synthesis_edit', 'text_table', 'tile_animation', 'verbatim_eb', 'walkmesh', 'weapon'),
+    '': ('_home_error', '_home_note', '_household_conflict', '_household_error', '_siege_conflict', '_siege_error', 'ability_feature', 'ability_gem', 'armor', 'ate', 'battle_action', 'battle_attack', 'battle_bgm', 'battle_enemy', 'battle_patch', 'bed', 'behavior', 'camera', 'camera_zone', 'carry_text', 'character', 'character_param', 'chest', 'chocobo', 'choice', 'command_set', 'coop', 'cutscene', 'deathrules', 'dialogue', 'difficulty', 'encounter', 'equip_bonus', 'equipment', 'event', 'ferry', 'field', 'flag', 'folklore', 'gateway', 'gateway_carry', 'gauge', 'household', 'item', 'item_effect', 'item_text', 'journey_menu', 'jump', 'ladder', 'layers', 'learn', 'leveling', 'logic_add', 'logic_edit', 'lowhp', 'magic_sword_set', 'marker', 'mechanism', 'mint', 'music', 'npc', 'numeric_input', 'object', 'on_entry', 'party', 'photo', 'platform', 'playable', 'player', 'player_func', 'prop', 'qte', 'rebalance', 'save_moogle', 'savepoint', 'scene', 'shop', 'siege', 'sps', 'sps_edit', 'start_inventory', 'startup', 'status', 'status_set', 'summon', 'surface', 'synthesis', 'synthesis_edit', 'text_table', 'tile_animation', 'verbatim_eb', 'walkmesh', 'weapon'),
     'armor': ('m_def', 'm_eva', 'name', 'p_def', 'p_eva'),
     'bed': ('bubble', 'flag', 'name', 'no_gil', 'no_row', 'npc', 'options', 'price', 'prompt', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'speaker', 'steps', 'to', 'yes_row', 'zone'),
     'behavior': ('alternators', 'brains', 'byte_band', 'counters', 'drift', 'group', 'hud', 'pick', 'pool', 'public_flags', 'scan', 'schedule', 'stream', 'table', 'tick', 'timer', 'unit', 'warmup'),
@@ -34,8 +34,8 @@ VOCAB = {
     'camera.frame': ('back', 'front'),
     'camera.scroll': ('enabled', 'frame_count', 'scroll_type'),
     'chest': ('box', 'face', 'flag', 'gil', 'item', 'lock', 'lock_menu', 'message', 'model', 'name', 'options', 'pos', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'shadow', 'steps', 'tail'),
-    'choice': ('actor', 'box', 'bubble', 'cancel', 'default', 'dim', 'duration', 'flag', 'hold', 'instant', 'lock', 'lock_menu', 'no_focus', 'no_turbo', 'npc', 'once', 'options', 'prompt', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'trigger', 'window', 'window_pos', 'zone'),
-    'choice.options': ('actor', 'box', 'dim', 'disabled', 'duration', 'entrance', 'flag', 'gil', 'give_item', 'hold', 'input', 'instant', 'lock', 'lock_menu', 'mechanism', 'no_focus', 'no_turbo', 'options', 'party_add', 'party_remove', 'polled', 'qte', 'recall', 'remove_item', 'rename', 'reply', 'requires_flag', 'requires_flag_clear', 'save', 'set_flag', 'set_flags', 'set_scenario', 'set_words', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'text', 'values', 'warp', 'window', 'window_pos', 'worldmap'),
+    'choice': ('_written_as', 'actor', 'box', 'bubble', 'cancel', 'default', 'dim', 'duration', 'flag', 'hold', 'instant', 'lock', 'lock_menu', 'no_focus', 'no_turbo', 'npc', 'once', 'options', 'prompt', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'trigger', 'window', 'window_pos', 'zone'),
+    'choice.options': ('_story', '_when', 'actor', 'box', 'dim', 'disabled', 'duration', 'entrance', 'flag', 'gil', 'give_item', 'hold', 'input', 'instant', 'journey', 'lock', 'lock_menu', 'mechanism', 'no_focus', 'no_turbo', 'options', 'party_add', 'party_remove', 'polled', 'qte', 'recall', 'remove_item', 'rename', 'reply', 'requires_flag', 'requires_flag_clear', 'save', 'set_flag', 'set_flags', 'set_scenario', 'set_words', 'signal', 'speaker', 'speed', 'steps', 'style', 'tail', 'text', 'values', 'warp', 'window', 'window_pos', 'worldmap'),
     'cutscene': ('actor', 'actors', 'after_battle', 'ate', 'ate_mode', 'exit_warp', 'flag', 'lock_menu', 'name', 'once', 'options', 'owns_control', 'requires_flag', 'requires_flag_clear', 'requires_scenario', 'set_flag', 'set_flags', 'set_scenario', 'stay_locked', 'steps', 'then_entrance', 'then_warp', 'trigger', 'warmup'),
     'cutscene.steps': ('actor', 'anim', 'animation', 'back', 'battle', 'box', 'camera', 'close', 'color', 'dim', 'dim_tint', 'draw', 'duration', 'face_player', 'flag', 'flash', 'follow', 'frames', 'height', 'hide', 'hold', 'instant', 'into', 'lock', 'lock_menu', 'mechanism', 'no_focus', 'no_turbo', 'open', 'options', 'out_of', 'path', 'raise', 'requires_flag', 'requires_flag_clear', 'say', 'set_flag', 'set_flags', 'set_signal', 'shake', 'sheathe', 'show', 'signal', 'sound', 'speaker', 'speed', 'stand', 'steps', 'strength', 'style', 'tail', 'teleport', 'through', 'turn', 'via', 'wait', 'wait_signal', 'wait_window', 'walk', 'window', 'window_pos', 'with_prev'),
     'cutscene.trigger': ('bubble', 'npc', 'on', 'zone'),
@@ -56,6 +56,7 @@ VOCAB = {
     'item': ('equippable_by', 'name', 'price', 'sell', 'teaches'),
     'item_effect': ('element', 'for_dead', 'name', 'power', 'rate', 'status'),
     'item_text': ('description', 'display_name', 'name'),
+    'journey_menu': ('actor', 'box', 'bubble', 'flag', 'instant', 'journeys', 'npc', 'once', 'prompt', 'requires_flag', 'requires_flag_clear', 'speaker', 'stay', 'style', 'tail', 'trigger', 'window', 'window_pos', 'zone'),
     'layers': ('camera', 'image', 'position', 'shader', 'size', 'z'),
     'marker': ('closed', 'name', 'path', 'pos'),
     'mechanism': ('anim', 'bubble', 'close', 'flag', 'hide', 'mode', 'name', 'open', 'options', 'requires_flag', 'requires_flag_clear', 'set_flag', 'set_flags', 'sfx', 'show', 'steps', 'zone'),
@@ -138,6 +139,7 @@ ENFORCED = frozenset({
     'item',
     'item_effect',
     'item_text',
+    'journey_menu',
     'layers',
     'marker',
     'mechanism',
