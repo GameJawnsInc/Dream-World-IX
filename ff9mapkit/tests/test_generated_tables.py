@@ -81,7 +81,7 @@ _GENERATORS = {
     "_regen_modeldb": lambda m: m.render({1: "GEO_MON_B0_001"}, stamp=_STAMP),
     "_regen_scenedb": lambda m: m.render({"BSC_A_0": 1}, stamp=_STAMP),
     "eb._regen_optables": lambda m: m.render([0, 1], [None, 1], {0: "Nop"}, stamp=_STAMP),
-    "_regen_npcparams": lambda m: m._render(_NPC, stamp=_STAMP),
+    "_regen_npcparams": lambda m: m._render(_NPC, {98: {93: 2, 50: 1}}, stamp=_STAMP),
     "_regen_fieldschema": lambda m: m._emit({"": {"field"}}, set(), stamp=_STAMP),
 }
 

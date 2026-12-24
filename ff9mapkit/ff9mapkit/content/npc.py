@@ -17,6 +17,7 @@ from __future__ import annotations
 import struct
 
 from ..binutils import pi16, pu8, pu16
+from .. import _npcparams
 from .._npcparams import NPC_PARAMS          # baked per-model NPC object params (animset/head-focus/size/clips)
 from ..eb import EbScript, edit, opcodes
 from ..eb.disasm import argsize, iter_code
@@ -56,11 +57,12 @@ NPC_ENTRY_TYPE = 2                       # real NPC object entries are type 2 (s
 DEFAULT_LOGICAL_SIZE = (14, 14, 22)      # collision box; the common real value (moogles + most humans)
 MOOGLE_ANIMSET = 50                      # the moogle SetModel animset (real Mosh/Mogliana/Stiltzkin)
 DEFAULT_ANIMSET = 50                     # phased fallback for an unknown model (refined by the per-model catalog)
-# Head heights of people the per-model catalog leaves out: it holds GEO_NPC and GEO_MON rigs only. The engine hangs a
+# Head heights of models the per-model catalog leaves out: it holds GEO_NPC and GEO_MON rigs only. The engine hangs a
 # speech window 4 * height + 50 units over the feet (ETb.GetMesPos). On a grown person (530) the moogle's 50 is the waist, so
-# a party member placed as an NPC had his own window over his face. Zidane's and Steiner's are the game's own
+# a party member placed as an NPC had his own window over his face. `_regen_npcparams` bakes the game's own height for every
+# preset's model. Until it has been run on an install, the three by hand stand in: Zidane's and Steiner's are the game's
 # (SetModel(98, 93) in field 250, SetModel(5489, 104) in 154 and 164 to 166); Freya's model is as tall as Steiner's.
-HEAD_HEIGHTS = {98: 93, 5489: 104, 192: 104}
+HEAD_HEIGHTS = getattr(_npcparams, "HEAD_HEIGHTS", {98: 93, 5489: 104, 192: 104})
 # (SelfMask, TargetMask), in the order SetHeadFocusMask (0x8B) reads them. THE PAIRING IS
 # DIRECTIONAL: A turns its head toward B iff A.TargetMask & B.SelfMask != 0, at 31..2000u
 # (EventEngine.ProcessNeck.CollisionNeck:127 -- the runtime test; DoEventCode NECKID:2042 sets the

@@ -3,12 +3,26 @@ from-scratch NPC synthesizer -- so non-moogle NPCs get their REAL animset / head
 not just safe defaults."""
 from __future__ import annotations
 
-from ff9mapkit import catalog, data
+import ast
+from collections import Counter
+
+import pytest
+
+from ff9mapkit import _npcparams, _regen_npcparams, archetypes, catalog, data
 from ff9mapkit._npcparams import NPC_PARAMS
 from ff9mapkit.content import npc as N
 from ff9mapkit.eb import EbScript
 
 from ._ebwalk import executed_ops as _executed_ops
+
+# the head heights come from the installed game: until the generator has run on one, these two are KNOWN to fail
+_needs_head_heights = pytest.mark.xfail(
+    not hasattr(_npcparams, "HEAD_HEIGHTS"), strict=True,
+    reason="_npcparams has no HEAD_HEIGHTS yet: run `python -m ff9mapkit._regen_npcparams` with the game installed")
+# grown people the per-model catalog leaves out (Vivi and Eiko are children, the Qu and the jester are no measure)
+_GROWN = ("amarant", "baku", "beatrix", "blank", "brahne", "cid", "cinna", "dagger", "doctor_tot", "fratley", "freya",
+          "garland", "garnet", "garnets_mother", "genome", "hilda", "kuja", "lani", "marcus", "pluto_knight", "ruby",
+          "steiner", "steiner_carrying_dagger", "zenero", "zidane_carrying_dagger", "zidane_npc")
 
 
 def test_catalog_shape_and_moogle_values():
@@ -34,8 +48,7 @@ def test_object_params_prefer_catalog_then_defaults():
 def test_a_party_member_speaks_from_his_own_head():
     """The catalog has no party members, so Steiner beside Freya got the moogle's head height: his speech window hung from his
     waist and covered his face."""
-    from ff9mapkit import archetypes
-    for who, height in (("steiner", 104), ("freya", 104), ("zidane_npc", 93)):
+    for who, height in (("steiner", 104), ("freya", N.HEAD_HEIGHTS[192]), ("zidane_npc", 93)):
         model, animset, _anims, _line = archetypes.resolve(who)
         assert model not in NPC_PARAMS and animset is None
         assert N._npc_object_params(model, animset) == (height, (0, 65), (14, 14, 22))     # nothing else about them changes
@@ -48,6 +61,41 @@ def test_a_party_member_is_placed_with_that_head_height():
     heights = {i.args[0]: i.args[1] for e in eb.entries if not e.empty and e.func_by_tag(0)
                for i in eb.instrs(e.func_by_tag(0)) if i.op == 0x2F}
     assert heights[5489] == 104
+
+
+@_needs_head_heights
+def test_every_preset_has_a_head_height_from_the_game():
+    models = _regen_npcparams._preset_models()
+    assert set(_npcparams.HEAD_HEIGHTS) == models
+    assert all(type(h) is int and 0 <= h <= 255 for h in _npcparams.HEAD_HEIGHTS.values())     # SetModel's one byte
+    assert N.HEAD_HEIGHTS is _npcparams.HEAD_HEIGHTS                                         # and the kit reads this table
+
+
+@_needs_head_heights
+def test_no_grown_person_speaks_from_the_waist():
+    low = {who: h for who in _GROWN
+           if (h := N._npc_object_params(*archetypes.resolve(who)[:2])[0]) <= N.DEFAULT_ANIMSET}
+    assert not low
+
+
+def test_head_votes_count_the_player_and_only_the_models_asked_for():
+    from .test_tile_animation import _blank
+    blank = _blank("us")
+    pmodel, pheight, _anims = N._player_rig(blank)
+    room = blank
+    for model, height in ((5489, 104), (5489, 104), (5489, 50), (212, 50)):
+        room = N.inject_npc(room, 100, 200, model=model, animset=height)
+    votes = _regen_npcparams._head_votes([EbScript.from_bytes(b) for b in (blank, room)], {5489, pmodel})
+    assert votes == {5489: Counter({104: 2, 50: 1}), pmodel: Counter({pheight: 2})}         # the player's, in both rooms
+
+
+def test_the_baked_head_height_is_the_most_common_one():
+    assert _regen_npcparams._modal_height(Counter({93: 3, 104: 2})) == 93
+    assert _regen_npcparams._modal_height(Counter({50: 2, 104: 2})) == 104                  # a tie clears the face
+    text = _regen_npcparams._render({}, {192: Counter({100: 5, 50: 1})}, stamp="# s")
+    table = next(n for n in ast.parse(text).body if isinstance(n, ast.Assign) and n.targets[0].id == "HEAD_HEIGHTS")
+    assert ast.literal_eval(table.value) == {192: 100}
+    assert "192: 100,    # GEO_MAIN_F0_FRJ, 5 of 6" in text
 
 
 def test_npc_anims_real_clips_vs_byname_guard():

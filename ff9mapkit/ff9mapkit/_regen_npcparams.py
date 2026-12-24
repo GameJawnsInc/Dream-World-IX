@@ -10,6 +10,12 @@ logical-size + five clips) are kept: those are the real standing-NPC/creature ri
 accessory (``GEO_ACC``) models are excluded -- party characters are the player's job and accessories are
 props (their own ``inject_prop`` path), so they must not drive generic NPC synthesis.
 
+THE SECOND TABLE, ``HEAD_HEIGHTS``, is the head height alone (``SetModel``'s second argument, which hangs the
+speech window) for every model a built-in preset names (``archetypes.names()``), party members and named
+characters included. Here the PLAYER's entries vote too, since a party member mostly appears as the player. It
+holds nothing else on purpose: head focus, collision size or clips for these models would change walks and
+poses in rooms that are already built.
+
 Provenance: the output is DERIVED METADATA (model ids + small ints only -- no Square-Enix bytes), exactly
 like ``_modeldb`` / ``_animdb``. Run with the install reachable (``$FF9_GAME_PATH`` or run from the game dir):
 
@@ -27,22 +33,57 @@ _ANIM_OPS = {0x33: "stand", 0x34: "walk", 0x35: "run", 0x7A: "left", 0x7B: "righ
 _SLOTS = ("stand", "walk", "run", "left", "right")
 
 
-def _scan() -> dict:
-    """``{model: {animset, head_focus, logical_size, anims}}`` -- the modal real-NPC params per model."""
+def _field_scripts() -> list:
+    """Every real field's parsed ``.eb``, in field-table order."""
     from . import extract
     from .eb import EbScript
-    from ._modeldb import MODELS
 
     bundle = extract.EventBundle()
-    acc: dict = defaultdict(lambda: {"animset": Counter(), "hf": Counter(), "ls": Counter(), "anims": Counter()})
+    out = []
     for fid in extract.ID_TO_FBG:
         eb_bytes = bundle.eb_for_id(fid)
         if not eb_bytes:
             continue
         try:
-            eb = EbScript.from_bytes(eb_bytes)
+            out.append(EbScript.from_bytes(eb_bytes))
         except Exception:                                  # noqa: BLE001 -- a field we can't parse: skip
             continue
+    return out
+
+
+def _preset_models() -> set:
+    """The model id of every built-in preset (``zidane`` has none of its own: it keeps the player's)."""
+    from . import archetypes
+    return {int(m) for m in (archetypes.resolve(n)[0] for n in archetypes.names()) if m is not None}
+
+
+def _head_votes(scripts, models) -> dict:
+    """``{model: Counter(head height)}`` over the object Inits of ``scripts``, the player's included. An object
+    votes once for each literal (model, height) its Init sets; a computed argument is no vote."""
+    votes: dict = defaultdict(Counter)
+    for eb in scripts:
+        for e in eb.entries:
+            f0 = None if e.empty else e.func_by_tag(0)
+            if f0 is None:
+                continue
+            seen = {(i.imm(0), i.imm(1)) for i in eb.instrs(f0) if i.op == 0x2F}
+            for model, height in seen:
+                if height is not None and model in models:
+                    votes[int(model)][int(height)] += 1
+    return votes
+
+
+def _modal_height(c: Counter) -> int:
+    """The most common head height; a tie goes to the TALLER one, which keeps the window off the face."""
+    return max(c.items(), key=lambda kv: (kv[1], kv[0]))[0]
+
+
+def _scan(scripts) -> dict:
+    """``{model: {animset, head_focus, logical_size, anims}}`` -- the modal real-NPC params per model."""
+    from ._modeldb import MODELS
+
+    acc: dict = defaultdict(lambda: {"animset": Counter(), "hf": Counter(), "ls": Counter(), "anims": Counter()})
+    for eb in scripts:
         for e in eb.entries:
             if e.empty:
                 continue
@@ -88,11 +129,12 @@ def _scan() -> dict:
     return out
 
 
-def _render(params: dict, *, stamp: str) -> str:
+def _render(params: dict, heads: dict, *, stamp: str) -> str:
     from ._modeldb import MODELS
     L = ['"""Auto-generated per-model NPC OBJECT params -- the canonical (modal) animset / head-focus /',
          "logical-size / movement clips real standing NPCs use, so ``content.npc.build_npc_init`` emits a",
-         "byte-faithful NPC for any GEO_NPC_* / GEO_MON_* model (not just moogles).",
+         "byte-faithful NPC for any GEO_NPC_* / GEO_MON_* model (not just moogles). ``HEAD_HEIGHTS`` is the",
+         "modal head height alone for every built-in preset's model, the player's own entries counted too.",
          "",
          "DO NOT EDIT BY HAND. Regenerate with:  python -m ff9mapkit._regen_npcparams",
          "Provenance: derived metadata (model ids + small ints), no Square-Enix bytes.",
@@ -110,15 +152,29 @@ def _render(params: dict, *, stamp: str) -> str:
                  f"\"left\": {a['left']}, \"right\": {a['right']}}},")
         L.append("    },")
     L.append("}")
+    L += ["",
+          "# model id: head height    # name, objects with that height of all objects wearing the model",
+          "HEAD_HEIGHTS = {"]
+    for model in sorted(heads):
+        c = heads[model]
+        height = _modal_height(c)
+        L.append(f"    {model}: {height},    # {MODELS.get(model, '?')}, {c[height]} of {sum(c.values())}")
+    L.append("}")
     L.append("")
     return "\n".join(L)
 
 
 def main() -> int:
-    params = _scan()
+    from ._modeldb import MODELS
+    scripts = _field_scripts()
+    params = _scan(scripts)
+    models = _preset_models()
+    heads = _head_votes(scripts, models)
     dest = Path(__file__).resolve().parent / "_npcparams.py"
-    dest.write_text(_render(params, stamp=stamp_line("install", "_regen_npcparams.py")), encoding="utf-8", newline="\n")
-    print(f"wrote {dest}  ({len(params)} models)")
+    dest.write_text(_render(params, heads, stamp=stamp_line("install", "_regen_npcparams.py")), encoding="utf-8", newline="\n")
+    print(f"wrote {dest}  ({len(params)} models, {len(heads)} head heights)")
+    for m in sorted(models - set(heads)):
+        print(f"  no field script gives {MODELS.get(m, m)} a head height: its preset keeps the fallback")
     return 0
 
 
