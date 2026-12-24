@@ -469,6 +469,81 @@ def test_remove_journey_row_keeps_other_subtables(tmp_path):
     assert [j.id for j in m.journeys] == ["a"] and m.journeys[0].seed.scenario == 2600, "a's seed survived"
 
 
+#: Two rows with a comment above each, and the file's shared flags below them.
+_KEPT = """# my stories
+[hub]
+name = "H"
+id = 4600
+
+# the first one: a cliff
+[[journey]]
+id = "a"
+entry = 4100
+# [[journey.link]]
+# from = { }
+
+# notes about the cliff
+
+# the second one: a village
+[[journey]]
+campaigns = ["cave/village", "mine"]   # a story with a card
+[[journey.link]]
+from = 1
+to = 2
+
+# shared by them all
+[[flag]]
+name = "bell"
+index = 14000
+"""
+
+
+def _says(text):
+    """The lines of a file without the empty ones, which an edit may leave behind singly."""
+    assert "\n\n\n" not in text
+    return [ln for ln in text.splitlines() if ln.strip()]
+
+
+def test_removing_a_row_leaves_what_is_not_about_it():
+    """A row used to run to the next [[journey]] or to the end of the file, so the last one took the shared flags along,
+    and every other one the comment above the next."""
+    t = journey.remove_journey_row(_KEPT, "village")                             # a story is called after its folder
+    assert t == _KEPT[:_KEPT.index("# the second one")] + _KEPT[_KEPT.index("# shared by them all"):]
+    t = journey.remove_journey_row(_KEPT, "a")
+    assert t == _KEPT[:_KEPT.index("# the first one")] + _KEPT[_KEPT.index("# the second one"):]
+    t = journey.remove_journey_row(t, "village")
+    assert tomllib.loads(t) == {"hub": {"name": "H", "id": 4600}, "flag": [{"name": "bell", "index": 14000}]}
+    crlf = _KEPT.replace("\n", "\r\n")
+    assert journey.remove_journey_row(crlf, "village").replace("\r\n", "\n") == journey.remove_journey_row(_KEPT, "village")
+
+
+def test_tuning_a_row_puts_the_tables_under_it():
+    tuning = {"character": [{"character": "Vivi", "magic": 50}], "unknown": [{"x": 1}]}
+    rows = {jid: journey.set_journey_tuning(_KEPT, jid, tuning) for jid in ("a", "village")}
+    for k, t in enumerate(rows.values()):
+        assert tomllib.loads(t)["journey"][k]["tuning"] == {"character": [{"character": "Vivi", "magic": 50}]}
+        assert t.index("[[journey.tuning.character]]") < t.index("# shared by them all")
+        assert [ln for ln in _says(_KEPT) if ln not in _says(t)] == []
+        assert journey.set_journey_tuning(t, "a" if k == 0 else "village", tuning) == t
+        assert _says(journey.set_journey_tuning(t, "a" if k == 0 else "village", {})) == _says(_KEPT)
+    said = rows["a"].replace("[[journey.tuning.character]]", "# faster spells\n[[journey.tuning.character]]")
+    more = journey.set_journey_tuning(said, "a", {**tuning, "leveling": [{"level": 1, "exp": 10}]})
+    assert "# faster spells\n[[journey.tuning.character]]" in more and "exp = 10\n\n# [[journey.link]]" in more
+    assert _says(journey.set_journey_tuning(said, "a", {})) == _says(_KEPT), "with nothing to be about, the comment goes too"
+    with pytest.raises(journey.JourneyError, match="no journey 'b' to tune"):
+        journey.set_journey_tuning(_KEPT, "b", {})
+
+
+def test_a_row_for_a_story_of_your_own(tmp_path):
+    t = journey.render_story_row(["towns/dali", "mine"])
+    assert tomllib.loads(t) == {"journey": [{"campaigns": ["towns/dali", "mine"]}]} and "towns/dali/campaign.toml" in t
+    assert journey.row_id(tomllib.loads(t)["journey"][0]) == "dali"
+    t = journey.render_story_row(["dali"], jid="DALI_2")
+    assert journey.row_id(tomllib.loads(t)["journey"][0]) == "DALI_2"
+    with pytest.raises(journey.JourneyError, match="at least one campaign"):
+        journey.render_story_row([])
+
+
 def test_render_journey_seed():
     assert journey.render_journey_seed() == ""                                   # nothing set -> empty
     t = journey.render_journey_seed(scenario=2600, party=["Zidane", "Vivi", ""])  # blanks dropped
@@ -548,11 +623,31 @@ def test_set_journey_seed_keeps_what_the_dialog_does_not_show(tmp_path):
     assert seed(t, "z").is_empty and next(j for j in journey.load_journeys(p).journeys if j.id == "z").set_scenario == 9
 
 
+@pytest.mark.parametrize("jid", ["a", "village"])
+def test_a_starting_state_that_is_set_and_cleared_leaves_no_trace(jid):
+    t = journey.set_journey_seed(_KEPT, jid, scenario=5, party=["Vivi"])
+    k = ("a", "village").index(jid)
+    assert tomllib.loads(t)["journey"][k]["seed"] == {"scenario": 5, "party": ["Vivi"]}
+    assert "# [[journey.link]]" in t and "# notes about the cliff" in t
+    assert _says(journey.set_journey_seed(t, jid)) == _says(_KEPT)
+
+
+def test_set_journey_seed_on_one_line():
+    """An inline `seed = {...}` is edited where it stands; adding a table beside it broke the file."""
+    base = '[[journey]]\nid = "a"\nentry = 4100\nseed = { scenario = 1, flags = [{ flag = 8720 }] }   # dawn\n'
+    t = journey.set_journey_seed(base, "a", scenario=2)
+    assert tomllib.loads(t)["journey"][0]["seed"] == {"scenario": 2, "flags": [{"flag": 8720}]} and "# dawn" in t
+    assert journey.set_journey_seed(base, "a", scenario=1) == base, "nothing to change, so nothing changes"
+    t = journey.set_journey_seed('[[journey]]\nid = "a"\nentry = 4100\nseed = { scenario = 1 }\n', "a")
+    assert tomllib.loads(t) == {"journey": [{"id": "a", "entry": 4100}]}
+
+
 def test_set_journey_seed_refuses_a_layout_it_cannot_edit():
-    """An inline `seed = {...}` is valid TOML the line editor cannot see; adding a table beside it broke the file."""
-    base = '[[journey]]\nid = "a"\nentry = 4100\nseed = { scenario = 1, flags = [{ flag = 8720 }] }\n'
+    base = '[[journey]]\nid = "a"\nentry = 4100\nseed.scenario = 1\n'
+    with pytest.raises(journey.JourneyError, match="'a'.* by hand"):
+        journey.set_journey_seed(base, "a", scenario=1, party=["Vivi"])
     with pytest.raises(journey.JourneyError, match="by hand"):
-        journey.set_journey_seed(base, "a", scenario=2)
+        journey.remove_journey_row('journey = [{ id = "a", entry = 4100 }, { id = "b", entry = 4200 }]\n', "a")
 
 
 def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):

@@ -1,0 +1,114 @@
+"""The kit's one way to change a TOML file as text (:mod:`ff9mapkit.tomltext`): what an edit does not touch keeps its
+bytes, and an edit a file's layout defeats is refused. The line reader itself is held against the real parser over every
+TOML file of the repo in ``test_journeyconvert.py``."""
+from __future__ import annotations
+
+import tomllib
+
+import pytest
+
+from ff9mapkit.tomltext import Doc, edited, fmt
+
+FILE = """# the whole file
+top = 1
+
+[a]   # a table
+x = 1            # how many
+                 # (counted twice)
+# the names
+names = [
+    "one",       # the first
+    "two",
+]
+
+# about the parts
+[[a.part]]
+n = 1
+# after the parts
+
+# about b
+[b]
+x = "2 # 3"      # not a number
+"""
+
+
+def _set(table, key, value, text=FILE, nth=0):
+    doc, want = Doc(text), tomllib.loads(text)
+    at = want
+    for name in table:
+        at = at[name] if not isinstance(at[name], list) else at[name][nth]
+    at.pop(key, None)
+    at.update({} if value is None else {key: value})
+    doc.set(table, key, value, nth=nth)
+    return edited(doc, want)
+
+
+def _lost(after, before=FILE):
+    return [ln for ln in before.splitlines() if ln.strip() and ln not in after.splitlines()]
+
+
+def test_another_value_keeps_the_comment_and_every_other_line():
+    after = _set(("a",), "x", 7)
+    assert "x = 7   # how many\n                 # (counted twice)\n# the names\n" in after
+    assert _lost(after) == ["x = 1            # how many"] and after.count("\n") == FILE.count("\n")
+    after = _set(("b",), "x", "4 # 5")
+    assert 'x = "4 # 5"   # not a number\n' in after
+    after = _set(("a",), "names", ["three"])
+    assert 'names = ["three"]\n' in after and tomllib.loads(after)["a"]["part"] == [{"n": 1}]
+
+
+def test_a_value_that_goes_takes_what_is_said_about_it():
+    after = _set(("a",), "names", None)
+    assert _lost(after) == ["# the names", "names = [", '    "one",       # the first', '    "two",', "]"]
+    assert "# (counted twice)\n\n# about the parts\n" in after
+    after = _set(("a",), "x", None)
+    assert _lost(after) == ["x = 1            # how many", "                 # (counted twice)"]
+
+
+def test_a_new_value_goes_under_the_tables_own_keys():
+    after = _set(("a",), "new", True)
+    assert "]\nnew = true\n\n# about the parts\n" in after and _lost(after) == []
+    after = _set(("b",), "new", 1)
+    assert after == FILE + "new = 1\n"
+    assert _set(("b",), "new", 1, text=FILE.rstrip("\n")) == FILE + "new = 1\n", "a last line without its end gets one"
+    crlf = FILE.replace("\n", "\r\n")
+    assert _set(("a",), "new", True, text=crlf) == _set(("a",), "new", True).replace("\n", "\r\n")
+
+
+def test_the_second_of_several_rows():
+    rows = "[[r]]\nx = 1\n[r.in]\ny = 1\n\n# the second\n[[r]]\nx = 2\n[r.in]\ny = 2\n"
+    after = _set(("r",), "z", 3, text=rows, nth=1)
+    assert tomllib.loads(after)["r"] == [{"x": 1, "in": {"y": 1}}, {"x": 2, "z": 3, "in": {"y": 2}}]
+    after = _set(("r",), "x", 9, text=rows, nth=0)
+    assert tomllib.loads(after)["r"][0]["x"] == 9 and after.endswith(rows[rows.index("# the second"):])
+
+
+def test_what_a_file_says_about_something():
+    doc = Doc(FILE)
+    lines = [ln.strip() for i, ln in enumerate(FILE.splitlines()) if i in doc.lines_about("a", "part")]
+    assert lines == ["# about the parts", "[[a.part]]", "n = 1", "# after the parts"]
+    assert min(doc.lines_about("a", "part", above=False)) == FILE.splitlines().index("[[a.part]]")
+    lines = [ln.strip() for i, ln in enumerate(FILE.splitlines()) if i in doc.lines_about("a")]
+    assert lines[0] == "[a]   # a table" and lines[-1] == "# after the parts" and "# about b" not in lines
+    doc.drop(doc.about("a", "part")[1])
+    assert [t.path for t in doc.about("a", "part")] == [("a", "part")], "what is taken out is no longer there"
+
+
+def test_an_edit_that_came_out_as_something_else_is_refused():
+    doc = Doc(FILE)
+    assert edited(doc, tomllib.loads(FILE)) is FILE, "it says so already, so nothing changes"
+    want = tomllib.loads(FILE)
+    want["b"]["x"] = 5
+    with pytest.raises(ValueError, match="can't be edited safely here .the result would say something else.*Nothing was"):
+        edited(doc, want)
+    doc.insert(len(doc.lines), ["[b]"])                                          # a table twice: no TOML any more
+    with pytest.raises(ValueError, match="can't be edited safely here"):
+        edited(doc, want)
+    with pytest.raises(ValueError, match=r"\[a.b\] has no header of its own"):
+        Doc("a.b.c = 1\n").set(("a", "b"), "d", 2)
+
+
+def test_every_kind_of_value_reads_back_as_itself():
+    values = {"text": 'a "b" \\ c', "yes": True, "n": -3, "half": 0.5, "some": [1, "two"], "rows": [{"flag": "x", "value": 1}],
+              "in": {"a": 1, "b": "c"}}
+    assert tomllib.loads("".join(f"{k} = {fmt(v)}\n" for k, v in values.items())) == values

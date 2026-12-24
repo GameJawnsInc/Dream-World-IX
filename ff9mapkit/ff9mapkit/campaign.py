@@ -36,6 +36,7 @@ from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
                     resolve_project_flags)
 from .fileformat import stamp as _format_stamp, upgrade as _upgrade_format
 from .tomlcache import load_toml
+from .tomltext import Doc, edited, fmt
 
 _MAP_SEG = re.compile(r"^map\d", re.I)     # the 'map<NNN>' segment of an FBG folder
 
@@ -399,6 +400,40 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     return plan
 
 
+#: What stands above the ``[journey]`` table where the kit writes one.
+_CARD_SAYS = "# The story that starts here, in entry_field: how it begins, and what a hub shows for it (docs/JOURNEYS.md)."
+
+
+def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict | None" = None) -> str:
+    """The TEXT of a campaign.toml whose story starts in ``room``, by ``entrance``, as ``card`` says: these keys of the
+    ``[journey]`` table, where None takes one out. The keys it does not name stay, and so does the rest of the file with its
+    comments. A campaign without the table gets one, unless there is nothing to put in it. ``notes`` = ``{key: comments}`` to
+    go above the keys of a new table. Raises :class:`CampaignError` when the file is laid out in a way this can't edit."""
+    doc, want, notes = Doc(text), tomllib.loads(text), notes or {}
+    head, have = want["campaign"], want.get("journey")
+    try:
+        for key, value, unsaid in (("entry_field", room, ""), ("entry_entrance", entrance, 0)):
+            if head.get(key, unsaid) != value:
+                head[key] = value
+                doc.set(("campaign",), key, value)
+        if have is None:
+            card = {k: v for k, v in card.items() if v is not None}
+            if card:
+                want["journey"] = card
+                doc.insert_table(doc.own_end(("campaign",)), [
+                    _CARD_SAYS, "[journey]", *(ln for k, said in notes.items() if k not in card for ln in said),
+                    *(ln for k, v in card.items() for ln in (*notes.get(k, ()), f"{k} = {fmt(v)}"))])
+        else:
+            for key, value in card.items():
+                if have.get(key) != value:
+                    have.pop(key, None)
+                    have.update({} if value is None else {key: value})
+                    doc.set(("journey",), key, value)
+        return edited(doc, want)
+    except ValueError as e:
+        raise CampaignError(f"{e} docs/JOURNEYS.md says what to change by hand.") from None
+
+
 def _q(note: str) -> str:
     """A TOML-safe basic string (drop the only char that would break a quoted value)."""
     return str(note).replace('"', "'")
@@ -427,8 +462,7 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         L.append("verbatim        = true   # every member ships its donor's whole .eb (real logic + real doors)")
     if plan.journey is not None:
         from .editor.model import _fmt_key, _fmt_value
-        L += ["", "# The story that starts here, in entry_field: how it begins, and what a hub shows for it (docs/JOURNEYS.md).",
-              "[journey]", *(f"{_fmt_key(k)} = {_fmt_value(v)}" for k, v in plan.journey.items())]
+        L += ["", _CARD_SAYS, "[journey]", *(f"{_fmt_key(k)} = {_fmt_value(v)}" for k, v in plan.journey.items())]
     L += ["",
           "# Members id-sorted. Fresh fork: id = id_base + BFS-index. Stable re-fork (--out had a prior",
           "# campaign.toml): a re-discovered donor keeps its prior id+name; net-new donors append above the max."]

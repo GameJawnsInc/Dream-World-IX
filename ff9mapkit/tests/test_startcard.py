@@ -5,6 +5,8 @@ its first campaign, and one save keeps the player's place in it (ff9mapkit.home)
 install; test_home.py plays the scripts through."""
 from __future__ import annotations
 
+import tomllib
+
 import pytest
 
 from ff9mapkit import build, campaign, extract, flags, home, journey, journeystart, stamp
@@ -140,6 +142,42 @@ def test_the_card_survives_every_way_the_file_is_written(tmp_path):
 def test_a_campaign_without_a_card_is_written_as_before(tmp_path):
     plan = campaign.load_campaign(_village(tmp_path) / "campaign.toml")
     assert plan.journey is None and "journey" not in campaign.render_campaign_toml(plan)
+
+
+def _start(text, *, room="LIFT", entrance=0, **card):
+    after = campaign.set_start(text, room=room, entrance=entrance, card=card)
+    return after, tomllib.loads(after)
+
+
+def test_the_start_is_changed_in_the_file_and_nothing_else_is(tmp_path):
+    p = _aerie(tmp_path) / "campaign.toml"
+    text = p.read_text(encoding="utf-8").replace('party = ["freya", "steiner"]', 'party = ["freya", "steiner"]   # the knights')
+    before = tomllib.loads(text)
+    assert _start(text, party=["freya", "steiner"], blurb="Two knights and a very old lift.", resume=None) == (text, before)
+    after, says = _start(text, party=["vivi"], resume=False, blurb=None, name="Highgale Heights")
+    assert says["journey"] == {"name": "Highgale Heights", "party": ["vivi"], "scenario": 300, "resume": False,
+                               "flags": [{"flag": "lift_down", "value": 1}], "words": [{"byte": 1200, "value": 5}]}
+    assert 'party = ["vivi"]   # the knights\n' in after and "blurb" not in after
+    assert {k: v for k, v in says.items() if k != "journey"} == {k: v for k, v in before.items() if k != "journey"}
+    gone, says = _start(text, **{key: None for key in journeystart.CARD_KEYS})
+    assert says["journey"] == {} and "\n[journey]\n" in gone, "the table stands for `a story starts here`, so it stays"
+    after, says = _start(text, room="YARD", entrance=2)
+    assert (says["campaign"]["entry_field"], says["campaign"]["entry_entrance"]) == ("YARD", 2)
+    assert _start(after)[1] == before
+
+
+def test_a_campaign_gets_a_card_where_one_belongs(tmp_path):
+    p = _village(tmp_path) / "campaign.toml"
+    text = p.read_text(encoding="utf-8")
+    assert _start(text, room="GATE", name=None, party=None) == (text, tomllib.loads(text)), "nothing to say, so no table"
+    after, says = _start(text, room="GATE", name="Black Lantern", party=["vivi", 13])
+    assert says["journey"] == {"name": "Black Lantern", "party": ["vivi", 13]}
+    assert after.index("[campaign]") < after.index("# The story that starts here") < after.index("[journey]") < after.index(
+        "[[field]]") and "\n\n\n" not in after
+    p.write_text(after, encoding="utf-8")
+    assert campaign.render_campaign_toml(campaign.load_campaign(p)).count("# The story that starts here") == 1
+    with pytest.raises(campaign.CampaignError, match="can't be edited safely here.*JOURNEYS.md says what to change by hand"):
+        _start(text.replace("[campaign]", "journey.name = 'a'\n[campaign]", 1), room="GATE", party=["vivi"])
 
 
 def test_forking_again_keeps_the_card_and_the_shared_flags(tmp_path, monkeypatch):

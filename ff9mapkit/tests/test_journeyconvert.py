@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, fsutil, home, journey, journeyconvert, provision
+from ff9mapkit import build, campaign, fsutil, home, journey, journeyconvert, provision, tomltext
 from ff9mapkit.cli import main
 from ff9mapkit.journey import JourneyError
 
@@ -671,7 +671,7 @@ def test_every_toml_file_of_the_repo_reads_as_the_statements_it_has():
             says = tomllib.loads(text)
         except tomllib.TOMLDecodeError:                                  # a template with blanks to fill in
             continue
-        doc = journeyconvert._Doc(text)
+        doc = tomltext.Doc(text)
         assert doc.result() == text, name
         alone = "".join("".join(doc.lines[t.start:t.code]) for t in doc.items)
         assert tomllib.loads(alone) == says, name

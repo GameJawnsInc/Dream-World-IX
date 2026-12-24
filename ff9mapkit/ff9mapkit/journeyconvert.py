@@ -17,9 +17,9 @@ stays the same, down to who is in the party once the first room has loaded.
 
 A row that a card can't stand in for stays as it is, and the report says why. Rows of both kinds work side by side.
 
-The files are edited as TEXT, so what this does not touch keeps its order and its comments. Each edit is then read back:
-the result has to say exactly what the same change to the parsed file says, or nothing is written at all. :func:`plan` only
-reads, and checks the result in a copy. :func:`apply` writes everything or nothing, and keeps the old files beside the new.
+The files are edited as text (:mod:`ff9mapkit.tomltext`), so what this does not touch keeps its order and its comments.
+:func:`plan` only reads, and checks the result in a copy. :func:`apply` writes everything or nothing, and keeps the old
+files beside the new.
 """
 from __future__ import annotations
 
@@ -30,16 +30,17 @@ import shutil
 import tempfile
 import time
 import tomllib
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import campaign as _campaign
 from . import fsutil
 from . import hub as _hub
 from . import journey as _journey
 from . import journeystart as _start
 from .content import party as _party
 from .journey import JourneyError
+from .tomltext import Doc, edited, fmt
 
 #: What moves out of a row, and the key of the card that says it there. "" = the campaign's own entry says it.
 ROW = {"name": "name", "entry": "", "entrance": "", **{key: _start.CARD[k] for k, key in _start.ROW.items()}}
@@ -70,141 +71,13 @@ class Conversion:
     warnings: list = field(default_factory=list)     # ... and what it would say that it does not say now
 
 
-# ---------------------------------------------------------------- a TOML file as lines
-_NAME = r"""(?:[A-Za-z0-9_-]+|"[^"\n]*"|'[^'\n]*')"""
-_PATH = rf"({_NAME}(?:[ \t]*\.[ \t]*{_NAME})*)"
-_KEY = re.compile(rf"\s*{_PATH}\s*=")
-_HEAD = re.compile(rf"\s*\[\[?\s*{_PATH}\s*\]\]?\s*(?:#.*)?$")
-
-
-@dataclass
-class _Item:
-    """One statement: the header of a table, or a key with its whole value. ``path`` = what it is about, ``("journey",
-    "seed", "party")``; ``nth`` = the how-manieth ``[[row]]`` of its topmost table. It stands in the lines ``start`` to
-    ``code``, and a comment behind it that goes on below runs to ``end``."""
-    head: bool
-    path: tuple
-    nth: int
-    start: int
-    code: int
-    end: int
-
-
-class _Doc:
-    """A TOML file that can lose statements and gain lines, while everything else keeps its bytes."""
-
-    def __init__(self, text: str):
-        self.text, self.eol = text, "\r\n" if "\r\n" in text else "\n"
-        self.lines = re.findall(r"[^\n]*\n|[^\n]+", text)
-        self.items: list = []
-        self.gone: set = set()                       # line numbers
-        self.put: dict = {}                          # line number -> lines to write in front of it
-        table, rows, i = (), Counter(), 0
-        while i < len(self.lines):
-            line = self.lines[i].rstrip("\r\n")
-            head = _HEAD.match(line)
-            key = None if head else _KEY.match(line)
-            if not head and not key:
-                i += 1
-                continue
-            parts, code = tuple(p.strip("\"'") for p in re.findall(_NAME, (head or key)[1])), i + 1
-            if head:
-                table = parts
-                rows[table] += 1
-            else:
-                code = self._value_end(i)
-            self.items.append(_Item(bool(head), table if head else table + parts,
-                                    rows[table[:1]] - 1 if table else 0, i, code, self._hanging(i, code)))
-            i = self.items[-1].end
-
-    def _value_end(self, i: int) -> int:
-        for k in range(i + 1, len(self.lines) + 1):
-            try:
-                tomllib.loads("".join(self.lines[i:k]))
-                return k
-            except tomllib.TOMLDecodeError:
-                continue
-        return i + 1
-
-    def _comment_at(self, i: int, code: int) -> int:
-        """The column where the comment behind the statement in these lines begins, or 0."""
-        text = "".join(self.lines[i:code])
-        for m in re.finditer("#", text):
-            try:
-                if tomllib.loads(text[:m.start()]) == tomllib.loads(text):
-                    return m.start() - (text.rfind("\n", 0, m.start()) + 1)
-            except tomllib.TOMLDecodeError:
-                continue
-        return 0
-
-    def _hanging(self, i: int, code: int) -> int:
-        """Where the comment behind a statement ends: lines below go on with it when they begin in the same column."""
-        at, end = self._comment_at(i, code), code
-        while at and end < len(self.lines) and re.match(rf"\s{{{at}}}#", self.lines[end]):
-            end += 1
-        return end
-
-    def about(self, *path, nth: int = 0) -> list:
-        """Every statement about ``path``: its header, its keys, the tables in it."""
-        return [t for t in self.items if t.path[:len(path)] == path and t.nth == nth]
-
-    def above(self, item: _Item) -> int:
-        """The line where the comment right above a statement begins, or the statement itself."""
-        k = item.start
-        while k > 0 and k - 1 not in self.gone and self.lines[k - 1].lstrip().startswith("#"):
-            k -= 1
-        return k
-
-    def drop(self, item: _Item) -> list:
-        """Take a statement out, and return what was said about it: the comments above, behind and below it."""
-        first, at = self.above(item), self._comment_at(item.start, item.code)
-        behind = [self.lines[item.code - 1][at:]] if at else []
-        self.gone |= set(range(first, item.end))
-        return [ln.strip() for ln in (*self.lines[first:item.start], *behind, *self.lines[item.code:item.end])]
-
-    def replace(self, item: _Item, value) -> None:
-        """Give a key another value. Its spacing and the comment behind it stay."""
-        at = self._comment_at(item.start, item.code)
-        self.gone |= set(range(item.start, item.code))
-        self.insert(item.start, [re.match(rf"\s*{_PATH}\s*=[ \t]*", self.lines[item.start])[0] + _fmt(value)
-                                 + (f"   {self.lines[item.code - 1][at:].rstrip()}" if at else "")])
-
-    def insert(self, at: int, lines: list) -> None:
-        self.put.setdefault(at, []).extend(ln + self.eol for ln in lines)
-
-    def result(self) -> str:
-        out: list = []
-        for i in range(len(self.lines) + 1):
-            if i in self.put:
-                if out and not out[-1].endswith("\n"):
-                    out[-1] += self.eol
-                out += self.put[i]
-            if i < len(self.lines) and i not in self.gone:
-                if not self.lines[i].strip() and i - 1 in self.gone and not (out and out[-1].strip()):
-                    continue                         # what was taken out stood between two blank lines: one is enough
-                out.append(self.lines[i])
-        text = "".join(out)
-        return text if len(self.lines) - 1 not in self.gone else text.rstrip("\r\n") + self.eol
-
-
-def _fmt(value) -> str:
-    from .editor.model import _fmt_value
-    return _fmt_value(value)
-
-
-def _checked(path: Path, doc: _Doc, want: dict) -> "Edit | None":
-    """The edit, once its text says ``want``. None when that is what the file says already."""
-    if want == tomllib.loads(doc.text):
-        return None
-    after = doc.result()
+def _checked(path: Path, doc: Doc, want: dict) -> "Edit | None":
+    """The edit of a file, or None when it says ``want`` already."""
     try:
-        ok, why = tomllib.loads(after) == want, "the result would say something else"
-    except tomllib.TOMLDecodeError as e:
-        ok, why = False, str(e)
-    if not ok:
-        raise JourneyError(f"{path}: this file is written in a way that can't be edited safely here ({why}). Nothing was "
-                           f"written. docs/JOURNEYS.md says what to change by hand.")
-    return Edit(path, doc.text, after)
+        after = edited(doc, want)
+    except ValueError as e:
+        raise JourneyError(f"{path}: {e} docs/JOURNEYS.md says what to change by hand.") from None
+    return Edit(path, doc.text, after) if after != doc.text else None
 
 
 # ---------------------------------------------------------------- a story's card
@@ -272,42 +145,26 @@ def _campaign_edit(rows: _Rows, j, notes: dict, says: list) -> "Edit | None":
     comments}`` that stood in the row."""
     plan, cdir = rows.plans[j.entry.campaign]
     path = Path(cdir) / "campaign.toml"
-    doc = _Doc(_read(path))
-    want = tomllib.loads(doc.text)
-    table = [t for t in doc.about("campaign") if not t.head]
     room = next(m.name for m in plan.members if j.entry.field in (m.name, m.new_id))
     entrance = j.entrance if j.entrance is not None else plan.entry_entrance if room == plan.entry_name else 0
-    for key, new, old in (("entry_field", room, plan.entry_name), ("entry_entrance", entrance, plan.entry_entrance)):
-        if new == old:
-            continue
-        want["campaign"][key] = new
-        at = next((t for t in table if t.path == ("campaign", key)), None)
-        if at is not None:
-            doc.replace(at, new)
-        else:
-            doc.insert(table[-1].end, [f"{key} = {_fmt(new)}"])
     if room != plan.entry_name:
         says.append(f"it begins in {room}, so that becomes the entry_field of this campaign (it was {plan.entry_name}): a "
                     f"New Game straight into the campaign begins there too")
     if j.entrance is None and entrance:
         says.append(f"the player arrives by entrance {entrance}, as [campaign] says. The row named none, which meant 0")
-    if plan.journey is None:
-        card = want["journey"] = rows.card(j)
-        L = ["", "# The story that starts here, in entry_field: how it begins, and what a hub shows for it (docs/JOURNEYS.md).",
-             "[journey]", *(ln for key, said in notes.items() if key not in card for ln in said)]
-        for key, value in card.items():
-            L += [*notes.get(key, ()), f"{key} = {_fmt(value)}"]
-        behind = doc.lines[table[-1].end:table[-1].end + 1]
-        doc.insert(table[-1].end, L + [""] * bool(behind and behind[0].strip()))
-    elif plan.journey.get("name") is None and j.name != plan.name:
-        want["journey"] = {**want["journey"], "name": j.name}
-        doc.insert(doc.about("journey")[0].end, [f"name = {_fmt(j.name)}"])
-    elif plan.journey.get("name", j.name) != j.name:
-        says.append(f"the menu shows the name on the card, {plan.journey['name']!r}")
-    return _checked(path, doc, want)
+    called = None if plan.journey is None else plan.journey.get("name")
+    card = rows.card(j) if plan.journey is None else {"name": j.name} if called is None and j.name != plan.name else {}
+    if called not in (None, j.name):
+        says.append(f"the menu shows the name on the card, {called!r}")
+    text = _read(path)
+    try:
+        after = _campaign.set_start(text, room=room, entrance=entrance, card=card, notes=notes)
+    except _campaign.CampaignError as e:
+        raise JourneyError(f"{path}: {e}") from None
+    return Edit(path, text, after) if after != text else None
 
 
-def _row_edit(doc: _Doc, want: dict, j) -> dict:
+def _row_edit(doc: Doc, want: dict, j) -> dict:
     """Leave in the row what is about the story as a whole: its id, its campaigns, links, exits, tuning, New Game items.
     Returns the comments of what went, by the key of the card that says it now."""
     k = j.number - 1
@@ -321,7 +178,7 @@ def _row_edit(doc: _Doc, want: dict, j) -> dict:
     seed = row.get("seed")
     if isinstance(seed, dict):
         rest = {key: v for key, v in seed.items() if key not in SEED}
-        there = [t for t in doc.about("journey", "seed", nth=k) if t.start not in doc.gone]
+        there = doc.about("journey", "seed", nth=k)
         if rest and rest != seed and not there[0].head and there[0].path == ("journey", "seed"):
             doc.replace(there[0], rest)              # seed = { ... } on one line
         elif not rest:
@@ -357,19 +214,7 @@ def _camera(conv: Conversion, manifest, spec, folder: Path) -> None:
                            f"put it into {folder.name} as {spec.camera}"))
 
 
-def _hub_lines(doc: _Doc) -> list:
-    """The lines where the file speaks of its hub. A block of comments below belongs to it as well, unless it stands right
-    above the next table; what stands above the ``[hub]`` itself is about the whole file."""
-    out: list = []
-    for a, b in zip(doc.items, [*doc.items[1:], None]):
-        if a.path[:1] == ("hub",):
-            stop = len(doc.lines) if b is None else b.start if b.path[:1] == ("hub",) else doc.above(b)
-            end = max([k + 1 for k in range(a.end, stop) if doc.lines[k].strip()], default=a.end)
-            out += range(a.start if a.path == ("hub",) or a.start in out else doc.above(a), end)
-    return sorted(set(out))
-
-
-def _hub_edit(conv: Conversion, doc: _Doc, want: dict, rows: _Rows, room) -> None:
+def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None:
     """Write the generated hub down once more, as a room that belongs to the author, and leave its path in ``[hub]``."""
     manifest = rows.manifest
     if not manifest.hub or manifest.hub_room is not None:
@@ -393,14 +238,14 @@ def _hub_edit(conv: Conversion, doc: _Doc, want: dict, rows: _Rows, room) -> Non
     for t in doc.about("hub"):
         if t.path == ("hub",) or t.path[1] in HUB_KEYS:
             stay |= set(range(t.start if t.path == ("hub",) else doc.above(t), t.end))
-    gone = [n for n in _hub_lines(doc) if n not in stay]
+    gone = [n for n in sorted(doc.lines_about("hub", above=False)) if n not in stay]
     doc.gone |= set(gone)
     old = [doc.lines[n].rstrip() for n in gone]
     if any("#" in ln for ln in old):                 # the author's notes are about the room, so they go there
         text += "\n# ---- what [hub] in journeys.toml said before it became this room ----\n" + \
             "".join(f"# {ln}".rstrip() + "\n" for ln in old)
     doc.insert(next(t for t in doc.about("hub") if t.head).end,
-               [f"room = {_fmt(rel.as_posix())}   # the hub is a room of yours: edit it like any other"])
+               [f"room = {fmt(rel.as_posix())}   # the hub is a room of yours: edit it like any other"])
     want["hub"] = {"room": rel.as_posix(), **{k: v for k, v in want["hub"].items() if k in HUB_KEYS}}
     conv.edits.append(Edit(path, None, text))
     conv.hub.insert(0, f"it becomes a room of yours, {rel.as_posix()}: field {spec.id} and the same look, until you change "
@@ -427,7 +272,7 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
     errors = _journey.lint_manifest(manifest)[0]
     if errors:
         raise JourneyError(f"{manifest.path.name} does not pass its check yet. Fix this first:\n  - " + "\n  - ".join(errors))
-    rows, conv, doc = _Rows(manifest), Conversion(manifest.path), _Doc(_read(manifest.path))
+    rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(_read(manifest.path))
     want = tomllib.loads(doc.text)
     for j in manifest.journeys if not keep_rows else ():
         if j.card is not None:

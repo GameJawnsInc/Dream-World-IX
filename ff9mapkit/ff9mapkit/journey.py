@@ -73,6 +73,7 @@ from .flags import resolve_project_flags as _resolve_project_flags
 from .flags import resolve_scenario as _resolve_scenario
 from .idsites import ways as _ways
 from .tomlcache import load_toml as _load_toml
+from .tomltext import Doc, edited, fmt
 
 ID_LO, ID_HI = _pack.CUSTOM_ID_MIN, _pack.FIELD_ID_MAX   # custom field-id band (Int16 cap; CLAUDE.md §3)
 WORLD_ID_LO, WORLD_ID_HI = _pack.WORLD_ID_LO, _pack.WORLD_ID_HI   # engine-RESERVED world-map location ids
@@ -285,7 +286,7 @@ def _story_row(root: Path, row: dict, number: int) -> Journey:
         plan = _campaign.load_campaign(_campaign_path(root, first))
     except (OSError, ValueError, KeyError, TypeError):
         plan = None
-    jid = str(row.get("id") or _hub.name_token(Path(first).name, fallback="STORY"))
+    jid = row_id(row)
     what, cards = f"journey {jid!r}", f"[journey] in {first}/campaign.toml"
     card = _start.read_card((plan.journey if plan else None) or {}, cards, JourneyError)
     seed = {k: v for k, v in (row.get("seed") or {}).items()} if isinstance(row.get("seed") or {}, dict) else {}
@@ -1966,30 +1967,48 @@ def render_journey_row(jid: str, name: str, entry: int, *, scenario=None, entran
     return "\n".join(L) + "\n"
 
 
-_JOURNEY_HDR = re.compile(r"\s*\[\[\s*journey\s*\]\]\s*(#.*)?$")   # a TOP-LEVEL [[journey]] (not journey.link)
+def render_story_row(campaigns, *, jid=None) -> str:
+    """One ``[[journey]]`` row for a story of your own campaigns: it begins in the first one, whose ``[journey]`` card says
+    how. ``jid`` = its id, where the name of that folder won't do."""
+    folders = [str(f) for f in campaigns]
+    if not folders:
+        raise JourneyError("a story needs the folder of at least one campaign")
+    return "\n".join(["[[journey]]", *([f'id = "{_toml_str(jid)}"'] if jid else []),
+                      f"campaigns = {fmt(folders)}   # how it starts: the [journey] card in {folders[0]}/campaign.toml"]) + "\n"
+
+
+def row_id(row: dict) -> str:
+    """What a ``[[journey]]`` row is called: its ``id``, or for a story without one the name of its first folder."""
+    first = next(iter(row.get("campaigns") or []), "")
+    return str(row.get("id") or _hub.name_token(Path(str(first)).name, fallback="STORY"))
+
+
+def _row_in(text: str, jid: str, what: str) -> "tuple[Doc, dict, int]":
+    """A journeys.toml's TEXT as statements and as parsed, and the place of the row called ``jid`` in it."""
+    want = tomllib.loads(text)
+    k = next((k for k, row in enumerate(want.get("journey", [])) if row_id(row) == jid), None)
+    if k is None:
+        raise JourneyError(f"no journey {jid!r} to {what} in this manifest")
+    return Doc(text), want, k
+
+
+def _with_row(doc: Doc, want: dict, jid: str) -> str:
+    try:
+        return edited(doc, want)
+    except ValueError as e:
+        raise JourneyError(f"journey {jid!r}: {e} Change it by hand.") from None
 
 
 def remove_journey_row(text: str, jid: str) -> str:
-    """Remove the ``[[journey]]`` block whose ``id`` is ``jid`` from a journeys.toml's TEXT. A block runs from
-    its ``[[journey]]`` header to the next ``[[journey]]`` header (or EOF), carrying any ``[journey.seed]`` /
-    ``[[journey.link]]`` sub-tables. Preserves the ``[hub]`` table + every other journey + comments. Raises
-    :class:`JourneyError` if no journey with that id is present."""
-    lines = text.splitlines()
-    starts = [i for i, ln in enumerate(lines) if _JOURNEY_HDR.match(ln)]
-    for k, s in enumerate(starts):
-        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
-        bid = None
-        for ln in lines[s:end]:
-            m = re.match(r'\s*id\s*=\s*"([^"]*)"', ln)
-            if m:
-                bid = m.group(1)
-                break
-        if bid == jid:
-            del lines[s:end]
-            while lines and not lines[-1].strip():     # don't leave a trailing blank pile-up at EOF
-                lines.pop()
-            return ("\n".join(lines) + "\n") if lines else "\n"
-    raise JourneyError(f"no journey {jid!r} to remove in this manifest")
+    """Remove the ``[[journey]]`` row called ``jid`` (:func:`row_id`) from a journeys.toml's TEXT, with its
+    ``[journey.seed]`` / ``[[journey.link]]`` sub-tables and the comments about it. Everything else stays: the ``[hub]``
+    table, the other rows, the shared flags. Raises :class:`JourneyError` if there is no such row."""
+    doc, want, k = _row_in(text, jid, "remove")
+    doc.gone |= doc.lines_about("journey", nth=k)
+    del want["journey"][k]
+    if not want["journey"]:
+        del want["journey"]
+    return _with_row(doc, want, jid)
 
 
 def _seed_lines(scenario, party) -> list:
@@ -2034,132 +2053,55 @@ def render_journey_tuning(tuning) -> str:
     return ("\n".join(out).rstrip("\n") + "\n") if out else ""
 
 
-_SEED_HDR = re.compile(r"\s*\[\s*journey\.seed\s*\]\s*(#.*)?$")
-_TUNING_HDR = re.compile(r"\s*\[\[?\s*journey\.tuning\.")   # any [[journey.tuning.<block>]] row table
-# A complete single-line TOML TABLE header (`[a.b]` / `[[a.b]]`) -- used to bound a sub-table strip. Excludes a
-# comma so a multi-line value array's `[ "x", "y" ]` / `[1, 2]` line isn't mistaken for a header (the line-based
-# scanner is otherwise blind to value context; journeys.toml has no multi-line-string fields, so that residual is
-# unreachable via the kit's schema).
-_TABLE_HDR = re.compile(r"""\s*\[\[?\s*['"A-Za-z0-9_][^\],]*\]\]?\s*(#.*)?$""")
-
-
 def set_journey_tuning(text: str, jid: str, tuning) -> str:
-    """Upsert journey ``jid``'s ``[journey.tuning]`` in a journeys.toml's TEXT, preserving its other rows /
+    """Set the ``[journey.tuning]`` of the row called ``jid`` in a journeys.toml's TEXT, preserving its other rows /
     ``[journey.seed]`` / ``[[journey.link]]`` / their comments. ALL existing ``[[journey.tuning.*]]`` tables are
     REPLACED by ``tuning`` (or removed when it renders empty), so any comment that sat WITHIN the old tuning
-    tables is regenerated, not retained. Inserted at the END of the journey block. Pure text. Raises
-    :class:`JourneyError` if no journey with that id is present."""
-    lines = text.splitlines()
-    starts = [i for i, ln in enumerate(lines) if _JOURNEY_HDR.match(ln)]
-    for k, s in enumerate(starts):
-        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
-        bid = None
-        for ln in lines[s:end]:
-            m = re.match(r'\s*id\s*=\s*"([^"]*)"', ln)
-            if m:
-                bid = m.group(1)
-                break
-        if bid != jid:
-            continue
-        i = s                                              # 1) strip EVERY [[journey.tuning.*]] table in the block
-        while i < end:
-            if _TUNING_HDR.match(lines[i]):
-                j = i + 1
-                while j < end and not _TABLE_HDR.match(lines[j]):   # stop at the next real header, not a value-array line
-                    j += 1
-                del lines[i:j]
-                end -= (j - i)                             # recheck the line now at i (don't advance)
-            else:
-                i += 1
-        rendered = render_journey_tuning(tuning)           # 2) insert the fresh tuning at the block end
-        if rendered:
-            lines[end:end] = [""] + rendered.rstrip("\n").split("\n")
-        out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
-        return out.rstrip("\n") + "\n"
-    raise JourneyError(f"no journey {jid!r} to tune in this manifest")
-
-
-_SEED_KEY = re.compile(r"\s*(?:scenario|party)\s*=")
-
-
-def _value_end(lines: list, i: int, stop: int) -> int:
-    """The line after the ``key = value`` that starts on ``lines[i]``: an array can run over several."""
-    for k in range(i + 1, stop + 1):
-        try:
-            tomllib.loads("\n".join(lines[i:k]))
-            return k
-        except tomllib.TOMLDecodeError:
-            continue
-    return i + 1
+    tables is regenerated, not retained. The new ones go where the first old one was, else to the END of the row.
+    Pure text. Raises :class:`JourneyError` if no journey with that id is present."""
+    from .battle.build import _PLAYER_CSV_KEYS
+    doc, want, k = _row_in(text, jid, "tune")
+    row, new = want["journey"][k], {b: [r for r in tuning.get(b) or [] if isinstance(r, dict)] for b in _PLAYER_CSV_KEYS}
+    new = {b: rows for b, rows in new.items() if rows}
+    there = doc.about("journey", "tuning", nth=k)
+    at = there[0].start if there else doc.about("journey", nth=k)[-1].end
+    if new and there:                                # what is said above the old tables stays above the new ones
+        doc.gone |= set(range(at, there[0].end))
+    for t in doc.about("journey", "tuning", nth=k):
+        doc.drop(t)
+    row.pop("tuning", None)
+    if new:
+        row["tuning"] = new
+        doc.insert_table(at, render_journey_tuning(new).splitlines(), above=not there)
+    return _with_row(doc, want, jid)
 
 
 def set_journey_seed(text: str, jid: str, *, scenario=None, party=None) -> str:
-    """Set the beat and party journey ``jid`` starts with, in a journeys.toml's TEXT, preserving its other rows /
+    """Set the beat and party the row called ``jid`` starts with, in a journeys.toml's TEXT, preserving its other rows /
     sub-tables / comments. An existing ``[journey.seed]`` keeps every OTHER key it has (``flags``, ``inventory``,
     ``equipment``): this writes ``scenario`` and ``party`` only, so the dialog that calls it cannot delete what it
-    does not show. The table is removed when nothing is left in it, and a new one is placed before the block's first
-    sub-table, so it reads right after the journey's own rows. Pure text. Raises :class:`JourneyError` if no journey
-    with that id is present, or the file is laid out in a way this cannot edit (it checks its own result)."""
-    scenario = None if scenario is None else int(scenario)
-    party = _party_names(party)
-    fresh = _seed_lines(scenario, party)
-    lines = text.splitlines()
-    starts = [i for i, ln in enumerate(lines) if _JOURNEY_HDR.match(ln)]
-    for k, s in enumerate(starts):
-        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
-        bid = None
-        for ln in lines[s:end]:
-            m = re.match(r'\s*id\s*=\s*"([^"]*)"', ln)
-            if m:
-                bid = m.group(1)
-                break
-        if bid != jid:
-            continue
-        head = next((i for i in range(s, end) if _SEED_HDR.match(lines[i])), None)
-        if head is not None:                               # edit the table there is
-            stop = next((i for i in range(head + 1, end) if _TABLE_HDR.match(lines[i])), end)
-            i, others = head + 1, False
-            while i < stop:
-                if _SEED_KEY.match(lines[i]):
-                    n = _value_end(lines, i, stop) - i
-                    del lines[i:i + n]
-                    stop, end = stop - n, end - n
-                else:
-                    others = others or bool(lines[i].strip()) and not lines[i].lstrip().startswith("#")
-                    i += 1
-            if fresh or others:
-                lines[head + 1:head + 1] = fresh
-            else:                                          # nothing left in it: the table goes too
-                del lines[head:stop]
-        elif fresh:                                        # a new table, before the block's first sub-table
-            ins = next((i for i in range(s + 1, end) if _TABLE_HDR.match(lines[i])), end)
-            lines[ins:ins] = ["", *render_journey_seed(scenario=scenario, party=party).rstrip("\n").split("\n")]
-        out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).rstrip("\n") + "\n"      # never pile up blank lines
-        _check_seed_edit(text, out, jid, scenario, party)
-        return out
-    raise JourneyError(f"no journey {jid!r} to seed in this manifest")
-
-
-def _check_seed_edit(before: str, after: str, jid: str, scenario, party) -> None:
-    """The edit is line by line, so read the result back: this journey's seed is what was asked for plus what it had,
-    and the rest of the file says what it said. Anything else raises, and the caller writes nothing."""
-    def rows(t):
-        data = tomllib.loads(t)
-        js = data.pop("journey", [])
-        return data, [{k: v for k, v in j.items() if k != "seed"} for j in js], [dict(j.get("seed") or {}) for j in js]
-    want = [("scenario", scenario), ("party", party or None)]
-    try:
-        top, others, seeds = rows(before)
-        at = next(i for i, j in enumerate(others) if str(j.get("id")) == jid)
-        seeds[at] = {**{k: v for k, v in seeds[at].items() if k not in ("scenario", "party")},
-                     **{k: v for k, v in want if v is not None}}
-        if rows(after) == (top, others, seeds):
-            return
-        why = "the result would not say what was asked"
-    except (tomllib.TOMLDecodeError, StopIteration, AttributeError, TypeError) as e:
-        why = str(e) or type(e).__name__
-    raise JourneyError(f"journey {jid!r}: its starting state is written in a way this can't edit safely ({why}) -- "
-                       f"change [journey.seed] in the file by hand. Nothing was written.")
+    does not show. The table is removed when nothing is left in it, and a new one is placed before the row's first
+    sub-table, so it reads right after the row's own keys. Pure text. Raises :class:`JourneyError` if no journey
+    with that id is present, or the file is laid out in a way this cannot edit."""
+    doc, want, k = _row_in(text, jid, "seed")
+    row, table = want["journey"][k], ("journey", "seed")
+    old, new = row.pop("seed", {}), {"scenario": None if scenario is None else int(scenario), "party": _party_names(party) or None}
+    seed = {key: v for key, v in {**old, **new}.items() if v is not None}
+    if seed:
+        row["seed"] = seed
+    there = doc.about(*table, nth=k)
+    if not seed:
+        for t in there:
+            doc.drop(t)
+    elif any(t.head and t.path == table for t in there):
+        for key, value in new.items():
+            if old.get(key) != value:
+                doc.set(table, key, value, nth=k)
+    elif there and there[0].path == table:           # seed = { ... } on one line
+        doc.replace(there[0], seed)
+    else:
+        doc.insert_table(doc.own_end(("journey",), nth=k), render_journey_seed(**new).splitlines())
+    return _with_row(doc, want, jid)
 
 
 def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, hub_area=None,
