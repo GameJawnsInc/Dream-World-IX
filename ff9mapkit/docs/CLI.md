@@ -124,7 +124,8 @@ ff9mapkit deploy myroom\MYROOM.field.toml --id 30001 --apply   # sandbox a field
 ```
 
 `deploy --id` merges the one field into a shared mod folder (`--mod-folder`, else `$FF9_MOD_FOLDER`,
-else `.ff9deploy.toml`, else `FF9CustomMap`) and leaves every other field there registered. Without
+else `.ff9deploy.toml`, else the one the game already shows this room from, else `FF9CustomMap`) and
+leaves every other field there registered. Without
 `--apply` it prints the plan. It deploys under a test name (`TEST<id>`, `TESTROOM` at 4003) unless
 you pass `--name`; `--text-block` sets the dialogue block (an in-place fork keeps its donor's). A
 repo checkout also has `py tools\deploy_field.py <field> --id N`: the same deploy, applied at once
@@ -183,7 +184,7 @@ extra (UnityPy).
 | `build <field…>` | Compile project(s) into a Memoria mod (`--out`, `--mod-name`, `--author`). |
 | `lint <field>` | Every offline validator in one pass (schema, flags, geometry, layers, camera). |
 | `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). `--moguri both` makes one zip for players with Moguri Mod and one for players without, which a mod with forked rooms needs. |
-| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. A hub's room goes only with its own `--id`, `--name` and the hub's `--mod-folder`; without them the command prints the line to type. |
+| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. A room of a campaign or a journey that is in the game goes with its own `--id` and `--name` into the folder the game has it in. |
 | `export-art [target]` | Assemble a field's background PNGs offline (`--all`, `--composite`). |
 | `repaint-native <fork>` | Unpack a native fork's atlas into repaintable layers; `--pack` re-packs seamlessly. |
 

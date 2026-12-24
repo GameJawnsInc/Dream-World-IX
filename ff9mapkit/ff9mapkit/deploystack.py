@@ -734,6 +734,14 @@ def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: lis
     return out
 
 
+def shown_instead(game_dir, target_folder: str, field_id, name: str) -> "SameRooms | None":
+    """The other folder whose copy of this room the game would go on showing after a deploy into ``target_folder``: it
+    stands above, or the target is not in the list at all (``relation``). None = the deploy would show. The deploy of a
+    campaign or a journey puts a room there."""
+    return next((s for s in same_rooms(game_dir, str(target_folder), {int(field_id): ("FieldScene", name)})
+                 if s.relation != "we_shadow"), None)
+
+
 def same_rooms_hide_us(same) -> bool:
     """Does the game go on showing somebody else's copy of a room after this deploy?"""
     return any(s.relation == "shadows_us" for s in same)

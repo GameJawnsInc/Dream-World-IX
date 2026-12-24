@@ -277,6 +277,12 @@ def _read_deploy_config(start: str | os.PathLike | None = None) -> dict:
         return {}
 
 
+def chosen_mod_folder(explicit: str | None = None, *, start: str | os.PathLike | None = None) -> "str | None":
+    """The mod folder that somebody named, in :func:`resolve_mod_folder`'s order, or ``None`` when nobody did: for the
+    verb that knows a better place than the shared default (a single room that the game has in another folder)."""
+    return str(explicit or os.environ.get("FF9_MOD_FOLDER") or _read_deploy_config(start).get("mod_folder") or "") or None
+
+
 def resolve_mod_folder(explicit: str | None = None, *, start: str | os.PathLike | None = None) -> str:
     """The mod FOLDER NAME to deploy into, by the project's documented precedence:
 
@@ -291,15 +297,7 @@ def resolve_mod_folder(explicit: str | None = None, *, start: str | os.PathLike 
     means "I did not set this", and resolving it to the install root would be a destructive reading of a
     blank string.
     """
-    if explicit:
-        return str(explicit)
-    env = os.environ.get("FF9_MOD_FOLDER")
-    if env:
-        return env
-    pinned = _read_deploy_config(start).get("mod_folder")
-    if pinned:
-        return str(pinned)
-    return DEFAULT_MOD_FOLDER
+    return chosen_mod_folder(explicit, start=start) or DEFAULT_MOD_FOLDER
 
 
 @dataclass(frozen=True)

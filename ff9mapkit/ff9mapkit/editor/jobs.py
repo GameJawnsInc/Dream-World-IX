@@ -137,6 +137,20 @@ def hub_room_target(path):
         return {"folder": None}
 
 
+def room_shown_from(mod_folder, field_id, name) -> str:
+    """The other mod folder that the game would go on showing this room from after a deploy into ``mod_folder``
+    (:func:`ff9mapkit.deploystack.shown_instead`): where a change to it has to go. ``""`` for none, and without an install
+    to ask."""
+    if field_id is None or not name:
+        return ""
+    try:
+        from .. import config, deploystack
+        same = deploystack.shown_instead(config.find_game_path(), mod_folder, field_id, name)
+        return same.other_folder if same else ""
+    except Exception:                                        # noqa: BLE001 -- the deploy says what is wrong
+        return ""
+
+
 def current_newgame_target(mod_folder):
     """Where a deployed field-70 New-Game override points -- the field id New Game lands on -- or ``None``
     when no override is deployed under ``mod_folder`` (or it can't be parsed).
@@ -341,7 +355,7 @@ def detect_deployed_fields(mod_folder):
 
 def scan_deployed_reverts(dict_patch, scroll_dir, *, install_live=None):
     """The 'Deployed here' ledger: every field registered in a mod folder's DictionaryPatch paired with
-    the per-id undo script ``deploy_field`` wrote for it (``revert_deploy_<id>.py``), plus the folder-wide
+    the per-id undo script ``deploy_field`` wrote for it there (:func:`ff9mapkit.reverttmpl.undo_in`), plus the folder-wide
     campaign / New-Game reverts -- so a user can see and undo ANY accumulated deploy, not just the latest
     one the single Revert button reaches (the per-id scripts accumulate unlisted).
 
@@ -364,6 +378,7 @@ def scan_deployed_reverts(dict_patch, scroll_dir, *, install_live=None):
     A row whose ``script`` is ``None`` has no undo script on disk -- the GUI renders it read-only
     informational (the registration is real; there is just nothing to run).
     """
+    from ..reverttmpl import undo_in
     scroll = Path(scroll_dir) if scroll_dir else None
 
     def _script(fname):
@@ -383,7 +398,7 @@ def scan_deployed_reverts(dict_patch, scroll_dir, *, install_live=None):
             p = ln.split()
             if p[:1] == ["FieldScene"] and len(p) >= 5:
                 fid, name = p[1], p[4]
-                s = _script(f"revert_deploy_{fid}.py")
+                s = undo_in(scroll, fid, dp.parent) if scroll and fid.isdigit() else None
                 rows.append({"kind": "field", "id": fid, "name": name,
                              "script": str(s) if s else None,
                              "mtime": s.stat().st_mtime if s else None})
@@ -916,7 +931,7 @@ def deploy_field_argv(repo_root, field, *, field_id=None):
 
 def deploy_field_own_id_argv(repo_root, field, field_id, name, *, mod_folder=None):
     """Reversibly deploy a field at its OWN id and name: ``deploy_field.py <field> --id <id> --name <name>``.
-    ``mod_folder`` = another folder than this checkout's (the hub's room, :func:`hub_room_target`).
+    ``mod_folder`` = another folder than this checkout's (:func:`hub_room_target`, :func:`room_shown_from`).
 
     The gap this fills: the test slot is reversible but overrides the field's id, and the game install
     uses the real id but is a wholesale ``build`` with no revert script. This is both -- the field lands

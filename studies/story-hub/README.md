@@ -35,8 +35,15 @@ other folder, so it is not the `deploy-campaign` that both zones forbid.
 While the folder stands at the top:
 
 - *New Game* leads to the hub, for every session that uses this install.
-- The game shows this folder's copies of the 25 rooms. A room that you deploy by itself into `FF9CustomMap` does not show,
-  and `deploy_field.py` says so. Deploy the journey again, or untick the folder while you work on the room.
+- The game shows this folder's copies of the 25 rooms. A change to one room needs only that room. Leave out `--mod-folder`,
+  and it goes into this folder:
+
+  ```bash
+  py tools/deploy_field.py studies/aerie-campaign/HG_LIFT/hg_lift.field.toml --id 31700 --name HG_LIFT
+  ```
+
+  Then *~ ▸ Reload field*. In a worktree that pins a folder of its own (`.ff9deploy.toml`), name this one. A room deployed
+  into `FF9CustomMap` does not show, and `deploy_field.py` says so.
 - The Root Chamber (`HM_LAIR`) is this branch's version. The later one in `FF9CustomMap` stays as it is.
 
 To take it out again, untick the folder in the launcher: *New Game* and the rooms are as they were before. Only a save made

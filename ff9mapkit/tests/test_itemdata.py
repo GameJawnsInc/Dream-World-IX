@@ -81,6 +81,32 @@ def test_read_base_csv_comment_in_comment_cell():
     assert 0 in rows and 1 in rows and rows[1] == "Bonus 0001 # Wrist;1;3"
 
 
+# ---- join_tables: a mod folder can only hold one file of a table, and two rooms may each have rows for it --------
+SHOPS = b"# Comment;Id;Items\n# String;Int32;Int32[]\n"
+
+
+def test_two_copies_of_a_table_become_one():
+    ours, theirs = SHOPS + b"Lift;41;236\nRope;40;1, 2\n", b"\xef\xbb\xbf" + SHOPS + b"Caf\xe9;50;7\r\nRope;40;1, 2\r\n"
+    assert ID.join_tables(theirs, ours, "ShopItems.csv") == (SHOPS + b"Rope;40;1, 2\nLift;41;236\nCaf\xe9;50;7\n", [])
+
+
+def test_a_row_that_both_have_is_the_later_ones_and_is_named():
+    got, clash = ID.join_tables(SHOPS + b"A;40;1\nB;41;2\n", SHOPS + b"C;40;9\n", "ShopItems.csv")
+    assert got == SHOPS + b"C;40;9\nB;41;2\n" and clash == [40]
+
+
+@pytest.mark.parametrize("under, over, table", [
+    (b"# Item;Count\nPotion;3\n", b"# Item;Count\nEther;1\n", "InitialItems.csv"),              # no ids: read as a whole
+    (b"# Id;AP\nAA:10;5\n", b"# Id;AP\nAA:11;5\n", "Vivi.csv"),                                 # a learn list, in its order
+    (b"# Id;AP\n10;5\n", b"# Id;AP\n11;5\n", "Vivi.csv"),
+    (SHOPS + b"A;40;1\n", b"# Id;Comment;Items\n40;A;1\n", "ShopItems.csv"),                     # another layout
+    (SHOPS + b"A;40;1\n", b"#! IncludeId\n" + SHOPS + b"A;41;1\n", "ShopItems.csv"),             # other options
+    (SHOPS + b"A;40;1\nB;x;2\n", SHOPS + b"C;41;9\n", "ShopItems.csv"),                          # a row would be lost
+])
+def test_tables_that_can_not_be_joined_are_left_alone(under, over, table):
+    assert ID.join_tables(under, over, table) is None
+
+
 def test_set_col_preserves_trailing_comment():
     row = f"{MM};{MM};-1;-1;500;250;# {MM} - Mage Masher"
     out = ID._set_col(row, 4, 1)                          # Price -> 1

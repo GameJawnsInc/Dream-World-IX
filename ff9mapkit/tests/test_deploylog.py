@@ -301,6 +301,8 @@ def test_generated_revert_script_has_no_unresolved_names(tmp_path):
             bound.add((node.asname or node.name).split(".")[0])
         elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
             bound.add(node.name)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
     assert used - bound == set(), f"the generated revert would NameError on: {sorted(used - bound)}"
 

@@ -110,23 +110,22 @@ def stand_in_builds(*, rooms=True):
         return {"warnings": []}
 
     def build_mod(projs, out, **k):                                        # the hub: one registration, no assets
-        if projs != [None]:
+        if projs[0] is not hub:
             return saved[1][2](projs, out, **k)
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "DictionaryPatch.txt").write_text("FieldScene 5900 21 PROBE_HUB GRGR 5900\n")
         return {"warnings": []}
 
-    real_load = B.FieldProject.load
+    hub, real_load = SimpleNamespace(), B.FieldProject.load
     saved = [(C, "build_campaign", C.build_campaign), (B, "build_mod", B.build_mod),
              (J, "generate_hub", J.generate_hub), (D, "_install_hub", D._install_hub),
              (N, "wire_from_stock", N.wire_from_stock)]
     C.build_campaign, B.build_mod = build_campaign if rooms else C.build_campaign, build_mod
     N.wire_from_stock = lambda *a, **k: {"ok": True, "revert": None}
     J.generate_hub = lambda *a, **k: {"spec": SimpleNamespace(camera="camera_hub.bgx"), "path": Path("hub.field.toml"),
-                                      "home": None, "said": []}
+                                      "home": None, "flag_names": {}, "said": []}
     D._install_hub = lambda *a, **k: None
-    B.FieldProject.load = staticmethod(lambda p, *a, **k: None if Path(p).name == "hub.field.toml"
-                                       else real_load(p, *a, **k))
+    B.FieldProject.load = staticmethod(lambda p, *a, **k: hub if Path(p).name == "hub.field.toml" else real_load(p, *a, **k))
     try:
         yield
     finally:

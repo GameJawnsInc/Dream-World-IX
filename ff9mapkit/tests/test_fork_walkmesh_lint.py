@@ -500,7 +500,7 @@ _NON_CARRY_READERS = {
     "load": "the field.toml's own bytes (decoded once, so a TOML syntax error can carry its hint)",
     "_validate_sps_edits": "SPS effect bins (dry-run validation)",
     "validate": "sidecar validation only (object non-empty, seq-helper safety, player-call tags)",
-    "lint_logic": "window-txid scan for the text lints",
+    "_lint_logic": "window-txid scan for the text lints",
     "_borrow_walkmesh": "the donor walkmesh (validation only)",
     "resolve_walkmesh": "a shipped [walkmesh] bgi",
     "gauge_layout": "the native .bgs header",

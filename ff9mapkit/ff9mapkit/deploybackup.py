@@ -25,7 +25,10 @@ DIFFERENT mod folders share one backups dir without sharing a folder lock):
 from __future__ import annotations
 
 import datetime
+import hashlib
+import os
 import shutil
+import tempfile
 from pathlib import Path
 
 #: The stamp's clock part. Microseconds, so a sequential batch no longer shares a stamp; the claim below is what
@@ -68,6 +71,28 @@ def backup_exclusive(src: "Path | str", dst: "Path | str") -> Path:
             dst.unlink(missing_ok=True)
             raise
     return dst
+
+
+def keep_folder(src: "Path | str", backup_dir: "Path | str", label: str) -> str:
+    """Keep a copy of the folder ``src`` in ``backup_dir``; its name there is ``<label>.<digest of what is in it>``. A
+    copy with the same content is used again: a room's picture is megabytes, and the same room is deployed many times over
+    the one that its campaign's deploy put there."""
+    src, root, digest = Path(src), Path(backup_dir), hashlib.sha256()
+    for p in sorted(p for p in src.rglob("*") if p.is_file()):
+        data = p.read_bytes()
+        digest.update(f"{p.relative_to(src).as_posix()}\0{len(data)}\0".encode("utf-8"))
+        digest.update(data)
+    kept = root / f"{label}.{digest.hexdigest()[:16]}"
+    if not kept.is_dir():
+        part = Path(tempfile.mkdtemp(prefix=f"{label}.", dir=root))      # whole, or not there under its name
+        try:
+            shutil.copytree(src, part, dirs_exist_ok=True)
+            os.rename(part, kept)
+        except OSError:
+            shutil.rmtree(part, ignore_errors=True)
+            if not kept.is_dir():                          # (it is, when another deploy has just kept the same one)
+                raise
+    return kept.name
 
 
 def claim_stamp(backup_dir: "Path | str", first_src: "Path | str", first_label: str, *, now=None) -> str:

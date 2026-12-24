@@ -537,7 +537,8 @@ def test_deploy_battle_still_aborts_on_a_malformed_pin_even_with_the_env_set(tmp
 
 def test_both_deploy_scripts_state_the_same_folder_order():
     # one expression each, spelled the same way, so the two cannot drift in opposite directions again
-    assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"' in _SHIM_SRC
+    # (after what somebody named, a room may be in the game already: deployfield looks there before FF9CustomMap)
+    assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or None' in _SHIM_SRC
     assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SHIM_SRC
 
 

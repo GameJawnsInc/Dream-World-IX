@@ -384,8 +384,10 @@ def test_generated_field_revert_takes_the_folder_lock_before_any_mutation():
     compile(src, "<revert>", "exec")
     i_enter = src.index("enter_context(locked_mod_folder(live.root))")
     assert i_enter < src.index("with locked_sidecar("), "folder THEN sidecar"
-    assert i_enter < src.index("live.dictionary_patch.parent.mkdir"), "lock before the first mutation"
-    i_close = src.index("_folder_lock.close()")
+    i_first = src.index("live.dictionary_patch.parent.mkdir")
+    assert i_enter < i_first, "lock before the first mutation"
+    i_nothing, i_close = (i for i in range(len(src)) if src.startswith("_folder_lock.close()", i))
+    assert i_enter < i_nothing < i_first and "sys.exit(0)" in src[i_nothing:i_first], "nothing to undo: out, with no write"
     assert src.index("with locked_sidecar(") < i_close < src.index("_dlog.record"), \
         "release after the last live-folder write, before the (outside-the-folder) ledger record"
 

@@ -15,9 +15,11 @@ from ff9mapkit.reverttmpl import build_revert_script
 
 BENIGN = dict(game=r"C:\game", kit=r"C:\kit", backup_dir=r"C:\bk", stamp="20260724-120000", mod_folder="FF9CustomMap",
               fid=4003, name="TESTROOM", fbg="FBG_N4003_TESTROOM", text_block=4003, repo=r"C:\repo")
+# ...into a folder that had the room before, from a deploy of the whole
+REPLACED = dict(BENIGN, scene_kept="FBG_N4003_TESTROOM.20260724-120000", built="2026-07-24T12:00:00Z")
 
 # Fields that carry arbitrary path/name text into the generated script -- each must be inert as code.
-DATA_FIELDS = ["game", "kit", "backup_dir", "stamp", "mod_folder", "name", "fbg", "repo"]
+DATA_FIELDS = ["game", "kit", "backup_dir", "stamp", "mod_folder", "name", "fbg", "repo", "scene_kept", "built"]
 
 # Strings that would break a naive quoted/raw interpolation, plus an outright code-injection attempt.
 PAYLOADS = [
@@ -49,7 +51,7 @@ def test_benign_script_is_valid_python_and_names_the_deploy():
     assert "_GAME=Path(" in src and "_dlog.record" in src   # the load-bearing skeleton is intact
 
 
-_BENIGN_NODES = _node_count(build_revert_script(**BENIGN))
+_BENIGN_NODES = _node_count(build_revert_script(**REPLACED))
 
 
 @pytest.mark.parametrize("field", DATA_FIELDS)
@@ -60,7 +62,7 @@ def test_hostile_value_is_data_not_code(field, payload):
     `os` import and no `.system` call anywhere. A payload that became code would add nodes; one that stayed a
     string literal cannot. (The value itself may be embedded in a larger literal -- e.g. name -> EVT_<name> --
     or path-normalized -- backup_dir -> str(Path(...)); it is still inert either way, which is the point.)"""
-    src = build_revert_script(**{**BENIGN, field: payload})
+    src = build_revert_script(**{**REPLACED, field: payload})
     _compiles(src)                                            # never breaks the script
     assert _node_count(src) == _BENIGN_NODES                  # nothing injected -- only a literal's value changed
     tree = ast.parse(src)

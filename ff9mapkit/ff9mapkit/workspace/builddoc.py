@@ -71,7 +71,8 @@ class BuildDoc(QWidget):
         self._inplace_available = False                 # in-place radio is live (a verbatim fork of a real field)
         self._inplace_autoselected_for = None            # donor id we last auto-checked In-place FOR (see _sync_inplace)
         self.hub_target = None                          # {folder} for the room that is the hub of a journeys.toml
-        self._own_for_hub = False                       # ...for which the kit checked "its own id" (see _sync_hub)
+        self._shown_from = ""                           # another folder that the game shows it from (jobs.room_shown_from)
+        self._own_for = ""                              # the file for which the kit picked "its own id" (see _sync_there)
         self.mod_folder, self.worktree_id = jobs.detect_deploy_target(self.repo)
         self.game_mod = jobs.detect_game_mod(self.repo)        # follows THIS checkout's .ff9deploy.toml pin
         self._build_ui()
@@ -541,6 +542,8 @@ class BuildDoc(QWidget):
             self.field_id, self.field_name = jobs.field_id_name(path) if path else (None, None)
             self.inplace_target = jobs.field_inplace_target(path) if path else None
             self.hub_target = jobs.hub_room_target(path) if path else None
+            self._shown_from = "" if self.hub_target else jobs.room_shown_from(self.mod_folder, self.field_id,
+                                                                               self.field_name)
             if self.field_id is not None and not self.newgame_id.text().strip():
                 self.newgame_id.setText(str(self.field_id))   # convenience: prefill the New-Game target once
         self._render_kind()
@@ -604,7 +607,7 @@ class BuildDoc(QWidget):
                 self.status.setText(f"Field project: {Path(p).name}")
             else:
                 self.status.setText("Pick a field, campaign, journey, or battle file.")
-            self._sync_hub()
+            self._sync_there()
             self._sync_own_id()
             self._sync_inplace()
             self._apply_saved_dest()
@@ -614,21 +617,33 @@ class BuildDoc(QWidget):
         """The destination of a field for which neither the user nor the file asks for another one."""
         return self.rb_test if self.has_tools else self.rb_game if self.game_mod else self.rb_other
 
-    def _own_folder(self) -> str:
-        """The mod folder a field goes into at its own id: where the game has the hub, for the hub's room."""
-        return (self.hub_target or {}).get("folder") or self.mod_folder
+    def _there(self) -> str:
+        """The other mod folder that the game shows this room from: the hub's, or one above this tab's folder that a
+        campaign or a journey was deployed into. ``""`` for any other room."""
+        return (self.hub_target or {}).get("folder") or self._shown_from
 
-    def _sync_hub(self):
-        """The hub's own room goes where the game has its hub (:func:`jobs.hub_room_target`), at its own id: the doors
-        that lead home lead there. Install to game would put a second one below it, which the game never shows."""
-        there = (self.hub_target or {}).get("folder")
+    def _own_folder(self) -> str:
+        """The mod folder a field goes into at its own id: where the game has it, when that is not this tab's."""
+        return self._there() or self.mod_folder
+
+    def _pick_own(self):
+        self._own_for = self._project_path()
+        self._set_dest_checked(self.rb_own)
+
+    def _sync_there(self):
+        """A room that the game has in another folder goes there, at its own id: the doors to it lead to that copy.
+        Install to game would put a second one below it, which the game never shows."""
+        there = self._there()
+        if self._own_for and (not there or self._own_for != self._project_path()):
+            if self.rb_own.isChecked():
+                self._set_dest_checked(self._default_dest())  # the kit's own pick ends with the room it was for
+            self._own_for = ""
         self.rb_game.setEnabled(bool(self.game_mod) and not there)
-        caption = f"Not for this room: the game has the hub in {there}. Deploy it at its own id." if there else INSTALL_CAPTION
+        caption = f"Not for this room: the game has it in {there}. Deploy it at its own id." if there else INSTALL_CAPTION
         self.rb_game.description_label.setText(caption)
         self.rb_game.setAccessibleDescription(caption)
-        if not there and self._own_for_hub and self.rb_own.isChecked():
-            self._set_dest_checked(self._default_dest())      # the kit's own pick ends with the room it was for
-        self._own_for_hub = False
+        if there and self.rb_game.isChecked():
+            self._pick_own()
 
     def _sync_own_id(self):
         """Label the own-id radio with the id the loaded field declares, and keep it selectable only when
@@ -779,8 +794,7 @@ class BuildDoc(QWidget):
                 self._set_dest_checked(radios[mine])
             return
         if (self.hub_target or {}).get("folder"):
-            self._own_for_hub = True                     # the ways home lead to that id: this is where to see it
-            self._set_dest_checked(self.rb_own)
+            self._pick_own()                             # the ways home lead to that id: this is where to see it
             return
         if self._inplace_available and self.rb_inplace.isChecked():
             return                                       # don't override the fork's auto-selected In-place
@@ -1189,10 +1203,10 @@ class BuildDoc(QWidget):
         elif self.rb_own.isChecked():
             own = self.field_id
             nm = self.field_name or Path(field).stem
-            hub = (self.hub_target or {}).get("folder")
-            argv, cwd = self._field_deploy_job(field, field_id=own, name=nm, mod_folder=hub,
+            there = self._there()
+            argv, cwd = self._field_deploy_job(field, field_id=own, name=nm, mod_folder=there,
                                                dev_argv=jobs.deploy_field_own_id_argv(self.repo, field, own, nm,
-                                                                                      mod_folder=hub))
+                                                                                      mod_folder=there))
             self._stream(argv, cwd=cwd,
                          subject=f"Deploy to field {own}",
                          ok_headline=f"Deployed field {own} ({self._own_folder()})",

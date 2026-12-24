@@ -37,7 +37,9 @@ from the forks' real `.eb` seams — a journey needs ZERO `[[journey.link]]` row
 are proven: `field_remap` (a `Field()` seam retargeted) and `worldmap_inject` (an overworld
 walk-out region body-replaced). `--single-folder` merges the whole journey into ONE mod folder —
 the merge MUST concatenate EVERY root `*Patch.txt` (copying `ForkDonorPatch.txt` entry-last-wins
-instead of concatenating broke the fork-donor engine gates). Schema: `ff9mapkit/docs/JOURNEYS.md`;
+instead of concatenating broke the fork-donor engine gates), except `JournalPatch.txt`, the kit's whole catalog,
+which is the same in every campaign. A change to ONE room of an installed journey needs only that room: deploy it at its
+own `--id` and `--name`. Schema: `ff9mapkit/docs/JOURNEYS.md`;
 merge recipe + live-fix: read memory [[project-ff9-journey-single-folder]].
 
 ## The hub is a home

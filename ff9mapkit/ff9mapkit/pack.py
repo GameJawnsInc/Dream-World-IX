@@ -174,7 +174,7 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     warns = []
     md = root / "ModDescription.xml"
     if md.is_file() and MERGED_DESCRIPTION in md.read_text(encoding="utf-8-sig", errors="replace"):
-        return warns                     # a merged journey carries one campaign's record, which cannot match it
+        return warns                     # merged by an older kit, it carries one campaign's record, which cannot match it
     if not md.is_file():
         warns.append("no ModDescription.xml, so the Memoria launcher will not list this mod. If a build stopped "
                      "part-way, build again before you share it.")

@@ -28,7 +28,8 @@ from repo_root import main_repo_root
 import argparse, tomllib
 # Per-worktree deploy target: a gitignored .ff9deploy.toml at the repo root pins each worktree's OWN
 # mod folder + slot id, so worktrees never share a DictionaryPatch.txt and can't clobber each other's
-# registrations. Resolution order: CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml > defaults.
+# registrations. Resolution order: CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml > where the game shows this room from (a
+# journey's folder above the shared one; deployfield decides) > FF9CustomMap.
 _REPO = Path(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 # TWO roots, deliberately distinct: _REPO is the RUNNING checkout (it owns the per-worktree
 # .ff9deploy.toml pin and names this checkout in the deploy ledger), _MAIN is the main repo (it owns
@@ -53,7 +54,7 @@ def _worktree_cfg():
             sys.exit(2)
     return {}
 _cfg = _worktree_cfg()
-_def_folder = os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or "FF9CustomMap"
+_def_folder = os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or None
 _def_id = int(_cfg.get("id", 4003))
 _ap = argparse.ArgumentParser(description="Build a field.toml and deploy it reversibly to a custom field "
                                           "id, inside a per-worktree Memoria mod folder. Reach it via the "
@@ -66,8 +67,8 @@ _ap.add_argument("--id", type=int, default=None,
 _ap.add_argument("--name", default=None,
                  help="internal field name (default TESTROOM for 4003, else TEST<id>)")
 _ap.add_argument("--mod-folder", dest="mod_folder", default=_def_folder,
-                 help="Memoria mod folder to deploy into (per-worktree isolation; default from "
-                      ".ff9deploy.toml / $FF9_MOD_FOLDER / FF9CustomMap)")
+                 help="Memoria mod folder to deploy into (per-worktree isolation; default from $FF9_MOD_FOLDER / "
+                      ".ff9deploy.toml, else the folder that the game already shows this room from, else FF9CustomMap)")
 _ap.add_argument("--text-block", dest="text_block", type=int, default=_cfg.get("text_block"),
                  help="override the field's dialogue .mes block (mesID). Leave it out, here and in .ff9deploy.toml: "
                       "a new field's text goes in a block of its own id, a fork's in its donor's. A pinned block makes "

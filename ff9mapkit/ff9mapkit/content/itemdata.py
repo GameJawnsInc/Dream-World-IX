@@ -237,6 +237,25 @@ def read_base_csv(text: str, table: str = ""):
     return "\n".join(header), (cols if cols is not None else _legend.Cols((), opts)), id_col, rows
 
 
+def join_tables(under: bytes, over: bytes, table: str) -> "tuple[bytes, list] | None":
+    """Two copies of a table in one file, for a mod folder, which can only hold one: the rows of both, and ``over``'s
+    where they have the same id. Returns ``(the file, the ids whose rows differ)``. None when the two can't be joined:
+    the game reads that table as a whole (no ``Id`` column, or a list of what somebody learns, in its order), or they
+    are not laid out alike."""
+    def read(data):
+        text = data.removeprefix(b"\xef\xbb\xbf").decode(CSV_ENCODING, "surrogateescape")     # any byte comes back as it was
+        lines = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+        return *read_base_csv(text, table), len(lines)
+
+    (_h, cols, _id, rows, n), (header, cols2, id_col, rows2, n2) = read(under), read(over)
+    if (id_col is None or set(cols) == {"Id", "AP"} or (cols, cols.options) != (cols2, cols2.options)
+            or (len(rows), len(rows2)) != (n, n2)):              # a row that has no number for its id would be lost
+        return None
+    both = {**rows, **rows2}
+    text = "\n".join([header, *(both[i] for i in sorted(both))]) + "\n"
+    return text.encode(CSV_ENCODING, "surrogateescape"), sorted(i for i in rows if i in rows2 and rows[i] != rows2[i])
+
+
 def _set_col(row: str, idx: int, value) -> str:
     """Replace column ``idx`` of a ``;``-joined row with ``value`` (other cells -- incl. a trailing ``# name``
     comment -- preserved verbatim)."""

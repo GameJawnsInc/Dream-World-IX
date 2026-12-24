@@ -46,7 +46,8 @@ press **F9**.
    - backs up the files it changes and writes `revert_deploy_<id>.py`, which undoes this deploy.
 
    The mod folder is the first of these that is set: `--mod-folder`, `$FF9_MOD_FOLDER`, a
-   `.ff9deploy.toml` file, then `FF9CustomMap`.
+   `.ff9deploy.toml` file. Otherwise it is the folder that the game already shows this room from, if it
+   has it under this id and name, and `FF9CustomMap` for any other.
 
    A repo checkout also has `py tools\deploy_field.py <field.toml> --id N`. It is the same deploy,
    applied straight away. Pass `--id` there too. Without it the script uses the shared slot 4003, or

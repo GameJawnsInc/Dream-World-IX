@@ -48,7 +48,9 @@ RECEIPT_NAME = ".ff9links.json"
 # per the receipt lesson above, a meta file missing from this set makes a correct deploy
 # report itself as carrying an "extra" file.
 WORLD_LEDGER_NAME = ".ff9world.jsonl"
-_META_NAMES = frozenset({STAMP_NAME, RECEIPT_NAME, WORLD_LEDGER_NAME})
+# which journey was merged into the folder (deploy._journey_signature)
+JOURNEY_NAME = ".ff9journey"
+_META_NAMES = frozenset({STAMP_NAME, RECEIPT_NAME, WORLD_LEDGER_NAME, JOURNEY_NAME})
 
 
 def stamp_path(out_root) -> Path:
@@ -128,6 +130,18 @@ def finalize(stamp: dict, root) -> dict:
     return {**stamp, "files": content_digest(root)}
 
 
+def merged(stamps, *, mod_name: str, root) -> "dict | None":
+    """The stamp of a folder that was put together from several builds (``stamps``, None for one without): the members
+    of all of them. None when no build left one."""
+    stamps = [s for s in stamps if s]
+    if not stamps:
+        return None
+    return finalize({**stamps[-1], "mod_name": str(mod_name),
+                     "built_utc": max(str(s.get("built_utc", "")) for s in stamps),
+                     "source": ", ".join(dict.fromkeys(s["source"] for s in stamps if s.get("source"))) or None,
+                     "members": sorted((m for s in stamps for m in s["members"]), key=lambda m: m["id"])}, root)
+
+
 @dataclass
 class VerifyReport:
     """What a folder's own stamp says about it now."""
@@ -201,6 +215,11 @@ def read(out_root) -> "dict | None":
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and isinstance(data.get("members"), list) else None
+
+
+def members(out_root) -> list:
+    """The member rows of the stamp in ``out_root``; ``[]`` without one."""
+    return [m for m in (read(out_root) or {}).get("members", []) if isinstance(m, dict)]
 
 
 def write(out_root, stamp: dict) -> Path:

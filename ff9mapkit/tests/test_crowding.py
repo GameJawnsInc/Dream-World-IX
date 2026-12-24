@@ -261,7 +261,7 @@ def test_check_reads_the_carried_scripts_from_the_fields_own_folder():
     import inspect
     pytest.importorskip("PySide6")
     from ff9mapkit.workspace import behaviordoc, shell
-    assert "crowded(raw, base=project.base_dir)" in inspect.getsource(build.lint_logic)
+    assert "crowded(raw, base=project.base_dir)" in inspect.getsource(build._lint_logic)
     assert "self._member_dir(member)" in inspect.getsource(shell.Workspace._crowds)
     assert "self._member_dir(member)" in inspect.getsource(shell.Workspace._feed_room_map)
     assert "Path(self._path).parent" in inspect.getsource(behaviordoc.BehaviorDoc._render)

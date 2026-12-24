@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from ff9mapkit import journey as J
 from ff9mapkit import deploy as D
+from ff9mapkit import stamp
 from ff9mapkit.editor import jobs
 
 
@@ -105,6 +106,61 @@ def test_merge_dists_overwrites_an_existing_out_and_handles_no_battlepatch(tmp_p
     assert not (out / "stale.txt").exists()                    # out is rebuilt, not appended to
     assert not (out / "BattlePatch.txt").exists()              # no BattlePatch when no dist has one
     assert (out / "DictionaryPatch.txt").read_text(encoding="utf-8").count("FieldScene") == 1
+
+
+def _recorded(dist, *rooms, built="2026-01-01T00:00:00Z"):
+    """The record that a build leaves of itself."""
+    (dist / ".ff9build.json").unlink(missing_ok=True)
+    members = [{"name": f"N{i}", "id": i, "text_block": i, "flag_lo": None, "flag_hi": None} for i in rooms]
+    stamp.write(dist, stamp.finalize({"built_utc": built, "mod_name": dist.name, "source": f"{dist.name}/campaign.toml",
+                                      "members": members}, dist))
+    return dist
+
+
+def test_a_merged_folder_has_the_record_of_all_its_rooms(tmp_path):
+    """It kept the one of the campaign that was copied last: `verify-build` found the files of all the others wrong, and
+    whoever asked which rooms the folder has got one campaign's."""
+    d1 = _recorded(_mkdist(tmp_path / "d1", fields=[6000, 6001], battle=[336], csv_marker="A", asset="FBG_A", mesid=20000),
+                   6000, 6001)
+    d2 = _recorded(_mkdist(tmp_path / "d2", fields=[6200], battle=[337], csv_marker="B", asset="FBG_B", mesid=20001),
+                   6200, built="2026-01-02T00:00:00Z")
+    old = _mkdist(tmp_path / "old", fields=[6300], battle=[338], csv_marker="C", asset="FBG_C", mesid=20002)
+    out = tmp_path / "merged"
+    J.merge_dists([d1, d2, old], out=out, folder_name="FF9CustomMap-jtest", entry_dist=d1)
+    (out / D._JOURNEY_MARKER).write_text("aerie", encoding="utf-8")           # what the deploy adds is not a change
+    record = stamp.read(out)
+    assert [m["id"] for m in stamp.members(out)] == [6000, 6001, 6200]
+    assert (record["mod_name"], record["built_utc"], record["source"]) == \
+        ("FF9CustomMap-jtest", "2026-01-02T00:00:00Z", "d2/campaign.toml, d1/campaign.toml")
+    assert stamp.verify(out).clean
+    J.merge_dists([old], out=out, folder_name="FF9CustomMap-jtest")
+    assert stamp.read(out) is None and stamp.members(out) == []               # built by an older kit: none is made up
+
+
+def test_the_journal_has_each_chapter_once(tmp_path):
+    """Every build writes the kit's whole catalog, and the merge put them behind each other."""
+    dists = [_mkdist(tmp_path / f"d{i}", fields=[6000 + i], battle=[336], csv_marker="A", asset=f"FBG_{i}", mesid=20000 + i)
+             for i in range(3)]
+    for d in dists:
+        (d / "JournalPatch.txt").write_text("V\t1\nS\td1\tDisc 1\n", encoding="utf-8")
+    info = J.merge_dists(dists, out=tmp_path / "merged", folder_name="M")
+    assert (tmp_path / "merged" / "JournalPatch.txt").read_text(encoding="utf-8") == "V\t1\nS\td1\tDisc 1\n"
+    assert info["replaced"] == []
+
+
+def test_the_shops_of_two_campaigns_are_all_open(tmp_path):
+    """One campaign's shops were gone: the folder had the other's table."""
+    legend = "# Comment;Id;Items\n# String;Int32;Int32[]\n"
+    rel = "StreamingAssets/Data/Items/ShopItems.csv"
+    dists = []
+    for name, rows in (("rope", "Rope;40;1\n"), ("lift", "Lift;41;2\nBoth;42;3\n"), ("cafe", "Cafe;43;4\nBoth;42;9\n")):
+        d = _mkdist(tmp_path / name / "dist", fields=[6000 + len(dists)], battle=[336], csv_marker="A", asset=f"FBG_{name}",
+                    mesid=20000 + len(dists))
+        (d / rel).write_text(legend + rows, encoding="utf-8")
+        dists.append(d)
+    info = J.merge_dists(dists, out=tmp_path / "merged", folder_name="M")
+    assert (tmp_path / "merged" / rel).read_text(encoding="utf-8") == legend + "Rope;40;1\nLift;41;2\nBoth;42;9\nCafe;43;4\n"
+    assert info["replaced"] == [(f"{rel} (id 42)", "lift", "cafe")]           # only the shop that both have is in the way
 
 
 def test_deploy_journey_argv_single_folder_flag():

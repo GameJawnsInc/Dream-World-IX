@@ -408,6 +408,13 @@ class FieldProject:
     # What this room is to the stories of a hub (home.Place), or None: set by campaign.build_campaign, which knows. A
     # room that is built by itself reads it from the campaign and journeys files around it, when something asks (home).
     place: object = _FROM_THE_FILES
+    # What this room's campaign gives it (campaign.MemberOf), for a room that is loaded by itself. None: it is in no
+    # campaign, or the campaign's own build has set all of that above.
+    member: object = None
+    # The dialogue block that whoever deploys this room has chosen for it. It goes before the file's and the campaign's.
+    block: int | None = None
+    # Story flags that rooms outside this one set: for the check that a flag which something here waits for is set at all.
+    external_settable: frozenset = frozenset()
 
     @property
     def home(self):
@@ -419,6 +426,10 @@ class FieldProject:
 
     @classmethod
     def load(cls, toml_path, *, flag_names: dict | None = None, home=_FROM_THE_FILES) -> "FieldProject":
+        """The room in ``toml_path``, ready to check or build. A build of its whole campaign says what the room is to a
+        hub (``home``) and which shared flags it can name (``flag_names``). Without ``home`` the room is loaded BY ITSELF,
+        and gets the same from the files around it (:func:`ff9mapkit.journey.member_of`): a room that is checked or
+        deployed alone must not become another one. ``flag_names`` then only adds to what is found there."""
         p = Path(toml_path)
         data = p.read_bytes()
         try:
@@ -438,13 +449,28 @@ class FieldProject:
         if _load_instrument is not None:
             raw = _load_instrument(raw)
         project = cls(raw, p.parent, toml_path=p, place=home)
+        names = dict(flag_names or {})
+        if home is _FROM_THE_FILES:
+            from . import journey as _journey
+            project.member = _journey.member_of(p)
+            if project.member is not None:
+                project.flag_base, project.flags_per_field = project.member.flag_base, project.member.flags_per_field
+                names = {**project.member.flag_names, **names}
+            elif hub_names := _journey.hub_flag_names(p):
+                project.external_settable = frozenset(hub_names.values())
+                names = {**hub_names, **names}
         # [journey_menu] and `journey` rows -> [[choice]] (hometoml): before the names below, since such a menu may
         # be gated by one like any other
         _hometoml.desugar(raw, lambda: project.home)
         # Resolve named flag references (a [[flag]] table + optional campaign-level `flag_names`) to
         # integer indices BEFORE any int() reads them. A project with no named flags is left unchanged
         # (numeric flags pass through), so single-field builds stay byte-identical.
-        _flags.resolve_project_flags(raw, flag_names)
+        try:
+            _flags.resolve_project_flags(raw, names)
+        except ValueError as e:
+            if project.member is not None and project.member.unread:
+                raise ValueError(f"{e} {project.member.unread}") from e
+            raise
         _desugar_ferries(raw)
         # [siege] -> [behavior]/[[npc]]/[[choice]] (content.siege) -- after ferries so a
         # siege field may still carry one, before anything reads the behavior table.
@@ -474,10 +500,20 @@ class FieldProject:
     @property
     def text_block(self) -> int:
         """The field's mesID -- the ``field/<text_block>.mes`` key. Defaults to :func:`default_text_block`
-        (the field's OWN id), NOT the old shared literal 1073. An explicit ``text_block`` always wins, which is
-        what keeps a fork on its donor's real block."""
+        (the field's OWN id), NOT the old shared literal 1073. An explicit ``text_block`` wins, which is what keeps a
+        fork on its donor's real block. A room of a story that a hub offers has the number the story gives it
+        (:meth:`ff9mapkit.campaign.MemberOf.text_block`), also when it is built by itself."""
+        if self.block is not None:
+            return self.block
+        if self.story_block is not None:
+            return self.story_block
         tb = self.field.get("text_block")
         return int(tb) if tb is not None else default_text_block(self.id)
+
+    @property
+    def story_block(self) -> "int | None":
+        """The number that a story gives this room, for a room that is built by itself. None: it gives none."""
+        return self.member.text_block(self.field.get("id")) if self.member is not None else None
 
     @property
     def register_text_block(self) -> bool:
@@ -491,6 +527,8 @@ class FieldProject:
         drift apart -- that decoupling is the failure mode, not a convenience. An explicit
         ``register_text_block`` still wins; the journey remap (:func:`campaign._remap_text_blocks`) sets it
         explicitly, and a fork on its donor's real block correctly resolves False (already in MesDB)."""
+        if self.block is None and self.story_block is not None:
+            return True
         explicit = self.field.get("register_text_block")
         if explicit is not None:
             return bool(explicit)
@@ -4281,7 +4319,7 @@ def _lint_logic(project: FieldProject) -> list[str]:
     # flags a SIBLING campaign member sets (threaded by build_campaign): a cross-field gate -- one field's
     # cutscene opens another field's door -- is the campaign norm, and the campaign-tier lint owns the
     # true dangling check; without this the member-scoped check false-positives every cross-member gate.
-    settable |= set(getattr(project, "external_settable", ()) or ())
+    settable |= project.external_settable
     # a [[mechanism]] SETS its flag when pulled -- from its own press zone or a [[choice]] / [ate] option that names it
     _pulled = {ref for _w, ref, _o in _mechanism_refs(raw) if isinstance(ref, str)}
     for _m in raw.get("mechanism") if isinstance(raw.get("mechanism"), list) else []:
@@ -4297,6 +4335,8 @@ def _lint_logic(project: FieldProject) -> list[str]:
                        f"sets its flag {_m['flag']} -- it never changes. Give it a zone or a [[choice]] option, or set "
                        f"the flag from another field (a campaign member). (advisory)")
     out.extend(_lint_mechanism_flags(raw))
+    if project.member is not None and any(flag not in settable for flag, _who in need_set):
+        settable |= project.member.settable                # a room that is checked by itself: read the others now
     for flag, who in need_set:
         if flag not in settable:
             out.append(f"{who} requires flag {flag}, but nothing here sets it -- it can never appear/fire. "

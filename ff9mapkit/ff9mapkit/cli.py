@@ -413,11 +413,11 @@ def _cmd_deploy(args: argparse.Namespace) -> int:
 
 def _cmd_deploy_at_id(args: argparse.Namespace) -> int:
     """``ff9mapkit deploy <field> --id N``: the per-id deploy into a SHARED mod folder (deployfield). Dry-run unless
-    --apply. The folder follows config.resolve_mod_folder (--mod-folder > $FF9_MOD_FOLDER > .ff9deploy.toml >
-    FF9CustomMap); the name defaults to the sandbox name (TESTROOM at 4003, else TEST<id>)."""
+    --apply. The folder: --mod-folder > $FF9_MOD_FOLDER > .ff9deploy.toml > the one that the game shows this room from >
+    FF9CustomMap; the name defaults to the sandbox name (TESTROOM at 4003, else TEST<id>)."""
     from . import deployfield, provision
     from .build import BuildError
-    from .config import resolve_mod_folder
+    from .config import chosen_mod_folder
     stray = [f for f, on in (("--allow-drop", args.allow_drop), ("--allow-name-collision", args.allow_name_collision),
                              ("--allow-id-collision", args.allow_id_collision), ("--out-dist", args.out_dist)) if on]
     if stray:
@@ -425,7 +425,7 @@ def _cmd_deploy_at_id(args: argparse.Namespace) -> int:
               f"merges into its folder, so nothing is dropped, and it WARNS on a collision instead of aborting.",
               file=sys.stderr)
         return 2
-    folder = resolve_mod_folder(args.mod_folder)
+    folder = chosen_mod_folder(args.mod_folder)
     backups_dir, reverts_dir, checkout = provision.deploy_dirs()
     game = getattr(args, "game", None)
     try:
@@ -10233,8 +10233,7 @@ def _dialogue_campaign(args: argparse.Namespace, DLG) -> int:
     members = []
     # the campaign's shared [[flag]] names, as build_campaign hands them to every member: loaded bare, a
     # member gating on one ("unknown flag name 'chapel_open'") was skipped and the review read 0 lines
-    from .flags import collect_flag_defs as _cfd
-    shared = _cfd({"flag": plan.flags})
+    shared = campaign.shared_flag_names(plan, campaign._journey_of(plan, base))
     for m in plan.members:
         p = (base / m.toml_rel)
         label = f"{m.name} (id {m.new_id})"
@@ -14156,7 +14155,8 @@ def build_parser() -> argparse.ArgumentParser:
                           "donor's block)")
     dpf.add_argument("--mod-folder", dest="mod_folder", default=None,
                      help="mod folder to install into (default: a dedicated FF9CustomMap-<field name>; with --id, "
-                          "$FF9_MOD_FOLDER > .ff9deploy.toml > FF9CustomMap)")
+                          "$FF9_MOD_FOLDER > .ff9deploy.toml > the folder that the game already shows this room from > "
+                          "FF9CustomMap)")
     dpf.add_argument("--out-dist", dest="out_dist", default=None,
                      help="keep the staged build here instead of a temp dir (for inspection)")
     dpf.add_argument("--allow-name-collision", action="store_true", dest="allow_name_collision",

@@ -165,7 +165,8 @@ music. What makes it the hub is its **Journey menu** row:
 Your own painting works as well: [tutorial 03](03-original-art-field.md) shows how a room gets one.
 
 Now that the game has the hub, the quick loop from S2 works for its room: edit it, press **Deploy** (**F9**), then
-**~ → Reload field**. The Workspace sends the room to the folder that the hub is in.
+**~ → Reload field**. The Workspace sends the room to the folder that the hub is in. For a room of a story, select
+**Deploy at its own id** first: the doors lead to that one.
 
 ## 6. More stories
 

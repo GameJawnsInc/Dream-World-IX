@@ -103,7 +103,7 @@ def test_the_hubs_room_goes_where_the_game_has_the_hub(app, tmp_path, monkeypatc
     assert kw["ok_headline"] == f"Deployed field {HUB_ID} ({HUB})"
     assert not doc.rb_game.isEnabled()                                     # below the hub's folder it would never show
     for said in (doc.rb_game.description_label.text(), doc.rb_game.accessibleDescription()):
-        assert said == f"Not for this room: the game has the hub in {HUB}. Deploy it at its own id."
+        assert said == f"Not for this room: the game has it in {HUB}. Deploy it at its own id."
 
 
 @pytest.mark.parametrize("dev", [True, False])
@@ -164,6 +164,35 @@ def test_a_hub_that_is_not_in_the_game_yet_is_deployed_with_its_stories(app, tmp
     assert doc.dest.property("state") == "warn" and "FF9CustomMap ·" in doc.dest.text()
     argv, _kw = _go(doc, room)
     assert HUB not in argv
+
+
+@pytest.mark.parametrize("dev", [True, False])
+def test_the_room_of_a_story_goes_where_the_game_has_it(app, tmp_path, monkeypatch, game, room, dev):
+    """The journey was installed in the hub's folder. Below it the change never showed, at the room's own id and on
+    Install to game."""
+    (game / HUB / "DictionaryPatch.txt").write_text("FieldScene 6000 11 LIFT LIFT 20000\n", encoding="utf-8")
+    lift = tmp_path / "aerie" / "LIFT" / "LIFT.field.toml"
+    other = _room(tmp_path, "", fid=4600, name="ELSE", folder="ELSE")
+    doc = _doc(tmp_path, monkeypatch, dev=dev)
+    doc.path.setText(str(lift))
+    assert doc.deploy_dest_key()[0] == ("test" if dev else "own")          # the usual one is shut in an installed copy
+    assert doc.rb_game.description_label.text() == f"Not for this room: the game has it in {HUB}. Deploy it at its own id."
+    doc.rb_own.setChecked(True)
+    assert doc.dest.text().startswith(f"→ field 6000 in {HUB} · reversible")
+    argv, kw = _go(doc, lift)
+    assert (argv[argv.index("--mod-folder") + 1], argv[argv.index("--id") + 1], argv[argv.index("--name") + 1]) == \
+        (HUB, "6000", "LIFT")
+    assert kw["ok_headline"] == f"Deployed field 6000 ({HUB})"
+    (game / "Memoria.ini").write_text(f'[Mod]\nFolderNames = "FF9CustomMap", "{HUB}"\n', encoding="utf-8")
+    doc.refresh()                                                          # the shared folder stands above now
+    assert doc.rb_game.isEnabled() and "FF9CustomMap ·" in doc.dest.text() and HUB not in doc.dest.text()
+    (game / "Memoria.ini").write_text(f'[Mod]\nFolderNames = "{HUB}", "FF9CustomMap"\n', encoding="utf-8")
+    fresh = _doc(tmp_path, monkeypatch, dev=dev)
+    fresh.path.setText(str(other))
+    usual = fresh.deploy_dest_key()[0]
+    fresh.path.setText(str(tmp_path / "aerie" / "YARD" / "YARD.field.toml"))
+    fresh.path.setText(str(other))
+    assert fresh.deploy_dest_key()[0] == usual and fresh.rb_game.isEnabled()
 
 
 def test_the_room_of_a_story_is_no_hub(app, tmp_path, monkeypatch, game, room):

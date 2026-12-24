@@ -34,8 +34,8 @@ Only three things — everything else is menu-hot:
 
 ## Choosing a deploy target
 
-Resolution order: CLI `--mod-folder` > `$FF9_MOD_FOLDER` > `.ff9deploy.toml` (gitignored) >
-default `FF9CustomMap`/4003. Live targets (verified against the install 2026-07-24):
+Resolution order: CLI `--mod-folder` > `$FF9_MOD_FOLDER` > `.ff9deploy.toml` (gitignored) > the folder the game
+already shows this very room from (same id and name: a journey's or a campaign's) > `FF9CustomMap`/4003. Live targets (verified against the install 2026-07-24):
 `FF9CustomMap` (master, scratch id 30000) and `FF9CustomMap-world` (overworld only) — the `-bb`/`-ih`
 worktree-era slots no longer exist. Confirm with `.ff9deploy.toml` + `Memoria.ini [Mod] FolderNames`.
 

@@ -59,8 +59,37 @@ Built and tested without the game. Nobody has played it yet.
 - **Check no longer warns about a companion with `hidden = true` near the player's spawn or an arrival.** They are out of
   view and stop nobody until a scene shows them.
 
+### Fixed — one room by itself
+
+- **A room that you check or deploy by itself knows its campaign.** It gets the shared flags, its story flags and its
+  dialogue block from the `campaign.toml` and the `journeys.toml` around it, so it is the same room that the campaign
+  builds. A room that used a shared flag was refused before (`unknown flag name`). Scenes that name no flag used the same
+  one in every room, so one of two such scenes never played. And in a journey the room's lines went where the game did not
+  look for them.
+- **It keeps the numbers that the game has.** When rooms were added since the whole campaign was deployed, the numbers of the
+  others move. Your saves go by the old ones, so a room deployed alone stays on those until the next whole deploy, and the
+  deploy says so.
+- **It goes where the game shows it.** A journey in a mod folder above `FF9CustomMap` has a copy of every room, and a room
+  deployed alone went below that and did not show. Unless you name a folder, it now goes into the one that the game shows
+  it from. The Workspace does the same with **Deploy at its own id**, and **Install to game** is off for such a room.
+- **Undoing it gives back the room that was there.** The undo took the room out of a folder that a whole deploy had put it
+  into, and every door to it led to a black screen. If the whole was deployed again since, the undo now changes nothing and
+  says so. A room that is in two mod folders has an undo for each.
+- **A hub that is a room of yours can use the shared flags of its `journeys.toml`.** Its check and its deploy did not know
+  the names.
+- After the next deploy of a single room, a scene in it that names no flag may play once more in an older save: it has the
+  campaign's number for it now. And what a campaign's build refuses is refused for the room alone too, such as a second
+  scene or an `[[on_entry]]` that names no flag.
+
 ### Fixed — journeys and the hub
 
+- **A journey in one mod folder keeps the shops of all its campaigns.** Of two campaigns with a table such as
+  `ShopItems.csv`, only the one copied last kept its rows, and the other's shops were gone. The tables are joined now. A
+  row that both have is named with its id. The same goes for a room deployed by itself into a folder with other rooms'
+  tables.
+- The completion journal lists each chapter once. In such a folder it listed them once per campaign.
+- `ff9mapkit verify-build` checks all rooms of such a folder. It went by the record of one campaign and called the others
+  wrong.
 - **Rooms that you deployed one by one no longer stop the journey they are in.** Each of them was reported as a collision
   with itself, and the advice was to take the other mod folder out of the game's list, with everything else in it. The
   game uses the folder that stands higher in the list, so the deploy now goes ahead and says which one that is. It stops

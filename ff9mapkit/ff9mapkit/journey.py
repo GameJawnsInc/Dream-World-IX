@@ -432,7 +432,7 @@ class Joined:
 
     def __init__(self, manifest: JourneyManifest, folder: str, *, plans: dict, ways: "RoomWays | None" = None,
                  home: "Home | None" = None):
-        self.where = manifest.path.name
+        self.file, self.where = manifest.path, manifest.path.name
         self._manifest, self._folder, self._all, self._home = manifest, folder, plans, home
         self._plans = {f: p for f, p in plans.items() if f != folder}
         self._ways = RoomWays(self._plans) if ways is None else ways
@@ -604,6 +604,24 @@ def _campaign_of(room_toml) -> "tuple[_campaign.CampaignPlan, Path] | None":
         if any((folder / m.toml_rel).resolve() == here for m in plan.members):
             return plan, folder
     return None
+
+
+def member_of(room_toml) -> "_campaign.MemberOf | None":
+    """What its campaign gives the room in this file (:class:`ff9mapkit.campaign.MemberOf`), for a room that is loaded by
+    itself. None for a room of no campaign."""
+    got = _campaign_of(room_toml)
+    if got is None:
+        return None
+    (plan, folder), here = got, Path(room_toml).resolve()
+    i = next(i for i, m in enumerate(plan.members) if (folder / m.toml_rel).resolve() == here)
+    return _campaign.MemberOf(plan, folder, i, joined_beside(folder, {m.new_id for m in plan.members}))
+
+
+def hub_flag_names(room_toml) -> dict:
+    """``{name: index}`` of the flags that the room in this file can name because it is a hub: the ``[[flag]]`` table of
+    its ``journeys.toml``. ``{}`` for any other room."""
+    manifest = hub_of(room_toml)
+    return manifest_flag_names(manifest) if manifest else {}
 
 
 def place_of(room_toml, field_id) -> "_home.Place | None":
@@ -1545,10 +1563,10 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
     errors += _outside_flags(home, {i: [f"{what} ({s})" for s in where]
                                     for i, where in _campaign.written_flags(raw).items()})
     if rooms:
-        from .build import FieldProject
         from .hubroom import lacks
-        rerr, rwarn = _campaign.room_problems(lambda: FieldProject.load(
-            manifest.hub_room, flag_names=None, home=home.place(None, manifest.hub["id"])))
+        rerr, rwarn = _campaign.room_problems(lambda: hub_project(
+            {"path": manifest.hub_room, "home": home.place(None, manifest.hub["id"]),
+             "flag_names": manifest_flag_names(manifest)}))
         coming = (lacks(manifest.hub_room) or (None, ()))[1]              # the next deploy gets these from the game
         coming = tuple(s for s in _campaign._FROM_THE_GAME if any(s.startswith(f"[{file}]") for file in coming))
         errors += [f"{what}: {e}" for e in rerr]
@@ -2037,13 +2055,13 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
 
 def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=None, force=False) -> dict:
     """Load a ``journeys.toml``, lint it, and emit the hub ``field.toml`` (resolving bare + multi-campaign
-    journeys alike). Returns ``{path, spec, home, errors, warnings, extracted, said}``. Raises :class:`JourneyError` on
-    a lint error. The existing build/deploy path then compiles the emitted hub field. (gen-hub is the bare-only
-    twin; this is the full assembler's hub step.)
+    journeys alike). Returns ``{path, spec, home, flag_names, errors, warnings, extracted, said}``. Raises
+    :class:`JourneyError` on a lint error. The existing build/deploy path then compiles the emitted hub field
+    (:func:`hub_project`). (gen-hub is the bare-only twin; this is the full assembler's hub step.)
 
     A hub that is a ROOM of yours (``[hub] room``) is not written: ``path`` is that room's file, wherever ``out_path``
-    points. ``home`` = what the hub is to the journeys (:class:`ff9mapkit.home.Place`), for the
-    :class:`ff9mapkit.build.FieldProject` of whoever builds it: this file then speaks for them, wherever the hub's lies.
+    points. ``home`` = what the hub is to the journeys (:class:`ff9mapkit.home.Place`), ``flag_names`` = the flags of the
+    file that it can name.
 
     ``extract_camera`` (needs the install + UnityPy): auto-provision the hub's backdrop camera from ``[hub]
     borrow_field`` into the gitignored workspace cache and point the emitted ``[camera] borrow`` at it -- so a
@@ -2055,11 +2073,12 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
     if errors:
         raise JourneyError("journeys.toml lint failed:\n  - " + "\n  - ".join(errors))
     spec = manifest_to_hub_spec(manifest)
-    place = Home(manifest, load_campaign_plans(manifest)).place(None, spec.id)
+    given = {"spec": spec, "home": Home(manifest, load_campaign_plans(manifest)).place(None, spec.id),
+             "flag_names": manifest_flag_names(manifest)}
     if manifest.hub_room is not None:
         from .hubroom import provide
-        return {"path": manifest.hub_room, "spec": spec, "home": place, "errors": errors, "warnings": warnings,
-                "extracted": None, "said": provide(manifest.hub_room, game=game, force=force) if extract_camera else []}
+        return {"path": manifest.hub_room, **given, "errors": errors, "warnings": warnings, "extracted": None,
+                "said": provide(manifest.hub_room, game=game, force=force) if extract_camera else []}
     herr, hwarn = _hub.validate_hub(spec)
     if herr:
         raise JourneyError("hub validation failed:\n  - " + "\n  - ".join(herr))
@@ -2075,8 +2094,17 @@ def generate_hub(journeys_path, out_path=None, *, extract_camera=False, game=Non
         extracted = _hub.extract_camera_into_spec(spec, out_path.parent, game=game, force=force)
     text = _hub.render_hub_field_toml(spec, source=manifest.path.name)
     out_path.write_text(text, encoding="utf-8", newline="\n")
-    return {"path": out_path, "spec": spec, "home": place, "errors": errors,
-            "warnings": list(warnings) + list(hwarn), "extracted": extracted, "said": []}
+    return {"path": out_path, **given, "errors": errors, "warnings": list(warnings) + list(hwarn),
+            "extracted": extracted, "said": []}
+
+
+def hub_project(info: dict):
+    """The hub that :func:`generate_hub` made or found, for its build (:class:`ff9mapkit.build.FieldProject`): that file
+    speaks for the journeys, wherever the hub's own lies. A flag that it names may be set in any story."""
+    from .build import FieldProject
+    project = FieldProject.load(info["path"], home=info["home"], flag_names=info["flag_names"])
+    project.external_settable = frozenset(info["flag_names"].values())
+    return project
 
 
 def _finds(room_toml, manifest: JourneyManifest) -> bool:
@@ -3325,8 +3353,8 @@ def _record_link_receipts(plan, game_root, results, *, mod_folder_override=None)
     return written
 
 
-# What a merged journey's ModDescription.xml says it is. pack.unfinished_mod_warnings keys on it: the merge copies
-# one campaign's build record, which describes that campaign and not the merged folder.
+# What a merged journey's ModDescription.xml says it is. pack.unfinished_mod_warnings keys on it: older kits left one
+# campaign's build record in the folder, which describes that campaign and not the merged folder.
 MERGED_DESCRIPTION = "Merged journey (single folder) by ff9mapkit"
 
 
@@ -3340,16 +3368,21 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     disjointness across every campaign (the namespace job + the 20000+ text-block windows), so the
     per-field assets union with no clobber: ``StreamingAssets`` (FieldMaps, event scripts, ``<mesid>.mes`` text,
     mapconfig) is copied from each dist into one tree. A room's file that two dists hold with different contents is
-    refused (:class:`JourneyError`), because one of the two rooms would get the other's; of any other such file (a
-    whole-game table, a model) the last dist's is used and ``replaced`` names it.
+    refused (:class:`JourneyError`), because one of the two rooms would get the other's. Two tables of the whole game (the
+    shops of two campaigns) become one with the rows of both. Of a row that both have, and of any other such file, the
+    last dist's is used and ``replaced`` names it.
 
     The root ``DictionaryPatch.txt`` + ``BattlePatch.txt`` are
     CONCATENATED verbatim (NOT deduped -- ``Music: 0`` repeats legitimately per song-0 battle, and every
     FieldScene/MessageFile line is already unique by the disjointness guarantee). The one real collision is the
     FIXED-PATH start-state CSVs (``StreamingAssets/Data/...``): the New-Game seed must be ONE campaign's, so
     ``entry_dist`` is applied LAST and wins. Writes one ``ModDescription.xml`` (``InstallationPath`` =
-    ``folder_name``). Pure/offline -- no game touched. Returns a summary dict."""
+    ``folder_name``) and one build record, of the rooms of all of them. Pure/offline -- no game touched. Returns a
+    summary dict."""
     import shutil  # noqa: PLC0415
+
+    from . import stamp as _stamp
+    from .content.itemdata import join_tables
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -3361,25 +3394,29 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     # TextPatch / ForkDonorPatch -- the fork-fidelity donor map for Dante's off-mesh exemption etc.) -> they MUST
     # be CONCATENATED, not last-wins-copied, or every non-entry campaign's directives are lost. The pattern auto-
     # covers any future *Patch.txt, so the merge can't silently drop one (the bug ForkDonorPatch first exposed).
+    # JournalPatch is no such list: every build writes the kit's whole catalog, and the menu showed each chapter once per dist.
     def _is_patch(name: str) -> bool:
-        return name.endswith("Patch.txt")
+        return name.endswith("Patch.txt") and name != "JournalPatch.txt"
     parts: dict = {}                                                                  # patch filename -> [chunks]
-    copied: dict = {}                      # path in lower case (Windows tells no difference) -> (whose, the file)
+    copied: dict = {}                      # path in lower case (Windows tells no difference) -> (whose, the file here)
     replaced: list = []                                                               # [(path, whose lost, whose won)]
 
     def _copy(src: Path, rel: Path, d: Path):
         name, whose = rel.as_posix(), d.parent.name if d.name == "dist" else d.name
         first, theirs = copied.get(name.lower(), (None, None))
-        if theirs and not name.startswith(".") and theirs.read_bytes() != src.read_bytes():
+        data = src.read_bytes()
+        if theirs and not name.startswith(".") and theirs.read_bytes() != data:
             if _ROOM_FILES.search("/" + name.lower()):
                 raise JourneyError(f"{first} and {whose} both ship {name}, and the two differ: in one mod folder a room "
                                    f"of one would get the other's. Nothing was installed. If no room uses that file any "
                                    f"more, an earlier build left it: delete their dist folders and deploy again.")
-            replaced.append((name, first, whose))
-        copied[name.lower()] = whose, src
+            data, clash = join_tables(theirs.read_bytes(), data, rel.name) or (data, None)
+            if clash is None or clash:
+                replaced.append((name + (f" (id {', '.join(map(str, clash))})" if clash else ""), first, whose))
         dst = out / rel
+        copied[name.lower()] = whose, dst
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
+        dst.write_bytes(data)
 
     for d in ordered:
         if not d.is_dir():
@@ -3390,7 +3427,7 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
                 if txt.strip():
                     parts.setdefault(item.name, []).append(txt)
                 continue
-            if item.name == "ModDescription.xml":                                     #   written once below
+            if item.name in ("ModDescription.xml", _stamp.STAMP_NAME):                #   written once below
                 continue
             for f in sorted(item.rglob("*")) if item.is_dir() else [item]:            #   StreamingAssets/, FF9_Data/
                 if f.is_file():                                                       #   (<mesid>.mes dialogue!), any
@@ -3402,6 +3439,9 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
         f"    <InstallationPath>{folder_name}</InstallationPath>\n    <Category></Category>\n"
         f"    <Description>{MERGED_DESCRIPTION}</Description>\n</Mod>\n",
         encoding="utf-8", newline="\n")
+    record = _stamp.merged([_stamp.read(d) for d in ordered], mod_name=folder_name, root=out)
+    if record:
+        _stamp.write(out, record)
     n_fields = sum(1 for line in "\n".join(parts.get("DictionaryPatch.txt", [])).splitlines()
                    if line.strip().startswith("FieldScene"))
     return {"dist": str(out), "dists_merged": len(dirs), "fields": n_fields,

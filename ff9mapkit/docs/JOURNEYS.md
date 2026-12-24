@@ -155,16 +155,8 @@ onto, that opens the menu. That section says what each pick does.
 - **Other rooms can have the menu too**, as long as they are in no story: a moogle in a town, for example. The player still
   comes home to the hub.
 
-Once the hub is in the game, a change to its room needs only that room. In the Workspace, open it and press **Deploy**
-(**F9**): it goes to the folder the hub is in. Then **~ → Reload field**. On the command line, `--id` and `--name` are the
-room's own, and the mod folder is the hub's:
-
-```bash
-ff9mapkit deploy Rest/rest.field.toml --id 4500 --name REST --mod-folder FF9CustomMap-rest --apply
-```
-
-A new story, or one in another place of the list, needs the whole journey again. The kit refuses the room alone when the
-stories in the game are numbered otherwise.
+Once the hub is in the game, a change to its room needs only that room, like a change to any room of a story
+([below](#a-change-to-one-room)).
 
 ## The way home
 
@@ -271,18 +263,36 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
   the launcher makes the first out of the second. The mods that you have in the list stay in it. Then relaunch once.
 - **The same room may be in another mod folder too**, from the time when you deployed it by itself. The game uses the
   folder that stands higher in the list, so the journey's belongs above the other one. Don't take that one out for this:
-  it may hold rooms and battles that are nowhere else, and the deploy says how many. While the journey's folder is above
-  it, a room that you deploy into the lower one doesn't show, and its deploy says so. Another room with the same id or
+  it may hold rooms and battles that are nowhere else, and the deploy says how many. Another room with the same id or
   name stops the deploy: `ff9mapkit reid` gives your campaign other ids.
 - **Two campaigns with the same `mod_folder` are refused**, because a deploy replaces a campaign's whole folder. Give each
   its own in its `campaign.toml`, or put everything into one folder: `--single-folder`, in the Workspace **Single mod
-  folder**. The price is that a change to one campaign needs the whole journey again.
+  folder**. The price is that a campaign can't be deployed without the others then. A single room still can.
 - **After you deploy one campaign by itself**, run `ff9mapkit deploy-journey journeys.toml --apply-links` when forked
   rooms join it to another one. Its deploy replaces the whole folder, and with it the rewritten exits. Ordinary doors need
   nothing.
 - **A deploy that would give rooms other numbers stops**, because saves hold them. `--reflow-flags` accepts the new ones,
   and the Workspace asks. Adding rooms to a story does not move the numbers of the next one: each starts at a step of
   1024 flags, which is 16 rooms of the usual size.
+
+### A change to one room
+
+Once the journey is in the game, a change to one room, the hub's too, needs only that room. In the Workspace, open it and
+press **Deploy** (**F9**) with **Deploy at its own id** selected. On the command line, `--id` and `--name` are the room's own:
+
+```bash
+ff9mapkit deploy highgale/GATE/gate.field.toml --id 6003 --name GATE --apply
+```
+
+Then **~ → Reload field**.
+
+- **It goes where the game shows it**: into the journey's folder, or its campaign's. If you name another folder
+  (`--mod-folder`, `$FF9_MOD_FOLDER`, a `.ff9deploy.toml`), it goes there, and the deploy says when it won't show.
+- **It is the room that the journey builds**, on the same story flags and with its lines in the same place. If the campaign
+  has changed since its last deploy, the room keeps the numbers that the game has, because your saves go by them.
+- **Its undo** puts the room back as it was.
+- **These need the whole journey again:** a new room, how a story starts, a new story, or one in another place of the list.
+  When the stories in the game are numbered otherwise, the kit refuses the room alone.
 
 ### New Game's own files
 

@@ -30,6 +30,7 @@ from . import fsutil
 from . import hubroom
 from . import newgame
 from .config import ConfigError, LANGS, ModLayout, find_game_path
+from .stamp import JOURNEY_NAME
 
 
 def _regs_wiped(live, dist_root) -> list:
@@ -1040,6 +1041,17 @@ def hub_in_game(game, manifest) -> "str | None":
                  if DS.dictionary_ids_at(Path(game) / f).get(fid) in named), None)
 
 
+def newgame_past_the_hub(game, place, room_id) -> bool:
+    """Whether New Game goes straight into this room, the first of its story (``place``: :class:`ff9mapkit.home.Place`),
+    with the hub installed too. A journey deployed with ``--newgame entry`` builds the room so that the story counts as
+    picked there; without that nothing offers the way home, and the hub has no *Continue* for it."""
+    if place is None or not place.first or place.hub is None:
+        return False
+    entry = newgame.live_entry(game)
+    return (entry is not None and entry[1] == int(room_id)
+            and any(place.hub in DS.dictionary_ids_at(Path(game) / f) for f in folder_order(game)))
+
+
 def _with_its_stories(manifest) -> str:
     return f"Deploy the hub with its stories: ff9mapkit deploy-journey {manifest.path} --apply"
 
@@ -1087,7 +1099,7 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     if at not in order:                              # Memoria.ini doesn't load it yet: look where the deploys put things
         order += [f for f in (at, *(plan.mod_folder for plan, _dir in home.plans.values())) if f]
     roots = [Path(game) / f for f in dict.fromkeys(order)]
-    numbers = {m.get("id"): m.get("story") for r in reversed(roots) for m in (stamp.read(r) or {}).get("members", [])}
+    numbers = {m.get("id"): m.get("story") for r in reversed(roots) for m in stamp.members(r)}
     again = _with_its_stories(manifest)
     moved = [s.name for s in home.stories if any(s.has_room(i) and n != s.number for i, n in numbers.items())]
     if moved:
@@ -1106,19 +1118,20 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     return HubAlone(said=tuple(said), other=other)
 
 
-def _install_hub(hub_toml, hub_id, hub_folder, game, *, home, backups_dir, reverts_dir, stamp, out):
-    """Build the hub field.toml and install it into its DEDICATED folder via a non-destructive OVERLAY (so a
-    prior New-Game override in that folder survives -- matching deploy_field's per-id merge spirit), snapshotting
-    first. Only what a one-folder deploy (:func:`_apply_journey_single`) left there goes first: this folder stands above
-    those of the campaigns, so the rooms in it would hide the ones just installed. ``home`` = what it is to the journeys
-    (:func:`ff9mapkit.journey.generate_hub`). Returns the per-step revert path."""
+def _install_hub(hub, hub_id, hub_folder, game, *, backups_dir, reverts_dir, stamp, out):
+    """Build the hub (``hub`` = what :func:`ff9mapkit.journey.generate_hub` returned) and install it into its DEDICATED
+    folder via a non-destructive OVERLAY (so a prior New-Game override in that folder survives -- matching
+    deploy_field's per-id merge spirit), snapshotting first. Only what a one-folder deploy
+    (:func:`_apply_journey_single`) left there goes first: this folder stands above those of the campaigns, so the rooms
+    in it would hide the ones just installed. Returns the per-step revert path."""
     import tempfile
 
     from . import build as B
+    from . import journey as J
     live_root = Path(game) / hub_folder
     tmp = Path(tempfile.mkdtemp(prefix="ff9-hub-"))
     dist = tmp / "mod"
-    B.build_mod([B.FieldProject.load(hub_toml, home=home)], dist, mod_name=hub_folder)
+    B.build_mod([J.hub_project(hub)], dist, mod_name=hub_folder)
     # the hub ships a text block of its own and had NO collision check at all -- and it usually installs to a
     # HIGH-priority folder, so a squat here shadows every lower folder as well as the vanilla location.
     try:
@@ -1245,7 +1258,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
         hub_toml = info["path"]
         with tempfile.TemporaryDirectory() as td:
-            done = B.build_mod([B.FieldProject.load(hub_toml, home=info["home"])], Path(td) / "mod", mod_name="preflight")
+            done = B.build_mod([J.hub_project(info)], Path(td) / "mod", mod_name="preflight")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         if manifest.hub_room is None and any(k in str(e).lower() for k in ("borrow", "camera", "scene", ".bgx")):
@@ -1294,7 +1307,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (3) deploy the hub field into its DEDICATED folder
     out(f"\n=== 3. hub (folder {hub_folder}) ===")
     try:
-        hub_rev = _install_hub(hub_toml, plan.hub_field_id, hub_folder, game, home=info["home"],
+        hub_rev = _install_hub(info, plan.hub_field_id, hub_folder, game,
                                backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
     except Exception as e:                                # noqa: BLE001
         return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
@@ -1333,7 +1346,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     return 0, str(unified)
 
 
-_JOURNEY_MARKER = ".ff9journey"     # written into a single-folder deploy so a re-deploy knows the folder is its own
+_JOURNEY_MARKER = JOURNEY_NAME      # written into a single-folder deploy so a re-deploy knows the folder is its own
 
 
 def _journey_signature(manifest) -> str:
@@ -1354,17 +1367,6 @@ def _folder_is_ours(live_root, manifest) -> bool:
     except OSError:
         there = None
     return there is not None and not set(there.split(",")).isdisjoint(_journey_signature(manifest).split(","))
-
-
-def whole_deploy(root) -> str:
-    """How the rooms in the mod folder ``root`` are brought up to date, by what made that folder."""
-    from .stamp import stamp_path
-    root = Path(root)
-    if (root / _JOURNEY_MARKER).is_file():
-        return f"Deploy the journey in '{root.name}' again (ff9mapkit deploy-journey)"
-    if stamp_path(root).is_file():
-        return f"Deploy the campaign in '{root.name}' again (ff9mapkit deploy-campaign)"
-    return f"Deploy the room there (--mod-folder {root.name})"
 
 
 def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow_collision, hub_out,
@@ -1426,7 +1428,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     hub_dist = tmp / "hub_dist"
     try:
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
-        done = B.build_mod([B.FieldProject.load(info["path"], home=info["home"])], hub_dist, mod_name="hub")
+        done = B.build_mod([J.hub_project(info)], hub_dist, mod_name="hub")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         return 2, None

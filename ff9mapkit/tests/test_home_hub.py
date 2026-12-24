@@ -625,6 +625,24 @@ def test_a_flag_of_the_hubs_room_that_is_taken(tmp_path, flag, why):
     assert _hub_lint(tmp_path, event.format(free))[0] == []
 
 
+def test_the_hubs_room_can_name_a_shared_flag_of_its_journeys(tmp_path, monkeypatch):
+    """"unknown flag name", said the check of the hub, and its deploy: only the campaigns were given the names. Nor does a
+    check say that nothing sets it: that is for a story to do."""
+    _aerie(tmp_path)
+    clown = '\n[[npc]]\nname = "clown"\nmodel = 220\npos = [300, -400]\nrequires_flag = "fair_open"\n'
+    p = _own_hub(tmp_path, ROWS.split("\n\n")[0] + '\n[[flag]]\nname = "fair_open"\nindex = 14000\n',
+                 KEEPER.format("keeper", -400) + MENU + clown)
+    errors, _warnings = journey.lint_manifest(journey.load_journeys(p), rooms=True)
+    assert errors == []
+    room = tmp_path / "HOME" / "HOME.field.toml"
+    for hub_room in (_load(room), journey.hub_project(journey.generate_hub(p))):
+        assert next(n for n in hub_room.raw["npc"] if n["name"] == "clown")["requires_flag"] == 14000
+        assert build.lint_logic(hub_room) == []
+    assert main(["lint", str(room)]) == 0
+    rc, ids = _install(p, tmp_path, monkeypatch, "")
+    assert rc == 0 and HUB_ID in [i for folder in ids.values() for i in folder]
+
+
 def test_a_flag_name_the_hubs_room_doesnt_know(tmp_path):
     errors, _w = _hub_lint(tmp_path, '\n[[on_entry]]\nset_flags = [{ flag = "nope", value = 1 }]\n')
     assert len(errors) == 1 and "nope" in errors[0] and "the hub's room" in errors[0]

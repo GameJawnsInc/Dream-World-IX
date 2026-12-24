@@ -234,11 +234,10 @@ def test_what_is_the_hubs_own_is_changed_in_the_hubs_room(zones, capsys, single,
 
 
 # ---------------------------------------------------------------- one room, alone, afterwards
-@pytest.mark.parametrize("single, over, again", [
-    ("", HUB, f"Deploy the journey in '{HUB}' again (ff9mapkit deploy-journey)"),
-    (None, AERIE, f"Deploy the campaign in '{AERIE}' again (ff9mapkit deploy-campaign)"),
-])
-def test_a_room_deployed_below_its_journey_says_that_it_does_not_show(zones, capsys, single, over, again):
+@pytest.mark.parametrize("single, over", [("", HUB), (None, AERIE)])
+def test_a_room_deployed_below_its_journey_says_that_it_does_not_show(zones, capsys, single, over):
+    """...and that it goes there alone. "Deploy the whole journey again" was the only way for as long as an undo there
+    took the room out of the game."""
     game = zones.parent / "game"
     assert _journey(zones, single) == 0
     _load(game, HUB, AERIE, VILLAGE, SHARED)
@@ -246,9 +245,11 @@ def test_a_room_deployed_below_its_journey_says_that_it_does_not_show(zones, cap
     assert _alone(zones.parent, SHARED, 6000, "aerie/LIFT", "LIFT")["rc"] == 0
     out = capsys.readouterr().out
     assert (f"!! This change does not show: '{over}' has LIFT too and stands above '{SHARED}' in Memoria.ini, so the game "
-            f"uses the copy in '{over}'. {again}, or take '{over}' out of the mod list for as long as you work on the "
-            f"room.") in out
+            f"uses the copy in '{over}'. Deploy the room there as well: --id 6000 --name LIFT --mod-folder {over}") in out
     assert "COLLISION" not in out
+    assert _alone(zones.parent, over, 6000, "aerie/LIFT", "LIFT")["rc"] == 0          # what it says to do
+    out = capsys.readouterr().out
+    assert "does not show" not in out and "COLLISION" not in out
     _load(game, SHARED, HUB, AERIE, VILLAGE)                                 # this copy shows: there is nothing to say
     assert _alone(zones.parent, SHARED, 6000, "aerie/LIFT", "LIFT")["rc"] == 0
     out = capsys.readouterr().out
@@ -267,7 +268,7 @@ def test_a_higher_folder_with_only_the_room(zones, capsys):
     assert _alone(zones.parent, "FF9CustomMap-mine", 6000, "aerie/LIFT", "LIFT", checkout="r2")["rc"] == 0
     assert "LIFT too" not in capsys.readouterr().out
     assert _alone(zones.parent, SHARED, 6000, "aerie/LIFT", "LIFT")["rc"] == 0
-    assert "Deploy the room there (--mod-folder FF9CustomMap-mine), or take " in capsys.readouterr().out
+    assert "Deploy the room there as well: --id 6000 --name LIFT --mod-folder FF9CustomMap-mine" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------- one folder first, a folder for each campaign later
