@@ -59,6 +59,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   first as unreachable. The Map, the tree and a field's card now follow each save and each **Refresh** (F5). An `[[edge]]`
   row no longer stands for a door that the room does not have. It still counts where a forked room carries the game's own
   script, which does not name its arrivals in the file.
+- **The checks read the rooms as the build does.** A door written `to = "HALL"` passed `lint-campaign`, `lint-journey` and
+  **Check**, and then stopped the build. In a journey it stopped the deploy half way, with the first campaigns already
+  installed. All of them report it now, and `deploy-journey` checks every room before it installs anything. Files that a
+  fork takes from your game and that are not there yet are a warning, with the command that makes them.
+- `lint-journey` says when a row of the hub starts in a field that nothing in the project makes. The bundled World Hub has
+  one. A field that is already deployed in your game is fine.
 
 ### Fixed — animation edits from Blender
 

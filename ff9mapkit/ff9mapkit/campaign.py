@@ -571,6 +571,20 @@ def _remap_text_blocks(projects, base: int) -> dict:
     return remap
 
 
+def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict):
+    """The ``i``-th member as its build reads it (:class:`ff9mapkit.build.FieldProject`): it gates by shared flag NAME,
+    and has a once-flag base of its own so that its auto event/cutscene/choice flags can't alias a sibling's (the
+    per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed by build._FlagAlloc; lint_campaign
+    asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
+    build.validate REQUIRES every chest to pin a DEFINED safe-band flag, a named [[flag]] or index; campaign members
+    share the flag NAME space, so name it.)"""
+    from .build import FieldProject
+    proj = FieldProject.load(toml_path, flag_names=flag_names)
+    proj.flag_base = plan.flag_base + i * plan.flags_per_field
+    proj.flags_per_field = plan.flags_per_field         # the overflow guard's per-member block width
+    return proj
+
+
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
                    flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, joined=None,
                    allow_reflow=False, newgame=False, game=None) -> dict:
@@ -598,7 +612,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
 
     ``joined``: the journey this campaign is built for (:class:`ff9mapkit.journey.Joined`): its rooms may lead into the
     journey's other campaigns, and gate on its flags by name. ``None`` -> a ``journeys.toml`` beside it is looked up."""
-    from .build import FieldProject, build_mod
+    from .build import build_mod
     campaign_path = Path(campaign_path)
     manifest_dir = campaign_path.parent
     plan = load_campaign(campaign_path)
@@ -622,14 +636,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
             raise CampaignError(
                 f"member {m.name} needs in-game art before build: export it once (Memoria.ini [Export] "
                 f"Field=1) + re-fork --editable, or pass --allow-artless to build it with no background.")
-        proj = FieldProject.load(toml_path, flag_names=campaign_names)   # members gate by shared flag NAME
-        # Per-member once-flag base so member i's auto event/cutscene/choice flags can't alias a
-        # sibling's (the per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed
-        # by build._FlagAlloc. lint_campaign asserts every block is in the provably-safe band. (A [[chest]]'s
-        # opened-flag is NOT auto-packed here -- build.validate REQUIRES every chest to pin a DEFINED safe-band
-        # flag, a named [[flag]] or index; campaign members share the flag NAME space, so name it.)
-        proj.flag_base = plan.flag_base + i * plan.flags_per_field
-        proj.flags_per_field = plan.flags_per_field     # the overflow guard's per-member block width
+        proj = _member_project(plan, i, toml_path, campaign_names)
         # Do NOT override text_block to a per-member id. The FieldScene textid (6th DictionaryPatch token)
         # MUST already be a key in FF9DBAll.MesDB, or DataPatchers SKIPS the whole scene registration
         # (DataPatchers.cs:392-395 `if (!MesDB.ContainsKey(mesID)) continue;` -- verified in-game: textid
@@ -947,7 +954,45 @@ def _journey_of(plan: CampaignPlan, manifest_dir):
     return joined_beside(manifest_dir, {m.new_id for m in plan.members})
 
 
-def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False, joined=None) -> tuple:
+# The build's words for a file that a room reads from the game's own data. It is not in a fresh checkout, and the author
+# has not done anything wrong: a warning that says how to make it.
+_FROM_THE_GAME = ("[camera] borrow scene not found", "[walkmesh] reference not found")
+
+
+def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict) -> tuple:
+    """``(errors, warnings)`` of the check that the build starts each room with (:func:`ff9mapkit.build.validate`), for
+    the members named in ``rooms``."""
+    from .build import validate
+    manifest_dir = Path(manifest_dir)
+    errors, warnings = [], []
+    lacking = [name for name in missing_assets(plan, manifest_dir) if name in rooms]
+    for i, m in enumerate(plan.members):
+        if m.name not in rooms:
+            continue
+        try:
+            problems = validate(_member_project(plan, i, manifest_dir / m.toml_rel, flag_names))
+        except ValueError as e:                       # what the build says when it reads the file
+            problems = [str(e)]
+        except Exception as e:                        # noqa: BLE001 -- the build would stop on it: say so, go on checking
+            problems = [f"the build could not read it ({type(e).__name__}: {e})"]
+        for p in problems:
+            if m.name in lacking and " not found: " in p:
+                continue                              # one row below stands for all of a fork's missing files
+            if p.startswith(_FROM_THE_GAME):
+                warnings.append(f"member {m.name}: {p}. The build needs it"
+                                + ("." if "extract-field" in p else ": `ff9mapkit extract-field <id>` makes it from your "
+                                                                   "own install."))
+            else:
+                errors.append(f"member {m.name}: {p}")
+    if lacking:
+        shown = ", ".join(lacking[:6]) + (f" and {len(lacking) - 6} more" if len(lacking) > 6 else "")
+        warnings.append(f"{shown}: files taken from the game are missing, and the build needs them. Run "
+                        f"`ff9mapkit fetch-assets <campaign.toml>` to make them from your own install.")
+    return errors, warnings
+
+
+def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False, joined=None,
+                  rooms: bool = False) -> tuple:
     """Validate a campaign without building. Returns ``(errors, warnings)``; errors abort build-all,
     warnings are advisory. Pure manifest + member-toml read (no game install). For the empty forks
     import-chain produces, the structural checks fire and the flag checks are silent (correct).
@@ -956,7 +1001,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     may lead to, the ways in from them, and the flags its rooms may gate on by name. A caller that has none in hand gets
     the ``journeys.toml`` beside the campaign, so that a campaign checked, built or deployed on its own is not refused
     over a door or a flag its journey explains. ``in_journey``: the caller reports the ways out into the real game
-    itself (:func:`ff9mapkit.journey.lint_manifest`, which knows what the sibling campaigns fork)."""
+    itself (:func:`ff9mapkit.journey.lint_manifest`, which knows what the sibling campaigns fork).
+
+    ``rooms``: also run the check that the build starts each room with, so that a room it would refuse is reported here.
+    The build itself does not ask for it: it runs that check on each room right after this one."""
     from collections import defaultdict
     manifest_dir = Path(manifest_dir)
     if joined is None and not in_journey:
@@ -1307,13 +1355,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                             f"of the campaign (inbound: {sorted(ins) if ins else 'none'}) -- a typo, or a "
                             f"door outside this campaign? (advisory)")
 
+    # journey-GLOBAL flag names (manifest [[flag]]) are resolvable here too -- a member may gate on a
+    # cross-CAMPAIGN flag SET by a sibling campaign (or the [journey.seed]); without them the member's
+    # `requires_flag = "<journey-global>"` mis-reads as "unknown flag name" and BLOCKS the deploy (the
+    # exact lint/build disagreement that broke the journey-global tier). The campaign's own name wins.
+    jglobal = dict(joined.flag_names) if joined else {}         # name -> absolute index
+    known = {**jglobal, **shared}
+
     if not errors:                                 # (h) cross-field flag dependencies (NAME gates included)
-        # journey-GLOBAL flag names (manifest [[flag]]) are resolvable here too -- a member may gate on a
-        # cross-CAMPAIGN flag SET by a sibling campaign (or the [journey.seed]); without them the member's
-        # `requires_flag = "<journey-global>"` mis-reads as "unknown flag name" and BLOCKS the deploy (the
-        # exact lint/build disagreement that broke the journey-global tier). The campaign's own name wins.
-        jglobal = dict(joined.flag_names) if joined else {}     # name -> absolute index
-        known = {**jglobal, **shared}
         jglobal_idx = set(jglobal.values())
         producers, consumers = {}, []
         for m in plan.members:
@@ -1427,6 +1476,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                                 f"empty. Give each chest its own flag, unless picking one of them is the "
                                 f"point. (advisory)")
 
+    if rooms:                                      # (i) what the build would stop at in each room
+        room_errors, room_warnings = _room_problems(plan, manifest_dir, member_raw, known)
+        errors += [e for e in room_errors if e not in errors]     # both find a flag name that nothing defines
+        warnings += room_warnings
     return errors, warnings
 
 

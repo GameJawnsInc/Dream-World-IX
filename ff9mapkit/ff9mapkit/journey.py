@@ -743,12 +743,27 @@ def _shared_room_names(manifest: JourneyManifest, plans: dict) -> list:
     return errors
 
 
-def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[list, list]":
+def _fields_made_here(root) -> set:
+    """The field ids that the files beside a ``journeys.toml`` make: the rooms of every campaign there, listed or not,
+    and the single ``field.toml`` files there or one folder down."""
+    ids = {m.new_id for _folder, plan in _campaign.sibling_campaigns(Path(root) / "_") for m in plan.members}
+    for p in (*Path(root).glob("*.field.toml"), *Path(root).glob("*/*.field.toml")):
+        try:
+            ids.add((_load_toml(p).get("field") or {}).get("id"))
+        except (OSError, ValueError, AttributeError):      # its own check says what is wrong with it
+            continue
+    return ids
+
+
+def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool = False,
+                  game=None) -> "tuple[list, list]":
     """Validate a whole ``journeys.toml`` offline. Returns ``(errors, warnings)`` -- errors abort assembly,
     warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers docs/JOURNEYS.md §4.7:
     campaigns exist + parse + pass campaign-lint; the GLOBAL id-disjointness guarantee (§8 -- the whole job);
     per-journey flag windows fit; links resolve to real members + boundaries; entry valid; seed range-checked.
-    ``deep=False`` skips the per-campaign :func:`lint_campaign` recursion (structure only) for speed."""
+    ``deep=False`` skips the per-campaign :func:`lint_campaign` recursion (structure only) for speed; ``rooms`` is
+    that check's own: every room is also checked as its build would. ``game``: the install, where the caller knows
+    it, because a bare row may start in a field that is already deployed there."""
     errors, warnings = [], []
 
     if not manifest.journeys:
@@ -796,7 +811,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
     if deep:
         for folder, (plan, cdir) in plans.items():
             try:
-                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True,
+                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True, rooms=rooms,
                                                       joined=Joined(manifest, folder, plans=plain, ways=ways))
             except (_campaign.CampaignError, ValueError) as e:
                 errors.append(f"campaign {folder!r}: {e}")
@@ -845,6 +860,18 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
                               f"-- a campaign member / the hub registers it; re-point this journey.")
             # NB: NOT claimed into `owner` -- two bare journeys may legally warp to the same installed field
             # (the duplicate-destination case is the (a2) warning above, not a hard error).
+
+    # (d1) ... and somebody has to put the field of a bare row in the game: nothing in this file does
+    if bare_ids:
+        from .newgame import folders_with_field
+        made = _fields_made_here(manifest.root)
+        for j in manifest.journeys:
+            fid = j.entry.field
+            if (j.is_bare and fid in bare_ids and ID_LO <= fid <= ID_HI and fid not in {*owner, *made, *_pack.ENGINE_IDS}
+                    and not (game is not None and folders_with_field(game, fid))):
+                warnings.append(f"journey {j.id!r} starts in field {fid}, which this project does not make"
+                                + (" and your game does not have" if game is not None else "")
+                                + ". Deploy that field too, or picking the journey opens a black screen.")
 
     # (d2) ... and the same for the rooms' FILE names. The game looks a room's script and background up by NAME in
     #      every mod folder and the highest one wins, so a name two campaigns share runs one campaign's script in the

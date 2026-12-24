@@ -4484,11 +4484,14 @@ class Workspace(QMainWindow):
                 self.statusBar().showMessage("All arcs forked — click ‘Fill entry from forks’ to "
                                              "set the entry (STEP 2; cross-campaign links auto-wire at deploy).")
 
-    def _lint_journey(self):
-        """Lint the open journeys.toml -> the Problems panel (the GLOBAL id/flag-disjointness guarantee)."""
+    def _lint_journey(self, rooms=False):
+        """Lint the open journeys.toml -> the Problems panel (the GLOBAL id/flag-disjointness guarantee). ``rooms``:
+        also check every room as its build would, which takes a moment on a long journey: Check asks for it, opening
+        the file does not."""
         try:
+            from .. import health
             from .. import journey as J
-            errs, warns = J.lint_manifest(self.manifest)
+            errs, warns = J.lint_manifest(self.manifest, rooms=rooms, game=health.find_game()[0])
         except Exception as e:                     # noqa: BLE001
             errs, warns = [f"journey lint failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Journey lint ({self.journey_name})",
@@ -13717,7 +13720,7 @@ class Workspace(QMainWindow):
     # ---- check (in-process) + lint (QProcess) ----
     def on_check(self):
         if self.manifest is not None and self.plan is None:   # journey mode -> lint the manifest
-            self._lint_journey()
+            self._lint_journey(rooms=True)
             return
         self._carry = []
         if not self._ensure_saved():               # validate the CURRENT edits, not stale on-disk bytes
@@ -13728,7 +13731,7 @@ class Workspace(QMainWindow):
                 self._check_loose(carried)
             return
         try:
-            errs, warns = C.lint_campaign(self.plan, self.campaign_path.parent)
+            errs, warns = C.lint_campaign(self.plan, self.campaign_path.parent, rooms=True)
         except Exception as e:                     # noqa: BLE001
             errs, warns = [f"lint failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Campaign lint ({self.plan.name})",
@@ -15904,6 +15907,8 @@ def _smoke(win):
     _he, _hw = _Jh.lint_manifest(win.manifest)
     assert _he == [] and any("add a journey" in w for w in _hw), (_he, _hw)
     assert win.on_add_journey_row.__self__ is win                          # the action exists
+    for _fid in (4100, 4501):                             # the fields its rows start in: made here, so nothing to report
+        (d / "jhub" / f"F{_fid}.field.toml").write_text(f"[field]\nid = {_fid}\n", encoding="utf-8")
     assert win._append_journey_row("dali", "Dali", "4100", "2600") is True, "added a journey row"
     assert win._append_journey_row("treno", "Treno", "4501", "") is True
     assert [j.id for j in win.manifest.journeys] == ["dali", "treno"], [j.id for j in win.manifest.journeys]

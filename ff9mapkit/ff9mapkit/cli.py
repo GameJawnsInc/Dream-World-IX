@@ -1734,11 +1734,12 @@ def _cmd_gen_hub(args: argparse.Namespace) -> int:
 def _cmd_lint_journey(args: argparse.Namespace) -> int:
     """Validate a multi-campaign journeys.toml offline: campaigns exist + parse, the GLOBAL id-disjointness
     guarantee (every campaign of every journey + bare entries share one EventDB namespace), flag windows fit,
-    links resolve to real members + boundaries, entries valid, seeds in range. Pure (no game install)."""
-    from . import journey
+    links resolve to real members + boundaries, entries valid, seeds in range, and what the build would refuse in each
+    room. Needs no game install; one that is found tells which fields are deployed already."""
+    from . import health, journey
     try:
         manifest = journey.load_journeys(args.journeys)
-        errors, warnings = journey.lint_manifest(manifest)
+        errors, warnings = journey.lint_manifest(manifest, rooms=True, game=health.find_game()[0])
     except (journey.JourneyError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -2482,7 +2483,7 @@ def _cmd_lint_campaign(args: argparse.Namespace) -> int:
     from . import campaign
     try:
         plan = campaign.load_campaign(args.campaign)
-        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent)
+        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent, rooms=True)
     except (campaign.CampaignError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -10929,8 +10930,8 @@ def build_parser() -> argparse.ArgumentParser:
     gh.add_argument("--force", action="store_true", help="re-extract the camera even if already cached")
     gh.set_defaults(func=_cmd_gen_hub)
 
-    lj = sub.add_parser("lint-journey", help="validate a multi-campaign journeys.toml offline (id/flag "
-                        "disjointness, links resolve, entries valid) -- the assembler's namespace guarantee")
+    lj = sub.add_parser("lint-journey", help="check a journeys.toml and all its campaigns without building: ids and "
+                        "flags that two of them share, doors, entries, and what the build would refuse in each room")
     lj.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows, bare or multi-campaign)")
     lj.add_argument("--graph", action="store_true",
                     help="also print the resolved namespace (entry ids, campaign id bands, flag windows, links)")
@@ -11209,7 +11210,8 @@ def build_parser() -> argparse.ArgumentParser:
     ri.set_defaults(func=_cmd_reid)
 
     lc = sub.add_parser("lint-campaign",
-                        help="validate a campaign.toml (edges/entry/seams/ids/flags) without building (P5)")
+                        help="check a campaign.toml and its rooms without building: ids, doors, flags, and what the "
+                             "build would refuse in each room")
     lc.add_argument("campaign", help="path to the campaign.toml manifest")
     lc.add_argument("--graph", action="store_true",
                     help="also print the resolved member graph (doors/seams/dead-ends/unreachable)")

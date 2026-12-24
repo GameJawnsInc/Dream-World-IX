@@ -421,6 +421,8 @@ def test_render_selector_hub_and_journey_row(tmp_path):
     t2 = (t + "\n" + journey.render_journey_row("dali", "Dali", 4100, scenario=2600)
           + "\n" + journey.render_journey_row("treno", "Treno", 4501))
     p.write_text(t2, encoding="utf-8")
+    for fid in (4100, 4501):                                     # the two fields they start in, beside the file
+        (tmp_path / f"F{fid}.field.toml").write_text(f"[field]\nid = {fid}\n", encoding="utf-8")
     m2 = journey.load_journeys(p)
     assert [(j.id, j.entry.field, j.hub_scenario) for j in m2.journeys] == [("dali", 4100, 2600), ("treno", 4501, None)]
     assert journey.lint_manifest(m2) == ([], [])
@@ -561,6 +563,7 @@ def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):
     t = journey.set_journey_seed(t, "a", party=["Vivi"])
     p = tmp_path / "j.toml"
     p.write_text(t, encoding="utf-8")
+    (tmp_path / "A.field.toml").write_text("[field]\nid = 4100\n", encoding="utf-8")
     m = journey.load_journeys(p)
     assert journey.lint_manifest(m) == ([], [])
     assert [(j.entry, j.party_add) for j in journey.manifest_to_hub_spec(m).journeys] == [(4100, ["Vivi"])]

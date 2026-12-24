@@ -1065,16 +1065,17 @@ class BuildDoc(QWidget):
         try:
             from ..campaign import lint_campaign, load_campaign
             plan = load_campaign(path)
-            errs, warns = lint_campaign(plan, Path(path).parent)
+            errs, warns = lint_campaign(plan, Path(path).parent, rooms=True)
             self._verdict(errs, warns, subject=f"Campaign lint ({plan.name})", clean=f"{plan.name} — no problems")
         except Exception as e:                         # noqa: BLE001
             self._verdict([f"{type(e).__name__}: {e}"], [], subject="Campaign lint", clean="")
 
     def _check_journey(self, path):
         try:
+            from ..health import find_game
             from ..journey import lint_manifest, load_journeys
             m = load_journeys(path)                     # re-load from disk (the file may have changed)
-            errs, warns = lint_manifest(m)
+            errs, warns = lint_manifest(m, rooms=True, game=find_game()[0])
             name = (m.hub.get("name") if m.hub else None) or Path(path).stem
             self._verdict(errs, warns, subject=f"Journey lint ({name})", clean=f"{name} — no problems")
         except Exception as e:                         # noqa: BLE001

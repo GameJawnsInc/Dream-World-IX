@@ -160,6 +160,7 @@ def test_two_different_beats_on_one_row_are_reported(tmp_path):
 
 def test_items_on_a_row_nothing_deploys_are_reported(tmp_path):
     p = _write(tmp_path, '[[journey]]\nid = "a"\nentry = 4100\n[journey.seed]\ninventory = [["Potion", 5]]\n')
+    (tmp_path / "a.field.toml").write_text("[field]\nid = 4100\n", encoding="utf-8")
     warnings = journey.lint_manifest(journey.load_journeys(p))[1]
     assert len(warnings) == 1 and "nothing applies [journey.seed] inventory/equipment here" in warnings[0]
 
@@ -167,12 +168,15 @@ def test_items_on_a_row_nothing_deploys_are_reported(tmp_path):
 REPO = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("path", ["ff9mapkit/examples/world_hub/journeys.toml",
-                                  "studies/overworld-topography/southern-ring/journeys.toml"])
-def test_the_hubs_in_this_repo_lint_as_they_did(path):
+@pytest.mark.parametrize("path, missing", [("ff9mapkit/examples/world_hub/journeys.toml", ["dali"]),
+                                           ("studies/overworld-topography/southern-ring/journeys.toml", [])])
+def test_the_hubs_in_this_repo_lint_as_they_did(path, missing):
+    """...but for the bundled World Hub's first row, whose field (a fork of Dali) no file in the repository makes."""
     if not (REPO / path).is_file():
         pytest.skip("not in this checkout")
-    assert journey.lint_manifest(journey.load_journeys(REPO / path)) == ([], [])
+    errors, warnings = journey.lint_manifest(journey.load_journeys(REPO / path))
+    assert errors == [] and [w.split("'")[1] for w in warnings if "which this project does not make" in w] == missing
+    assert len(warnings) == len(missing)
 
 
 # ---------------------------------------------------------------- New Game straight into the first room

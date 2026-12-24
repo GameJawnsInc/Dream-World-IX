@@ -1348,9 +1348,11 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     out, err = _emit(verbose)
     report: dict = {"ok": False, "rc": 2, "revert": None}
     jpath = Path(journeys)
+    game = game if game is not None else _game_or_none()
     try:
         manifest = J.load_journeys(jpath)
-        errors, warnings = J.lint_manifest(manifest)
+        # every room, before the first campaign is installed: the build of a later one would stop half way
+        errors, warnings = J.lint_manifest(manifest, rooms=True, game=game)
     except (J.JourneyError, FileNotFoundError, ValueError) as e:
         err(str(e))
         return report
@@ -1367,7 +1369,6 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     skipped = _start_skipped(plan, newgame)
     if skipped:
         out("  warn:", skipped)
-    game = game if game is not None else _game_or_none()
 
     if apply:
         if single_folder is not None:
