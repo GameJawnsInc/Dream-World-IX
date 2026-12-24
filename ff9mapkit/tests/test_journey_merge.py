@@ -8,8 +8,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
+from ff9mapkit import campaign as C
 from ff9mapkit import journey as J
 from ff9mapkit import deploy as D
+from ff9mapkit import sound as S
 from ff9mapkit.editor import jobs
 
 
@@ -110,3 +114,135 @@ def test_deploy_journey_argv_single_folder_flag():
     # single_folder is gated under --apply (a dry-run never merges)
     c = jobs.deploy_journey_argv("/repo", "j.toml", single_folder=True)
     assert "--single-folder" not in c and "--apply" not in c
+
+
+# ---- one song list per journey -------------------------------------------------------------------------------
+@pytest.fixture
+def musical(tmp_path, monkeypatch):
+    """Two campaigns whose rooms each ship a track. The build is faked down to its real song mint, the only part
+    under test; ``rooms`` is what each campaign's rooms are, ``played`` the song id each built room plays."""
+    from ff9mapkit.content import music
+    monkeypatch.setattr(S, "read_manifest", lambda kind="music", game=None: [
+        {"id": 0, "resource_id": "Sounds01/BGM_/music006", "type": "Music"}])
+    monkeypatch.setattr(S, "ini_volume", lambda kind, game=None: None)
+
+    def fake_encode(src, dest, **kw):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(src.read_bytes())
+    monkeypatch.setattr(S, "encode_ogg", fake_encode)
+    rooms, played = {"one": [6000, 6001], "two": [6200]}, {}
+
+    def fake_build(campaign_path, *, out, **kw):
+        for fid in rooms[campaign_path.parent.name]:
+            track = tmp_path / f"{fid}.wav"
+            track.write_bytes(b"track %d" % fid)
+            played[fid] = music.mint_field_theme({"file": track.name}, tmp_path, out, field_id=fid)["song_id"]
+        (out / "DictionaryPatch.txt").write_text(
+            "".join(f"FieldScene {f} 11 N{f} N{f} 20000\n" for f in rooms[campaign_path.parent.name]), encoding="utf-8")
+    monkeypatch.setattr(C, "build_campaign", fake_build)
+    monkeypatch.setattr(J, "manifest_flag_names", lambda m: {})
+    steps = [SimpleNamespace(folder=f, campaign_path=tmp_path / f / "campaign.toml", flag_base=8712, seed_blocks=None,
+                             text_block_base=None, mod_folder=f"FF9CustomMap-{f}", id_lo=lo, id_hi=lo + 99)
+             for f, lo in (("one", 6000), ("two", 6200))]
+    plan = SimpleNamespace(campaign_steps=steps, hub_field_id=4600, entry_field_id=None, links=[])
+    return SimpleNamespace(plan=plan, rooms=rooms, played=played, said=[], build=fake_build)
+
+
+def _build(m, live_roots=()):
+    return D._build_journey_campaigns(None, m.plan, live_roots=live_roots, allow_reflow=False, out=m.said.append,
+                                      err=m.said.append)
+
+
+def _songs(root):
+    rows = S.parse_manifest(S.manifest_override_path(root).read_text(encoding="utf-8"))
+    assert rows[0]["id"] == 0, "the override REPLACES the stock table, so it must carry it"
+    return {r["id"]: r["resource_id"].rsplit("/", 1)[-1] for r in rows if r["id"] >= 1000}
+
+
+def test_a_journeys_campaigns_share_one_song_list(tmp_path, musical):
+    """Each campaign numbered its songs from 1000 on its own. Every dist now carries the WHOLE list: stacked as
+    several folders, whichever manifest the game reads must give each id the one right song."""
+    built = _build(musical)
+    want = {1000: "field6000", 1001: "field6001", 1002: "field6200"}
+    assert musical.played == {6000: 1000, 6001: 1001, 6200: 1002}
+    assert [_songs(d) for d in built.values()] == [want, want]
+
+
+def test_a_journey_redeploy_keeps_the_ids_the_game_has(tmp_path, musical):
+    import shutil
+    built = _build(musical)
+    live = tmp_path / "live"
+    J.merge_dists(list(built.values()), out=live, folder_name="x")
+    for d in built.values():
+        shutil.rmtree(d)                                                  # a fresh checkout: only the game knows
+    musical.rooms["one"] = [6000, 6001, 6002]                             # a new track, in the FIRST campaign
+    _build(musical, [live])
+    assert musical.played == {6000: 1000, 6001: 1001, 6002: 1003, 6200: 1002}
+
+
+def test_campaigns_that_were_built_alone_are_renumbered_apart(tmp_path, musical):
+    for s in musical.plan.campaign_steps:                                 # each dist from its own build-all
+        musical.build(s.campaign_path, out=s.campaign_path.parent / "dist")
+    assert musical.played[6000] == musical.played[6200] == 1000
+    _build(musical)
+    assert len(set(musical.played.values())) == 3
+    assert not [w for w in musical.said if "!!" in w], "a room's own song is renumbered, not lost"
+
+
+def test_a_song_added_by_hand_is_kept_or_its_clash_is_named(tmp_path, musical):
+    wav = tmp_path / "hand.wav"
+    wav.write_bytes(b"hand")
+    one, two = (s.campaign_path.parent / "dist" for s in musical.plan.campaign_steps)
+    S.mint_song(wav, one, new_id=1500, set_priority=False)
+    S.mint_song(wav, two, new_id=1500, resource_id="Sounds01/BGM_/other", set_priority=False)
+    built = _build(musical)
+    assert _songs(built["two"])[1500] == "custom1500"
+    assert any("song 1500 (Sounds01/BGM_/other) clashes" in w for w in musical.said)
+
+
+def test_a_failed_campaign_build_leaves_its_old_song_list(tmp_path, musical, monkeypatch):
+    built = _build(musical)
+    before = S.manifest_override_path(built["two"]).read_bytes()
+    musical.rooms["one"].append(6002)
+
+    def fail_on_two(campaign_path, **kw):
+        if campaign_path.parent.name == "two":
+            raise C.CampaignError("broken")
+        musical.build(campaign_path, **kw)
+    monkeypatch.setattr(C, "build_campaign", fail_on_two)
+    assert _build(musical) is None and "two does not build" in musical.said[-1]
+    assert S.manifest_override_path(built["two"]).read_bytes() == before
+
+
+def test_a_single_folder_journey_installs_every_campaigns_songs(tmp_path, musical, monkeypatch):
+    from ff9mapkit import build as B
+    game = tmp_path / "game"
+    game.mkdir()
+    monkeypatch.setattr(J, "generate_hub", lambda *a, **k: None)
+    monkeypatch.setattr(B.FieldProject, "load", classmethod(lambda cls, p: None))
+    monkeypatch.setattr(B, "build_mod", lambda projs, out, **k: out.mkdir(parents=True))
+    monkeypatch.setattr(D, "_run_links", lambda *a, **k: (None, True))
+    man = SimpleNamespace(journeys=[SimpleNamespace(id="j")], hub={"name": "H"}, path=tmp_path / "journeys.toml")
+    for _ in range(2):
+        rc, _rev = D._apply_journey_single(man, musical.plan, game=game, newgame="none", single_folder="J",
+                                           allow_collision=False, hub_out=None, backups_dir=tmp_path / "b",
+                                           reverts_dir=tmp_path / "r", out=musical.said.append, err=musical.said.append)
+        assert rc == 0, musical.said
+        live = game / "FF9CustomMap-J"
+        assert _songs(live) == {1000: "field6000", 1001: "field6001", 1002: "field6200"}
+        for fid in (6000, 6001, 6200):
+            assert (live / S.override_rel_path(f"Sounds01/BGM_/field{fid}")).read_bytes() == b"track %d" % fid
+
+
+def test_merge_dists_pools_the_song_lists_and_refuses_a_shared_id(tmp_path):
+    def dist(name, *rows):
+        p = S.manifest_override_path(tmp_path / name)
+        p.parent.mkdir(parents=True)
+        p.write_text(S.serialize_manifest([{"id": 0, "resource_id": "stock"}]
+                                          + [{"id": i, "resource_id": r} for i, r in rows]), encoding="utf-8")
+        return tmp_path / name
+    a, b, c = dist("a", (1000, "x/A")), dist("b", (1001, "x/B")), dist("c", (1000, "x/C"))
+    J.merge_dists([a, b], out=tmp_path / "ab", folder_name="m", entry_dist=a)
+    assert _songs(tmp_path / "ab") == {1000: "A", 1001: "B"}
+    with pytest.raises(J.JourneyError, match="1000"):
+        J.merge_dists([a, c], out=tmp_path / "ac", folder_name="m")

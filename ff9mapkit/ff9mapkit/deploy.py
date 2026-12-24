@@ -919,6 +919,68 @@ def _install_hub(hub_toml, hub_id, hub_folder, game, *, backups_dir, reverts_dir
     return str(rev)
 
 
+def _build_journey_campaigns(manifest, plan, *, live_roots, allow_reflow, out, err) -> "dict | None":
+    """Build every campaign of a journey into its own ``dist``, OFFLINE: ``{campaign folder: dist}``, or ``None``
+    once one does not build (the reason is on ``err``).
+
+    THE JOURNEY HAS ONE SONG LIST. A campaign mints its ``[music] file`` songs from the manifest in its own dist,
+    so built alone every campaign starts at 1000: merged into one folder, or stacked, the ids collide and one
+    campaign's rooms play another's track. So each dist starts from every song the journey has so far, and each
+    ends up with the whole list -- whichever folder's manifest the game reads, every id means one song. A field
+    keeps the id it has in ``live_roots`` (what the running game registered), then the one in its old dist."""
+    from . import journey as J
+    from . import sound as _snd
+    from . import stamp as _stampfile
+    from .content.music import field_song_owner
+
+    def _songs(root):
+        try:
+            return _snd.parse_manifest(_snd.manifest_override_path(root).read_text(encoding="utf-8"))
+        except (OSError, ValueError):                     # none, or unreadable: this build writes a whole one
+            return []
+
+    def _ours(row):                                       # a live song survives the install only if a member owns it
+        owner = field_song_owner(row["resource_id"])
+        return row["id"] < _snd.MINT_ID_BASE["music"] or (
+            owner is not None and any(s.id_lo <= owner <= s.id_hi for s in plan.campaign_steps))
+
+    built = {s.folder: s.campaign_path.parent / "dist" for s in plan.campaign_steps}
+    songs, clashes = _snd.merge_manifests([[r for r in _songs(root) if _ours(r)] for root in live_roots]
+                                          + [_songs(d) for d in built.values()])
+    for row in clashes:                                   # a field's own song just gets a new id in the build below
+        if field_song_owner(row["resource_id"]) is None:
+            out(f"  !! song {row['id']} ({row['resource_id']}) clashes with another song in this journey and is left "
+                f"out. Add it again under a free number (audio-import --new-song --id N) and use that in its room.")
+    for s in plan.campaign_steps:
+        dist = built[s.folder]
+        seednote = f" + seed {s.seed_blocks}" if s.seed_blocks else ""
+        out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
+        manifest_path = _snd.manifest_override_path(dist)
+        before = manifest_path.read_bytes() if manifest_path.is_file() else None
+        try:
+            if songs:
+                manifest_path.parent.mkdir(parents=True, exist_ok=True)
+                fsutil.atomic_write_text(manifest_path, _snd.serialize_manifest(songs), newline="\n")
+            C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
+                             text_block_base=s.text_block_base, extra_flag_names=J.manifest_flag_names(manifest),
+                             allow_reflow=allow_reflow)
+        except Exception as e:                            # noqa: BLE001
+            if before is not None:                        # the old dist's scripts still play the old ids
+                manifest_path.write_bytes(before)
+            else:
+                manifest_path.unlink(missing_ok=True)
+            err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
+            return None
+        songs = _songs(dist) or songs
+    for dist in built.values():                           # the campaigns built first lack the later ones' songs
+        if songs and _songs(dist) != songs:
+            fsutil.atomic_write_text(_snd.manifest_override_path(dist), _snd.serialize_manifest(songs), newline="\n")
+            st = _stampfile.read(dist)                    # written after the build stamped the dist: re-stamp it
+            if st:
+                _stampfile.write(dist, _stampfile.finalize(st, dist))
+    return built
+
+
 def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, reverts_dir, out, err,
                    allow_reflow=False):
     """The ONE-SHOT in-game deploy: each campaign (seeded entry) -> links -> hub -> New Game, with ONE unified
@@ -926,7 +988,6 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     import tempfile
 
     from . import build as B
-    from . import campaign as C
     from . import journey as J
     from . import newgame as _ng
     if plan.folder_conflicts:
@@ -974,19 +1035,10 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (0) PRE-FLIGHT (NO game files touched): build every campaign + emit/build the hub, all offline.
     hub_toml = Path(hub_out) if hub_out else (manifest.path.parent / "hub.field.toml")
     out("\n=== 0. pre-flight: build every campaign + the hub offline (no game files touched) ===")
-    built: dict = {}
-    for s in plan.campaign_steps:
-        dist = s.campaign_path.parent / "dist"
-        seednote = f" + seed {s.seed_blocks}" if s.seed_blocks else ""
-        out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
-        try:
-            C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             text_block_base=s.text_block_base, extra_flag_names=J.manifest_flag_names(manifest),
-                             allow_reflow=allow_reflow)
-        except Exception as e:                            # noqa: BLE001
-            err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
-            return 2, None
-        built[s.folder] = dist
+    built = _build_journey_campaigns(manifest, plan, allow_reflow=allow_reflow, out=out, err=err,
+                                     live_roots=[Path(game) / s.mod_folder for s in plan.campaign_steps])
+    if built is None:
+        return 2, None
     try:
         info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
         with tempfile.TemporaryDirectory() as td:
@@ -1112,7 +1164,6 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     import tempfile
 
     from . import build as B
-    from . import campaign as C
     from . import deploystack as DS
     from . import journey as J
     from . import newgame as _ng
@@ -1142,18 +1193,10 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     # (0) PRE-FLIGHT: build every campaign + the hub to its own dist, all OFFLINE.
     out("\n=== 0. pre-flight: build every campaign + the hub offline (no game files touched) ===")
     hub_toml = Path(hub_out) if hub_out else (manifest.path.parent / "hub.field.toml")
-    built: dict = {}
-    for s in plan.campaign_steps:
-        dist = s.campaign_path.parent / "dist"
-        out(f"  building {s.folder} (flag_base {s.flag_base}) -> {dist}")
-        try:
-            C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             text_block_base=s.text_block_base, extra_flag_names=J.manifest_flag_names(manifest),
-                             allow_reflow=allow_reflow)
-        except Exception as e:                            # noqa: BLE001
-            err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
-            return 2, None
-        built[s.folder] = dist
+    built = _build_journey_campaigns(manifest, plan, allow_reflow=allow_reflow, out=out, err=err,
+                                     live_roots=[live_root])
+    if built is None:
+        return 2, None
     tmp = Path(tempfile.mkdtemp(prefix="ff9-journey-merge-"))
     hub_dist = tmp / "hub_dist"
     try:

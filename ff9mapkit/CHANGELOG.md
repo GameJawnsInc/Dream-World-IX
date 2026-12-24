@@ -11,6 +11,9 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   `tools/deploy_field.py`) replaced the first field's track. Each field now has its own song id and audio file, and
   keeps them when you deploy it again. To repair a folder where this happened, deploy each of those fields once more
   and relaunch the game.
+- A journey had the same fault: each campaign numbered its own songs from 1000, so rooms of one campaign played
+  another's track, or lost their own. The campaigns of a journey now share one song list, whether it installs as one
+  folder or several. Deploy the journey again and relaunch the game.
 
 ### Fixed — animation edits from Blender
 

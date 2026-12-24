@@ -155,6 +155,12 @@ def field_song_resource(field_id) -> str:
     return f"Sounds01/BGM_/field{int(field_id)}"
 
 
+def field_song_owner(resource_id) -> "int | None":
+    """The field id a :func:`field_song_resource` names, or ``None`` for any other song."""
+    stem = str(resource_id).removeprefix("Sounds01/BGM_/field")
+    return int(stem) if stem != str(resource_id) and stem.isdigit() else None
+
+
 def mint_field_theme(music_cfg, base_dir, mod_root, *, field_id=None, game=None):
     """If ``[music]`` declares a custom ``file`` (and no explicit ``song``), MINT a new song id + deploy the
     OGG into ``mod_root`` (:func:`ff9mapkit.sound.mint_song`, DLL-free) and return the mint result dict; else

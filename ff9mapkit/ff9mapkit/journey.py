@@ -2036,7 +2036,9 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     CONCATENATED verbatim (NOT deduped -- ``Music: 0`` repeats legitimately per song-0 battle, and every
     FieldScene/MessageFile line is already unique by the disjointness guarantee). The one real collision is the
     FIXED-PATH start-state CSVs (``StreamingAssets/Data/...``): the New-Game seed must be ONE campaign's, so
-    ``entry_dist`` is applied LAST and wins. Writes one ``ModDescription.xml`` (``InstallationPath`` =
+    ``entry_dist`` is applied LAST and wins. The song manifest is one shared path too, but every campaign's songs
+    must survive, so its rows are pooled; two songs on one id raise :class:`JourneyError` (the journey deploy builds
+    the dists from one song list, so its own never clash). Writes one ``ModDescription.xml`` (``InstallationPath`` =
     ``folder_name``). Pure/offline -- no game touched. Returns a summary dict."""
     import shutil  # noqa: PLC0415
     out = Path(out)
@@ -2069,6 +2071,15 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
                 shutil.copytree(item, dst, dirs_exist_ok=True)   # disjoint assets union; CSVs -> entry (last) wins
             else:
                 shutil.copyfile(item, dst)                                            #   any other root file
+    from . import sound as _snd
+    songs, clashes = _snd.merge_manifests(
+        [_snd.parse_manifest(p.read_text(encoding="utf-8"))
+         for p in (_snd.manifest_override_path(d) for d in ordered) if p.is_file()])
+    if clashes:
+        raise JourneyError("two campaigns use one song number for different songs: "
+                           + ", ".join(f"{e['id']} ({e['resource_id']})" for e in clashes))
+    if songs:
+        _snd.manifest_override_path(out).write_text(_snd.serialize_manifest(songs), encoding="utf-8", newline="\n")
     for name, chunks in parts.items():
         (out / name).write_text("\n".join(chunks) + "\n", encoding="utf-8", newline="\n")
     (out / "ModDescription.xml").write_text(

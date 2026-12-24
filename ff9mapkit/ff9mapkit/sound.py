@@ -271,6 +271,25 @@ def base_entries(mod_folder, kind: str = "music", game=None) -> list:
     return read_manifest(kind, game=game)
 
 
+def merge_manifests(tables) -> "tuple[list, list]":
+    """Union several override manifests (row lists, as :func:`parse_manifest` gives them) for one mod or one
+    folder stack: ``(rows, clashes)``. The stock rows come from the first table that has any; minted rows are
+    pooled, first table first. A minted row that wants an id or a ResourceID an EARLIER row holds differently
+    is left out and returned in ``clashes`` -- two songs cannot share an id, and the caller decides what to do."""
+    stock, minted, clashes, ids, names = [], [], [], {}, {}
+    for rows in tables:
+        stock = stock or [e for e in rows if e["id"] < MINT_ID_BASE["music"]]
+        for e in rows:
+            if e["id"] < MINT_ID_BASE["music"]:
+                continue
+            if e["id"] not in ids and e["resource_id"] not in names:
+                ids[e["id"]], names[e["resource_id"]] = e["resource_id"], e["id"]
+                minted.append(e)
+            elif ids.get(e["id"]) != e["resource_id"]:
+                clashes.append(e)
+    return stock + minted, clashes
+
+
 def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource_id=None, loop_start=None,
               loop_end=None, quality: int = 6, set_priority: bool = True, game=None) -> dict:
     """MINT a NEW song id (add, don't swap): extend the mod's override manifest with a fresh id + a new
