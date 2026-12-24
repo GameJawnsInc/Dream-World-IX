@@ -112,3 +112,10 @@ def test_every_kind_of_value_reads_back_as_itself():
     values = {"text": 'a "b" \\ c', "yes": True, "n": -3, "half": 0.5, "some": [1, "two"], "rows": [{"flag": "x", "value": 1}],
               "in": {"a": 1, "b": "c"}}
     assert tomllib.loads("".join(f"{k} = {fmt(v)}\n" for k, v in values.items())) == values
+
+
+def test_a_value_that_stands_in_several_lines_is_replaced_as_a_whole():
+    text = "[t]\na.b = 1\nd = 3\na.c = 2\n\n[u]\n"
+    doc = Doc(text)
+    doc.set(("t",), "a", 5)
+    assert edited(doc, {"t": {"d": 3, "a": 5}, "u": {}}) == "[t]\nd = 3\na = 5\n\n[u]\n"

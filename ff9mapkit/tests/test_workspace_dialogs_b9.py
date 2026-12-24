@@ -719,9 +719,9 @@ def test_the_workspace_freer_is_a_thin_call_through_its_seam(win):
 def _journey_manifest(win, tmp_path, monkeypatch):
     hub = tmp_path / "journeys.toml"
     hub.write_text("", encoding="utf-8")
-    jny = SimpleNamespace(id="j1", name="One", tuning={}, is_bare=False, campaigns=None,
+    jny = SimpleNamespace(id="j1", name="One", tuning={}, is_bare=False, campaigns=[], card=None,
                           seed=SimpleNamespace(party=[], scenario=None))
-    monkeypatch.setattr(win, "manifest", SimpleNamespace(journeys=[jny], flags=[]), raising=False)
+    monkeypatch.setattr(win, "manifest", SimpleNamespace(journeys=[jny], flags=[], root=tmp_path), raising=False)
     monkeypatch.setattr(win, "journey_root", str(hub), raising=False)
 
 

@@ -5,7 +5,7 @@ Python reads TOML and writes none, and a writer of the whole file loses what its
 :func:`edited` then reads the result back: it has to say exactly what the same change to the parsed file says, or there is
 no result at all. So an edit that a file's layout defeats is refused instead of guessed at.
 
-Pure: no files.
+Nothing here writes a file.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import re
 import tomllib
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 _NAME = r"""(?:[A-Za-z0-9_-]+|"[^"\n]*"|'[^'\n]*')"""
 _PATH = rf"({_NAME}(?:[ \t]*\.[ \t]*{_NAME})*)"
@@ -168,6 +169,12 @@ class Doc:
                 out.append(self.lines[i])
         text = "".join(out)
         return text if len(self.lines) - 1 not in self.gone else text.rstrip("\r\n") + self.eol
+
+
+def read(path) -> str:
+    """A file as it is, its line ends too."""
+    with open(Path(path), encoding="utf-8", newline="") as fh:
+        return fh.read()
 
 
 def _refused(why: str) -> ValueError:

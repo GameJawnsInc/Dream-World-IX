@@ -486,18 +486,65 @@ class Joined:
                 for folder in self._plans for room, ways in self._ways[folder].items() for w in ways
                 if w.entrance is not None]
 
+    def card_unread(self, ids=()) -> str:
+        """:func:`card_unread` for this campaign."""
+        return card_unread(self._manifest, self._folder, ids)
+
+    @cached_property
+    def leads_on(self) -> list:
+        """``[(plan, its folder)]``: the other campaigns of the story that starts in this one."""
+        rows = [j for j in self._manifest.journeys if j.card is not None and j.campaigns[0] == self._folder]
+        return [(self._all[f], self._all[f].root) for j in rows[:1] for f in j.campaigns[1:] if f in self._all]
+
+
+def rows_into(manifest: JourneyManifest, folder: str, ids=()) -> list:
+    """The rows that lead into the campaign ``folder``, whose rooms are ``ids``: by its name, or by the id of a room."""
+    return [j for j in manifest.journeys if folder in j.campaigns or (j.is_bare and j.entry.field in ids)]
+
+
+def card_unread(manifest: JourneyManifest, folder: str, ids=()) -> str:
+    """Why nothing reads the ``[journey]`` card of the campaign ``folder``: the rows that lead there (:func:`rows_into`)
+    start some other way. ``""`` when a story starts with it, and when no row leads there."""
+    rows = rows_into(manifest, folder, ids)
+    if not rows or any(j.card is not None and j.campaigns[0] == folder for j in rows):
+        return ""
+    row = rows[0]
+    if row.is_bare:
+        return (f"journey {row.id!r} starts in its room {row.entry.field}, and as its own row says. With `campaigns = "
+                f"[\"<its folder>\"]` there in place of the `entry`, it starts as this says")
+    if row.card is not None or row.entry.campaign != folder:
+        return f"it is not the first campaign of journey {row.id!r}"
+    return f"journey {row.id!r} has an `entry`, and starts as its own row says. Without that, it starts as this says"
+
+
+def joined(manifest: JourneyManifest, folder: str) -> Joined:
+    """What this file adds to one of its campaigns."""
+    return Joined(manifest, folder, plans=_readable_plans(manifest))
+
 
 def joined_beside(campaign_dir, ids=()) -> "Joined | None":
-    """The :class:`Joined` of a campaign that is checked, built or deployed on its own: from the ``journeys.toml`` that
-    lists it, or that starts a journey in one of its rooms (``ids``). That file is in the folder above it, else in its
-    own, else two up (a campaign in a subfolder). None when there is none, or it cannot be read (its own check says why)."""
+    """The :class:`Joined` of a campaign that is checked, built or deployed on its own (:func:`_beside`)."""
+    got = _beside(campaign_dir, ids)
+    return joined(*got) if got else None
+
+
+def rows_beside(campaign_dir, ids=()) -> "tuple[Path, list] | None":
+    """That ``journeys.toml``, and its rows that lead into the campaign."""
+    got = _beside(campaign_dir, ids)
+    return (got[0].path, rows_into(*got, ids)) if got else None
+
+
+def _beside(campaign_dir, ids=()) -> "tuple[JourneyManifest, str] | None":
+    """The ``journeys.toml`` that lists a campaign, or that starts a journey in one of its rooms (``ids``), and what it
+    calls the campaign ("" for the second). That file is in the folder above it, else in its own, else two up (a campaign
+    in a subfolder). None when there is none, or it cannot be read (its own check says why)."""
     here = Path(campaign_dir).resolve()
     for manifest in _manifests_near(here):
         root = manifest.root
         mine = next((f for j in manifest.journeys for f in j.campaigns
                      if Path(f).name == here.name and (root / f).resolve() == here), None)
         if mine is not None or any(j.is_bare and j.entry.field in ids for j in manifest.journeys):
-            return Joined(manifest, mine or "", plans=_readable_plans(manifest))
+            return manifest, mine or ""
     return None
 
 
@@ -688,11 +735,15 @@ def _words_of(manifest: JourneyManifest) -> dict:
     return words if isinstance(words, dict) else {}
 
 
-def _is_slice(j: Journey, plans: dict) -> bool:
-    """Whether a campaign of ``j`` copies rooms of the real game whole, script and all: such a room lives on the game's
-    own story flags."""
+def is_slice(campaigns) -> bool:
+    """Whether one of these ``(plan, folder)`` copies rooms of the real game whole, script and all: such a room lives on
+    the game's own story flags."""
     return any(plan.verbatim or any("verbatim_eb" in _member_raw(plan, cdir, m) for m in plan.members)
-               for plan, cdir in (plans[f] for f in j.campaigns))
+               for plan, cdir in campaigns)
+
+
+def _is_slice(j: Journey, plans: dict) -> bool:
+    return is_slice(plans[f] for f in j.campaigns)
 
 
 def _story(j: Journey, plans: dict, journey_flags=None) -> _home.Story:
@@ -921,11 +972,11 @@ def _start_flag_names(j: Journey, plans: dict, journey_flags=None) -> dict:
     return names
 
 
-def _custom_characters(j: Journey, plans: dict) -> dict:
-    """``{lowercased name: id}`` of every ``[[playable]]`` character the rooms of ``j``'s campaigns define."""
+def custom_characters(campaigns) -> dict:
+    """``{lowercased name: id}`` of every ``[[playable]]`` character that the rooms of these ``(plan, folder)`` define."""
     from .content import playable as _playable
     out: dict = {}
-    for plan, cdir in (plans[f] for f in j.campaigns if f in plans):
+    for plan, cdir in campaigns:
         for m in plan.members:
             rows = _member_raw(plan, cdir, m).get("playable")
             if rows:
@@ -936,6 +987,11 @@ def _custom_characters(j: Journey, plans: dict) -> dict:
                 for name, cid in found.items():
                     out.setdefault(name, cid)
     return out
+
+
+def _custom_characters(j: Journey, plans: dict) -> dict:
+    """:func:`custom_characters` of the campaigns ``j`` leads through."""
+    return custom_characters(plans[f] for f in j.campaigns if f in plans)
 
 
 def starting_state(j: Journey, plans: dict, journey_flags=None) -> "tuple[_start.Start, list]":
@@ -1182,10 +1238,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (c2) a campaign that says how its story starts, in a file whose rows say something else
     for folder, (plan, _dir) in plans.items():
-        if plan.journey is not None and not any(j.card is not None and j.campaigns[0] == folder for j in manifest.journeys):
-            row = next(j for j in manifest.journeys if folder in j.campaigns)
-            why = (f"it is not the first campaign of journey {row.id!r}" if row.card is not None or row.entry.campaign != folder
-                   else f"journey {row.id!r} has an `entry`, and starts as its own row says: take that out to use the card")
+        if plan.journey is not None and (why := card_unread(manifest, folder)):
             warnings.append(f"campaign {folder!r}: its [journey] table has no effect here, because {why}.")
 
     # (d) THE GLOBAL ID-DISJOINTNESS GUARANTEE (docs/JOURNEYS.md §8): every field the assembler REGISTERS -- a
@@ -1977,6 +2030,53 @@ def render_story_row(campaigns, *, jid=None) -> str:
                       f"campaigns = {fmt(folders)}   # how it starts: the [journey] card in {folders[0]}/campaign.toml"]) + "\n"
 
 
+def story_folders(root, campaigns) -> list:
+    """The campaign folders of one story, as a row of the ``journeys.toml`` in ``root`` writes them: spelled as they are on
+    the disk. Raises :class:`JourneyError` for one that has no campaign, is too far away, or is there twice."""
+    root, folders = Path(root).resolve(), []
+    for f in (str(f).strip().replace("\\", "/").strip("/") for f in campaigns):
+        there = (root / f).resolve()
+        if not f or not (there / "campaign.toml").is_file():
+            raise JourneyError(f"There is no campaign in {root / f}. Make that campaign first.")
+        if root not in _near(there):
+            raise JourneyError(f"{f!r} is too far from {root}: the rooms of a campaign look for the journeys.toml in the two "
+                               f"folders above their own campaign.")
+        f = there.relative_to(root).as_posix()
+        if f in folders:
+            raise JourneyError(f"{f!r} is named twice.")
+        folders.append(f)
+    return folders
+
+
+def story_row(manifest: JourneyManifest, campaigns) -> str:
+    """:func:`render_story_row` for a story that the file does not have yet, under an ``id`` that is free. Raises
+    :class:`JourneyError` when these campaigns can't be one."""
+    folders = story_folders(manifest.root, campaigns)
+    for f in folders:
+        has = next((j for j in manifest.journeys if j.card is not None and f in j.campaigns), None)
+        if has:
+            raise JourneyError(f"{f!r} is in the story {has.name!r} already.")
+    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.journeys}))
+
+
+def _own_id(campaigns, taken) -> "str | None":
+    """The ``id`` a story needs where the name of its first folder is ``taken``; None where that name will do."""
+    name = jid = row_id({"campaigns": campaigns})
+    n = 1
+    while jid in taken:
+        n += 1
+        jid = f"{name}_{n}"
+    return None if jid == name else jid
+
+
+def campaigns_below(root) -> list:
+    """The campaigns that a ``journeys.toml`` in ``root`` can list, as its rows write them: the folders below it that have a
+    campaign.toml, at most two deep (:func:`_near`)."""
+    root = Path(root)
+    found = [p.parent.relative_to(root) for deep in ("*", "*/*") for p in root.glob(f"{deep}/campaign.toml")]
+    return sorted((f.as_posix() for f in found if not any(part.startswith(".") for part in f.parts)), key=str.lower)
+
+
 def row_id(row: dict) -> str:
     """What a ``[[journey]]`` row is called: its ``id``, or for a story without one the name of its first folder."""
     first = next(iter(row.get("campaigns") or []), "")
@@ -2106,18 +2206,20 @@ def set_journey_seed(text: str, jid: str, *, scenario=None, party=None) -> str:
 
 def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, hub_area=None,
                              borrow_field=None, journeys=None) -> str:
-    """A WORLD-HUB (journey-selector) ``journeys.toml``: ``[hub]`` + one bare ``[[journey]]`` row per
-    already-installed slice. New Game lands on the hub; each row is a menu choice that warps into its field.
-    The hub backdrop defaults to MOGNET CENTRAL (FF9's journey nexus + a real ``borrow_field`` so
-    ``deploy_journey --apply`` auto-extracts the camera). ``journeys`` = list of ``{id, name, entry,
-    scenario?}``; an empty list emits a commented example to fill (in the GUI: 'Add journey...')."""
+    """A WORLD-HUB (journey-selector) ``journeys.toml``: ``[hub]`` + one ``[[journey]]`` row per story of your own
+    (:func:`render_story_row`) or already-installed slice (:func:`render_journey_row`). New Game lands on the hub;
+    each row is a menu choice. The hub backdrop defaults to MOGNET CENTRAL (FF9's journey nexus + a real
+    ``borrow_field`` so ``deploy_journey --apply`` auto-extracts the camera). ``journeys`` = list of ``{campaigns}``
+    or ``{id, name, entry, scenario?}``; an empty list emits commented examples to fill (in the GUI: 'Add
+    journey...')."""
     if borrow_bg is None:                              # default the hub to Mognet Central (the journey nexus)
         from . import refarc as _refarc
         borrow_bg, hub_area, borrow_field = _refarc.HUB_BORROW_BG, _refarc.HUB_BORROW_AREA, _refarc.HUB_BORROW_FIELD
-    L = ["# A WORLD HUB -- a journey SELECTOR. New Game lands here; each [[journey]] row below is a menu",
-         "# choice that warps into an ALREADY-INSTALLED slice (a forked field / arc in its own mod folder).",
-         "# Keep every journey installed at once; the hub just needs each one's {name, entry id, seed}.",
-         "# Add a row per installed journey (GUI: 'Add journey...'), then deploy + point New Game at the hub.",
+    L = ["# A WORLD HUB. New Game lands here, and each [[journey]] row below is a choice in its menu:",
+         "#  - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
+         "#    one save holds them all.",
+         "#  - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
+         "# Add a row for each (GUI: 'Add journey...'), then deploy + point New Game at the hub. docs/JOURNEYS.md",
          "",
          "[hub]",
          f'name = "{_hub.name_token(hub_name)}"      # an EVT_/FBG_ token (no spaces -- becomes the field name)',
@@ -2136,12 +2238,21 @@ def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=Non
     L.append("")
     rows = list(journeys or [])
     if rows:
+        taken = {r["id"] for r in rows if r.get("id")}
         for r in rows:
-            L.append(render_journey_row(r["id"], r.get("name", r["id"]), r["entry"],
-                                        scenario=r.get("scenario")).rstrip("\n"))
-            L.append("")
+            if "entry" in r:
+                row = render_journey_row(r["id"], r.get("name", r["id"]), r["entry"], scenario=r.get("scenario"))
+            else:
+                jid = r.get("id") or _own_id(r["campaigns"], taken)
+                taken.add(jid or row_id(r))
+                row = render_story_row(r["campaigns"], jid=jid)
+            L += [row.rstrip("\n"), ""]
     else:
-        L += ["# Add a journey row per installed slice (or use the GUI 'Add journey...'). Example:",
+        L += ["# A story of your own, in a campaign folder beside this file (or use the GUI 'Add journey...'):",
+              "# [[journey]]",
+              '# campaigns = ["my_story"]   # how it starts: the [journey] card in my_story/campaign.toml',
+              "#",
+              "# ... or a field that is installed already:",
               "# [[journey]]",
               '# id = "dali"',
               '# name = "Dali"',

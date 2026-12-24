@@ -161,6 +161,10 @@ def test_the_start_is_changed_in_the_file_and_nothing_else_is(tmp_path):
     assert {k: v for k, v in says.items() if k != "journey"} == {k: v for k, v in before.items() if k != "journey"}
     gone, says = _start(text, **{key: None for key in journeystart.CARD_KEYS})
     assert says["journey"] == {} and "\n[journey]\n" in gone, "the table stands for `a story starts here`, so it stays"
+    odd = text.replace('entry_field     = "LIFT"', "entry_field     = 'LIFT'").replace("entry_entrance  = 0\n", "")
+    odd = odd.replace("scenario = 300", "scenario = 0x12C")            # what says the same keeps the way it is written
+    assert "'LIFT'" in odd and "entry_entrance" not in odd and "0x12C" in odd
+    assert _start(odd, scenario=300, party=["vivi"])[0] == odd.replace('["freya", "steiner"]', '["vivi"]')
     after, says = _start(text, room="YARD", entrance=2)
     assert (says["campaign"]["entry_field"], says["campaign"]["entry_entrance"]) == ("YARD", 2)
     assert _start(after)[1] == before

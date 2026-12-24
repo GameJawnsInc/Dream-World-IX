@@ -40,7 +40,7 @@ from . import journey as _journey
 from . import journeystart as _start
 from .content import party as _party
 from .journey import JourneyError
-from .tomltext import Doc, edited, fmt
+from .tomltext import Doc, edited, fmt, read
 
 #: What moves out of a row, and the key of the card that says it there. "" = the campaign's own entry says it.
 ROW = {"name": "name", "entry": "", "entrance": "", **{key: _start.CARD[k] for k, key in _start.ROW.items()}}
@@ -156,7 +156,7 @@ def _campaign_edit(rows: _Rows, j, notes: dict, says: list) -> "Edit | None":
     card = rows.card(j) if plan.journey is None else {"name": j.name} if called is None and j.name != plan.name else {}
     if called not in (None, j.name):
         says.append(f"the menu shows the name on the card, {called!r}")
-    text = _read(path)
+    text = read(path)
     try:
         after = _campaign.set_start(text, room=room, entrance=entrance, card=card, notes=notes)
     except _campaign.CampaignError as e:
@@ -259,11 +259,6 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
 
 
 # ---------------------------------------------------------------- the whole
-def _read(path: Path) -> str:
-    with open(path, encoding="utf-8", newline="") as fh:         # as it is: the line ends too
-        return fh.read()
-
-
 def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = False) -> Conversion:
     """What there is to do for this file, as text edits that were read back. ``room`` = where the hub's room goes (a folder
     or a field.toml, from the journeys.toml). Raises :class:`JourneyError` when the file does not pass its check as it is,
@@ -272,7 +267,7 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
     errors = _journey.lint_manifest(manifest)[0]
     if errors:
         raise JourneyError(f"{manifest.path.name} does not pass its check yet. Fix this first:\n  - " + "\n  - ".join(errors))
-    rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(_read(manifest.path))
+    rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(read(manifest.path))
     want = tomllib.loads(doc.text)
     for j in manifest.journeys if not keep_rows else ():
         if j.card is not None:
@@ -348,7 +343,7 @@ def apply(conv: Conversion) -> "tuple[list, list]":
     before this returns; if it does not pass, everything is put back as it was."""
     if conv.errors:
         raise JourneyError("nothing was changed. Settle this first:\n  - " + "\n  - ".join(conv.errors))
-    stale = [str(e.path) for e in conv.edits if (_read(e.path) if e.path.is_file() else None) != e.before]
+    stale = [str(e.path) for e in conv.edits if (read(e.path) if e.path.is_file() else None) != e.before]
     if stale:
         raise JourneyError(f"nothing was changed: {', '.join(stale)} is not as it was when this was worked out. Run it again.")
     stamp, kept, undo = time.strftime("%Y%m%d-%H%M%S"), [], []

@@ -1087,6 +1087,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             f"story" if joined else "")
     errors, warnings = [], []
     names = {m.name for m in plan.members}
+    if not in_journey and joined and plan.journey is not None and (why := joined.card_unread({m.new_id for m in plan.members})):
+        warnings.append(f"its [journey] table has no effect here, because {why}.")
 
     try:                                          # (a) ids non-empty / distinct / in [4000,32767]
         validate_ids(plan)

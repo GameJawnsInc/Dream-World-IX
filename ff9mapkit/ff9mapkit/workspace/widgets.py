@@ -162,6 +162,8 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
         # must not steal width from the longest row (that is the h-scrollbar the old box grew).
         col = lst.sizeHintForColumn(0) + frame + lst.verticalScrollBar().sizeHint().width() + 8
         lst.setMinimumWidth(min(col, int(max_w * 0.9)))
+        if isinstance(lst, WholeRowList):               # it stands its own rows tall already
+            continue
         row_h = lst.sizeHintForRow(0)
         if row_h > 0:
             rows = min(lst.count(), int(list_rows))
@@ -172,6 +174,9 @@ def fit_dialog(dlg, *, ch=64, list_rows=12, lines=0) -> None:
     # footer painted straight across the list. So the height that does not fit the screen is given back
     # by the LIST (it scrolls; prose does not), never by squeezing, and never via adjustSize() -- which
     # silently caps a window to ~2/3 of the screen and thereby CAUSES the squeeze it should prevent.
+    opens = min(max(dlg.minimumWidth(), dlg.sizeHint().width()), max_w) - m.left() - m.right()
+    for body in dlg.findChildren(ScrollBody):
+        body.set_opening_width(opens)
     over = dlg.sizeHint().height() - max_h
     if over > 0 and fitted:
         share = round(over / len(fitted))                   # split the deficit, don't charge it to each list
@@ -544,8 +549,8 @@ class ScrollBody(QScrollArea):
     screen clamp is refused and OK / Cancel land below the bottom of the screen. A bare QScrollArea
     is no cure on its own: Qt caps its sizeHint at 24 text lines, so a dialog sized from its hint
     would open scrolling on a monitor with room to spare. This one hints its content's real height
-    (asked at the content's own hint width before it is shown and at the width it really has after, so a
-    wrapped label counts every line it wraps to and none it does not), keeps a minimum of a few
+    (asked at the width it opens at before it is shown, :meth:`set_opening_width`, and at the width it really has
+    after, so a wrapped label counts every line it wraps to and none it does not), keeps a minimum of a few
     lines, never scrolls sideways (its minimum width is the content's, plus room for the vertical bar),
     and paints no frame. Put the buttons OUTSIDE it: they must stay on screen while the body scrolls.
 
@@ -558,6 +563,7 @@ class ScrollBody(QScrollArea):
 
     def __init__(self, body=None, parent=None):
         super().__init__(parent)
+        self._opens_at = 0
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -588,6 +594,16 @@ class ScrollBody(QScrollArea):
             self.updateGeometry()                  # the content's rows changed: our hint must be re-read
         return super().eventFilter(obj, ev)
 
+    def set_opening_width(self, w: int) -> None:
+        """The width this opens at, which :func:`fit_dialog` knows before it is shown. Its hint is the content's height
+        there: at the content's own, narrower hint width a caption counts lines that it does not wrap to in the dialog,
+        and Add journey opened with a blank band of three lines above OK."""
+        self._opens_at = int(w)
+        if self.widget() is not None:                   # a box as tall as three lines of ITS font has that font only
+            for child in self.widget().findChildren(QWidget):              # once the sheet has reached it
+                child.ensurePolished()
+        self.updateGeometry()
+
     def _chrome(self) -> QSize:
         f = 2 * self.frameWidth()
         return QSize(f + self.verticalScrollBar().sizeHint().width() + self.gutter(), f)
@@ -599,11 +615,12 @@ class ScrollBody(QScrollArea):
         hint = body.sizeHint()
         h = hint.height()
         if body.hasHeightForWidth():
-            if self.isVisible():
-                # SHOWN: the height the content needs at the width it HAS once nothing scrolls (the bar
-                # gone). Asked at the hint's narrower width, wrapped text counted lines it does not wrap
+            at = self.width() if self.isVisible() else self._opens_at
+            if at:
+                # the height the content needs at the width it HAS once nothing scrolls (the bar gone), or that it
+                # opens at. Asked at the hint's narrower width, wrapped text counted lines it does not wrap
                 # to, and a dialog grown to this hint (``grow_to_fit``) opened a blank band under its form.
-                w = max(self.width() - 2 * self.frameWidth(), body.minimumSizeHint().width())
+                w = max(at - 2 * self.frameWidth(), body.minimumSizeHint().width())
                 h = body.heightForWidth(w)
             else:
                 h = max(h, body.heightForWidth(hint.width()))

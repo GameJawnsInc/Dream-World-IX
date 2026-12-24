@@ -388,6 +388,7 @@ def test_new_journey_notice_goes_when_the_kind_hides_its_box(win, tmp_path):
     seen = {}
 
     def steps(dlg):
+        _kind(dlg, "Bare")
         _box(dlg, "Hub name").setText("My Hub")
         _box(dlg, "Folder").setText(str(tmp_path / "hub"))
         _box(dlg, "Scenario").setText("x")
@@ -478,6 +479,7 @@ def test_new_journey_keeps_its_values_when_one_box_is_wrong(win, tmp_path, label
     dest = tmp_path / "hub"
 
     def steps(dlg):
+        _kind(dlg, "Bare")
         _box(dlg, "Hub name").setText("My Hub")
         _box(dlg, "Folder").setText(str(dest))
         _box(dlg, label).setText(bad)
@@ -640,6 +642,7 @@ def test_a_refused_box_below_the_fold_is_scrolled_into_view(win):
     """On a short screen the box at fault can sit below the fold; setFocus alone never scrolls, so the
     author was told to fix a box they could not see. The refusal brings it into the body's viewport."""
     def steps(dlg):
+        _kind(dlg, "Bare")
         line = QFontMetricsF(dlg.font()).height()
         dlg.resize(dlg.width(), round(line * 18))
         _pump()
@@ -712,14 +715,14 @@ def test_a_scroll_body_hint_follows_its_content(app, qt_drain):
 
 
 def test_a_taller_kind_grows_the_dialog_while_the_screen_has_room(win, monkeypatch):
-    """New Journey is sized for the kind it opens on (Bare). Multi shows more rows: on a screen with room
+    """New Journey is sized for the kind it opens on (a World Hub). Multi shows more rows: on a screen with room
     the dialog grows to show them unscrolled. The screen's room is pinned through ``widgets.screen_room``
     (the one clamp fit_dialog and grow_to_fit share) -- the offscreen screen is too short to have room."""
     monkeypatch.setattr(widgets, "screen_room", lambda w: QSize(4000, 3000))
 
     def steps(dlg):
         body = dlg.findChild(widgets.ScrollBody)
-        assert body.verticalScrollBar().maximum() == 0, "premise: Bare opens unscrolled with room to spare"
+        assert body.verticalScrollBar().maximum() == 0, "premise: the dialog opens unscrolled with room to spare"
         before = dlg.height()
         _kind(dlg, "Multi")
         _pump()
@@ -735,6 +738,7 @@ def test_the_scrolling_body_keeps_a_gutter_before_its_scrollbar(win):
     edge against the bar's left (the boxes live in the viewport); the boxes themselves are checked too
     where the content fits its viewport (native -- offscreen's fictional font widths overflow it)."""
     def steps(dlg):
+        _kind(dlg, "Bare")
         line = QFontMetricsF(dlg.font()).height()
         dlg.resize(dlg.width(), round(line * 18))
         _pump()
