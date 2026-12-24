@@ -133,6 +133,24 @@ def test_a_character_of_the_storys_own_can_walk_along(tmp_path):
         _changed(StoryStart(p), party="freya, Ondine")
 
 
+@pytest.mark.parametrize("room, says", [
+    ("", ""),
+    ("\n[startup]\nflags = [{ flag = 11000 }]\n", ""),             # not what the boxes are about
+    ('\n[party]\nadd = ["vivi"]\n', "LIFT itself adds Vivi, every time somebody walks in."),
+    ('\n[party]\nremove = ["zidane"]\nadd = ["freya", 3]\n',
+     "LIFT itself adds Freya and Steiner, and takes out Zidane, every time somebody walks in."),
+    ('\n[startup]\nscenario = "Ice Cavern"\nonce = 8900\n',
+     "LIFT itself sets the story beat to 2500, the first time somebody walks in."),
+    ('\n[party]\nadd = ["Ondine", "vivi", "dagger"]\n\n[[playable]]\nid = 13\nname = "Ondine"\nborrow = "vivi"\n',
+     "LIFT itself adds Ondine, Vivi and Garnet, every time somebody walks in."),
+    ('\n[party]\nadd = ["Vaan"]\n', ""),                          # the room's own check says what is wrong with it
+])
+def test_what_the_first_room_changes_by_itself(tmp_path, room, says):
+    """Its own tables run after the card, so an empty Party box is not the whole of it."""
+    start = StoryStart(_aerie(tmp_path, card="", extra={"LIFT": room}) / "campaign.toml")
+    assert start.room_sets("LIFT") == says and start.room_sets("YARD") == start.room_sets("") == ""
+
+
 @pytest.mark.parametrize("where", ["its own rooms", "the campaign it goes on in"])
 def test_a_slice_of_the_game_starts_anew_unless_the_card_says_else(tmp_path, where):
     p, other = _aerie(tmp_path, "\n[journey]\n") / "campaign.toml", _village(tmp_path) / "campaign.toml"

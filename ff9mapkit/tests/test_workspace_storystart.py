@@ -180,6 +180,29 @@ def test_the_beat_is_named_as_it_is_typed_and_can_be_picked(win, tmp_path, monke
     assert win.plan.journey == {"scenario": 2600}
 
 
+def test_the_dialog_says_what_the_first_room_sets_by_itself(win, tmp_path):
+    path = _aerie(tmp_path, card="", extra={"YARD": '\n[party]\nremove = ["zidane"]\nadd = ["freya"]\n'}) / "campaign.toml"
+    assert win.open_campaign(path)
+
+    def said(dlg):
+        return [lb.text() for lb in dlg.findChildren(QLabel) if lb.isVisible() and " itself " in lb.text()]
+
+    def steps(dlg):
+        assert said(dlg) == []
+        dlg.boxes["room"].setCurrentText("YARD")
+        _pump()
+        assert said(dlg) == ["YARD itself adds Freya, and takes out Zidane, every time somebody walks in."]
+        dlg.boxes["room"].setCurrentText("HALL")
+        _pump()
+        assert said(dlg) == []
+        dlg.boxes["room"].setCurrentText("LIFT")
+        _ok(dlg).click()
+    was = path.read_text(encoding="utf-8")
+    _drive(win, steps)
+    win.on_story_start()
+    assert path.read_text(encoding="utf-8") == was
+
+
 def test_start_over_is_only_offered_beside_continue(win, tmp_path):
     assert win.open_campaign(_aerie(tmp_path) / "campaign.toml")
 

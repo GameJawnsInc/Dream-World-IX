@@ -29,6 +29,18 @@ class StoryDialog(QDialog):
                 form.addRow("", widgets.caption(said))
             return holds
 
+        def about(signal, says, now):
+            """A caption below what ``signal`` belongs to: ``says`` of the answer, and no row at all when that is empty."""
+            cap = widgets.caption("")
+            form.addRow("", cap)
+            at = form.rowCount() - 1
+
+            def show(answer):
+                cap.setText(says(answer))
+                form.setRowVisible(at, bool(cap.text()))
+            signal.connect(show)
+            show(now)
+
         name = box("name", "Name", QLineEdit(was["name"]))
         name.setPlaceholderText(start.plan.name)
         blurb = box("blurb", "Before it begins", _LinesBox(3, was["blurb"]))
@@ -37,6 +49,7 @@ class StoryDialog(QDialog):
         room = box("room", "First room", QComboBox())
         room.addItems(start.rooms)
         room.setCurrentIndex(room.findText(was["room"]))
+        about(room.currentTextChanged, start.room_sets, room.currentText())
         box("entrance", "Entrance", QLineEdit(was["entrance"]),
             "The entrance number the player comes in by. 0 is where the room puts them by itself.")
         box("party", "Party", QLineEdit(was["party"]),
@@ -53,15 +66,7 @@ class StoryDialog(QDialog):
         lay.addWidget(browse)
         box("beat", "Story beat", beat, "How far the game's own story is: a number, or a place such as Dali. A story of your "
                                         "own can leave it empty.", row)
-        named = widgets.caption("")
-        form.addRow("", named)
-        at = form.rowCount() - 1
-
-        def _name_beat(text):
-            named.setText(forms.beat_words(text))
-            form.setRowVisible(at, bool(named.text()))
-        beat.textChanged.connect(_name_beat)
-        _name_beat(beat.text())
+        about(beat.textChanged, forms.beat_words, beat.text())
 
         hub = QWidget()
         lay = QVBoxLayout(hub)

@@ -238,6 +238,34 @@ def test_the_files_checks_pass_and_say_what_a_missing_card_means(tmp_path):
     assert all("none of its rooms leads back to the hub" in w for w in warnings[1:])
 
 
+@pytest.mark.parametrize("room, says, when", [
+    ('\n[party]\nremove = ["zidane"]\nadd = ["Freya", "steiner"]\n', '`party = ["freya", "steiner"]`', "every time"),
+    ('\n[party]\nadd = ["Ondine"]\n\n[[playable]]\nid = 13\nname = "Ondine"\nborrow = "vivi"\n', '`party = ["zidane", "ondine"]`',
+     "every time"),
+    ("\n[startup]\nscenario = 2600\nonce = 8900\n", "`scenario = 2600`", "the first time"),
+    ('\n[startup]\nscenario = "Ice Cavern"\nonce = 8900\n\n[party]\nadd = ["vivi"]\n',
+     '`party = ["zidane", "vivi"]` and `scenario = 2500`', "every time"),
+])
+def test_without_a_card_the_first_room_says_how_the_story_starts(tmp_path, room, says, when):
+    """Such a campaign ran by itself before it had a hub: 'Zidane alone' would be wrong, and the card can take it over."""
+    _aerie(tmp_path, card="", extra={"LIFT": room})
+    p = _write(tmp_path, '[[journey]]\ncampaigns = ["aerie"]\n')
+    said = [w for w in _lint(p)[1] if "has no [journey] table" in w]
+    assert len(said) == 1 and "Zidane alone" not in said[0]
+    assert f"as its first room LIFT sets it, {when} somebody walks in" in said[0] and f"table with {says}:" in said[0]
+    card = "\n[journey]\n" + says.replace("` and `", "\n").strip("`") + "\n"
+    _with_card(tmp_path / "aerie", card)                    # what it says to write is enough
+    assert not [w for w in _lint(p)[1] if "[journey] table" in w or "sets its own starting state" in w]
+
+
+@pytest.mark.parametrize("room", ['\n[party]\nadd = ["zidane"]\n', "\n[startup]\nflags = [{ flag = 11000 }]\n",
+                                  '\n[party]\nremove = ["zidane"]\n'])
+def test_a_first_room_that_no_card_would_say_more_about(tmp_path, room):
+    _aerie(tmp_path, card="", extra={"LIFT": room})
+    said = [w for w in _lint(_write(tmp_path, '[[journey]]\ncampaigns = ["aerie"]\n'))[1] if "has no [journey] table" in w]
+    assert len(said) == 1 and "to say how it starts" in said[0]
+
+
 @pytest.mark.parametrize("line", ['set_scenario = 5', 'party_add = ["vivi"]', 'entrance = 2',
                                   '[journey.seed]\nparty = ["vivi"]'])
 def test_a_start_on_a_row_without_an_entry_is_an_error(tmp_path, line):

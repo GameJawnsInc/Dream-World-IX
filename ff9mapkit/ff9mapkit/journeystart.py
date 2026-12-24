@@ -257,6 +257,32 @@ def resolve_card(card: Card, *, flag_names=None, custom=None) -> "tuple[_home.Ca
                       words=tuple((r["byte"], r["value"]) for r in st.words)), bad
 
 
+def _people(custom=None) -> dict:
+    """``{id: name}`` of everybody. ``custom`` = ``{lowercased name: id}`` of the ``[[playable]]`` characters."""
+    return _party.CHAR_OLD_INDEX | {i: n.title() for n, i in (custom or {}).items()}
+
+
+def people(who, custom=None) -> str:
+    """The characters ``who``, names or ids, in a sentence: ``Freya, Steiner and Vivi``."""
+    names = _people(custom)
+    said = [names.get(i, str(i)) for i in map(_party.resolve_member, who)]
+    return " and ".join(filter(None, (", ".join(said[:-1]), *said[-1:])))
+
+
+def party_after(*parts: Start, custom=None) -> list:
+    """Who walks along once each of ``parts`` (RESOLVED) has changed the party in turn, by name for a card (lowercase).
+    Zidane at first, as a New Game has it, and four at most, as the game's own command has it."""
+    who = [_home.ZIDANE]
+    for part in parts:
+        out = {_party.resolve_member(n) for n in part.party_remove}
+        who = [i for i in who if i not in out]
+        for i in (_party.resolve_member(n) for n in part.party_add):
+            if i not in who and len(who) < 4:
+                who.append(i)
+    names = _people(custom)
+    return [names[i].lower() if i in names else i for i in who]
+
+
 def replaced(start: Start, room: Start) -> list:
     """What of ``start`` does not survive the first room: ``room`` is what that room's own ``[startup]`` / ``[party]``
     writes when it loads, which is after the pick. One phrase per value that ends up different (both RESOLVED)."""

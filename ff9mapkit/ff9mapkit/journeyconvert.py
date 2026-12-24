@@ -101,24 +101,8 @@ class _Rows:
         self.plans, self.names = _journey.load_campaign_plans(manifest), _journey.manifest_flag_names(manifest)
 
     def party(self, j) -> list:
-        """Who walks along once the first room has loaded, by name: Zidane, as a New Game has it, then what the pick
-        changes, then what that room's own ``[party]`` changes. Four at most, as the game's own command has it."""
-        custom = _journey._custom_characters(j, self.plans)
-        called = {i: n.lower() for i, n in _party.CHAR_OLD_INDEX.items()} | {i: n for n, i in custom.items()}
-        who = [_party.resolve_member("zidane")]
-        for part in (_journey.starting_state(j, self.plans, self.names)[0], self.room(j)):
-            out = {_party.resolve_member(n) for n in part.party_remove}
-            who = [i for i in who if i not in out]
-            for i in (_party.resolve_member(n) for n in part.party_add):
-                if i not in who and len(who) < 4:
-                    who.append(i)
-        return [called.get(i, i) for i in who]
-
-    def room(self, j) -> "_start.Start":
-        """What the first room sets by itself, each time somebody walks in."""
-        return _journey._room_stamp(_journey._first_room(j, self.plans)[1],
-                                    _journey._start_flag_names(j, self.plans, self.names),
-                                    lambda: _journey._custom_characters(j, self.plans))
+        """Who walks along once the first room has loaded, by name."""
+        return _journey.first_party(j, self.plans, self.names)
 
     def card(self, j) -> dict:
         """The ``[journey]`` table that says what the row says. What a card means without a key is left out."""
@@ -336,11 +320,12 @@ def _story_says(rows: _Rows, j) -> list:
         out.append("it still starts anew at every pick" + ("" if card.resume is False else ", because it copies rooms of the "
                    "real game whole (`resume = true` on its card changes that)")
                    + ". The pick now clears the real game's own story flags as well, so that nothing of another slice is left")
-    own, party = rows.room(j), set(rows.says(j, table).party)
+    room, own, _when = _journey.first_room_start(j, rows.plans, rows.names)
+    party = set(rows.says(j, table).party)
     adds, outs = ({_party.resolve_member(n) for n in who} for who in (own.party_add, own.party_remove))
     if (adds or outs) and adds <= party and not outs & party:
-        out.append(f"{_journey._first_room(j, rows.plans)[0].name} sets the party itself each time somebody walks in. The "
-                   f"card does that once, so the [party] table of that room can go")
+        out.append(f"{room.name} sets the party itself each time somebody walks in. The card does that once, so the [party] "
+                   f"table of that room can go")
     return out
 
 

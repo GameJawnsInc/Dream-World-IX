@@ -1042,18 +1042,33 @@ def _first_room(j: Journey, plans: dict) -> "tuple[object | None, dict]":
     return room, (_member_raw(plan, cdir, room) if room is not None else {})
 
 
-def _room_stamp(raw: dict, names: dict, custom) -> "_start.Start":
+def first_room_start(j: Journey, plans: dict, journey_flags=None) -> "tuple[object | None, _start.Start, str]":
+    """``(the room a journey starts in, *room_start(that room))``: what it sets by itself, after the journey's own."""
+    room, raw = _first_room(j, plans)
+    return room, *room_start(raw, _start_flag_names(j, plans, journey_flags), lambda: _custom_characters(j, plans))
+
+
+def first_party(j: Journey, plans: dict, journey_flags=None) -> list:
+    """Who walks along once the first room has loaded, by name: what the pick makes of the party, then what that room's
+    own ``[party]`` makes of it."""
+    return _start.party_after(starting_state(j, plans, journey_flags)[0], first_room_start(j, plans, journey_flags)[1],
+                              custom=_custom_characters(j, plans))
+
+
+def room_start(raw: dict, names=None, custom=None) -> "tuple[_start.Start, str]":
     """What a room's own ``[startup]`` / ``[party]`` writes when it loads, in the shape of a journey's starting state
-    (RESOLVED; a wrong value is left out here, the room's own build names it)."""
+    (RESOLVED; a wrong value is left out here, the room's own build names it), and when: ``"every time"``, or ``"the
+    first time"`` where all of it is a ``[startup]`` with a ``once``."""
     su, party = (t if isinstance(t, dict) else {} for t in (raw.get("startup"), raw.get("party")))
+    when = "the first time" if su.get("once") is not None and not party else "every time"
     beat = su.get("scenario")
     try:
         beat = _resolve_scenario(beat) if isinstance(beat, str) else _start.whole(beat, "[startup] scenario")
         own = _start.from_row({"set_scenario": beat, "set_flags": su.get("flags"), "set_words": su.get("words"),
                                "party_add": party.get("add"), "party_remove": party.get("remove")}, "the room")
     except ValueError:
-        return _start.Start()
-    return _start.resolve(own, flag_names=names, custom=custom)[0]
+        return _start.Start(), when
+    return _start.resolve(own, flag_names=names, custom=custom)[0], when
 
 
 def resolve_journey(journey: Journey, plans: dict, journeys) -> ResolvedJourney:
@@ -1157,15 +1172,25 @@ def _fields_made_here(root) -> set:
     return ids
 
 
-def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool = False,
-                  game=None) -> "tuple[list, list]":
+def shared_folders(manifest: JourneyManifest, plans: dict) -> dict:
+    """``{mod folder: [the campaigns of the file that a deploy puts there]}``, where they are more than one."""
+    into: dict = {}
+    for folder in dict.fromkeys(f for j in manifest.journeys for f in j.campaigns):
+        if folder in plans:
+            into.setdefault(plans[folder][0].mod_folder, []).append(folder)
+    return {mod: folders for mod, folders in into.items() if len(folders) > 1}
+
+
+def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool = False, game=None,
+                  one_folder: bool = False) -> "tuple[list, list]":
     """Validate a whole ``journeys.toml`` offline. Returns ``(errors, warnings)`` -- errors abort assembly,
     warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers:
     campaigns exist + parse + pass campaign-lint; the GLOBAL id-disjointness guarantee (the whole job);
     per-journey flag windows fit; links resolve to real members + boundaries; entry valid; seed range-checked.
     ``deep=False`` skips the per-campaign :func:`lint_campaign` recursion (structure only) for speed; ``rooms`` is
     that check's own: every room is also checked as its build would. ``game``: the install, where the caller knows
-    it, because a bare row may start in a field that is already deployed there."""
+    it, because a bare row may start in a field that is already deployed there. ``one_folder``: the caller deploys
+    everything into one mod folder, so it doesn't matter which one a campaign names."""
     errors, warnings = [], []
 
     if not manifest.journeys:
@@ -1317,6 +1342,12 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #      every mod folder and the highest one wins, so a name two campaigns share runs one campaign's script in the
     #      other's room -- with nothing on screen or in the log to say so.
     errors.extend(_shared_room_names(manifest, plans))
+
+    # (d3) ... and for the folder in the game: a deploy replaces a campaign's whole folder, so it refuses two in one
+    for mod, folders in shared_folders(manifest, plans).items() if not one_folder else ():
+        warnings.append(f"campaigns {', '.join(map(repr, folders))} have the same mod_folder, {mod!r}. A deploy replaces a "
+                        f"campaign's whole folder, so it refuses that. Give each its own mod_folder in its campaign.toml, "
+                        f"or deploy everything into one folder: --single-folder, in the Workspace *Single mod folder*.")
 
     # (e) id band range (every registered id + every bare entry in the custom band)
     for fid, label in sorted(list(owner.items()) + [(b, f"a bare entry") for b in bare_ids]):
@@ -1848,12 +1879,9 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
         warnings.extend(f"journey {j.id!r}: {note}" for note in said)
     errors.extend(f"journey {j.id!r}: {bad}" for bad in wrong)
     # ...and whether it survives the first room, whose own [startup] / [party] runs after the pick
-    room, raw = _first_room(j, plans)
-    lost = _start.replaced(start, _room_stamp(raw, _start_flag_names(j, plans, journey_flags),
-                                              lambda: _custom_characters(j, plans)))
+    room, own, when = first_room_start(j, plans, journey_flags)
+    lost = _start.replaced(start, own)
     if lost:
-        su = raw.get("startup")
-        when = "the first time" if isinstance(su, dict) and su.get("once") is not None else "every time"
         warnings.append(f"journey {j.id!r}: its first room {room.name} sets its own starting state {when} it is "
                         f"entered ([startup] / [party] in its field.toml), after the journey's: the player gets "
                         f"{'; '.join(lost)}. Take those values out of the room, or make the two agree.")
@@ -1895,14 +1923,25 @@ def _card_notes(j: Journey, plans: dict, journey_flags=None) -> "tuple[_start.St
     start = starting_state(j, plans, journey_flags)[0]
     if start.party_add:
         start = replace(start, party_add=list(card.party), party_remove=[i for i in range(12) if i not in card.party])
-    said, first = [], j.campaigns[0]
-    if plans[first][0].journey is None:
-        said.append(f"campaign {first!r} has no [journey] table, so the story starts with Zidane alone, at story 0. Put "
-                    f"one into {first}/campaign.toml to say how it starts.")
+    said = [_start_unsaid(j, plans, journey_flags)] if plans[j.campaigns[0]][0].journey is None else []
     if j.card.resume and _is_slice(j, plans):
         said.append("resume = true, but it copies rooms of the real game whole. Those run on the game's own story flags, "
                     "and a save has one set of them: another such story, or the real game, changes them under this one.")
     return start, wrong, said
+
+
+def _start_unsaid(j: Journey, plans: dict, journey_flags=None) -> str:
+    """How a story starts whose campaign has no ``[journey]`` table, and what that table would say."""
+    first = j.campaigns[0]
+    room, own, when = first_room_start(j, plans, journey_flags)
+    who = first_party(j, plans, journey_flags)
+    says = [f"{k} = {fmt(v)}" for k, v, usual in (("party", who, ["zidane"]), ("scenario", own.scenario or 0, 0)) if v != usual]
+    if not (who and says):
+        return (f"campaign {first!r} has no [journey] table, so the story starts with Zidane alone, at story 0. Put one into "
+                f"{first}/campaign.toml to say how it starts.")
+    return (f"campaign {first!r} has no [journey] table, so the story starts as its first room {room.name} sets it, {when} "
+            f"somebody walks in. Say it in {first}/campaign.toml instead, in a [journey] table with `{'` and `'.join(says)}`: "
+            f"that happens once, when the story is picked.")
 
 
 def unreachable_campaigns(campaigns, entry, pairs) -> list:
@@ -2702,9 +2741,9 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
     plain = {f: p for f, (p, _dir) in plans.items()}
     ways, home = RoomWays(plain), Home(manifest, plans)
     jflags = home.flag_names
-    steps, links, bare, conflicts = [], [], [], []
+    steps, links, bare = [], [], []
+    conflicts = [(mod, folders[0], other) for mod, folders in shared_folders(manifest, plans).items() for other in folders[1:]]
     starts: dict = {}                            # journey id -> its starting state in words
-    folder_seen: dict = {}                       # mod_folder -> the campaign folder that claimed it
     done_folders: set = set()                    # campaign folders already turned into a step (dedup)
     entry_ids: list = []                         # each journey's resolved entry id (for the single-journey case)
     for j in manifest.journeys:
@@ -2729,10 +2768,6 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                     members=len(ids), text_block_base=tb_base,
                     joined=Joined(manifest, folder, plans=plain, ways=ways, home=home)))
                 done_folders.add(folder)
-                prior = folder_seen.get(plan.mod_folder)
-                if prior is not None and prior != folder:
-                    conflicts.append((plan.mod_folder, prior, folder))
-                folder_seen.setdefault(plan.mod_folder, folder)
         first = next(s for s in steps if s.folder == j.entry.campaign)      # EVERY journey's, a shared campaign's too
         first.is_entry = True
         first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**seed_to_field_blocks(j.seed),
@@ -2975,13 +3010,14 @@ def render_collision_report(col: JourneyCollisions) -> str:
     return "\n".join(lines)
 
 
-def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.field.toml>",
-                           repo_rel: str = "", journeys_ref: "str | None" = None) -> str:
+def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.field.toml>", repo_rel: str = "",
+                           journeys_ref: "str | None" = None, one_folder: bool = False) -> str:
     """The ordered, copy-pasteable command sequence to deploy a journeys manifest in-game, built from the
     deploy plan. Each step is an EXISTING, individually revert-guarded tool (so the human applies + playtests
     incrementally -- "one change per in-game test"); the only journey-unique step is the link `.eb` remap
     (``deploy_journey.py --apply-links``). PURE text (no game touched). ``repo_rel`` prefixes campaign paths;
-    ``journeys_ref`` is the manifest path as the human will type it (default: its bare name)."""
+    ``journeys_ref`` is the manifest path as the human will type it (default: its bare name). ``one_folder`` as for
+    :func:`lint_manifest`."""
     plan = build_deploy_plan(manifest)
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
@@ -2999,11 +3035,11 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
           "those)" if files else ""),
          ""]
     L = [x for i, x in enumerate(L) if x or i == len(L) - 1]   # drop a note that has nothing to say
-    if plan.folder_conflicts:
-        L.append("# !! MOD-FOLDER CLOBBER -- these campaigns share a folder (deploy_campaign wholesale-replaces "
-                 "it):")
+    if plan.folder_conflicts and not one_folder:
+        L.append("# !! --apply REFUSES this: these campaigns have the same mod_folder, and a deploy replaces a campaign's "
+                 "whole folder:")
         for mf, a, b in plan.folder_conflicts:
-            L.append(f"#    {a!r} and {b!r} both -> {mf!r}. Give each campaign its OWN mod_folder.")
+            L.append(f"#    {a!r} and {b!r} both -> {mf!r}. Give each campaign its OWN mod_folder, or add --single-folder.")
         L.append("")
     L.append("# 1. Deploy each campaign into its own stacked folder, with story flags and dialogue blocks of its own "
              "(--no-warp: the hub owns New Game):")
@@ -3060,7 +3096,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append("# Bare single-field journeys (already deployed elsewhere -- the hub just warps to them):")
         for jid, name, eid in plan.bare_entries:
             L.append(f"#    {name!r} [{jid}] -> field {eid}")
-    folders = ([plan.hub_folder] if plan.hub_folder else []) + [s.mod_folder for s in plan.campaign_steps]
+    folders = dict.fromkeys([*([plan.hub_folder] if plan.hub_folder else []), *(s.mod_folder for s in plan.campaign_steps)])
     if folders:
         L.append("# Memoria.ini [Mod] FolderNames (HIGHEST first), then your video/passthrough mods below:")
         L.append("#   FolderNames = " + ", ".join(f'"{f}"' for f in folders) + ', "<your other mods, e.g. Moguri>"')

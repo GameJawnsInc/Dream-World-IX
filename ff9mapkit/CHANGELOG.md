@@ -80,6 +80,9 @@ Built and tested without the game. Nobody has played it yet.
   `FF9CustomMap` and a suggested first room called `ROOM1`. `new-campaign` and the Workspace now pick ids that neither
   your install nor the campaigns beside it use, give a second campaign a mod folder of its own, and suggest names that
   start with the campaign's, such as `CAVE_ROOM1`.
+- **The check names two campaigns with the same `mod_folder`.** It passed them, and `deploy-journey --apply` then refused,
+  because a deploy replaces a campaign's whole folder. Both now say the two ways out: a folder for each campaign, or one
+  for everything (`--single-folder`, in the Workspace **Single mod folder**).
 - When two campaigns each called a room `EXIT`, a journey put both rooms' warps into the first one's script.
 - **One hub can hold several stories made of several campaigns.** The rooms of every journey got the same dialogue and
   story-flag numbers. Installed as one folder, rooms of one story showed the other's lines and the deploy reported

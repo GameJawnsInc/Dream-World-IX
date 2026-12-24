@@ -146,6 +146,35 @@ def test_a_journey_can_be_deployed_again(tmp_path, monkeypatch):
     assert seen["order"] == ["campaign", "campaign", "links"]          # the links go back on after every install
 
 
+@pytest.mark.parametrize("single", [None, ""])
+def test_two_campaigns_with_one_mod_folder_need_a_folder_each_or_one_for_all(tmp_path, monkeypatch, single):
+    """The second would replace the first, whole. The refusal names both ways out, and one folder for all is not refused."""
+    from ff9mapkit import campaign
+    from .test_journey_doors import BODY
+    from .test_journeystart import _campaign, _write
+
+    def built(*_a, **_k):
+        raise RuntimeError("it got to the build")
+    monkeypatch.setattr(campaign, "build_campaign", built)
+    for name, ids in (("one", 6000), ("two", 6100)):
+        _campaign(tmp_path, name, ids, [name.upper()], extra={name.upper(): BODY})
+        p = tmp_path / name / "campaign.toml"
+        p.write_text(p.read_text(encoding="utf-8").replace(f'"FF9CustomMap-{name}"', '"FF9CustomMap"'), encoding="utf-8")
+    p = _write(tmp_path, '[[journey]]\ncampaigns = ["one"]\n\n[[journey]]\ncampaigns = ["two"]\n')
+    game = tmp_path / "game"
+    game.mkdir()
+    said = []
+    monkeypatch.setattr(deploy, "_emit", lambda verbose: (lambda *a: said.append(" ".join(map(str, a))),) * 2)
+
+    assert deploy.deploy_journey(p, game=game, apply=True, single_folder=single, backups_dir=tmp_path / "b",
+                                 reverts_dir=tmp_path / "r")["rc"] == 2
+    if single is None:
+        assert "  'one' and 'two' both -> 'FF9CustomMap'" in said and "--single-folder" in said[-1]
+    else:
+        assert "it got to the build" in said[-1] and not any("mod_folder" in line for line in said)
+    assert not list(game.iterdir())
+
+
 def test_new_game_can_read_the_rooms_this_deploy_installed(tmp_path, monkeypatch):
     """On a first deploy the folders are not in FolderNames yet, so the opening room's script read as unknown and its
     background sound was cut instead of carried over."""

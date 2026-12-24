@@ -1041,8 +1041,15 @@ id = "arc"
 campaigns = ["evil_forest", "ice_cavern"]
 entry = { campaign = "evil_forest", field = "EVF_START" }
 """)
-    plan = journey.build_deploy_plan(journey.load_journeys(p))
-    assert plan.folder_conflicts and plan.folder_conflicts[0][0] == "shared"
+    m = journey.load_journeys(p)
+    plan = journey.build_deploy_plan(m)
+    assert plan.folder_conflicts == [("shared", "evil_forest", "ice_cavern")]
+    # the check says it before a deploy has to, and that one folder for everything is a way out
+    said = [w for w in journey.lint_manifest(m)[1] if "mod_folder" in w]
+    assert len(said) == 1 and "'evil_forest', 'ice_cavern' have the same mod_folder, 'shared'" in said[0]
+    assert "--single-folder" in said[0] and not [w for w in journey.lint_manifest(m, one_folder=True)[1] if "mod_folder" in w]
+    assert "--apply REFUSES this" in journey.render_deploy_playbook(m)
+    assert "--apply REFUSES this" not in journey.render_deploy_playbook(m, one_folder=True)
 
 
 def test_render_deploy_playbook(tmp_path):

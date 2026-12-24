@@ -1089,9 +1089,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     from . import journey as J
     from . import newgame as _ng
     if plan.folder_conflicts:
-        err("ABORT: campaigns share a mod_folder (deploy wholesale-replaces it):")
+        err("ABORT (no game files touched): campaigns have the same mod_folder, and a deploy replaces a campaign's whole "
+            "folder:")
         for mf, a, b in plan.folder_conflicts:
-            err(f"  {a!r} and {b!r} both -> {mf!r} -- give each its OWN mod_folder.")
+            err(f"  {a!r} and {b!r} both -> {mf!r}")
+        err("Give each its own mod_folder in its campaign.toml, or deploy everything into one folder: --single-folder, in "
+            "the Workspace *Single mod folder*.")
         return 2, None
     if game is None:
         err("no FF9 install found -- can't deploy.")
@@ -1484,7 +1487,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     try:
         manifest = J.load_journeys(jpath)
         # every room, before the first campaign is installed: the build of a later one would stop half way
-        errors, warnings = J.lint_manifest(manifest, rooms=True, game=game)
+        errors, warnings = J.lint_manifest(manifest, rooms=True, game=game, one_folder=single_folder is not None)
     except (J.JourneyError, FileNotFoundError, ValueError) as e:
         err(str(e))
         return report
@@ -1532,7 +1535,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
         err(f"--apply would stop here: {problem}.")
         return report
     hub_o = str(manifest.hub_room or hub_out or jpath.parent / "hub.field.toml")
-    out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath)))
+    out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath), one_folder=single_folder is not None))
     if single_folder is not None:
         folder = _single_folder_name(manifest, single_folder)
         out(f"\n*** single_folder: with --apply, the whole journey MERGES into ONE folder '{folder}' "

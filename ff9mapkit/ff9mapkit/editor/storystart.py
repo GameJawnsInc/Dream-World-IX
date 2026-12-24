@@ -56,6 +56,19 @@ class StoryStart:
             return ""
         return _start.describe(_start.Start(flags=card.start.flags, words=card.start.words))
 
+    def room_sets(self, name: str) -> str:
+        """What the room ``name`` changes about the start by itself, as a sentence, or ``""``: its own ``[party]`` and
+        ``[startup]`` run when it loads, which is after the card. Only what the boxes are about."""
+        room = next((m for m in self.plan.members if m.name == name), None)
+        if room is None:
+            return ""
+        own, when = _journey.room_start(_journey._member_raw(self.plan, self.path.parent, room), custom=self._custom)
+        does = [f"{verb} {_start.people(who, self._custom())}"
+                for verb, who in (("adds", own.party_add), ("takes out", own.party_remove)) if who]
+        if own.scenario is not None:
+            does.append(f"sets the story beat to {own.scenario}")
+        return f"{name} itself {', and '.join(filter(None, (', '.join(does[:-1]), *does[-1:])))}, {when} somebody walks in." if does else ""
+
     def changed(self, **now) -> str:
         """The file's text with these answers (:meth:`boxes`' keys). Raises :class:`BadInput` naming the box with a value
         that can't be used, or None when the file can't be edited safely."""
@@ -84,13 +97,16 @@ class StoryStart:
         except _campaign.CampaignError as e:
             raise BadInput(None, f"{self.path.name}: {e}") from None
 
+    def _custom(self) -> dict:
+        return _journey.custom_characters(self.campaigns)
+
     def _check(self, box: str, card: dict) -> None:
         key = {"party": "party", "beat": "scenario"}[box]
         if card[key] is None:
             return
         try:
             read = _start.read_card({key: card[key]}, "")
-            wrong = _start.resolve_card(read, custom=lambda: _journey.custom_characters(self.campaigns))[1]
+            wrong = _start.resolve_card(read, custom=self._custom)[1]
         except ValueError as e:
             wrong = [str(e)]
         if wrong:

@@ -68,7 +68,8 @@ The snippets show only what belongs to the hub. Keep the folders close: a campai
 
 The `[journey]` table of a `campaign.toml` says how the story that starts in that campaign begins. In the Workspace it is
 **How the story starts…**, on the campaign and on its row under the hub. Every key is optional. Without the table the story
-starts with Zidane alone, at the beginning of the game's story.
+starts with Zidane alone, at the beginning of the game's story. If its first room has a `[party]` or a `[startup]` of its own,
+those count, and the check says what to write here instead.
 
 | Key | What it does | Default |
 |---|---|---|
@@ -263,7 +264,10 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
   Game. The opening movie plays in either case.
 - **Each campaign keeps its own mod folder**, and the hub has one. The deploy prints the list for `FolderNames` **and**
   `Priorities` in `Memoria.ini`, with the hub first. Write the same order into both: the launcher makes `FolderNames` out
-  of `Priorities`. `--single-folder` puts everything into one folder instead. Then relaunch once.
+  of `Priorities`. Then relaunch once.
+- **Two campaigns with the same `mod_folder` are refused**, because a deploy replaces a campaign's whole folder. Give each
+  its own in its `campaign.toml`, or put everything into one folder: `--single-folder`, in the Workspace **Single mod
+  folder**. The price is that a change to one campaign needs the whole journey again.
 - **After you deploy one campaign by itself**, run `ff9mapkit deploy-journey journeys.toml --apply-links` when forked
   rooms join it to another one. Its deploy replaces the whole folder, and with it the rewritten exits. Ordinary doors need
   nothing.
