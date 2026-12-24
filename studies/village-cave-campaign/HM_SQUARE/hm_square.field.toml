@@ -8,7 +8,7 @@
 # The village's heart. The lamp-stone that lit every lantern is gone from the shrine in the middle of the
 # plaza; the lanterns are dark. Three ways on: the Lantern Inn (back-left), Pond Lane and the Elder's house
 # (west), the North Gate (the lane back-right). Once the stone is home (stone_returned, set in HM_ELDER)
-# the two grown-ups move and change their lines, and THE STORY ENDS HERE: at the lit shrine.
+# the cage holds its light again, the two grown-ups move and change their lines, and THE STORY ENDS HERE: at the lit shrine.
 # Room-local flags: this member's block 8712-8719 (8712 = the first-entry narration, 8713 = the ending).
 
 [field]
@@ -66,6 +66,13 @@ steps = [
   { turn = 128 },                                    # north, to the shrine: most come in from the west
   { say = "The lantern is lit again." },
 ]
+
+# The stone's light in the cage (art/light_shrine.png, made by ../artpass/square_light.py). Nothing here pulls this switch:
+# the Elder's scene sets the flag, and the room shows what it says on every entry.
+[[mechanism]]
+name = "shrine_light"
+flag = "stone_returned"
+show = ["light_shrine.png"]
 
 # ---- people (the two grown-ups have a second row each, at a second spot, once the stone is home)
 [[npc]]

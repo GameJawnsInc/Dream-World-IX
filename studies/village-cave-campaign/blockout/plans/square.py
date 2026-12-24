@@ -25,7 +25,7 @@ P.notes = [
     "Hollowmere's heart and the campaign's first screen (New Game lands at entrance 0, facing the shrine).",
     "The empty shrine says what is wrong before anyone speaks: the lamp-stone is gone, the lanterns are dark.",
     "Three ways on: the Lantern Inn (back-left), Pond Lane and the Elder (west), the North Gate lane (back-right).",
-    "After stone_returned the shrine reads lit (the art pass owes a lit variant of the cage), and the story ends there.",
+    "After stone_returned the stone glows in the cage (artpass/square_light.py), and the story ends there.",
 ]
 
 # the plaza: an ellipse, wider than deep (the wide camera shows far more x than z)

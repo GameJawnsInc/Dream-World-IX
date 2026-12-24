@@ -113,7 +113,8 @@ the front edge (11), the water pump (12) and the south-east lantern post (13).
 - **People:** the Shrine Keeper (the story of the roots; sends you to the Elder), the Lamplighter, and
   a child by the pump. After `stone_returned` the first two are replaced by lit-village versions with
   new lines, standing elsewhere.
-- **The shrine:** a repeatable press read while the stone is gone. Once it is back, stepping up to it is
+- **The shrine:** a repeatable press read while the stone is gone. Once it is back, the stone glows in the cage
+  from the moment you come in (`[[mechanism]] shrine_light`), and stepping up to it is
   **the end of the story** (the owner's choice of place): a scene of one line (flag 8713, once), then home
   to the hub. *Continue* there leads back to the square, and you can walk about. Without a hub the scene
   says its line and gives control back (see *What is left*).
@@ -335,7 +336,7 @@ painting guide `../field-painting/GUIDE.md`):
   layer. The blockout does none of these.
 - **Two looks for the village.** The village is dark while the stone is gone and lit once it is back.
   A second plate per village room (lanterns lit) would carry the ending. The kit can swap layers on a flag
-  since `[[mechanism]]` (`show`, `hide`); the pictures are not made.
+  since `[[mechanism]]` (`show`, `hide`). Made so far: the shrine's own light in the square.
 
 ## The art pass (all eleven rooms)
 
@@ -354,6 +355,7 @@ unchanged, and a second pass on the same room starts from exactly the same place
 | `artpass/finish.py` | The Vivi study's paint-over, unchanged (tone, haze, warm lights, values and saturation pulled onto the mood rooms' band, about a million brush strokes), then the blockout's own layer cut, so `wire.py` places the pieces as before. Its grade options are the Vivi study's; the cave and the forest use a cool one (below). `--unlit <tag>` takes a lamps-out render of the same scene: the plate is that picture, and the light the lamps add becomes additive layers, one per lamp (Cliff Hollow, below). For a room lit by one lamp (the Root Chamber), two options that default to off: `--value-pos` (where in the mood band the value match pulls the percentiles; low keeps the falloff into the dark) and `--violet` (the shadows lean violet, as the arena's grade has them, the hue only). For a glow in the air (the Lantern Inn's lanterns' halos), `--glow-linear`, off by default: the lamps' light is the two renders' linear difference toned on its own, not the difference of the two toned renders, which carries the structure of whatever lies behind the glow. |
 | `artpass/slices.py` | Depth slices (below): a front piece's pixels grouped by the render's depth, each group its own layer at its own depth, so the engine sorts a walker against the piece part by part. Pure numpy and scipy; `finish.py` calls it (`--slice-height`, default 80; 0 = one layer a piece, as before). Tests: `ff9mapkit/tests/test_artpass_depth_slices.py`. |
 | `artpass/occlusion.py` | The occlusion audit: from the render's own depth and object-index passes, for a character standing on every walkable spot, the pixels where something drawn in the plate (or in a front piece whose foot is beyond him) is nearer the camera than he is. The engine would draw him over it. Writes `out/<key>/occlusion_<tag>.png`. `--inset 80` checks only the spots a walker can reach (the engine keeps his centre 80 inside the walkmesh's edge). |
+| `artpass/square_light.py` | The stone's light back in the shrine's cage: `HM_SQUARE/art/light_shrine.png`, made from the committed picture and its depth slices without a render. The square shows it once `stone_returned` is set |
 | `artpass/probe.py` | The test harness photographs a room in the game: `HM_ROOM=lane` (or `gate`, `road`, `hall`, `trail`, `mouth`, `depths`, `lair`, `square`, `inn`, `elder`) `py tools/play.py studies/village-cave-campaign/artpass/probe.py`. It warps in, takes the spawn, then walks to each front piece and stands behind it. A trip can set story flags first (`FLAGS`); the room is then warped into again, so it reads them. Flags in `PRE` are set before the room is first warped into (the square's once-only narration). |
 
 ### Editing the text
@@ -3150,5 +3152,4 @@ needed: point part B at the real room.
   walkmesh `.obj` height confirmed against an imported field before it is used.
 - The boss's battle and arena are Hollowmere's own (31611 on BBG_B316); its ENEMY is still stock Gizamaluke,
   whom a New Game party cannot beat.
-- The village stays dark at the ending and after it (no lit-village plates): "The lantern is lit again." is
-  said in front of an empty cage.
+- After the ending only the shrine is lit: the village's other lanterns stay dark, in every room.

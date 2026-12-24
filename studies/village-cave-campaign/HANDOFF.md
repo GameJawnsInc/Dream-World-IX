@@ -124,9 +124,9 @@ The text can be edited through `textedit.py` (README `### Editing the text`; exp
 The campaign was also given its in-game name, Black Lantern Village, with the owner's 28 text edits applied.
 
 **Still open, in rough order of value for a showcase video:**
-- No lit-village look anywhere. After `stone_returned` the story says the lanterns are lit again, but every room still has its
-  dark picture. Needs a second plate (or additive light layers) per village room, gated on the flag; the Square and Pond Lane first.
-  The Square matters most: the story now ends there, at the shrine, with "The lantern is lit again." in front of an empty cage.
+- No lit-village look but for the shrine in the Square, whose cage glows once the stone is back (`artpass/square_light.py`).
+  After `stone_returned` the story says the lanterns are lit again, but every room still has its dark picture. Needs a second
+  plate (or additive light layers) per village room, gated on the flag; the Square and Pond Lane first.
 - The Square's inn sign reads as a lit lantern at a glance (its painted pane comes out pale; two attempts to darken it failed),
   and its pump reads as a plank.
 - The stone still glows in the Root Chamber after it is taken: the room has one look.

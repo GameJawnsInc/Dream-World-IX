@@ -55,9 +55,9 @@ the deploy names in its last line.
 6. **Black Lantern Village, *Start over*.** The village begins again. Highgale's *Continue* still leads to the Cloister.
 7. **Save in a story, quit, and load.** *Go home* and *Continue* still work.
 8. **The end of Black Lantern Village.** It comes once the Elder has the stone back: walk up to the shrine in the square.
-   One line, then the hub, which now calls the story *(finished)*. *Continue* leads back to the square, and the shrine
-   stays quiet. To see it without playing there, begin the Village at the hub, set story flag 8803 under **~ ▸ Flags**,
-   and choose **~ ▸ Reload field**.
+   The stone glows in its cage as you come in. At the shrine there is one line, then the hub, which now calls the story
+   *(finished)*. *Continue* leads back to the square, and no scene starts again. To see it without playing there, begin the
+   Village at the hub, set story flag 8803 under **~ ▸ Flags**, and choose **~ ▸ Reload field**.
 
 The first room of a story (`HG_LIFT`, `HM_SQUARE`) also applies its card when you warp there with **~** in a save that has
 not been at a hub, and also where the room is deployed by itself: the party and the story point become the story's, once per
@@ -68,8 +68,6 @@ save. The other rooms change nothing.
 - **An ending for Highgale.** The Village ends at its shrine. No room of Highgale ends its story yet, so the hub never
   calls it *(finished)*. It takes `"end"` as the place that a scene or a door leads to
   ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the owner decides.
-- **Light in the Village's lantern.** The square has one picture, so the cage is empty when the line says that the lantern
-  is lit again.
 - **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
 - **The two texts before the stories** are drafts for the owner.
 - **Levels.** Freya and Steiner start at level 1. BALANCE.md works with 22, and no room sets that yet. The place for it is an

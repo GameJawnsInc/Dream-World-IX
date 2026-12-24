@@ -534,6 +534,13 @@ position = [584, 300]
 size = [14, 13]
 z = 1664
 
+[[layers]]               # the shrine's light, added over what lies behind it
+image = "art/light_shrine.png"
+position = [344, 100]
+size = [82, 84]
+z = 1698
+shader = "PSX/FieldMap_Abr_1"
+
 [player]
 spawn = [0, -1500]
 face = 128
