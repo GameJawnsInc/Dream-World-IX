@@ -25,6 +25,8 @@ NEVER TOGETHER. A pair is not reported when the two can never be on the floor at
   the other) -- the before/after pair that stands on one spot;
 * NPC beat windows (``scenario_min`` inclusive, ``scenario_max`` exclusive) that do not overlap;
 * two placements of the player (the spawn and the arrivals -- the player is at ONE of them);
+* an ``[[npc]]`` with ``hidden = true`` and a placement of the player: the row starts out of view and stops nobody
+  (``SetObjectFlags(14)``), and the player stands on the spawn only while the room loads, before a scene can show it;
 * two windowed NPCs on the SAME spot: that is a rotating cast, whose overlaps
   ``build._lint_rotating_cast`` already reports in its own words.
 
@@ -67,6 +69,7 @@ class Stander:
     gate: tuple = None               # (flag, must_be_set) or None
     window: object = None            # (lo, hi) beat window, half-open; None = always; "?" = unreadable
     player: bool = False             # the spawn or an arrival
+    hidden: bool = False             # an [[npc]] that starts out of view (``hidden = true``)
     row: object = field(default=None, compare=False, repr=False)   # the row dict it came from
     stock: bool = False              # the donor's own: a carried [[object]], which nothing here moves
 
@@ -315,7 +318,7 @@ def standers(raw, scene_pos=None, base=None) -> list:
     for section, i, row, xz in _solid_rows(raw, scene_pos):
         out.append(Stander(f"{section}:{i}", _label(section, i, row), xz, reach(section, row),
                            gate=_gate(row, names), window=_window(row) if section == "npc" else None,
-                           row=row))
+                           hidden=section == "npc" and bool(row.get("hidden")), row=row))
     for i, row, inst, xz in carried_rows(raw):          # the donor's own, carried as their script
         out.append(Stander(f"object:{i}", carried_label(row), xz, carried_reach(row, base), row=inst,
                            stock=True))
@@ -336,7 +339,7 @@ def standers(raw, scene_pos=None, base=None) -> list:
 
 def never_together(a: Stander, b: Stander) -> bool:
     """Whether ``a`` and ``b`` can never be on the floor at the same time (see the module note)."""
-    if a.player and b.player:
+    if a.player and (b.player or b.hidden) or b.player and a.hidden:
         return True
     if a.gate and b.gate and a.gate[0] == b.gate[0] and a.gate[1] != b.gate[1]:
         return True

@@ -138,6 +138,15 @@ def test_the_players_placements_are_one_actor(tmp_path):
     assert got == [{"NPC 'a'", "the player's arrival from entrance 3"}]
 
 
+def test_a_hidden_companion_is_not_there_when_the_player_is_placed(tmp_path):
+    spawn = '[player]\nspawn = [0, 0]\n[[player.arrival]]\nentrance = 1\npos = [0, -900]\nface = 0\n\n'
+    for z in (90, -850):                                       # on the spawn; on the arrival
+        assert pairs(tmp_path, npc("Freya", 0, z), player=spawn) != []
+        assert pairs(tmp_path, npc("Freya", 0, z, "hidden = true"), player=spawn) == []
+    # a scene can show it where it stands, so against anything else that stands there it still counts
+    assert pairs(tmp_path, npc("Freya", 0, 600, "hidden = true") + npc("B", 80, 600), player=spawn) == [{"NPC 'Freya'", "NPC 'B'"}]
+
+
 def test_what_takes_no_room_is_left_out(tmp_path):
     held = '[[prop]]\nprop = "barrel"\nattach_to = "a"\npos = [0, 0]\n\n'
     through = '[[prop]]\nprop = "barrel"\ncollision = false\npos = [10, 0]\n\n'
