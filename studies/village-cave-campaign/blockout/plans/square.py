@@ -25,7 +25,7 @@ P.notes = [
     "Hollowmere's heart and the campaign's first screen (New Game lands at entrance 0, facing the shrine).",
     "The empty shrine says what is wrong before anyone speaks: the lamp-stone is gone, the lanterns are dark.",
     "Three ways on: the Lantern Inn (back-left), Pond Lane and the Elder (west), the North Gate lane (back-right).",
-    "After stone_returned the shrine reads lit (the art pass owes a lit variant of the cage).",
+    "After stone_returned the shrine reads lit (the art pass owes a lit variant of the cage), and the story ends there.",
 ]
 
 # the plaza: an ellipse, wider than deep (the wide camera shows far more x than z)
@@ -75,10 +75,21 @@ P.npc("Child", (330, 230), L.FACE["east"])                # playing by the water
 P.npc("Shrine Keeper_lit", (640, -760), 80)               # admiring the lit cage from its east side, facing it (west-north-west)
 P.npc("Lamplighter_lit", (950, -150), L.FACE["south"])    # off duty, idling on the plaza
 
-# ---- logic zones: the shrine reads two ways from the same spot (field.toml gates them on stone_returned)
+# ---- logic zones: the shrine reads two ways from the same spot (field.toml gates them on stone_returned): while the
+# stone is gone a look at the empty cage, and once it is home the scene that ends the story
 SHRINE_ZONE = L.rect(-260, -1150, 260, -860)              # the plaza in front of the plinth's south face
 P.event("shrine_dark", SHRINE_ZONE)
-P.event("shrine_lit", SHRINE_ZONE)
+# A [[cutscene]] is NOT joined by name (scene.toml has no rows for it): HM_SQUARE/hm_square.field.toml carries a hand copy
+# of SHRINE_ZONE as the ending's trigger. Check the copy here, so moving the shrine cannot silently strand the ending.
+try:
+    import tomllib
+    _ft = Path(__file__).resolve().parents[2] / "HM_SQUARE" / "hm_square.field.toml"
+    _end = [c for c in tomllib.loads(_ft.read_text(encoding="utf-8"))["cutscene"] if c.get("then_warp") == "end"][0]
+    if [tuple(map(float, q)) for q in _end["trigger"]["zone"]] != [tuple(q) for q in SHRINE_ZONE]:
+        print(f"WARNING square: the ending's zone in hm_square.field.toml is stale -- it should be "
+              f"{[[round(c) for c in q] for q in SHRINE_ZONE]}")
+except (ImportError, OSError, KeyError, IndexError):
+    pass
 
 # ---- set dressing whose spot the logic does not need (the piece below records it)
 LAMP_POST = on_ring(-35, 90)                              # the Lamplighter's dark lantern, on the south-east rim

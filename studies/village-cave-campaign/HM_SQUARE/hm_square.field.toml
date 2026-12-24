@@ -3,12 +3,13 @@
 # Placement (camera, walkmesh, layers, spawn, arrivals, door zones, NPC spots, the shrine zone) is
 # hm_square.scene.toml, written by ../blockout/wire.py from ../blockout/plans/square.py; the build overlays
 # it on this file by name. Art: a BLOCKOUT (../blockout/scenes/square.py) awaiting the art pass.
+# The one place written here by hand is the zone of the ending, below.
 #
 # The village's heart. The lamp-stone that lit every lantern is gone from the shrine in the middle of the
 # plaza; the lanterns are dark. Three ways on: the Lantern Inn (back-left), Pond Lane and the Elder's house
 # (west), the North Gate (the lane back-right). Once the stone is home (stone_returned, set in HM_ELDER)
-# the shrine reads lit and the two grown-ups move and change their lines.
-# Room-local flags: this member's block 8712-8719 (8712 = the first-entry narration, 8713 = the lit beat).
+# the two grown-ups move and change their lines, and THE STORY ENDS HERE: at the lit shrine.
+# Room-local flags: this member's block 8712-8719 (8712 = the first-entry narration, 8713 = the ending).
 
 [field]
 id = 31600
@@ -25,7 +26,7 @@ index = 8803
 name = "sq_arrived"
 index = 8712
 
-[[flag]]                 # this member's block: the lit shrine's walk-up beat has played
+[[flag]]                 # this member's block: the ending at the lit shrine has played
 name = "sq_shrine_lit"
 index = 8713
 
@@ -39,9 +40,7 @@ flag = 8712
 # Two PRESS regions on one zone would starve each other: the engine hands a press to the FIRST tag-3 region
 # whose quad holds the player, and a flag gate inside the body does not make the other region inactive
 # (the TREADQUAD one-fire law, memory project-ff9-gateway-regions). So the dark read is the press (tag 3,
-# repeatable) and the lit read is a once-only walk-up beat (tag 2, a separate scan class): it plays the
-# first time you step up to the shrine after the stone is home. lint's OVERLAP note on this pair is
-# cross-class and does not apply.
+# repeatable) and the lit read is a scene that starts when you walk up (tag 2, a separate scan class).
 [[event]]
 name = "shrine_dark"
 trigger = "action"
@@ -49,13 +48,24 @@ once = false
 requires_flag_clear = "stone_returned"
 message = "An empty lantern-cage. Looks like something belongs here."
 
-[[event]]
-name = "shrine_lit"
-trigger = "walk"
-once = true
-flag = 8713
+# THE END OF THE STORY: the first time you step up to the shrine after the stone is home. You turn to the lantern,
+# read the line and go home to the hub, which marks the story (finished). The owner chose the place. *Continue* in the
+# hub leads back to this square, by the way you came in last, and the ending has played (8713): you can walk about.
+# For a player who has no hub (a New Game straight into the campaign, or this room in a mod folder of its own) "end"
+# leads nowhere: the scene says its line, once, and gives control back.
+# The zone is a hand copy of SHRINE_ZONE in ../blockout/plans/square.py, which checks it on every wiring: a scene has
+# no name to join a scene.toml row by.
+[[cutscene]]
+actors = ["player"]
+trigger = { zone = [[-260, -1150], [260, -1150], [260, -860], [-260, -860]] }
 requires_flag = "stone_returned"
-message = "The lantern is lit again."
+flag = 8713
+lock_menu = true
+then_warp = "end"
+steps = [
+  { turn = 128 },                                    # north, to the shrine: most come in from the west
+  { say = "The lantern is lit again." },
+]
 
 # ---- people (the two grown-ups have a second row each, at a second spot, once the stone is home)
 [[npc]]

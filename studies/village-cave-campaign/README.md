@@ -41,6 +41,8 @@ the stone home, and the village is lit again.
 8. **Glowworm Hall** and **the Root Stair**: the cave's two screens, cave battles, a chest each.
 9. **the Root Chamber**: the boss. Beat it (`boss_down`), take the stone (`stone_taken`).
 10. Walk home. **The Elder** takes the stone (`stone_returned`) and rewards you.
+11. **Hollowmere Square** again. The story ends when you step up to the shrine: one line, and home to
+    [the hub](../story-hub/README.md), which marks it *(finished)*.
 
 ![rooms and doors](out/map.png) *(out/ is not committed: regenerate with `blockout/sheet.py`)*
 
@@ -74,7 +76,7 @@ cannot disagree.
 | `elder_quest` | 8800 | the Elder (HM_ELDER) | the gatekeeper and the gate's road door (HM_GATE) |
 | `boss_down` | 8801 | the boss battle (HM_LAIR) | the boss (hidden once beaten), the stone on its throne |
 | `stone_taken` | 8802 | taking the stone (HM_LAIR); cleared by the Elder's thanks | the Elder's hand-over (it means "carrying the stone") |
-| `stone_returned` | 8803 | the Elder's thanks (HM_ELDER) | the shrine, lines that change once the village is lit |
+| `stone_returned` | 8803 | the Elder's thanks (HM_ELDER) | the ending at the shrine, lines that change once the village is lit |
 
 The boss's [behavior] block also publishes two flags of its own from the behavior band (`wake` 14867, `beaten` 14868). Each room owns an 8-bit block for its chests and one-time scenes, in member order from 8712 (square
 8712-8719 ... lair 8792-8799). This is the campaign lane the live opening campaign also uses, so the two
@@ -111,8 +113,10 @@ the front edge (11), the water pump (12) and the south-east lantern post (13).
 - **People:** the Shrine Keeper (the story of the roots; sends you to the Elder), the Lamplighter, and
   a child by the pump. After `stone_returned` the first two are replaced by lit-village versions with
   new lines, standing elsewhere.
-- **The shrine:** a repeatable press read while the stone is gone. Once it is back, a one-time walk-up
-  message (flag 8713) plays instead (see *What is left*).
+- **The shrine:** a repeatable press read while the stone is gone. Once it is back, stepping up to it is
+  **the end of the story** (the owner's choice of place): a scene of one line (flag 8713, once), then home
+  to the hub. *Continue* there leads back to the square, and you can walk about. Without a hub the scene
+  says its line and gives control back (see *What is left*).
 
 ### 31601 HM_LANE, Pond Lane
 
@@ -330,8 +334,8 @@ painting guide `../field-painting/GUIDE.md`):
   mood band), `strokes.py` brush strokes, and a lamps-on / lamps-out render pair for the additive glow
   layer. The blockout does none of these.
 - **Two looks for the village.** The village is dark while the stone is gone and lit once it is back.
-  A second plate per village room (lanterns lit) would carry the ending; the kit's layers would need a
-  flag-gated swap, which is not built.
+  A second plate per village room (lanterns lit) would carry the ending. The kit can swap layers on a flag
+  since `[[mechanism]]` (`show`, `hide`); the pictures are not made.
 
 ## The art pass (all eleven rooms)
 
@@ -3069,18 +3073,17 @@ needed: point part B at the real room.
   before the swirl. (Winning the real fight needs a beatable boss first.)
 
 **Known shortcuts in the logic:**
-- **The lit shrine (HM_SQUARE)** is a one-time walk-up message. Two press events on one zone would
-  starve each other (the engine gives a press to the first zone that contains the player), and an
-  [[event]] cannot retire its press zone when a flag is set. So after `stone_returned` the shrine's
-  old press spot still shows "!" and does nothing once the message has played. Better: put the lit
-  line in the Shrine Keeper's mouth, or give [[event]] the `retire_flag` option [[mechanism]] already
-  has.
+- **The lit shrine (HM_SQUARE)** is read by walking up to it, in the scene that ends the story. Two press
+  events on one zone would starve each other (the engine gives a press to the first zone that contains the
+  player), and an [[event]] cannot retire its press zone when a flag is set. So after `stone_returned` the
+  shrine's old press spot still shows "!" and does nothing once the ending has played. Better: give
+  [[event]] the `retire_flag` option [[mechanism]] already has.
 - **The Warden's two public flags,** `wake` = 14867 and `beaten` = 14868, are allocated by the behavior
   compiler and copied into the room's event and [[on_entry]] by hand. If the [behavior] block changes,
   re-read them with `ff9mapkit behavior compile`. (The battle's `after` table names `beaten` by name.)
 - **Hand copies from the plan:** chest and save-point positions (HM_TRAIL, HM_HALL, HM_DEPTHS, HM_INN,
-  HM_MOUTH) are copied by hand into the field.toml. A scene.toml joins only npc, gateway, event and
-  marker rows by name. Both files carry a comment saying they must move together.
+  HM_MOUTH) and the ending's zone (HM_SQUARE) are copied by hand into the field.toml. A scene.toml joins
+  only npc, gateway, event and marker rows by name. Both files carry a comment saying they must move together.
 - **The Child (HM_SQUARE)** has one line, so she still asks why the square is dark after the ending.
 
 **For the art pass** (on top of the general notes above):
@@ -3147,4 +3150,5 @@ needed: point part B at the real room.
   walkmesh `.obj` height confirmed against an imported field before it is used.
 - The boss's battle and arena are Hollowmere's own (31611 on BBG_B316); its ENEMY is still stock Gizamaluke,
   whom a New Game party cannot beat.
-- The village stays dark after the ending (no lit-village plates).
+- The village stays dark at the ending and after it (no lit-village plates): "The lantern is lit again." is
+  said in front of an empty cage.
