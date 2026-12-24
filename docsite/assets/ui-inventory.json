@@ -724,9 +724,9 @@
     "kind": "QLabel",
     "text": "Campaign folders"
    },
-   "dali, dali_outside   (folders you've forked)": {
+   "dali, dali_outside   (campaign folders beside this file)": {
     "kind": "QLineEdit",
-    "placeholder": "dali, dali_outside   (folders you've forked)"
+    "placeholder": "dali, dali_outside   (campaign folders beside this file)"
    },
    "Pick FF9 regions…": {
     "kind": "QPushButton",

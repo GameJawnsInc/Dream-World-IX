@@ -193,7 +193,7 @@ def test_rendered_journey_lints_with_fork_first_guidance(tmp_path):
     p = tmp_path / "journeys.toml"
     p.write_text(refarc.render_arc_journey_toml(aset), encoding="utf-8")
     errs, _warns = journey.lint_manifest(journey.load_journeys(p))
-    assert errs and any("fork it first" in e and "import-chain" in e for e in errs), errs
+    assert errs and any("make it first" in e and "import-chain" in e for e in errs), errs
 
 
 def test_custom_table_and_validation(tmp_path):

@@ -311,7 +311,7 @@ def _campaign_path(root, folder) -> Path:
 def load_campaign_plans(manifest: JourneyManifest) -> dict:
     """Load every campaign folder referenced by the manifest exactly once: ``folder -> (CampaignPlan, dir)``.
     Raises :class:`JourneyError` if a referenced folder has no readable ``campaign.toml`` (the prerequisite
-    docs/JOURNEYS.md §7 -- you must fork the campaigns first)."""
+    docs/JOURNEYS.md §7 -- the campaigns come first)."""
     plans: dict = {}
     for j in manifest.journeys:
         for folder in j.campaigns:
@@ -319,8 +319,9 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
                 continue
             cpath = _campaign_path(manifest.root, folder)
             if not cpath.is_file():
-                raise JourneyError(f"campaign folder {folder!r}: no campaign.toml at {cpath} -- fork it first "
-                                   f"(`ff9mapkit import-chain <seed> --out {folder}`; docs/JOURNEYS.md §7)")
+                raise JourneyError(f"campaign folder {folder!r}: no campaign.toml at {cpath} -- make it first: "
+                                   f"`ff9mapkit new-campaign {folder} --name <name>` for rooms of your own, or fork "
+                                   f"it (`ff9mapkit import-chain <seed> --out {folder}`; docs/JOURNEYS.md §7)")
             try:
                 plans[folder] = (_campaign.load_campaign(cpath), cpath.parent)
             except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:

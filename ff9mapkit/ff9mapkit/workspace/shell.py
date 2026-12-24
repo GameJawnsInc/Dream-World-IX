@@ -876,6 +876,7 @@ class Workspace(QMainWindow):
         self.member_paths = {}                     # member name -> field.toml path
         self.journey_name = None
         self.manifest = None                       # the loaded JourneyManifest in JOURNEY mode (else None)
+        self._journey_errors = 0                   # how many errors its last check found
         self.journey_root = None                   # the open journeys.toml path (journey mode)
         self._journey_label_path = None            # a journeys.toml found NEAR an opened campaign (for "jump to journey")
         self._loose = None                         # the open standalone field's name (loose mode), else None
@@ -4237,13 +4238,14 @@ class Workspace(QMainWindow):
 
     def _mount_journey_overview(self, selected_jid=None):
         """Show the resolved journey plan (campaigns, entry ids, flag windows, cross-campaign links) in the
-        doc area -- read-only; render_journey_plan is the same view as `lint-journey --graph`. Below it, a
-        'Fork the arcs' panel surfaces the Step-1 fork playbook (per-arc status + a Fork button) so a fresh
+        doc area -- read-only; render_journey_plan is the same view as `lint-journey --graph`. Below it, the
+        campaigns' card surfaces the Step-1 fork playbook (per-arc status + a Fork button) so a fresh
         reference-arc scaffold reads as 'next steps', not just a red lint error. When ``selected_jid`` names a
         specific [[journey]] row, a per-journey action row (seed / tuning / remove) is mounted -- the same
         authoring that used to live ONLY in the tree right-click menu, now a visible compartment."""
         self._clear_doc()
         self._set_editor_tab("Journey")
+        rooms = self._journey_rooms()
         self._header(self.journey_name, "The assembled journey plan. Open a campaign in the tree to edit it; "
                      "Check (or open) lints the global id/flag namespace into Problems.")
         addrow = QHBoxLayout()
@@ -4251,25 +4253,27 @@ class Workspace(QMainWindow):
         add_journey.setToolTip("Add a menu row that warps New Game into an installed slice (the World-Hub selector)")
         add_journey.clicked.connect(self.on_add_journey_row)
         addrow.addWidget(add_journey)
-        if any(j.campaigns for j in self.manifest.journeys):       # a multi-campaign journey -> grow it + STEP-2 fill
+        if rooms:                                      # a multi-campaign journey -> grow it + STEP-2 fill
             addregion = QPushButton("Add region to arc…")
             addregion.setToolTip("Append an FF9 region (its own forked campaign) to this chain — the bottom-up "
                                  "fork-a-region-at-a-time loop. Allocates a disjoint id band; links auto-wire at deploy.")
             addregion.clicked.connect(self.on_add_region_to_arc)
             addrow.addWidget(addregion)
-            fillb = QPushButton("Fill entry from forks")
-            fillb.setToolTip("STEP 2: fill the ENTRY member from the forked entry campaign + clear the obsolete "
-                             "link templates. Cross-campaign warps AUTO-WIRE at deploy from the real .eb seams -- "
-                             "no link rows to fill. Run after Fork all. Idempotent.")
-            if self._needs_reconcile():
-                fillb.setObjectName("accent")          # highlight while the ENTRY_MEMBER placeholder remains
-            fillb.clicked.connect(self.on_reconcile_journey)
-            addrow.addWidget(fillb)
+            waiting = self._needs_reconcile()          # the ENTRY_MEMBER placeholder remains
+            if waiting or not all(self._no_fork(r) for r in rooms.values()):
+                fillb = QPushButton("Fill entry from forks")
+                fillb.setToolTip("STEP 2: fill the ENTRY member from the forked entry campaign + clear the obsolete "
+                                 "link templates. Cross-campaign warps AUTO-WIRE at deploy from the real .eb seams "
+                                 "-- no link rows to fill. Run after Fork all. Idempotent.")
+                if waiting:
+                    fillb.setObjectName("accent")
+                fillb.clicked.connect(self.on_reconcile_journey)
+                addrow.addWidget(fillb)
         addrow.addStretch(1)
         self.doc_host_lay.addLayout(addrow)
         if selected_jid is not None:
             self._mount_journey_row_actions(selected_jid)
-        self._mount_fork_panel()                   # Step-1 fork helper (only if the manifest has campaigns)
+        self._mount_fork_panel(rooms)              # Step-1 fork helper (only if the manifest has campaigns)
         box = QPlainTextEdit()
         box.setReadOnly(True)
         try:
@@ -4310,22 +4314,37 @@ class Workspace(QMainWindow):
 
     # ---- Step-1 fork helper (run import-chain per arc, from the journey overview) ----
     def _campaign_forked(self, folder) -> bool:
-        """True if a member campaign has actually been forked (its campaign.toml exists beside the manifest)."""
+        """True if a member campaign is there: forked, or made by hand (its campaign.toml exists beside the
+        manifest)."""
         try:
             return (self.manifest.root / folder / "campaign.toml").is_file()
         except Exception:                          # noqa: BLE001
             return False
 
-    def _mount_fork_panel(self):
-        """The 'Fork the arcs' card: every member campaign with its status (forked / not) + a Fork button that
-        runs its `import-chain` command (parsed from the journeys.toml header playbook) right in the GUI. Shown
-        only when the manifest has campaigns; Fork buttons appear only for arcs whose command is in the header
-        (a reference-arc scaffold, or any journey whose comments carry the playbook)."""
-        folders = []
-        for j in self.manifest.journeys:
-            for f in j.campaigns:
-                if f not in folders:
-                    folders.append(f)
+    def _journey_rooms(self) -> dict:
+        """``{folder: its rooms}`` for every campaign the open journeys.toml names, in its order; None for one
+        that is not there or does not load."""
+        out = {}
+        for folder in (f for j in self.manifest.journeys for f in j.campaigns):
+            if folder not in out:
+                try:
+                    out[folder] = C.load_campaign(self.manifest.root / folder / "campaign.toml").members
+                except Exception:                  # noqa: BLE001
+                    out[folder] = None
+        return out
+
+    @staticmethod
+    def _no_fork(rooms) -> bool:
+        """True for the rooms of a campaign that is there and holds no fork: you make those rooms yourself."""
+        return rooms is not None and not any(m.real_id for m in rooms)
+
+    def _mount_fork_panel(self, rooms):
+        """The card of the member campaigns, each with its status, + a Fork button that runs its `import-chain`
+        command (parsed from the journeys.toml header playbook) right in the GUI. It says 'Fork the arcs' while
+        every one of them is a fork, or has a command in the header (a reference-arc scaffold, or any journey
+        whose comments carry the playbook); a campaign you make yourself is not a fork that is missing. Shown
+        only when the manifest has campaigns. ``rooms``: :meth:`_journey_rooms`."""
+        folders = list(rooms)
         if not folders:
             return
         self._fork_cmds = {}
@@ -4338,14 +4357,21 @@ class Workspace(QMainWindow):
         self._fork_order = folders
         done = [f for f in folders if self._campaign_forked(f)]
         missing_cmds = [f for f in folders if f not in done and f in self._fork_cmds]
+        forks = (all(f in done or f in self._fork_cmds for f in folders)
+                 and not any(self._no_fork(r) for r in rooms.values()))
 
-        box = section(f"Fork the arcs   ({len(done)}/{len(folders)} forked)")
+        box = section(f"Fork the arcs   ({len(done)}/{len(folders)} forked)" if forks else
+                      f"Campaigns   ({len(done)}/{len(folders)} made)")
         gv = box.content_layout
         if len(done) < len(folders):
             hint = QLabel("These campaigns don't exist yet — <b>Step 1</b> is to fork them from their real FF9 "
                           "fields. Click <b>Fork</b> (runs <code>import-chain</code> into a folder beside this "
                           "file; needs UnityPy + your install), or run the commands in a terminal. The lint "
-                          "clears each one as it's forked.")
+                          "clears each one as it's forked." if forks else
+                          "The campaigns marked ○ don't exist yet. Each one goes in a folder of that name beside "
+                          "this file: use <b>New Campaign…</b> for rooms of your own, or fork FF9's rooms with "
+                          f"<code>import-chain</code>{', which <b>Fork</b> runs for you' if missing_cmds else ''} "
+                          "(needs UnityPy + your install).")
             hint.setTextFormat(Qt.TextFormat.RichText)
             hint.setWordWrap(True)
             hint.setProperty("role", "muted")
@@ -4366,7 +4392,8 @@ class Workspace(QMainWindow):
             row.addWidget(tag)
             row.addStretch(1)
             if forked:
-                lbl = QLabel("forked")
+                lbl = QLabel("cannot be read" if rooms[f] is None else "no rooms yet" if not rooms[f] else
+                             "your own rooms" if self._no_fork(rooms[f]) else "forked")
                 lbl.setProperty("role", "muted")
                 row.addWidget(lbl)
             elif pf:
@@ -4375,7 +4402,7 @@ class Workspace(QMainWindow):
                 self._fork_buttons[f] = b
                 row.addWidget(b)
             else:
-                lbl = QLabel("fork manually")
+                lbl = QLabel("not made yet")
                 lbl.setProperty("role", "muted")
                 row.addWidget(lbl)
             gv.addLayout(row)
@@ -4497,6 +4524,8 @@ class Workspace(QMainWindow):
         v = fb.classify(errs, warns, subject=f"Journey lint ({self.journey_name})",
                         clean_headline=f"{self.journey_name} — no problems")
         self._show_problems(v, fb.problems(errs, warns))
+        self._journey_errors = len(errs)           # the first-run line does not call this journey ready
+        self._refresh_spine()
 
     def _open_member_campaign(self, folder):
         """Drill from the journey into one member campaign (the existing single-campaign editor); the journey
@@ -5415,7 +5444,7 @@ class Workspace(QMainWindow):
         scenario = QLineEdit()
         scenario.setPlaceholderText("optional story beat")
         campaigns = QLineEdit()
-        campaigns.setPlaceholderText("dali, dali_outside   (folders you've forked)")
+        campaigns.setPlaceholderText("dali, dali_outside   (campaign folders beside this file)")
         r0 = form.rowCount()
         entry = widgets.id_field(form, "Entry field id", value="4100")
         form.addRow("Scenario", scenario)
@@ -5433,7 +5462,7 @@ class Workspace(QMainWindow):
         multi_rows = range(r0, form.rowCount())
         hub_blurb = widgets.prose("Creates an empty World Hub (just the <code>[hub]</code> menu field). After it "
                                   "opens, use <b>Add journey…</b> to add one menu row per installed slice — each "
-                                  "row warps into a field you've already forked &amp; deployed.")
+                                  "row warps into a field you've already deployed.")
         hub_blurb.setTextFormat(Qt.TextFormat.RichText)
         r0 = form.rowCount()
         form.addRow(hub_blurb)
@@ -12277,7 +12306,20 @@ class Workspace(QMainWindow):
                 return (f"{n} row{'s have' if n != 1 else ' has'} a problem — look at "
                         f"{'them' if n != 1 else 'it'} before you deploy.",
                         [("Show me", lambda m=bad[0][0], k=bad[0][1]: self._show_problem_row(m, k), False)])
-            return ("Your field is ready — press Deploy to put it in your game.",   # forked or not
+            hub = self.manifest if self.manifest is not None and t == str(self.journey_root) else None
+            camp = self.plan if self.plan is not None and t == str(self.campaign_path) else None
+            if hub is not None and self._journey_errors:   # its check runs on open: Problems has the rows
+                n = self._journey_errors
+                return (f"This journey has {n} problem{'s' if n != 1 else ''} — look at "
+                        f"{'them' if n != 1 else 'it'} before you deploy.", [])
+            if (hub is not None and not hub.journeys) or (camp is not None and not camp.members):
+                return ("", [])                         # nothing in it to deploy yet
+            kind = getattr(bd, "kind", "field")
+            if kind == "journey":                       # its Deploy starts on the preview: the tab has the choice
+                return ("Your journey is ready — put it in your game from Build & Deploy.",
+                        [("Open Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy), False)])
+            what = {"campaign": "campaign", "battle": "battle map"}.get(kind, "field")
+            return (f"Your {what} is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])
         return ("", [])                                 # READY (veteran) -- the Deploy button is already right there
 
@@ -12358,7 +12400,7 @@ class Workspace(QMainWindow):
         self._clear_layout(self._spine_btns_lay)
         self._spine_text.setText(guidance)
         for label, cb, primary in actions:
-            b = QPushButton(label)
+            b = QPushButton(label.replace("&", "&&"))      # a single & is a shortcut mark: Qt does not draw it
             if primary:
                 b.setObjectName("accent")
             b.clicked.connect(lambda _=False, c=cb: c())
@@ -12599,7 +12641,8 @@ class Workspace(QMainWindow):
             m = next((mm for mm in self.plan.members if mm.name == name), None)
             if m:
                 ident += [f"field id: {m.new_id}",
-                          self._muted(f"source: real field {m.real_id} · mode: {m.mode}")]
+                          self._muted(f"source: {f'real field {m.real_id}' if m.real_id else 'none (a room you made)'}"
+                                      f" · mode: {m.mode}")]
         elif doc is not None:
             ident.append(f"field id: {(doc.data.get('field') or {}).get('id')}")
         if self.plan is None and name == self._loose and self._loose_parent[0] is not None:
