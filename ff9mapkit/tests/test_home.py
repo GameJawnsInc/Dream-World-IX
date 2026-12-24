@@ -83,7 +83,7 @@ def test_a_story_starts_with_its_card():
     assert (g.party, g.beat, g.away) == ([ZIDANE], 0, 0)
     g.pick("Highgale", "Begin")
     assert (g.at, g.party, g.beat, g.away) == (30100, [FREYA, STEINER], 300, 1)
-    assert g.flags(_flag(1, 5), flags.JOURNEY_START_FLAG) == [1, 0] and g["Global.UInt16[1200]"] == 77
+    assert g.flags(_flag(1, 5)) == [1] and g["Global.UInt16[1200]"] == 77
     assert g.shown[-1] == ("Two knights, one lift.", ["Begin", "Not now"])
 
 
@@ -102,7 +102,7 @@ def test_a_story_goes_on_where_it_was_left():
     g[f"Global.Bit[{_flag(1, 40)}]"] = 1
     g.enter(30102, 7)
     g.enter(HUB, 3)
-    assert (g.beat, g["Global.UInt16[1074]"], g.away, g["Global.Int16[2]"]) == (0, 0, 0, 3)
+    assert (g.party, g.beat, g["Global.UInt16[1074]"], g.away, g["Global.Int16[2]"]) == ([ZIDANE], 0, 0, 0, 3)
     g.pick("Village")
     assert (g.at, g.party, g.beat) == (30200, [ZIDANE, VIVI, GARNET, CUSTOM], 0)
     g.enter(30201, 4)
@@ -113,6 +113,36 @@ def test_a_story_goes_on_where_it_was_left():
     g.enter(HUB)
     g.pick("Village", "Continue")
     assert (g.at, g["Global.Int16[2]"], g.party, g.beat) == (30201, 4, [ZIDANE, VIVI, GARNET, CUSTOM], 0)
+
+
+def test_home_is_as_the_player_left_it():
+    """A hub in the middle of another game: its party, beat and outpost come back, whichever way the story went."""
+    g = Home(HIGHGALE, VILLAGE)
+    g.places, g["Global.UInt16[0]"], g["Global.UInt16[1074]"] = [ZIDANE, None, VIVI, STEINER], 6200, 552
+    at_home = ([ZIDANE, VIVI, STEINER], 6200, 552)
+    g.enter(HUB, 0).pick("Highgale", "Begin")
+    assert (g.party, g.beat, g["Global.UInt16[1074]"]) == ([FREYA, STEINER], 300, 0)
+    g["Global.UInt16[0]"], g["Global.UInt16[1074]"] = 420, 30101
+    for _ in range(2):
+        g.enter(30102, 1).enter(HUB)
+        assert (g.party, g.beat, g["Global.UInt16[1074]"]) == at_home
+        g.places, g["Global.UInt16[0]"], g["Global.UInt16[1074]"] = [VIVI, None, None, None], 6300, 553
+        at_home = ([VIVI], 6300, 553)                                   # life at home goes on
+        g.pick("Highgale", "Continue")
+        assert (g.party, g.beat, g["Global.UInt16[1074]"]) == ([FREYA, STEINER], 420, 30101)
+    g.enter(HUB, home.END_ENTRANCE)
+    assert (g.party, g.beat, g["Global.UInt16[1074]"]) == at_home
+    g.enter(HUB)                                                        # and out of the door and in again
+    assert (g.party, g.beat, g["Global.UInt16[1074]"]) == at_home
+
+
+def test_a_story_that_is_not_in_the_file_any_more():
+    """Its row was taken out while the player was in it: home is still home."""
+    g = Home(HIGHGALE, VILLAGE).new_game().pick("Village")
+    kept = bytes(g.save)
+    g.rooms[HUB] = home.arrival_body((HIGHGALE,))
+    g.enter(HUB)
+    assert (g.party, g.away) == ([ZIDANE], 0) and g.save[4:home.CURRENT_BYTE] == kept[4:home.CURRENT_BYTE]
 
 
 def test_a_story_that_names_nobody_starts_with_zidane():
@@ -208,6 +238,8 @@ def test_a_story_played_without_its_hub():
 def test_a_room_visited_from_the_hub_by_the_debug_menu():
     """Not recorded, and no reason to start a story that is under way."""
     g = Home(HIGHGALE, VILLAGE).new_game()
+    g.enter(30100)
+    assert (g.party, g.beat, g.flags(_flag(1, 5))) == ([ZIDANE], 0, [0])
     g.enter(30202)
     g.enter(HUB)
     assert g.place(VILLAGE) == {"room": 0, "entrance": 0, "under_way": 0, "finished": 0}
@@ -225,10 +257,18 @@ def test_new_game_past_the_hub_can_still_go_home():
     assert (g.party, g.beat, g.away) == ([FREYA, STEINER], 300, 1)
     g.enter(30101, 5)
     g.enter(HUB)
+    assert (g.party, g.beat) == ([ZIDANE], 0)
     g.pick("Village")
     g.enter(HUB)
     g.pick("Highgale", "Continue")
     assert (g.at, g["Global.Int16[2]"], g.party, g.beat) == (30101, 5, [FREYA, STEINER], 300)
+
+
+def test_new_game_past_the_hub_remembers_who_set_out():
+    g = Home(HIGHGALE, adopt=HIGHGALE)
+    g.places = [VIVI, None, None, None]                                 # another mod's New Game
+    g.new_game(30100).enter(HUB)
+    assert g.party == [VIVI]
 
 
 def test_a_room_that_was_taken_out_leads_to_the_first_one():
@@ -271,16 +311,16 @@ def test_the_flags_a_start_clears():
 def test_where_the_records_lie():
     """Below the lane the kit keeps for itself, the first story's highest: a story more at the end moves none."""
     assert home.CURRENT_BYTE * 8 + 8 == flags.KIT_STANDING_FLOOR == home.floor(0)
-    taken = [set(range(r.base, r.base + home.RECORD_SIZE)) for r in map(home.Record, range(1, home.MAX_STORIES + 1))]
-    assert len(set().union(*taken)) == home.RECORD_SIZE * home.MAX_STORIES
+    taken = [set(range(r.base, r.base + home.RECORD_SIZE)) for r in map(home.Record, range(home.MAX_STORIES + 1))]
+    assert len(set().union(*taken)) == home.RECORD_SIZE * (home.MAX_STORIES + 1) and home.HOME == home.Record(0)
     assert max(taken[0]) == home.CURRENT_BYTE - 1 and min(taken[-1]) * 8 >= flags.FIRST_SAFE_FLAG
-    assert home.floor(2) == min(taken[1]) * 8 and home.MAX_STORIES < home.AWAY
-    with pytest.raises(ValueError, match="53 stories"):
+    assert home.floor(2) == min(taken[2]) * 8 and home.MAX_STORIES < home.AWAY
+    with pytest.raises(ValueError, match="52 stories"):
         home.floor(home.MAX_STORIES + 1)
     rec = home.Record(3)
     fields = [(rec.under_way // 8, 1), (rec.room, 2), (rec.entrance, 2), (rec.party, 4), (rec.beat, 2), (rec.outpost, 2)]
     used = [b for at, n in fields for b in range(at, at + n)]
-    assert len(used) == len(set(used)) and set(used) <= taken[2] and rec.finished // 8 == rec.base
+    assert len(used) == len(set(used)) and set(used) <= taken[3] and rec.finished // 8 == rec.base
 
 
 def test_the_flag_page_names_the_records():

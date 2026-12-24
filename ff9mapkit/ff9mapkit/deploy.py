@@ -1044,7 +1044,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                              journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
-                             allow_reflow=allow_reflow)
+                             adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1212,7 +1212,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                              journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
-                             allow_reflow=allow_reflow)
+                             adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None

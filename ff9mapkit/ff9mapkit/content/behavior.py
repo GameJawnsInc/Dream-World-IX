@@ -1657,6 +1657,11 @@ def persist_seed_block(name: str, tid: int, values) -> bytes:
         label(keep)])
 
 
+def persist_forget(tid: int) -> bytes:
+    """Empty the guard of persistent table ``tid``, so that the next room which declares it seeds it anew."""
+    return _stmt(f"{_cnum(tid + PERSIST_GUARD_OFFSET)} B_VECTOR_SIZE const(0) B_LET")
+
+
 def _set_flag(idx: int, v: int) -> bytes:
     return _stmt(f"Global.Bit[{idx}] const({v}) B_LET")
 

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
 
 from . import chain
@@ -72,6 +72,8 @@ class CampaignPlan:
     verbatim: bool = False                       # forked with --verbatim: every member ships its donor's WHOLE
     #                                              .eb, so a story-conditional stacked door is carried + resolved
     #                                              by the engine at runtime (NOT re-authored from [[edge]]s).
+    journey: "dict | None" = None                # [journey]: the story that starts in this campaign, as written
+    #                                              (journeystart.read_card). None = no story starts here
     root: "Path | None" = field(default=None, compare=False, repr=False)   # the folder its campaign.toml is in, once it
     #                                              has one: where the rooms' own files are read from (room_ways)
 
@@ -378,7 +380,9 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
         entry_name = prior_plan.entry_name
     plan = CampaignPlan(name=name, mod_folder=mod_folder, id_base=id_base, flag_base=flag_base,
                         flags_per_field=flags_per_field, entry_name=entry_name,
-                        entry_entrance=entry_entrance, members=members, edges=edges, seams=seams)
+                        entry_entrance=entry_entrance, members=members, edges=edges, seams=seams,
+                        flags=list(prior_plan.flags) if prior_plan else [],      # written by hand: no walk finds them
+                        journey=prior_plan.journey if prior_plan else None)
     plan.stable_ids = bool(prior_plan)    # transient: re-fork reused the prior donor->id+name map
     plan.reused_ids = sorted(r for r in members_ids if prior and r in prior)   # re-discovered, frozen id
     plan.appended_ids = sorted(r for r in members_ids if not (prior and r in prior))  # net-new this fork
@@ -421,6 +425,10 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
          f"entry_entrance  = {plan.entry_entrance}"]
     if plan.verbatim:                             # verbatim members ship the donor .eb whole -> story-conditional
         L.append("verbatim        = true   # every member ships its donor's whole .eb (real logic + real doors)")
+    if plan.journey is not None:
+        from .editor.model import _fmt_key, _fmt_value
+        L += ["", "# The story that starts here, in entry_field: how it begins, and what a hub shows for it (docs/JOURNEYS.md).",
+              "[journey]", *(f"{_fmt_key(k)} = {_fmt_value(v)}" for k, v in plan.journey.items())]
     L += ["",
           "# Members id-sorted. Fresh fork: id = id_base + BFS-index. Stable re-fork (--out had a prior",
           "# campaign.toml): a re-discovered donor keeps its prior id+name; net-new donors append above the max."]
@@ -482,7 +490,10 @@ def load_campaign(path) -> CampaignPlan:
     if "campaign" not in data:
         raise CampaignError(f"{path}: not a campaign manifest (no [campaign] table)")
     _upgrade_format(data, "campaign", where=Path(path).name, error=CampaignError)
-    c = data["campaign"]
+    c, card = data["campaign"], data.get("journey")
+    if card is not None and not isinstance(card, dict):
+        raise CampaignError(f"{path}: [[journey]] is written with two brackets. Write [journey]: one story starts in a "
+                            f"campaign.")
     members = [Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"],
                       mode=f.get("mode", "borrow"), src_area=0, folder="",
                       toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)))
@@ -492,7 +503,7 @@ def load_campaign(path) -> CampaignPlan:
         id_base=int(c.get("id_base", 4000)), flag_base=int(c.get("flag_base", FIRST_SAFE_FLAG)),
         flags_per_field=int(c.get("flags_per_field", 64)), entry_name=c.get("entry_field", ""),
         entry_entrance=int(c.get("entry_entrance", 0)), members=members,
-        verbatim=bool(c.get("verbatim", False)), root=Path(path).parent,
+        verbatim=bool(c.get("verbatim", False)), root=Path(path).parent, journey=card,
         flags=list(data.get("flag", [])),
         edges=[{"frm": e["from"], "to": e["to"], "entrance": int(e.get("entrance", 0)),
                 # the explicit marker (new) OR a legacy gated_by placeholder (back-compat with older forks)
@@ -571,23 +582,29 @@ def _remap_text_blocks(projects, base: int) -> dict:
     return remap
 
 
-def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict):
+def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, place=None):
     """The ``i``-th member as its build reads it (:class:`ff9mapkit.build.FieldProject`): it gates by shared flag NAME,
     and has a once-flag base of its own so that its auto event/cutscene/choice flags can't alias a sibling's (the
     per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed by build._FlagAlloc; lint_campaign
     asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
     build.validate REQUIRES every chest to pin a DEFINED safe-band flag, a named [[flag]] or index; campaign members
-    share the flag NAME space, so name it.)"""
+    share the flag NAME space, so name it.) ``place`` = what the room is to the campaign's story (:func:`_place`)."""
     from .build import FieldProject
-    proj = FieldProject.load(toml_path, flag_names=flag_names)
+    proj = FieldProject.load(toml_path, flag_names=flag_names, home=place)
     proj.flag_base = plan.flag_base + i * plan.flags_per_field
     proj.flags_per_field = plan.flags_per_field         # the overflow guard's per-member block width
     return proj
 
 
+def _place(plan: CampaignPlan, manifest_dir, joined, room_id: int, *, adopt=False):
+    """What a room of this campaign is to its story and to the hub it is offered at (:class:`ff9mapkit.home.Place`)."""
+    from .journey import alone_place
+    return joined.place(room_id, adopt=adopt) if joined else alone_place(plan, manifest_dir, room_id)
+
+
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
                    flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, joined=None,
-                   allow_reflow=False, newgame=False, game=None) -> dict:
+                   adopt=False, allow_reflow=False, newgame=False, game=None) -> dict:
     """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
     ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
     Does NOT deploy (P4). ``out`` defaults to ``<campaign-dir>/dist``.
@@ -611,14 +628,20 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     that room: through the hub, the pick sets it before the room loads. ``None`` -> the room sets nothing.
 
     ``joined``: the journey this campaign is built for (:class:`ff9mapkit.journey.Joined`): its rooms may lead into the
-    journey's other campaigns, and gate on its flags by name. ``None`` -> a ``journeys.toml`` beside it is looked up."""
+    journey's other campaigns, and gate on its flags by name. ``None`` -> a ``journeys.toml`` beside it is looked up. A
+    campaign that is in a STORY of that file gets the file's flag window and text blocks also then: the player's save
+    holds that story, whichever command built it.
+
+    ``adopt``: New Game goes straight into the first room of that story, and the hub is installed too."""
     from .build import build_mod
     campaign_path = Path(campaign_path)
     manifest_dir = campaign_path.parent
     plan = load_campaign(campaign_path)
+    joined = joined or _journey_of(plan, manifest_dir)
+    if flag_base is None and joined and joined.numbers:
+        flag_base, text_block_base = joined.numbers
     if flag_base is not None:                              # journey-assigned disjoint flag window
         plan.flag_base = int(flag_base)
-    joined = joined or _journey_of(plan, manifest_dir)
     lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, joined=joined)
     if lint_errors:
         raise CampaignError("campaign lint failed:\n  - " + "\n  - ".join(lint_errors))
@@ -636,7 +659,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
             raise CampaignError(
                 f"member {m.name} needs in-game art before build: export it once (Memoria.ini [Export] "
                 f"Field=1) + re-fork --editable, or pass --allow-artless to build it with no background.")
-        proj = _member_project(plan, i, toml_path, campaign_names)
+        proj = _member_project(plan, i, toml_path, campaign_names, _place(plan, manifest_dir, joined, m.new_id, adopt=adopt))
         # Do NOT override text_block to a per-member id. The FieldScene textid (6th DictionaryPatch token)
         # MUST already be a key in FF9DBAll.MesDB, or DataPatchers SKIPS the whole scene registration
         # (DataPatchers.cs:392-395 `if (!MesDB.ContainsKey(mesID)) continue;` -- verified in-game: textid
@@ -1009,6 +1032,11 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     manifest_dir = Path(manifest_dir)
     if joined is None and not in_journey:
         joined = _journey_of(plan, manifest_dir)
+    if not in_journey and joined and joined.numbers:     # in a story: the file's numbers, as its build takes them
+        plan = replace(plan, flag_base=joined.numbers[0])
+    records = joined.ceiling if joined else KIT_STANDING_FLOOR     # from here up, a hub keeps the places in its stories
+    kept = (f"in the {records}-{KIT_STANDING_FLOOR - 1} where the hub of {joined.where} keeps the player's place in each "
+            f"story" if joined else "")
     errors, warnings = [], []
     names = {m.name for m in plan.members}
 
@@ -1049,7 +1077,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                           f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- set "
                           f"[campaign] flag_base = {FIRST_SAFE_FLAG}.")
-        if hi >= KIT_STANDING_FLOOR:
+        if records <= hi < KIT_STANDING_FLOOR and not in_journey:
+            errors.append(f"member {m.name}: flag block {lo}-{hi} ends {kept}. A smaller [campaign] flags_per_field "
+                          f"needs fewer numbers.")
+        elif hi >= KIT_STANDING_FLOOR:
             cap = (KIT_STANDING_FLOOR - plan.flag_base) // K
             errors.append(f"member {m.name}: flag block {lo}-{hi} crosses the kit-standing floor "
                           f"{KIT_STANDING_FLOOR} (the safe-band partition: bits above it belong to the "
@@ -1066,6 +1097,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if plan.flag_base <= idx <= block_hi:
             errors.append(f"shared flag {nm!r} (index {idx}) falls inside the per-member auto-flag blocks "
                           f"[{plan.flag_base}, {block_hi}] -- put shared flags ABOVE them (>= {block_hi + 1}).")
+        elif records <= idx < KIT_STANDING_FLOOR:
+            errors.append(f"shared flag {nm!r} (index {idx}) is {kept}. Give it a number below {records}.")
         elif idx >= KIT_STANDING_FLOOR:
             errors.append(f"shared flag {nm!r} (index {idx}) sits at/above the kit-standing floor "
                           f"{KIT_STANDING_FLOOR} -- the campaign lane is [{FIRST_SAFE_FLAG}, "
@@ -1157,6 +1190,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                               f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                               f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- use "
                               f"an index in [{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
+            elif records <= idx < KIT_STANDING_FLOOR:
+                errors.append(f"member {m.name}: explicit flag {idx} is {kept}. Give it a number below {records}.")
             elif idx >= FIRST_SAFE_FLAG and idx >= CHOICE_SCRATCH_FLOOR:
                 warnings.append(f"member {m.name}: explicit flag {idx} is at/above the choice-scratch floor "
                                 f"{CHOICE_SCRATCH_FLOOR} (engine-owned) -- pick a lower index.")
@@ -1881,8 +1916,8 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         (``workspace/shell.py`` _new_campaign) while the library did not, so any non-GUI caller could still
         clobber; this moves it under all of them. ``CampaignError`` is a ``ValueError``, so callers already
         catching ValueError keep working.
-      * ``"preserve"`` -- carry the prior manifest's AUTHORED state forward: [[flag]] rows, [[seam]] rows,
-        flag_base, flags_per_field, verbatim, and the entry. Members/edges are NOT carried (a caller asking
+      * ``"preserve"`` -- carry the prior manifest's AUTHORED state forward: [[flag]] rows, [[seam]] rows, the
+        [journey] card, flag_base, flags_per_field, verbatim, and the entry. Members/edges are NOT carried (a caller asking
         for a new campaign is rebuilding those), and ``flag_base``/``flags_per_field`` arguments are ignored
         in favour of the prior's -- preserving an allocation the author may have tuned is the entire point.
       * ``"replace"`` -- the historical blind overwrite, now only on explicit request.
@@ -1911,6 +1946,7 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         plan.flag_base = prior.flag_base
         plan.flags_per_field = prior.flags_per_field
         plan.flags = list(prior.flags)
+        plan.journey = prior.journey
         plan.seams = list(prior.seams)
         plan.verbatim = prior.verbatim
         plan.entry_name = prior.entry_name           # add_field only claims the entry when none is set

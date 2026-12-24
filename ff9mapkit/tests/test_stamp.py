@@ -9,10 +9,11 @@ able to detect it. The stamp is the missing baseline.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace as NS
 
 import pytest
 
-from ff9mapkit import stamp
+from ff9mapkit import home, stamp
 
 
 class _P:
@@ -183,6 +184,24 @@ def test_flags_per_field_change_moves_every_later_window(tmp_path):
     new = _stamp([_P("A", 6000, flag_base=8712, width=64), _P("B", 6001, flag_base=8776, width=64)])
     d = stamp.diff(old, new)
     assert d.blocking and len(d.moved_flags) == 2
+
+
+def test_a_story_that_changed_rows_blocks(tmp_path):
+    """The hub keeps the player's place in a story under the row's number: rows that change places swap those places in
+    every save. A new context does not explain it, and it is said once for the story, not once per room."""
+    def rooms(row, hub=4500):
+        story = home.Story(row, "s", "S", 6000)
+        return [NS(**vars(_P(nm, 6000 + i, flag_base=8712 + 64 * i)), home=home.Place(hub, (story,), story))
+                for i, nm in enumerate("AB")]
+    old, new = _stamp(rooms(1)), _stamp(rooms(2), context="journey")
+    assert [m["story"] for m in old["members"]] == [1, 1]
+    d = stamp.diff(old, new)
+    assert d.blocking and d.changed and d.moved_story == [("A", 1, 2), ("B", 1, 2)]
+    assert d.refusal().count("its story is row 2 of the journeys file now, and was row 1") == 1
+    assert "2 of 2 members changed" in d.render()
+    assert not stamp.diff(old, _stamp(rooms(1))).changed
+    without = _stamp(rooms(2, hub=None))                       # played without a hub: no place is kept
+    assert "story" not in without["members"][0] and not stamp.diff(old, without).blocking
 
 
 # ---- reported but NOT blocking -----------------------------------------------------------

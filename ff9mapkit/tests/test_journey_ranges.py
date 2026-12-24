@@ -21,7 +21,7 @@ F, T = FIRST_SAFE_FLAG, journey.TEXT_BLOCK_BASE
 
 def _laid_out(*journeys, **rooms):
     """``{campaign: (first flag, first block)}`` for journeys written as ``"a b"``, and rooms per campaign."""
-    js = [NS(campaigns=j.split()) for j in journeys]
+    js = [NS(campaigns=j.split(), card=None, number=i + 1) for i, j in enumerate(journeys)]
     plans = {f: (NS(members=[None] * n, flags_per_field=64), None) for f, n in rooms.items()}
     flags, blocks = journey._flag_windows(js, plans), journey._text_block_windows(js, plans)
     for f, (lo, hi, _k) in flags.items():

@@ -271,10 +271,10 @@ NAMED_WORDS = [
 # Specific named bits are listed BEFORE the broad band they sit inside, so bit_region() resolves the
 # precise name first (e.g. bit 815 -> "mognet_central_discovered", not the broad "worldmap_unlocks").
 BIT_REGIONS = [
-    BitRegion("home_hub_records", HOME_CURRENT_BYTE * 8 - 8 * HOME_RECORD_SIZE * 8, HOME_CURRENT_BYTE * 8 + 7,
+    BitRegion("home_hub_records", HOME_CURRENT_BYTE * 8 - 9 * HOME_RECORD_SIZE * 8, HOME_CURRENT_BYTE * 8 + 7,
               "In a hub the player can come back to: which story they are in (byte 1832) and, below it, "
-              "14 bytes per story with its room, entrance, party, story beat and outpost (the first eight "
-              "stories' are named here). In a file without such stories these are ordinary campaign flags, "
+              "14 bytes for home and per story with the room, entrance, party, story beat and outpost (home's "
+              "and the first eight stories' are named here). In a file without such stories these are ordinary campaign flags, "
               "so the region is not reserved: the journey check keeps the two apart.", False, "a",
               "home.py Record"),
     BitRegion("kit_auto_once_bands", AUTO_EVENT_BASE, AUTO_ATE_BASE + AUTO_BAND_WIDTH - 1,

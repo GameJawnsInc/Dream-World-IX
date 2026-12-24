@@ -1,6 +1,6 @@
 """The hub as a HOME: one save holds every story of a hub, and the player can go home and come back.
 
-A story is a ``[[journey]]`` row of ``journeys.toml`` that names its campaigns and no ``entry`` (:mod:`ff9mapkit.journey`):
+A story is a ``[[journey]]`` row of ``journeys.toml`` that names its campaigns and no ``entry`` (:class:`ff9mapkit.journey.Home`):
 how it starts is written in its campaign (:class:`Card`). Leaving one story for another needs a memory of each, so every
 story has a RECORD of :data:`RECORD_SIZE` bytes in the save:
 
@@ -20,13 +20,16 @@ and one byte (:data:`CURRENT_BYTE`) says which story the player is in: its numbe
 HUB SETS IT, and every room of a story looks at it before it does anything. So the same built room is right in a campaign
 that is installed without its hub: the byte is 0 there, nothing is recorded, and no door leads to a hub that is not there.
 
+Home has a record as well (:data:`HOME`): the party, the beat and the outpost the player set out with, which they get
+back when they come home. So a hub may stand anywhere, also in the middle of another game.
+
 Stories never share their flags (:func:`ff9mapkit.journey._flag_windows`), so those stay where they are. What does not
 come apart is what the game keeps once per save: levels, items, gil, and who has ever joined. A slice of the real game
 runs on the GAME's flags, and those are one set for all: such a story starts from the beginning at every pick
 (``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`).
 
-The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, the first story's
-highest: a file gains stories at its end without moving the others. They are taken only by a file that has such stories
+The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, home's highest and the
+first story's next: a file gains stories at its end without moving the others. They are taken only by a file that has such stories
 (:func:`floor`); a file without any may fill the lane to the top, and one long real-game campaign does.
 
 This module is the record and the script pieces that read and write it. Pure: ids and numbers in, bytes out.
@@ -38,14 +41,15 @@ from dataclasses import dataclass, field
 
 from . import flags as _flags
 from .battle.deathrules import OUTPOST_BYTE
-from .content import choice as _choice, event as _event, party as _party, region as _region, startup as _startup
+from .content import behavior as _behavior, choice as _choice, event as _event, party as _party, region as _region
+from .content import startup as _startup
 from .eb import exprasm as _exprasm, opcodes
 
 CURRENT_BYTE = _flags.HOME_CURRENT_BYTE          # which story the player is in: its number + AWAY, or 0 at home
 AWAY = 0x80
 AWAY_FLAG = CURRENT_BYTE * 8 + 7                 # the same bit as a story flag: "this story was started at the hub"
 RECORD_SIZE = _flags.HOME_RECORD_SIZE
-MAX_STORIES = (CURRENT_BYTE - _flags.FIRST_SAFE_FLAG // 8) // RECORD_SIZE
+MAX_STORIES = (CURRENT_BYTE - _flags.FIRST_SAFE_FLAG // 8) // RECORD_SIZE - 1
 NOBODY = 255                                     # an empty place in the party, as a byte
 
 # The way home of a story that has ENDED is an arrival by entrance `this + the author's own`: one number that every kind
@@ -61,12 +65,12 @@ GAME_FLAGS = (32, _flags.MOGNET_LOCK_LO - 1)
 
 @dataclass(frozen=True)
 class Record:
-    """Where one story's record lies in the save. ``number`` counts from 1, in the order of the file."""
+    """Where one story's record lies in the save. ``number`` counts from 1, in the order of the file; 0 is home's."""
     number: int
 
     @property
     def base(self) -> int:
-        return CURRENT_BYTE - RECORD_SIZE * self.number
+        return CURRENT_BYTE - RECORD_SIZE * (self.number + 1)
 
     @property
     def under_way(self) -> int:
@@ -102,6 +106,9 @@ class Record:
     def here(self) -> int:
         """What :data:`CURRENT_BYTE` holds while the player is in this story."""
         return AWAY | self.number
+
+
+HOME = Record(0)                                 # who walks through the hub, and the beat and the outpost there
 
 
 def floor(stories: int) -> int:
@@ -147,10 +154,12 @@ class Story:
 
 @dataclass(frozen=True)
 class Clears:
-    """The story flags a start puts back to 0: whole ``spans`` of them (``(first, last)``, the campaigns' windows) and
-    single ``bits`` (numbers a room names itself)."""
+    """What a start puts back: whole ``spans`` of story flags (``(first, last)``, the campaigns' windows), single
+    ``bits`` (numbers a room names itself), and the saved ``tables`` its rooms keep (``[[behavior.table]] persist``, by
+    id), which fill themselves with their first values again."""
     spans: tuple = ()
     bits: tuple = ()
+    tables: tuple = ()
 
     def all_bits(self) -> list:
         return sorted({b for lo, hi in self.spans for b in range(lo, hi + 1)} | set(self.bits))
@@ -158,18 +167,14 @@ class Clears:
 
 @dataclass(frozen=True)
 class Place:
-    """What one room's build knows of the home hub. ``None`` in its stead = a room built by itself: it has no hub."""
-    hub: int                         # the hub's field id
+    """What one room's build knows of its story and of the home hub. ``None`` in its stead = a room of no story."""
+    hub: "int | None"                # the hub's field id. None: the story's campaign is played by itself, no hub lists it
     stories: tuple = ()              # every Story of the hub, in its order
     story: "Story | None" = None     # the one this room is in; None for the hub room itself, and for a room of none
     first: bool = False              # the room the story starts in: it applies the card
     adopt: bool = False              # New Game goes straight into this room, with the hub installed beside it: the story
     #                                  counts as picked there, so the player can go home from it like from any other
     texts: dict = field(default_factory=dict, compare=False)   # the words of the menu and the way home (:data:`WORDS`)
-
-    @property
-    def is_hub(self) -> bool:
-        return self.story is None and bool(self.stories)
 
 
 # ---------------------------------------------------------------- the pieces
@@ -215,11 +220,12 @@ def give_back_body(rec: Record) -> bytes:
 
 
 def clear_body(clears: "Clears | None") -> bytes:
-    """Put those story flags back to 0: two bytes at a time, then one, and bit by bit only where a byte is shared with
-    a flag that is not to be touched."""
+    """Put those back. The story flags two bytes at a time, then one, and bit by bit only where a byte is shared with a
+    flag that is not to be touched."""
     bits = set(clears.all_bits()) if clears else set()
     whole = [b for b in sorted({b >> 3 for b in bits}) if all(b * 8 + k in bits for k in range(8))]
-    out, taken = b"", set()
+    out = b"".join(_behavior.persist_forget(t) for t in (clears.tables if clears else ()))
+    taken = set()
     for b in whole:
         if b in taken:
             continue
@@ -232,11 +238,13 @@ def clear_body(clears: "Clears | None") -> bytes:
     return out + b"".join(_region.set_var(_region.GLOB_BOOL, f, 0) for f in sorted(bits) if f >> 3 not in taken)
 
 
+def card_body(card: Card) -> bytes:
+    return whole_party(card.party) + _startup.startup_body(card.flags, card.scenario, card.words)
+
+
 def start_body(story: Story) -> bytes:
-    """The story from its beginning: what a run before this one left is cleared, then the card."""
-    card = story.card
-    return (clear_body(story.clears) + whole_party(card.party)
-            + _startup.startup_body(card.flags, card.scenario, card.words))
+    """The story from its beginning: what a run before this one left is cleared, then the card. No outpost yet."""
+    return (clear_body(story.clears) + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0) + card_body(story.card))
 
 
 def id_ranges(ids) -> tuple:
@@ -254,26 +262,24 @@ def _in(rec: Record) -> bytes:
     return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
 
 
-def _at_home() -> bytes:
-    return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, 0)
-
-
 # ---------------------------------------------------------------- a room of a story
 def room_body(place: Place, room_id: int) -> bytes:
     """The very top of Main_Init, in every room of a story: remember that the player is here. In the first room it also
-    starts the story when the hub asks for that, and once per save when the player gets there without the hub."""
+    starts the story when the hub asks for that, and once per save when the player gets there without the hub: a New Game
+    straight into it, so there is nothing yet to clear. A room built at an id that is not the story's (a test slot) gets
+    nothing: it would be recorded as the place to come back to."""
     story = place.story
-    if story is None:
+    if story is None or not story.has_room(room_id):
         return b""
+    if place.hub is None:
+        return _startup.once_body(card_body(story.card), _flags.JOURNEY_START_FLAG) if place.first else b""
     rec, out = story.record, b""
     if place.first:
-        alone = start_body(story)
+        alone = card_body(story.card)
         if place.adopt:                              # the hub is there, New Game only went past it
-            alone += (_region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
-                      + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
-        out += _region.if_block(_at_home(), _region.if_block(             # a story under way is not wiped by a warp of
-            _region.cond_not(_region.GLOB_BOOL, rec.under_way),           # the debug menu from the hub
-            _startup.once_body(alone, _flags.JOURNEY_START_FLAG)))
+            alone = (keep_body(HOME) + alone + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
+                     + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+        out += _startup.once_body(alone, _flags.JOURNEY_START_FLAG)
     here = b""
     if place.first:
         here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way),
@@ -286,7 +292,9 @@ def room_body(place: Place, room_id: int) -> bytes:
 # ---------------------------------------------------------------- the hub
 def arrival_body(stories) -> bytes:
     """The very top of the hub's Main_Init: put away the story the player comes from, whichever way they came (a door, a
-    save point, its ending, a warp of the debug menu), and be at home: no story, no beat, no outpost."""
+    save point, its ending, a warp of the debug menu), and be who they were at home. The same goes into every room that
+    offers the stories. A save that has been here starts its stories here, so a first room it reaches in another way
+    applies no card any more (:func:`room_body`): that way has said how it starts."""
     ended = _region.cond_cmp(_region.GLOB_INT16, _region.FIELD_ENTRANCE_IDX, END_ENTRANCE, ">=")
     out = b""
     for s in stories:
@@ -294,9 +302,9 @@ def arrival_body(stories) -> bytes:
             ended, _region.set_var(_region.GLOB_BOOL, s.record.finished, 1)))
     entrance = f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"
     return (out + _region.if_block(ended, _set(entrance, entrance, f"const({END_ENTRANCE})", "B_MINUS"))
-            + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0)
-            + _region.set_var(_region.GLOB_UINT16, _startup.SCENARIO_BYTE, 0)
-            + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0))
+            + _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, AWAY_FLAG),
+                               give_back_body(HOME) + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0))
+            + _region.set_var(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG, 1))
 
 
 def _fade_out() -> bytes:
@@ -305,7 +313,7 @@ def _fade_out() -> bytes:
 
 def begin_body(story: Story) -> bytes:
     """Go to the story's first room and let it start: the first time, and again."""
-    return (_region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
+    return (keep_body(HOME) + _region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, story.record.here)
             + _event.warp(story.entry, story.entrance, fade=True))
 
@@ -324,7 +332,8 @@ def continue_body(story: Story) -> bytes:
     rec = story.record
     back = _region.if_block(_gone(story), _region.set_var(_region.GLOB_UINT16, rec.room, story.entry)
                             + _region.set_var(_region.GLOB_INT16, rec.entrance, story.entrance)) if story.rooms else b""
-    return (_fade_out() + back + give_back_body(rec) + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
+    return (_fade_out() + back + keep_body(HOME) + give_back_body(rec)
+            + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
             + _set(f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]", f"Global.Int16[{rec.entrance}]")
             + opcodes.run_sound_code(*_event.WARP_SOUND) + _region.field_to_var(_region.GLOB_UINT16, rec.room))
 

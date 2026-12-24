@@ -18,6 +18,18 @@ WHY ONE MODULE. Two readers parsed this file. gen-hub's kept the row's keys and 
 the table and dropped four of the row's keys. So the same file gave a different hub depending on the command, and the
 state that was lost was lost without a word. Both routes now read here, and a key nothing reads is reported.
 
+A campaign can say it ITSELF, in its campaign.toml, and then the row only names the campaigns (:class:`Card`)::
+
+    [journey]                                         # the story that starts in this campaign's entry_field
+    name     = "Highgale Heights"                     # its row in the hub's menu (default: the campaign's name)
+    blurb    = "Two knights and a very old lift."     # shown before it begins
+    party    = ["freya", "steiner"]                   # the WHOLE party (default: Zidane alone)
+    scenario = 0
+    flags    = [{ flag = "lift_down", value = 1 }]
+    words    = [{ byte = 1200, value = 5 }]
+    resume     = true                                 # the hub remembers where the player left it
+    start_over = true                                 # ... and offers to begin it again
+
 Pure: no game install, no file access. :mod:`ff9mapkit.hub` and :mod:`ff9mapkit.journey` both import it, so it imports
 neither.
 """
@@ -28,6 +40,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import flags as _flags
+from . import home as _home
 from .content import party as _party
 from .content import startup as _startup
 
@@ -39,9 +52,14 @@ ROW = {"scenario": "set_scenario", "flags": "set_flags", "words": "set_words",
 SEED = {"scenario": "[journey.seed] scenario", "flags": "[journey.seed] flags", "words": "[journey.seed] words",
         "party_add": "[journey.seed] party", "party_remove": "[journey.seed] party"}
 
+CARD = {"scenario": "scenario", "flags": "flags", "words": "words", "party_add": "party", "party_remove": "party"}
+
 #: Every key something reads. A key outside these is a typo or a guess, and it used to vanish.
 ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits", "entrance", *ROW.values())
 SEED_KEYS = ("scenario", "party", "flags", "inventory", "start_inventory", "equipment")
+CARD_KEYS = ("name", "blurb", "party", "scenario", "flags", "words", "resume", "start_over")
+#: ... and those of a row with no ``entry``, whose story starts as its campaign's card says.
+STORY_KEYS = ("id", "campaigns", "link", "seed", "tuning", "exits")
 
 
 @dataclass
@@ -56,6 +74,18 @@ class Start:
     @property
     def is_empty(self) -> bool:
         return self.scenario is None and not (self.flags or self.words or self.party_add or self.party_remove)
+
+
+@dataclass
+class Card:
+    """The ``[journey]`` table of a campaign.toml, as written: how the story that starts there begins. ``start`` has its
+    WHOLE party in ``party_add``. ``None`` for ``resume`` = the table does not say."""
+    name: str = ""
+    blurb: str = ""
+    start: Start = field(default_factory=Start)
+    resume: "bool | None" = None
+    start_over: bool = True
+    unread: list = field(default_factory=list)       # a sentence per key of the table nothing reads
 
 
 def option(start: Start) -> dict:
@@ -113,6 +143,29 @@ def from_seed(seed: dict, what: str, error=ValueError) -> Start:
         flags=_tables(seed.get("flags"), f"{what}: [journey.seed] flags", "{flag = <index or name>, value = 0|1}",
                       error),
         party_add=_names(seed.get("party"), f"{what}: [journey.seed] party", error))
+
+
+def read_card(table: dict, what: str, error=ValueError) -> Card:
+    """The ``[journey]`` table of a campaign.toml. ``what`` = where it is, for a message."""
+    def one(key, kind, called):
+        value = table.get(key)
+        if value is not None and not isinstance(value, kind):
+            raise error(f"{what}: {key} must be {called} (got {value!r})")
+        return value
+    beat = table.get("scenario")
+    try:
+        beat = _flags.resolve_scenario(beat) if isinstance(beat, str) else whole(beat, "scenario")
+    except ValueError as e:
+        raise error(f"{what}: {e}") from None
+    again = one("start_over", bool, "true or false")
+    return Card(
+        name=one("name", str, "text") or "", blurb=one("blurb", str, "text") or "",
+        start=Start(scenario=beat,
+                    flags=_tables(table.get("flags"), f"{what}: flags", "{flag = <index or name>, value = 0|1}", error),
+                    words=_tables(table.get("words"), f"{what}: words", "{byte = <0-2046>, value = <0-65535>}", error),
+                    party_add=_names(table.get("party"), f"{what}: party", error)),
+        resume=one("resume", bool, "true or false"), start_over=True if again is None else again,
+        unread=unread(table, CARD_KEYS, what, other=ROW_KEYS, other_what="on a [[journey]] row"))
 
 
 def join(row: Start, seed: Start) -> Start:
@@ -191,6 +244,19 @@ def resolve(start: Start, *, called=ROW, flag_names=None, custom=None) -> "tuple
     return Start(start.scenario, flags, words, party["party_add"], party["party_remove"]), bad
 
 
+def resolve_card(card: Card, *, flag_names=None, custom=None) -> "tuple[_home.Card, list]":
+    """``card`` as its first room and the hub compile it, and a sentence for every value in it that is wrong."""
+    st, bad = resolve(card.start, called=CARD, flag_names=flag_names, custom=custom)
+    who = [_party.resolve_member(n) for n in st.party_add]
+    if len(who) > 4:
+        bad.append(f"party: four people walk together at most (got {len(who)})")
+    if len(set(who)) < len(who):
+        bad.append("party: it names somebody twice")
+    return _home.Card(party=tuple(who) or (_home.ZIDANE,), scenario=st.scenario or 0,
+                      flags=tuple((r["flag"], r["value"]) for r in st.flags),
+                      words=tuple((r["byte"], r["value"]) for r in st.words)), bad
+
+
 def replaced(start: Start, room: Start) -> list:
     """What of ``start`` does not survive the first room: ``room`` is what that room's own ``[startup]`` / ``[party]``
     writes when it loads, which is after the pick. One phrase per value that ends up different (both RESOLVED)."""
@@ -208,6 +274,13 @@ def replaced(start: Start, room: Start) -> list:
     out += [f"no {name(i, i)} in the party" for i in sorted(in_start["party_add"] & in_room["party_remove"])]
     out += [f"{name(i, i)} in the party" for i in sorted(in_start["party_remove"] & in_room["party_add"])]
     return out
+
+
+def describe_card(card: Card) -> str:
+    """The same line for a card: its party is everybody, so nobody is added or removed."""
+    who = "party " + ", ".join(str(n) for n in card.start.party_add) if card.start.party_add else ""
+    rest = describe(Start(card.start.scenario, card.start.flags, card.start.words))
+    return ", ".join(b for b in (who, rest) if b)
 
 
 def describe(start: Start) -> str:

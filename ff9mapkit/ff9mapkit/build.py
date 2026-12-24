@@ -84,6 +84,7 @@ from . import catalog as _catalog
 from . import eventanim as _eventanim
 from . import fileformat as _fileformat     # the format = N line: a newer file is refused, an older one upgraded
 from . import flags as _flags
+from . import home as _home
 from . import items as _items
 from . import itemstats as _itemstats
 from .content import itemdata as _itemdata
@@ -385,6 +386,8 @@ def _desugar_ferries(raw: dict) -> None:
 # Identity (None) in production -- see fieldschema.py.
 _load_instrument = None
 
+_FROM_THE_FILES = object()                         # FieldProject.place: nobody has said, look
+
 
 @dataclass
 class FieldProject:
@@ -401,9 +404,20 @@ class FieldProject:
     # The authored file this project was loaded from (None when constructed from a dict, as tests
     # and generators do). lint_unknown_keys re-reads it to check what the USER typed, pre-merge.
     toml_path: Path | None = None
+    # What this room is to the stories of a hub (home.Place), or None: set by campaign.build_campaign, which knows. A
+    # room that is built by itself reads it from the campaign and journeys files around it, when something asks (home).
+    place: object = _FROM_THE_FILES
+
+    @property
+    def home(self):
+        """:class:`ff9mapkit.home.Place` of this room, or None when no story has to do with it."""
+        if self.place is _FROM_THE_FILES:
+            from .journey import place_of
+            self.place = place_of(self.toml_path, self.field.get("id")) if self.toml_path is not None else None
+        return self.place
 
     @classmethod
-    def load(cls, toml_path, *, flag_names: dict | None = None) -> "FieldProject":
+    def load(cls, toml_path, *, flag_names: dict | None = None, home=_FROM_THE_FILES) -> "FieldProject":
         p = Path(toml_path)
         data = p.read_bytes()
         try:
@@ -433,7 +447,7 @@ class FieldProject:
         # [household] -> [behavior]/[[npc]]/[[prop]]/[[marker]]/[[choice]] (content.household): the sims
         # life sim; owns the behavior table exactly as [siege] does.
         _household.desugar(raw)
-        return cls(raw, p.parent, toml_path=p)
+        return cls(raw, p.parent, toml_path=p, place=home)
 
     # convenience accessors
     @property
@@ -8327,6 +8341,20 @@ def _apply_journey_start(project: FieldProject, eb: bytes) -> bytes:
     return _ebedit.insert_in_function(eb, 0, 0, 0, _startup.once_body(body, _flags.JOURNEY_START_FLAG))
 
 
+def _apply_home(project: FieldProject, eb: bytes) -> bytes:
+    """A room of a story remembers that the player is in it, and the first one starts the story; the hub puts away the
+    story the player comes from (:mod:`ff9mapkit.home`). At the very top of Main_Init, like the start above. A room of
+    no story -> unchanged (byte-identical)."""
+    place = project.home
+    if place is None:
+        return eb
+    body = _home.arrival_body(place.stories) if project.id == place.hub else _home.room_body(place, project.id)
+    if not body:
+        return eb
+    from .eb import edit as _ebedit
+    return _ebedit.insert_in_function(eb, 0, 0, 0, body)
+
+
 def _apply_party(project: FieldProject, eb: bytes, warnings: list | None = None) -> bytes:
     """Prepend the ``[party]`` add/remove sequence to Main_Init (party MEMBERSHIP -- who's in the menu/battle;
     decoupled from who you control). Shared by :func:`build_script` (synthesize) AND the verbatim-`.eb` path in
@@ -13414,6 +13442,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
                 from .content import textcarry as _textcarry
                 suffix = _textcarry.carried_mes_body(carry_plan, lang)
         eb = _apply_journey_start(project, eb)                  # LAST, so it runs FIRST (both paths meet here)
+        eb = _apply_home(project, eb)
         layout.eb_path(lang, f"EVT_{project.name}.eb.bytes").write_bytes(eb)
         mes_parts[lang] = (base, inplace, suffix)
         _shipped_ebs.append(eb)
