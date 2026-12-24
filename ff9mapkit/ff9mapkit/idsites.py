@@ -25,6 +25,8 @@ WHAT IS DELIBERATELY ABSENT is as load-bearing as what is present -- every one o
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 SCALAR = "scalar"            # the whole value is one of OUR field ids
 TABLE_VALUES = "table"       # an INLINE table {<donor real id> = <our fork id>} -- VALUES only
 SECTION_VALUES = "section"   # the same table written long-form as [a.b] -- every row's VALUE is ours
@@ -49,14 +51,21 @@ OUR_ID_SITES = {
     (("gateway_carry", "retarget"), None): SECTION_VALUES,
 }
 
-# The ways out that are no [[gateway]]: (section path, destination key) -> (the key that names the arrival, what to call it).
-ARRIVAL_KEYS = {
-    (("cutscene",), "then_warp"): ("then_entrance", "scene"),
-    (("choice", "options"), "warp"): ("entrance", "menu"),
-    (("ate", "options"), "warp"): ("entrance", "menu"),
-    (("ladder",), "top_field"): ("top_entrance", "ladder"),
-    (("platform",), "warp_to"): ("warp_entrance", "lift"),
+_LATER = (("gateway", "later"), "to")
+
+# What each of those sites is to the player, and the key beside it that names the entrance the party arrives by (None: the
+# row names none, and the party arrives by whatever entrance the last door wrote).
+WAY_NAMES = {
+    (("gateway",), "to"): ("door", "entrance"),
+    _LATER: ("door", "entrance"),                # a row that names none keeps its door's
+    (("ladder",), "top_field"): ("ladder", "top_entrance"),
+    (("choice", "options"), "warp"): ("menu", "entrance"),
+    (("ate", "options"), "warp"): ("menu", "entrance"),
+    (("cutscene",), "then_warp"): ("scene", "then_entrance"),
+    (("platform",), "warp_to"): ("lift", "warp_entrance"),
+    (("gateway_carry",), "retarget"): ("door", None),
 }
+_GATES = ("requires_flag", "requires_flag_clear", "requires_scenario")
 
 # `[field] id` is the member's IDENTITY, not a destination: (e3) compares it to the manifest directly,
 # and a door check would read it as a self-loop.
@@ -72,16 +81,16 @@ def _rows(raw, key):
 
 
 def _tables(raw, path):
-    """``(label, row)`` for every table a site's ``path`` names: the rows of ``[[a]]`` (or the one ``[a]``), and
-    for a two-part path the rows nested in each of them (``[[gateway]] later = [{...}]``, or the same rows
+    """``(label, row, the row it stands in)`` for every table a site's ``path`` names: the rows of ``[[a]]`` (or the one
+    ``[a]``), and for a two-part path the rows nested in each of them (``[[gateway]] later = [{...}]``, or the same rows
     written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row)."""
     head, *rest = path
     single = raw.get(head)
-    out = [(f"[[{head}]]", r) for r in _rows(raw, head)]
+    out = [(f"[[{head}]]", r, {}) for r in _rows(raw, head)]
     if isinstance(single, dict):                   # the same block written as a single [table]
-        out.append((f"[{head}]", single))
+        out.append((f"[{head}]", single, {}))
     for key in rest:
-        out = [(f"{label} {key}", r) for label, row in out for r in _rows(row, key)]
+        out = [(f"{label} {key}", r, row) for label, row, _above in out for r in _rows(row, key)]
     return out
 
 
@@ -89,45 +98,50 @@ def _int(v):
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
 
-def dest_ids(raw) -> list:
-    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id)``.
+def _destinations(raw):
+    """``(label, site, destination id, row, the row it stands in)`` for every id in a member that leads somewhere.
 
-    Excludes the member's own ``[field] id``. Excludes every donor-side key listed in the module
-    docstring. Both the reid rewrite and the (e3) door check are driven from this, so neither can
-    grow a blind spot the other does not have.
-    """
-    out = []
-    for (path, key), kind in OUR_ID_SITES.items():
-        if (path, key) == _IDENTITY:
+    Excludes the member's own ``[field] id``. Excludes every donor-side key listed in the module docstring. The reid
+    rewrite, the (e3) door check and the Map's connections are all driven from this table, so none can grow a blind spot
+    the others do not have."""
+    for site, kind in OUR_ID_SITES.items():
+        if site == _IDENTITY:
             continue
-        block = path[0]
+        path, key = site
         if kind == SCALAR:
-            for label, row in _tables(raw, path):
-                if block == "logic_edit" and row.get("kind") != "field":
+            for label, row, above in _tables(raw, path):
+                if path[0] == "logic_edit" and row.get("kind") != "field":
                     continue                       # `new` is only a field id on a kind="field" row
                 if _int(row.get(key)):
-                    out.append((f"{label} {key}", int(row[key])))
+                    yield f"{label} {key}", site, int(row[key]), row, above
         elif kind == TABLE_VALUES:
-            holders = _rows(raw, block)
-            single = raw.get(block)
-            if isinstance(single, dict):
-                holders = holders + [single]
-            for h in holders:
-                rt = h.get(key)
-                if isinstance(rt, dict):
-                    for dk, dv in rt.items():
-                        if _int(dv):
-                            out.append((f"{block} retarget {dk} ->", int(dv)))
-    return out
+            for _label, row, _above in _tables(raw, path):
+                rt = row.get(key)
+                for dk, dv in rt.items() if isinstance(rt, dict) else ():
+                    if _int(dv):
+                        yield f"{path[0]} retarget {dk} ->", site, int(dv), row, {}
 
 
-def arrivals(raw) -> list:
-    """``(what, destination id, entrance)`` of every scene, menu row, ladder and lift of a member that names where the party
-    comes in. One that names nothing is left out: a scene or a menu row then arrives by whatever entrance the last door wrote."""
+def dest_ids(raw) -> list:
+    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id)``."""
+    return [(label, dest) for label, _site, dest, _row, _above in _destinations(raw)]
+
+
+class Way(NamedTuple):
+    """A way out of a room, as the room's own files say it."""
+    what: str                    # "door", "ladder", "menu", "scene", "lift", or "script" (a forked room's own warp)
+    dest: int                    # the field id it leads to
+    entrance: "int | None"       # the entrance the party arrives by; None = it names none
+    gated: bool                  # it needs a story flag
+
+
+def ways(raw) -> list:
+    """Every :class:`Way` out of a member that names the field it leads to."""
     out = []
-    for (path, key), (ent_key, what) in ARRIVAL_KEYS.items():
-        for _label, row in _tables(raw, path):
-            ent = row.get(ent_key)
-            if _int(row.get(key)) and isinstance(ent, int) and not isinstance(ent, bool):
-                out.append((what, int(row[key]), ent))
+    for _label, site, dest, row, above in _destinations(raw):
+        what, key = WAY_NAMES.get(site, ("script", None))
+        ent = row.get(key, above.get(key) if site == _LATER else None) if key else None
+        if not isinstance(ent, int) or isinstance(ent, bool):
+            ent = 0 if what == "door" and key else None        # a [[gateway]] always writes one
+        out.append(Way(what, dest, ent, site == _LATER or any(k in r for r in (row, above) for k in _GATES)))
     return out

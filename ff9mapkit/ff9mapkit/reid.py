@@ -543,11 +543,21 @@ def _residual_scan(root: Path, rp: ReidPlan) -> list:
     return hits
 
 
+def _doors_from_beside(rp: ReidPlan) -> list:
+    """``campaign/room (old -> new)`` for every way out of a campaign beside this one that leads to an id that moves."""
+    return [f"{folder}/{room} ({dest} -> {rp.remap[dest]})"
+            for folder, plan in _campaign.sibling_campaigns(rp.campaign_path.parent)
+            for room, dest in [(room, w.dest) for room, ways in _campaign.room_ways(plan).items() for w in ways]
+            + [(f"campaign.toml [[seam]] from {s.get('frm')}", s.get("to_real")) for s in plan.seams]
+            if dest in rp.remap]
+
+
 def _followups(plan, rp: ReidPlan) -> list:
     """What reid CANNOT fix, because it lives outside the campaign directory. Being explicit is the point --
     the ids in a deployed folder, a journey manifest and a save file are not this verb's to move."""
     lo, hi = min(rp.remap.values()), max(rp.remap.values())
-    return [
+    beside = _doors_from_beside(rp)
+    return ([f"CHANGE the doors into this campaign that others hold: {', '.join(beside)}."] if beside else []) + [
         f"REDEPLOY -- the live mod folder ({plan.mod_folder}) still registers the OLD ids. The FIRST deploy "
         f"of a new id also needs a game RELAUNCH to register its DictionaryPatch line.",
         "REVERT the old deploy first (tools/scroll_out/revert_deploy.py, or revert_deploy_<id>.py), else the "

@@ -294,29 +294,34 @@ def own_campaigns(root):
           'entry = {{ campaign = "village", field = "GATE" }}\n{link}'
     link = ('  [[journey.link]]\n  from = { campaign = "village", field = "GATE" }\n'
             '  to = { campaign = "cave", field = "MOUTH" }\n')
-    said = []
-    for how in ("door", "seam", "link"):
-        r = root / how
-        campaign(r, "village", 6000, ["GATE"], doors=None if how == "link" else {"GATE": 6100})
+    from test_eblint import _eb
+    said, bad, real = [], False, B.build_script
+    for how in ("a door", "a door and a seam", "a link row"):
+        r = root / how.split()[-1]
+        campaign(r, "village", 6000, ["GATE"], doors=None if "link" in how else {"GATE": 6100})
         campaign(r, "cave", 6100, ["MOUTH"])
-        if how == "seam":
+        if "seam" in how:
             p = r / "village" / "campaign.toml"
             p.write_text(p.read_text(encoding="utf-8") + '\n[[seam]]\nfrom = "GATE"\nto_real = 6100\nkind = "portal"\n',
                          encoding="utf-8")
-        man = journeys(r, row.format(link=link if how == "link" else ""))
-        jerr, jwarn = J.lint_manifest(man)
-        cerr, _cw = C.lint_campaign(C.load_campaign(r / "village" / "campaign.toml"), r / "village")
-        if how == "door":
-            said.append(f"a door: journey lint errors {len(jerr)}, then the build refuses it ({len(cerr)} error)")
-        elif how == "seam":
-            said.append(f"door + seam: builds, journey lint still warns {sum('unreach' in w for w in jwarn)}x unreachable")
-        else:
-            modes = [lk.mode for lk in J.build_deploy_plan(man).links]
-            said.append(f"a link: lint promises a warp ({sum('inject a fresh warp' in w for w in jwarn)}x), plan does {modes}")
-        ok = {"door": not cerr, "seam": not any("unreach" in w for w in jwarn),
-              "link": how != "link" or "none" not in modes}[how]
-        said[-1] = ("ok  " if ok else "BAD ") + said[-1]
-    return any(s.startswith("BAD") for s in said), "; ".join(s[4:] for s in said)
+        errors, warnings = J.lint_manifest(journeys(r, row.format(link=link if "link" in how else "")))
+        if "link" in how:                                                 # no warp is made: the lint has to say so
+            promise = any("inject a fresh warp" in w for w in warnings)
+            said.append(f"{how}: the lint {'promises a warp that nothing makes' if promise else 'says that it does nothing'}")
+            bad = bad or promise
+            continue
+        B.build_script = lambda *a, **k: _eb(b"\x04")                     # a blank room is one of the game's files
+        try:
+            with stand_in_builds(rooms=False):
+                report, _text = quiet(D.deploy_journey, r / "journeys.toml", game=fake_game(r), apply=True,
+                                      backups_dir=r / "backups", reverts_dir=r / "reverts")
+        finally:
+            B.build_script = real
+        lost = any("unreachable" in w for w in warnings)
+        said.append(f"{how}: lint errors {len(errors)}, the cave is {'un' * lost}reachable, "
+                    f"the deploy {'installs both' if report['ok'] else 'refuses it'}")
+        bad = bad or bool(errors) or lost or not report["ok"]
+    return bad, "; ".join(said)
 
 
 def defaults(root):

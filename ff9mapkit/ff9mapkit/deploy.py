@@ -245,7 +245,7 @@ def wire_new_game_after_install(game, entry_id, mod_folder, *, backups_dir, reve
 def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
                     flag_base=None, text_block_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
-                    allow_reflow=False, allow_link_wipe=False,
+                    allow_reflow=False, allow_link_wipe=False, joined=None,
                     backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install a built campaign mod into ``<game>/<mod_folder>`` + wire New Game to its entry.
 
@@ -254,7 +254,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     guards, snapshots the live folder to ``backups_dir``, wholesale-replaces it with the dist, retargets the
     field-70 New-Game override (unless ``no_warp``), promotes start-state CSVs to the highest folder, and writes
     ``revert_campaign.py`` into ``reverts_dir``. Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``.
-    Raises :class:`DeployError` on a fatal misconfiguration."""
+    Raises :class:`DeployError` on a fatal misconfiguration. ``joined`` = the journey it is deployed for
+    (:func:`ff9mapkit.campaign.build_campaign`)."""
     out, err = _emit(verbose)
     game = Path(game) if game is not None else find_game_path()
     backups_dir, reverts_dir = Path(backups_dir), Path(reverts_dir)
@@ -289,7 +290,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     report.update(entry_id=entry_id, entry_name=entry_name, members=len(plan.members))
 
     # --- lint (offline; aborts on structural errors) ---
-    errors, warnings = C.lint_campaign(plan, target.parent)
+    errors, warnings = C.lint_campaign(plan, target.parent, joined=joined)
     for w in warnings:
         out("  warn:", w)
     if errors:
@@ -343,7 +344,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     else:
         out_d = Path(out_dist) if out_dist else (target.parent / "dist")
         info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
-                                text_block_base=text_block_base, allow_reflow=allow_reflow)
+                                text_block_base=text_block_base, joined=joined, allow_reflow=allow_reflow)
         dist_root = Path(info["out"])
         for w in info["warnings"]:
             out("  warn:", w)
@@ -539,7 +540,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     out("   launcher rewrites FolderNames from Priorities at every Play click, reverting a one-key edit.")
     out(f"2. RELAUNCH the game ONCE -- these are NEW ids ({member_ids[0]}..{member_ids[-1]}); their")
     out("   FieldScene lines only register on a fresh launch (~ Reload alone won't register a new id).")
-    out(f"3. New Game now lands in {entry_name} (field {entry_id}).  ~ -> Warp reaches any member.")
+    out(f"3. New Game {'is unchanged' if no_warp else f'now lands in {entry_name} (field {entry_id})'}.  "
+        f"~ -> Warp reaches any member.")
     out(f"Then PLAYTEST and report.   revert: py {rev}")
     report.update(ok=True, rc=0)
     return report
@@ -843,7 +845,8 @@ def _run_links(plan, game, stamp, *, backups_dir, reverts_dir, mod_folder_overri
     from . import journey as J
     wirable = [lk for lk in plan.links if lk.retargetable]
     if not wirable:
-        out("  (no auto-wirable cross-campaign links -- overworld-only/ambiguous; see the playbook notes)")
+        out("  (no auto-wirable cross-campaign links -- overworld-only/ambiguous; see the playbook notes)" if plan.links
+            else "  (nothing to rewire: no forked room here has an exit into another campaign)")
         return None, True
     bdir = Path(backups_dir) / f"journey-links.{stamp}"
     results = J.apply_link_rewrites(plan, game, dry_run=False, backup_dir=bdir,
@@ -1019,8 +1022,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             journey_start=s.start, text_block_base=s.text_block_base,
-                             extra_flag_names=J.manifest_flag_names(manifest), allow_reflow=allow_reflow)
+                             journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                             allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1050,7 +1053,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     for s in plan.campaign_steps:
         # allow_link_wipe: the folder still carries the LAST deploy's door links, and step (2) writes them again
         rep = deploy_campaign(built[s.folder], game=game, mod_folder=s.mod_folder, apply=True, no_warp=True,
-                              allow_id_collision=True, allow_link_wipe=True, backups_dir=backups_dir,
+                              allow_id_collision=True, allow_link_wipe=True, joined=s.joined, backups_dir=backups_dir,
                               reverts_dir=reverts_dir, verbose=(out is print))
         if rep["rc"] != 0:
             return _abort(f"campaign install for {s.folder} failed (rc {rep['rc']})")
@@ -1187,8 +1190,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         out(f"  building {s.folder} (flag_base {s.flag_base}) -> {dist}")
         try:
             C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                             journey_start=s.start, text_block_base=s.text_block_base,
-                             extra_flag_names=J.manifest_flag_names(manifest), allow_reflow=allow_reflow)
+                             journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                             allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None

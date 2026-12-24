@@ -44,6 +44,16 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
   too.
 - **Field id 16000 is refused.** The game uses that number for its ending, so walking into a room with that id would
   have played the ending. A campaign that grows past 8999 or 15999 now steps over the ids the game keeps.
+- **Two campaigns you made can be joined by an ordinary door.** `lint-journey` passed a `[[gateway]]` whose `to` is a room
+  of the other campaign, and the deploy then refused it. Now both allow it, and both refuse a door to a room that nobody
+  has. `lint-journey` counts doors when it says whether a campaign can be reached, and `--graph` shows them. No
+  `[[seam]]` or `[[journey.link]]` is needed.
+- A `[[journey.link]]` that nothing can act on is reported as such, with the door to write instead. The message used to
+  promise a warp that was never made. A link redirects an exit that a forked room already has.
+- `lint-campaign`, `build-all` and `deploy-campaign` read the `journeys.toml` that lists the campaign, so they no longer
+  refuse a door into its next campaign or a flag that only the journey names. That refusal also stopped
+  `deploy-journey --apply` half way, with the first campaigns already installed.
+- `lint-journey` reports a door of a room you made that leads out into the game's own fields, as it does for forked rooms.
 
 ### Fixed — animation edits from Blender
 

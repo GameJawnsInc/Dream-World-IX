@@ -51,6 +51,7 @@ from __future__ import annotations
 import re
 import tomllib
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from . import campaign as _campaign
@@ -325,6 +326,88 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
             except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:
                 raise JourneyError(f"campaign folder {folder!r}: {e}")
     return plans
+
+
+class RoomWays(dict):
+    """``{folder: {room: [Way]}}``: the ways out of every campaign's rooms (:func:`ff9mapkit.campaign.room_ways`). A
+    campaign's files are read once, when it is first asked for: a file can list hundreds of rooms."""
+
+    def __init__(self, plans: dict):
+        super().__init__()
+        self._plans = plans                          # folder -> CampaignPlan
+
+    def __missing__(self, folder) -> dict:
+        self[folder] = found = _campaign.room_ways(self._plans[folder])
+        return found
+
+
+class Joined:
+    """What a ``journeys.toml`` adds to the files of ONE of its campaigns, for :func:`ff9mapkit.campaign.lint_campaign`
+    and :func:`ff9mapkit.campaign.build_campaign`: the fields a door of it may lead to besides its own rooms, the ways
+    in from them, and the story flags its rooms can name. Each part is read when a check first asks for it."""
+
+    def __init__(self, manifest: JourneyManifest, folder: str, *, plans: dict, ways: "RoomWays | None" = None):
+        self.where = manifest.path.name
+        self._manifest, self._folder = manifest, folder
+        self._plans = {f: p for f, p in plans.items() if f != folder}
+        self._ways = RoomWays(self._plans) if ways is None else ways
+
+    @cached_property
+    def flag_names(self) -> dict:
+        """``{name: index}`` of the file's own ``[[flag]]`` table."""
+        return manifest_flag_names(self._manifest)
+
+    @cached_property
+    def fields(self) -> frozenset:
+        """The field ids that are installed with this campaign, or that its journey names: the rooms of the other
+        campaigns, the hub, the rooms that bare rows start in, and the ways out it declares (``exits``)."""
+        ids = {m.new_id for plan in self._plans.values() for m in plan.members}
+        ids.add(self._manifest.hub.get("id"))
+        for j in self._manifest.journeys:
+            if j.is_bare:
+                ids.add(j.entry.field)
+            elif self._folder in j.campaigns:
+                ids.update(j.exits)
+        return frozenset(i for i in ids if isinstance(i, int))
+
+    @property
+    def starts_here(self) -> bool:
+        """Whether a journey starts in this campaign. One that only leads through it comes in by a door."""
+        return not self._folder or any(j.entry.campaign == self._folder for j in self._manifest.journeys)
+
+    @cached_property
+    def ways_in(self) -> list:
+        """``[(who, field id, entrance)]``: every way out of another campaign's rooms that names where the party
+        arrives, wherever it leads."""
+        return [(f"{folder}/{room}" + ("" if w.what == "door" else f"'s {w.what}"), w.dest, w.entrance)
+                for folder in self._plans for room, ways in self._ways[folder].items() for w in ways
+                if w.entrance is not None]
+
+
+def joined_beside(campaign_dir, ids=()) -> "Joined | None":
+    """The :class:`Joined` of a campaign that is checked, built or deployed on its own: from the ``journeys.toml`` that
+    lists it, or that starts a journey in one of its rooms (``ids``). That file is in the folder above it, else in its
+    own, else two up (a campaign in a subfolder). None when there is none, or it cannot be read (its own check says why)."""
+    here = Path(campaign_dir).resolve()
+    for root in dict.fromkeys((here.parent, here, here.parent.parent)):
+        if not (root / "journeys.toml").is_file():
+            continue
+        try:
+            manifest = load_journeys(root / "journeys.toml")
+        except (OSError, ValueError):
+            continue
+        folders = dict.fromkeys(f for j in manifest.journeys for f in j.campaigns)
+        mine = next((f for f in folders if Path(f).name == here.name and (root / f).resolve() == here), None)
+        if mine is None and not any(j.is_bare and j.entry.field in ids for j in manifest.journeys):
+            continue
+        plans = {}
+        for f in folders:
+            try:
+                plans[f] = _campaign.load_campaign(_campaign_path(root, f))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue                             # not made yet, or its own check says what is wrong with it
+        return Joined(manifest, mine or "", plans=plans)
+    return None
 
 
 # The scaffold placeholders a freshly-built / just-reconciled journey leaves for the human to fill: an entry
@@ -610,12 +693,21 @@ def resolve_journey(journey: Journey, plans: dict, journeys) -> ResolvedJourney:
 
 
 # ---------------------------------------------------------------- lint (the namespace guarantee)
-def _member_has_seam(plan: "_campaign.CampaignPlan", name: str) -> bool:
-    """True if member ``name`` has an out-of-chain SEAM (a scripted/overworld/menu/portal exit) -- the
-    boundary that a link realizes as a cross-campaign warp. The graph derives seams_by from the plan."""
-    g = _campaign.campaign_graph(plan)
-    node = g.by_name.get(name)
-    return bool(node and node.seams)
+def _member_seams(plan: "_campaign.CampaignPlan", name: str) -> list:
+    """The ``[[seam]]`` rows of member ``name``: its out-of-chain exits (scripted/overworld/menu/portal), which are what
+    a link can redirect into another campaign."""
+    return [s for s in plan.seams if s.get("frm") == name]
+
+
+def _dead_link(lk: JourneyLink, plans: dict) -> str:
+    """Why the deploy can do nothing with a ``[[journey.link]]`` row, or "". It redirects an exit the room has
+    (:func:`_seam_remap`) and never adds one. "" too for a row that does not resolve: the lint reports that by itself."""
+    (src, src_dir), (dst, _dir) = plans.get(lk.src_campaign, (None, None)), plans.get(lk.dst.campaign, (None, None))
+    to = next((m for m in dst.members if lk.dst.field in (m.name, m.new_id)), None) if dst else None
+    if to is None or src is None or all(m.name != lk.src_field for m in src.members):
+        return ""
+    got = _seam_remap(src, lk.src_field, to.new_id, dst_reals=frozenset({to.real_id} if to.real_id else ()), src_dir=src_dir)
+    return got["note"] if got["mode"] == "none" else ""
 
 
 def _shared_room_names(manifest: JourneyManifest, plans: dict) -> list:
@@ -694,14 +786,18 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
         errors.append(str(e))
         return errors, warnings                  # can't resolve ids without the plans -- stop here
 
-    # (c) per-campaign lint (structure/flags/art) -- prefix each finding with its folder. Hand each campaign
-    #     the journey-GLOBAL flag names so a member gating on a cross-campaign flag RESOLVES (lint == build).
+    # (c) per-campaign lint (structure/flags/art) -- prefix each finding with its folder. Hand each campaign what the
+    #     file adds to it: the other campaigns' rooms, which a door may lead to, and the journey-GLOBAL flag names a
+    #     member may gate on. The deploy's build is handed the same (build_deploy_plan), so lint == build.
     jflags = manifest_flag_names(manifest) if manifest.flags else {}
     windows = _flag_windows(manifest.journeys, plans)
+    plain = {folder: plan for folder, (plan, _dir) in plans.items()}
+    ways = RoomWays(plain)
     if deep:
         for folder, (plan, cdir) in plans.items():
             try:
-                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True, extra_flag_names=jflags)
+                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True,
+                                                      joined=Joined(manifest, folder, plans=plain, ways=ways))
             except (_campaign.CampaignError, ValueError) as e:
                 errors.append(f"campaign {folder!r}: {e}")
                 continue
@@ -771,7 +867,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
-        _lint_journey(j, plans, errors, warnings, windows, journey_flags=jflags)
+        _lint_journey(j, plans, errors, warnings, windows, ways, journey_flags=jflags)
 
     # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
     set_by: dict = {}
@@ -797,7 +893,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True) -> "tuple[lis
 
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
     #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
-    #     once-flag). Propagated to every member by name at build (build_campaign extra_flag_names).
+    #     once-flag). Propagated to every member by name at build (Joined.flag_names).
     if manifest.flags:
         above = _flags_end(windows)
         seen_n, seen_i = set(), set()
@@ -949,7 +1045,7 @@ def _flags_end(windows: dict) -> int:
 
 def manifest_flag_names(manifest: JourneyManifest) -> dict:
     """``{normalized name: index}`` for the journey-GLOBAL ``[[flag]]`` table -- the names propagated to every
-    campaign member at build (:func:`ff9mapkit.campaign.build_campaign` ``extra_flag_names``) so ANY field can
+    campaign member at build (:attr:`Joined.flag_names`) so ANY field can
     gate on a cross-campaign flag. Normalized like the campaign name map; ``{}`` on a malformed table."""
     try:
         return _collect_flag_defs({"flag": manifest.flags})
@@ -1053,7 +1149,7 @@ def row_notes(j: Journey) -> list:
     return out
 
 
-def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows: dict, *,
+def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows: dict, ways: RoomWays, *,
                   journey_flags=None) -> None:
     """Per-journey semantic checks (entry resolves, flag window fits, links resolve to real members +
     boundaries, the chain is connected, starting state in range). Appends to the shared errors/warnings lists."""
@@ -1090,6 +1186,8 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
                           f"smaller flags_per_field, or split the arc.")
 
         # links: resolve + boundary + connectivity
+        plain = {f: plans[f][0] for f in j.campaigns if f in plans}
+        crossings = campaign_doors(j.campaigns, plain, ways)
         names_by = {f: {m.name for m in plans[f][0].members} for f in j.campaigns}
         for lk in j.links:
             if lk.src_campaign not in j.campaigns:
@@ -1107,27 +1205,37 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
             elif lk.src_field not in names_by[lk.src_campaign]:
                 errors.append(f"journey {j.id!r}: link source {lk.src_field!r} is not a member of "
                               f"{lk.src_campaign!r}")
-            elif not _member_has_seam(plans[lk.src_campaign][0], lk.src_field):
-                warnings.append(f"journey {j.id!r}: link source {lk.src_campaign!r}/{lk.src_field!r} has no "
-                                f"out-of-chain seam -- it's not a boundary, so there's nothing to retarget "
-                                f"into the next campaign (the assembler will inject a fresh warp instead).")
+            elif why := _dead_link(lk, plans):
+                if not _member_seams(plain[lk.src_campaign], lk.src_field):
+                    to = next(m for m in plain[lk.dst.campaign].members if lk.dst.field in (m.name, m.new_id))
+                    why = ("that room has no out-of-chain seam, an exit of the game's own that a fork brings along and "
+                           "the deploy redirects. "
+                           + (f"It has a door to {lk.dst.campaign!r} already, so the row can go"
+                              if lk.src_field in crossings[lk.src_campaign].get(lk.dst.campaign, ()) else
+                              f"Give the room a door instead: a [[gateway]] with to = {to.new_id} ({to.name})"))
+                warnings.append(f"journey {j.id!r}: the [[journey.link]] from {lk.src_campaign!r}/{lk.src_field!r} does "
+                                f"nothing: {why}.")
             dstf = lk.dst.field
             if not _is_unfilled(lk.src_field) and not _is_unfilled(dstf) \
                     and isinstance(dstf, str) and dstf not in names_by[lk.dst.campaign]:
                 errors.append(f"journey {j.id!r}: link target {dstf!r} is not a member of {lk.dst.campaign!r}")
 
-        # connectivity: every campaign reachable from the entry over the AUTO-WIRED + override links
-        plain = {f: plans[f][0] for f in j.campaigns if f in plans}
-        _lint_chain_connectivity(j, errors, warnings, plain=plain)
+        _lint_chain_connectivity(j, warnings, plain, crossings, [lk for lk in j.links if not _dead_link(lk, plans)])
         # LEAK check (single- AND multi-campaign): a forked field whose carried Field()/door warps the player to a
         # field NO journey campaign forks -> an exit into the un-forked real game. A SCRIPTED (forced cutscene/ATE)
         # one SOFTLOCKS; a PORTAL (walk-out door) is more often the arc's intended edge. A target DECLARED in the
         # journey's `exits = [...]` is an intended boundary -> stays quiet. Sibling-aware via campaign_connectivity.
+        # A way out that the room's own file writes leaks the same way, unless a seam of that room covers it.
         conn = campaign_connectivity(j.campaigns, plain)
         _ids = lambda s: ",".join(str(t) for t in sorted(s)[:8]) + (" ..." if len(s) > 8 else "")
         for folder in j.campaigns:
+            seamed = {(s.get("frm"), s.get("to_real")) for s in plain[folder].seams}
             ext = [(tid, knd) for _f, tid, knd in (conn.get(folder) or {}).get("external", [])
-                   if knd in ("scripted", "portal") and tid not in j.exits]
+                   if knd in ("scripted", "portal")]
+            ext += [(w.dest, "scripted" if w.what in ("scene", "script") else "portal")
+                    for room, found in ways[folder].items() for w in found
+                    if w.dest < ID_LO and (room, w.dest) not in seamed]
+            ext = [(tid, knd) for tid, knd in ext if tid not in j.exits]
             forced = {tid for tid, knd in ext if knd == "scripted"}
             doors = {tid for tid, knd in ext if knd == "portal"}
             if forced:
@@ -1181,31 +1289,38 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
                             f"a multi-campaign journey.")
 
 
-def _lint_chain_connectivity(j: Journey, errors: list, warnings: list, *, plain=None) -> None:
-    """A journey's campaigns must be reachable from the entry campaign -- over the explicit ``[[journey.link]]``
-    OVERRIDES *and* the warps AUTO-WIRED from the real ``.eb`` seams (``plain`` = ``{folder: CampaignPlan}``).
-    An unreachable campaign means the game's real warps don't connect it in this set (a wrong region/entry).
+def unreachable_campaigns(campaigns, entry, pairs) -> list:
+    """The ``campaigns`` that ``pairs``, the ``(from, to)`` steps between them, do not lead to from ``entry``. Pure."""
+    steps: dict = {}
+    for a, b in pairs:
+        steps.setdefault(a, set()).add(b)
+    reached, stack = {entry}, [entry]
+    while stack:
+        new = steps.get(stack.pop(), set()) - reached
+        reached |= new
+        stack.extend(new)
+    return [c for c in campaigns if c not in reached]
+
+
+def _lint_chain_connectivity(j: Journey, warnings: list, plain: dict, doors: dict, links: list) -> None:
+    """A journey's campaigns must be reachable from the entry campaign -- by a door between their rooms (``doors`` =
+    :func:`campaign_doors`), by a warp of the game's own that the deploy rewires (:func:`auto_seam_links`), or by one
+    of ``links``, the ``[[journey.link]]`` rows that the deploy can act on. ``plain`` = ``{folder: CampaignPlan}``.
     NO link-count check: the journey wires the full connectivity GRAPH, so >N-1 links is normal + faithful."""
     if len(j.campaigns) <= 1:
         return
-    adj: dict = {c: set() for c in j.campaigns}
-    for lk in j.links:                               # explicit overrides
-        if lk.src_campaign in adj and lk.dst.campaign in adj and not _is_unfilled(lk.src_field):
-            adj[lk.src_campaign].add(lk.dst.campaign)
-    if plain:                                        # + the auto-derived cross-campaign warps (the real graph)
-        for d in auto_seam_links(j.campaigns, plain):
-            adj[d["src_campaign"]].add(d["dst_campaign"])
-    reached, stack = {j.entry.campaign}, [j.entry.campaign]
-    while stack:
-        for nxt in adj.get(stack.pop(), ()):
-            if nxt not in reached:
-                reached.add(nxt)
-                stack.append(nxt)
-    unreachable = [c for c in j.campaigns if c not in reached]
+    pairs = [(a, b) for a, to in doors.items() for b in to]
+    pairs += [(d["src_campaign"], d["dst_campaign"]) for d in auto_seam_links(j.campaigns, plain)]
+    pairs += [(lk.src_campaign, lk.dst.campaign) for lk in links if not _is_unfilled(lk.src_field)]
+    unreachable = unreachable_campaigns(j.campaigns, j.entry.campaign, pairs)
     if unreachable:
+        first = plain[unreachable[0]]
+        room = next((m for m in first.members if m.name == first.entry_name), first.members[0] if first.members else None)
         warnings.append(f"journey {j.id!r}: campaign(s) {unreachable} unreachable from the entry campaign "
-                        f"{j.entry.campaign!r} via [[journey.link]]s -- the game's real warps don't connect them "
-                        f"in this set (a wrong region/entry, or they join via an order-only world-map hop).")
+                        f"{j.entry.campaign!r}: nothing leads there. From a room you made, put a door to one of its "
+                        f"rooms" + (f" ([[gateway]] to = {room.new_id} is {room.name})" if room else "")
+                        + ". Between forked regions the game's own warps are the doors, so none of them leads there in "
+                          "this set (a wrong region/entry, or they join via an order-only world-map hop).")
     # NB: NO link-count check. The journey wires the REAL connectivity GRAPH (every cross-campaign warp), so more
     # than N-1 links is normal + faithful (you can walk between regions both ways, as in the game). Reachability
     # above is the real test -- a missing connection shows up as an unreachable campaign, not a wrong count.
@@ -1539,13 +1654,33 @@ def render_selector_hub_toml(*, hub_name="World Hub", hub_id=4600, borrow_bg=Non
 # author wants. So we derive how campaigns ACTUALLY connect from the real warps in each forked .eb (the seams the
 # fork already records), not from zone tokens or seed-id adjacency. This tells the author where a campaign really
 # hands off (which may be a non-adjacent or non-chronological sibling) without forcing the game into our pattern.
+def campaign_doors(folders, plans, ways) -> dict:
+    """``{folder: {other folder: [room, ...]}}``: the rooms that lead to a room of another campaign in ``folders`` by its
+    own field id. That is an ordinary door between two campaigns; the deploy has nothing to rewire. A ``[[seam]]`` that
+    names such a room counts as well: what leads there is script that the kit does not read. ``plans`` =
+    ``{folder: CampaignPlan}``, ``ways`` = their :class:`RoomWays`."""
+    owner = {m.new_id: f for f in folders if f in plans for m in plans[f].members}
+    out: dict = {}
+    for f in folders:
+        if f not in plans:
+            continue
+        leads = [(room, w.dest) for room, found in ways[f].items() for w in found]
+        leads += [(s.get("frm"), s.get("to_real")) for s in plans[f].seams if isinstance(s.get("to_real"), int)]
+        out[f] = {}
+        for room, dest in leads:
+            if owner.get(dest, f) != f and room not in out[f].setdefault(owner[dest], []):
+                out[f][owner[dest]].append(room)
+    return out
+
+
 def campaign_connectivity(folders, plans) -> dict:
     """The cross-campaign warp graph read from each forked campaign's actual ``.eb`` seams (scripted / overworld
     / portal), NOT from zones or id order. ``folders`` = the journey's campaign list; ``plans`` = a
     ``{folder: CampaignPlan}`` map (unforked folders simply absent). Returns ``{folder: {"to": {dst_folder:
     [(frm, to_real, kind), ...]}, "external": [(frm, to_real, kind), ...], "worldmap": [(frm, kind), ...]}}`` --
     where each campaign's seams land: a SIBLING campaign in this journey, an unforked real field (a leak / a
-    boundary out of the journey), or the world map. PURE over the plans."""
+    boundary out of the journey), or the world map. A seam to a custom field id is none of those: it leads there as it
+    stands (:func:`campaign_doors`). PURE over the plans."""
     owner: dict = {}                                 # real field id -> [campaigns that fork it] (a donor id MAY be
     for f in folders:                                #   forked by >1 sibling -- distinct new_ids, same real_id)
         p = plans.get(f)
@@ -1568,6 +1703,8 @@ def campaign_connectivity(folders, plans) -> dict:
             try:
                 tr = int(tr)
             except (TypeError, ValueError):
+                continue
+            if tr >= ID_LO:
                 continue
             owners = owner.get(tr, [])
             siblings = [d for d in owners if d != f]
@@ -1603,9 +1740,10 @@ def connection_targets(conn_rec) -> str:
                      for dst, seams in conn_rec["to"].items())
 
 
-def render_connectivity(folders, plans, *, wired=frozenset(), conn=None) -> "list[str]":
+def render_connectivity(folders, plans, *, wired=frozenset(), conn=None, doors=None) -> "list[str]":
     """Human report lines for :func:`campaign_connectivity`: each campaign and which siblings its real seams
-    reach + the warp kind, plus out-of-journey leaks (with ids). ``wired`` = the ``(src, dst)`` campaign pairs
+    reach + the warp kind, plus out-of-journey leaks (with ids), and the ordinary ``doors`` between the campaigns
+    (:func:`campaign_doors`). ``wired`` = the ``(src, dst)`` campaign pairs
     actually wired (from the resolved links -- explicit + auto-derived); an edge NOT in it is flagged
     ``[NOT wired]`` (rare -- a field seam always auto-wires; a non-adjacent overworld hop may not). ``conn`` = a
     precomputed map (else computed). Only campaigns with an out-of-campaign seam are listed. ``[]`` if nothing."""
@@ -1618,7 +1756,8 @@ def render_connectivity(folders, plans, *, wired=frozenset(), conn=None) -> "lis
         rec = conn.get(f)
         if rec is None:                              # not forked yet -> omit (don't pad the report)
             continue
-        bits = []
+        bits = [f"-> {dst} (door in {', '.join(rooms[:4])}{' ...' if len(rooms) > 4 else ''})"
+                for dst, rooms in ((doors or {}).get(f) or {}).items()]
         for dst, seams in rec["to"].items():
             tag = "" if (f, dst) in wired else "  [NOT wired]"   # almost always wired (every field seam auto-wires)
             bits.append(f"-> {dst} (via {_field_list(seams)} {_kind_tag(seams)}){tag}")
@@ -1630,8 +1769,8 @@ def render_connectivity(folders, plans, *, wired=frozenset(), conn=None) -> "lis
             rows.append(f"  {f}: " + "  ".join(bits))
     if not rows:
         return []
-    return ["real connectivity (from each forked campaign's .eb seams -- the actual warps, not zone/id order; "
-            "every field warp AUTO-WIRES at deploy, leak-proof):"] + rows
+    return ["how the campaigns connect (the doors in your rooms, and the game's own warps that a forked room brings "
+            "along, which the deploy rewires):"] + rows
 
 
 def render_journey_plan(manifest: JourneyManifest) -> str:
@@ -1648,6 +1787,7 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
     except JourneyError as e:
         return "\n".join(out) + f"\n!! cannot resolve campaigns: {e}\n"
     _plain = {f: p for f, (p, _) in plans.items()}   # {folder: CampaignPlan} for campaign_connectivity
+    ways = RoomWays(_plain)
     jflags = manifest_flag_names(manifest)
     for j in manifest.journeys:
         try:
@@ -1666,15 +1806,21 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
             lo, hi, k = rj.flag_windows[folder]
             rng = f"{min(ids)}..{max(ids)}" if ids else "(empty)"
             out.append(f"    [{folder:<16}] ids {rng} ({len(ids)} fields)   flags {lo}..{hi} (K={k})")
-        n_override = sum(1 for lk in j.links if not _is_unfilled(lk.src_field) and not _is_unfilled(lk.dst.field))
-        n_auto = len(rj.links) - n_override
-        out.append(f"    links: {len(rj.links)} cross-campaign warp(s) wired"
-                   + (f" ({n_override} override + {n_auto} auto from .eb seams)" if n_override else
-                      f" (all auto-derived from the real .eb seams -- no link rows)") + "; graph below")
+        rows = {(lk.src_campaign, lk.src_field): _dead_link(lk, plans) for lk in j.links}
+        links = [d for d in rj.links if not rows.get((d["src_campaign"], d["src_field"]))]
+        n_override = sum((d["src_campaign"], d["src_field"]) in rows for d in links)
+        n_auto = len(links) - n_override
+        doors = campaign_doors(j.campaigns, _plain, ways)
+        if links:
+            out.append(f"    links: {len(links)} cross-campaign warp(s) wired"
+                       + (f" ({n_override} override + {n_auto} auto from .eb seams)" if n_override else
+                          f" (all auto-derived from the real .eb seams -- no link rows)") + "; graph below")
+        elif len(j.campaigns) > 1 and not any(doors.values()):
+            out.append("    links: none -- nothing leads from one campaign to another yet")
         conn = campaign_connectivity(j.campaigns, _plain)        # the real warp graph, computed once per journey
-        wired = {(d["src_campaign"], d["dst_campaign"]) for d in rj.links}   # explicit + auto-derived
-        # the REAL connectivity from each campaign's .eb seams (zones/id order are a convenience, not a rule)
-        for line in render_connectivity(j.campaigns, _plain, wired=wired, conn=conn):
+        wired = {(d["src_campaign"], d["dst_campaign"]) for d in links}      # explicit + auto-derived
+        # the REAL connectivity: the rooms' doors + each campaign's .eb seams (zones/id order are a convenience, not a rule)
+        for line in render_connectivity(j.campaigns, _plain, wired=wired, conn=conn, doors=doors):
             out.append("    " + line)
         out.append("")
     return "\n".join(out).rstrip() + "\n"
@@ -1700,6 +1846,8 @@ class CampaignDeployStep:
     is_entry: bool = False               # a journey starts in this campaign
     start: "_start.Start | None" = None  # the starting state its first room sets ONCE: only with New Game straight into
     #                                      that room (build_campaign journey_start=). Otherwise the hub's pick sets it.
+    joined: "Joined | None" = field(default=None, compare=False, repr=False)   # what the journey adds to its files
+    #                                      (build_campaign / deploy_campaign joined=)
 
 
 @dataclass
@@ -1849,9 +1997,7 @@ def _seam_remap(src_plan: "_campaign.CampaignPlan", member_name: str, dst_id: in
     real game (you leave a zone via the world map) and preserves the proven Ice Cavern cases (entrance = pure
     overworld -> inject; internal exit = a lone ``Field()`` -> remap), but a both-seams boundary's wiring should
     be confirmed in a playtest (``apply_link_rewrites`` reports found=False if no walk-out region matches)."""
-    g = _campaign.campaign_graph(src_plan)
-    node = g.by_name.get(member_name)
-    seams = node.seams if node else []
+    seams = _member_seams(src_plan, member_name)
     kinds = sorted({s.get("kind") for s in seams if s.get("kind")})
     targets = sorted({s["to_real"] for s in seams if isinstance(s.get("to_real"), int)})
     into_next = [t for t in targets if t in dst_reals]
@@ -1878,7 +2024,7 @@ def _seam_remap(src_plan: "_campaign.CampaignPlan", member_name: str, dst_id: in
     if "overworld" in kinds:                      # vehicle/menu overworld, no field door -> not auto-wirable
         return {"mode": "none", "remap": {}, "kinds": kinds, "retargetable": False,
                 "note": "overworld exit is a vehicle/airship nav-menu (no tag-2 walk-out region to convert) -- "
-                        "not auto-wirable; reach the next arc via the World Hub or an explicit [[journey.link]]"}
+                        "not auto-wirable; reach the next arc via the World Hub or a [[journey.link]] from another room"}
     return {"mode": "none", "remap": {}, "kinds": kinds, "retargetable": False,
             "note": "no onward seam on the boundary member -- nothing to retarget into the next campaign"}
 
@@ -1892,6 +2038,8 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
     ``newgame`` = where New Game is to land (``none`` | ``hub`` | ``entry``). Only ``entry`` changes the plan: New Game
     then never passes the hub, so the one journey's first room carries its starting state itself."""
     plans = load_campaign_plans(manifest)
+    plain = {f: p for f, (p, _dir) in plans.items()}
+    ways = RoomWays(plain)
     jflags = manifest_flag_names(manifest)
     steps, links, bare, conflicts = [], [], [], []
     starts: dict = {}                            # journey id -> its starting state in words
@@ -1917,7 +2065,8 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                 steps.append(CampaignDeployStep(
                     folder=folder, campaign_path=_campaign_path(manifest.root, folder),
                     mod_folder=plan.mod_folder, id_lo=min(ids), id_hi=max(ids), flag_base=lo,
-                    members=len(ids), text_block_base=tb_base))
+                    members=len(ids), text_block_base=tb_base,
+                    joined=Joined(manifest, folder, plans=plain, ways=ways)))
                 done_folders.add(folder)
                 prior = folder_seen.get(plan.mod_folder)
                 if prior is not None and prior != folder:
@@ -2219,7 +2368,8 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     elif plan.links:
         L.append("#   (no auto-wirable links -- see the notes above)")
     else:
-        L.append("#   (no cross-campaign links)")
+        L.append("#   (none: only an exit that a forked room brings along needs this step. A door in a room you made "
+                 "leads to the other campaign by itself.)")
     L.append("")
     L.append(f"# 3. Emit + deploy the hub field into its OWN folder {plan.hub_folder!r} (reach it via ~ -> Warp; "
              "New Game stays untouched):")

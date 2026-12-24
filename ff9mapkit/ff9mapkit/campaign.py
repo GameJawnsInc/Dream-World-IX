@@ -72,6 +72,8 @@ class CampaignPlan:
     verbatim: bool = False                       # forked with --verbatim: every member ships its donor's WHOLE
     #                                              .eb, so a story-conditional stacked door is carried + resolved
     #                                              by the engine at runtime (NOT re-authored from [[edge]]s).
+    root: "Path | None" = field(default=None, compare=False, repr=False)   # the folder its campaign.toml is in, once it
+    #                                              has one: where the rooms' own files are read from (room_ways)
 
     @property
     def needs_export(self):
@@ -489,7 +491,7 @@ def load_campaign(path) -> CampaignPlan:
         id_base=int(c.get("id_base", 4000)), flag_base=int(c.get("flag_base", FIRST_SAFE_FLAG)),
         flags_per_field=int(c.get("flags_per_field", 64)), entry_name=c.get("entry_field", ""),
         entry_entrance=int(c.get("entry_entrance", 0)), members=members,
-        verbatim=bool(c.get("verbatim", False)),
+        verbatim=bool(c.get("verbatim", False)), root=Path(path).parent,
         flags=list(data.get("flag", [])),
         edges=[{"frm": e["from"], "to": e["to"], "entrance": int(e.get("entrance", 0)),
                 # the explicit marker (new) OR a legacy gated_by placeholder (back-compat with older forks)
@@ -569,7 +571,7 @@ def _remap_text_blocks(projects, base: int) -> dict:
 
 
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
-                   flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, extra_flag_names=None,
+                   flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, joined=None,
                    allow_reflow=False, newgame=False, game=None) -> dict:
     """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
     ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
@@ -591,20 +593,24 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
 
     ``journey_start``: a journey's starting state (a RESOLVED :class:`ff9mapkit.journeystart.Start`) for the ENTRY
     member to set itself, ONCE per save (:func:`ff9mapkit.build._apply_journey_start`). Only for New Game straight into
-    that room: through the hub, the pick sets it before the room loads. ``None`` -> the room sets nothing."""
+    that room: through the hub, the pick sets it before the room loads. ``None`` -> the room sets nothing.
+
+    ``joined``: the journey this campaign is built for (:class:`ff9mapkit.journey.Joined`): its rooms may lead into the
+    journey's other campaigns, and gate on its flags by name. ``None`` -> a ``journeys.toml`` beside it is looked up."""
     from .build import FieldProject, build_mod
     campaign_path = Path(campaign_path)
     manifest_dir = campaign_path.parent
     plan = load_campaign(campaign_path)
     if flag_base is not None:                              # journey-assigned disjoint flag window
         plan.flag_base = int(flag_base)
-    lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, extra_flag_names=extra_flag_names)
+    joined = joined or _journey_of(plan, manifest_dir)
+    lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, joined=joined)
     if lint_errors:
         raise CampaignError("campaign lint failed:\n  - " + "\n  - ".join(lint_errors))
     out = Path(out) if out else (manifest_dir / "dist")
 
     campaign_names = collect_flag_defs({"flag": plan.flags})   # shared [[flag]] names (lint already validated)
-    for nm, idx in (extra_flag_names or {}).items():           # journey-GLOBAL named flags (cross-CAMPAIGN gates);
+    for nm, idx in (joined.flag_names if joined else {}).items():   # journey-GLOBAL named flags (cross-CAMPAIGN gates);
         campaign_names.setdefault(nm, idx)                     # the campaign's own name wins on a clash (journey lint forbids it)
     projects = []
     for i, m in enumerate(plan.members):
@@ -833,8 +839,22 @@ def persistent_table_conflicts(decls) -> "tuple[list, list]":
     return errors, warnings
 
 
+def load_room(path) -> dict:
+    """A room's tables as its build reads them: the ``field.toml`` at ``path`` with the ``scene.toml`` beside it joined
+    in, because a door may keep its target or its entrance in either. A private copy per call; raises ``OSError``, or a
+    ``ValueError`` that names the scene file when that is the one that cannot be read."""
+    from .build import _find_scene, _merge_scene
+    raw = load_toml(path)
+    scene = _find_scene(Path(path), raw)
+    return raw if scene is None else _merge_scene(raw, scene)
+
+
+# what reading a malformed room can raise: it is not there, it is not TOML, or a table is not the shape it should be
+_ROOM_ERRORS = (OSError, ValueError, TypeError, AttributeError)
+
+
 def _member_tomls(plan: CampaignPlan, manifest_dir):
-    """``(place, member, its field.toml)`` for every member. Unreadable / escaping / missing files are skipped --
+    """``(place, member, its tables)`` for every member. Unreadable / escaping / missing files are skipped --
     :func:`lint_campaign` reports those, so a check ACROSS campaigns never double-reports or crashes on them."""
     manifest_dir = Path(manifest_dir)
     base = manifest_dir.resolve()
@@ -843,9 +863,17 @@ def _member_tomls(plan: CampaignPlan, manifest_dir):
         if not (_rel_is_clean(m.toml_rel) or _within(base, p, base_resolved=True)) or not p.is_file():
             continue
         try:
-            yield i, m, load_toml(p)
-        except (OSError, tomllib.TOMLDecodeError):
+            raw = load_room(p)
+        except _ROOM_ERRORS:
             continue
+        yield i, m, raw
+
+
+def room_ways(plan: CampaignPlan) -> dict:
+    """``{room: [Way]}``: every way out of a campaign's rooms that names the field it leads to, from the rooms' own files
+    (:func:`ff9mapkit.idsites.ways`). Empty for a plan that is in no folder yet."""
+    from .idsites import ways
+    return {m.name: ways(raw) for _i, m, raw in _member_tomls(plan, plan.root)} if plan.root is not None else {}
 
 
 def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
@@ -882,18 +910,26 @@ def flag_uses(plan: CampaignPlan, manifest_dir, *, flag_base: int, names=None) -
     return uses
 
 
-def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
-                  extra_flag_names=None) -> tuple:
+def _journey_of(plan: CampaignPlan, manifest_dir):
+    """What the ``journeys.toml`` beside a campaign adds to it (:class:`ff9mapkit.journey.Joined`), or None."""
+    from .journey import joined_beside
+    return joined_beside(manifest_dir, {m.new_id for m in plan.members})
+
+
+def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False, joined=None) -> tuple:
     """Validate a campaign without building. Returns ``(errors, warnings)``; errors abort build-all,
     warnings are advisory. Pure manifest + member-toml read (no game install). For the empty forks
     import-chain produces, the structural checks fire and the flag checks are silent (correct).
 
-    ``extra_flag_names`` (the JOURNEY tier): name->index for journey-GLOBAL ``[[flag]]``s, so a member
-    that gates on a cross-CAMPAIGN flag (set by a sibling campaign or the ``[journey.seed]``) RESOLVES
-    here instead of failing as "unknown flag name" -- mirrors ``build_campaign``'s own propagation so
-    lint and build AGREE. ``None`` -> campaign-own names only (the standalone ``lint-campaign`` path)."""
+    ``joined``: the journey the campaign belongs to (:class:`ff9mapkit.journey.Joined`): which other fields its doors
+    may lead to, the ways in from them, and the flags its rooms may gate on by name. A caller that has none in hand gets
+    the ``journeys.toml`` beside the campaign, so that a campaign checked, built or deployed on its own is not refused
+    over a door or a flag its journey explains. ``in_journey``: the caller reports the ways out into the real game
+    itself (:func:`ff9mapkit.journey.lint_manifest`, which knows what the sibling campaigns fork)."""
     from collections import defaultdict
     manifest_dir = Path(manifest_dir)
+    if joined is None and not in_journey:
+        joined = _journey_of(plan, manifest_dir)
     errors, warnings = [], []
     names = {m.name for m in plan.members}
 
@@ -980,11 +1016,12 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     # warp there softlocks the journey (the exact class that warped a forked Dali ATE into Qu's Marsh). Excludes
     # 'menu' (shops return) and 'overworld'/WORLDMAP (an intended world-map boundary). SUPPRESSED inside a
     # multi-campaign journey -- a sibling campaign's field reads as a non-member here; journey.campaign_connectivity
-    # is the sibling-aware check there.
+    # is the sibling-aware check there. A seam to a CUSTOM id is no leak: it is how a room declares a way out to a
+    # field this campaign does not have.
     if not in_journey:
         bad = sorted({(int(s["to_real"]), s.get("kind"), str(s.get("frm"))) for s in plan.seams
                       if s.get("kind") in ("scripted", "portal")
-                      and isinstance(s.get("to_real"), int) and s.get("to_member") is None})
+                      and isinstance(s.get("to_real"), int) and s["to_real"] < 4000 and s.get("to_member") is None})
         forced = [(frm, tid) for tid, k, frm in bad if k == "scripted"]   # carried cutscene/ATE Field() -> softlock
         doors = [(frm, tid) for tid, k, frm in bad if k == "portal"]      # walk-out door -> often the arc's edge
         if forced:
@@ -997,6 +1034,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             warnings.append(f"{len(doors)} walk-out door(s) to un-forked field(s) ({shown}) -- likely the "
                             f"campaign's edge; fork the next zone, or accept it as the boundary.")
 
+    from .build import SceneFileError
     member_raw = {}                               # (e) member field.toml exists, within the campaign folder
     base = manifest_dir.resolve()                 # once for the whole member loop (a journey lints 800+ members)
     for m in plan.members:
@@ -1011,9 +1049,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             continue
         try:
             # cached parse, private copy -- (h) resolve_project_flags rewrites this dict in place
-            member_raw[m.name] = load_toml(p)
-        except (OSError, tomllib.TOMLDecodeError) as ex:
-            errors.append(f"member {m.name}: field.toml unreadable ({ex})")
+            member_raw[m.name] = load_room(p)
+        except _ROOM_ERRORS as ex:
+            file = "scene.toml" if isinstance(ex, SceneFileError) else "field.toml"
+            errors.append(f"member {m.name}: {file} unreadable ({ex})")
 
     for m in plan.members:                        # (e2) explicit flags must avoid real-FF9's chest band
         raw = member_raw.get(m.name)
@@ -1094,6 +1133,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     # key present in one and absent from the other means reid strands a door at a retired id and THIS check
     # then certifies the result clean. One owner (:mod:`ff9mapkit.idsites`), both read it.
     from .idsites import dest_ids as _dest_ids
+    beside = None                                 # id -> the room of a campaign beside this one: read when needed
 
     for m in plan.members:
         raw = member_raw.get(m.name)
@@ -1117,19 +1157,29 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         for what, dest in _dest_ids(raw):
             if dest in known_dests:
                 continue
-            if in_journey:
-                continue          # a sibling campaign's member is a legitimate target and reads as foreign here
-            #                       (mirrors the (c2) suppression); journey.campaign_connectivity is the
-            #                       sibling-aware check at that tier.
             if dest < 4000:       # a REAL FF9 field: a leak out to the un-forked game -- the (c2) class, advisory
-                warnings.append(f"member {m.name}: {what} {dest} is a REAL (un-forked) field -- walking that "
-                                f"door leaves the campaign into the live game. Fork it in "
-                                f"(import-chain --whole-zone), or declare it as a [[seam]] if it is the "
-                                f"campaign's intended edge.")
+                if not in_journey:                # there the journey's own leak check says it
+                    warnings.append(f"member {m.name}: {what} {dest} is a REAL (un-forked) field -- walking that "
+                                    f"door leaves the campaign into the live game. Fork it in "
+                                    f"(import-chain --whole-zone), or declare it as a [[seam]] if it is the "
+                                    f"campaign's intended edge.")
+                continue
+            if (dest in joined.fields) if joined else in_journey:
+                continue          # a room of another campaign of the journey, or its hub: installed beside this one
+            if beside is None:
+                beside = {o.new_id: f"{o.name} of campaign {folder!r}" for folder, other in
+                          sibling_campaigns(manifest_dir) for o in other.members}
+            if dest in beside:    # a campaign beside this one has it: one deploy of both, or one each
+                warnings.append(f"member {m.name}: {what} {dest} leads to {beside[dest]}, which this campaign does "
+                                f"not install: deploy that one too, or the door ends on a black screen. "
+                                + (f"A journey of {joined.where} that lists both" if joined else
+                                   "A journeys.toml that lists both") + " installs them together (deploy-journey).")
             else:                 # a CUSTOM-band id no member owns and no seam declares -> a stale target,
                 #                   the exact residue an id move leaves behind
                 errors.append(f"member {m.name}: {what} {dest} -- no member of this campaign has that id "
-                              f"(members: {min(member_ids)}..{max(member_ids)}) and no [[seam]] declares it. "
+                              f"(members: {min(member_ids)}..{max(member_ids)})"
+                              + (f", nothing else in {joined.where} has it," if joined else "")
+                              + f" and no [[seam]] declares it. "
                               f"A custom-band door to an id nothing registers black-screens on walk-in; this "
                               f"is what a half-finished id move leaves behind. Retarget it to a member id, "
                               f"or declare the crossing as a [[seam]].")
@@ -1182,29 +1232,25 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             inbound.setdefault(to, {}).setdefault(0 if ent is None else int(ent), set()).add(str(e.get("frm")))
     # a scene, a menu row, a ladder or a lift that leads here and NAMES its arrival is a way in like a door. One
     # that names none arrives by whatever entrance the last door wrote, so it says nothing about this room's rows.
-    from .idsites import arrivals as _arrivals
+    from .idsites import ways as _ways
     name_of = {m.new_id: m.name for m in plan.members}
     for m in plan.members:
-        for what, dest, ent in _arrivals(member_raw.get(m.name) or {}):
+        for w in _ways(member_raw.get(m.name) or {}):
+            if w.dest in name_of and w.what != "door" and w.entrance is not None:
+                inbound.setdefault(name_of[w.dest], {}).setdefault(w.entrance, set()).add(f"{m.name}'s {w.what}")
+    if joined and (degraded or not plan.verbatim):
+        for who, dest, ent in joined.ways_in:      # ... and so is one from another campaign of the journey
             if dest in name_of:
-                inbound.setdefault(name_of[dest], {}).setdefault(ent, set()).add(f"{m.name}'s {what}")
-    if plan.entry_name in names:                   # the campaign itself ENTERS through its entry member
-        inbound.setdefault(plan.entry_name, {}).setdefault(
-            int(plan.entry_entrance or 0), set()).add("<campaign entry>")
+                inbound.setdefault(name_of[dest], {}).setdefault(ent, set()).add(who)
+    entry_ent = int(plan.entry_entrance or 0)      # the campaign itself ENTERS through its entry member ...
+    if plan.entry_name in names and (joined is None or joined.starts_here):   # ... unless its journey starts elsewhere
+        inbound.setdefault(plan.entry_name, {}).setdefault(entry_ent, set()).add("<campaign entry>")
     for m in plan.members:
         raw = member_raw.get(m.name)
         if raw is None:
             continue
-        player = raw.get("player") or {}
-        try:                                       # the two-file split: a sibling scene.toml owns [player]
-            from .build import _find_scene         # (spawn + arrivals), and the build overlays it -- so must we
-            scene = _find_scene(manifest_dir / m.toml_rel, raw)
-        except (OSError, tomllib.TOMLDecodeError):
-            scene = None
-        if scene and isinstance(scene.get("player"), dict):
-            player = {**player, **scene["player"]}
-        rows = player.get("arrival") or []
-        covered ={int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
+        rows = (raw.get("player") or {}).get("arrival") or []
+        covered = {int(r["entrance"]) for r in rows if isinstance(r, dict) and r.get("entrance") is not None}
         if plan.verbatim and m.name not in degraded:
             if rows:
                 warnings.append(f"member {m.name}: [[player.arrival]] rows are IGNORED on a verbatim member "
@@ -1230,7 +1276,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             warnings.append(f"member {m.name}: inbound entrance {ent} (from {'/'.join(sorted(ins[ent]))}) "
                             f"has no [[player.arrival]] row -- that door falls through to the default "
                             f"[player] spawn. (advisory)")
-        for ent in sorted(covered - set(ins)):
+        for ent in sorted(covered - set(ins) - ({entry_ent} if m.name == plan.entry_name else set())):
             warnings.append(f"member {m.name}: [[player.arrival]] entrance {ent} is not routed here by any "
                             f"campaign edge (inbound: {sorted(ins) if ins else 'none'}) -- a typo, or a "
                             f"door outside this campaign? (advisory)")
@@ -1240,7 +1286,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         # cross-CAMPAIGN flag SET by a sibling campaign (or the [journey.seed]); without them the member's
         # `requires_flag = "<journey-global>"` mis-reads as "unknown flag name" and BLOCKS the deploy (the
         # exact lint/build disagreement that broke the journey-global tier). The campaign's own name wins.
-        jglobal = dict(extra_flag_names or {})     # name -> absolute index
+        jglobal = dict(joined.flag_names) if joined else {}     # name -> absolute index
         known = {**jglobal, **shared}
         jglobal_idx = set(jglobal.values())
         producers, consumers = {}, []
@@ -1521,6 +1567,7 @@ def _save_plan(plan: CampaignPlan, manifest_dir) -> Path:
     """(Re)write campaign.toml from the in-memory plan -- the single persistence point for every mutation."""
     p = Path(manifest_dir) / "campaign.toml"
     p.write_text(render_campaign_toml(plan), encoding="utf-8", newline="\n")
+    plan.root = p.parent
     return p
 
 

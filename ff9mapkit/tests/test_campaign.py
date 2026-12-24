@@ -864,9 +864,16 @@ def test_lint_resolves_named_gates(tmp_path):
     assert any("ghost_flag" in e for e in errors3)
 
 
+def _joined(**flags):
+    """What a journeys.toml with these [[flag]] rows adds to a campaign's own check and build."""
+    from ff9mapkit import journey
+    rows = [{"name": n, "index": i} for n, i in flags.items()]
+    return journey.Joined(journey.JourneyManifest(hub={}, journeys=[], path=Path("journeys.toml"), flags=rows), "", plans={})
+
+
 def test_lint_resolves_journey_global_gate(tmp_path):
     # The journey-GLOBAL flag tier: a member gating on a flag declared ONLY in journeys.toml (NOT a campaign
-    # [[flag]]) must resolve via extra_flag_names. Before the fix lint_campaign ignored that map, so it rejected
+    # [[flag]]) must resolve via Joined.flag_names. Before the fix lint_campaign ignored that map, so it rejected
     # the gate as "unknown flag name" -- and because build_campaign lints first, that ERROR blocked the journey
     # deploy end-to-end (lint disagreed with build, which DID propagate the name). Regression guard.
     plan = _lint_plan(tmp_path, member_content={
@@ -876,7 +883,7 @@ def test_lint_resolves_journey_global_gate(tmp_path):
     assert any("gate_b" in e and "unknown flag name" in e for e in errs_no), errs_no
     # (b) WITH the journey-global name (exactly what the journey deploy passes) -> resolves cleanly, and is NOT
     #     flagged "permanently locked" (its producer is a sibling campaign / the [journey.seed], not in THIS one)
-    errs_yes, warns_yes = campaign.lint_campaign(plan, tmp_path, extra_flag_names={"gate_b": 12000})
+    errs_yes, warns_yes = campaign.lint_campaign(plan, tmp_path, joined=_joined(gate_b=12000))
     assert not any("gate_b" in e for e in errs_yes), errs_yes
     assert not any("permanently locked" in w for w in warns_yes), warns_yes
 
@@ -1119,9 +1126,9 @@ def test_real_build_all(tmp_path):
 
 
 def test_build_campaign_seeds_and_gates_journey_global_flag(tmp_path):
-    # The journey deploy's EXACT call: build_campaign(extra_flag_names=, seed_blocks=) where the entry member
+    # The journey deploy's EXACT call: build_campaign(joined=, seed_blocks=) where the entry member
     # GATES a door on a journey-global flag AND the [journey.seed] SETS that flag by NAME. One build exercises
-    # the three bugs that broke the journey-global tier end-to-end: (1) lint_campaign ignored extra_flag_names;
+    # the three bugs that broke the journey-global tier end-to-end: (1) lint_campaign ignored the names;
     # (2) build_campaign didn't pass them to its own lint; (3) apply_seed_blocks injected the seed's named
     # [startup] flag AFTER FieldProject.load resolved names, so build.validate saw it as "unknown flag name".
     plan = campaign.new_campaign("XG", "FF9CustomMap-xg", tmp_path, id_base=30100)
@@ -1134,11 +1141,11 @@ def test_build_campaign_seeds_and_gates_journey_global_flag(tmp_path):
           'zone = [[-1100,-2400],[1100,-2400],[1100,-1750],[-1100,-1750]]\n'
           'requires_flag = "gate_b"\n',                         # the door resolves the journey-global name (bugs 1+2)
         encoding="utf-8", newline="\n")
-    names = {"gate_b": 12000}                                   # journey-global, above the campaign window
+    joined = _joined(gate_b=12000)                              # journey-global, above the campaign window
     seed = {"startup": {"flags": [{"flag": "gate_b", "value": 1}]}}   # the seed SETS it by NAME (bug 3)
     try:
         campaign.build_campaign(tmp_path / "campaign.toml", out=tmp_path / "dist",
-                                extra_flag_names=names, seed_blocks=seed)
+                                joined=joined, seed_blocks=seed)
     except FileNotFoundError as e:                              # base templates not extracted on this machine
         if "extract-templates" in str(e):
             pytest.skip("base templates not extracted (run ff9mapkit extract-templates)")

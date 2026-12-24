@@ -552,22 +552,6 @@ class ReconcileNote:
     text: str
 
 
-def _unreachable_campaigns(campaigns, entry, links) -> list:
-    """Campaigns NOT reachable from ``entry`` over the wired links (a BFS) -- a region the real warps don't
-    connect (so it's the wrong region, the wrong entry, or it needs an order-only overworld hop). Pure."""
-    adj: dict = {c: set() for c in campaigns}
-    for lk in links:
-        if lk["src_campaign"] in adj and lk["dst_campaign"] in adj:
-            adj[lk["src_campaign"]].add(lk["dst_campaign"])
-    reached, stack = {entry}, [entry]
-    while stack:
-        for nxt in adj.get(stack.pop(), ()):
-            if nxt not in reached:
-                reached.add(nxt)
-                stack.append(nxt)
-    return [c for c in campaigns if c not in reached]
-
-
 def _journey_block_range(lines, target_jidx):
     """The [start, end) line span of the ``target_jidx``-th ``[[journey]]`` block (a row runs to the next
     ``[[journey]]`` header or EOF; its ``[[journey.link]]`` / ``[journey.seed]`` subtables belong to it).
@@ -643,7 +627,10 @@ def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
     if links_complete:
         from . import journey as _journey
         derived = _journey.auto_seam_links(campaigns, plans)       # what the DEPLOY will auto-wire (preview only)
-        stranded = _unreachable_campaigns(campaigns, campaigns[0], derived)
+        doors = _journey.campaign_doors(campaigns, plans, _journey.RoomWays(plans))
+        stranded = _journey.unreachable_campaigns(       # a region nothing leads to: the wrong one, the wrong entry, or
+            campaigns, campaigns[0],                     # one that needs an order-only overworld hop
+            [(d["src_campaign"], d["dst_campaign"]) for d in derived] + [(a, b) for a, to in doors.items() for b in to])
 
     # ---- text surgery on the target journey block (leave everything else, incl. the header playbook, intact)
     lines = text.split("\n")
