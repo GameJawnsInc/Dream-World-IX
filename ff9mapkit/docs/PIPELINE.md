@@ -192,6 +192,9 @@ ff9mapkit pack dist/MyMod --out MyMod.zip      # to share it (refuses a folder t
 ff9mapkit pack dist/MyMod --out MyMod.zip --moguri both   # with forked rooms: a zip for players with Moguri Mod, one without
 ```
 
+Keep your last zip in the folder that `--out` names. Then `pack` can tell when a room or a story of a campaign has other
+[numbers](JOURNEYS.md#the-numbers-that-saves-go-by) than your players' saves know, and stops.
+
 If the field black-screens, or a change doesn't show after a redeploy, see
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — the in-game failures there cover the common causes
 (area < 10, an id collision, a stale text block).

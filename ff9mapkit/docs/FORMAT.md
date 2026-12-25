@@ -97,10 +97,13 @@ is written in, so that a later kit reads it the way it was meant:
 - When a later kit changes the format, it upgrades an older file as it reads it, and saving the file
   writes the new format.
 - A kit older than the file refuses it and says to update the kit, instead of skipping keys it does not
-  know and building something else.
+  know and building something else. Kits up to 1.0.0b24 are from before the line and pass over it.
 
 The same line works at the top of a `scene.toml`, `campaign.toml`, `journeys.toml`, `story.toml` or
 `battle.toml`. Leave it as the kit wrote it.
+
+Two kinds of file have a format 2 by now. It adds [the numbers that saves go by](JOURNEYS.md#the-numbers-that-saves-go-by):
+`flags` in the rows of a `campaign.toml`, and `save` in those of a `journeys.toml`. A file without them stays at format 1.
 
 ---
 
@@ -1930,8 +1933,8 @@ to = 4002
 requires_flag = "lever_pulled"      # a NAME or a raw int both work
 ```
 
-In a **campaign**, put shared cross-field flags in a `[[flag]]` table in `campaign.toml` (placed above
-the per-member auto-flag blocks) — every member can then gate by that name (`field A` `set_flag`,
+In a **campaign**, put shared cross-field flags in a `[[flag]]` table in `campaign.toml`, with numbers that
+no room's `flags` cover — every member can then gate by that name (`field A` `set_flag`,
 `field B` `requires_flag`), and `lint-campaign` verifies the producer exists. Browse the built-in
 registry of FF9's known flags / reserved regions / scenario milestones with **`ff9mapkit flags`**.
 

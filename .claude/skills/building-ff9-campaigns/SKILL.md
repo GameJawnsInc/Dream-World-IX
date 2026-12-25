@@ -49,8 +49,7 @@ New Game -> hub -> a story -> back to the hub; one save holds every story. The h
 the field-70 override. What to know before you touch one (schema: `ff9mapkit/docs/JOURNEYS.md`):
 
 - **How a story starts is its card**, `[journey]` in the first campaign's `campaign.toml`. The row in
-  `journeys.toml` is only `campaigns = [...]`, and **its place in the file is its place in the save**: add
-  rows at the end, and never cut one out (next section).
+  `journeys.toml` is only `campaigns = [...]` and `save = N`, its number in a player's save (next section).
 - **Ways home** (`to = "hub"` / `"end"`, `warp`, `then_warp`, the *Go home* row at a `[[savepoint]]`) open
   only for a player who picked the story in the hub. A `~` warp into the story is not that.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
@@ -65,8 +64,17 @@ and the vehicle-field seam edge case (a `WorldMap` op in a nav-menu func is NOT 
 
 ## Changing a campaign or a hub later
 
-**Never cut out or move a `[[field]]` or `[[journey]]` row.** A save finds a room's story flags, and the
-player's place in a story, by the place of the row in the file. Take one out with `removed`, list them in
+**A save goes by numbers in the rows:** `flags` and `id` of a `[[field]]`, `save` of a `[[journey]]`, `flag` of
+what happens once. The kit writes them (`add-field`, `new-hub`, the Workspace). Never change one, give one out
+twice, or delete a row: that frees its numbers for something else. **Where the rows say none** (files from
+before), the places of the rows count, so a new one goes to the end and none may move. `ff9mapkit
+write-numbers <journeys.toml or campaign.toml>` shows what it would write, `--apply` does it; no number changes,
+but ask the owner before you convert a zone's or a hub's files. A deploy that would move numbers stops:
+`write-numbers --from game` brings the old ones back, `--reflow-flags` gives up the saves. Two campaigns with
+flags in common: `write-numbers <campaign.toml> --new-flags` on the one nobody has a save of. Why and how:
+`JOURNEYS.md`, *The numbers that saves go by*.
+
+Take a row out with `removed`, list them in
 another way with `order`, and keep a renamed room's old names in `was`: without that, a deploy takes the copy
 in another mod folder for a foreign room on the same id. `ff9mapkit/rearrange.py` does all of it, and a rename
 there also moves the folder and files and follows into `journeys.toml`, `story.toml` and the floor plan. In

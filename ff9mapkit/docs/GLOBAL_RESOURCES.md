@@ -9,9 +9,9 @@
 | Choice gate flags | 14744+ (single-field; `flags.AUTO_CHOICE_BASE`) | `content/choice.py` | single-field default (authored-flag skip); campaign → member `base+32..` | GLOB / save |
 | on_entry once-flags | 14784+ (single-field; `flags.AUTO_ONENTRY_BASE`) | `content/onentry.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
 | [ate] availability flag | 14824+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
-| Campaign flags | **8712+** (`FIRST_SAFE_FLAG`), 64/field | `campaign.py` | per-member `flag_base+i*K`, lint-bounded; a journey file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
-| Journey start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit, only for `deploy-journey --newgame entry` | GLOB / save |
-| What a hub remembers of its stories | byte 1832 and, below it, 14 bytes for the hub and 14 per story (at most 52) | `home.py` (`Record`) | only in a `journeys.toml` with stories that have a card; its campaigns' windows end below it (`journey._ceiling`) | GLOB / save |
+| Campaign flags | **8712–14663** (from `FIRST_SAFE_FLAG`), in blocks of 16, one or more per room | `campaign.py` (`free_flag_blocks`) | a number in the room's row (`[[field]] flags = N`), which the kit writes when it adds the room; lint-bounded. In older files, whose rows say none: `flag_base+i*K`, and a journey file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
+| Journey start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit: this save has been in a hub, or in the first room of a story whose card names no `start_flag` of its own | GLOB / save |
+| What a hub remembers of its stories | byte 1832 and, below it, 14 bytes for the hub and 14 per story (at most 52) | `home.py` (`Record`) | only in a `journeys.toml` with stories that have a card. Which 14 bytes are a story's: `save = N` in its row, and in older files the place of the row. No room of these stories may have a flag there | GLOB / save |
 | Choice mask scratch | byte 2040 (bits 16320+) | `content/region.py` (`MASK_SCRATCH_IDX`) | campaign-global | GLOB / save |
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
 | Battle scenes | 1–177 real · 200+ mint | `battle/build.py` (`_REAL_BBG_MAX`) | manual | static reg |
@@ -29,21 +29,24 @@ Band notes:
   8512–8711 the read-mail payload bytes (whole-byte-written at any real moogle) — so a kit flag
   there corrupts real letter state; 8712 (byte 1089) is the first clear bit. The one gap in that run,
   bits 8592–8631, is the kit's own: the outpost word (8592–8607) and the journey start marker (8608).
-- **Campaign flags:** each member gets its own `flag_base + i*K` block (packed cutscene `+0`,
-  events `+1..+31`, choices `+32..+63`), so two members' auto-allocated once-flags can never
-  share a bit; `lint_campaign` errors on any member block or explicit flag inside the Mognet
-  band 8376–8711, and on a member block that crosses the kit-standing floor (bit 14664,
-  `flags.KIT_STANDING_FLOOR`), where the kit's own bands begin.
-- **What a hub remembers:** for each story the room, the entrance, the party, the story point and the outpost, and
-  whether it is under way or finished. It lies at the top of the campaigns' lane, so a file with such stories has fewer
-  numbers left for its campaigns: 5,720 with one story, 5,496 with three, 4,712 with ten. Without such stories the whole
-  lane belongs to the campaigns: 5,952 numbers, [8712, 14664).
+- **Campaign flags:** each member has blocks of its own (within them cutscene `+0`, events `+1..+31`, choices from
+  `+32`), so two members' auto-allocated once-flags can never share a bit; `lint_campaign` errors on any member
+  block or explicit flag inside the Mognet band 8376–8711, on two rows with the same flags, and on a member block
+  that crosses the kit-standing floor (bit 14664, `flags.KIT_STANDING_FLOOR`), where the kit's own bands begin. Which
+  flags a room has is written in its row and never changes by itself. For a new room the kit takes flags that no
+  campaign near it has: in the same `journeys.toml`, or in a folder beside it. It starts looking where the
+  campaign's name says (`flags.start_for`), so campaigns made apart rarely have the same.
+- **What a hub remembers:** for each story the room, the entrance, the party, the story point and the outpost, whether
+  it is under way or finished, and one byte that tells it from a story of another hub (`home.mark_of`, from the story's
+  `id`). It lies at the top of the campaigns' lane, so a file with such stories has fewer numbers left for its
+  campaigns: 5,720 with one story, 5,496 with three, 4,712 with ten. Without such stories the whole lane belongs to
+  the campaigns: 5,952 numbers, [8712, 14664).
 - **Named cross-field flags:** a gate one field sets and another reads goes through the campaign
   `[[flag]]` table (`{name, index}`), which resolves the name to one campaign-wide index — the
-  only safe cross-field gate; shared/named flags live in a band above the per-member blocks
-  (lint asserts it).
+  only safe cross-field gate; the index of a shared/named flag lies in [8712, 14664) and in no
+  member's block (lint asserts it, and names a free one).
 - **Single-field auto bands (14664–14863, five lanes of 40 bits):** the bottom of the kit-standing
-  lane, above every campaign's member blocks and below the behavior compiler's bands; the allocator
+  lane, above everything a campaign may have and below the behavior compiler's bands; the allocator
   skips any index the project
   references explicitly (`flags.collect_safe_flag_indices`), so a defaulted once-flag never
   aliases an authored story flag in the same build.

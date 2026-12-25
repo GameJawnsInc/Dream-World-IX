@@ -41,8 +41,8 @@ Built and tested without the game. Nobody has tried it there yet.
   **Make this the first room** and **Remove from the campaign…** (Del). Right-click the campaign to put a removed room back.
 - **The same for the stories of a hub**, in the tree and on the story's page: **Rename…**, **Move up**, **Move down** and
   **Remove journey**. The hub has **Put back …** for each one you removed.
-- **No other room or story loses its place in a save.** Saves go by the place of a row in its file. So a removed room or
-  story keeps its row, marked `removed`, and a new order is a list of its own, `order`. Both work by hand too, for
+- **No other room or story loses its place in a save.** A removed room or story keeps its row, marked `removed`, so that
+  nothing new gets its numbers. A new order is a list of its own, `order`. Both work by hand too, for
   [rooms](docs/CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room) and for
   [stories](docs/JOURNEYS.md#rename-move-or-remove-a-story).
 - **A room's new name goes everywhere the kit used the old one:** its folder and files, the campaign, the `journeys.toml`,
@@ -56,6 +56,41 @@ Built and tested without the game. Nobody has tried it there yet.
 - **Deleting or renaming a room on the Floorplan works for any room.** Compose refused the drawing after you deleted one in
   the middle, or gave the rooms behind it other ids. A renamed room came out as a new, empty one. Now each room keeps its
   id, and a renamed one keeps its folder with all you put into it.
+
+### Added — the numbers that saves go by stand in your files
+
+Built and tested without the game. Nobody has tried it there yet.
+
+- **You can add, move and remove rooms and stories, and saves go on.** A save knows a story by a number, and the scenes and
+  chests of a room by story flags. Both were counted from the place of a row, so a row that was put in, moved or deleted
+  gave its neighbours the numbers of others: chests stood open that nobody had opened, and *Continue* led into the wrong
+  story. Now the row says the number, `save = 1` for a story in the `journeys.toml` and `flags = 12424` for a room in the
+  `campaign.toml`. The kit writes it for everything new
+  ([all of them](docs/JOURNEYS.md#the-numbers-that-saves-go-by)).
+- **A hub holds about 23 stories with 170 rooms in all.** A room gets 16 story flags, and 16 more once it needs them. It
+  used to get 64, so five stories of ten rooms were all that fitted.
+- **`ff9mapkit write-numbers` writes them into older files.** They are the numbers of today, so nothing changes in the game or
+  in saves. The command shows what it would write, and `--apply` does it. In the Workspace, right-click the hub or the
+  campaign ▸ **Write the save numbers down…**. Files without numbers build as before. A campaign with them needs this kit
+  or a newer one: 1.0.0b24 passes over them and gives the rooms other story flags.
+- **Campaigns and hubs that were made apart rarely clash.** The story flags of a new campaign and the field id of a new hub
+  start where the name says. Before, each of them started at the same number. If two campaigns do have flags in common,
+  `write-numbers <campaign.toml> --new-flags` gives one of them others.
+- **A deploy compares the numbers with those of the mod in your game**, and not only with the last build on this computer. It
+  stops before it builds anything. `ff9mapkit pack` compares with your last zip, for the saves of your players.
+  `write-numbers --from game` brings the old numbers back, and `--reflow-flags` goes on with the new ones.
+- **In a journey, the lines of a room lie under the room's own id.** The rooms of two hubs in one game showed each other's
+  lines. The next deploy of a journey needs a restart of the game for that. No save goes by these numbers.
+- **A hub knows its own stories in a save that has been in another hub.** Every hub counts from 1, so it showed a story as
+  finished that nobody had played, and offered to continue it.
+- **Two campaigns that New Game or a door starts, without a hub, each start as their card says.** One flag said for all of
+  them that the start has happened, so the second one began without its party and its story point. A new card has a flag of
+  its own, `start_flag`.
+- **In a campaign, two gifts that you add to a forked room (`[[logic_add]]`) no longer use up its first event.** The second
+  one had the event's flag, so whoever took it never saw the event.
+- `lint-campaign` checks the start card of a campaign that is in no hub. A misspelled party member or an unknown key went by
+  without a word.
+- `lint-journey` warns about a shared flag of the `journeys.toml` from 14664 on, for the kit gives out those numbers itself.
 
 ### Added — a deploy switches its mod folder on
 
@@ -108,9 +143,9 @@ Built and tested without the game. Nobody has played it yet.
   shared flag was refused before (`unknown flag name`). Scenes that name no flag used the same one in every room, so one of
   two such scenes never played.
 - **It keeps the numbers that the game has.** In a journey's mod folder its lines stay in the dialogue block that the journey
-  gave it. They went into the room's own block, where the game looked only after a restart. And when rooms were added since
-  the whole campaign was deployed, the story flags of the others move. Your saves go by the old ones, so a room deployed
-  alone stays on those until the next whole deploy, and the deploy says so.
+  gave it. They went into the room's own block, where the game looked only after a restart. And if its story flags have
+  changed since the whole was deployed, a room deployed alone stays on the old ones until the next whole deploy, because
+  your saves go by them. The deploy says so.
 - A deploy that puts a room on another dialogue block asks for a restart, also when the mod folder already has that block. It
   said that **~ → Reload field** was enough, and the room had no lines.
 - **It goes where the game shows it.** A journey in a mod folder above `FF9CustomMap` has a copy of every room, and a room

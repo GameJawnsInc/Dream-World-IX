@@ -36,9 +36,11 @@ room = "Rest/rest.field.toml"
 
 [[journey]]
 campaigns = ["highgale"]
+save      = 1                          # its number in a player's save, which the kit writes
 
 [[journey]]
 campaigns = ["village"]
+save      = 2
 ```
 
 ```toml
@@ -105,25 +107,83 @@ One `[[journey]]` row per story. In the Workspace, **Add journey…** writes one
 | Key | What it does |
 |---|---|
 | `campaigns` | the story's campaigns, in the order they are played: folders with a `campaign.toml` in them. The story starts in the first one. |
-| `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. A save knows the story by it, so it has to stay: before you rename that folder, write the old name here. |
+| `save` | its number in a player's save. The kit writes it, and no other story may ever have it ([more](#the-numbers-that-saves-go-by)). |
+| `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. It has to stay once there are saves: before you rename that folder, write the old name here. |
 | `[[journey.link]]` | sends a forked room's exit to a room of another campaign ([below](#how-one-campaign-leads-to-the-next)) |
 | `exits` | ids of the game's own fields that the story's forked rooms lead out to on purpose, so the check stays quiet about them |
 | `removed` | takes the story out of the hub. Its row stays ([why](#rename-move-or-remove-a-story)). |
 | `[journey.seed]` | `inventory` and `equipment` for New Game ([one set for the whole mod](#new-games-own-files)) |
 | `[[journey.tuning.<block>]]` | character and ability balance, as a `field.toml` writes it (also one set for the whole mod) |
 
-- **Add new stories at the end, and leave the other rows where they are.** A story's place in the file is its place in the
-  save. When a row moves or goes, the next deploy stops and says so, because older saves would find another story's place
-  there. `--reflow-flags` goes on anyway, and the Workspace asks. The menu can change without that:
+- **The rows can stand in any order.** To change the menu, or to take a story out, see
   [Rename, move or remove a story](#rename-move-or-remove-a-story).
 - **A campaign belongs to one story.** Two rows that name the same one are refused.
-- **How many stories fit depends on their story flags**, because all of them share one range. With the usual
-  `flags_per_field = 64` a hub holds five stories of ten rooms, or eight of one room. With 16 it holds seven of ten rooms.
-  `lint-journey` says when they run out.
+- **A hub holds about 23 stories with 170 rooms in all.** The story flags are the limit: every story and every room needs
+  some, and one save has 5,952 for all of them. The kit says when they run out. A hub from an older kit
+  [holds much less](#files-that-dont-say-their-numbers).
 - A row can also start in a room that is installed already. That is the older form, [with an `entry`](#rows-with-an-entry).
   Both kinds can stand in one file.
 
-The `[hub]` table says which room is the hub. The rest is about how the hub looks, and is in that room's file.
+### The numbers that saves go by
+
+A save doesn't know your rooms and stories by name. It knows them by numbers, and each number stands in the row that it
+belongs to:
+
+| Number | Where it stands | What a save has under it |
+|---|---|---|
+| `save` | the story's row in `journeys.toml` | where the player left the story, and whether it is finished |
+| `id` | the room's row in `campaign.toml`, and the room's own file | the room the player is in |
+| `flags` | the room's row in `campaign.toml` | what was done in the room: scenes seen, chests opened |
+| `flag` | the scene, event, chest or choice itself, in the room's own file | that it has happened |
+
+The kit writes them, and gives out only numbers that nothing else in the hub has. **So you can add, move and remove rooms
+and stories, and older saves go on.** Once somebody has a save:
+
+- **Don't change such a number**, nor the `id` of a story. By the `id` the hub tells its own stories from those of another
+  hub that a save has been in.
+- **Don't delete a row.** [Take it out](#rename-move-or-remove-a-story) instead. Then its numbers stay taken, and nothing
+  new gets them.
+- **Give a row that you copy by hand numbers of its own.** The check says when two rows have the same, and names free ones.
+- **A scene, event or choice that you typed by hand without a `flag`** goes by its place in the room's file. Before you
+  move or delete one, run `ff9mapkit write-numbers journeys.toml --apply`, which writes the missing numbers. What you add in
+  the Workspace has its own.
+
+**Two stories that were made apart** can have some of the same story flags. The check says so when they meet in one hub.
+Then give others to the campaign that nobody has a save of yet:
+
+```bash
+ff9mapkit write-numbers village/campaign.toml --new-flags           # shows what it would do
+ff9mapkit write-numbers village/campaign.toml --new-flags --apply
+```
+
+**When a number has changed all the same**, the next deploy stops and names the rooms, and so does `ff9mapkit pack`, which
+compares with your last zip. You can bring the old numbers back, or go on:
+
+- `ff9mapkit write-numbers journeys.toml --from game --apply` writes the numbers of the mod in the game into your files.
+  Instead of `game` it takes a zip made by the kit, or a mod folder.
+- `--reflow-flags` goes on with the new numbers. Saves from before don't fit any more. In the Workspace, a deploy asks.
+
+#### Files that don't say their numbers
+
+Files made with kit 1.0.0b24 or before have no `flags` and no `save` in their rows. They go on working, and the kit counts:
+the first story in the file is number 1, and each campaign's rooms get their story flags in the order of their rows. So
+there **the places count**. A new story or room goes to the end, no row may move, and a hub is full after five stories of
+ten rooms.
+
+Write the numbers down once, and that is over:
+
+```bash
+ff9mapkit write-numbers journeys.toml                # shows what it would do
+ff9mapkit write-numbers journeys.toml --apply        # changes journeys.toml and its campaigns
+```
+
+In the Workspace, right-click the hub ▸ **Write the save numbers down…**. No number changes: saves go on, and the game gets
+the same rooms as before. From then on everybody who works on the files needs a kit that knows these numbers. The published
+1.0.0b24 doesn't: it would give the rooms of a campaign other story flags, without a word.
+
+### The `[hub]` table
+
+It says which room is the hub. The rest is about how the hub looks, and is in that room's file.
 
 | Key | What it does |
 |---|---|
@@ -155,8 +215,8 @@ In the Workspace, right-click the story. Its page has the same as buttons.
 | **Move up**, **Move down** | Alt+Up, Alt+Down | `order` under `[hub]` |
 | **Remove journey** | Del | `removed` in its row. The hub's page and its right-click menu then have **Put back …**. |
 
-**The rows stay where they are**, also the one of a removed story, so every other story keeps its place in a save. By hand,
-write the same keys:
+**The row of a removed story stays in the file.** It holds the numbers of the story and its rooms, so that no other story
+gets them. By hand, write the same keys:
 
 ```toml
 [hub]
@@ -165,13 +225,16 @@ order = ["village", "highgale"]        # the menu shows the Village first
 
 [[journey]]
 campaigns = ["highgale"]
-
-[[journey]]
-campaigns = ["village"]
+save      = 1
 
 [[journey]]
 campaigns = ["lighthouse"]
+save      = 2
 removed   = true                       # not in the menu
+
+[[journey]]
+campaigns = ["village"]
+save      = 3
 ```
 
 - **In the game**, a deploy of [the hub's room alone](#a-change-to-one-room) is enough for all three. The next deploy of the
@@ -179,9 +242,9 @@ removed   = true                       # not in the menu
   in the game, and the deploy tells you to untick it.
 - **A save made inside a removed story can't be loaded** once its rooms are out of the game. Any other save still has the
   player's place in it, so *Continue* works again when you put the story back.
-- **With `removed = true` its campaigns have to stay on your disk**, because the rows below count from their numbers. The
-  Workspace writes these numbers into the row instead, one set for each campaign, and then you can delete the folders:
-  `removed = [{rooms = 14, flags_per_field = 8, flag_base = 10400}]`.
+- **With `removed = true` its campaigns have to stay on your disk**, because their files say which story flags are taken.
+  The Workspace writes these into the row instead, one set for each campaign, and then you can delete the folders:
+  `removed = [{rooms = 14, flags_per_field = 16, flags = [[10400, 10623]]}]`.
 
 ## The hub's room
 
@@ -286,8 +349,9 @@ name  = "met_quina"
 index = 12000
 ```
 
-Its number lies in [8712, 14664), above the campaigns' own and below the hub's memory. `lint-journey` says when it does
-not. Most stories need the middle one only. A flag of the `journeys.toml` belongs to no story, so *Start over* leaves it alone.
+Its number lies in [8712, 14664), and it is one that no room has, nor the hub's memory. `lint-journey` says when it isn't, and
+names a free one. Most stories need the middle one only. A flag of the `journeys.toml` belongs to no story, so *Start over*
+leaves it alone.
 
 ## Check, deploy, New Game
 
@@ -321,9 +385,8 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 - **After you deploy one campaign by itself**, run `ff9mapkit deploy-journey journeys.toml --apply-links` when forked
   rooms join it to another one. Its deploy replaces the whole folder, and with it the rewritten exits. Ordinary doors need
   nothing.
-- **A deploy that would give rooms other numbers stops**, because saves hold them. `--reflow-flags` accepts the new ones,
-  and the Workspace asks. Adding rooms to a story does not move the numbers of the next one: each starts at a step of
-  1024 flags, which is 16 rooms of the usual size.
+- **A deploy that would give rooms or stories other numbers stops**, because saves hold them. It looks at the mod in the
+  game, and at the last build. [What to do then](#the-numbers-that-saves-go-by).
 
 ### A change to one room
 
@@ -594,12 +657,16 @@ What the kit does with the files above, for whoever wants to know what is in a m
 - **Ids and names.** The game registers every field of every installed mod when it starts, by id and by name. So no two
   campaigns of a file can share a field id or a room's name, and neither can the hub. `ff9mapkit reid` moves a campaign to
   other ids, and `import-chain --name-prefix` keeps forks apart.
-- **Story flags.** Campaigns get their numbers from [8712, 14664), from the bottom up, `flags_per_field` for every room.
-  The campaigns of one journey lie end to end. The next journey starts at the next step of 1024, so the one before it can
-  grow. A campaign of a story that names another `flag_base` than 8712 in its `campaign.toml` keeps it, while nothing
-  else in the file has those numbers. When a file has more rooms than there are numbers, a row with an `entry` shares
-  those of another one, and `lint-journey` says which. Stories that the hub remembers never share: the check refuses the
-  file.
+- **Story flags.** They have the numbers in [8712, 14664). `flags = 10400` in a room's row gives it 16 of them, from 10400
+  on (`flags_per_field` says how many). A room that needs more has several: `flags = [10400, 11008]`. For a new campaign the
+  kit looks for free ones from a place that comes from the campaign's name, so two that were made apart rarely have the
+  same.
+- **Story flags of files that don't say them.** Campaigns get them at every build, from the bottom up, `flags_per_field` for
+  every room. The campaigns of one journey lie end to end. The next journey starts at the next step of 1024, so the one
+  before it can grow. A campaign of a story that names another `flag_base` than 8712 in its `campaign.toml` keeps it, while
+  nothing else in the file has those numbers. When a file has more rooms than there are numbers, a row with an `entry`
+  shares those of another one, and `lint-journey` says which. Stories that the hub remembers never share: the check refuses
+  the file.
 - **The hub's memory.** 14 bytes for the hub and 14 for each story, below flag 14664, and one byte that says which story
   the player is in. Only the hub sets that byte. A room of a story looks at it before it does anything, which is why the
   same room also works without the hub. Every hub writes to the same places, so a story's 14 bytes also say whose they are.

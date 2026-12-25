@@ -173,10 +173,11 @@ Now that the game has the hub, the quick loop from S2 works for its room: edit i
 Make another campaign beside the first ([S7](s7-package-a-campaign.md)). Then right-click the hub's row and choose
 **Add journey…** ▸ **A story of my own**, say how it starts, and deploy the journey again.
 
-- **New stories go to the end of the list.** A story's place in the list is its place in the save. If one moves, older
-  saves would find the wrong story there, so the deploy stops and asks.
+- **You can add stories and rooms at any time**, also when somebody has a save already. A save knows a story and its rooms
+  by numbers (`save`, `id` and `flags`), and the Workspace writes them into their rows. Leave those as they are, and never
+  delete a row by hand.
 - **Two stories can't use the same story flags.** Rooms that you forked one by one all start counting at 8712. When two
-  campaigns have a flag in common, the check names the rooms and a free number.
+  campaigns have a flag in common, the check names the rooms and free numbers.
 
 Right-click a story to change it later: **Rename…** and **Move up** or **Move down** change its row in the menu, and
 **Remove journey** takes it out. The hub's row then offers to put it back. The other stories keep their place in every save.

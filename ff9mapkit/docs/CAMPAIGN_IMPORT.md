@@ -7,8 +7,9 @@
 >
 > **Since this page was written:** area < 10 members now fork as **native** scenes (their own art, fully offline),
 > not `editable`; `text_block` defaults to each field's **own id** (auto-registered; a fork keeps its donor's
-> block), not 1073; and `import-chain --verbatim` carries each member's real script and dialogue. The
-> implementation-status notes below keep their original wording as history; §2.6, §3, §5.2 and the §6
+> block), not 1073; `import-chain --verbatim` carries each member's real script and dialogue; and a room's
+> story flags are a number in its row (`flags`, §4.2), no longer counted from its place. The
+> implementation-status notes below keep their original wording as history; §2.6, §3, §4.2, §4.4, §5.2 and the §6
 > worked example match the current kit.
 
 > **Status: SHIPPED + in-game proven.** This began as a design doc; P1–P5 are implemented (P4 deploy in-game-verified). The implementation lives in `chain.py`, `campaign.py`, `eventscan.py`, `extract.py`, and `deploy.py` (CLI `import-chain` / `build-all` / `lint-campaign` / `deploy-campaign`; `tools/deploy_campaign.py` is the repo checkout's shim). Status detail per the block below.
@@ -214,14 +215,13 @@ The kit defines a top-level `campaign.toml` that the chain importer emits and th
 `campaign.load_campaign` reads the keys below; `render_campaign_toml` writes them. Every table is multi-line TOML.
 
 ```toml
+format = 2                            # the campaign.toml format; 2 = the rows say their story flags
+
 [campaign]
 name            = "ICE_CAVERN"        # campaign + ModDescription name
 mod_folder      = "FF9CustomMap-ice"  # the folder deploy-campaign replaces (Memoria.ini FolderNames)
 id_base         = 4100                # member i -> id_base + i (>= 4000; the whole block distinct globally)
-flag_base       = 8712                # campaign flag band start (= campaign.FIRST_SAFE_FLAG, the first bit
-                                      #   clear of all real-FF9 usage)
-flags_per_field = 64                  # K-wide GLOB block per member: member i -> [flag_base + i*K, +K);
-                                      #   every block must end below the kit-standing floor (bit 14664)
+flags_per_field = 16                  # how many story flags the `flags` of a room stands for (§4.2)
 entry_field     = "IC_ENT"            # the member New Game lands in (§5.3)
 entry_entrance  = 0                   # the arrival entrance the entry field's player init switches on
 # verbatim      = true                # written by import-chain --verbatim: members ship their donor's whole .eb
@@ -241,6 +241,8 @@ id     = 4100                         # required: the member's field id
 mode   = "native"                     # "borrow" (area >= 10) | "native" (area < 10, or any --verbatim fork)
                                       #   | "editable" (a blank room from add-field / new-campaign)
 toml   = "IC_ENT/IC_ENT.field.toml"   # relative to campaign.toml
+flags  = 8712                         # the room's story flags: 16 from here on. A save holds them, so this stays (§4.2).
+                                      #   A room that needs more has several: flags = [8712, 9040]
 # needs_export = true                 # set when the field had no usable background atlas
 # was = ["IC_ENTRANCE"]               # what the room was called before (§3.3)
 # removed = true                      # the room is out of the campaign; its row stays (§3.3)
@@ -267,7 +269,7 @@ kind    = "scripted"                  # scripted | overworld | portal | menu
 note    = "306 -> Marsh scripted warp"
 
 # Campaign-shared NAMED flags: a member gates by name (requires_flag = "ice_path_unlocked").
-# Indices sit in [8712, 14664), above every per-member block.
+# An index lies in [8712, 14664), and no room has it.
 [[flag]]
 name  = "ice_path_unlocked"
 index = 9600
@@ -282,12 +284,13 @@ index = 9600
 What `import-chain 300 --zones iccv,vgdl --id-base 4100 --campaign-name ICE_CAVERN --mod-folder FF9CustomMap-ice` writes, abridged where the comments say so:
 
 ```toml
+format = 2
+
 [campaign]
 name            = "ICE_CAVERN"
 mod_folder      = "FF9CustomMap-ice"
 id_base         = 4100
-flag_base       = 8712
-flags_per_field = 64
+flags_per_field = 16
 entry_field     = "IC_ENT"
 entry_entrance  = 0
 
@@ -297,6 +300,7 @@ source = 300
 id = 4100
 mode = "native"
 toml = "IC_ENT/IC_ENT.field.toml"
+flags = 8712
 
 [[field]]
 name = "IC_STP"
@@ -304,6 +308,7 @@ source = 301
 id = 4101
 mode = "native"
 toml = "IC_STP/IC_STP.field.toml"
+flags = 8728
 
 # ... IC_TER 302 -> 4102 through IC_XIT 311 -> 4111, one [[field]] each ...
 
@@ -313,6 +318,7 @@ source = 312
 id = 4112
 mode = "native"
 toml = "DL_VIW/DL_VIW.field.toml"
+flags = 8904
 
 [[edge]]
 from = "IC_ENT"
@@ -364,28 +370,31 @@ In the Workspace, right-click the room, in the tree or on the Map.
 | **Make this the first room** | | makes it the campaign's `entry_field` |
 | **Remove from the campaign…** | Del | takes the room out (`removed`). To have it back, right-click the campaign ▸ **Put back …**. |
 
-**A row keeps its place in the file**, also the one of a removed room. A room's story flags are counted from that place (§4.2). If a row moved or went, the rooms below it would get the flags of others, and in an older save chests would stand open that nobody has opened. By hand, write the same keys:
+**The row of a removed room stays in the file.** It holds the room's id and story flags. Without it, a new room could get them, and in an older save its chests would stand open before anybody has opened them. By hand, write the same keys:
 
 ```toml
 [campaign]
 order = ["IC_ENT", "IC_TER", "IC_BRIDGE"]   # how the rooms are listed
 
 [[field]]
-name = "IC_BRIDGE"
-was  = ["IC_STP"]                           # what it was called before, the oldest name first
-id   = 4101                                 # stays
+name  = "IC_BRIDGE"
+was   = ["IC_STP"]                          # what it was called before, the oldest name first
+id    = 4101                                # stays
+flags = 8728                                # stays
 
 [[field]]
 name    = "IC_MRM"
 id      = 4106
+flags   = 8808
 removed = true                              # out of the campaign for as long as this line is here
 ```
 
+- **In a campaign from an older kit**, whose rows say no `flags`, a room's story flags follow from the place of its row. There no row may move or go at all. `ff9mapkit write-numbers campaign.toml` ends that (§4.2).
 - **Doors and saves know a room by its id**, so a new name changes nothing for them. The game has the name after the next deploy and a restart. Comments, spoken lines, notes and scripts are yours to change: the Workspace lists the files that still say the old name.
 - **`was` tells a deploy that it is the same room** where another mod folder still has it under the old name. The Workspace writes it. When you rename a room by hand, write it too. Without it the deploy finds two rooms on one id, and stops.
 - **A removed room keeps its files.** `lint-campaign` reports every door that still leads to it, and the campaign can't be deployed until they lead somewhere else. A save made in that room can't be loaded while it is out.
 - **The first room can't be removed.** Make another room the first one, then remove this one.
-- **Kits up to 1.0.0b24 don't know these keys.** They bring a removed room back, at the same id and with the same story flags.
+- **Kits up to 1.0.0b24 don't know these keys.** They bring a removed room back, and count the story flags of every room from the place of its row.
 
 ---
 
@@ -398,7 +407,10 @@ removed = true                              # out of the campaign for as long as
 ### 4.2 Campaign-wide partitioning **[new_work]**
 
 - **Ids:** member `i` gets `id_base + i` (4100, 4101, …). `build_mod` does NO allocation — each id is read verbatim from `[field] id` (`build.FieldProject` → `build.build_field`). The campaign loader either (a) verifies author-typed ids are all ≥4000 and **globally** distinct, or (b) auto-assigns from `id_base` and rewrites every cross-field reference in lockstep (§2.5). The uniqueness assertion must be **global, not just within-campaign**, because EventDB/SceneData are merged across stacked mod folders at launch — see [`GLOBAL_RESOURCES.md` §B](GLOBAL_RESOURCES.md) for the id-namespace rule and the [section-C bands](GLOBAL_RESOURCES.md) (field ids 4000–9899 content / 30000–32767 scratch). The contiguous-block ceiling (4100..4140 all register) is **unverified — needs an in-game test** (§7).
-- **Flags:** parameterize the allocators by a **per-field `flag_base`** so field B never overlaps field A. Field `i` owns `[flag_base + i*K, flag_base + (i+1)*K)`, and within its block the three categories sub-partition (cutscene `base+0`, events `base+1..+31`, choices `base+32..+63`). **[LANDED 2026-06-10]** `build._FlagAlloc` threads an optional per-member `flag_base` through `build_script`/`lint_logic` (default `None` = the historical 8000/8100/8200 constants, so single-field builds stay **byte-identical**); `campaign.build_campaign` assigns each member `flag_base + i*K`. The default `flag_base` is now **8712** (`campaign.FIRST_SAFE_FLAG`) — the old **8300** collided with real-FF9's Mognet lock band at bits **8376–8511** (long mislabelled the treasure-chest bitfield), and the interim **8512** sat on stock read-mail's payload bytes (bits **8512–8711**, whole-byte-written by ordinary play). `lint_campaign` now errors if any member block, or any explicit flag, lands in the Mognet band or past the kit-standing floor (bit 14664; the ceiling was the choice scratch, bit 16320, until the safe band was partitioned). **[UPDATED 1.0.0b18]** the single-field defaults (`base=None`) are no longer the historical 8000/8100/8200 constants either — they moved into the safe band (`flags.AUTO_*_BASE`, with authored-flag skip: first at 9100–9599, and since the partition at 14664 / 14704 / 14744 / 14784 / 14824, 40 bits each), because the old on_entry/ate band (8300+) sat inside the stock Mognet MAILBOX slot bytes (Byte[1024–1045]).
+- **Flags, today: a number in the room's row.** `flags = 8712` gives the room `flags_per_field` story flags from there on, 16 in a new campaign. Within them, whatever happens once in the room has one: the first cutscene at `+0`, events at `+1` to `+31`, walk choices from `+32`. A room that needs more than one block has several, `flags = [8712, 9040]`, and counts on through them. The kit writes the numbers when it adds a room, and takes only ones that no other campaign near it has: in the same `journeys.toml`, or in a folder beside it. It starts looking at a place that follows from the campaign's name, so two campaigns made apart rarely have the same. A number written down never changes by itself, so rooms can be added, moved and taken out, and saves go on.
+  - **An older campaign**, whose rows say no `flags`, goes on as described in the next point: a room's flags follow from the place of its row. `ff9mapkit write-numbers campaign.toml` shows what it would write, and `--apply` writes today's numbers into the rows. No number changes, so saves go on. In the Workspace, right-click the campaign ▸ **Write the save numbers down…**. A campaign that a `journeys.toml` lists is written together with the whole hub ([JOURNEYS.md](JOURNEYS.md#the-numbers-that-saves-go-by)).
+  - **Two rows with the same flags** are an error, and so is one row without any beside others that have some. The check names free ones.
+- **Flags, in an older campaign:** parameterize the allocators by a **per-field `flag_base`** so field B never overlaps field A. Field `i` owns `[flag_base + i*K, flag_base + (i+1)*K)`, and within its block the three categories sub-partition (cutscene `base+0`, events `base+1..+31`, choices `base+32..+63`). **[LANDED 2026-06-10]** `build._FlagAlloc` threads an optional per-member `flag_base` through `build_script`/`lint_logic` (default `None` = the historical 8000/8100/8200 constants, so single-field builds stay **byte-identical**); `campaign.build_campaign` assigns each member `flag_base + i*K`. The default `flag_base` is now **8712** (`campaign.FIRST_SAFE_FLAG`) — the old **8300** collided with real-FF9's Mognet lock band at bits **8376–8511** (long mislabelled the treasure-chest bitfield), and the interim **8512** sat on stock read-mail's payload bytes (bits **8512–8711**, whole-byte-written by ordinary play). `lint_campaign` now errors if any member block, or any explicit flag, lands in the Mognet band or past the kit-standing floor (bit 14664; the ceiling was the choice scratch, bit 16320, until the safe band was partitioned). **[UPDATED 1.0.0b18]** the single-field defaults (`base=None`) are no longer the historical 8000/8100/8200 constants either — they moved into the safe band (`flags.AUTO_*_BASE`, with authored-flag skip: first at 9100–9599, and since the partition at 14664 / 14704 / 14744 / 14784 / 14824, 40 bits each), because the old on_entry/ate band (8300+) sat inside the stock Mognet MAILBOX slot bytes (Byte[1024–1045]).
 - **Cross-field named flags:** authors write `requires_flag`/`set_flag` **by name**, resolved through a campaign registry table to a concrete index. This is the *only* safe cross-field gate (a name maps to one index regardless of which field sets vs reads it). Hook `build._gate_of` and `event.py:48` (int-only today). Shared/cross-field flags live in a **separate band above the per-field blocks** (recommended over exporting from a field block) so a field's local once-flags never alias a shared flag.
 
 ### 4.3 Cross-field lint
@@ -413,18 +425,20 @@ removed = true                              # out of the campaign for as long as
 
 ### 4.4 Stable re-allocation — saves survive a re-fork **[LANDED 2026-06-18]**
 
-The §4.2 allocation is **index-based** (`id = id_base + BFS-index`, flag window `= flag_base + position*K`). A naive re-fork (add a seed, `--whole-zone`, change `--max-fields`) re-walks in a different order → both shift → an in-game **SAVE goes stale** (it stores the field id + the GLOB story-flag bits at their old window). That's the public-beta save-compat trap.
+A fresh fork gives out ids in the order of its walk (`id = id_base + BFS-index`), and so did the story flags of an older campaign (`flag_base + position*K`). A naive re-fork (add a seed, `--whole-zone`, change `--max-fields`) re-walks in a different order → both shift → an in-game **SAVE goes stale** (it stores the field id + the GLOB story-flag bits at their old window). That's the public-beta save-compat trap.
 
 **Fix (`assign_ids(prior=, reserved_ids=)` + `write_campaign(prior_plan=)`):** re-forking into an `--out` that already holds a `campaign.toml` is **STABLE by default**:
 - a **re-discovered** donor keeps its **exact prior fork-id + member name**;
 - a **net-new** donor is **appended above every prior id** (never reusing one — `reserved_ids` protects *all* prior ids, including source-less / hand-appended members absent from the donor→id map), so a stale save can never land on the wrong field;
-- members are emitted **id-sorted**, so a re-discovered member keeps its **position** → its position-based **flag window survives** too (and new members, sorting to the end, take fresh windows *above* every prior one, disturbing none);
+- a re-discovered member keeps the `flags` of its row, and a new one gets free ones. In an older campaign, members are emitted **id-sorted**, so a re-discovered member keeps its **position** → its position-based **flag window survives** too (and new members, sorting to the end, take fresh windows *above* every prior one, disturbing none);
 - a prior member the new walk didn't re-discover (a hand-appended out-of-band fork like a missed cross-zone cutscene field — §2.7) is **carried** verbatim (files + id) so it isn't orphaned and its cross-link doesn't re-leak;
 - the prior **entry field** is preserved (a changed discovery order won't silently repoint New Game).
 
-`--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (it is out of the campaign, and its row stays, so no flag window moves), or a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
+`--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (it is out of the campaign, and its row stays, so no flag window moves), or, in an older campaign, a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
 
-**Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's `flag_base` in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine). The deploy notices: it compares the new numbers with those of the mod in the game (`stamp.py`), stops, and goes on only with `--reflow-flags`, or after a question in the Workspace. Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
+**Several campaigns in one journey:** with `flags` in the rows, nothing that one campaign gets moves the numbers of another. In older files the *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's flags in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine).
+
+**When numbers have moved all the same**, a deploy stops. It compares the new ones with those of the mod in the game and of the last build (`stamp.py`), and `ff9mapkit pack` with those of the last zip. `ff9mapkit write-numbers <file> --from game` brings the old ones back, and `--reflow-flags` goes on with the new ones, after a question in the Workspace.
 
 ---
 
@@ -435,7 +449,7 @@ The §4.2 allocation is **index-based** (`id = id_base + BFS-index`, flag window
 The BUILD half reuses `build_mod`: `build_mod(projects, out_root, ...)` already loops `build_field` over a LIST and writes ONE combined `DictionaryPatch.txt` (one `dict_line` per field, `build.build_mod`), a merged `BattlePatch.txt` (`build._emit_battle_patch`), and one `ModDescription.xml` (`build.build_mod`). The `ff9mapkit build` CLI already takes `nargs="+"` field.tomls (`cli.py:644-650`). `build-all` is a thin campaign front-end:
 ```
 load campaign.toml -> [FieldProject.load(m.toml) for m in members]    # build.FieldProject.load
-   -> apply id_base / flag_base assignment + retarget (§2.5, §4.2)
+   -> give each room its story flags (§4.2) + retarget (§2.5)
    -> cross-field lint (§4.3) — ABORT on dangling edge / dup id / dup text_block
    -> build_mod(projects, out_root, mod_name=campaign.mod_folder)      # build.build_mod, unchanged
 ```
