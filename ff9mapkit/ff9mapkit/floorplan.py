@@ -1154,9 +1154,7 @@ def interior_point(poly, avoid, *, R=R_WALK, step=GRID_STEP, cache=None):
 def preflight_ids(count, *, id_base, taken=()):
     """The first run of ``count`` CONSECUTIVE free field ids at or above ``id_base``.
 
-    Consecutive on purpose: ``campaign.add_field``'s allocator is ``max(existing)+1``, so a
-    non-contiguous set cannot be expressed through the manifest writer -- and one id block is what a
-    dungeon wants anyway.
+    Consecutive on purpose: one id block is what a dungeon wants.
 
     ★ Nothing in the kit composes this, and each obvious candidate fails differently:
       * ``pack.suggest_ids(30500, 3)`` RAISES -- it caps at ``CUSTOM_ID_MAX = 9899`` (pack.py:20)
@@ -1425,9 +1423,11 @@ def _compose(plan, *, taken_ids, cache, cancel):
         if not rn:
             problems.append("a room has no name")
             continue
-        if rn in seen:
+        if rn.upper() in seen:
             problems.append(f"two rooms are both named {rn!r}")
-        seen.add(rn)
+        seen.add(rn.upper())
+        if why := _pack.name_problem(rn):
+            problems.append(f"room {rn}: {why}")
         poly = [(float(x), float(z)) for x, z in (r.get("poly") or [])]
         why = polygon_problem(poly)
         if why:
@@ -1466,30 +1466,27 @@ def _compose(plan, *, taken_ids, cache, cancel):
         raise ComposeError(f"entry room {entry!r} is not in the floorplan")
 
     # ---- stage 2: ids (G5) -----------------------------------------------------------------------
-    fixed = {str(r["name"]): int(r["id"]) for r in rooms_in if r.get("id")}
-    if len(fixed) == len(order):
-        ids = dict(fixed)
-        dup = [i for i in set(ids.values()) if list(ids.values()).count(i) > 1]
-        if dup:
-            raise ComposeError(f"two rooms share field id {dup[0]} -- EventDB and SceneData are "
-                               f"GLOBAL dicts, so a collision is the classic null-.eb black screen")
-        bad = [f"{n} (id {i})" for n, i in ids.items()
-               if not (ID_MIN <= i <= ID_MAX) or i in _pack.ENGINE_IDS]
-        if bad:
-            raise ComposeError(f"field ids out of the usable band: {', '.join(bad)} -- "
-                               f"{ID_MIN}-{ID_MAX} minus the reserved engine world-map hole "
-                               f"{WORLD_LO}-{WORLD_HI} and {_pack.ENDING_ID}, the game's ending")
-        clash = [f"{n} (id {i})" for n, i in ids.items() if i in set(taken_ids)]
-        if clash:
-            raise ComposeError(f"already registered in the live game: {', '.join(clash)} -- pick "
-                               f"another id run or revert the existing deploy")
-    else:
-        run = preflight_ids(len(order), id_base=int(plan.get("id_base") or 30000),
-                            taken=taken_ids)
-        ids = dict(zip(order, run))
-        if fixed:
-            warnings.append(f"ignored {len(fixed)} hand-set room id(s): ids are allocated as one "
-                            f"consecutive run, so either every room pins its id or none does")
+    # A room that has an id keeps it, whatever is drawn or deleted beside it: that number is what doors
+    # lead to and what a player's save holds. The rooms without one get the next free ids after those.
+    ids = {str(r["name"]): int(r["id"]) for r in rooms_in if r.get("id")}
+    dup = [i for i in set(ids.values()) if list(ids.values()).count(i) > 1]
+    if dup:
+        raise ComposeError(f"two rooms share field id {dup[0]} -- EventDB and SceneData are "
+                           f"GLOBAL dicts, so a collision is the classic null-.eb black screen")
+    bad = [f"{n} (id {i})" for n, i in ids.items()
+           if not (ID_MIN <= i <= ID_MAX) or i in _pack.ENGINE_IDS]
+    if bad:
+        raise ComposeError(f"field ids out of the usable band: {', '.join(bad)} -- "
+                           f"{ID_MIN}-{ID_MAX} minus the reserved engine world-map hole "
+                           f"{WORLD_LO}-{WORLD_HI} and {_pack.ENDING_ID}, the game's ending")
+    clash = [f"{n} (id {i})" for n, i in ids.items() if i in set(taken_ids)]
+    if clash:
+        raise ComposeError(f"already registered in the live game: {', '.join(clash)} -- pick "
+                           f"another id run or revert the existing deploy")
+    if fresh := [n for n in order if n not in ids]:
+        ids.update(zip(fresh, preflight_ids(
+            len(fresh), id_base=max(ids.values()) + 1 if ids else int(plan.get("id_base") or 30000),
+            taken=taken_ids)))
 
     # ---- stage 3: doors -> strips (G9, G12 via shared_edges, G14 in door_strip) -------------------
     problems = []
@@ -1951,7 +1948,9 @@ def carry_plan_records(plan, path):
 
     Carried by EXCLUSION, like ``floorplandoc._carry``: an allow-list would have to be updated every
     time ``emit`` learns a key, and the failure mode when it is not is exactly this silent loss.
-    A room the tab no longer has is dropped -- deleting a room must really delete it."""
+    A room the tab no longer has is dropped -- deleting a room must really delete it. Its id stays in
+    ``made``, the ids that Compose gave out here, which is how :func:`emit` can tell it from a room of
+    the campaign that was never drawn."""
     from pathlib import Path
     p = Path(path)
     if not p.is_file():
@@ -1965,7 +1964,15 @@ def carry_plan_records(plan, path):
     out["rooms"] = [{**{k: v for k, v in by_name.get(str(r.get("name")), {}).items()
                         if k not in r}, **r}
                     for r in (plan.get("rooms") or [])]
+    if made := made_ids(prev):
+        out["made"] = made
     return out
+
+
+def made_ids(plan) -> list:
+    """The field ids that Compose has given to the rooms of a drawing, also to those deleted from it since."""
+    ids = [*(plan.get("made") or []), *(r.get("id") for r in plan.get("rooms") or [] if isinstance(r, dict))]
+    return sorted({i for i in ids if type(i) is int})
 
 
 # ------------------------------------------------------------------ emit to disk
@@ -2003,6 +2010,14 @@ def authored_tables(toml_text):
     except Exception:                                # noqa: BLE001 -- an unparseable room is drift
         return ("<unparseable>",)
     return tuple(sorted(k for k in data if k not in COMPOSER_OWNED_TABLES))
+
+
+def ids_text(ids) -> str:
+    """Some field ids in words: ``30500-30503``, or one by one where there are gaps."""
+    ids = sorted(ids)
+    if len(ids) > 1 and ids[-1] - ids[0] == len(ids) - 1:
+        return f"{ids[0]}-{ids[-1]}"
+    return ", ".join(str(i) for i in ids[:6]) + (", …" if len(ids) > 6 else "")
 
 
 def own_pinned_ids(out_dir):
@@ -2297,6 +2312,58 @@ def _prior_art(plan, out_dir=None):
     return {**_rooms(plan), **on_disk}
 
 
+def _campaign_rows(out_dir) -> list:
+    """The rooms that the campaign in a folder has rows for, those taken out of it included. [] = there is none yet."""
+    from pathlib import Path
+    from . import campaign as _campaign
+    path = Path(out_dir) / "campaign.toml"
+    try:
+        return _campaign.load_campaign(path).rows if path.is_file() else []
+    except (OSError, ValueError, KeyError) as e:
+        raise ComposeError(f"cannot read {path}: {e}. Fix the file, or re-run with force=True (CLI: --force) to "
+                           f"write it anew, without what is in it") from None
+
+
+def campaign_ids(out_dir) -> set:
+    """The field ids that the rows of the campaign in a folder hold. None are known while it cannot be read."""
+    try:
+        return {m.new_id for m in _campaign_rows(out_dir)}
+    except ComposeError:
+        return set()
+
+
+def with_known_ids(plan, out_dir) -> tuple:
+    """``(plan, ids)``: a drawing whose rooms have the ids that the campaign in ``out_dir`` knows them by, where it says
+    none itself; and the ids of that campaign's other rooms. A new room gets none of those: a room that was deleted from
+    the drawing has its row still, and one that was never drawn is in the game."""
+    rows = {m.name: m.new_id for m in _campaign_rows(out_dir)}
+    rooms = [dict(r, id=rows[str(r.get("name"))]) if not r.get("id") and str(r.get("name")) in rows else r
+             for r in plan.get("rooms") or []]
+    return dict(plan, rooms=rooms), set(rows.values()) - {r.get("id") for r in rooms}
+
+
+def _follow_names(composed, out_dir) -> None:
+    """Rename the campaign's rooms that the drawing calls something else by now, with their folders and all that is in
+    them (:func:`ff9mapkit.rearrange.rename_room`). A room is the same room as long as its id stays."""
+    from pathlib import Path
+    from . import rearrange
+    want = {r.field_id: r.name for r in composed.rooms}
+    while True:
+        rows = _campaign_rows(out_dir)
+        late = [m for m in rows if want.get(m.new_id, m.name) != m.name]
+        if not late:
+            return
+        m = next((m for m in late if not any(o is not m and o.name.upper() == want[m.new_id].upper() for o in rows)), None)
+        if m is None:
+            raise ComposeError(f"field {late[0].new_id} is {late[0].name} in the campaign and {want[late[0].new_id]} in the "
+                               f"drawing, and the campaign has another room of that name. Give one of the two a name that "
+                               f"neither has, compose, and then give it the one you want")
+        try:
+            rearrange.rename_room(Path(out_dir) / "campaign.toml", m.name, want[m.new_id], drawing=False).apply()
+        except ValueError as e:
+            raise ComposeError(f"room {m.name} could not become {want[m.new_id]}: {e}") from None
+
+
 def emit(composed, out_dir, *, plan=None, log=None, force=False):
     """Write a :class:`Composed` dungeon to disk as a buildable campaign. Returns a summary dict.
 
@@ -2315,6 +2382,11 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
     member via ``pack.new_project``, whose template field.toml and rectangular placeholder art we
     then REPLACE with the composed room's own -- one wasted PNG write per room, paid to keep
     ``add_field`` the single manifest writer.
+
+    ★ A ROOM IS KNOWN BY ITS ID. One that the drawing calls something else by now is renamed first, with its
+    folder. One that is gone from the drawing is taken out of the campaign: its row stays, marked, because the
+    other rooms' story flags are counted by their rows (:mod:`ff9mapkit.rearrange`), and so do its files. A room
+    of the campaign that was never drawn is left as it is.
 
     ★ A RECOMPOSE MERGES; IT DOES NOT BULLDOZE. Everything the composer did not put in a room --
     the ``[[npc]]`` the Place tab dropped, the ``[[chest]]`` the Editor added, an extra painted
@@ -2354,6 +2426,8 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
     say = log or (lambda *_a: None)
     out = Path(out_dir)
     warnings, preserved = [], {}
+    if not force:
+        _follow_names(composed, out)
 
     # ★ EVERYTHING THE MERGE NEEDS IS READ BEFORE A SINGLE BYTE IS WRITTEN. `new_campaign` rebuilds
     # the manifest and `add_field` scaffolds each member over the room dir -- so by the time the
@@ -2409,12 +2483,7 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
                     f"file, or re-run with force=True (CLI: --force) to regenerate it from scratch "
                     f"and lose whatever is in it.")
 
-        ids = [r.field_id for r in composed.rooms]
-        base = min(ids)
-        if ids != list(range(base, base + len(ids))):
-            raise ComposeError(f"emit needs one consecutive id run, got {ids} -- campaign.add_field's "
-                               f"allocator is max(existing)+1 and cannot express a gap")
-
+        ids = {r.name: r.field_id for r in composed.rooms}
         # ★ EVERY ROOM'S TEXT IS CHECKED TO READ BACK BEFORE A BYTE IS WRITTEN (model.verified_dumps, the
         # field.toml save's own check), and a room whose file holds the author's comments -- which a text
         # made from parsed data drops -- is kept beside itself as <name>.bak first (model.
@@ -2442,13 +2511,26 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
         # them. The allocation reset is the silent half: flags_per_field 16 -> 64 moves every member's
         # story-flag window and corrupts a live save with nothing able to detect it. `force` discards it on
         # purpose, exactly as it discards the rooms and the art.
-        cplan = _campaign.new_campaign(composed.name, composed.mod_folder, out, id_base=base,
+        prior = _campaign.load_campaign(out / "campaign.toml") if not force and _campaign_rows(out) else None
+        cplan = _campaign.new_campaign(composed.name, composed.mod_folder, out, id_base=min(ids.values()),
                                        on_existing="replace" if force else "preserve")
+        # The rows of the campaign that the drawing has no room for: those it had once stay taken out, and
+        # those that were never drawn (Add field, a fork) are in the campaign as before.
+        made, others = {*made_ids(plan or {}), *ids.values()}, []
+        for m in list(cplan.removed):
+            m.new_id = ids.get(m.name, m.new_id)
+            if m.name in ids or prior is None or m.name not in {x.name for x in prior.members}:
+                continue
+            if m.new_id in made:
+                say(f"  {m.name:<12} id {m.new_id}  not in the drawing any more: taken out of the campaign. Its files "
+                    f"stay in {Path(m.toml_rel).parent.as_posix()}/")
+            else:
+                cplan.removed.remove(m)
+                cplan.members.append(m)
+                others.append(m.name)
+                say(f"  {m.name:<12} id {m.new_id}  not in the drawing: left in the campaign as it is")
         for room in composed.rooms:
-            member = _campaign.add_field(cplan, out, name=room.name)
-            if member.new_id != room.field_id:           # the allocator and the pre-flight must agree
-                raise ComposeError(f"room {room.name}: composed id {room.field_id} but the campaign "
-                                   f"allocator assigned {member.new_id}")
+            member = _campaign.add_field(cplan, out, name=room.name, field_id=room.field_id)
             mdir = out / room.name
             text, kept, retaken, removed = merges[room.name]
             (out / member.toml_rel).write_text(text, encoding="utf-8", newline="\n")
@@ -2519,6 +2601,7 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
     # boundary rather than leaking `frm` into the composer's public shape.
     cplan.edges = [{"frm": e["from"], "to": e["to"], "entrance": e["entrance"]}
                    for e in composed.edges]
+    cplan.edges += [e for e in (prior.edges if prior else []) if {e["frm"], e["to"]} & set(others)]
     # `_save_plan` is campaign.py's own documented "single persistence point for every mutation";
     # the per-item add_edge/set_entry API it used to expose was retired in 2026-07 with no caller.
     _campaign._save_plan(cplan, out)
@@ -2540,15 +2623,19 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
                                 art=art_mine.get(str(r.get("name")), {}))
                            if str(r.get("name")) in by_name else dict(r)
                            for r in (plan.get("rooms") or [])]
+        pinned["made"] = sorted(made)
         save_plan(pinned, out / SIDECAR)
     for w in warnings:
         say(f"  warning: {w}")
     return {"campaign": out / "campaign.toml", "rooms": len(composed.rooms),
-            "ids": ids, "sidecar": (out / SIDECAR) if plan is not None else None,
+            "ids": list(ids.values()), "sidecar": (out / SIDECAR) if plan is not None else None,
             "preserved": preserved, "warnings": warnings}
 
 
 def compose_and_emit(plan, out_dir, *, taken_ids=(), log=None, force=False):
     """The whole verb: a plan dict -> a buildable campaign on disk. Raises :class:`ComposeError`."""
-    composed = compose(plan, taken_ids=taken_ids)
+    held = set()
+    if not force:
+        plan, held = with_known_ids(plan, out_dir)
+    composed = compose(plan, taken_ids={*taken_ids, *held})
     return composed, emit(composed, out_dir, plan=plan, log=log, force=force)

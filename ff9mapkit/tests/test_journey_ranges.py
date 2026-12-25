@@ -23,7 +23,7 @@ def _laid_out(*journeys, own=(), stories=False, **rooms):
     """``{campaign: (first flag, first block)}`` for journeys written as ``"a b"``, and rooms per campaign. ``own`` = the
     ``flag_base`` that a campaign.toml names; ``stories`` = the rows have no ``entry``."""
     js = [NS(campaigns=j.split(), card=stories or None, number=i + 1) for i, j in enumerate(journeys)]
-    plans = {f: (NS(members=[None] * n, flags_per_field=64, flag_base=dict(own).get(f, F)), None) for f, n in rooms.items()}
+    plans = {f: (NS(rows=[None] * n, flags_per_field=64, flag_base=dict(own).get(f, F)), None) for f, n in rooms.items()}
     flags, blocks = journey._flag_windows(js, plans), journey._text_block_windows(js, plans)
     for f, (lo, hi, _k) in flags.items():
         assert hi - lo + 1 == rooms[f] * 64

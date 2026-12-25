@@ -1347,8 +1347,8 @@ class BuildDoc(QWidget):
                                f"Reversibly install campaign '{self.plan.name}' ({len(self.plan.members)} "
                                f"fields) into:\n\n{self.plan.mod_folder}\n\n{route}"):
             return
-        ids = [m.new_id for m in self.plan.members]
-        entry = self.plan.members[0].new_id if self.plan.members else (min(ids) if ids else "?")
+        entry = next((m.new_id for m in self.plan.members if m.name == self.plan.entry_name),
+                     min((m.new_id for m in self.plan.members), default="?"))
         # Repo checkout -> the dev tool (reverts to tools/scroll_out); installed copy -> the package CLI
         # (ff9mapkit deploy-campaign; reverts to a per-user cache). Same in-game-proven orchestration.
         if self.has_tools:

@@ -456,6 +456,11 @@ class Joined:
         return frozenset(i for i in ids if isinstance(i, int))
 
     @property
+    def plans(self) -> dict:
+        """``{folder: CampaignPlan}`` of the other campaigns."""
+        return self._plans
+
+    @property
     def starts_here(self) -> bool:
         """Whether a journey starts in this campaign. One that only leads through it comes in by a door."""
         return not self._folder or any(j.entry.campaign == self._folder for j in self._manifest.journeys)
@@ -613,7 +618,7 @@ def member_of(room_toml) -> "_campaign.MemberOf | None":
     if got is None:
         return None
     (plan, folder), here = got, Path(room_toml).resolve()
-    i = next(i for i, m in enumerate(plan.members) if (folder / m.toml_rel).resolve() == here)
+    i = next(i for i, m in plan.placed() if (folder / m.toml_rel).resolve() == here)
     return _campaign.MemberOf(plan, folder, i, joined_beside(folder, {m.new_id for m in plan.members}))
 
 
@@ -894,7 +899,7 @@ def _flag_windows(journeys, plans: dict) -> dict:
 
     for j in journeys:
         new = _unplaced(j, plans, windows)
-        span = {f: max(1, len(plans[f][0].members)) * max(1, plans[f][0].flags_per_field) for f in new}
+        span = {f: max(1, len(plans[f][0].rows)) * max(1, plans[f][0].flags_per_field) for f in new}
         for folder in new if j.card is not None else ():
             lo, k = plans[folder][0].flag_base, plans[folder][0].flags_per_field
             if lo > FIRST_SAFE_FLAG and free(lo, span[folder]):
@@ -931,7 +936,7 @@ TEXT_BLOCK_CEILING = 32767
 
 def _text_block_windows(journeys, plans: dict) -> dict:
     """``{folder: base_mesID}``: where the dialogue text blocks of each campaign start, for a whole ``journeys.toml``. A
-    campaign's span is its member count (at most one distinct block per member). Unlike the flags these are never used
+    campaign's span is the number of its rows (at most one distinct block per room). Unlike the flags these are never used
     twice, whatever the journeys: all of them are installed at once, so two campaigns on one block show one's dialogue
     in the other's rooms."""
     windows: dict = {}
@@ -940,7 +945,7 @@ def _text_block_windows(journeys, plans: dict) -> dict:
         at = _next_step(end, TEXT_BLOCK_BASE, _TEXT_STEP)
         for folder in _unplaced(j, plans, windows):
             windows[folder] = at
-            end = at = at + max(1, len(plans[folder][0].members))
+            end = at = at + max(1, len(plans[folder][0].rows))
     # A mesID is CONSUMED as Int16 (`HonoluluFieldMain` casts eventIDToMESID[...] before UpdateFieldText), so a
     # window past 32767 wraps negative and the field loads ZERO dialogue -- silently. It would also have to run
     # through the 30000+ scratch band that hand-authored blocks use first. Refuse rather than emit either.
@@ -1602,7 +1607,7 @@ def flags_beside(plan: "_campaign.CampaignPlan", folder) -> list:
     if near is None:
         return []
     uses, errors = {}, []
-    lo, hi = plan.flag_base, plan.flag_base + len(plan.members) * max(1, plan.flags_per_field) - 1
+    lo, hi = plan.flag_base, plan.flags_end - 1
     meets = next((f"the rooms of campaign {f!r} get {a}-{b}" for f, (a, b, _k) in near.windows.items()
                   if a <= hi and lo <= b), "")
     if near.floor <= hi < KIT_STANDING_FLOOR:

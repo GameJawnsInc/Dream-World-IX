@@ -509,19 +509,24 @@ def test_renaming_a_room_retargets_its_doors_and_refuses_an_illegal_name(app, mo
     doc.tools.set_current("doors")
     doc.judge_now(sync=True)
     doc.canvas.click_world(0, 0)
-    monkeypatch.setattr(doc, "_ask_room_name", lambda cur: "GREAT HALL")
+    monkeypatch.setattr(doc, "_ask_room_name", lambda cur: "GREAT_HALL")
     doc._on_room_rename(0)
-    assert doc._session["rooms"][0]["name"] == "GREAT HALL"       # a space is legal
-    assert doc._session["doors"][0]["a"] == "GREAT HALL", "a door names its rooms -- retarget it"
-    assert doc._session["entry"] == "GREAT HALL"
+    assert doc._session["rooms"][0]["name"] == "GREAT_HALL"
+    assert doc._session["doors"][0]["a"] == "GREAT_HALL", "a door names its rooms -- retarget it"
+    assert doc._session["entry"] == "GREAT_HALL"
     monkeypatch.setattr(doc, "_ask_room_name", lambda cur: "ROOM2")
     doc._on_room_rename(0)
-    assert doc._session["rooms"][0]["name"] == "GREAT HALL"       # refused, not applied
+    assert doc._session["rooms"][0]["name"] == "GREAT_HALL"       # refused, not applied
     assert "already called" in _status(doc)
     monkeypatch.setattr(doc, "_ask_room_name", lambda cur: "wing/east")
     doc._on_room_rename(0)
-    assert doc._session["rooms"][0]["name"] == "GREAT HALL"
+    assert doc._session["rooms"][0]["name"] == "GREAT_HALL"
     assert "path separators" in _status(doc)
+    # spaces divide the line that the game reads the name from, so it would never open the room
+    monkeypatch.setattr(doc, "_ask_room_name", lambda cur: "GREAT HALL")
+    doc._on_room_rename(0)
+    assert doc._session["rooms"][0]["name"] == "GREAT_HALL"
+    assert "a space in its name" in _status(doc)
 
 
 # --------------------------------------------------------------------- the live gate

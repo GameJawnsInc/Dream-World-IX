@@ -866,12 +866,135 @@ def test_an_encounter_scene_name_is_resolved_to_an_id_in_the_emitted_toml():
     assert any("resolved to id 296" in w for w in c.warnings)
 
 
-def test_emit_refuses_a_non_consecutive_id_run(tmp_path):
+def test_emit_gives_every_room_the_id_that_the_plan_has(tmp_path):
     c = F.compose(_plan())
     c.rooms[1].field_id = 30599
-    with pytest.raises(F.ComposeError) as e:
-        F.emit(c, tmp_path)
-    assert "consecutive" in str(e.value)
+    F.emit(c, tmp_path)
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30599, True)]
+
+
+# ---- rooms that are drawn anew, renamed and deleted between two composes
+
+THIRD = {"name": "DEN", "poly": [(4000, 0), (5200, 0), (5200, 1200), (4000, 1200)]}
+
+
+def _rows(folder):
+    """The rows of the campaign, in the order that story flags are counted in: name, id, whether it is in the campaign."""
+    from ff9mapkit import campaign as C
+    plan = C.load_campaign(folder / "campaign.toml")
+    return [(m.name, m.new_id, m in plan.members) for m in plan.rows]
+
+
+def _drawn(folder):
+    return F.load_plan(folder / F.SIDECAR)
+
+
+def _again(folder, drawing):
+    """Compose as the Floorplan tab does: its drawing is stamped over the sidecar, with what the last compose noted there."""
+    plan = F.carry_plan_records(drawing, folder / F.SIDECAR)
+    F.save_plan(plan, folder / F.SIDECAR)
+    said = []
+    F.compose_and_emit(plan, folder, log=said.append)
+    return "\n".join(said)
+
+
+def _without(drawing, *names):
+    return {**drawing, "rooms": [r for r in drawing["rooms"] if r["name"] not in names],
+            "doors": [d for d in drawing["doors"] if not {d["a"], d["b"]} & set(names)]}
+
+
+def _called(drawing, names):
+    """A drawing whose rooms have other names: the doors and the way in follow, as in the tab."""
+    say = lambda n: names.get(n, n)                                                    # noqa: E731
+    return {**drawing, "rooms": [dict(r, name=say(r["name"])) for r in drawing["rooms"]],
+            "doors": [dict(d, a=say(d["a"]), b=say(d["b"])) for d in drawing["doors"]]}
+
+
+def test_a_room_deleted_in_the_middle_moves_no_other_room(tmp_path):
+    """Compose refused this drawing for good ("one consecutive id run"), and with a new room drawn in the same go it gave
+    every room another field id. The row of the deleted room stays: story flags are counted by rows."""
+    F.compose_and_emit(_plan(rooms=[*_plan()["rooms"], THIRD]), tmp_path)
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30501, True), ("DEN", 30502, True)]
+    before = _drawn(tmp_path)
+
+    said = _again(tmp_path, _without(before, "CELL"))
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30501, False), ("DEN", 30502, True)]
+    assert "CELL" in said and "taken out of the campaign" in said and (tmp_path / "CELL" / "cell.field.toml").is_file()
+
+    new = {"name": "ROOM9", "poly": ROOM_B}                                            # in the place of the old one
+    now = _without(_drawn(tmp_path), "CELL")
+    _again(tmp_path, {**now, "rooms": [*now["rooms"], new]})
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30501, False), ("DEN", 30502, True), ("ROOM9", 30503, True)]
+
+
+def test_a_deleted_room_that_is_drawn_again_has_its_place_and_its_content(tmp_path):
+    F.compose_and_emit(_plan(rooms=[*_plan()["rooms"], THIRD]), tmp_path)
+    with open(_room_toml(tmp_path, "CELL"), "a", encoding="utf-8") as f:
+        f.write('\n[[npc]]\nname = "guard"\npreset = "vivi"\npos = [600, 1800]\n')
+    before = _drawn(tmp_path)
+    _again(tmp_path, _without(before, "CELL"))
+    _again(tmp_path, before)                                                           # Undo in the tab, and Compose
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30501, True), ("DEN", 30502, True)]
+    assert [n["name"] for n in _read(tmp_path, "CELL")["npc"]] == ["guard"]
+
+
+def test_a_renamed_room_takes_its_folder_and_its_content_along(tmp_path):
+    """It used to become a new, empty room beside the old folder: the id was the same, and nothing of what had been put
+    into the room was in it."""
+    F.compose_and_emit(_plan(), tmp_path)
+    with open(_room_toml(tmp_path, "CELL"), "a", encoding="utf-8") as f:
+        f.write('\n[[npc]]\nname = "guard"\npreset = "vivi"\npos = [600, 1800]\n')
+    (tmp_path / "CELL" / "art" / "back.png").write_bytes(b"painted")
+    _again(tmp_path, _called(_drawn(tmp_path), {"CELL": "PRISON"}))
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("PRISON", 30501, True)]
+    room = _read(tmp_path, "PRISON")
+    assert room["field"]["name"] == "PRISON" and [n["name"] for n in room["npc"]] == ["guard"]
+    assert (tmp_path / "PRISON" / "art" / "back.png").read_bytes() == b"painted" and not (tmp_path / "CELL").exists()
+    assert [g["name"] for g in _read(tmp_path)["gateway"]] == ["door_to_prison"]
+
+
+def test_names_that_move_from_room_to_room(tmp_path):
+    F.compose_and_emit(_plan(), tmp_path)
+    for name in ("HALL", "CELL"):
+        with open(_room_toml(tmp_path, name), "a", encoding="utf-8") as f:
+            f.write(f'\n[[npc]]\nname = "{name.lower()}"\npreset = "vivi"\npos = [0, 1800]\n')
+    before = _drawn(tmp_path)
+    _again(tmp_path, _called(before, {"CELL": "PRISON", "HALL": "CELL"}))              # one after the other
+    assert _rows(tmp_path) == [("CELL", 30500, True), ("PRISON", 30501, True)]
+    assert [_read(tmp_path, r)["npc"][0]["name"] for r in ("CELL", "PRISON")] == ["hall", "cell"]
+
+    files = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and p.name != F.SIDECAR}
+    with pytest.raises(F.ComposeError, match="Give one of the two a name"):            # crosswise: which is which?
+        _again(tmp_path, _called(_drawn(tmp_path), {"CELL": "PRISON", "PRISON": "CELL"}))
+    assert files == {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and p.name != F.SIDECAR}
+
+
+def test_a_room_that_was_never_drawn_stays_in_the_campaign(tmp_path):
+    """A room of the campaign that came from Add field was dropped from it by the next Compose, without a word."""
+    from ff9mapkit import campaign as C
+    F.compose_and_emit(_plan(), tmp_path)
+    plan = C.load_campaign(tmp_path / "campaign.toml")
+    C.add_field(plan, tmp_path, name="ATTIC")
+    own = (tmp_path / "ATTIC" / "attic.field.toml").read_bytes()
+    said = _again(tmp_path, _without(_drawn(tmp_path), "CELL"))
+    assert _rows(tmp_path) == [("HALL", 30500, True), ("CELL", 30501, False), ("ATTIC", 30502, True)]
+    assert "ATTIC" in said and "left in the campaign as it is" in said
+    assert (tmp_path / "ATTIC" / "attic.field.toml").read_bytes() == own
+    now = _drawn(tmp_path)
+    _again(tmp_path, {**now, "rooms": [*now["rooms"], THIRD]})
+    assert _rows(tmp_path)[-1] == ("DEN", 30503, True)                                 # not the attic's id
+
+
+def test_a_plan_without_ids_finds_its_rooms_in_the_campaign(tmp_path):
+    F.compose_and_emit(_plan(id_base=30700), tmp_path)
+    (tmp_path / F.SIDECAR).unlink()
+    F.compose_and_emit(_plan(), tmp_path)                                              # it says 30500
+    assert _rows(tmp_path) == [("HALL", 30700, True), ("CELL", 30701, True)]
+
+
+def test_a_room_name_that_the_game_cannot_read_is_refused():
+    with pytest.raises(F.ComposeError, match="a space in its name"):
+        F.compose(_plan(rooms=[{"name": "GREAT HALL", "poly": ROOM_A}], doors=[]))
 
 
 def test_the_sidecar_round_trips(tmp_path):

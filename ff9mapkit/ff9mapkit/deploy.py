@@ -34,7 +34,7 @@ from .config import ConfigError, LANGS, ModLayout, find_game_path
 from .stamp import JOURNEY_NAME
 
 
-def _regs_wiped(live, dist_root) -> list:
+def _regs_wiped(live, dist_root, taken_out=()) -> list:
     """The DictionaryPatch registrations a wholesale replace of ``live`` (a :class:`ModLayout`) with
     ``dist_root`` would silently drop -- present in the live folder, absent from the dist. A safety net for the
     ``model-anim-new``-between-deploys footgun and, since 2026-07-18, for a co-resident field's ``FieldScene``
@@ -47,14 +47,20 @@ def _regs_wiped(live, dist_root) -> list:
     install that this dist does not, and the campaign owned it. Nothing on disk records WHO registered a line
     (that is incident 2 in one sentence), so this function reports the FACT -- these registrations are about to
     go -- and :func:`_wiped_regs_warning` states both readings instead of asserting one. FieldScene is matched
-    on ``(directive, id)``, so a re-deploy that merely rewrites its own fields' lines still reports nothing."""
+    on ``(directive, id)``, so a re-deploy that merely rewrites its own fields' lines still reports nothing.
+
+    ``taken_out`` = ``(field id, name)`` of the rooms whose rows in a campaign.toml say ``removed = true``: that is
+    the record, and a line with both of them is not reported."""
     live_dp = live.dictionary_patch
     dist_dp = Path(dist_root) / "DictionaryPatch.txt"
     if not live_dp.exists():
         return []
     before = live_dp.read_text(encoding="utf-8-sig").splitlines()          # -sig: a Notepad BOM must not hide line 1
     after = dist_dp.read_text(encoding="utf-8-sig").splitlines() if dist_dp.exists() else []
-    return DP.foreign_registrations_dropped(before, after)
+    known = {(str(i), n) for i, n in taken_out}
+    gone = {p[1] for p in map(str.split, before) if len(p) > 4 and p[0] == "FieldScene" and (p[1], p[4]) in known}
+    return DP.foreign_registrations_dropped(
+        before, after, owned=lambda ln: ln.split()[0] in ("FieldScene", "LocationName") and ln.split()[1] in gone)
 
 
 def _wiped_regs_warning(lost: list, dist_word: str = "built dist") -> str:
@@ -103,9 +109,9 @@ def expected_dist_summary(plan, mod_folder=None) -> list[str]:
     ``mod_folder`` is the folder it installs into (the install renames ModDescription.xml for it); None = the
     campaign's own."""
     scene_members = [m.name for m in plan.members if m.mode in ("native", "editable")]
+    ids = [m.new_id for m in plan.members]
     return [
-        f"DictionaryPatch.txt  -- {len(plan.members)} FieldScene lines (ids "
-        f"{plan.members[0].new_id}..{plan.members[-1].new_id})",
+        f"DictionaryPatch.txt  -- {len(ids)} FieldScene lines (ids {min(ids)}..{max(ids)})",
         f"EVT_<name>.eb.bytes  -- 7 langs x {len(plan.members)} members",
         f"FieldMaps/FBG_*      -- {len(scene_members)} member scene dir(s)" + (
             f" ({', '.join(scene_members)})" if scene_members else ""),
@@ -326,7 +332,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     entry_id = resolve_entry(plan, entry)
     entry_name = next((m.name for m in plan.members if m.new_id == entry_id), str(entry_id))
     live_root = game / mod_folder
-    member_ids = [m.new_id for m in plan.members]
+    member_ids = sorted(m.new_id for m in plan.members)
     listed, unlist = modlist.plan(game, [mod_folder], leave=no_mod_list), ""
     order = list(listed.after.names) if journey_step is None else journey_step
     highest = resolve_highest_folder(order, promote_csv_to)
@@ -500,7 +506,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             # itself retired. The snapshot restores them on REVERT, but the forward install silently loses them -> WARN
             # (CLAUDE.md deploy footgun, 2026-07-08). Only reported; the wholesale replace is the campaign-owns-the-
             # folder model. The warning states both readings -- see _wiped_regs_warning on why it must not pick one.
-            _lost = _regs_wiped(live, dist_root)
+            _lost = _regs_wiped(live, dist_root, [(m.new_id, m.name) for m in plan.removed])
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost))
             # LINK RECEIPT GUARD. A journey's cross-campaign doors exist ONLY as an edit to the installed .eb --

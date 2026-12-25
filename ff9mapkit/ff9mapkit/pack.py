@@ -13,6 +13,7 @@ of an accidental clash); for a public release, coordinate the block with the com
 from __future__ import annotations
 
 import hashlib
+import re
 import zipfile
 from pathlib import Path
 
@@ -43,6 +44,14 @@ WORLD_ID_LO, WORLD_ID_HI = 9000, 9012
 ENDING_ID = 16000
 ENDING_TEXT = "the game's ending: a warp to it plays the ending instead of loading the room"
 ENGINE_IDS = frozenset({*range(WORLD_ID_LO, WORLD_ID_HI + 1), ENDING_ID})   # what an id allocator steps over
+
+
+def name_problem(name: str) -> str:
+    """Why the game could not find a field called ``name``, or ``""``. It reads the name from a line that spaces divide
+    (``FieldScene <id> <area> <name> <name> <text block>``), and passes over a line it cannot read: a field called
+    ``My Room`` would build and install, and never open."""
+    return ("the game can't find a field that has a space in its name. Use letters, digits and underscores"
+            if re.search(r"\s", str(name)) else "")
 
 
 def suggest_base(mod_name: str) -> int:
@@ -377,6 +386,8 @@ def new_project(name: str, dest, *, field_id: int | None = None, area: int = 11,
     extreme one. A scaffold that cannot be framed must say so, not guess a floor.
     """
     title = title or name
+    if why := name_problem(name):
+        raise ValueError(f"{name!r}: {why}")
     if not 10 <= int(area) <= 99:
         raise ValueError(f"area must be 10-99 (got {area}): the game reads exactly two digits of the area, so "
                          "a single-digit area black-screens and a three-digit one loads another area's art")

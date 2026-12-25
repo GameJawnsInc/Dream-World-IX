@@ -1736,6 +1736,7 @@ class FloorplanDoc(QWidget):
         self._sel_door = None
         self._last_gesture = None                     # coalesces a depth-editing burst into one step
         self._project = None                          # {"out": str} after the first Compose
+        self._rows = set()                            # the field ids that its campaign has rows for
         self._stamped = True                          # False = gestures since the last Compose
         self._gen = 0                                 # judge generation: a stale verdict never paints
         self._pending_judge = False
@@ -2088,14 +2089,15 @@ class FloorplanDoc(QWidget):
         The name is not decoration: ``on_compose`` writes the sidecar to
         ``<chosen parent>/<name>.lower()``, so it IS a directory name — a typed ``../old`` would
         have written the plan outside the folder the author picked, silently. Room names are
-        already validated through ``campaign._validate_member_name`` (the one owner of that rule);
-        this spends the same validator on the one other string that becomes a path."""
+        already validated through ``campaign._validate_member_name``; this spends the half of that
+        rule that is about folders (``campaign.validate_folder_name``) on the one other string that
+        becomes a path."""
         from .. import campaign as C
         name = self.name_box.text().strip()
         if not name:
             return None                            # falls back to DUNGEON, which is real
         try:
-            C._validate_member_name(name)
+            C.validate_folder_name(name)
         except C.CampaignError as e:
             return f"dungeon name {name!r} cannot be a folder: {e}"
         return None
@@ -2407,7 +2409,8 @@ class FloorplanDoc(QWidget):
         if not 0 <= ri < len(self._session["rooms"]):
             return
         self._push_history()
-        name = self._session["rooms"].pop(ri)["name"]
+        room = self._session["rooms"].pop(ri)
+        name, made = room["name"], room.get("id") in self._rows
         # A door to a room that no longer exists is not a door. Dropping both ends here is what
         # keeps the pair atomic -- G3's reciprocity can only hold if the two sides live or die
         # together, and they are one undo step because the whole document is one snapshot.
@@ -2420,7 +2423,8 @@ class FloorplanDoc(QWidget):
                                       if self._session["rooms"] else None)
         self._sel_door = None
         self._refresh(f"deleted {name}"
-                      + (f" and its {len(gone)} door(s)" if gone else ""))
+                      + (f" and its {len(gone)} door(s)" if gone else "")
+                      + (" — Recompose takes it out of the campaign too, and leaves its files" if made else ""))
 
     # ================================================================== door gestures
     def _on_door_declared(self, cand):
@@ -2492,19 +2496,21 @@ class FloorplanDoc(QWidget):
             self._paint_verdict()
             return
         self._pending_judge = True
+        # the row of a room that was deleted from the drawing keeps its id, so a new room gets another
+        taken = self._rows - {r.get("id") for r in plan["rooms"]}
         if sync:
-            self._finish_judge((gen,) + self._judge_work(plan, cache=self._cache))
+            self._finish_judge((gen,) + self._judge_work(plan, taken=taken, cache=self._cache))
             return
-        threading.Thread(target=self._judge_worker, args=(gen, plan), daemon=True).start()
+        threading.Thread(target=self._judge_worker, args=(gen, plan, taken), daemon=True).start()
 
     @staticmethod
-    def _judge_work(plan, *, cache=None, cancel=None):
+    def _judge_work(plan, *, taken=(), cache=None, cancel=None):
         """``(composed|None, errors, warnings)`` — pure, so it is safe off the GUI thread.
 
         Static, and the extras are keyword-only with ``None`` defaults, because the fences call
         this UNBOUND with one positional argument."""
         try:
-            c = FP.compose(plan, cache=cache, cancel=cancel)
+            c = FP.compose(plan, taken_ids=taken, cache=cache, cancel=cancel)
         except FP.ComposeCancelled:
             # ★ MUST precede the bare handler below. `ComposeCancelled` is deliberately not a
             # `ComposeError`, so the catch-all would render a superseded judge as a red finding
@@ -2521,8 +2527,8 @@ class FloorplanDoc(QWidget):
                            f"{type(e).__name__}: {e}"], [])
         return (c, [], list(c.warnings))
 
-    def _judge_worker(self, gen, plan):
-        res = self._judge_work(plan, cache=self._cache, cancel=lambda: gen != self._gen)
+    def _judge_worker(self, gen, plan, taken):
+        res = self._judge_work(plan, taken=taken, cache=self._cache, cancel=lambda: gen != self._gen)
         try:
             self._judged.emit((gen,) + res)
         except RuntimeError:                       # the doc died under the worker
@@ -2624,7 +2630,7 @@ class FloorplanDoc(QWidget):
             state = state or "error"
         elif composed is not None:
             ids = [r.field_id for r in composed.rooms]
-            head = f"composes: {len(composed.rooms)} field(s), ids {ids[0]}-{ids[-1]}"
+            head = f"composes: {len(composed.rooms)} field(s), ids {FP.ids_text(ids)}"
             ok = True
             if warnings:
                 head += f" · {len(warnings)} warning{'' if len(warnings) == 1 else 's'}"   # no "!": the mark
@@ -2766,6 +2772,7 @@ class FloorplanDoc(QWidget):
         self.mod_box.setText(mod)
         self.id_box.setText(id_text)
         self._project = {"out": str(Path(path).parent)}
+        self._rows = FP.campaign_ids(self._project["out"])
         self._stamped = True                       # the sidecar IS the project's state
         self.canvas.clear_pending()                # Open replaces the drawing, half-drawn outline too
         self.canvas.set_plan(rooms, doors, entry=self._session["entry"], refit=True)
@@ -2954,7 +2961,7 @@ class FloorplanDoc(QWidget):
             if not isinstance(data, dict):
                 continue
             rooms = [r for r in (data.get("rooms") or []) if isinstance(r, dict)]
-            ids = {r["id"] for r in rooms if type(r.get("id")) is int}
+            ids = set(FP.made_ids(data))
             if not ids and rooms and data.get("id_base"):
                 try:
                     ids = set(FP.preflight_ids(len(rooms), id_base=int(data["id_base"])))
@@ -2982,18 +2989,11 @@ class FloorplanDoc(QWidget):
         who = (f"the dungeon in {next(iter(clash))}" if len(clash) == 1 else
                f"the dungeons in {' and '.join(sorted(clash))}")
         return (f"Compose did not start: {who} already {'holds' if len(clash) == 1 else 'hold'} "
-                f"field {'id' if one else 'ids'} {self._ids_text(shared)}, and this plan would take "
+                f"field {'id' if one else 'ids'} {FP.ids_text(shared)}, and this plan would take "
                 f"the same {'one' if one else 'ones'}. Field ids are global to the game, so deploying "
                 f"both would collide (the null-.eb black screen). "
                 + (f"Type {nxt} in First id to keep both." if nxt is not None else
                    "Type a First id past them to keep both."))
-
-    @staticmethod
-    def _ids_text(ids):
-        ids = sorted(ids)
-        if len(ids) > 1 and ids[-1] - ids[0] == len(ids) - 1:
-            return f"{ids[0]}-{ids[-1]}"
-        return ", ".join(str(i) for i in ids[:6]) + (", …" if len(ids) > 6 else "")
 
     @staticmethod
     def _free_out(parent, stem):
@@ -3048,6 +3048,7 @@ class FloorplanDoc(QWidget):
         side = out / FP.SIDECAR
         if not side.is_file():
             return
+        self._rows = FP.campaign_ids(out)
         try:
             prev = FP.load_plan(side)
         except (OSError, ValueError):

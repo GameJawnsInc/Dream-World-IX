@@ -2394,8 +2394,8 @@ def _deploy_cfg():
 
 
 def _print_campaign_summary(plan, out_dir, *, verbatim=False):
-    n = len(plan.members)
-    ids = f"{plan.members[0].new_id}-{plan.members[-1].new_id}" if n else "-"
+    n, held = len(plan.members), [m.new_id for m in plan.members]
+    ids = f"{min(held)}-{max(held)}" if n else "-"
     sc = sum(1 for e in plan.edges if e["story_conditional"])
     mode = "VERBATIM (whole donor .eb + .mes, real logic)" if verbatim else "declarative"
     print(f"{n} fields forked [{mode}] into {out_dir} (ids {ids}); "
@@ -2687,8 +2687,8 @@ def _cmd_floorplan(args: argparse.Namespace) -> int:
     # you had written down, every gateway aimed at these rooms, and the New Game wiring); with them
     # pinned it became a hard refusal instead. Both are wrong for the same reason.
     # `deploystack.check_id_collisions` already draws this distinction for its own target folder.
-    # The previously-emitted sidecar is the record of which ids are ours.
-    own = floorplan.own_pinned_ids(out)
+    # The previously-emitted sidecar is the record of which ids are ours, and so is the campaign beside it.
+    own = floorplan.own_pinned_ids(out) | floorplan.campaign_ids(out)
     if own & taken:
         print(f"id pre-flight: {len(own & taken)} of those are this dungeon's own already-deployed "
               f"room(s) -- not a collision with itself")
@@ -2705,8 +2705,7 @@ def _cmd_floorplan(args: argparse.Namespace) -> int:
         return 2
     for w in composed.warnings:
         print(f"warning: {w}")
-    ids = wrote["ids"]
-    print(f"composed '{composed.name}': {wrote['rooms']} room(s), ids {ids[0]}-{ids[-1]}, "
+    print(f"composed '{composed.name}': {wrote['rooms']} room(s), ids {floorplan.ids_text(wrote['ids'])}, "
           f"entry {composed.entry} -> {wrote['campaign']}")
     print(f"Build it:  ff9mapkit build-all {wrote['campaign']}")
     print(f"Deploy it one room at a time (ADDITIVE -- deploy-campaign --apply would rmtree the whole "
@@ -2915,7 +2914,7 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
         if prior_plan is not None:
             real_priors = sum(1 for m in prior_plan.members if m.real_id)
             print(f"stable-ids: reused {len(plan.reused_ids)} prior id(s) from {prior_src}"
-                  + (f", appended {len(plan.appended_ids)} new (>{max([m.new_id for m in prior_plan.members], default=0)})"
+                  + (f", appended {len(plan.appended_ids)} new (>{max([m.new_id for m in prior_plan.rows], default=0)})"
                      if plan.appended_ids else "")
                   + (f", carried {len(plan.carried)} not-re-discovered ({', '.join(plan.carried)})" if plan.carried else "")
                   + " -- in-fork saves survive this re-fork.")
@@ -2923,9 +2922,12 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
                 print(f"  warn: 0 of {real_priors} prior donor(s) were re-discovered -- '{prior_src}' looks like a "
                       f"DIFFERENT campaign. If so, use --fresh-ids or a clean --out (else its ids leak in).",
                       file=sys.stderr)
+            for nm in plan.returned:
+                print(f"  note: {nm} had been taken out of the campaign. This fork found it again, so it is back.")
             for nm, fid in plan.carried_missing:
-                print(f"  warn: prior member {nm} (id {fid}) has no files on disk -- dropped; later members' "
-                      f"flag windows may shift. Re-append it or restore its dir.", file=sys.stderr)
+                print(f"  warn: prior member {nm} (id {fid}) has no files on disk -- it is out of the campaign. Its "
+                      f"[[field]] row stays, so no other member's story flags move: once its dir is restored, take "
+                      f"`removed = true` out of the row to have it back.", file=sys.stderr)
         _print_campaign_summary(plan, args.out, verbatim=args.verbatim)
         cov_lines = chain.render_coverage(coverage)
         if cov_lines:

@@ -401,7 +401,7 @@ def check_campaign(zone):
     except R.ZoneError as e:
         yield Finding("error", "campaign.toml", f"cannot be read: {str(e).removeprefix(f'{path}: ')}")
         return
-    c, rows = raw.get("campaign") or {}, raw.get("field") or []
+    c, rows = raw.get("campaign") or {}, [m for m in raw.get("field") or [] if not m.get("removed")]     # a room taken out keeps its row
     ids, listed = {r["name"]: r["id"] for r in zone.rooms.values()}, {m.get("name") for m in rows}
     for m in rows:
         if m.get("name") not in ids:

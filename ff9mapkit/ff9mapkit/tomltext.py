@@ -139,6 +139,45 @@ class Doc:
         if value is not None:
             self.insert(self.own_end(table, nth=nth), [f"{key} = {fmt(value)}"])
 
+    def tell(self, want: dict) -> None:
+        """Give every key the value that it has in ``want``: the parsed file with other values under the same keys, in the
+        same rows. What says so already keeps its bytes."""
+        have, rows, table = tomllib.loads(self.text), {}, ()
+
+        def at(node, path):
+            for i, part in enumerate(path):
+                node = node[part]
+                if isinstance(node, list) and path[:i + 1] in rows:
+                    node = node[rows[path[:i + 1]]]
+            return node
+
+        for t in self.items:
+            if t.head:
+                table = t.path
+                if self.lines[t.start].lstrip().startswith("[["):
+                    rows[table] = rows.get(table, -1) + 1
+                    for deeper in [p for p in rows if len(p) > len(table) and p[:len(table)] == table]:
+                        del rows[deeper]                 # they begin again in a new row
+                continue
+            try:
+                now, then = at(have, t.path), at(want, t.path)
+            except (KeyError, IndexError, TypeError):
+                raise _refused(f"{'.'.join(t.path)} is not where it was") from None
+            if now != then and not self._other_texts(t, now, then):
+                self.replace(t, then)
+
+    def _other_texts(self, item: Item, now, then) -> bool:
+        """Give a key another value by changing only the texts in it, so that a list keeps its lines and the comments between
+        them. False = that is not all that differs."""
+        said = "".join(self.lines[item.start:item.code])
+        for a, b in {(a, b) for a, b in zip(_texts(now), _texts(then)) if a != b}:
+            said = said.replace(fmt(a), fmt(b))
+        if tomllib.loads(said) != tomllib.loads(f"{_KEY.match(said)[0]} {fmt(then)}"):
+            return False
+        self.gone |= set(range(item.start, item.code))
+        self.insert(item.start, said.splitlines())
+        return True
+
     def own_end(self, table: tuple, *, nth: int = 0) -> int:
         """The line below the last key that stands under the table's own header, before any table in it."""
         at = next((i for i, t in enumerate(self.items) if t.head and t.path == table and t.nth == nth), None)
@@ -179,6 +218,13 @@ def read(path) -> str:
 
 def _refused(why: str) -> ValueError:
     return ValueError(f"this file is written in a way that can't be edited safely here ({why}). Nothing was written.")
+
+
+def _texts(value) -> list:
+    """Every text in a value, in the order it is written."""
+    if isinstance(value, (dict, list)):
+        return [t for v in (value.values() if isinstance(value, dict) else value) for t in _texts(v)]
+    return [value] if isinstance(value, str) else []
 
 
 def fmt(value) -> str:

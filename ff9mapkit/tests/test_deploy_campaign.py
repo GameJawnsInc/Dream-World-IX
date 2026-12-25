@@ -425,6 +425,19 @@ def test_regs_wiped_reports_a_member_the_campaign_itself_retired(tmp_path):
                                                "LocationName 30100 Ice Cavern"]
 
 
+def test_regs_wiped_knows_a_room_whose_row_says_it_was_taken_out(tmp_path):
+    """`removed = true` in campaign.toml is the record that there was none of: nothing is left to warn about."""
+    class _Live:
+        dictionary_patch = tmp_path / "DictionaryPatch.txt"
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    theirs = "FieldScene 30110 11 1860 THEIRS 30110"
+    _Live.dictionary_patch.write_text("FieldScene 30102 11 10 IC_DROPPED 1202\nLocationName 30102 Ice Cavern\n" + theirs + "\n",
+                                      encoding="utf-8")
+    (dist / "DictionaryPatch.txt").write_text("", encoding="utf-8")
+    assert deploy._regs_wiped(_Live, dist, [(30102, "IC_DROPPED"), (30110, "MINE")]) == [theirs]   # another room on that id
+
+
 def test_wiped_regs_warning_does_not_assert_another_session_owns_the_line():
     """THE CRY-WOLF REGRESSION. The predecessor text stated flatly that a dropped `FieldScene` "belongs to
     ANOTHER session's field co-resident in this folder" and said to "re-deploy the owning field" -- printed at

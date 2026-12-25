@@ -56,6 +56,8 @@ class Member:
     folder: str               # ID_TO_FBG[real_id]
     toml_rel: str             # "IC_ENT/IC_ENT.field.toml"
     needs_export: bool        # member with no usable background art -> a logic-only stub
+    place: "int | None" = field(default=None, compare=False)     # its row's place in campaign.toml, from 0. None = a
+    #                           room that is in no file yet: it comes after those that are (CampaignPlan.rows)
 
 
 @dataclass
@@ -78,10 +80,33 @@ class CampaignPlan:
     #                                              (journeystart.read_card). None = no story starts here
     root: "Path | None" = field(default=None, compare=False, repr=False)   # the folder its campaign.toml is in, once it
     #                                              has one: where the rooms' own files are read from (room_ways)
+    order: list = field(default_factory=list)    # [campaign] order: the rooms' names as they are to be listed. ``members``
+    #                                              stands in that order, and a room it does not name comes after them
+    removed: "list[Member]" = field(default_factory=list)   # the rooms taken out of the campaign: rows that say so
+    removed_edges: list = field(default_factory=list)       # the [[edge]] and [[seam]] rows of those rooms, which come
+    removed_seams: list = field(default_factory=list)       # back with them
 
     @property
     def needs_export(self):
         return [m.name for m in self.members if m.needs_export]
+
+    # A room's story flags follow from the PLACE of its row in the file, and the player's save holds them. So a row never
+    # moves and never goes: a room that is taken out keeps its row, and the order in which rooms are listed is a list of
+    # names of its own. Whatever counts rooms to find a number counts these rows, not ``members``.
+    @property
+    def rows(self) -> list:
+        """Every ``[[field]]`` row as the file lists them, those of the rooms taken out of the campaign too."""
+        return sorted([*self.members, *self.removed], key=lambda m: (m.place is None, m.place or 0))
+
+    def placed(self) -> list:
+        """``[(the place of its row, room)]`` of the campaign's rooms."""
+        at = {id(m): i for i, m in enumerate(self.rows)}
+        return [(at[id(m)], m) for m in self.members]
+
+    @property
+    def flags_end(self) -> int:
+        """The first story flag above the blocks of all rows."""
+        return self.flag_base + len(self.rows) * max(1, self.flags_per_field)
 
 
 def member_name(folder: str, idx: int, taken: set, prefix: str = "") -> str:
@@ -273,10 +298,12 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     # STABLE-ID mode: when re-forking on top of an existing campaign (``prior_plan``), freeze every
     # re-discovered donor's prior fork-id + name and APPEND net-new donors above the highest prior id, so an
     # in-fork SAVE survives the re-fork (it stores the field id + position-based story-flag window).
-    prior = {m.real_id: (m.new_id, m.name) for m in prior_plan.members if m.real_id} if prior_plan else None
-    # EVERY prior member's id is reserved (incl. source-less / hand-appended ones absent from `prior`), so a
+    # A room taken out counts too: the walk that finds it again brings it back, at the id and the place it had.
+    prior = ({m.real_id: (m.new_id, m.name) for m in (*prior_plan.removed, *prior_plan.members) if m.real_id}
+             if prior_plan else None)
+    # EVERY prior row's id is reserved (incl. source-less / hand-appended ones absent from `prior`), so a
     # net-new donor can't collide with one even though only real donors can be re-discovered by name/id.
-    reserved = {m.new_id for m in prior_plan.members} if prior_plan else None
+    reserved = {m.new_id for m in prior_plan.rows} if prior_plan else None
     members_ids, new_id, name_of = assign_ids(result, id_base=id_base, name_prefix=name_prefix,
                                               prior=prior, reserved_ids=reserved)
     if not members_ids:
@@ -284,8 +311,8 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     # Carry forward any prior member the new walk did NOT re-discover (a hand-appended out-of-band fork like a
     # missed cross-zone cutscene field, OR a source-less blank-room/logic member) -- keep its files + id so
     # (a) it isn't orphaned/dropped and its cross-link doesn't re-leak, and (b) other members' retargets to it
-    # still resolve. Carry only a member whose field.toml is still on disk; flag any whose files vanished
-    # (can't carry -> later members' positions/flag windows shift).
+    # still resolve. Carry only a member whose field.toml is still on disk; one whose files vanished is out of the
+    # campaign, and only its row stays (CampaignPlan.rows: the flag blocks of the later ones count from it).
     carried: list = []
     carried_missing: list = []
     if prior_plan:
@@ -372,9 +399,17 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
                                   "story_conditional": False})
                     have.add((name_of[real], name_of[d]))
     members.extend(carried)               # keep prior forks the new walk didn't re-discover (no orphan/re-leak)
-    members.sort(key=lambda m: m.new_id)  # id-sorted == position-stable: a re-discovered member keeps its index
-    #                                       -> its position-based story-flag window (flag_base + i*K) survives too.
-    #                                       Fresh fork: ids are id_base+i in walk order, so this is already sorted.
+    members.sort(key=lambda m: m.new_id)  # Fresh fork: ids are id_base+i in walk order, so this is already sorted.
+    # A prior row keeps its place in the file, so its story-flag window (flag_base + place*K) survives too; a net-new
+    # member comes after them all.
+    at = {m.new_id: i for i, m in enumerate(prior_plan.rows)} if prior_plan else {}
+    for m in members:
+        m.place = at.get(m.new_id)
+    now = {m.new_id for m in members}
+    removed = [m for m in prior_plan.rows if m.new_id not in now] if prior_plan else []
+    for m in removed:
+        m.place = at[m.new_id]
+    gone = {m.name for m in removed}
     # Entry: the first-discovered (seed) member, BUT on a stable re-fork keep the PRIOR entry if that member
     # still exists -- a changed discovery order must not silently repoint New Game / the journey entry.
     entry_name = name_of[members_ids[0]]
@@ -384,10 +419,15 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
                         flags_per_field=flags_per_field, entry_name=entry_name,
                         entry_entrance=entry_entrance, members=members, edges=edges, seams=seams,
                         flags=list(prior_plan.flags) if prior_plan else [],      # written by hand: no walk finds them
-                        journey=prior_plan.journey if prior_plan else None)
+                        journey=prior_plan.journey if prior_plan else None,
+                        order=list(prior_plan.order) if prior_plan else [], removed=removed,
+                        removed_edges=[e for e in prior_plan.removed_edges if e["frm"] in gone or e["to"] in gone]
+                        if prior_plan else [],
+                        removed_seams=[s for s in prior_plan.removed_seams if s["frm"] in gone] if prior_plan else [])
     plan.stable_ids = bool(prior_plan)    # transient: re-fork reused the prior donor->id+name map
     plan.reused_ids = sorted(r for r in members_ids if prior and r in prior)   # re-discovered, frozen id
     plan.appended_ids = sorted(r for r in members_ids if not (prior and r in prior))  # net-new this fork
+    plan.returned = [m.name for m in prior_plan.removed if m.new_id in now] if prior_plan else []   # found again
     plan.carried = [m.name for m in carried]              # prior forks kept verbatim (not re-discovered)
     plan.carried_missing = [(m.name, m.new_id) for m in carried_missing]  # prior forks whose files vanished
     plan.verbatim = bool(verbatim)        # PERSISTED: gates the declarative-only stacked-door lint (the donor
@@ -435,6 +475,11 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
         raise CampaignError(f"{e} docs/JOURNEYS.md says what to change by hand.") from None
 
 
+#: What stands behind the two keys that keep the rows of a campaign.toml where they are.
+_ORDER_SAYS = "# How the rooms are listed. Their rows below keep their places: their story flags count from there."
+_REMOVED_SAYS = "# out of the campaign. The row stays: the story flags of the rooms below count from its place."
+
+
 def _q(note: str) -> str:
     """A TOML-safe basic string (drop the only char that would break a quoted value)."""
     return str(note).replace('"', "'")
@@ -459,6 +504,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
          f"flags_per_field = {plan.flags_per_field}",
          f'entry_field     = "{plan.entry_name}"',
          f"entry_entrance  = {plan.entry_entrance}"]
+    if plan.order:
+        L += [_ORDER_SAYS, f"order           = {fmt(plan.order)}"]
     if plan.verbatim:                             # verbatim members ship the donor .eb whole -> story-conditional
         L.append("verbatim        = true   # every member ships its donor's whole .eb (real logic + real doors)")
     if plan.journey is not None:
@@ -467,7 +514,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
     L += ["",
           "# Members id-sorted. Fresh fork: id = id_base + BFS-index. Stable re-fork (--out had a prior",
           "# campaign.toml): a re-discovered donor keeps its prior id+name; net-new donors append above the max."]
-    for m in plan.members:
+    out = {id(m) for m in plan.removed}
+    for m in plan.rows:
         L.append("[[field]]")
         L.append(f'name = "{m.name}"')
         L.append(f"source = {m.real_id}")
@@ -476,10 +524,12 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         L.append(f'toml = "{m.toml_rel}"')
         if m.needs_export:
             L.append("needs_export = true   # logic-only stub: this field had no usable background atlas")
+        if id(m) in out:
+            L.append(f"removed = true   {_REMOVED_SAYS}")
         L.append("")
-    if plan.edges:
+    if plan.edges or plan.removed_edges:
         L += ["# In-chain connectivity (each = a retargeted live [[gateway]] in the member toml)."]
-    for e in plan.edges:
+    for e in [*plan.edges, *plan.removed_edges]:
         L.append("[[edge]]")
         L.append(f'from = "{e["frm"]}"')
         L.append(f'to = "{e["to"]}"')
@@ -495,9 +545,9 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
                 L.append(f'gated_by = ""   # STORY-COND: one doorway, several exits -- one [[gateway]] in the '
                          f'member toml, turned by a story flag with `later` (suggest {plan.flag_base + 7})')
         L.append("")
-    if plan.seams:
+    if plan.seams or plan.removed_seams:
         L += ["# Seams: NOT live gateways -- scripted teleports / overworld exits / menu / out-of-chain."]
-        for s in plan.seams:
+        for s in [*plan.seams, *plan.removed_seams]:
             L.append("[[seam]]")
             L.append(f'from = "{s["frm"]}"')
             L.append('to_real = "WORLDMAP"' if s["to_real"] == "WORLDMAP" else f"to_real = {s['to_real']}")
@@ -529,27 +579,35 @@ def load_campaign(path) -> CampaignPlan:
     if card is not None and not isinstance(card, dict):
         raise CampaignError(f"{path}: [[journey]] is written with two brackets. Write [journey]: one story starts in a "
                             f"campaign.")
-    members = [Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"],
-                      mode=f.get("mode", "borrow"), src_area=0, folder="",
-                      toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)))
-               for f in data.get("field", [])]
+    members, removed = [], []
+    for i, f in enumerate(data.get("field", [])):
+        (removed if f.get("removed") else members).append(
+            Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"], mode=f.get("mode", "borrow"),
+                   src_area=0, folder="", toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)), place=i))
+    order = [str(n) for n in c.get("order") or []]
+    at = {name: k for k, name in enumerate(order)}
+    members.sort(key=lambda m: at.get(m.name, len(at)))        # a stable sort: the others as the file lists them
+    edges = [{"frm": e["from"], "to": e["to"], "entrance": int(e.get("entrance", 0)),
+              # the explicit marker (new) OR a legacy gated_by placeholder (back-compat with older forks)
+              "story_conditional": bool(e.get("story_conditional")) or ("gated_by" in e)}
+             for e in data.get("edge", [])]
+    # normalize seams to the in-memory shape (from -> frm), exactly as edges above; render_campaign_toml
+    # writes `from`, but _collect_edges_seams/lint/campaign_graph all key on `frm`, so a raw passthrough
+    # left loaded seams with `from` (dropping them from the resolved graph + nulling lint messages).
+    seams = [{"frm": s.get("frm", s.get("from")), "to_real": s.get("to_real"), "kind": s.get("kind"),
+              "note": s.get("note", ""), "to_member": s.get("to_member")}
+             for s in data.get("seam", [])]
+    gone = {m.name for m in removed} - {m.name for m in members}
     return CampaignPlan(
         name=c.get("name", "CAMPAIGN"), mod_folder=c.get("mod_folder", "FF9CustomMap"),
         id_base=int(c.get("id_base", 4000)), flag_base=int(c.get("flag_base", FIRST_SAFE_FLAG)),
         flags_per_field=int(c.get("flags_per_field", 64)), entry_name=c.get("entry_field", ""),
         entry_entrance=int(c.get("entry_entrance", 0)), members=members,
         verbatim=bool(c.get("verbatim", False)), root=Path(path).parent, journey=card,
-        flags=list(data.get("flag", [])),
-        edges=[{"frm": e["from"], "to": e["to"], "entrance": int(e.get("entrance", 0)),
-                # the explicit marker (new) OR a legacy gated_by placeholder (back-compat with older forks)
-                "story_conditional": bool(e.get("story_conditional")) or ("gated_by" in e)}
-               for e in data.get("edge", [])],
-        # normalize seams to the in-memory shape (from -> frm), exactly as edges above; render_campaign_toml
-        # writes `from`, but _collect_edges_seams/lint/campaign_graph all key on `frm`, so a raw passthrough
-        # left loaded seams with `from` (dropping them from the resolved graph + nulling lint messages).
-        seams=[{"frm": s.get("frm", s.get("from")), "to_real": s.get("to_real"), "kind": s.get("kind"),
-                "note": s.get("note", ""), "to_member": s.get("to_member")}
-               for s in data.get("seam", [])])
+        flags=list(data.get("flag", [])), order=order, removed=removed,
+        edges=[e for e in edges if e["frm"] not in gone and e["to"] not in gone],
+        removed_edges=[e for e in edges if e["frm"] in gone or e["to"] in gone],
+        seams=[s for s in seams if s["frm"] not in gone], removed_seams=[s for s in seams if s["frm"] in gone])
 
 
 def validate_ids(plan: CampaignPlan):
@@ -601,14 +659,32 @@ def apply_seed_blocks(raw: dict, blocks: dict) -> None:
             raw[block] = list(raw.get(block, [])) + list(rows)   # fork rarely has its own -> usually just sets them)
 
 
-def _remap_text_blocks(projects, base: int) -> dict:
+def removed_text_blocks(plan: CampaignPlan, manifest_dir) -> set:
+    """The dialogue blocks that the rooms taken out of the campaign asked for: they go on counting where a journey
+    numbers the blocks, or the other rooms' would move. From the room's own file, and once that is deleted from its row:
+    a copy of a real field speaks on that field's block, any other room on its own id."""
+    from ._fieldtext import EVENT_ID_TO_MES
+    out = set()
+    for m in plan.removed:
+        path = Path(manifest_dir) / m.toml_rel
+        try:
+            own = load_toml(path).get("field") if _rel_is_clean(m.toml_rel) or _within(manifest_dir, path) else None
+        except (OSError, ValueError):
+            own = {"text_block": EVENT_ID_TO_MES.get(m.real_id)}
+        block = own.get("text_block") if isinstance(own, dict) else None
+        out.add(block if isinstance(block, int) and not isinstance(block, bool) else m.new_id)
+    return out
+
+
+def _remap_text_blocks(projects, base: int, *, held=()) -> dict:
     """JOURNEY cross-campaign text-shadow cure: remap this campaign's dialogue text blocks into a DISJOINT custom
     mesID window ``[base, base + distinct_blocks)``. Each DISTINCT original block (the donor mesID, shared by
     zone-mates) maps to ``base + idx``, so members that SHARED a block keep sharing the remapped one
     (intra-campaign :func:`build._reconcile_mes` preserved) while no sibling campaign's window can collide. Marks
     each field for MesDB registration (``build_mod`` emits a DictionaryPatch ``MessageFile`` line so DataPatchers'
-    FieldScene gate passes; the .mes ships at ``field/<remapped>.mes``). Returns ``{original: remapped}``."""
-    distinct = sorted({p.text_block for p in projects})
+    FieldScene gate passes; the .mes ships at ``field/<remapped>.mes``). ``held``: blocks that count without a room
+    (:func:`removed_text_blocks`). Returns ``{original: remapped}``."""
+    distinct = sorted({p.text_block for p in projects} | set(held))
     remap = {b: int(base) + i for i, b in enumerate(distinct)}
     for p in projects:
         fld = p.raw.setdefault("field", {})
@@ -631,7 +707,9 @@ class MemberOf:
 
     Not its dialogue block. A journey gives its rooms other blocks than their files say (:func:`_remap_text_blocks`), but
     only in the mod folder that it is deployed into: ``deployfield`` reads the room's there. In any other folder they would
-    be the numbers of another journey's rooms too, for every file of journeys counts from the same one."""
+    be the numbers of another journey's rooms too, for every file of journeys counts from the same one.
+
+    ``i`` = the place of its row (:meth:`CampaignPlan.placed`)."""
 
     def __init__(self, plan: CampaignPlan, folder, i: int, joined):
         self.plan, self.folder = plan, Path(folder)
@@ -663,7 +741,7 @@ class MemberOf:
 
 
 def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, place=None):
-    """The ``i``-th member as its build reads it (:class:`ff9mapkit.build.FieldProject`): it gates by shared flag NAME,
+    """The room of row ``i`` as its build reads it (:class:`ff9mapkit.build.FieldProject`): it gates by shared flag NAME,
     and has a once-flag base of its own so that its auto event/cutscene/choice flags can't alias a sibling's (the
     per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed by build._FlagAlloc; lint_campaign
     asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
@@ -686,9 +764,9 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
 
     ``allow_reflow`` accepts a build that MOVES an existing member's flag window or text block relative to
     this folder's last build (:mod:`ff9mapkit.stamp`). This is the campaign tier's most under-guarded edit:
-    a member's window is ``flag_base + i * flags_per_field`` over its POSITION, so deleting or reordering a
-    ``[[field]]`` row -- or a recompose resetting ``flags_per_field`` -- slides every later member's
-    save-persistent bits with nothing to detect it.
+    a member's window is ``flag_base + i * flags_per_field`` over the place of its row, so deleting or moving a
+    ``[[field]]`` row by hand -- or a recompose resetting ``flags_per_field`` -- slides every later member's
+    save-persistent bits with nothing to detect it. (:mod:`ff9mapkit.rearrange` does both without moving a row.)
 
     ``flag_base`` (the JOURNEY assembler's lever): override the campaign's own ``flag_base`` so the journey
     can hand each of its campaigns a NON-OVERLAPPING ``gEventGlobal`` flag window (two campaigns in one
@@ -726,7 +804,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     place = places_of(plan, manifest_dir, joined, adopt=adopt)
     campaign_names = shared_flag_names(plan, joined)       # lint already validated the table
     projects = []
-    for i, m in enumerate(plan.members):
+    for i, m in plan.placed():
         toml_path = (manifest_dir / m.toml_rel).resolve()      # member subdir -> sidecars resolve via base_dir
         if not toml_path.is_file():
             raise CampaignError(f"member {m.name}: field.toml not found at {toml_path}")
@@ -745,7 +823,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         projects.append(proj)
 
     if text_block_base:                                   # JOURNEY: a disjoint custom text-block window for this
-        _remap_text_blocks(projects, text_block_base)     # campaign (the cross-campaign text-shadow cure)
+        _remap_text_blocks(projects, text_block_base,     # campaign (the cross-campaign text-shadow cure)
+                           held=removed_text_blocks(plan, manifest_dir))
 
     # Cross-member flag producers: a member's gate is routinely opened by a SIBLING field's write (one
     # field's cutscene/gateway/event sets the flag another field's door reads -- the campaign norm). The
@@ -763,7 +842,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     # [[chest]] opened-flag is the exception -- it is never auto-allocated; build.validate REQUIRES every chest
     # to define a safe-band flag (a named [[flag]] is campaign-unique by name), so chests can't alias.
     # the entry member's project (by member index) -> precise non-entry lint for the mod-global new-game blocks
-    entry_project = next((projects[i] for i, m in enumerate(plan.members) if m.name == plan.entry_name), None)
+    entry_project = next((p for p, m in zip(projects, plan.members) if m.name == plan.entry_name), None)
     if entry_project is not None:                        # the journey's parts that the ENTRY room's build carries
         apply_seed_blocks(entry_project.raw, seed_blocks)
         if journey_start is not None and not journey_start.is_empty:
@@ -886,7 +965,7 @@ def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_
     first flag was the same save bit (8712) -- and in a campaign that bit is the first member's automatic
     cutscene flag. A member's block is the one range no other member's rows are ever handed."""
     from .build import _FlagAlloc, auto_flag_slots
-    i = next((n for n, m in enumerate(plan.members) if m.name == member_name), None)
+    i = next((n for n, m in plan.placed() if m.name == member_name), None)
     if i is None:
         return None
     k = max(1, int(plan.flags_per_field or 1))
@@ -894,7 +973,7 @@ def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_
     taken = set(authored_flag_indices(raw)) | set(auto_flag_slots(raw, _FlagAlloc(lo), flags_per_field=k))
     taken |= {f.get("index") for f in (plan.flags or []) if isinstance(f, dict)}
     taken |= set(also_taken)
-    return pick_free_flag(taken, window=(lo, lo + k - 1), floor=plan.flag_base + len(plan.members) * k)
+    return pick_free_flag(taken, window=(lo, lo + k - 1), floor=plan.flags_end)
 
 
 def _member_flags_from_toml(member_raw: dict):
@@ -960,11 +1039,11 @@ _ROOM_ERRORS = (OSError, ValueError, TypeError, AttributeError)
 
 
 def _member_tomls(plan: CampaignPlan, manifest_dir):
-    """``(place, member, its tables)`` for every member. Unreadable / escaping / missing files are skipped --
+    """``(the place of its row, member, its tables)`` for every member. Unreadable / escaping / missing files are skipped --
     :func:`lint_campaign` reports those, so a check ACROSS campaigns never double-reports or crashes on them."""
     manifest_dir = Path(manifest_dir)
     base = manifest_dir.resolve()
-    for i, m in enumerate(plan.members):
+    for i, m in plan.placed():
         p = manifest_dir / m.toml_rel
         if not (_rel_is_clean(m.toml_rel) or _within(base, p, base_resolved=True)) or not p.is_file():
             continue
@@ -1092,7 +1171,7 @@ def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, jo
     manifest_dir = Path(manifest_dir)
     errors, warnings = [], []
     lacking = [name for name in missing_assets(plan, manifest_dir) if name in rooms]
-    for i, m in enumerate(plan.members):
+    for i, m in plan.placed():
         if m.name not in rooms:
             continue
         found = room_problems(lambda: _member_project(plan, i, manifest_dir / m.toml_rel, flag_names, place(m.new_id)))
@@ -1144,6 +1223,16 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     if name_dups:
         errors.append(f"duplicate member names {name_dups} -- names must be unique "
                       f"(edges/seams + the campaign navigator key on them)")
+    gone = {m.name: m for m in plan.removed}      # (a5) rooms taken out: their rows stay, and hold a name and an id
+    for m in plan.members:
+        if m.name in gone:
+            errors.append(f"member {m.name}: a room that was taken out of the campaign (removed = true) has the same name. "
+                          f"Rename one of them.")
+        if (was := next((r for r in plan.removed if r.new_id == m.new_id), None)) is not None:
+            errors.append(f"member {m.name}: id {m.new_id} was {was.name}'s, which was taken out of the campaign: a save "
+                          f"made in that room would open in this one. Give {m.name} an id of its own.")
+    if stray := [n for n in dict.fromkeys(plan.order) if n not in names and n not in gone]:
+        warnings.append(f"[campaign] order names {', '.join(map(repr, stray))}, which the campaign does not have.")
 
     K = plan.flags_per_field                      # (a3) per-member flag blocks: in the provably-safe band,
     #                                                    clear of real-FF9's chest bitfield + the scratch
@@ -1161,7 +1250,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                       f"the member's own layout: 1 (a [[cutscene]]) + one bit per auto-flagged [[event]], "
                       f"and 33+ if any member has a walk-[[choice]] (choices start after the event block).")
         K = 1                                      # keep the per-member checks below meaningful, not absurd
-    for i, m in enumerate(plan.members):
+    for i, m in plan.placed():
         lo, hi = plan.flag_base + i * K, plan.flag_base + i * K + K - 1
         if lo < FIRST_SAFE_FLAG:
             errors.append(f"member {m.name}: flag block {lo}-{hi} dips below the safe floor "
@@ -1186,7 +1275,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         shared = collect_flag_defs({"flag": plan.flags})
     except ValueError as ex:
         shared, _ = {}, errors.append(f"campaign [[flag]]: {ex}")
-    block_hi = plan.flag_base + len(plan.members) * K - 1   # member auto-flag blocks span [flag_base, block_hi]
+    block_hi = plan.flags_end - 1                 # member auto-flag blocks span [flag_base, block_hi]
     for nm, idx in sorted(shared.items()):
         if plan.flag_base <= idx <= block_hi:
             errors.append(f"shared flag {nm!r} (index {idx}) falls inside the per-member auto-flag blocks "
@@ -1204,7 +1293,9 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if e.get("to") not in names:
             errors.append(f"edge to {e.get('to')!r}: not a campaign member")
     if plan.members and plan.entry_name not in names:
-        errors.append(f"entry_field {plan.entry_name!r} is not a campaign member")
+        errors.append(f"entry_field {plan.entry_name!r} "
+                      + ("was taken out of the campaign. Name another first room, or put that one back"
+                         if plan.entry_name in gone else "is not a campaign member"))
 
     for s in plan.seams:                          # (c) seams: frm member; to_real int|WORLDMAP; to_member valid
         tr = s.get("to_real")
@@ -1213,7 +1304,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if plan.members and s.get("frm") not in names:
             warnings.append(f"seam from {s.get('frm')!r}: not a campaign member (stale name?)")
         tm = s.get("to_member")
-        if tm and tm not in names:
+        if tm and tm not in names and tm not in gone:       # one to a room taken out: (e3) says it of the room's own way
             warnings.append(f"seam from {s.get('frm')!r}: to_member {tm!r} is not a member (stale name?)")
 
     # (c2) LEAK to an UN-FORKED field: a seam whose target no member forks (to_member is None) and that's a real
@@ -1341,6 +1432,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     # key present in one and absent from the other means reid strands a door at a retired id and THIS check
     # then certifies the result clean. One owner (:mod:`ff9mapkit.idsites`), both read it.
     from .idsites import dest_ids as _dest_ids
+    gone_ids = {m.new_id: m.name for m in plan.removed}
     beside = None                                 # id -> the room of a campaign beside this one: read when needed
 
     for m in plan.members:
@@ -1363,6 +1455,13 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           f"id (null .eb -> black screen). Make them agree (both files, plus every "
                           f"[[gateway]] to / retarget value that names this member).")
         for what, dest, is_way in _dest_ids(raw):
+            if dest in gone_ids and dest not in member_ids:
+                errors.append(f"member {m.name}: {what} {dest} leads to {gone_ids[dest]}, which was taken out of the "
+                              f"campaign: "
+                              + ("walking in would end on a black screen. " if is_way else
+                                 "a lost fight would end on a black screen. ")
+                              + f"Lead it to another room, or put {gone_ids[dest]} back.")
+                continue
             if dest in known_dests:
                 continue
             if dest < 4000:       # a REAL FF9 field: a leak out to the un-forked game -- the (c2) class, advisory
@@ -1541,8 +1640,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         #      once-flag. The campaign's own table was held clear of the blocks by (a4); a member's file
         #      never was.
         from .build import _FlagAlloc, auto_flag_slots
-        block = {m.name: (plan.flag_base + i * K, plan.flag_base + i * K + K - 1)
-                 for i, m in enumerate(plan.members)}
+        block = {m.name: (plan.flag_base + i * K, plan.flag_base + i * K + K - 1) for i, m in enumerate(plan.rows)}
         auto_owner = {}                            # index -> (member, the row the build hands it to)
         for m in plan.members:
             raw = member_raw.get(m.name)
@@ -1586,11 +1684,13 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                     continue
                 chest_at.setdefault(f, []).append((m.name, f"[[chest]] #{k}"))
                 if plan.flag_base <= f <= block_hi and not lo <= f <= hi and f not in auto_owner:
-                    other = plan.members[(f - plan.flag_base) // K].name
+                    other = plan.rows[(f - plan.flag_base) // K].name
                     warnings.append(f"member {m.name}: [[chest]] #{k} flag {f} sits in member {other}'s flag "
-                                    f"block ({block[other][0]}-{block[other][1]}) -- free today, but that "
-                                    f"member's next automatic once-flag can land on it. Use a free bit of "
-                                    f"{m.name}'s own block ({lo}-{hi}). (advisory)")
+                                    f"block ({block[other][0]}-{block[other][1]}) -- "
+                                    + ("that room was taken out of the campaign, and a save from before may have the bit "
+                                       "set. " if other in gone else
+                                       "free today, but that member's next automatic once-flag can land on it. ")
+                                    + f"Use a free bit of {m.name}'s own block ({lo}-{hi}). (advisory)")
             frows = raw.get("flag")
             for fd in frows if isinstance(frows, list) else []:
                 if (isinstance(fd, dict) and fd.get("name") is not None and isinstance(fd.get("index"), int)
@@ -1782,6 +1882,8 @@ def render_graph(plan: CampaignPlan) -> str:
         if not n.out_edges and not n.seams:
             out.append("    (no onward connections)")
         out.append("")
+    if plan.removed:
+        out.append("TAKEN OUT (their rows stay in campaign.toml): " + ", ".join(m.name for m in plan.removed))
     if g.unreachable:
         out.append("UNREACHABLE FROM ENTRY: " + ", ".join(g.unreachable))
     if g.dangling_edges:
@@ -1842,10 +1944,11 @@ def set_shared_flags(plan: CampaignPlan, manifest_dir, flags) -> Path:
 
 
 def _next_member_id(plan: CampaignPlan) -> int:
-    """Next free member id: max existing + 1 (ids needn't be contiguous; removes leave gaps), or id_base
-    for the first member. Never renumbers existing members (that would rewrite their retargeted gateways).
-    Steps over the ids the engine keeps: a room made at 9000 was one the build then refused."""
-    nid = max((m.new_id for m in plan.members), default=plan.id_base - 1) + 1
+    """Next free member id: max existing + 1 (ids needn't be contiguous), or id_base for the first member. Never
+    renumbers existing members (that would rewrite their retargeted gateways). A room that was taken out keeps its id:
+    a save made in it must not open in another room. Steps over the ids the engine keeps: a room made at 9000 was one
+    the build then refused."""
+    nid = max((m.new_id for m in plan.rows), default=plan.id_base - 1) + 1
     while nid in _pack.ENGINE_IDS:
         nid += 1
     return nid
@@ -1923,7 +2026,7 @@ def free_id_base(name, manifest_dir, *, pinned=None, game=None) -> "tuple[int, s
     """The first field id a new campaign gets when its author names none: the block its name hashes to
     (:func:`pack.suggest_base`), or the ``pinned`` one, or the next free block after that."""
     from . import deploystack, pack
-    taken = {i for _f, p in sibling_campaigns(manifest_dir) for i in (p.id_base, *(m.new_id for m in p.members))}
+    taken = {i for _f, p in sibling_campaigns(manifest_dir) for i in (p.id_base, *(m.new_id for m in p.rows))}
     if game is not None:
         taken |= deploystack.registered_field_ids(game)
     if pinned is None:
@@ -1979,23 +2082,31 @@ def suggest_room_name(plan: CampaignPlan, manifest_dir) -> str:
     makes the whole campaign name the tag, unless this campaign's rooms carry the short one already."""
     from . import hub
     beside = [p for _f, p in sibling_campaigns(manifest_dir)]
-    mine, others = {m.name.upper() for m in plan.members}, {m.name.upper() for p in beside for m in p.members}
+    mine, others = {m.name.upper() for m in plan.rows}, {m.name.upper() for p in beside for m in p.members}
     tag = room_tag(plan.name)
     if not any(n.startswith(f"{tag}_") for n in mine) and (
             any(room_tag(p.name) == tag for p in beside) or any(n.startswith(f"{tag}_") for n in others)):
         tag = hub.name_token(plan.name, fallback="CAMP").upper()
-    n = len(plan.members) + 1
+    n = len(plan.rows) + 1
     while f"{tag}_ROOM{n}" in mine | others:
         n += 1
     return f"{tag}_ROOM{n}"
 
 
-def _validate_member_name(name: str) -> str:
-    """A member name is a simple token -- it becomes an on-disk subdir + the key edges/seams reference, so
-    no path separators / traversal / surrounding whitespace."""
+def validate_folder_name(name: str) -> str:
+    """A name that becomes an on-disk subdir: no path separators / traversal / surrounding whitespace."""
     name = str(name)
     if not name or name != name.strip() or name in (".", "..") or any(c in name for c in "/\\"):
         raise CampaignError(f"invalid member name {name!r} (no path separators / leading-trailing space)")
+    return name
+
+
+def _validate_member_name(name: str) -> str:
+    """A member name is a simple token -- it becomes an on-disk subdir + the key edges/seams reference, and the name that
+    the game finds the field by (:func:`ff9mapkit.pack.name_problem`)."""
+    name = validate_folder_name(name)
+    if why := _pack.name_problem(name):
+        raise CampaignError(f"invalid member name {name!r}: {why}.")
     return name
 
 
@@ -2038,9 +2149,11 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         clobber; this moves it under all of them. ``CampaignError`` is a ``ValueError``, so callers already
         catching ValueError keep working.
       * ``"preserve"`` -- carry the prior manifest's AUTHORED state forward: [[flag]] rows, [[seam]] rows, the
-        [journey] card, flag_base, flags_per_field, verbatim, and the entry. Members/edges are NOT carried (a caller asking
-        for a new campaign is rebuilding those), and ``flag_base``/``flags_per_field`` arguments are ignored
-        in favour of the prior's -- preserving an allocation the author may have tuned is the entire point.
+        [journey] card, flag_base, flags_per_field, verbatim, the order, and the entry. Members/edges are NOT carried (a
+        caller asking for a new campaign is rebuilding those), but the rows of the rooms stay, as rooms taken out
+        (:attr:`CampaignPlan.rows`): ``add_field(name=, field_id=)`` brings one back to its place, and one that the caller
+        does not add again leaves the others' story flags where they are. ``flag_base``/``flags_per_field`` arguments are
+        ignored in favour of the prior's -- preserving an allocation the author may have tuned is the entire point.
       * ``"replace"`` -- the historical blind overwrite, now only on explicit request.
     """
     if on_existing not in ("refuse", "preserve", "replace"):
@@ -2068,7 +2181,8 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         plan.flags_per_field = prior.flags_per_field
         plan.flags = list(prior.flags)
         plan.journey = prior.journey
-        plan.seams = list(prior.seams)
+        plan.seams, plan.removed_seams = list(prior.seams), list(prior.removed_seams)
+        plan.order, plan.removed = list(prior.order), prior.rows
         plan.verbatim = prior.verbatim
         plan.entry_name = prior.entry_name           # add_field only claims the entry when none is set
         plan.entry_entrance = prior.entry_entrance
@@ -2077,20 +2191,29 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
     return plan
 
 
-def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None) -> Member:
+def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None, field_id=None) -> Member:
     """Add a member to a campaign + re-render campaign.toml. ``source=None`` scaffolds a BLANK room
     (offline, via pack.new_project -- placeholder art, walkable). A ``source`` (a real field id or a unique
     FBG-folder substring) FORKS that real field (needs the game install, like import-chain), retargeting
-    any gateway that points at an existing member. The member gets the next free id (no renumber). The
-    first member added becomes the entry if none is set yet."""
+    any gateway that points at an existing member. The member gets the next free id (no renumber), or ``field_id``
+    where the caller gives the ids out (a floor plan pins those of its rooms): with the name and the id of a room that
+    was taken out, it is that room made anew, at the place it had. The first member added becomes the entry if none is
+    set yet."""
     from . import extract
     name = _validate_member_name(name)
     manifest_dir = Path(manifest_dir)
     if any(m.name == name for m in plan.members):
         raise CampaignError(f"member name {name!r} is already in this campaign")
-    new_id = _next_member_id(plan)
+    gone = next((m for m in plan.removed if m.name.upper() == name.upper()), None)
+    if gone is not None and (gone.name, gone.new_id) != (name, field_id):
+        raise CampaignError(f"{gone.name} was taken out of this campaign, and its files are still in "
+                            f"{Path(gone.toml_rel).parent.as_posix()}/. Put it back, or choose another name.")
+    new_id = _next_member_id(plan) if field_id is None else int(field_id)
     if new_id > 32767:
         raise CampaignError(f"next member id {new_id} exceeds 32767 (the live fldMapNo is Int16)")
+    holder = next((m for m in plan.rows if m.new_id == new_id and m is not gone), None)
+    if holder is not None:
+        raise CampaignError(f"field id {new_id} is already {holder.name}'s -- every field in a campaign needs its own id")
     if source is None:                                   # blank/template member -- fully offline
         from . import pack
         pack.new_project(name, manifest_dir, field_id=new_id, area=11)
@@ -2116,6 +2239,9 @@ def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None)
             _meta, p = _emit_logic_only_member(donor, mdir, name, new_id, remap, False, game, real_id=real_id)
             needs_export = True
         member = Member(real_id, new_id, name, mode, area, folder, f"{name}/{p.name}", needs_export)
+    if gone is not None:
+        plan.removed.remove(gone)
+        member.place = gone.place
     plan.members.append(member)
     if not plan.entry_name:
         plan.entry_name = name
@@ -2154,6 +2280,13 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
     except ValueError as e:                              # an id the engine keeps: the build would refuse it
         raise CampaignError(f"{src.name}: {e}") from None
     name = _validate_member_name(name if name is not None else str(fld.get("name") or src.stem.split(".")[0]))
+    gone = next((m for m in plan.removed if m.new_id == fid or m.name.upper() == name.upper()), None)
+    if gone is not None:                                 # a room that was taken out: its own file brings it back
+        if gone.new_id == fid and (manifest_dir / gone.toml_rel).resolve() == src.resolve():
+            from . import rearrange
+            return rearrange.put_back(plan, manifest_dir, gone.name)
+        raise CampaignError(f"{gone.name} (id {gone.new_id}) was taken out of this campaign, and its row still has the "
+                            f"{'id' if gone.new_id == fid else 'name'}. Put it back, or give {src.name} another.")
     if any(m.name == name for m in plan.members):
         raise CampaignError(f"member name {name!r} is already in this campaign")
     clash = next((m for m in plan.members if m.new_id == fid), None)

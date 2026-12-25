@@ -37,9 +37,9 @@ def test_text_block_windows_disjoint_per_campaign():
     campaigns can land on the same mesID. The cross-campaign text-shadow cure's window assignment."""
     import types
     j = types.SimpleNamespace(campaigns=["a", "b", "c"])
-    plans = {"a": (types.SimpleNamespace(members=[0, 1, 2]), None),     # 3 members -> span 3
-             "b": (types.SimpleNamespace(members=[0]), None),           # 1 member  -> span 1
-             "c": (types.SimpleNamespace(members=[0, 1]), None)}        # 2 members -> span 2
+    plans = {"a": (types.SimpleNamespace(rows=[0, 1, 2]), None),     # 3 members -> span 3
+             "b": (types.SimpleNamespace(rows=[0]), None),           # 1 member  -> span 1
+             "c": (types.SimpleNamespace(rows=[0, 1]), None)}        # 2 members -> span 2
     base = journey.TEXT_BLOCK_BASE
     assert journey._text_block_windows([j], plans) == {"a": base, "b": base + 3, "c": base + 4}
 
@@ -1742,9 +1742,9 @@ def test_text_block_windows_refuse_to_pass_the_int16_ceiling():
     at lay-out time rather than ship a journey whose later campaigns are mute."""
     from ff9mapkit import journey as J
 
-    class _P:                                    # a stand-in plan: only `members` is read
+    class _P:                                    # a stand-in plan: only `rows` is read
         def __init__(self, n):
-            self.members = [None] * n
+            self.rows = [None] * n
 
     def windows(sizes):
         jr = J.Journey.__new__(J.Journey)

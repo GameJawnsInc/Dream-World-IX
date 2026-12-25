@@ -348,7 +348,7 @@ def _validate_targets(plan, remap: dict, reserved) -> None:
     # FolderNames ("never touched by campaign redeploys") -- so the live-registration sweep structurally
     # CANNOT see it and a scratch-band move onto it would pass every gate the kit has.
     reserved = set(reserved or ()) | {COOP_FIELD}
-    keep = [m.new_id for m in plan.members if m.new_id not in remap]
+    keep = [m.new_id for m in plan.rows if m.new_id not in remap]
     final = sorted(keep + list(remap.values()))
     bad = sorted({i for i in remap.values() if not (4000 <= i <= 32767)})
     if bad:
@@ -398,7 +398,8 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
 
     ``id_base`` shifts every member by one delta, PRESERVING GAPS: a removed member leaves a hole and
     ``campaign._next_member_id`` is max+1, so compacting would silently reuse a retired id -- the one number
-    a stale save must never land on. ``mapping`` moves only the ids named.
+    a stale save must never land on. A room that was taken out (its row stays) moves with the others, and so does its
+    file while it is there. ``mapping`` moves only the ids named.
 
     Lints FIRST. A campaign whose manifest and member tomls already disagree cannot be moved safely, because
     reid would faithfully carry the disagreement into a new band; ``lint_campaign`` (e3) is that check.
@@ -406,7 +407,7 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
     campaign_path = Path(campaign_path)
     plan = _campaign.load_campaign(campaign_path)
     root = campaign_path.parent
-    if not plan.members:
+    if not plan.rows:
         raise ReidError(f"{campaign_path}: campaign has no [[field]] members to move")
     if not skip_lint:
         errors, _w = _campaign.lint_campaign(plan, root)
@@ -415,7 +416,7 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
                             "band instead of fixing it. Resolve these first (or --skip-lint to move anyway):"
                             "\n  - " + "\n  - ".join(errors))
 
-    olds = [m.new_id for m in plan.members]
+    olds = [m.new_id for m in plan.rows]
     if mapping:
         remap = _parse_mapping(mapping)
         unknown = sorted(set(remap) - set(olds))
@@ -433,7 +434,7 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
     _validate_targets(plan, remap, reserved_ids)
 
     rp = ReidPlan(campaign_path=campaign_path, remap=remap)
-    new_base = min([m.new_id for m in plan.members if m.new_id not in remap] + list(remap.values()))
+    new_base = min([i for i in olds if i not in remap] + list(remap.values()))
     man_rules = dict(MANIFEST_RULES)
     man_keys = {}
     if plan.id_base != new_base:                                 # id_base is the ALLOCATION seed, not an id
@@ -443,9 +444,11 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
     rp.edits.append(edit)
     rp.warnings += [f"{campaign_path.name}: {s}" for s in skipped]
 
-    for m in plan.members:
+    for m in plan.rows:
         mpath = root / m.toml_rel
         if not mpath.is_file():
+            if m in plan.removed:
+                continue
             raise ReidError(f"member {m.name}: field.toml not found at {mpath} -- nothing was written.")
         # text_block moves ONLY when it is this member's OWN id. An explicit block that DIFFERS is the
         # donor's real mesID, which a fork KEEPS (voice acting + dual language key off it). An ABSENT
@@ -500,8 +503,11 @@ def _floorplan_edit(root: Path, remap: dict) -> "Edit | None":
     after = re.sub(r'(?P<pre>"(?P<key>id|id_base)"\s*:\s*)(?P<val>\d+)', _sub, before)
     if not changes:
         return None
+    after = re.sub(r'"made"\s*:\s*\[[^\]]*\]',          # the ids of the rooms deleted from the drawing too
+                   lambda m: re.sub(r"\d+", lambda d: str(remap.get(int(d[0]), d[0])), m[0]), after)
     expect = json.loads(before)
     expect["id_base"] = remap.get(expect.get("id_base"), expect.get("id_base"))
+    expect.update({"made": [remap.get(i, i) for i in expect["made"]]} if "made" in expect else {})
     for r in expect.get("rooms", []) or []:
         if isinstance(r, dict) and isinstance(r.get("id"), int):
             r["id"] = remap.get(r["id"], r["id"])

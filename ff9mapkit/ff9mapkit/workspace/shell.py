@@ -489,9 +489,12 @@ def _new_folder_name(name, *, box, what):
     :class:`_BadInput` saying why not. Mirrors :func:`..campaign._validate_member_name`, plus every name
     Windows will not make a folder of (:func:`_folder_name_problem`) -- on every OS, because the name is
     the project's own token and the game it is for runs on Windows."""
+    from .. import pack
     name = "" if name is None else str(name).strip()
     if not name:
         raise _BadInput(box, f"{what} is empty. Type a name, such as MY_ROOM.")
+    if why := pack.name_problem(name):
+        raise _BadInput(box, f"{what} {name!r}: {why}.")
     why = _folder_name_problem(name)
     if why:
         raise _BadInput(box, f"{what} {name!r} cannot be a folder name: {why}. Use letters, digits and "
@@ -5959,8 +5962,7 @@ class Workspace(QMainWindow):
         if words:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit shared flags"), [fb.Problem(fb.ERROR, words)])
             return
-        K = getattr(self.plan, "flags_per_field", 64)
-        floor = self.plan.flag_base + len(self.plan.members) * K      # above the per-member auto-flag blocks
+        floor = self.plan.flags_end                                   # above the per-member auto-flag blocks
         reserved = {f["index"] for f in (getattr(self.manifest, "flags", None) or [])
                     if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}  # journey-global
         new = self._edit_shared_flags(f"Shared flags — {self.plan.name}", list(self.plan.flags or []),
@@ -10320,7 +10322,7 @@ class Workspace(QMainWindow):
         if plan is not None and any(m.name == member for m in plan.members):
             own = C.pick_member_flag(plan, member, data, also_taken=journey)
             k = max(1, int(plan.flags_per_field or 1))
-            lo = plan.flag_base + k * next(n for n, m in enumerate(plan.members) if m.name == member)
+            lo = plan.flag_base + k * next(n for n, m in plan.placed() if m.name == member)
             if own is not None and not lo <= own < lo + k:
                 # THE BLOCK IS FULL: this number is from the range above every block, and that range is
                 # every field's fallback -- two full fields were handed the same first number. There the

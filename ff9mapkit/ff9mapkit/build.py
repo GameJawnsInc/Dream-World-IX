@@ -1792,12 +1792,15 @@ def validate(project: FieldProject) -> list[str]:
         _flags.collect_flag_defs(project.raw)
     except ValueError as e:
         problems.append(str(e))
+    from . import pack as _pack
     f = project.field
     for key in ("id", "name", "area"):
         if key not in f:
             problems.append(f"[field] missing required key '{key}'")
+    if why := _pack.name_problem(f.get("name", "")):
+        problems.append(f"[field] name {f['name']!r}: {why}.")
     if "id" in f:                                          # the engine fldMapNo is Int16 -> ids > 32767 are
-        from . import pack as _pack                        # unreachable AND can break the WHOLE DictionaryPatch
+        #                                                    unreachable AND can break the WHOLE DictionaryPatch
         try:                                               # parse (a higher id black-screens New Game; 2026-06-15)
             _fid = int(f["id"])
             if not (1 <= _fid <= 32767):
@@ -14600,10 +14603,11 @@ def _dictionary_lines(results, extra_directives=()) -> list:
     return [f"MessageFile {b} MES_DWIX_{b}" for b in mes_reg] + mint_lines + list(extra_directives) + field_lines
 
 
-def _foreign_registrations(dict_patch, new_lines) -> list:
+def _foreign_registrations(dict_patch, new_lines, own=()) -> list:
     """``FieldScene`` ids an EXISTING DictionaryPatch registers that ``new_lines`` does not -- i.e. the
     fields a wholesale rewrite of that file would unregister. Empty for a fresh/absent file, and empty
-    when the build is a superset (a re-build of the same set, or of more)."""
+    when the build is a superset (a re-build of the same set, or of more). ``own`` = field ids that are
+    this build's own to drop."""
     try:
         old = dict_patch.read_text(encoding="utf-8-sig").splitlines()   # -sig: a Notepad BOM must not hide line 1
     except (OSError, UnicodeDecodeError):
@@ -14623,7 +14627,7 @@ def _foreign_registrations(dict_patch, new_lines) -> list:
                 out[("BattleScene", p[1])] = p[2]        # BattleScene <id> <NAME> <BBG>
         return out
 
-    keep = ids(new_lines)
+    keep = {*ids(new_lines), *(("FieldScene", str(i)) for i in own)}
     return [f"{i} ({n})" if k == "FieldScene" else f"{k} {i} ({n})"
             for (k, i), n in sorted(ids(old).items()) if (k, i) not in keep]
 
@@ -14780,8 +14784,12 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     # (observed 2026-07-18: an "Install to game" left three fields' assets in place and dropped two
     # fields' registrations). `preserve_existing` KEEPS those foreign lines -- the right behaviour when
     # installing one field INTO a shipping folder; without it a net loss is refused, not silently done.
+    # In the build folder of a campaign, what its last build registered is the campaign's own: a room that is
+    # gone by now was taken out of it, and refusing would leave no way to build it again.
+    _own = ({m.get("id") for m in (_last_stamp or {}).get("members", [])}
+            if stamp_source and Path(stamp_source).resolve().parent in layout.root.parents else ())
     _new = _dictionary_lines(results, charname_lines + status_icon_lines)
-    _lost = _foreign_registrations(layout.dictionary_patch, _new)
+    _lost = _foreign_registrations(layout.dictionary_patch, _new, _own)
     if _lost and preserve_existing:
         _new = _merge_foreign_registrations(layout.dictionary_patch, _new)
     elif _lost:
