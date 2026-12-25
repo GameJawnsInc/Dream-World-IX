@@ -243,6 +243,18 @@ class JourneyManifest:
         return self.root / str(self.hub["room"]) if self.hub.get("room") else None
 
     @property
+    def hub_campaign(self) -> "str | None":
+        """The folder of the campaign that is the hub (``[hub] campaign``): a hub of several rooms, such as a town. The
+        stories lead back to its first room, which counts as :attr:`hub_room`. None = the hub is one room by itself."""
+        return self.hub["campaign"] if isinstance(self.hub.get("campaign"), str) else None
+
+    @property
+    def campaigns(self) -> list:
+        """The folders of all campaigns that a deploy of the file installs: those of its journeys, then the hub's."""
+        mine = [self.hub_campaign] if self.hub_campaign else []
+        return list(dict.fromkeys([*(f for j in self.journeys for f in j.campaigns), *mine]))
+
+    @property
     def hub_at(self) -> str:
         """Where the hub's field id and its name are written, for a message that asks for others."""
         return f"[field] in {self.hub['room']}" if self.hub.get("room") else f"[hub] in {self.path.name}"
@@ -530,6 +542,8 @@ def _with_held(journeys, plans: dict) -> dict:
 def _hub_table(root: Path, hub: dict) -> "tuple[dict, str]":
     """The ``[hub]`` table, and what is wrong with the room it names. ``room = "HOME/home.field.toml"`` makes the hub a
     room you designed: its field id and name are in that file, and everything that asks for them asks the table."""
+    if hub.get("campaign"):
+        return _hub_town(root, hub)
     if not hub.get("room"):
         return hub, ""
     room = root / str(hub["room"])
@@ -546,6 +560,40 @@ def _hub_table(root: Path, hub: dict) -> "tuple[dict, str]":
     return {**hub, **own}, ""
 
 
+def _seen_from(folder, root) -> str:
+    """A folder as a file in ``root`` names it."""
+    folder, root = Path(folder).resolve(), Path(root).resolve()
+    return folder.relative_to(root).as_posix() if folder.is_relative_to(root) else str(folder)
+
+
+def _hub_town(root: Path, hub: dict) -> "tuple[dict, str]":
+    """The same for ``campaign = "town"``, a hub of several rooms: the room that the campaign starts in (its
+    ``entry_field``) is the one with the hub's id and name, and stands in the table as ``room``."""
+    folder = hub["campaign"]
+    what = f"[hub] campaign = {folder!r}"
+    if not isinstance(folder, str):
+        return hub, f"{what}: it is the folder of one campaign, in quotes"
+    if hub.get("room"):
+        return hub, f"{what}, and room = {hub['room']!r}: the hub is one or the other. With the campaign, take `room` out."
+    path = _campaign_path(root, folder)
+    if not path.is_file():
+        return hub, f"{what}: there is no campaign.toml at {path}"
+    try:
+        plan = _campaign.load_campaign(path)
+        first = next((m for m in plan.members if m.name == plan.entry_name), None)
+        own = {} if first is None else {"room": f"{folder}/{first.toml_rel}", "id": int(first.new_id),
+                                        "name": _campaign.built_name(path.parent, first)}
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return hub, f"{what}: its campaign.toml can't be read ({e})"
+    if not own:
+        return hub, (f"{what}: its entry_field {plan.entry_name!r} is none of its rooms. The stories lead back to that room, so "
+                     f"it has to be one." if plan.members else f"{what}: it has no room yet, and the stories lead back to one.")
+    if hub.get("id") not in (None, own["id"]):
+        return hub, (f"[hub] id = {hub['id']} but the first room of campaign {folder!r} is field {own['id']}. The campaign says "
+                     f"it: take the id out of [hub].")
+    return {**hub, **own}, ""
+
+
 # ---------------------------------------------------------------- resolution
 def _campaign_path(root, folder) -> Path:
     return Path(root) / folder / "campaign.toml"
@@ -555,19 +603,16 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
     """Load every campaign folder referenced by the manifest exactly once: ``folder -> (CampaignPlan, dir)``.
     Raises :class:`JourneyError` if a referenced folder has no readable ``campaign.toml``: the campaigns come first."""
     plans: dict = {}
-    for j in manifest.journeys:
-        for folder in j.campaigns:
-            if folder in plans:
-                continue
-            cpath = _campaign_path(manifest.root, folder)
-            if not cpath.is_file():
-                raise JourneyError(f"campaign folder {folder!r}: no campaign.toml at {cpath} -- make it first: "
-                                   f"`ff9mapkit new-campaign {folder} --name <name>` for rooms of your own, or fork "
-                                   f"it (`ff9mapkit import-chain <seed> --out {folder}`)")
-            try:
-                plans[folder] = (_campaign.load_campaign(cpath), cpath.parent)
-            except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:
-                raise JourneyError(f"campaign folder {folder!r}: {e}")
+    for folder in manifest.campaigns:
+        cpath = _campaign_path(manifest.root, folder)
+        if not cpath.is_file():
+            raise JourneyError(f"campaign folder {folder!r}: no campaign.toml at {cpath} -- make it first: "
+                               f"`ff9mapkit new-campaign {folder} --name <name>` for rooms of your own, or fork "
+                               f"it (`ff9mapkit import-chain <seed> --out {folder}`)")
+        try:
+            plans[folder] = (_campaign.load_campaign(cpath), cpath.parent)
+        except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:
+            raise JourneyError(f"campaign folder {folder!r}: {e}")
     for j in manifest.removed:
         if gone := [f for f in j.campaigns if f not in j.held and f not in plans]:
             why = ("Its rooms have story flags that no other room may get. Say in its row which" if manifest.numbered else
@@ -641,9 +686,15 @@ class Joined:
         return self._plans
 
     @property
+    def is_hub(self) -> bool:
+        """Whether the campaign is the hub (:attr:`JourneyManifest.hub_campaign`)."""
+        return bool(self._folder) and self._folder == self._manifest.hub_campaign
+
+    @property
     def starts_here(self) -> bool:
-        """Whether a journey starts in this campaign. One that only leads through it comes in by a door."""
-        return not self._folder or any(j.entry.campaign == self._folder for j in self._manifest.journeys)
+        """Whether a journey starts in this campaign, or the player's whole save. One that only leads through it comes in by
+        a door."""
+        return not self._folder or self.is_hub or any(j.entry.campaign == self._folder for j in self._manifest.journeys)
 
     @cached_property
     def home(self) -> "Home":
@@ -707,6 +758,8 @@ def rows_into(manifest: JourneyManifest, folder: str, ids=()) -> list:
 def card_unread(manifest: JourneyManifest, folder: str, ids=()) -> str:
     """Why nothing reads the ``[journey]`` card of the campaign ``folder``: the rows that lead there (:func:`rows_into`)
     start some other way. ``""`` when a story starts with it, and when no row leads there."""
+    if folder == manifest.hub_campaign:
+        return "it is the hub, and no story: the player is at home there"
     rows = rows_into(manifest, folder, ids)
     if not rows or any(j.card is not None and j.campaigns[0] == folder for j in rows):
         return ""
@@ -743,11 +796,16 @@ def _beside(campaign_dir, ids=()) -> "tuple[JourneyManifest, str] | None":
     here = Path(campaign_dir).resolve()
     for manifest in _manifests_near(here):
         root = manifest.root
-        mine = next((f for j in manifest.journeys for f in j.campaigns
-                     if Path(f).name == here.name and (root / f).resolve() == here), None)
+        mine = next((f for f in manifest.campaigns if Path(f).name == here.name and (root / f).resolve() == here), None)
         if mine is not None or any(j.is_bare and j.entry.field in ids for j in manifest.journeys):
             return manifest, mine or ""
     return None
+
+
+def hub_with(campaign_dir) -> "JourneyManifest | None":
+    """The ``journeys.toml`` whose hub the campaign in this folder is (:attr:`JourneyManifest.hub_campaign`)."""
+    manifest, folder = _beside(campaign_dir) or (None, None)
+    return manifest if manifest is not None and folder and folder == manifest.hub_campaign else None
 
 
 def _near(folder: Path) -> list:
@@ -780,7 +838,7 @@ def _readable_plans(manifest: JourneyManifest, rows=None) -> dict:
     """``{folder: CampaignPlan}`` of the file's campaigns (or of ``rows``), without those that are not made yet or that
     their own check has something to say about."""
     plans = {}
-    for f in dict.fromkeys(f for j in (manifest.journeys if rows is None else rows) for f in j.campaigns):
+    for f in manifest.campaigns if rows is None else dict.fromkeys(f for j in rows for f in j.campaigns):
         try:
             plans[f] = _campaign.load_campaign(_campaign_path(manifest.root, f))
         except (OSError, ValueError, KeyError, TypeError):
@@ -821,9 +879,10 @@ def _numbers_of(plans: dict) -> set:
 
 
 def _hub_tables(manifest: JourneyManifest) -> "dict | None":
-    """The tables of the room that is the hub, None where there is none or it can't be read."""
+    """The tables of the room that is the hub, None where there is none, or it can't be read, or it is one of a campaign's
+    and counts among those."""
     try:
-        return _campaign.load_room(manifest.hub_room) if manifest.hub_room is not None else None
+        return _campaign.load_room(manifest.hub_room) if manifest.hub_room and not manifest.hub_campaign else None
     except _campaign._ROOM_ERRORS:
         return None
 
@@ -970,7 +1029,7 @@ class Home:
     @cached_property
     def hub_flags(self) -> dict:
         """``{flag: [which of its tables]}``: the numbers that the hub's own room sets
-        (:func:`ff9mapkit.campaign.written_flags`)."""
+        (:func:`ff9mapkit.campaign.written_flags`). Where that is one of a campaign's, they are among :attr:`flag_uses` too."""
         room = self._manifest.hub_room
         try:
             raw = _campaign.load_room(room) if room else {}
@@ -1076,7 +1135,8 @@ class Home:
             plain = next((j.id for j in self._manifest.journeys if j.card is None and folder in j.campaigns), "")
             return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong,
                                plain=plain, menu=tuple(j.id for j in self._manifest.journeys),
-                               removed=tuple(j.id for j in self._manifest.removed))
+                               removed=tuple(j.id for j in self._manifest.removed),
+                               at_home=folder is not None and folder == self._manifest.hub_campaign)
         if wrong:                                        # else the story would be built as if it had no hub, or into the
             raise JourneyError(wrong)                    # place of another one
         story = self.story_of(j)
@@ -1517,7 +1577,7 @@ def _shared_room_names(manifest: JourneyManifest, plans: dict) -> list:
                 errors.append(f"campaigns {a!r} and {b!r} each have a room built as {shown} -- the game finds a room's "
                               f"script and background by name, so one campaign's room would run the other's script. "
                               f"{_cure(b, both[0])}.")
-    if manifest.hub.get("name"):
+    if manifest.hub.get("name") and not manifest.hub_campaign:
         token = _hub.name_token(manifest.hub["name"])
         for folder in folders:
             if token.upper() in rooms[folder]:
@@ -1550,7 +1610,7 @@ def _single_rooms(root) -> list:
 def shared_folders(manifest: JourneyManifest, plans: dict) -> dict:
     """``{mod folder: [the campaigns of the file that a deploy puts there]}``, where they are more than one."""
     into: dict = {}
-    for folder in dict.fromkeys(f for j in manifest.journeys for f in j.campaigns):
+    for folder in manifest.campaigns:
         if folder in plans:
             into.setdefault(plans[folder][0].mod_folder, []).append(folder)
     return {mod: folders for mod, folders in into.items() if len(folders) > 1}
@@ -1624,14 +1684,26 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         errors.append(f"[hub] savepoints must be true or false (got {manifest.hub['savepoints']!r})")
 
     # (a4) a hub that is a room of yours: nothing below makes sense while that room can't be the hub
-    if manifest.hub_room is not None:
-        inside = None if manifest.hub_wrong else _campaign_of(manifest.hub_room)
-        if manifest.hub_wrong or inside:
-            errors.append(manifest.hub_wrong or (
-                f"[hub] room = {manifest.hub['room']!r} is a room of the campaign in {inside[1]}. The hub is installed on "
-                f"its own, before any campaign, so it can't be in one: take its [[field]] out of that campaign.toml. Doors "
-                f"between the hub and the campaign's rooms still work."))
+    if manifest.hub_wrong:
+        errors.append(manifest.hub_wrong)
+        return errors, warnings
+    if manifest.hub_campaign:
+        mine = [j.id for j in manifest.rows if manifest.hub_campaign in j.campaigns]
+        if mine:
+            errors.append(f"campaign {manifest.hub_campaign!r} is the hub, and in the journey {mine[0]!r} too. A room is either "
+                          f"home or a part of a story: take it out of one of the two.")
             return errors, warnings
+    elif manifest.hub_room is not None and (inside := _campaign_of(manifest.hub_room)):
+        plan, folder = inside
+        mine, its = f"[hub] room = {manifest.hub['room']!r} is a room of the campaign in {folder}", _seen_from(folder, manifest.root)
+        if story := next((j.id for j in manifest.journeys if its in j.campaigns), None):
+            errors.append(f"{mine}, which is the story {story!r}. A room is either home or a part of a story: take its [[field]] "
+                          f"out of that campaign.toml, or make another room the hub.")
+        else:
+            errors.append(f"{mine}. If that whole campaign is the hub, name it instead of the room: campaign = \"{its}\". The "
+                          f"stories lead back to its first room (its entry_field, {plan.entry_name}). If not, take the room's "
+                          f"[[field]] out of that campaign.toml: a hub that is one room is installed on its own.")
+        return errors, warnings
     if numbers:
         return errors, warnings                      # nor while two stories have one place in a save (Home.place)
 
@@ -1687,7 +1759,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
             _claim(m.new_id, f"campaign {folder!r} member {m.name!r}")
     # the [hub] field id is ALSO registered -- it renders alongside every campaign, so a hub/member collision is
     # the same global-EventDB black screen. Claim it (before the bare-entry check, so a bare-vs-hub clash shows).
-    if manifest.hub.get("id") is not None:
+    if manifest.hub.get("id") is not None and not manifest.hub_campaign:      # (one of that campaign's rooms has it)
         try:
             _claim(int(manifest.hub["id"]), "the [hub] field")
         except (TypeError, ValueError):
@@ -1726,7 +1798,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (d2b) ... and for the battles that the campaigns bring, whose numbers stand in the same list as the rooms' ids
     from . import campaignbattles as _battles
-    hub = (manifest.hub.get("id"), "the hub") if isinstance(manifest.hub.get("id"), int) else None
+    hub = (manifest.hub["id"], "the hub") if isinstance(manifest.hub.get("id"), int) and not manifest.hub_campaign else None
     errors.extend(_battles.shared(plain, hub))
 
     # (d2c) ... and for the models that the rooms bring
@@ -1906,7 +1978,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
 
 #: What a [hub] that is a room of yours can say besides. The other keys are about a hub that is generated.
-_HUB_ROOM_KEYS = ("room", "id", "name", "order", "words", "savepoints")
+_HUB_ROOM_KEYS = ("room", "campaign", "id", "name", "order", "words", "savepoints")
 
 
 def _not_offered(manifest: JourneyManifest, home: "Home", raw: dict) -> list:
@@ -1972,22 +2044,38 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool, game
     errors, warnings, what = [], [], f"the hub's room {manifest.hub['room']!r}"
     unread = [k for k in manifest.hub if k not in _HUB_ROOM_KEYS]
     if unread:
+        its = "yours" if manifest.hub_campaign else "its own"
         warnings.append(f"[hub] {', '.join(unread)}: nothing reads {'it' if len(unread) == 1 else 'them'}, because the hub "
-                        f"is a room of its own. Its file {manifest.hub['room']!r} says such things.")
+                        f"is a room of {its}. Its file {manifest.hub['room']!r} says such things.")
     try:
         raw = _campaign.load_room(manifest.hub_room)
         _resolve_project_flags(raw, room_flag_names(manifest))
     except _campaign._ROOM_ERRORS as e:                   # a flag name nothing defines, or a scene.toml that can't be read
         return [f"{what}: {e}"], warnings
-    if not _hometoml.offers(raw):
-        warnings.append(f"{what} offers no journey, so nobody can begin one there. Add a [journey_menu].")
+    town = home.plans.get(manifest.hub_campaign)
+    rooms_of_it = {what: raw} if town is None else {
+        f"the hub's room {m.name!r}": tables for _i, m, tables in _campaign._member_tomls(*town)}
+    who, offered = what if town is None else "the hub", any(map(_hometoml.offers, rooms_of_it.values()))
+    if not offered:                                       # (in a town the menu may stand in the inn)
+        warnings.append(f"{who} offers no journey, so nobody can begin one there. Add a [journey_menu]"
+                        f"{' to one of its rooms' if town else ''}.")
     elif manifest.hub.get("order") and _hometoml.named(raw) and all("journeys" in m for m in _hometoml.menus(raw)):
         warnings.append(f"[hub] order: {what} names its journeys one by one, and its menu keeps the order it has there.")
-    if _hometoml.offers(raw) and (left := _not_offered(manifest, home, raw)):
-        warnings.append(f"{what} offers no row for journey {', '.join(map(repr, left))}, and no other room does, so nobody can "
+    if offered and (left := _not_offered(manifest, home, raw)):
+        warnings.append(f"{who} offers no row for journey {', '.join(map(repr, left))}, and no other room does, so nobody can "
                         f"begin {'it' if len(left) == 1 else 'them'}. Add {'it' if len(left) == 1 else 'them'} to the "
                         f"`journeys` of its menu, or as a [[choice]] row with `journey = \"{left[0]}\"`.")
-    warnings += [f"{what}: {w}" for w in _wrong_ways(manifest, home, raw, game) + _waits_for_ever(home, raw)]
+    into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
+    for one, tables in rooms_of_it.items():
+        warnings += [f"{one}: {w}" for w in _wrong_ways(manifest, home, tables, game)]
+        for w in _ways(tables):
+            if w.dest in into:
+                warnings.append(f"{one}: a {w.what} leads into field {w.dest}, a room of the story {into[w.dest]!r}. Whoever "
+                                f"goes in there has not begun the story: nothing is set up, and their place in it is not "
+                                f"kept. A [journey_menu] or a [[choice]] row with `journey = \"{into[w.dest]}\"` begins it.")
+    if town is not None:                                  # the rest is in the check of every campaign
+        return errors, warnings
+    warnings += [f"{what}: {w}" for w in _waits_for_ever(home, raw)]
     from . import campaignbattles as _battles
     for n, said in _battles.unmade({manifest.hub["room"]: raw}, _numbers_of(_readable_plans(manifest))).items():
         warnings.append(f"{what} starts battle {n} ({said[0][1]}), but neither the original game nor a campaign of this file "
@@ -1995,21 +2083,13 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool, game
                         f"stories: the whole game can use it then.")
     from .campaignassets import songs_not_brought
     warnings += songs_not_brought({what: raw}, _songs_of(manifest, _readable_plans(manifest)))
-    into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
-    for w in _ways(raw):
-        if w.dest in into:
-            warnings.append(f"{what}: a {w.what} leads into field {w.dest}, a room of the story {into[w.dest]!r}. Whoever "
-                            f"goes in there has not begun the story: nothing is set up, and their place in it is not kept. "
-                            f"A [journey_menu] or a [[choice]] row with `journey = \"{into[w.dest]}\"` begins it.")
     errors += _outside_flags(home, {i: [f"{what} ({s})" for s in where]
                                     for i, where in _campaign.written_flags(raw).items()})
     if rooms:
-        from .hubroom import lacks
         rerr, rwarn = _campaign.room_problems(lambda: hub_project(
             {"path": manifest.hub_room, "home": home.place(None, manifest.hub["id"]),
              "flag_names": room_flag_names(manifest), "sets": home.sets}))
-        coming = (lacks(manifest.hub_room) or (None, ()))[1]              # the next deploy gets these from the game
-        coming = tuple(s for s in _campaign._FROM_THE_GAME if any(s.startswith(f"[{file}]") for file in coming))
+        coming = _campaign.coming(manifest.hub_room)
         errors += [f"{what}: {e}" for e in rerr]
         warnings += [f"{what}: {w}" for w in rwarn if not w.startswith(coming)]
     return errors, warnings
@@ -2117,6 +2197,11 @@ def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]
                 else:
                     warnings.append(f"{line}, unless they are meant to be one: then name it in a [[flag]] of "
                                     f"{manifest.path.name}.")
+                continue
+            if manifest.hub_campaign in (a, b):       # every save has been there, whatever it plays
+                errors.append(f"the hub and a journey use the same story flag {i}{more}: {who_a} and {who_b}. One save holds "
+                              f"both, so what happens in one counts in the other. Give {who_a if auto_b else who_b} {other}, or, "
+                              f"if they are meant to be one, name it in a [[flag]] of {manifest.path.name}.")
                 continue
             ja, jb = (next(j.id for j in manifest.journeys if f in j.campaigns) for f in (a, b))
             if all(any(j.card is not None and f in j.campaigns for j in manifest.journeys) for f in (a, b)):
@@ -2729,6 +2814,8 @@ def story_row(manifest: JourneyManifest, campaigns) -> str:
     free. An older file whose stories have the places of their rows for numbers goes on like that. Raises
     :class:`JourneyError` when these campaigns can't be one."""
     folders = story_folders(manifest.root, campaigns)
+    if manifest.hub_campaign in folders:
+        raise JourneyError(f"{manifest.hub_campaign!r} is the hub, so it can't be a story too.")
     for f in folders:
         has = next((j for j in (*manifest.journeys, *manifest.removed) if j.card is not None and f in j.campaigns), None)
         if has:
@@ -3199,6 +3286,12 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
         for line in render_connectivity(j.campaigns, _plain, wired=wired, conn=conn, doors=doors):
             out.append("    " + line)
         out.append("")
+    if town := manifest.hub_campaign:
+        ids, names = [m.new_id for m in _plain[town].members], [m.name for m in _plain[town].members]
+        flags = ", ".join(f"{lo}..{hi}" for lo, hi in home.spans[town]) or "none"
+        out += [f"* the hub is the campaign {town!r}: {', '.join(names)}. The stories lead back to {_plain[town].entry_name}.",
+                f"    [{town:<16}] ids {min(ids)}..{max(ids)} ({len(ids)} fields)   flags {flags} "
+                f"(K={_plain[town].flags_per_field})", ""]
     if manifest.removed:
         out.append(f"TAKEN OUT (their rows stay in {manifest.path.name}): " + ", ".join(j.id for j in manifest.removed))
     return "\n".join(out).rstrip() + "\n"
@@ -3227,6 +3320,7 @@ class CampaignDeployStep:
     #                                      (build_campaign / deploy_campaign joined=)
     adopt: bool = False                  # New Game goes straight into the first room of its STORY, with the hub beside
     #                                      it: the room counts the story as picked (build_campaign adopt=)
+    is_hub: bool = False                 # the campaign is the hub (JourneyManifest.hub_campaign)
 
 
 @dataclass
@@ -3280,7 +3374,12 @@ class JourneyDeployPlan:
     @property
     def folders(self) -> list:
         """The journey's mod folders as they have to stand in the game's mod list: the hub's first."""
-        return [f for f in (self.hub_folder, *(s.mod_folder for s in self.campaign_steps)) if f]
+        return [f for f in dict.fromkeys((self.hub_folder, *(s.mod_folder for s in self.campaign_steps))) if f]
+
+    @property
+    def town(self) -> "CampaignDeployStep | None":
+        """The step of the campaign that is the hub. None = the hub is one room, which has a step of its own."""
+        return next((s for s in self.campaign_steps if s.is_hub), None)
 
 
 def seed_to_field_blocks(seed: "JourneySeed | None") -> dict:
@@ -3503,6 +3602,13 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                 dst_field=f"{n} warp(s)" if n > 1 else str(lk["dst_field"]), dst_id=lk["dst_id"],
                 dst_entrance=0, seam_kinds=sorted(g["kinds"]), retargetable=True,
                 note=f"{n} cross-campaign warp(s) -> {', '.join(dcs)}"))
+    if town := manifest.hub_campaign:
+        plan = plans[town][0]
+        ids = [m.new_id for m in plan.members]
+        steps.append(CampaignDeployStep(
+            folder=town, campaign_path=_campaign_path(manifest.root, town), mod_folder=plan.mod_folder, id_lo=min(ids),
+            id_hi=max(ids), flag_base=None, members=len(ids), is_hub=True,
+            joined=Joined(manifest, town, plans=plain, ways=ways, home=home)))
     hub_id = int(manifest.hub["id"]) if manifest.hub.get("id") is not None else None
     single_entry = entry_ids[0] if len(manifest.journeys) == 1 else None    # "straight into the opening" target
     return JourneyDeployPlan(hub_field_id=hub_id, campaign_steps=steps, links=links, bare_entries=bare,
@@ -3513,10 +3619,13 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
 
 def hub_folder(manifest: JourneyManifest, campaigns) -> "str | None":
     """The mod folder that a deploy gives the hub and its New Game entry: one of their own, and never one of the
-    ``campaigns``' folders, which the next deploy replaces whole. None for a file without a hub."""
+    ``campaigns``' folders, which the next deploy replaces whole. None for a file without a hub. A hub that is a campaign
+    has that one's folder, and a deploy puts the New Game entry back into it."""
     from . import hub as _hub
     if manifest.hub.get("id") is None:
         return None
+    if manifest.hub_campaign and (plan := _readable_plans(manifest).get(manifest.hub_campaign)):
+        return plan.mod_folder
     base = f"FF9CustomMap-{_hub.name_token(manifest.hub.get('name', 'hub')).lower()}"
     name, i = base, 1
     while name in campaigns:                     # a loop: the second choice can be taken too
@@ -3609,10 +3718,12 @@ def other_numbers(plan, ids, names) -> str:
             todo.append(f"give battle {name} another {' and another '.join(hit)} in its battle.toml"
                         + (", and the rooms that start it the new number" if n in ids else ""))
         ids, names = ids - {n}, names - {f"EVT_BATTLE_{name}"}
-    hubs = {n for n in names if re.fullmatch(rf"(EVT|FBG_N\d+)_{re.escape(plan.hub_token)}", n)}
-    own = [what for what, hit in (("id", plan.hub_field_id in ids), ("name", hubs)) if hit]
+    hub_id, hubs = plan.hub_field_id, {n for n in names if re.fullmatch(rf"(EVT|FBG_N\d+)_{re.escape(plan.hub_token)}", n)}
+    if plan.town:                                           # its rooms are moved together, like any campaign's
+        hub_id, hubs = None, set()
+    own = [what for what, hit in (("id", hub_id in ids), ("name", hubs)) if hit]
     todo += [f"give the hub another {' and another '.join(own)}, under {plan.hub_at}"] if own else []
-    if ids - {plan.hub_field_id} or names - hubs:
+    if ids - {hub_id} or names - hubs:
         todo.append("give this journey's campaign other ids and names (`ff9mapkit reid`)")
     return ", and ".join(todo)
 
@@ -3764,12 +3875,13 @@ def _render_newgame(plan: JourneyDeployPlan, newgame: str) -> "tuple[str, str]":
 def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, listed) -> str:
     """The steps of a deploy that merges the whole journey into ``folder``. None of them is a command of its own: the ones
     that install a campaign by itself would replace the folder that its ``campaign.toml`` names."""
-    parts = [f"{s.folder} ({s.members} room{'s'[:s.members != 1]})" for s in plan.campaign_steps]
+    parts = [f"{s.folder} ({s.members} room{'s'[:s.members != 1]})" for s in plan.campaign_steps if not s.is_hub]
+    hub = f"the hub, {plan.town.folder} ({plan.town.members} room{'s'[:plan.town.members != 1]})" if plan.town else "the hub"
     option, lands = _render_newgame(plan, newgame)
     return "\n".join([
         f"# === Journey deploy: all of it into ONE mod folder, {folder} ===",
         "# With --apply, in one go, and one revert script takes all of it back:",
-        f"# 1. Build {', '.join(parts)}{' and ' if parts else ''}the hub. If one of them does not build, nothing is installed.",
+        f"# 1. Build {', '.join(parts)}{' and ' if parts else ''}{hub}. If one of them does not build, nothing is installed.",
         f"# 2. Put them together as {folder}. What this folder has in it now is replaced, and kept in the backups. No other "
         f"mod folder changes.",
         "# 3. Point the exits of forked rooms at the next campaign:",
@@ -3825,7 +3937,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
                  + (f"--flag-base {s.flag_base} " if s.flag_base is not None else "")
                  + "--own-text-blocks"
                  f"   # ids {s.id_lo}..{s.id_hi}{seed_note}")
-    if not plan.campaign_steps:
+    if not [s for s in plan.campaign_steps if not s.is_hub]:
         L.append("#   (no multi-campaign journeys -- all journeys are bare single fields, already deployed)")
     L.append("")
     L.append("# 2. Wire the cross-campaign links (retarget each boundary .eb Field() exit -> the next entry):")
@@ -3838,11 +3950,16 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     elif plan.links:
         L.append("#   (no auto-wirable links -- see the notes above)")
     L.append("")
-    L.append(f"# 3. Emit + deploy the hub field into its OWN folder {plan.hub_folder!r} (reach it via ~ -> Warp; "
-             "this alone leaves New Game as it is):")
-    L.append(f"ff9mapkit assemble-journey {jref} --out {hub_toml} --extract-camera")
+    if plan.town:
+        L.append(f"# 3. The hub is the campaign {plan.town.folder!r}, so step 1 has installed it into {plan.hub_folder!r} (reach it "
+                 f"via ~ -> Warp {plan.hub_field_id}; New Game is as it was).")
+    else:
+        L.append(f"# 3. Emit + deploy the hub field into its OWN folder {plan.hub_folder!r} (reach it via ~ -> Warp; "
+                 "this alone leaves New Game as it is):")
+        L.append(f"ff9mapkit assemble-journey {jref} --out {hub_toml} --extract-camera")
     if plan.hub_field_id is not None:
-        L.append(f"ff9mapkit deploy {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder} --apply")
+        if not plan.town:
+            L.append(f"ff9mapkit deploy {hub_toml} --id {plan.hub_field_id} --mod-folder {plan.hub_folder} --apply")
         L.append("# OPTIONAL New-Game landing (SINGLE-OWNER -- replaces your current target; into the hub folder):")
         L.append(f"ff9mapkit newgame {plan.hub_field_id} --mod-folder {plan.hub_folder}"
                  f"   # New Game -> the hub")

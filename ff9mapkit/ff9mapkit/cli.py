@@ -1796,6 +1796,9 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     spec = info["spec"]
     if manifest.hub_room is None:
         print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
+    elif manifest.hub_campaign:
+        print(f"the hub is your own campaign {manifest.hub_campaign!r}, and the stories lead back to its room {spec.name} (id "
+              f"{spec.id}), so it is not generated. Its journeys:")
     else:
         print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}, so it is not generated. Its journeys:")
     for line in hub.menu_lines(spec):
@@ -1811,8 +1814,9 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
     elif spec.borrow_field:
         print(f"Next: extract the hub camera -- `ff9mapkit assemble-journey {args.journeys} --extract-camera` "
               f"(or `ff9mapkit extract-field {spec.borrow_field}`) -- then build/deploy the hub.")
-    print(f"Then build + deploy the hub (`ff9mapkit deploy {info['path']} --id N --apply`) + each campaign "
-          f"(`ff9mapkit deploy-campaign <campaign.toml> --no-warp --apply`); or run the whole journey with "
+    print(("Then build + deploy each campaign, the hub's too " if manifest.hub_campaign else
+           f"Then build + deploy the hub (`ff9mapkit deploy {info['path']} --id N --apply`) + each campaign ")
+          + f"(`ff9mapkit deploy-campaign <campaign.toml> --no-warp --apply`); or run the whole journey with "
           f"`ff9mapkit deploy-journey {args.journeys} --apply` (or the Build & Deploy tab).")
     return 0
 
@@ -1844,7 +1848,7 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
     print(f"created the hub {manifest.hub['name']} (field {fid}): {path}, and its room {root / new.room}")
     for j in manifest.journeys:
         print(f"  story: {j.name}  ({', '.join(j.campaigns)})")
-    rest = [f for f in journey.campaigns_below(root) if not any(f in j.campaigns for j in manifest.journeys)]
+    rest = [f for f in journey.campaigns_below(root) if f not in manifest.campaigns]
     if rest:
         save = next(iter(journey.home_of(manifest).free_saves), "N")
         print(f"  not in it: {', '.join(rest)}. For a story of its own, add to journeys.toml:  [[journey]]  "
@@ -1859,7 +1863,8 @@ def _cmd_convert_journey(args: argparse.Namespace) -> int:
     DRY-RUN unless ``--apply``: this rewrites the author's own files."""
     from . import journeyconvert
     try:
-        conv = journeyconvert.plan(args.journeys, room=args.room, keep_hub=args.keep_hub, keep_rows=args.keep_rows)
+        conv = journeyconvert.more_rooms(args.journeys) if args.more_rooms else \
+            journeyconvert.plan(args.journeys, room=args.room, keep_hub=args.keep_hub, keep_rows=args.keep_rows)
         print(journeyconvert.report(conv))
         if args.diff:
             print(journeyconvert.diff(conv))
@@ -11174,6 +11179,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="where the hub's room goes, from the journeys.toml (default: a folder named like the hub)")
     cj.add_argument("--keep-hub", dest="keep_hub", action="store_true", help="leave the [hub] table as it is")
     cj.add_argument("--keep-rows", dest="keep_rows", action="store_true", help="leave the [[journey]] rows as they are")
+    cj.add_argument("--more-rooms", dest="more_rooms", action="store_true",
+                    help="only this: make a campaign of the hub's one room, so that the hub can have more, such as a town")
     cj.set_defaults(func=_cmd_convert_journey)
 
     wn = sub.add_parser("write-numbers", help="write the numbers that saves know a hub, a campaign or a room by into its "

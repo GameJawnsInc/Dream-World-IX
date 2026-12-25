@@ -8686,15 +8686,15 @@ def _apply_journey_start(project: FieldProject, eb: bytes) -> bytes:
 
 
 def _apply_home(project: FieldProject, eb: bytes) -> bytes:
-    """A room of a story remembers that the player is in it, and the first one starts the story; the hub, and every
-    other room that offers the stories, puts away the one the player comes from (:mod:`ff9mapkit.home`). At the very top
+    """A room of a story remembers that the player is in it, and the first one starts the story; every room of the hub, and
+    every other one that offers the stories, puts away the one the player comes from (:mod:`ff9mapkit.home`). At the very top
     of Main_Init, like the start above. A room that has to do with none -> unchanged (byte-identical)."""
     place = project.home
     if place is None:
         return eb
     if not place.stories:
         body = b""
-    elif project.id == place.hub or _hometoml.offers_stories(project.raw):       # at whatever id it is built (a test slot)
+    elif project.id == place.hub or place.at_home or _hometoml.offers_stories(project.raw):      # at whatever id it is built
         body = _home.arrival_body(place.stories)
     else:
         body = _home.room_body(place, project.id, ending=_hometoml.ending_room(project.raw, place))

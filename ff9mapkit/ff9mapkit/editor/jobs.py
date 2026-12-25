@@ -119,13 +119,13 @@ def field_inplace_target(path):
 
 
 def hub_room_target(path):
-    """For the room that is the hub of a ``journeys.toml``: ``{"folder": the mod folder in which the game has that hub}``
-    (:func:`ff9mapkit.deploy.hub_in_game`; None = not installed yet). A journey's deploy gives its hub a folder of its
-    own, above the one that single rooms are deployed into, so a copy there would never show. ``None`` for any other
-    field."""
+    """For the room that is the hub of a ``journeys.toml``, or the campaign.toml of the campaign that is: ``{"folder": the mod
+    folder in which the game has that hub}`` (:func:`ff9mapkit.deploy.hub_in_game`; None = not installed yet). A journey's
+    deploy gives its hub a folder of its own, above the one that single rooms are deployed into, so a copy there would never
+    show. ``None`` for any other field or campaign."""
     try:
-        from ..journey import hub_of
-        manifest = hub_of(path)
+        from ..journey import hub_of, hub_with
+        manifest = hub_with(Path(path).parent) if Path(path).name == "campaign.toml" else hub_of(path)
     except Exception:                                        # noqa: BLE001 -- its own check says what is wrong with it
         return None
     if manifest is None:

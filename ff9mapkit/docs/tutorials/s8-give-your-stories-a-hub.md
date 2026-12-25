@@ -176,6 +176,8 @@ Make another campaign beside the first ([S7](s7-package-a-campaign.md)). Then ri
 - **You can add stories and rooms at any time**, also when somebody has a save already. A save knows a story and its rooms
   by numbers (`save`, `id` and `flags`), and the Workspace writes them into their rows. Leave those as they are, and never
   delete a row by hand.
+- **The hub can have more rooms**, such as a town with an inn. Press **Give the hub more rooms…** on its page, then **Open the
+  hub's rooms**, and add them [as in any campaign](../JOURNEYS.md#a-hub-of-several-rooms).
 - **Two stories can't use the same story flags.** Rooms that you forked one by one all start counting at 8712. When two
   campaigns have a flag in common, the check names the rooms and free numbers.
 

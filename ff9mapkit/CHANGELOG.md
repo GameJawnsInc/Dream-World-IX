@@ -32,6 +32,9 @@ Built and tested without the game. Nobody has played it yet.
   the hub asks first. Stories made of your own rooms leave those flags alone, also when they start anew at every pick.
 - **A story can open when another is finished.** `requires_flag = "highgale.finished"` works wherever a flag can be a
   condition: on a menu row, a person, a door, in the hub and in the rooms of the stories. The hub sets it by itself.
+- **The hub can have several rooms**, such as a town with an inn: `[hub] campaign = "town"` names a campaign in place of the
+  room. The player is home in every room of it, and the stories lead back to its first one. **Give the hub more rooms…** in the
+  Workspace, or `convert-journey --more-rooms`, makes one of the hub you have. Nothing is moved, and saves go on.
 - **The original game can have a row in the hub's menu**, with `original_game = true`. It asks the player, clears the game's
   story flags and starts where a New Game does after its film.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind

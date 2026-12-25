@@ -13,7 +13,7 @@ every story of the hub. The player can leave one half way, play another, and go 
 | **Field** | one room | its `field.toml` |
 | **Campaign** | rooms that are built and installed together | `campaign.toml` |
 | **Journey** | a story the player can start | a card in its `campaign.toml`, and a row in `journeys.toml` |
-| **Hub** | the room that offers the journeys | a room of yours, which `journeys.toml` names |
+| **Hub** | the room that offers the journeys, or [several](#a-hub-of-several-rooms) | a room of yours, or a campaign, which `journeys.toml` names |
 
 > **Not played yet:** the hub's memory of each story, its *Continue* and the ways back are built and checked without the
 > game so far. The rows with an [`entry`](#rows-with-an-entry) and the links between forked campaigns are proven in the
@@ -190,6 +190,7 @@ It says which room is the hub. The rest is about how the hub looks, and is in th
 | Key | What it does |
 |---|---|
 | `room` | the hub's `field.toml` |
+| `campaign` | in place of `room`: the folder of a campaign, for [a hub of several rooms](#a-hub-of-several-rooms) |
 | `order` | the `id`s of the stories in the order of the menu. One that it doesn't name comes after them. Default: the order of the rows |
 | `savepoints` | `false` takes the *Go home* row out of every save point of the stories |
 | `words` | the kit's own words, where you want others: `words = { begin = "Let's go!", stay = "Not today." }` |
@@ -262,7 +263,7 @@ onto, that opens the menu. That section says what each pick does.
   `camera.bgx` and `walkmesh.bgi`.
 - **A new hub does not know the floor of its picture.** Where the player or the narrator would stand off it,
   `deploy-journey` moves them onto it. A place that you give them stays.
-- **The hub is in no campaign.** It is installed by itself, before the stories.
+- **A hub that is one room is in no campaign.** It is installed by itself.
 - **A door is not a start.** When a `[[gateway]]` leads from the hub into a room of a story, nothing is set up and the
   player's place is not kept. Let the menu begin it. A `[[journey_menu]]` with a `journeys` list of one story can stand at
   each door or painting.
@@ -271,6 +272,40 @@ onto, that opens the menu. That section says what each pick does.
 
 Once the hub is in the game, a change to its room needs only that room, like a change to any room of a story
 ([below](#a-change-to-one-room)).
+
+### A hub of several rooms
+
+A town with an inn and a shop, a ship with its cabins: make the hub a campaign, and name its folder.
+
+```toml
+[hub]
+campaign = "town"                      # in place of `room`
+```
+
+- **The stories lead back to its first room**, the `entry_field` of its `campaign.toml`. `--newgame hub` starts New Game
+  there.
+- **In every room of it the player is home.** Whoever gets into the inn by some other way has left their story just the same:
+  the place in it is kept, and the hub's own party and story point are back.
+- **Any of its rooms can have the menu**, also several, each with stories of its own.
+- **Between its rooms, use ordinary doors** with the field id. `to = "hub"` is for the rooms of the stories.
+- **It is no story.** It has no row, no `[journey]` card and no number in a save. Its rooms have story flags, like those of any
+  campaign, and what happened in them stays when a story starts over.
+- **`deploy-journey` installs it with the stories.** Its mod folder comes first in the game's list and has the New Game entry,
+  which stays there when you deploy the campaign alone.
+
+**From one room to several:** in the Workspace, press **Give the hub more rooms…** on the hub's page. Then open the hub's rooms
+and use **Add field…**, as in any campaign. On the command line:
+
+```bash
+ff9mapkit convert-journey journeys.toml --more-rooms --apply  # writes Rest/campaign.toml beside the room, and moves nothing
+```
+
+```bash
+ff9mapkit add-field Rest/campaign.toml --name INN             # a new room in it
+```
+
+The room keeps its file, its id and its mod folder, and what happens once in it keeps its story flags. So saves go on. A room
+that you have made already goes in with `add-field Rest/campaign.toml --existing <its field.toml>`.
 
 ### What waits for a story to be finished
 
@@ -295,7 +330,7 @@ requires_flag = "highgale.finished"
 ```
 
 - **`highgale` is the story's `id`**: the name of its campaign's folder, unless its row says another.
-- **It works in the hub's room, in every room of every story, and in a room that offers the journeys.** It stays set when the
+- **It works in the hub, in every room of every story, and in a room that offers the journeys.** It stays set when the
   player starts the story over.
 - **Only the hub sets it**, when the player comes home by an exit that says [`"end"`](#the-way-home). A `set_flag` on it is
   refused.

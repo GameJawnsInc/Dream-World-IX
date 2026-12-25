@@ -470,6 +470,14 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         err(f"REFUSING: members need in-game art (export + re-fork, or allow_artless): {plan.needs_export}")
         return report
     dist_d = prebuilt_dist or Path(out_dist or target.parent / "dist")
+    from .journey import hub_with
+    if journey_step is None and (hub := hub_with(target.parent)) is not None:    # the hub, without its stories
+        alone = _hub_without_stories(hub, game, menu=True)
+        if alone.stop and not allow_reflow:
+            err(f"\n{_stops(apply)}: {alone.stop}")
+            return report
+        for w in alone.said:
+            out("  warn:", w)
     if journey_step is None and not allow_reflow:        # (a journey has asked for all of its campaigns at once)
         made = _record.read(dist_d) if prebuilt_dist is not None else C.numbers(
             plan, target.parent, joined=joined, flag_base=flag_base, own_text_blocks=own_text_blocks)
@@ -619,12 +627,12 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
                 report["applied"] = False
                 return report
             try:
-                new_game = _new_game_entry(live_root) if journey_step is not None else (None, {})
+                new_game = _new_game_entry(live_root) if no_warp else (None, {})
                 shutil.rmtree(live_root, ignore_errors=True)
                 shutil.copytree(dist_root, live_root)
                 if no_warp:                                     # a dist built with --newgame carries the entry;
-                    from .newgame import clear_override         # --no-warp means New Game is not this deploy's
-                    clear_override(live_root)                   # (a journey's hub owns it)
+                    from .newgame import clear_override         # --no-warp means New Game is not this deploy's, and one
+                    clear_override(live_root)                   # that the folder had stays (the hub's own campaign has it)
                     _keep_new_game(game, mod_folder, new_game, out)
                 _md = ModLayout(live_root).mod_description      # the dist was built under the manifest's folder
                 if _md.exists():                                # name; --mod-folder installs it under another
@@ -1189,17 +1197,34 @@ class HubAlone(NamedTuple):
 
 def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     """What the game has to have before the room ``toml`` is deployed without its stories, if it is the hub of a
-    ``journeys.toml``: its menu leads to rooms that other deploys install, and finds the player's place in a story by the
-    story's number in a save. Nothing for any other room, or without an install to ask: the deploy says that itself."""
-    from .journey import home_of, hub_of
-    from .pack import CUSTOM_ID_MIN
-    manifest = hub_of(toml)
+    ``journeys.toml``, or a room of the campaign that is: its menu leads to rooms that other deploys install, and it finds the
+    player's place in a story by the story's number in a save. Nothing for any other room, or without an install to ask: the
+    deploy says that itself."""
+    from .hometoml import offers_stories
+    from .journey import hub_of, hub_with, member_of
+    first = manifest = hub_of(toml)
+    if manifest is None and (room := member_of(toml)) is not None:
+        manifest = hub_with(room.plan.root)
     if manifest is None:
         return HubAlone()
     try:
         game = find_game_path(game)
     except ConfigError:
         return HubAlone()
+    alone = _hub_without_stories(manifest, game, menu=first is not None or offers_stories(C.load_room(Path(toml))))
+    at = hub_in_game(game, manifest)
+    other = at if not alone.stop and at not in (None, str(mod_folder)) and int(field_id) == manifest.hub["id"] else ""
+    if not other:
+        return alone
+    return HubAlone(said=(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them "
+                          f"shows. Deploy it where it is: --mod-folder {at}", *alone.said), other=other)
+
+
+def _hub_without_stories(manifest, game, *, menu) -> HubAlone:
+    """The same for all of the hub, whether it is one room or a campaign: ``stop`` and what to say of the stories themselves.
+    ``menu`` = somebody in what is deployed offers them."""
+    from .journey import home_of
+    from .pack import CUSTOM_ID_MIN
     home, at, order = home_of(manifest), hub_in_game(game, manifest), folder_order(game)
     if at not in order:                              # Memoria.ini doesn't load it yet: look where the deploys put things
         order += [f for f in (at, *(plan.mod_folder for plan, _dir in home.plans.values())) if f]
@@ -1213,17 +1238,13 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     if moved:
         return HubAlone(stop=f"the game's copy of {_named([*moved])} is from before it was a story of {manifest.path.name}, so "
                              f"its rooms keep no place that this hub could lead back to. {again}")
-    said, other = [], at if at not in (None, str(mod_folder)) and int(field_id) == manifest.hub["id"] else ""
-    if other:
-        said.append(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them shows. "
-                    f"Deploy it where it is: --mod-folder {at}")
-    there = set().union(*(DS.dictionary_ids_at(r) for r in roots))
-    rows = [(s.name, s.entry) for s in home.stories] + [(row["text"], row["warp"]) for _id, row in home.others]
+    said, there = [], set().union(*(DS.dictionary_ids_at(r) for r in roots))
+    rows = [*((s.name, s.entry) for s in home.stories), *((row["text"], row["warp"]) for _id, row in home.others)] if menu else []
     absent = [name for name, entry in rows if entry >= CUSTOM_ID_MIN and entry not in there]
     if absent:
         said.append(f"{_named(absent)} {'are' if len(absent) > 1 else 'is'} not in the game yet: picking "
                     f"{'one of them' if len(absent) > 1 else 'it'} opens a black screen. {again}")
-    return HubAlone(said=tuple(said), other=other)
+    return HubAlone(said=tuple(said))
 
 
 def _install_hub(hub, hub_id, hub_folder, game, *, order, backups_dir, reverts_dir, stamp, out):
@@ -1277,6 +1298,23 @@ def _install_hub(hub, hub_id, hub_folder, game, *, order, backups_dir, reverts_d
     rev = reverts_dir / f"revert_journey_hub_{hub_id}.py"
     rev.write_text(_render_folder_revert(live_root, snap, stamp), encoding="utf-8", newline="\n")
     return str(rev)
+
+
+def _town_is_ready(manifest, game, out, err) -> bool:
+    """Get what the rooms of a hub that is a campaign still lack from the game (:func:`ff9mapkit.hubroom.provide`), as for a
+    hub that is one room: before the campaigns are built, for this one is among them. False = it can't be a hub."""
+    from . import journey as J
+    try:
+        said = J.generate_hub(manifest.path, extract_camera=True, game=game)["said"]
+        plan = C.load_campaign(manifest.root / manifest.hub_campaign / "campaign.toml")
+        for m in plan.members:
+            said += hubroom.provide(plan.root / m.toml_rel, game=game, people=False)
+        for line in said:
+            out(f"  {line}")
+    except Exception as e:                                # noqa: BLE001 -- said in full, and nothing was touched
+        err(f"\nABORT (no game files touched): the hub does not build -- {e}")
+        return False
+    return True
 
 
 def _flags_from(step) -> str:
@@ -1357,6 +1395,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (0) PRE-FLIGHT (NO game files touched): build every campaign + emit/build the hub, all offline.
     hub_toml = Path(hub_out) if hub_out else (manifest.path.parent / "hub.field.toml")
     out("\n=== 0. pre-flight: build every campaign + the hub offline (no game files touched) ===")
+    if plan.town and not _town_is_ready(manifest, game, out, err):
+        return 2, None
     built: dict = {}
     for s in plan.campaign_steps:
         dist = s.campaign_path.parent / "dist"
@@ -1371,11 +1411,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
             return 2, None
         _pass_on(err, f"campaign {s.folder}", done["warnings"])
         built[s.folder] = dist
+    info = {"said": [], "path": manifest.hub_room}        # (a hub that is a campaign is among the ones above)
     try:
-        info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
-        hub_toml = info["path"]
-        with tempfile.TemporaryDirectory() as td:
-            done = B.build_mod([J.hub_project(info)], Path(td) / "mod", mod_name="preflight")
+        if not plan.town:
+            info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
+            with tempfile.TemporaryDirectory() as td:
+                done = B.build_mod([J.hub_project(info)], Path(td) / "mod", mod_name="preflight")
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         if manifest.hub_room is None and any(k in str(e).lower() for k in ("borrow", "camera", "scene", ".bgx")):
@@ -1384,9 +1425,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         return 2, None
     for line in info["said"]:
         out(f"  {line}")
-    _pass_on(err, "the hub", done["warnings"])
-    out(f"  all {len(built)} campaign(s) + the hub build OK -> {hub_toml}"
-        + (f"  (camera: {info['spec'].camera})" if manifest.hub_room is None else ""))
+    if plan.town:
+        out(f"  all {len(built)} campaign(s) build OK, the hub among them ({plan.town.folder})")
+    else:
+        _pass_on(err, "the hub", done["warnings"])
+        out(f"  all {len(built)} campaign(s) + the hub build OK -> {info['path']}"
+            + (f"  (camera: {info['spec'].camera})" if manifest.hub_room is None else ""))
 
     col = J.preflight_collisions(plan, game, dists=built, hub_name=hub_name, order=order)
     if col.has_blockers:
@@ -1423,13 +1467,16 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
 
     # (3) deploy the hub field into its DEDICATED folder
     out(f"\n=== 3. hub (folder {hub_folder}) ===")
-    try:
-        hub_rev = _install_hub(info, plan.hub_field_id, hub_folder, game, order=order,
-                               backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
-    except Exception as e:                                # noqa: BLE001
-        return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
-    captured.append(hub_rev)
-    _flush()
+    if plan.town:
+        out(f"installed with the campaigns: the hub is {plan.town.folder}")
+    else:
+        try:
+            hub_rev = _install_hub(info, plan.hub_field_id, hub_folder, game, order=order,
+                                   backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
+        except Exception as e:                            # noqa: BLE001
+            return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
+        captured.append(hub_rev)
+        _flush()
 
     # (4) the game's mod list: the hub above its campaigns
     out("\n=== 4. the game's mod list ===")
@@ -1569,6 +1616,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     # (0) PRE-FLIGHT: build every campaign + the hub to its own dist, all OFFLINE.
     out("\n=== 0. pre-flight: build every campaign + the hub offline (no game files touched) ===")
     hub_toml = Path(hub_out) if hub_out else (manifest.path.parent / "hub.field.toml")
+    if plan.town and not _town_is_ready(manifest, game, out, err):
+        return 2, None
     built: dict = {}
     for s in plan.campaign_steps:
         dist = s.campaign_path.parent / "dist"
@@ -1583,24 +1632,26 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         _pass_on(err, f"campaign {s.folder}", done["warnings"])
         built[s.folder] = dist
     tmp = Path(tempfile.mkdtemp(prefix="ff9-journey-merge-"))
-    hub_dist = tmp / "hub_dist"
+    hub_dist = built[plan.town.folder] if plan.town else tmp / "hub_dist"
     try:
-        info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
-        done = B.build_mod([J.hub_project(info)], hub_dist, mod_name="hub")
+        if not plan.town:
+            info = J.generate_hub(manifest.path, out_path=hub_toml, extract_camera=True, game=game)
+            done = B.build_mod([J.hub_project(info)], hub_dist, mod_name="hub")
+            for line in info["said"]:
+                out(f"  {line}")
+            _pass_on(err, "the hub", done["warnings"])
     except Exception as e:                                # noqa: BLE001
         err(f"\nABORT (no game files touched): the hub does not build -- {e}")
         return 2, None
-    for line in info["said"]:
-        out(f"  {line}")
-    _pass_on(err, "the hub", done["warnings"])
-    out(f"  all {len(built)} campaign(s) + the hub build OK")
+    out(f"  all {len(built)} campaign(s) build OK, the hub among them ({plan.town.folder})" if plan.town else
+        f"  all {len(built)} campaign(s) + the hub build OK")
 
     # (1) MERGE every dist (+ the hub) into one merged dist, the campaign a journey starts in LAST: its New Game files
     #     win (the one that sets them, when journeys start in several).
     entry_step = next((s for s in plan.campaign_steps if s.seed_blocks), None) \
         or next((s for s in plan.campaign_steps if s.is_entry), None)
     entry_dist = built.get(entry_step.folder) if entry_step else None
-    all_dists = [hub_dist] + [built[s.folder] for s in plan.campaign_steps]
+    all_dists = [hub_dist] + [built[s.folder] for s in plan.campaign_steps if not s.is_hub]
     merged = tmp / "merged"
     try:
         info = J.merge_dists(all_dists, out=merged, folder_name=folder, entry_dist=entry_dist)

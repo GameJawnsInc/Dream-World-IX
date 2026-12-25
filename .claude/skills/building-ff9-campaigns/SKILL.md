@@ -64,6 +64,9 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
   only for a player who picked the story in the hub. A `~` warp into the story is not that.
 - **`requires_flag = "<story id>.finished"`** works on anything that a flag can gate, in the hub and in the stories. Only the
   hub sets it. No shared `[[flag]]` for that.
+- **A hub of several rooms** is a campaign: `[hub] campaign = "town"` in place of `room`. Its `entry_field` is where the stories
+  lead back to, every room of it is home, and it is no story (no row, no card). `convert-journey --more-rooms` makes one of a hub
+  that is one room. Between its rooms use ordinary doors, not `to = "hub"`.
 - **`original_game = true`** in a `[journey_menu]` or on a `[[choice]]` row starts the original game. Never a bare `warp = 50`.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
   flags, and a save has one set of them.

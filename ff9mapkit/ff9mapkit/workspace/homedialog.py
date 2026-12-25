@@ -12,15 +12,23 @@ from .. import journeyconvert as _convert
 from . import widgets
 
 #: By what the file has to gain (:func:`ff9mapkit.journeyconvert.worth`): the button that opens the dialog, the dialog's
-#: title and its first sentence.
+#: title, its first sentence, and what the window says when it is done.
 OFFERS = {
     "home": ("Make this hub a home…",
              "Make this hub a home",
              "The hub will remember where the player left each story, and take them back there. How a story starts will be "
-             "said in its own campaign."),
+             "said in its own campaign.",
+             "The hub is a home now."),
     "room": ("Give the hub its own room…",
              "Give the hub its own room",
-             "The hub becomes a room that you can paint and furnish. It looks the same until you change it."),
+             "The hub becomes a room that you can paint and furnish. It looks the same until you change it.",
+             "The hub is a room of yours now."),
+    # ... and what a hub that is one room can have besides, whatever else there is to do about it
+    "rooms": ("Give the hub more rooms…",
+              "Give the hub more rooms",
+              "The hub becomes a campaign with the room it has now, and you can add more, such as the houses of a town. In each of "
+              "them the player is at home.",
+              "The hub is a campaign now. Open it to add rooms."),
 }
 #: Headings of the report that name a command, in the app's words.
 _HEADINGS = {_convert.THEN: "What Check will say then"}
@@ -47,7 +55,7 @@ class HomeDialog(QDialog):
 
     def __init__(self, parent, conv, what):
         super().__init__(parent)
-        _button, title, lead = OFFERS[what]
+        _button, title, lead, _done = OFFERS[what]
         self.conv, self.ready = conv, bool(conv.edits) and not conv.errors
         self.setWindowTitle(title)
         self.footer = QVBoxLayout(self)

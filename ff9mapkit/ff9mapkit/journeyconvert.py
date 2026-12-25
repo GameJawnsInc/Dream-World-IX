@@ -261,6 +261,61 @@ def _hub_edit(conv: Conversion, doc: Doc, want: dict, rows: _Rows, room) -> None
                         f"neither now")
 
 
+def more_rooms(journeys_path) -> Conversion:
+    """Make a campaign of the hub's one room, so that it can get more: what there is to do for it, like :func:`plan`. The
+    room's file stays where it is, and the campaign.toml goes beside it. Raises :class:`NotYet` when the file does not pass its
+    check as it is, and :class:`JourneyError` when this hub can't have one."""
+    from . import savenumbers
+    manifest = _journey.load_journeys(journeys_path)
+    if manifest.hub_campaign:
+        raise JourneyError(f"The hub is a campaign already, {manifest.hub_campaign!r}. A new room goes into that one.")
+    if manifest.hub_room is None:
+        raise JourneyError(f"The hub of {manifest.path.name} is generated anew by every deploy. Make a room of it first: "
+                           f"`ff9mapkit convert-journey {manifest.path.name}`.")
+    errors = _journey.lint_manifest(manifest)[0]
+    if errors:
+        raise NotYet(manifest.path, errors)
+    room, root = manifest.hub_room.resolve(), manifest.root.resolve()
+    folder, spec_name = room.parent, _hub.name_token(manifest.hub["name"])
+    if folder == root:
+        raise JourneyError(f"{room.name} lies beside {manifest.path.name}. A campaign has a folder of its own: put the room into "
+                           f"one, and write [hub] room = \"<folder>/{room.name}\".")
+    if (folder / "campaign.toml").exists():
+        raise JourneyError(f"There is a campaign.toml in {folder} already, and {room.name} is none of its rooms. If that campaign "
+                           f"is to be the hub, take the room into it with `ff9mapkit add-field`. If not, put the room into a "
+                           f"folder of its own.")
+    conv, home = Conversion(manifest.path), _journey.home_of(manifest)
+
+    # what happens once in that room keeps the numbers that saves know it by
+    said = savenumbers.write(room)
+    conv.edits += [Edit(p, before, after) for p, before, after in said.edits]
+    if said.edits:
+        conv.hub.append(f"{room.name} says the story flags of what happens once in it now, so that a save goes on knowing them")
+
+    plan = _campaign.CampaignPlan(
+        name=str(manifest.hub["name"]), id_base=int(manifest.hub["id"]), entry_name=spec_name, entry_entrance=0,
+        mod_folder=_journey.hub_folder(manifest, {p.mod_folder for p, _dir in home.plans.values()}),
+        flag_base=_campaign.FIRST_SAFE_FLAG, flags_per_field=_campaign.NEW_FLAGS_PER_FIELD)
+    raw = _campaign.load_room(room)
+    flags = _campaign.flags_for(plan, folder, [raw])[0]
+    plan.members.append(_campaign.Member(0, plan.id_base, spec_name, "editable", int((raw.get("field") or {}).get("area") or 0),
+                                         "", room.name, False, flags=flags))
+    conv.edits.append(Edit(folder / "campaign.toml", None, _campaign.render_campaign_toml(plan)))
+
+    doc = Doc(read(manifest.path))
+    want, name = tomllib.loads(doc.text), folder.relative_to(root).as_posix()
+    kept = [c for c in doc.drop(next(iter(doc.about("hub", "room")))) if c and c not in _hub.room_line("")]    # (the author's)
+    doc.insert(next(t for t in doc.about("hub") if t.head).end, [*kept, _hub.campaign_line(name)])
+    want["hub"] = {"campaign": name, **{k: v for k, v in want["hub"].items() if k in HUB_KEYS}}
+    conv.edits.insert(0, _checked(manifest.path, doc, want))
+    conv.hub.insert(0, f"it becomes a campaign, {name}/campaign.toml, whose first room is {spec_name}. The stories lead back to that "
+                       f"room, and every other room of the campaign is home too")
+    conv.hub.append(f"a new room goes in with `ff9mapkit add-field {name}/campaign.toml --name NAME`. In the Workspace, open the "
+                    f"hub's rooms and right-click the campaign: Add field")
+    conv.errors, conv.warnings = _check_result(conv, [folder, *(d for _plan, d in home.plans.values())])
+    return conv
+
+
 # ---------------------------------------------------------------- the whole
 def worth(manifest) -> str:
     """What :func:`plan` has to offer for a file with a hub: ``"home"`` when a row of it can become a story that is
@@ -320,7 +375,7 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
     edit = _checked(manifest.path, doc, want)
     if edit:
         conv.edits.insert(0, edit)
-        conv.errors, conv.warnings = _check_result(conv, rows)
+        conv.errors, conv.warnings = _check_result(conv, [d for _plan, d in rows.plans.values()])
     return conv
 
 
@@ -347,13 +402,13 @@ def _story_says(rows: _Rows, j) -> list:
     return out
 
 
-def _check_result(conv: Conversion, rows: _Rows) -> "tuple[list, list]":
+def _check_result(conv: Conversion, folders) -> "tuple[list, list]":
     """``(errors, warnings)`` that the result has and the files do not have now. One save holds every story of a home, so
     two of them that share a flag did no harm before and can't stay as they are.
 
     Both are checked in a copy of the TOML files that lie as the real ones do. What only the copy lacks, pictures and what
-    came out of the game, is missing before and after, so it is no difference."""
-    root, folders = conv.path.parent.resolve(), [Path(d).resolve() for _plan, d in rows.plans.values()]
+    came out of the game, is missing before and after, so it is no difference. ``folders`` = those that the file speaks of."""
+    root, folders = conv.path.parent.resolve(), [Path(d).resolve() for d in folders]
     try:
         base = Path(os.path.commonpath([root, *folders]))
     except ValueError:                               # on another drive: `apply` checks the real files

@@ -4,7 +4,8 @@
     python studies/journey-hub-review/probes/hub_growth.py update      # one part
 
 The numbers that a save depends on: room, grows, fills, update, event, clone, chests. The player: wipe, foreign, authors,
-cards, apart. What the hub can say and check: finished, original, unsaid. What a story brings along: battle, songs.
+cards, apart. What the hub can say and check: finished, town, original,
+unsaid. What a story brings along: battle, songs.
 
 Two kinds of project are measured where it matters. "Older files": no row says a number, and the kit works them out from the
 places of the rows. "Numbers in the rows": `flags = N` in a [[field]] and `save = N` in a [[journey]], which the kit writes
@@ -39,7 +40,8 @@ os.environ["HOME"] = os.environ["LOCALAPPDATA"] = os.environ["HUB_GROWTH_HOME"] 
 
 import pytest                                                                                       # noqa: E402
 
-from ff9mapkit import build, campaign, deploy, flags, home, journey, pack, savenumbers, sound, stamp       # noqa: E402
+from ff9mapkit import build, campaign, deploy, flags, home, journey, journeyconvert, pack, savenumbers     # noqa: E402
+from ff9mapkit import sound, stamp                                                                  # noqa: E402
 from ff9mapkit import hub as _hub                                                                   # noqa: E402
 from ff9mapkit.battle.build import BattleProject, build_battle_mod                                  # noqa: E402
 from ff9mapkit.deploystack import blocks_at, dictionary_ids_at, parse_folder_names                  # noqa: E402
@@ -154,11 +156,13 @@ def built(path: Path, said=None):
                                        own_text_blocks=True, joined=step.joined)
         if said is not None:
             said.append(f'{step.folder}: {info["stamp_diff"].render().splitlines()[0]}')
-    info = journey.generate_hub(path)
-    out.append(root / "dists" / "the hub")
-    build.build_mod([build.FieldProject.load(info["path"], home=info["home"], flag_names=info["flag_names"])], out[-1],
-                    mod_name="hub")
-    return out, {m["name"]: range(m["flag_lo"], m["flag_hi"] + 1) for d in out[:-1] for m in stamp.members(d)}
+    flags_of = {m["name"]: range(m["flag_lo"], m["flag_hi"] + 1) for d in out for m in stamp.members(d)}
+    if not journey.load_journeys(path).hub_campaign:                # a hub that is one room is in none of them
+        info = journey.generate_hub(path)
+        out.append(root / "dists" / "the hub")
+        build.build_mod([build.FieldProject.load(info["path"], home=info["home"], flag_names=info["flag_names"])], out[-1],
+                        mod_name="hub")
+    return out, flags_of
 
 
 def release(root: Path, stories, *, told=None, **kw):
@@ -630,6 +634,24 @@ def finished(root: Path) -> None:
     print(f"... and once it is finished:  {game.talk('Lamp', 'Continue').enter(HUB_ID, home.END_ENTRANCE).talk('Stay').shown[-1][1]}")
 
 
+def town(root: Path) -> None:
+    """Can a hub have several rooms, and what becomes of a story when the player gets into the second one?"""
+    path = hub(root, [("lamp", 2), ("rain", 1)])
+    journeyconvert.apply(journeyconvert.more_rooms(path))
+    folder = path.parent / journey.load_journeys(path).hub_campaign
+    inn = campaign.add_field(campaign.load_campaign(folder / "campaign.toml"), folder, name="INN")
+    put(folder / inn.toml_rel, f'[field]\nid = {inn.new_id}\nname = "INN"\narea = 11\n\n{BODY}')
+    errors, _warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
+    print(f"The hub's room and an inn, after `convert-journey --more-rooms` and `add-field`: {errors or 'accepted'}")
+    rooms, _flags = built(path)
+    game = _playthrough.Built(*rooms).enter(HUB_ID, 0).talk("Lamp")
+    print(f"In the lamp:            field {game.at}, party {game.party} (0 is Zidane)")
+    game.enter(inn.new_id, 0)
+    print(f"Straight into the inn:  field {game.at}, party {game.party}")
+    game.enter(HUB_ID, 0).talk("Lamp", "Continue")
+    print(f"Continue in the hub:    field {game.at}, party {game.party}")
+
+
 def original(root: Path) -> None:
     """Can the hub offer the original game, and what does it find in the save?"""
     path = hub(root, [("lamp", 2), ("rain", 1)], menu='\n[[npc]]\nname = "keeper"\nmodel = 220\npos = [0, -400]\n'
@@ -680,7 +702,7 @@ def unsaid(root: Path) -> None:
 
 
 PARTS = {f.__name__: f for f in (room, grows, fills, update, event, clone, chests, wipe, foreign, authors, cards, apart,
-                                  finished, original, unsaid, battle, songs)}
+                                  finished, town, original, unsaid, battle, songs)}
 
 
 def run(name: str) -> str:

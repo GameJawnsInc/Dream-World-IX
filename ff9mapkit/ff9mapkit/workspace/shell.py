@@ -4257,7 +4257,9 @@ class Workspace(QMainWindow):
         self._member_items = {}
         self._battle_items = {}
         jset = self._add_hub_row()
-        if self.manifest.hub_room is not None:
+        if self.manifest.hub_campaign:                 # a hub of several rooms: opened like any campaign
+            jset.addChild(self._mk("jcampaign", f"The hub's rooms: {self.manifest.hub_campaign}", self.manifest.hub_campaign))
+        elif self.manifest.hub_room is not None:
             jset.addChild(self._mk("jhubroom", "The hub's room", "@hubroom"))
         for j in self.manifest.journeys:
             jn = self._mk("journey", j.name or j.id, f"@journey:{j.id}")
@@ -4387,15 +4389,18 @@ class Workspace(QMainWindow):
         if not what and room is None:                  # no hub in the file, or a scaffold that comes first
             return
         card = widgets.section("The hub")
-        says = (f"The player picks a story in a room of yours, {self.manifest.hub['room']}." if room is not None else
+        town = self.manifest.hub_campaign
+        says = (f"The hub is the campaign {town}. The stories lead back to its first room, {self.manifest.hub.get('name')}."
+                if town else f"The player picks a story in a room of yours, {self.manifest.hub['room']}." if room is not None else
                 "Every deploy writes the hub anew, from the [hub] table of the journeys.toml.")
         words = widgets.role_label(f"{says} {why(what, self.manifest)}" if what else says, "body")
         words.setTextFormat(Qt.TextFormat.PlainText)
         words.setWordWrap(True)
         card.content_layout.addWidget(words)
         row = QHBoxLayout()
-        for label, do in ([("Open the hub's room", self._open_hub_room)] if room is not None else []) + (
-                [(OFFERS[what][0], self.on_make_home)] if what else []):
+        for label, do in ([(self._hub_room_words(), self._open_hub_room)] if room is not None else []) + (
+                [(OFFERS[what][0], self.on_make_home)] if what else []) + (
+                [(OFFERS["rooms"][0], self.on_more_hub_rooms)] if not what and not town else []):      # (one step at a time)
             button = QPushButton(label)
             button.clicked.connect(lambda _=False, do=do: do())
             row.addWidget(button)
@@ -4403,9 +4408,14 @@ class Workspace(QMainWindow):
         card.content_layout.addLayout(row)
         self.doc_host_lay.addWidget(card)
 
+    def _hub_room_words(self) -> str:
+        return "Open the hub's rooms" if self.manifest.hub_campaign else "Open the hub's room"
+
     def _open_hub_room(self):
-        """From the open journeys.toml into the room that is its hub, to edit it like any other."""
-        if self.manifest is not None and self.manifest.hub_room is not None:
+        """From the open journeys.toml into the room that is its hub, or the campaign, to edit it like any other."""
+        if self.manifest is not None and self.manifest.hub_campaign:
+            self._open_member_campaign(self.manifest.hub_campaign)
+        elif self.manifest is not None and self.manifest.hub_room is not None:
             self.open_field(self.manifest.hub_room)
 
     def _open_hub_of_room(self):
@@ -4413,20 +4423,27 @@ class Workspace(QMainWindow):
         if self._loose_hub is not None:
             self.open_journey(self._loose_hub.path)
 
+    def on_more_hub_rooms(self):
+        """Make a campaign of the open hub's one room, so that it can get more (:func:`ff9mapkit.journeyconvert.more_rooms`)."""
+        if self._on_journey_overview() and self.manifest.hub_room is not None and not self.manifest.hub_campaign:
+            self._convert_hub("rooms")
+
     def on_make_home(self):
-        """Make the open hub a home for its stories, or at least a room of the author's own: show what
-        :mod:`ff9mapkit.journeyconvert` would change in the journeys.toml and the campaigns, and change it."""
+        """Make the open hub a home for its stories, or at least a room of the author's own."""
+        if what := self._home_offer():
+            self._convert_hub(what)
+
+    def _convert_hub(self, what):
+        """Show what :mod:`ff9mapkit.journeyconvert` would change in the journeys.toml and the campaigns for one of its
+        ``OFFERS``, and change it."""
         from .. import journeyconvert
-        from .homedialog import HomeDialog
-        what = self._home_offer()
-        if not what:
-            return
+        from .homedialog import OFFERS, HomeDialog
         verdict = fb.Verdict(fb.ERROR, "Couldn't change the hub")
         app = QApplication.instance()
         app.setOverrideCursor(Qt.CursorShape.WaitCursor)   # it checks every room of a big project, twice
         try:
             words = self._protected_hub_words()
-            conv = None if words else journeyconvert.plan(self.journey_root)
+            conv = None if words else (journeyconvert.more_rooms if what == "rooms" else journeyconvert.plan)(self.journey_root)
             words = words or next(filter(None, (self._protected_campaign_words(e.path) for e in conv.edits)), None)
         except journeyconvert.NotYet as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't change the hub: the journeys.toml has to pass its check first"),
@@ -4451,9 +4468,8 @@ class Workspace(QMainWindow):
         if not self._exec_and_free(dlg):
             return
         self._reopen_journey()
-        self.statusBar().showMessage(f"{'The hub is a home now.' if what == 'home' else 'The hub is a room of yours now.'} "
-                                     f"What each file said before is beside it, in the one that ends in "
-                                     f"{got['files'][1][0].suffix}")
+        self.statusBar().showMessage(f"{OFFERS[what][3]} What each file said before is beside it, in the one that "
+                                     f"ends in {got['files'][1][0].suffix}")
 
     # ---- Step-1 fork helper (run import-chain per arc, from the journey overview) ----
     def _campaign_forked(self, folder) -> bool:
@@ -4468,12 +4484,11 @@ class Workspace(QMainWindow):
         """``{folder: its rooms}`` for every campaign the open journeys.toml names, in its order; None for one
         that is not there or does not load."""
         out = {}
-        for folder in (f for j in self.manifest.journeys for f in j.campaigns):
-            if folder not in out:
-                try:
-                    out[folder] = C.load_campaign(self.manifest.root / folder / "campaign.toml").members
-                except Exception:                  # noqa: BLE001
-                    out[folder] = None
+        for folder in self.manifest.campaigns:
+            try:
+                out[folder] = C.load_campaign(self.manifest.root / folder / "campaign.toml").members
+            except Exception:                      # noqa: BLE001
+                out[folder] = None
         return out
 
     @staticmethod
@@ -4690,7 +4705,7 @@ class Workspace(QMainWindow):
         if self.manifest is None or not self.journey_root:
             return
         from .. import journey as J
-        used, there = {f for j in self.manifest.journeys for f in j.campaigns}, J.campaigns_below(self.manifest.root)
+        used, there = set(self.manifest.campaigns), J.campaigns_below(self.manifest.root)
         free = [f for f in there if f not in used]
         dlg = QDialog(self)
         dlg.setWindowTitle("Add journey to hub")
@@ -6898,7 +6913,13 @@ class Workspace(QMainWindow):
         if got is None:
             return None
         self._journey_label_path = got[0]
-        return got[1][0].name
+        hub = J.hub_with(self.campaign_path.parent)          # the campaign is the hub: no story leads into it
+        return got[1][0].name if hub is None else f"The hub {self._hub_name(hub)}"
+
+    def _is_hub(self) -> bool:
+        """Whether the open campaign is the hub of a journeys.toml: home for its stories, and none itself."""
+        from .. import journey as J
+        return self.plan is not None and self.plan.root is not None and J.hub_with(self.plan.root) is not None
 
     def _populate(self):
         self.tree.clear()
@@ -7521,7 +7542,8 @@ class Workspace(QMainWindow):
         if kind == "journey":
             return "<br>".join(self._inspect_build(kind, key, None))
         if kind == "jcampaign":
-            return "<br>".join([self._muted("a member campaign of this journey"),
+            return "<br>".join([self._muted("the campaign that is the hub: whoever is in one of its rooms is home"
+                                            if key == self.manifest.hub_campaign else "a member campaign of this journey"),
                                 self._muted("double-click (or Enter) to open it for editing")])
         if kind == "jbare":
             return self._muted("a bare single-field journey — the hub warps straight to this field")
@@ -7533,7 +7555,7 @@ class Workspace(QMainWindow):
         from .homedialog import OFFERS
         what, n = self._home_offer(), len(self.manifest.journeys)
         return "<br>".join([f"{n} {'journey' if n == 1 else 'journeys'}",
-                            *([self._link("hubroom", "Open the hub's room")] if self.manifest.hub_room is not None else []),
+                            *([self._link("hubroom", self._hub_room_words())] if self.manifest.hub_room is not None else []),
                             *([self._link("makehome", OFFERS[what][0])] if what else []),
                             self._muted("Check says whether their rooms, flags and ids fit together")])
 
@@ -8501,11 +8523,15 @@ class Workspace(QMainWindow):
             cmds.insert(3, ("Add existing field to campaign…", "command", self.on_add_existing_field))
             cmds.insert(4, ("Add battle to campaign…", "command", self.on_add_battle))
             cmds.insert(5, ("Add existing battle to campaign…", "command", self.on_add_existing_battle))
-            cmds.insert(6, ("How the story starts…", "command", self.on_story_start))
+            if not self._is_hub():
+                cmds.insert(6, ("How the story starts…", "command", self.on_story_start))
         what = self._home_offer()
         if what:
             from .homedialog import OFFERS
             cmds.insert(2, (OFFERS[what][0], "command", self.on_make_home))
+        if self._on_journey_overview() and self.manifest.hub_room is not None and not self.manifest.hub_campaign:
+            from .homedialog import OFFERS
+            cmds.insert(2, (OFFERS["rooms"][0], "command", self.on_more_hub_rooms))
         if self.manifest is not None:
             cmds.insert(2, ("Add journey to hub…", "command", self.on_add_journey_row))
             if any(j.campaigns for j in self.manifest.journeys):
@@ -10715,11 +10741,13 @@ class Workspace(QMainWindow):
             acts = [("Add journey…", self.on_add_journey_row)]   # the hub root: add a menu row (selector builder)
             if p[0] == "jset":                                   # the hub ROOT: edit journey-GLOBAL shared flags
                 acts.append(("Shared flags…", self.on_journey_shared_flags))
+                from .homedialog import OFFERS
                 if self.manifest.hub_room is not None:
-                    acts.append(("Open the hub's room", self._open_hub_room))
+                    acts.append((self._hub_room_words(), self._open_hub_room))
+                    if not self.manifest.hub_campaign and self._on_journey_overview():
+                        acts.append((OFFERS["rooms"][0], self.on_more_hub_rooms))
                 what = self._home_offer()
                 if what:
-                    from .homedialog import OFFERS
                     acts.append((OFFERS[what][0], self.on_make_home))
                 acts += self._numbers_offer(self.journey_root)
                 acts += [(f"Put back {j.name}", lambda j=j.id: self.on_put_back_story(j)) for j in self.manifest.removed]
@@ -10742,7 +10770,7 @@ class Workspace(QMainWindow):
                     ("Add existing field…", self.on_add_existing_field),   # a room you made, at its own id
                     ("Add battle…", self.on_add_battle),                   # a copy of one of the game's, to change
                     ("Add existing battle…", self.on_add_existing_battle),
-                    ("How the story starts…", self.on_story_start),        # its [journey] card and first room
+                    *([] if self._is_hub() else [("How the story starts…", self.on_story_start)]),     # its [journey] card
                     ("Shared flags…", self.on_campaign_shared_flags),   # cross-field named story flags
                     *self._numbers_offer(self.campaign_path),
                     *((f"Put back {m.name}", lambda n=m.name: self.on_put_back_room(n)) for m in self.plan.removed)]
@@ -12719,7 +12747,8 @@ class Workspace(QMainWindow):
                     f"entry: {g.entry or '(none)'}",
                     f"mod folder: {self.plan.mod_folder}",
                     f"unreachable: {len(g.unreachable)} · dead-ends: {len(g.dead_ends)}",
-                    *([f"starts with: {_esc(starts)}"] if starts else []), self._link("story", "How the story starts…"),
+                    *([self._muted("the hub: whoever is in one of its rooms is home")] if self._is_hub() else
+                      [*([f"starts with: {_esc(starts)}"] if starts else []), self._link("story", "How the story starts…")]),
                     *(f"removed: {_esc(m.name)}{self._muted(' · ')}{self._link(f'putback:{m.name}', 'Put it back')}"
                       for m in self.plan.removed)]
         if kind == "battle":
@@ -13297,6 +13326,9 @@ class Workspace(QMainWindow):
             if self._loose_hub is not None and not (getattr(bd, "hub_target", None) or {}).get("folder"):
                 return ("Your game does not have this hub yet — open it and deploy that: its stories come with it.",
                         [("Open the hub", self._open_hub_of_room, False)])
+            if camp is not None and (town := getattr(bd, "town_target", None)) and not town["folder"]:
+                return ("Your game does not have this hub yet — go back to it and deploy that: its stories come with it.",
+                        [("Open the hub", lambda: self.open_journey(self.journey_root or self._journey_label_path), False)])
             what = {"campaign": "campaign", "battle": "battle map"}.get(kind, "field")
             return (f"Your {what} is ready — press Deploy to put it in your game.",   # forked or not
                     [("Deploy", self._deploy_now, False)])

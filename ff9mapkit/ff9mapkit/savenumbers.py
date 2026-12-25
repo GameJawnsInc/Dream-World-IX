@@ -91,8 +91,13 @@ def _kind(path: Path) -> str:
 def _called(man, folder: Path) -> str:
     """What a journeys.toml calls the campaign in this folder, also in a row that was taken out. ``""`` = it doesn't list it, or
     there is none (``man`` = None)."""
-    return next((f for j in (man.rows if man is not None else ()) for f in j.campaigns
+    return next((f for f in (_listed(man) if man is not None else ())
                  if (man.root / f).resolve() == folder.resolve()), "")
+
+
+def _listed(man) -> list:
+    """The folders of the campaigns that a journeys.toml lists: in a row, also one that was taken out, and as the hub."""
+    return list(dict.fromkeys([*(f for j in man.rows for f in j.campaigns), *man.campaigns]))
 
 
 def _hub_with(folder: Path):
@@ -113,7 +118,7 @@ def unwritten(path) -> bool:
         plans, man = [_campaign.load_campaign(path)], None
     else:
         man = journey.load_journeys(path)
-        plans = journey._readable_plans(man, man.rows).values()
+        plans = {**journey._readable_plans(man, man.rows), **journey._readable_plans(man)}.values()
     return (any(not m.flags for plan in plans for m in plan.rows)
             or man is not None and any(j.card is not None and j.save is None for j in man.rows))
 
@@ -282,8 +287,8 @@ def _todays(man, path=None) -> "tuple[dict, dict]":
     hub = journey.Home(man, journey.load_campaign_plans(man))
     told = {f for j in man.journeys if j.card is not None for f in j.campaigns}      # built alone, they ask the hub too
     here, gone = {}, {}
-    for j in man.rows:
-        for f in j.campaigns:
+    for j in [*man.rows, None]:                          # (None: the campaign that is the hub, if there is one)
+        for f in j.campaigns if j else filter(None, [man.hub_campaign]):
             if f in here or f in gone:
                 continue
             lo, hi, _k = hub.windows.get(f, (None, None, None))
@@ -569,7 +574,7 @@ def _write_room(path: Path) -> Change:
 def _hub_room(man, out: Change) -> None:
     """The same for the room that is the hub."""
     from . import journey
-    if man.hub_room is None or man.hub_wrong:
+    if man.hub_room is None or man.hub_wrong or man.hub_campaign:                    # (that one's rooms are written with it)
         return
     try:
         _loose_room(man.hub_room, journey.room_flag_names(man), man.hub["room"], out)
@@ -803,7 +808,7 @@ def _renumber(plan, to: dict, out: Change) -> Change:
         theirs = {i for lo, hi in home.spans[f] for i in range(lo, hi + 1)} | set(home.flag_uses.get(f, ()))
         for _i, m, raw in _campaign._member_tomls(other, other.root):
             out.says += _asks(f"{f}/{m.name}", raw, theirs, to, plan)
-    if man.hub_room is not None and not man.hub_wrong:
+    if man.hub_room is not None and not man.hub_wrong and not man.hub_campaign:
         out.says += _asks(man.hub["room"], _campaign.load_room(man.hub_room), set(home.hub_flags), to, plan)
     return out
 

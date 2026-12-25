@@ -415,6 +415,11 @@ def room_line(rel) -> str:
     return f'room = "{_q(Path(rel).as_posix())}"   # the hub is a room of yours: edit it like any other'
 
 
+def campaign_line(folder) -> str:
+    """... and when it is a campaign of theirs."""
+    return f'campaign = "{_q(folder)}"   # the hub is this campaign. The stories lead back to its first room'
+
+
 def beside(spawn) -> list:
     """Where the narrator of a hub's room stands, when nobody said where."""
     return [spawn[0] + BESIDE, spawn[1]]

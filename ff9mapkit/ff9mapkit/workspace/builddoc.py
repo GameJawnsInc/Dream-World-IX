@@ -71,6 +71,7 @@ class BuildDoc(QWidget):
         self._inplace_available = False                 # in-place radio is live (a verbatim fork of a real field)
         self._inplace_autoselected_for = None            # donor id we last auto-checked In-place FOR (see _sync_inplace)
         self.hub_target = None                          # {folder} for the room that is the hub of a journeys.toml
+        self.town_target = None                         # ... and for the campaign that is one
         self._shown_from = ""                           # another folder that the game shows it from (jobs.room_shown_from)
         self._own_for = ""                              # the file for which the kit picked "its own id" (see _sync_there)
         self.mod_folder, self.worktree_id = jobs.detect_deploy_target(self.repo)
@@ -537,6 +538,7 @@ class BuildDoc(QWidget):
         #                                                     Check and Deploy say this, never run a FIELD check
         self.plan = payload if kind == "campaign" else None
         self.manifest = payload if kind == "journey" else None
+        self.town_target = jobs.hub_room_target(path) if kind == "campaign" else None
         if kind == "field":
             self.field_id, self.field_name = jobs.field_id_name(path) if path else (None, None)
             self.inplace_target = jobs.field_inplace_target(path) if path else None

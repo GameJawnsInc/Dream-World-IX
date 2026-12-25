@@ -549,9 +549,10 @@ def _rooms_of(plans: dict) -> list:
 def _rooms_around(man, without=None) -> list:
     """The rooms of a hub and of its stories, ``(what it is called, its file)`` each; ``without`` = of the others only."""
     from . import journey
-    plans = journey._readable_plans(man, [j for j in man.journeys if j is not without])
+    plans = {**journey._readable_plans(man, [j for j in man.journeys if j is not without]),
+             **{f: p for f, p in journey._readable_plans(man).items() if f == man.hub_campaign}}
     out = _rooms_of({f: p for f, p in plans.items() if without is None or f not in without.campaigns})
-    if man.hub_room is not None:
+    if man.hub_room is not None and not man.hub_campaign:
         with contextlib.suppress(OSError, tomllib.TOMLDecodeError):
             out.insert(0, ("the hub's room", _campaign.load_toml(man.hub_room)))
     return out

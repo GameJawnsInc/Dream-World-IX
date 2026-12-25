@@ -232,6 +232,7 @@ class Place:
     plain: str = ""                  # the journey this room is in, when that is no story: the hub's menu sets its whole
     #                                  start, and keeps no place of it
     savepoints: bool = True          # the save points of a story have a row that leads home
+    at_home: bool = False            # the room is one of the hub's own, where that is a campaign: whoever gets in is home
 
     def story_named(self, sid) -> "Story | None":
         return next((s for s in self.stories if s.id == sid), None)

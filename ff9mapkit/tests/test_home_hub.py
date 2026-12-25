@@ -611,6 +611,7 @@ def test_a_hub_that_is_also_a_room_of_a_campaign(tmp_path):
     p.write_text('[hub]\nroom = "aerie/YARD/YARD.field.toml"\n\n' + ROWS.split("\n\n")[0], encoding="utf-8")
     errors, _w = _lint(p)
     assert len(errors) == 1 and "is a room of the campaign in" in errors[0] and "take its [[field]] out" in errors[0]
+    assert "which is the story 'aerie'" in errors[0]
 
 
 def _hub_lint(tmp_path, extra="", *, keys="", menu=MENU, **kw):

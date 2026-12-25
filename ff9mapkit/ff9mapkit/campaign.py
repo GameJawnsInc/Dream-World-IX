@@ -972,7 +972,7 @@ def _in_its_journey(plan: CampaignPlan, manifest_dir, joined, flag_base, own_tex
     """``(joined, flag_base, own_text_blocks)`` with which a campaign is built: the player's save holds the story it is in,
     whichever command builds it."""
     joined = joined or _journey_of(plan, manifest_dir)
-    if joined and joined.in_story:
+    if joined and (joined.in_story or joined.is_hub):
         flag_base, own_text_blocks = joined.flag_base if flag_base is None else flag_base, True
     return joined, flag_base, own_text_blocks
 
@@ -1494,8 +1494,16 @@ def room_problems(load) -> tuple:
     return errors, warnings
 
 
-def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, joined=None) -> tuple:
-    """The same for the members named in ``rooms``."""
+def coming(room_toml) -> tuple:
+    """How the warnings begin about what the next deploy of a hub's room gets from the game by itself
+    (:func:`ff9mapkit.hubroom.provide`)."""
+    from .hubroom import lacks
+    files = (lacks(room_toml) or (None, ()))[1]
+    return tuple(s for s in _FROM_THE_GAME if any(s.startswith(f"[{file}]") for file in files))
+
+
+def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, joined=None, fetched=False) -> tuple:
+    """The same for the members named in ``rooms``. ``fetched`` = the deploy gets what they lack (:func:`coming`)."""
     from .journey import places_of
     place = places_of(plan, manifest_dir, joined)
     manifest_dir = Path(manifest_dir)
@@ -1505,6 +1513,8 @@ def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, jo
         if m.name not in rooms:
             continue
         found = room_problems(lambda: _member_project(plan, i, manifest_dir / m.toml_rel, flag_names, place(m.new_id)))
+        if fetched and found[1]:
+            found = found[0], [w for w in found[1] if not w.startswith(coming(manifest_dir / m.toml_rel))]
         for said, into in zip(found, (errors, warnings)):
             into += [f"member {m.name}: {p}" for p in said       # one row below stands for all of a fork's missing files
                      if not (m.name in lacking and " not found: " in p)]
@@ -2111,7 +2121,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             errors += flags_beside(plan, manifest_dir)
 
     if rooms:                                      # (i) what the build would stop at in each room
-        room_errors, room_warnings = _room_problems(plan, manifest_dir, member_raw, known, joined)
+        room_errors, room_warnings = _room_problems(plan, manifest_dir, member_raw, known, joined,
+                                                    fetched=in_journey and bool(joined) and joined.is_hub)
         errors += [e for e in room_errors if e not in errors]     # both find a flag name that nothing defines
         warnings += room_warnings
     return errors, warnings

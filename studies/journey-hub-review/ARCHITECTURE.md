@@ -3,9 +3,8 @@
 A third look, written 2026-12-25 at `17d34595f`. [REVIEW.md](REVIEW.md) went over features and bugs. This page asks whether
 the design holds when a hub grows, is released and meets other people's mods.
 
-**Status: parts 1 to 4 and 6 are built, tested without the game and not played yet, and so are two of the three wishes of
-part 5.** Each of them describes the kit as it was, and ends with what it does now. Open are a hub of several rooms (part 5)
-and part 7.
+**Status: parts 1 to 6 are built, tested without the game and not played yet.** Each of them describes the kit as it was, and
+ends with what it does now. Open are the same town in two stories (part 5) and part 7.
 
 **How it was checked.** *(ran)* means built with the kit's own code and played by the test suite's stand-in for the game;
 the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it, for files as they were
@@ -21,7 +20,7 @@ and for files as the kit writes them now. *(read)* means read in the code only. 
    *Fixed, and so is a gap in the numbers of songs and models.*
 4. **Two hubs in one game get in each other's way**, because every new hub starts from the same numbers. *Fixed.*
 5. **The hub is one room with one menu.** It can't lock a story until another is finished, have a second room, or offer the
-   original game. *It can do the first and the third now.*
+   original game. *It can do all three now.*
 6. **Some mistakes build and install without a word**, such as a story that no menu offers. *`lint-journey` says them now.*
 
 One rule cures 2 and 4, and the kit already had it for field ids: **write a number down once, where it belongs, and never
@@ -245,7 +244,7 @@ is. The bit for a campaign without a hub moves into the flags of its first room.
 **Proposal:** `finished` as a condition wherever a flag can be one, a hub that is a campaign (`[hub] campaign = "town"`), and
 a ready-made row for the original game.
 
-**Now** *(ran: `finished`, `original`)*:
+**Now** *(ran: `finished`, `town`, `original`)*:
 
 - **`requires_flag = "lamp.finished"` works wherever a flag can be a condition**, in the hub, in the rooms of every story and
   in a town that offers them. The number that says "finished" in a story's record can be about another hub's story, so nobody
@@ -255,11 +254,13 @@ a ready-made row for the original game.
   flags and goes to field 50, where a New Game goes when its film is over. The kit's story trace has played the game from a
   warp to that room, out of a New Game (`studies/story-trace`, O1). From a hub nobody has tried it yet. What it can't put back is
   what a save has one of: levels, gear, items and gil.
-- **The hub of several rooms is open.** A room beside the hub can be deployed by itself, and `lint-journey` says that it has to
-  be. How I would build it: `[hub] room` may name a room of a campaign, which is refused today. That campaign belongs to the
-  hub then, not to a story. Its rooms already compile right, because a town that is in no story can offer the journeys today.
-  What is missing is the deploy, which installs the hub as one room, the check of its ids, names and flags together with those
-  of the stories, and its place in the Workspace's tree.
+- **`[hub] campaign = "town"` makes a campaign the hub.** Its first room, the `entry_field`, is the one that the stories lead back
+  to. Every room of it is home: whoever gets into the inn out of a story has left that story as if they had come to the square,
+  and the menu may stand in any of them. Its ids, names, story flags, battles and songs are checked together with those of the
+  stories, because it goes through the same checks as they do. It is the last campaign that a deploy installs and the first in
+  the game's list. A campaign's deploy replaces a whole folder, and this folder has the New Game entry, so the entry is put back.
+  `convert-journey --more-rooms`, in the Workspace *Give the hub more rooms…*, makes a campaign of a hub that is one room. The room
+  keeps its file, id, mod folder and story flags.
 - **The same town in two stories** stays refused until a story has a set of flags that is put away with it (the table below).
 
 ## 6. Mistakes that nothing reports
@@ -327,7 +328,7 @@ That part waits for the [test room](../own-things/README.md).
    [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) and writes a report. On a stand-in that runs the real rooms' scripts it
    calls a working hub right, and finds each of 20 faults that were built in on purpose. Nothing of the hub has been proven in
    the game until it has run there.
-6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done, but for the hub of several rooms.*
+6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
 7. **Words, one folder, a shorter guide** (part 7).
 8. **Levels, gear, items and gil for each story**, once the test room holds.
 

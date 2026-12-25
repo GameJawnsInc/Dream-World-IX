@@ -410,6 +410,9 @@ def _no_home(place, unread: str, own) -> tuple:
         return unread or place.wrong, ""
     if place is not None and place.hub is not None and place.hub == own:
         return "this room is the hub. Whoever is in it is home already.", ""
+    if place is not None and place.at_home:
+        return (f"this room is one of the hub's, and whoever is in it is home already. For a way to the room that the stories "
+                f"lead back to, write its field id: {place.hub}."), ""
     if place is not None and place.plain:
         return (f"journey {place.plain!r} says in the journeys.toml how it starts (`entry`), and the hub keeps no place of "
                 f"such a journey. Give its first campaign a [journey] table and take `entry` out of the row. Or write the "

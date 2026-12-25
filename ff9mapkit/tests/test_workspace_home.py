@@ -16,8 +16,9 @@ os.environ.setdefault("FF9MAPKIT_NO_THUMBS", "1")
 pytest.importorskip("PySide6", reason="GUI extra not installed")
 
 from PySide6.QtCore import QCoreApplication, QEvent                                    # noqa: E402
-from PySide6.QtWidgets import QAbstractButton, QDialogButtonBox, QLabel, QPlainTextEdit  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialogButtonBox, QLabel, QPlainTextEdit  # noqa: E402
 
+from ff9mapkit import campaign as C                                                    # noqa: E402
 from ff9mapkit import journeyconvert                                                   # noqa: E402
 from ff9mapkit.workspace import palette, shell, widgets                                # noqa: E402
 
@@ -35,6 +36,7 @@ CARD = '\n[[journey]]\ncampaigns = ["village"]\n'
 BARE = '\n[[journey]]\nid = "dali"\nname = "Dali"\nentry = 4100\n'
 ROOM = 'Home/home.field.toml'
 MAKE, GIVE, OPEN = "Make this hub a home…", "Give the hub its own room…", "Open the hub's room"
+MORE, ENTER = "Give the hub more rooms…", "Open the hub's rooms"
 
 
 @pytest.fixture
@@ -120,7 +122,7 @@ def test_the_page_says_what_the_hub_is_and_what_it_could_be(win, root, rows, say
 
 def test_the_page_of_a_hub_that_is_a_room_opens_it(win, root):
     _a_room(win, root, CARD)
-    assert _card(win) == (f"The player picks a story in a room of yours, {ROOM}.", [OPEN])
+    assert _card(win) == (f"The player picks a story in a room of yours, {ROOM}.", [OPEN, MORE])
     _press(win.doc_host, OPEN)
     assert win._loose == "Home" and win.member_paths["Home"] == (root / ROOM).resolve()
 
@@ -179,7 +181,7 @@ def test_the_dialog_says_what_changes_and_changes_it(win, root):
                                                 f"that ends in {kept.suffix}")
     win.tree.setCurrentItem(hub)
     _pump()
-    assert _card(win)[1] == [OPEN]
+    assert _card(win)[1] == [OPEN, MORE]
 
 
 def test_a_hub_without_old_stories_only_becomes_a_room(win, root):
@@ -389,6 +391,21 @@ def test_the_room_stands_under_its_hub(win, root):
     assert win._journey_label_path == p.resolve()
 
 
+@pytest.mark.parametrize("opened", ["by its file", "from its hub"])
+def test_a_town_that_is_not_in_the_game_yet_is_not_deployed_alone(win, root, newcomer, opened):  # noqa: F811
+    p = _a_town(win, root)
+    toml = root / "Home" / "campaign.toml"
+    assert win.open_campaign(toml) if opened == "by its file" else win._open_hub_room() is None
+    text, actions = win._next_actions()
+    assert text == "Your game does not have this hub yet — go back to it and deploy that: its stories come with it."
+    win.build_deploy.town_target = {"folder": "FF9CustomMap-home"}                    # there it is
+    assert win._next_actions()[0] == "Your campaign is ready — press Deploy to put it in your game."
+    [(label, go, _main)] = actions
+    go()
+    assert label == "Open the hub" and win.journey_root == p.resolve() and win.plan is None
+    assert win.open_campaign(root / "village" / "campaign.toml") and win.build_deploy.town_target is None
+
+
 @pytest.mark.parametrize("opens", ["the room's link", "link", "double-click", "menu"])
 def test_the_ways_back(win, root, opens):
     p = _a_room(win, root)
@@ -595,3 +612,89 @@ def test_removing_the_menu_takes_only_it(win, root, monkeypatch):
     win._undo()
     _pump()
     assert win._object_item("Home", "journey_menu") is not None and win._doc("Home").data["journey_menu"] == was["journey_menu"]
+
+
+# ---------------------------------------------------------------- a hub of several rooms
+def _a_town(win, root):
+    """The open hub, a campaign whose first room is the one it had, with an inn besides."""
+    p = _a_room(win, root, CARD)
+    journeyconvert.apply(journeyconvert.more_rooms(p))
+    C.add_field(C.load_campaign(root / "Home" / "campaign.toml"), root / "Home", name="INN")
+    assert win.open_journey(p)
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+    return p
+
+
+@pytest.mark.parametrize("opens", ["button", "menu", "Ctrl-K"])
+def test_a_room_can_get_more(win, root, opens):
+    p = _a_room(win, root, CARD)
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+
+    def steps(dlg):
+        steps.title, steps.texts = dlg.windowTitle(), _texts(dlg)
+        _ok(dlg).click()
+    drive = _drive(win, steps)
+    {"button": lambda: _press(win.doc_host, MORE), "menu": lambda: _menu(win, win._root_items[0])[MORE](),
+     "Ctrl-K": lambda: next(go for text, _k, go in win._command_index() if text == MORE)()}[opens]()
+    assert drive.dlg.result() == 1 and steps.title == "Give the hub more rooms"
+    assert steps.texts[0].startswith("The hub becomes a campaign with the room it has now, and you can add more")
+    assert _read(p)["hub"] == {"campaign": "Home"} and _read(root / "Home/campaign.toml")["campaign"]["entry_field"] == "Home"
+    assert win.statusBar().currentMessage().startswith("The hub is a campaign now. Open it to add rooms. What each file said")
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+    assert _card(win) == ("The hub is the campaign Home. The stories lead back to its first room, Home.", [ENTER])
+    assert MORE not in _menu(win, win._root_items[0]) and MORE not in {text for text, _k, _go in win._command_index()}
+
+
+def test_a_hub_with_old_stories_has_it_in_the_menu_only(win, root):
+    """The page says one next step, and that is the home."""
+    _a_room(win, root, SKY)
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+    assert _card(win)[1] == [OPEN, MAKE] and MORE in _menu(win, win._root_items[0])
+
+
+def test_a_generated_hub_has_to_be_a_room_first(win, root):
+    _hub(win, root, SKY)
+    assert MORE not in _menu(win, win._root_items[0]) and MORE not in {text for text, _k, _go in win._command_index()}
+    win.on_more_hub_rooms()                                        # (no dialog comes: the seam would say so)
+
+
+@pytest.mark.parametrize("opens", ["button", "double-click", "the hub's menu", "the hub's link"])
+def test_the_ways_into_the_town(win, root, opens):
+    _a_town(win, root)
+    hub = win._root_items[0]
+    row = hub.child(0)
+    assert win._payload(row) == ("jcampaign", "The hub's rooms: Home", "Home")
+    {"button": lambda: _press(win.doc_host, ENTER), "double-click": lambda: win._on_tree_double(row),
+     "the hub's menu": lambda: _menu(win, hub)[ENTER](), "the hub's link": lambda: _link(win, "hubroom")}[opens]()
+    assert win.plan is not None and [m.name for m in win.plan.members] == ["Home", "INN"] and win.manifest is not None
+
+
+def test_the_town_opened_is_a_campaign_without_a_story(win, root):
+    _a_town(win, root)
+    assert "the campaign that is the hub" in win._journey_card("jcampaign", "Home")
+    assert "a member campaign" in win._journey_card("jcampaign", "village")
+    start = "How the story starts…"
+    for folder, story in (("Home", False), ("village", True)):
+        assert win.open_campaign(root / folder / "campaign.toml")
+        row = next(it for it in win._root_items if win._payload(it)[0] == "campaign")
+        win.tree.setCurrentItem(row)
+        _pump()
+        assert (start in _menu(win, row), start in win.insp_body.text(),
+                start in {text for text, _k, _go in win._command_index()}) == (story,) * 3
+        assert ("whoever is in one of its rooms is home" in win.insp_body.text()) is not story
+        assert win.journey_name == ("village" if story else "The hub Home")
+
+
+def test_the_town_is_not_offered_as_a_story(win, root):
+    _a_town(win, root)
+
+    def steps(dlg):
+        steps.offered = [box.itemText(i) for box in dlg.findChildren(QComboBox) for i in range(box.count())]
+        dlg.reject()
+    _drive(win, steps)
+    win.on_add_journey_row()
+    assert "aerie" in steps.offered and "Home" not in steps.offered
