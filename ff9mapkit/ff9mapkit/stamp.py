@@ -4,8 +4,8 @@ Nothing in the kit recorded the link between a deployed mod and the source that 
 is the only descriptive file a build writes and it carries no id at all, so a live folder could not answer
 "what am I, and from what?" -- which is why "what did this change invalidate?" had no mechanism behind it.
 
-The stamp is a per-member resolution table: ``{name, id, text_block, flag_lo, flag_hi, story, story_id}``. The two flag numbers are
-the point. Where a member's row does not say its story flags (``flags = N``), its window is
+The stamp is a per-member resolution table: ``{name, id, text_block, flag_lo, flag_hi, story, story_id}``. The two
+flag numbers are the point. Where a member's row does not say its story flags (``flags = N``), its window is
 ``flag_base + i * flags_per_field``, computed from its POSITION in
 the manifest, so it moves silently whenever the position or the width changes -- deleting a
 member, reordering the ``[[field]]`` rows, a recompose resetting ``flags_per_field``, or appending one field to
@@ -19,8 +19,10 @@ permanently mute. Every one of those was invisible because no artifact recorded 
 place in it (:mod:`ff9mapkit.home`). Without a number in their row, rows that change places swap those places in every save.
 ``story_id`` is what the hub knows the place by: with another ``id`` it takes it for another hub's.
 
-So the stamp is written to be DIFFED, not merely to exist. :func:`diff` classifies a moved flag window or a moved
-story as BLOCKING -- the build refuses rather than silently relocating a player's story state --
+So the stamp is written to be DIFFED, not merely to exist: a build with the last one of its folder (:func:`diff`), a deploy
+with what the game has of the same rooms (:func:`rooms_in`), and ``pack`` with the last zip (:func:`zipped`). The last two are
+what saves were made with, whatever this computer has built since. A moved flag window or a moved
+story is BLOCKING -- the build refuses rather than silently relocating a player's story state --
 while an id change is reported only, because that one is already loud (``lint_campaign``'s manifest/artifact
 reconciliation, and ``reid``'s own report). A moved text block is reported too: no save goes by it. The game looks up
 the block of a room whenever it loads the room, in the list that it reads when it starts.
@@ -33,15 +35,19 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import zipfile
 from dataclasses import dataclass, field as _dcfield
 from itertools import zip_longest
 from pathlib import Path
+from typing import NamedTuple
 
 from . import fsutil
 
 STAMP_NAME = ".ff9build.json"
 # The first line of StampDiff.refusal(): the Build tab reads it in a job's output, to offer the other way forward.
 MOVES = "this build MOVES state that an existing save already depends on:"
+# ...and what it says there of the game's copy: the app can write the numbers of that one into the files.
+GAMES = "what the game has now"
 STAMP_VERSION = 1
 
 # The journey link receipt (:mod:`ff9mapkit.linkreceipt`) -- named HERE, and imported from here by that
@@ -65,7 +71,8 @@ def stamp_path(out_root) -> Path:
 
 def compute(projects, *, mod_name: str, source=None, context: str = "standalone") -> dict:
     """The stamp for a set of built projects. Pure -- derivable BEFORE anything is written, which is what
-    lets the diff refuse a bad build instead of reporting one that already happened."""
+    lets the diff refuse a bad build instead of reporting one that already happened. Rooms that are not built yet will do
+    (:func:`ff9mapkit.campaign.numbers`): nobody knows their dialogue blocks then."""
     from . import __version__
     members = []
     for p in projects:
@@ -76,8 +83,8 @@ def compute(projects, *, mod_name: str, source=None, context: str = "standalone"
         place = getattr(p, "home", None)                   # home.Place, or None; with no hub there is no record
         story = place.story if place is not None and place.hub is not None else None
         was = list(getattr(p, "was", ()))                  # what the room was called before (campaign.Member.was)
-        more = [int(n) for n in getattr(p, "more_flags", ())]
-        members.append({"name": str(p.name), "id": int(p.id), "text_block": int(p.text_block),
+        more, block = [int(n) for n in getattr(p, "more_flags", ())], getattr(p, "text_block", None)
+        members.append({"name": str(p.name), "id": int(p.id), "text_block": None if block is None else int(block),
                         "flag_lo": lo, "flag_hi": hi, **({"more_flags": more} if more else {}),
                         **({"story": story.number, "story_id": story.id} if story is not None else {}),
                         **({"was": was} if was else {})})
@@ -213,23 +220,82 @@ def verify(root) -> VerifyReport:
     return rep
 
 
+def _parsed(text) -> "dict | None":
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("members"), list) else None
+
+
 def read(out_root) -> "dict | None":
     """The stamp already in ``out_root``, or ``None`` when absent / unreadable / malformed. A missing stamp
     is the FIRST-BUILD case and must stay silent -- but see :func:`write`, which is deliberately not
     best-effort, so a stamp can only be missing because none was ever written."""
     p = stamp_path(out_root)
-    if not p.is_file():
-        return None
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        return _parsed(p.read_text(encoding="utf-8")) if p.is_file() else None
     except (OSError, ValueError):
         return None
-    return data if isinstance(data, dict) and isinstance(data.get("members"), list) else None
+
+
+def zipped(path) -> list:
+    """``[(name of the mod folder, its stamp)]`` for the mod folders in a zip; ``[]`` where it can't be read."""
+    out = []
+    try:
+        with zipfile.ZipFile(path) as z:
+            for name in z.namelist():
+                folder, _, file = name.replace("\\", "/").rpartition("/")
+                data = _parsed(z.read(name).decode("utf-8")) if file == STAMP_NAME else None
+                if data is not None:
+                    out.append((folder.rpartition("/")[2], data))
+    except Exception:                                      # noqa: BLE001 -- anybody's file: cut off, with a password
+        return []
+    return out
+
+
+def rows_of(stamp: "dict | None") -> list:
+    """The member rows of a stamp; ``[]`` for None."""
+    return [m for m in (stamp or {}).get("members", []) if isinstance(m, dict)]
 
 
 def members(out_root) -> list:
     """The member rows of the stamp in ``out_root``; ``[]`` without one."""
-    return [m for m in (read(out_root) or {}).get("members", []) if isinstance(m, dict)]
+    return rows_of(read(out_root))
+
+
+class Copies(NamedTuple):
+    """Other copies of a mod, which saves were made with."""
+    rows: dict                       # {what a copy is called: its member rows}, in the order in which the game looks
+    own: tuple = ()                  # the copies in which a name is enough to know a room again (rooms_in)
+    where: str = "there"             # where they are, in words
+
+
+def copies(path) -> Copies:
+    """The mod folder ``path``, or the ones in the zip ``path``. No ``rows`` = nothing there says any."""
+    path = Path(path)
+    found = {folder: rows_of(stamp) for folder, stamp in (zipped(path) if path.is_file() else [(path.name, read(path))])}
+    return Copies({folder: rows for folder, rows in found.items() if rows}, tuple(found), f"in {path.name}")
+
+
+def rooms_in(there: Copies, rooms) -> "tuple[list, list]":
+    """The member rows ``rooms`` as other copies of the mod have them: ``([its row there], [which copy that is])``, None for
+    a room that no copy has. Of two copies of a room the game shows the first. It is the same room where its id is, and one of
+    its names. In the copies ``there.own``, whose place the new one takes, a name is enough: the room may have had another id
+    there."""
+    places, found, where = there.rows, [None] * len(rooms), [None] * len(rooms)
+
+    def look(place, same):
+        for i, m in enumerate(rooms):
+            row = next((r for r in places[place] if found[i] is None and same(r, m) and all(r is not f for f in found)), None)
+            if row is not None:
+                found[i], where[i] = row, place
+    for place in places:
+        look(place, lambda r, m: r.get("id") == m["id"] and r.get("name") in (m["name"], *(m.get("was") or ())))
+    for place in (p for p in there.own if p in places):
+        look(place, lambda r, m: r.get("name") == m["name"])
+        look(place, lambda r, m: r.get("name") in (m.get("was") or ()))
+    return found, where
 
 
 def blocks(row: dict) -> list:
@@ -341,26 +407,24 @@ class StampDiff:
         L += [f"    ! {what}" for what, _so in self._stories()]
         return "\n".join(L)
 
-    def refusal(self) -> str:
-        """Why the build stopped, and the two honest ways forward."""
-        L = [MOVES]
+    def refusal(self, against: str = "the last build of this folder", there="") -> str:
+        """Why the build stopped, and the two honest ways forward. ``against`` = what it was compared with, and ``there`` =
+        what `write-numbers --from` is told so that it takes the numbers from there."""
+        where = f'"{there}"' if " " in str(there) else there or "<that folder>"
+        L = [MOVES, f"  (compared with {against})"]
         for nm, a, b in self.moved_flags:
             L.append(f"  - {nm}: story-flag window {_span(a)} -> {_span(b)}")
         L += [f"  - {what}: {so}" for what, so in self._stories()]
         L += [
             "",
-            "Where the rows of a campaign.toml say no story flags (flags = N), a flag window is computed from a member's "
-            "POSITION (flag_base + i * flags_per_field), so deleting or reordering a member -- or changing "
-            "flags_per_field -- slides every later "
-            "member's bits. In a journeys.toml, so does a change to a campaign that is listed before this one. "
-            "Those bits are save-persistent: a save made before this build would read the "
-            "WRONG ones (doors already open, cutscenes replaying, a gated NPC permanently mute).",
+            "A save made before would read the wrong ones: doors are open already, scenes play again, somebody never speaks. "
+            "Where the rows of a campaign.toml say no story flags (flags = N), a room's follow from the place of its row and "
+            "from flags_per_field, so taking a row out or moving one gives other rooms new ones. In a journeys.toml, so does "
+            "a change to a campaign that is listed above.",
             "",
-            "If no save matters (a fresh playtest, a campaign never released), re-run with --reflow-flags to "
-            "accept the move. Otherwise restore the numbers in the rows, or the member order / flags_per_field that "
-            "produced the previous "
-            "window -- the last build's numbers are in the report above and in .ff9build.json. After that, "
-            "`ff9mapkit write-numbers <campaign.toml or journeys.toml>` writes them into the rows, and rows can be moved.",
+            "If no save matters (a fresh playtest, a campaign never released), re-run with --reflow-flags to accept the new "
+            "numbers. Otherwise write the old ones into the files: `ff9mapkit write-numbers <campaign.toml or journeys.toml> "
+            f"--from {where}`. After that rows can be moved, added and taken out, and every number stays.",
         ]
         return "\n".join(L)
 
@@ -400,9 +464,20 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
             pair(nm, had)
     d.added = sorted(set(b) - set(then))
     d.removed = sorted(a)
-    d.renamed = sorted((m["name"], nm) for nm, m in then.items() if m["name"] != nm)
-    for nm in sorted(then):
-        oldm, newm = then[nm], b[nm]
+    return _moves(d, [(then[nm], b[nm]) for nm in sorted(then)])
+
+
+def moved(rooms, there) -> "StampDiff":
+    """What moves for the saves that were made with other copies of the member rows ``rooms``. ``there`` = their rows in
+    those (:func:`rooms_in`). What no copy has is not in it."""
+    return _moves(StampDiff(total=len(rooms)), [(old, new) for old, new in zip(there, rooms) if old is not None])
+
+
+def _moves(d: "StampDiff", pairs) -> "StampDiff":
+    """``d`` with what is another one in ``pairs``, ``[(a room's row, its new row)]``."""
+    d.renamed = sorted((old["name"], new["name"]) for old, new in pairs if old["name"] != new["name"])
+    for oldm, newm in pairs:
+        nm = newm["name"]
         if oldm.get("id") != newm.get("id"):
             d.moved_ids.append((nm, oldm.get("id"), newm.get("id")))
         # A text block that TRACKS the id is the member's OWN block (build.default_text_block is identity),
@@ -410,7 +485,7 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
         # INDEPENDENTLY of the id is news: a donor block being abandoned, or the journey's own blocks.
         otb, ntb = oldm.get("text_block"), newm.get("text_block")
         tracks_id = otb == oldm.get("id") and ntb == newm.get("id")
-        if otb != ntb and not tracks_id:
+        if otb != ntb and not tracks_id and None not in (otb, ntb):
             d.moved_blocks.append((nm, otb, ntb))
         ow, nw = blocks(oldm), blocks(newm)                # one block more is no move: the others stay where they are
         if ow and nw:

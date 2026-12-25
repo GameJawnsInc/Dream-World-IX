@@ -1882,10 +1882,14 @@ def _cmd_write_numbers(args: argparse.Namespace) -> int:
     """Write the numbers that a player's save knows a mod by into its files, or give a campaign other story flags.
     DRY-RUN unless ``--apply``: this rewrites the author's own files."""
     from pathlib import Path
-    from . import savenumbers, tomltext
+    from . import savenumbers, stamp, tomltext
+    from .deploy import in_the_game
     try:
-        change = (savenumbers.new_flags if args.new_flags else savenumbers.write)(args.path)
-        print(savenumbers.report(change, new=args.new_flags))
+        there = None if args.source is None else in_the_game() if args.source == "game" else stamp.copies(args.source)
+        change = savenumbers.new_flags(args.path) if args.new_flags else savenumbers.write(args.path, there)
+        print(savenumbers.report(change, new=args.new_flags, where=there.where if there else ""))
+        if there is None and not args.new_flags and (unlike := savenumbers.unlike(args.path, in_the_game())):
+            print(f"\nWARNING: {unlike} `--from game` writes those down instead.")
         if args.diff and change.edits:
             print(tomltext.changed_lines(change.edits, args.path if Path(args.path).is_dir() else Path(args.path).parent))
         if not change.edits:
@@ -2112,9 +2116,13 @@ def _cmd_import_all(args: argparse.Namespace) -> int:
 def _cmd_pack(args: argparse.Namespace) -> int:
     from pathlib import Path
     from .deploystack import tile_size_share_note
-    from .pack import pack_for, pack_mod, unfinished_mod_warnings
+    from .pack import numbers_moved, pack_for, pack_mod, unfinished_mod_warnings
     name = (getattr(args, "name", None) or "").strip() or None
     out = args.out or ((name or Path(args.mod_root).resolve().name) + ".zip")
+    moved = "" if args.reflow_flags else numbers_moved(args.mod_root, out, name=name)
+    if moved:
+        print(f"error: no zip was made: {moved}", file=sys.stderr)
+        return 2
     try:
         warns = unfinished_mod_warnings(args.mod_root) if Path(args.mod_root).is_dir() else []
         if args.moguri:
@@ -11029,6 +11037,9 @@ def build_parser() -> argparse.ArgumentParser:
                          "Mod and another for games without, and looks scrambled in the wrong one. both = write two "
                          "zips, one for each; with / without = convert the rooms for one kind of player. Default: "
                          "the rooms as they were built")
+    pk.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
+                    help="pack although rooms or stories have other numbers than in the last zip of this mod, so that saves "
+                         "made with it don't fit (refused by default). The last zip = the newest one in the folder of --out")
     pk.set_defaults(func=_cmd_pack)
 
     gh = sub.add_parser("gen-hub", help="generate a World-Hub field.toml from a journeys.toml registry "
@@ -11096,9 +11107,13 @@ def build_parser() -> argparse.ArgumentParser:
                                  "the field.toml of a room in no campaign")
     wn.add_argument("--apply", action="store_true", help="change the files")
     wn.add_argument("--diff", action="store_true", help="also show every line that changes")
-    wn.add_argument("--new-flags", dest="new_flags", action="store_true",
-                    help="give a campaign other story flags wherever something near it has the same ones, as when two that "
-                         "were made apart are to share a hub. Saves made in it don't fit any more")
+    which = wn.add_mutually_exclusive_group()
+    which.add_argument("--from", dest="source", default=None, metavar="WHERE",
+                       help="write down the numbers that another copy of the mod has, where rows were moved since saves were made "
+                            "with it. WHERE = game (what is in the game now), or a mod folder or a zip that the kit made")
+    which.add_argument("--new-flags", dest="new_flags", action="store_true",
+                       help="give a campaign other story flags wherever something near it has the same ones, as when two that "
+                            "were made apart are to share a hub. Saves made in it don't fit any more")
     wn.set_defaults(func=_cmd_write_numbers)
 
     ra = sub.add_parser("reference-arcs", help="FF9 reference-arc scaffold: list the curated arc->seed table, "
@@ -14253,8 +14268,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="folder to promote start-state CSVs into (default: the highest Memoria.ini FolderNames folder)")
     dca.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
     dca.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                     help="accept a build that MOVES an existing member's story-flag window "
-                          "(refused by default -- those bits are save-persistent)")
+                     help="deploy although rooms get other story flags than the game's copy or the last build has, so that "
+                          "saves made with those don't fit (refused by default)")
     dca.add_argument("--allow-link-wipe", action="store_true", dest="allow_link_wipe",
                      help="install even though this folder carries journey link patches a "
                           "wholesale replace will revert (re-run deploy-journey to restore)")
@@ -14276,8 +14291,8 @@ def build_parser() -> argparse.ArgumentParser:
     dje.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                      help="back-compat alias for --newgame hub.")
     dje.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                     help="accept a campaign build that MOVES an existing member's story-flag window "
-                          "(refused by default -- those bits are save-persistent)")
+                     help="deploy although rooms or stories get other numbers than the game's copy or the last build has, so "
+                          "that saves made with those don't fit (refused by default)")
     dje.add_argument("--apply-links", action="store_true", dest="apply_links",
                      help="WRITES to the game now (no --apply needed): re-apply ONLY the cross-campaign door links "
                           "(re-run after any campaign re-deploy); a revert script is written")

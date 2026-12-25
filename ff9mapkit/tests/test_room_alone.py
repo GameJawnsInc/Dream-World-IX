@@ -228,6 +228,7 @@ def test_a_deploy_keeps_the_numbers_that_the_game_has(played, capsys):
     out = capsys.readouterr().out
     assert (f"note: TWO keeps the story flags {before[0]}-{before[1]} (now {now.flag_base}-{now.flag_base + 63}), as in the "
             f"game's copy of its campaign.") in out
+    assert f"ff9mapkit write-numbers {root / 'ember/campaign.toml'} --from game --apply" in out
     assert f"= MessageFile {before[2]} " in out and "RELAUNCH" not in out    # Reload field shows it
     assert _of_the_rooms(game / HUB) == files                                # the very same room, for nothing else changed
     assert _blocks(game / HUB, "TWO") == str(before[2])
@@ -253,7 +254,8 @@ def test_a_story_that_changed_its_place_in_the_file_is_not_deployed_by_the_room(
     played.write_text(text.replace(rows, swapped), encoding="utf-8")
     before = _files(root / "game" / HUB)
     assert _alone(root, HUB, 6101, "ember/TWO", "TWO")["rc"] == 2
-    assert "is from before journeys.toml gave its stories these numbers" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "is from before journeys.toml gave its stories these numbers" in err and "write-numbers" in err
     assert _files(root / "game" / HUB) == before
 
 

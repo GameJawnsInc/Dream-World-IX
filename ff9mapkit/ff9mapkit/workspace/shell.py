@@ -5056,10 +5056,18 @@ class Workspace(QMainWindow):
 
     def on_write_numbers(self, path):
         """Write the numbers that a save knows the open hub or campaign by into its files
-        (:func:`ff9mapkit.savenumbers.write`)."""
+        (:func:`ff9mapkit.savenumbers.write`): today's, or the ones that the game has where those are other ones."""
         from .. import journey as J
         from .. import savenumbers
-        change = self._make_change(path, savenumbers.write, typed=self.plan is not None, ask=(
+        from ..deploy import in_the_game
+
+        def make(path):
+            there = in_the_game()
+            unlike = savenumbers.unlike(path, there)
+            return savenumbers.write(path, there if unlike and self._confirm(
+                "Write the save numbers down", f"{unlike}\n\nWrite the numbers that are in the game? With No, it is the ones of "
+                "today, and saves made before now don't fit them.") else None)
+        change = self._make_change(path, make, typed=self.plan is not None, ask=(
             "Write the numbers that a save knows the rooms and stories by into their files ({files})? After that they can be "
             "moved, added and taken out, and saves go on. The game gets the same rooms as before."))
         if change is None:

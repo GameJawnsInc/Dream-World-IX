@@ -80,9 +80,8 @@ def main(argv=None) -> int:
     ap.add_argument("--promote-csv-to", dest="promote_csv_to", default=None,
                     help="folder to promote start-state CSVs into (default: the highest Memoria.ini FolderNames folder)")
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                    help="accept a build that MOVES an existing member's story-flag window "
-                         "vs this folder's last build (refused by default: those bits are "
-                         "save-persistent, so a move invalidates every save made before it)")
+                    help="deploy although rooms get other story flags than the game's copy or the last build has, so that "
+                         "saves made with those don't fit (refused by default)")
     ap.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
     modlist.add_flag(ap)
     args = ap.parse_args(argv)

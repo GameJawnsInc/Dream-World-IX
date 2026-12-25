@@ -122,21 +122,28 @@ from ff9mapkit import stamp
 if "--reflow-flags" in sys.argv:
     sys.exit(print("deployed", sys.argv[1:]))
 moved = stamp.StampDiff(moved_flags=[("CAVE_ROOM1", (8712, 8775), (9736, 9799))], total=1)
-sys.exit("ABORT (no game files touched): campaign cave does not build -- " + moved.refusal())
+sys.exit("ABORT (no game files touched): " + moved.refusal(stamp.GAMES + ", in FF9CustomMap-cave", "game"))
 """
 
 
-@pytest.mark.parametrize("answer", [True, False])
-def test_a_deploy_that_moves_saved_numbers_asks_and_goes_on(win, app, monkeypatch, answer):
+@pytest.mark.parametrize("answer, flags", [(True, ""), (False, ""), (False, "flags = 9000")])
+def test_a_deploy_that_moves_saved_numbers_asks_and_goes_on(win, app, monkeypatch, tmp_path, answer, flags):
     """It said "re-run with --reflow-flags", and nothing in the app could do that."""
     bd, asked, after = win.build_deploy, [], []
     monkeypatch.setattr(bd, "_confirm", lambda title, text: asked.append((title, text)) or answer)
+    (tmp_path / "campaign.toml").write_text(
+        f'[campaign]\nname = "cave"\nmod_folder = "FF9CustomMap-cave"\nid_base = 6100\nflag_base = 8712\nflags_per_field = 64\n'
+        f'entry_field = "A"\n\n[[field]]\nname = "A"\nid = 6100\ntoml = "A/A.field.toml"\n{flags}\n', encoding="utf-8")
+    bd.path.setText(str(tmp_path / "campaign.toml"))
     bd._stream([sys.executable, "-c", _MOVES, "j.toml", "--apply"], cwd=None, subject="Deploy journey",
                ok_headline="Deployed", then=lambda: after.append("rewired"))
     for _ in range(2 if answer else 1):                 # the second run starts as the first one ends
         win.proc.waitForFinished(10000)
     _wait_done(win, app)
     assert len(asked) == 1 and "saves" in asked[0][1].lower() and "--" not in asked[0][1]
+    # The way to keep the numbers: the app has it while a row says none. After that it is the command that the Output names.
+    assert ("Write the save numbers down…" in asked[0][1]) is not bool(flags)
+    assert ("the Output says how to keep the old ones" in asked[0][1]) is bool(flags)
     log = win.output.toPlainText()
     assert ("deployed ['j.toml', '--apply', '--reflow-flags']" in log) is answer
     assert after == (["rewired"] if answer else []) and bd.go.isEnabled()

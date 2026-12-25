@@ -199,6 +199,22 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     return warns
 
 
+def numbers_moved(mod_root, out_path, *, name=None) -> str:
+    """Why the saves of players would not fit the zip that is about to be made of ``mod_root``, or ``""``: some of its rooms
+    or stories had other numbers in the last one (:mod:`ff9mapkit.stamp`). That is the newest zip of this mod in the folder
+    where ``out_path`` goes, which may be the very file that is about to be replaced."""
+    from . import stamp
+    rooms, last = stamp.members(mod_root), ("", None, [])
+    top = (name or "").strip() or Path(mod_root).resolve().name
+    for z in sorted(Path(out_path).resolve().parent.glob("*.zip")) if rooms else ():
+        for folder, record in stamp.zipped(z):
+            there, where = stamp.rooms_in(stamp.Copies({folder: stamp.rows_of(record)}, (top,)), rooms)
+            if any(where) and str(record.get("built_utc", "")) >= last[0]:
+                last = str(record.get("built_utc", "")), z, there
+    moved = stamp.moved(rooms, last[2])
+    return moved.refusal(f"the last zip, {last[1].name}", last[1]) if moved.blocking else ""
+
+
 def _converted_atlases(mod_root: Path, tile_size: int) -> dict:
     """``{file: bytes to ship instead}`` for a zip whose rooms are packed at ``tile_size``: each forked room's
     atlas that is not already, and the build record brought into step. A room that cannot be converted raises --

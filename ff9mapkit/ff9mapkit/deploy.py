@@ -30,6 +30,7 @@ from . import fsutil
 from . import hubroom
 from . import modlist
 from . import newgame
+from . import stamp as _record
 from .config import ConfigError, LANGS, ModLayout, find_game_path
 from .stamp import JOURNEY_NAME
 
@@ -144,6 +145,47 @@ def folder_order(game) -> list:
     if not ini.is_file():
         return []
     return DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore"))
+
+
+def _named(names, most=4) -> str:
+    """``A, B and C``; of many the first ones, and how many more there are."""
+    if len(names) > most:
+        names = [*names[:most - 1], f"{len(names) - most + 1} more"]
+    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+
+
+def _stops(apply) -> str:
+    """How a deploy says that it goes no further, or a dry run that the deploy would not."""
+    return "ABORT (no game files touched)" if apply else "--apply would stop here"
+
+
+def copies_in(game, own=()) -> "_record.Copies":
+    """What the game has of the kit's mods: the folders that it loads, and ``own``, the ones that a deploy replaces."""
+    found = {f: _record.members(Path(game) / f) for f in ([*folder_order(game), *own] if game is not None else ())}
+    return _record.Copies({f: rows for f, rows in found.items() if rows}, tuple(own), "in the game")
+
+
+def in_the_game() -> "_record.Copies":
+    """:func:`copies_in` this computer's game, for something that is not deployed now."""
+    return copies_in(_game_or_none())
+
+
+def moved_numbers(made, game, own, *, last=()) -> str:
+    """Why installing the rooms of ``made`` (a stamp, :mod:`ff9mapkit.stamp`) has to be asked for: saves know them by other
+    numbers. Those saves were made with what the game has of these rooms now, in whichever folder. ``own`` = the mod folders
+    that the deploy replaces. ``last`` = ``[(a folder that the build is about to write, the stamp it gets)]``: its last
+    build may have gone to players, and never into this game. ``""`` = nothing moves."""
+    there, where = _record.rooms_in(copies_in(game, own), made["members"])
+    moved = _record.moved(made["members"], there)
+    if moved.blocking:
+        rooms = {name for name, _was, _now in (*moved.moved_flags, *moved.moved_story, *moved.other_story)}
+        where = dict.fromkeys(place for place, m in zip(where, made["members"]) if m["name"] in rooms)
+        return moved.refusal(f"{_record.GAMES}, in {_named([*where])}", "game")
+    for folder, new in last:
+        moved = _record.diff(_record.read(folder), new)
+        if moved.blocking:
+            return moved.refusal(f"the last build in {folder}", folder)
+    return ""
 
 
 def resolve_highest_folder(order, override) -> str:
@@ -386,6 +428,14 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     if plan.needs_export and not allow_artless:
         err(f"REFUSING: members need in-game art (export + re-fork, or allow_artless): {plan.needs_export}")
         return report
+    dist_d = prebuilt_dist or Path(out_dist or target.parent / "dist")
+    if journey_step is None and not allow_reflow:        # (a journey has asked for all of its campaigns at once)
+        made = _record.read(dist_d) if prebuilt_dist is not None else C.numbers(
+            plan, target.parent, joined=joined, flag_base=flag_base, own_text_blocks=own_text_blocks)
+        moved = made and moved_numbers(made, game, [mod_folder], last=[(dist_d, made)])
+        if moved:
+            err(f"\n{_stops(apply)}: {moved}")
+            return report
 
     if not apply:
         out("\nDRY-RUN -- no game files touched. Re-run with --apply to install.")
@@ -399,10 +449,9 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     if prebuilt_dist is not None:
         dist_root = prebuilt_dist
     else:
-        out_d = Path(out_dist) if out_dist else (target.parent / "dist")
         from .build import BuildError
         try:
-            info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
+            info = C.build_campaign(target, out=dist_d, allow_artless=allow_artless, flag_base=flag_base,
                                     own_text_blocks=own_text_blocks, joined=joined, allow_reflow=allow_reflow)
         except (C.CampaignError, BuildError) as e:
             raise DeployError(f"the campaign does not build, so nothing was installed: {e}") from e
@@ -1064,6 +1113,14 @@ def _with_its_stories(manifest) -> str:
     return f"Deploy the hub with its stories: ff9mapkit deploy-journey {manifest.path} --apply"
 
 
+def stories_renumbered(stories, journeys, wrong) -> str:
+    """Why a room is not deployed without the rest where the game has ``stories`` under other numbers in a save than the
+    file ``journeys`` gives them, and the two ways on. ``wrong`` = what the room would do."""
+    return (f"the game's copy of {stories} is from before {journeys.name} gave its stories these numbers, so {wrong}. To write "
+            f"the game's numbers into the file: ff9mapkit write-numbers {journeys} --from game --apply. To go on with the new "
+            f"ones, deploy the hub with its stories: ff9mapkit deploy-journey {journeys} --apply --reflow-flags")
+
+
 def _hub_has_a_folder(toml, manifest, game) -> str:
     """Why :func:`deploy_field` leaves the hub's room alone. The folder that it would give the room is another one than the
     game has the hub in; or it is that one (Windows does not mind upper and lower case), and what a journey's deploy put
@@ -1073,13 +1130,6 @@ def _hub_has_a_folder(toml, manifest, game) -> str:
         return f"{name} is the hub of {manifest.path.name}: its menu leads to other rooms. {_with_its_stories(manifest)}"
     return (f"{name} is the hub of {manifest.path.name}, and the game has it in {at}, a folder with more than this room in it. "
             f"To renew only the room: ff9mapkit deploy {toml} --id {fid} --name {name} --mod-folder {at} --apply")
-
-
-def _named(names, most=4) -> str:
-    """``A, B and C``; of many the first ones, and how many more there are."""
-    if len(names) > most:
-        names = [*names[:most - 1], f"{len(names) - most + 1} more"]
-    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
 
 
 class HubAlone(NamedTuple):
@@ -1093,7 +1143,6 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     """What the game has to have before the room ``toml`` is deployed without its stories, if it is the hub of a
     ``journeys.toml``: its menu leads to rooms that other deploys install, and finds the player's place in a story by the
     story's number in a save. Nothing for any other room, or without an install to ask: the deploy says that itself."""
-    from . import stamp
     from .journey import home_of, hub_of
     from .pack import CUSTOM_ID_MIN
     manifest = hub_of(toml)
@@ -1107,12 +1156,15 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     if at not in order:                              # Memoria.ini doesn't load it yet: look where the deploys put things
         order += [f for f in (at, *(plan.mod_folder for plan, _dir in home.plans.values())) if f]
     roots = [Path(game) / f for f in dict.fromkeys(order)]
-    numbers = {m.get("id"): m.get("story") for r in reversed(roots) for m in stamp.members(r)}
+    numbers = {m.get("id"): m.get("story") for r in reversed(roots) for m in _record.members(r)}
     again = _with_its_stories(manifest)
-    moved = [s.name for s in home.stories if any(s.has_room(i) and n != s.number for i, n in numbers.items())]
+    moved = {s.name: n for s in home.stories for i, n in numbers.items() if s.has_room(i) and n != s.number}
+    if any(n is not None for n in moved.values()):
+        return HubAlone(stop=stories_renumbered(_named([*moved]), manifest.path,
+                                                "this hub would look for the player's place in the wrong one"))
     if moved:
-        return HubAlone(stop=f"the game's copy of {_named(moved)} is from before {manifest.path.name} gave its stories "
-                             f"these numbers, so this hub would look for the player's place in the wrong one. {again}")
+        return HubAlone(stop=f"the game's copy of {_named([*moved])} is from before it was a story of {manifest.path.name}, so "
+                             f"its rooms keep no place that this hub could lead back to. {again}")
     said, other = [], at if at not in (None, str(mod_folder)) and int(field_id) == manifest.hub["id"] else ""
     if other:
         said.append(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them shows. "
@@ -1395,6 +1447,13 @@ def _unlist_script(code, reverts_dir) -> str:
 _JOURNEY_MARKER = JOURNEY_NAME      # written into a single-folder deploy so a re-deploy knows the folder is its own
 
 
+def _step_numbers(step) -> dict:
+    """What a save will know the rooms of one campaign of a journey by (:func:`ff9mapkit.campaign.numbers`)."""
+    folder = step.campaign_path.parent
+    return C.numbers(C.load_campaign(step.campaign_path), folder, joined=step.joined, flag_base=step.flag_base,
+                     own_text_blocks=True)
+
+
 def _journey_signature(manifest) -> str:
     """A stable id for a manifest's journey set, written into a single-folder deploy as ``.ff9journey``. A later
     re-deploy of the SAME journey reads it back to recognize its OWN folder -- even when a re-fork changed campaign
@@ -1656,6 +1715,14 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     skipped = _start_skipped(plan, newgame)
     if skipped:
         out("  warn:", skipped)
+    if not allow_reflow and (apply or not apply_links):
+        made = [(s.campaign_path.parent / "dist", _step_numbers(s)) for s in plan.campaign_steps]
+        moved = moved_numbers({"members": [m for _dist, one in made for m in one["members"]]}, game,
+                              [_single_folder_name(manifest, single_folder)] if single_folder is not None else plan.folders,
+                              last=made)
+        if moved:
+            err(f"\n{_stops(apply)}: {moved}")
+            return report
 
     if apply:
         if single_folder is not None:

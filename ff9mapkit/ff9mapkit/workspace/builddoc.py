@@ -25,7 +25,7 @@ from . import widgets
 from .. import prefs
 from ..editor import feedback as fb
 from ..editor import jobs
-from ..stamp import MOVES
+from ..stamp import GAMES, MOVES
 
 INSTALL_CAPTION = ("At the field's own id, in the mod folder players use. Other fields there are left as they are; the "
                    "folder is backed up first, so Revert undoes it.")
@@ -1035,14 +1035,26 @@ class BuildDoc(QWidget):
             if then is not None and code == 0:
                 then()
             if code != 0 and "--reflow-flags" not in argv and MOVES in self._job_text() and self._confirm(
-                    subject, "Some rooms would get other story-flag or dialogue numbers than they had in the last build. "
-                    "The Output lists them. Saves made before now would read the wrong ones: a chest could fill again, "
-                    "or a scene play again.\n\nGo on with the new numbers? With No, nothing changes."):
+                    subject, "Some rooms or stories would get other numbers than they had until now: the ones that saves know "
+                    "them by. With those saves, a chest could fill again, a scene play again, or Continue lead into another "
+                    "story. The Output lists the rooms.\n\n"
+                    f"Go on with the new numbers? {self._keeping_them()}"):
                 self._stream([*argv, "--reflow-flags"], cwd=cwd, subject=subject, ok_headline=ok_headline,
                              ok_next=ok_next, field_id=field_id, then=then, always=always)
         if not self._run(argv, cwd=cwd, subject=subject, ok_headline=ok_headline, ok_next=ok_next,
                          field_id=field_id, on_finished=_fin):
             self._busy(False)                          # a job was already running; nothing started
+
+    def _keeping_them(self) -> str:
+        """What to do instead of going on with other numbers, for the question that asks."""
+        from .. import savenumbers
+        try:
+            here = GAMES in self._job_text() and savenumbers.unwritten(self.path.text().strip().strip('"'))
+        except (OSError, ValueError):                    # a file that a job stopped at before it got to the numbers
+            here = False
+        return ("To keep the old ones, choose No. Then right-click the hub or the campaign in the tree and choose "
+                "\"Write the save numbers down…\"." if here else
+                "With No, nothing changes, and the Output says how to keep the old ones.")
 
     def _revert_kind(self):
         """The kind whose deploy Revert undoes: :attr:`kind`, or -- for an ``'invalid'`` campaign / journey

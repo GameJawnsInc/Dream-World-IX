@@ -14841,7 +14841,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     _last_stamp = _stamp.read(layout.root)
     _stamp_diff = _stamp.diff(_last_stamp, _new_stamp)
     if _stamp_diff.blocking and not allow_reflow:
-        raise BuildError(_stamp_diff.refusal())
+        raise BuildError(_stamp_diff.refusal(there=layout.root))
     _assign_suffix_offsets(projects)                    # disjoint on_entry/logic_add txid windows on shared blocks
     results = [build_field(p, layout, langs=langs) for p in projects]
     _write_field_mes(results, layout, langs)            # shared-text_block-safe .mes (was per-member in build_field)

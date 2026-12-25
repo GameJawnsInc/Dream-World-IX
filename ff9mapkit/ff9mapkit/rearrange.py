@@ -590,6 +590,8 @@ def _names(name: str) -> list:
 def _still_says(here: Path, words, then: dict) -> list:
     """The files of a campaign's folder that go on saying one of ``words``: comments, notes, scripts of its author's own.
     ``then`` = what some of them will say."""
+    if not (words := [*words]):
+        return []
     word = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(map(re.escape, dict.fromkeys(words)))})(?![A-Za-z0-9_])")
     out = []
     for p in sorted(here.rglob("*")):

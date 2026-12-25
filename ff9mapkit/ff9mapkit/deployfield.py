@@ -46,7 +46,7 @@ from . import reverttmpl as _revert
 from . import stamp as _stamp
 from ._fieldtext import EVENT_ID_TO_MES
 from .config import ConfigError, DEFAULT_MOD_FOLDER, LANGS, ModLayout, find_game_path
-from .deploy import folder_order, hub_room_alone, newgame_past_the_hub
+from .deploy import folder_order, hub_room_alone, newgame_past_the_hub, stories_renumbered
 from .eb import EbScript, disasm
 from .fsutil import FileLockTimeout, atomic_write_text, locked_mod_folder, locked_sidecar
 
@@ -180,10 +180,8 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
             f"and each has its own."]
     story = proj.home.story if proj.home is not None else None
     if story is not None and there.get("story") not in (None, story.number):
-        path = proj.member.journeys_file
-        raise B.BuildError(f"the game's copy of {story.name} is from before {path.name} gave its stories these numbers, so "
-                           f"this room would keep the player's place where another story's is. Deploy the hub with its "
-                           f"stories: ff9mapkit deploy-journey {path} --apply")
+        raise B.BuildError(stories_renumbered(story.name, proj.member.journeys_file,
+                                              "this room would keep the player's place where another story's is"))
     has = _stamp.blocks(there)
     if has == flags[:len(has)]:                            # (a block that it got since then is in no other room)
         return []
@@ -193,8 +191,8 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     def words(blocks) -> str:
         return ", ".join(f"{lo}-{hi}" for lo, hi in blocks)
     return [f"note: {proj.name} keeps the story flags {words(has)} (now {words(flags)}), as "
-            f"in the game's copy of its campaign. The numbers in the campaign's files have moved since; the next deploy of "
-            f"the whole campaign brings them."]
+            f"in the game's copy of its campaign. The numbers in the campaign's files have moved since. To write the game's into "
+            f"them: ff9mapkit write-numbers {proj.member.plan.root / 'campaign.toml'} --from game --apply"]
 
 
 def _not_shown(game, MOD_FOLDER, FID, names, order=None) -> str:

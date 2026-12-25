@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from ff9mapkit import config, coop, deploy, deployfield, journey, rearrange
+from ff9mapkit import config, coop, deploy, deployfield, journey, rearrange, savenumbers
 from ff9mapkit.cli import main
 
 from .test_home_hub import KEEPER, MENU, OLD_ROW, _own_hub, _room
@@ -161,9 +161,12 @@ def test_a_hub_that_counts_its_stories_otherwise_is_refused(played, capsys, fold
     assert _deploy(played, folder)["rc"] == 2
     err = capsys.readouterr().err
     assert re.match(r"error: the game's copy of village and Highgale Heights is from before journeys.toml gave its stories "
-                    r"these numbers, so this hub would look for the player's place in the wrong one\. Deploy the hub with its "
-                    r"stories: ff9mapkit deploy-journey \S+journeys\.toml --apply\n", err)
+                    r"these numbers, so this hub would look for the player's place in the wrong one\. To write the game's numbers "
+                    r"into the file: ff9mapkit write-numbers (\S+journeys\.toml) --from game --apply\. To go on with the new ones, "
+                    r"deploy the hub with its stories: ff9mapkit deploy-journey \1 --apply --reflow-flags\n", err)
     assert {d.name: _files(d) for d in game.glob("FF9CustomMap*")} == before
+    savenumbers.write(played, deploy.copies_in(game)).apply()                             # the first of the two ways on
+    assert _deploy(played, HUB)["rc"] == 0 and [j.save for j in journey.load_journeys(played).rows] == [2, 1]
 
 
 @pytest.mark.parametrize("change, menu", [
@@ -190,7 +193,8 @@ def test_a_story_that_the_game_knows_from_before_it_was_one(played, capsys):
     assert {m.pop("story") for m in old["members"]} == {2}
     stamp.write(root, old)
     assert _deploy(played)["rc"] == 2
-    assert "the game's copy of village is from before" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "the game's copy of village is from before it was a story of journeys.toml" in err and err.endswith(" --apply\n")
 
 
 def test_folders_that_the_game_does_not_load_have_no_say(played, capsys):

@@ -417,6 +417,27 @@ def test_a_campaign_writes_its_numbers_down(win, aerie, listed):                
     assert (win.manifest.rows[0].save == 1 == _read(hub)["journey"][0]["save"]) if listed else win.manifest is None
 
 
+@pytest.mark.parametrize("yes", [True, False])
+def test_the_game_has_other_numbers(win, stories, tmp_path, yes):
+    """The hub was deployed, and its first two stories changed places since. Today's would not fit what was played."""
+    from ff9mapkit import config, stamp
+    game = config.find_game_path()
+    (game / "Memoria.ini").write_text('[Mod]\nFolderNames = "FF9CustomMap-home"\n', encoding="utf-8")
+    stamp.write(game / "FF9CustomMap-home", {"stamp_version": 1, "members": [
+        {"name": n, "id": i, "flag_lo": lo, "flag_hi": lo + 63, "story": 1 if i < 6100 else 2} for n, i, lo in (
+            ("LIFT", 6000, 8712), ("YARD", 6001, 8776), ("HALL", 6002, 8840), ("GATE", 6100, 9736), ("WELL", 6101, 9800))]})
+    head, a, b, dali = stories.read_text(encoding="utf-8").split("[[journey]]")
+    stories.write_text("[[journey]]".join([head, b, a, dali]), encoding="utf-8")
+    assert win.open_journey(stories)
+    asked = []
+    win._confirm = lambda title, text, **kw: asked.append((title, text)) or (yes or title == "Change the hub")
+    _pick(win, win._root_items[0], WRITE)
+    assert [title for title, _text in asked] == ["Write the save numbers down", "Change the hub"]
+    assert "have other numbers in the game than the files give today. Saves were made with those." in asked[0][1]
+    assert _flags(tmp_path, "aerie")[0] == (8712 if yes else 9736) and _flags(tmp_path, "village")[0] == (9736 if yes else 8712)
+    assert [j.save for j in win.manifest.rows] == ([2, 1, None] if yes else [1, 2, None])
+
+
 def test_numbers_that_can_not_be_written_down_are_said(win, stories, tmp_path):
     """Two rooms that share their story flags would share them for good."""
     p = tmp_path / "village" / "campaign.toml"

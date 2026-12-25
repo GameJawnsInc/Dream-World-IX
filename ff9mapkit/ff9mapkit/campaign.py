@@ -22,6 +22,7 @@ import tomllib
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
 
 from . import chain
 from . import pack as _pack
@@ -888,6 +889,37 @@ def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, pla
     return proj
 
 
+def _in_its_journey(plan: CampaignPlan, manifest_dir, joined, flag_base, own_text_blocks) -> tuple:
+    """``(joined, flag_base, own_text_blocks)`` with which a campaign is built: the player's save holds the story it is in,
+    whichever command builds it."""
+    joined = joined or _journey_of(plan, manifest_dir)
+    if joined and joined.in_story:
+        flag_base, own_text_blocks = joined.flag_base if flag_base is None else flag_base, True
+    return joined, flag_base, own_text_blocks
+
+
+def _context(flag_base, own_text_blocks) -> str:
+    """What the stamp of a build says about who gave it its numbers. A journey assigns a campaign its flag window and its
+    dialogue blocks, and both tiers build into the SAME <campaign>/dist."""
+    return "journey" if flag_base is not None or own_text_blocks else "standalone"
+
+
+def numbers(plan: CampaignPlan, manifest_dir, *, joined=None, flag_base=None, own_text_blocks=False) -> dict:
+    """What a save knows the rooms of a campaign by, as a build with the same arguments records it
+    (:func:`ff9mapkit.stamp.compute`), worked out from its files alone: the story flags of each room, and the number of its
+    story. ``plan`` has passed its lint."""
+    from . import stamp
+    from .journey import places_of
+    joined, flag_base, own_text_blocks = _in_its_journey(plan, manifest_dir, joined, flag_base, own_text_blocks)
+    plan, place = plan.at(flag_base), places_of(plan, manifest_dir, joined)
+    rooms = []
+    for i, m in plan.placed():
+        first, *more = _flags_of_row(plan, i)
+        rooms.append(SimpleNamespace(name=built_name(manifest_dir, m), id=m.new_id, was=m.was, home=place(m.new_id),
+                                     flag_base=first, more_flags=more, flags_per_field=plan.flags_per_field))
+    return stamp.compute(rooms, mod_name=plan.mod_folder, context=_context(flag_base, own_text_blocks))
+
+
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
                    flag_base=None, seed_blocks=None, journey_start=None, own_text_blocks=False, joined=None,
                    adopt=False, allow_reflow=False, newgame=False, game=None) -> dict:
@@ -925,9 +957,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     campaign_path = Path(campaign_path)
     manifest_dir = campaign_path.parent
     plan = load_campaign(campaign_path)
-    joined = joined or _journey_of(plan, manifest_dir)
-    if joined and joined.in_story:
-        flag_base, own_text_blocks = joined.flag_base if flag_base is None else flag_base, True
+    joined, flag_base, own_text_blocks = _in_its_journey(plan, manifest_dir, joined, flag_base, own_text_blocks)
     if flag_base is not None and plan.numbered:
         raise CampaignError(f"flag_base = {flag_base} does nothing here: each row of {campaign_path.name} says which story "
                             f"flags its room has (flags = N).")
@@ -990,10 +1020,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     #                                                      would ride a --no-warp deploy into the install
     info = build_mod(projects, out, mod_name=plan.mod_folder, author=author, description=description,
                      entry_project=entry_project, allow_reflow=allow_reflow,
-                     stamp_source=str(campaign_path),
-                     # a journey assigns this campaign's flag window + dialogue blocks itself, and both tiers
-                     # build into the SAME <campaign>/dist -- so the stamp records which one produced it
-                     stamp_context=("journey" if (flag_base is not None or own_text_blocks) else "standalone"))
+                     stamp_source=str(campaign_path), stamp_context=_context(flag_base, own_text_blocks))
     # [ff9mapkit] fork-fidelity: ForkDonorPatch.txt maps each custom-id fork -> its donor real field id, so
     # the engine's behaviors hardcoded on a real fldMapNo (off-mesh exemptions, cutscene party-shape guards,
     # scroll player-binds -- docs/FORK_IDGATE_MAP.md) still fire for the fork. Read by the patched DataPatchers
