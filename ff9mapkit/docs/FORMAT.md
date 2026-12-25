@@ -1326,6 +1326,10 @@ map ships on **stock Memoria, no engine rebuild**. Loop (the battle analogue of 
     ff9mapkit battle-build my_map/battle.toml --out dist
     ff9mapkit battle-deploy my_map/battle.toml      # reversible install into your mod folder
 
+**For a battle that a room of a campaign starts**, let the campaign bring it: `ff9mapkit add-battle campaign.toml
+--fork-scene EF_R007 --name MOTH` makes one with a free number and a map of its own. It is then built, checked, installed
+and packed with the rooms. See [Battles of its own](CAMPAIGN_IMPORT.md#34-battles-of-its-own).
+
 ```toml
 [battlemap]
 bbg = "BBG_B013"        # the slot this map ships as; keep = the forked slot to OVERRIDE that real map
@@ -1338,7 +1342,11 @@ fbx = "BBG_B013.fbx"    # the geometry file in this dir (edit in Blender, re-exp
 | `bbg` | the battle-bg slot the map ships as (`BBG_<letter><digits>`). If it equals an existing real slot, the FBX **overrides** that map for every battle that uses it — proven in-game, no relaunch. |
 | `fbx` | the FBX geometry in the project dir. Its mesh objects MUST stay named `Group_0/2/4/8` (= additive / ground / minus / sky, per `battlebg.getBbgAttr`); `battle-import` names them for you, and the import recipe sets each group's PSX shader so the SkinnedMeshRenderer import renders correctly. |
 | `repoint_scene` | OPTIONAL existing battle-scene id whose background becomes `bbg` (emits a `BattlePatch.txt` `BattleBackground` line; needs one relaunch). |
-| `scene_id` + `scene_name` | OPTIONAL — **mint** a brand-new, independently triggerable battle (`BattleScene <id> <name> <bbg>`), in-game proven. Make it with `ff9mapkit battle-import <BBG> --fork-scene <DONOR>` (e.g. `--fork-scene EF_R007`; list donors with `battle-list --scenes`): the fork writes both keys plus a `scene/` folder with the donor's gameplay, sequence, text and its working camera, so no camera authoring is needed. Trigger it from a field `[encounter]` pointing at `scene_id`. Set only one of `scene_id` and `repoint_scene`. |
+| `scene_id` + `scene_name` | OPTIONAL — **mint** a brand-new, independently triggerable battle (`BattleScene <id> <name> <bbg>`), in-game proven. Make it with `ff9mapkit battle-import <BBG> --fork-scene <DONOR>` (e.g. `--fork-scene EF_R007`; list donors with `battle-list --scenes`): the fork writes both keys plus a `scene/` folder with the donor's gameplay, sequence, text and its working camera, so no camera authoring is needed. Trigger it from a field `[encounter]` pointing at `scene_id`, or from a scene's `battle` step. The number is one like a room's (4000 up), and no room may have it. Set only one of `scene_id` and `repoint_scene`. |
+| `source_map`, `source_scene` | OPTIONAL — which of the game's maps and battles the files here were made from (`"BBG_B013"`, `"EF_R007"`). A fork writes both. `ff9mapkit fetch-assets battle.toml` then makes the files that are missing again, from the install of whoever runs it. Once you have changed the map, take `source_map` out and keep the map's files yourself. |
+
+A map with a number above `BBG_B177` is a map of its own, and the game's stays as it is. Nothing in it moves by itself:
+water or a sky that moves in the game's map stands still in the copy.
 
 Textures are the `image#.png` files beside the FBX (forked from the real map — repaint them in place). The
 geometry/textures are extracted from **your** install at runtime and are gitignored — never committed.
@@ -3664,7 +3672,7 @@ model precedence the build uses, so what you preview is what ships.
 
 | key | meaning |
 |---|---|
-| `scene` | battle scene **id or `BSC_` name** (e.g. `67` or `"BSC_EF_R007"` — Evil Forest, the first/weakest battles). A name resolves through the catalog (`ff9mapkit scenes` lists them); an unknown one fails `lint` with did-you-mean candidates, naming the field and the key. |
+| `scene` | battle scene **id or `BSC_` name** (e.g. `67` or `"BSC_EF_R007"` — Evil Forest, the first/weakest battles), or the number of a battle of your own ([bring it with the campaign](CAMPAIGN_IMPORT.md#34-battles-of-its-own)). A name resolves through the catalog (`ff9mapkit scenes` lists them); an unknown one fails `lint` with did-you-mean candidates, naming the field and the key. |
 | `freq` | encounter frequency `0..255` (default `255`, very often). FF9's own rooms mostly use 40 to 120; `64` is the most common. The chance also builds up as the player walks, so halving the number makes battles only somewhat rarer. |
 | `pattern`, `scenes` | advanced: pattern + an explicit pool of **exactly 4** scene ids/names. |
 | `battle_music` | BattlePatch song-play id (default `0` = normal battle theme). `import` auto-detects the donor field's real battle song (from the install's `BtlEncountBgmMetaData` `(field, scene)→song` map) and prefills this when it's non-default — a fork to a custom id loses the engine's own `(fldMapNo, scene)` lookup, so the kit reproduces it via the scene-keyed `Music:` line. It is a BattlePatch line, so a change needs a game relaunch. |

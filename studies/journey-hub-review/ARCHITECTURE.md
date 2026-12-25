@@ -3,8 +3,8 @@
 A third look, written 2026-12-25 at `17d34595f`. [REVIEW.md](REVIEW.md) went over features and bugs. This page asks whether
 the design holds when a hub grows, is released and meets other people's mods.
 
-**Status: parts 1, 2 and 4 are built, tested without the game and not played yet.** Each of them describes the kit as it was,
-and ends with what it does now. Parts 3 and 5 to 7 are open.
+**Status: parts 1 to 4 are built, tested without the game and not played yet.** Each of them describes the kit as it was,
+and ends with what it does now. Open are parts 5 to 7, and what part 3 says at its end about songs and models.
 
 **How it was checked.** *(ran)* means built with the kit's own code and played by the test suite's stand-in for the game;
 the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it, for files as they were
@@ -17,6 +17,7 @@ and for files as the kit writes them now. *(read)* means read in the code only. 
 2. **What a save remembers goes by places in a file.** Add a room or a story, and older saves mix up what was done. A hub
    that grows gets stuck after about 25 additions, with most of the numbers unused. *Fixed: the numbers are written down.*
 3. **A story only knows its rooms.** A boss of its own is not installed, is not in the zip for players, and nothing says so.
+   *Fixed. Songs and models have a gap too, which is still open.*
 4. **Two hubs in one game get in each other's way**, because every new hub starts from the same numbers. *Fixed.*
 5. **The hub is one room with one menu.** It can't lock a story until another is finished, have a second room, or offer the
    original game.
@@ -155,9 +156,37 @@ A deploy replaces the story's folder with what the campaign lists, and a campaig
 already lives with rules made around that: `FF9CustomMap` stays on because the bosses are only there, the zones are never
 deployed with `deploy-campaign`, and the overworld has a mod folder of its own.
 
-**Fix:** `[[battle]] toml = "BOSS/battle.toml"` rows in `campaign.toml`. The build makes the fights into the same folder, and
-the check looks up every battle number among the game's own and these. Models and songs that have their own install commands
-may have the same gap. I have not checked them.
+**Fix:** `[[battle]] toml = "BOSS/battle.toml"` rows in `campaign.toml`. The build makes the battles into the same folder, and
+the check looks up every battle number among the game's own and these.
+
+**Now:** just that, and the deploy, its undo and the zip have a listed battle like a room *(ran: `battle`)*.
+
+- **Every check names a battle that a room starts and that nothing brings** (`9e600490`): `lint`, `lint-campaign`,
+  `lint-journey`, the app and each deploy. `pack` reads the finished scripts for it. It is a warning and stops nothing,
+  because you may have installed the battle by itself.
+- **`add-battle` copies one of the game's battles** with a free number and a map of its own, or takes in one that you have
+  (`82943249`). In the app: right-click the campaign ▸ **Add battle…** or **Add existing battle…** (`d9368c4f`).
+- Two battles with the same number are refused, in one campaign and between the campaigns of a hub. The rows themselves:
+  `db393c43`.
+
+The three bosses of this project are not listed yet. Their zones install as before, now with a warning.
+
+**Songs and models: the numbers are the gap** *(ran: `songs`)*. A room's own song (`[music] file`) and own model (`[[mint]]`)
+are built into its campaign, so they do travel. But:
+
+- **Two stories in one mod folder play one another's songs.** A song gets the next free number of the folder that it is built
+  into, and every campaign begins at 1000. Both rooms ask for song 1000, and the campaign that is joined last has it. The
+  check has not a word about it. One mod folder is what the zip of a whole hub needs.
+- **A campaign grows with every build.** Each build gives its songs new numbers and keeps the old ones: two songs are six after
+  the third, in the game and in the zip.
+- In folders of their own, the game reads only the list of songs in the topmost folder that has one
+  (`AssetManager.LoadString`). A room of another folder then has the wrong song, or silence. *(read)*
+- The number of a model is typed by hand. Two campaigns with the same one show the same model, and no check compares them.
+- What `audio-import`, `model-mint` and `model-anim-new` write straight into a mod folder is gone after the next deploy of the
+  whole. *(read)*
+
+**Proposal:** a song gets the id of its room, which is unique already and never moves. The lists of songs are joined wherever
+mods are, and the checks compare the numbers of models as they do those of battles.
 
 ## 4. Two hubs in one game
 
@@ -248,14 +277,15 @@ That part waits for the [test room](../own-things/README.md).
 
 1. **The wipe** (part 1). *Done.*
 2. **Numbers written down** (parts 2 and 4), before anything is released. *Done.*
-3. **Battles that belong to a story** (part 3).
-4. **One command that plays the hub in the game.** Nothing of the hub has been proven there yet. The
+3. **Battles that belong to a story** (part 3). *Done.*
+4. **Songs and models** (the end of part 3), which is small.
+5. **One command that plays the hub in the game.** Nothing of the hub has been proven there yet. The
    [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) can start a New Game, walk, talk, pick menu rows, read flags, and
    start a fight to see who is in the party. It could play the hub and the test room on your computer and write a report.
    (read, not tried)
-5. **What the hub can't do, and the silent mistakes** (parts 5 and 6).
-6. **Words, one folder, a shorter guide** (part 7).
-7. **Levels, gear, items and gil for each story**, once the test room holds.
+6. **What the hub can't do, and the silent mistakes** (parts 5 and 6).
+7. **Words, one folder, a shorter guide** (part 7).
+8. **Levels, gear, items and gil for each story**, once the test room holds.
 
 ## To repeat it
 

@@ -92,6 +92,27 @@ Built and tested without the game. Nobody has tried it there yet.
   without a word.
 - `lint-journey` warns about a shared flag of the `journeys.toml` from 14664 on, for the kit gives out those numbers itself.
 
+### Added — a campaign brings its own battles
+
+Built and tested without the game. Nobody has tried it there yet.
+
+- **A battle that you made goes wherever the rooms go that start it.** The `campaign.toml` lists it
+  (`[[battle]] toml = "MOTH/battle.toml"`), and it is then built, checked, installed and packed with them, and taken out
+  with the same undo. Until now it had a deploy of its own. A zip for players came without the boss, and no check said so
+  ([more](docs/CAMPAIGN_IMPORT.md#34-battles-of-its-own)).
+- **Right-click a campaign ▸ Add battle…** and type which of the game's battles to copy. The copy has a free number and a
+  map of its own, so the game's battle and map stay as they are. **Add existing battle…** brings in one that you have
+  already. On the command line both are `ff9mapkit add-battle`. A campaign's battles stand below its rooms in the tree, and
+  a room's **Encounter** form finds them by name.
+- **Every check names a battle that a room starts and that nothing brings**, whether it starts at random, in a scene or by a
+  `[behavior]`. The game breaks off with an error while it loads such a battle. Two battles with one number, or a battle
+  with the number of a room, are refused.
+- **`battle.toml` says which of the game's battles and maps it was made from** (`source_scene`, `source_map`). A repository
+  needs none of the game's files: `ff9mapkit fetch-assets` makes them again from the install of whoever runs it.
+- **A battle that you deploy by itself goes where the game has it.** It went to `FF9CustomMap`, and if the story's folder
+  stood above that one in the game's mod list, your change did not show.
+- 1.0.0b24 passes over the new rows and builds the campaign without its battles.
+
 ### Added — a deploy switches its mod folder on
 
 Built and tested without the game. Nobody has tried it there yet.
@@ -162,6 +183,9 @@ Built and tested without the game. Nobody has played it yet.
 
 ### Fixed — journeys and the hub
 
+- **`ff9mapkit --game <folder> deploy-journey` and `deploy-campaign` install into the folder that you name.** They passed over
+  it and took the install that the kit finds by itself. `lint-journey`, `lint-campaign`, `new-campaign` and `new-hub` looked
+  into that one too.
 - **A journey in one mod folder keeps the shops of all its campaigns.** Of two campaigns with a table such as
   `ShopItems.csv`, only the one copied last kept its rows, and the other's shops were gone. The tables are joined now. A
   row that both have is named with its id. The same goes for a room deployed by itself into a folder with other rooms'

@@ -55,8 +55,14 @@ the `battle.toml`. The **Map** node shows its settings:
 
 ### Make a battle of your own
 
-A battle scene holds the enemies, their stats and rewards, and the camera. To make a new battle instead
-of changing the game's, fill **Fork scene** in the fork dialog with a scene to copy, such as `EF_R007`.
+A battle scene holds the enemies, their stats and rewards, and the camera.
+
+**If one of your campaigns starts the battle, begin there.** Right-click the campaign at the top of the tree and
+choose **Add battle…**. Type the scene to copy, such as `EF_R007`, and click **OK**. The new battle opens in this tab.
+It has a number and a map of its own, so you need none of the steps below. An **Encounter** in one of the campaign's rooms
+finds it by its name, and it is installed and packed with the rooms.
+
+To make a new battle that belongs to no campaign, fill **Fork scene** in the fork dialog with a scene to copy, such as `EF_R007`.
 The **Formation** node then edits the fight, and each enemy you add gets a node of its own.
 
 The new battle still ships its map in the slot you copied, so it still replaces that background
@@ -67,6 +73,8 @@ everywhere. To keep the original as it is, give your map a new number:
 2. Rename the `.fbx` in the project folder to match (`BBG_B200.fbx`). Blender's **Export Battle** names
    its file after the slot, so the two have to agree.
 3. Set **Geometry (.fbx)** to the new file name.
+
+Nothing moves by itself in a map with a new number. Water or a sky that moves in the game's map stands still in yours.
 
 Every scene forked from the dialog gets the id `5000`. Before you deploy a second one, give it another
 id in **Mint scene id** on the **Map** node (under **Advanced options** in Guided mode).
@@ -84,9 +92,10 @@ If you change anything in the tab's forms, click **Save**, then **Check**. Probl
 ## 3. Build and deploy
 
 Opening or forking a `battle.toml` also selects it on **Play ▸ Build & Deploy**. There, the
-**Advanced** drawer opens on **Deploy battle map**. Its first line names the mod folder the map goes
-into. That is your game's `FF9CustomMap`, or the folder named by the `FF9_MOD_FOLDER` environment
-variable, which must be listed in `Memoria.ini`.
+**Advanced** drawer opens on **Deploy battle map**. Its first line names the mod folder the battle goes
+into: the one that your game has it in already, else the one with the rooms of its campaign, else
+`FF9CustomMap`. The `FF9_MOD_FOLDER` environment variable names another. The deploy switches the folder on
+in the game's mod list.
 
 1. If the project has a battle scene of its own (the Map node shows a **Mint scene id**), you can type
    a field's id into **Trigger field (optional):**. That field's random encounters then start your
@@ -141,6 +150,6 @@ To deploy with an undo, as the Build & Deploy tab does:
 ff9mapkit battle-deploy my_fight\battle.toml --trigger-field 4003   # the trigger needs a forked scene
 ```
 
-`--trigger-field` is the **Trigger field** box, and `--mod-folder` picks the folder. The command prints
+`--trigger-field` is the **Trigger field** box, and `--mod-folder` picks another folder than the tab would. The command prints
 the path of a script that undoes the deploy. From a source checkout, `py tools\deploy_battle.py` does
 the same into the checkout's own test folder.

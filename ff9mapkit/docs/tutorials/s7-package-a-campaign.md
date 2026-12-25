@@ -54,6 +54,10 @@ work. From now on, edit the copies the campaign opens. A room is refused if anot
 campaign has the same id or name. It is also refused if it shares its folder with another project, so
 give it a folder of its own first.
 
+If a room starts a battle that you made yourself, bring that in too: right-click the campaign ▸ **Add existing
+battle…** and pick its `battle.toml`. Then it is in the deploy and in the zip
+([more on this](../CAMPAIGN_IMPORT.md#34-battles-of-its-own)). S6's battles are the game's own and need nothing.
+
 **Maps ▸ Map** shows each room as a card, with the entry marked and your gateways drawn between them.
 Press **Check campaign** on **Play ▸ Build & Deploy** to check all the rooms at once. A gateway to a
 custom id that no room in the campaign has is an error, because walking through it would load a black

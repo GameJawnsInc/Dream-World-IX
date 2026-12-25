@@ -18,7 +18,8 @@ game DATA, read live from the user's install and never committed).
 **In the Workspace:** **Battles → Battle** opens a `battle.toml` (or **Fork a battle…** starts one) and edits
 its enemy slots, AI phases and patches, with **Check** for the offline lint. Ship it from **Play → Build &
 Deploy** (**Build / Deploy battle**, undone by **Revert battle**); CLI: `ff9mapkit battle-deploy`. A BattlePatch
-change needs one game relaunch. To estimate turns-to-kill before you play, see [BATTLE_SIM.md](BATTLE_SIM.md).
+change needs one game relaunch. A battle that a campaign's room starts belongs in that campaign, which then installs
+and packs it with its rooms: [Battles of its own](CAMPAIGN_IMPORT.md#34-battles-of-its-own). To estimate turns-to-kill before you play, see [BATTLE_SIM.md](BATTLE_SIM.md).
 
 ---
 

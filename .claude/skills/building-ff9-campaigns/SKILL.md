@@ -29,6 +29,11 @@ flags, leak warnings) · `deploy-campaign` (reversible but DESTRUCTIVE: one snap
 wholesale mod-folder replace — never a per-id merge). Canonical doc + worked Ice Cavern example:
 `ff9mapkit/docs/CAMPAIGN_IMPORT.md`.
 
+**A battle made for a story belongs in its campaign**: a `[[battle]]` row, written by `add-battle` (copies one of the
+game's, or takes in an existing `battle.toml`), puts it into the same build, checks, deploy, undo and zip as the rooms.
+A battle that is only deployed by itself is missing from the zip and goes with the next whole-folder replace. A new one
+needs a relaunch. -> CAMPAIGN_IMPORT.md section 3.4.
+
 ## Journey assembly + the single-folder merge
 
 `new-hub` (a `journeys.toml` + the hub's room) · `lint-journey` (`--graph`) ·

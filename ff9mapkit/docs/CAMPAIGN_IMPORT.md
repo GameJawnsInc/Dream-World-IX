@@ -273,6 +273,11 @@ note    = "306 -> Marsh scripted warp"
 [[flag]]
 name  = "ice_path_unlocked"
 index = 9600
+
+# The campaign's own battles (§3.4): built, checked, installed and packed with its rooms.
+[[battle]]
+toml  = "MOTH/battle.toml"            # relative to campaign.toml
+# files = "out/moth"                  # the folder with its map and its files from the game, when they are not beside it
 ```
 
 **The doors are read from the rooms' own files.** The Map, `lint-campaign` and `lint-journey` look at each member's `field.toml` (and `scene.toml`), which is what `build` compiles, so a door you add, move or delete there shows at once. `[[edge]]` rows are what `import-chain` read in the real game's scripts. They only fill in what a file cannot say: the arrival entrance of a door that a fork carries as it was, or the doors of a room whose file cannot be read. For rooms of your own, write no `[[edge]]` rows. A `[[seam]]` declares a way out to a field the campaign does not have. A per-member flag is declared in that member's `field.toml`, not here; only campaign-shared flags are top-level `[[flag]]` rows.
@@ -396,6 +401,41 @@ removed = true                              # out of the campaign for as long as
 - **The first room can't be removed.** Make another room the first one, then remove this one.
 - **Kits up to 1.0.0b24 don't know these keys.** They bring a removed room back, and count the story flags of every room from the place of its row.
 
+### 3.4 Battles of its own
+
+A battle that you made is a project of its own: a folder with a [`battle.toml`](FORMAT.md#battle-maps-battletoml--a-separate-project-from-fieldtoml). List it in the campaign whose room starts it:
+
+```toml
+[[battle]]
+toml = "MOTH/battle.toml"
+```
+
+Then it goes wherever the rooms go. `build-all`, `deploy-campaign`, `deploy-journey` and `pack` put it into the same mod, and undoing the deploy takes it out again.
+
+| | In the Workspace | On the command line |
+|---|---|---|
+| Copy one of the game's battles, to change it | right-click the campaign ▸ **Add battle…** | `ff9mapkit add-battle campaign.toml --fork-scene EF_R007 --name MOTH` |
+| Bring one that you have already | right-click the campaign ▸ **Add existing battle…** | `ff9mapkit add-battle campaign.toml MOTH/battle.toml` |
+| Change it | double-click it in the tree | edit its `battle.toml` |
+| Make its files from the game again, when some are missing | right-click it ▸ **Make its files from the game** | `ff9mapkit fetch-assets campaign.toml` |
+| Take it out | right-click it ▸ **Remove from the campaign…** (Del); its files stay | delete its row |
+
+A new battle gets a free number, and the command prints the lines that start it in a room, `[encounter] scene = 6050` or a scene's battle step. The game reads its list of battles only when it starts, so **restart the game** after the first deploy of a new one.
+
+**What the checks say** (`lint-campaign`, `lint-journey`, the Workspace's **Check**, and every deploy):
+
+- A room starts a battle that neither the original game nor the campaign has. This is a warning, because you may have installed that battle by itself. Somebody who gets the campaign from you doesn't have it, and the game breaks off with an error while it loads.
+- A battle has the number of a room or of another battle, or two make the same map in different ways. The game would mix them up, so this is an error. A hub's check also compares the battles of all its stories.
+- The files that come from the game are not there. The build stops until you make them.
+
+**A battle's files from the game don't belong in a repository**, like the pictures and scripts of a forked room. Its `battle.toml` does. `[battlemap] source_map` and `source_scene` say what the files were made from, so `fetch-assets` makes them again from anybody's own install. A map that you changed in Blender is your work: keep a copy of it.
+
+**If its files are in another folder**, for example because a script of yours makes them, name that folder in the row: `files = "out/moth"`.
+
+**To try one battle**, `ff9mapkit battle-deploy MOTH/battle.toml` installs it alone, into the mod folder where the game has the campaign's rooms. In the Workspace, press **Deploy** while the battle is open.
+
+A kit up to 1.0.0b24 passes over the row and builds the campaign without its battles.
+
 ---
 
 ## 4. Flag + id allocation model
@@ -476,7 +516,7 @@ Target folder: `--mod-folder` when you type it (before or after the verb), other
 - The campaign deploys into ONE `mod_folder` pinned by `.ff9deploy.toml` and listed in `Memoria.ini [Mod] FolderNames`. The deploy adds a new folder there, at the top, and the game reads it after a relaunch ([CLI.md](CLI.md#the-mod-list)). A hand reorder must edit `Priorities` to the same order too — the launcher rewrites `FolderNames` from `Priorities` each time it starts.
 - All N ids must be ≥4000 and **globally distinct** across every stacked folder (EventDB is a merged dict).
 - **First deploy of each NEW id needs one relaunch** to register its DictionaryPatch line; ~ Reload/Warp only work once registered. `deploy-all` should detect all-new ids and tell the user to relaunch once; subsequent edits use the debug menu.
-- **[open]** Whether `deploy-all` also handles minted BATTLE scenes (the encounter `scene` ids 22/27/28/29 in the trace are *real existing* battle scenes referenced through the BattlePatch merge — no minting needed; minted battle scenes are a separate `deploy_battle.py` path, deferred to a later version).
+- Battles of the campaign's own go along when it lists them (§3.4). The encounter `scene` ids 22/27/28/29 in the trace are the game's own battles and need nothing.
 
 ---
 

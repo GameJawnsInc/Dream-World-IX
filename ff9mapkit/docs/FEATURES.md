@@ -134,6 +134,7 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | Fork a real battle background (`battle-import`) — geometry + per-submesh textures → editable FBX | ✓ | **Battles ▸ Battle** (Fork a battle…) | [BATTLE_DESIGN](BATTLE_DESIGN.md), [Tutorial 09](tutorials/09-battle-background.md) |
 | Reskin textures / swap custom FBX geometry onto a real slot — stock engine, no relaunch | ✓ | Battles ▸ Battle (battle-map form) · Blender add-on | [FORMAT](FORMAT.md) |
 | Mint a new battle scene (`--fork-scene`) or a wholly original map (`--ship-as BBG_B<N>`) | ✓ | Battles ▸ Battle (Fork a battle…) · `--ship-as`: CLI | [FORMAT](FORMAT.md) |
+| A campaign brings its own battles (`[[battle]]` in `campaign.toml`): built, checked, installed and packed with its rooms | ✓ | right-click the campaign ▸ **Add battle…**, **Add existing battle…** · `add-battle` | [CAMPAIGN_IMPORT](CAMPAIGN_IMPORT.md#34-battles-of-its-own) |
 | Tune the fight: enemy positions / stats / rewards / spawn composition (1–4 enemies) | ✓ | Battles ▸ Battle (enemy forms, Add enemy slot) | [BATTLE_DESIGN](BATTLE_DESIGN.md) |
 | Opening-camera tweaks + authored multi-segment opening sweeps (`[[scene.camera_keyframes]]`) | ✓ | Battles ▸ Battle (scene form) · sweeps in battle.toml | [FORMAT](FORMAT.md) |
 | Attack choreography disassemble/edit (`battle-seq`, `btlseq.raw17`) | ✓ | Battles ▸ Battle (Add AI / sequence patch…) · CLI | [BATTLE_DESIGN](BATTLE_DESIGN.md) |

@@ -367,6 +367,9 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
   back what was done.
 - **Everything is built before anything is installed.** A fault in one room, or in the hub's camera, stops the deploy while
   the game is still as it was.
+- **A battle that you made comes along** when the campaign whose room starts it [lists it](CAMPAIGN_IMPORT.md#34-battles-of-its-own). The check
+  names every battle that a room starts and that neither the original game nor a campaign of the journey has. It also says
+  when two campaigns gave the same number to a battle.
 - **`--newgame hub`** starts New Game in the hub. **`--newgame entry`** goes straight into the story, for a file with one
   journey. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
   Game. The opening movie plays in either case.

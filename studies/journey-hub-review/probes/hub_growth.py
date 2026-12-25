@@ -4,7 +4,7 @@
     python studies/journey-hub-review/probes/hub_growth.py update      # one part
 
 The numbers that a save depends on: room, grows, fills, update, event, clone, chests. The player: wipe, foreign, authors,
-cards, apart. What the hub can say and check: finished, unsaid. What a story brings along: battle.
+cards, apart. What the hub can say and check: finished, unsaid. What a story brings along: battle, songs.
 
 Two kinds of project are measured where it matters. "Older files": no row says a number, and the kit works them out from the
 places of the rows. "Numbers in the rows": `flags = N` in a [[field]] and `save = N` in a [[journey]], which the kit writes
@@ -39,12 +39,14 @@ os.environ["HOME"] = os.environ["LOCALAPPDATA"] = os.environ["HUB_GROWTH_HOME"] 
 
 import pytest                                                                                       # noqa: E402
 
-from ff9mapkit import build, campaign, deploy, flags, home, journey, pack, savenumbers, stamp       # noqa: E402
+from ff9mapkit import build, campaign, deploy, flags, home, journey, pack, savenumbers, sound, stamp       # noqa: E402
 from ff9mapkit import hub as _hub                                                                   # noqa: E402
-from ff9mapkit.deploystack import blocks_at, parse_folder_names                                     # noqa: E402
+from ff9mapkit.battle.build import BattleProject, build_battle_mod                                  # noqa: E402
+from ff9mapkit.deploystack import blocks_at, dictionary_ids_at, parse_folder_names                  # noqa: E402
 from ff9mapkit.eb import EbScript, disasm                                                           # noqa: E402
 from ff9mapkit.scene import placeholder                                                             # noqa: E402
 from tests import _playthrough                                                                      # noqa: E402
+from tests.test_campaign_battles import _battle                                                     # noqa: E402
 from tests.test_home_hub import HUB_ID, _camera, _own_hub                                           # noqa: E402
 from tests.test_startcard import BODY                                                               # noqa: E402
 
@@ -377,23 +379,67 @@ def clone(root: Path) -> None:
 
 
 def battle(root: Path) -> None:
-    """A room of a story starts a fight that the author made (its number is 31720). Who knows about it?"""
-    path, game = hub(root / "project", [("lamp", 2), ("rain", 1)],
-                     extra={"LAMP_1": "\n[encounter]\nscene = 31720\nfreq = 60\n"}), made_up_game(root / "game")
-    _camera(root / "project")
-    own, line = game / "FF9CustomMap-lamp", "BattleScene 31720 STORMROC BBG_B001"
-    errors, warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
-    print("lint-journey about the fight:", [w for w in errors + warnings if "31720" in w] or "not a word")
-    for what in ("first deploy", "a second one, after `battle-deploy` put the fight into the story's folder"):
-        said: list = []
-        done, _numbers = install(path, game, said)
-        there = line in (own / "DictionaryPatch.txt").read_text(encoding="utf-8")
-        print(f"{what}: {'installed' if done else 'refused'}; the fight is {'there' if there else 'not there'}; it says: "
-              f"{next((s.strip()[:75] for s in said if 'DROPS' in s), 'not a word')}")
-        with (own / "DictionaryPatch.txt").open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    print("`ff9mapkit pack` of what the first deploy built:",
-          pack.unfinished_mod_warnings(root / "project/lamp/dist") or "not a word")
+    """A room of a story starts a battle that the author made (its number is 31720). Who knows about it when the campaign
+    doesn't list it, and when it does?"""
+    for form, row in (("The campaign doesn't list it", ""), ("A [[battle]] row", '\n[[battle]]\ntoml = "MOTH/battle.toml"\n')):
+        path = hub(root / form / "project", [("lamp", 2), ("rain", 1)],
+                   extra={"LAMP_1": "\n[encounter]\nscene = 31720\nfreq = 60\n"})
+        game, lamp = made_up_game(root / form / "game"), path.parent / "lamp"
+        own, toml = game / "FF9CustomMap-lamp", _battle(lamp / "MOTH")
+        with (lamp / "campaign.toml").open("a", encoding="utf-8") as f:
+            f.write(row)
+        _camera(path.parent)
+
+        def about(said) -> str:
+            return "; ".join(f"{s.strip()[:150]}…" for s in said if "31720" in s) or "not a word"
+        errors, warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
+        print(f"{form}. lint-journey: {about(errors + warnings)}")
+        for what in ("first deploy", "a second one, after `battle-deploy` put the battle into the story's folder"):
+            said: list = []
+            done, _numbers = install(path, game, said)
+            there = 31720 in dictionary_ids_at(own)
+            print(f"   {what}: {'installed' if done else 'refused'}, the battle is {'there' if there else 'NOT there'}")
+            build_battle_mod([BattleProject.load(toml)], own)
+        print(f"   `ff9mapkit pack` of what was built: {about(pack.unfinished_mod_warnings(lamp / 'dist'))}")
+
+
+def songs(root: Path) -> None:
+    """Two campaigns, each with a song of its own in both rooms and a model of its own in the first. What do the rooms play and
+    show once both are in one mod folder?"""
+    music, boat = '\n[music]\nfile = "theme.ogg"\n', '\n[[mint]]\nid = 6200\nname = "GEO_ACC_F0_{}"\nfbx = "boat.fbx"\n'
+    names = ("lamp", "rain")
+    path = hub(root, [(n, 2) for n in names], start=6000, step=40,
+               extra={f"{n.upper()}_{k}": music + ("" if k else boat.format(n.upper())) for n in names for k in (0, 1)})
+    _camera(root)
+
+    def copy_song(src, dest, **_kw):
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+
+    def has(mod: Path) -> str:
+        return ", ".join(f"{f.stem.removeprefix('custom')}: {f.read_text(encoding='utf-8')}"
+                         for f in (*sorted(mod.rglob("custom*.ogg")), *mod.rglob("6200.fbx")))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sound, "read_manifest", lambda *a, **k: [{"id": 9, "resource_id": "Sounds01/BGM_/music009",
+                                                                 "type": "Music"}])
+        patch.setattr(sound, "encode_ogg", copy_song)
+        patch.setattr(sound, "ini_volume", lambda *a, **k: 100)
+        for n in names:
+            for k in (0, 1):
+                room = f"{n.upper()}_{k}"
+                (root / n / room / "theme.ogg").write_text(f"the song of {room}", encoding="utf-8")
+                (root / n / room / "boat.fbx").write_text(f"the boat of {room}", encoding="utf-8")
+            campaign.build_campaign(root / n / "campaign.toml")
+            print(f"{n} alone has {has(root / n / 'dist')}")
+        errors, warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
+        print("lint-journey:", [w for w in errors + warnings if "song" in w or "6200" in w] or "not a word")
+        journey.merge_dists([root / n / "dist" for n in names], out=root / "both", folder_name="FF9CustomMap-both")
+        print(f"both in one folder have {has(root / 'both')}")
+        held = []
+        for _again in range(3):
+            held.append(len(list((root / "lamp" / "dist").rglob("custom*.ogg"))))
+            campaign.build_campaign(root / "lamp" / "campaign.toml")
+        print(f"lamp built once, twice, three times holds {held} songs")
 
 
 def wipe(root: Path) -> None:
@@ -594,7 +640,7 @@ def unsaid(root: Path) -> None:
 
 
 PARTS = {f.__name__: f for f in (room, grows, fills, update, event, clone, chests, wipe, foreign, authors, cards, apart,
-                                  finished, unsaid, battle)}
+                                  finished, unsaid, battle, songs)}
 
 
 def run(name: str) -> str:

@@ -6,7 +6,7 @@ below says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8
 Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
 been played. [What is still open](#what-is-still-open) is from a second pass, at `bd8e2af8`. Of its two findings N1 is fixed,
 and for N2 there is a test room to try in the game. A third pass asked whether the design holds when a hub grows, is released
-and meets other mods: [ARCHITECTURE.md](ARCHITECTURE.md), and its order of work is the current one. Steps 1 and 2 of it are
+and meets other mods: [ARCHITECTURE.md](ARCHITECTURE.md), and its order of work is the current one. Steps 1 to 3 of it are
 built. The rest of the text, its line numbers included, describes the kit before all that.
 
 | Finding | What the kit does now | Commit |

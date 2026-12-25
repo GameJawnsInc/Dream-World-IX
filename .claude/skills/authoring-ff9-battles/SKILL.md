@@ -24,6 +24,12 @@ Detail → `references/battle-tuning.md`.
 
 Reskin (drop PNGs) / loose-FBX geometry swap / net-new scene mint (`BattleScene <ID> <NAME> <BBG>` DictionaryPatch + 4 mod assets — the `.mes` is LOAD-BEARING, missing = NRE, empty battle) / wholly original `BBG_B###` number (>177, static `.inb` is safe). CLI: `battle-import` → `battle-build` → `tools/deploy_battle.py` (reversible). If you mint a BG-borrow trigger FIELD for testing, its FieldScene `<area>` must be `>= 10` (single-digit areas black-screen — a FieldScene rule, see the `authoring-ff9-scenes` skill and [[project-ff9-bg-borrow-solution]]). Detail + camera authoring → `references/battle-backgrounds.md`.
 
+**A battle that a campaign's room starts belongs in that campaign**: `add-battle <campaign.toml> --fork-scene EF_R007 --name
+MOTH` copies one of the game's with a free number and map, `add-battle <campaign.toml> <battle.toml>` takes in an existing
+one, and the campaign then builds, checks, deploys and packs it (`ff9mapkit/docs/CAMPAIGN_IMPORT.md`, section 3.4).
+`battle-deploy` is for trying one alone; it finds the campaign's folder by itself. `fetch-assets` makes the files from the
+game again out of `source_map` / `source_scene`. In a map with a new number, water and sky stand still (static INB).
+
 ## Tuning: stats / AI / btlseq
 
 - **Stats:** `battle-scene <donor>` inspects a scene; `[scene]`/`[[scene.enemy]]` (raw16) + `[[battle_enemy]]`/`[[battle_attack]]` (BattlePatch by name) cover ~all per-enemy levers; `battle-actions` lists the player-side Actions.csv.
