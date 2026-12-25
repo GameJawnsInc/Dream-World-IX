@@ -154,6 +154,14 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 - `requires_flag`, `requires_flag_clear` and `set_flag` in a row of an `[ate]` menu took the flag's number only. With the name
   of a `[[flag]]` row `lint` was content and `build` stopped. They take a name now, as everywhere else.
 
+### Fixed — moving a campaign left `[deathrules] on_defeat` behind
+
+- `reid` moves the `warp_to` of `on_defeat` to the new id with everything else, as an inline table or as a
+  `[deathrules.on_defeat]` section. It used to list the line as left over, and a lost fight then warped to a field that no
+  longer exists: a black screen.
+- `lint-campaign` reports a defeat warp to a room that no member of the campaign has. One of the game's own fields is still
+  allowed. A defeat warp is no door: it is not on the Map and makes no room reachable.
+
 ### Fixed — a menu row that leads to a room nobody has
 
 - `lint-campaign` said nothing about a `[[choice]]` or `[ate]` row whose `warp` is a field that no member of the campaign

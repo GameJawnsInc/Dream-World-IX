@@ -1095,13 +1095,22 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           f"the entry/journey wiring targets {m.new_id}, so the mod boots at an unregistered "
                           f"id (null .eb -> black screen). Make them agree (both files, plus every "
                           f"[[gateway]] to / retarget value that names this member).")
-        for what, dest in _dest_ids(raw):
+        for what, dest, is_way in _dest_ids(raw):
             if dest in known_dests:
                 continue
             if in_journey:
                 continue          # a sibling campaign's member is a legitimate target and reads as foreign here
             #                       (mirrors the (c2) suppression); journey.campaign_connectivity is the
             #                       sibling-aware check at that tier.
+            if not is_way:        # [deathrules] on_defeat: nobody walks there, so "that door" is the wrong advice, and
+                #                   waking in one of the game's own fields is the author's choice, not a leak
+                if dest >= 4000:
+                    errors.append(f"member {m.name}: {what} {dest} -- no member of this campaign has that id "
+                                  f"(members: {min(member_ids)}..{max(member_ids)}) and no [[seam]] declares it. "
+                                  f"A lost fight here would warp the party to a field nothing registers (a black "
+                                  f"screen). Give it a member's id, or the id of one of the game's own fields, in "
+                                  f"every room that carries this [deathrules] block.")
+                continue
             if dest < 4000:       # a REAL FF9 field: a leak out to the un-forked game -- the (c2) class, advisory
                 warnings.append(f"member {m.name}: {what} {dest} is a REAL (un-forked) field -- walking that "
                                 f"door leaves the campaign into the live game. Fork it in "
@@ -1138,7 +1147,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         raw = member_raw.get(frm)
         if len(tos) < 2 or raw is None:
             continue
-        led = {dest for _what, dest in _dest_ids(raw)}
+        led = {dest for _what, dest, is_way in _dest_ids(raw) if is_way}
         missing = [t for t in dict.fromkeys(tos) if id_of.get(t) not in led]
         twice = _one_spot_groups(raw.get("gateway"))
         if missing or twice:
