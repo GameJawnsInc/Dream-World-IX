@@ -14,6 +14,7 @@ Provenance-clean: reads the user's own install; writes only to the caller's mod 
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -276,14 +277,17 @@ def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource
     """MINT a NEW song id (add, don't swap): extend the mod's override manifest with a fresh id + a new
     ResourceID and deploy the OGG. Accumulates onto an existing override manifest (mint several). Returns
     ``{song_id, resource_id, manifest, ogg, ...}``. TRIGGER it in a field: ``[music] song = <song_id>`` (or
-    ``RunSoundCode(0, <song_id>)`` in the ``.eb``). ``new_id`` auto-picks a free id in the mint band."""
+    ``RunSoundCode(0, <song_id>)`` in the ``.eb``). ``new_id`` auto-picks a free id in the mint band. A caller that
+    names both the id and the ``resource_id`` of a song that is there already (:func:`room_song`) replaces its audio."""
     if kind not in MINT_ID_BASE:
         raise ValueError(f"cannot mint a new {kind!r} id -- only {', '.join(MINT_ID_BASE)} are mintable")
     base = base_entries(mod_folder, kind, game=game)
     if new_id is None:
         new_id = next_free_song_id(base, kind)
-    elif any(e["id"] == int(new_id) for e in base):
-        raise ValueError(f"{kind} id {new_id} already exists in the manifest -- omit --id to auto-pick a free one")
+    there = next((e for e in base if e["id"] == int(new_id)), None)
+    if there is not None and (resource_id is None or there["resource_id"] != resource_id):
+        raise ValueError(f"{kind} id {new_id} already exists in the manifest ({there['resource_id']}) -- omit --id to "
+                         f"auto-pick a free one")
     new_id = int(new_id)
     if resource_id is None:
         sub = "Sounds01/BGM_" if kind == "music" else "Sounds02/SE00"
@@ -293,7 +297,8 @@ def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource
     stale = dest.with_name(dest.stem + ".akb.bytes")                                       # manifest row on failure
     if stale.exists():
         stale.unlink()
-    entries = base + [{"id": new_id, "resource_id": resource_id, "type": "Music" if kind == "music" else "SoundEffect"}]
+    entries = base if there is not None else base + [
+        {"id": new_id, "resource_id": resource_id, "type": "Music" if kind == "music" else "SoundEffect"}]
     mpath = manifest_override_path(mod_folder, kind)
     mpath.parent.mkdir(parents=True, exist_ok=True)
     fsutil.atomic_write_text(mpath, serialize_manifest(entries))
@@ -301,3 +306,144 @@ def mint_song(in_path, mod_folder, *, kind: str = "music", new_id=None, resource
     return {"kind": kind, "song_id": new_id, "resource_id": resource_id, "manifest": str(mpath),
             "ogg": str(dest), "path": str(dest), "loop_start": loop_start, "loop_end": loop_end,
             "priority": prio, "minted": True, "volume_key": volume_key(kind), "volume": ini_volume(kind, game=game)}
+
+
+# --------------------------------------------------------------------------- a room's own song
+# The number of a room's own track ([music] file) is the room's field id: unique among everything that can be in one
+# game, written down in one place, and never worked out from what else is in a build. A song number is a signed 16-bit
+# operand in a script (EventEngine.getv2) and a dictionary key in the engine, so every field id is one. The rooms of the
+# original game (a fork deployed in place) lie among the game's own songs and the ones numbered from 1000 up.
+_REAL_ROOMS_FROM = 10000
+_ROOM_SONG = "Sounds01/BGM_/field"
+
+
+def room_song(field_id) -> dict:
+    """The row of a room's own song in the list of songs. Its audio file is named after the room too, so that one number
+    with two files is two songs, and is seen."""
+    from .pack import CUSTOM_ID_MIN
+    fid = int(field_id)
+    return {"id": fid if fid >= CUSTOM_ID_MIN else _REAL_ROOMS_FROM + fid, "resource_id": f"{_ROOM_SONG}{fid}",
+            "type": "Music"}
+
+
+def room_of(row: dict) -> "int | None":
+    """The field id of the room whose own song a row is, None for any other song."""
+    n = str(row["resource_id"]).removeprefix(_ROOM_SONG)
+    return int(n) if n != row["resource_id"] and n.isdigit() else None
+
+
+def songs_at(mod_folder, kind: str = "music") -> list:
+    """The rows that a mod's list has beyond the game's own; ``[]`` for a mod without a list, or with one that can't be
+    read."""
+    try:
+        rows = parse_manifest(manifest_override_path(mod_folder, kind).read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [e for e in rows if e["id"] >= MINT_ID_BASE[kind]]
+
+
+# --------------------------------------------------------------------------- lists that meet
+# The game reads ONE list, that of the highest mod folder that has one (AssetManager.LoadString), and one number twice in
+# it ends the reading of all of them with an exception (SoundMetaData.IndexingSoundData adds each to a dictionary). The
+# audio files it looks for in every folder.
+def join_lists(tables, kind: str = "music") -> "tuple[list, list]":
+    """Several lists of rows as one: ``(rows, clashes)``. Of a number that two of them have, the first one's row is kept;
+    ``clashes`` = ``[(number, the first's resource, the other's)]`` for those that are two different added songs."""
+    rows, clashes = {}, []
+    for table in tables:
+        for e in table:
+            mine = rows.setdefault(e["id"], e)
+            said = (e["id"], mine["resource_id"], e["resource_id"])
+            if mine["resource_id"] != e["resource_id"] and e["id"] >= MINT_ID_BASE[kind] and said not in clashes:
+                clashes.append(said)
+    return [rows[i] for i in sorted(rows)], clashes
+
+
+def join_files(under: bytes, over: bytes, name: str) -> "tuple[bytes, list] | None":
+    """Two copies of a list for one mod folder, which can hold only one: ``(the file, the numbers of two songs)``. None when
+    ``name`` is no list that songs are added to."""
+    kind = next((k for k in MINT_ID_BASE if MANIFESTS[k].lower() == name.lower()), None)
+    if kind is None:
+        return None
+    rows, clashes = join_lists([parse_manifest(b.decode("utf-8-sig")) for b in (under, over)], kind)
+    return serialize_manifest(rows).encode("utf-8"), [n for n, _a, _b in clashes]
+
+
+def _audio(folder, row) -> Path:
+    return Path(folder) / override_rel_path(row["resource_id"])
+
+
+def share_lists(game, folders, *, backups_dir=None, stamp: str = "", out=print) -> list:
+    """Every song of the mods in the game's list (``folders``, the highest first) into the list that the game reads, which is
+    the highest one, and into the others that this kit wrote, so that none is missing when that folder goes. Rows are only
+    added. The copies that the game made of their audio go: it makes them anew, and until then it would play the last take
+    (:func:`_drop_copies`). Returns the folders whose list changed. Says so with ``out``, and also which songs have one number."""
+    from . import stamp as _record
+    game, changed = Path(game), []
+    for kind in MINT_ID_BASE:
+        where = [f for f in dict.fromkeys(folders) if manifest_override_path(game / f, kind).is_file()]
+        added = {f: [e for e in songs_at(game / f, kind) if any(_audio(game / o, e).is_file() for o in folders)]
+                 for f in where}
+        rows, clashes = join_lists(added.values(), kind)
+        _drop_copies(game, folders, rows)
+        for n, first, other in clashes:
+            a, b = (next(f for f in where if any((e["id"], e["resource_id"]) == (n, r) for e in added[f]))
+                    for r in (first, other))
+            out(f"  !! Song {n} is two songs: one in '{a}' and another in '{b}'. The rooms of both play the one in '{a}'. "
+                f"{_CURE}")
+        for n, a, b in _same_file(game, where, added):
+            out(f"  !! Song {n} is in '{a}' and in '{b}', and the two are not the same audio. The rooms of both play the one "
+                f"in '{a}'. {_CURE}")
+        for f in where:
+            path, mine = manifest_override_path(game / f, kind), {e["id"] for e in songs_at(game / f, kind)}
+            if not (lacks := [e for e in rows if e["id"] not in mine]) or (f != where[0] and not mine):
+                continue
+            try:
+                with fsutil.locked_mod_folder(game / f):        # every deploy holds it while it writes there
+                    before = path.read_bytes()
+                    if backups_dir is not None:
+                        Path(backups_dir).mkdir(parents=True, exist_ok=True)
+                        (Path(backups_dir) / f"{f}.{path.name}.{stamp}").write_bytes(before)
+                    rel = path.relative_to(game / f).as_posix()
+                    as_built = _record.unchanged(game / f, rel)
+                    whole, _clashes = join_lists([parse_manifest(before.decode("utf-8-sig")), rows], kind)
+                    fsutil.atomic_write_text(path, serialize_manifest(whole), newline="\n")
+                    if as_built:
+                        _record.accept(game / f, rel)
+            except (OSError, ValueError, fsutil.FileLockTimeout) as e:
+                out(f"  !! '{f}' did not get the songs {', '.join(str(e['id']) for e in lacks)}, so rooms in other mods may "
+                    f"be silent: {e}. Deploy again.")
+                continue
+            changed.append(f)
+            out(f"  songs {', '.join(str(e['id']) for e in lacks)} -> the list of '{f}'"
+                + (", which is the one that the game reads" if f == where[0] else ""))
+    return changed
+
+
+_CURE = ("Deploy both again with this version of the kit: the song of a room ([music] file) has the room's number now. One "
+         "that you added yourself needs another number (`audio-import --new-song --id N`).")
+
+
+def _drop_copies(game: Path, folders, rows) -> None:
+    """Delete the ``.akb.bytes`` that the game wrote beside the audio of added songs (SoundLoaderResources.TryOpeningOgg).
+    With PriorityToOGG = 0, which is how Memoria comes, it takes such a copy from any mod folder before it looks for an .ogg."""
+    for e in rows:
+        for f in folders:
+            ogg = _audio(game / f, e)
+            if ogg.is_file():
+                with contextlib.suppress(OSError):         # the game has it open: it is as it was
+                    ogg.with_name(ogg.stem + ".akb.bytes").unlink(missing_ok=True)
+
+
+def _same_file(game: Path, where, added) -> list:
+    """``[(number, folder, other folder)]`` of the added songs whose audio has one name in two folders and is not the same.
+    The game takes the higher folder's for both. A room's own song goes with its room, of which the game shows one too."""
+    seen, out = {}, []
+    for f in where:
+        for e in added[f]:
+            if room_of(e) is not None or not (at := _audio(game / f, e)).is_file():
+                continue
+            first, theirs = seen.setdefault(e["resource_id"], (f, at))
+            if first != f and theirs.read_bytes() != at.read_bytes():
+                out.append((e["id"], first, f))
+    return out

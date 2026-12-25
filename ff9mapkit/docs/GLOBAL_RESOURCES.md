@@ -16,6 +16,8 @@
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
 | Battles (`scene_id`) | 0–964 real · your own: the bands of the field ids, and no number that a field has | `campaignbattles.py` (`free_number`) | a campaign's new battle: the second half of its block of ids; else by hand | static reg |
 | Battle maps (`BBG_B<n>`) | 1–177 real · 178–999 your own | `campaignbattles.py` (`free_map`), `battle/build.py` (`_REAL_BBG_MAX`) | a campaign's new battle: by the names of the campaign and the battle; else by hand | file name |
+| Songs | 0–136 real · 1000+ added by hand (`audio-import --new-song`) · a room's own (`[music] file`): its field id, or 10000 + the id for a real field's | `sound.py` (`room_song`, `MINT_ID_BASE`) | by the room; by hand the first free one in that mod folder | static reg: the game reads ONE list, that of the highest folder that has one, so a deploy writes every mod's songs into it |
+| Models (`[[mint]] id`) | 0–5511 real · 6000–32767 your own | `models/mint.py` (`MINT_BAND_START`) | by hand; the checks compare the numbers and names of all campaigns of a hub | static reg |
 | Text block (mesId) | default = the field's own id (a fork keeps its donor's block) | `build.py` (`default_text_block`) | per-field, auto-registered | static reg |
 | Text blocks of a journey's campaigns | the rooms' own ids; rooms of one campaign on one block share the lowest | `campaign.py` (`_own_text_blocks`) | assigned at build, whatever the rooms' files say | static reg |
 | TXID (per line) | 500+ | `content/text.py:23` | per-field, `base+i` | static reg |

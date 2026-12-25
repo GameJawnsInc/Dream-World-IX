@@ -436,6 +436,18 @@ A new battle gets a free number, and the command prints the lines that start it 
 
 A kit up to 1.0.0b24 passes over the row and builds the campaign without its battles.
 
+### 3.5 Songs and models of its own
+
+A song (`[music] file`) and a model (`[[mint]]`) are said in the room that uses them, so they go wherever the room goes. `campaign.toml` has no row for them.
+
+**A room's song has the room's number.** There is nothing to number and nothing that can meet. The game reads only one list of songs, that of the highest mod folder that has one. So a deploy adds the campaign's songs to that list, and the other mods' songs to the campaign's own. It only adds lines, and it says so.
+
+**The number of a model is yours to type.** Two different models can't have one number or one name in the same game: the checks and the deploy of a hub refuse it, and name both rooms. The very same model in two rooms or two campaigns is fine.
+
+**What a command writes straight into a mod folder is not part of a campaign.** That is what `audio-import`, `model-mint` and `model-anim-new` do with `--deploy`. The next deploy of the campaign replaces the folder and takes it out, and says which it was. It is not in the zip for players either. Say `[music] file` or `[[mint]]` in a room instead. The checks and `pack` name a song that a room asks for and that nothing brings.
+
+After an update from a kit up to 1.0.0b24, deploy every campaign that has songs of its own once more, and restart the game. Until then two of them may still have one number, and a deploy says so.
+
 ---
 
 ## 4. Flag + id allocation model

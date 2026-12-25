@@ -4892,6 +4892,7 @@ def _cmd_audio_import(args: argparse.Namespace) -> int:
     """Import a custom music/SFX track: transcode to Ogg Vorbis + drop it as a loose override of an existing
     id (DLL-free). Sets Memoria.ini PriorityToOGG=1 so the OGG wins over the bundled AKB."""
     import os
+    from pathlib import Path
     from . import sound as S
     if not args.deploy:
         print("audio-import needs --deploy MODFOLDER (where to write the override)", file=sys.stderr)
@@ -4913,6 +4914,13 @@ def _cmd_audio_import(args: argparse.Namespace) -> int:
         print(f"  ogg:      {res['path']}")
         print(f"  manifest: {res['manifest']}")
         print(f"  PLAY IT in a field:  [music] song = {res['song_id']}   (or .eb RunSoundCode(0, {res['song_id']}))")
+        print(f"  It is in this one mod folder only. A song that belongs to a room of a campaign goes into the room instead "
+              f"([music] file = \"...\"): it is then built, installed and packed with it.")
+        mod = Path(args.deploy)
+        if (mod.parent / "Memoria.ini").is_file():
+            from .deploy import folder_order
+            order = folder_order(mod.parent)
+            S.share_lists(mod.parent, [*([] if mod.name in order else [mod.name]), *order])
     else:
         print(f"imported {args.kind} id {res['song_id']} = {res['resource_id']}")
         print(f"  wrote: {res['path']}")

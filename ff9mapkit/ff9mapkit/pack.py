@@ -180,7 +180,7 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     from . import stamp
     from .journey import MERGED_DESCRIPTION
     root = Path(mod_root)
-    warns = _battles_missing(root)
+    warns = [*_battles_missing(root), *_songs_missing(root)]
     md = root / "ModDescription.xml"
     if md.is_file() and MERGED_DESCRIPTION in md.read_text(encoding="utf-8-sig", errors="replace"):
         return warns                     # merged by an older kit, it carries one campaign's record, which cannot match it
@@ -207,6 +207,13 @@ def _battles_missing(root) -> "list[str]":
             f"break off with an error while it loads. Give it a [[battle]] row in the campaign.toml of that room, or deploy it "
             f"into this folder, and pack again."
             for n, rooms in sorted(battles_missing(root).items())]
+
+
+def _songs_missing(root) -> "list[str]":
+    """The songs that rooms and battles of a mod ask for and that somebody who installs it would not have."""
+    from .deploy import songs_missing_warning
+    from .deploystack import songs_missing
+    return songs_missing_warning(songs_missing(root), "neither this mod nor the original game has").splitlines()
 
 
 def numbers_moved(mod_root, out_path, *, name=None) -> str:
@@ -287,12 +294,13 @@ def pack_mod(mod_root, out_path, *, name=None, tile_size=None) -> Path:
     it). ``name`` overrides the folder name INSIDE the zip — Memoria identifies a mod by that
     folder name (``Memoria.ini FolderNames``), so a campaign staged at the default ``dist/``
     should be packed with the real mod name, not shipped as a folder called ``dist``. Skips
-    ``*.bak`` and editor leftovers. Refuses a folder that is not a mod (:func:`require_mod_folder`).
+    ``*.bak``, editor leftovers and the game's own copies of songs. Refuses a folder that is not a mod (:func:`require_mod_folder`).
 
     ``tile_size`` (32 or 64) ships every forked room's background packed for a game set to that size
     (:mod:`scene.tilesize`), and the build record with it, so ``verify-build`` still knows the player's copy.
     The folder on disk is not changed.
     """
+    from . import stamp
     mod_root = Path(mod_root).resolve()
     if not mod_root.is_dir():
         raise FileNotFoundError(mod_root)
@@ -304,7 +312,7 @@ def pack_mod(mod_root, out_path, *, name=None, tile_size=None) -> Path:
     swapped = _converted_atlases(mod_root, tile_size) if tile_size else {}      # before the zip is opened, too
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(mod_root.rglob("*")):
-            if p.is_dir() or p.suffix in (".bak",) or p.name.endswith(".prefix.bak"):
+            if p.is_dir() or p.suffix in (".bak",) or p.name.endswith(".prefix.bak") or stamp.made_by_game(p):
                 continue
             arc = str(Path(top) / p.relative_to(mod_root))
             if p in swapped:

@@ -219,7 +219,7 @@ def build_revert_script(*, game, kit, backup_dir, stamp, mod_folder, fid, name, 
                  ".mes removed) + start-state CSVs + BattlePatch + TextPatch + ForkDonorPatch restored; ")
     gone_msg = f"{name} removed."
     back_msg = f"field {fid} is back as {mod_folder} had it before."
-    trees_msg = " (staged Models//Animations/ trees left inert on disk)"
+    trees_msg = " (staged Models//Animations/ trees and a [music] file's song left inert on disk)"
     return f'''#!/usr/bin/env python3
 import contextlib, hashlib, sys, shutil
 from pathlib import Path

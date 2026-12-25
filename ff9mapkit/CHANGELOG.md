@@ -113,6 +113,27 @@ Built and tested without the game. Nobody has tried it there yet.
   stood above that one in the game's mod list, your change did not show.
 - 1.0.0b24 passes over the new rows and builds the campaign without its battles.
 
+### Fixed — rooms played one another's songs
+
+Built and tested without the game. Nobody has heard it there yet.
+
+- **Every room with a track of its own (`[music] file`) now plays that one.** Each campaign, and each room deployed by
+  itself, counted its songs from 1000 up. Two campaigns in one mod folder, or two rooms, then had the same numbers, and the
+  one that came last was heard in both. Now a room's song has the number of the room.
+- **Campaigns in mod folders of their own keep their songs, too.** The game reads only the list of songs in the highest folder
+  that has one, so the rooms of the others were silent or played a wrong song. A deploy now writes the songs of all your mods
+  into that list. It only adds lines.
+- **A changed track is heard after the next deploy and a restart.** The game keeps a copy of each track beside it and went on
+  playing that one after a room was deployed again.
+- **A campaign no longer grows with every build.** Each build kept the songs of the last one and added them again: two songs
+  were six after the third, in the game and in the zip. What earlier builds left is taken out.
+- **Two different models with one number, or one name, are refused**, in one campaign and between the campaigns of a hub. One
+  of the two rooms showed the other's model, and no check said so. A deploy also compares with your other mods.
+- **The checks, the deploys and `pack` name a song that a room asks for by a number and that nothing brings.** A deploy also
+  says which song it takes out, if you had put one into its folder with `audio-import`
+  ([more](docs/CAMPAIGN_IMPORT.md#35-songs-and-models-of-its-own)).
+- **To repair what is in your game**, deploy each campaign and room with a track of its own once more, and restart the game.
+
 ### Added — a deploy switches its mod folder on
 
 Built and tested without the game. Nobody has tried it there yet.

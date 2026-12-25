@@ -118,8 +118,17 @@ def _rel(root: Path, p: Path) -> str:
     return p.relative_to(root).as_posix()
 
 
+_GAMES_COPY = ".akb.bytes"
+
+
+def made_by_game(path: Path) -> bool:
+    """Whether a file of an installed mod is the copy that the game makes of an added song when it first plays it
+    (SoundLoaderResources.TryOpeningOgg): in its own format, beside the ``.ogg``. It makes it anew when it is gone."""
+    return path.name.endswith(_GAMES_COPY) and path.with_name(path.name.removesuffix(_GAMES_COPY) + ".ogg").is_file()
+
+
 def content_digest(root) -> dict:
-    """``{relative path: digest}`` for every file under ``root`` except the kit's own metadata.
+    """``{relative path: digest}`` for every file under ``root`` except the kit's own metadata and what the game made itself.
 
     This is the half the first version left out. The resolution table answers "did a member's window move";
     it cannot answer "is what is installed still what the build produced". Nothing else can either --
@@ -129,7 +138,7 @@ def content_digest(root) -> dict:
     root = Path(root)
     out = {}
     for p in sorted(root.rglob("*")):
-        if not p.is_file() or p.name in _META_NAMES:
+        if not p.is_file() or p.name in _META_NAMES or made_by_game(p):
             continue
         h = hashlib.sha256()
         with open(p, "rb") as fh:
@@ -220,6 +229,25 @@ def verify(root) -> VerifyReport:
     rep.extra = sorted(set(actual) - set(recorded))
     rep.changed = sorted(k for k in set(recorded) & set(actual) if recorded[k] != actual[k])
     return rep
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:_DIGEST_CHARS]
+
+
+def unchanged(root, rel: str) -> bool:
+    """Whether the file ``rel`` of a mod folder is as the build that made the folder left it."""
+    f = Path(root) / rel
+    return f.is_file() and ((read(root) or {}).get("files") or {}).get(rel) == _digest(f)
+
+
+def accept(root, rel: str) -> None:
+    """Take a change that the kit itself made to one file of an installed mod into the folder's record, so that
+    :func:`verify` goes on finding what somebody else changed."""
+    stamp = read(root)
+    if stamp and stamp.get("files"):
+        stamp["files"][rel] = _digest(Path(root) / rel)
+        write(root, stamp)
 
 
 def _parsed(text) -> "dict | None":

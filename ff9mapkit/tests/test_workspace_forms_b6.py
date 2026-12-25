@@ -307,7 +307,7 @@ def test_every_file_field_is_one_the_build_reads_beside_the_toml():
 def test_the_build_reads_music_and_portrait_files_beside_the_toml(tmp_path):
     from ff9mapkit.content import music, portrait
     with pytest.raises(FileNotFoundError, match=re.escape(str(tmp_path / "theme.ogg"))):
-        music.mint_field_theme({"file": "theme.ogg"}, tmp_path, tmp_path / "mod")
+        music.mint_field_theme({"file": "theme.ogg"}, tmp_path, tmp_path / "mod", field_id=4100)
     with pytest.raises(portrait.PortraitError) as e:
         portrait.load_portrait("face.png", base_dir=tmp_path)
     assert str(tmp_path / "face.png") in str(e.value)
@@ -601,7 +601,7 @@ def test_the_build_reads_a_shared_file_above_the_member(tmp_path, monkeypatch):
     (camp / "music" / "theme.ogg").write_bytes(b"x")
     minted = []                                         # mint_song needs the install + ffmpeg: record instead
     monkeypatch.setattr(sound, "mint_song", lambda f, *a, **kw: minted.append(Path(f).resolve()) or {})
-    music.mint_field_theme({"file": "../music/theme.ogg"}, member, tmp_path / "mod")
+    music.mint_field_theme({"file": "../music/theme.ogg"}, member, tmp_path / "mod", field_id=4100)
     assert minted == [(camp / "music" / "theme.ogg").resolve()]
     (camp / "art").mkdir()
     Image.new("RGBA", (132, 190)).save(camp / "art" / "face.png")

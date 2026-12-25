@@ -150,12 +150,12 @@ def test_mint_field_theme_mints_when_file_set(tmp_path, monkeypatch):
 
     def fake_mint(f, mod_root, **kw):
         called.update(f=str(f), mod_root=str(mod_root), kw=kw)
-        return {"song_id": 1000, "resource_id": "Sounds01/BGM_/custom1000"}
+        return {"song_id": kw["new_id"], "resource_id": kw["resource_id"]}
 
     monkeypatch.setattr(S, "mint_song", fake_mint)                 # content.music calls sound.mint_song
     (tmp_path / "theme.ogg").write_bytes(b"x")
-    r = M.mint_field_theme({"file": "theme.ogg", "loop_start": 5}, tmp_path, tmp_path / "mod")
-    assert r["song_id"] == 1000
+    r = M.mint_field_theme({"file": "theme.ogg", "loop_start": 5}, tmp_path, tmp_path / "mod", field_id=4100)
+    assert r == {"song_id": 4100, "resource_id": "Sounds01/BGM_/field4100"}        # the room's number, whatever else is there
     assert called["kw"]["loop_start"] == 5 and called["kw"]["set_priority"] is False   # build never touches the ini
     assert called["f"].endswith("theme.ogg")                       # resolved relative to the field.toml dir
 
@@ -163,12 +163,12 @@ def test_mint_field_theme_mints_when_file_set(tmp_path, monkeypatch):
 def test_mint_field_theme_noop_when_no_file_or_song_set(monkeypatch):
     from ff9mapkit.content import music as M
     monkeypatch.setattr(S, "mint_song", lambda *a, **k: pytest.fail("should not mint"))
-    assert M.mint_field_theme(None, ".", ".") is None
-    assert M.mint_field_theme({"song": 9}, ".", ".") is None       # a plain swap, no custom file
-    assert M.mint_field_theme({"file": "x", "song": 9}, ".", ".") is None   # explicit song wins -> skip
+    assert M.mint_field_theme(None, ".", ".", field_id=4100) is None
+    assert M.mint_field_theme({"song": 9}, ".", ".", field_id=4100) is None       # a plain swap, no custom file
+    assert M.mint_field_theme({"file": "x", "song": 9}, ".", ".", field_id=4100) is None   # explicit song wins -> skip
 
 
 def test_mint_field_theme_missing_file_raises(tmp_path):
     from ff9mapkit.content import music as M
     with pytest.raises(FileNotFoundError):
-        M.mint_field_theme({"file": "nope.ogg"}, tmp_path, tmp_path / "mod")
+        M.mint_field_theme({"file": "nope.ogg"}, tmp_path, tmp_path / "mod", field_id=4100)

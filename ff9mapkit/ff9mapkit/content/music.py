@@ -142,22 +142,30 @@ def replace_field_music(eb_bytes, new_song: int, *, old_song: int | None = None)
     return bytes(buf), n, old_song
 
 
-def mint_field_theme(music_cfg, base_dir, mod_root, *, game=None):
-    """If ``[music]`` declares a custom ``file`` (and no explicit ``song``), MINT a new song id + deploy the
-    OGG into ``mod_root`` (:func:`ff9mapkit.sound.mint_song`, DLL-free) and return the mint result dict; else
-    ``None``. The caller then wires ``music['song'] = result['song_id']`` so the field's ``.eb`` plays it. A
-    minted new id needs no ``PriorityToOGG`` (no bundled ``.akb`` to lose to), so this does NOT touch the
+def has_own_song(music_cfg) -> bool:
+    """Whether ``[music]`` brings a track of the room's own: a ``file``, and no ``song``, which would win."""
+    cfg = music_cfg if isinstance(music_cfg, dict) else {}
+    return bool(cfg.get("file")) and cfg.get("song") is None
+
+
+def mint_field_theme(music_cfg, base_dir, mod_root, *, field_id, game=None):
+    """If ``[music]`` declares a custom ``file`` (and no explicit ``song``), add it to the game's songs under the number
+    that belongs to the room (:func:`ff9mapkit.sound.room_song`), deploy the OGG into ``mod_root``
+    (:func:`ff9mapkit.sound.mint_song`, DLL-free) and return the mint result dict; else ``None``. The caller then wires
+    ``music['song'] = result['song_id']`` so the field's ``.eb`` plays it. A build into a folder that has the song already
+    replaces its audio. A minted id needs no ``PriorityToOGG`` (no bundled ``.akb`` to lose to), so this does NOT touch the
     game ini. Needs the FF9 install (reads the stock manifest to extend) + ffmpeg. Raises FileNotFoundError
     on a missing file (relative to the field.toml dir)."""
     from pathlib import Path
-    cfg = music_cfg or {}
-    if not cfg.get("file") or cfg.get("song") is not None:
+    if not has_own_song(music_cfg):
         return None
+    cfg = music_cfg
     f = Path(cfg["file"])
     if not f.is_absolute():
         f = Path(base_dir) / f
     if not f.exists():
         raise FileNotFoundError(f"{f} not found")
     from .. import sound
-    return sound.mint_song(f, mod_root, kind="music", loop_start=cfg.get("loop_start"),
-                           loop_end=cfg.get("loop_end"), set_priority=False, game=game)
+    row = sound.room_song(field_id)
+    return sound.mint_song(f, mod_root, kind="music", new_id=row["id"], resource_id=row["resource_id"],
+                           loop_start=cfg.get("loop_start"), loop_end=cfg.get("loop_end"), set_priority=False, game=game)

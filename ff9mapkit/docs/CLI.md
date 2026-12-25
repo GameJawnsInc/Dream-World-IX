@@ -329,7 +329,7 @@ encounter, environment, marker, and minimap commands are stock-engine)*
 
 | command | what it does |
 |---|---|
-| `audio-import <audio>` | Import a custom music/SFX track (any common format, transcoded to Ogg Vorbis): replace an id or mint a new one — DLL-free. |
+| `audio-import <audio>` | Import a custom music/SFX track (any common format, transcoded to Ogg Vorbis): replace an id or mint a new one — DLL-free. It goes into one mod folder; the song of a campaign's room is `[music] file` in that room ([more](CAMPAIGN_IMPORT.md#35-songs-and-models-of-its-own)). |
 | `music-list` / `sfx-list` | List song/SFX id → ResourceID (what `audio-import` replaces). |
 
 **Multiplayer** *(experimental; needs the engine bundle's netsync patches)*

@@ -613,6 +613,11 @@ class Joined:
         self._ways = RoomWays(self._plans) if ways is None else ways
 
     @cached_property
+    def songs(self) -> set:
+        """The numbers of the songs that the rooms of its other campaigns bring, and the hub's room."""
+        return _songs_of(self._manifest, self._plans)
+
+    @cached_property
     def flag_names(self) -> dict:
         """``{name: index}`` of the file's own ``[[flag]]`` table."""
         return manifest_flag_names(self._manifest)
@@ -808,6 +813,22 @@ def _numbers_of(plans: dict) -> set:
     """The numbers of the battles that these campaigns bring."""
     from .campaignbattles import numbers
     return {n for plan in plans.values() for n in numbers(plan)}
+
+
+def _hub_tables(manifest: JourneyManifest) -> "dict | None":
+    """The tables of the room that is the hub, None where there is none or it can't be read."""
+    try:
+        return _campaign.load_room(manifest.hub_room) if manifest.hub_room is not None else None
+    except _campaign._ROOM_ERRORS:
+        return None
+
+
+def _songs_of(manifest: JourneyManifest, plans: dict) -> set:
+    """The numbers of the songs that the rooms of these campaigns bring, and the hub's room."""
+    from .campaignassets import own_songs
+    rooms = [(m.new_id, raw) for plan in plans.values() if plan.root is not None
+             for _i, m, raw in _campaign._member_tomls(plan, plan.root)]
+    return own_songs([*rooms, (manifest.hub.get("id"), _hub_tables(manifest) or {})])
 
 
 def battles_beside_hub(room_toml) -> set:
@@ -1666,6 +1687,12 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     hub = (manifest.hub.get("id"), "the hub") if isinstance(manifest.hub.get("id"), int) else None
     errors.extend(_battles.shared(plain, hub))
 
+    # (d2c) ... and for the models that the rooms bring
+    from . import campaignassets as _assets
+    table = _hub_tables(manifest)
+    errors.extend(_assets.shared_models({f: _campaign.rooms_for_models(plan, cdir) for f, (plan, cdir) in plans.items()},
+                                        {"the hub's room": (table, manifest.hub_room.parent)} if table else None))
+
     # (d3) ... and for the folder in the game: a deploy replaces a campaign's whole folder, so it refuses two in one
     for mod, folders in shared_folders(manifest, plans).items() if not one_folder else ():
         warnings.append(f"campaigns {', '.join(map(repr, folders))} have the same mod_folder, {mod!r}. A deploy replaces a "
@@ -1862,6 +1889,8 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
         warnings.append(f"{what} starts battle {n} ({said[0][1]}), but neither the original game nor a campaign of this file "
                         f"has it, and {_battles.BREAKS}. Give it a [[battle]] row in the campaign.toml of one of the "
                         f"stories: the whole game can use it then.")
+    from .campaignassets import songs_not_brought
+    warnings += songs_not_brought({what: raw}, _songs_of(manifest, _readable_plans(manifest)))
     into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
     for w in _ways(raw):
         if w.dest in into:
@@ -3804,6 +3833,7 @@ MERGED_DESCRIPTION = "Merged journey (single folder) by ff9mapkit"
 #: The files the game reads for ONE room: its background, script, map settings, animations and dialogue.
 _ROOM_FILES = re.compile(r"/(fieldmaps|mapconfigdata|eventanimation|eventbinary/field|text/[^/]+/field)/")
 _BATTLE_FILES = re.compile(r"/(battlemap/(battlescene|battlemodel|battleinfo)|eventbinary/battle|text/[^/]+/battle)/")
+_SONG_FILES = re.compile(r"/sounds/.*/(custom|field)\d+\.ogg$")                  # one that was added, not one of the game's
 
 
 def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
@@ -3812,8 +3842,9 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     disjointness across every campaign (the namespace job; the text blocks are the rooms' own ids), so the
     per-field assets union with no clobber: ``StreamingAssets`` (FieldMaps, event scripts, ``<mesid>.mes`` text,
     mapconfig) is copied from each dist into one tree. A room's or a battle's file that two dists hold with different
-    contents is refused (:class:`JourneyError`), because one of the two would get the other's. Two tables of the whole game (the
-    shops of two campaigns) become one with the rows of both. Of a row that both have, and of any other such file, the
+    contents is refused (:class:`JourneyError`), because one of the two would get the other's, and so are two songs or two
+    models with one number. Two tables of the whole game (the shops of two campaigns, the lists of songs) become one with the
+    rows of both. Of a row that both have, and of any other such file, the
     last dist's is used and ``replaced`` names it.
 
     The root ``DictionaryPatch.txt`` + ``BattlePatch.txt`` are
@@ -3825,8 +3856,10 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     summary dict."""
     import shutil  # noqa: PLC0415
 
+    from . import campaignassets as _assets
     from . import stamp as _stamp
     from .content.itemdata import join_tables
+    from .sound import join_files
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -3834,6 +3867,9 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     dirs = [Path(d) for d in dist_dirs]
     entry = Path(entry_dist) if entry_dist is not None else None
     ordered = [d for d in dirs if d != entry] + ([entry] if entry in dirs else [])   # entry LAST -> its CSVs win
+    if wrong := _assets.clashes([m._replace(where=d.parent.name if d.name == "dist" else d.name) for d in ordered
+                                 for m in _assets.built_models(d).values()]):
+        raise JourneyError(" ".join(wrong) + " Nothing was installed.")
     # ANY root "*Patch.txt" is an ADDITIVE Memoria patch read per-folder (DictionaryPatch / BattlePatch /
     # TextPatch / ForkDonorPatch -- the fork-fidelity donor map for Dante's off-mesh exemption etc.) -> they MUST
     # be CONCATENATED, not last-wins-copied, or every non-entry campaign's directives are lost. The pattern auto-
@@ -3850,13 +3886,22 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
         first, theirs = copied.get(name.lower(), (None, None))
         data = src.read_bytes()
         if theirs and not name.startswith(".") and theirs.read_bytes() != data:
-            of = next((w for w, files in (("room", _ROOM_FILES), ("battle", _BATTLE_FILES))
+            of = next((w for w, files in (("room", _ROOM_FILES), ("battle", _BATTLE_FILES), ("song", _SONG_FILES))
                        if files.search("/" + name.lower())), None)
             if of:
                 raise JourneyError(f"{first} and {whose} both ship {name}, and the two differ: in one mod folder a {of} "
                                    f"of one would get the other's. Nothing was installed. If no {of} uses that file any "
                                    f"more, an earlier build left it: delete their dist folders and deploy again.")
-            data, clash = join_tables(theirs.read_bytes(), data, rel.name) or (data, None)
+            if (joined := join_files(theirs.read_bytes(), data, rel.name)) is not None:
+                data, twice = joined
+                if twice:
+                    raise JourneyError(f"{first} and {whose} both have a song with the number {twice[0]}, and they are two "
+                                       f"songs: in one mod folder the rooms of both would play one of them. Nothing was "
+                                       f"installed. Give the one that was added by hand another number (`audio-import "
+                                       f"--new-song --id N`), and use that in its room.")
+                clash = []
+            else:
+                data, clash = join_tables(theirs.read_bytes(), data, rel.name) or (data, None)
             if clash is None or clash:
                 replaced.append((name + (f" (id {', '.join(map(str, clash))})" if clash else ""), first, whose))
         dst = out / rel

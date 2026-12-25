@@ -87,6 +87,43 @@ def _wiped_regs_warning(lost: list, dist_word: str = "built dist") -> str:
             f"snapshot. Dropped:\n" + "\n".join(f"       {ln}" for ln in lost))
 
 
+def _songs_wiped(live_root, dist_root) -> str:
+    """The warning for the songs that a wholesale replace of ``live_root`` takes out and ``dist_root`` does not have: those
+    that somebody added there by hand. A room's own song goes with its room. ``""`` = none."""
+    from . import sound
+    gone = [f"{kind.replace('music', 'song').replace('sfx', 'sound')} {e['id']}" for kind in sound.MINT_ID_BASE
+            for have in [{e["id"] for e in sound.songs_at(dist_root, kind)}] for e in sound.songs_at(live_root, kind)
+            if e["id"] not in have and sound.room_of(e) is None
+            and (Path(live_root) / sound.override_rel_path(e["resource_id"])).is_file()]
+    return (f"This deploy replaces the whole folder and takes {', '.join(gone)} out of it. If you put that there with "
+            f"`audio-import`, give it to the room that plays it: [music] file = \"...\". If it is the song of a room that an "
+            f"older version of the kit built, there is nothing to do: it has the room's number now." if gone else "")
+
+
+def _song_and_model_warnings(game, folder, root, order) -> list:
+    """What a deploy of the built mod at ``root`` says of its models and songs, beside the other folders of the list: a
+    model whose number is another one's there, and a song that is asked for and that nothing brings."""
+    out = [DS.model_id_collision_warning(
+        DS.check_model_id_collisions(game, folder, DS.model_ids_at(root), folder_names=order, root=root), folder)]
+    return [w for w in (*out, songs_missing_warning(DS.songs_missing(root, game, order))) if w]
+
+
+def songs_missing_warning(missing: dict, there: str = "neither this mod nor another one in the game's list has") -> str:
+    """What is said of :func:`ff9mapkit.deploystack.songs_missing`; ``""`` for none."""
+    return "\n".join(f"{', '.join(who[:3])}{f' and {len(who) - 3} more' if len(who) > 3 else ''} "
+                     f"{'plays' if len(who) == 1 else 'play'} {'song' if kind == 'music' else 'sound'} {n}, which {there}: it "
+                     f"would be silent there. For a song that belongs to a room, say [music] file = \"...\" in it."
+                     for (kind, n), who in sorted(missing.items()))
+
+
+def share_songs(game, folders, listed, *, backups_dir, stamp, out) -> None:
+    """After a deploy into ``folders``: the song lists of the game's mods (:func:`ff9mapkit.sound.share_lists`). ``listed`` =
+    what the deploy did to the mod list. A folder that is not in it yet counts as the highest, where it will be put."""
+    from .sound import share_lists
+    order = list(listed.after.names)
+    share_lists(game, [*(f for f in folders if f not in order), *order], backups_dir=backups_dir, stamp=stamp, out=out)
+
+
 # Start-state learn lists (a FILE SET) read highest-priority-wins -> promoted alongside the start CSVs.
 _PRESET_STEMS = {"Zidane", "Vivi", "Garnet", "Steiner", "Freya", "Quina", "Eiko", "Amarant", "Cinna1",
                  "Cinna2", "Marcus1", "Marcus2", "Blank1", "Blank2", "Beatrix1", "Beatrix2", "StageZidane",
@@ -503,7 +540,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     twarn = DS.text_shadow_warning(
         DS.check_text_block_shadows(game, mod_folder, _dist_blocks, lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(dist_root)), mod_folder)
-    for w in (twarn, DS.tile_size_warning(game, dist_root), DS.other_battle_maps(game, mod_folder, dist_root, order, same=same)):
+    for w in (twarn, DS.tile_size_warning(game, dist_root), DS.other_battle_maps(game, mod_folder, dist_root, order, same=same),
+              *(_song_and_model_warnings(game, mod_folder, dist_root, order) if journey_step is None else ())):
         if w:
             out("\n  !! " + w)
 
@@ -562,6 +600,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
                                                   for name in (C.built_name(plan.root, m), *m.was)])
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost))
+            if _quiet := _songs_wiped(live_root, dist_root):
+                out("  !! " + _quiet)
             # LINK RECEIPT GUARD. A journey's cross-campaign doors exist ONLY as an edit to the installed .eb --
             # no dist carries them, because the destination is another campaign's id and only the journey knows
             # it. The wholesale replace below therefore REVERTS them, silently, and the fast loop (iterate on one
@@ -614,6 +654,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     if journey_step is None:
         listed, unlist = _switch_on(game, [mod_folder], leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
         _write_revert()
+        share_songs(game, [mod_folder], listed, backups_dir=backups_dir, stamp=stamp, out=out)
 
     # (5) New-Game wiring: retarget the SHARED field-70 override -> the entry id, RECREATING it from stock
     #     when the wholesale replace above just wiped it (the standing trap, closed at its call site).
@@ -837,7 +878,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         twarn = DS.text_shadow_warning(
             DS.check_text_block_shadows(game, folder, _dist_blocks, lang=None, folder_names=order,
                                         verbatim_blocks=DS.fork_donor_blocks_at(dist_root)), folder)
-        for w in (twarn, DS.tile_size_warning(game, dist_root)):
+        for w in (twarn, DS.tile_size_warning(game, dist_root), *_song_and_model_warnings(game, folder, dist_root, order)):
             if w:
                 out("\n  !! " + w)
 
@@ -860,6 +901,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
                                 f"single-field install OWNS its folder and replaces it wholesale. Install into a "
                                 f"dedicated folder (the default), or pass allow_drop to replace anyway.")
                             return report
+                    if _quiet := _songs_wiped(live_root, dist_root):
+                        out("\n  !! " + _quiet)
 
                 # --- snapshot, install, revert ---
                 snap = None
@@ -900,6 +943,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
     out(f"installed -> {live_root}  (field {proj.id} '{proj.name}')")
     report["applied"] = True
     listed, unlist = _switch_on(game, [folder], leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
+    share_songs(game, [folder], listed, backups_dir=backups_dir, stamp=stamp, out=out)
     if unlist:
         rev.write_text(rev.read_text(encoding="utf-8") + unlist, encoding="utf-8", newline="\n")
 
@@ -1393,6 +1437,10 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     if unlist:
         captured.append(_unlist_script(unlist, reverts_dir))
         _flush()
+    share_songs(game, folders, listed, backups_dir=backups_dir, stamp=stamp, out=out)
+    for f in folders:                                     # (only now is every folder of the journey as it stays)
+        for w in _song_and_model_warnings(game, f, Path(game) / f, order):
+            out("\n  !! " + w)
 
     # (5) OPTIONALLY point New Game at this journey -- into the SAME dedicated hub folder. SINGLE-OWNER, opt-in.
     if target is not None:
@@ -1582,7 +1630,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
                                     lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(merged)), folder)
     for w in (nwarn, iwarn, twarn, DS.tile_size_warning(game, merged),
-              DS.other_battle_maps(game, folder, merged, order, same=same)):
+              DS.other_battle_maps(game, folder, merged, order, same=same),
+              *_song_and_model_warnings(game, folder, merged, order)):
         if w:
             out("\n  !! " + w)
     if (nwarn or iwarn) and not allow_collision:
@@ -1634,6 +1683,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
             #                                                                            (the snapshot brings it back)
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost, "merged dist"))
+            if _quiet := _songs_wiped(live_root, merged):
+                out("  !! " + _quiet)
             try:
                 new_game = _new_game_entry(live_root) if target is None else (None, {})
                 shutil.rmtree(live_root, ignore_errors=True)
@@ -1663,6 +1714,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     if unlist:
         captured.append(_unlist_script(unlist, reverts_dir))
         _flush()
+    share_songs(game, [folder], listed, backups_dir=backups_dir, stamp=stamp, out=out)
 
     # (5) OPTIONAL New Game -> the merged folder (single-owner).
     if target is not None:

@@ -34,6 +34,11 @@ game's, or takes in an existing `battle.toml`), puts it into the same build, che
 A battle that is only deployed by itself is missing from the zip and goes with the next whole-folder replace. A new one
 needs a relaunch. -> CAMPAIGN_IMPORT.md section 3.4.
 
+**A song or a model of its own is said in the room** (`[music] file`, `[[mint]]`). A room's song has the room's number; a
+model's is typed by hand, and the checks compare them. The game reads ONE list of songs, that of the highest mod folder
+that has one, and one number twice in it breaks all sound: only `sound.share_lists` and `sound.join_lists` put lists
+together. -> CAMPAIGN_IMPORT.md section 3.5.
+
 ## Journey assembly + the single-folder merge
 
 `new-hub` (a `journeys.toml` + the hub's room) · `lint-journey` (`--graph`) ·

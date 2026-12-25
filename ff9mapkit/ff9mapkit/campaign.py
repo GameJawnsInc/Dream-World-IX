@@ -1327,6 +1327,14 @@ def _member_tomls(plan: CampaignPlan, manifest_dir):
         yield i, m, raw
 
 
+def rooms_for_models(plan: CampaignPlan, manifest_dir, raws: "dict | None" = None) -> dict:
+    """``{name: (tables, the folder of its file)}`` of a campaign's rooms, as :mod:`ff9mapkit.campaignassets` takes them.
+    ``raws`` = ``{name: tables}``, when already read."""
+    if raws is None:
+        raws = {m.name: raw for _i, m, raw in _member_tomls(plan, manifest_dir)}
+    return {m.name: (raws[m.name], (Path(manifest_dir) / m.toml_rel).parent) for m in plan.members if raws.get(m.name)}
+
+
 def room_ways(plan: CampaignPlan) -> dict:
     """``{room: [Way]}``: every way out of a campaign's rooms that names the field it leads to, from the rooms' own files
     (:func:`ff9mapkit.idsites.ways`). Empty for a plan that is in no folder yet."""
@@ -1820,6 +1828,11 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     from . import campaignbattles as _battles      # (e6) the campaign's own battles, and those that its rooms start
     for said, into in zip(_battles.problems(plan, manifest_dir, member_raw, joined=joined, game=game), (errors, warnings)):
         into += said
+
+    from . import campaignassets as _assets        # (e7) two models on one number, and songs that nothing here brings
+    errors += _assets.clashes(_assets.models_of(rooms_for_models(plan, manifest_dir, member_raw)))
+    warnings += _assets.songs_not_brought(member_raw, _assets.own_songs(
+        [(m.new_id, member_raw.get(m.name) or {}) for m in plan.members]) | (joined.songs if joined else set()))
 
     for nm in plan.needs_export:                  # (f) artless members
         warnings.append(f"member {nm}: needs in-game art ([Export] Field=1) before a real build")

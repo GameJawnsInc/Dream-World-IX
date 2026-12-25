@@ -654,25 +654,62 @@ def battles_in(game_dir, folder_names: list | None = None) -> dict:
             if kind == "BattleScene"}
 
 
+def _room_scripts(root):
+    """``(a room's name, its built script)`` for the rooms of the mod at ``root``, each in one language."""
+    d = ModLayout(Path(root)).eventbinary_field_dir
+    for name, p in sorted({p.name: p for p in (d.rglob("*.eb.bytes") if d.is_dir() else ())}.items()):
+        yield re.sub(r"^EVT_", "", name[:-len(".eb.bytes")]), p.read_bytes()
+
+
 def battles_missing(root, game_dir=None, folder_names: list | None = None) -> dict:
     """``{battle number: [the name of a room, ...]}`` of the battles that the rooms of the mod at ``root`` start and that
     neither the mod nor the original game has; with ``game_dir``, nor another mod in the game's list. It reads the rooms'
     built scripts, so it also sees what a fork carries, and does not see a number that a script works out as it runs."""
     from . import catalog
     from .eventscan import scan_battle_numbers
-    d = ModLayout(Path(root)).eventbinary_field_dir
     have = {i for i, (kind, _name) in dictionary_ids_at(root).items() if kind == "BattleScene"}
     have |= set(battles_in(game_dir, folder_names)) if game_dir is not None else set()
     out: dict = {}
-    for name, p in sorted({p.name: p for p in (d.rglob("*.eb.bytes") if d.is_dir() else ())}.items()):   # one language
+    for room, script in _room_scripts(root):
         try:
-            numbers = scan_battle_numbers(p.read_bytes())
+            numbers = scan_battle_numbers(script)
         except Exception:                                    # noqa: BLE001 -- no script the kit can read: nothing to say
             continue
         for n in numbers:
             if n not in have and catalog.scene_name(n) is None:
-                out.setdefault(n, []).append(re.sub(r"^EVT_", "", name[:-len(".eb.bytes")]))
+                out.setdefault(n, []).append(room)
     return out
+
+
+def songs_played(root) -> dict:
+    """``{(kind, number): [who, ...]}`` of the songs and sounds with a number beyond the game's own that the mod at ``root``
+    plays: its rooms, by their built scripts, and its battles, by ``BattlePatch.txt``."""
+    from .sound import MINT_ID_BASE
+    from .soundcat import scan_field_sounds
+    out: dict = {}
+    for room, script in _room_scripts(root):
+        try:
+            for kind, n in scan_field_sounds(script):
+                if n >= MINT_ID_BASE.get(kind, n + 1):
+                    out.setdefault((kind, n), []).append(room)
+        except Exception:                                    # noqa: BLE001 -- no script the kit can read: nothing to say
+            continue
+    patch, battle = ModLayout(Path(root)).battle_patch, ""
+    for line in patch.read_text(encoding="utf-8-sig", errors="ignore").splitlines() if patch.is_file() else ():
+        key, _, value = (part.strip() for part in line.partition(":"))
+        battle = value if key == "Battle" else battle
+        if key == "Music" and value.isdigit() and int(value) >= MINT_ID_BASE["music"]:
+            out.setdefault(("music", int(value)), []).append(f"battle {battle}")
+    return out
+
+
+def songs_missing(root, game_dir=None, folder_names=()) -> dict:
+    """Those of :func:`songs_played` that the mod at ``root`` does not have; with ``game_dir``, nor another mod in the
+    game's list (``folder_names``)."""
+    from .sound import MINT_ID_BASE, songs_at
+    mods = [Path(root), *(Path(game_dir) / f for f in folder_names if game_dir is not None)]
+    have = {(kind, e["id"]) for kind in MINT_ID_BASE for mod in mods for e in songs_at(mod, kind)}
+    return {song: who for song, who in songs_played(root).items() if song not in have}
 
 
 def registered_field_ids(game_dir) -> set:
@@ -926,7 +963,8 @@ def model_ids_at(root) -> dict:
     return out
 
 
-def check_model_id_collisions(game_dir, target_folder: str, ids, folder_names: list | None = None) -> list:
+def check_model_id_collisions(game_dir, target_folder: str, ids, folder_names: list | None = None, *,
+                              root=None) -> list:
     """Do any minted GEO ``ids`` a deploy registers (its ``3DModel`` lines) into ``target_folder`` collide
     with a ``3DModel`` id ANOTHER live FolderNames folder already registers? (``FF9BattleDB.GEO`` is GLOBAL
     -> a shared id maps to ONE GEO name, so one side's placements load the WRONG model.) Returns a list of
@@ -934,8 +972,11 @@ def check_model_id_collisions(game_dir, target_folder: str, ids, folder_names: l
     ``Memoria.ini`` ``FolderNames`` (unless ``folder_names`` is passed), degrades to ``[]`` when unreadable,
     EXCLUDES the target folder (a redeploy replaces its own line in place), and checks only folders actually
     in the stack. 3DModel-vs-3DModel ONLY: a foreign ``FieldScene``/``BattleScene`` on the same number lives
-    in a different DB and is deliberately NOT flagged."""
+    in a different DB and is deliberately NOT flagged. ``root`` = the built mod that is deployed: a model that is the very
+    same in the other folder (the same room, deployed there before) is no collision either."""
+    from .campaignassets import built_models, same_model
     game_dir = Path(game_dir)
+    ours = built_models(root) if root is not None else {}
     order = folder_names
     if order is None:
         ini = game_dir / "Memoria.ini"
@@ -947,8 +988,9 @@ def check_model_id_collisions(game_dir, target_folder: str, ids, folder_names: l
     out: list = []
     for f in others:
         their = model_ids_at(game_dir / f)
+        made = built_models(game_dir / f) if ours and set(want) & set(their) else {}
         for i in want:
-            if i in their:
+            if i in their and not (i in ours and i in made and same_model(ours[i], made[i])):
                 out.append(ModelIdCollision(i, f, their[i]))
     return out
 

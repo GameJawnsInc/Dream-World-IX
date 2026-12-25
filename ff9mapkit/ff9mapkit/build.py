@@ -13575,18 +13575,18 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
     if pw:
         warnings.append(pw)
 
-    # [music] file = "theme.ogg" -- ship a CUSTOM field theme (not a swap of an existing track): MINT a new
-    # song id + deploy the OGG into the mod (DLL-free), then wire the field to play it via music.song =
-    # <minted id> (build_script/verbatim both read it). Runs BEFORE build_script. A minted new id needs NO
+    # [music] file = "theme.ogg" -- ship a CUSTOM field theme (not a swap of an existing track): add it to the songs under
+    # the room's number + deploy the OGG into the mod (DLL-free), then wire the field to play it via music.song =
+    # <that number> (build_script/verbatim both read it). Runs BEFORE build_script. A minted new id needs NO
     # PriorityToOGG (no bundled .akb to lose to), so we don't touch the game ini. Needs the FF9 install
     # (reads the stock manifest to extend) + ffmpeg.
     try:
-        _theme = _music.mint_field_theme(project.raw.get("music"), project.base_dir, layout.root)
+        _theme = _music.mint_field_theme(project.raw.get("music"), project.base_dir, layout.root, field_id=project.id)
     except Exception as e:                                # noqa: BLE001
         raise BuildError(f"[music] file: {e}")
     if _theme is not None:
         project.raw["music"]["song"] = _theme["song_id"]  # wire the field to the minted id
-        warnings.append(f"[music] file: minted song id {_theme['song_id']} -> {_theme['resource_id']}")
+        warnings.append(f"[music] file: this room's own track is song {_theme['song_id']} in the game")
 
     # BG-borrow (import mode): the DictionaryPatch points the BG lookup at a REAL base-game field
     # (areaID + borrow_bg mapid), so the engine renders that field's art + walkmesh + camera while
@@ -14820,6 +14820,42 @@ def _remove_leftover_battles(layout: ModLayout, last: "dict | None", now, regist
                 d.rmdir()
 
 
+def _remove_leftover_songs(layout: ModLayout, last: "dict | None", mine) -> list:
+    """Take the songs out of a build folder that no room has any more: of rooms that are gone, or that lost their
+    ``[music] file`` (``mine`` = the ids of the rooms that have one in this build), and the ones that older kits numbered from
+    1000 up, a new one for each build. Of those, one that something in this mod plays stays, since somebody may have added
+    it by hand. A list that has no added song left goes too: it would hide those of the mods below. Returns what to say."""
+    from . import sound
+    from .deploystack import songs_played
+    added, rooms = sound.songs_at(layout.root), {m.get("id") for m in (last or {}).get("members", [])}
+    if last is None or not added:
+        return []
+    played, gone, nameless = None, [], []
+    for e in added:
+        room = sound.room_of(e)
+        if room is not None and room in rooms and room not in mine:
+            gone.append(e)
+        elif room is None and e["resource_id"] == f"Sounds01/BGM_/custom{e['id']}":
+            played = songs_played(layout.root) if played is None else played
+            if ("music", e["id"]) not in played:
+                nameless.append(e)
+    if not (out := [*gone, *nameless]):
+        return []
+    for e in out:
+        ogg = layout.root / sound.override_rel_path(e["resource_id"])
+        for f in (ogg, ogg.with_name(ogg.stem + ".akb.bytes")):
+            f.unlink(missing_ok=True)
+    path = sound.manifest_override_path(layout.root)
+    ids = {e["id"] for e in out}
+    if left := [e for e in added if e["id"] not in ids]:
+        stock = [e for e in sound.parse_manifest(path.read_text(encoding="utf-8")) if e["id"] < sound.MINT_ID_BASE["music"]]
+        path.write_text(sound.serialize_manifest([*stock, *left]), encoding="utf-8", newline="\n")
+    else:
+        path.unlink()
+    return ([f"took out song{'s'[:len(nameless) != 1]} {', '.join(str(e['id']) for e in nameless)}, which nothing in this mod "
+             f"plays: earlier builds left {'it' if len(nameless) == 1 else 'them'}"] if nameless else [])
+
+
 def _remove_leftovers(layout: ModLayout, last: "dict | None", projects) -> None:
     """Delete the files that the LAST build of this folder (``last``, its stamp) made for a room or a dialogue block
     this one no longer has. The game finds a room's files by NAME and its dialogue by number, registered or not: a room
@@ -15056,10 +15092,13 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
         "</Mod>\n",
         encoding="utf-8", newline="\n")
 
+    from . import sound as _sound
     _made = _stamp_battles(fights, layout)
     if not preserve_existing:                           # (a shipping folder holds other builds' rooms too)
         _remove_leftovers(layout, _last_stamp, projects)
         _remove_leftover_battles(layout, _last_stamp, _made, _new)
+        start_warnings += _remove_leftover_songs(layout, _last_stamp, {
+            p.id for p in projects if (p.raw.get("music") or {}).get("song") == _sound.room_song(p.id)["id"]})
 
     # LAST, so the stamp only ever describes a build that actually completed: an exception above leaves the
     # PREVIOUS stamp in place, and the next run diffs against the last good build rather than a phantom.

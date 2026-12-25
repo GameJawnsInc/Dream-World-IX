@@ -434,6 +434,15 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                   f"note: {MOD_FOLDER} had field {_p[4]} at id {FID}; this deploy replaces it with {name}. "
                   f"If {_p[4]} is another room you still want, give one of them another id and deploy it again.")
 
+    # [music] file: the room's own song has the room's number. Another song that somebody added under that number stays.
+    from . import sound as _snd
+    _song = next((e for e in _snd.songs_at(tl.root) if _snd.room_of(e) == FID), None)
+    _song_pre = next((e for e in _snd.songs_at(live.root) if _song and e["id"] == _song["id"]), None)
+    if _song_pre is not None and _snd.room_of(_song_pre) != FID:
+        _abort(f"!! song {_song['id']} is this room's own ([music] file), but {MOD_FOLDER} has another song under that number "
+               f"({_song_pre['resource_id']}). Give that one another number (`audio-import --new-song --id N`), or this room "
+               f"another id.")
+
     # Only a revert that acts on THIS game folder: the reverts dir is shared, and running another folder's undo
     # edits an install this deploy was not pointed at. Nor one of this very room in another mod folder: it stays there.
     prior = _revert.claim_prior_revert(OUT, FID, GAME, **_stays(FID, names, MOD_FOLDER))
@@ -589,37 +598,31 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                 shutil.copyfile(_af, live.face_atlas_dir / _af.name)
         print("  + Face Atlas override (custom menu portrait) -> RELAUNCH to apply (read at launch, not the menu reload)")
 
-    # [music] file = custom themes: ship the minted OGG(s) + the override MusicMetaData.txt (a NEW song id per
-    # theme). Merge the built manifest's custom (band >=1000) entries into any live override so successive
-    # deploys ACCUMULATE their themes. A minted new id needs no PriorityToOGG (no bundled .akb to lose to).
-    _src_sounds = tl.root / "StreamingAssets" / "Assets" / "Resources" / "Sounds"
-    if _src_sounds.is_dir():
-        shutil.copytree(_src_sounds, live.root / "StreamingAssets" / "Assets" / "Resources" / "Sounds",
-                        dirs_exist_ok=True)
-    _src_manifest = tl.root / "FF9_Data" / "EmbeddedAsset" / "Manifest" / "Sounds" / "MusicMetaData.txt"
-    if _src_manifest.is_file():
-        from . import sound as _snd
-        _live_manifest = live.root / "FF9_Data" / "EmbeddedAsset" / "Manifest" / "Sounds" / "MusicMetaData.txt"
-        _built = _snd.parse_manifest(_src_manifest.read_text(encoding="utf-8"))
+    # [music] file = the room's own track: ship its OGG, which is named after the room, and add its row to the folder's list
+    # of songs. Every other row stays, so successive deploys accumulate their songs. A minted id needs no PriorityToOGG (no
+    # bundled .akb to lose to). The undo leaves the song in place: no field plays it any more.
+    if _song:
+        _rel = _snd.override_rel_path(_song["resource_id"])
+        (live.root / _rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tl.root / _rel, live.root / _rel)
+        _live_manifest = _snd.manifest_override_path(live.root)
         _live_manifest.parent.mkdir(parents=True, exist_ok=True)   # the lock sidecar needs the dir too
         # LOCKED read->merge->write on <MusicMetaData.txt>.lock -- same lost-update class as the patch files:
-        # deploys ACCUMULATE their minted song ids by merging into the live manifest, so two concurrent music
+        # deploys ACCUMULATE their songs by merging into the live manifest, so two concurrent music
         # deploys into one folder can drop each other's new ids in the read-to-write window.
         try:
             with locked_sidecar(_live_manifest):
-                if _live_manifest.exists():               # merge: live (stock + prior mints) + this deploy's new ids
-                    _base = _snd.parse_manifest(_live_manifest.read_text(encoding="utf-8"))
-                    _have = {e["id"] for e in _base}
-                    _new = [e for e in _built if e["id"] >= _snd.MINT_ID_BASE["music"] and e["id"] not in _have]
-                    _text = _snd.serialize_manifest(_base + _new)
-                else:
-                    _text = _src_manifest.read_text(encoding="utf-8")
-                atomic_write_text(_live_manifest, _text, newline="\n")
+                _built = _snd.parse_manifest(_snd.manifest_override_path(tl.root).read_text(encoding="utf-8"))
+                _there = (_snd.parse_manifest(_live_manifest.read_text(encoding="utf-8"))
+                          if _live_manifest.exists() else [])
+                atomic_write_text(_live_manifest, _snd.serialize_manifest(_snd.join_lists([_there, _built])[0]),
+                                  newline="\n")
         except FileLockTimeout as _lke:
             _abort(f"!! {_lke}\n"
-                   f"!! NOT merging the music manifest {_live_manifest} -- the theme's song id(s) would stay "
+                   f"!! NOT merging the music manifest {_live_manifest} -- the theme's song id would stay "
                    f"unregistered. Re-run this deploy once the other writer finishes.")
-        print("  + custom [music] theme(s) -> RELAUNCH to register the new song id(s) + set MusicVolume > 0")
+        print(f"  = [music] song {_song['id']} (RELAUNCH to hear a changed track)" if _song_pre else
+              f"  + [music] song {_song['id']} -> RELAUNCH to register it + set MusicVolume > 0")
     mint_lines = info.get("mint_lines", [])
     # `3DModel <id> <NAME>` register a GEO id; `3DModelAnimation <key> <ANH_NAME>` register a custom anim (custom_battle_
     # anims). Drop stale registrations by the EXACT GEO id / anim key THIS deploy owns (carried in mint_lines) -- NEVER
@@ -1100,6 +1103,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     if listed.changes:
         print("\n".join([*_modlist.told(listed), _modlist.RESTART]))
     unlist = _modlist.undo_code(_modlist.record(listed, GAME, shared=True, fresh=fresh_folder) or listed_before, GAME, BK)
+    from .deploy import share_songs, songs_missing_warning
+    share_songs(GAME, [MOD_FOLDER], listed, backups_dir=BK, stamp=STAMP, out=print)
 
     # The generated revert script is authored by ff9mapkit.reverttmpl.build_revert_script (extracted so it is
     # unit-testable): every DATA value below is injected as a repr() literal, so a path/name can never break -- let
@@ -1177,6 +1182,14 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     except Exception as _ge:
         print(f"  (battle check unavailable -- fix it, a missing battle is now UNCHECKED: {_ge})")
 
+    try:                                                     # ... and a song that nothing in the game has is silence
+        from .deploystack import songs_missing
+        if _quiet := songs_missing_warning(songs_missing(tmp / "mod", GAME, [MOD_FOLDER, *listed.after.names]),
+                                           "no mod in the game's list has"):
+            print("\n  !! " + _quiet)
+    except Exception as _ge:
+        print(f"  (song check unavailable -- fix it, a missing song is now UNCHECKED: {_ge})")
+
     # 3DModel-id guard: a minted `3DModel <id>` this deploy registers (mint_lines) that another stacked
     # FolderNames folder ALSO registers collides in the GLOBAL FF9BattleDB.GEO -- a DIFFERENT DB from EventDB,
     # so the guard above cannot see it (and must not: the mint band 6000+ overlaps the field band 4000-9899, so
@@ -1186,7 +1199,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         from .deploystack import check_model_id_collisions, model_id_collision_warning
         _geo_ids = {int(i) for i in mint_ids}
         if _geo_ids:
-            _mw = model_id_collision_warning(check_model_id_collisions(GAME, MOD_FOLDER, _geo_ids), MOD_FOLDER)
+            _mw = model_id_collision_warning(check_model_id_collisions(GAME, MOD_FOLDER, _geo_ids, root=tmp / "mod"),
+                                             MOD_FOLDER)
             if _mw:
                 print(f"\n  !! {_mw}")
     except Exception as _ge:
