@@ -28,7 +28,8 @@ Built and tested without the game. Nobody has played it yet.
   keeps the old files beside the new ones. In the Workspace: **Make this hub a home…**. Rows with an `entry` still work
   as they did.
 - **Forked slices of the real game start anew at every pick**, unless you say otherwise. A `--verbatim` room runs on the
-  game's own story flags, and a save has one set of those.
+  game's own story flags, and a save has one set of those, which such a start clears. In a save with a normal game in it
+  the hub asks first. Stories made of your own rooms leave those flags alone, also when they start anew at every pick.
 - New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
   on the command line.
 

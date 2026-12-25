@@ -26,7 +26,8 @@ back when they come home. So a hub may stand anywhere, also in the middle of ano
 Stories never share their flags (:func:`ff9mapkit.journey._flag_windows`), so those stay where they are. What does not
 come apart is what the game keeps once per save: levels, items, gil, and who has ever joined. A slice of the real game
 runs on the GAME's flags, and those are one set for all: such a story starts from the beginning at every pick
-(``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`).
+(``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`). Nothing else ever clears those.
+Somebody who came to the hub out of a normal game would lose it, so there the hub asks first (:func:`pick_body`).
 
 The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, home's highest and the
 first story's next: a file gains stories at its end without moving the others. They are taken only by a file that has such stories
@@ -140,6 +141,7 @@ class Story:
     blurb: str = ""
     resume: bool = True              # False: every pick starts it from the beginning
     start_over: bool = True          # the menu offers to begin again
+    slice: bool = False              # its rooms are the real game's, whole, and run on the game's own story flags
     rooms: tuple = ()                # its rooms' field ids, as ranges: ((first, last), ...)
     card: Card = Card()
     clears: "Clears | None" = None   # what a start puts back to 0, so that a second one runs like the first
@@ -385,10 +387,16 @@ def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, f
               before: bytes = b"") -> bytes:
     """What the hub's menu does when the player picks ``story``. ``windows`` = :func:`pick_windows` for it, ``text_ids``
     = where each of them landed in the room's text, ``before`` as in :func:`begin_body`. It opens windows of its own, so
-    a menu has to dispatch it with :func:`ff9mapkit.content.choice.switch_on_choice`."""
+    a menu has to dispatch it with :func:`ff9mapkit.content.choice.switch_on_choice`.
+
+    A slice of the real game asks once more in a save that has a normal game in it. The ScenarioCounter tells: it is 0 for
+    a New Game that leads to the hub, and whoever comes home from a story has their own again."""
     def ask(name, bodies):
         return ask_body(windows[name], text_ids[name], bodies, window=window, flags=flags, actor=actor)
     begin = begin_body(story, before)
+    if "own_game" in windows:
+        begin = _region.if_else(_region.cond_truthy(_region.GLOB_UINT16, _startup.SCENARIO_BYTE),
+                                ask("own_game", [begin, b""]), begin)
     first_time = ask("begin", [begin, b""]) if "begin" in windows else begin
     if not story.resume:
         return first_time
@@ -415,6 +423,9 @@ WORDS = {
     "again": "Begin it again from the start?\nYour place in it is lost.\nItems and gil stay with you.",
     "yes": "Yes, start over",
     "no": "No",
+    "own_game": "This story is a part of the original game. If you play it in this save, your progress in the original game "
+                "is lost.",
+    "begin_anyway": "Begin anyway",
     "finished": " (finished)",
     "home": "Go home",
     "leave": "Go home now? You can come back to this place.",
@@ -438,6 +449,8 @@ def pick_windows(story: Story, words: dict) -> dict:
         out["continue"] = _window(story.name, words["continue"], *again, words["not_now"])
         if again:
             out["again"] = _window(words["again"], words["yes"], words["no"], default=1)
+    if story.slice:
+        out["own_game"] = _window(words["own_game"], words["begin_anyway"], words["not_now"], default=1)
     return out
 
 

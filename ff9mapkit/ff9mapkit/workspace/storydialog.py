@@ -73,7 +73,8 @@ class StoryDialog(QDialog):
         lay.setContentsMargins(0, 0, 0, 0)
         go_on = widgets.option(QCheckBox("Continue where the player left off"),
                                "The hub takes them back to the room they left. Without this every visit starts from the "
-                               "beginning, and clears what the save knows of the game's own story.", lay)
+                               "beginning" + (", and clears the original game's story flags, on which its rooms run. In a "
+                                              "save with a normal game in it the hub asks first." if start.slice else "."), lay)
         again = widgets.option(QCheckBox("Offer to start over"),
                                "The hub shows Start over beside Continue. Items and gil stay with the player. So do levels, "
                                "unless the first room sets them.",

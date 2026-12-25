@@ -29,7 +29,7 @@ def _flag(number, k=0) -> int:
 HIGHGALE = _story(1, name="Highgale", blurb="Two knights, one lift.",
                   card=home.Card(party=(FREYA, STEINER), scenario=300, flags=((_flag(1, 5), 1),), words=((1200, 77),)))
 VILLAGE = _story(2, name="Village", card=home.Card(party=(ZIDANE, VIVI, GARNET, CUSTOM)))
-DALI = _story(3, name="Dali", resume=False, card=home.Card(party=(ZIDANE, VIVI), scenario=2600),
+DALI = _story(3, name="Dali", resume=False, slice=True, card=home.Card(party=(ZIDANE, VIVI), scenario=2600),
               clears=home.Clears(spans=(home.GAME_FLAGS, (_flag(3), _flag(3, 99)))))
 
 
@@ -223,6 +223,33 @@ def test_a_slice_of_the_real_game_starts_fresh_every_time():
     assert home.GAME_FLAGS == (32, 1047 * 8 - 1)
 
 
+@pytest.mark.parametrize("goes_on", [False, True])
+def test_a_slice_asks_first_in_a_save_with_a_normal_game_in_it(goes_on):
+    """Its rooms run on the flags of that game, whether a start clears them or plays on with them."""
+    slice_ = _story(3, name="Dali", slice=True, resume=goes_on, blurb="The village of windmills.",
+                    clears=home.Clears(spans=(home.GAME_FLAGS,) * (not goes_on) + ((_flag(3), _flag(3, 99)),)))
+    g = Home(slice_, HIGHGALE)
+    g["Global.UInt16[0]"], g["Global.Bit[2090]"] = 6200, 1
+    kept = bytes(g.save)
+    g.enter(HUB, 0).pick("Dali", "Not now")
+    g.pick("Dali", "Begin", "Not now")
+    assert g.at == HUB and g.save[4:1047] == kept[4:1047]
+    assert "your progress in the original game is lost" in g.shown[-1][0]
+    assert home.pick_windows(slice_, home.WORDS)["own_game"]["default"] == 1          # the cursor stands on Not now
+    g.pick("Dali", "Begin", "Begin anyway")
+    assert (g.at, g.beat, g.flags(2090)) == (30300, 0, [int(goes_on)])
+    g.enter(30301, 2).enter(HUB)
+    assert g.beat == 6200
+    if goes_on:                                                         # it is under way: that was settled
+        assert g.pick("Dali", "Continue").at == 30301
+        g.enter(HUB).pick("Dali", "Start over", "Yes, start over", "Not now")
+        assert g.at == HUB and g.place(slice_)["room"] == 30301
+    else:
+        g.pick("Dali", "Begin", "Not now")
+    g.pick("Highgale", "Begin")                                         # a story of its own rooms has nothing to ask
+    assert g.at == 30100
+
+
 def test_a_story_played_without_its_hub():
     """The same rooms in a campaign that is installed alone: the start once per save, and nothing else."""
     g = Home(HIGHGALE, hub=False).new_game(30100)
@@ -339,7 +366,7 @@ def test_a_room_without_a_story_or_a_hub_gets_nothing():
     home.room_body(home.Place(HUB, (HIGHGALE,), HIGHGALE, first=True, adopt=True), 30100),
     home.room_body(home.Place(HUB, (HIGHGALE,), HIGHGALE), 30101),
     home.pick_body(HIGHGALE, home.pick_windows(HIGHGALE, home.WORDS), {"begin": 1, "continue": 2, "again": 3}),
-    home.pick_body(DALI, home.pick_windows(DALI, home.WORDS), {}),
+    home.pick_body(DALI, home.pick_windows(DALI, home.WORDS), {"own_game": 9}),
 ])
 def test_the_pieces_are_sound_scripts(body):
     head = bytearray(0x80)

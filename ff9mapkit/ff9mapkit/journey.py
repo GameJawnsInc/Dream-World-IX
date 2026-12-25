@@ -850,9 +850,9 @@ class Home:
 
     def _clears(self, j: Journey, story: _home.Story) -> _home.Clears:
         """What a run of story ``j`` leaves in the save: its campaigns' own flags, the numbers and saved tables that
-        their rooms name themselves, and for a slice of the real game the game's flags too. A flag that the file names
-        for all of its campaigns belongs to none of them, and stays. So does one among the campaigns' own that only the
-        rooms of another story name."""
+        their rooms name themselves, and for a slice of the real game that starts afresh the game's flags too. Rooms of
+        your own leave none there. A flag that the file names for all of its campaigns belongs to none of them, and stays.
+        So does one among the campaigns' own that only the rooms of another story name."""
         others = [f for f in self.plans if f not in j.campaigns]
         spans = [self.windows[f][:2] for f in j.campaigns]
         within = {b for lo, hi in spans for b in range(lo, hi + 1)}
@@ -869,7 +869,7 @@ class Home:
         mine = tables(j.campaigns)
         if mine:                                     # one that another story keeps too is no more this one's to empty
             mine -= tables(others)
-        return _home.Clears(tuple(spans if story.resume else [_home.GAME_FLAGS, *spans]),
+        return _home.Clears(tuple([_home.GAME_FLAGS, *spans] if story.slice and not story.resume else spans),
                             tuple(sorted(own - within - for_all)), tuple(sorted(mine)), tuple(sorted(keep)))
 
 
@@ -895,10 +895,11 @@ def _story(j: Journey, plans: dict, journey_flags=None) -> _home.Story:
     plan = plans[j.entry.campaign][0]
     card, _bad = _start.resolve_card(j.card, flag_names=_start_flag_names(j, plans, journey_flags),
                                      custom=lambda: _custom_characters(j, plans))
+    copied = _is_slice(j, plans)
     return _home.Story(
         number=j.number, id=j.id, name=j.name, blurb=j.card.blurb, card=card, start_over=j.card.start_over,
         entry=next((m.new_id for m in plan.members if m.name == j.entry.field), 0), entrance=j.entrance,
-        resume=j.card.resume if j.card.resume is not None else not _is_slice(j, plans),
+        resume=j.card.resume if j.card.resume is not None else not copied, slice=copied,
         rooms=_home.id_ranges(m.new_id for f in j.campaigns for m in plans[f][0].members))
 
 
@@ -1522,6 +1523,13 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                             + ("A [[savepoint]] has a row for that by itself, and a" if save else "A")
                             + " [[gateway]] can say to = \"hub\". The last scene says then_warp = \"end\", "
                               "which also marks the story as finished.")
+
+    # (f1b) ... and the slices of the real game, which take the flags of a normal game along
+    if home.hub is not None and (copies := [j.id for j, s in zip(home.rows, home.stories) if s.slice and not s.resume]):
+        one = len(copies) == 1
+        warnings.append(f"journey{'s' * (not one)} {', '.join(map(repr, copies))} cop{'ies' if one else 'y'} rooms of the "
+                        f"original game. Those run on the game's own story flags, and every start clears them. Somebody who "
+                        f"comes to this hub out of a normal game would lose their progress in it, so the hub asks them first.")
 
     # (f2) the New Game files are read ONCE, at New Game, for the whole hub: two journeys that set one differently
     set_by: dict = {}

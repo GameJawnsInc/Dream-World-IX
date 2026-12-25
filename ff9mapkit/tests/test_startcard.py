@@ -523,6 +523,7 @@ def test_a_slice_of_the_game_starts_anew_and_says_so(tmp_path):
     m = journey.load_journeys(p)
     h = journey.Home(m, journey.load_campaign_plans(m))
     assert h.stories[0].resume is False and h.place("aerie", 6000).story.clears.spans[0] == home.GAME_FLAGS
+    assert h.stories[0].slice and not home.Story(1, "a", "A", 6000).slice
     assert "from the beginning at every pick" in journey.render_journey_plan(m)
     (cdir / "campaign.toml").write_text((cdir / "campaign.toml").read_text(encoding="utf-8").replace(
         "scenario = 2600", "scenario = 2600\nresume = true", 1), encoding="utf-8")

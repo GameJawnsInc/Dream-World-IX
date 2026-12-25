@@ -165,14 +165,36 @@ def test_a_row_that_warps_into_a_room_stands_beside_the_stories(tmp_path):
 
 
 def test_a_story_that_starts_fresh_every_time(tmp_path):
+    """It forgets what was done in it. A normal game in the same save is none of its business: that keeps its flags."""
     p = _two(tmp_path)
     _with_card(tmp_path / "village", '[journey]\nresume = false\nblurb = "One morning in the village."\nscenario = 50\n')
-    g = _play(p).talk(VILLAGE, "Begin")
-    g["Global.UInt16[0]"], g["Global.Bit[2090]"] = 70, 1
+    own = journey.home_of(journey.load_journeys(p)).windows["village"][0]
+    g = _play(p)
+    g["Global.UInt16[0]"], g["Global.Bit[2090]"] = 6200, 1
+    g.enter(HUB_ID, 0).talk(VILLAGE, "Begin")
+    assert (g.at, g["Global.UInt16[0]"]) == (6100, 50)
+    g["Global.UInt16[0]"], g[f"Global.Bit[{own}]"] = 70, 1
     g.enter(6101, 2).enter(HUB_ID, 0)
+    assert g["Global.UInt16[0]"] == 6200
     g.talk(VILLAGE, "Begin")
     assert g.shown[-1][1] == ["Begin", "Not now"]
-    assert (g.at, g["Global.UInt16[0]"], g.flags(2090)) == (6100, 50, [0])
+    assert (g.at, g["Global.UInt16[0]"], g.flags(own, 2090)) == (6100, 50, [0, 1])
+
+
+def test_a_copy_of_the_real_game_asks_before_it_clears_a_normal_game(tmp_path):
+    p = _two(tmp_path)
+    f = tmp_path / "village" / "campaign.toml"
+    f.write_text(f.read_text(encoding="utf-8").replace("[campaign]\n", "[campaign]\nverbatim = true\n", 1), encoding="utf-8")
+    g = _play(p).talk(VILLAGE)                                           # a New Game led to the hub: nothing to lose
+    assert g.at == 6100
+    g["Global.Bit[2090]"] = 1
+    g.enter(HUB_ID, 0)
+    g["Global.UInt16[0]"] = 6200                                         # as when the hub stands in a normal game
+    assert g.talk(VILLAGE, "Not now").at == HUB_ID and g.flags(2090) == [1]
+    assert g.shown[-1][0].replace("\n", " ") == home.WORDS["own_game"]
+    assert g.talk(VILLAGE, "Begin anyway").at == 6100 and g.flags(2090) == [0]
+    said = [w for w in _lint(p, rooms=False, deep=False)[1] if "copies rooms of the original game" in w]
+    assert len(said) == 1 and said[0].startswith("journey 'village' ") and "asks them first" in said[0]
 
 
 def test_the_menu_speaks_the_hubs_own_words(tmp_path):

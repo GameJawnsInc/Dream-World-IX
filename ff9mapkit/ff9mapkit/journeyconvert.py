@@ -319,7 +319,9 @@ def _story_says(rows: _Rows, j) -> list:
     else:
         out.append("it still starts anew at every pick" + ("" if card.resume is False else ", because it copies rooms of the "
                    "real game whole (`resume = true` on its card changes that)")
-                   + ". The pick now clears the real game's own story flags as well, so that nothing of another slice is left")
+                   + (". The pick now clears the real game's own story flags as well, so that nothing of another slice is "
+                      "left. In a save with a normal game in it the hub asks first"
+                      if _journey._is_slice(j, rows.plans) else ""))
     room, own, _when = _journey.first_room_start(j, rows.plans, rows.names)
     party = set(rows.says(j, table).party)
     adds, outs = ({_party.resolve_member(n) for n in who} for who in (own.party_add, own.party_remove))

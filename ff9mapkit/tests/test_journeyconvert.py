@@ -337,7 +337,8 @@ def test_a_card_without_a_name_gets_the_one_in_the_menu(tmp_path):
     conv = _convert(_write(tmp_path, PLAIN.format("aerie", "LIFT").replace('name = "aerie"', 'name = "Sky"')))
     assert campaign.load_campaign(f).journey == {"name": "Sky", "resume": False}
     said = journeyconvert.report(conv)
-    assert "it still starts anew at every pick. The pick" in said and "because" not in said.split("The hub")[0]
+    said = said.split("The hub")[0]                       # rooms of your own have none of the game's flags to clear
+    assert "it still starts anew at every pick" in said and "because" not in said and "story flags" not in said
 
 
 def test_a_file_that_does_not_pass_its_check_is_not_touched(tmp_path):

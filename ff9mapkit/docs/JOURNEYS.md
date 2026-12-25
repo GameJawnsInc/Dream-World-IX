@@ -137,6 +137,7 @@ The words you can change, and what they are when you don't:
 | `begin`, `not_now` | "Begin", "Not now" |
 | `continue`, `start_over` | "Continue", "Start over" |
 | `again`, `yes`, `no` | "Begin it again from the start?" with what is lost and what stays, "Yes, start over", "No" |
+| `own_game`, `begin_anyway` | what [a copy of the real game](#what-a-save-holds) asks in a save with a normal game in it: "This story is a part of the original game. If you play it in this save, your progress in the original game is lost.", "Begin anyway" |
 | `finished` | " (finished)", behind the name of a story that has ended |
 | `home` | "Go home", the row at a save point |
 | `leave`, `leave_fresh`, `leave_yes`, `leave_no` | "Go home now? You can come back to this place.", the same for a story that starts anew next time, "Go home", "Stay here" |
@@ -227,13 +228,14 @@ can't have a save point of yours, but it takes a door or a menu row.
 | its story flags and saved tables | who has ever joined, for *Switch party members* |
 
 - **The hub has a party and a story point of its own too.** The player gets them back on coming home. So a hub can also
-  stand in the middle of a normal game.
+  stand in the middle of a normal game. Stories made of your own rooms never touch that game's story flags.
 - ***Start over* puts the left column back to the beginning.** The right one stays, but for what the first room sets
   anew: `levels` and `equip` in its `[[on_entry]]` put the party back to those. An opened chest is closed again, so what
   was in it can be had twice.
 - **Forked slices of the real game start from the beginning at every pick** (`resume = false`). A `--verbatim` room runs on
-  the game's own story flags, and those are one set for all. Such a start clears them, as a New Game has them. So don't
-  offer one in a hub that the player reaches from a real playthrough: its story progress would be gone.
+  the game's own story flags, and those are one set for all. Such a start clears them, as a New Game has them. A player who
+  comes to the hub out of a normal game would lose their progress in it. So in such a save the hub asks first, and
+  `lint-journey` names these stories.
 - *Continue* brings the player to the room they left by the entrance they had come in by, not to the spot they stood on.
 - The places take the top of the numbers that campaigns have for story flags. A file whose campaigns need every last one
   ([5,952](GLOBAL_RESOURCES.md)) can't have such stories: give it rows with an `entry`.
