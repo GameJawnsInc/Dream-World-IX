@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from ff9mapkit import config, coop, deploy, deployfield, journey
+from ff9mapkit import config, coop, deploy, deployfield, journey, rearrange
 from ff9mapkit.cli import main
 
 from .test_home_hub import KEEPER, MENU, OLD_ROW, _own_hub, _room
@@ -164,6 +164,22 @@ def test_a_hub_that_counts_its_stories_otherwise_is_refused(played, capsys, fold
                     r"this order, so this hub would look for the player's place in the wrong one\. Deploy the hub with its "
                     r"stories: ff9mapkit deploy-journey \S+journeys\.toml --apply\n", err)
     assert {d.name: _files(d) for d in game.glob("FF9CustomMap*")} == before
+
+
+@pytest.mark.parametrize("change, menu", [
+    (lambda p: rearrange.rename_story(p, "aerie", "The Heights"), ["The Heights", "village"]),
+    (lambda p: rearrange.order_stories(p, ["village", "aerie"]), ["village", "Highgale Heights"]),
+    (lambda p: rearrange.take_out_story(p, "aerie"), ["village"]),
+])
+def test_another_name_or_order_needs_only_the_hub(played, capsys, change, menu):
+    """The stories in the game keep their numbers, so the hub's room goes in alone (docs/JOURNEYS.md says so)."""
+    change(played).apply()
+    assert _deploy(played)["rc"] == 0
+    said = capsys.readouterr()
+    assert "warning" not in said.out and said.err == ""
+    lines = next(p for p in sorted((played.parent / "game" / HUB).rglob("*.mes")) if "us" in p.parts).read_text(encoding="utf-8")
+    first = re.findall(r"\[MOVE=18,0\]([^\n\[]+)", lines.partition("[ENDN]")[0])
+    assert first == [row for name in menu for row in (name, f"{name} (finished)")] + ["Stay here, kupo..."]
 
 
 def test_a_story_that_the_game_knows_from_before_it_was_one(played, capsys):

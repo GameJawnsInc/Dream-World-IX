@@ -97,7 +97,7 @@ those count, and the check says what to write here instead.
 
 ## Which stories the hub offers: `journeys.toml`
 
-One `[[journey]]` row per story, in the order of the menu. In the Workspace, **Add journey…** writes one.
+One `[[journey]]` row per story. In the Workspace, **Add journey…** writes one.
 
 | Key | What it does |
 |---|---|
@@ -105,12 +105,14 @@ One `[[journey]]` row per story, in the order of the menu. In the Workspace, **A
 | `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. |
 | `[[journey.link]]` | sends a forked room's exit to a room of another campaign ([below](#how-one-campaign-leads-to-the-next)) |
 | `exits` | ids of the game's own fields that the story's forked rooms lead out to on purpose, so the check stays quiet about them |
+| `removed` | takes the story out of the hub. Its row stays ([why](#rename-move-or-remove-a-story)). |
 | `[journey.seed]` | `inventory` and `equipment` for New Game ([one set for the whole mod](#new-games-own-files)) |
 | `[[journey.tuning.<block>]]` | character and ability balance, as a `field.toml` writes it (also one set for the whole mod) |
 
-- **Add new stories at the end.** A story's place in the file is its place in the save. When a row moves, the next deploy
-  stops and says so, because older saves would find another story's place there. `--reflow-flags` goes on anyway, and the
-  Workspace asks.
+- **Add new stories at the end, and leave the other rows where they are.** A story's place in the file is its place in the
+  save. When a row moves or goes, the next deploy stops and says so, because older saves would find another story's place
+  there. `--reflow-flags` goes on anyway, and the Workspace asks. The menu can change without that:
+  [Rename, move or remove a story](#rename-move-or-remove-a-story).
 - **A campaign belongs to one story.** Two rows that name the same one are refused.
 - A hub keeps the player's place in up to 52 stories.
 - A row can also start in a room that is installed already. That is the older form, [with an `entry`](#rows-with-an-entry).
@@ -121,6 +123,7 @@ The `[hub]` table says which room is the hub. The rest is about how the hub look
 | Key | What it does |
 |---|---|
 | `room` | the hub's `field.toml` |
+| `order` | the `id`s of the stories in the order of the menu. One that it doesn't name comes after them. Default: the order of the rows |
 | `savepoints` | `false` takes the *Go home* row out of every save point of the stories |
 | `words` | the kit's own words, where you want others: `words = { begin = "Let's go!", stay = "Not today." }` |
 
@@ -135,6 +138,44 @@ The words you can change, and what they are when you don't:
 | `finished` | " (finished)", behind the name of a story that has ended |
 | `home` | "Go home", the row at a save point |
 | `leave`, `leave_fresh`, `leave_yes`, `leave_no` | "Go home now? You can come back to this place.", the same for a story that starts anew next time, "Go home", "Stay here" |
+
+### Rename, move or remove a story
+
+In the Workspace, right-click the story. Its page has the same as buttons.
+
+| | Key | What it writes |
+|---|---|---|
+| **Rename…** | F2 | the `name` on its card, which is its row in the menu. The `id` stays. |
+| **Move up**, **Move down** | Alt+Up, Alt+Down | `order` under `[hub]` |
+| **Remove journey** | Del | `removed` in its row. The hub's page and its right-click menu then have **Put back …**. |
+
+**The rows stay where they are**, also the one of a removed story, so every other story keeps its place in a save. By hand,
+write the same keys:
+
+```toml
+[hub]
+room  = "Rest/rest.field.toml"
+order = ["village", "highgale"]        # the menu shows the Village first
+
+[[journey]]
+campaigns = ["highgale"]
+
+[[journey]]
+campaigns = ["village"]
+
+[[journey]]
+campaigns = ["lighthouse"]
+removed   = true                       # not in the menu
+```
+
+- **In the game**, a deploy of [the hub's room alone](#a-change-to-one-room) is enough for all three. The next deploy of the
+  whole journey then leaves the rooms of a removed story out. When that story has a mod folder of its own, the folder stays
+  in the game, and the deploy tells you to untick it.
+- **A save made inside a removed story can't be loaded** once its rooms are out of the game. Any other save still has the
+  player's place in it, so *Continue* works again when you put the story back.
+- **With `removed = true` its campaigns have to stay on your disk**, because the rows below count from their numbers. The
+  Workspace writes these numbers into the row instead, one set for each campaign, and then you can delete the folders:
+  `removed = [{rooms = 14, flags_per_field = 8, flag_base = 10400}]`.
 
 ## The hub's room
 
@@ -265,7 +306,8 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 - **The same room may be in another mod folder too**, from the time when you deployed it by itself. The game uses the
   folder that stands higher in the list, so the journey's belongs above the other one. Don't take that one out for this:
   it may hold rooms and battles that are nowhere else, and the deploy says how many. Another room with the same id or
-  name stops the deploy: `ff9mapkit reid` gives your campaign other ids.
+  name stops the deploy: `ff9mapkit reid` gives your campaign other ids. A room that has another name since then is still
+  the same room, as long as its campaign [says what it was called](CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room).
 - **Two campaigns with the same `mod_folder` are refused**, because a deploy replaces a campaign's whole folder. Give each
   its own in its `campaign.toml`, or put everything into one folder: `--single-folder`, in the Workspace **Single mod
   folder**. The price is that a campaign can't be deployed without the others then. A single room still can.
@@ -292,8 +334,9 @@ Then **~ → Reload field**.
 - **It is the room that the journey builds**, on the same story flags and with its lines in the same place. If the campaign
   has changed since its last deploy, the room keeps the numbers that the game has, because your saves go by them.
 - **Its undo** puts the room back as it was.
-- **These need the whole journey again:** a new room, how a story starts, a new story, or one in another place of the list.
-  When the stories in the game are numbered otherwise, the kit refuses the room alone.
+- **These need the whole journey again:** a new room or a removed one, how a story starts, and a new story. When the stories
+  in the game are numbered otherwise, the kit refuses the room alone.
+- **A room with a new name** can go alone. The game finds it after a restart.
 
 ### New Game's own files
 

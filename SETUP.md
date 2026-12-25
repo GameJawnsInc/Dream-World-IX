@@ -72,10 +72,11 @@ The rail along the top groups the tabs by subject:
 | **Assets** | Models · Sounds | Browse every FF9 model and sound; export, edit, re-import, and mint new ones. |
 | **Play** | Build & Deploy · Story State · Item & Equip · Co-op | Send your work into the game, edit a save's story flags and items, play with a friend. |
 
-Around the tabs: a project tree on the left (journey ▸ campaign ▸ field ▸ object), an Inspector on
-the right with the field's art, and an **Output** / **Problems** console at the bottom that lints
-as you type. **Ctrl-K** searches every command; **Info Hub** is a picture library of models,
-props and creatures with ready-to-use snippets; **F9** saves and deploys in one press.
+Around the tabs: a project tree on the left (journey ▸ campaign ▸ field ▸ object; right-click a journey
+or a field to rename, move or remove it), an Inspector on the right with the field's art, and an
+**Output** / **Problems** console at the bottom that lints as you type. **Ctrl-K** searches every
+command; **Info Hub** is a picture library of models, props and creatures with ready-to-use snippets;
+**F9** saves and deploys in one press.
 
 ### The fork modes, in Import's words
 

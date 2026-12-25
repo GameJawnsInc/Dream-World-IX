@@ -50,7 +50,7 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
 
 - **How a story starts is its card**, `[journey]` in the first campaign's `campaign.toml`. The row in
   `journeys.toml` is only `campaigns = [...]`, and **its place in the file is its place in the save**: add
-  rows at the end.
+  rows at the end, and never cut one out (next section).
 - **Ways home** (`to = "hub"` / `"end"`, `warp`, `then_warp`, the *Go home* row at a `[[savepoint]]`) open
   only for a player who picked the story in the hub. A `~` warp into the story is not that.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
@@ -62,6 +62,16 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
 
 Read [[project-ff9-world-hub]] for the generated hub — it also carries the fade-before-`Field()` warp rule
 and the vehicle-field seam edge case (a `WorldMap` op in a nav-menu func is NOT a walk-out boundary).
+
+## Changing a campaign or a hub later
+
+**Never cut out or move a `[[field]]` or `[[journey]]` row.** A save finds a room's story flags, and the
+player's place in a story, by the place of the row in the file. Take one out with `removed`, list them in
+another way with `order`, and keep a renamed room's old names in `was`: without that, a deploy takes the copy
+in another mod folder for a foreign room on the same id. `ff9mapkit/rearrange.py` does all of it, and a rename
+there also moves the folder and files and follows into `journeys.toml`, `story.toml` and the floor plan. In
+the Workspace it is a right-click. The keys: `CAMPAIGN_IMPORT.md` §3.3, and *Rename, move or remove a story*
+in `JOURNEYS.md`.
 
 ## reference-arcs (a plan)
 

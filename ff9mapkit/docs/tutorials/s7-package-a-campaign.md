@@ -59,6 +59,9 @@ Press **Check campaign** on **Play ▸ Build & Deploy** to check all the rooms a
 custom id that no room in the campaign has is an error, because walking through it would load a black
 screen.
 
+Right-click a room, there or in the tree, to rename it, move it in the list, make it the first room or remove it. The other
+rooms keep their story flags, so older saves stay right. A removed room can be put back: right-click the campaign.
+
 ## 2. Point New Game at it
 
 On **Play ▸ Build & Deploy**, with the campaign open:

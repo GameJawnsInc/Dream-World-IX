@@ -32,6 +32,30 @@ Built and tested without the game. Nobody has played it yet.
 - New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
   on the command line.
 
+### Added — rename, move and remove rooms and stories
+
+Built and tested without the game. Nobody has tried it there yet.
+
+- **Right-click a room**, in the tree or on the Map: **Rename…** (F2), **Move up** and **Move down** (Alt+Up, Alt+Down),
+  **Make this the first room** and **Remove from the campaign…** (Del). Right-click the campaign to put a removed room back.
+- **The same for the stories of a hub**, in the tree and on the story's page: **Rename…**, **Move up**, **Move down** and
+  **Remove journey**. The hub has **Put back …** for each one you removed.
+- **No other room or story loses its place in a save.** Saves go by the place of a row in its file. So a removed room or
+  story keeps its row, marked `removed`, and a new order is a list of its own, `order`. Both work by hand too, for
+  [rooms](docs/CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room) and for
+  [stories](docs/JOURNEYS.md#rename-move-or-remove-a-story).
+- **A room's new name goes everywhere the kit used the old one:** its folder and files, the campaign, the `journeys.toml`,
+  the floor plan, the script. Its field id stays, and doors and saves go by that. Afterwards Problems lists the files that
+  still say the old name in a comment, a spoken line or a script of yours.
+- **Before a room goes, the app names the doors that still lead there.** Afterwards they are in Problems, because the
+  campaign can't be deployed until they lead somewhere else.
+- **A deploy knows a renamed room in your other mod folders.** The room's row keeps the old name (`was`). Otherwise the copy
+  from an earlier deploy counts as another room on the same id, and the deploy stops. If you renamed a room by hand, the
+  message says what to write.
+- **Deleting or renaming a room on the Floorplan works for any room.** Compose refused the drawing after you deleted one in
+  the middle, or gave the rooms behind it other ids. A renamed room came out as a new, empty one. Now each room keeps its
+  id, and a renamed one keeps its folder with all you put into it.
+
 ### Added — a deploy switches its mod folder on
 
 Built and tested without the game. Nobody has tried it there yet.
@@ -146,6 +170,10 @@ Built and tested without the game. Nobody has played it yet.
 - `lint-campaign` no longer advises `[[player.arrival]]` rows for a `--verbatim` fork in a campaign you put together
   yourself. Such a room ignores them.
 - A `[[choice]]` or `[ate]` that can hide rows is refused when it has more than 16 of them: the game reads 16.
+- **A room name with a space in it is refused.** Such a room built and installed, and the game never opened it.
+- **A campaign can be built again after a room has left it.** The build took that room's old files in its own `dist/` for
+  somebody else's, and refused.
+- **How the story starts…** changes the first room in the floor plan too. The next Compose brought the old one back.
 - **A journey's starting state arrives whole.** `assemble-journey` and `deploy-journey` left out the `set_flags`,
   `set_words`, `party_add` and `party_remove` of a hub row, and `gen-hub` left out `[journey.seed]`. All three now read
   the same file the same way. `lint-journey` names a wrong value, and a key that nothing reads.

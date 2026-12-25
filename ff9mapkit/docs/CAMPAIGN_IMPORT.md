@@ -225,6 +225,7 @@ flags_per_field = 64                  # K-wide GLOB block per member: member i -
 entry_field     = "IC_ENT"            # the member New Game lands in (§5.3)
 entry_entrance  = 0                   # the arrival entrance the entry field's player init switches on
 # verbatim      = true                # written by import-chain --verbatim: members ship their donor's whole .eb
+# order         = ["IC_ENT", "IC_TER"]  # how the rooms are listed, when that is not the order of the rows (§3.3)
 
 # Optional, by hand or in the Workspace: how the story starts (JOURNEYS.md, "How a story starts"). It holds for a
 # New Game into this campaign and for a hub that offers it. import-chain keeps it when you fork again.
@@ -241,6 +242,8 @@ mode   = "native"                     # "borrow" (area >= 10) | "native" (area <
                                       #   | "editable" (a blank room from add-field / new-campaign)
 toml   = "IC_ENT/IC_ENT.field.toml"   # relative to campaign.toml
 # needs_export = true                 # set when the field had no usable background atlas
+# was = ["IC_ENTRANCE"]               # what the room was called before (§3.3)
+# removed = true                      # the room is out of the campaign; its row stays (§3.3)
 
 # The doors import-chain found in the real scripts, by room name. You don't write these: a room's own field.toml
 # says where its doors lead (see below).
@@ -350,6 +353,40 @@ The 13 members, all `mode = "native"`, ids 4100–4112 in BFS order: IC_ENT (300
 
 > Mode is `native` for every member because **all 13 are area < 10** (300–311 area 5, 312 area 6) and a pure BG-borrow `FieldScene <area>` of 5/6 black-screens (loader reads exactly 2 chars of `"FBG_N"+area`, no zero-pad). A native fork ships the field's own scene, assembled offline from your install, and registers at area 11. This is the most important caveat the worked example forces (§7).
 
+### 3.3 Rename, move or remove a room
+
+In the Workspace, right-click the room, in the tree or on the Map.
+
+| | Key | What it does |
+|---|---|---|
+| **Rename…** | F2 | gives the room another name: in the campaign, on its folder and its files, and in the `journeys.toml`, the floor plan and the script beside it |
+| **Move up**, **Move down** | Alt+Up, Alt+Down | changes the place of the room in the list (`order`) |
+| **Make this the first room** | | makes it the campaign's `entry_field` |
+| **Remove from the campaign…** | Del | takes the room out (`removed`). To have it back, right-click the campaign ▸ **Put back …**. |
+
+**A row keeps its place in the file**, also the one of a removed room. A room's story flags are counted from that place (§4.2). If a row moved or went, the rooms below it would get the flags of others, and in an older save chests would stand open that nobody has opened. By hand, write the same keys:
+
+```toml
+[campaign]
+order = ["IC_ENT", "IC_TER", "IC_BRIDGE"]   # how the rooms are listed
+
+[[field]]
+name = "IC_BRIDGE"
+was  = ["IC_STP"]                           # what it was called before, the oldest name first
+id   = 4101                                 # stays
+
+[[field]]
+name    = "IC_MRM"
+id      = 4106
+removed = true                              # out of the campaign for as long as this line is here
+```
+
+- **Doors and saves know a room by its id**, so a new name changes nothing for them. The game has the name after the next deploy and a restart. Comments, spoken lines, notes and scripts are yours to change: the Workspace lists the files that still say the old name.
+- **`was` tells a deploy that it is the same room** where another mod folder still has it under the old name. The Workspace writes it. When you rename a room by hand, write it too. Without it the deploy finds two rooms on one id, and stops.
+- **A removed room keeps its files.** `lint-campaign` reports every door that still leads to it, and the campaign can't be deployed until they lead somewhere else. A save made in that room can't be loaded while it is out.
+- **The first room can't be removed.** Make another room the first one, then remove this one.
+- **Kits up to 1.0.0b24 don't know these keys.** They bring a removed room back, at the same id and with the same story flags.
+
 ---
 
 ## 4. Flag + id allocation model
@@ -385,7 +422,7 @@ The §4.2 allocation is **index-based** (`id = id_base + BFS-index`, flag window
 - a prior member the new walk didn't re-discover (a hand-appended out-of-band fork like a missed cross-zone cutscene field — §2.7) is **carried** verbatim (files + id) so it isn't orphaned and its cross-link doesn't re-leak;
 - the prior **entry field** is preserved (a changed discovery order won't silently repoint New Game).
 
-`--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (can't carry → later windows shift), or a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
+`--fresh-ids` opts out (old index-based behavior). Guards warn on the save-breakers: the prior manifest being a **different campaign** (name mismatch / 0 donors re-discovered), a prior member whose **files vanished** (it is out of the campaign, and its row stays, so no flag window moves), or a changed **`--flag-base`/`--flags-per-field`** (ids stay stable but every flag window moves). Keep flag geometry constant across re-forks.
 
 **Known limitation — multi-campaign JOURNEYS:** stability above is per-campaign. The *journey* assembler packs the flag windows of ONE journey's campaigns back-to-back by member count (`journey._flag_windows`), so **appending a member to an EARLIER campaign shifts every LATER campaign's `flag_base` in the same journey** (the next journey starts at a step of 1024 flags and stays put until the first grows past it) → a save in a later campaign desyncs its story flags (ids still fine). The deploy notices: it compares the new numbers with those of the mod in the game (`stamp.py`), stops, and goes on only with `--reflow-flags`, or after a question in the Workspace. Single-campaign re-forks (the opening) are fully stable; the journey flag-window pinning is a follow-up (reserve a padded per-campaign capacity in the manifest instead of deriving from live member count).
 

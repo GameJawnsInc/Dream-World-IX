@@ -274,7 +274,7 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
 def room_name_says(room) -> list:
     """What to know before a room gets another name, whichever it is."""
     return [f"Doors and saves know the room by its number, {room.new_id}, which stays.",
-            "The game has the new name after the next deploy of the whole campaign, and a restart."]
+            "The game has the new name after the next deploy, and a restart."]
 
 
 def _swap(row: dict, old, new, *keys) -> None:

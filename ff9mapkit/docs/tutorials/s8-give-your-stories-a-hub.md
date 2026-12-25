@@ -177,6 +177,10 @@ Make another campaign beside the first ([S7](s7-package-a-campaign.md)). Then ri
 - **Two stories can't use the same story flags.** Rooms that you forked one by one all start counting at 8712. When two
   campaigns have a flag in common, the check names the rooms and a free number.
 
+Right-click a story to change it later: **Rename…** and **Move up** or **Move down** change its row in the menu, and
+**Remove journey** takes it out. The hub's row then offers to put it back. The other stories keep their place in every save.
+Deploy the hub's room to see it in the game.
+
 To share the hub and its stories as one zip, check **Single mod folder** before you deploy the journey. Then press
 **Package (zip)…** and pick that folder in your game as **Mod folder:**. The rest is as in S7.
 
