@@ -362,10 +362,10 @@ def test_a_hub_with_no_campaign_to_add_opens_on_the_other_kind_and_says_why(win,
 
 # ---------------------------------------------------------------- Remove journey
 @pytest.mark.parametrize("rows, k, says, stays", [
-    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 0, "Take Highgale Heights out of the hub?", "Its rooms stay in aerie/, and its row"),
-    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 1, "Take village out of the hub?", "Its rooms stay in village/, and its row"),
-    (ROW + STORY, 0, "Take Dali out of the hub?", "Its row"),
-    (ROW, 0, "Take Dali out of the hub?", "Its row"),
+    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 0, "Remove Highgale Heights from the hub?", "Its rooms stay in aerie/, and its row"),
+    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 1, "Remove village from the hub?", "Its rooms stay in village/, and its row"),
+    (ROW + STORY, 0, "Remove Dali from the hub?", "Its row"),
+    (ROW, 0, "Remove Dali from the hub?", "Its row"),
 ])
 def test_removing_a_row_says_what_stays_and_moves_no_other_row(win, tmp_path, rows, k, says, stays):
     _aerie(tmp_path)

@@ -726,7 +726,8 @@ def _journey_manifest(win, tmp_path, monkeypatch):
 
 
 def _campaign_open(win, tmp_path, monkeypatch):
-    monkeypatch.setattr(win, "plan", SimpleNamespace(name="Demo", members=[], flags=[]), raising=False)
+    from ff9mapkit.campaign import CampaignPlan                                              # noqa: PLC0415
+    monkeypatch.setattr(win, "plan", CampaignPlan("Demo", "FF9CustomMap", 6000, 8712, 64, "", 0), raising=False)
     monkeypatch.setattr(win, "campaign_path", tmp_path / "campaign.toml", raising=False)
 
 

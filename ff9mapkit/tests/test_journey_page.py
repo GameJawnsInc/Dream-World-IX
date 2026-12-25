@@ -10,6 +10,7 @@ import pytest
 from ff9mapkit import journey, prefs
 
 from .test_campaign_add_existing import win  # noqa: F401 -- the offscreen window
+from .test_journey_doors import DOOR
 from .test_journeystart import HUB, _campaign
 
 ROWS = '[[journey]]\nid = "a"\nname = "A"\nentry = {{ campaign = "village", field = "{}" }}\ncampaigns = ["village", "cave"]\n'
@@ -149,3 +150,26 @@ def test_the_first_run_line_does_not_say_ready_over_a_broken_journey(win, tmp_pa
     assert win._next_actions() == ("This journey has 1 problem — look at it before you deploy.", [])
     p.write_text(HUB + ROWS.format("GATE"), encoding="utf-8")
     assert win.open_journey(p) and win._next_actions()[0].startswith("Your journey is ready")
+
+
+def test_the_first_run_line_does_not_say_ready_over_a_door_to_a_removed_room(win, tmp_path, newcomer, monkeypatch):  # noqa: F811
+    c = _campaign(tmp_path, "village", 6000, ["GATE", "WELL"], extra={"GATE": DOOR.format(6001, 0)})
+    ready = "Your campaign is ready — press Deploy to put it in your game."
+    monkeypatch.setattr(win, "_confirm", lambda *a, **k: True)
+    assert win.open_campaign(c / "campaign.toml") and win._spine_text.text() == ready
+    win.on_remove_room("WELL")
+    lost, ((label, show, _accent),) = win._next_actions()
+    assert lost == "A door still leads to a room that was removed — change it before you deploy." and label == "Show me"
+    assert win._spine_text.text() == lost
+    assert win.open_campaign(c / "campaign.toml") and win._spine_text.text() == lost        # and when it is opened again
+    win.problems.clear()
+    show()
+    assert "leads to WELL, which was taken out of the campaign" in win.problems.item(0).text()
+    gate = c / "GATE" / "GATE.field.toml"
+    was = gate.read_text(encoding="utf-8")
+    gate.write_text(was.replace(DOOR.format(6001, 0), ""), encoding="utf-8")
+    win._follow_doors()                                                                     # what a save starts
+    assert win._spine_text.text() == ready
+    gate.write_text(was, encoding="utf-8")
+    win.on_put_back_room("WELL")
+    assert win._spine_text.text() == ready

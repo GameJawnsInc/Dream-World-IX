@@ -209,14 +209,14 @@ def test_adding_its_campaign_again(four):
     assert 'id = "aerie_2"' in journey.story_row(journey.load_journeys(four), ["more/aerie"])
     with open(four, "a", encoding="utf-8") as f:                                              # by hand, as two rows of one story
         f.write('\n[[journey]]\nid = "again"\ncampaigns = ["aerie"]\n')
-    with pytest.raises(CampaignError, match="by now aerie is in the story Highgale Heights"):
+    with pytest.raises(CampaignError, match="By now aerie is in the story Highgale Heights"):
         rearrange.put_back_story(four, "aerie")
 
 
 def test_what_is_not_there_or_done_already(four):
     for change, says in ((lambda: rearrange.take_out_story(four, "nope"), "no journey 'nope'"),
                          (lambda: rearrange.put_back_story(four, "low"), "is in the hub already"),
-                         (lambda: rearrange.rename_story(four, "low", "village"), "it is called village already"),
+                         (lambda: rearrange.rename_story(four, "low", "village"), "The story is called village already"),
                          (lambda: rearrange.rename_story(four, "low", "  "), "needs a name")):
         with pytest.raises(CampaignError, match=says):
             change()

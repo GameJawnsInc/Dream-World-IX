@@ -297,6 +297,19 @@ def test_the_floor_plan_follows_a_new_name_and_a_new_first_room(aerie):
     assert json.loads(plan.read_text(encoding="utf-8"))["entry"] == "HG_COURT"
 
 
+def test_the_record_of_a_room_made_from_a_picture_follows(aerie):
+    """The Trace tab generates the room again from it: under the name it says, with the pictures it names."""
+    yard, photo = aerie.parent / "HG_YARD", aerie.parent.parent / "yard.jpg"
+    was = {"image": str(yard / "art" / "base.png"), "name": "HG_YARD", "id": "6001", "floor": [[1.5, 2.0]],
+           "fg": [{"image": str(photo)}, {"image": None}], "regions": [{"message": "HG_YARD//"}]}
+    (yard / "yard.trace.json").write_text(json.dumps(was, indent=2), encoding="utf-8")
+    change = rearrange.rename_room(aerie, "HG_YARD", "HG_COURT")
+    change.apply()
+    now = json.loads((aerie.parent / "HG_COURT" / "yard.trace.json").read_text(encoding="utf-8"))
+    assert now == {**was, "image": str(aerie.parent.resolve() / "HG_COURT" / "art" / "base.png"), "name": "HG_COURT"}
+    assert "HG_COURT/yard.trace.json" in change.leaves                       # a message of its author's own says the old name
+
+
 def test_a_floor_plan_that_is_none_is_left_alone(aerie):
     for text in ("{", "[]", '{"rooms": 3}', '{"rooms": ["HG_YARD"]}'):
         (aerie.parent / "floorplan.json").write_text(text, encoding="utf-8")

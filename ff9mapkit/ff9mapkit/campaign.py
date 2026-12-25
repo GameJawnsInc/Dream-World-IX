@@ -1758,6 +1758,7 @@ class CampaignGraph:
     dead_ends: list                 # member names with no onward connection
     dangling_edges: list            # [[edge]] rows whose from/to is not a member (stale manifest)
     dangling_seams: list            # [[seam]] rows whose `from` is not a member (stale manifest)
+    lost: list = field(default_factory=list)   # (member, what in it, the removed room that it still leads to)
 
     @property
     def by_name(self) -> dict:
@@ -1794,6 +1795,9 @@ def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
     dangling_edges = [dict(e) for e in plan.edges if e.get("frm") not in nameset or e.get("to") not in nameset]
     dangling_seams = []
     raws = {m.name: raw for _i, m, raw in _member_tomls(plan, plan.root)} if plan.root is not None else {}
+    gone = {m.new_id: m.name for m in plan.removed if m.new_id not in {n.new_id for n in plan.members}}
+    lost = [(nm, what, gone[dest]) for nm, raw in raws.items() if gone
+            for what, dest, _way in idsites.dest_ids(raw) if dest in gone]
     doors: dict = {}                                     # (from, to, entrance) -> gated: a door and a menu that arrive
     for c in connections(plan, {nm: idsites.ways(raw) for nm, raw in raws.items()}):   # at the same spot are one here
         if c["frm"] in nameset and c["to"] in nameset and c["frm"] != c["to"]:
@@ -1847,7 +1851,7 @@ def campaign_graph(plan: CampaignPlan) -> CampaignGraph:
         entry=entry, entry_valid=entry_valid, nodes=nodes,
         unreachable=[m.name for m in plan.members if m.name not in reached],
         dead_ends=[n.name for n in nodes if n.dead_end],
-        dangling_edges=dangling_edges, dangling_seams=dangling_seams)
+        dangling_edges=dangling_edges, dangling_seams=dangling_seams, lost=lost)
 
 
 def render_graph(plan: CampaignPlan) -> str:

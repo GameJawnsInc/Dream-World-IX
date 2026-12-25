@@ -62,7 +62,8 @@ class _DotGridScene(QGraphicsScene):
 
 class CampaignMap(QGraphicsView):
     """A scrollable, pannable, Ctrl+scroll-zoomable node-link map of a campaign. ``on_open(name)`` fires
-    on double-clicking a node; the open member wears the accent ring. Call :meth:`render` with a
+    on double-clicking a node, ``on_menu(name, global_pos)`` on right-clicking one; the open member wears the accent
+    ring. Call :meth:`render` with a
     CampaignGraph. A new campaign auto-FITS the viewport (you see the whole shape first, then zoom in);
     Ctrl+0 refits, Ctrl+1 is 1:1.
 
@@ -72,7 +73,7 @@ class CampaignMap(QGraphicsView):
     ``scale`` is the CALIBRE text dial (an int percent) -- the map is custom-painted, so no QSS role can
     reach its text; the shell hands the dial in here the same way it does for the painted Home hero."""
 
-    def __init__(self, palette, *, on_open=None, thumbs=None, scale=100):
+    def __init__(self, palette, *, on_open=None, on_menu=None, thumbs=None, scale=100):
         super().__init__()
         # A RAW palette, deliberately. This module reads only raw tokens (see `_draw_empty`), so a derive()
         # here would have zero consumers -- the `info` mistake, which this file's sibling comments spend
@@ -80,6 +81,7 @@ class CampaignMap(QGraphicsView):
         # read from here now raises LOUDLY, instead of a `.get` quietly serving a fallback forever.
         self.pal = palette
         self.on_open = on_open
+        self.on_menu = on_menu
         self.thumbs = thumbs
         self._graph = None
         self._layout = None
@@ -824,6 +826,11 @@ class CampaignMap(QGraphicsView):
     def leaveEvent(self, event):                           # noqa: N802 (Qt override)
         self._set_hover(None)
         super().leaveEvent(event)
+
+    def contextMenuEvent(self, event):                     # noqa: N802 (Qt override)
+        name = self._node_at(event.pos())
+        if name and self.on_menu:
+            self.on_menu(name, event.globalPos())
 
     def mouseDoubleClickEvent(self, event):                # noqa: N802 (Qt override)
         name = self._node_at(event.position().toPoint())

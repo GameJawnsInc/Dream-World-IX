@@ -159,7 +159,7 @@ def test_new_journey_hub_and_entry_ids_use_the_shared_validator(app, pin_prefs, 
 
 def test_add_region_journey_row_speaks_the_band_voice(app, pin_prefs):
     w = _win(app, pin_prefs)
-    w.manifest = SimpleNamespace(journeys=[])         # dialog-free core; no open hub file needed to reach the id check
+    w.manifest = SimpleNamespace(journeys=[], rows=[])   # dialog-free core; no open hub file needed to reach the id check
     problems = []
     w._show_problems = lambda verdict, probs: problems.append((verdict, probs))
     ok = w._append_journey_row("dali", "Dali", "1", "")

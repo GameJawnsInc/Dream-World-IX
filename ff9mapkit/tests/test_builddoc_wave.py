@@ -113,8 +113,8 @@ def test_install_to_game_keeps_its_confirm(app, tmp_path, monkeypatch):
 def _campaign_doc(app):
     doc = _doc(app)
     doc.kind = "campaign"
-    doc.plan = SimpleNamespace(name="Demo",
-                               members=[SimpleNamespace(new_id=4100), SimpleNamespace(new_id=4101)],
+    doc.plan = SimpleNamespace(name="Demo", entry_name="GATE",
+                               members=[SimpleNamespace(name="GATE", new_id=4100), SimpleNamespace(name="WELL", new_id=4101)],
                                mod_folder="FF9CustomMap")
     doc.rb_camp_deploy.setChecked(True)
     return doc

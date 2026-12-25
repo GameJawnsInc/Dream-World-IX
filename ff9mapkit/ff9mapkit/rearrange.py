@@ -102,18 +102,18 @@ def _room(campaign_toml, name) -> tuple:
     for rooms, there in ((plan.members, True), (plan.removed, False)):
         if (m := next((m for m in rooms if m.name == name), None)) is not None:
             return plan, m, there
-    raise CampaignError(f"the campaign has no room called {name}")
+    raise CampaignError(f"The campaign has no room called {name}.")
 
 
 def take_out_room(campaign_toml, name: str) -> Change:
     """Take a room out of its campaign. Its row stays, and so do its files."""
     plan, room, there = _room(campaign_toml, name)
     if not there:
-        raise CampaignError(f"{name} is out of the campaign already")
+        raise CampaignError(f"{name} is out of the campaign already.")
     if name == plan.entry_name:
         raise CampaignError(f"{name} is the campaign's first room. " + (
-            "Make another room the first one, and then take it out." if len(plan.members) > 1 else
-            "A campaign needs one: add another room, make that the first one, and then take this one out."))
+            "Make another room the first one, and then remove this one." if len(plan.members) > 1 else
+            "A campaign needs one: add another room, make that the first one, and then remove this one."))
 
     def mark(doc):
         if "removed" in tomllib.loads(doc.text)["field"][room.place]:
@@ -139,11 +139,11 @@ def put_back_room(campaign_toml, name: str) -> Change:
     """Put a room that was taken out back into its campaign, at the place it had."""
     plan, room, there = _room(campaign_toml, name)
     if there:
-        raise CampaignError(f"{name} is in the campaign already")
+        raise CampaignError(f"{name} is in the campaign already.")
     if (other := next((m for m in plan.members if m.new_id == room.new_id), None)) is not None:
-        raise CampaignError(f"{name} has the field id {room.new_id}, and by now {other.name} has it too")
+        raise CampaignError(f"{name} has the field id {room.new_id}, and by now {other.name} has it too.")
     if not (plan.root / room.toml_rel).is_file():
-        raise CampaignError(f"{name} can't come back: {room.toml_rel} is not there any more")
+        raise CampaignError(f"{name} can't come back: {room.toml_rel} is not there any more.")
     return Change([_edit(campaign_toml, lambda raw: raw["field"][room.place].pop("removed"),
                          lambda doc: doc.set(("field",), "removed", None, nth=room.place))])
 
@@ -160,19 +160,26 @@ def first_room(campaign_toml, name: str) -> Change:
     """Let a campaign start in another of its rooms, where its scene.toml puts the player (entrance 0)."""
     plan, _member, there = _room(campaign_toml, name)
     if not there:
-        raise CampaignError(f"{name} is out of the campaign. Put it back first")
+        raise CampaignError(f"{name} is out of the campaign. Put it back first.")
     if name == plan.entry_name:
-        raise CampaignError(f"{name} is the first room already")
-    text = _read(campaign_toml)
-    drawn = _in_floorplan(plan.root, lambda d: d.update(entry=name) if any(r["name"] == name for r in d["rooms"]) else None)
-    return Change([e for e in ((Path(campaign_toml), text, _campaign.set_start(text, room=name, entrance=0, card={})), drawn) if e])
+        raise CampaignError(f"{name} is the first room already.")
+    return start(campaign_toml, _campaign.set_start(_read(campaign_toml), room=name, entrance=0, card={}))
+
+
+def start(campaign_toml, text: str) -> Change:
+    """Let a campaign start as ``text`` says, its campaign.toml with another first room or card. The floor plan names the first
+    room too, and the next Compose would bring back the one it names."""
+    path = Path(campaign_toml)
+    name = tomllib.loads(text)["campaign"].get("entry_field")
+    drawn = _in_floorplan(path.parent, lambda d: d.update(entry=name) if any(r.get("name") == name for r in d["rooms"]) else None)
+    return Change([e for e in ((path, tomltext.read(path), text), drawn) if e])
 
 
 def order_rooms(campaign_toml, names) -> Change:
     """List a campaign's rooms as ``names`` has them: all of them, once each."""
     plan, names = _campaign.load_campaign(campaign_toml), [str(n) for n in names]
     if sorted(names) != sorted(m.name for m in plan.members):
-        raise CampaignError("the order has to name every room of the campaign, and each of them once")
+        raise CampaignError("The order has to name every room of the campaign, and each of them once.")
     order = names if names != [m.name for m in plan.rows if m in plan.members] else None
     made = _edit(campaign_toml, lambda raw: _put(raw["campaign"], "order", order),
                  lambda doc: put_order(doc, ("campaign",), order, _campaign._ORDER_SAYS))
@@ -198,12 +205,12 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
     plan, room, _there = _room(campaign_toml, old)
     here, new = plan.root.resolve(), _campaign._validate_member_name(new)
     if new == old:
-        raise CampaignError(f"it is called {old} already")
+        raise CampaignError(f"The room is called {old} already.")
     if (other := next((m for m in plan.rows if m is not room and m.name.upper() == new.upper()), None)) is not None:
-        raise CampaignError(f"the campaign has a room called {other.name}"
-                            + (", which was taken out of it" if other in plan.removed else "") + " already")
+        raise CampaignError(f"The campaign has a room called {other.name} already"
+                            f"{', one that was taken out of it' if other in plan.removed else ''}.")
     if there := _named_beside(plan, new):
-        raise CampaignError(f"{there} has a room called {new.upper()}, and the game finds a room's files by that name")
+        raise CampaignError(f"{there} has a room called {new.upper()}, and the game finds a room's files by that name.")
 
     out, rel = Change(), Path(room.toml_rel)
     folder, stems = (here / rel).parent, {old: new, old.lower(): new.lower()}
@@ -215,7 +222,7 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
     to = folder.with_name(new) if folder != here and folder.name.upper() == old.upper() else folder
     for path, wanted in [(folder / a, folder / b) for a, b in files.items()] + [(folder, to)] * (to != folder):
         if wanted.exists() and not wanted.samefile(path):
-            raise CampaignError(f"{wanted.relative_to(here).as_posix()} is there already")
+            raise CampaignError(f"{wanted.relative_to(here).as_posix()} is there already.")
         out.moves.append((path, wanted))
     at = (to / files.get(rel.name, rel.name)).relative_to(here).as_posix()
 
@@ -240,6 +247,8 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
         out.edits += [_edit(p, lambda raw: _each_text(raw, lambda s: files.get(s, s)))
                       for p in [(here / rel).with_name(rel.name.replace(".field.toml", ".scene.toml"))]
                       if p != here / rel and p.is_file()]
+    for path in sorted(folder.glob("*.trace.json")) if folder != here else ():
+        out.edits.append(_edit_json(path, partial(_in_trace, old, new, out)))
     for path in _journeys_with(here):
         out.edits.append(_edit(path, partial(_in_journeys, path.parent, here, old, new, (here / rel, at))))
     if (here / "story.toml").is_file():
@@ -247,11 +256,16 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
     if drawing:
         out.edits.append(_in_floorplan(here, partial(_in_drawing, old, new)))
     out.edits = [e for e in out.edits if e]
-    out.says = [f"Doors and saves know the room by its number, {room.new_id}, which stays.",
-                "The game has the new name after the next deploy of the whole campaign, and a restart."]
+    out.says = room_name_says(room)
     out.leaves = [out.path(p).relative_to(here).as_posix()
                   for p in _still_says(here, old, {p: after for p, _before, after in out.edits})]
     return out
+
+
+def room_name_says(room) -> list:
+    """What to know before a room gets another name, whichever it is."""
+    return [f"Doors and saves know the room by its number, {room.new_id}, which stays.",
+            "The game has the new name after the next deploy of the whole campaign, and a restart."]
 
 
 def _swap(row: dict, old, new, *keys) -> None:
@@ -290,6 +304,16 @@ def _in_journeys(root: Path, here: Path, old, new, moved, raw: dict) -> None:
         hub["room"] = (here / moved[1]).relative_to(root.resolve()).as_posix()
 
 
+def _in_trace(old, new, change: Change, record: dict) -> None:
+    """The name that the Trace tab generates a room under that was made from a picture, and what it finds in the room's folder."""
+    def there(s):
+        p = change.path(Path(s))
+        return s if p == Path(s) else str(p)
+
+    _swap(record, old, new, "name")
+    _each_text(record, there)
+
+
 def _in_story(old, new, raw: dict) -> None:
     """The script's list of rooms, and the room of everything that plays in one."""
     for row in raw.get("room", []):
@@ -321,12 +345,21 @@ def _drawing(here: Path) -> "tuple[str, dict]":
 
 
 def _in_floorplan(here: Path, change) -> "tuple | None":
-    """:func:`_edit` for the drawing. A program writes that file, and it has no comments."""
-    text, plan = _drawing(here)
-    if not plan:
+    return _edit_json(here / _FLOORPLAN, change) if _drawing(here)[1] else None
+
+
+def _edit_json(path: Path, change) -> "tuple | None":
+    """:func:`_edit` for a file that a tab of the app writes: it has no comments. None too when it is no such file."""
+    try:
+        text = tomltext.read(path)
+        have = json.loads(text)
+    except (OSError, ValueError):
         return None
-    change(plan)
-    return (here / _FLOORPLAN, text, json.dumps(plan, indent=2)) if json.loads(text) != plan else None
+    if not isinstance(have, dict):
+        return None
+    want = copy.deepcopy(have)
+    change(want)
+    return (path, text, json.dumps(want, indent=2)) if want != have else None
 
 
 # ---------------------------------------------------------------- stories
@@ -337,7 +370,7 @@ def _story(journeys_toml, jid) -> tuple:
     for rows, there in ((man.journeys, True), (man.removed, False)):
         if (j := next((j for j in rows if j.id == jid), None)) is not None:
             return man, j, there
-    raise CampaignError(f"the hub has no journey {jid!r}")
+    raise CampaignError(f"The hub has no journey {jid!r}.")
 
 
 def take_out_story(journeys_toml, jid: str) -> Change:
@@ -346,7 +379,7 @@ def take_out_story(journeys_toml, jid: str) -> Change:
     from . import journey
     man, j, there = _story(journeys_toml, jid)
     if not there:
-        raise CampaignError(f"{j.name} is out of the hub already")
+        raise CampaignError(f"{j.name} is out of the hub already.")
     k, numbers, gone = j.number - 1, [], []
     for f in j.campaigns:
         path = journey._campaign_path(man.root, f)
@@ -390,13 +423,13 @@ def put_back_story(journeys_toml, jid: str) -> Change:
     from . import journey
     man, j, there = _story(journeys_toml, jid)
     if there:
-        raise CampaignError(f"{j.name} is in the hub already")
+        raise CampaignError(f"{j.name} is in the hub already.")
     for f in j.campaigns:
         has = next((o for o in man.journeys if f in o.campaigns and j.card is not None and o.card is not None), None)
         if has is not None:
-            raise CampaignError(f"by now {f} is in the story {has.name}, and a campaign can be in one story only")
+            raise CampaignError(f"By now {f} is in the story {has.name}, and a campaign can be in one story only.")
         if (f not in j.held or j.held[f].rooms) and not journey._campaign_path(man.root, f).is_file():
-            raise CampaignError(f"{j.name} can't come back: there is no campaign in {f}/ any more")
+            raise CampaignError(f"{j.name} can't come back: there is no campaign in {f}/ any more.")
     return Change([_edit(journeys_toml, lambda raw: raw["journey"][j.number - 1].pop("removed"),
                          lambda doc: doc.set(("journey",), "removed", None, nth=j.number - 1))])
 
@@ -406,9 +439,9 @@ def order_stories(journeys_toml, ids) -> Change:
     from . import journey
     man, ids = journey.load_journeys(journeys_toml), [str(i) for i in ids]
     if not man.hub:
-        raise CampaignError(f"{man.path.name} has no [hub], so there is no menu to put in order")
+        raise CampaignError(f"{man.path.name} has no [hub], so there is no menu to put in order.")
     if sorted(ids) != sorted(j.id for j in man.journeys):
-        raise CampaignError("the order has to name every journey of the hub, and each of them once")
+        raise CampaignError("The order has to name every journey of the hub, and each of them once.")
     order = ids if ids != [j.id for j in man.rows if j.held is None] else None
     made = _edit(journeys_toml, lambda raw: _put(raw["hub"], "order", order),
                  lambda doc: put_order(doc, ("hub",), order, journey.ORDER_SAYS))
@@ -425,20 +458,25 @@ def rename_story(journeys_toml, jid: str, name: str) -> Change:
     man, j, _there = _story(journeys_toml, jid)
     name, k = " ".join(str(name).split()), j.number - 1
     if not name:
-        raise CampaignError("a story needs a name")
+        raise CampaignError("A story needs a name.")
     if name == j.name:
-        raise CampaignError(f"it is called {j.name} already")
+        raise CampaignError(f"The story is called {j.name} already.")
     if j.card is None:
         made = _edit(journeys_toml, lambda raw: raw["journey"][k].update(name=name),
                      lambda doc: doc.set(("journey",), "name", name, nth=k))
     else:
         path = journey._campaign_path(man.root, j.campaigns[0])
         if not path.is_file():
-            raise CampaignError(f"its name is on the card in {j.campaigns[0]}/campaign.toml, and there is no campaign yet")
+            raise CampaignError(f"Its name is on the card in {j.campaigns[0]}/campaign.toml, and there is no campaign yet.")
         plan, text = _campaign.load_campaign(path), _read(path)
         made = path, text, _campaign.set_start(text, room=plan.entry_name, entrance=plan.entry_entrance, card={"name": name})
-    return Change([made], says=[f"Only the name in the hub's menu changes. In the files it goes on being called {jid}.",
-                                "The game shows the new name after the next deploy of the hub."])
+    return Change([made], says=story_name_says(jid))
+
+
+def story_name_says(jid: str) -> list:
+    """What to know before a story gets another name, whichever it is."""
+    return [f"Only the name in the hub's menu changes. In the files it goes on being called {jid}.",
+            "The game shows the new name after the next deploy of the hub."]
 
 
 # ---------------------------------------------------------------- what else speaks of a room, or of a story

@@ -2228,6 +2228,11 @@ class FloorplanDoc(QWidget):
         threw it away without a word. A cleared chart has nothing to lose."""
         return bool(self._session["rooms"] or self._session["doors"]) and not self._stamped
 
+    @property
+    def folder(self) -> "Path | None":
+        """The folder that the next Compose writes the open drawing to."""
+        return Path(self._project["out"]).resolve() if self._project else None
+
     def on_undo(self):
         left = self.canvas.pop_pending()           # a half-drawn outline is the newest gesture (audit C1)
         if left is not None:

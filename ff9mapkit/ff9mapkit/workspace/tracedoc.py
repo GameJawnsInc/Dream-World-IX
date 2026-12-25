@@ -971,6 +971,11 @@ class TraceDoc(QWidget):
         self._refresh_cutouts()
         self._refresh(err if err else f"fg{i} re-anchored → z {z}", "error" if err else "")
 
+    @property
+    def folder(self) -> "Path | None":
+        """The folder that the next Generate writes the open project to."""
+        return Path(self._project["out"]).resolve() if self._project else None
+
     # ------------------------------------------------------------------ unsaved work (T25)
     def has_unsaved(self) -> bool:
         """Traced work the last Generate has not seen: the session lives only in memory until

@@ -348,6 +348,19 @@ def _single_noun(section):
     return _SINGLE_NOUN.get(section, section)
 
 
+_MOVES = (("Move up", -1), ("Move down", 1))
+
+
+def _moved(rows, row, step) -> "list | None":
+    """``rows`` with ``row`` one place further up (-1) or down (1). None = it is the first or the last already."""
+    to = rows.index(row) + step
+    if not 0 <= to < len(rows):
+        return None
+    out = [r for r in rows if r != row]
+    out.insert(to, row)
+    return out
+
+
 def _list_noun(kind, n):
     """A list kind as a common noun for ``n`` rows: ``NPC`` / ``NPCs``, ``gateway`` / ``gateways``. An
     acronym keeps its capitals."""
@@ -2246,6 +2259,9 @@ class Workspace(QMainWindow):
         self.tree.customContextMenuRequested.connect(self._tree_menu)
         del_sc = QShortcut(QKeySequence(Qt.Key_Delete), self.tree, activated=self._delete_selected)
         del_sc.setContext(Qt.ShortcutContext.WidgetShortcut)        # Delete only when the tree has focus
+        for keys, label in (("F2", "Rename"), ("Alt+Up", "Move up"), ("Alt+Down", "Move down")):
+            sc = QShortcut(QKeySequence(keys), self.tree, activated=lambda label=label: self._run_action(label))
+            sc.setContext(Qt.ShortcutContext.WidgetShortcut)
         for _ekey in (Qt.Key_Return, Qt.Key_Enter):                 # Enter = open (parity with double-click)
             esc = QShortcut(QKeySequence(_ekey), self.tree, activated=self._open_current_tree_item)
             esc.setContext(Qt.ShortcutContext.WidgetShortcut)
@@ -2339,6 +2355,7 @@ class Workspace(QMainWindow):
         self.tabs.addTab(self.editor_page, "Editor")
         self._doc_placeholder("Select a field or an object on the left to edit it.")
         self.map = CampaignMap(self.pal, on_open=self._select_member,   # the campaign graph as a document
+                               on_menu=self._room_menu,                 # right-click = the room's menu in the tree
                                thumbs=self.thumbs.cached,               # nodes show the real art when cached
                                scale=self._text_scale)                  # CALIBRE reaches painted text by hand
         self.map.setAccessibleName("Campaign map")       # a custom-painted canvas is a screen-reader void without this
@@ -4274,6 +4291,7 @@ class Workspace(QMainWindow):
             self._mount_journey_row_actions(selected_jid)
         else:
             self._mount_hub_card()
+            self._mount_removed_stories()
         self._mount_fork_panel(rooms)              # Step-1 fork helper (only if the manifest has campaigns)
         box = QPlainTextEdit()
         box.setReadOnly(True)
@@ -4285,13 +4303,13 @@ class Workspace(QMainWindow):
         self.doc_host_lay.addWidget(box, 1)
 
     def _mount_journey_row_actions(self, jid):
-        """A visible per-journey action row (mounted when a specific [[journey]] row is selected): how it starts, Set
-        tuning, Remove -- the journey-tier authoring that was previously reachable ONLY from the tree right-click menu.
-        Wired to the same callbacks the context menu binds."""
+        """A visible per-journey action row (mounted when a specific [[journey]] row is selected): how it starts, its name,
+        its tuning, its place in the menu, Remove -- the journey-tier authoring that was previously reachable ONLY from the
+        tree right-click menu. Wired to the same callbacks the context menu binds."""
         j = next((x for x in self.manifest.journeys if x.id == jid), None)
         if j is None:
             return
-        row = QHBoxLayout()
+        row = widgets.FlowLayout()                 # a narrow window gets a second line, not a wider page
         lbl = QLabel(f"Journey ‘{j.name or j.id}’:")
         lbl.setProperty("role", "muted")
         row.addWidget(lbl)
@@ -4302,18 +4320,38 @@ class Workspace(QMainWindow):
                           f"{j.campaigns[0]}/campaign.toml")
         seed_b.clicked.connect(lambda _=False, j=jid: self.on_journey_start(j))
         row.addWidget(seed_b)
+        name_b = QPushButton("Rename…")
+        name_b.setToolTip("Change what the hub's menu calls this story")
+        name_b.clicked.connect(lambda _=False, j=jid: self.on_rename_story(j))
+        row.addWidget(name_b)
         tune_b = QPushButton("Set tuning…")
         tune_b.setToolTip("Edit [journey.tuning] — the mod-global player / ability CSV deltas (BaseStats / "
                           "abilities / leveling)")
         tune_b.clicked.connect(lambda _=False, j=jid: self.on_set_journey_tuning(j))
         row.addWidget(tune_b)
+        for label, step in _MOVES if self.manifest.hub else ():
+            move_b = QPushButton(label)
+            move_b.setToolTip(f"List it {'earlier' if step < 0 else 'later'} in the hub's menu. Saves and story flags stay as "
+                              "they are.")
+            move_b.setEnabled(_moved([x.id for x in self.manifest.journeys], jid, step) is not None)   # it keeps its place
+            move_b.clicked.connect(lambda _=False, j=jid, s=step: self.on_move_story(j, s))
+            row.addWidget(move_b)
         rm_b = QPushButton("Remove journey")
-        rm_b.setToolTip("Remove this [[journey]] menu row from the hub (the installed slice it points to is "
-                        "NOT deleted)" if j.card is None else
-                        "Take this story out of the hub. Its campaigns stay as they are.")
+        rm_b.setToolTip("Take it out of the hub. Nothing is deleted, and you can put it back.")
         rm_b.clicked.connect(lambda _=False, j=jid: self.on_remove_journey_row(j))
         row.addWidget(rm_b)
-        row.addStretch(1)
+        self.doc_host_lay.addLayout(row)
+
+    def _mount_removed_stories(self):
+        """The stories that were taken out of the open hub, each with the button that puts it back."""
+        if not self.manifest.removed:
+            return
+        row = widgets.FlowLayout()
+        row.addWidget(widgets.role_label("Removed from the hub:", "muted"))
+        for j in self.manifest.removed:
+            button = QPushButton(f"Put back {j.name}")
+            button.clicked.connect(lambda _=False, j=j.id: self.on_put_back_story(j))
+            row.addWidget(button)
         self.doc_host_lay.addLayout(row)
 
     # ---- the hub: the room it is, or the home it can become ----
@@ -4837,12 +4875,9 @@ class Workspace(QMainWindow):
         widgets.fit_dialog(dlg, ch=84)
         if not self._exec_and_free(dlg):                 # `got` is filled on OK, before it closes
             return
-        try:
-            self._write_toml(path, got["text"])
-            fresh = C.load_campaign(path)
-        except (ValueError, OSError) as e:
-            self._show_problems(verdict, [fb.Problem(fb.ERROR, str(e))])
+        if self._make_change(path, lambda path: rearrange.start(path, got["text"]), failed=verdict.headline) is None:
             return
+        fresh = C.load_campaign(path)
         if folder is not None:
             self._reopen_journey(jid)
         else:
@@ -4954,8 +4989,23 @@ class Workspace(QMainWindow):
 
     def on_remove_journey_row(self, jid):
         """Take a journey out of the hub, once its author has read what becomes of it."""
-        self._change_hub(lambda path: rearrange.take_out_story(path, jid), "Took {} out of the hub", jid,
-                         ask="Take {} out of the hub?")
+        self._change_hub(lambda path: rearrange.take_out_story(path, jid), "Removed {} from the hub", jid,
+                         ask="Remove {} from the hub?")
+
+    def on_put_back_story(self, jid):
+        self._change_hub(lambda path: rearrange.put_back_story(path, jid), "{} is back in the hub", jid)
+
+    def on_move_story(self, jid, step):
+        """List a story one place further up (-1) or down (1) in the hub's menu."""
+        then = _moved([j.id for j in self.manifest.journeys], jid, step)
+        if then:
+            self._change_hub(lambda path: rearrange.order_stories(path, then), "Moved {} " + ("up" if step < 0 else "down"), jid)
+
+    def on_rename_story(self, jid):
+        was = next(j.name for j in self.manifest.journeys if j.id == jid)
+        self._change_hub(lambda path: self._ask_name(f"Rename {was}", was, rearrange.story_name_says(jid),
+                                                     lambda name: rearrange.rename_story(path, jid, name)),
+                         f"{was} is called {{}} now", jid)
 
     def _write_journey(self, text):
         """The ONE writer of the open hub's journeys.toml (:meth:`_write_toml`)."""
@@ -4978,30 +5028,176 @@ class Workspace(QMainWindow):
             raise OSError(f"the edited {path.name} would no longer parse ({e}) -- nothing was written") from e
         atomic_write_text(path, text, encoding="utf-8", newline="\n")
 
-    def _change_hub(self, make, done, jid, *, ask="") -> bool:
-        """Change the stories of the open hub by ``make(its path)``, a function of :mod:`ff9mapkit.rearrange`, and open it
-        again with the row ``jid`` selected. ``ask`` = put the change to its author first, with what it says; ``done`` =
-        what to say afterwards. The ``{}`` in both is the story's name. False = nothing was changed, and Problems says why
-        unless they said no."""
+    # ---- the stories of the open hub and the rooms of the open campaign: rename, move, remove, put back ----
+    def _change_hub(self, make, done, jid, *, ask=""):
+        """Change the stories of the open hub by ``make(its path)`` (:meth:`_make_change`), and open it again with the row
+        ``jid`` selected. ``done`` = what to say then; the ``{}`` there and in ``ask`` is the story's name."""
         if self.manifest is None or not self.journey_root:
-            return False
-        name = next((j.name for j in self.manifest.rows if j.id == jid), jid)
+            return
+
+        def name():
+            return next((j.name for j in self.manifest.rows if j.id == jid), jid)
+        if self._make_change(self.journey_root, make, ask=ask.replace("{}", name())) is not None:
+            self._reopen_journey(jid)
+            self.statusBar().showMessage(done.replace("{}", name()))
+
+    def _make_change(self, path, make, *, ask="", failed="", typed=False) -> "rearrange.Change | None":
+        """Change the journeys.toml or campaign.toml ``path`` by ``make(path)``: a function of :mod:`ff9mapkit.rearrange`, or
+        a dialog around one, whose None says that it was cancelled. ``ask`` = put it to its author first, with what the change
+        says. ``typed`` = the open campaign is read anew afterwards, so what is typed in it is asked about first. None =
+        nothing was changed: they said no, or Problems says why."""
+        hub = path == self.journey_root
         try:
-            if words := self._protected_hub_words():
+            if words := self._protected_hub_words() if hub else self._protected_campaign_words(path):
                 raise OSError(words)
-            change = make(self.journey_root)
-            for path, _before, _after in change.edits:
-                if words := self._protected_campaign_words(path):
-                    raise OSError(words)
-            if ask and not self._confirm("Change the hub", "\n\n".join([ask.format(name), *change.says])):
-                return False
+            change = make(path) if not typed or self._maybe_prompt_unsaved() else None
+            if change is None:
+                return None
+            reopen = self._allow_change(change)
+            if ask and not self._confirm(f"Change the {'hub' if hub else 'campaign'}", "\n\n".join([ask, *change.says])):
+                return None
             change.apply()
         except (ValueError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't change the hub"), [fb.Problem(fb.ERROR, str(e))])
-            return False
-        self._reopen_journey(jid)
-        self.statusBar().showMessage(done.format(name))
-        return True
+            self._show_problems(fb.Verdict(fb.ERROR, failed or f"Couldn't change the {'hub' if hub else 'campaign'}"),
+                                [fb.Problem(fb.ERROR, str(e))])
+            return None
+        for doc, load, path in reopen:
+            try:
+                load(path)
+            except (ValueError, OSError) as e:           # the change is made: the tab says what is wrong with its own file
+                doc._refresh(f"Could not open {path.name}: {e}", "error")
+        return change
+
+    def _allow_change(self, change) -> list:
+        """Refuse a change that must not be written: OSError with the reason. Returns the tabs that have a file of it open, to
+        read it again once it is made: ``(tab, its loader, the file)``."""
+        files, reopen = [path for path, _was, _now in change.edits], []
+        for path in files:                               # it may reach into a file beside the one it is made to
+            if words := self._protected_campaign_words(path):
+                raise OSError(words)
+        for doc, load, kind, what in (
+                (self.floorplan_doc, self.floorplan_doc.load_plan, "floorplan.json",
+                 "The Floorplan tab has this campaign's drawing open, with changes that are not composed yet. Press Compose"),
+                (self.trace_doc, self.trace_doc.load_project, ".field.toml",
+                 "The Trace tab has this room open, with changes that are not in its files yet. Press Regenerate")):
+            path = next((p for p in files if p.name.endswith(kind) and p.parent.resolve() == doc.folder), None)
+            if path is None:
+                continue
+            if doc.has_unsaved():                        # its next write would undo this change, or go to the old folder
+                raise OSError(f"{what} there first, or open it there again.")
+            reopen.append((doc, load, change.path(path)))
+        return reopen
+
+    def _ask_name(self, title, name, says, make) -> "rearrange.Change | None":
+        """The dialog of both Rename…: a box with the ``name``, and what to know before it changes (``says``). OK runs
+        ``make(the new name)``, and a refusal keeps the dialog open. Returns the change, or None."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(title)
+        form = QFormLayout(dlg)
+        box = QLineEdit(name)
+        box.selectAll()
+        form.addRow("Name", box)
+        for line in says:
+            form.addRow(widgets.caption(line))
+
+        def plan():
+            new = box.text().strip()
+            if new == name:                              # OK on the name it has
+                return {}
+            try:
+                change = make(new)
+                self._allow_change(change)
+            except _BadInput:
+                raise
+            except (ValueError, OSError) as e:
+                raise _BadInput("name", str(e)) from None
+            return {"change": change}
+        got = {}
+        form.addRow(self._ok_cancel(dlg, self._input_check(plan, {"name": box}, got)))
+        widgets.fit_dialog(dlg, ch=64)
+        return got.get("change") if self._exec_and_free(dlg) else None
+
+    def _change_rooms(self, make, done, room, *, ask="", typed=False) -> "rearrange.Change | None":
+        """Change the rooms of the open campaign by ``make(its path)`` (:meth:`_make_change`), and list them again with
+        ``room`` selected, or the campaign when that one is out. ``done`` = what to say then, with ``{}`` for the room's
+        name. ``typed`` False = no file of a room changes, so what is typed in them stays."""
+        from .. import journey as J
+        tab = self.tabs.currentWidget()
+        change = self._make_change(self.campaign_path, make, ask=ask, typed=typed)
+        if change is None:
+            return None
+        if typed:
+            self.open_campaign(self.campaign_path, keep_journey=self.manifest is not None, asked=True)
+            self.tabs.setCurrentWidget(tab)
+        else:
+            vars(self.plan).update(vars(C.load_campaign(self.campaign_path)))
+            self._list_rooms()
+        if self.manifest is not None:                    # the hub it was opened from: a story of it may start in this room
+            self.manifest = J.load_journeys(self.journey_root)
+        now = self.plan.rows[room.place]                 # its name may be another one, its place is not
+        self.tree.setCurrentItem(self._member_items.get(now.name) or self._root_items[-1])
+        self.statusBar().showMessage(done.replace("{}", now.name))
+        return change
+
+    def _room(self, name):
+        """The room called ``name`` of the open campaign, one that was taken out included."""
+        return next(m for m in self.plan.rows if m.name == name)
+
+    def _room_actions(self, name) -> list:
+        """What a right-click on a room of the open campaign offers, in the tree and on the Map."""
+        names = [m.name for m in self.plan.members]
+        return [("Rename…\tF2", lambda: self.on_rename_room(name)),
+                *((f"{label}\tAlt+{label.split()[1].capitalize()}", lambda step=step: self.on_move_room(name, step))
+                  for label, step in _MOVES if _moved(names, name, step)),
+                *([("Make this the first room", lambda: self.on_first_room(name))] if name != self.plan.entry_name else []),
+                ("Remove from the campaign…\tDel", lambda: self.on_remove_room(name))]
+
+    def on_rename_room(self, name):
+        """Another name for a room of the open campaign: for its folder and files, and wherever the kit's files name it."""
+        room = self._room(name)
+        change = self._change_rooms(lambda path: self._ask_name(
+            f"Rename {name}", name, rearrange.room_name_says(room),
+            lambda new: rearrange.rename_room(path, name, _new_folder_name(new, box="name", what="Name"))),
+            f"{name} is called {{}} now", room, typed=True)
+        if change is not None and change.leaves:
+            n = len(change.leaves)
+            self._show_problems(
+                fb.Verdict(fb.OK, f"{name} is called {self.plan.rows[room.place].name} now"),
+                [fb.Problem(fb.OK, f"{'1 file still says' if n == 1 else f'{n} files still say'} {name}. Comments, spoken "
+                                   f"lines, notes and scripts are yours to change: {', '.join(change.leaves)}")])
+
+    def on_move_room(self, name, step):
+        """List a room of the open campaign one place further up (-1) or down (1)."""
+        then = _moved([m.name for m in self.plan.members], name, step)
+        if then:
+            self._change_rooms(lambda path: rearrange.order_rooms(path, then),
+                               "Moved {} " + ("up" if step < 0 else "down"), self._room(name))
+
+    def on_first_room(self, name):
+        was = self.plan.entry_name
+        self._change_rooms(lambda path: rearrange.first_room(path, name),
+                           f"The campaign starts in {{}} now{f'. It was {was} before' if was else ''}", self._room(name))
+
+    def on_remove_room(self, name):
+        """Take a room out of the open campaign, once its author has read what becomes of it."""
+        if self._change_rooms(lambda path: rearrange.take_out_room(path, name),
+                              "Removed {} from the campaign. Right-click the campaign to put it back", self._room(name),
+                              ask=f"Remove {name} from the campaign?", typed=True) is not None:
+            self._list_dead_ends()
+
+    def on_put_back_room(self, name):
+        if self._change_rooms(lambda path: rearrange.put_back_room(path, name), "{} is back in the campaign",
+                              self._room(name)) is not None:
+            self._list_dead_ends()
+
+    def _list_dead_ends(self):
+        """Show what keeps the open campaign from being built, now that a room of it is out or back: every door that leads to
+        a room that is out. A list from before goes when nothing does."""
+        errs, _warns = C.lint_campaign(self.plan, self.campaign_path.parent)
+        if errs or self.problems.count():
+            self._show_problems(fb.classify(errs, [], subject=f"Campaign lint ({self.plan.name})",
+                                            clean_headline=self.statusBar().currentMessage()), fb.problems(errs))
+        self._refresh_spine()
 
     # ---- grow a multi-campaign arc: add an FF9 region (refarc.append_region_to_arc) ----
     def _has_multi_arc(self) -> bool:
@@ -5860,12 +6056,8 @@ class Workspace(QMainWindow):
 
     def _show_added_member(self, member):
         """Re-render the tree + Map after a member was added, and select it."""
-        self.member_paths = {m.name: (self.campaign_path.parent / m.toml_rel).resolve()
-                             for m in self.plan.members}
-        self._populate()
-        self.map.render(self._graph, self._graph.entry)
-        self._prefetch_thumbs()                    # the NEW member's art: without this its card kept the
-        self._select_member(member.name)           # placeholder band until the campaign was reopened
+        self._list_rooms()
+        self._select_member(member.name)
         msg = f"Added {member.name} (id {member.new_id}) to {self.plan.name}"
         if self._behavior_target() != member.name:   # the switch to it was refused: keep the reason,
             why = (self.statusBar().currentMessage() if self._cutscene_unsaved() is not None   # not
@@ -5873,6 +6065,15 @@ class Workspace(QMainWindow):
             msg += f", but it is not open yet. {why}"
         self.statusBar().showMessage(msg)
         return member
+
+    def _list_rooms(self):
+        """The tree and the Map again, once the open campaign has other rooms or another order of them."""
+        self.member_paths = {m.name: (self.campaign_path.parent / m.toml_rel).resolve()
+                             for m in self.plan.members}
+        self._populate()
+        self.map.render(self._graph, self._graph.entry)
+        self._prefetch_thumbs()                    # a NEW member's art: without this its card kept the
+        #                                            placeholder band until the campaign was reopened
 
     def _edit_shared_flags(self, title, flags, *, floor=None, reserved=frozenset()):
         """A small modal editor for a SHARED [[flag]] table (name + safe-band index) -- rows + Add/Remove.
@@ -6336,9 +6537,10 @@ class Workspace(QMainWindow):
                 return
         self.statusBar().showMessage(f"Imported to {out} — no campaign.toml / field.toml found to open.", 6000)
 
-    def open_campaign(self, path, *, keep_journey=False) -> bool:
+    def open_campaign(self, path, *, keep_journey=False, asked=False) -> bool:
+        """``asked`` = its author was asked about what is typed already (:meth:`_maybe_prompt_unsaved`)."""
         self._drop_reopen()                        # the author's own open: a waiting reopen ends, even if this fails
-        if not self._maybe_prompt_unsaved():
+        if not asked and not self._maybe_prompt_unsaved():
             return False
         self._thumbs_quiet()                       # a mid-churn worker must not tax this open for the GIL
         self._clear_doc()                          # drop the prior file's mounted form (stale _save_ctx)
@@ -6448,6 +6650,7 @@ class Workspace(QMainWindow):
                 self._tint_member(mi, node)
         self._refresh_dirty_marks()
         self.map.rerender(g)
+        self._refresh_spine()                      # it may have named a door that leads nowhere
 
     # ---- lazy object load ----
     def _on_expand(self, item):
@@ -10181,8 +10384,8 @@ class Workspace(QMainWindow):
     # ---- tree right-click / Delete-key: Add to a group, Delete an entity, Remove a single section ----
     def _context_actions(self, item):
         """``[(label, callback), ...]`` for a right-click / Delete on a tree node: add to a list group,
-        delete a list entity, or remove an existing single section. Empty for field / camera / an absent
-        single (nothing to do there)."""
+        delete a list entity, or remove an existing single section; rename, move or remove a room or a story.
+        Empty for a field in no campaign / camera / an absent single (nothing to do there)."""
         p = self._payload(item)
         if p and p[0] == "jhubroom":
             return [("Open the hub's room", self._open_hub_room)]
@@ -10198,6 +10401,7 @@ class Workspace(QMainWindow):
                 if what:
                     from .homedialog import OFFERS
                     acts.append((OFFERS[what][0], self.on_make_home))
+                acts += [(f"Put back {j.name}", lambda j=j.id: self.on_put_back_story(j)) for j in self.manifest.removed]
             if self._has_multi_arc():                            # a multi-campaign arc -> grow it region-by-region
                 acts.append(("Add region to arc…", self.on_add_region_to_arc))
             if p[0] == "journey" and ":" in (p[2] or ""):        # a journey row: seed it + offer Remove (Delete-key)
@@ -10205,14 +10409,21 @@ class Workspace(QMainWindow):
                 j = next((x for x in self.manifest.journeys if x.id == jid), None)
                 if j is not None:
                     acts.append((self._start_words(j), lambda j=jid: self.on_journey_start(j)))
+                    acts.append(("Rename…\tF2", lambda j=jid: self.on_rename_story(j)))
                 acts.append(("Set tuning (player stats)…", lambda j=jid: self.on_set_journey_tuning(j)))
-                acts.append((f"Remove journey '{jid}'", lambda j=jid: self.on_remove_journey_row(j)))
+                acts += [(f"{label}\tAlt+{label.split()[1].capitalize()}", lambda s=step, j=jid: self.on_move_story(j, s))
+                         for label, step in _MOVES
+                         if self.manifest.hub and _moved([x.id for x in self.manifest.journeys], jid, step)]
+                acts.append((f"Remove journey '{jid}'\tDel", lambda j=jid: self.on_remove_journey_row(j)))
             return acts
         if p and p[0] == "campaign" and self.plan is not None and self.campaign_path is not None:
             return [("Add field…", self.on_add_field),      # the campaign root: scaffold a new member
                     ("Add existing field…", self.on_add_existing_field),   # a room you made, at its own id
                     ("How the story starts…", self.on_story_start),        # its [journey] card and first room
-                    ("Shared flags…", self.on_campaign_shared_flags)]   # cross-field named story flags
+                    ("Shared flags…", self.on_campaign_shared_flags),   # cross-field named story flags
+                    *((f"Put back {m.name}", lambda n=m.name: self.on_put_back_room(n)) for m in self.plan.removed)]
+        if p and p[0] == "field" and self.plan is not None and self.campaign_path is not None:
+            return self._room_actions(p[2])
         fa = self._ancestor_field(item)
         if not p or fa is None:
             return []
@@ -10237,13 +10448,21 @@ class Workspace(QMainWindow):
 
     def _tree_menu(self, pos):
         item = self.tree.itemAt(pos)
-        actions = self._context_actions(item) if item is not None else []
+        self._offer(self._context_actions(item) if item is not None else [], self.tree.viewport().mapToGlobal(pos))
+
+    def _room_menu(self, name, global_pos):
+        """The Map's right-click on a room: the menu of its row in the tree."""
+        self._select_member(name)
+        self._offer(self._room_actions(name), global_pos)
+
+    def _offer(self, actions, global_pos):
+        """Show ``actions``, ``(label, what it does)`` each, as a menu, and do the one that is chosen."""
         if not actions:
             return
         menu = QMenu(self)
         chosen = [(menu.addAction(label), cb) for label, cb in actions]
         try:
-            act = self._exec_menu(menu, self.tree.viewport().mapToGlobal(pos))
+            act = self._exec_menu(menu, global_pos)
             cb = next((cb for a, cb in chosen if a is act), None) if act is not None else None
             if cb is not None:
                 cb()
@@ -10252,20 +10471,22 @@ class Workspace(QMainWindow):
 
     def _exec_menu(self, menu, global_pos):
         """Run the tree's right-click menu and return the action chosen, or None -- a seam: a test chooses one
-        without a popup. The menu is a child of the window, so :meth:`_tree_menu` frees it once the chosen
+        without a popup. The menu is a child of the window, so :meth:`_offer` frees it once the chosen
         action has run; each right-click on a row used to leave one more for the session (the canvases' rule,
         ``backdrop.BackdropCanvas._exec_menu``)."""
         return menu.exec(global_pos)
 
     def _delete_selected(self):
         """Delete-key on the focused tree: run the selected node's Delete/Remove action (if any)."""
+        self._run_action("Delete", "Remove")
+
+    def _run_action(self, *words):
+        """A key on the focused tree: do what its row's right-click menu offers under a label that begins with one of
+        ``words``, if anything."""
         item = self.tree.currentItem()
-        if item is None:
-            return
-        for label, cb in self._context_actions(item):
-            if label.startswith(("Delete", "Remove")):
-                cb()
-                return
+        cb = next((cb for label, cb in self._context_actions(item) if label.startswith(words)), None) if item is not None else None
+        if cb is not None:
+            cb()
 
     def _add_list_item(self, member, kind, name=None):
         """Append a default entity to ``member``'s ``kind`` list, refresh the tree, and open the new item's
@@ -11915,7 +12136,7 @@ class Workspace(QMainWindow):
         problem); 'goto:<member>' -> select that field; 'jseed:'/'jtuning:<id>' -> how a journey
         starts / its tuning (the same callbacks the journey button row + right-click bind); 'story' -> how
         the open campaign's story starts; 'hubroom' / 'openhub' -> from the hub to its room and back;
-        'makehome' -> :meth:`on_make_home`."""
+        'makehome' -> :meth:`on_make_home`; 'putback:<name>' -> a room that was taken out of the campaign."""
         if href == "copy":
             self._copy_inspect_path("copy")
         elif href.startswith("goto:battle:"):
@@ -11942,6 +12163,8 @@ class Workspace(QMainWindow):
             self._open_hub_of_room()
         elif href == "makehome":
             self.on_make_home()
+        elif href.startswith("putback:"):
+            self.on_put_back_room(href[len("putback:"):])
         elif href.startswith("concept:"):
             self._show_concept(href[len("concept:"):])       # the Inspector 'About this…' -> a plain-language card
 
@@ -12136,7 +12359,9 @@ class Workspace(QMainWindow):
             return [f"{len(self.plan.members)} fields", f"entry: {g.entry or '(none)'}",
                     f"mod folder: {self.plan.mod_folder}",
                     f"unreachable: {len(g.unreachable)} · dead-ends: {len(g.dead_ends)}",
-                    *([f"starts with: {_esc(starts)}"] if starts else []), self._link("story", "How the story starts…")]
+                    *([f"starts with: {_esc(starts)}"] if starts else []), self._link("story", "How the story starts…"),
+                    *(f"removed: {_esc(m.name)}{self._muted(' · ')}{self._link(f'putback:{m.name}', 'Put it back')}"
+                      for m in self.plan.removed)]
         if kind == "jset" and self._loose_hub is not None:   # above the hub's room
             return [f"its menu offers {self._stories_words(self._loose_hub)}", self._link("openhub", "Open the hub"),
                     self._muted("double-click opens it too")]
@@ -12696,6 +12921,9 @@ class Workspace(QMainWindow):
                         f"{'them' if n != 1 else 'it'} before you deploy.", [])
             if (hub is not None and not hub.journeys) or (camp is not None and not camp.members):
                 return ("", [])                         # nothing in it to deploy yet
+            if camp is not None and self._graph.lost:   # the build refuses it
+                return ("A door still leads to a room that was removed — change it before you deploy.",
+                        [("Show me", self._list_dead_ends, False)])
             kind = getattr(bd, "kind", "field")
             if kind == "journey":                       # its Deploy starts on the preview: the tab has the choice
                 return ("Your journey is ready — put it in your game from Build & Deploy.",
