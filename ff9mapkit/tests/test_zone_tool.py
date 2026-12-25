@@ -289,6 +289,9 @@ CASES = [
                                             'to_start = ["start", 0], to_cave = ["cave", 1] }\nsubject'), "error", "entrance 0 is the default spawn"),
     ("story flags inside the rooms' blocks", _edit("story_flags = 12100", "story_flags = 12010"), "error", "inside the rooms' own blocks"),
     ("no flags at all", _edit("flag_base = 12000\n", ""), "warning", "no flag_base"),
+    ("two rooms with the same flags", _edit('[[room]]\nkey = "cave"\n', '[[room]]\nkey = "den"\nid = 32009\nflags = 12057\n\n[[room]]\nkey = "cave"\nflags = 12050\n'),
+     "error", "has the flags 12050-12057, and some of them are also of den"),
+    ("a room with the same flags twice", _edit('key = "cave"\n', 'key = "cave"\nflags = [12030, 12034]\n'), "error", "some of them are its own already"),
     ("flags among the moogles' letters", _edit("flag_base = 12000", "flag_base = 8512"), "error", "(8512-8543) leave the flags a campaign may use, 8712 to 14663"),
     ("shared flags among the kit's own", _edit("index = 12101", "index = 14700"), "error", "the shared flags (12100-14700) leave"),
     ("flags another zone has", _files({}, others=[NEAR]), "warning", "run into other-0's, the rooms' blocks (12100-12107)"),
@@ -315,6 +318,8 @@ CASES = [
     ("a campaign that starts elsewhere", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12000, 8, "ZT_START").replace("[[field]]", 'entry_field = "ZT_HUB"\n[[field]]')}),
      "error", "entry_field is ZT_HUB, and the plan starts in ZT_START"),
     ("a campaign with other flags", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12800, 8, "ZT_HUB")}), "error", "flag_base is 12800"),
+    ("a campaign that gives a room other flags", _files({"campaign.toml": CAMP.format("FF9CustomMap-t", 12800, 8, "ZT_START") + "flags = 12400\n"}), "error",
+     "has ZT_START's story flags from 12400 on, and the plan from 12000. Write flags = 12400 into the room's row of the plan: a save holds those"),
     ("a campaign that shares the folder", _files({"campaign.toml": CAMP.format("FF9CustomMap", 12000, 8, "ZT_HUB")}), "note", "replaces that whole folder"),
     # the rooms' logic files
     ("a room file with a slip in it", _files(_room("cave", body="x = \n")), "error", "zt_cave.field.toml cannot be read: Invalid value"),
@@ -613,7 +618,22 @@ def test_a_room_only_a_scene_reaches_and_a_room_without_flags(tmp_path):
     late = full.replace('from = "flood"', 'from = "flood"\nno_flags = true')
     assert not [str(f) for f in _run(tmp_path, late) if f.level == "error"]
     z = registry.load(_zone(tmp_path, late))
-    assert z.flag_span == (12000, 12023) and z.flag_window("hub_after") is None and z.flag_window("cave") == (12016, 12023)
+    assert z.flag_spans == [(12000, 12023)] and z.flag_windows("hub_after") == [] and z.flag_windows("cave") == [(12016, 12023)]
+
+
+def test_a_room_whose_row_says_its_flags_keeps_them(tmp_path):
+    """Whatever is put in before it: the others take the next ones that are free, in the order of the rooms."""
+    plan = SOUND.replace('key = "cave"\n', 'key = "cave"\nflags = 12016\n')
+    late = plan.replace('[[room]]\nkey = "hub"\n', '[[room]]\nkey = "lane"\nid = 32007\n\n[[room]]\nkey = "hub"\n')
+    for n, (text, want) in enumerate(((plan, {"start": 12000, "hub": 12008, "cave": 12016, "hub_after": 12024}),
+                                      (late, {"start": 12000, "lane": 12008, "hub": 12024, "cave": 12016, "hub_after": 12032}),
+                                      (plan.replace("flags = 12016", "flags = [12040, 12100]").replace("flag_base = 12000\n", ""),
+                                       {"start": 12048, "hub": 12056, "cave": 12040, "hub_after": 12064}))):
+        z = registry.load(_zone(tmp_path / str(n), text))
+        assert {k: w[0][0] for k in z.rooms for w in [z.flag_windows(k)]} == want
+    assert z.flag_windows("cave") == [(12040, 12047), (12100, 12107)] and z.flag_spans == [(12040, 12071), (12100, 12107)]
+    full = registry.load(_zone(tmp_path / "full", SOUND.replace('key = "cave"\n', 'key = "cave"\nflags = 12003\n')))
+    assert {k: w[0][0] for k in full.rooms for w in [full.flag_windows(k)]} == {"start": 12016, "hub": 12024, "cave": 12003, "hub_after": 12032}
 
 
 def test_a_flag_that_a_beat_clears_gives_the_room_back(tmp_path):
@@ -786,6 +806,7 @@ REFUSED = [
     ("one bracket", ("[[gap]]\nroom = \"cave\"", "[gap]\nroom = \"cave\""), "zone.toml: "),
     ("one bracket, alone", ("[[pair]]", "[pair]"), r"write \[\[pair\]\], two brackets"),
     ("flags in quotes", ("flag_base = 12000", 'flag_base = "12000"'), "flag_base holds a whole number"),
+    ("a room's flags in quotes", ('key = "cave"', 'key = "cave"\nflags = "12000"'), "room cave: flags holds a whole number or a list of them"),
     ("a height in words", ("high = 400", 'high = "tall"'), "show the gate: high holds a number"),
     ("a place of one number", ("at = [0, 300, 0]", "at = [0]"), r"at holds a place, \[east, north, up\]"),
     ("yes for true", ("save = true", 'save = "yes"'), "room hub: save holds true or false"),
@@ -997,11 +1018,49 @@ def test_a_new_zone_from_plan_to_rooms(tmp_path):
     assert first["flag"] == [{"name": "flood", "index": 12101}]
     assert "S.sun(direction=rooms.ZONE.sun or" in z.file("start", "scene").read_text(encoding="utf-8")
     assert registry.read_toml(z.file("cave", "toml"))["player"]["model"] == "GEO_MAIN_F0_VIV"
-    assert scaffold.make_rooms(z) == []                                          # a second run writes nothing
+    assert scaffold.make_rooms(z) == [] and scaffold.make_rooms(registry.load(z.dir)) == []        # a second run writes nothing
     mine = z.file("cave", "plan")
     mine.write_text("# mine\n", encoding="utf-8")
     scaffold.make_rooms(z)
     assert mine.read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_a_room_with_files_keeps_its_flags_whatever_the_plan_gets_later(tmp_path):
+    """``rooms`` writes them into the plan's rows. By then a scene of the room can have one, and somebody's save."""
+    from ff9mapkit import campaign
+    from ff9mapkit.flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR
+    from ff9mapkit import home
+    assert (checks.SAFE_FLAGS.start, checks.SAFE_FLAGS.stop, checks.HUB_FLAGS) == (FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, home.floor(home.ROOM_FOR_STORIES))
+    z = registry.load(_zone(tmp_path, SOUND, "try-zone"))
+    assert scaffold.make_rooms(z, ["cave"])[-2:] == [z.dir / "zone.toml", z.dir / "campaign.toml"]
+    plan = (z.dir / "zone.toml").read_text(encoding="utf-8")
+    assert [ln for ln in plan.splitlines() if ln not in SOUND.splitlines()] == ["flags = 12016"] and registry.load(z.dir).rooms["cave"]["flags"] == 12016
+    assert "own flags are 12016-12023." in z.file("cave", "toml").read_text(encoding="utf-8")
+    kit = campaign.load_campaign(z.dir / "campaign.toml")                        # the kit counted the rows of its file, and gave this one 12000
+    assert kit.numbered and kit.flag_blocks() == [(12016, 12023, kit.members[0])]
+
+    (z.dir / "zone.toml").write_text(plan.replace('[[room]]\nkey = "hub"\n', '[[room]]\nkey = "lane"\nid = 32007\ntitle = "The lane"\nleader = "vivi"\n'
+                                                                              '\n[[room]]\nkey = "hub"\n'), encoding="utf-8")
+    z = registry.load(z.dir)
+    assert not any(f.where in ("cave", "campaign.toml") and "flags" in f.text for f in checks.run(z, live={}, others=[], repo=tmp_path, plans=False))
+    scaffold.make_rooms(z)
+    assert {m.name: lo for lo, _hi, m in campaign.load_campaign(z.dir / "campaign.toml").flag_blocks()} == {
+        "ZT_START": 12000, "ZT_LANE": 12008, "ZT_HUB": 12024, "ZT_CAVE": 12016, "ZT_HUB_AFTER": 12032}
+    text = (z.dir / "campaign.toml").read_text(encoding="utf-8")
+    assert "\nformat = 2\n" in text and "flag_base" not in text and "flags_per_field = 8" in text
+
+
+def test_a_new_zone_finds_a_gap_when_a_campaign_starts_high(tmp_path):
+    """Campaigns that the kit makes start anywhere (flags.start_for), not one after another."""
+    camp = '[campaign]\nname = "Far"\nmod_folder = "x"\nflags_per_field = 16\n[[field]]\nname = "FAR"\nid = 6000\nflags = {0}\n'
+    for n, (starts, want) in enumerate((((9000,), 9300), ((12900,), 8800), ((8800, 9700, 12900), 9100), ((9000, 9100, 12700, 13000), 9400))):
+        repo = tmp_path / str(n)
+        for i, lo in enumerate(starts):
+            f = repo / "studies" / f"far-{i}" / "campaign.toml"
+            f.parent.mkdir(parents=True)
+            f.write_text(camp.format(lo), encoding="utf-8")
+        assert scaffold.free_flags(repo) == want
+    assert checks.campaigns(repo)[0] == ("far-0", [(9000, 9015)], {6000: "FAR"})
 
 
 def test_a_door_without_a_numbered_flag_is_written_switched_off(tmp_path):

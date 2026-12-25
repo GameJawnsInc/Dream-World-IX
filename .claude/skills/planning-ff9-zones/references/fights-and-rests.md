@@ -44,10 +44,9 @@ Memoria.ini, at their usual values here). On average:
   on (BALANCE 4). Measured along the floor for this file it is 1.3, or 0.7 at the working rate of 128. Black Lantern
   Village's four rooms give 0.6 at the rates they have, 32 to 64.
 - **Give each a row in the README's table under *Fights and rests***: a spot on open floor, a trigger across the whole
-  way, the battle it copies, a flag. (Highgale's are in BALANCE 4; its README's *Battles* is out of date.) A room gets 8
-  flags, and the Roost's eight fights and two scenes need ten: raise `flags_per_room` before the first room is wired, for
-  it is one number for the zone and changing it later moves every later room's flags. After that take the extra ones from
-  the shared flags.
+  way, the battle it copies, a flag. (Highgale's are in BALANCE 4; its README's *Battles* is out of date.) A room gets a
+  block of 8 flags, and the Roost's eight fights and two scenes need ten: give such a room a second block in its row,
+  `flags = [N, M]`. `flags_per_room` is one number for the whole zone: settle it before the first room is wired.
 - **Play one or two before promising more**: none of Highgale's eighteen is built. The parts have been played: a scene
   with a `battle` step, a trigger on the floor (at most 8 a room, talk scenes counted), a `[behavior]` unit with `battle`
   and `after`.

@@ -30,6 +30,7 @@ SCRATCH = range(30000, 32768)               # dev-scratch ids; the engine's fiel
 CONTENT = range(4000, 9900)                 # shipped custom ids, but for the hole below
 RESERVED = range(9000, 9013)                # the engine's own world-map locations
 SAFE_FLAGS = range(8712, 14664)             # the story flags a campaign may use (FIRST_SAFE_FLAG, KIT_STANDING_FLOOR in the kit's flags.py)
+HUB_FLAGS = 13200                           # from here up a hub of 12 stories keeps the player's place in each (floor(ROOM_FOR_STORIES) in the kit's home.py)
 TURN = 200.0                                # a way this wide lets a walker turn round
 SQUEEZE = 100.0                             # ... and he can push into one this wide (the narrowest that has trapped the test walk: 102, the Shrine's posts)
 POCKET = 140.0                              # how far past the last turning spot counts as a pocket (the real traps: 143, 153, 267)
@@ -250,7 +251,7 @@ def live_ids(game=None):
 
 
 def campaigns(repo=None, skip=()):
-    """(folder name, first flag, last flag of the rooms' blocks, {id: room name}) of every campaign.toml in the repo."""
+    """(folder name, [(first flag, last flag)] of the rooms' blocks, {id: room name}) of every campaign.toml in the repo."""
     repo, out = Path(repo or R.REPO), []
     for f in sorted([*repo.glob("studies/*/campaign.toml"), *repo.glob("studies/*/*/campaign.toml"),
                      *repo.glob("examples/**/campaign.toml")]):
@@ -260,7 +261,8 @@ def campaigns(repo=None, skip=()):
         c, rows = raw.get("campaign") or {}, raw.get("field") or []
         base, k = c.get("flag_base"), int(c.get("flags_per_field", 64))
         ids = {m["id"]: m.get("name", "?") for m in rows if isinstance(m.get("id"), int)}
-        out.append((f.parent.name, base, None if base is None else base + k * max(len(rows), 1) - 1, ids))
+        spans = [(n, n + k - 1) for m in rows for n in R.starts_of(m)] or ([] if base is None else [(base, base + k * max(len(rows), 1) - 1)])
+        out.append((f.parent.name, R.joined(spans), ids))
     return out
 
 
@@ -295,7 +297,7 @@ def check_ids(zone, live=None, others=(), camps=()):
             for what, theirs in [(f"room {k2}", r2["id"]) for k2, r2 in z.rooms.items()] + [(f"battle {b.get('name')}", b.get("id")) for b in z.battles]:
                 if theirs == fid:
                     yield Finding("error", key, f"id {fid} is {z.slug}'s {what}")
-        for cname, _lo, _hi, ids in camps:
+        for cname, _spans, ids in camps:
             if fid in ids and not any(z.slug == cname for z in others):
                 yield Finding("error", key, f"id {fid} is {ids[fid]} in the campaign {cname}")
     if live is None:
@@ -320,25 +322,30 @@ def check_flags(zone, camps=(), others=()):
             for c, d, theirs in z.flag_claims():
                 if a <= d and c <= b:
                     yield Finding("warning", "flags", f"{what} ({a}-{b}) run into {z.slug}'s, {theirs} ({c}-{d}): on one save each zone finds the other's set")
-    if zone.flag_base is None:
+    if not zone.flag_starts:
         yield Finding("warning", "flags", "no flag_base: every room needs its own block of story flags, clear of other campaigns'")
         return
-    if zone.flag_span is None:                                  # every room lives on the shared flags
-        return
-    lo, hi = zone.flag_span
-    if zone.story_flags is not None and lo <= zone.story_flags <= hi:
-        yield Finding("error", "flags", f"story_flags starts at {zone.story_flags}, inside the rooms' own blocks ({lo}-{hi})")
-    for name, a, b, _ids in camps:
-        if a is not None and a <= hi and lo <= b and not any(z.slug == name for z in others):
-            yield Finding("note", "flags", f"the rooms' blocks {lo}-{hi} run into {name}'s ({a}-{b}): fine while the two never share a "
-                                           "save")
+    had = []
+    for key in zone.rooms:
+        for a, b in zone.flag_windows(key):
+            whose = next((k for c, d, k in had if a <= d and c <= b), None)
+            if whose:
+                yield Finding("error", key, f"has the flags {a}-{b}, and some of them are {'its own already' if whose == key else f'also of {whose}'}: what is done in one "
+                                            "room is then done in the other. Change `flags` in one of the rows")
+            had.append((a, b, key))
+    for lo, hi in zone.flag_spans:
+        if zone.story_flags is not None and lo <= zone.story_flags <= hi:
+            yield Finding("error", "flags", f"story_flags starts at {zone.story_flags}, inside the rooms' own blocks ({lo}-{hi})")
+        for name, a, b in [(name, a, b) for name, spans, _ids in camps for a, b in spans]:
+            if a <= hi and lo <= b and not any(z.slug == name for z in others):
+                yield Finding("note", "flags", f"the rooms' blocks {lo}-{hi} run into {name}'s ({a}-{b}): fine while the two never share a "
+                                               "save")
 
 
 def check_shared_flags(zone, files):
     """The flags the whole zone shares have one number each, here and in every room that names them. So has a flag that a room and its later state both
     have: a chest is one chest in both."""
     number, taken = {}, {}
-    lo, hi = zone.flag_span or (None, None)
     for f in zone.flags:
         name, n = f.get("name"), f.get("index")
         if not _said(name) or not isinstance(n, int):
@@ -348,12 +355,12 @@ def check_shared_flags(zone, files):
             yield Finding("error", f"flag {name}", "is written twice")
         if n in taken:
             yield Finding("error", f"flag {name}", f"index {n} is already {taken[n]}'s")
-        if lo is not None and lo <= n <= hi:
+        for lo, hi in ((a, b) for a, b in zone.flag_spans if a <= n <= b):
             yield Finding("error", f"flag {name}", f"index {n} lies in the rooms' own blocks ({lo}-{hi})")
         number[_norm(name)], taken[n] = n, name
     seen, at, here = {}, {}, {}
     for key in zone.rooms:
-        blocks = [w for k in zone.rooms if zone.base(k) == zone.base(key) for w in [zone.flag_window(k)] if w]
+        blocks = [w for k in zone.rooms if zone.base(k) == zone.base(key) for w in zone.flag_windows(k)]
         for f in _rows(files[key].raw.get("flag")):
             name, n, low = f.get("name"), f.get("index"), _norm(f.get("name"))              # the kit reads Flood and flood as one name
             if name is None or not _whole(n):
@@ -411,13 +418,27 @@ def check_campaign(zone):
     first = zone.rooms.get(zone.entry, {}).get("name")
     if first in listed and c.get("entry_field") != first:
         yield Finding("error", "campaign.toml", f"entry_field is {c.get('entry_field')}, and the plan starts in {first}")
-    for want, got, what in ((zone.flag_base, c.get("flag_base"), "flag_base"),
-                            (None if zone.flag_base is None else zone.flags_per_room, c.get("flags_per_field", 64), "flags_per_field")):
+    said, key_of = {m["name"]: R.starts_of(m) for m in rows if R.starts_of(m)}, {r["name"]: k for k, r in zone.rooms.items()}
+    for name, theirs in said.items():
+        mine = zone.flag_starts.get(key_of.get(name))
+        if mine and mine != theirs:
+            yield Finding("error", "campaign.toml", f"has {name}'s story flags from {_and(theirs)} on, and the plan from {_and(mine)}. Write flags = "
+                                                    f"{theirs[0] if len(theirs) == 1 else theirs} into the room's row of the plan: a save holds those")
+    for want, got, what in ((None if said else zone.flag_base, c.get("flag_base"), "flag_base"),
+                            (zone.flags_per_room if zone.flag_starts else None, c.get("flags_per_field", 64), "flags_per_field")):
         if want is not None and want != got:
             yield Finding("error", "campaign.toml", f"{what} is {got}, and the plan has {want}")
     if c.get("mod_folder") == "FF9CustomMap":
         yield Finding("note", "campaign.toml", 'mod_folder is the shared "FF9CustomMap": deploy-campaign replaces that whole folder, every '
                                                "other session's work with it. Deploy the rooms one at a time (tools/deploy_field.py --id)")
+
+
+def _and(numbers):
+    return " and ".join(map(str, numbers))
+
+
+def _blocks(spans):
+    return _and(f"{a}-{b}" for a, b in spans)
 
 
 def _started(raw):
@@ -497,31 +518,33 @@ def check_files(zone, files):
         for col in ("id", "name", "title"):
             if got.get(col) is not None and got[col] != r[col]:
                 yield Finding("warning" if col == "title" else "error", key, f"{path.name} has the {col} {got[col]!r}, and the plan {r[col]!r}")
-        win = zone.flag_window(key)
+        win = zone.flag_windows(key)
         own = {b.get("id"): b.get("name") for b in zone.battles}
         for n in sorted({n for n in _started(raw) if n >= 4000 and n not in own}) if zone.planned else ():        # below that they are the game's
             yield Finding("error", key, f"{path.name} starts the battle {n}, and the plan has {', '.join(f'{i} {name}' for i, name in own.items()) or 'none'} ([[battle]])")
         for g in _rows(raw.get("gateway")):
             if isinstance(g.get("name"), str) and g.get("to") is None and g["name"] not in r["exits"]:
                 yield Finding("error", key, f"{path.name} has a [[gateway]] {g['name']} that is no door of this room: it shuts and turns nothing, and the build refuses the row")
-        said = re.search(r"own flags are (\d+)-(\d+)", path.read_text(encoding="utf-8", errors="replace"))
-        if zone.planned and said and (int(said[1]), int(said[2])) != win:
+        said = re.search(r"own flags are (\d+-\d+(?:(?:, | and )\d+-\d+)*)", path.read_text(encoding="utf-8", errors="replace"))
+        said = [(int(a), int(b)) for a, b in re.findall(r"(\d+)-(\d+)", said[1])] if said else []
+        if zone.planned and not {*said} <= {*win}:
             of = r.get("state_of")
-            copied = of and (int(said[1]), int(said[2])) == zone.flag_window(of)
-            yield Finding("warning", key, f"{path.name} says that this room's own flags are {said[1]}-{said[2]}, and the plan gives it " + (f"{win[0]}-{win[1]}" if win else "none") + (
+            copied = of and {*said} <= {*zone.flag_windows(of)}
+            yield Finding("warning", key, f"{path.name} says that this room's own flags are {_blocks(said)}, and the plan gives it {_blocks(win) or 'none'}" + (
                 f": it is a copy of {of}'s. Change that line. A chest, a find or a scene that both rooms have keeps its flag, or the player has it twice; what is new here takes one of its own"
                 if copied else ": change that line, and every flag the room took from the old block"))
         mine = {f.get("index"): f.get("name") for f in _rows(raw.get("flag")) if _whole(f.get("index"))}
         for n, name in [*mine.items(), *((n, None) for n in sorted({*_bare_flags(raw)} - {*mine}))]:
-            holds = next((k for k in zone.rooms for w in [zone.flag_window(k)] if w and isinstance(n, int) and w[0] <= n <= w[1]), key)
+            holds = next((k for k in zone.rooms if isinstance(n, int) and any(a <= n <= b for a, b in zone.flag_windows(k))), key)
             theirs = files[holds].raw if holds != key else {}
-            if zone.planned and win and holds == key and n in SAFE_FLAGS and not win[0] <= n <= win[1] and n not in shared:
+            if zone.planned and win and holds == key and n in SAFE_FLAGS and not any(a <= n <= b for a, b in win) and n not in shared:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in no room's block and is none of the zone's shared flags "
-                                            f"([[flag]]), nor one that a journeys.toml over the zone names; this room's own: {win[0]}-{win[1]}")
+                                            f"([[flag]]), nor one that a journeys.toml over the zone names; this room's own: {_blocks(win)}")
             known = {(f.get("name"), f.get("index")) for f in _rows(theirs.get("flag"))} if name else {*(f.get("index") for f in _rows(theirs.get("flag"))), *_bare_flags(theirs)}
             if zone.planned and holds != key and ((name, n) if name else n) not in known:
                 yield Finding("error", key, f"{path.name} uses the flag {n}{f' ({name})' if name else ''}, which lies in the block of {holds}, and that room does not know it"
-                                            + (f" (this room's own: {win[0]}-{win[1]})" if win else "") + ". A room put in or taken out moves the block of every later one")
+                                            + (f" (this room's own: {_blocks(win)})" if win else "") + ". A room put in or taken out moves the block of every later one "
+                                            "whose row says no `flags`")
 
 
 def _once(zone, key):
@@ -536,7 +559,7 @@ def _row(zone, key):
 
 def _elsewhere(others, camps):
     """The ids of the rooms that other zones and campaigns have."""
-    return {r["id"] for z in others for r in z.rooms.values()} | {n for _name, _lo, _hi, ids in camps for n in ids}
+    return {r["id"] for z in others for r in z.rooms.values()} | {n for _name, _spans, ids in camps for n in ids}
 
 
 def check_turns(zone, files, walked, others=(), camps=()):

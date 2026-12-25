@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 from . import borrow
@@ -56,7 +57,7 @@ def used_ids(repo, live):
     ids = set(live or ())
     for z in R.zones(repo)[0].values():
         ids |= {r["id"] for r in z.rooms.values()} | {b["id"] for b in z.battles if isinstance(b.get("id"), int)}
-    for _name, _a, _b, rows in C.campaigns(repo):
+    for _name, _spans, rows in C.campaigns(repo):
         ids |= set(rows)
     return ids
 
@@ -73,16 +74,19 @@ def free_ids(repo, live, size=100):
 
 def free_flags(repo, size=400):
     """Where a new zone's flags can start: past every campaign's and zone's blocks, the 200 from the start of its shared story flags (or above its
-    blocks, where it has none yet), and every flag a zone or a room of one names."""
-    tops = [b + 200 for _n, _a, b, _r in C.campaigns(repo) if b is not None]
+    blocks, where it has none yet), and every flag a zone or a room of one names. Where no room is left past them all, in the first gap that is wide
+    enough, for a campaign can start anywhere."""
+    taken = [(a, b + 200) for _name, spans, _ids in C.campaigns(repo) for a, b in spans]
     for z in R.zones(repo)[0].values():
-        tops += [b for _a, b, _what in z.flag_claims()] + ([z.story_flags + 199] if z.story_flags is not None else [])
-        tops += [f["index"] for key in z.rooms for f in C._toml(z.file(key, "toml")).get("flag", []) if isinstance(f.get("index"), int)]
-    top = max([t for t in tops if t < C.SAFE_FLAGS.stop], default=C.SAFE_FLAGS.start - 1)
-    lo = -(-(top + 1) // 100) * 100
-    if lo + size > C.SAFE_FLAGS.stop:
-        raise R.ZoneError(f"no {size} flags in a row are left under {C.SAFE_FLAGS.stop}")
-    return lo
+        taken += [(a, b) for a, b, _what in z.flag_claims()] + ([(z.story_flags, z.story_flags + 199)] if z.story_flags is not None else [])
+        taken += [(f["index"], f["index"]) for key in z.rooms for f in C._toml(z.file(key, "toml")).get("flag", []) if isinstance(f.get("index"), int)]
+    hundreds = range(-(-C.SAFE_FLAGS.start // 100) * 100, C.SAFE_FLAGS.stop, 100)
+    past = next((n for n in hundreds if all(b < n for a, b in taken if a in C.SAFE_FLAGS)), None)
+    for stop in (C.HUB_FLAGS, C.SAFE_FLAGS.stop):
+        for lo in [*([] if past is None else [past]), *hundreds]:
+            if lo + size <= stop and all(b < lo or lo + size <= a for a, b in taken):
+                return lo
+    raise R.ZoneError(f"no {size} flags in a row are left under {C.SAFE_FLAGS.stop}")
 
 
 def new_zone(slug, title, prefix, repo=None, live=None):
@@ -240,12 +244,12 @@ def _turning_doors(zone, key):
 
 def field_toml(zone, key):
     r, who = zone.rooms[key], str(zone.rooms[key].get("leader") or "").lower()
-    win = zone.flag_window(key)
+    win = zone.flag_windows(key)
     head = [f"# {r['name']}: {_line(r['title'])}. LOGIC ONLY (hand-written).", "#",
             f"# Placement (camera, walkmesh, layers, spawn, arrivals, doors, zones, markers) is {r['name'].lower()}.scene.toml, written by",
             f"# ../blockout/hm.py wire from ../blockout/plans/{key}.py; the build joins the two by name."]
     if win:
-        head += ["#", f"# This room's own flags are {win[0]}-{win[1]}. Give every scene and choice an explicit one: rooms deployed one at",
+        head += ["#", f"# This room's own flags are {C._blocks(win)}. Give every scene and choice an explicit one: rooms deployed one at",
                  "# a time share the automatic ones."]
     body = ["", "[field]", f"id = {r['id']}", f'name = "{r["name"]}"', "area = 11", f"title = {_quoted(r['title'])}", ""]
     if who in LEADERS:
@@ -271,12 +275,14 @@ def campaign_toml(zone):
     out = [GENERATED, "#", "# A folder of its own on purpose: deploy-campaign replaces the whole mod folder it is given. While the zone is being made,",
            "# deploy one room at a time: py tools/deploy_field.py <room>.field.toml --id <id> --name <NAME> --mod-folder FF9CustomMap (the walk in the game",
            "# reads the room from that folder)."] + ([] if first == zone.entry else [f"# The zone starts in {zone.rooms[zone.entry]['name']}, which has no files yet."])
+    out += ["", "format = 2"] if zone.flag_starts else []                       # the kit's number for files whose rows say their flags
     out += ["", "[campaign]", f"name = {_quoted(zone.title)}", f'mod_folder = "FF9CustomMap-{zone.slug}"', f"id_base = {min(r['id'] for r in zone.rooms.values())}"]
-    out += [] if zone.flag_base is None else [f"flag_base = {zone.flag_base}", f"flags_per_field = {zone.flags_per_room}"]
+    out += [f"flags_per_field = {zone.flags_per_room}"] if zone.flag_starts else []
     out += [f'entry_field = "{zone.rooms[first]["name"]}"', "entry_entrance = 0"]
     for k in made:
-        name = zone.rooms[k]["name"]
+        name, starts = zone.rooms[k]["name"], zone.flag_starts.get(k)
         out += ["", "[[field]]", f'name = "{name}"', "source = 0", f"id = {zone.rooms[k]['id']}", 'mode = "editable"', f'toml = "{name}/{name.lower()}.field.toml"']
+        out += [f"flags = {starts[0] if len(starts) == 1 else starts}"] if starts else []
     for k in made:
         for dst, ent in zone.rooms[k]["exits"].values():
             used = [to for flags, here in zone.walked if k in here and dst in zone.rooms for to in [R.leads(zone, dst, flags)] if to]              # while anybody can use it
@@ -286,6 +292,26 @@ def campaign_toml(zone):
         for to in dict.fromkeys(t for dst, _ent in zone.rooms[k]["exits"].values() for t in R.turns(zone, dst) if t not in made):
             out += ["", "[[seam]]", f'from = "{zone.rooms[k]["name"]}"', f"to_real = {zone.rooms[to]['id']}", f'note = "{zone.rooms[to]["name"]}, which has no files yet: a door turns to it"']
     return "\n".join(out) + "\n"
+
+
+def _say_flags(zone, done):
+    """Write the story flags of the rooms that have files into their rows of the plan. From now on somebody's save can hold them, and a room put in
+    later, or a row that is moved, changes nobody's."""
+    if str(R.KIT) not in sys.path:
+        sys.path.insert(0, str(R.KIT))
+    from ff9mapkit import tomltext
+    plan, rows = zone.dir / "zone.toml", list(zone.rooms)
+    said = {k: s[0] if len(s) == 1 else s for k, s in zone.flag_starts.items()
+            if zone.rooms[k].get("flags") is None and not zone.rooms[k].get("no_flags") and zone.file(k, "toml").is_file()}
+    if zone.source != "zone.toml" or not said:
+        return
+    text = plan.read_text(encoding="utf-8")
+    doc, want = tomltext.Doc(text), R.read_toml(plan)
+    for k, flags in said.items():
+        doc.set(("room",), "flags", flags, nth=rows.index(k))
+        want["room"][rows.index(k)]["flags"] = zone.rooms[k]["flags"] = flags
+    plan.write_text(tomltext.edited(doc, want), encoding="utf-8", newline="\n")
+    done.append(plan)
 
 
 def make_rooms(zone, keys=None):
@@ -314,6 +340,7 @@ def make_rooms(zone, keys=None):
         _write(zone.file(k, "plan"), plan_py(zone, k), done)
         _write(zone.file(k, "scene"), scene_py(zone, k), done)
         _write(zone.file(k, "toml"), field_toml(zone, k), done)
+    _say_flags(zone, done)
     camp = zone.dir / "campaign.toml"
     text = campaign_toml(zone)
     if not camp.exists() or (camp.read_text(encoding="utf-8").startswith(GENERATED) and camp.read_text(encoding="utf-8") != text):

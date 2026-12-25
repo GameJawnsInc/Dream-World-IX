@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import difflib
 import importlib.util
+import itertools
 import os
 import re
 import sys
@@ -60,7 +61,7 @@ OWNED = ("id", "name", "title", "kind", "camera", "mood", "exits", "scene_entran
 COLUMNS = {
     "zone": "title prefix entry flag_base flags_per_room story_flags sun person rooms_from",
     "room": "key id name title kind camera mood exits subject leader light save fights wide_because one_way state_of from changes by_scene no_flags "
-            "scene_entrances",
+            "scene_entrances flags",
     "beat": "id room leader light what does needs sets clears needed",
     "show": "room what at high from faces sunlit",
     "gap": "room what width cross",
@@ -87,6 +88,23 @@ def _point(v):
     return isinstance(v, list) and len(v) in (2, 3) and all(_number(x) for x in v)
 
 
+def starts_of(row):
+    """The numbers of a row's ``flags``: one, or a list of them. [] where it says none."""
+    v = row.get("flags")
+    return [v] if _whole(v) else [n for n in v if _whole(n)] if isinstance(v, list) else []
+
+
+def joined(spans):
+    """Pairs of first and last number in order, those that touch joined into one."""
+    out = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        else:
+            out.append((a, b))
+    return out
+
+
 # what a column holds. A slip in the shape (a word where a number goes) would stop a check half-way, so it is refused here with the row's name;
 # the columns that are not listed have a check of their own that says more (a room's id and exits, a gap's width, a flag's index)
 HOLDS = {
@@ -98,6 +116,7 @@ HOLDS = {
                         "room.wide_because room.state_of room.from room.changes beat.id beat.room beat.leader beat.light beat.what beat.does show.room show.what "
                         "show.faces gap.room gap.what gap.cross pair.what pair.first battle.name battle.room flag.name flag.what"),
     "a list of names": (_words, "room.one_way pair.rooms"),
+    "a whole number or a list of them": (lambda v: _whole(v) or isinstance(v, list) and bool(v) and all(_whole(x) for x in v), "room.flags"),
     "a list of entrance numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.scene_entrances"),
     "a name or a list of names": (lambda v: isinstance(v, str) or _words(v), "room.fights beat.needs beat.sets beat.clears pair.unseen"),
     "a list of the game's room numbers": (lambda v: isinstance(v, list) and all(_whole(x) for x in v), "room.mood"),
@@ -268,25 +287,32 @@ class Zone:
     def slug(self):
         return self.dir.name
 
+    @cached_property
+    def flag_starts(self):
+        """{room: the first of its story flags, once for each block of them}: as its row says (``flags = N``, or a list), and for the others, in the order of
+        the rooms, the next that are free from the zone's first on. {} where neither the zone nor a row says a number."""
+        said, k = {key: starts_of(r) for key, r in self.rooms.items() if r.get("flags") is not None}, max(1, self.flags_per_room)
+        base = min((n for starts in said.values() for n in starts), default=None) if self.flag_base is None else self.flag_base
+        if base is None:
+            return {}
+        taken = [n for starts in said.values() for n in starts]
+        free = (n for n in itertools.count(base, k) if all(abs(n - m) >= k for m in taken))
+        return {key: said[key] if key in said else [next(free)] for key in self.rooms}
+
+    def flag_windows(self, key):
+        """The room's own blocks of flags: [(first, last)]."""
+        starts = [] if self.rooms[key].get("no_flags") else self.flag_starts.get(key, [])
+        return [(n, n + self.flags_per_room - 1) for n in starts]
+
     @property
-    def flag_span(self):
-        """(first, last) of all the rooms' own blocks, as far as the last room that has flags of its own; None without a flag_base or such a room."""
-        if self.flag_base is None:
-            return None
-        rooms = max((n for n, r in enumerate(self.rooms.values(), 1) if not r.get("no_flags")), default=0)
-        return (self.flag_base, self.flag_base + self.flags_per_room * rooms - 1) if rooms else None
+    def flag_spans(self):
+        """[(first, last)] of all the rooms' own blocks, those that touch joined into one."""
+        return joined(w for key in self.rooms for w in self.flag_windows(key))
 
     def flag_claims(self):
         """[(first, last, what)]: the flags this zone holds: its rooms' blocks, and its shared ones from the first to the last."""
         shared = [n for n in (self.story_flags, *(f.get("index") for f in self.flags)) if _whole(n)]
-        return ([(*self.flag_span, "the rooms' blocks")] if self.flag_span else []) + ([(min(shared), max(shared), "the shared flags")] if shared else [])
-
-    def flag_window(self, key):
-        """The room's own block of flags, by its place in the order (the campaign's rule): (first, last) or None."""
-        if self.flag_base is None or self.rooms[key].get("no_flags"):
-            return None
-        lo = self.flag_base + self.order.index(key) * self.flags_per_room
-        return lo, lo + self.flags_per_room - 1
+        return [(a, b, "the rooms' blocks") for a, b in self.flag_spans] + ([(min(shared), max(shared), "the shared flags")] if shared else [])
 
     def wide(self, key):
         """Whether the room's canvas is wider than one screenful."""
@@ -434,13 +460,14 @@ def from_rooms_py(folder, rel="blockout/rooms.py"):
     """Black Lantern Village and Highgale Heights: the registry is Python, the rest is in campaign.toml."""
     mod = _import_rooms(folder / rel)
     camp = folder / "campaign.toml"
-    c = (read_toml(camp).get("campaign") or {}) if camp.is_file() else {}
-    rooms = {k: dict(r) for k, r in mod.ROOMS.items()}
+    raw = read_toml(camp) if camp.is_file() else {}
+    c, said = raw.get("campaign") or {}, {m.get("name"): m["flags"] for m in raw.get("field") or [] if starts_of(m)}
+    rooms = {k: {**r, **({"flags": said[r["name"]]} if r["name"] in said else {})} for k, r in mod.ROOMS.items()}
     names = [r["name"] for r in rooms.values()]
     prefix = os.path.commonprefix(names).split("_")[0] or names[0].split("_")[0]
     entry = next((k for k, r in rooms.items() if r["name"] == c.get("entry_field")), next(iter(rooms)))
     return Zone(dir=folder, source=rel, title=c.get("name") or folder.name, prefix=prefix, entry=entry, rooms=rooms,
-                cameras={k: dict(v) for k, v in mod.CAMERAS.items()}, flag_base=c.get("flag_base"),
+                cameras={k: dict(v) for k, v in mod.CAMERAS.items()}, flag_base=None if said else c.get("flag_base"),
                 flags_per_room=int(c.get("flags_per_field", 8)))
 
 

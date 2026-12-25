@@ -100,9 +100,12 @@ def loose(app, tmp_path):
     _close(w)
 
 
-def _campaign(app, tmp_path, k, shared):
+def _campaign(app, tmp_path, k, shared, starts=()):
+    """``starts``: the first story flag of each room, for a campaign whose rows say them."""
     members = [campaign.Member(300, 30100, "A", "borrow", 11, "", "A/A.field.toml", False),
                campaign.Member(301, 30101, "B", "borrow", 11, "", "B/B.field.toml", False)]
+    for m, n in zip(members, starts):
+        m.flags = (n,)
     plan = campaign.CampaignPlan(name="C", mod_folder="M", id_base=30100, flag_base=flags.FIRST_SAFE_FLAG,
                                  flags_per_field=k, entry_name="A", entry_entrance=0, members=members,
                                  edges=[], seams=[])
@@ -223,6 +226,59 @@ def test_two_full_members_never_fall_back_to_the_same_number(tight_camp, app):
     assert _add(win, app, "A", "chest")["flag"] == 8723
 
 
+def test_a_full_room_gets_more_flags_in_its_row(app, tmp_path, monkeypatch):
+    """Where the rows of the campaign say each room's flags, a full one is given another block: nobody else's flags move,
+    and the new row's flag is still the room's own."""
+    w = _campaign(app, tmp_path, 4, 9000, starts=(10000, 10004))
+    try:
+        path = tmp_path / "campaign.toml"
+        text = path.read_text(encoding="utf-8")
+        assert [_add(w, app, "A", "chest")["flag"] for _ in range(2)] == [10003, 10002]      # 10000 and 10001: its scene, its event
+        assert path.read_text(encoding="utf-8") == text
+        assert _add(w, app, "A", "chest")["flag"] == 10011
+        assert path.read_text(encoding="utf-8") == text.replace("flags = 10000", "flags = [10000, 10008]")
+        assert "A had used all of its story flags, so its row in campaign.toml has 4 more now" in w.statusBar().currentMessage()
+        assert [_add(w, app, "A", "event")["flag"] for _ in range(4)] == [10010, 10009, 10008, 10015]
+        assert w.plan.members[0].flags == (10000, 10008, 10012) == campaign.load_campaign(path).members[0].flags
+        assert _add(w, app, "B", "chest")["flag"] == 10007
+        for member in ("A", "B"):
+            w._doc(member).save()
+        errors, warnings = campaign.lint_campaign(campaign.load_campaign(path), tmp_path)
+        assert [m for m in errors + warnings if "flag" in m.lower()] == []
+
+        from ff9mapkit.workspace import shell
+        monkeypatch.setattr(shell, "protected_reason", lambda p: "that is a bundled example -- edit a copy")
+        shown, was = [], path.read_bytes()
+        w._show_problems = lambda verdict, probs: shown.append(" ".join(p.message for p in probs))
+        assert [_add(w, app, "A", "chest").get("flag") for _ in range(4)] == [10014, 10013, 10012, None]
+        assert path.read_bytes() == was and "bundled example" in shown[-1]
+    finally:
+        _close(w)
+
+
+def test_the_shared_flags_of_a_campaign_keep_off_the_rooms_own(app, tmp_path):
+    """The number that the list offers for a new one is nobody's, and a room's own is refused."""
+    w = _campaign(app, tmp_path, 16, 9000, starts=(10000, 10016))
+    try:
+        shown, asked = [], []
+        w._show_problems = lambda verdict, probs: shown.append(" ".join(p.message for p in probs))
+
+        def editor(_title, rows, *, floor, reserved):
+            asked.append((floor, {n for n in reserved if n >= floor}))
+            return [*rows, {"name": "bell", "index": 10020}]
+        w._edit_shared_flags = editor
+        w.on_campaign_shared_flags()
+        assert asked == [(10032, set())]
+        assert shown == ["flag 'bell' index 10020 is one of B's own. 10032 is free."]
+        assert campaign.load_campaign(tmp_path / "campaign.toml").flags == [{"name": "boss_dead", "index": 9000}]
+        w._edit_shared_flags = lambda _title, rows, **_kw: [*rows, {"name": "bell", "index": 10032}]
+        w.on_campaign_shared_flags()
+        assert campaign.load_campaign(tmp_path / "campaign.toml").flags[-1] == {"name": "bell", "index": 10032} and len(shown) == 1
+        assert "flags = 10016" in (tmp_path / "campaign.toml").read_text(encoding="utf-8")
+    finally:
+        _close(w)
+
+
 def test_the_fallback_reads_a_field_that_is_not_open(tight_camp, app, tmp_path):
     win = tight_camp
     assert "B" not in win._docs, "calibration: B is only a file on disk"
@@ -234,7 +290,7 @@ def test_the_fallback_reads_a_field_that_is_not_open(tight_camp, app, tmp_path):
 def test_the_pick_would_have_collided_where_the_old_one_landed(camp, app):
     """Calibration: 8712 and 8713 ARE taken in A -- by rows that carry no number at all."""
     data = camp._doc("A").data
-    slots = build.auto_flag_slots(data, build._FlagAlloc(8712), flags_per_field=64)
+    slots = build.auto_flag_slots(data, build._FlagAlloc(8712))
     assert set(slots) == {8712, 8713}
     assert camp._free_flag("A", data) not in slots
 

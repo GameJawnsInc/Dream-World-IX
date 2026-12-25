@@ -12,14 +12,16 @@
 title = @QUOTED_TITLE@
 prefix = "@PREFIX@"                  # a room is called @PREFIX@_<KEY> in the game
 entry = "start"                # the room a New Game starts in
-flag_base = @FLAGS@              # each room's own story flags: flags_per_room of them, in the order of the rows below
+flag_base = @FLAGS@              # the rooms' own story flags start here, flags_per_room for each, in the order of the rows below
 flags_per_room = 8
 story_flags = @STORY@            # the flags the whole zone shares start here: leave the rooms' blocks space to grow
 # sun = [0.55, 0.30, -0.78]    # the way sunlight travels, one for the whole zone (this one comes from the south-west, high)
 # person = 530                 # the tallest who leads: 530 is Freya and Steiner (py tools/zone.py sizes vivi quina, for others)
 
 # ---- the rooms, in the order of play, their later states last. List every one before the first is built: the order gives
-# each its flags and its place in the block of ids (@ID@ up were free on the day this was written).
+# each its flags and its place in the block of ids (@ID@ up were free on the day this was written). `zone.py rooms` writes the
+# first of a room's flags into its row (flags = N) when it makes the room's files. From then on they are its own, wherever
+# the row stands: a save holds them, so leave them.
 [[room]]
 key = "start"                  # one plain word: its plan, scene and brief files are named after it
 id = @ID@

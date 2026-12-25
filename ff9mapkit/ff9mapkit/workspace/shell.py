@@ -15,6 +15,7 @@ import codecs
 import collections
 import copy
 import html
+import itertools
 import logging
 import os
 import sys
@@ -6155,7 +6156,7 @@ class Workspace(QMainWindow):
 
     def on_campaign_shared_flags(self):
         """Campaign root -> edit the SHARED [[flag]] table in campaign.toml (cross-field named flags every
-        member gates by name). New flags auto-pick an index ABOVE the member auto-flag blocks + clear of any
+        member gates by name). New flags auto-pick an index that no room has + clear of any
         open journey's global flags; a collision is blocked before save. Saved via campaign.set_shared_flags.
         A campaign.toml that cannot be written (a bundled example) is said BEFORE the flags editor opens --
         as the journey tier does: the editor is its own modal, and a refusal after it closed threw away
@@ -6166,11 +6167,11 @@ class Workspace(QMainWindow):
         if words:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit shared flags"), [fb.Problem(fb.ERROR, words)])
             return
-        floor = self.plan.flags_end                                   # above the per-member auto-flag blocks
+        floor, taken = C.shared_flag_reservation(self.plan, self.campaign_path.parent)    # clear of the rooms' own
         reserved = {f["index"] for f in (getattr(self.manifest, "flags", None) or [])
                     if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}  # journey-global
         new = self._edit_shared_flags(f"Shared flags — {self.plan.name}", list(self.plan.flags or []),
-                                      floor=floor, reserved=reserved)
+                                      floor=floor, reserved=reserved | taken)
         if new is None:
             return
         try:
@@ -6178,11 +6179,12 @@ class Workspace(QMainWindow):
         except (C.CampaignError, ValueError) as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save shared flags"), [fb.Problem(fb.ERROR, str(e))])
             return
-        probs = []                                                   # the member-window + cross-tier collisions
+        probs = []                                                   # a room's own flag, + cross-tier collisions
+        used = {f["index"] for f in cleaned} | reserved | taken
+        free = next(i for i in itertools.count(floor) if i not in used)
         for f in cleaned:
-            if f["index"] < floor:
-                probs.append(f"flag {f['name']!r} index {f['index']} is inside the member auto-flag window "
-                             f"(< {floor}) — pick >= {floor}.")
+            if (room := self.plan.room_with(f["index"])) is not None:
+                probs.append(f"flag {f['name']!r} index {f['index']} is one of {room.name}'s own. {free} is free.")
             if f["index"] in reserved:
                 probs.append(f"flag {f['name']!r} index {f['index']} collides with a journey-global flag "
                              f"(same global bit) — pick a different index.")
@@ -10530,7 +10532,8 @@ class Workspace(QMainWindow):
         "The next number after this field's own flags" was the old pick, and every field counts from the
         same place: each field's first flag was save bit 8712 -- which in a campaign is ALSO the first
         member's automatic cutscene flag. So a campaign member is given the top free bit of its OWN flag
-        block (:func:`ff9mapkit.campaign.pick_member_flag`); a field in no campaign keeps the lowest free
+        blocks (:func:`ff9mapkit.campaign.pick_member_flag`), and another block when they are full; a field in no
+        campaign keeps the lowest free
         index. Either way the pick steps around every number the file writes down, not just its [[flag]]
         list (a chest's raw `flag = 8713` is as taken as a named one), and around a journey's flags.
 
@@ -10544,22 +10547,30 @@ class Workspace(QMainWindow):
                    if isinstance(f, dict)}
         plan = getattr(self, "plan", None)
         if plan is not None and any(m.name == member for m in plan.members):
-            own = C.pick_member_flag(plan, member, data, also_taken=journey)
-            k = max(1, int(plan.flags_per_field or 1))
-            lo = plan.flag_base + k * next(n for n, m in plan.placed() if m.name == member)
-            if own is not None and not lo <= own < lo + k:
-                # THE BLOCK IS FULL: this number is from the range above every block, and that range is
-                # every field's fallback -- two full fields were handed the same first number. There the
-                # pick must also be clear of what the OTHER fields write down.
-                own = C.pick_member_flag(plan, member, data,
-                                         also_taken=journey | self._other_members_flags(member))
-            return own
+            def pick():
+                return C.pick_member_flag(plan, member, data, also_taken=journey,
+                                          others=lambda: self._other_members_flags(member))
+            own = pick()
+            return pick() if own is None and plan.numbered and self._more_flags(member) else own
         if kind is not None:
             from .. import build as _build
             own = _build.stored_once_flag(data, kind, also_taken=journey, skip=skip)
             if own is not None:
                 return own
         return _flags.pick_free_flag(_flags.authored_flag_indices(data) | journey)
+
+    def _more_flags(self, member) -> bool:
+        """Give a room that has used all of its story flags another block of them, in its row of campaign.toml. False =
+        that could not be done, and Problems says why."""
+        from .. import savenumbers
+        if self._make_change(self.campaign_path, lambda path: savenumbers.another_block(path, member),
+                             failed=f"Couldn't give {member} more story flags") is None:
+            return False
+        room = self._room(member)
+        room.flags = next(m.flags for m in C.load_campaign(self.campaign_path).members if m.name == member)
+        self.statusBar().showMessage(f"{member} had used all of its story flags, so its row in campaign.toml has "
+                                     f"{self.plan.flag_width} more now")
+        return True
 
     def _other_members_flags(self, member) -> set:
         """Every flag number the OTHER fields of the open campaign write down: an open field's buffer

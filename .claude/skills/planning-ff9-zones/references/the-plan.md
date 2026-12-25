@@ -101,7 +101,7 @@ One `[[room]]` row each, later states included, before any is built. The templat
 
 | Column | Decide |
 |---|---|
-| order | the order of play. It gives each room its flags and its place in the block of ids, so a room added in the middle later moves everybody's flags |
+| order | the order of play. It gives each room its place in the block of ids, and its story flags: `zone.py rooms` writes those into the row (`flags`) with the room's files, and from then on a room added in the middle moves nobody's |
 | `subject` | the one thing this picture must show, in a line. A room with two is two rooms, or a wide one |
 | `exits` | a door and the entrance it arrives by, both ways; entrances count from 1 (one that no door uses, only the end of a scene or a menu row that warps: `scene_entrances`). A settlement in the original game is a hub, a ring or a web; a trail is mostly a line, broken once by a hub, a ring or a door with no way back. Both our zones came out as lines, Highgale with a small hub at each end: [stock-zones.md](stock-zones.md) |
 | `camera` | `ext`, its wide form `ext_wide`, `int` and `cave` are the ones our tools know best, and 23 of our 25 rooms use them; the original game varies its angles far more inside one place, and the owner asked for one or two from high (48 degrees) or low (6). A low one shows a horizon and hardly any floor: 1,000 of depth are 8 to 12 rows of the picture (55 on `ext`, 71 on `int`, 75 on `cave`, 84 on `high`), so its walk has to run across. Any other angle, walk on a scratch room first |
