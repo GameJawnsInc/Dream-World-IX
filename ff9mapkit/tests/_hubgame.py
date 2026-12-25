@@ -1,5 +1,5 @@
-"""A stand-in for the running game that plays the hub of the two zones by its real scripts, for tests of the hub test
-(studies/story-hub/play_hub.py).
+"""A stand-in for the running game that plays the hub of the two zones, and the test town, by their real scripts, for tests
+of the hub test (studies/story-hub/play_hub.py).
 
 Two things come together. ``harness.fakegame.FakeGame`` speaks the test harness's protocol: walking, bodies, doors, windows,
 menus. ``_playthrough.Built`` runs the scripts of built rooms on one save. :class:`HubGame` puts the second into the first: a
@@ -25,6 +25,8 @@ from ._playthrough import NOTHING, Built, _does, _function
 
 FREYA, STEINER, ZIDANE = 4, 3, 0
 OWN_THINGS, IN_THE_STORY = 31070, "Global.Bit[13300]"
+TOWN, TOWN_INN = 31080, 31081                        # studies/test-town. The tale is the save's story 11 (ff9mapkit/home.py)
+HUT_IN_THE_SAVE, TALE_SEEN, OPENING = 1666, "Global.Bit[13314]", 50
 NEW_GAME = {"Potion": 7, "Ether": 2, "Remedy": 2, "Phoenix Pinion": 1}, 500               # studies/aerie-campaign/BALANCE.md
 STOCK_GEAR = {FREYA: ("Javelin", "Rubber Helm", "Bronze Gloves", "Linen Cuirass", None),
               STEINER: ("Broadsword", "Bronze Helm", None, "Bronze Armor", None)}
@@ -141,6 +143,9 @@ class HubGame(FakeGame):
             self.life.go_back({**self.life.remember(), **begun})
             self.visit(hub)
 
+    #: what the game publishes of the story: the script's own word
+    scenario = property(lambda self: self.life["Global.UInt16[0]"] if hasattr(self, "life") else 0, lambda self, _n: None)
+
     # ------------------------------------------------------------ the save
     @property
     def autosave(self) -> Path:
@@ -241,6 +246,14 @@ class HubGame(FakeGame):
             life["Global.Bit[8803]"] = 1
         if field == self.hub_id and "still" in self.faults:
             life.places = [FREYA, STEINER, None, None]
+        if field == TOWN_INN and "abroad" in self.faults:                 # as if only the town's first room were home
+            life["Global.UInt16[0]"], life.places = 2000, [ZIDANE, 1, None, None]
+        if field == TOWN_INN and "loses" in self.faults:
+            life.save[HUT_IN_THE_SAVE] = 0
+        if field == TOWN_INN and ("early" in self.faults or "late" in self.faults):
+            life[TALE_SEEN] = int("early" in self.faults)
+        if field == OPENING and "stale" in self.faults:
+            life["Global.Bit[4000]"] = 1
 
     def floor(self, room):
         if room.name not in self.floors:
@@ -256,6 +269,7 @@ class HubGame(FakeGame):
             on = lambda key: self.life[f"Global.Bit[{flags.get(row[key], row[key])}]"]      # noqa: E731
             return (("requires_flag" not in row or bool(on("requires_flag")))
                     and ("requires_flag_clear" not in row or not on("requires_flag_clear")))
+        self.keepers = {c.get("npc") for c in room.raw.get("choice", []) if c.get("_written_as")}       # of a [journey_menu]
         self.talkers = [(tuple(n["pos"]), n) for n in room.raw.get("npc", []) if "pos" in n and there(n)]
         self.talkers += [(tuple(s["pos"]), None) for s in room.raw.get("savepoint", [])]
         self.blockers[field] = [{"x": x, "z": z, "r": 152.0, "talk_r": 300.0, "model": _number((n or {}).get("model", 220))}
@@ -320,7 +334,7 @@ class HubGame(FakeGame):
                 continue
             if self.field_id == OWN_THINGS:
                 return self.keeper
-            if npc is None or npc["name"] == "Stiltzkin":
+            if npc is None or npc["name"] in self.keepers:
                 return next(b for b in self.life.menus[self.field_id] if self.tried(b)[1])
             return lambda life: life.shown.append((npc.get("dialogue", "..."), []))
         return None
@@ -367,7 +381,7 @@ class HubGame(FakeGame):
             return
         self.going, self.control = None, then is None
         if then is not None:
-            self.leaving = (self.frame + 10, then.room)
+            self.leaving = (self.frame + 10, 70 if then.room == OPENING and "astray" in self.faults else then.room)
 
     def _step_world(self) -> None:
         if self.leaving is not None and self.frame >= self.leaving[0]:

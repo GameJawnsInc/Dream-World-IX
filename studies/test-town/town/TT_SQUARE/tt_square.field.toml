@@ -1,0 +1,50 @@
+# TT_SQUARE -- the test town's first room: the stories lead back to it. ../../README.md says what the town is for.
+
+format = 1
+
+[field]
+id = 31080
+name = "TT_SQUARE"
+area = 11
+title = "Test town"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+[[player.arrival]]                     # out of the inn
+entrance = 1
+pos = [-700, -1100]
+face = 192
+
+[[npc]]
+name = "keeper"
+model = "GEO_NPC_F0_CSO"
+pos = [450, -600]
+
+[journey_menu]
+npc = "keeper"
+original_game = true                   # the row that starts the original game
+
+[[gateway]]                            # the left edge: into the inn
+name = "to the inn"
+to = 31081
+entrance = 1
+zone = [[-1220, 257], [-1000, 257], [-1000, -1931], [-1220, -1931]]

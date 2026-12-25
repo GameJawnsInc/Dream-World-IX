@@ -1,0 +1,52 @@
+# TT_HUT -- the test story's second room, with the three ways out: back, into the town's inn, and to the end.
+
+format = 1
+
+[field]
+id = 31083
+name = "TT_HUT"
+area = 11
+title = "Test hut"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+[[player.arrival]]                     # from the road
+entrance = 1
+pos = [-700, -1100]
+face = 192
+
+[[gateway]]                            # the left edge: back to the road
+name = "to the road"
+to = 31082
+entrance = 1
+zone = [[-1220, 257], [-1000, 257], [-1000, -1931], [-1220, -1931]]
+
+[[gateway]]                            # the right edge: into the inn. No way home of the kit's, only a door into the town
+name = "to the inn"
+to = 31081
+entrance = 2
+zone = [[1000, 257], [1000, -1931], [1220, -1931], [1220, 257]]
+
+[[gateway]]                            # the back: the story is over
+name = "the end"
+to = "end"
+zone = [[-500, 257], [500, 257], [500, 60], [-500, 60]]

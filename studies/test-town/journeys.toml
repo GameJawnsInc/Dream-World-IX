@@ -1,0 +1,11 @@
+# THE TEST TOWN. A hub of several rooms and one short story, for ../story-hub/play_hub.py to play in the game. README.md says
+# what it is and how to take it out of the game again.
+
+format = 2
+
+[hub]
+campaign = "town"                      # two rooms: the square, where the stories lead back to, and the inn
+
+[[journey]]
+campaigns = ["tale"]
+save = 11                              # not a number that the hub of the two zones uses: one save can visit both

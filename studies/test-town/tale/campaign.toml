@@ -1,0 +1,31 @@
+format = 2
+
+[campaign]
+name            = "Test tale"
+mod_folder      = "FF9CustomMap-test_tale"
+id_base         = 31082
+flags_per_field = 16
+entry_field     = "TT_ROAD"
+entry_entrance  = 0
+
+[journey]
+name = "The short tale"
+blurb = "A road, a hut, and the end."
+party = ["zidane", "vivi"]
+scenario = 2000
+
+[[field]]
+name = "TT_ROAD"
+source = 0
+id = 31082
+mode = "editable"
+toml = "TT_ROAD/tt_road.field.toml"
+flags = 12336
+
+[[field]]
+name = "TT_HUT"
+source = 0
+id = 31083
+mode = "editable"
+toml = "TT_HUT/tt_hut.field.toml"
+flags = 12352

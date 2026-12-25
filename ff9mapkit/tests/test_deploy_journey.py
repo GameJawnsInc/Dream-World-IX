@@ -4,6 +4,7 @@ example manifest. The actual --apply install + in-game playtest are verified by 
 from __future__ import annotations
 
 import ast
+import runpy
 from pathlib import Path
 
 import pytest
@@ -208,3 +209,45 @@ def test_new_game_into_the_opening_of_two_journeys_is_refused_first(tmp_path, mo
                                        backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", verbose=False)
         assert report["rc"] == 2 and not report["ok"], apply
     assert not list(game.iterdir()) and not (tmp_path / "b").exists() and not (tmp_path / "r").exists()
+
+
+# ---------------------------------------------------------------- the undo
+@pytest.mark.parametrize("single", [None, ""])
+def test_each_hub_keeps_its_own_undo(tmp_path, monkeypatch, capsys, single):
+    """The scripts that take a hub out again had one name for all hubs, so the deploy of a second hub wrote over the first one's:
+    its undo then took out the second. ``revert_journey.py`` in the shared place undoes whichever came last."""
+    from ff9mapkit import coop
+    from .test_home_hub import KEEPER, MENU, _own_hub
+    from ._playthrough import stand_in
+    from .test_journey_doors import BODY, _install
+    from .test_journeystart import _campaign
+    stand_in(monkeypatch)
+    monkeypatch.setattr(deploy, "_stamp", lambda n=iter(range(99)): f"2026-{next(n):04d}")
+    hubs = {}
+    for name, fid, first in (("one", 4500, 6000), ("two", 4700, 6400)):
+        root = tmp_path / name
+        root.mkdir()
+        _campaign(root, f"tale_{name}", first, [f"{name.upper()}_A"], extra={f"{name.upper()}_A": BODY})
+        hubs[name] = _own_hub(root, f'[[journey]]\ncampaigns = ["tale_{name}"]\n', KEEPER.format("keeper", 400) + MENU)
+        room = root / "HOME" / "HOME.field.toml"
+        room.write_text(room.read_text(encoding="utf-8").replace("id = 4500", f"id = {fid}")
+                        .replace('name = "HOME"', f'name = "HOME_{name.upper()}"'), encoding="utf-8")
+    game, there = tmp_path / "game", {}
+    for path in hubs.values():
+        listed = (game / "Memoria.ini").read_bytes() if there else None
+        rc, _all = _install(path, tmp_path, monkeypatch, single, list_as_it_is=listed)
+        assert rc == 0
+        there[path] = {d.name for d in game.glob("FF9CustomMap-*") if d.is_dir()}
+
+    def on() -> list:
+        return [f for f in coop.read_folder_names((game / "Memoria.ini").read_text(encoding="utf-8")) if "FF9Custom" in f]
+    first, both = there.values()
+    said = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("Revert EVERYTHING")]
+    undo = [Path(ln.split(" py ", 1)[1]) for ln in said]
+    assert [p.parent.name for p in undo] == ["journey-4500", "journey-4700"] and set(on()) == both
+    assert (tmp_path / "r" / "revert_journey.py").read_bytes() == undo[1].read_bytes()                   # the last one
+    runpy.run_path(str(undo[0]), run_name="__main__")
+    assert set(on()) == both - first
+    assert {d.name for d in game.glob("FF9CustomMap-*") if any(d.rglob("EVT_*"))} == both - first
+    runpy.run_path(str(tmp_path / "r" / "revert_journey.py"), run_name="__main__")
+    assert on() == [] and not [d for d in game.glob("FF9CustomMap-*") if any(d.rglob("EVT_*"))]

@@ -1,11 +1,13 @@
-"""Plays the hub in the game and writes a report. It takes about twenty minutes, and nobody has to touch the game.
+"""Plays the hub in the game and writes a report. It takes about half an hour, and nobody has to touch the game.
 
-    py studies/story-hub/play_hub.py --deploy          puts the hub and the test room into the game first, then plays them
+    py studies/story-hub/play_hub.py --deploy          puts all that it plays into the game first
     py studies/story-hub/play_hub.py                   plays what is in the game
 
 It goes through the list "What to try, in this order" of README.md with the test harness (ff9mapkit/docs/TEST_HARNESS.md):
 New Game, both stories, the way home, Continue, Start over, the ending, and a second start of the game. Then it plays the test
-room of ../own-things, with a third start. ``--only hub`` and ``--only things`` play one of the two.
+room of ../own-things, with a third start, and with a fourth the test town of ../test-town: a hub of several rooms, somebody who
+waits for the end of a story, and the original game's row in the menu. ``--only hub``, ``--only things`` and ``--only town``
+play one of the three.
 
 What it checks comes from the projects' own files: the stories out of ../journeys.toml, what is said in a scene, the doors and
 save points out of the rooms, what the party sets out with out of Highgale's first room. Party, levels, things and gil it
@@ -31,11 +33,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hubplayer import (ARRIVE_TOL, FILM_S, REPO, SCENE_S, HarnessError, Player, Report, Room, Saved, Stop,   # noqa: E402
-                       bare, carries, differences, flat)
+from hubplayer import (ARRIVE_TOL, FILM_S, REPO, SCENE_S, HarnessError, Player, Report, Room, Saved,  # noqa: E402
+                       Stop, bare, carries, differences, flat)
 from ff9mapkit import items, journey, stamp                                                        # noqa: E402
 from ff9mapkit.config import ConfigError, find_game_path                                           # noqa: E402
 from ff9mapkit.content import party as people, pathfind                                            # noqa: E402
+from ff9mapkit.home import ORIGINAL_ROOM                                                           # noqa: E402
 from harness import Session, ff9_pids                                                              # noqa: E402
 from harness.artifacts import read_memoria_ini                                                     # noqa: E402
 from harness.benchguard import bench_blockers, refuse_message                                      # noqa: E402
@@ -45,14 +48,18 @@ STUDIES = REPO / "studies"
 JOURNEYS = STUDIES / "journeys.toml"
 AERIE, VILLAGE = STUDIES / "aerie-campaign", STUDIES / "village-cave-campaign"
 THINGS = STUDIES / "own-things" / "own_things.field.toml"
-CALLED = {"hub": "the hub and its stories", "things": "the test room"}
+TOWN = STUDIES / "test-town"
+CALLED = {"hub": "the hub and its stories", "things": "the test room", "town": "the test town"}
 DEPLOYS = {"hub": [REPO / "tools" / "deploy_journey.py", JOURNEYS, "--single-folder", "--newgame", "hub", "--apply"],
-           "things": [STUDIES / "own-things" / "own_things.py"]}
+           "things": [STUDIES / "own-things" / "own_things.py"],
+           "town": [REPO / "tools" / "deploy_journey.py", TOWN / "journeys.toml", "--apply"]}
 
 TITLE_S = 12.0                                   # the title shows while the game is still loading
 MOOGLE, STILTZKIN = 220, 212                     # the models of the hub's room
 MET_CORVIN, STONE = 10557, 8803                  # story flags: a Highgale scene has played; the Village has its stone back
 NONCE = 1990                                     # a byte of the save that nothing uses (../persistent-tables has it too)
+LEFT_OVER = 4000                                 # one of the original game's story flags, as an earlier game would leave it
+OPENING_S = 10.0                                 # until something shows of how the original game begins
 NUMBERS = re.compile(r"gil (\d+), levels (\d+), gear (\d+), items (\d+), HP or MP (\d+)\. Abilities on: (\d+), now (\d+)\."
                      r"(?: Of 5 mistakes made on purpose, (\d+) were found\.)?")
 
@@ -62,7 +69,8 @@ def name(who: int) -> str:
 
 
 class World:
-    """The hub, its two stories, the rooms that the way goes through, and what the party sets out with."""
+    """The hub, its two stories, the rooms that the way goes through, and what the party sets out with. And the test town, a hub
+    of its own, with its two rooms and its short tale of two."""
 
     def __init__(self):
         home = journey.home_of(journey.load_journeys(JOURNEYS))
@@ -71,14 +79,23 @@ class World:
         self.lift, self.cloister = (Room(AERIE / n / f"{n.lower()}.field.toml") for n in ("HG_LIFT", "HG_CLOISTER"))
         self.square, self.inn = (Room(VILLAGE / n / f"{n.lower()}.field.toml") for n in ("HM_SQUARE", "HM_INN"))
         self.things = Room(THINGS)
+        home, folder = journey.home_of(journey.load_journeys(TOWN / "journeys.toml")), TOWN / "town"
+        self.town_words, (self.tale,) = home.words, home.stories
+        self.town, self.town_inn = (Room(folder / n / f"{n.lower()}.field.toml") for n in ("TT_SQUARE", "TT_INN"))
+        self.road, self.hut = (Room(TOWN / "tale" / n / f"{n.lower()}.field.toml") for n in ("TT_ROAD", "TT_HUT"))
         first = self.lift.raw["on_entry"][0]
         self.levels = {people.resolve_member(who): n for who, n in first["levels"].items()}
         self.learns = {people.resolve_member(who): set(known) for who, known in first["learn"].items()}
         self.bag, self.gil = {items.resolve(i): n for i, n in first["items"]}, first["gil"]
 
     def rooms(self, only: str) -> list:
-        hub = [self.hub, self.lift, self.cloister, self.square, self.inn]
-        return {"hub": hub, "things": [self.things], "": [*hub, self.things]}[only]
+        of = {"hub": [self.hub, self.lift, self.cloister, self.square, self.inn], "things": [self.things],
+              "town": [self.town, self.town_inn, self.road, self.hut]}
+        return of[only] if only else [room for rooms in of.values() for room in rooms]
+
+    def home_of(self, story) -> Room:
+        """The room whose menu begins the story."""
+        return self.town if story is self.tale else self.hub
 
 
 class HubTest(Player):
@@ -101,6 +118,13 @@ class HubTest(Player):
         self.g.close_ui()
         self.warp(room, entrance)
 
+    def new_game_into(self, room: Room) -> None:
+        """For the first part after a start of the game: out of wherever a New Game leads, by a warp."""
+        st = self.g.wait_for(lambda s: s.ui_state in ("Title", "FieldHUD"), timeout=180.0, what="the title screen")
+        if st.ui_state == "Title":
+            self.g.newgame()
+        self.warp(room, 0)
+
     def be_in(self, story, room: Room, entrance: int) -> None:
         """The same for a part that starts in a story. A story knows only a player who came from the hub, so the way back
         into it is the hub's too: *Continue*, or *Begin* if there is none."""
@@ -112,22 +136,21 @@ class HubTest(Player):
         self.g.watch_cutscene(timeout=SCENE_S)
         self.be_at(room, entrance)
 
-    def stories(self) -> tuple:
-        """Open Stiltzkin's menu."""
-        return self.talk(self.w.hub, *self.stiltzkin)
-
-    @property
-    def stiltzkin(self) -> tuple:
-        return next(tuple(n["pos"]) for n in self.w.hub.raw["npc"] if n["name"] == "Stiltzkin")
+    def stories(self, room: "Room | None" = None) -> tuple:
+        """Open the menu of stories in a room, which is Stiltzkin's if none is named."""
+        room = room or self.w.hub
+        return self.talk(room, *room.place_of(room.raw["choice"][0]["npc"]))
 
     def called(self, story) -> str:
         """The story's row in his menu."""
-        return flat(story.name + (self.w.words["finished"] if story.id in self.kept.get("finished", ()) else ""))
+        words = self.w.town_words if story is self.w.tale else self.w.words
+        return flat(story.name + (words["finished"] if story.id in self.kept.get("finished", ()) else ""))
 
     def open_story(self, story) -> tuple:
-        """Pick a story in the hub. Returns what its window says, and its rows."""
-        self.be_at(self.w.hub)
-        self.stories()
+        """Pick a story in its hub. Returns what its window says, and its rows."""
+        home = self.w.home_of(story)
+        self.be_at(home)
+        self.stories(home)
         self.pick(self.called(story))
         return self.rows()
 
@@ -159,8 +182,20 @@ class HubTest(Player):
 
     def party_is(self, saved: Saved, story, what: str) -> None:
         self.ok(saved.party == list(story.card.party), what, ", ".join(map(name, saved.party)))
-        self.g._log(f"  {saved.place(self.w.aerie)}")
-        self.g._log(f"  {saved.place(self.w.village)}")
+        for each in (self.w.aerie, self.w.village, self.w.tale):
+            self.g._log(f"  {saved.place(each)}")
+
+    def stands_at(self, room: Room, entrance: int, what: str) -> None:
+        """The player has come by a door, and stands where it leads."""
+        here, there = self.where(), room.arrivals[entrance]
+        self.ok(math.dist(here, there) <= ARRIVE_TOL, what,
+                f"at ({here[0]:.0f}, {here[1]:.0f}), the door leads to ({there[0]}, {there[1]})")
+
+    def is_there(self, room: Room, who: str) -> bool:
+        try:
+            return bool(self.somebody_at(*room.place_of(who)))
+        except Stop:
+            return False
 
     def main_menu(self, question: str) -> None:
         """A picture of the main menu."""
@@ -186,7 +221,7 @@ class HubTest(Player):
             self.ok(False, "New Game leads to the hub", err)
             self.be_at(w.hub)
         self.is_the_moogle()
-        model = self.somebody_at(*self.stiltzkin).get("model")
+        model = self.somebody_at(*w.hub.place_of("Stiltzkin")).get("model")
         self.ok(model == STILTZKIN, "Stiltzkin stands where the file says", f"model {model}")
         self.look("Do the moogle and Stiltzkin both stand on the floor?")
         moved = {}
@@ -269,9 +304,7 @@ class HubTest(Player):
         w, before = self.w, self.stamp()
         self.pick(w.words["continue"])
         self.nobody_speaks(self.arrive(w.cloister, scene_s=SCENE_S), "No scene plays again in the Cloister")
-        here, there = self.where(), w.cloister.arrivals[1]
-        self.ok(math.dist(here, there) <= ARRIVE_TOL, "The player stands where the door from the lift leads",
-                f"at ({here[0]:.0f}, {here[1]:.0f}), the door leads to ({there[0]}, {there[1]})")
+        self.stands_at(w.cloister, 1, "The player stands where the door from the lift leads")
         s, was = self.saved(before), self.kept.get("set out")
         self.party_is(s, w.aerie, "The party is Freya and Steiner")
         if was:
@@ -380,10 +413,7 @@ class HubTest(Player):
 
     def trips(self) -> None:
         w = self.w
-        st = self.g.wait_for(lambda s: s.ui_state in ("Title", "FieldHUD"), timeout=180.0, what="the title screen")
-        if st.ui_state == "Title":
-            self.g.newgame()
-        self.warp(w.things, 0)
+        self.new_game_into(w.things)
         own = Saved(self.autosave)
         self.trip(0, "Into the story")
         self.main_menu("Freya and Steiner at level 22, and 2,500 gil?")
@@ -405,6 +435,100 @@ class HubTest(Player):
         self.as_before(own, self.over_the_strip(), "The save holds what it held before the test room")
 
 
+    # ------------------------------------------------------------ the test town of ../test-town
+    def story_point_is(self, n: int, what: str) -> None:
+        self.ok(self.g.state.scenario == n, what, f"story point {self.g.state.scenario}")
+
+    def into_the_town(self) -> None:
+        """New Game leads wherever it does in this game, and a warp from there into the square."""
+        w = self.w
+        self.new_game_into(w.town)
+        _said, rows = self.stories(w.town)
+        self.ok(rows == [self.called(w.tale), flat(w.town_words["original_game"]), flat(w.town_words["stay"])],
+                "The keeper offers the tale and the original game", rows)
+        self.look("The square of the test town: do both stand on the floor, and can you read the menu?")
+        self.pick(flat(w.town_words["stay"]))
+        self.g.wait_control(timeout=20.0)
+        self.go_through(w.town, w.town_inn)
+        self.arrive(w.town_inn)
+        self.stands_at(w.town_inn, 1, "The door leads into the inn")
+        self.ok(not self.is_there(w.town_inn, "guest"), "Nobody waits for the end of the tale yet")
+        self.go_through(w.town_inn, w.town)
+        self.arrive(w.town)
+        self.stands_at(w.town, 1, "The door leads back into the square")
+
+    def out_of_the_tale_into_the_inn(self) -> None:
+        w, tale, rec = self.w, self.w.tale, self.w.tale.record
+        self.be_at(w.town)
+        own = self.g.state.scenario
+        _said, rows = self.open_story(tale)
+        self.pick(rows[0])
+        self.arrive(w.road)
+        self.story_point_is(tale.card.scenario, "The tale begins, at its own story point")
+        before = self.stamp()
+        self.go_through(w.road, w.hut)
+        self.arrive(w.hut)
+        self.party_is(self.saved(before), tale, "The party is Zidane and Vivi")
+        self.go_through(w.hut, w.town_inn)
+        self.arrive(w.town_inn)
+        self.story_point_is(own, "Whoever gets into the inn out of the tale is home: the story point is the hub's again")
+        before = self.stamp()
+        self.go_through(w.town_inn, w.town)
+        self.arrive(w.town)
+        s = self.saved(before)
+        self.ok(s.party == [people.resolve_member("zidane")], "The party is Zidane alone", ", ".join(map(name, s.party)))
+        self.ok(s.flag(rec.under_way) and (s.word(rec.room), s.word(rec.entrance)) == (w.hut.id, 1),
+                "The save remembers the tale's place, the hut", s.place(tale))
+
+    def the_tale_goes_on_from_the_inn(self) -> None:
+        w, tale = self.w, self.w.tale
+        self.be_at(w.town_inn, 1)
+        _said, rows = self.stories(w.town_inn)
+        self.ok(rows == [self.called(tale), flat(w.town_words["stay"])], "The innkeeper offers the tale too", rows)
+        self.pick(self.called(tale))
+        _said, rows = self.rows()
+        self.ok(rows == [w.town_words[k] for k in ("continue", "start_over", "not_now")],
+                "The tale offers to go on, or to start over", rows)
+        self.pick(w.town_words["continue"])
+        self.arrive(w.hut)
+        self.stands_at(w.hut, 1, "The player stands in the hut, where the door from the road leads")
+        self.story_point_is(tale.card.scenario, "The story point is the tale's")
+
+    def the_tale_ends(self) -> None:
+        w, tale = self.w, self.w.tale
+        self.be_in(tale, w.hut, 1)
+        self.go_through(w.hut, w.town)
+        self.arrive(w.town)
+        self.kept["finished"] = {*self.kept.get("finished", ()), tale.id}
+        _said, rows = self.stories(w.town)
+        self.ok(rows[0] == self.called(tale), "The keeper calls the tale finished", rows)
+        if self.called(tale) not in rows:
+            self.kept["finished"].discard(tale.id)
+        self.pick(rows[-1])
+        self.g.wait_control(timeout=20.0)
+        self.go_through(w.town, w.town_inn)
+        self.arrive(w.town_inn)
+        self.ok(self.is_there(w.town_inn, "guest"), "Somebody who waited for the end of the tale is in the inn now")
+        self.look("The inn of the test town: are there two people besides the player?")
+
+    def the_original_game(self) -> None:
+        """The last part: nothing leads back from there."""
+        w = self.w
+        self.be_at(w.town)
+        self.g.flag(LEFT_OVER, True)
+        self.stories(w.town)
+        self.pick(flat(w.town_words["original_game"]))
+        said, rows = self.rows()
+        self.ok(bare(w.town_words["original"]) in bare(said) and rows == [w.town_words["begin"], w.town_words["not_now"]], "It asks first",
+                [said, *rows])
+        self.pick(w.town_words["begin"])
+        if self.ok(self.comes(ORIGINAL_ROOM), f"The original game begins, in field {ORIGINAL_ROOM}",
+                   f"field {self.g.state.field_id} ({self.g.state.ui_state})"):
+            self.ok(not self.lit(LEFT_OVER), "What an earlier game left in the save is forgotten", f"story flag {LEFT_OVER}")
+            self.g._sleep_alive(OPENING_S)
+            self.look("Is this how the original game begins, with Zidane in the dark on board of the theater ship?")
+
+
 # ---------------------------------------------------------------- what is played, and in which start of the game
 #: (the number in README.md's list, what it is about, the part, what an earlier part has to have left for it)
 HUB = [[("1", "The hub's room", "the_room", ""),
@@ -418,12 +542,18 @@ HUB = [[("1", "The hub's room", "the_room", ""),
        [("7b", "Start the game again and load: Go home and Continue still work", "after_a_new_start", "left in Highgale")]]
 OWN_THINGS = [[("A", "The test room: own things for each story", "trips", "")],
               [("B", "The test room after a new start of the game", "trips_after_a_new_start", "left in the story")]]
+THE_TOWN = [[("T1", "The test town: a square, an inn, and the door between them", "into_the_town", ""),
+             ("T2", "The tale begins, and a door of it leads into the inn", "out_of_the_tale_into_the_inn", ""),
+             ("T3", "The tale goes on, from the inn", "the_tale_goes_on_from_the_inn", ""),
+             ("T4", "The tale ends, and somebody has waited for it", "the_tale_ends", ""),
+             ("T5", "The original game, from the menu", "the_original_game", "")]]
 NOT_LEFT = "An earlier part did not leave the game where this one starts."
 
 
 def starts_of(only: str) -> list:
     """The parts, a list for each start of the game."""
-    return {"hub": HUB, "things": OWN_THINGS, "": [HUB[0], HUB[1] + OWN_THINGS[0], OWN_THINGS[1]]}[only]
+    of = {"hub": HUB, "things": OWN_THINGS, "town": THE_TOWN}
+    return of[only] if only else [HUB[0], HUB[1] + OWN_THINGS[0], OWN_THINGS[1], *THE_TOWN]
 
 
 def play(world: World, report: Report, only: str, open_game) -> bool:
@@ -504,10 +634,10 @@ def what_is_played(world: World, only: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--deploy", action="store_true", help="first put the hub, its stories and the test room into the game, as "
-                    "their READMEs say. New Game then leads to the hub until you take it out again")
+    ap.add_argument("--deploy", action="store_true", help="first put the hub, its stories, the test room and the test town into "
+                    "the game, as their READMEs say. New Game then leads to the hub until you take it out again")
     ap.add_argument("--only", choices=tuple(CALLED), default="",
-                    help="play only the hub, or only the test room of ../own-things")
+                    help="play only the hub, only the test room of ../own-things, or only the test town of ../test-town")
     ap.add_argument("--game", default=None, help="the game's folder (found by itself)")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):                          # a sign that the console lacks is no reason to stop

@@ -1,0 +1,41 @@
+# TT_ROAD -- where the test story begins.
+
+format = 1
+
+[field]
+id = 31082
+name = "TT_ROAD"
+area = 11
+title = "Test road"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+[[player.arrival]]                     # out of the hut
+entrance = 1
+pos = [700, -1100]
+face = 64
+
+[[gateway]]                            # the right edge: into the hut
+name = "to the hut"
+to = 31083
+entrance = 1
+zone = [[1000, 257], [1000, -1931], [1220, -1931], [1220, 257]]

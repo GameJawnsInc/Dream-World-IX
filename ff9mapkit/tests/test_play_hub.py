@@ -22,8 +22,8 @@ import hubplayer                                                                
 import play_hub                                                                                    # noqa: E402
 from harness import Session                                                                        # noqa: E402
 
-HUB = 4650
-ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603}
+HUB, TOWN = 4650, 31080
+ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603, TOWN, 31081, 31082, 31083}
 KNOWN = {4: ("Lancer", "Reis's Wind"), 3: ("Minus Strike", "Cover")}
 ALL = [part for start in play_hub.starts_of("") for part in start]
 
@@ -39,9 +39,9 @@ def game(tmp_path_factory):
     mp.setattr(abilities, "_GLOBAL_NAMES", None)
     whole = build.build_mod
     mp.setattr(build, "build_mod", lambda projects, out, **kw: whole([p for p in projects if p.id in ON_THE_WAY], out, **kw))
-    manifest = journey.load_journeys(play_hub.JOURNEYS)
+    manifest, town = journey.load_journeys(play_hub.JOURNEYS), journey.load_journeys(play_hub.TOWN / "journeys.toml")
     mods = []
-    for n, step in enumerate(journey.build_deploy_plan(manifest).campaign_steps):
+    for n, step in enumerate(s for m in (manifest, town) for s in journey.build_deploy_plan(m).campaign_steps):
         mods.append(root / f"FF9CustomMap-{n}")
         campaign.build_campaign(step.campaign_path, out=mods[-1], flag_base=step.flag_base, own_text_blocks=True,
                                 joined=step.joined)
@@ -71,16 +71,19 @@ def quick(monkeypatch):
     monkeypatch.setattr(play_hub, "FILM_S", 3.0)
     monkeypatch.setattr(sys.modules["harness.session"], "TITLE_SETTLE", 0.0)
     monkeypatch.setattr(play_hub, "TITLE_S", 0.0)
+    monkeypatch.setattr(play_hub, "OPENING_S", 0.0)
     monkeypatch.setattr(hubplayer, "SETTLE_S", 0.25)
     monkeypatch.setattr(hubplayer, "LOAD_S", 6.0)
 
 
 #: both stories begun, and the player at home: Highgale stands in the Cloister, by the door from the lift
+#: the tale begun, and the player in the town's square: the tale stands in the hut, by the door from the road
+TALE = [("enter", TOWN, 0), ("talk", "The short tale", "Begin"), ("enter", 31083, 1), ("enter", TOWN, 0)]
 BEGUN = [("enter", HUB, 0), ("talk", "Highgale Heights", "Begin"), ("watch",), ("enter", 31701, 1), ("watch",),
          ("enter", HUB, 0), ("talk", "Black Lantern Village", "Begin"), ("enter", 31603, 1), ("enter", HUB, 0)]
 
 
-def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only=""):
+def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only="", hub=HUB):
     """Play those parts (all of them if none is named) and return the report. ``begun`` = what has been played before."""
     root, mods = game
     (root / "x64" / "Memoria.log").write_text("started\n", encoding="utf-8")
@@ -94,7 +97,7 @@ def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only
     save = [lived(mods, *begun)] if begun else []
 
     def start(n):
-        fake = HubGame(root, mods, rooms, HUB, faults, begun=save.pop() if save else None)
+        fake = HubGame(root, mods, rooms, hub, faults, begun=save.pop() if save else None)
         return Session(label=f"hub-{n}", game_path=root, run_dir=tmp_path / f"start-{n}", save_dir=tmp_path / "player",
                        verbose=False, pid_probe=lambda: [], launcher=lambda exe: fake.start(), boot_timeout=15.0)
     play_hub.play(world, report, only, start)
@@ -113,7 +116,7 @@ def found(report) -> set:
 # ---------------------------------------------------------------- a hub that works
 @pytest.mark.parametrize("parts, begun, checks", [
     ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
-    ("A B", BEGUN, 9)])
+    ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5)])
 def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
     report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch)
     assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
@@ -123,9 +126,10 @@ def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
 
 
 def test_all_the_parts_are_played_and_none_twice(monkeypatch):
-    whole, hub, things = ([p for start in play_hub.starts_of(only) for p in start] for only in ("", "hub", "things"))
-    assert sorted(whole) == sorted(hub + things) and [p[0] for p in hub] == "1 2 3 4 5 6 8 7a 7b".split()
-    assert len(play_hub.starts_of("")) == 3 and len(play_hub.starts_of("hub")) == len(play_hub.starts_of("things")) == 2
+    whole, hub, things, town = ([p for start in play_hub.starts_of(only) for p in start] for only in ("", "hub", "things", "town"))
+    assert sorted(whole) == sorted(hub + things + town) and [p[0] for p in hub] == "1 2 3 4 5 6 8 7a 7b".split()
+    assert [p[0] for p in whole[-5:]] == ["T1", "T2", "T3", "T4", "T5"]              # nothing leads back from the original game
+    assert [len(play_hub.starts_of(only)) for only in ("", "hub", "things", "town")] == [4, 2, 2, 1]
     assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in whole)
 
 
@@ -148,6 +152,16 @@ def test_all_the_parts_are_played_and_none_twice(monkeypatch):
         "Into the story: nothing is wrong on arrival", "Home again: nothing is wrong on arrival",
         "Sixty trips: nothing is wrong on arrival", "Into the story once more: nothing is wrong on arrival",
         "All five mistakes made on purpose are found"}),
+    ("T1", (), "door early", {"The door leads into the inn", "The door leads back into the square",
+                              "Nobody waits for the end of the tale yet"}),
+    ("T2", (), "abroad loses", {
+        "Whoever gets into the inn out of the tale is home: the story point is the hub's again", "The party is Zidane alone",
+        "The save remembers the tale's place, the hut"}),
+    ("T3", TALE, "door", {"The player stands in the hut, where the door from the road leads"}),
+    ("T4", TALE, "ending", {"The keeper calls the tale finished", "Somebody who waited for the end of the tale is in the inn now"}),
+    ("T4 T5", TALE, "late stale", {"Somebody who waited for the end of the tale is in the inn now",
+                                   "What an earlier game left in the save is forgotten"}),
+    ("T5", TALE, "astray", {"The original game begins, in field 50"}),
     ("A B", BEGUN, "thief", {"After all of them the save holds what it held before",
                              "The save holds what it held before the test room"})])
 def test_a_fault_is_found(game, tmp_path, monkeypatch, parts, begun, faults, wrong):
@@ -260,9 +274,10 @@ def test_the_command_plays_what_is_there_and_deploys_only_when_asked(command, ca
     assert play_hub.main([]) == 1                                    # nothing was checked, so nothing is right
     assert command["played"] == [""] and command["deployed"] == [] and command["opened"][0].endswith("report.html")
     play_hub.main(["--deploy"])
-    hub, things = command["deployed"]
+    hub, things, town = command["deployed"]
     assert hub == ["deploy_journey.py", str(play_hub.JOURNEYS), "--single-folder", "--newgame", "hub", "--apply"]
     assert things == ["own_things.py"]
+    assert town == ["deploy_journey.py", str(play_hub.TOWN / "journeys.toml"), "--apply"]
     command["deployed"].clear()
     play_hub.main(["--deploy", "--only", "hub"])
     assert [d[0] for d in command["deployed"]] == ["deploy_journey.py"] and command["played"][-1] == "hub"
@@ -286,4 +301,5 @@ def test_what_is_in_the_way(command, tmp_path, capsys):
     assert play_hub.main(["--game", str(bare)]) == 2
     said = capsys.readouterr().err
     assert "DisableAutoSave = 1" in said and "Not in the game: OWNTHINGS (31070). With --deploy" in said
+    assert "TT_SQUARE (31080), TT_INN (31081), TT_ROAD (31082), TT_HUT (31083). With --deploy this command puts the test town" in said
     assert "STORY_HUB (4650), HG_LIFT (31700), HG_CLOISTER (31701), HM_SQUARE (31600), HM_INN (31603)" in said

@@ -88,6 +88,10 @@ class Room:
         """What is said in the room's ``k``-th scene, a window each."""
         return [flat(s["say"]) for s in self.raw["cutscene"][k]["steps"] if "say" in s]
 
+    def place_of(self, who: str) -> tuple:
+        """Where the file puts somebody."""
+        return next(tuple(n["pos"]) for n in self.raw["npc"] if n["name"] == who)
+
     def door_to(self, room: "Room") -> dict:
         return next(d for d in self.doors if d["to"] == room.id)
 
@@ -217,14 +221,20 @@ class Player:
                 return
 
     # -- rooms
+    def comes(self, field: int, seconds: float = 0) -> bool:
+        """Wait until the game has loaded a field."""
+        try:
+            self.g.wait_for(lambda s: s.field_id == field, timeout=seconds or LOAD_S, what=f"field {field} to load")
+            return True
+        except HarnessError:
+            return False
+
     def in_the_room(self, room: Room, seconds: float = 0) -> None:
         """Wait until the game has loaded ``room``. A scene may have the player from the first moment."""
-        try:
-            self.g.wait_for(lambda s: s.field_id == room.id, timeout=seconds or LOAD_S, what=f"{room.name} to load")
-        except HarnessError:
+        if not self.comes(room.id, seconds):
             st = self.g.state
             raise Stop(f"{room.name} (field {room.id}) did not come. The game is in field {st.field_id} ({st.ui_state}), at "
-                       f"{st.player_x}, {st.player_z}, and its window says {flat(st.text)!r}.") from None
+                       f"{st.player_x}, {st.player_z}, and its window says {flat(st.text)!r}.")
 
     def arrive(self, room: Room, *, scene_s: float = 60.0) -> list:
         """Wait until the player is in ``room`` and can walk. Returns what the windows said until then, one for each."""

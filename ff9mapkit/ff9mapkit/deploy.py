@@ -1009,6 +1009,26 @@ def _render_unified_revert(captured, stamp) -> str:
     return "\n".join(lines)
 
 
+class _Undo:
+    """The undo of a journey's deploy, step by step. The scripts of one hub lie in a folder of their own (``at``), or the deploy
+    of another hub would write over them. ``revert_journey.py`` beside that folder undoes the LAST deploy of any."""
+
+    def __init__(self, reverts_dir, hub_id, stamp):
+        self.at, self.stamp, self.steps = Path(reverts_dir) / f"journey-{hub_id}", stamp, []
+        self.at.mkdir(parents=True, exist_ok=True)
+        self.script = self.at / "revert_journey.py"
+
+    def add(self, step) -> None:
+        """One more step is done, and this script undoes it (None = there is nothing to undo). From now on the script on the
+        disk undoes all of them so far."""
+        if not step:
+            return
+        self.steps.append(step)
+        text = _render_unified_revert(self.steps, self.stamp)
+        for path in (self.script, self.at.parent / self.script.name):
+            path.write_text(text, encoding="utf-8", newline="\n")
+
+
 def _render_folder_revert(live_root, snap, stamp) -> str:
     """A revert that restores a wholesale/overlay folder install from its pre-install snapshot."""
     return "\n".join([
@@ -1378,19 +1398,15 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         err("ABORT: the journey plan carries no dedicated hub folder (plan.hub_folder is None).")
         return 2, None
     hub_folder = plan.hub_folder
-    captured: list = []
-    reverts_dir = Path(reverts_dir)
-    reverts_dir.mkdir(parents=True, exist_ok=True)
-    unified = reverts_dir / "revert_journey.py"
-
-    def _flush():
-        unified.write_text(_render_unified_revert(captured, stamp), encoding="utf-8", newline="\n")
+    undo = _Undo(reverts_dir, plan.hub_field_id, stamp)
+    reverts_dir = undo.at
 
     def _abort(msg):
-        _flush()
         err(f"\nABORT mid-deploy: {msg}")
-        err(f"Partial state is reversible: py {unified}")
-        return 2, str(unified)
+        if not undo.steps:                                # the undo of the deploy before this one stays
+            return 2, None
+        err(f"Partial state is reversible: py {undo.script}")
+        return 2, str(undo.script)
 
     # (0) PRE-FLIGHT (NO game files touched): build every campaign + emit/build the hub, all offline.
     hub_toml = Path(hub_out) if hub_out else (manifest.path.parent / "hub.field.toml")
@@ -1451,17 +1467,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
                               journey_step=order, backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=(out is print))
         if rep["rc"] != 0:
             return _abort(f"campaign install for {s.folder} failed (rc {rep['rc']})")
-        cap = _capture_path(rep["revert"], reverts_dir, f"revert_journey_campaign_{s.folder}.py")
-        if cap:
-            captured.append(cap)
-        _flush()
+        undo.add(_capture_path(rep["revert"], reverts_dir, f"revert_journey_campaign_{s.folder}.py"))
 
     # (2) cross-campaign links (LAST relative to campaign deploys -- the wholesale-replace gotcha)
     out("\n=== 2. links ===")
     link_rev, links_ok = _run_links(plan, game, stamp, backups_dir=backups_dir, reverts_dir=reverts_dir, out=out)
-    if link_rev:
-        captured.append(link_rev)
-        _flush()
+    undo.add(link_rev)
     if not links_ok:
         return _abort("a cross-campaign link did not apply (see !! above)")
 
@@ -1475,15 +1486,13 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
                                    backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
         except Exception as e:                            # noqa: BLE001
             return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
-        captured.append(hub_rev)
-        _flush()
+        undo.add(hub_rev)
 
     # (4) the game's mod list: the hub above its campaigns
     out("\n=== 4. the game's mod list ===")
     listed, unlist = _switch_on(game, folders, top=True, leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
     if unlist:
-        captured.append(_unlist_script(unlist, reverts_dir))
-        _flush()
+        undo.add(_unlist_script(unlist, reverts_dir))
     share_songs(game, folders, listed, backups_dir=backups_dir, stamp=stamp, out=out)
     for f in folders:                                     # (only now is every folder of the journey as it stays)
         for w in _song_and_model_warnings(game, f, Path(game) / f, order):
@@ -1498,10 +1507,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         if not res["ok"]:
             return _abort("New-Game wiring (wire_from_stock) failed"
                           + (f": {res['error']}" if res.get("error") else ""))
-        cap = _capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py")
-        if cap:
-            captured.append(cap)
-        _flush()
+        undo.add(_capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py"))
     else:
         out("\n=== 5. New Game: SKIPPED (New Game UNCHANGED; newgame='hub'|'entry' to opt in) ===")
 
@@ -1514,8 +1520,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         reach = f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST."
     _manual_steps(out, listed, _RELAUNCH, reach, *_still_on(manifest, game, folders, order))
     _say_start(plan, newgame, out)
-    out(f"Revert EVERYTHING (reverse order): py {unified}")
-    return 0, str(unified)
+    out(f"Revert EVERYTHING (reverse order): py {undo.script}")
+    return 0, str(undo.script)
 
 
 #: The step after every journey deploy.
@@ -1599,19 +1605,15 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     folder = _single_folder_name(manifest, single_folder)
     stamp = _stamp()
     live_root = Path(game) / folder
-    captured: list = []
-    reverts_dir = Path(reverts_dir)
-    reverts_dir.mkdir(parents=True, exist_ok=True)
-    unified = reverts_dir / "revert_journey.py"
-
-    def _flush():
-        unified.write_text(_render_unified_revert(captured, stamp), encoding="utf-8", newline="\n")
+    undo = _Undo(reverts_dir, plan.hub_field_id, stamp)
+    reverts_dir = undo.at
 
     def _abort(msg):
-        _flush()
         err(f"\nABORT mid-deploy: {msg}")
-        err(f"Partial state is reversible: py {unified}")
-        return 2, str(unified)
+        if not undo.steps:                                # the undo of the deploy before this one stays
+            return 2, None
+        err(f"Partial state is reversible: py {undo.script}")
+        return 2, str(undo.script)
 
     # (0) PRE-FLIGHT: build every campaign + the hub to its own dist, all OFFLINE.
     out("\n=== 0. pre-flight: build every campaign + the hub offline (no game files touched) ===")
@@ -1728,8 +1730,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
             shutil.copytree(live_root, snap)
             rev = reverts_dir / "revert_journey_single_folder.py"
             rev.write_text(_render_folder_revert(live_root, snap, stamp), encoding="utf-8", newline="\n")
-            captured.append(str(rev))
-            _flush()
+            undo.add(str(rev))
             _lost = _regs_wiped(ModLayout(live_root), merged, J.taken_out(manifest))   # model-anim-new between two deploys
             #                                                                            (the snapshot brings it back)
             if _lost:
@@ -1753,9 +1754,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     out("\n=== 3. links ===")
     link_rev, links_ok = _run_links(plan, game, stamp, backups_dir=backups_dir, reverts_dir=reverts_dir,
                                     mod_folder_override=folder, out=out)
-    if link_rev:
-        captured.append(link_rev)
-        _flush()
+    undo.add(link_rev)
     if not links_ok:
         return _abort("a cross-campaign link did not apply (see !! above)")
 
@@ -1763,8 +1762,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     out("\n=== 4. the game's mod list ===")
     listed, unlist = _switch_on(game, [folder], top=True, leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
     if unlist:
-        captured.append(_unlist_script(unlist, reverts_dir))
-        _flush()
+        undo.add(_unlist_script(unlist, reverts_dir))
     share_songs(game, [folder], listed, backups_dir=backups_dir, stamp=stamp, out=out)
 
     # (5) OPTIONAL New Game -> the merged folder (single-owner).
@@ -1775,10 +1773,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         if not res["ok"]:
             return _abort("New-Game wiring (wire_from_stock) failed"
                           + (f": {res['error']}" if res.get("error") else ""))
-        cap = _capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py")
-        if cap:
-            captured.append(cap)
-        _flush()
+        undo.add(_capture_path(res["revert"], reverts_dir, "revert_journey_newgame.py"))
     else:
         out("\n=== 5. New Game: SKIPPED (newgame='hub'|'entry' to opt in) ===")
 
@@ -1786,8 +1781,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
                   f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.",
                   *_still_on(manifest, game, [folder], order))
     _say_start(plan, newgame, out)
-    out(f"Revert EVERYTHING (reverse order): py {unified}")
-    return 0, str(unified)
+    out(f"Revert EVERYTHING (reverse order): py {undo.script}")
+    return 0, str(undo.script)
 
 
 def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_links=False, single_folder=None,

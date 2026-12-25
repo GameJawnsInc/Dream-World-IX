@@ -1,0 +1,25 @@
+format = 2
+
+[campaign]
+name            = "Test town"
+mod_folder      = "FF9CustomMap-test_town"
+id_base         = 31080
+flags_per_field = 16
+entry_field     = "TT_SQUARE"
+entry_entrance  = 0
+
+[[field]]
+name = "TT_SQUARE"
+source = 0
+id = 31080
+mode = "editable"
+toml = "TT_SQUARE/tt_square.field.toml"
+flags = 12304
+
+[[field]]
+name = "TT_INN"
+source = 0
+id = 31081
+mode = "editable"
+toml = "TT_INN/tt_inn.field.toml"
+flags = 12320

@@ -324,10 +324,10 @@ That part waits for the [test room](../own-things/README.md).
 3. **Battles that belong to a story** (part 3). *Done.*
 4. **Songs and models** (the end of part 3). *Done.*
 5. **One command that plays the hub in the game.** *Written, and not run there yet:*
-   [`play_hub.py`](../story-hub/README.md#let-the-computer-play-it) goes through the hub's list and the test room with the
-   [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) and writes a report. On a stand-in that runs the real rooms' scripts it
-   calls a working hub right, and finds each of 20 faults that were built in on purpose. Nothing of the hub has been proven in
-   the game until it has run there.
+   [`play_hub.py`](../story-hub/README.md#let-the-computer-play-it) goes through the hub's list, the test room and a
+   [test town](../test-town/README.md) with the [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) and writes a report. On a
+   stand-in that runs the real rooms' scripts it calls a working hub right, and finds each of 26 faults that were built in on
+   purpose. Nothing of the hub has been proven in the game until it has run there.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
 7. **Words, one folder, a shorter guide** (part 7).
 8. **Levels, gear, items and gil for each story**, once the test room holds.

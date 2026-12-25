@@ -1,0 +1,60 @@
+# TT_INN -- the town's second room. The story's hut has a door that leads right into it.
+
+format = 1
+
+[field]
+id = 31081
+name = "TT_INN"
+area = 11
+title = "Test inn"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+[[player.arrival]]                     # out of the square
+entrance = 1
+pos = [700, -1100]
+face = 64
+[[player.arrival]]                     # out of the story
+entrance = 2
+pos = [0, -1500]
+face = 128
+
+[[npc]]
+name = "innkeeper"
+model = "GEO_NPC_F0_CSO"
+pos = [-450, -600]
+
+[journey_menu]
+npc = "innkeeper"
+
+[[npc]]                                # comes when the player has seen the end of the story
+name = "guest"
+model = "GEO_NPC_F0_CSO"
+pos = [450, -600]
+dialogue = "I waited until you were back."
+requires_flag = "tale.finished"
+
+[[gateway]]                            # the right edge: back into the square
+name = "to the square"
+to = 31080
+entrance = 1
+zone = [[1000, 257], [1000, -1931], [1220, -1931], [1220, 257]]

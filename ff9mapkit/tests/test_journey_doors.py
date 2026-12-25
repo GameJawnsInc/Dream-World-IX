@@ -70,9 +70,11 @@ def _game(tmp_path, monkeypatch):
     return game
 
 
-def _install(path, tmp_path, monkeypatch, single, **kw):
-    """The whole of ``deploy-journey --apply``."""
+def _install(path, tmp_path, monkeypatch, single, *, list_as_it_is=None, **kw):
+    """The whole of ``deploy-journey --apply``. ``list_as_it_is`` = the Memoria.ini that an earlier one left."""
     game = _game(tmp_path, monkeypatch)
+    if list_as_it_is is not None:
+        (game / "Memoria.ini").write_bytes(list_as_it_is)
     report = deploy.deploy_journey(path, game=game, apply=True, single_folder=single, backups_dir=tmp_path / "b",
                                    reverts_dir=tmp_path / "r", verbose=True, **kw)
     return report["rc"], {d.name: set(dictionary_ids_at(d)) for d in game.glob("FF9CustomMap-*") if d.is_dir()}

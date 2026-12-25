@@ -18,24 +18,25 @@ How it works, and what else can stand in these files: [JOURNEYS.md](../../ff9map
 
 ## Let the computer play it
 
-Close the game and its launcher, then run this from the repository's root. It takes about twenty minutes. In a new worktree,
+Close the game and its launcher, then run this from the repository's root. It takes about half an hour. In a new worktree,
 run `py -m ff9mapkit extract-templates` in `ff9mapkit/` first.
 
 ```bash
 py studies/story-hub/play_hub.py --deploy
 ```
 
-It puts the hub into the game as described under [Put it into the game](#put-it-into-the-game), and the
-[test room](../own-things/README.md) into `FF9CustomMap`. Then it starts the game three times and goes through
-[the list below](#what-to-try-in-this-order), and through the test room. Your own saves are not touched. At the end it opens a
-report: what was right, what was wrong, and a few pictures with a question each, because it can't judge how things look. The
-same as text is in `report.txt`, to paste into a chat.
+It puts the hub into the game as described under [Put it into the game](#put-it-into-the-game), the
+[test room](../own-things/README.md) into `FF9CustomMap`, and the [test town](../test-town/README.md) into two folders of its
+own. Then it starts the game four times and goes through [the list below](#what-to-try-in-this-order), through the test room and
+through the town: a hub of several rooms, somebody who waits for the end of a story, and the original game's row in the menu.
+Your own saves are not touched. At the end it opens a report: what was right, what was wrong, and a few pictures with a
+question each, because it can't judge how things look. The same as text is in `report.txt`, to paste into a chat.
 
 | Option | What it does |
 |---|---|
 | *(none)* | plays what is in the game already |
-| `--deploy` | puts the hub and the test room into the game first |
-| `--only hub`, `--only things` | plays only the hub, or only the test room |
+| `--deploy` | puts all that it plays into the game first |
+| `--only hub`, `--only things`, `--only town` | plays only the hub, only the test room, or only the test town |
 
 A part that goes wrong does not end the test: the next one starts again from the hub. It needs the kit's own engine with the
 [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) in it.
@@ -78,7 +79,8 @@ While the folder stands at the top:
 
 To take it out again, untick the folder in the launcher (*MODS ▸ Installed Mods*): *New Game* and the rooms are as they were
 before. Only a save made in the hub's room does not load without it, an autosave too. To remove the folder as well, from the
-disk and from the list, run the `revert_journey.py` that the deploy names in its last line.
+disk and from the list, run the `revert_journey.py` that the deploy names in its last line, in
+`tools/scroll_out/journey-4650/`.
 
 ## What to try, in this order
 

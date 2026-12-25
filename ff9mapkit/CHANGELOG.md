@@ -214,6 +214,8 @@ Built and tested without the game. Nobody has played it yet.
 
 ### Fixed — journeys and the hub
 
+- **Each hub keeps its own undo.** The deploy of a second hub wrote over the scripts that take the first one out again. They lie
+  in a folder for each hub now, `journey-<its field id>`, and `revert_journey.py` still undoes the last deploy.
 - **`ff9mapkit --game <folder> deploy-journey` and `deploy-campaign` install into the folder that you name.** They passed over
   it and took the install that the kit finds by itself. `lint-journey`, `lint-campaign`, `new-campaign` and `new-hub` looked
   into that one too.

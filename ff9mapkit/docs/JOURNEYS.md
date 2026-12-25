@@ -771,4 +771,5 @@ What the kit does with the files above, for whoever wants to know what is in a m
   id (`field_remap`). An exit to the world map becomes a warp, on the spot where that exit was (`worldmap_inject`). A room
   whose only way to the world map is a menu or a vehicle can't be linked, and the check says so.
 - **The steps.** Each campaign goes into its own mod folder, without touching New Game. Then the exits, then the hub, then
-  New Game if you asked for it. Every step can be undone, and `revert_journey.py` undoes all of them in reverse order.
+  New Game if you asked for it. Every step can be undone, and `revert_journey.py` undoes all of them in reverse order. The
+  one that the deploy names in its last line stays that hub's own, also when you deploy another hub after it.
