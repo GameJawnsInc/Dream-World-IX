@@ -89,6 +89,15 @@ def _pump(app, n=6):
 
 
 @pytest.fixture
+def tmp_path(tmp_path):
+    """A folder with nothing beside it. A new flag keeps clear of the campaigns beside its own, and beside pytest's folder
+    for this test lie those of the tests before it, some of which are campaigns."""
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    return alone
+
+
+@pytest.fixture
 def loose(app, tmp_path):
     w = _window(app)
     p = tmp_path / "T.field.toml"
