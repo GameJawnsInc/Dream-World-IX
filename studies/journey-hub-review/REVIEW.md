@@ -5,8 +5,9 @@ below says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8
 [§9](#9-your-call) says what came out differently from the proposal. The first real hub, over Highgale Heights and Black
 Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
 been played. [What is still open](#what-is-still-open) is from a second pass, at `bd8e2af8`. Of its two findings N1 is fixed,
-and for N2 there is a test room to try in the game. The rest of the text, its line numbers included, describes the kit
-before all that.
+and for N2 there is a test room to try in the game. A third pass asked whether the design holds when a hub grows, is released
+and meets other mods: [ARCHITECTURE.md](ARCHITECTURE.md), and its order of work is the current one. The rest of the text, its
+line numbers included, describes the kit before all that.
 
 | Finding | What the kit does now | Commit |
 |---|---|---|
@@ -107,7 +108,7 @@ room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-h
 | B5 | a way round: deploy with *Single mod folder*, then *Package (zip)…* (tutorial S8) | no |
 | B4 | open, and needs a patch: a list at New Game of the stories of every installed mod | later |
 | *Play from here* (§5) | mostly possible without a patch: New Game can already go to any room, and a room can apply its story's card. It waits for levels, gear, items and gil on the card | after the set of things |
-| Slices of the real game | start afresh at every pick, and have no way home unless somebody adds a door or a menu row (`lint-journey` says so). The game's own story flags could be put away in the same lists; not tried | after the set of things |
+| Slices of the real game | start afresh at every pick, and have no way home unless somebody adds a door or a menu row (`lint-journey` says so). The game's own story flags can be put away in the same lists: tried without the game ([ARCHITECTURE.md](ARCHITECTURE.md#four-ways-to-keep-stories-apart)) | after the set of things |
 
 ### Looked at, nothing wrong
 
@@ -117,6 +118,8 @@ room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-h
 - A countdown that runs when the player goes home: every way home stops it. (read)
 
 ### The order I would take
+
+The third pass puts its own findings before what is left here: [ARCHITECTURE.md](ARCHITECTURE.md#the-order-i-would-take).
 
 1. N1: done.
 2. The set of things for each story: play the test room, then build it into the hub.

@@ -114,7 +114,9 @@ One `[[journey]]` row per story. In the Workspace, **Add journey…** writes one
   there. `--reflow-flags` goes on anyway, and the Workspace asks. The menu can change without that:
   [Rename, move or remove a story](#rename-move-or-remove-a-story).
 - **A campaign belongs to one story.** Two rows that name the same one are refused.
-- A hub keeps the player's place in up to 52 stories.
+- **How many stories fit depends on their story flags**, because all of them share one range. With the usual
+  `flags_per_field = 64` a hub holds five stories of ten rooms, or eight of one room. With 16 it holds seven of ten rooms.
+  `lint-journey` says when they run out.
 - A row can also start in a room that is installed already. That is the older form, [with an `entry`](#rows-with-an-entry).
   Both kinds can stand in one file.
 
