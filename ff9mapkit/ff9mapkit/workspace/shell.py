@@ -5042,11 +5042,40 @@ class Workspace(QMainWindow):
             self._reopen_journey(jid)
             self.statusBar().showMessage(done.replace("{}", name()))
 
+    def _numbers_offer(self, path) -> list:
+        """The menu's entry for :meth:`on_write_numbers`, while the rows of the open hub or campaign say none."""
+        from .. import savenumbers
+        try:
+            unwritten = savenumbers.unwritten(path)
+        except (ValueError, OSError):                    # its file can't be read any more: the check's to say
+            return []
+        return [("Write the save numbers down…", lambda: self.on_write_numbers(path))] if unwritten else []
+
+    def on_write_numbers(self, path):
+        """Write the numbers that a save knows the open hub or campaign by into its files
+        (:func:`ff9mapkit.savenumbers.write`)."""
+        from .. import journey as J
+        from .. import savenumbers
+        change = self._make_change(path, savenumbers.write, typed=self.plan is not None, ask=(
+            "Write the numbers that a save knows the rooms and stories by into their files ({files})? After that they can be "
+            "moved, added and taken out, and saves go on. The game gets the same rooms as before."))
+        if change is None:
+            return
+        if self.plan is None:
+            self._reopen_journey()
+        else:
+            tab = self.tabs.currentWidget()
+            self.open_campaign(path, keep_journey=self.manifest is not None, asked=True)
+            self.tabs.setCurrentWidget(tab)
+            if self.manifest is not None:                # the hub it was opened from says its stories' numbers too
+                self.manifest = J.load_journeys(self.journey_root)
+        self.statusBar().showMessage("The save numbers are in the files now")
+
     def _make_change(self, path, make, *, ask="", failed="", typed=False) -> "rearrange.Change | None":
         """Change the journeys.toml or campaign.toml ``path`` by ``make(path)``: a function of :mod:`ff9mapkit.rearrange`, or
         a dialog around one, whose None says that it was cancelled. ``ask`` = put it to its author first, with what the change
-        says. ``typed`` = the open campaign is read anew afterwards, so what is typed in it is asked about first. None =
-        nothing was changed: they said no, or Problems says why."""
+        says; the ``{files}`` in it is how many files change. ``typed`` = the open campaign is read anew afterwards, so what is
+        typed in it is asked about first. None = nothing was changed: they said no, or Problems says why."""
         hub = path == self.journey_root
         try:
             if words := self._protected_hub_words() if hub else self._protected_campaign_words(path):
@@ -5054,7 +5083,8 @@ class Workspace(QMainWindow):
             change = make(path) if not typed or self._maybe_prompt_unsaved() else None
             if change is None:
                 return None
-            reopen = self._allow_change(change)
+            reopen, n = self._allow_change(change), len(change.edits)
+            ask = ask.replace("{files}", f"{n} file{'s' * (n != 1)}")
             if ask and not self._confirm(f"Change the {'hub' if hub else 'campaign'}", "\n\n".join([ask, *change.says])):
                 return None
             change.apply()
@@ -10403,6 +10433,7 @@ class Workspace(QMainWindow):
                 if what:
                     from .homedialog import OFFERS
                     acts.append((OFFERS[what][0], self.on_make_home))
+                acts += self._numbers_offer(self.journey_root)
                 acts += [(f"Put back {j.name}", lambda j=j.id: self.on_put_back_story(j)) for j in self.manifest.removed]
             if self._has_multi_arc():                            # a multi-campaign arc -> grow it region-by-region
                 acts.append(("Add region to arc…", self.on_add_region_to_arc))
@@ -10423,6 +10454,7 @@ class Workspace(QMainWindow):
                     ("Add existing field…", self.on_add_existing_field),   # a room you made, at its own id
                     ("How the story starts…", self.on_story_start),        # its [journey] card and first room
                     ("Shared flags…", self.on_campaign_shared_flags),   # cross-field named story flags
+                    *self._numbers_offer(self.campaign_path),
                     *((f"Put back {m.name}", lambda n=m.name: self.on_put_back_room(n)) for m in self.plan.removed)]
         if p and p[0] == "field" and self.plan is not None and self.campaign_path is not None:
             return self._room_actions(p[2])

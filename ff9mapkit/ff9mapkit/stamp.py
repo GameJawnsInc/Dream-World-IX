@@ -355,7 +355,8 @@ class StampDiff:
             "If no save matters (a fresh playtest, a campaign never released), re-run with --reflow-flags to "
             "accept the move. Otherwise restore the numbers in the rows, or the member order / flags_per_field that "
             "produced the previous "
-            "window -- the last build's numbers are in the report above and in .ff9build.json.",
+            "window -- the last build's numbers are in the report above and in .ff9build.json. After that, "
+            "`ff9mapkit write-numbers <campaign.toml or journeys.toml>` writes them into the rows, and rows can be moved.",
         ]
         return "\n".join(L)
 

@@ -12,6 +12,7 @@ Subcommands are wired up incrementally as the library lands:
     pack      - package a built mod for distribution                        (Phase 5)
     new-hub   - make a hub: a journeys.toml with your stories, and the room they start from and come home to
     convert-journey  - make an older hub (rows with an entry, a generated room) such a home
+    write-numbers    - write the numbers that saves know rooms and stories by into their files, so that rows can move
     gen-hub   - generate a World-Hub field.toml from a journeys.toml registry (P6)
     lint-journey     - validate a multi-campaign journeys.toml (id/flag disjointness, links resolve)
     assemble-journey - lint + emit the World-Hub field for bare AND multi-campaign journeys
@@ -1873,6 +1874,29 @@ def _cmd_convert_journey(args: argparse.Namespace) -> int:
         return 2
     print(f"\nwrote {len(written)} file(s)." + (f" What they said before is beside them, in {kept[0].name} and the like."
                                               if kept else ""))
+    return 0
+
+
+def _cmd_write_numbers(args: argparse.Namespace) -> int:
+    """Write the numbers that a player's save knows a mod by into its files, or give a campaign other story flags.
+    DRY-RUN unless ``--apply``: this rewrites the author's own files."""
+    from pathlib import Path
+    from . import savenumbers, tomltext
+    try:
+        change = (savenumbers.new_flags if args.new_flags else savenumbers.write)(args.path)
+        print(savenumbers.report(change, new=args.new_flags))
+        if args.diff and change.edits:
+            print(tomltext.changed_lines(change.edits, args.path if Path(args.path).is_dir() else Path(args.path).parent))
+        if not change.edits:
+            return 0
+        if not args.apply:
+            print("\nDRY RUN -- nothing was written. Re-run with --apply to change the files (--diff shows every line).")
+            return 0
+        change.apply()
+    except (OSError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"\nwrote {len(change.edits)} file(s).")
     return 0
 
 
@@ -11060,6 +11084,18 @@ def build_parser() -> argparse.ArgumentParser:
     cj.add_argument("--keep-hub", dest="keep_hub", action="store_true", help="leave the [hub] table as it is")
     cj.add_argument("--keep-rows", dest="keep_rows", action="store_true", help="leave the [[journey]] rows as they are")
     cj.set_defaults(func=_cmd_convert_journey)
+
+    wn = sub.add_parser("write-numbers", help="write the numbers that saves know a hub, a campaign or a room by into its "
+                        "files, so that rooms and stories can be moved, added and taken out. Shows what it would do; "
+                        "--apply does it")
+    wn.add_argument("path", help="a journeys.toml, a campaign.toml (one that a hub lists is written with the whole hub), or "
+                                 "the field.toml of a room in no campaign")
+    wn.add_argument("--apply", action="store_true", help="change the files")
+    wn.add_argument("--diff", action="store_true", help="also show every line that changes")
+    wn.add_argument("--new-flags", dest="new_flags", action="store_true",
+                    help="give a campaign other story flags wherever something near it has the same ones, as when two that "
+                         "were made apart are to share a hub. Saves made in it don't fit any more")
+    wn.set_defaults(func=_cmd_write_numbers)
 
     ra = sub.add_parser("reference-arcs", help="FF9 reference-arc scaffold: list the curated arc->seed table, "
                         "print the fork playbook, or emit a chained journeys.toml (the north-star harness)")

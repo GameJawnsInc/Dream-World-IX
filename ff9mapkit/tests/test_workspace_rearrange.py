@@ -374,3 +374,61 @@ def test_a_file_without_a_hub_has_no_menu_to_move_a_story_in(win, tmp_path):
     assert win.open_journey(p)
     assert not [o for o in _offers(win, _row(win, 0)) if o.startswith("Move")]
     assert tomllib.loads(p.read_text(encoding="utf-8"))["journey"][0]["id"] == "dali"
+
+
+# ---------------------------------------------------------------- the numbers that a save knows them by
+WRITE = "Write the save numbers down…"
+
+
+def _flags(root, folder) -> list:
+    return [f.get("flags") for f in _read(root / folder / "campaign.toml")["field"]]
+
+
+def test_a_hub_writes_its_numbers_down(win, stories, tmp_path):
+    was, asked = _files(tmp_path), []
+    root = win._root_items[0]
+    win._confirm = lambda title, text, **kw: asked.append((title, text)) or False      # read it, and say no
+    _pick(win, root, WRITE)
+    assert asked[0][0] == "Change the hub" and "by into their files (3 files)? After that they can be moved" in asked[0][1]
+    assert "A kit from before this can't open journeys.toml, aerie/campaign.toml and village/campaign.toml any more." in asked[0][1]
+    assert _files(tmp_path) == was
+
+    win._confirm = lambda *a, **kw: True
+    _pick(win, root, WRITE)
+    assert [j.save for j in win.manifest.rows] == [1, 2, None] and _flags(tmp_path, "aerie") == [8712, 8776, 8840]
+    assert _flags(tmp_path, "village") == [9736, 9800] and win.statusBar().currentMessage() == "The save numbers are in the files now"
+    assert WRITE not in _offers(win, win._root_items[0]) and "Shared flags…" in _offers(win, win._root_items[0])
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_a_campaign_writes_its_numbers_down(win, aerie, listed):                       # noqa: F811
+    """With the hub that lists it: from there, or opened by itself."""
+    hub = aerie.parent.parent / "journeys.toml"
+    if listed:
+        hub.write_text(HUB + STORY.replace("aerie", aerie.parent.name), encoding="utf-8")
+        assert win.open_journey(hub)
+    assert win.open_campaign(aerie, keep_journey=listed)
+    win._doc("HG_HALL").data["field"]["title"] = "The hall"                            # typed, and saved on the way
+    win._confirm = lambda *a, **kw: True
+    win.tabs.setCurrentWidget(win.editor_page)
+    _pick(win, win._root_items[-1], WRITE)
+    assert [m.flags for m in win.plan.rows] == [(8712,), (8776,), (8840,)] == [(n,) for n in _flags(aerie.parent.parent, aerie.parent.name)]
+    assert WRITE not in _offers(win, win._root_items[-1]) and win.tabs.currentWidget() is win.editor_page
+    assert (win.manifest.rows[0].save == 1 == _read(hub)["journey"][0]["save"]) if listed else win.manifest is None
+
+
+def test_numbers_that_can_not_be_written_down_are_said(win, stories, tmp_path):
+    """Two rooms that share their story flags would share them for good."""
+    p = tmp_path / "village" / "campaign.toml"
+    was = p.read_text(encoding="utf-8")
+    p.write_text(was.replace('toml = "GATE/GATE.field.toml"', 'toml = "GATE/GATE.field.toml"\nflags = 8776', 1).replace(
+        'toml = "WELL/WELL.field.toml"', 'toml = "WELL/WELL.field.toml"\nflags = 9000', 1), encoding="utf-8")
+    before = _files(tmp_path)
+    win._confirm = lambda *a, **kw: pytest.fail("nothing to ask")
+    _pick(win, win._root_items[0], WRITE)
+    assert "have some of the same story flags today (8776-8839)" in _problems(win) and "--new-flags" in _problems(win)
+    assert _files(tmp_path) == before
+    p.write_text("[campaign\n", encoding="utf-8")
+    assert WRITE in _offers(win, win._root_items[0])                                   # the other campaign says none
+    stories.write_text("[hub\n", encoding="utf-8")
+    assert WRITE not in _offers(win, win._root_items[0])                               # nothing here can be read any more

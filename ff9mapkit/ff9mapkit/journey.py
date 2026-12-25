@@ -483,6 +483,9 @@ class Numbers(NamedTuple):
 #: What stands beside the two keys that keep the rows of a journeys.toml where they are.
 ORDER_SAYS = "# How the hub lists them. The rows below keep their places: a save finds a story by the place of its row."
 REMOVED_SAYS = "# out of the hub. The row stays: a save finds the stories below by their places."
+#: ... in a file that says the numbers of its stories, and of some campaigns not: ...
+ORDER_FLAGS = "# How the hub lists them. The rows below keep their places: the story flags of some campaigns count from there."
+REMOVED_NUMBERED = "# out of the hub. The row stays: a save may hold its number, so no other story may get it."
 #: ... and beside the number that a row says itself, whatever its place.
 SAVE_SAYS = "# its number in a player's save: no other story may ever have it"
 
@@ -491,14 +494,12 @@ def order_says(manifest: JourneyManifest) -> str:
     """What stands above the ``order`` of this file's hub; ``""`` where nothing counts from the places of the rows."""
     if not manifest.numbered:
         return ORDER_SAYS
-    return ("# How the hub lists them. The rows below keep their places: the story flags of some campaigns count from there."
-            if home_of(manifest).windows else "")
+    return ORDER_FLAGS if home_of(manifest).windows else ""
 
 
 def removed_says(manifest: JourneyManifest) -> str:
     """What stands behind ``removed`` in a row of this file."""
-    return ("# out of the hub. The row stays: a save may hold its number, so no other story may get it."
-            if manifest.numbered else REMOVED_SAYS)
+    return REMOVED_NUMBERED if manifest.numbered else REMOVED_SAYS
 
 
 def _held(root: Path, j: Journey, said) -> dict:
@@ -1691,7 +1692,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
             continue
         errors.append(f"campaigns {f!r} and {g!r} have some of the same story flags ({same[0]}-{same[1]}), so what happens in "
                       f"one counts as done in the other. `ff9mapkit write-numbers {g if g in plans else f}/campaign.toml "
-                      f"--fresh` gives one of them others, and a save that was made in it does not fit any more.")
+                      f"--new-flags` gives one of them others, and a save that was made in it does not fit any more.")
 
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
     #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
@@ -1860,7 +1861,7 @@ def flags_beside(plan: "_campaign.CampaignPlan", folder) -> list:
                      if at + hi - lo < near.floor and near.whose(at, at + hi - lo) is None), None)
         errors.append(f"its rooms offer the journeys of {near.where}, so one save holds this campaign and those stories. Its "
                       f"rooms get the story flags {lo}-{hi}, and {meets}. "
-                      + ("`ff9mapkit write-numbers <campaign.toml> --fresh` gives them others." if plan.numbered else
+                      + ("`ff9mapkit write-numbers <campaign.toml> --new-flags` gives them others." if plan.numbered else
                          f"Set flag_base = {base} in [campaign]." if base is not None else
                          "There are none left that would fit: a smaller flags_per_field in the campaigns needs fewer."))
         break
@@ -1955,10 +1956,10 @@ def flags_near(folder) -> Near:
     here = Path(folder).resolve()
     home, taken, joined_with = home_near(here), set(), {here}
     if home is not None:
-        where = {f: Path(folder).resolve() for f, (_plan, folder) in home.plans.items()}
-        joined_with.update(where.values())
         for f, spans in home.spans.items():
-            if where.get(f) != here:
+            where = (home._manifest.root / f).resolve()
+            joined_with.add(where)
+            if where != here:
                 taken.update(i for lo, hi in spans for i in range(lo, hi + 1))
                 taken.update(home.flag_uses.get(f, ()))
         taken.update(home.flag_names.values(), home.hub_flags)

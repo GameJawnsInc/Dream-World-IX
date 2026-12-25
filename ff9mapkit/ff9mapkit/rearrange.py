@@ -35,10 +35,12 @@ from .tomltext import Doc, edited, fmt
 @dataclass
 class Change:
     """A change to the files of a campaign or a hub, worked out and not made yet. ``edits`` = ``(path, its text now, its text then)``;
-    ``moves`` = ``(path, new path)``, one after the other; ``says`` = what its author should know before it is made;
-    ``leaves`` = the files that go on saying the old name."""
+    ``moves`` = ``(path, new path)``, one after the other; ``tells`` = ``(file, what it says then)``, for a change to many
+    files; ``says`` = what its author should know before it is made; ``leaves`` = the files that go on saying the old name, or
+    the old numbers."""
     edits: list = field(default_factory=list)
     moves: list = field(default_factory=list)
+    tells: list = field(default_factory=list)
     says: list = field(default_factory=list)
     leaves: list = field(default_factory=list)
 
@@ -89,15 +91,21 @@ def _move(old: Path, new: Path) -> None:
 def _read(path) -> str:
     """The text of a file that is to be changed. One that says a program writes it would be written over."""
     text = tomltext.read(path)
-    if text.startswith("# Written by "):
-        raise CampaignError(f"{Path(path).name} begins with \"{text.partition(chr(10))[0][2:].strip()}\"")
+    if by := written_by(text):
+        raise CampaignError(f"{Path(path).name} begins with \"{by}\"")
     return text
 
 
-def _edit(path, change, prepare=None) -> "tuple | None":
+def written_by(text: str) -> str:
+    """What a file says of the program that writes it, in its first line. ``""`` for one that people write."""
+    return text.partition("\n")[0][2:].strip() if text.startswith("# Written by ") else ""
+
+
+def _edit(path, change, prepare=None, *, made=False) -> "tuple | None":
     """``(path, text now, text then)`` of a TOML file once ``change`` was made to it, as parsed; None = it says so already.
-    ``prepare`` puts in or takes out what is not only another value under the same key."""
-    text = _read(path)
+    ``prepare`` puts in or takes out what is not only another value under the same key. ``made`` = also in one that a
+    program writes."""
+    text = tomltext.read(path) if made else _read(path)
     have, doc = tomllib.loads(text), Doc(text)
     want = copy.deepcopy(have)
     change(want)
@@ -283,7 +291,8 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
     out.edits = [e for e in out.edits if e]
     out.says = room_name_says(room)
     out.leaves = [out.path(p).relative_to(here).as_posix()
-                  for p in _still_says(here, old, {p: re.sub(r"(?m)^was *=.*", "", after) for p, _before, after in out.edits})]
+                  for p in _still_says(here, _names(old), {p: re.sub(r"(?m)^was *=.*", "", after)
+                                                           for p, _before, after in out.edits})]
     return out
 
 
@@ -572,11 +581,15 @@ _TEXT = {".toml", ".py", ".md", ".json", ".txt", ".html", ".ps1", ".csv"}
 _MADE = {"dist", "out", "__pycache__", "node_modules", "scroll_out", "backups"}
 
 
-def _still_says(here: Path, name: str, then: dict) -> list:
-    """The files of a campaign's folder that go on naming a room: comments, notes, scripts of its author's own. ``then`` =
-    what some of them will say."""
-    names = [name] + [name.lower()] * bool(re.search(r"[_\d]", name))          # `cave` in a note is a cave
-    word = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(map(re.escape, dict.fromkeys(names)))})(?![A-Za-z0-9_])")
+def _names(name: str) -> list:
+    """How a file can name a room."""
+    return [name] + [name.lower()] * bool(re.search(r"[_\d]", name))           # `cave` in a note is a cave
+
+
+def _still_says(here: Path, words, then: dict) -> list:
+    """The files of a campaign's folder that go on saying one of ``words``: comments, notes, scripts of its author's own.
+    ``then`` = what some of them will say."""
+    word = re.compile(rf"(?<![A-Za-z0-9_])(?:{'|'.join(map(re.escape, dict.fromkeys(words)))})(?![A-Za-z0-9_])")
     out = []
     for p in sorted(here.rglob("*")):
         inside = p.relative_to(here)

@@ -145,6 +145,7 @@ def test_a_place_that_is_forked_again_keeps_its_flags(tmp_path, monkeypatch):
     """The walk finds a room more, and one of ours is in the campaign as well: whatever is new gets new numbers."""
     _forked(monkeypatch)
     kw = dict(id_base=6000, name="ICE", mod_folder="FF9CustomMap-ice", verbatim=True)
+    tmp_path = tmp_path / "ice"                                                     # with nobody else's campaign beside it
     plan = campaign.write_campaign(_synthetic_result(), tmp_path, **kw)
     was = _rows(tmp_path)
     start = flags.start_for("ICE", below=home.floor(home.ROOM_FOR_STORIES))
@@ -365,7 +366,7 @@ def test_two_campaigns_with_the_same_numbers_are_an_error_in_a_hub(tmp_path):
     path = _hub(tmp_path, lamp=(F + 64, 9016))
     errors = [e for e in _lint(path)[0] if "some of the same story flags" in e]
     assert len(errors) == 1 and "'village'" in errors[0] and "'lamp'" in errors[0], errors
-    assert "write-numbers" in errors[0] and "--fresh" in errors[0]
+    assert "write-numbers" in errors[0] and "--new-flags" in errors[0]
 
 
 def test_a_campaign_beside_a_hub_is_told_when_it_shares_its_numbers(tmp_path):
@@ -374,7 +375,7 @@ def test_a_campaign_beside_a_hub_is_told_when_it_shares_its_numbers(tmp_path):
     _numbered(tmp_path, "square", 6300, ["PLAZA"], [9000], extra={"PLAZA": BODY + KEEPER.format("keeper", 0) + MENU})
     errors = [e for e in campaign.lint_campaign(_plan(tmp_path / "square"), tmp_path / "square")[0] if "story flags" in e]
     assert path.is_file() and len(errors) == 1 and "9000-9015" in errors[0] and "'lamp'" in errors[0], errors
-    assert "--fresh" in errors[0]
+    assert "--new-flags" in errors[0]
 
 
 # ---------------------------------------------------------------- one room by itself

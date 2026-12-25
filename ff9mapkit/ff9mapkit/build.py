@@ -404,7 +404,6 @@ class FieldProject:
     flag_base: int | None = None
     flags_per_field: int = 64    # width of this member's flag block -> the overflow guard's choice cap
     more_flags: tuple = ()       # where its further blocks of that width start, for a room whose row has several
-    flags_written: bool = False  # its row in campaign.toml says these numbers (flags = N): they don't follow from its place
     # A journey's starting state, for the room New Game goes STRAIGHT into (set by campaign.build_campaign): the keys
     # of the hub menu row that would have set it (journeystart.option). None => the hub sets it, or there is none.
     journey_start: dict | None = None
@@ -427,7 +426,7 @@ class FieldProject:
     def take_flags(self, plan, starts) -> None:
         """The story flags that the campaign ``plan`` gives this room: blocks that start at ``starts``."""
         self.flag_base, *more = starts
-        self.more_flags, self.flags_per_field, self.flags_written = tuple(more), plan.flags_per_field, plan.numbered
+        self.more_flags, self.flags_per_field = tuple(more), plan.flags_per_field
 
     @property
     def home(self):
@@ -8347,11 +8346,8 @@ class _FlagAlloc:
             "alias a sibling member. Pick an index in this member's free band or use a shared [[flag]].")
 
 
-def _more_flags(project) -> str:
-    """How a room of a campaign gets more story flags than it has, for a message."""
-    if getattr(project, "flags_written", False):
-        return "give the room another block of them (`ff9mapkit write-numbers <campaign.toml>` does)"
-    return "raise [campaign] flags_per_field"
+#: How a room of a campaign gets more story flags than it has, for a message.
+_MORE_FLAGS = "give the room another block of them (`ff9mapkit write-numbers <campaign.toml>` does)"
 
 
 def auto_flag_slots(raw: dict, alloc: "_FlagAlloc") -> dict:
@@ -9638,7 +9634,7 @@ def _inject_verbatim_events(project: FieldProject, eb: bytes, event_txids: dict,
             if auto.base is not None and "flag" not in ev and flag_counter >= auto.most_events:
                 raise BuildError(f"field {project.name}: more than {auto.most_events} auto-flagged 'once' [[event]]s "
                                  f"overflow the {auto.width * len(auto.starts)} story flags of this campaign member "
-                                 f"-- set flag = N on some, or {_more_flags(project)}.")
+                                 f"-- set flag = N on some, or {_MORE_FLAGS}.")
             once_flag = int(ev["flag"]) if "flag" in ev else auto.event(flag_counter)
             flag_counter += 1
         gf, gs = _gate_of(ev)
@@ -10756,7 +10752,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                     raise BuildError(
                         f"field {project.name}: more than {_auto.most_events} auto-flagged 'once' events overflow the "
                         f"{_auto.width * len(_auto.starts)} story flags of this campaign member -- "
-                        f"{_more_flags(project)}, set an explicit flag = N on some events, or split the "
+                        f"{_MORE_FLAGS}, set an explicit flag = N on some events, or split the "
                         f"field. (Auto event flags would alias the choice sub-band, or in a small "
                         f"block the NEXT MEMBER's -> save corruption.)")
                 once_flag = int(ev["flag"]) if "flag" in ev else _auto.event(flag_counter)
@@ -10834,7 +10830,7 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 raise BuildError(
                     f"field {project.name}: too many auto-flagged walk-choices overflow the "
                     f"{_auto.width * len(_auto.starts)} story flags of this campaign member -- set an explicit "
-                    f"flag = N, or {_more_flags(project)}. "
+                    f"flag = N, or {_MORE_FLAGS}. "
                     f"(Auto choice flags would alias the next member's block -> save corruption.)")
             fidx = int(ch["flag"]) if "flag" in ch else _auto.choice(choice_flag_counter)
             if "flag" not in ch:

@@ -538,13 +538,13 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
 #: What stands behind the two keys that keep the rows of a campaign.toml where they are.
 _ORDER_SAYS = "# How the rooms are listed. Their rows below keep their places: their story flags count from there."
 _REMOVED_SAYS = "# out of the campaign. The row stays: the story flags of the rooms below count from its place."
+_REMOVED_NUMBERED = "# out of the campaign. The row stays: it keeps the room's story flags, so that no other room gets them."
 _WAS_SAYS = "# what the room was called before. A mod folder from that time has it under that name."
 
 
 def removed_says(plan: "CampaignPlan") -> str:
     """What stands behind ``removed = true`` in a row of this campaign."""
-    return ("# out of the campaign. The row stays: it keeps the room's story flags, so that no other room gets them."
-            if plan.numbered else _REMOVED_SAYS)
+    return _REMOVED_NUMBERED if plan.numbered else _REMOVED_SAYS
 
 
 def _flag_row_problems(plan: CampaignPlan, folder) -> list:
@@ -1090,15 +1090,16 @@ def _alloc_of(plan: "CampaignPlan", m: Member, i: int):
     return None if first is None else _FlagAlloc(first, more=more, width=plan.flag_width)
 
 
-def free_flag_blocks(plan: "CampaignPlan", folder, count: int = 1, *, width=None) -> list:
+def free_flag_blocks(plan: "CampaignPlan", folder, count: int = 1, *, width=None, also_taken=()) -> list:
     """The first story flags of ``count`` more blocks for the rooms of the campaign in ``folder``, which nothing near it
     has (:func:`ff9mapkit.journey.flags_near`): behind the last ones that it has, so that a number whose row somebody cut
     out is not the first to be given away; or for its first room where its name says (:func:`ff9mapkit.flags.start_for`; a
     ``flag_base`` in the file is a start that the author chose). Fewer than ``count`` = no more are free. ``width`` = how
-    many flags a block has, if not as many as a room's."""
+    many flags a block has, if not as many as a room's; ``also_taken`` = more that are not free."""
     from . import home, journey
     near = journey.flags_near(folder)
-    mine, roomy = _own_flags(plan, folder, near.names), min(near.below, home.floor(home.ROOM_FOR_STORIES))
+    mine = _own_flags(plan, folder, near.names).union(also_taken)
+    roomy = min(near.below, home.floor(home.ROOM_FOR_STORIES))
     start = (plan.flags_end if plan.flag_blocks() else plan.flag_base if plan.flag_base != FIRST_SAFE_FLAG else
              start_for(plan.name, below=roomy))
     found: list = []

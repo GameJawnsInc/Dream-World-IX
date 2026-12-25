@@ -7,7 +7,7 @@ import tomllib
 
 import pytest
 
-from ff9mapkit.tomltext import Doc, edited, fmt
+from ff9mapkit.tomltext import Doc, changed_lines, edited, fmt
 
 FILE = """# the whole file
 top = 1
@@ -131,3 +131,64 @@ def test_a_value_that_stands_in_several_lines_is_replaced_as_a_whole():
     doc = Doc(text)
     doc.set(("t",), "a", 5)
     assert edited(doc, {"t": {"d": 3, "a": 5}, "u": {}}) == "[t]\nd = 3\na = 5\n\n[u]\n"
+
+
+# ---------------------------------------------------------------- other numbers in a value that has lines of its own
+STEPS = """[[scene]]
+steps = [                                    # 8802 is the bell
+  { say = "Room 8802, please." },            # not a number
+  { set_flag = [8802, 1] },   # it rings
+  { set_flag = [0x2262, 0] },
+  { wait = 8.5, flag = 8810 },
+]
+n = 1
+"""
+
+
+def _told(text, change):
+    want = tomllib.loads(text)
+    change(want)
+    doc = Doc(text)
+    doc.tell(want)
+    return edited(doc, want)
+
+
+def test_other_numbers_leave_the_lines_and_their_comments():
+    """8802 becomes 8810 and 8810 becomes 8820: each number is changed once."""
+    def change(raw):
+        steps = raw["scene"][0]["steps"]
+        steps[1]["set_flag"][0], steps[3]["flag"] = 8810, 8820
+    assert _told(STEPS, change) == STEPS.replace("[8802, 1]", "[8810, 1]").replace("flag = 8810", "flag = 8820")
+
+
+@pytest.mark.parametrize("text, value, after", [
+    ("x = [1_000, -3, +4,   # some\n  { a = 5, '6' = 6 }]\n", [2000, -7, 4, {"a": 8, "6": 9}],
+     "x = [2000, -7, +4,   # some\n  { a = 8, '6' = 9 }]\n"),
+    ("x = [0x2262, 0b1,    # some\n  0o17]\n", [8803, 1, 15], "x = [8803, 0b1,    # some\n  0o17]\n"),
+    ('x = [\n  """5 "or" 6\n7""",   # a text\n  5, \'\'\'8\n9\'\'\',\n]\n', ['5 "or" 6\n7', 6, "8\n9"],
+     'x = [\n  """5 "or" 6\n7""",   # a text\n  6, \'\'\'8\n9\'\'\',\n]\n'),
+])
+def test_a_number_that_is_written_in_another_way(text, value, after):
+    """Another one is written plainly in its place. The rest goes on as its author wrote it."""
+    assert _told(text, lambda raw: raw.update(x=value)) == after
+
+
+@pytest.mark.parametrize("before, value, after", [
+    ("x = 5   # five\n", 6, "x = 6   # five\n"),
+    ("x = [5, 5]\n", [5, 6], "x = [5, 6]\n"),
+    ("x = [1.5, 2]\n", [1.5, 3], "x = [1.5, 3]\n"),
+    ("x = [2026-01-02, 2]\n", None, "x = [2026-01-02, 3]\n"),
+    ('x = ["2", 2]\n', ["2", 3], 'x = ["2", 3]\n'),
+    ("x = [1, 2]\n", [1], "x = [1]\n"),
+])
+def test_numbers_of_every_kind(before, value, after):
+    def change(raw):
+        raw["x"] = [raw["x"][0], 3] if value is None else value
+    assert _told(before, change) == after
+
+
+def test_every_line_that_changes_is_shown(tmp_path):
+    a, b = tmp_path / "a" / "x.toml", tmp_path / "new.toml"
+    shown = changed_lines([(a, "one = 1\ntwo = 2\n", "one = 1\ntwo = 3\n"), (b, None, "n = 1\n")], tmp_path)
+    assert shown.splitlines() == ["", "--- a/x.toml", "+++ a/x.toml", "@@ -1,2 +1,2 @@", " one = 1", "-two = 2", "+two = 3",
+                                  "", "--- (new)", "+++ new.toml", "@@ -0,0 +1 @@", "+n = 1"]

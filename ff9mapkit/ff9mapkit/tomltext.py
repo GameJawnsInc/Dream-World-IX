@@ -176,15 +176,16 @@ class Doc:
                 now, then = at(have, t.path), at(want, t.path)
             except (KeyError, IndexError, TypeError):
                 raise _refused(f"{'.'.join(t.path)} is not where it was") from None
-            if now != then and not self._other_texts(t, now, then):
+            if now != then and not self._in_place(t, now, then):
                 self.replace(t, then)
 
-    def _other_texts(self, item: Item, now, then) -> bool:
-        """Give a key another value by changing only the texts in it, so that a list keeps its lines and the comments between
-        them. False = that is not all that differs."""
+    def _in_place(self, item: Item, now, then) -> bool:
+        """Give a key another value by changing only the texts and the whole numbers in it, so that a list keeps its lines
+        and the comments between them. False = that is not all that differs."""
         said = "".join(self.lines[item.start:item.code])
-        for a, b in {(a, b) for a, b in zip(_texts(now), _texts(then)) if a != b}:
+        for a, b in {(a, b) for a, b in zip(_all(now, str), _all(then, str)) if a != b}:
             said = said.replace(fmt(a), fmt(b))
+        said = _other_numbers(said, _all(now, int), _all(then, int))
         if tomllib.loads(said) != tomllib.loads(f"{_KEY.match(said)[0]} {fmt(then)}"):
             return False
         self.gone |= set(range(item.start, item.code))
@@ -233,17 +234,44 @@ def _refused(why: str) -> ValueError:
     return ValueError(f"this file is written in a way that can't be edited safely here ({why}). Nothing was written.")
 
 
-def _texts(value) -> list:
-    """Every text in a value, in the order it is written."""
+def _all(value, kind) -> list:
+    """Every text (``str``) or whole number (``int``) in a value, in the order it is written."""
     if isinstance(value, (dict, list)):
-        return [t for v in (value.values() if isinstance(value, dict) else value) for t in _texts(v)]
-    return [value] if isinstance(value, str) else []
+        return [t for v in (value.values() if isinstance(value, dict) else value) for t in _all(v, kind)]
+    return [value] if type(value) is kind else []
+
+
+_NUMBER = re.compile(r'''"""(?:\\.|[^\\])*?"""|\'{3}.*?\'{3}|"(?:\\.|[^"\\\n])*"|'[^'\n]*'|#[^\n]*|'''     # (texts, comments)
+                     r'(?<![\w.+-])(?P<n>[+-]?(?:0x[\da-fA-F_]+|0o[0-7_]+|0b[01_]+|\d[\d_]*))(?![\w.:-]|[ \t]*=)', re.S)
+
+
+def _other_numbers(said: str, now: list, then: list) -> str:
+    """The text of a key and its value with other whole numbers in it, one for one; as it is where the two don't pair up."""
+    at = [m for m in _NUMBER.finditer(said) if m["n"]]
+    if len(now) != len(then) or [int(m["n"], 0) for m in at] != now:
+        return said
+    for m, a, b in reversed(list(zip(at, now, then))):
+        if a != b:
+            said = f"{said[:m.start()]}{b}{said[m.end():]}"
+    return said
 
 
 def fmt(value) -> str:
     """``value`` as it is written in a TOML file."""
     from .editor.model import _fmt_value
     return _fmt_value(value)
+
+
+def changed_lines(edits, root) -> str:
+    """Every line that changes, file by file. ``edits`` = ``[(path, its text now, its text then)]``, None now for a new one."""
+    import difflib
+    from .hub import _relpath
+    L: list = []
+    for path, before, after in edits:
+        name = _relpath(path, root)
+        L += ["", *difflib.unified_diff((before or "").splitlines(), after.splitlines(), name if before is not None else "(new)",
+                                        name, lineterm="", n=2)]
+    return "\n".join(L)
 
 
 def edited(doc: Doc, want: dict) -> str:

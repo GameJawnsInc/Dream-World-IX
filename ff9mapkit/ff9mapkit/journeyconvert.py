@@ -23,7 +23,6 @@ files beside the new.
 """
 from __future__ import annotations
 
-import difflib
 import os
 import re
 import shutil
@@ -41,7 +40,7 @@ from . import journey as _journey
 from . import journeystart as _start
 from .content import party as _party
 from .journey import JourneyError
-from .tomltext import Doc, edited, read
+from .tomltext import Doc, changed_lines, edited, read
 
 #: What moves out of a row, and the key of the card that says it there. "" = the campaign's own entry says it.
 ROW = {"name": "name", "entry": "", "entrance": "", **{key: _start.CARD[k] for k, key in _start.ROW.items()}}
@@ -462,9 +461,4 @@ def report(conv: Conversion) -> str:
 
 def diff(conv: Conversion) -> str:
     """Every line that changes, file by file."""
-    L: list = []
-    for e in conv.edits:
-        name = _hub._relpath(e.path, conv.path.parent)
-        L += ["", *difflib.unified_diff((e.before or "").splitlines(), e.after.splitlines(),
-                                        name if e.before is not None else "(new)", name, lineterm="", n=2)]
-    return "\n".join(L)
+    return changed_lines(((e.path, e.before, e.after) for e in conv.edits), conv.path.parent)
