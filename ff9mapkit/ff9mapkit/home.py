@@ -65,7 +65,7 @@ GAME_FLAGS = (32, _flags.MOGNET_LOCK_LO - 1)
 
 @dataclass(frozen=True)
 class Record:
-    """Where one story's record lies in the save. ``number`` counts from 1, in the order of the file; 0 is home's."""
+    """Where one story's record lies in the save. ``number`` = the place of its row in the file, from 1; 0 is home's."""
     number: int
 
     @property
@@ -170,7 +170,7 @@ class Clears:
 class Place:
     """What one room's build knows of its story and of the home hub. ``None`` in its stead = there is neither."""
     hub: "int | None"                # the hub's field id; None = there is none
-    stories: tuple = ()              # every Story of the hub, in its order
+    stories: tuple = ()              # every Story of the hub, as it lists them
     story: "Story | None" = None     # the one this room is in; None for the hub room itself, and for a room of none
     first: bool = False              # the room the story starts in: it applies the card
     alone: "Card | None" = None      # the card of a story that no hub starts, for its first room to apply
@@ -178,8 +178,10 @@ class Place:
     #                                  counts as picked there, so the player can go home from it like from any other
     texts: dict = field(default_factory=dict, compare=False)   # the words of the menu and the way home (:data:`WORDS`)
     others: tuple = ()               # the rows of the file that are no stories, for a menu that lists all of them:
-    #                                  ((row number, id, the [[choice]] option), ...)
+    #                                  ((id, the [[choice]] option), ...)
+    menu: tuple = ()                 # the ids of all of these, as a menu that lists all of them has them
     absent: tuple = ()               # the ids of the stories whose campaign is not there yet
+    removed: tuple = ()              # the ids of the rows that were taken out of the file
     wrong: str = ""                  # why the hub of the file can't be read, so that nothing can be offered here
     plain: str = ""                  # the journey this room is in, when that is no story: the hub's menu sets its whole
     #                                  start, and keeps no place of it

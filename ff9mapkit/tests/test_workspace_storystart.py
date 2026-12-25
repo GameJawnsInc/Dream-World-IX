@@ -361,22 +361,28 @@ def test_a_hub_with_no_campaign_to_add_opens_on_the_other_kind_and_says_why(win,
 
 
 # ---------------------------------------------------------------- Remove journey
-@pytest.mark.parametrize("rows, k, says, moves", [
-    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 0, "Take the story 'Highgale Heights' out of this hub?", True),
-    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 1, "Take the story 'village' out of this hub?", False),
-    (ROW + STORY, 0, "Remove the menu row 'dali' from this hub?", True),
-    (ROW, 0, "Remove the menu row 'dali' from this hub?", False),
+@pytest.mark.parametrize("rows, k, says, stays", [
+    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 0, "Take Highgale Heights out of the hub?", "Its rooms stay in aerie/, and its row"),
+    (STORY + '\n[[journey]]\ncampaigns = ["village"]\n', 1, "Take village out of the hub?", "Its rooms stay in village/, and its row"),
+    (ROW + STORY, 0, "Take Dali out of the hub?", "Its row"),
+    (ROW, 0, "Take Dali out of the hub?", "Its row"),
 ])
-def test_removing_a_row_says_what_goes_and_what_moves(win, tmp_path, rows, k, says, moves):
+def test_removing_a_row_says_what_stays_and_moves_no_other_row(win, tmp_path, rows, k, says, stays):
     _aerie(tmp_path)
     _village(tmp_path)
     hub, asked = _hub(win, tmp_path, rows), []
-    win._confirm = lambda title, text, **kw: asked.append(text) or True
-    left = len(win.manifest.journeys) - 1
+    win._confirm = lambda title, text, **kw: asked.append(text) or False           # read it, and say no
+    was, left = hub.read_bytes(), [j.id for i, j in enumerate(win.manifest.journeys) if i != k]
+    numbers = {j.id: j.number for j in win.manifest.journeys}
     _row(win, k)
     _press(win.doc_host, "Remove journey")
-    assert asked[0].startswith(says) and ("the stories below this one move up" in asked[0]) == moves
-    assert len(_read(hub).get("journey", [])) == left
+    assert asked[0].startswith(says) and f"\n\n{stays} stays in the journeys.toml" in asked[0]
+    assert hub.read_bytes() == was
+
+    win._confirm = lambda title, text, **kw: True
+    _press(win.doc_host, "Remove journey")
+    assert [j.id for j in win.manifest.journeys] == left and len(_read(hub)["journey"]) == len(left) + 1
+    assert {j.id: j.number for j in win.manifest.rows} == numbers
     assert (tmp_path / "aerie" / "campaign.toml").is_file() and (tmp_path / "village" / "campaign.toml").is_file()
 
 

@@ -584,6 +584,8 @@ def load_campaign(path) -> CampaignPlan:
         (removed if f.get("removed") else members).append(
             Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"], mode=f.get("mode", "borrow"),
                    src_area=0, folder="", toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)), place=i))
+    if not isinstance(c.get("order") or [], list):
+        raise CampaignError(f"{path}: [campaign] order must be a list of rooms, e.g. [\"CAVE\", \"HALL\"]")
     order = [str(n) for n in c.get("order") or []]
     at = {name: k for k, name in enumerate(order)}
     members.sort(key=lambda m: at.get(m.name, len(at)))        # a stable sort: the others as the file lists them

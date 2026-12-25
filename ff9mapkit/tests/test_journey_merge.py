@@ -17,15 +17,15 @@ from ff9mapkit.editor import jobs
 def test_single_folder_marker_recognizes_own_redeploy(tmp_path):
     # The wholesale-replace guard must NOT false-abort when re-deploying the SAME journey whose ids changed (a
     # re-fork): the `.ff9journey` marker identifies the folder as ours. Mirrors the FF9Playthrough s_gate re-fork.
-    man = SimpleNamespace(journeys=[SimpleNamespace(id="ff9_playthrough")])
+    man = SimpleNamespace(rows=[SimpleNamespace(id="ff9_playthrough")])
     root = tmp_path / "FF9CustomMap-ff9playthrough"
     root.mkdir()
     assert not D._folder_is_ours(root, man)                              # no marker -> treated as a foreign mod
-    assert not D._folder_is_ours(root, SimpleNamespace(journeys=[]))     # ...by a hub without stories too
+    assert not D._folder_is_ours(root, SimpleNamespace(rows=[]))         # ...by a hub without stories too
     (root / D._JOURNEY_MARKER).write_text(D._journey_signature(man), encoding="utf-8")
     assert D._folder_is_ours(root, man)                                  # our marker -> ours (overwrite is safe)
-    assert not D._folder_is_ours(root, SimpleNamespace(journeys=[SimpleNamespace(id="other")]))  # different journey
-    more = SimpleNamespace(journeys=[SimpleNamespace(id="other"), *man.journeys])
+    assert not D._folder_is_ours(root, SimpleNamespace(rows=[SimpleNamespace(id="other")]))  # different journey
+    more = SimpleNamespace(rows=[SimpleNamespace(id="other"), *man.rows])
     assert D._folder_is_ours(root, more)                                 # a story more in the hub
     (root / D._JOURNEY_MARKER).write_text(D._journey_signature(more), encoding="utf-8")
     assert D._folder_is_ours(root, man)                                  # ...and one taken out again: said "UNRELATED mod"

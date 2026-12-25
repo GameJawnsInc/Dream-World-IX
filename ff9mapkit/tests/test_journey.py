@@ -36,7 +36,7 @@ def test_text_block_windows_disjoint_per_campaign():
     """Each campaign gets a disjoint custom text-block window, laid end-to-end (span = member count) -- so no two
     campaigns can land on the same mesID. The cross-campaign text-shadow cure's window assignment."""
     import types
-    j = types.SimpleNamespace(campaigns=["a", "b", "c"])
+    j = types.SimpleNamespace(campaigns=["a", "b", "c"], held=None)
     plans = {"a": (types.SimpleNamespace(rows=[0, 1, 2]), None),     # 3 members -> span 3
              "b": (types.SimpleNamespace(rows=[0]), None),           # 1 member  -> span 1
              "c": (types.SimpleNamespace(rows=[0, 1]), None)}        # 2 members -> span 2
@@ -186,7 +186,7 @@ to = { campaign = "ice_cavern", field = "IC_ENT" }
 """)
     m = journey.load_journeys(p)
     plans = journey.load_campaign_plans(m)
-    rj = journey.resolve_journey(m.journeys[0], plans, m.journeys)
+    rj = journey.resolve_journey(m.journeys[0], plans, m)
     assert rj.entry_id == 6000                                  # EVF_START member id
     assert rj.campaign_ids == {"evil_forest": [6000, 6001], "ice_cavern": [6100, 6101]}
     # flag windows laid end-to-end from FIRST_SAFE_FLAG: forest 2*64, cavern 2*32
@@ -211,7 +211,7 @@ from = { campaign = "ca", field = "BOUNDARY_MEMBER" }
 to = { campaign = "cb", field = "B1" }
 """)
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m.journeys)   # must NOT raise
+    rj = journey.resolve_journey(m.journeys[0], journey.load_campaign_plans(m), m)   # must NOT raise
     assert rj.entry_id == 6000
     assert any(l["src_campaign"] == "ca" and l["dst_campaign"] == "cb" for l in rj.links)  # cb auto-wired
     errors, warnings = journey.lint_manifest(m)
@@ -288,7 +288,7 @@ def test_connectivity_shared_donor_names_all_siblings(tmp_path):
 def test_resolve_bare(tmp_path):
     p = _write_manifest(tmp_path, '[[journey]]\nid = "treno"\nentry = 4501\nset_scenario = 7550\n')
     m = journey.load_journeys(p)
-    rj = journey.resolve_journey(m.journeys[0], {}, m.journeys)
+    rj = journey.resolve_journey(m.journeys[0], {}, m)
     assert rj.entry_id == 4501 and rj.flag_windows == {} and rj.links == []
 
 
@@ -438,29 +438,6 @@ def test_render_journey_row_validates():
         journey.render_journey_row("ok", "X", "not-an-int")     # entry must be a field id
 
 
-def test_remove_journey_row(tmp_path):
-    p = _new_hub(tmp_path, *(journey.render_journey_row(i, i.upper(), f) for i, f in (("a", 4100), ("b", 4200), ("c", 4300))))
-    t2 = journey.remove_journey_row(p.read_text(encoding="utf-8"), "b")          # remove the MIDDLE row
-    p.write_text(t2, encoding="utf-8")
-    assert [j.id for j in journey.load_journeys(p).journeys] == ["a", "c"], "middle gone, rest intact"
-    assert all(ord(ch) < 128 for ch in t2)
-    with pytest.raises(journey.JourneyError):
-        journey.remove_journey_row(t2, "nope")
-
-
-def test_remove_journey_row_keeps_other_subtables(tmp_path):
-    # removing journey 'b' must NOT eat journey 'a's [journey.seed] subtable (block boundary = next [[journey]])
-    t = ('[hub]\nname = "H"\nid = 4600\n\n'
-         '[[journey]]\nid = "a"\ncampaigns = ["ca"]\nentry = { campaign = "ca", field = "A1" }\n'
-         '[journey.seed]\nscenario = 2600\n\n'
-         '[[journey]]\nid = "b"\nname = "B"\nentry = 4200\n')
-    _make_campaign(tmp_path, "ca", members=["A1"], id_base=6000)
-    p = tmp_path / "journeys.toml"
-    p.write_text(journey.remove_journey_row(t, "b"), encoding="utf-8")
-    m = journey.load_journeys(p)
-    assert [j.id for j in m.journeys] == ["a"] and m.journeys[0].seed.scenario == 2600, "a's seed survived"
-
-
 #: Two rows with a comment above each, and the file's shared flags below them.
 _KEPT = """# my stories
 [hub]
@@ -494,19 +471,6 @@ def _says(text):
     """The lines of a file without the empty ones, which an edit may leave behind singly."""
     assert "\n\n\n" not in text
     return [ln for ln in text.splitlines() if ln.strip()]
-
-
-def test_removing_a_row_leaves_what_is_not_about_it():
-    """A row used to run to the next [[journey]] or to the end of the file, so the last one took the shared flags along,
-    and every other one the comment above the next."""
-    t = journey.remove_journey_row(_KEPT, "village")                             # a story is called after its folder
-    assert t == _KEPT[:_KEPT.index("# the second one")] + _KEPT[_KEPT.index("# shared by them all"):]
-    t = journey.remove_journey_row(_KEPT, "a")
-    assert t == _KEPT[:_KEPT.index("# the first one")] + _KEPT[_KEPT.index("# the second one"):]
-    t = journey.remove_journey_row(t, "village")
-    assert tomllib.loads(t) == {"hub": {"name": "H", "id": 4600}, "flag": [{"name": "bell", "index": 14000}]}
-    crlf = _KEPT.replace("\n", "\r\n")
-    assert journey.remove_journey_row(crlf, "village").replace("\r\n", "\n") == journey.remove_journey_row(_KEPT, "village")
 
 
 def test_tuning_a_row_puts_the_tables_under_it():
@@ -638,8 +602,6 @@ def test_set_journey_seed_refuses_a_layout_it_cannot_edit():
     base = '[[journey]]\nid = "a"\nentry = 4100\nseed.scenario = 1\n'
     with pytest.raises(journey.JourneyError, match="'a'.* by hand"):
         journey.set_journey_seed(base, "a", scenario=1, party=["Vivi"])
-    with pytest.raises(journey.JourneyError, match="by hand"):
-        journey.remove_journey_row('journey = [{ id = "a", entry = 4100 }, { id = "b", entry = 4200 }]\n', "a")
 
 
 def test_a_bare_rows_party_is_stamped_by_the_pick(tmp_path):
@@ -742,7 +704,7 @@ entry = { campaign = "evli_forest", field = "EVF_START" }
     m = journey.load_journeys(p)
     plans = journey.load_campaign_plans(m)
     with pytest.raises(journey.JourneyError, match="entry campaign 'evli_forest'"):
-        journey.resolve_journey(m.journeys[0], plans, m.journeys)
+        journey.resolve_journey(m.journeys[0], plans, m)
 
 
 def test_render_journey_plan_tolerates_entry_campaign_typo(tmp_path):

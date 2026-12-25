@@ -55,11 +55,11 @@ SEED = {"scenario": "[journey.seed] scenario", "flags": "[journey.seed] flags", 
 CARD = {"scenario": "scenario", "flags": "flags", "words": "words", "party_add": "party", "party_remove": "party"}
 
 #: Every key something reads. A key outside these is a typo or a guess, and it used to vanish.
-ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits", "entrance", *ROW.values())
+ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits", "entrance", "removed", *ROW.values())
 SEED_KEYS = ("scenario", "party", "flags", "inventory", "start_inventory", "equipment")
 CARD_KEYS = ("name", "blurb", "party", "scenario", "flags", "words", "resume", "start_over")
 #: ... and those of a row with no ``entry``, whose story starts as its campaign's card says.
-STORY_KEYS = ("id", "campaigns", "link", "seed", "tuning", "exits")
+STORY_KEYS = ("id", "campaigns", "link", "seed", "tuning", "exits", "removed")
 
 
 @dataclass

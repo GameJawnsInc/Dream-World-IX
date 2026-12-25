@@ -506,7 +506,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             # itself retired. The snapshot restores them on REVERT, but the forward install silently loses them -> WARN
             # (CLAUDE.md deploy footgun, 2026-07-08). Only reported; the wholesale replace is the campaign-owns-the-
             # folder model. The warning states both readings -- see _wiped_regs_warning on why it must not pick one.
-            _lost = _regs_wiped(live, dist_root, [(m.new_id, m.name) for m in plan.removed])
+            _lost = _regs_wiped(live, dist_root, [(m.new_id, C.built_name(plan.root, m)) for m in plan.removed])
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost))
             # LINK RECEIPT GUARD. A journey's cross-campaign doors exist ONLY as an edit to the installed .eb --
@@ -1118,7 +1118,7 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
         said.append(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them shows. "
                     f"Deploy it where it is: --mod-folder {at}")
     there = set().union(*(DS.dictionary_ids_at(r) for r in roots))
-    rows = [(s.name, s.entry) for s in home.stories] + [(row["text"], row["warp"]) for _n, _id, row in home.others]
+    rows = [(s.name, s.entry) for s in home.stories] + [(row["text"], row["warp"]) for _id, row in home.others]
     absent = [name for name, entry in rows if entry >= CUSTOM_ID_MIN and entry not in there]
     if absent:
         said.append(f"{_named(absent)} {'are' if len(absent) > 1 else 'is'} not in the game yet: picking "
@@ -1356,7 +1356,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
                  f"PLAYTEST. (The hub still exists; reach it via ~ -> Warp {plan.hub_field_id}.)")
     else:
         reach = f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST."
-    _manual_steps(out, listed, _RELAUNCH, reach)
+    _manual_steps(out, listed, _RELAUNCH, reach, *_still_on(manifest, game, folders, order))
     _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)
@@ -1364,6 +1364,20 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
 
 #: The step after every journey deploy.
 _RELAUNCH = "RELAUNCH once -- the game reads its mod list, and the ids of new rooms, only when it starts."
+
+
+def _still_on(manifest, game, ours, order) -> list:
+    """A step for each mod folder that has nothing but a story which was taken out of the hub, and that the game still loads:
+    this deploy installs ``ours`` and leaves every other folder as it is. ``order`` = the mod list as the deploy leaves it."""
+    from . import journey as J
+    on, left = {f.lower() for f in order} - {f.lower() for f in ours}, {}
+    for j in manifest.removed:
+        for p in J._readable_plans(manifest, [j]).values():
+            rooms = set(DS.dictionary_ids_at(Path(game) / p.mod_folder)) if p.mod_folder.lower() in on else set()
+            if rooms and rooms <= {m.new_id for m in p.rows}:
+                left[p.mod_folder] = j.name
+    return [f"Untick {folder} in the launcher (MODS > Installed Mods). It has {name}, which was taken out of the hub, and "
+            f"this deploy leaves that folder as it is." for folder, name in left.items()]
 
 
 def _unlist_script(code, reverts_dir) -> str:
@@ -1379,8 +1393,9 @@ _JOURNEY_MARKER = JOURNEY_NAME      # written into a single-folder deploy so a r
 def _journey_signature(manifest) -> str:
     """A stable id for a manifest's journey set, written into a single-folder deploy as ``.ff9journey``. A later
     re-deploy of the SAME journey reads it back to recognize its OWN folder -- even when a re-fork changed campaign
-    ids (so the old ids would otherwise read as a 'foreign mod' to the wholesale-replace guard)."""
-    ids = sorted(j.id for j in getattr(manifest, "journeys", []) or [])
+    ids (so the old ids would otherwise read as a 'foreign mod' to the wholesale-replace guard). A row that was taken
+    out counts too: it may be the only one that the last deploy had."""
+    ids = sorted(j.id for j in manifest.rows)
     return ",".join(ids) if ids else "(bare)"
 
 
@@ -1545,7 +1560,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
             rev.write_text(_render_folder_revert(live_root, snap, stamp), encoding="utf-8", newline="\n")
             captured.append(str(rev))
             _flush()
-            _lost = _regs_wiped(ModLayout(live_root), merged)   # model-anim-new-between-deploys footgun (snapshot reverts it)
+            _lost = _regs_wiped(ModLayout(live_root), merged, J.taken_out(manifest))   # model-anim-new between two deploys
+            #                                                                            (the snapshot brings it back)
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost, "merged dist"))
             try:
@@ -1594,7 +1610,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         out("\n=== 5. New Game: SKIPPED (newgame='hub'|'entry' to opt in) ===")
 
     _manual_steps(out, listed, _RELAUNCH, f"New Game lands on field {target}; PLAYTEST." if target is not None else
-                  f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.")
+                  f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.",
+                  *_still_on(manifest, game, [folder], order))
     _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)

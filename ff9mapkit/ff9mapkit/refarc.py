@@ -593,11 +593,11 @@ def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
         return text, [ReconcileNote("skip", f"not parseable TOML ({e})")]
 
     jrows = data.get("journey", [])
-    midx = next((i for i, j in enumerate(jrows) if j.get("campaigns")), None)
+    midx = next((i for i, j in enumerate(jrows) if j.get("campaigns") and not j.get("removed")), None)
     if midx is None:
         return text, [ReconcileNote("skip", "no multi-campaign [[journey]] to reconcile "
                                     "(bare journeys warp to a field id -- no entry member or links to fill)")]
-    if sum(1 for j in jrows if j.get("campaigns")) > 1:
+    if sum(1 for j in jrows if j.get("campaigns") and not j.get("removed")) > 1:
         notes.append(ReconcileNote("verify", "more than one multi-campaign journey -- reconciling only the first"))
     campaigns = [str(c) for c in jrows[midx].get("campaigns", [])]
     if not campaigns:
@@ -745,7 +745,7 @@ def append_region_to_arc(text: str, arc: ReferenceArc, *, journey_index=None) ->
         return text, [ReconcileNote("skip", f"not parseable TOML ({e})")]
     jrows = data.get("journey", [])
     if journey_index is None:
-        journey_index = next((i for i, j in enumerate(jrows) if j.get("campaigns")), None)
+        journey_index = next((i for i, j in enumerate(jrows) if j.get("campaigns") and not j.get("removed")), None)
     if journey_index is None or journey_index >= len(jrows) or not jrows[journey_index].get("campaigns"):
         return text, [ReconcileNote("skip", "no multi-campaign [[journey]] to grow "
                                     "(create a Multi-campaign arc first, then add regions)")]

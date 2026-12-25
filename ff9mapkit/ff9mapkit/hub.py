@@ -224,9 +224,9 @@ def load_journeys(path) -> HubSpec:
         if man.hub.get("room"):
             raise HubError(f"[hub] room = {man.hub['room']!r}: this hub is a room of yours, so there is nothing to generate. "
                            f"Build it like any other room; `ff9mapkit deploy-journey` installs it with the journeys.")
-        for i, j in enumerate(man.journeys):
+        for j in man.journeys:
             if not j.is_bare:
-                raise HubError(f"[[journey]] #{i} {j.id!r}: a journey through campaigns (campaigns / entry = "
+                raise HubError(f"[[journey]] {j.id!r}: a journey through campaigns (campaigns / entry = "
                                f"{{campaign, field}}) needs the journey ASSEMBLER (`ff9mapkit assemble-journey`, "
                                f"docs/JOURNEYS.md), not gen-hub. gen-hub builds the single-entry form: "
                                f"entry = <field id>.")

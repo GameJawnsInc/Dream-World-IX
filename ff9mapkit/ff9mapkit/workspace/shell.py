@@ -41,6 +41,7 @@ from .. import __version__
 from .. import campaign as C
 from .. import prefs
 from .. import provision
+from .. import rearrange
 from .. import save as _save
 from .. import tomlcache
 from .. import tomltext
@@ -4726,8 +4727,10 @@ class Workspace(QMainWindow):
         if not J._SLUG_RE.match(sid):
             raise _BadInput("jid", f"Journey id {sid!r} can only hold letters, digits and underscores (it is "
                                    "the hub menu's key for this row).")
-        if sid in {j.id for j in self.manifest.journeys}:
-            raise _BadInput("jid", f"Journey id {sid!r} is already a row on this hub. Pick another id.")
+        if sid in {j.id for j in self.manifest.rows}:    # one that was taken out has its id too: it can come back
+            raise _BadInput("jid", f"Journey id {sid!r} is already a row on this hub"
+                                   f"{', one that was taken out' if all(j.id != sid for j in self.manifest.journeys) else ''}. "
+                                   "Pick another id.")
         ent = _custom_id_box(entry_text, box="entry", what="Entry field id")
         sc = None
         if scenario_text is not None and str(scenario_text).strip():
@@ -4950,17 +4953,9 @@ class Workspace(QMainWindow):
             return False
 
     def on_remove_journey_row(self, jid):
-        """Confirm + remove a hub menu row (the dialog/Delete-key entry to :meth:`_remove_journey_row`)."""
-        rows = self.manifest.journeys if self.manifest else []
-        k = next((i for i, x in enumerate(rows) if x.id == jid), len(rows))
-        says = (f"Remove the menu row '{jid}' from this hub?\n\n(The installed slice it points to is NOT deleted — only "
-                "this menu choice.)" if not any(x.card is not None for x in rows[k:k + 1]) else
-                f"Take the story '{rows[k].name}' out of this hub?\n\nIts campaigns stay as they are.")
-        if any(x.card is not None for x in rows[k + 1:]):
-            says += ("\n\nA save keeps the player's place in a story by its row, and the stories below this one move up. If "
-                     "this hub is in your game already, the next deploy asks before it goes on.")
-        if self._confirm(f"Remove journey '{jid}'", says):
-            self._remove_journey_row(jid)
+        """Take a journey out of the hub, once its author has read what becomes of it."""
+        self._change_hub(lambda path: rearrange.take_out_story(path, jid), "Took {} out of the hub", jid,
+                         ask="Take {} out of the hub?")
 
     def _write_journey(self, text):
         """The ONE writer of the open hub's journeys.toml (:meth:`_write_toml`)."""
@@ -4983,22 +4978,30 @@ class Workspace(QMainWindow):
             raise OSError(f"the edited {path.name} would no longer parse ({e}) -- nothing was written") from e
         atomic_write_text(path, text, encoding="utf-8", newline="\n")
 
-    def _remove_journey_row(self, jid) -> bool:
-        """Remove the ``[[journey]]`` row ``jid`` from the open hub, then re-open (re-lint + re-list). Returns
-        True on success. The dialog-free core (so it's headlessly testable)."""
+    def _change_hub(self, make, done, jid, *, ask="") -> bool:
+        """Change the stories of the open hub by ``make(its path)``, a function of :mod:`ff9mapkit.rearrange`, and open it
+        again with the row ``jid`` selected. ``ask`` = put the change to its author first, with what it says; ``done`` =
+        what to say afterwards. The ``{}`` in both is the story's name. False = nothing was changed, and Problems says why
+        unless they said no."""
         if self.manifest is None or not self.journey_root:
             return False
-        from .. import journey as J
+        name = next((j.name for j in self.manifest.rows if j.id == jid), jid)
         try:
-            text = J.remove_journey_row(Path(self.journey_root).read_text(encoding="utf-8"), jid)
-            self._write_journey(text)
-            self.open_journey(self.journey_root)
-            self.statusBar().showMessage(f"Removed journey '{jid}'")
-            return True
-        except (J.JourneyError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't remove the journey"),
-                                [fb.Problem(fb.ERROR, str(e))])
+            if words := self._protected_hub_words():
+                raise OSError(words)
+            change = make(self.journey_root)
+            for path, _before, _after in change.edits:
+                if words := self._protected_campaign_words(path):
+                    raise OSError(words)
+            if ask and not self._confirm("Change the hub", "\n\n".join([ask.format(name), *change.says])):
+                return False
+            change.apply()
+        except (ValueError, OSError) as e:
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't change the hub"), [fb.Problem(fb.ERROR, str(e))])
             return False
+        self._reopen_journey(jid)
+        self.statusBar().showMessage(done.format(name))
+        return True
 
     # ---- grow a multi-campaign arc: add an FF9 region (refarc.append_region_to_arc) ----
     def _has_multi_arc(self) -> bool:
@@ -16372,9 +16375,13 @@ def _smoke(win):
     assert win._append_journey_row("dup", "Dup", "4100", "") is True     # 4100 == dali's entry
     _de, _dw = _Jh.lint_manifest(win.manifest)
     assert any("both warp to field 4100" in w for w in _dw), _dw
-    assert win._remove_journey_row("dup") is True and [j.id for j in win.manifest.journeys] == ["dali", "treno"]
+    _asked, win._confirm = win._confirm, lambda _title, _says: True
+    win.on_remove_journey_row("dup")
+    assert [j.id for j in win.manifest.journeys] == ["dali", "treno"] and [j.id for j in win.manifest.removed] == ["dup"]
     assert not any("both warp" in w for w in _Jh.lint_manifest(win.manifest)[1]), "dup-entry warning cleared"
-    assert win._remove_journey_row("nope") is False, "removing a missing journey fails gracefully"
+    win.on_remove_journey_row("nope")                                    # says why in Problems, and changes nothing
+    assert [j.id for j in win.manifest.journeys] == ["dali", "treno"]
+    win._confirm = _asked
     # 'Add journey…' on the hub root + 'Remove journey' on a journey row (context menu) + the palette
     assert any(lbl == "Add journey…" for lbl, _ in win._context_actions(win.tree.topLevelItem(0)))
     assert win._payload(win.tree.topLevelItem(0).child(0))[0] == "jhubroom", "the hub's own room comes before its stories"
@@ -16657,7 +16664,7 @@ def _smoke(win):
     assert j0.entry.field == "A1", j0.entry.field
     assert j0.links == [], "(i): reconcile writes NO link rows -- cross-campaign warps auto-wire at deploy"
     # the wiring lives in resolve, not the toml (`_J` is the journey module imported above)
-    rj = _J.resolve_journey(j0, _J.load_campaign_plans(win.manifest), win.manifest.journeys)
+    rj = _J.resolve_journey(j0, _J.load_campaign_plans(win.manifest), win.manifest)
     assert ("camp_a", "A2", "camp_b", "B1") in {
         (l["src_campaign"], l["src_field"], l["dst_campaign"], l["dst_field"]) for l in rj.links}, rj.links
     assert win._reconcile_journey() is False, "reconcile is idempotent (entry set, nothing left to fill)"

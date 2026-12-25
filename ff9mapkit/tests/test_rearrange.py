@@ -11,10 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, journey, rearrange, reid, stamp, tomltext
+from ff9mapkit import build, campaign, deploy, journey, rearrange, reid, stamp, tomltext
 from ff9mapkit.campaign import CampaignError
+from ff9mapkit.deploystack import dictionary_ids_at
 
-from .test_journey_doors import BODY, DOOR
+from .test_journey_doors import BODY, DOOR, _game
 from .test_journeystart import _campaign, _script, _write
 
 STORY = 'title = "Aerie"\n\n[[room]]\nname = "HG_LIFT"\n\n[[room]]\nname = "HG_YARD"\n\n[[scene]]\nid = "S01"\nroom = "HG_YARD"\n'
@@ -78,6 +79,22 @@ def test_a_room_that_is_taken_out_moves_no_other_room(aerie, monkeypatch):
     rearrange.put_back_room(aerie, "HG_YARD").apply()
     assert aerie.read_text(encoding="utf-8") == raw
     assert _numbers(_stamp(aerie, monkeypatch)) == _numbers(before)
+
+
+def test_the_next_deploy_takes_it_out_of_the_game(aerie, tmp_path, monkeypatch, capsys):
+    """...without the warning about rooms that the folder is about to lose: the row says that it was on purpose."""
+    game = _game(tmp_path, monkeypatch)
+    for k, name in enumerate((None, "HG_HALL")):
+        if name:
+            f = aerie.parent / "HG_YARD" / "HG_YARD.field.toml"
+            f.write_text(f.read_text(encoding="utf-8").replace(DOOR.format(6002, 0), ""), encoding="utf-8")
+            rearrange.take_out_room(aerie, name).apply()
+        report = deploy.deploy_campaign(aerie, game=game, apply=True, no_warp=True, backups_dir=tmp_path / f"b{k}",
+                                        reverts_dir=tmp_path / "r")
+        assert report["rc"] == 0
+    assert set(dictionary_ids_at(game / "FF9CustomMap-aerie")) == {6000, 6001}
+    said = capsys.readouterr()
+    assert "DROPS DictionaryPatch" not in said.out + said.err
 
 
 def test_a_row_that_is_cut_out_by_hand_does_move_them(aerie, monkeypatch):

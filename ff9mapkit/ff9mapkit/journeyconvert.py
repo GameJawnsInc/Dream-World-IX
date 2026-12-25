@@ -47,7 +47,7 @@ ROW = {"name": "name", "entry": "", "entrance": "", **{key: _start.CARD[k] for k
 #: ... and out of its ``[journey.seed]``. The New Game items and equipment in there stay.
 SEED = {"scenario": "scenario", "flags": "flags", "party": "party"}
 #: What ``[hub]`` keeps when it is a room: the rest is about how a generated one looks.
-HUB_KEYS = ("words", "savepoints")
+HUB_KEYS = ("order", "words", "savepoints")
 
 #: Headings of the :func:`sections` that are not about one story.
 THE_HUB, LEFT, FILES = "The hub", "Rows that stay as they are", "Files"

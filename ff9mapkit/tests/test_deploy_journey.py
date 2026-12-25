@@ -128,7 +128,7 @@ def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
              for f, lo in (("one", 6000), ("two", 6010))]
     plan = journey.JourneyDeployPlan(hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps, links=[],
                                      bare_entries=[], folder_conflicts=[], entry_field_id=6000)
-    manifest = NS(hub={"name": "H"}, hub_room=None, path=tmp_path / "journeys.toml")
+    manifest = NS(hub={"name": "H"}, hub_room=None, path=tmp_path / "journeys.toml", removed=[])
     said = []
     rc, _rev = deploy._apply_journey(manifest, plan, game=tmp_path, newgame="entry", hub_out=None,
                                      backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", out=said.append,

@@ -1,14 +1,15 @@
-"""Rename, take out, put back and move the rooms of a campaign.
+"""Rename, take out, put back and move the rooms of a campaign, and the stories of a hub.
 
 **A row's place in the file is what the player's save knows it by.** A room's story flags are numbered from the place of its
-``[[field]]`` row in campaign.toml. A row that goes, or moves, hands its numbers to another room: doors stand open that nobody
-opened, and scenes that nobody saw do not play. So nothing here takes a row out or moves one. A room that is taken out keeps
-its row, which says ``removed = true``. A room that is moved is moved in ``[campaign] order``, a list of names that only decides
-how the rooms are shown.
+``[[field]]`` row in campaign.toml. A story's place in the save, where the hub finds the room the player left, is the place of
+its ``[[journey]]`` row in journeys.toml, and the flags of its rooms come after those of the stories above it. A row that goes,
+or moves, hands its numbers to another: doors stand open that nobody opened, scenes that nobody saw do not play, and *Continue*
+leads into the wrong story. So nothing here takes a row out or moves one. What is taken out keeps its row, which says
+``removed``. What is moved is moved in the ``order`` of ``[campaign]`` or ``[hub]``, a list that only decides how it is shown.
 
 A new name for a room goes into every file of the kit that says the old one, in one go: the row, the room's folder and files,
 the doors and links that name it, the floor plan, the script. Its field id stays, and that is what doors lead to and what a
-save holds.
+save holds. The files know a story by its id, and a save by its place, so a new name for one is a new line in the hub's menu.
 
 Every function works a :class:`Change` out and writes nothing. :meth:`Change.apply` makes it, whole or not at all.
 """
@@ -31,7 +32,7 @@ from .tomltext import Doc, edited, fmt
 
 @dataclass
 class Change:
-    """A change to the files of a campaign, worked out and not made yet. ``edits`` = ``(path, its text now, its text then)``;
+    """A change to the files of a campaign or a hub, worked out and not made yet. ``edits`` = ``(path, its text now, its text then)``;
     ``moves`` = ``(path, new path)``, one after the other; ``says`` = what its author should know before it is made;
     ``leaves`` = the files that go on saying the old name."""
     edits: list = field(default_factory=list)
@@ -270,7 +271,7 @@ def _journeys_with(here: Path) -> list:
     """The ``journeys.toml`` files that list the campaign in this folder."""
     from . import journey
     return [m.path for m in journey._manifests_near(here) if any((m.root / f).resolve() == here
-                                                                 for j in m.journeys for f in j.campaigns)]
+                                                                 for j in m.rows for f in j.campaigns)]
 
 
 def _in_journeys(root: Path, here: Path, old, new, moved, raw: dict) -> None:
@@ -328,21 +329,159 @@ def _in_floorplan(here: Path, change) -> "tuple | None":
     return (here / _FLOORPLAN, text, json.dumps(plan, indent=2)) if json.loads(text) != plan else None
 
 
-# ---------------------------------------------------------------- what else speaks of a room
+# ---------------------------------------------------------------- stories
+def _story(journeys_toml, jid) -> tuple:
+    """The journeys.toml, its row called ``jid``, and whether that one is in the hub."""
+    from . import journey
+    man = journey.load_journeys(journeys_toml)
+    for rows, there in ((man.journeys, True), (man.removed, False)):
+        if (j := next((j for j in rows if j.id == jid), None)) is not None:
+            return man, j, there
+    raise CampaignError(f"the hub has no journey {jid!r}")
+
+
+def take_out_story(journeys_toml, jid: str) -> Change:
+    """Take a story out of its hub. Its row stays, and says what its campaigns were numbered from: those can change then, or
+    go, without a word to the stories below."""
+    from . import journey
+    man, j, there = _story(journeys_toml, jid)
+    if not there:
+        raise CampaignError(f"{j.name} is out of the hub already")
+    k, numbers, gone = j.number - 1, [], []
+    for f in j.campaigns:
+        path = journey._campaign_path(man.root, f)
+        if not path.is_file():
+            gone.append(f)
+        try:
+            numbers.append(journey.Numbers.of(_campaign.load_campaign(path))._asdict() if path.is_file() else {"rooms": 0})
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise CampaignError(f"{f}/campaign.toml can't be read, and the stories below this one count from it. Put that "
+                                f"right first: {e}") from None
+    said = numbers or True
+
+    def mark(doc):
+        if "removed" in tomllib.loads(doc.text)["journey"][k]:
+            return doc.set(("journey",), "removed", said, nth=k)
+        doc.insert(doc.own_end(("journey",), nth=k), [f"removed = {fmt(said)}   {journey.REMOVED_SAYS}"])
+
+    out = Change([_edit(journeys_toml, lambda raw: raw["journey"][k].update(removed=said), mark)])
+    rooms = _rooms_around(man, without=j)
+    if named := [who for who, raw in rooms if jid in _offered(raw)]:
+        out.says.append(f"{_list(named)} name{'s' * (len(named) == 1)} it in a menu. Take it out there too: "
+                        f"{'that room' if len(named) == 1 else 'those rooms'} can't be built before.")
+    plans = journey._readable_plans(man, [j])
+    if into := _leads(rooms, {m.new_id for p in plans.values() for m in p.members}):
+        out.says.append(f"{_list(into)} still lead{'s' * (len(into) == 1)} into it. Change "
+                        f"{'that' if len(into) == 1 else 'those'}, or the player ends up in front of a black screen.")
+    if gone:
+        out.says.append(f"There is no campaign in {_list(f + '/' for f in gone)}. If the game has this story, put that folder "
+                        f"back first and take the story out then: without it nothing here knows which story flags it had, "
+                        f"and the stories below would get other ones.")
+    stay = [f + "/" for f in j.campaigns if f not in gone]
+    out.says.append((f"Its rooms stay in {_list(stay)}, and its" if stay else "Its") + " row stays in the journeys.toml, so no "
+                    "other story's place in a save moves. You can put it back.")
+    if j.campaigns:
+        out.says.append("A save made inside it can't be loaded while it is out.")
+    return out
+
+
+def put_back_story(journeys_toml, jid: str) -> Change:
+    """Put a story that was taken out back into its hub, at the place it had."""
+    from . import journey
+    man, j, there = _story(journeys_toml, jid)
+    if there:
+        raise CampaignError(f"{j.name} is in the hub already")
+    for f in j.campaigns:
+        has = next((o for o in man.journeys if f in o.campaigns and j.card is not None and o.card is not None), None)
+        if has is not None:
+            raise CampaignError(f"by now {f} is in the story {has.name}, and a campaign can be in one story only")
+        if (f not in j.held or j.held[f].rooms) and not journey._campaign_path(man.root, f).is_file():
+            raise CampaignError(f"{j.name} can't come back: there is no campaign in {f}/ any more")
+    return Change([_edit(journeys_toml, lambda raw: raw["journey"][j.number - 1].pop("removed"),
+                         lambda doc: doc.set(("journey",), "removed", None, nth=j.number - 1))])
+
+
+def order_stories(journeys_toml, ids) -> Change:
+    """List the stories of a hub as ``ids`` has them: all of them, once each."""
+    from . import journey
+    man, ids = journey.load_journeys(journeys_toml), [str(i) for i in ids]
+    if not man.hub:
+        raise CampaignError(f"{man.path.name} has no [hub], so there is no menu to put in order")
+    if sorted(ids) != sorted(j.id for j in man.journeys):
+        raise CampaignError("the order has to name every journey of the hub, and each of them once")
+    order = ids if ids != [j.id for j in man.rows if j.held is None] else None
+    made = _edit(journeys_toml, lambda raw: _put(raw["hub"], "order", order),
+                 lambda doc: put_order(doc, ("hub",), order, journey.ORDER_SAYS))
+    out = Change([made] if made else [])
+    if named := [who for who, raw in _rooms_around(man) if _offered(raw)]:
+        out.says.append(f"The menu in {_list(named)} names its journeys one by one, and keeps the order it has there.")
+    return out
+
+
+def rename_story(journeys_toml, jid: str, name: str) -> Change:
+    """Give a story another name in the hub's menu: on the card of its first campaign, or in its row when that is what says
+    it. Its id stays."""
+    from . import journey
+    man, j, _there = _story(journeys_toml, jid)
+    name, k = " ".join(str(name).split()), j.number - 1
+    if not name:
+        raise CampaignError("a story needs a name")
+    if name == j.name:
+        raise CampaignError(f"it is called {j.name} already")
+    if j.card is None:
+        made = _edit(journeys_toml, lambda raw: raw["journey"][k].update(name=name),
+                     lambda doc: doc.set(("journey",), "name", name, nth=k))
+    else:
+        path = journey._campaign_path(man.root, j.campaigns[0])
+        if not path.is_file():
+            raise CampaignError(f"its name is on the card in {j.campaigns[0]}/campaign.toml, and there is no campaign yet")
+        plan, text = _campaign.load_campaign(path), _read(path)
+        made = path, text, _campaign.set_start(text, room=plan.entry_name, entrance=plan.entry_entrance, card={"name": name})
+    return Change([made], says=[f"Only the name in the hub's menu changes. In the files it goes on being called {jid}.",
+                                "The game shows the new name after the next deploy of the hub."])
+
+
+# ---------------------------------------------------------------- what else speaks of a room, or of a story
 def ways_into(plan, room) -> list:
     """Every way into a room, in words: from the other rooms of its campaign, and from the campaigns beside it."""
     from . import journey
+    beside = journey.joined_beside(plan.root, {m.new_id for m in plan.members})
+    return _leads([*((m.name, raw) for _i, m, raw in _campaign._member_tomls(plan, plan.root) if m.name != room.name),
+                   *(_rooms_of(beside.plans) if beside else ())], {room.new_id})
+
+
+def _leads(rooms, ids) -> list:
+    """Every way that leads out of these rooms, ``(what it is called, its file)`` each, to one of these field ids, in
+    words."""
     from .idsites import dest_ids, ways
     out: dict = {}
-    beside = journey.joined_beside(plan.root, {m.new_id for m in plan.members})
-    for who, raw in (*((m.name, raw) for _i, m, raw in _campaign._member_tomls(plan, plan.root) if m.name != room.name),
-                     *(((f"{f}/{m.name}", raw) for f, p in beside.plans.items() for _i, m, raw in _campaign._member_tomls(p, p.root))
-                       if beside else ())):
-        found = [w.what for w in ways(raw) if w.dest == room.new_id]
-        found += ["lost fight" for _what, dest, is_way in dest_ids(raw) if dest == room.new_id and not is_way]
+    for who, raw in rooms:
+        found = [w.what for w in ways(raw) if w.dest in ids]
+        found += ["lost fight" for _what, dest, is_way in dest_ids(raw) if dest in ids and not is_way]
         for what in found:
             out.setdefault((who, what), None)
     return [f"{who}'s {what}" for who, what in out]
+
+
+def _rooms_of(plans: dict) -> list:
+    return [(f"{f}/{m.name}", raw) for f, p in plans.items() for _i, m, raw in _campaign._member_tomls(p, p.root)]
+
+
+def _rooms_around(man, without=None) -> list:
+    """The rooms of a hub and of its stories, ``(what it is called, its file)`` each; ``without`` = of the others only."""
+    from . import journey
+    plans = journey._readable_plans(man, [j for j in man.journeys if j is not without])
+    out = _rooms_of({f: p for f, p in plans.items() if without is None or f not in without.campaigns})
+    if man.hub_room is not None:
+        with contextlib.suppress(OSError, tomllib.TOMLDecodeError):
+            out.insert(0, ("the hub's room", _campaign.load_toml(man.hub_room)))
+    return out
+
+
+def _offered(raw: dict) -> list:
+    """The journeys that the menus of a room name one by one."""
+    from . import hometoml
+    return hometoml.named(raw)
 
 
 def _named_beside(plan, name: str) -> str:

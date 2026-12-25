@@ -79,6 +79,12 @@ def offers(raw: dict) -> bool:
     return bool(menus(raw)) or any(ROW in o for ch in _choices(raw) for o in _options(ch))
 
 
+def named(raw: dict) -> list:
+    """The ids of the journeys that the menus of a room name one by one, as its file is written."""
+    listed = [i for m in menus(raw) if isinstance(m.get("journeys"), list) for i in m["journeys"]]
+    return listed + [o[ROW] for ch in _choices(raw) for o in _options(ch) if ROW in o]
+
+
 def offers_stories(raw: dict) -> bool:
     """Whether a menu of this (loaded) room has a story on it."""
     return any(STORY in o for ch in _choices(raw) for o in _options(ch))
@@ -157,14 +163,15 @@ def _listed(menu: dict, place, who: str, bad: list, notes: list) -> list:
     """The rows a menu asks for, as ``journey = "<id>"``; none when that is wrong, which is then said."""
     ids = menu.get("journeys")
     if ids is None:
-        every = sorted([(s.number, s.id) for s in place.stories] + [(n, i) for n, i, _row in place.others])
+        there = {s.id for s in place.stories} | {i for i, _row in place.others}
+        every = [i for i in place.menu if i in there]
         missing = ", ".join(map(repr, place.absent))
         if missing and every:
             notes.append(f"{who}: without {missing}, whose campaign is not made yet, or has a campaign.toml that can't be read.")
         elif missing:
             bad.append(f"{who}: no journey can be offered yet. The campaigns of {missing} are not made yet, or have a "
                        f"campaign.toml that can't be read.")
-        return [{ROW: i} for _n, i in every]
+        return [{ROW: i} for i in every]
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
         bad.append(f"{who}: journeys must be a list of ids from the journeys.toml, e.g. [\"highgale\"]")
         return []
@@ -202,7 +209,7 @@ def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
     sid = o[ROW]
     story = place.story_named(sid) if place else None
     if story is None:
-        other = next((row for _n, j, row in (place.others if place else ()) if j == sid), None)
+        other = next((row for j, row in (place.others if place else ()) if j == sid), None)
         if other is not None:
             return [{**other, **({"text": o["text"]} if "text" in o else {}), **gate}]
         if place is not None:
@@ -223,7 +230,9 @@ def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
 def _no_such(sid, place) -> str:
     if sid in place.absent:
         return f"journey {sid!r} is in the journeys.toml, but its campaign is not made yet, or its campaign.toml can't be read."
-    known = [s.id for s in place.stories] + [i for _n, i, _row in place.others]
+    if sid in place.removed:
+        return f"journey {sid!r} was taken out of the journeys.toml. Take it out here too, or put it back there."
+    known = [s.id for s in place.stories] + [i for i, _row in place.others]
     return f"there is no journey {sid!r} in the journeys.toml. It has {', '.join(map(repr, known))}."
 
 

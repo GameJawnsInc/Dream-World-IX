@@ -156,6 +156,8 @@ class Journey:
     #                                      starts, and the row names no entry. None = a row that says it itself
     number: int = 0                      # the row's place in the file, from 1: where its record lies in the save
     wrong: list = field(default_factory=list)           # a sentence per key of the row that may not be there
+    held: "dict | None" = None           # the row was taken out (its ``removed``), and holds these numbers for the rows
+    #                                      below it: {folder: Numbers}. None = it is in the file like any other
 
     @property
     def is_bare(self) -> bool:
@@ -187,10 +189,17 @@ class JourneyManifest:
     tier -- shared across EVERY campaign, propagated to every member by name; cross-campaign story state)."""
     hub: dict                            # of a hub that is a ROOM (``room = "<field.toml>"``): with the id and the name
     #                                      that room has in its own file
-    journeys: list                       # [Journey]
+    journeys: list                       # [Journey], as the hub lists them: in the order of ``[hub] order``, else the file's
     path: Path
     flags: list = field(default_factory=list)   # [{name, index}] journey-global named flags (cross-campaign)
     hub_wrong: str = ""                  # why the room that is the hub can't be read
+    removed: list = field(default_factory=list)         # [Journey]: the rows that were taken out (:attr:`Journey.held`)
+
+    @property
+    def rows(self) -> list:
+        """Every row in the order of the FILE, also those that were taken out. A save knows a story by the place of its row,
+        and the story flags of its rooms come after those of the rows above it: whatever counts asks here."""
+        return sorted([*self.journeys, *self.removed], key=lambda j: j.number)
 
     @property
     def root(self) -> Path:
@@ -294,7 +303,12 @@ def _story_row(root: Path, row: dict, number: int) -> Journey:
         plan = None
     jid = row_id(row)
     what, cards = f"journey {jid!r}", f"[journey] in {first}/campaign.toml"
-    card = _start.read_card((plan.journey if plan else None) or {}, cards, JourneyError)
+    try:
+        card = _start.read_card((plan.journey if plan else None) or {}, cards, JourneyError)
+    except JourneyError:
+        if not row.get("removed"):
+            raise
+        card = _start.read_card({}, cards, JourneyError)      # it starts no story while the row is out
     seed = {k: v for k, v in (row.get("seed") or {}).items()} if isinstance(row.get("seed") or {}, dict) else {}
     start_here = [k for k in (*_start.ROW.values(), "entrance") if k in row]
     start_here += [f"[journey.seed] {k}" for k in ("scenario", "flags", "party") if k in seed]
@@ -324,10 +338,10 @@ def load_journeys(path) -> JourneyManifest:
         raise JourneyError(f"{p}: not a journeys manifest (no [hub] table and no [[journey]] rows)")
     _fileformat.upgrade(data, "journeys", where=p.name, error=JourneyError)
 
-    journeys = []
+    rows = []
     for i, j in enumerate(data.get("journey", [])):
         if j.get("campaigns") and "entry" not in j:
-            journeys.append(_story_row(p.parent, j, i + 1))
+            rows.append(_story_row(p.parent, j, i + 1))
             continue
         if "id" not in j:
             raise JourneyError(f"[[journey]] #{i}: missing required key 'id' (the stable slug)")
@@ -352,7 +366,7 @@ def load_journeys(path) -> JourneyManifest:
         what = f"journey {jid!r}"
         st = _start.from_row(j, what, JourneyError)
         seed = _seed_from(j.get("seed"), what)
-        journeys.append(Journey(
+        rows.append(Journey(
             id=jid, name=str(j.get("name") or _hub._humanize(jid)), campaigns=campaigns, entry=entry,
             seed=seed, links=links, set_scenario=st.scenario, set_flags=st.flags, set_words=st.words,
             party_add=st.party_add, party_remove=st.party_remove,
@@ -362,10 +376,72 @@ def load_journeys(path) -> JourneyManifest:
                     + _start.unread(seed.raw, _start.SEED_KEYS, f"{what}: [journey.seed]", other=_start.ROW_KEYS,
                                     other_what="on the [[journey]] row itself"))))
 
+    for row, j in zip(rows, data.get("journey", [])):
+        if j.get("removed"):
+            row.held = _held(p.parent, row, j["removed"])
     flags = [{"name": str(f.get("name", "")), "index": f.get("index")}
              for f in (data.get("flag", []) or []) if isinstance(f, dict)]
     hub, wrong = _hub_table(p.parent, dict(data.get("hub", {})))
-    return JourneyManifest(hub=hub, journeys=journeys, path=p, flags=flags, hub_wrong=wrong)
+    at = {jid: k for k, jid in enumerate(_menu_order(hub))}
+    return JourneyManifest(hub=hub, path=p, flags=flags, hub_wrong=wrong, removed=[j for j in rows if j.held is not None],
+                           journeys=sorted((j for j in rows if j.held is None), key=lambda j: at.get(j.id, len(at))))
+
+
+def _menu_order(hub: dict) -> list:
+    """``[hub] order``: the ids of the journeys as the hub is to list them. One that it doesn't name comes after them."""
+    if not isinstance(hub.get("order") or [], list):
+        raise JourneyError("[hub] order must be a list of journey ids, e.g. [\"highgale\", \"village\"]")
+    return [str(jid) for jid in hub.get("order") or []]
+
+
+class Numbers(NamedTuple):
+    """What the numbers of a campaign are counted from. A row that was taken out says it for each of its campaigns, so that
+    the rows below it keep theirs when those campaigns change, or go."""
+    rooms: int                           # how many rows it has; 0 = the campaign was not made yet
+    flags_per_field: int = 1
+    flag_base: int = 0
+
+    @classmethod
+    def of(cls, plan: "_campaign.CampaignPlan") -> "Numbers":
+        return cls(len(plan.rows), plan.flags_per_field, plan.flag_base)
+
+    @property
+    def rows(self) -> range:
+        return range(self.rooms)
+
+
+#: What stands behind the two keys that keep the rows of a journeys.toml where they are.
+ORDER_SAYS = "# How the hub lists them. The rows below keep their places: a save finds a story by the place of its row."
+REMOVED_SAYS = "# out of the hub. The row stays: a save finds the stories below by their places."
+
+
+def _held(root: Path, j: Journey, said) -> dict:
+    """:attr:`Journey.held` of a row whose ``removed`` says ``said``. With ``true``, as one writes it by hand, the campaigns
+    themselves are asked, and one that is not there has no numbers here (:func:`load_campaign_plans` says so)."""
+    if said is True:
+        found = {}
+        for f in j.campaigns:
+            try:
+                found[f] = Numbers.of(_campaign.load_campaign(_campaign_path(root, f)))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return found
+    try:
+        rows = [Numbers(**{k: _start.whole(v, k) for k, v in row.items()}) for row in said]
+    except (TypeError, ValueError, AttributeError):
+        rows = []
+    if not rows or len(rows) != len(j.campaigns):
+        raise JourneyError(f"journey {j.id!r}: removed must be true, or say for each campaign of the row how many rooms it "
+                           f"had and how its story flags were numbered: {_REMOVED_FORM}")
+    return dict(zip(j.campaigns, rows))
+
+
+_REMOVED_FORM = "removed = [{rooms = 14, flags_per_field = 8, flag_base = 10400}]"
+
+
+def _with_held(journeys, plans: dict) -> dict:
+    """``plans`` with the :class:`Numbers` of the campaigns that only a row has that was taken out."""
+    return {**{f: (n, None) for j in journeys for f, n in (j.held or {}).items() if n.rooms}, **plans}
 
 
 def _hub_table(root: Path, hub: dict) -> "tuple[dict, str]":
@@ -409,7 +485,21 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
                 plans[folder] = (_campaign.load_campaign(cpath), cpath.parent)
             except (_campaign.CampaignError, tomllib.TOMLDecodeError, OSError) as e:
                 raise JourneyError(f"campaign folder {folder!r}: {e}")
+    for j in manifest.removed:
+        if gone := [f for f in j.campaigns if f not in j.held and f not in plans]:
+            raise JourneyError(f"journey {j.id!r} was taken out, and {gone[0]}/campaign.toml can't be read any more. The "
+                               f"rows below it get other story flags without it, and every save would read the wrong ones. "
+                               f"Say in its row what it had: {_REMOVED_FORM}")
     return plans
+
+
+def taken_out(manifest: JourneyManifest) -> list:
+    """``[(field id, name)]`` of the rooms that a deploy of this file leaves out because a row says so (``removed``): the
+    room's own in its campaign.toml, or its story's here."""
+    there = _readable_plans(manifest)
+    gone = {f: p for f, p in _readable_plans(manifest, manifest.removed).items() if f not in there}
+    return [(m.new_id, _campaign.built_name(p.root, m))
+            for p, rooms in [*((p, p.removed) for p in there.values()), *((p, p.rows) for p in gone.values())] for m in rooms]
 
 
 class RoomWays(dict):
@@ -481,12 +571,12 @@ class Joined:
         ``flag_base`` in its own file counts when it is built by itself."""
         if not any(j.card is not None and self._folder in j.campaigns for j in self._manifest.journeys):
             return None
-        return self.home.windows[self._folder][0], _text_block_windows(self._manifest.journeys, self.home.plans)[self._folder]
+        return self.home.windows[self._folder][0], _text_block_windows(self._manifest.rows, self.home.plans)[self._folder]
 
     @property
     def ceiling(self) -> int:
         """The first story flag that no room of the file may use (:func:`_ceiling`)."""
-        return _ceiling(self._manifest.journeys)
+        return _ceiling(self._manifest.rows)
 
     @cached_property
     def ways_in(self) -> list:
@@ -584,11 +674,11 @@ def home_of(manifest: JourneyManifest) -> "Home":
     return Home(manifest, {f: (p, p.root) for f, p in _readable_plans(manifest).items()})
 
 
-def _readable_plans(manifest: JourneyManifest) -> dict:
-    """``{folder: CampaignPlan}`` of the file's campaigns, without those that are not made yet or that their own check
-    has something to say about."""
+def _readable_plans(manifest: JourneyManifest, rows=None) -> dict:
+    """``{folder: CampaignPlan}`` of the file's campaigns (or of ``rows``), without those that are not made yet or that
+    their own check has something to say about."""
     plans = {}
-    for f in dict.fromkeys(f for j in manifest.journeys for f in j.campaigns):
+    for f in dict.fromkeys(f for j in (manifest.journeys if rows is None else rows) for f in j.campaigns):
         try:
             plans[f] = _campaign.load_campaign(_campaign_path(manifest.root, f))
         except (OSError, ValueError, KeyError, TypeError):
@@ -664,7 +754,7 @@ class Home:
         self.plans = plans                           # folder -> (CampaignPlan, its folder)
         self._manifest = manifest
         self.where = manifest.path.name
-        self.floor = _ceiling(manifest.journeys)     # the first story flag of the records
+        self.floor = _ceiling(manifest.rows)         # the first story flag of the records
         self.rows = [j for j in manifest.journeys if j.card is not None and all(f in plans for f in j.campaigns)]
         self.absent = tuple(j.id for j in manifest.journeys if not all(f in plans for f in j.campaigns))
         hub = manifest.hub.get("id")
@@ -673,7 +763,7 @@ class Home:
 
     @cached_property
     def windows(self) -> dict:
-        return _flag_windows(self._manifest.journeys, self.plans)
+        return _flag_windows(self._manifest.rows, self.plans)
 
     @cached_property
     def flag_names(self) -> dict:
@@ -694,13 +784,13 @@ class Home:
 
     @cached_property
     def stories(self) -> tuple:
-        """Every :class:`ff9mapkit.home.Story`, in the order of the file."""
+        """Every :class:`ff9mapkit.home.Story`, as the hub lists them."""
         return tuple(_story(j, self.plans, self.flag_names) for j in self.rows)
 
     @cached_property
     def others(self) -> tuple:
-        """The rows that are no stories, as a menu writes them: ``(row number, id, the [[choice]] option)``. Such a pick
-        sets the whole start itself. One that doesn't resolve is left out: the check of the file says why."""
+        """The rows that are no stories, as a menu writes them: ``(id, the [[choice]] option)``. Such a pick sets the whole
+        start itself. One that doesn't resolve is left out: the check of the file says why."""
         out = []
         for j in self._manifest.journeys:
             if j.card is not None or j.id in self.absent:
@@ -710,7 +800,7 @@ class Home:
             except (KeyError, JourneyError):
                 continue
             row = {"text": j.name, "warp": entry, **_start.option(starting_state(j, self.plans, self.flag_names)[0])}
-            out.append((j.number, j.id, row if j.entrance is None else {**row, "entrance": j.entrance}))
+            out.append((j.id, row if j.entrance is None else {**row, "entrance": j.entrance}))
         return tuple(out)
 
     def ways_home(self, j: Journey) -> "tuple[list, list]":
@@ -745,7 +835,8 @@ class Home:
         if j is None:
             plain = next((j.id for j in self._manifest.journeys if j.card is None and folder in j.campaigns), "")
             return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong,
-                               plain=plain)
+                               plain=plain, menu=tuple(j.id for j in self._manifest.journeys),
+                               removed=tuple(j.id for j in self._manifest.removed))
         if wrong:                                        # else the story would be built as if it had no hub
             raise JourneyError(wrong)
         story = next(s for s in self.stories if s.number == j.number)
@@ -885,8 +976,11 @@ def _flag_windows(journeys, plans: dict) -> dict:
 
     A campaign of a STORY that names a ``flag_base`` of its own keeps it while nothing else has those numbers: its rooms
     name flags that lie around them, and a build of it alone uses them. In a row with an ``entry`` it does not count, and
-    never did: saves of such a journey hold the numbers laid out here."""
-    ceiling = _ceiling(journeys)
+    never did: saves of such a journey hold the numbers laid out here.
+
+    ``journeys`` = :attr:`JourneyManifest.rows`. The campaigns of a row that was taken out keep their window like any
+    other, or every row below it would get another."""
+    ceiling, plans = _ceiling(journeys), _with_held(journeys, plans)
     together: dict = {}                               # folder -> every campaign that some journey plays beside it
     for j in journeys:
         for folder in j.campaigns:
@@ -938,8 +1032,8 @@ def _text_block_windows(journeys, plans: dict) -> dict:
     """``{folder: base_mesID}``: where the dialogue text blocks of each campaign start, for a whole ``journeys.toml``. A
     campaign's span is the number of its rows (at most one distinct block per room). Unlike the flags these are never used
     twice, whatever the journeys: all of them are installed at once, so two campaigns on one block show one's dialogue
-    in the other's rooms."""
-    windows: dict = {}
+    in the other's rooms. ``journeys`` = :attr:`JourneyManifest.rows`, as in :func:`_flag_windows`."""
+    windows, plans = {}, _with_held(journeys, plans)
     end = TEXT_BLOCK_BASE
     for j in journeys:
         at = _next_step(end, TEXT_BLOCK_BASE, _TEXT_STEP)
@@ -1120,11 +1214,11 @@ def room_start(raw: dict, names=None, custom=None) -> "tuple[_start.Start, str]"
     return _start.resolve(own, flag_names=names, custom=custom)[0], when
 
 
-def resolve_journey(journey: Journey, plans: dict, journeys) -> ResolvedJourney:
+def resolve_journey(journey: Journey, plans: dict, manifest: JourneyManifest) -> ResolvedJourney:
     """Resolve a journey into the global namespace using the pre-loaded campaign plans (see
     :func:`load_campaign_plans`): the entry field id, per-campaign member id lists, assigned flag windows, and
-    the cross-campaign links. ``journeys`` = every journey of the file: where this one's windows start depends on the
-    ones before it. Links are the explicit ``[[journey.link]]`` OVERRIDES + every other cross-campaign
+    the cross-campaign links. ``manifest`` = the file it is in: where this one's windows start depends on the rows
+    above it. Links are the explicit ``[[journey.link]]`` OVERRIDES + every other cross-campaign
     warp AUTO-DERIVED from the real ``.eb`` seams (:func:`auto_seam_links`) -- so a journey deploys leak-proof
     with no link rows. PURE over the manifest + plans (no game install). Raises :class:`JourneyError` (not a
     raw KeyError) if ``journey.entry.campaign`` isn't one of ``journey.campaigns`` -- callers that haven't
@@ -1136,7 +1230,7 @@ def resolve_journey(journey: Journey, plans: dict, journeys) -> ResolvedJourney:
     entry_plan = _entry_campaign_plan(journey, plans)
     entry_id = _member_id(entry_plan, journey.entry.field, what=f"journey {journey.id!r} entry")
     campaign_ids = {f: [m.new_id for m in plans[f][0].members] for f in journey.campaigns}
-    flags, blocks = _flag_windows(journeys, plans), _text_block_windows(journeys, plans)
+    flags, blocks = _flag_windows(manifest.rows, plans), _text_block_windows(manifest.rows, plans)
 
     links, override_members = [], set()
     for lk in journey.links:                          # explicit links are OVERRIDES (the author takes the member)
@@ -1252,14 +1346,18 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                         '[hub] room = "HOME/home.field.toml", a room of yours with a [journey_menu] in it '
                         "(docs/JOURNEYS.md).")
 
-    # (a) journey id slugs: valid tokens, unique
-    seen: set = set()
-    for i, j in enumerate(manifest.journeys):
+    # (a) journey id slugs: valid tokens, unique. A row that was taken out has one too: it can be put back
+    seen: dict = {}
+    for i, j in enumerate(manifest.rows):
         if not j.id or not _SLUG_RE.match(j.id):
             errors.append(f"journey #{i}: id {j.id!r} must be a token (A-Z, 0-9, _) -- the hub-choice key")
         elif j.id in seen:
-            errors.append(f"journey id {j.id!r} is duplicated -- ids must be unique")
-        seen.add(j.id)
+            errors.append(f"journey id {j.id!r} is duplicated -- ids must be unique"
+                          + (f". One of the two was taken out (removed): put that one back in place of the other, or give "
+                             f"the other an id of its own" if (j.held is None) != (seen[j.id].held is None) else ""))
+        seen.setdefault(j.id, j)
+    if stray := [jid for jid in dict.fromkeys(_menu_order(manifest.hub)) if jid not in seen]:
+        warnings.append(f"[hub] order names {', '.join(map(repr, stray))}, which no [[journey]] row is called.")
 
     # (a2) two menu rows warping to the SAME bare entry field -> almost always a typo (a copy-pasted row).
     entry_seen: dict = {}
@@ -1277,7 +1375,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
         errors.extend(j.wrong)
         if j.number > _home.MAX_STORIES:
             errors.append(f"journey {j.id!r}: it is row {j.number} of the file, and a hub can keep the player's place in "
-                          f"the first {_home.MAX_STORIES} only. Move it up, or take rows out.")
+                          f"the first {_home.MAX_STORIES} only.")
         for folder in dict.fromkeys(j.campaigns):
             if folder in in_story:
                 errors.append(f"campaign {folder!r} is in two stories, {in_story[folder]!r} and {j.id!r}. A save keeps one "
@@ -1414,8 +1512,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
-        _lint_journey(j, plans, errors, warnings, windows, ways, journey_flags=jflags,
-                      ceiling=_ceiling(manifest.journeys))
+        _lint_journey(j, plans, errors, warnings, windows, ways, journey_flags=jflags, ceiling=home.floor)
 
     # (f1) a story that nobody can leave: the hub keeps its place, and there is no way to get there
     for j in home.rows if home.hub is not None else ():
@@ -1445,7 +1542,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     twice = {j.id for j, _k in shared}
     if any(j.card is not None or k.card is not None for j, k in shared):
         errors.append(f"the story flags run out: {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} would "
-                      f"share some of the {_ceiling(manifest.journeys) - FIRST_SAFE_FLAG} there are, and one save holds "
+                      f"share some of the {home.floor - FIRST_SAFE_FLAG} there are, and one save holds "
                       f"every story of the hub. A smaller flags_per_field in their campaigns needs fewer.")
     elif twice:
         warnings.append(f"journeys {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} share story-flag "
@@ -1457,7 +1554,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
     #     once-flag). Propagated to every member by name at build (Joined.flag_names).
     if manifest.flags:
-        above, records = _flags_end(windows), _ceiling(manifest.journeys)
+        above, records = _flags_end(windows), home.floor
         seen_n, seen_i = set(), set()
         for f in manifest.flags:
             nm = str(f.get("name", "")).strip()
@@ -1541,7 +1638,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
 
 #: What a [hub] that is a room of yours can say besides. The other keys are about a hub that is generated.
-_HUB_ROOM_KEYS = ("room", "id", "name", "words", "savepoints")
+_HUB_ROOM_KEYS = ("room", "id", "name", "order", "words", "savepoints")
 
 
 def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "tuple[list, list]":
@@ -1559,6 +1656,8 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
         return [f"{what}: {e}"], warnings
     if not _hometoml.offers(raw):
         warnings.append(f"{what} offers no journey, so nobody can begin one there. Add a [journey_menu].")
+    elif manifest.hub.get("order") and _hometoml.named(raw) and all("journeys" in m for m in _hometoml.menus(raw)):
+        warnings.append(f"[hub] order: {what} names its journeys one by one, and its menu keeps the order it has there.")
     into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
     for w in _ways(raw):
         if w.dest in into:
@@ -1732,7 +1831,7 @@ def shared_flag_reservation(manifest: JourneyManifest) -> "tuple[int, set]":
             continue
     reserved = {f["index"] for plan, _ in plans.values() for f in (plan.flags or [])
                 if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}
-    return _flags_end(_flag_windows(manifest.journeys, plans)), reserved
+    return _flags_end(_flag_windows(manifest.rows, plans)), reserved
 
 
 _FLAG_HEADER_MARK = "# Journey-global story flags"   # our rendered header line; stripped on re-write (no accumulation)
@@ -2043,7 +2142,7 @@ def manifest_to_hub_spec(manifest: JourneyManifest) -> "_hub.HubSpec":
     jflags = manifest_flag_names(manifest)
     hub_journeys, bad = [], []
     for j in manifest.journeys:
-        rj = resolve_journey(j, plans, manifest.journeys)
+        rj = resolve_journey(j, plans, manifest)
         st, wrong = starting_state(j, plans, jflags)
         bad += [f"journey {j.id!r}: {w}" for w in wrong]
         story = None
@@ -2177,10 +2276,11 @@ def story_row(manifest: JourneyManifest, campaigns) -> str:
     :class:`JourneyError` when these campaigns can't be one."""
     folders = story_folders(manifest.root, campaigns)
     for f in folders:
-        has = next((j for j in manifest.journeys if j.card is not None and f in j.campaigns), None)
+        has = next((j for j in (*manifest.journeys, *manifest.removed) if j.card is not None and f in j.campaigns), None)
         if has:
-            raise JourneyError(f"{f!r} is in the story {has.name!r} already.")
-    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.journeys}))
+            raise JourneyError(f"{f!r} is in the story {has.name!r} already" + (
+                "." if has.held is None else ", which was taken out of the hub. Put that one back."))
+    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.rows}))
 
 
 def _own_id(campaigns, taken) -> "str | None":
@@ -2221,18 +2321,6 @@ def _with_row(doc: Doc, want: dict, jid: str) -> str:
         return edited(doc, want)
     except ValueError as e:
         raise JourneyError(f"journey {jid!r}: {e} Change it by hand.") from None
-
-
-def remove_journey_row(text: str, jid: str) -> str:
-    """Remove the ``[[journey]]`` row called ``jid`` (:func:`row_id`) from a journeys.toml's TEXT, with its
-    ``[journey.seed]`` / ``[[journey.link]]`` sub-tables and the comments about it. Everything else stays: the ``[hub]``
-    table, the other rows, the shared flags. Raises :class:`JourneyError` if there is no such row."""
-    doc, want, k = _row_in(text, jid, "remove")
-    doc.gone |= doc.lines_about("journey", nth=k)
-    del want["journey"][k]
-    if not want["journey"]:
-        del want["journey"]
-    return _with_row(doc, want, jid)
 
 
 def _seed_lines(scenario, party) -> list:
@@ -2542,7 +2630,7 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
     home = Home(manifest, plans)
     for j in manifest.journeys:
         try:
-            rj = resolve_journey(j, plans, manifest.journeys)
+            rj = resolve_journey(j, plans, manifest)
         except JourneyError as e:
             out.append(f"* {j.name}  [{j.id}]  !! cannot resolve: {e}")
             continue
@@ -2580,6 +2668,8 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
         for line in render_connectivity(j.campaigns, _plain, wired=wired, conn=conn, doors=doors):
             out.append("    " + line)
         out.append("")
+    if manifest.removed:
+        out.append(f"TAKEN OUT (their rows stay in {manifest.path.name}): " + ", ".join(j.id for j in manifest.removed))
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -2820,7 +2910,7 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
             bare.append((j.id, j.name, int(j.entry.field)))
             entry_ids.append(int(j.entry.field))
             continue
-        rj = resolve_journey(j, plans, manifest.journeys)
+        rj = resolve_journey(j, plans, manifest)
         entry_ids.append(rj.entry_id)
         for folder in j.campaigns:
             plan, _ = plans[folder]
