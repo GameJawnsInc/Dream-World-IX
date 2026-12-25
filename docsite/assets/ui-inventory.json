@@ -671,9 +671,9 @@
     "kind": "QLabel",
     "text": "Hub name"
    },
-   "My Hub": {
+   "World Hub (suggested)": {
     "kind": "QLineEdit",
-    "placeholder": "My Hub"
+    "placeholder": "World Hub (suggested)"
    },
    "Folder": {
     "kind": "QLabel",
@@ -688,9 +688,9 @@
     "kind": "QLabel",
     "text": "Hub field id"
    },
-   "auto (suggested)": {
+   "4767 (suggested)": {
     "kind": "QLineEdit",
-    "placeholder": "auto (suggested)"
+    "placeholder": "4767 (suggested)"
    },
    "Custom band 4000–32767, except 9000–9012 (the world map uses them) and 16000 (the ending); real ids are locked.": {
     "kind": "Prose",
@@ -711,6 +711,10 @@
    "Entry field id": {
     "kind": "QLabel",
     "text": "Entry field id"
+   },
+   "auto (suggested)": {
+    "kind": "QLineEdit",
+    "placeholder": "auto (suggested)"
    },
    "Scenario": {
     "kind": "QLabel",

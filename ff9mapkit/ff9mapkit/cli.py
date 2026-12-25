@@ -1820,7 +1820,7 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
     """A hub for stories of your own, as the app's New Journey makes it: a journeys.toml with a row for each of them, and
     the room that is the hub (:func:`ff9mapkit.journey.new_hub`)."""
     from pathlib import Path
-    from . import journey, pack
+    from . import health, journey, pack
     root = Path(args.dir)
 
     def seen_from_root(f):
@@ -1832,14 +1832,15 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
     try:
         folders = iter(journey.story_folders(root, [seen_from_root(f) for story in args.story for f in story]))
         stories = [{"campaigns": [next(folders) for _ in story]} for story in args.story]
-        new = journey.new_hub(hub_name=args.name, hub_id=pack.check_custom_id(args.id, "--id"), borrow_bg=args.borrow_bg,
-                              journeys=stories)
+        fid = pack.check_custom_id(args.id, "--id") if args.id is not None else \
+            journey.free_hub_id(args.name, root, game=health.find_game()[0])
+        new = journey.new_hub(hub_name=args.name, hub_id=fid, borrow_bg=args.borrow_bg, journeys=stories)
         path = new.write(root)
         manifest = journey.load_journeys(path)
     except (OSError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
-    print(f"created the hub {manifest.hub['name']} (field {args.id}): {path}, and its room {root / new.room}")
+    print(f"created the hub {manifest.hub['name']} (field {fid}): {path}, and its room {root / new.room}")
     for j in manifest.journeys:
         print(f"  story: {j.name}  ({', '.join(j.campaigns)})")
     rest = [f for f in journey.campaigns_below(root) if not any(f in j.campaigns for j in manifest.journeys)]
@@ -1949,10 +1950,11 @@ def _cmd_reference_arcs(args: argparse.Namespace) -> int:
         if jpath.exists() and not args.force:
             print(f"{jpath} already exists (use --force to overwrite)", file=sys.stderr)
             return 2
+        hub_id = refarc.hub_id_for(aset, args.hub_name, id_base=args.id_base) if args.hub_id is None else args.hub_id
         jpath.write_text(refarc.render_arc_journey_toml(
-            aset, hub_name=args.hub_name, hub_id=args.hub_id, borrow_bg=args.borrow_bg, id_base=args.id_base),
+            aset, hub_name=args.hub_name, hub_id=hub_id, borrow_bg=args.borrow_bg, id_base=args.id_base),
             encoding="utf-8", newline="\n")
-        print(f"wrote {jpath}  ({len(aset.arcs)} arcs, hub id {args.hub_id})")
+        print(f"wrote {jpath}  ({len(aset.arcs)} arcs, hub id {hub_id})")
         print("Next: fork each arc (the import-chain playbook is in the file header), fill the entry from "
               "the forked entry campaign (links auto-wire at deploy), then deploy (Build & Deploy -> this file, or "
               f"`ff9mapkit deploy-journey {jpath.as_posix()} --apply`).")
@@ -11064,11 +11066,13 @@ def build_parser() -> argparse.ArgumentParser:
     nh = sub.add_parser("new-hub", help="make a hub for your stories: a journeys.toml, and the room they start from and "
                         "lead back to")
     nh.add_argument("dir", help="the folder that holds the folders of your campaigns")
-    nh.add_argument("--name", required=True, help="the hub's name; its room gets a folder of that name")
+    nh.add_argument("--name", required=True, help="the hub's name, one of your own: its room and its mod folder are called "
+                    "that, so two hubs of one name can't be in one game")
     nh.add_argument("--story", nargs="+", action="append", default=[], metavar="FOLDER",
                     help="a story: the folder of its campaign, or of several, the one it starts in first. Repeat it for each "
                          "story")
-    nh.add_argument("--id", type=int, default=4600, help="the hub's field id (default 4600)")
+    nh.add_argument("--id", type=int, default=None, help="the hub's field id (default: the one its name gives, or the next "
+                    "that nothing here uses)")
     nh.add_argument("--borrow-bg", default=None, dest="borrow_bg", metavar="PICTURE",
                     help="the room of the game that it looks like, from list-fields (default: Mognet Central)")
     nh.set_defaults(func=_cmd_new_hub)
@@ -11122,7 +11126,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "smaller = split more finely, larger = merge nearby visits)")
     ra.add_argument("--force", action="store_true", help="with --emit, overwrite an existing journeys.toml")
     ra.add_argument("--hub-name", default="FF9 Disc 1", dest="hub_name", help="hub field display name (--emit)")
-    ra.add_argument("--hub-id", type=int, default=4600, dest="hub_id", help="hub field id, >=4000 (--emit)")
+    ra.add_argument("--hub-id", type=int, default=None, dest="hub_id",
+                    help="hub field id, >=4000 (--emit; default: the one its name gives)")
     ra.add_argument("--borrow-bg", default=None, dest="borrow_bg",
                     help="hub art borrow field (--emit; default: Mognet Central, FF9's journey nexus)")
     ra.add_argument("--id-base", type=int, default=6000, dest="id_base",

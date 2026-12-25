@@ -399,7 +399,14 @@ def _commented_block(lines: list) -> list:
     return [("# " + ln).rstrip() for ln in lines]
 
 
-def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Disc 1", hub_id: int = 4600,
+def hub_id_for(arcset: ReferenceArcSet, hub_name: str, *, id_base: int = DEFAULT_ID_BASE) -> int:
+    """The field id of the arcs' hub, from its name (:func:`ff9mapkit.hub.own_id`), clear of the band of every arc."""
+    from . import hub as _hub
+    bands = (arc_id_base(i, base=id_base) for i in range(len(arcset.arcs)))
+    return _hub.own_id(hub_name, {i for lo in bands for i in range(lo, lo + ARC_ID_SPAN)})
+
+
+def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Disc 1", hub_id: "int | None" = None,
                             borrow_bg: "str | None" = None, hub_area: "int | None" = None,
                             borrow_field: "int | None" = None, journey_id: str = "ff9_disc1",
                             journey_name: "str | None" = None, id_base: int = DEFAULT_ID_BASE) -> str:
@@ -407,10 +414,11 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
     PLAYBOOK in the header and the entry/links/seed left as fill-in templates (the member names come from the
     forked campaigns). The hub defaults to MOGNET CENTRAL (field 3100 -- FF9's journey nexus + a real
     ``borrow_field`` so ``deploy_journey --apply`` auto-extracts the camera); pass ``borrow_bg`` to theme it on
-    another room (``hub_area``/``borrow_field`` then describe that room, else only the bg is emitted). Always
-    loads structurally; the not-yet-forked campaign folders surface as a 'fork first' note -- onboarding."""
+    another room (``hub_area``/``borrow_field`` then describe that room, else only the bg is emitted). ``hub_id`` None =
+    :func:`hub_id_for`. Always loads structurally; the not-yet-forked campaign folders surface as a 'fork first' note -- onboarding."""
     if borrow_bg is None:                          # default the hub to Mognet Central (thematic + --apply-ready)
         borrow_bg, hub_area, borrow_field = HUB_BORROW_BG, HUB_BORROW_AREA, HUB_BORROW_FIELD
+    hub_id = hub_id_for(arcset, hub_name, id_base=id_base) if hub_id is None else hub_id
     journey_name = journey_name or arcset.title
     plays = fork_playbook(arcset, id_base=id_base)
     keys = [a.key for a in arcset.arcs]

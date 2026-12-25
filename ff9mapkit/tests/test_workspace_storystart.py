@@ -20,7 +20,7 @@ from PySide6.QtCore import QSize, Qt                                            
 from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QDialog, QLabel, QListWidget,  # noqa: E402
                                QPlainTextEdit, QRadioButton, QVBoxLayout)
 
-from ff9mapkit import refarc                                                           # noqa: E402
+from ff9mapkit import hub, refarc                                                      # noqa: E402
 from ff9mapkit.workspace import widgets                                                # noqa: E402
 
 from .test_startcard import _aerie, _village                                           # noqa: E402
@@ -415,8 +415,8 @@ def test_new_journey_opens_on_a_hub_and_lists_the_campaigns_in_the_folder(win, t
         _ok(dlg).click()
     _journey_dialog(win, steps)
     now = _read(tmp_path / "journeys.toml")
-    assert now["hub"] == {"room": "World_Hub/world_hub.field.toml"}       # the hub is a room of the author's
-    assert win.manifest.hub["name"] == "World_Hub" and win.manifest.hub_room.is_file()
+    assert now["hub"] == {"room": "Highgale_Heights_Hub/highgale_heights_hub.field.toml"}   # a room of the author's
+    assert win.manifest.hub["name"] == "Highgale_Heights_Hub" and win.manifest.hub_room.is_file()
     assert [r["campaigns"] for r in now["journey"]] == [["aerie"], ["far/village"]]
     assert [j.card is not None for j in win.manifest.journeys] == [True, True]
 
@@ -424,10 +424,43 @@ def test_new_journey_opens_on_a_hub_and_lists_the_campaigns_in_the_folder(win, t
 def test_a_new_hub_can_be_empty(win, tmp_path):
     _aerie(tmp_path)
     _journey_dialog(win, lambda dlg: _ok(dlg).click())
-    assert win.manifest.journeys == [] and win.manifest.hub["id"] == 4600
+    assert win.manifest.journeys == [] and win.manifest.hub["id"] == hub.own_id("World Hub")
 
 
 HUB_ID, ART = "Hub field id", "Hub art (borrow a real field)"
+
+
+def test_a_new_hubs_boxes_show_what_they_stand_for_while_they_are_empty(win, tmp_path):
+    """Its name comes from its first story and its id from its name, so that two people's hubs rarely clash."""
+    _aerie(tmp_path)
+    _village(tmp_path)
+
+    def shows(dlg):
+        return [_box(dlg, label).placeholderText() for label in ("Hub name", HUB_ID)]
+
+    def suggested(name):
+        return [f"{name} (suggested)", f"{hub.own_id(name)} (suggested)"]
+
+    def steps(dlg):
+        assert shows(dlg) == suggested("World Hub")
+        rows = _stories(dlg)
+        rows.item(1).setCheckState(Qt.CheckState.Checked)
+        assert shows(dlg) == suggested("village Hub")
+        rows.item(0).setCheckState(Qt.CheckState.Checked)
+        assert shows(dlg) == suggested("Highgale Heights Hub")
+        _box(dlg, "Hub name").setText("Sky Lobby")
+        _box(dlg, "Hub name").editingFinished.emit()                      # as leaving the box does
+        assert shows(dlg)[1] == f"{hub.own_id('Sky Lobby')} (suggested)"
+        _kind(dlg, "Bare")                                                # its hub needs a name typed
+        assert shows(dlg) == ["My Hub", f"{hub.own_id('Sky Lobby')} (suggested)"]
+        _box(dlg, "Hub name").clear()
+        _box(dlg, "Hub name").editingFinished.emit()
+        assert shows(dlg) == ["My Hub", "auto (suggested)"]
+        _refused(dlg, "Hub name", "Hub name is empty.")
+        _kind(dlg, "World Hub")
+        _ok(dlg).click()
+    _journey_dialog(win, steps)
+    assert (win.manifest.hub["name"], win.manifest.hub["id"]) == ("Highgale_Heights_Hub", hub.own_id("Highgale Heights Hub"))
 
 
 @pytest.mark.parametrize("typed, art, area", [(None, "MGNT_MAP810_MN_MOG_0", 56), ("", "MGNT_MAP810_MN_MOG_0", 56),
@@ -440,7 +473,7 @@ def test_a_new_hub_looks_like_the_picture_that_was_asked_for(win, tmp_path, type
         _ok(dlg).click()
     _journey_dialog(win, steps)
     field = _read(win.manifest.hub_room)["field"]
-    assert (field["borrow_bg"], field["area"], field["id"]) == (art, area, 4600)
+    assert (field["borrow_bg"], field["area"], field["id"]) == (art, area, hub.own_id("World Hub"))
 
 
 @pytest.mark.parametrize("typed, says", [

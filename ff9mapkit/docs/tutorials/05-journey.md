@@ -32,8 +32,11 @@ ff9mapkit new-hub campaign --name MY_HUB --story ice
   to. It is a field project like any other, so you can change all of it.
 
 Repeat `--story` for each story. Two folders behind one `--story` are played as one, in that order. `--borrow-bg` takes
-another room of the game as the hub's picture (`ff9mapkit list-fields` has their names), and `--id` gives the hub another
-field id than 4600.
+another room of the game as the hub's picture (`ff9mapkit list-fields` has their names).
+
+The hub's field id comes from its name, and the command prints it: 4163 for `MY_HUB`, unless one of your rooms has that
+one. `--id` sets another. Give a hub that you want to share a name of its own: its room and its mod folder are called
+that, so two hubs with the same name can't be in one game.
 
 ## 2. Say how the story starts
 
@@ -104,7 +107,7 @@ To put everything into one mod folder, add `--single-folder`, with a folder name
 After that, a change to the hub's room needs only that room:
 
 ```powershell
-ff9mapkit deploy campaign\MY_HUB\my_hub.field.toml --id 4600 --name MY_HUB --mod-folder FF9CustomMap-my_hub --apply
+ff9mapkit deploy campaign\MY_HUB\my_hub.field.toml --id 4163 --name MY_HUB --mod-folder FF9CustomMap-my_hub --apply
 ```
 
 ## 6. Verify

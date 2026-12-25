@@ -1,12 +1,12 @@
-"""`ff9mapkit new-hub`: the hub that the app's New Journey makes, from the command line. What the two files hold and how a
-deploy finishes the room is in test_hubroom.py."""
+"""`ff9mapkit new-hub`: the hub that the app's New Journey makes, from the command line, and the field id that it gets from
+its name. What the two files hold and how a deploy finishes the room is in test_hubroom.py."""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from ff9mapkit import journey
+from ff9mapkit import campaign, health, hub, journey, pack, refarc
 from ff9mapkit.cli import main
 
 from .test_journey_doors import BODY
@@ -14,6 +14,12 @@ from .test_journeystart import _campaign
 from .test_startcard import CARD, _aerie, _village
 
 SKY = "GRGR_MAP420_GR_CEN_0"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_install(monkeypatch):
+    """A new hub's id keeps clear of what is in the game: here that is nothing."""
+    monkeypatch.setattr(health, "find_game", lambda: (None, ""))
 
 
 def _files(root) -> list:
@@ -46,8 +52,67 @@ def test_a_hub_without_a_story_yet(tmp_path, capsys):
     assert main(["new-hub", str(tmp_path / "mine"), "--name", "Home"]) == 0
     out = capsys.readouterr().out
     assert _files(tmp_path / "mine") == ["Home/home.field.toml", "journeys.toml"] and "story:" not in out and "not in it" not in out
-    hub = journey.load_journeys(tmp_path / "mine" / "journeys.toml").hub
-    assert (hub["id"], hub["name"]) == (4600, "Home")
+    made = journey.load_journeys(tmp_path / "mine" / "journeys.toml").hub
+    assert (made["id"], made["name"]) == (hub.own_id("Home"), "Home") and f"(field {made['id']})" in out
+
+
+# ---------------------------------------------------------------- its field id
+def test_a_hubs_id_comes_from_its_name():
+    """Every new hub was field 4600, so two of them in one game showed one room."""
+    ids = {name: hub.own_id(name) for name in ("Home", "My Hub", "World Hub", "Sky Lobby", "Harbor")}
+    assert len(set(ids.values())) == 5
+    assert hub.own_id("MY_HUB") == hub.own_id("my hub!") == ids["My Hub"]                 # the same folder and files as well
+    # a campaign's rooms count up from the start of a block, and an arc's forked regions start above
+    assert all(i % pack.BLOCK_SIZE >= 50 and pack.CUSTOM_ID_MIN < i < refarc.DEFAULT_ID_BASE for i in ids.values())
+
+
+def test_a_hubs_id_is_not_one_that_is_taken():
+    first = hub.own_id("Home")
+    assert hub.own_id("Home", {first}) == first + 1
+    every = [i for i in range(4000, hub.ID_END) if i % 100 >= 50]
+    assert hub.own_id("Home", set(every) - {4050}) == 4050                                # past the last one: from the first
+    with pytest.raises(ValueError, match="type one yourself"):
+        hub.own_id("Home", every)
+
+
+def test_a_new_hub_keeps_clear_of_the_campaigns_beside_it_and_of_the_game(tmp_path, monkeypatch, capsys):
+    usual = hub.own_id("Home")
+    block = usual - usual % 100
+    _campaign(tmp_path, "aerie", block, ["LIFT"])                                         # room 60 of it would be the hub
+    beside = journey.free_hub_id("Home", tmp_path)
+    assert not block <= beside < block + 100
+    mod = tmp_path / "game" / "SomeMod"
+    mod.mkdir(parents=True)
+    (mod / "DictionaryPatch.txt").write_text(f"FieldScene {beside} 11 A A {beside}\n", encoding="utf-8")
+    monkeypatch.setattr(health, "find_game", lambda: (tmp_path / "game", ""))
+    assert main(["new-hub", str(tmp_path), "--name", "Home", "--story", "aerie"]) == 0
+    assert journey.load_journeys(tmp_path / "journeys.toml").hub["id"] == beside + 1
+    assert f"(field {beside + 1})" in capsys.readouterr().out
+
+
+def test_a_campaign_made_after_the_hub_keeps_clear_of_it(tmp_path):
+    base, _why = campaign.free_id_base("Cave", tmp_path / "cave")
+    journey.new_hub(hub_name="Home", hub_id=base + 60).write(tmp_path)
+    assert campaign.free_id_base("Cave", tmp_path / "cave")[0] != base
+
+
+def test_an_arcs_hub_keeps_clear_of_the_arcs_bands():
+    aset = refarc.load_reference_arcs()
+    usual = hub.own_id("FF9 Disc 1")
+    assert refarc.hub_id_for(aset, "FF9 Disc 1") == usual
+    moved = refarc.hub_id_for(aset, "FF9 Disc 1", id_base=usual - 100)
+    bands = [refarc.arc_id_base(i, base=usual - 100) for i in range(len(aset.arcs))]
+    assert not any(lo <= moved < lo + refarc.ARC_ID_SPAN for lo in bands)
+    assert f"id = {moved} " in refarc.render_arc_journey_toml(aset, id_base=usual - 100)
+
+
+def test_a_hub_without_a_name_is_called_after_its_first_story(tmp_path):
+    """The app does so for an empty box. All of them were "World Hub", and two hubs of one name can't be in one game."""
+    _aerie(tmp_path, CARD)
+    _village(tmp_path)
+    assert journey.hub_name_for(tmp_path, [["aerie"], ["village"]]) == "Highgale Heights Hub"
+    assert journey.hub_name_for(tmp_path, [["village"]]) == "village Hub"
+    assert journey.hub_name_for(tmp_path, []) == "World Hub"
 
 
 @pytest.mark.parametrize("typed", ["aerie", "proj/aerie", "{}/proj/aerie", "proj/aerie/campaign.toml", "aerie/campaign.toml"])

@@ -251,7 +251,7 @@ is, or a save point has no *Go home* row. Or the hub offers *Begin* for a story 
 the room with **~ → Warp to field**, by a New Game of that campaign alone, or with a save from before the
 hub had the story, is in none of its stories as far as the hub knows.
 
-**Fix.** Warp to the hub (its field id is 4600, unless you chose another), talk to whoever has the menu
+**Fix.** Warp to the hub (its field id is the `id` in its room's file), talk to whoever has the menu
 there, and pick the story. If the story is not in that menu, deploy the whole journey again: that puts in
 the row and the rooms it leads to.
 

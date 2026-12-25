@@ -660,7 +660,7 @@ def test_a_journey_deploy_passes_on_what_it_did_and_what_the_builds_say(tmp_path
     _change(room, ("pos = [300, 0]", "pos = [-900, 0]"))                               # the author's own mistake
     rc, folders = _install(p, tmp_path, monkeypatch, single)
     said = capsys.readouterr()
-    assert rc == 0 and any(4600 in ids for ids in folders.values())
+    assert rc == 0 and any(hub.own_id("Home") in ids for ids in folders.values())
     assert "home.field.toml: got camera.bgx and walkmesh.bgi of field 3100" in said.out
     assert "the player starts at (900, 100) now" in said.out and _places(room) == ([900, 100], [-900, 0])
     hubs = [ln for ln in said.err.splitlines() if ln.startswith("  warning: the hub: ")]

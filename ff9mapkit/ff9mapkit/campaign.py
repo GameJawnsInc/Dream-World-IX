@@ -2220,9 +2220,11 @@ def sibling_campaigns(manifest_dir) -> list:
 
 def free_id_base(name, manifest_dir, *, pinned=None, game=None) -> "tuple[int, str]":
     """The first field id a new campaign gets when its author names none: the block its name hashes to
-    (:func:`pack.suggest_base`), or the ``pinned`` one, or the next free block after that."""
-    from . import deploystack, pack
+    (:func:`pack.suggest_base`), or the ``pinned`` one, or the next free block after that. A block with the hub in it is
+    not free."""
+    from . import deploystack, journey, pack
     taken = {i for _f, p in sibling_campaigns(manifest_dir) for i in (p.id_base, *(m.new_id for m in p.rows))}
+    taken |= {i for m in journey._manifests_near(Path(manifest_dir).resolve()) if isinstance(i := m.hub.get("id"), int)}
     if game is not None:
         taken |= deploystack.registered_field_ids(game)
     if pinned is None:

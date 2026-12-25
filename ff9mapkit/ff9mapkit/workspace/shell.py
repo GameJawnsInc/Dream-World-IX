@@ -25,7 +25,10 @@ import time
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QElapsedTimer, QEvent, QObject, QProcess, QProcessEnvironment, QSize, QStandardPaths, QTimer, QUrl, Signal
+from PySide6.QtCore import (
+    Qt, QElapsedTimer, QEvent, QObject, QProcess, QProcessEnvironment, QSignalBlocker, QSize, QStandardPaths, QTimer, QUrl,
+    Signal,
+)
 from PySide6.QtGui import (
     QAction, QBrush, QColor, QDesktopServices, QFontMetricsF, QIcon, QKeySequence, QPainter, QPalette,
     QPixmap, QShortcut, QTextCharFormat, QTextCursor, QTextDocument,
@@ -5786,18 +5789,32 @@ class Workspace(QMainWindow):
         except Exception:                               # noqa: BLE001 -- no catalog -> fall back to the template
             return False
 
-    def _plan_new_journey(self, name, dest, *, kind="bare", hub_id=4600, borrow_bg="N11_HUT", jid="intro",
+    @staticmethod
+    def _free_for_hub(name, dest):
+        """The field id of a new hub whose author names none (:func:`ff9mapkit.journey.free_hub_id`), or None when there is
+        none left."""
+        from .. import health, journey as J
+        game, _err = health.find_game()
+        try:
+            return J.free_hub_id(name, dest, game=game)
+        except (OSError, ValueError):
+            return None
+
+    def _plan_new_journey(self, name, dest, *, kind="bare", hub_id=None, borrow_bg="N11_HUT", jid="intro",
                           jname="Intro", entry=4100, scenario=None, campaigns=None) -> dict:
         """Every New Journey value checked and parsed -- the kwargs :meth:`_new_journey` writes from -- or
         :class:`_BadInput` naming the box at fault (the dialog stays open on it). Only the boxes the
         chosen ``kind`` shows are checked: a Bare entry id means nothing to a World Hub. The ``campaigns`` of a World Hub
-        are a story each, those of a multi-campaign arc are one."""
+        are a story each, those of a multi-campaign arc are one. A blank name of a World Hub is one after its first story,
+        and a blank id the one that the name gives."""
         from .. import hub as H, journey as J
         name = "" if name is None else str(name).strip()
-        if not name:
+        if not name and kind != "hub":
             raise _BadInput("name", "Hub name is empty. Type a name for the hub, such as My Hub.")
         dest = _dest_folder(dest, box="dest", what="Folder")
-        hub_id = _custom_id_box(hub_id, box="hub_id", what="Hub field id")
+        typed_id = "" if hub_id is None else str(hub_id).strip()
+        if typed_id:
+            hub_id = _custom_id_box(typed_id, box="hub_id", what="Hub field id")
         if kind in ("bare", "multi"):
             jid = "" if jid is None else str(jid).strip()
             if jid and not J._SLUG_RE.match(jid):
@@ -5821,6 +5838,9 @@ class Workspace(QMainWindow):
                     raise _BadInput("campaigns", words)
         except J.JourneyError as e:
             raise _BadInput("campaigns", str(e)) from None
+        name = name or J.hub_name_for(dest, [[f] for f in campaigns or ()])
+        if not typed_id:                               # None = no id left: "is empty. Type a field id..."
+            hub_id = _custom_id_box(self._free_for_hub(name, dest), box="hub_id", what="Hub field id")
         if kind == "hub" or own:                       # its hub is a room of the author's, in a folder of its own
             try:
                 there = self._home_hub(name, hub_id, borrow_bg).taken(dest)
@@ -5832,7 +5852,7 @@ class Workspace(QMainWindow):
         return {"name": name, "dest": dest, "kind": kind, "hub_id": hub_id, "borrow_bg": borrow_bg,
                 "jid": jid, "jname": jname, "entry": entry, "scenario": scenario, "campaigns": campaigns}
 
-    def _new_journey(self, name, dest, *, kind="bare", hub_id=4600, borrow_bg="N11_HUT", jid="intro",
+    def _new_journey(self, name, dest, *, kind="bare", hub_id=None, borrow_bg="N11_HUT", jid="intro",
                      jname="Intro", entry=4100, scenario=None, campaigns=None):
         """Write a journeys.toml from the New-Journey choices + open it. ``kind='bare'`` = a complete file;
         ``kind='hub'`` = a hub with a story for each of the ``campaigns``; ``kind='multi'`` = one story of campaigns that
@@ -5943,7 +5963,8 @@ class Workspace(QMainWindow):
         regions_hint.setProperty("role", "muted")
         form.addRow("", regions_hint)                 # its OWN row: the form gives it every wrapped line
         name = QLineEdit()
-        name.setPlaceholderText("My Hub")
+        name.setToolTip("Give each hub a name of its own. Its room and its mod folder are called that, so two hubs with the "
+                        "same name can't be in one game.")
         dest = QLineEdit(self._default_new_dest())
         from .. import journey as J, refarc as _RA
         borrow = QLineEdit(_RA.HUB_BORROW_BG)
@@ -5951,7 +5972,7 @@ class Workspace(QMainWindow):
         jname = QLineEdit("Intro")
         form.addRow("Hub name", name)
         form.addRow("Folder", self._dir_row(dest, "Choose a folder for the journeys.toml"))
-        hub_id = widgets.id_field(form, "Hub field id", value="4600")
+        hub_id = widgets.id_field(form, "Hub field id")
         form.addRow("Hub art (borrow a real field)", borrow)
         r0 = form.rowCount()
         form.addRow("First journey id", jid)
@@ -5988,18 +6009,29 @@ class Workspace(QMainWindow):
         def _checked():
             return [it.text() for it in map(stories.item, range(stories.count())) if it.checkState() == Qt.CheckState.Checked]
 
+        def _suggest():
+            """Show what an empty box stands for: a World Hub's name comes from its first story, and any hub's id from its
+            name."""
+            where, called = dest.text().strip() or self._default_new_dest(), name.text().strip()
+            usual = J.hub_name_for(where, [[f] for f in _checked()]) if hub_rb.isChecked() else ""
+            free = self._free_for_hub(called or usual, where) if called or usual else "auto"
+            name.setPlaceholderText(f"{usual} (suggested)" if usual else "My Hub")
+            hub_id.setPlaceholderText("" if free is None else f"{free} (suggested)")
+
         def _look():
             """List the campaigns in the chosen folder, for a World Hub. One that was checked stays checked."""
             there, was = [], _checked()
             if hub_rb.isChecked():
                 with contextlib.suppress(OSError):
                     there = J.campaigns_below(dest.text().strip() or self._default_new_dest())
-                stories.clear()
-                for f in there:
-                    widgets.add_row(stories, f, check=Qt.CheckState.Checked if f in was else Qt.CheckState.Unchecked)
+                with QSignalBlocker(stories):          # the rows are new, not checked by anybody
+                    stories.clear()
+                    for f in there:
+                        widgets.add_row(stories, f, check=Qt.CheckState.Checked if f in was else Qt.CheckState.Unchecked)
             for rows, shown in ((some, bool(there)), (none, hub_rb.isChecked() and not there)):
                 for r in rows:
                     form.setRowVisible(r, shown)
+            _suggest()
             widgets.grow_to_fit(dlg, changed=body)
         note = widgets.prose("")
         note.setTextFormat(Qt.TextFormat.RichText)
@@ -6009,9 +6041,8 @@ class Workspace(QMainWindow):
         def _values():
             kind = "bare" if bare_rb.isChecked() else "multi" if multi_rb.isChecked() else "hub"
             return dict(
-                name=name.text().strip() or {"hub": "World Hub"}.get(kind, ""),
-                dest=dest.text().strip() or self._default_new_dest(), kind=kind,
-                hub_id=hub_id.text().strip() or 4600, borrow_bg=borrow.text().strip() or "N11_HUT",
+                name=name.text().strip(), dest=dest.text().strip() or self._default_new_dest(), kind=kind,
+                hub_id=hub_id.text().strip(), borrow_bg=borrow.text().strip() or "N11_HUT",
                 jid=jid.text().strip() or "intro", jname=jname.text().strip() or "Intro",
                 entry=entry.text().strip() or 4100,
                 scenario=scenario.text() if kind == "bare" else None,
@@ -6057,6 +6088,8 @@ class Workspace(QMainWindow):
         # a typed folder is looked into once it is typed (as New Campaign does), one picked with Browse… at once
         dest.editingFinished.connect(_look)
         dest.textChanged.connect(lambda _t: dest.hasFocus() or _look())
+        name.editingFinished.connect(_suggest)         # on leaving the box: it reads files, so not per letter
+        stories.itemChanged.connect(lambda _row: _suggest())
         _toggle()
         widgets.fit_dialog(dlg, ch=96)                 # radios already push ~680 at 100%; this floor is for the dial
         if not self._exec_and_free(dlg):               # `plan` is filled on OK, before it closes

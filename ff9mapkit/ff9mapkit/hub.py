@@ -52,6 +52,7 @@ Regenerate the hub after editing the registry (``ff9mapkit gen-hub journeys.toml
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 
@@ -98,6 +99,23 @@ def name_token(s, *, fallback="HUB") -> str:
     (``World Hub`` -> ``World_Hub``). Already-valid tokens pass through unchanged; empty -> ``fallback``."""
     t = re.sub(r"[^A-Za-z0-9_]+", "_", str(s)).strip("_")
     return t or fallback
+
+
+#: A new hub's id lies below the ids that the forked regions of an arc get (``refarc.DEFAULT_ID_BASE``), which come later.
+ID_END = 6000
+
+
+def own_id(name, taken=()) -> int:
+    """The field id of a new hub, from its ``name``: two hubs that are called differently rarely get the same one. (Two of one
+    name can't be in one game whatever their ids are: a hub's mod folder and its room's files go by the name.) It lies in
+    the upper half of a block of ids, where a campaign gets with its 51st room. One that is in ``taken`` is passed over.
+    Raises ``ValueError`` when none is left."""
+    ids = [i for i in range(_pack.CUSTOM_ID_MIN, ID_END) if i % _pack.BLOCK_SIZE >= _pack.BLOCK_SIZE // 2]
+    at = int.from_bytes(hashlib.sha1(name_token(name).upper().encode("utf-8")).digest()[:4], "big") % len(ids)
+    free = next((i for i in (*ids[at:], *ids[:at]) if i not in taken), None)
+    if free is None:
+        raise ValueError(f"no free field id for a hub in {ids[0]}–{ids[-1]}; type one yourself")
+    return free
 
 
 class HubError(ValueError):

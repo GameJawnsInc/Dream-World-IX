@@ -96,11 +96,13 @@ class _pin_live_state:
     error, not a quiet no-op)."""
 
     def __init__(self):
-        from ff9mapkit import config, health
+        from ff9mapkit import config, health, hub
         from ff9mapkit.editor import jobs
-        self.jobs, self.health, self.config = jobs, health, config
+        from ff9mapkit.workspace import shell
+        self.jobs, self.health, self.config, self.hub, self.app = jobs, health, config, hub, shell.Workspace
         self._orig = (jobs.scan_deployed_reverts, jobs.newgame_entries,
                       jobs.detect_deploy_target, health.health_report, config.resolve_mod_folder)
+        self._orig_free_for_hub = vars(shell.Workspace)["_free_for_hub"]
 
     def __enter__(self):
         real_report = self._orig[3]
@@ -124,11 +126,14 @@ class _pin_live_state:
         self.jobs.detect_deploy_target = lambda *_a, **_k: PINNED_DEPLOY_TARGET
         self.health.health_report = report
         self.config.resolve_mod_folder = lambda *_a, **_k: PINNED_MOD_FOLDER   # health + detect_game_mod read it lazily
+        # New Journey suggests an id that is free in the install and beside the hub: here the one that the name gives
+        self.app._free_for_hub = staticmethod(lambda name, _dest: self.hub.own_id(name))
         return self
 
     def __exit__(self, *exc):
         (self.jobs.scan_deployed_reverts, self.jobs.newgame_entries,
          self.jobs.detect_deploy_target, self.health.health_report, self.config.resolve_mod_folder) = self._orig
+        self.app._free_for_hub = self._orig_free_for_hub
         return False
 
 

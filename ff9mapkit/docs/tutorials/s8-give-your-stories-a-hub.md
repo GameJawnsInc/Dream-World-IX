@@ -75,10 +75,11 @@ campaign into a story in it, and gives that story a way back.
 Choose **Journey ▸ New Journey…** in the toolbar. The form opens on **World Hub — your stories start here, and the
 player can come back**. Fill in the rest:
 
-- **Hub name** — say `My Hub`. The hub's room gets a folder of that name.
+- **Hub name** — `My Hub` in this tutorial. Give a hub that you want to share a name of its own: its room and its mod
+  folder are called that, so two hubs with the same name can't be in one game.
 - **Folder** — the folder that *holds* your campaign's folder. If the campaign is in `C:\FF9Projects\mycampaign`, that
   is `C:\FF9Projects`.
-- **Hub field id** — leave `4600`, unless one of your rooms has it already.
+- **Hub field id** — leave it empty. The app takes a number that comes from the hub's name and that none of your rooms has.
 - **Hub art (borrow a real field)** — the room of the game that the hub looks like. It starts as Mognet Central.
   To borrow another one, type the name of its picture, such as `GRGR_MAP420_GR_CEN_0`. **Find…** on
   **Fields ▸ Import** lists them.

@@ -2599,17 +2599,39 @@ class NewHub(NamedTuple):
         return path
 
 
-def new_hub(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, journeys=None) -> NewHub:
+def free_hub_id(name, root, *, game=None) -> int:
+    """The field id of a new hub in the folder ``root`` whose author names none: the one its name gives
+    (:func:`ff9mapkit.hub.own_id`), or the next that no campaign below ``root`` has or gets to with its next rooms, and that
+    is not in the install at ``game`` (None = unknown). Raises ``ValueError`` when none is left."""
+    from . import deploystack
+    taken = deploystack.registered_field_ids(game) if game is not None else set()
+    for f in campaigns_below(root):
+        try:
+            plan = _campaign.load_campaign(_campaign_path(Path(root), f))
+        except (OSError, ValueError, KeyError, TypeError):       # its own check says what is wrong with it
+            continue
+        taken |= {*range(plan.id_base, plan.id_base + _pack.BLOCK_SIZE), *(m.new_id for m in plan.rows)}
+    return _hub.own_id(name, taken)
+
+
+def hub_name_for(root, stories) -> str:
+    """The name of a new hub in the folder ``root`` whose author names none: after its first story, because two hubs of one
+    name can't be in one game. ``stories`` = the campaign folders of each."""
+    first = next(iter(stories), None)
+    return f"{_story_row(Path(root), {'campaigns': first}, 0).name} Hub" if first else "World Hub"
+
+
+def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None) -> NewHub:
     """A hub for stories of your own: a ``journeys.toml`` with a ``[[journey]]`` row for each of them
     (:func:`render_story_row`) or for a slice that is installed already (:func:`render_journey_row`), and the hub itself, a
     ROOM like any other from the start. It looks like ``borrow_bg``, by default Mognet Central, the home of FF9's moogles;
-    its area and its camera follow from the picture. ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry,
-    scenario?}``; with none there are commented examples to fill (in the GUI: 'Add journey...'). Raises
-    :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
+    its area and its camera follow from the picture. ``hub_id`` = :func:`free_hub_id`; None is the one its name gives.
+    ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry, scenario?}``; with none there are commented examples to
+    fill (in the GUI: 'Add journey...'). Raises :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
     from . import refarc as _refarc
     bg, area, _field = _hub.backdrop(borrow_bg or _refarc.HUB_BORROW_BG)
-    spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=int(hub_id), area=area, borrow_bg=bg, camera=_hub.CAMERA_FILE,
-                        narrator_model=_hub.STILTZKIN_MODEL)
+    spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=_hub.own_id(hub_name) if hub_id is None else int(hub_id), area=area,
+                        borrow_bg=bg, camera=_hub.CAMERA_FILE, narrator_model=_hub.STILTZKIN_MODEL)
     room = _hub.room_file(spec.name)
     L = ["# YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
          "#  - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
