@@ -1069,7 +1069,7 @@ def test_render_deploy_playbook(tmp_path):
     assert f"--id 4500 --mod-folder {plan.hub_folder}" in book          # hub field -> the hub folder
     assert f"ff9mapkit newgame 4500 --mod-folder {plan.hub_folder}" in book   # New Game -> hub
     assert "retarget_newgame_warp.py" not in book                       # the no-op-prone retarget is gone
-    assert "FolderNames = " in book and plan.hub_folder in book         # the concrete stack line
+    assert "puts the folders into the game's mod list" in book and "FolderNames = " not in book  # nothing by hand
     assert "'Treno' [treno] -> field 4501" in book                      # bare journey noted
 
 

@@ -64,20 +64,27 @@ registry at launch (`DataPatchers.Initialize`) — the same id in two folders, o
 `BattleScene`, collides and loads a null `.eb` (the deploy-symptoms reference file has the
 diagnosis). The same stacking also causes the `.mes` text-block shadow.
 
-## Folder auto-registration
+## How a folder gets into the list
 
-Memoria auto-detects a mod folder containing a `ModDescription.xml` dropped into the FF9 root and
-auto-adds it to `Memoria.ini [Mod] FolderNames` + `Priorities` — no manual ini edit needed. Caveat,
-verbatim from memory `project-ff9-git-layout`: "auto-insert lands at an arbitrary position, so a mod
-that must OVERRIDE/shadow another still needs the right ORDER"; and "the registered entry = the
-OUTPUT FOLDER name, NOT `--mod-name`". The dev `deploy_*.py` do NOT edit `Memoria.ini` (they print
-the manual steps); the only kit writer is `ff9mapkit coop` via `coop.mod_order_updates`.
+- **By its deploy.** `ff9mapkit/modlist.py` (`switch_on`) writes both lines: new = at the top, off = back at its old
+  place, on = untouched, a journey's folders = always at the top, the hub's first. `Memoria.ini` is copied to
+  `backups/` first. The generated undo carries what was changed (`_MOD_LIST`) and takes only that back, and leaves the
+  folder in while another deploy still has something in it. A list that cannot be written never fails the deploy: it
+  ends with the lines to do by hand. A redeploy runs the last undo first, but that one keeps out of the list
+  (`$FF9MAPKIT_DEPLOYS_INTO`), so the player's order survives. Tests: `test_modlist.py`, `test_deploy_mod_list.py`.
+- **By the launcher.** When it starts, `FF9_Launcher.exe` adds every folder with a `ModDescription.xml` that neither
+  line has, switched on, at the END of the list (`UpdateModListInstalled`; a mod with a catalog priority goes higher).
+  One that `Priorities` has already stays as it is. So a folder that must override another one still needs the right
+  ORDER. The entry is the OUTPUT FOLDER's name, not `--mod-name`.
+- **By `ff9mapkit coop`**, for its own folder (`coop.mod_order_updates`).
+
+`world-*`, `summon-*`, `model-*`, the audio commands and `newgame` do not write it.
 
 ## Reordering the stack by hand (THE LAUNCHER LAW)
 
 Edit **both `[Mod] FolderNames` and `[Mod] Priorities` — same entries, same order — with the game
-AND the launcher closed.** The launcher builds its mod list in `Priorities` order and rewrites
-`FolderNames` from it at every Play click, so a `FolderNames`-only edit silently reverts (this
+AND the launcher closed.** The launcher builds its mod list in `Priorities` order when it starts and rewrites
+`FolderNames` from it then and at every change made in it, so a `FolderNames`-only edit silently reverts (this
 killed two -world reorder attempts before the 2026-07-12 root cause). `Priorities` may also list
 inactive mods — leave them where they sit. The INVARIANT that must survive any reorder:
 `FF9CustomMap-world` stays ABOVE `MoguriMain`, so the kit's composited `world_map_full_all.png`

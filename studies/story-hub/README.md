@@ -28,9 +28,10 @@ other folder, so it is not the `deploy-campaign` that both zones forbid.
 
    Or in the Workspace: open `studies/journeys.toml` and go to *Play ▸ Build & Deploy*. Select *Deploy journey to game*,
    tick *Single mod folder*, select *Wire New Game → the hub*, and press *Build / Deploy journey*.
-2. Start the game's launcher. *MODS ▸ Installed Mods* has the new folder at the end of the list. Select it and right-click
-   the up arrow, so that it stands at the top. Leave `FF9CustomMap` in the list: the battles of both bosses are only there.
-3. Start the game and choose *New Game*.
+
+   The deploy also puts the folder at the top of the game's mod list. If the game's launcher is open, close it: it would put
+   its own list back. Leave `FF9CustomMap` in the list: the battles of both bosses are only there.
+2. Restart the game and choose *New Game*.
 
 While the folder stands at the top:
 
@@ -46,9 +47,9 @@ While the folder stands at the top:
   into `FF9CustomMap` does not show, and `deploy_field.py` says so.
 - The Root Chamber (`HM_LAIR`) is this branch's version. The later one in `FF9CustomMap` stays as it is.
 
-To take it out again, untick the folder in the launcher: *New Game* and the rooms are as they were before. Only a save made
-in the hub's room does not load without it, an autosave too. To remove the folder as well, run the `revert_journey.py` that
-the deploy names in its last line.
+To take it out again, untick the folder in the launcher (*MODS ▸ Installed Mods*): *New Game* and the rooms are as they were
+before. Only a save made in the hub's room does not load without it, an autosave too. To remove the folder as well, from the
+disk and from the list, run the `revert_journey.py` that the deploy names in its last line.
 
 ## What to try, in this order
 

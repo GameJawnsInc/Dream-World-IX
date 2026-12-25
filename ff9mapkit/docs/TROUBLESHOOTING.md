@@ -260,12 +260,13 @@ the row and the rooms it leads to.
 
 ### A `Memoria.ini` `FolderNames` edit keeps reverting
 
-**Symptom.** A hand edit to `FolderNames` looks fine, then silently reverts at the next Play
-click.
+**Symptom.** A hand edit to `FolderNames` looks fine, then silently reverts the next time the
+launcher is started.
 
-**Cause.** The Memoria **Launcher** treats `[Mod] Priorities` as the **master** mod order: it
-builds its mod list in `Priorities` order and **rewrites `FolderNames` from that list at every
-Play click** (`Memoria.Launcher/MainWindow_ModManager.cs`, `LoadModSettings`/`UpdateModSettings`).
+**Cause.** The Memoria **Launcher** treats `[Mod] Priorities` as the **master** mod order: when it
+starts, it builds its mod list in `Priorities` order and **rewrites `FolderNames` from that list**
+(`Memoria.Launcher/MainWindow_ModManager.cs`, `LoadModSettings`/`UpdateModSettings`). It does so again
+whenever something is changed in it, so a launcher that was open during your edit puts its own list back.
 The stock ini comment calling `Priorities` "only a hint" is wrong.
 
 **Fix.** **Any hand edit that adds to or reorders `FolderNames` must edit BOTH keys — same
@@ -273,11 +274,19 @@ entries, same order — with the game *and* the launcher closed.** `Priorities` 
 list mods you have disabled in the launcher; leave those entries where they are. (Kit tools that
 write `Memoria.ini` follow this rule via `ff9mapkit.coop.mod_order_updates`.)
 
+For a mod folder that you deploy with the kit you don't have to: the deploy puts it in, both lines, and its
+undo takes it out again ([CLI.md](CLI.md#the-mod-list)).
+
 ---
 
 ### Changes aren't showing up in-game
 
 **Symptom.** You redeployed, but the field looks unchanged.
+
+Check first that the game loads the mod folder it went into: in the Memoria launcher, under
+**MODS ▸ Installed Mods**, the folder has to be ticked. Every deploy ticks it, but not when it was told
+`--no-mod-list` or could not write `Memoria.ini`; then the end of its output says what to do. When another
+mod folder has the same room, the one that stands higher in that list is shown.
 
 **Cause.** Most edits to the *current* field can be hot-reloaded, but some changes are only read at
 startup.
@@ -287,6 +296,8 @@ startup.
 
 **Relaunch the game** only when ~ Reload can't pick a change up:
 
+- the **first deploy into a mod folder** that the game did not load yet (the deploy switches it on in
+  the game's mod list, and says so),
 - the **first deploy of a new id** (it has to register its `DictionaryPatch.txt` line),
 - a **`BattlePatch.txt`** change (battle tuning / per-encounter BGM),
 - **start-state CSVs** or **`TextPatch.txt`** item names (read at startup / New Game),

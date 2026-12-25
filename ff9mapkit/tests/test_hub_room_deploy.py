@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from ff9mapkit import config, deploy, deployfield, journey
+from ff9mapkit import config, coop, deploy, deployfield, journey
 from ff9mapkit.cli import main
 
 from .test_home_hub import KEEPER, MENU, OLD_ROW, _own_hub, _room
@@ -34,7 +34,17 @@ def _swap(path):
 
 
 def _load(game, *folders):
-    (game / "Memoria.ini").write_text("[Mod]\nFolderNames = " + ", ".join(f'"{f}"' for f in folders) + "\n", encoding="utf-8")
+    """The game's mod list, in both lines, as the launcher writes them."""
+    names = ", ".join(f'"{f}"' for f in folders)
+    (game / "Memoria.ini").write_text(f"[Mod]\nFolderNames = {names}\nPriorities = {names}\n", encoding="utf-8")
+
+
+def _listed(game) -> list:
+    """Its folders, and that both lines say the same."""
+    text = (game / "Memoria.ini").read_text(encoding="utf-8")
+    on, every = coop.read_folder_names(text), coop._mod_names(coop.read_mod_line(text, "Priorities") or "")
+    assert [f for f in every if f in on] == on
+    return on
 
 
 @pytest.fixture

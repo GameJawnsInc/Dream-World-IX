@@ -19,6 +19,7 @@ What the merge does that ``build_mod``'s wholesale output cannot (studies/deploy
   * recompiles the live Scripts DLL when a live-owned Overload feature would otherwise be dropped;
   * holds the FOLDER lock across the whole live-mutation section (a wholesale installer cannot hold a sidecar
     inside a tree it deletes), and aborts loudly on any lock timeout -- proceeding unlocked is the one wrong answer;
+  * switches the folder on in the game's mod list when it is not (:mod:`modlist`), and off again in the undo;
   * warns on the live-stack hazards (text-block shadow, GLOBAL EventDB id collision, 3DModel id collision,
     highest-wins CSV shadow) without ever failing the deploy over a broken guard.
 
@@ -39,6 +40,7 @@ from pathlib import Path
 from . import build as B
 from . import deploybackup as _bkp
 from . import hubroom
+from . import modlist as _modlist
 from . import pack as _pack
 from . import reverttmpl as _revert
 from . import stamp as _stamp
@@ -177,11 +179,12 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
             f"the whole campaign brings them."]
 
 
-def _not_shown(game, MOD_FOLDER, FID, name) -> str:
-    """Why this deploy changes nothing on the screen, and what does; ``""`` when it does."""
+def _not_shown(game, MOD_FOLDER, FID, name, order=None) -> str:
+    """Why this deploy changes nothing on the screen, and what does; ``""`` when it does. ``order`` = the mod list as the
+    deploy will leave it, None = as it is."""
     from .deploystack import shown_instead
-    same = shown_instead(game, MOD_FOLDER, FID, name)
-    if same is None or same.relation != "shadows_us":      # a folder that is not in the list yet: said another way
+    same = shown_instead(game, MOD_FOLDER, FID, name, order)
+    if same is None or same.relation != "shadows_us":      # a folder that is not in the list: said another way
         return ""
     over = same.other_folder
     return (f"'{over}' has {name} too and stands above '{MOD_FOLDER}' in Memoria.ini, so the game uses the copy in "
@@ -208,7 +211,8 @@ def _folder(mod_folder, toml, FID, name, game) -> tuple:
             f"note: the game shows {name} from '{there}', so that is where this goes. In '{folder}' it would not show.")
 
 
-def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text_block=None, game=None) -> dict:
+def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text_block=None, game=None,
+                     no_mod_list=False) -> dict:
     """The DRY RUN of :func:`deploy_field_at_id`: band-check the slot, lint the field, and print what a deploy
     would do. Builds nothing and touches nothing. Returns ``{"ok", "rc", "field_id", "name", "mod_folder"}``
     (``rc`` 2 on a bad slot id or a lint ERROR -- the same structural errors the build would refuse)."""
@@ -242,11 +246,13 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
     except B.BuildError as e:
         print(f"error: {e}", file=sys.stderr)
         return report
-    prior, hidden = None, ""
+    prior, hidden, listed = None, "", []
     try:
         where = find_game_path(game)
         prior = _revert.find_prior_revert(reverts_dir, FID, where, **_stays(FID, slot_name, mod_folder))
-        hidden = "" if hub.other else _not_shown(where, mod_folder, FID, slot_name)
+        mods = _modlist.plan(where, [mod_folder], leave=no_mod_list)
+        listed = _modlist.told(mods, done=False) if mods.changes or mods.problem else []
+        hidden = "" if hub.other else _not_shown(where, mod_folder, FID, slot_name, list(mods.after.names))
         where = str(where / mod_folder)
     except Exception:                                  # noqa: BLE001 -- a dry run reports it, the deploy refuses
         where = "(game install not found -- the deploy will refuse)"
@@ -255,7 +261,8 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
     if slot_name != own_name or FID != own_id:
         print(f"  a TEST copy: the build is forced to id {FID} + name {slot_name} in memory (the field.toml is "
               f"untouched). Pass --name {own_name} --id {own_id} to deploy under its own identity.")
-    for line in [*([moved] if moved else []), *said, *([f"warning: this change would not show: {hidden}"] if hidden else [])]:
+    for line in [*([moved] if moved else []), *said, *listed,
+                 *([f"warning: this change would not show: {hidden}"] if hidden else [])]:
         print(f"  {line}")
     print(f"  text block: {proj.text_block}{'  (overridden)' if text_block is not None else ''}")
     print(f"  prior deploy of field {FID}: "
@@ -276,7 +283,7 @@ def _stays(FID, name, MOD_FOLDER) -> dict:
 
 
 def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, name=None, text_block=None,
-                       game=None, kit=None, checkout=None) -> dict:
+                       game=None, kit=None, checkout=None, no_mod_list=False) -> dict:
     """Build ``toml`` and deploy it reversibly at ``field_id`` into the SHARED mod folder ``<game>/<mod_folder>``
     (``None`` = nobody named one: see :func:`_folder`).
 
@@ -286,6 +293,7 @@ def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, 
     ``revert_deploy_<id>.py`` (+ ``revert_deploy.py``, the latest) -- and is where this id's PRIOR revert is looked
     up and run first. ``kit`` is the directory the generated revert imports ff9mapkit from (default: the one this
     package lives in); ``checkout`` names the acting checkout in the deploy ledger (``None`` on an installed copy).
+    ``no_mod_list`` = keep out of the game's mod list, which the deploy otherwise puts its folder into.
 
     Returns a report dict: ``rc`` (0 deployed, 2 stopped -- the reason is on stderr), ``ok``, ``field_id``,
     ``name``, ``fbg``, ``text_block``, ``mod_folder``, ``revert`` (the per-id script, once written)."""
@@ -295,7 +303,7 @@ def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, 
         try:
             _deploy(stack, report, Path(toml), field_id=field_id, name=name, MOD_FOLDER=mod_folder,
                     text_block_override=text_block, game=game, BK=Path(backups_dir), OUT=Path(reverts_dir),
-                    KIT=str(kit if kit is not None else DEFAULT_KIT), checkout=checkout)
+                    KIT=str(kit if kit is not None else DEFAULT_KIT), checkout=checkout, no_mod_list=no_mod_list)
         except DeployAbort:
             report.update(ok=False, rc=2)
         except B.BuildError as e:                  # the build refused the field: say why, as one error: line
@@ -305,7 +313,8 @@ def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, 
     return report
 
 
-def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_override, game, BK, OUT, KIT, checkout):
+def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_override, game, BK, OUT, KIT, checkout,
+            no_mod_list=False):
     # Band-check the slot BEFORE anything else (check_slot): build.validate would refuse a bad id too, but this
     # fails first, with nothing built and nothing live touched. Only the load precedes it -- the one lawful
     # real-band slot (in place on the fork's own donor) is read off the field.toml.
@@ -408,6 +417,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # Only a revert that acts on THIS game folder: the reverts dir is shared, and running another folder's undo
     # edits an install this deploy was not pointed at. Nor one of this very room in another mod folder: it stays there.
     prior = _revert.claim_prior_revert(OUT, FID, GAME, **_stays(FID, name, MOD_FOLDER))
+    listed_before = None if prior is None else _modlist.record_in(prior, MOD_FOLDER)
     if prior is not None:
         _flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0   # no console flash when called by the GUI
         # A revert pins the kit of the checkout that deployed it. Scripts written before reverttmpl learned its
@@ -419,6 +429,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         # A script with no recorded folder looks the install up when it runs, and the claim above judged it to be
         # THIS one's: an $FF9_GAME_PATH naming another install (under an explicit --game) must not redirect it.
         _env["FF9_GAME_PATH"] = str(GAME)
+        _env[_modlist.AGAIN] = str(MOD_FOLDER)         # this folder stays in the game's mod list, where it is
         _pr = subprocess.run([sys.executable, str(prior)], creationflags=_flags, env=_env)
         if _pr.returncode:
             _abort(f"!! the prelude revert FAILED (exit {_pr.returncode}): {prior}\n"
@@ -466,6 +477,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
                f"this deploy once the other operation finishes.")
     # bootstrap a fresh per-worktree mod folder: give it a ModDescription.xml (so Memoria's Mod Manager
     # recognizes it) and an empty DictionaryPatch.txt (so the backup/read steps below have a file).
+    fresh_folder = _modlist.nothing_in(live.root)
     live.root.mkdir(parents=True, exist_ok=True)
     if not live.mod_description.exists():
         live.mod_description.write_text(
@@ -1062,6 +1074,13 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     from . import deploylog as _dlog
     _dlog.record(GAME, _dlog.DEPLOYED, FID, MOD_FOLDER, checkout=checkout, note=f"{name} <- {TOML.name}")
 
+    # The game's mod list, before the guards below, which read it. A redeploy finds its folder there and changes nothing:
+    # its undo then takes back what the deploy before it had done, whose own undo is gone.
+    listed = _modlist.switch_on(GAME, [MOD_FOLDER], leave=no_mod_list, backups_dir=BK, stamp=STAMP)
+    if listed.changes:
+        print("\n".join([*_modlist.told(listed), _modlist.RESTART]))
+    unlist = _modlist.undo_code(_modlist.record(listed, GAME, shared=True, fresh=fresh_folder) or listed_before, GAME, BK)
+
     # The generated revert script is authored by ff9mapkit.reverttmpl.build_revert_script (extracted so it is
     # unit-testable): every DATA value below is injected as a repr() literal, so a path/name can never break -- let
     # alone inject into -- the generated script; the *_revert_code fragments are trusted generated code spliced in
@@ -1072,7 +1091,7 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
         mint_ids=mint_ids, mint_anim_keys=mint_anim_keys, mes_blocks=message_blocks, mes_fresh=mes_fresh,
         scene_kept=scene_kept, built=(_stamp.read(live.root) or {}).get("built_utc"),
         csv_revert_code=csv_revert_code, bp_revert_code=bp_revert_code,
-        tp_revert_code=tp_revert_code, fork_revert_code=fork_revert_code)
+        tp_revert_code=tp_revert_code, fork_revert_code=fork_revert_code) + unlist
     (OUT / f"revert_deploy_{FID}.py").write_text(revert, encoding="utf-8", newline="\n")    # per-id revert
     (OUT / "revert_deploy.py").write_text(revert, encoding="utf-8", newline="\n")            # generic = latest deploy
     report["revert"] = OUT / f"revert_deploy_{FID}.py"
@@ -1157,6 +1176,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     except Exception as _ge:
         print(f"  (csv-shadow guard unavailable -- fix it, the shadow is now UNCHECKED: {_ge})")
 
+    if listed.problem:
+        print("\n" + "\n   ".join(_modlist.by_hand(listed)))
     print(f"\n=== Reach it in-game: ~ -> debug menu -> Warp to field {FID} "
           f"(or New Game, if the auto-warp targets {FID}). ===")
     report.update(ok=True, rc=0)

@@ -396,7 +396,10 @@ def test_generated_battle_revert_takes_the_folder_lock_and_still_compiles():
     """revert_battle_<BBG>.py is assembled by string concatenation in tools/deploy_battle.py -- evaluate
     the REAL write_text argument out of the script's AST (with the deploy-time names bound, both with and
     without a spliced BattlePatch fragment) and require: it compiles, the folder lock is entered before
-    the CREATED/OVERWRITTEN mutations, and it closes after the fragment splice point."""
+    the CREATED/OVERWRITTEN mutations, and it closes after the fragment splice point -- and before the game's mod
+    list, which asks what is left in the folder."""
+    from ff9mapkit import modlist
+    unlist = modlist.undo_code({"before": ((), None), "after": (("M",), None), "was": {"M": "new"}, "shared": {}}, "g", "bk")
     tree = ast.parse(_BATTLE_SRC)
     args = [n.args[0] for n in ast.walk(tree) if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute) and n.func.attr == "write_text"
@@ -419,7 +422,7 @@ def test_generated_battle_revert_takes_the_folder_lock_and_still_compiles():
              '\n        _dc = []')
     for bp in ("", frag):
         for dp in ("", dfrag):
-            env = {"KIT": "k", "live_root": pathlib.Path("L"), "bk_dir": pathlib.Path("B"),
+            env = {"KIT": "k", "live_root": pathlib.Path("L"), "bk_dir": pathlib.Path("B"), "unlist": bp and unlist,
                    "created": ["a"], "overwritten": ["b"], "bp_revert_code": bp, "dp_revert_code": dp,
                    "BBG": "BBG_TEST", "BK": pathlib.Path("bk"), "STAMP": "s"}
             src = eval(code, env)  # noqa: S307 -- evaluating our own source's literal
@@ -427,6 +430,8 @@ def test_generated_battle_revert_takes_the_folder_lock_and_still_compiles():
             i_enter = src.index("_fl.enter_context(locked_mod_folder(LIVE))")
             assert i_enter < src.index("for rel in CREATED:"), "lock before the first mutation"
             assert src.index("if b.exists()") < src.index("_fl.close()"), "release after the last mutation"
+            if bp:
+                assert src.index("_fl.close()") < src.index("_modlist.undo("), "the list once the folder is free"
             if dp:
                 assert src.index("_dpl = LIVE") < src.index("_fl.close()"), "the DictionaryPatch undo is locked"
 

@@ -96,9 +96,8 @@ A plain `--apply` leaves New Game alone:
 - `--newgame hub` starts New Game in the hub.
 - `--newgame entry` skips the hub and starts in the story itself. It works only when the file has a single journey.
 
-The deploy ends with two lines for `Memoria.ini`: its folders at the top of the mod list, the hub's first, and the mods
-that you have in the list below them. With the game and the launcher closed, copy both over the lines of the same name
-under `[Mod]`. The launcher rewrites `FolderNames` from `Priorities`, so it takes both. Then relaunch the game.
+The deploy also puts its folders at the top of the game's mod list, the hub's first. The mods that you have in the list
+stay in it, below them. Then relaunch the game, because it reads the list only when it starts.
 
 To put everything into one mod folder, add `--single-folder`, with a folder name after it if you want to choose one.
 

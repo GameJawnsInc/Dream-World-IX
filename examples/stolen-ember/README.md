@@ -43,10 +43,9 @@ ff9mapkit deploy-campaign examples/stolen-ember/campaign.toml --apply
   pointed at before), and it **promotes the entry field's start-state CSVs** to your highest-priority mod
   folder (`--no-promote-csv` to skip). It writes a revert script and prints its path.
 
-`FF9CustomMap-story` must be in `Memoria.ini [Mod] FolderNames`, or the game never reads its
-registrations. Deploy does not edit `Memoria.ini`; Memoria normally picks a new folder up on launch. If it
-does not, add it to `FolderNames` **and** `[Mod] Priorities` in the same order, with the game and launcher
-closed (the launcher rewrites `FolderNames` from `Priorities`).
+The game reads a mod folder only when it is in its mod list (`Memoria.ini`, `[Mod]`). The deploy puts
+`FF9CustomMap-story` there, at the top, and the revert script takes it out again. `--no-mod-list` leaves the
+list alone.
 
 ## Play it
 

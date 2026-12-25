@@ -372,7 +372,7 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
             flag_base=args.flag_base, text_block_base=args.text_block_base,
             no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
             out_dist=args.out_dist, allow_reflow=args.reflow_flags,
-            allow_link_wipe=getattr(args, 'allow_link_wipe', False),
+            allow_link_wipe=getattr(args, 'allow_link_wipe', False), no_mod_list=args.no_mod_list,
             backups_dir=provision.deploy_backups_dir(),
             reverts_dir=provision.deploy_reverts_dir())
     except DeployError as e:
@@ -403,7 +403,7 @@ def _cmd_deploy(args: argparse.Namespace) -> int:
             args.field, game=getattr(args, "game", None), mod_folder=getattr(args, "mod_folder", None),
             apply=args.apply, allow_name_collision=args.allow_name_collision,
             allow_id_collision=args.allow_id_collision, allow_drop=args.allow_drop,
-            out_dist=args.out_dist, backups_dir=provision.deploy_backups_dir(),
+            out_dist=args.out_dist, no_mod_list=args.no_mod_list, backups_dir=provision.deploy_backups_dir(),
             reverts_dir=provision.deploy_reverts_dir())
     except DeployError as e:
         print(str(e), file=sys.stderr)
@@ -432,11 +432,12 @@ def _cmd_deploy_at_id(args: argparse.Namespace) -> int:
         if not args.apply:
             return deployfield.plan_field_at_id(args.field, field_id=args.field_id, mod_folder=folder,
                                                 reverts_dir=reverts_dir, name=args.slot_name,
-                                                text_block=args.text_block, game=game)["rc"]
+                                                text_block=args.text_block, game=game,
+                                                no_mod_list=args.no_mod_list)["rc"]
         return deployfield.deploy_field_at_id(args.field, field_id=args.field_id, mod_folder=folder,
                                               name=args.slot_name, text_block=args.text_block, game=game,
                                               backups_dir=backups_dir, reverts_dir=reverts_dir,
-                                              checkout=checkout)["rc"]
+                                              checkout=checkout, no_mod_list=args.no_mod_list)["rc"]
     except (BuildError, ConfigError, OSError, ValueError) as e:
         print(f"deploy failed: {e}", file=sys.stderr)
         return 2
@@ -450,7 +451,7 @@ def _cmd_deploy_journey(args: argparse.Namespace) -> int:
     report = deploy.deploy_journey(
         args.journeys, apply=args.apply, newgame=args.newgame, apply_links=args.apply_links,
         single_folder=args.single_folder, allow_collision=args.allow_collision, hub_out=args.hub_out,
-        allow_reflow=args.reflow_flags,
+        allow_reflow=args.reflow_flags, no_mod_list=args.no_mod_list,
         backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
     return report["rc"]
 
@@ -2458,9 +2459,8 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
     if info.get("newgame"):
         print(f"  New Game entry -> field {info['newgame']['target']} (field 70's opening, shadowed in "
               f"{len(info['newgame']['files'])} languages): a zip of this folder starts New Game in your campaign")
-    print(f"Next: add '{plan.mod_folder}' to Memoria.ini [Mod] FolderNames AND Priorities (same order; "
-          f"the launcher rewrites FolderNames from Priorities) + relaunch. To install it: "
-          f"ff9mapkit deploy-campaign {args.campaign} --apply  (it replaces '{plan.mod_folder}' wholesale)")
+    print(f"Next: ff9mapkit deploy-campaign {args.campaign} --apply  (puts it into your game: it replaces the mod folder "
+          f"'{plan.mod_folder}' wholesale and switches it on in the game's mod list)")
     return 0
 
 
@@ -4831,6 +4831,7 @@ def _cmd_battle_deploy(args: argparse.Namespace) -> int:
     try:
         deploy_battle(args.battle, mod_folder=config.resolve_mod_folder(args.mod_folder),
                       trigger_field=args.trigger_field, game=getattr(args, "game", None),
+                      no_mod_list=args.no_mod_list,
                       backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
     except BattleDeployError as e:
         print(str(e), file=sys.stderr)
@@ -10711,6 +10712,7 @@ def _not_yet(phase: str):
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from . import modlist
     from .world import handles as handles_table
     from .world.args import PairArg as _PairArg         # a placement flag reads "X,Z" or "X Z" (world/args.py)
     p = argparse.ArgumentParser(
@@ -12033,6 +12035,7 @@ def build_parser() -> argparse.ArgumentParser:
     bdp.add_argument("--trigger-field", type=int, default=None, metavar="N",
                      help="also repoint deployed field N's random encounter at the minted scene (reversible)")
     bdp.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")
+    modlist.add_flag(bdp)
     bdp.set_defaults(func=_cmd_battle_deploy)
 
     bl = sub.add_parser("battle-list",
@@ -13514,7 +13517,7 @@ def build_parser() -> argparse.ArgumentParser:
                               "relaunch to apply. NOTE: the override must sit ABOVE any "
                               "folder shipping its own map PNG (e.g. MoguriMain) in Memoria.ini FolderNames "
                               "AND Priorities (edit BOTH, same order -- the launcher rewrites FolderNames "
-                              "from Priorities at every Play click).")
+                              "from Priorities when it starts).")
     wmm.add_argument("--mod-folder", required=True,
                      help="the FolderNames mod folder whose WorldMap terrain to draw + where the PNG lands")
     wmm.add_argument("--disc", type=int, default=1, help="world disc (default 1)")
@@ -14169,6 +14172,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "shared folder with --id instead.")
     dpf.add_argument("--game", default=argparse.SUPPRESS, help="game install path (default: auto-detect)")
     dpf.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
+    modlist.add_flag(dpf)
     dpf.set_defaults(func=_cmd_deploy)
 
     dca = sub.add_parser("deploy-campaign",
@@ -14203,6 +14207,7 @@ def build_parser() -> argparse.ArgumentParser:
     dca.add_argument("--allow-link-wipe", action="store_true", dest="allow_link_wipe",
                      help="install even though this folder carries journey link patches a "
                           "wholesale replace will revert (re-run deploy-journey to restore)")
+    modlist.add_flag(dca)
     dca.set_defaults(func=_cmd_deploy_campaign)
 
     dje = sub.add_parser("deploy-journey",
@@ -14233,6 +14238,7 @@ def build_parser() -> argparse.ArgumentParser:
                           "ids or names, or stands above it with the same rooms")
     dje.add_argument("--hub-out", dest="hub_out", default=None,
                      help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
+    modlist.add_flag(dje)
     dje.set_defaults(func=_cmd_deploy_journey)
 
     ng = sub.add_parser("newgame",

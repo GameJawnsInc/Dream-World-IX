@@ -15,10 +15,10 @@ and writes a revert script.
 --trigger-field N: also repoint field N's deployed encounter (SetRandomBattles) at the minted scene_id so
 you can immediately fight it (reversible). The field must already be deployed with an encounter.
 
-A pure FBX/texture override needs NO relaunch. A MINT (new BattleScene id) or a BattlePatch line needs ONE
-relaunch (DictionaryPatch/BattlePatch load at launch).
+A pure FBX/texture override needs NO relaunch. A MINT (new BattleScene id), a BattlePatch line, or a mod folder that
+the deploy switches on in the game's mod list needs ONE relaunch (the game reads all three only when it starts).
 
-Usage:  py tools/deploy_battle.py <battle.toml> [--mod-folder NAME] [--trigger-field N]
+Usage:  py tools/deploy_battle.py <battle.toml> [--mod-folder NAME] [--trigger-field N] [--no-mod-list]
 """
 import argparse
 import os
@@ -30,6 +30,7 @@ KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ff9mapkit")
 sys.path.insert(0, KIT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tools/ -- for repo_root
 from repo_root import main_repo_root  # noqa: E402
+from ff9mapkit import modlist  # noqa: E402
 from ff9mapkit.battle.deploy import BattleDeployError, deploy_battle  # noqa: E402
 
 # TWO roots, deliberately distinct (the same split as tools/deploy_field.py): REPO is the RUNNING checkout
@@ -69,10 +70,12 @@ _ap.add_argument("--mod-folder", dest="mod_folder", default=_mod_folder_default(
                  help="Memoria mod folder to deploy into (default from .ff9deploy.toml / FF9CustomMap)")
 _ap.add_argument("--trigger-field", type=int, default=None, metavar="N",
                  help="repoint field N's deployed encounter at the minted scene_id (reversible)")
+modlist.add_flag(_ap)
 _args = _ap.parse_args()
 
 try:
     deploy_battle(_args.battle, mod_folder=_args.mod_folder, trigger_field=_args.trigger_field,
+                  no_mod_list=_args.no_mod_list,
                   backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")
 except BattleDeployError as _e:
     print(str(_e), file=sys.stderr)

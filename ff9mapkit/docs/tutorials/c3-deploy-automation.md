@@ -43,6 +43,8 @@ press **F9**.
      one you give with `--name`. Your `field.toml` is not changed.
    - undoes the slot's previous deploy.
    - adds only this field to the mod folder. Other fields there stay registered.
+   - switches the mod folder on in the game's mod list, if it is off or not in it yet
+     ([the mod list](../CLI.md#the-mod-list)).
    - backs up the files it changes and writes `revert_deploy_<id>.py`, which undoes this deploy.
 
    The mod folder is the first of these that is set: `--mod-folder`, `$FF9_MOD_FOLDER`, a
@@ -71,6 +73,7 @@ press **F9**.
 
 **Reload field** does not pick these up, so relaunch after:
 
+- the first deploy into a mod folder that the game did not load yet. The deploy says so.
 - the first deploy of a new field id, or the first time a fork replaces its real room in place
 - a change to `BattlePatch.txt` (battle tuning, battle music per encounter)
 - a change to items, equipment, shops or character stats, or to item names in `TextPatch.txt`
@@ -108,7 +111,8 @@ back an earlier version of your field. For that, undo the edit in `field.toml` a
 A campaign is a set of connected fields. A journey is one or more campaigns behind a selection menu.
 `ff9mapkit deploy-campaign <campaign.toml>` and `ff9mapkit deploy-journey <journeys.toml>` install
 them. Both only print the plan until you add `--apply`, and both need a relaunch afterwards. Each
-campaign deploy replaces everything in the campaign's mod folder.
+campaign deploy replaces everything in the campaign's mod folder. Both switch their mod folders on in the
+game's mod list too; a journey's always go to the top.
 
 `deploy-campaign` also makes New Game start in the campaign's entry field (`--no-warp` skips that).
 `deploy-journey` changes New Game only with `--newgame hub` or `--newgame entry`.
@@ -127,7 +131,7 @@ This route works without the engine bundle, but you relaunch the game after ever
 1. Build the mod with `ff9mapkit build … --mod-name MyMod`.
 2. Copy the mod folder into the game install.
 3. Add its name to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the same
-   order. The launcher rewrites `FolderNames` from `Priorities` each time you click Play.
+   order. The launcher rewrites `FolderNames` from `Priorities` each time it starts.
 4. Launch the game.
 
 [Tutorial 01 §4–5](01-first-fork.md#4-lint-build-install) walks through it.

@@ -29,7 +29,7 @@ Grounded against the live codebase (citations inline) and a **live byte-trace of
   a per-checkout mod folder + a **dev/test scratch band** (`pack.py` 30000–32767):
   single-field test slot **30003** (after master 30000 / -bb 30001 / -ih 30002), campaign dev block **30100** (Ice Cavern → 30100–30112).
   Pinned in `.ff9deploy.toml`. A *shipped* campaign would instead claim a `pack.suggest_base` block in the 4000–9899 content band; dev/test
-  campaigns stay in scratch. (Memoria.ini `FolderNames` + the mod folder are added at deploy time, P4 — everything through P3 is offline.)
+  campaigns stay in scratch. (The mod folder and its entry in Memoria.ini `FolderNames` are added at deploy time, P4 — everything through P3 is offline.)
   Worked-example ids below say 6000–6012 (pre-band illustration); the default base is now `.ff9deploy.toml`'s `campaign_id_base`, else 6000.
 - **Edge taxonomy (byte-survey, ~50 real fields):** walk-in gateways are only ~59% of connectivity; **~41% is SCRIPTED** teleport warps
   (cutscene/post-battle/auto-on-entry), all with literal targets. `WorldMap` (0xB6) operands are overworld LOCATION ids (9000-9012), **not
@@ -422,7 +422,7 @@ Target folder: `--mod-folder` when you type it (before or after the verb), other
 
 ### 5.4 Worktree / FolderNames / distinct-id constraints
 
-- The campaign deploys into ONE `mod_folder` pinned by `.ff9deploy.toml` and listed in `Memoria.ini [Mod] FolderNames`; a new folder isn't read until added there and the game relaunches. A hand add/reorder must edit `Priorities` to the same order too — the launcher rewrites `FolderNames` from `Priorities` at every Play click.
+- The campaign deploys into ONE `mod_folder` pinned by `.ff9deploy.toml` and listed in `Memoria.ini [Mod] FolderNames`. The deploy adds a new folder there, at the top, and the game reads it after a relaunch ([CLI.md](CLI.md#the-mod-list)). A hand reorder must edit `Priorities` to the same order too — the launcher rewrites `FolderNames` from `Priorities` each time it starts.
 - All N ids must be ≥4000 and **globally distinct** across every stacked folder (EventDB is a merged dict).
 - **First deploy of each NEW id needs one relaunch** to register its DictionaryPatch line; ~ Reload/Warp only work once registered. `deploy-all` should detect all-new ids and tell the user to relaunch once; subsequent edits use the debug menu.
 - **[open]** Whether `deploy-all` also handles minted BATTLE scenes (the encounter `scene` ids 22/27/28/29 in the trace are *real existing* battle scenes referenced through the BattlePatch merge — no minting needed; minted battle scenes are a separate `deploy_battle.py` path, deferred to a later version).
@@ -472,10 +472,11 @@ ff9mapkit deploy-campaign campaign/ice/campaign.toml --entry IC_ENT --apply
      # an unknown --entry name is refused with the member list
    -> ONE snapshot of FF9CustomMap-ice, then a wholesale replace with the built dist:
       13x EVT (7 langs) + 13 member scenes + .mes; DictionaryPatch = the 13 lines;
-      New Game: field-70 override -> Field(4100); revert_campaign.py written.
+      New Game: field-70 override -> Field(4100); FF9CustomMap-ice at the top of the
+      game's mod list (Memoria.ini); revert_campaign.py written.
       NEW ids 4100..4112 -> RELAUNCH once to register.
 
-# 6. Add FF9CustomMap-ice to Memoria.ini [Mod] FolderNames + Priorities (same order), RELAUNCH.
+# 6. RELAUNCH.
 #    New Game -> field-70 opening override -> IC_ENT (4100, entrance 0)
 #    -> walk the cavern: 4100->4101->...->4105 (IC_MEN, save) ->4107 (IC_STA, branch)
 #    ->4109->4110->4111->4112; encounters fire on the 7 screens that have them

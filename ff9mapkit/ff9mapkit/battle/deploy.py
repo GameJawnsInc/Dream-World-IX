@@ -13,8 +13,9 @@ revert script.
 ``trigger_field``: also repoint that field's deployed encounter (SetRandomBattles) at the minted scene_id
 so you can immediately fight it (reversible). The field must already be deployed with an encounter.
 
-A pure FBX/texture override needs NO relaunch. A MINT (new BattleScene id) or a BattlePatch line needs ONE
-relaunch (DictionaryPatch/BattlePatch load at launch).
+A pure FBX/texture override needs NO relaunch. A MINT (new BattleScene id), a BattlePatch line, or a mod folder
+that this deploy puts into the game's mod list (:mod:`ff9mapkit.modlist`) needs ONE relaunch: the game reads all
+three only when it starts.
 
 The body is ONE linear function on purpose, in the order the old script ran: the lock-discipline fences
 (test_folder_lock, test_patchfile_locks, test_deploy_field_script) read its source and pin that the folder
@@ -52,15 +53,17 @@ def _repoint_encounter(eb: bytes, new_id: int) -> bytes:
 
 
 def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_field: int | None = None,
-                  game=None) -> dict:
+                  game=None, no_mod_list: bool = False) -> dict:
     """Build ``battle`` (a battle.toml path) and deploy it reversibly into ``<game>/<mod_folder>``.
 
     ``backups_dir`` holds the pre-deploy copies, ``reverts_dir`` the ``revert_battle_<BBG>.py`` it writes (both
-    created if missing). The report goes to stdout. Returns ``{"bbg", "scene_id", "revert", "relaunch",
-    "created", "overwritten"}``; raises :class:`BattleDeployError` when it stops on purpose."""
+    created if missing). ``no_mod_list`` = keep out of the game's mod list. The report goes to stdout. Returns
+    ``{"bbg", "scene_id", "revert", "relaunch", "created", "overwritten"}``; raises :class:`BattleDeployError` when it
+    stops on purpose."""
     from ..config import LANGS, ModLayout, find_game_path
     from ..battle.build import BattleProject, build_battle_mod
     from ..fsutil import FileLockTimeout, atomic_write_text, locked_mod_folder, locked_sidecar
+    from .. import modlist
     from . import battlepatch as _bp
 
     proj = BattleProject.load(battle)
@@ -119,6 +122,7 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
                                                         f"!! NOT deploying. Nothing was touched.") from None
                             break
 
+        fresh_folder = modlist.nothing_in(live_root)
         live_root.mkdir(parents=True, exist_ok=True)
         bk_dir = BK / f"battle_predeploy.{STAMP}"     # holds the pre-deploy copy of any file we overwrite
 
@@ -256,6 +260,13 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
         _folder_lock.close()
         shutil.rmtree(tmp, ignore_errors=True)
 
+    listed = modlist.switch_on(live_root.parent, [MOD], leave=no_mod_list, backups_dir=BK, stamp=STAMP)
+    if listed.changes:
+        relaunch = True
+        print("\n".join(modlist.told(listed)))
+    unlist = modlist.undo_code(modlist.record(listed, live_root.parent, shared=True, fresh=fresh_folder),
+                               live_root.parent, BK)
+
     # revert script: delete created files, restore overwritten (incl. any trigger-field ebs) from the backup
     revert = OUT / f"revert_battle_{BBG}.py"
     revert.write_text(
@@ -275,7 +286,7 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
         "    b = BK/rel\n"
         "    if b.exists(): shutil.copyfile(b, LIVE/rel)\n"
         + dp_revert_code + bp_revert_code +
-        "\n_fl.close()"
+        "\n_fl.close()\n" + unlist +
         f"\nprint('reverted battle deploy for {BBG}"
         f"{' (incl. its DictionaryPatch lines)' if dp_revert_code else ''}"
         f"{' (incl. its BattlePatch block)' if bp_revert_code else ''}; relaunch FF9.')\n",
@@ -318,8 +329,10 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
         print(f"  (3DModel-id guard unavailable -- fix it, model-id collisions are now UNCHECKED: {_ge})")
 
     print(f"revert: py {revert}")
-    print("Relaunch the game (DictionaryPatch/BattlePatch load at launch)." if relaunch
-          else "No relaunch needed (the FBX + textures are read at battle start).")
+    if listed.problem:
+        print("\n".join(modlist.by_hand(listed)))
+    print("Relaunch the game (it reads its mod list, DictionaryPatch and BattlePatch only when it starts)."
+          if relaunch or listed.problem else "No relaunch needed (the FBX + textures are read at battle start).")
     if proj.is_mint and trigger_field is None:
         print(f"Trigger: set a field's [encounter] scene = {proj.scene_id}, or re-run with --trigger-field N.")
     return {"bbg": BBG, "scene_id": proj.scene_id if proj.is_mint else None, "revert": revert,

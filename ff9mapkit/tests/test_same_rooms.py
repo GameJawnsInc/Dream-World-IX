@@ -3,7 +3,8 @@
 A zone's rooms go one by one into the folder that everybody shares. When the zone becomes a story of a hub, the journey's
 deploy puts the same rooms into a folder of its own. The game takes the copy that stands higher in its list, so nothing is
 torn; but the deploy stopped at every one of them as a collision, and its advice was to take the shared folder out of the
-list, with everybody's work and the battles in it.
+list, with everybody's work and the battles in it. Later it went in, and left it to the player to put its folders above the
+shared one. It does that itself now (test_modlist.py has the list's own tests).
 
 The installs are real ones into a made-up game folder; only the scripts are stood in for."""
 from __future__ import annotations
@@ -17,7 +18,7 @@ from ff9mapkit.deploystack import (check_id_collisions, check_name_collisions, d
                                    same_rooms_hide_us, same_rooms_note)
 
 from .test_home_hub import _room
-from .test_hub_room_deploy import HUB, SHARED, _files, _load, _project
+from .test_hub_room_deploy import HUB, SHARED, _files, _listed, _load, _project
 from .test_journey_doors import _game
 from .test_newgame import _opening
 from .test_startcard import HUB_ID, ROWS
@@ -98,49 +99,10 @@ def test_the_note_says_which_copy_shows_and_what_to_keep(tmp_path):
     assert same_rooms_note([], "Us") is None
 
 
-# ---------------------------------------------------------------- the folders at the top of the game's list
-def _ini(game, *folders, priorities=True):
-    names = ", ".join(f'"{f}"' for f in folders)
-    game.mkdir(exist_ok=True)
-    (game / "Memoria.ini").write_text(f"[Mod]\nFolderNames = {names}\n" + (f"Priorities = {names}\n" if priorities else ""),
-                                      encoding="utf-8")
-
-
-def test_the_steps_keep_what_is_in_the_list(tmp_path):
-    game = tmp_path / "game"
-    _ini(game, SHARED, "MoguriMain")
-    said = "\n".join(deploy.folder_list_steps(game, [HUB]))
-    whole = f'"{HUB}", "{SHARED}", "MoguriMain"'
-    assert f"FolderNames = {whole}\n" in said and f"Priorities = {whole}" in said
-    assert "leave the rest of the list as it is" in said and "remove" not in said.lower()
-    assert "Installed Mods, select it, and right-click the up arrow" in said
-
-    _ini(game, "MoguriMain", VILLAGE, SHARED)                                # one of them is in the list, too low
-    said = "\n".join(deploy.folder_list_steps(game, [HUB, AERIE, VILLAGE]))
-    assert f'FolderNames = "{HUB}", "{AERIE}", "{VILLAGE}", "MoguriMain", "{SHARED}"\n' in said
-    assert "in this order" in said and "select each, the last one first" in said
-
-
-def test_nothing_to_do_is_said_too(tmp_path):
-    game = tmp_path / "game"
-    _ini(game, HUB, SHARED)
-    assert deploy.folder_list_steps(game, [HUB]) == [f"1. Memoria.ini is right as it is: {HUB} stands at the top of the mod "
-                                                     "list."]
-    _ini(game, HUB, AERIE, SHARED)
-    assert "stand at the top" in deploy.folder_list_steps(game, [HUB, AERIE])[0]
-    assert deploy.folder_list_steps(game, [AERIE, HUB])[0].startswith("1. Put these folders at the top")
-
-
-@pytest.mark.parametrize("game", [None, "bare"])
-def test_the_steps_without_a_list_to_read(tmp_path, game):
-    said = "\n".join(deploy.folder_list_steps(game and tmp_path / game, [HUB]))
-    assert f'FolderNames = "{HUB}", "<the mods you have in it now>"' in said and "Priorities = <the same list>" in said
-
-
 # ---------------------------------------------------------------- a journey over rooms that were deployed alone
-def _alone(root, folder, fid, room, name, checkout="r"):
+def _alone(root, folder, fid, room, name, checkout="r", **kw):
     return deployfield.deploy_field_at_id(root / room / f"{name}.field.toml", field_id=fid, name=name, mod_folder=folder,
-                                          game=root / "game", backups_dir=root / "b", reverts_dir=root / checkout)
+                                          game=root / "game", backups_dir=root / "b", reverts_dir=root / checkout, **kw)
 
 
 @pytest.fixture
@@ -174,28 +136,35 @@ def test_a_journey_goes_in_above_them(zones, capsys, single, folders, notes):
     game = zones.parent / "game"
     before = _files(game / SHARED)
     for apply in (False, True):
+        assert _listed(game) == [SHARED, "MoguriMain"]
         assert _journey(zones, single, apply=apply) == 0
         said = _said(capsys)
         assert "COLLISION" not in said and "remove" not in said.lower().replace("removes", "")
         assert said.count(f"note: '{SHARED}' has ") == notes                 # once a folder, not again for each campaign
-        assert f"Keep '{SHARED}' in the list: it has " in said
-        assert f'FolderNames = {", ".join(f"{chr(34)}{f}{chr(34)}" for f in [*folders, SHARED, "MoguriMain"])}\n' in said
-    assert _files(game / SHARED) == before
+        assert f"While it is in the list, a room that you deploy into '{SHARED}' alone does not show." in said
+        assert "at the top of the game's mod list" in said and "by hand" not in said
+    assert _listed(game) == [*folders, SHARED, "MoguriMain"] and _files(game / SHARED) == before
     assert {i for f in folders for i in dictionary_ids_at(game / f)} == {HUB_ID, 6000, 6001, 6002, 6100, 6101}
 
 
 @pytest.mark.parametrize("single", ["", None])
-def test_it_stops_while_the_game_would_show_the_old_copies(zones, capsys, single):
+def test_it_moves_its_folders_above_the_old_copies(zones, capsys, single):
+    """The game would go on showing those. Told to keep out of the list, the deploy has to stop there: it cannot do both."""
     game = zones.parent / "game"
     _load(game, SHARED, HUB, AERIE, VILLAGE)
     for apply in (False, True):
-        assert _journey(zones, single, apply=apply) == 2
+        assert _journey(zones, single, apply=apply, no_mod_list=True) == 2
         said = _said(capsys)
         ours = HUB if single == "" else AERIE
         assert f"Put '{ours}' above '{SHARED}', in FolderNames and in Priorities." in said
         assert "COLLISION" not in said and sorted(d.name for d in game.glob("FF9CustomMap*/")) == [SHARED]
     if single == "":
-        assert _journey(zones, single, allow_collision=True) == 0
+        assert _journey(zones, single, allow_collision=True, no_mod_list=True) == 0
+        assert f'FolderNames = "{HUB}", "{SHARED}", "{AERIE}", "{VILLAGE}"\n' in _said(capsys)      # the step by hand
+    assert _listed(game) == [SHARED, HUB, AERIE, VILLAGE]
+    assert _journey(zones, single) == 0
+    assert f"{HUB} {'(it was number 2)' if single is None else 'is at the top of'}" in _said(capsys)
+    assert _listed(game) == [HUB, SHARED, AERIE, VILLAGE] if single == "" else [HUB, AERIE, VILLAGE, SHARED]
 
 
 @pytest.mark.parametrize("single", ["", None])
@@ -258,9 +227,15 @@ def test_a_room_deployed_below_its_journey_says_that_it_does_not_show(zones, cap
 
 def test_a_room_in_a_folder_that_is_not_listed_yet(zones, capsys):
     """The other copy is somebody else's deploy: one from here moves with the room."""
-    assert _alone(zones.parent, "FF9CustomMap-mine", 6000, "aerie/LIFT", "LIFT", checkout="r2")["rc"] == 0
+    mine, game = "FF9CustomMap-mine", zones.parent / "game"
+    assert _alone(zones.parent, mine, 6000, "aerie/LIFT", "LIFT", checkout="r2", no_mod_list=True)["rc"] == 0
     out = capsys.readouterr().out
     assert f"note: '{SHARED}' has LIFT too. The game uses the folder that stands higher" in out and "COLLISION" not in out
+    assert "because you said --no-mod-list" in out and _listed(game) == [SHARED, "MoguriMain"]
+    assert _alone(zones.parent, mine, 6000, "aerie/LIFT", "LIFT", checkout="r2")["rc"] == 0      # and by itself, it goes on
+    out = capsys.readouterr().out
+    assert f"{mine} is at the top of the game's mod list now" in out and "LIFT too" not in out and "by hand" not in out
+    assert _listed(game) == [mine, SHARED, "MoguriMain"]
 
 
 def test_a_higher_folder_with_only_the_room(zones, capsys):

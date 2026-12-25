@@ -392,10 +392,10 @@ def test_no_bom_ini_stays_without_bom(game):
 #
 # Root-caused 2026-07-12: the Memoria Launcher treats [Mod] Priorities as the MASTER mod order --
 # LoadModSettings builds its list in Priorities order and UpdateModSettings rewrites FolderNames
-# from it at every Play click (Memoria.Launcher/MainWindow_ModManager.cs). Every kit writer must
-# therefore set BOTH keys in the same order (coop.mod_order_updates).
+# from it when the launcher starts and at every change made in it (Memoria.Launcher/MainWindow_ModManager.cs).
+# Every kit writer must therefore set BOTH keys in the same order (coop.mod_order_updates).
 
-def _launcher_play_click(text: str) -> str:
+def _launcher_starts(text: str) -> str:
     """Simulate the launcher's LoadModSettings + UpdateModSettings round-trip: build the mod list
     in Priorities order (FolderNames entries appended only if missing), then REWRITE FolderNames
     as the active mods in list order."""
@@ -434,21 +434,21 @@ def test_mod_order_updates_new_folder_and_missing_priorities():
 def test_folder_names_only_edit_is_reverted_by_the_launcher():
     # the 2026-07-12 failure mode this whole rule guards against: Priorities wins over FolderNames
     ini = '[Mod]\nFolderNames = "A", "B"\nPriorities = "B", "A"\n'
-    assert coop.read_folder_names(_launcher_play_click(ini)) == ["B", "A"]
+    assert coop.read_folder_names(_launcher_starts(ini)) == ["B", "A"]
 
 
 def test_mod_order_round_trips_through_the_launcher():
-    # a kit reorder written via mod_order_updates must SURVIVE the launcher's Play-click rewrite
+    # a kit reorder written via mod_order_updates must SURVIVE the launcher's own rewrite
     ini = ('[Mod]\n'
            'FolderNames = "FF9CustomMap", "MoguriMain", "MoguriVideo", "FF9CustomMap-world", '
            '"FF9CustomMap-hc", "FF9CustomMap-ow"\n'
            'Priorities = "FF9CustomMap", "MoguriMain", "SomeDisabledMod", "MoguriVideo", '
            '"FF9CustomMap-world", "FF9CustomMap-hc", "FF9CustomMap-ow"\n')
     text = coop.update_ini_section(ini, "Mod", coop.mod_order_updates(ini, REQUIRED_ORDER))
-    after = _launcher_play_click(text)
+    after = _launcher_starts(text)
     assert coop.read_folder_names(after) == REQUIRED_ORDER                      # order survived
     assert "SomeDisabledMod" in coop.read_ini_key(after, "Mod", "Priorities")   # inactive kept
-    assert coop.read_folder_names(_launcher_play_click(after)) == REQUIRED_ORDER  # stable/idempotent
+    assert coop.read_folder_names(_launcher_starts(after)) == REQUIRED_ORDER  # stable/idempotent
 
 
 def test_write_netsync_backs_up(game):

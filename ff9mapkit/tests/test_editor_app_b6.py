@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import types
@@ -501,6 +502,25 @@ def test_install_snapshots_first_then_keeps_the_folders_other_fields(root, tmp_p
     assert reverts and any(str(r) in m for r in reverts for m in msgs), "the log names the undo script"
     assert any(str(r) in m for r in reverts for m in seen["log"]), \
         "the undo is named BEFORE the build starts writing, not only after it succeeds"
+
+
+def test_an_install_switches_its_folder_on_in_the_games_mod_list(root, tmp_path, monkeypatch):
+    """A pinned folder that the game does not load yet: the install was there and did not show."""
+    live = _live_folder(tmp_path / "game")
+    ini = live.parent / "Memoria.ini"
+    was = '[Mod]\nFolderNames = "MoguriMain"\nPriorities = "MoguriMain"\n'
+    ini.write_text(was, encoding="utf-8")
+    _fake_build(monkeypatch)
+    ed = _editor(root, tmp_path, game_mod_fn=lambda: live)
+    msgs = []
+    ed.post = msgs.append
+    ed._build(str(live), True)
+    assert ini.read_text(encoding="utf-8") == was.replace('"MoguriMain"', '"FF9CustomMap-lane", "MoguriMain"')
+    assert any("FF9CustomMap-lane is at the top of the game's mod list now" in m for m in msgs), msgs
+    assert "To undo this install, run" in msgs[-1], msgs
+    script = _the_install_revert(ed.repo / "tools" / "scroll_out")
+    subprocess.run([sys.executable, str(script)], check=True, capture_output=True)
+    assert ini.read_text(encoding="utf-8") == was
 
 
 def _the_install_revert(scroll_out):

@@ -32,6 +32,23 @@ Built and tested without the game. Nobody has played it yet.
 - New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
   on the command line.
 
+### Added — a deploy switches its mod folder on
+
+Built and tested without the game. Nobody has tried it there yet.
+
+- **You no longer put a mod folder into the game's mod list by hand.** The game loads only the folders in that list
+  (`Memoria.ini`, `[Mod]`), and until somebody added a new one, nothing in it showed. Every deploy of a room, a campaign, a
+  journey or a battle now does it, from the Workspace and from the command line, and keeps the old file with its other
+  backups. The commands for the overworld, summons, models and New Game still only say what to do.
+- **It leaves your order alone.** A folder that is not in the list yet goes to the top. One that you switched off comes
+  back to its old place. One that is on stays where it is. Only a journey's folders always go to the top, the hub's first.
+- **The undo takes that back.** If you have changed the list since, only the deploy's own folder goes. It stays while
+  another deploy still has something in it.
+- The game reads the list only when it starts, so a deploy that changed it asks for a restart. If the Memoria launcher is
+  open, the deploy tells you to close it, because it would write its own old list back.
+- `--no-mod-list` leaves the list alone. The deploy then ends with the steps to do by hand, as it does when it cannot
+  write the file.
+
 ### Added — a room can set a party up to the last Potion
 
 Built and tested without the game. Nobody has played it yet.
@@ -103,8 +120,6 @@ Built and tested without the game. Nobody has played it yet.
   `deploy-campaign` for each campaign, and for two campaigns with one `mod_folder` each of those would have replaced the
   whole folder. It takes `--newgame` into account too, it ends with an error where `--apply` would stop, and the preview in
   the Workspace has the same choices.
-- **The deploy ends with the two lines for `Memoria.ini`**, made from the list that you have. It used to print a pattern,
-  and told you to remove every folder with ids in the journey's range.
 - **A second deploy of a journey leaves New Game alone when it says so.** Without `--newgame` it reported "New Game
   UNCHANGED", but the entry was in the folder that it replaced. After that, New Game went to the stock opening.
 - **Going from one folder to a folder for each campaign shows the new rooms.** The hub's folder kept the old scripts of

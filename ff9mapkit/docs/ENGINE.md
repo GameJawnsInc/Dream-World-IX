@@ -39,12 +39,13 @@ Memoria such a reset drops a benched custom member from the Party menu for good)
 **Installing a built mod.** In the Workspace, **Play ▸ Build & Deploy** builds and deploys the open
 field into your game's mod folder (or press **F9**, *Deploy now*), and its **Deployed here** list
 undoes a deploy with **Revert selected…**. From a terminal, `ff9mapkit deploy <field.toml> --id N
---apply` does the same reversible deploy at id `N`. No DLL is required for a novel field.
+--apply` does the same reversible deploy at id `N`. Either way the mod folder is switched on in the game's
+mod list ([CLI.md](CLI.md#the-mod-list)). No DLL is required for a novel field.
 
 By hand (for a mod someone gave you, or a folder zipped with `ff9mapkit pack`): copy the mod folder
 next to `FF9_Launcher.exe` and register its name in `Memoria.ini` under `[Mod] FolderNames`. Edit
 `[Mod] Priorities` to the same order in the same edit (game + launcher closed) — the Memoria
-Launcher rewrites `FolderNames` from `Priorities` at every Play click, so a `FolderNames`-only edit
+Launcher rewrites `FolderNames` from `Priorities` each time it starts, so a `FolderNames`-only edit
 is silently reverted.
 
 ### Which Memoria release the kit targets

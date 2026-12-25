@@ -28,6 +28,7 @@ from . import deploystack as DS
 from . import dictpatch as DP
 from . import fsutil
 from . import hubroom
+from . import modlist
 from . import newgame
 from .config import ConfigError, LANGS, ModLayout, find_game_path
 from .stamp import JOURNEY_NAME
@@ -285,18 +286,19 @@ def _new_game_now(game, entry_id, entry_name, *, no_warp) -> str:
 def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
                     flag_base=None, text_block_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
-                    allow_reflow=False, allow_link_wipe=False, joined=None, journey_step=False,
+                    allow_reflow=False, allow_link_wipe=False, joined=None, journey_step=None, no_mod_list=False,
                     backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install a built campaign mod into ``<game>/<mod_folder>`` + wire New Game to its entry.
 
     SAFE BY DEFAULT: with ``apply=False`` it lints + prints the plan + collision preview and touches nothing.
     With ``apply=True`` it builds (unless ``target`` is a prebuilt dist dir), runs the name/id/text-shadow
-    guards, snapshots the live folder to ``backups_dir``, wholesale-replaces it with the dist, retargets the
-    field-70 New-Game override (unless ``no_warp``), promotes start-state CSVs to the highest folder, and writes
-    ``revert_campaign.py`` into ``reverts_dir``. Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``.
-    Raises :class:`DeployError` on a fatal misconfiguration. ``joined`` = the journey it is deployed for
-    (:func:`ff9mapkit.campaign.build_campaign`). ``journey_step`` = the journey's own deploy does it: that one has said
-    where else the rooms are, and promises to leave New Game as it is."""
+    guards, snapshots the live folder to ``backups_dir``, wholesale-replaces it with the dist, puts the folder into the
+    game's mod list (:mod:`ff9mapkit.modlist`, unless ``no_mod_list``), retargets the field-70 New-Game override (unless
+    ``no_warp``), promotes start-state CSVs to the highest folder, and writes ``revert_campaign.py`` into
+    ``reverts_dir``. Returns a report dict with ``rc`` (0 ok / 2 abort) + ``revert``. Raises :class:`DeployError` on a
+    fatal misconfiguration. ``joined`` = the journey it is deployed for (:func:`ff9mapkit.campaign.build_campaign`).
+    ``journey_step`` = the journey's own deploy does it, and this is the mod list as that one will leave it: it changes the
+    list itself, has said where else the rooms are, and promises to leave New Game as it is."""
     out, err = _emit(verbose)
     game = Path(game) if game is not None else find_game_path()
     backups_dir, reverts_dir = Path(backups_dir), Path(reverts_dir)
@@ -325,7 +327,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     entry_name = next((m.name for m in plan.members if m.new_id == entry_id), str(entry_id))
     live_root = game / mod_folder
     member_ids = [m.new_id for m in plan.members]
-    order = folder_order(game)
+    listed, unlist = modlist.plan(game, [mod_folder], leave=no_mod_list), ""
+    order = list(listed.after.names) if journey_step is None else journey_step
     highest = resolve_highest_folder(order, promote_csv_to)
     will_promote = (not no_promote_csv) and (not no_warp) and (highest != mod_folder)
     report.update(entry_id=entry_id, entry_name=entry_name, members=len(plan.members))
@@ -354,11 +357,14 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     elif no_warp:
         csv_note = "in place (--no-warp: this campaign doesn't claim New Game)"
     elif highest == mod_folder:
-        csv_note = f"in place ('{mod_folder}' is already the highest FolderNames folder)"
+        csv_note = f"in place (the game reads '{mod_folder}' first)"
     else:
         csv_note = (f"will PROMOTE to highest folder '{highest}' (reversible; single-owner -- "
                     f"clobbers that folder's prior start-state)")
     out(f"  start-state CSVs: {csv_note}")
+    if not apply:
+        for line in modlist.told(listed, done=False):
+            out(f"  {line}")
     rooms = {m.new_id: ("FieldScene", C.built_name(target.parent, m)) for m in plan.members}
     same = DS.same_rooms(game, mod_folder, rooms, folder_names=order)
     cwarn = DS.name_collision_warning(
@@ -403,7 +409,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     # (1.4) these very rooms in another folder: fine, unless the game shows that folder's
     built = DS.dictionary_ids_at(dist_root)
     same = DS.same_rooms(game, mod_folder, built, folder_names=order)
-    if same and not journey_step:
+    if same and journey_step is None:
         out("\n" + _say_same(same, mod_folder))
     if DS.same_rooms_hide_us(same) and not allow_name_collision:
         err("\nABORTING before install (no game files touched): the game would not show these rooms. Pass "
@@ -483,7 +489,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             rev = reverts_dir / "revert_campaign.py"
 
             def _write_revert():
-                rev.write_text(render_revert_campaign(live_root, snap, warp_revert, plan.name, stamp, csv_reverts),
+                rev.write_text(render_revert_campaign(live_root, snap, warp_revert, plan.name, stamp, csv_reverts) + unlist,
                                encoding="utf-8", newline="\n")
             _write_revert()
             report["revert"] = rev
@@ -514,7 +520,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
                 report["applied"] = False
                 return report
             try:
-                new_game = _new_game_entry(live_root) if journey_step else (None, {})
+                new_game = _new_game_entry(live_root) if journey_step is not None else (None, {})
                 shutil.rmtree(live_root, ignore_errors=True)
                 shutil.copytree(dist_root, live_root)
                 if no_warp:                                     # a dist built with --newgame carries the entry;
@@ -544,6 +550,11 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         return report
     out(f"installed dist -> {live_root}  ({len(plan.members)} fields)")
     report["applied"] = True
+
+    # (4.5) the game's mod list: before New Game, whose entry is the one in the highest folder that the game loads.
+    if journey_step is None:
+        listed, unlist = _switch_on(game, [mod_folder], leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
+        _write_revert()
 
     # (5) New-Game wiring: retarget the SHARED field-70 override -> the entry id, RECREATING it from stock
     #     when the wholesale replace above just wiped it (the standing trap, closed at its call site).
@@ -593,14 +604,10 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     report["revert"] = rev
 
     # (7) the manual steps this script cannot perform
-    out("\n=== MANUAL STEPS (deploy cannot do these) ===")
-    out(f"1. Ensure Memoria.ini [Mod] FolderNames includes \"{mod_folder}\" (else its DictionaryPatch is")
-    out("   never read at launch). Deploy does NOT edit Memoria.ini -- Memoria auto-detects the folder.")
-    out("   Editing by hand? Set [Mod] Priorities to the SAME order too (game+launcher closed) -- the")
-    out("   launcher rewrites FolderNames from Priorities at every Play click, reverting a one-key edit.")
-    out(f"2. RELAUNCH the game ONCE -- these are NEW ids ({member_ids[0]}..{member_ids[-1]}); their")
-    out("   FieldScene lines only register on a fresh launch (~ Reload alone won't register a new id).")
-    out(f"3. {_new_game_now(game, entry_id, entry_name, no_warp=no_warp)}.  ~ -> Warp reaches any member.")
+    _manual_steps(out, None if journey_step is not None else listed,
+                  [f"RELAUNCH the game ONCE -- these are NEW ids ({member_ids[0]}..{member_ids[-1]}); their",
+                   "FieldScene lines only register on a fresh launch (~ Reload alone won't register a new id)."],
+                  f"{_new_game_now(game, entry_id, entry_name, no_warp=no_warp)}.  ~ -> Warp reaches any member.")
     out(f"Then PLAYTEST and report.   revert: py {rev}")
     report.update(ok=True, rc=0)
     return report
@@ -633,7 +640,7 @@ def _render_field_revert(live_root, snap, stamp, name) -> str:
             "    print('removed', live, '(this deploy created it)')",
             "else:",
             "    print('nothing to remove --', live, 'is already gone')",
-            "print('NOTE: Memoria auto-detected this folder at launch; RELAUNCH to drop it.')",
+            "print('RELAUNCH the game: it reads its mod folders only when it starts.')",
             "print('reverted field deploy', FIELD, STAMP)", ""])
     return "\n".join(head + [
         f"snap = Path(r{str(snap)!r})",
@@ -647,7 +654,7 @@ def _render_field_revert(live_root, snap, stamp, name) -> str:
 
 
 def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_collision=False,
-                 allow_id_collision=False, allow_drop=False, out_dist=None,
+                 allow_id_collision=False, allow_drop=False, out_dist=None, no_mod_list=False,
                  backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install ONE ``field.toml`` into ``<game>/<mod_folder>`` -- the single-field twin of
     :func:`deploy_campaign`. Its sibling is :func:`ff9mapkit.deployfield.deploy_field_at_id` (``deploy --id``),
@@ -655,7 +662,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
 
     SAFE BY DEFAULT: with ``apply=False`` it lints, prints the plan, and touches nothing. With ``apply=True``
     it builds to a staging dir, runs the name/id/text-shadow guards, snapshots any existing folder to
-    ``backups_dir``, installs wholesale, and writes ``revert_field_<name>.py`` into ``reverts_dir``.
+    ``backups_dir``, installs wholesale, puts the folder into the game's mod list (:mod:`ff9mapkit.modlist`, unless
+    ``no_mod_list``), and writes ``revert_field_<name>.py`` into ``reverts_dir``.
 
     ``mod_folder`` defaults to a DEDICATED folder (:func:`default_field_folder`). Pointed at a SHARED folder
     that holds other fields, the wholesale install would unregister them, so it ABORTS unless ``allow_drop``
@@ -681,7 +689,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
     folder = mod_folder or default_field_folder(proj.name)
     live_root = game / folder
     existed = live_root.is_dir()
-    order = folder_order(game)
+    listed = modlist.plan(game, [folder], leave=no_mod_list)
+    order = list(listed.after.names)
     report.update(mod_folder=folder, field_id=proj.id, field_name=proj.name)
 
     # --- lint (offline; aborts on structural errors, same gate as `ff9mapkit lint`) ---
@@ -714,6 +723,8 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         "dry-run did not.")
 
     if not apply:
+        for line in modlist.told(listed, done=False):
+            out(f"  {line}")
         out("\nDRY-RUN -- no game files touched. Re-run with --apply to install.")
         report.update(ok=True, rc=0)
         return report
@@ -829,17 +840,16 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
             return report
     out(f"installed -> {live_root}  (field {proj.id} '{proj.name}')")
     report["applied"] = True
+    listed, unlist = _switch_on(game, [folder], leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
+    if unlist:
+        rev.write_text(rev.read_text(encoding="utf-8") + unlist, encoding="utf-8", newline="\n")
 
     # --- the manual steps this function cannot perform ---
-    out("\n=== MANUAL STEPS (deploy cannot do these) ===")
-    out(f"1. RELAUNCH the game ONCE. A NEW folder is auto-detected from its ModDescription.xml, and a NEW")
-    out(f"   field id ({proj.id}) only registers its FieldScene line on a fresh launch -- the ~ menu's")
-    out("   Reload alone will not register it. Later content edits to this field DO hot-reload.")
-    out(f"2. Reach it in game: ~ -> Warp to field -> {proj.id}.")
-    if not existed:
-        out(f"3. If '{folder}' does not appear after the relaunch, add it to Memoria.ini [Mod] FolderNames")
-        out("   AND [Mod] Priorities (same order, game+launcher closed -- the launcher rewrites FolderNames")
-        out("   from Priorities at every Play click, reverting a one-key edit).")
+    _manual_steps(out, listed,
+                  [f"RELAUNCH the game ONCE. It reads its mod list only when it starts, and a NEW field id ({proj.id})",
+                   "only registers its FieldScene line on a fresh launch -- the ~ menu's Reload alone will not",
+                   "register it. Later content edits to this field DO hot-reload."],
+                  f"Reach it in game: ~ -> Warp to field -> {proj.id}.")
     out(f"Then PLAYTEST and report.   revert: py {rev}")
     report.update(ok=True, rc=0)
     return report
@@ -918,6 +928,26 @@ def _capture_path(src, reverts_dir, dst_name):
     return str(dst)
 
 
+def _switch_on(game, folders, *, top=False, leave, backups_dir, stamp, out) -> tuple:
+    """Put the ``folders`` of a finished install into the game's mod list, and say so. Returns the change, and the lines for
+    the deploy's undo script that take it back (``""`` when the list stayed as it was)."""
+    listed = modlist.switch_on(game, folders, top=top, leave=leave, backups_dir=backups_dir, stamp=stamp)
+    for line in modlist.told(listed):
+        out(line)
+    return listed, modlist.undo_code(modlist.record(listed, game), game, backups_dir)
+
+
+def _manual_steps(out, listed, *steps) -> None:
+    """What is left to do after a deploy, numbered: the mod list, if ``listed`` says that it could not be changed, and then
+    ``steps``, each a line or several."""
+    out("\n=== MANUAL STEPS (this deploy cannot do these) ===")
+    for n, step in enumerate(filter(None, [listed and modlist.by_hand(listed), *steps]), 1):
+        first, *more = [step] if isinstance(step, str) else step
+        out(f"{n}. {first}")
+        for line in more:
+            out(f"   {line}")
+
+
 def _run_links(plan, game, stamp, *, backups_dir, reverts_dir, mod_folder_override=None, out=print):
     """Apply the cross-campaign link .eb rewrites. Returns ``(revert_path_or_None, all_wirable_links_found)``."""
     from . import journey as J
@@ -986,34 +1016,6 @@ def _say_same(same, folder) -> str:
     """:func:`deploystack.same_rooms_note` as the deploys print it: a remark, or in front of a refusal the reason for it."""
     lines = DS.same_rooms_note(same, folder).splitlines()
     return "\n".join(("!! " if s.relation == "shadows_us" else "note: ") + line for s, line in zip(same, lines))
-
-
-def folder_list_steps(game, ours) -> list:
-    """Step 1 of what no deploy does itself: its folders ``ours`` at the top of the game's list, and the lines of
-    Memoria.ini that say so. Whatever is in the list stays there, below them: a folder that goes takes everything in it
-    along. ``game`` None = no install to read the list from."""
-    from . import coop
-    ours = list(dict.fromkeys(ours))
-    ini = Path(game) / "Memoria.ini" if game is not None else None
-    text = coop.read_ini_text(ini) if ini is not None and ini.is_file() else None
-    now, low = coop.read_folder_names(text or ""), [f.lower() for f in ours]
-    one = len(ours) == 1
-    if [f.lower() for f in now[:len(ours)]] == low:
-        return [f"1. Memoria.ini is right as it is: {ours[0] if one else ', '.join(ours)} "
-                f"{'stands' if one else 'stand'} at the top of the mod list."]
-    if text is None:
-        lines = {"FolderNames": ", ".join(f'"{f}"' for f in ours) + ', "<the mods you have in it now>"'}
-    else:
-        lines = coop.mod_order_updates(text, [*ours, *(f for f in now if f.lower() not in low)])
-    lines.setdefault("Priorities", "<the same list>")
-    return [f"1. Put {'this folder' if one else 'these folders'} at the top of the game's mod list"
-            f"{'' if one else ', in this order'}, and leave the rest of the list as it is: {', '.join(ours)}",
-            f"   In the launcher: MODS > Installed Mods, select {'it' if one else 'each, the last one first'}, and "
-            f"right-click the up arrow.",
-            "   Or in Memoria.ini, with the game and the launcher closed. It takes both lines under [Mod], because the "
-            "launcher makes the first out of the second:",
-            f"   FolderNames = {lines['FolderNames']}",
-            f"   Priorities = {lines['Priorities']}"]
 
 
 def _single_folder_name(manifest, single_folder) -> str:
@@ -1118,12 +1120,13 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     return HubAlone(said=tuple(said), other=other)
 
 
-def _install_hub(hub, hub_id, hub_folder, game, *, backups_dir, reverts_dir, stamp, out):
+def _install_hub(hub, hub_id, hub_folder, game, *, order, backups_dir, reverts_dir, stamp, out):
     """Build the hub (``hub`` = what :func:`ff9mapkit.journey.generate_hub` returned) and install it into its DEDICATED
     folder via a non-destructive OVERLAY (so a prior New-Game override in that folder survives -- matching
     deploy_field's per-id merge spirit), snapshotting first. Only what a one-folder deploy
     (:func:`_apply_journey_single`) left there goes first: this folder stands above those of the campaigns, so the rooms
-    in it would hide the ones just installed. Returns the per-step revert path."""
+    in it would hide the ones just installed. ``order`` = the mod list as the deploy will leave it. Returns the per-step
+    revert path."""
     import tempfile
 
     from . import build as B
@@ -1138,7 +1141,8 @@ def _install_hub(hub, hub_id, hub_folder, game, *, backups_dir, reverts_dir, sta
         _tw = DS.text_shadow_warning(
             DS.check_text_block_shadows(game, hub_folder,
                                         set().union(*(DS.blocks_at(dist, L) for L in LANGS)),
-                                        lang=None, verbatim_blocks=DS.fork_donor_blocks_at(dist)), hub_folder)
+                                        lang=None, folder_names=order,
+                                        verbatim_blocks=DS.fork_donor_blocks_at(dist)), hub_folder)
         if _tw:
             out("\n  !! " + _tw)
     except Exception:                                       # noqa: BLE001 -- a guard must never block a deploy
@@ -1179,8 +1183,8 @@ def _pass_on(err, what, warnings, *, shown: int = 20) -> None:
 
 
 def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, reverts_dir, out, err,
-                   allow_reflow=False):
-    """The ONE-SHOT in-game deploy: each campaign -> links -> hub -> New Game, with ONE unified
+                   allow_reflow=False, no_mod_list=False):
+    """The ONE-SHOT in-game deploy: each campaign -> links -> hub -> the game's mod list -> New Game, with ONE unified
     revert. Returns ``(rc, unified_revert_path_or_None)``."""
     import tempfile
 
@@ -1208,7 +1212,9 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         return 2, None
 
     hub_name = manifest.hub.get("name") if manifest.hub else None
-    col = J.preflight_collisions(plan, game, hub_name=hub_name)
+    folders = plan.folders
+    order = list(modlist.plan(game, folders, top=True, leave=no_mod_list).after.names)
+    col = J.preflight_collisions(plan, game, hub_name=hub_name, order=order)
     if col.has_blockers:
         err("\n" + J.render_collision_report(col))
         return 2, None
@@ -1271,7 +1277,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     out(f"  all {len(built)} campaign(s) + the hub build OK -> {hub_toml}"
         + (f"  (camera: {info['spec'].camera})" if manifest.hub_room is None else ""))
 
-    col = J.preflight_collisions(plan, game, dists=built, hub_name=hub_name)
+    col = J.preflight_collisions(plan, game, dists=built, hub_name=hub_name, order=order)
     if col.has_blockers:
         err("\n" + J.render_collision_report(col))
         return 2, None
@@ -1287,7 +1293,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         # here, one after the other. A room that the last deploy had in another of them must not stop this one half way.
         rep = deploy_campaign(built[s.folder], game=game, mod_folder=s.mod_folder, apply=True, no_warp=True,
                               allow_name_collision=True, allow_id_collision=True, allow_link_wipe=True, joined=s.joined,
-                              journey_step=True, backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=(out is print))
+                              journey_step=order, backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=(out is print))
         if rep["rc"] != 0:
             return _abort(f"campaign install for {s.folder} failed (rc {rep['rc']})")
         cap = _capture_path(rep["revert"], reverts_dir, f"revert_journey_campaign_{s.folder}.py")
@@ -1307,16 +1313,23 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     # (3) deploy the hub field into its DEDICATED folder
     out(f"\n=== 3. hub (folder {hub_folder}) ===")
     try:
-        hub_rev = _install_hub(info, plan.hub_field_id, hub_folder, game,
+        hub_rev = _install_hub(info, plan.hub_field_id, hub_folder, game, order=order,
                                backups_dir=backups_dir, reverts_dir=reverts_dir, stamp=stamp, out=out)
     except Exception as e:                                # noqa: BLE001
         return _abort(f"hub install (id {plan.hub_field_id}) failed -- {e}")
     captured.append(hub_rev)
     _flush()
 
-    # (4) OPTIONALLY point New Game at this journey -- into the SAME dedicated hub folder. SINGLE-OWNER, opt-in.
+    # (4) the game's mod list: the hub above its campaigns
+    out("\n=== 4. the game's mod list ===")
+    listed, unlist = _switch_on(game, folders, top=True, leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
+    if unlist:
+        captured.append(_unlist_script(unlist, reverts_dir))
+        _flush()
+
+    # (5) OPTIONALLY point New Game at this journey -- into the SAME dedicated hub folder. SINGLE-OWNER, opt-in.
     if target is not None:
-        out(f"\n=== 4. New Game -> {what} (field {target}, folder {hub_folder}) ===")
+        out(f"\n=== 5. New Game -> {what} (field {target}, folder {hub_folder}) ===")
         res = _ng.wire_from_stock(game, target, mod_folder=hub_folder,
                                   also=[hub_folder, *(s.mod_folder for s in plan.campaign_steps)],
                                   backups_dir=backups_dir, reverts_dir=reverts_dir, verbose=(out is print))
@@ -1328,22 +1341,30 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
             captured.append(cap)
         _flush()
     else:
-        out("\n=== 4. New Game: SKIPPED (New Game UNCHANGED; newgame='hub'|'entry' to opt in) ===")
+        out("\n=== 5. New Game: SKIPPED (New Game UNCHANGED; newgame='hub'|'entry' to opt in) ===")
 
-    out("\n=== MANUAL STEPS (this tool cannot do these) ===")
-    for line in folder_list_steps(game, [hub_folder, *(s.mod_folder for s in plan.campaign_steps)]):
-        out(line)
-    out("2. RELAUNCH once -- the new ids only register on a fresh launch.")
     if newgame == "hub":
-        out(f"3. New Game now lands on the hub (field {plan.hub_field_id}); pick a journey, PLAYTEST.")
+        reach = f"New Game now lands on the hub (field {plan.hub_field_id}); pick a journey, PLAYTEST."
     elif newgame == "entry":
-        out(f"3. New Game now lands STRAIGHT in the opening (field {plan.entry_field_id}) -- no menu; "
-            f"PLAYTEST. (The hub still exists; reach it via ~ -> Warp {plan.hub_field_id}.)")
+        reach = (f"New Game now lands STRAIGHT in the opening (field {plan.entry_field_id}) -- no menu; "
+                 f"PLAYTEST. (The hub still exists; reach it via ~ -> Warp {plan.hub_field_id}.)")
     else:
-        out(f"3. Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST.")
+        reach = f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST."
+    _manual_steps(out, listed, _RELAUNCH, reach)
     _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)
+
+
+#: The step after every journey deploy.
+_RELAUNCH = "RELAUNCH once -- the game reads its mod list, and the ids of new rooms, only when it starts."
+
+
+def _unlist_script(code, reverts_dir) -> str:
+    """The step of a journey's undo that takes its folders out of the game's mod list again."""
+    rev = Path(reverts_dir) / "revert_journey_mod_list.py"
+    rev.write_text(f'"""Undo what a journey deploy did to the game\'s mod list."""{code}', encoding="utf-8", newline="\n")
+    return str(rev)
 
 
 _JOURNEY_MARKER = JOURNEY_NAME      # written into a single-folder deploy so a re-deploy knows the folder is its own
@@ -1370,10 +1391,10 @@ def _folder_is_ours(live_root, manifest) -> bool:
 
 
 def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow_collision, hub_out,
-                          backups_dir, reverts_dir, out, err, allow_reflow=False):
+                          backups_dir, reverts_dir, out, err, allow_reflow=False, no_mod_list=False):
     """ONE-SHOT single-folder deploy: build every campaign + the hub offline, MERGE them into ONE mod folder,
-    install it (snapshot + wholesale-replace), apply the links IN that folder, optionally wire New Game. Returns
-    ``(rc, unified_revert_path_or_None)``."""
+    install it (snapshot + wholesale-replace), apply the links IN that folder, put it at the top of the game's mod list,
+    optionally wire New Game. Returns ``(rc, unified_revert_path_or_None)``."""
     import tempfile
 
     from . import build as B
@@ -1455,7 +1476,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     out(f"\n=== 1. merge -> one folder '{folder}' ({info['fields']} fields, {info['dists_merged']} dist(s)) ===")
 
     # (1.5) collision guards vs the FOREIGN FolderNames stack (the merged folder's own ids/names are fine).
-    order, registered = folder_order(game), DS.dictionary_ids_at(merged)
+    order = list(modlist.plan(game, [folder], top=True, leave=no_mod_list).after.names)
+    registered = DS.dictionary_ids_at(merged)
     same = DS.same_rooms(game, folder, registered, folder_names=order)
     names = DS.check_name_collisions(game, folder, DS.eb_names_at(merged), DS.scene_names_at(merged),
                                      folder_names=order, same=same)
@@ -1543,9 +1565,16 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     if not links_ok:
         return _abort("a cross-campaign link did not apply (see !! above)")
 
-    # (4) OPTIONAL New Game -> the merged folder (single-owner).
+    # (4) the game's mod list
+    out("\n=== 4. the game's mod list ===")
+    listed, unlist = _switch_on(game, [folder], top=True, leave=no_mod_list, backups_dir=backups_dir, stamp=stamp, out=out)
+    if unlist:
+        captured.append(_unlist_script(unlist, reverts_dir))
+        _flush()
+
+    # (5) OPTIONAL New Game -> the merged folder (single-owner).
     if target is not None:
-        out(f"\n=== 4. New Game -> {what} (field {target}, folder {folder}) ===")
+        out(f"\n=== 5. New Game -> {what} (field {target}, folder {folder}) ===")
         res = _ng.wire_from_stock(game, target, mod_folder=folder, also=[folder], backups_dir=backups_dir,
                                   reverts_dir=reverts_dir, verbose=(out is print))
         if not res["ok"]:
@@ -1556,29 +1585,23 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
             captured.append(cap)
         _flush()
     else:
-        out("\n=== 4. New Game: SKIPPED (newgame='hub'|'entry' to opt in) ===")
+        out("\n=== 5. New Game: SKIPPED (newgame='hub'|'entry' to opt in) ===")
 
-    out("\n=== MANUAL STEPS (this tool cannot do these) ===")
-    for line in folder_list_steps(game, [folder]):
-        out(line)
-    out("2. RELAUNCH once -- the new ids only register on a fresh launch.")
-    if target is not None:
-        out(f"3. New Game lands on field {target}; PLAYTEST.")
-    else:
-        out(f"3. Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.")
+    _manual_steps(out, listed, _RELAUNCH, f"New Game lands on field {target}; PLAYTEST." if target is not None else
+                  f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game UNCHANGED). PLAYTEST.")
     _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {unified}")
     return 0, str(unified)
 
 
 def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_links=False, single_folder=None,
-                   allow_collision=False, hub_out=None, allow_reflow=False,
+                   allow_collision=False, hub_out=None, allow_reflow=False, no_mod_list=False,
                    backups_dir, reverts_dir, verbose=True) -> dict:
     """Deploy (or dry-run) a multi-campaign journey manifest. SAFE BY DEFAULT: with ``apply=False`` it lints +
     prints the resolved namespace + the ordered deploy playbook and touches nothing. ``apply=True`` runs the
-    whole playbook in one shot (each campaign -> links -> hub -> optional New Game) with ONE unified revert;
-    ``single_folder`` (a name or ``""``) merges the journey into ONE folder; ``apply_links`` re-applies only the
-    cross-campaign link rewrites. Returns ``{ok, rc, revert}``."""
+    whole playbook in one shot (each campaign -> links -> hub -> the game's mod list, unless ``no_mod_list`` -> optional
+    New Game) with ONE unified revert; ``single_folder`` (a name or ``""``) merges the journey into ONE folder;
+    ``apply_links`` re-applies only the cross-campaign link rewrites. Returns ``{ok, rc, revert}``."""
     from . import journey as J
     out, err = _emit(verbose)
     report: dict = {"ok": False, "rc": 2, "revert": None}
@@ -1610,11 +1633,11 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
             rc, rev = _apply_journey_single(manifest, plan, game=game, newgame=newgame, single_folder=single_folder,
                                             allow_collision=allow_collision, hub_out=hub_out,
                                             backups_dir=backups_dir, reverts_dir=reverts_dir, out=out, err=err,
-                                            allow_reflow=allow_reflow)
+                                            allow_reflow=allow_reflow, no_mod_list=no_mod_list)
         else:
             rc, rev = _apply_journey(manifest, plan, game=game, newgame=newgame, hub_out=hub_out,
                                      backups_dir=backups_dir, reverts_dir=reverts_dir, out=out, err=err,
-                                     allow_reflow=allow_reflow)
+                                     allow_reflow=allow_reflow, no_mod_list=no_mod_list)
         report.update(ok=(rc == 0), rc=rc, revert=rev)
         return report
 
@@ -1636,13 +1659,14 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
         return report
     folder = _single_folder_name(manifest, single_folder) if single_folder is not None else ""
     hub_o = str(manifest.hub_room or hub_out or jpath.parent / "hub.field.toml")
+    listed = game and modlist.plan(game, [folder] if folder else plan.folders, top=True, leave=no_mod_list)
     out(J.render_deploy_playbook(manifest, hub_toml=hub_o, journeys_ref=str(jpath), one_folder=folder, newgame=newgame,
-                                 game=game))
+                                 listed=modlist.told(listed, done=False) if listed else ()))
     if plan.folder_conflicts and not folder:
         return report
     if game is not None:
         col = J.preflight_collisions(plan, game, hub_name=manifest.hub.get("name") if manifest.hub else None,
-                                     one_folder=folder)
+                                     one_folder=folder, order=list(listed.after.names))
         rep = J.render_collision_report(col)
         if rep:
             out(rep + "\n")

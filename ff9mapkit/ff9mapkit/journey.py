@@ -2652,6 +2652,11 @@ class JourneyDeployPlan:
     hub_token: str = ""                   # the hub's name as its files have it (EVT_<token>), and
     hub_at: str = ""                      # where its id and name are written (JourneyManifest.hub_at)
 
+    @property
+    def folders(self) -> list:
+        """The journey's mod folders as they have to stand in the game's mod list: the hub's first."""
+        return [f for f in (self.hub_folder, *(s.mod_folder for s in self.campaign_steps)) if f]
+
 
 def seed_to_field_blocks(seed: "JourneySeed | None") -> dict:
     """The part of a ``[journey.seed]`` that is NOT story state: ``inventory`` / ``equipment``, as the
@@ -2997,17 +3002,19 @@ def shared_text_blocks(campaign_steps, dists) -> list:
     return [(b, tuple(sorted(fs))) for b, fs in sorted(block_folders.items()) if len(fs) > 1]
 
 
-def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folder=None) -> JourneyCollisions:
+def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folder=None, order=None) -> JourneyCollisions:
     """Sweep this journey's FINAL ids/names against the live ``Memoria.ini`` ``FolderNames`` stack BEFORE any
     install. Folders this journey OWNS are excluded from the blocker set (each is wholesale-replaced); a FOREIGN
     folder with something else on one of its ids or names is the real blocker. Read-only -- touches no game files.
     Pass ``dists`` (``{folder: dist_dir}``) after the offline build for an authoritative pass (FBG names too),
     and ``hub_name`` (the ``[hub] name``) to also sweep the hub's ``EVT_<token>`` vs foreign folders.
-    ``one_folder`` = the folder that the whole journey is merged into: then that one alone is its own."""
+    ``one_folder`` = the folder that the whole journey is merged into: then that one alone is its own. ``order`` = the
+    mod list as the deploy will leave it, when that is another one than the game's now."""
     from . import deploystack as _DS
     game_dir = Path(game_dir)
-    ini = game_dir / "Memoria.ini"
-    order = _DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
+    if order is None:
+        ini = game_dir / "Memoria.ini"
+        order = _DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
     want_ids, *want_files = _journey_registrations(plan, dists=dists, hub_name=hub_name)
     if one_folder:
         want_ids = {i: (one_folder, nm) for i, (_f, nm) in want_ids.items()}
@@ -3115,10 +3122,9 @@ def _render_newgame(plan: JourneyDeployPlan, newgame: str) -> "tuple[str, str]":
     return "", "New Game stays as it is: add --newgame hub to start it in the hub, or get there with ~ -> Warp."
 
 
-def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, game) -> str:
+def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, listed) -> str:
     """The steps of a deploy that merges the whole journey into ``folder``. None of them is a command of its own: the ones
     that install a campaign by itself would replace the folder that its ``campaign.toml`` names."""
-    from .deploy import folder_list_steps
     parts = [f"{s.folder} ({s.members} room{'s'[:s.members != 1]})" for s in plan.campaign_steps]
     option, lands = _render_newgame(plan, newgame)
     return "\n".join([
@@ -3129,29 +3135,30 @@ def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame:
         f"mod folder changes.",
         "# 3. Point the exits of forked rooms at the next campaign:",
         *_render_links(plan),
-        f"# 4. {lands}",
+        *(f"# {'4.' if n == 0 else '  '} {line}" for n, line in enumerate(
+            listed or [f"Put {folder} at the top of the game's mod list."])),
+        f"# 5. {lands}",
         "",
         f"ff9mapkit deploy-journey {jref} --apply{option} --single-folder {folder}",
         "",
-        "# Then, by hand:",
-        *(f"# {line}" for line in folder_list_steps(game, [folder])),
-        "# 2. Relaunch the game once, because it reads the list of rooms only when it starts. Then PLAYTEST."]) + "\n"
+        "# Then relaunch the game once, because it reads its mod list and the list of rooms only when it starts, and "
+        "PLAYTEST."]) + "\n"
 
 
 def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.field.toml>", repo_rel: str = "",
-                           journeys_ref: "str | None" = None, one_folder: str = "", newgame: str = "none", game=None) -> str:
+                           journeys_ref: "str | None" = None, one_folder: str = "", newgame: str = "none", listed=()) -> str:
     """The ordered, copy-pasteable command sequence to deploy a journeys manifest in-game, built from the
     deploy plan. Each step is an EXISTING, individually revert-guarded tool (so the human applies + playtests
     incrementally -- "one change per in-game test"); the only journey-unique step is the link `.eb` remap
     (``deploy_journey.py --apply-links``). PURE text (no game touched). ``repo_rel`` prefixes campaign paths;
     ``journeys_ref`` is the manifest path as the human will type it (default: its bare name). ``one_folder`` = the folder
-    that the whole journey is merged into. ``game`` = the install whose list of mod folders it names, if there is one."""
-    from .deploy import folder_list_steps
+    that the whole journey is merged into. ``listed`` = what the deploy will do to the game's mod list, in words
+    (:func:`ff9mapkit.modlist.told`)."""
     plan = build_deploy_plan(manifest, newgame=newgame)
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
     if one_folder:
-        return _render_one_folder(plan, one_folder, jref, newgame, game)
+        return _render_one_folder(plan, one_folder, jref, newgame, listed)
     if plan.folder_conflicts:                    # and no steps: by hand, each of them would replace the shared folder too
         return "\n".join([
             "# !! --apply REFUSES this: these campaigns have the same mod_folder, and a deploy replaces a campaign's whole "
@@ -3161,8 +3168,8 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     files = [s for s in plan.campaign_steps if s.seed_blocks]
     option, lands = _render_newgame(plan, newgame)
     L = ["# === Journey deploy playbook (apply + PLAYTEST each step in order) ===",
-         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply{option}` runs steps 1-3 (campaigns + links + hub) and "
-         f"writes ONE revert. {lands}",
+         f"# ONE-SHOT: `ff9mapkit deploy-journey {jref} --apply{option}` runs steps 1-3 (campaigns + links + hub), puts "
+         f"the folders into the game's mod list, and writes ONE revert. {lands}",
          ("# A journey's starting state (story, flags, party) is set by the hub's menu, as the player picks it: going "
           "straight to its first room skips it." if plan.starts else ""),
          ("# (the manual steps below leave out the journey's New Game items / equipment / tuning -- --apply builds "
@@ -3211,11 +3218,12 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append("# Bare single-field journeys (already deployed elsewhere -- the hub just warps to them):")
         for jid, name, eid in plan.bare_entries:
             L.append(f"#    {name!r} [{jid}] -> field {eid}")
-    folders = [f for f in (plan.hub_folder, *(s.mod_folder for s in plan.campaign_steps)) if f]
-    if folders:
-        L.append("# By hand, after the last step:")
-        L += [f"# {line}" for line in folder_list_steps(game, folders)]
-    L.append("# Then RELAUNCH once (new ids register on a fresh launch) and PLAYTEST.")
+    if plan.folders:
+        L.append("# Each of these commands puts its own folder into the game's mod list. --apply puts all of them at the top of "
+                 "it, the hub's first:")
+        L += [f"# {line}" for line in listed or [", ".join(plan.folders)]]
+    L.append("# Then RELAUNCH once (the game reads its mod list, and the ids of new rooms, only when it starts) and "
+             "PLAYTEST.")
     return "\n".join(L) + "\n"
 
 

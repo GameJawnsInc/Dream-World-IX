@@ -258,9 +258,10 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 - **`--newgame hub`** starts New Game in the hub. **`--newgame entry`** goes straight into the story, for a file with one
   journey. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
   Game. The opening movie plays in either case.
-- **Each campaign keeps its own mod folder**, and the hub has one. They belong at the top of the game's mod list, the hub
-  first. The deploy ends with the two lines for `Memoria.ini`: `FolderNames`, and the same list for `Priorities`, because
-  the launcher makes the first out of the second. The mods that you have in the list stay in it. Then relaunch once.
+- **Each campaign keeps its own mod folder**, and the hub has one. The deploy puts them at the top of the game's mod list,
+  the hub first, and the mods that you have in the list stay in it below them. Then relaunch once. The undo takes that back
+  too. With `--no-mod-list` the deploy leaves the list alone and ends with the two lines for `Memoria.ini`: `FolderNames`,
+  and the same list for `Priorities`, because the launcher makes the first out of the second.
 - **The same room may be in another mod folder too**, from the time when you deployed it by itself. The game uses the
   folder that stands higher in the list, so the journey's belongs above the other one. Don't take that one out for this:
   it may hold rooms and battles that are nowhere else, and the deploy says how many. Another room with the same id or

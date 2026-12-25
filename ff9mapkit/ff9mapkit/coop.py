@@ -533,37 +533,81 @@ def write_netsync(game: Path, updates: dict, *, out=print) -> Path | None:
     return backup
 
 
+def read_mod_line(text: str, key: str) -> str | None:
+    """What stands behind ``key =`` in ``[Mod]``, whole, or None without such a line: the last one, as in
+    :func:`read_ini_key`. That one ends a value at a ``#``, which may be part of a mod folder's name."""
+    in_sec, found = False, None
+    for line in text.splitlines():
+        t = line.strip()
+        if t.startswith("["):
+            in_sec = t.lower().startswith("[mod]")
+        elif in_sec and "=" in t and not t.startswith((";", "#")):
+            k, v = t.split("=", 1)
+            if k.strip().lower() == key.lower():
+                found = v.strip()
+    return found
+
+
+def _mod_names(raw: str) -> list[str]:
+    """The names in a ``[Mod]`` line. What stands between two quotation marks is one name, as for the game and the
+    launcher: split at its commas, a folder called ``Moguri, HD`` became two that do not exist, and the next rewrite of the
+    line switched that mod off. A line without any quotation marks is split at its commas."""
+    if '"' in raw:
+        return [n for n in re.findall(r'"([^"]*)"', raw) if n.strip()]
+    return [n.strip() for n in re.split("[;#]", raw)[0].split(",") if n.strip()]
+
+
 def read_folder_names(text: str) -> list[str]:
-    raw = read_ini_key(text, "Mod", "FolderNames") or ""
-    return [p.strip().strip('"') for p in raw.split(",") if p.strip().strip('"')]
+    return _mod_names(read_mod_line(text, "FolderNames") or "")
 
 
-def mod_order_updates(text: str, names: list[str]) -> dict:
+def _once(names) -> list[str]:
+    """Each mod where it stands first: Windows, and so the game, does not tell upper from lower case in a folder's name."""
+    first: dict = {}
+    for n in names:
+        first.setdefault(n.lower(), n)
+    return list(first.values())
+
+
+def priorities_in_step(old, names, moved=()) -> list[str]:
+    """``Priorities`` for a new ``FolderNames``, from the ``old`` one: the mods that are on, in the sequence of ``names``,
+    and every mod that is switched off where it was. ``moved`` = the names that were given a new place; one that ``old``
+    does not have counts as well. Each of those goes before the mod that it now comes before, and nothing else moves: a mod
+    that is off keeps its neighbours, so it comes back in its old place when somebody switches it on. A folder inside a mod
+    (``Mod/Option``) never stands in ``Priorities``: the launcher keeps those with their mod."""
+    old, names = _once(old), _once(n for n in names if "/" not in n)
+    low = [n.lower() for n in names]
+    known = {p.lower() for p in old}
+    new = {m.lower() for m in moved} | {n for n in low if n not in known}
+    stay = iter([n for n in names if n.lower() not in new])
+    out = [next(stay) if p.lower() in low else p for p in old if p.lower() not in new]
+    for i in reversed(range(len(names))):
+        if low[i] in new:
+            behind = low[i + 1] if i + 1 < len(names) else None
+            out.insert(next((k for k, p in enumerate(out) if p.lower() == behind), len(out)), names[i])
+    return out
+
+
+def mod_line(names) -> str:
+    """``names`` as they stand in ``FolderNames`` and in ``Priorities``."""
+    return ", ".join(f'"{n}"' for n in names)
+
+
+def mod_order_updates(text: str, names: list[str], moved=()) -> dict:
     """The ``[Mod]`` updates that set ``FolderNames`` to exactly ``names`` -- ALWAYS rewriting
     ``Priorities`` in the same breath. THE LAUNCHER LAW (root-caused 2026-07-12): the Memoria
     Launcher treats ``Priorities`` as the MASTER order -- ``LoadModSettings`` builds its mod list
-    in Priorities order and ``UpdateModSettings`` REWRITES FolderNames from that list at every
-    Play click (``Memoria.Launcher/MainWindow_ModManager.cs``), so a FolderNames-only edit is
-    silently reverted on the next launch. EVERY kit writer that sets or reorders FolderNames must
-    route through here. Invariant kept: the active folders appear in Priorities in the SAME
-    sequence as FolderNames; entries only in Priorities (the launcher's inactive mods) keep their
-    positions; a missing Priorities key is left missing (the launcher then seeds it from
-    FolderNames, order intact)."""
-    updates = {"FolderNames": ", ".join(f'"{n}"' for n in names)}
-    prio = read_ini_key(text, "Mod", "Priorities")
+    in Priorities order and ``UpdateModSettings`` REWRITES FolderNames from that list, when the launcher
+    starts and at every change made in it (``Memoria.Launcher/MainWindow_ModManager.cs``), so a FolderNames-only
+    edit is silently reverted the next time it is opened. EVERY kit writer that sets or reorders FolderNames must
+    route through here (a deploy's: :mod:`ff9mapkit.modlist`). Invariant kept: the active folders
+    appear in Priorities in the SAME sequence as FolderNames; entries only in Priorities (the
+    launcher's inactive mods) keep their positions (:func:`priorities_in_step`, also for ``moved``); a
+    missing Priorities key is left missing (the launcher then seeds it from FolderNames, order intact)."""
+    updates = {"FolderNames": mod_line(names)}
+    prio = read_mod_line(text, "Priorities")
     if prio is not None:
-        old = [p.strip().strip('"') for p in prio.split(",") if p.strip().strip('"')]
-        active = {n.lower() for n in names}
-        queue = list(names)                  # actives, in the order FolderNames will declare
-        merged: list[str] = []
-        for p in old:
-            if p.lower() in active:
-                if queue:                    # each old active slot takes the NEXT active in order
-                    merged.append(queue.pop(0))
-            else:                            # inactive mod: keep its position untouched
-                merged.append(p)
-        merged.extend(queue)                 # newly-added actives with no old slot go last
-        updates["Priorities"] = ", ".join(f'"{n}"' for n in merged)
+        updates["Priorities"] = mod_line(priorities_in_step(_mod_names(prio), names, moved))
     return updates
 
 
@@ -585,7 +629,7 @@ def ensure_folder_registered(game: Path, folder: str, *, out=print) -> bool:
     """Add ``folder`` to ``[Mod] FolderNames`` (at the END -- the room's assets are uniquely named, and
     last place keeps its text block from shadowing other folders'). True if the ini was changed.
     Writes FolderNames AND Priorities together (:func:`mod_order_updates` -- the launcher reverts a
-    FolderNames-only edit at the next Play click). Backs the ini up first, same as :func:`write_netsync`
+    FolderNames-only edit the next time it starts). Backs the ini up first, same as :func:`write_netsync`
     -- this is the FIRST ini mutation of a default `coop host`/`coop join` run."""
     ini = _ini_path(game)
     text = read_ini_text(ini)

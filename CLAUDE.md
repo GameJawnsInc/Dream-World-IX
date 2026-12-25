@@ -93,7 +93,8 @@ above). The same leak bites tests — pin the path through a seam, never read th
 `--mod-folder` / `$FF9_MOD_FOLDER`. `Memoria.ini [Mod] FolderNames` stacks folders in priority order —
 currently `"FF9CustomMap", "FF9CustomMap-world", "MoguriMain", "MoguriVideo", "FF9CustomMap-schema",
 "FF9CustomMap-msgs"` — and each folder's own
-DictionaryPatch/BattlePatch is read at launch. The overworld has its own `-world` folder because campaign
+DictionaryPatch/BattlePatch is read at launch. **A deploy switches its own folder on in that list**: a NEW one at the TOP,
+above every session's (its undo takes it out; `--no-mod-list` = hands off). The overworld has its own `-world` folder because campaign
 wholesale-replaces kept wiping `FF9CustomMap`'s WorldMap tree.
 
 ⚠ **Distinct ids are required even ACROSS folders — EventDB/SceneData are GLOBAL.** A collision is the
@@ -120,7 +121,7 @@ mod folders. Re-verify git and deploy state before any destructive action.
 3. In-game press **~ → Reload field** (re-reads the field's mod files) **or → Warp to field → <id>**.
 4. Ask the human to verify. Each change = one commit + one in-game check.
 
-**Relaunch only for:** the FIRST deploy of a *new* id (registers its DictionaryPatch line), a BattlePatch
+**Relaunch only for:** the FIRST deploy of a *new* id (registers its DictionaryPatch line) or into a new mod folder, a BattlePatch
 change, or an engine-DLL rebuild (only via `tools/build_memoria.py`; a bare `Memoria.sln` build overwrites the install).
 Revert a field: `tools/scroll_out/revert_deploy.py` or `revert_deploy_<id>.py`.
 

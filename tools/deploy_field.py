@@ -15,7 +15,7 @@ guards) lives in the package, where an installed copy reaches it as ``ff9mapkit 
 here is the dev loop's own: the per-worktree ``.ff9deploy.toml`` pin, the ``--id`` nag, the ``TEST<id>`` sandbox
 name default, and the MAIN repo's ``backups/`` + ``tools/scroll_out/``.
 
-Usage:  python tools/deploy_field.py <field.toml> [--id N] [--name NAME] [--text-block N] [--mod-folder F]
+Usage:  python tools/deploy_field.py <field.toml> [--id N] [--name NAME] [--text-block N] [--mod-folder F] [--no-mod-list]
 """
 import os, sys
 from pathlib import Path
@@ -73,6 +73,8 @@ _ap.add_argument("--text-block", dest="text_block", type=int, default=_cfg.get("
                  help="override the field's dialogue .mes block (mesID). Leave it out, here and in .ff9deploy.toml: "
                       "a new field's text goes in a block of its own id, a fork's in its donor's. A pinned block makes "
                       "every room deployed from this checkout overwrite the words of the one before.")
+from ff9mapkit import modlist as _modlist
+_modlist.add_flag(_ap)
 _args = _ap.parse_args()
 FID = _args.id if _args.id is not None else _def_id
 if _args.id is None:
@@ -91,5 +93,5 @@ BK = _MAIN / "backups"
 OUT = _MAIN / "tools" / "scroll_out"
 _report = _df.deploy_field_at_id(
     Path(_args.toml), field_id=FID, name=TEST_NAME, mod_folder=_args.mod_folder, text_block=_args.text_block,
-    backups_dir=BK, reverts_dir=OUT, kit=KIT, checkout=_REPO)
+    backups_dir=BK, reverts_dir=OUT, kit=KIT, checkout=_REPO, no_mod_list=_args.no_mod_list)
 sys.exit(_report["rc"])

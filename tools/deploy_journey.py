@@ -7,10 +7,10 @@ revert dirs (the MAIN repo's ``backups/`` + ``tools/scroll_out/``).
 
 DEFAULT = a DRY-RUN: lint + print the resolved namespace + the ordered deploy PLAYBOOK. ``--apply`` runs the
 whole playbook in one shot (each campaign -> the link rewrites -> the hub field) with ONE unified revert; it
-does NOT touch New Game unless you add ``--newgame hub|entry`` (the field-70 override is SINGLE-OWNER).
+does NOT touch New Game unless you add ``--newgame hub|entry`` (the field-70 override is SINGLE-OWNER). Its folders go
+to the top of the game's mod list, unless you add ``--no-mod-list``.
 ``--single-folder`` merges the journey into one stacked folder; ``--apply-links`` re-applies only the link
-``.eb`` remaps. I cannot see the game (Hard Constraint §2): after --apply, follow the printed FolderNames +
-relaunch steps and PLAYTEST.
+``.eb`` remaps. I cannot see the game (Hard Constraint §2): after --apply, relaunch it once and PLAYTEST.
 
 Usage:
   py tools/deploy_journey.py <journeys.toml>                         # dry-run: lint + the deploy playbook
@@ -31,7 +31,7 @@ sys.path.insert(0, str(KIT))
 sys.path.insert(0, str(HERE))                      # tools/ -- for repo_root (a spec-loaded run lacks it)
 
 from repo_root import main_repo_root               # noqa: E402
-from ff9mapkit import deploy                       # noqa: E402
+from ff9mapkit import deploy, modlist              # noqa: E402
 
 # The backup + revert dirs root at the MAIN repo, never at the RUNNING checkout (REPO): a journey --apply
 # is the widest install we have (every campaign + the links + the hub) under ONE revert_journey.py, and
@@ -67,12 +67,13 @@ def main(argv=None) -> int:
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
                     help="accept a campaign build that MOVES an existing member's story-flag window or text block "
                          "(refused by default: saves made before it would read the wrong ones)")
+    modlist.add_flag(ap)
     args = ap.parse_args(argv)
 
     report = deploy.deploy_journey(
         args.journeys, apply=args.apply, newgame=args.newgame, apply_links=args.apply_links,
         single_folder=args.single_folder, allow_collision=args.allow_collision, hub_out=args.hub_out,
-        allow_reflow=args.reflow_flags,
+        allow_reflow=args.reflow_flags, no_mod_list=args.no_mod_list,
         backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")
     return report["rc"]
 

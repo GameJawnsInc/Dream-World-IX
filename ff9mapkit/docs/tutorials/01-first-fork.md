@@ -94,9 +94,9 @@ flags nothing sets, bad layer art. `build` writes the whole mod into `--out`. In
 2. Close the game and the launcher. In `Memoria.ini`, under `[Mod]`, add `"MyFirstField"` to both
    `FolderNames` and `Priorities`, at the same position in each.
 
-Edit both lists. The Memoria Launcher rewrites `FolderNames` from `Priorities` each time you click
-Play, so a change to `FolderNames` alone is lost. The launcher also finds the new folder by itself; the
-edit lets you choose its position.
+Edit both lists. The Memoria Launcher rewrites `FolderNames` from `Priorities` each time it starts, so a
+change to `FolderNames` alone is lost. The launcher also finds the new folder by itself, but puts it at the
+end of the list; the edit lets you choose its position.
 
 ## 5. Reach it in-game
 

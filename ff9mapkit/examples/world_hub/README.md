@@ -113,8 +113,8 @@ its registration, and it prints the path of its own undo script (`revert_deploy_
 override is **single-owner** — whatever you point it at last wins. In the Workspace: open each field, then
 **Play ▸ Build & Deploy** (**F9**); its **New Game entry** section has **Point New Game here**.
 
-Then **relaunch once** (new ids and a new folder only register on a fresh launch; if `FF9CustomMap-ow` does
-not appear, add it to `Memoria.ini [Mod] FolderNames` and `Priorities`). In-game:
+Then **relaunch once** (new ids and a new folder only register on a fresh launch; the deploy has put
+`FF9CustomMap-ow` into the game's mod list). In-game:
 
 1. **New Game** (lands on the hub), or **~ → Warp → 4500**.
 2. You're a Moogle. Walk to **Stiltzkin** and talk.

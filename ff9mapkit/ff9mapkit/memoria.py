@@ -1,8 +1,9 @@
 """Detect a Memoria install in an FF9 folder, and (opt-in) install the Dream World IX engine bundle.
 
-Memoria auto-detects mod folders by their ``ModDescription.xml`` and writes ``Memoria.ini`` itself
-(in-game verified 2026-06-29: a dropped-in folder is auto-added to ``FolderNames``, enabled), so NOTHING
-in this module touches ``Memoria.ini``. The only game-mutating operation is the *optional* engine-DLL swap
+Memoria's launcher finds mod folders by their ``ModDescription.xml`` and writes ``Memoria.ini`` itself
+(in-game verified 2026-06-29: a dropped-in folder is auto-added to ``FolderNames``, enabled), and a deploy
+puts its own folder in (:mod:`ff9mapkit.modlist`), so NOTHING in this module touches ``Memoria.ini``. The
+only game-mutating operation is the *optional* engine-DLL swap
 (:func:`install_engine_bundle`) -- which BACKS UP the originals first and is fully reversible.
 
 A **novel** field runs on stock Memoria; only a **forked** field needs the Dream World IX engine bundle

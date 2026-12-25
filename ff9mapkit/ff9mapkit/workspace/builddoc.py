@@ -305,15 +305,14 @@ class BuildDoc(QWidget):
             self.jg.addButton(rb)
             rb.toggled.connect(self._update_journey_hint)
             jv.addWidget(rb)
-        # Single mod folder: merge the whole journey into ONE FolderNames entry (the deploy, and its preview)
+        # Single mod folder: merge the whole journey into ONE mod folder (the deploy, and its preview)
         # THE THIRD LAW: a check/radio label is a NAME (widgets.option) -- this was a sentence, and a
         # QCheckBox does not word-wrap, so its minimumSizeHint pinned the card open at the full string.
         self.cb_single_folder = QCheckBox("Single mod folder")
         self.cb_single_folder.setToolTip("Cleaner one-folder install. Trade-off: re-deploying re-merges the "
                                          "whole journey — you lose cheap per-campaign re-deploy.")
         widgets.option(self.cb_single_folder,
-                       "Merge the whole journey into ONE FolderNames entry, instead of one folder "
-                       "per campaign.", jv)
+                       "Put the whole journey into one mod folder, instead of one for each campaign.", jv)
         self.cb_single_folder.toggled.connect(self._update_journey_hint)   # the hint describes the layout
         # New-Game landing: meaningful only for the one-shot deploy and its preview (single-owner) -> disabled otherwise
         self.ng_group = widgets.section("New Game landing (one-shot deploy — one mod at a time)")
@@ -543,7 +542,7 @@ class BuildDoc(QWidget):
             self.inplace_target = jobs.field_inplace_target(path) if path else None
             self.hub_target = jobs.hub_room_target(path) if path else None
             self._shown_from = "" if self.hub_target else jobs.room_shown_from(self.mod_folder, self.field_id,
-                                                                               self.field_name)
+                                                                               self.field_name, repo=self.repo)
             if self.field_id is not None and not self.newgame_id.text().strip():
                 self.newgame_id.setText(str(self.field_id))   # convenience: prefill the New-Game target once
         self._render_kind()
@@ -826,12 +825,11 @@ class BuildDoc(QWidget):
                    "wholesale-replaces its folder and wipes the links). The campaigns must already be deployed.")
         elif self.cb_single_folder.isChecked():
             msg = ("→ one-shot, SINGLE FOLDER: build every campaign + the hub, MERGE them into one stacked mod "
-                   "folder (one Memoria.ini entry), apply the cross-campaign links, optional New Game — one "
-                   "unified revert. Cleaner install; re-deploying re-merges the whole journey.")
+                   "folder, apply the cross-campaign links, optional New Game — one unified revert. The folder goes "
+                   "to the top of the game's mod list: relaunch once. Re-deploying re-merges the whole journey.")
         else:
             msg = ("→ one-shot: each campaign → its own stacked folder, the cross-campaign links, then the hub "
-                   "field — one unified revert. You then put the folders at the top of the game's mod list and "
-                   "relaunch once.")
+                   "field — one unified revert. The folders go to the top of the game's mod list: relaunch once.")
         self.cb_single_folder.setEnabled(whole)
         self.ng_group.setEnabled(whole)
         # "straight into the opening" needs a single-journey manifest (a multi-journey hub has no single opening)
@@ -1360,9 +1358,7 @@ class BuildDoc(QWidget):
             argv, cwd = jobs.deploy_campaign_pkg_argv(path, wire_newgame=wire,
                                                       mod_folder=self.plan.mod_folder), self.kit_cwd
         reach = (f"Relaunch once (new DictionaryPatch), then ~ → Warp → {entry} to walk the chain." if self.has_tools
-                 else f"Add '{self.plan.mod_folder}' to Memoria.ini FolderNames AND Priorities, same order "
-                      f"(Memoria auto-detects it; a FolderNames-only hand edit is reverted by the launcher), "
-                      f"relaunch once, then reach the chain via New Game / a gateway.")
+                 else "Relaunch once, then reach the chain via New Game (if wired) or a door from an early field.")
         # 'Deploy & re-wire' chains the New-Game re-wire after the deploy succeeds -- re-pointing New Game
         # back at the casualty id the wholesale replace wiped (the existing wire-from-stock path).
         then = ((lambda mf=self.plan.mod_folder: self._rewire_newgame_after_deploy(casualty, mod_folder=mf))
@@ -1403,18 +1399,16 @@ class BuildDoc(QWidget):
                  "entry": "New Game will land STRAIGHT in the opening field, no menu (only one mod can own New "
                           "Game: this replaces the current target; keeps the real opening FMV).",
                  "none": "New Game stays as it is. Reach the hub via ~ → Warp."}[mode]
-        layout = ("MERGED into ONE stacked mod folder (a single FolderNames entry)" if single
+        layout = ("MERGED into ONE stacked mod folder" if single
                   else "every campaign into its own stacked mod folder")
-        them = "that folder" if single else "those folders"
-        folders_note = (f"Reversible via one unified revert. You then put {them} at the top of the game's mod list, leave "
-                        f"the rest of the list as it is, and relaunch once.")
+        folders_note = (f"{'That folder goes' if single else 'Those folders go'} to the top of the game's mod list, and "
+                        f"the rest of the list stays as it is. Reversible via one unified revert.")
         if self._confirm("Deploy journey",
                          f"Deploy journey '{name}' ({njourneys} journey(s)) in one shot — {layout}, the "
                          f"cross-campaign links, then the hub field?\n\n{route}\n\n{folders_note}"):
             reach = {"hub": "New Game → the hub", "entry": "New Game → straight into the opening",
                      "none": "~ → Warp to the hub"}[mode]
-            stackmsg = (f"See the manual steps at the end of the log: {them} at the top of the game's mod list, relaunch "
-                        f"once, then {reach}. Playtest.")
+            stackmsg = f"Do what the end of the log says is left, relaunch once, then {reach}. Playtest."
             self._stream(_jargv(apply=True, newgame=mode, single_folder=single),
                          cwd=jcwd, subject="Deploy journey",
                          ok_headline=f"Deployed journey '{name}'" + (" (single folder)" if single else ""),

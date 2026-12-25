@@ -100,9 +100,8 @@ Press **Build / Deploy**. The **Deploy** button at the right end of the bar abov
 does the same. The Output console shows the build.
 
 The first deploy of a field needs one game relaunch, in-place included, because the game registers
-fields only when it starts. The very first time, start the game from the Memoria launcher: it switches on a new mod folder
-by itself. After that, ordinary edits need only **~ → Reload field**. Later steps say when something
-else needs a relaunch.
+fields only when it starts. After that, ordinary edits need only **~ → Reload field**. Later steps say
+when something else needs a relaunch.
 
 ## 4. Verify in-game
 

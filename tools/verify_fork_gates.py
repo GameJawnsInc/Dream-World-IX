@@ -26,7 +26,7 @@ exactly why they stayed unverified. Each target below carries an OBSERVABILITY v
 
 So this harness's honest job is: (1) capture the per-gate seed RE (else re-done every session); (2) emit the
 exact fork+deploy playbook for whoever attempts one; (3) recommend the verdict. It does NOT execute deploys
-(they need the game + a Memoria.ini FolderNames edit + relaunch) -- like ``reference-arcs``, it scaffolds the
+(they need the game + a relaunch) -- like ``reference-arcs``, it scaffolds the
 commands. Run ``--emit <field>`` to get the copy-paste playbook for a target.
 
 Usage:
@@ -181,7 +181,7 @@ def emit_playbook(field: int, *, folder: str = "FF9CustomMap-vfy", scratch_id: i
         "",
         "3) Deploy into a shared verification folder (--no-warp leaves New Game alone):",
         f"   py tools/deploy_campaign.py {out_dir}/campaign.toml --mod-folder {folder} --no-warp --apply",
-        f"   # then add '{folder}' to Memoria.ini [Mod] FolderNames + Priorities (highest) BY HAND, + RELAUNCH",
+        f"   # it puts '{folder}' at the top of the game's mod list when it is not in it yet; then RELAUNCH",
         f"   # confirm {folder}/ForkDonorPatch.txt has:  {scratch_id} {t.field}",
         "",
         "4) Test: ~ → Warp → " + str(scratch_id) + (f"  (set scenario {t.seed} in the Warp tab)" if t.seed else "")

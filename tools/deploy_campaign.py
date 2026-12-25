@@ -28,7 +28,7 @@ sys.path.insert(0, str(KIT))
 sys.path.insert(0, str(HERE))                      # tools/ -- for repo_root (a spec-loaded run lacks it)
 
 from repo_root import main_repo_root               # noqa: E402
-from ff9mapkit import deploy                       # noqa: E402
+from ff9mapkit import deploy, modlist              # noqa: E402
 from ff9mapkit.deploy import DeployError           # noqa: E402
 
 # TWO roots, deliberately distinct (the same split as tools/deploy_field.py): REPO is the RUNNING checkout
@@ -84,6 +84,7 @@ def main(argv=None) -> int:
                          "block vs this folder's last build (refused by default: those bits are "
                          "save-persistent, so a move invalidates every save made before it)")
     ap.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
+    modlist.add_flag(ap)
     args = ap.parse_args(argv)
     if args.stock:
         print("note: --stock is deprecated and ignored -- deploy_campaign now retargets the field-70 override "
@@ -96,7 +97,7 @@ def main(argv=None) -> int:
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
             flag_base=args.flag_base, text_block_base=args.text_block_base,
             no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
-            out_dist=args.out_dist, allow_reflow=args.reflow_flags,
+            out_dist=args.out_dist, allow_reflow=args.reflow_flags, no_mod_list=args.no_mod_list,
             backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")
     except DeployError as e:
         print(f"error: {e}", file=sys.stderr)

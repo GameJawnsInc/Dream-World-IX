@@ -133,8 +133,8 @@ repo checkout also has `py tools\deploy_field.py <field> --id N`: the same deplo
 else 4003.
 
 Always pass `--id`: the repo script without it lands in the shared default test slot. A relaunch is
-only needed for: the first deploy of a new id, a `BattlePatch.txt` change, start-state CSVs /
-`TextPatch.txt`, or an engine DLL change. Each deploy writes `revert_deploy_<id>.py`, which undoes
+only needed for: the first deploy into a mod folder or of a new id, a `BattlePatch.txt` change, start-state
+CSVs / `TextPatch.txt`, or an engine DLL change. Each deploy writes `revert_deploy_<id>.py`, which undoes
 it, and a redeploy of the same id runs that script first. The script goes in `tools\scroll_out\`
 on a checkout and in the per-user cache on an installed copy; the deploy prints its path. Slots,
 reverts and mod-folder resolution in depth: [C3 — Deploy automation](tutorials/c3-deploy-automation.md).
@@ -142,11 +142,31 @@ reverts and mod-folder resolution in depth: [C3 — Deploy automation](tutorials
 Campaigns/journeys: `ff9mapkit deploy-campaign` / `deploy-journey` are dry-run by default (`--apply`
 to write); `ff9mapkit newgame` writes immediately (`--dry-run` to preview).
 
-The **shipped path**, without the repo: `ff9mapkit build … --mod-name MyMod`, copy the folder into
-the game install (or let `ff9mapkit deploy <field.toml> --apply` install it for you), register it in
-`Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order — the Memoria Launcher rewrites
-`FolderNames` from `Priorities` at every Play click, so a `FolderNames`-only edit silently reverts),
-launch.
+### The mod list
+
+The game loads only the mod folders that `Memoria.ini` names under `[Mod] FolderNames`, and asks the first
+one first. `deploy`, `deploy-campaign`, `deploy-journey` and `battle-deploy` switch the folder they deploy
+into on there:
+
+- one that is not in the list yet goes to the top, so that the game shows what you just deployed;
+- one that you switched off in the launcher comes back to its old place;
+- one that is on stays where it is.
+
+A journey's folders always go to the top, the hub's first. The rest of the list stays as it is, and the old
+`Memoria.ini` is kept beside the deploy's other backups. The undo of the deploy takes all of that back, but a
+folder stays in the list while another deploy still has something in it.
+
+The game reads the list only when it starts, so relaunch once. If the Memoria launcher is open, the deploy
+says so: close it and start it again, because it would write its own old list back.
+
+`--no-mod-list` leaves `Memoria.ini` alone. The deploy then ends with what to do by hand.
+
+### Without the repo
+
+`ff9mapkit deploy <field.toml> --apply` installs one field into a mod folder of its own. By hand it is
+`ff9mapkit build … --mod-name MyMod`, then copy the folder into the game install, add its name to
+`Memoria.ini [Mod] FolderNames` **and** `Priorities` (same order: the Memoria Launcher makes the first out of
+the second each time it starts, so an edit to `FolderNames` alone is lost), and launch.
 
 ## Command reference
 

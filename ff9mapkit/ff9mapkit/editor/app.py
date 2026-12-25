@@ -1278,6 +1278,8 @@ class EditorApp:
         for w in info.get("warnings", []):
             self.post("  warning: " + w)
         if revert is not None:
+            for line in jobs.list_installed_folder(out, revert, backups_dir):
+                self.post("  " + line)
             self.post(f"  To undo this install, run {revert}")
 
     def test_slot_id(self):

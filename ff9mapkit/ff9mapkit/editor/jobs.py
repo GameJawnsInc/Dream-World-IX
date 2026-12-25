@@ -137,15 +137,18 @@ def hub_room_target(path):
         return {"folder": None}
 
 
-def room_shown_from(mod_folder, field_id, name) -> str:
+def room_shown_from(mod_folder, field_id, name, *, repo=None) -> str:
     """The other mod folder that the game would go on showing this room from after a deploy into ``mod_folder``
     (:func:`ff9mapkit.deploystack.shown_instead`): where a change to it has to go. ``""`` for none, and without an install
-    to ask."""
+    to ask. A folder that somebody named (``$FF9_MOD_FOLDER``, or the pin of the checkout ``repo``) is judged by the mod
+    list as the deploy leaves it, with that folder in it. The shared default is not, as in ``deployfield._folder``."""
     if field_id is None or not name:
         return ""
     try:
-        from .. import config, deploystack
-        same = deploystack.shown_instead(config.find_game_path(), mod_folder, field_id, name)
+        from .. import config, deploystack, modlist
+        game = config.find_game_path()
+        order = list(modlist.plan(game, [mod_folder]).after.names) if config.chosen_mod_folder(start=repo) else None
+        same = deploystack.shown_instead(game, mod_folder, field_id, name, order)
         return same.other_folder if same else ""
     except Exception:                                        # noqa: BLE001 -- the deploy says what is wrong
         return ""
@@ -702,6 +705,18 @@ def install_snapshot(mod_folder, backups_dir, reverts_dir, *, on_wait=None):
     return snap, script
 
 
+def list_installed_folder(mod_folder, script, backups_dir) -> list:
+    """After an install: switch its folder on in the game's mod list (:mod:`..modlist`), add the way back to the install's
+    undo ``script``, and return what there is to say, a line each. Nothing when the folder was on already."""
+    from .. import fsutil, modlist
+    mod, script = Path(mod_folder), Path(script)
+    listed = modlist.switch_on(mod.parent, [mod.name], backups_dir=backups_dir, stamp=_stamp())
+    unlist = modlist.undo_code(modlist.record(listed, mod.parent), mod.parent, backups_dir)
+    if unlist:
+        fsutil.atomic_write_text(script, script.read_text(encoding="utf-8") + unlist)
+    return [*modlist.told(listed), modlist.RESTART] if listed.changes else modlist.by_hand(listed)
+
+
 def snapshot_mod_folder(mod_folder, backups_dir, reverts_dir):
     """:func:`install_snapshot` that never raises: the revert-script :class:`Path`, or ``None`` when the
     backup could not be written."""
@@ -958,8 +973,8 @@ def deploy_field_inplace_argv(repo_root, field, target):
 def deploy_campaign_argv(repo_root, path, *, wire_newgame=False, mod_folder=None):
     """Reversibly deploy a whole campaign (``tools/deploy_campaign.py --apply``). ``mod_folder`` pins the
     install target to the campaign's DECLARED folder (``plan.mod_folder``) -- without it the tool falls back
-    to ``.ff9deploy.toml``/``FF9CustomMap``, which can silently disagree with the folder the UI labels + the
-    post-deploy "add to FolderNames" hint name (the dev-path analogue of the pkg path's mod_folder pass)."""
+    to ``.ff9deploy.toml``/``FF9CustomMap``, which can silently disagree with the folder the UI labels
+    (the dev-path analogue of the pkg path's mod_folder pass)."""
     a = [sys.executable, _tool(repo_root, "deploy_campaign.py"), str(path), "--apply"]
     if mod_folder:
         a += ["--mod-folder", str(mod_folder)]
@@ -1010,7 +1025,7 @@ def deploy_journey_argv(repo_root, journeys, *, apply=False, newgame="none", wir
     (the hub selector menu, seamless), or ``"entry"`` (STRAIGHT into the opening field, no menu -- single-journey
     only; keeps the real opening FMV). ``wire_newgame=True`` is a back-compat alias for ``newgame="hub"``.
     ``apply_links`` = re-apply ONLY the cross-campaign link ``.eb`` remaps (run after a campaign re-deploy).
-    ``single_folder`` = MERGE the whole journey into ONE stacked mod folder (a single FolderNames entry) instead of
+    ``single_folder`` = MERGE the whole journey into ONE stacked mod folder instead of
     one folder per campaign. The dry run takes it and ``newgame`` too: it prints the steps of THAT deploy, and refuses
     what it would refuse."""
     mode = newgame if (newgame and newgame != "none") else "none"

@@ -136,8 +136,8 @@ fills in that folder and name. Don't name it `FF9CustomMap`: a zip that unpacks 
 `FF9CustomMap` replaces that folder's registrations, and their other fields black-screen.
 A player unzips it into
 their FF9 install, adds its folder name to `Memoria.ini`'s `[Mod] FolderNames` **and**
-`Priorities` (same order — the Memoria Launcher rewrites `FolderNames` from `Priorities` at every
-Play click, so a `FolderNames`-only edit silently reverts), and plays. They don't need the toolkit;
+`Priorities` (same order — the Memoria Launcher rewrites `FolderNames` from `Priorities` each time
+it starts, so a `FolderNames`-only edit silently reverts), and plays. They don't need the toolkit;
 a mod with forked fields needs the engine patches for full fidelity
 ([ENGINE.md](ff9mapkit/docs/ENGINE.md)). [S7 — Package a campaign](ff9mapkit/docs/tutorials/s7-package-a-campaign.md)
 walks through it, including pointing New Game at your first room.

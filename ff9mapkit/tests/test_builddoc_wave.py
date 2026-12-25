@@ -235,7 +235,8 @@ def test_the_preview_is_of_the_deploy_that_is_set_up(app):
     assert not doc.cb_single_folder.isEnabled() and not doc.ng_group.isEnabled()
 
 
-def test_a_journey_deploy_names_the_top_of_the_list_and_nothing_to_remove(app, monkeypatch):
+def test_a_journey_deploy_says_that_its_folder_goes_to_the_top_of_the_list(app, monkeypatch):
+    """...and asks for nothing by hand: the log's last lines do, if the deploy could not do it."""
     doc = _journey_doc(app)
     doc.rb_jour_apply.setChecked(True)
     doc.cb_single_folder.setChecked(True)
@@ -243,7 +244,7 @@ def test_a_journey_deploy_names_the_top_of_the_list_and_nothing_to_remove(app, m
     monkeypatch.setattr(doc, "_confirm", lambda title, text: asked.append(text) or True)
     doc._go_journey("j.toml")
     assert "New Game stays as it is. Reach the hub via ~ → Warp." in asked[0]
-    assert "put that folder at the top of the game's mod list, leave the rest of the list as it is" in asked[0]
+    assert "That folder goes to the top of the game's mod list, and the rest of the list stays as it is." in asked[0]
     argv, kw = doc._calls[0]
-    assert argv[-2:] == ["--apply", "--single-folder"] and "that folder at the top" in kw["ok_next"]
-    assert "remove" not in (asked[0] + kw["ok_next"]).lower()
+    assert argv[-2:] == ["--apply", "--single-folder"] and "relaunch once" in kw["ok_next"]
+    assert "remove" not in (asked[0] + kw["ok_next"]).lower() and "by hand" not in (asked[0] + kw["ok_next"]).lower()

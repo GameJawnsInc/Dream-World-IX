@@ -101,16 +101,16 @@ The entry is the field you started from, here `IC_ENT`. To start somewhere else,
 another field's name. Names come from the field's background folder
 (`fbg_n05_iccv_map085_ic_ent_0` → `IC_ENT`).
 
-If the campaign sets the party's starting state, that part goes into your highest-priority mod folder
-(usually `FF9CustomMap`), because the game reads it from there. The dry run names the folder, and the
+The deploy also puts `FF9CustomMap-ice` at the top of the game's mod list. When another folder changes New
+Game too, the one that stands higher wins: the Memoria launcher shows the order under **MODS ▸ Installed
+Mods**. If the folder is in the list already, the deploy leaves it where it is.
+
+If the campaign sets the party's starting state, the game reads that part from the folder at the top of the
+list. When another one stands there, the deploy puts it into that one. The dry run names the folder, and the
 revert restores it.
 
-Add `FF9CustomMap-ice` to both `FolderNames` and `Priorities` under `[Mod]` in `Memoria.ini`, in the
-same order. Put it above any other folder that changes New Game, because the first one in the list wins.
-The launcher rewrites `FolderNames` from `Priorities`.
-
-Then relaunch the game so the new ids register. New Game now starts in the entry field. With the engine
-bundle, **~ → Go → Warp to field** takes you to any of the forked fields.
+Then relaunch the game, so that it reads the list and registers the new ids. New Game now starts in the
+entry field. With the engine bundle, **~ → Go → Warp to field** takes you to any of the forked fields.
 
 ## Next
 

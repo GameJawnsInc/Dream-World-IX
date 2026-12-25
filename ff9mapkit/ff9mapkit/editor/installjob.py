@@ -8,6 +8,7 @@ a torn picture of a folder the running install was writing -- and that copy repl
 Now the snapshot is this job's FIRST step, so it only happens once the shell has committed to the job, it
 runs off the UI thread, and it is COMPLETE before the first byte reaches the mod folder (the backup law,
 Hard-Constraint §2). The build then runs in this same process, so the Output panel's Stop ends both.
+After a build that worked, the folder is switched on in the game's mod list (:mod:`..modlist`).
 
 A backup that cannot be completed stops the job before the build: nothing is installed, the folder is
 unchanged, and the previous install's revert stays the newest one (it still describes the folder). The
@@ -149,7 +150,11 @@ def main(argv=None) -> int:
     print(f"Undo script: {script}", flush=True)
     _report_kept(a.backups, mod.name)
     from ..cli import main as cli_main
-    return cli_main(build)
+    code = cli_main(build)
+    if not code:
+        for line in jobs.list_installed_folder(mod, script, a.backups):
+            print(line, flush=True)
+    return code
 
 
 if __name__ == "__main__":
