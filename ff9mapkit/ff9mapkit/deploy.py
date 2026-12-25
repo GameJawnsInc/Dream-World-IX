@@ -27,6 +27,7 @@ from . import campaign as C
 from . import deploystack as DS
 from . import dictpatch as DP
 from . import fsutil
+from . import campaignbattles
 from . import hubroom
 from . import modlist
 from . import newgame
@@ -111,11 +112,13 @@ def expected_dist_summary(plan, mod_folder=None) -> list[str]:
     campaign's own."""
     scene_members = [m.name for m in plan.members if m.mode in ("native", "editable")]
     ids = [m.new_id for m in plan.members]
+    battles = [b.name if b.number is None else f"{b.name} {b.number}" for b in campaignbattles.listed(plan)]
     return [
         f"DictionaryPatch.txt  -- {len(ids)} FieldScene lines (ids {min(ids)}..{max(ids)})",
         f"EVT_<name>.eb.bytes  -- 7 langs x {len(plan.members)} members",
         f"FieldMaps/FBG_*      -- {len(scene_members)} member scene dir(s)" + (
             f" ({', '.join(scene_members)})" if scene_members else ""),
+        *([f"battles              -- {len(battles)} ({', '.join(battles)})"] if battles else []),
         "ModDescription.xml   -- InstallationPath = " + (mod_folder or plan.mod_folder),
     ]
 
@@ -382,7 +385,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     report.update(entry_id=entry_id, entry_name=entry_name, members=len(plan.members))
 
     # --- lint (offline; aborts on structural errors) ---
-    errors, warnings = C.lint_campaign(plan, target.parent, joined=joined)
+    errors, warnings = C.lint_campaign(plan, target.parent, joined=joined, game=game)
     for w in warnings:
         out("  warn:", w)
     if errors:
@@ -414,9 +417,10 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         for line in modlist.told(listed, done=False):
             out(f"  {line}")
     rooms = {m.new_id: ("FieldScene", C.built_name(target.parent, m), *m.was) for m in plan.members}
+    rooms |= {n: ("BattleScene", name) for n, name in campaignbattles.numbers(plan, target.parent).items()}
     same = DS.same_rooms(game, mod_folder, rooms, folder_names=order)
     cwarn = DS.name_collision_warning(
-        DS.check_name_collisions(game, mod_folder, {f"EVT_{who[1]}" for who in rooms.values()}, set(),
+        DS.check_name_collisions(game, mod_folder, DS.script_names(rooms), set(),
                                  folder_names=order, same=same), mod_folder)
     if cwarn:
         out("  !! " + cwarn.replace("\n", "\n     "))
@@ -452,7 +456,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         from .build import BuildError
         try:
             info = C.build_campaign(target, out=dist_d, allow_artless=allow_artless, flag_base=flag_base,
-                                    own_text_blocks=own_text_blocks, joined=joined, allow_reflow=allow_reflow)
+                                    own_text_blocks=own_text_blocks, joined=joined, allow_reflow=allow_reflow, game=game)
         except (C.CampaignError, BuildError) as e:
             raise DeployError(f"the campaign does not build, so nothing was installed: {e}") from e
         dist_root = Path(info["out"])
@@ -499,7 +503,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     twarn = DS.text_shadow_warning(
         DS.check_text_block_shadows(game, mod_folder, _dist_blocks, lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(dist_root)), mod_folder)
-    for w in (twarn, DS.tile_size_warning(game, dist_root)):
+    for w in (twarn, DS.tile_size_warning(game, dist_root), DS.other_battle_maps(game, mod_folder, dist_root, order, same=same)):
         if w:
             out("\n  !! " + w)
 
@@ -1317,7 +1321,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                                     journey_start=s.start, own_text_blocks=True, joined=s.joined,
-                                    adopt=s.adopt, allow_reflow=allow_reflow)
+                                    adopt=s.adopt, allow_reflow=allow_reflow, game=game)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1524,7 +1528,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                                     journey_start=s.start, own_text_blocks=True, joined=s.joined,
-                                    adopt=s.adopt, allow_reflow=allow_reflow)
+                                    adopt=s.adopt, allow_reflow=allow_reflow, game=game)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
             return 2, None
@@ -1577,7 +1581,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         DS.check_text_block_shadows(game, folder, set().union(*(DS.blocks_at(merged, L) for L in LANGS)),
                                     lang=None, folder_names=order,
                                     verbatim_blocks=DS.fork_donor_blocks_at(merged)), folder)
-    for w in (nwarn, iwarn, twarn, DS.tile_size_warning(game, merged)):
+    for w in (nwarn, iwarn, twarn, DS.tile_size_warning(game, merged),
+              DS.other_battle_maps(game, folder, merged, order, same=same)):
         if w:
             out("\n  !! " + w)
     if (nwarn or iwarn) and not allow_collision:

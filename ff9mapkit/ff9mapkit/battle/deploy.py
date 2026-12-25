@@ -303,13 +303,16 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
     # deploy is reversible and the collision only bites at the next launch. A guard CRASH prints too -- a
     # silently swallowed failure would disable this warning layer forever (a check that cannot fail).
     try:
-        from ..deploystack import check_id_collisions, id_collision_warning
-        _reg_ids = {int(ln.split()[1]) for ln in info.get("dictionary") or ()
-                    if ln.split()[:1] == ["BattleScene"] and ln.split()[1].lstrip("-").isdigit()}
-        if _reg_ids:
-            _iw = id_collision_warning(check_id_collisions(live_root.parent, MOD, _reg_ids), MOD)
+        from ..deploystack import check_id_collisions, id_collision_warning, same_rooms, same_rooms_note
+        _regs = {int(p[1]): ("BattleScene", p[2]) for p in map(str.split, info.get("dictionary") or ())
+                 if p[:1] == ["BattleScene"] and len(p) > 2 and p[1].isdigit()}
+        if _regs:
+            _same = same_rooms(live_root.parent, MOD, _regs)      # this very battle, in another folder too
+            _iw = id_collision_warning(check_id_collisions(live_root.parent, MOD, _regs, same=_same), MOD)
             if _iw:
                 print(f"\n  !! {_iw}")
+            if _same:
+                print("\n  note: " + same_rooms_note(_same, MOD).replace("\n", "\n  note: "))
     except Exception as _ge:  # noqa: BLE001
         print(f"  (id-collision guard unavailable -- fix it, collisions are now UNCHECKED: {_ge})")
 

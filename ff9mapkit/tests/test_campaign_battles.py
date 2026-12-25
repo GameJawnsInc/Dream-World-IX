@@ -18,9 +18,12 @@ from ff9mapkit.config import LANGS, ModLayout
 
 from ._playthrough import stand_in
 from .test_battle import _write_scene
-from .test_home_hub import _camera
+from .test_home_hub import KEEPER, MENU, _camera, _own_hub, _room
+from .test_hub_room_deploy import _load
 from .test_journey_doors import BODY
 from .test_journeystart import _campaign, _write
+from .test_same_rooms import _patch
+from .test_startcard import HUB_ID
 
 FIGHT = '\n[encounter]\nscene = {}\nfreq = 60\n'
 OWN = '[battlemap]\nbbg = "{bbg}"\nfbx = "{bbg}.fbx"\nscene_id = {number}\nscene_name = "{name}"\n'
@@ -280,11 +283,12 @@ def test_a_battle_s_own_problem_is_the_campaign_s(tmp_path):
 
 # ---------------------------------------------------------------- a battle that nobody makes
 def test_the_check_names_a_battle_that_a_room_starts_and_nothing_makes(tmp_path):
-    scenes = (FIGHT.format(31720) + '\n[[cutscene]]\ntrigger = "auto"\nsteps = [{ battle = 31720 }, { battle = 31721 }]\n')
+    scenes = (FIGHT.format(31720) + '\n[[cutscene]]\nsteps = [{ battle = 31720 }, { battle = 31721 }]\n')
     cdir = _lamp(tmp_path, extra=scenes)
     errors, warnings = _lint(cdir)
     assert errors == [] and len(warnings) == 2
-    assert warnings[0].startswith("battle 31720 is started by LAMP_1 ([encounter] scene), but neither the game nor this")
+    assert warnings[0].startswith("battle 31720 is started by LAMP_1 ([encounter] scene), but neither the original game nor "
+                                  "this campaign has it, and a battle that nothing in the game has breaks off")
     assert warnings[1].startswith("battle 31721 is started by LAMP_1 ([[cutscene]] steps battle), but")
     _battle(cdir / "MOTH")
     assert 'MOTH/battle.toml makes it: give it a [[battle]] row in campaign.toml, with toml = "MOTH/battle.toml".' \
@@ -294,14 +298,122 @@ def test_the_check_names_a_battle_that_a_room_starts_and_nothing_makes(tmp_path)
 
 
 def test_the_game_s_own_battles_are_nobody_s_business(tmp_path):
-    cdir = _lamp(tmp_path, extra='\n[encounter]\nscene = "EF_R007"\nfreq = 60\n')
-    assert _lint(cdir) == ([], [])
+    cdir = _lamp(tmp_path, extra='\n[encounter]\nscene = "BSC_EF_R007"\nfreq = 60\n')
+    assert _lint(cdir) == ([], []) and not _of_the_room(cdir)
 
 
-# ---------------------------------------------------------------- several campaigns in one folder
+@pytest.mark.parametrize("folder, says", [
+    ("FF9CustomMap", "but this campaign does not bring it. Your game has it in FF9CustomMap. Somebody who installs the "
+                     "campaign does not, and a battle that nothing in the game has breaks off"),
+    ("FF9CustomMap-lamp", "but neither the original game nor this campaign has it"),     # the next deploy replaces that folder
+    ("Elsewhere", "but neither the original game nor this campaign has it"),             # the game does not load it
+])
+def test_a_battle_that_only_the_author_s_game_has(tmp_path, folder, says):
+    """It was deployed by itself, so the boss works for its author, and for nobody who gets the zip."""
+    cdir, game = _lamp(tmp_path), tmp_path / "game"
+    _patch(game, folder, "BattleScene 31720 LAMP_MOTH BBG_B320")
+    _load(game, "FF9CustomMap-lamp", "FF9CustomMap")
+    assert _plan(cdir).mod_folder == "FF9CustomMap-lamp"
+    ((), (said,)) = map(tuple, campaign.lint_campaign(_plan(cdir), cdir, game=game))
+    assert says in said and said.endswith("Then it is installed and packed with the rooms.")
+    _battle(cdir / "MOTH")
+    _say(cdir, "MOTH/battle.toml")
+    assert campaign.lint_campaign(_plan(cdir), cdir, game=game) == ([], [])
+
+
+def _of_the_room(cdir, room="LAMP_1") -> list:
+    """What the check of one room by itself says about battles."""
+    said = build.lint_all(build.FieldProject.load(cdir / room / f"{room}.field.toml"))
+    assert not said.errors
+    return [w for w in said.logic if "battle" in w]
+
+
+def test_the_check_of_one_room_says_the_same(tmp_path):
+    cdir = _lamp(tmp_path)
+    assert _of_the_room(cdir) == _lint(cdir)[1] and not _of_the_room(cdir, "LAMP")
+    _battle(cdir / "MOTH")
+    _say(cdir, "MOTH/battle.toml")
+    assert _of_the_room(cdir) == []
+
+
+def test_a_room_of_no_campaign_can_t_bring_one(tmp_path):
+    """There it is a reminder: `lint` still passes the room."""
+    _camera(tmp_path)
+    p = _room(tmp_path, FIGHT.format(31720), fid=7000, name="ELSE", folder="ELSE")
+    (said,) = _of_the_room(tmp_path, "ELSE")
+    assert said.startswith("[encounter] scene: battle 31720 is not one of the original game's. Deploy its battle.toml too")
+    assert said.endswith("(advisory)") and p.is_file()
+
+
+# ---------------------------------------------------------------- several campaigns in one game
 def _journeys(root):
     return _write(root, '[[journey]]\nid = "all"\nname = "All"\ncampaigns = ["lamp", "rain"]\n'
                         'entry = { campaign = "lamp", field = "LAMP" }\n')
+
+
+def _of_all(path, **kw) -> tuple:
+    """The errors, and the warnings about battles, of the check of a whole journeys.toml."""
+    errors, warnings = journey.lint_manifest(journey.load_journeys(path), **kw)
+    return errors, [w for w in warnings if "battle" in w]
+
+
+def test_a_room_may_start_a_battle_of_another_campaign(tmp_path):
+    lamp, rain = _lamp(tmp_path, "MOTH/battle.toml"), _lamp(tmp_path, folder="rain", first=6100)
+    _battle(lamp / "MOTH")
+    assert "31720" in _lint(rain)[1][0]                                      # nothing says yet that the two go together
+    path = _journeys(tmp_path)
+    assert _of_all(path) == ([], []) and _lint(rain) == ([], []) and not _of_the_room(rain, "RAIN_1")
+    _say(lamp)
+    assert [w.split(" is started")[0] for w in _of_all(path)[1]] == ["campaign 'lamp': battle 31720", "campaign 'rain': battle 31720"]
+
+
+@pytest.mark.parametrize("number, name, bbg, shape, says", [
+    (31720, "RAIN_OWL", "BBG_B321", "; a map\n",
+     "battles lamp/MOTH/battle.toml and rain/OWL/battle.toml both say scene_id = 31720"),
+    (31721, "lamp_moth", "BBG_B321", "; a map\n",
+     'battles lamp/MOTH/battle.toml and rain/OWL/battle.toml both say scene_name = "lamp_moth"'),
+    (31721, "RAIN_OWL", "BBG_B320", "; another map\n",
+     "battles lamp/MOTH/battle.toml and rain/OWL/battle.toml both make the map BBG_B320, and make it differently"),
+    (6001, "RAIN_OWL", "BBG_B321", "; a map\n",
+     "battle rain/OWL/battle.toml and room lamp/LAMP_1 have the same number (6001)"),
+])
+def test_two_campaigns_battles_keep_out_of_each_other_s_way(tmp_path, number, name, bbg, shape, says):
+    lamp = _lamp(tmp_path, "MOTH/battle.toml", "BEE/battle.toml")
+    rain = _lamp(tmp_path, "OWL/battle.toml", folder="rain", first=6100)
+    _battle(lamp / "MOTH")
+    _battle(lamp / "BEE", 31729, "LAMP_BEE", "BBG_B329")
+    _battle(rain / "OWL", number, name, bbg, shape=shape)
+    assert _lint(lamp)[0] == _lint(rain)[0] == []                            # each is all right by itself
+    path = _journeys(tmp_path)
+    for deep in (True, False):
+        (said,), _warnings = _of_all(path, deep=deep)
+        assert said.startswith(says)
+
+
+def test_what_is_wrong_inside_of_one_campaign_is_said_once(tmp_path):
+    lamp = _lamp(tmp_path, "MOTH/battle.toml", "BEE/battle.toml")
+    _lamp(tmp_path, folder="rain", first=6100)
+    _battle(lamp / "MOTH")
+    _battle(lamp / "BEE", 31720, "LAMP_BEE", "BBG_B329")
+    (said,), _warnings = _of_all(_journeys(tmp_path))
+    assert said.startswith("campaign 'lamp': battles MOTH/battle.toml and BEE/battle.toml both say scene_id = 31720")
+
+
+def test_the_hub_s_room_can_start_one_too(tmp_path):
+    """The hub has no list of battles. What any of its stories brings is in the game with it."""
+    lamp = _lamp(tmp_path)
+    path = _own_hub(tmp_path, '[[journey]]\ncampaigns = ["lamp"]\n', KEEPER.format("keeper", 0) + MENU + FIGHT.format(31720))
+    _errors, warnings = _of_all(path)
+    (said,) = [w for w in warnings if "the hub's room" in w]
+    assert said.startswith("the hub's room 'HOME/HOME.field.toml' starts battle 31720 ([encounter] scene), but neither the "
+                           "original game nor a campaign of this file has it")
+    assert any("31720" in s for s in _of_the_room(tmp_path, "HOME"))
+    _battle(lamp / "MOTH")
+    _say(lamp, "MOTH/battle.toml")
+    assert _of_all(path) == ([], []) and _of_the_room(tmp_path, "HOME") == []
+    _battle(lamp / "MOTH", HUB_ID)
+    (said,) = [e for e in _of_all(path)[0]]
+    assert said.startswith(f"battle lamp/MOTH/battle.toml and the hub have the same number ({HUB_ID})")
 
 
 def test_one_folder_for_two_campaigns_has_the_battles_of_both(tmp_path):

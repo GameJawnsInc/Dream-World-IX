@@ -2484,11 +2484,16 @@ def _cmd_build_all(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     plan = info["plan"]
-    print(f"built campaign '{plan.name}' (mod {plan.mod_folder}, {len(info['dictionary'])} fields) -> {info['out']}")
+    battles = info["battles"]
+    print(f"built campaign '{plan.name}' (mod {plan.mod_folder}, {len(info['dictionary'])} fields"
+          + (f" and {len(battles)} battle{'s'[:len(battles) != 1]}" if battles else "") + f") -> {info['out']}")
     if info.get("stamp_diff") is not None:            # what this build changed vs the folder's last one
         print("  " + info["stamp_diff"].render().replace("\n", "\n  "))
     for line in info["dictionary"]:
         print("  " + line)
+    for b in battles:
+        print("  " + (f"BattleScene {b['id']} {b['name']} {b['bbg']}" if b["id"] is not None else
+                      f"battle map {b['bbg']}"))
     for w in info["warnings"]:
         print("  warning: " + w, file=sys.stderr)
     if info.get("newgame"):
@@ -2584,10 +2589,10 @@ def _cmd_reid(args: argparse.Namespace) -> int:
 
 def _cmd_lint_campaign(args: argparse.Namespace) -> int:
     from pathlib import Path
-    from . import campaign
+    from . import campaign, health
     try:
         plan = campaign.load_campaign(args.campaign)
-        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent, rooms=True)
+        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent, rooms=True, game=health.find_game()[0])
     except (campaign.CampaignError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2

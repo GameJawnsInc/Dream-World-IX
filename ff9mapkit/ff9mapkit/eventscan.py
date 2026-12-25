@@ -392,6 +392,16 @@ def scan_battle_scenes(eb_bytes):
     return sorted(out)
 
 
+def scan_battle_numbers(eb_bytes):
+    """Sorted unique battle scene ids that the field's ``.eb`` can start: the scripted ones (:func:`scan_battle_scenes`)
+    and the four of EVERY ``SetRandomBattles`` (:func:`scan_encounter` reads only the first). One that the script works out
+    as it runs is not in it."""
+    eb, out = EbScript.from_bytes(eb_bytes), set(scan_battle_scenes(eb_bytes))
+    for ins in _first_instr(eb, SET_RANDOM_BATTLES):
+        out.update(int(v) for v in (ins.imm(i) for i in range(1, 5)) if v is not None)
+    return sorted(out)
+
+
 def scan_control_direction(eb_bytes):
     """The Main_Init ``SetControlDirection`` (TWIST) x value, or None (the WASD-vs-camera tuning)."""
     eb = EbScript.from_bytes(eb_bytes)

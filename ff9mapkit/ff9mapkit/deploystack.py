@@ -503,9 +503,16 @@ class NameCollision:
 
 
 def eb_names_at(root) -> set:
-    """The EVT base names (``EVT_*.eb.bytes`` stems, extension stripped) a mod/dist root ships, across all langs."""
-    d = ModLayout(Path(root)).eventbinary_field_dir
-    return {p.name[:-len(".eb.bytes")] for p in d.rglob("*.eb.bytes")} if d.is_dir() else set()
+    """The EVT base names (``EVT_*.eb.bytes`` stems, extension stripped) a mod/dist root ships, across all langs: a room's
+    ``EVT_<NAME>``, a battle's ``EVT_BATTLE_<NAME>``."""
+    at = ModLayout(Path(root))
+    return {p.name[:-len(".eb.bytes")] for d in (at.eventbinary_field_dir, at.eventbinary_battle_dir) if d.is_dir()
+            for p in d.rglob("*.eb.bytes")}
+
+
+def script_names(rooms: dict) -> set:
+    """The names of the scripts of what :func:`rooms_at` (or somebody before the build) says of a mod."""
+    return {f"EVT_{'BATTLE_' * (who[0] == 'BattleScene')}{who[1]}" for who in rooms.values()}
 
 
 def scene_names_at(root) -> set:
@@ -544,7 +551,7 @@ def check_name_collisions(game_dir, target_folder: str, eb_names, scene_names,
         theirs = {name for s in same if s.other_folder == f for _i, name in (*s.rooms, *s.there)}
         for kind in ("eb", "scene"):
             for nm in sorted(want[kind] & have[kind]):
-                if re.sub(r"^(EVT|FBG_N\d+)_", "", nm) not in theirs:
+                if not theirs & {re.sub(r"^(EVT|FBG_N\d+)_", "", nm), re.sub(r"^EVT_BATTLE_", "", nm)}:
                     out.append(NameCollision(kind, nm, f, rel))
     return out
 
@@ -569,7 +576,9 @@ def name_collision_warning(collisions: list, target_folder: str) -> str | None:
         lines.append(f"  - vs '{f}' ({rel_tag[cs[0].relation]}): {names}")
     lines.append("Fix: re-fork the chain with a campaign-unique prefix -- `ff9mapkit import-chain <seed> "
                  "--name-prefix <TAG>` -- so every FBG/EVT name is globally unique; or drop the colliding "
-                 "folder from Memoria.ini FolderNames.")
+                 "folder from Memoria.ini FolderNames."
+                 + (" A battle (EVT_BATTLE_...) gets another scene_name in its battle.toml."
+                    if any(c.name.startswith("EVT_BATTLE_") for c in collisions) else ""))
     return "\n".join(lines)
 
 
@@ -630,6 +639,40 @@ def rooms_at(root) -> dict:
     it down (:mod:`ff9mapkit.stamp`): ``{id: (kind, name, earlier name, ...)}``."""
     was = {(m.get("id"), m.get("name")): m.get("was") or () for m in stamp.members(root)}
     return {i: (*who, *was.get((i, who[1]), ())) for i, who in dictionary_ids_at(root).items()}
+
+
+def battles_in(game_dir, folder_names: list | None = None) -> dict:
+    """``{battle number: mod folder}`` of the battles that the mods in the game's list bring, the highest folder where
+    several do. ``folder_names`` = that list, None = read it. ``{}`` when the game or its list can't be read."""
+    order = folder_names
+    if order is None:
+        try:
+            order = parse_folder_names((Path(game_dir) / "Memoria.ini").read_text(encoding="utf-8", errors="ignore"))
+        except (OSError, TypeError):
+            return {}
+    return {i: f for f in reversed(order) for i, (kind, _name) in dictionary_ids_at(Path(game_dir) / f).items()
+            if kind == "BattleScene"}
+
+
+def battles_missing(root, game_dir=None, folder_names: list | None = None) -> dict:
+    """``{battle number: [the name of a room, ...]}`` of the battles that the rooms of the mod at ``root`` start and that
+    neither the mod nor the original game has; with ``game_dir``, nor another mod in the game's list. It reads the rooms'
+    built scripts, so it also sees what a fork carries, and does not see a number that a script works out as it runs."""
+    from . import catalog
+    from .eventscan import scan_battle_numbers
+    d = ModLayout(Path(root)).eventbinary_field_dir
+    have = {i for i, (kind, _name) in dictionary_ids_at(root).items() if kind == "BattleScene"}
+    have |= set(battles_in(game_dir, folder_names)) if game_dir is not None else set()
+    out: dict = {}
+    for name, p in sorted({p.name: p for p in (d.rglob("*.eb.bytes") if d.is_dir() else ())}.items()):   # one language
+        try:
+            numbers = scan_battle_numbers(p.read_bytes())
+        except Exception:                                    # noqa: BLE001 -- no script the kit can read: nothing to say
+            continue
+        for n in numbers:
+            if n not in have and catalog.scene_name(n) is None:
+                out.setdefault(n, []).append(re.sub(r"^EVT_", "", name[:-len(".eb.bytes")]))
+    return out
 
 
 def registered_field_ids(game_dir) -> set:
@@ -711,6 +754,9 @@ def renamed_hint(collisions: list, rooms: dict) -> str:
     from .deployfield import sandbox_name
     for c in collisions:
         kind, name, *_was = rooms.get(c.field_id, ("", ""))
+        if kind == c.other_kind == "BattleScene":
+            return (f"But if {name} is the battle that was called {c.other_name}, undo the old deploy into '{c.other_folder}', or "
+                    f"give it back its old scene_name.")
         if kind == c.other_kind == "FieldScene" and c.other_name != sandbox_name(c.field_id):
             return (f"But if {name} is the room that was called {c.other_name}, keep its id and write the old name into its row "
                     f"in campaign.toml: was = [\"{c.other_name}\"].")
@@ -726,16 +772,24 @@ def renamed_hint(collisions: list, rooms: dict) -> str:
 #
 # A room that got another name since then is the same one too: the id decides which name is asked for, so the files under the
 # other one just lie there. Whoever renamed it wrote the old name down (campaign.Member.was), and that is how it is known.
+#
+# All of that is true of a battle as well, which has its number in the same list and its files under its name.
 
 @dataclass
 class SameRooms:
-    """The rooms of a deploy that one OTHER folder of the list has too: same id, and a name that the room has or had.
-    ``relation`` as in :class:`NameCollision`; ``others`` = how many more fields and battles that folder registers."""
+    """The rooms and battles of a deploy that one OTHER folder of the list has too: same id, and a name that the room has or
+    had. ``relation`` as in :class:`NameCollision`; ``others`` = how many more fields and battles that folder registers."""
     other_folder: str
     relation: str
     rooms: tuple                 # ((id, name), ...)
     others: int = 0
     there: tuple = ()            # ((id, the name in that folder), ...) of those that have another one there
+    battles: int = 0             # how many of ``rooms`` are battles
+
+    @property
+    def what(self) -> str:
+        """``rooms``, ``battles``, or ``rooms and battles``."""
+        return " and ".join(w for w, n in (("rooms", len(self.rooms) - self.battles), ("battles", self.battles)) if n)
 
 
 def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: list | None = None) -> list:
@@ -743,7 +797,7 @@ def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: lis
     other folders of the list have as well: one :class:`SameRooms` a folder, the highest first. A room in a test slot has
     the slot's name, not its own, so two of those on one id are two rooms and stay a collision."""
     from .deployfield import sandbox_name
-    rooms = {i: who for i, who in registered.items() if who[0] == "FieldScene" and who[1] != sandbox_name(i)}
+    rooms = {i: who for i, who in registered.items() if who[1] != sandbox_name(i)}
     out: list = []
     for f, rel in _other_folders(game_dir, target_folder, folder_names):
         their = rooms_at(Path(game_dir) / f)
@@ -751,7 +805,8 @@ def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: lis
                 if i in their and their[i][0] == who[0] and set(their[i][1:]) & set(who[1:])]
         if same:
             out.append(SameRooms(f, rel, tuple((i, ours) for i, ours, _there in same), len(their) - len(same),
-                                 tuple((i, there) for i, ours, there in same if there != ours)))
+                                 tuple((i, there) for i, ours, there in same if there != ours),
+                                 sum(rooms[i][0] == "BattleScene" for i, _ours, _there in same)))
     return out
 
 
@@ -777,14 +832,15 @@ def same_rooms_note(same, target_folder: str) -> str | None:
         there = dict(s.there)
         names = [f"{name} ({there[i]} there)" if i in there else name for i, name in s.rooms]
         has = (f"'{s.other_folder}' has {names[0]} too" if len(names) == 1 else
-               f"'{s.other_folder}' has {len(names)} of these rooms too ({', '.join(names[:3])}"
+               f"'{s.other_folder}' has {len(names)} of these {s.what} too ({', '.join(names[:3])}"
                f"{f' and {len(names) - 3} more' if len(names) > 3 else ''})")
         if s.relation == "shadows_us":
             lines.append(f"{has}, and it stands above '{target_folder}' in Memoria.ini: the game goes on showing its copies. "
                          f"Put '{target_folder}' above '{s.other_folder}', in FolderNames and in Priorities.")
         elif s.relation == "we_shadow":
+            one = "a " + " or a ".join(w.removesuffix("s") for w in s.what.split(" and "))
             lines.append(f"{has}. The game uses the folder that stands higher in Memoria.ini, which is '{target_folder}'. "
-                         f"While it is in the list, a room that you deploy into '{s.other_folder}' alone does not show.")
+                         f"While it is in the list, {one} that you deploy into '{s.other_folder}' alone does not show.")
         else:
             keep = (f"Keep '{s.other_folder}' in the list: it has {s.others} other field{'s'[:s.others != 1]} or "
                     f"battle{'s'[:s.others != 1]}." if s.others else
@@ -792,6 +848,37 @@ def same_rooms_note(same, target_folder: str) -> str | None:
             lines.append(f"{has}. The game uses the folder that stands higher in Memoria.ini, so put '{target_folder}' above "
                          f"it. {keep}")
     return "\n".join(lines) or None
+
+
+def other_battle_maps(game_dir, target_folder: str, dist_root, folder_names: list | None = None, *, same=()) -> str | None:
+    """What a deploy says about its battle maps that another folder of the list has too, made differently: the game looks a
+    map up by its name, so both folders' battles are fought on the one in the higher folder. None = there is none. ``same``
+    = the :func:`same_rooms` of the deploy: the copy of a battle that is in both folders is said there."""
+    def maps(root) -> dict:
+        d = ModLayout(Path(root)).battlemap_all_dir
+        return {m.name: {f.name.lower(): f.read_bytes() for f in sorted(m.iterdir()) if f.is_file()}
+                for m in sorted(d.iterdir()) if m.is_dir()} if d.is_dir() else {}
+
+    ours, lines = maps(dist_root), []
+    for f, rel in _other_folders(game_dir, target_folder, folder_names) if ours else ():
+        both = {i for s in same if s.other_folder == f for i, _name in s.rooms}
+        twice = {p[3] for p in map(str.split, _lines_at(dist_root)) if p[:1] == ["BattleScene"] and len(p) > 3
+                 and p[1].isdigit() and int(p[1]) in both}
+        differ = [m for m, files in maps(Path(game_dir) / f).items() if m in ours and m not in twice and files != ours[m]]
+        if differ:
+            lines.append(f"'{f}' has the battle map{'s'[:len(differ) != 1]} {', '.join(differ)} too, made differently. The game "
+                         + ("goes by the order of its mod list, so one of the two folders' battles would be"
+                            if rel == "ambiguous" else
+                            f"uses the one in {repr(target_folder) if rel == 'we_shadow' else repr(f)}, which stands higher, so "
+                            f"the other folder's battles are") + " fought on the wrong map. Give yours a number of its own "
+                         f"([battlemap] bbg in battle.toml, and the name of the fbx file).")
+    return "\n".join(lines) or None
+
+
+def _lines_at(root) -> list:
+    """The lines of a mod's DictionaryPatch.txt."""
+    p = Path(root) / "DictionaryPatch.txt"
+    return p.read_text(encoding="utf-8-sig", errors="ignore").splitlines() if p.is_file() else []
 
 
 # ---- cross-folder 3DModel ID-collision guard (FF9BattleDB.GEO is GLOBAL -- and it is NOT EventDB) ----

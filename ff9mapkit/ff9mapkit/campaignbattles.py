@@ -66,6 +66,8 @@ class Listed:
 
 def listed(plan, folder=None) -> list:
     """Every :class:`Listed` battle of a campaign, as its file lists them. Never raises."""
+    if not plan.battles:                               # a plan that no file holds yet has no folder either
+        return []
     folder, out = Path(folder if folder is not None else plan.root), []
     for row in plan.battles:
         path = folder / row.toml_rel
@@ -126,11 +128,11 @@ def _same_map(a: BattleProject, b: BattleProject) -> bool:
 
 def clashes(battles, rooms) -> list:
     """What is wrong between the battles, and between them and the rooms, of ONE mod. ``battles`` = ``[(what to call it,
-    BattleProject)]``, ``rooms`` = ``[(id, name)]``."""
+    BattleProject)]``, ``rooms`` = ``[(id, what to call it)]``."""
     out, at, room_at = [], {}, dict(rooms)
     for label, p in battles:
         if p.scene_id is not None and p.scene_id in room_at:
-            out.append(f"battle {label} and room {room_at[p.scene_id]} have the same number ({p.scene_id}). The game keeps "
+            out.append(f"battle {label} and {room_at[p.scene_id]} have the same number ({p.scene_id}). The game keeps "
                        f"the scripts of rooms and of battles in one list, so one of the two would run the other's. Give the "
                        f"battle another scene_id.")
         for what, key, so in (
@@ -149,6 +151,19 @@ def clashes(battles, rooms) -> list:
                        f"be fought on the other's. Give one a map of its own ([battlemap] bbg and fbx, and the name of the "
                        f"fbx file).")
     return out
+
+
+def shared(plans: dict, hub=None) -> list:
+    """:func:`clashes` between the campaigns that go into one game (``plans`` = ``{folder: CampaignPlan}``), and with the
+    hub's room (``(id, what to call it)``): the numbers and names of battles are one list for all of its mods. What is wrong
+    inside of one campaign is left to its own check."""
+    battles = {f: [(f"{f}/{b.label}", b.project) for b in listed(plan) if b.project] for f, plan in plans.items()}
+    if not any(battles.values()):
+        return []
+    rooms = {f: [(m.new_id, f"room {f}/{m.name}") for m in plan.rows] for f, plan in plans.items()}
+    inside = {said for f in plans for said in clashes(battles[f], rooms[f])}
+    every = [r for of in rooms.values() for r in of] + ([hub] if hub else [])
+    return [said for said in clashes([b for of in battles.values() for b in of], every) if said not in inside]
 
 
 def _makers(folder: Path) -> dict:
@@ -178,9 +193,50 @@ def unmade(rooms: dict, have) -> dict:
     return out
 
 
-def problems(plan, folder, rooms: dict, *, joined=None) -> tuple:
+BREAKS = "a battle that nothing in the game has breaks off with an error while it loads"
+
+
+def not_brought(plan, folder, rooms: dict, *, joined=None, game=None) -> list:
+    """What is said of the battles that ``rooms`` (as in :func:`unmade`) of a campaign start and that nothing brings into
+    the game with them. ``joined`` = the journey, whose other campaigns bring theirs too; ``game`` = the author's install,
+    where a battle that was deployed by itself may be: then it works there, and only there."""
+    have = set(numbers(plan, folder))
+    for other in (joined.plans.values() if joined else ()):
+        have |= set(numbers(other))
+    if not (missing := unmade(rooms, have)):
+        return []
+    from .deploystack import battles_in
+    out, makers, there = [], _makers(Path(folder)), battles_in(game) if game is not None else {}
+    for n, said in missing.items():
+        who = ", ".join(f"{room} ({where})" for room, where in said[:3]) + (f" and {len(said) - 3} more" if len(said) > 3 else "")
+        out.append(f"battle {n} is started by {who}, but "
+                   + (f"this campaign does not bring it. Your game has it in {there[n]}. Somebody who installs the campaign "
+                      f"does not, and {BREAKS}. " if there.get(n) not in (None, plan.mod_folder) else
+                      f"neither the original game nor this campaign has it, and {BREAKS}. ")
+                   + (f"{makers[n]} makes it: give it a [[battle]] row in campaign.toml, with toml = {fmt(makers[n])}."
+                      if n in makers else
+                      "If you made it, give it a [[battle]] row in campaign.toml, with the path of its battle.toml.")
+                   + " Then it is installed and packed with the rooms.")
+    return out
+
+
+def notes_of_room(project) -> list:
+    """The same for the check of ONE room that is loaded by itself (:class:`ff9mapkit.build.FieldProject`). A room of no
+    campaign can't bring a battle: there it is only a reminder. ``[]`` for a room that starts none of its own."""
+    mine = {project.name: project.raw}
+    if not unmade(mine, ()):
+        return []
+    if (of := project.member) is not None:
+        return not_brought(of.plan, of.folder, mine, joined=of.joined)
+    from .journey import battles_beside_hub
+    return [f"{where}: battle {n} is not one of the original game's. Deploy its battle.toml too (`ff9mapkit "
+            f"battle-deploy`): {BREAKS}. (advisory)"
+            for n, ((_room, where), *_more) in unmade(mine, battles_beside_hub(project.toml_path)).items()]
+
+
+def problems(plan, folder, rooms: dict, *, joined=None, game=None) -> tuple:
     """``(errors, warnings)`` for :func:`ff9mapkit.campaign.lint_campaign`. ``rooms`` = ``{name of a room: its tables}``;
-    ``joined`` = the journey, whose other campaigns bring their battles too."""
+    ``joined`` and ``game`` as in :func:`not_brought`."""
     folder, errors, warnings = Path(folder), [], []
     own, seen = listed(plan, folder), set()
     for b in own:
@@ -197,22 +253,8 @@ def problems(plan, folder, rooms: dict, *, joined=None) -> tuple:
             errors.append(f"battle {b.label}: the build could not read it ({type(e).__name__}: {e})")
         if b.lacking:
             warnings.append(f"battle {b.label}: {b.lacking}")
-    errors += clashes([(b.label, b.project) for b in own if b.project], [(m.new_id, m.name) for m in plan.rows])
-
-    have = {b.number for b in own}
-    for other in (joined.plans.values() if joined else ()):
-        have |= set(numbers(other))
-    makers = None
-    for n, said in unmade(rooms, have).items():
-        makers = _makers(folder) if makers is None else makers
-        who = ", ".join(f"{room} ({where})" for room, where in said[:3]) + (f" and {len(said) - 3} more" if len(said) > 3 else "")
-        warnings.append(f"battle {n} is started by {who}, but neither the game nor this campaign has it, and a battle that "
-                        f"nothing in the game has breaks off with an error while it loads. "
-                        + (f"{makers[n]} makes it: give it a [[battle]] row in campaign.toml, with toml = "
-                           f"{fmt(makers[n])}." if n in makers else
-                           "If you made it, give it a [[battle]] row in campaign.toml, with the path of its battle.toml.")
-                        + " Then it is installed and packed with the rooms.")
-    return errors, warnings
+    errors += clashes([(b.label, b.project) for b in own if b.project], [(m.new_id, f"room {m.name}") for m in plan.rows])
+    return errors, warnings + not_brought(plan, folder, rooms, joined=joined, game=game)
 
 
 def for_build(plan, folder, *, leave_out: bool = False) -> tuple:

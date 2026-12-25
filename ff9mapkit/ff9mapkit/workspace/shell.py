@@ -14495,7 +14495,8 @@ class Workspace(QMainWindow):
                 self._check_loose(carried)
             return
         try:
-            errs, warns = C.lint_campaign(self.plan, self.campaign_path.parent, rooms=True)
+            from .. import health
+            errs, warns = C.lint_campaign(self.plan, self.campaign_path.parent, rooms=True, game=health.find_game()[0])
         except Exception as e:                     # noqa: BLE001
             errs, warns = [f"lint failed: {e}"], []
         v = fb.classify(errs, warns, subject=f"Campaign lint ({self.plan.name})",

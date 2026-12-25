@@ -880,7 +880,7 @@ class MemberOf:
     def __init__(self, plan: CampaignPlan, folder, i: int, joined):
         self.plan, self.folder = plan, Path(folder)
         self.journeys_file = joined.file if joined else None
-        self._joined = joined
+        self.joined = joined
         self.flags = _flags_of_row(plan.at(joined.flag_base if joined else None), i)   # where each block of its flags starts
         self.was = plan.rows[i].was
         self.unread = ""                                   # why the campaign's table of flag names can't be used
@@ -892,7 +892,7 @@ class MemberOf:
     @cached_property
     def settable(self) -> frozenset:
         """The story flags that some room of the campaign sets, and those the whole journey shares."""
-        out = set(self._joined.flag_names.values()) if self._joined else set()
+        out = set(self.joined.flag_names.values()) if self.joined else set()
         for _i, _m, raw in _member_tomls(self.plan, self.folder):
             try:
                 resolve_project_flags(raw, self.flag_names)
@@ -1000,7 +1000,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         raise CampaignError(f"flag_base = {flag_base} does nothing here: each row of {campaign_path.name} says which story "
                             f"flags its room has (flags = N).")
     plan = plan.at(flag_base)                              # journey-assigned disjoint flag window
-    lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, joined=joined)
+    lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, joined=joined, game=game)
     if lint_errors:
         raise CampaignError("campaign lint failed:\n  - " + "\n  - ".join(lint_errors))
     out = Path(out) if out else (manifest_dir / "dist")
@@ -1467,7 +1467,7 @@ def _room_problems(plan: CampaignPlan, manifest_dir, rooms, flag_names: dict, jo
 
 
 def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False, joined=None,
-                  rooms: bool = False) -> tuple:
+                  rooms: bool = False, game=None) -> tuple:
     """Validate a campaign without building. Returns ``(errors, warnings)``; errors abort build-all,
     warnings are advisory. Pure manifest + member-toml read (no game install). For the empty forks
     import-chain produces, the structural checks fire and the flag checks are silent (correct).
@@ -1479,7 +1479,9 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     itself (:func:`ff9mapkit.journey.lint_manifest`, which knows what the sibling campaigns fork).
 
     ``rooms``: also run the check that the build starts each room with, so that a room it would refuse is reported here.
-    The build itself does not ask for it: it runs that check on each room right after this one."""
+    The build itself does not ask for it: it runs that check on each room right after this one.
+
+    ``game``: the install, where the caller knows it. It may have a battle that the campaign does not bring."""
     from collections import defaultdict
     manifest_dir = Path(manifest_dir)
     if joined is None and not in_journey:
@@ -1813,7 +1815,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                                  "this [deathrules] block."))
 
     from . import campaignbattles as _battles      # (e6) the campaign's own battles, and those that its rooms start
-    for said, into in zip(_battles.problems(plan, manifest_dir, member_raw, joined=joined), (errors, warnings)):
+    for said, into in zip(_battles.problems(plan, manifest_dir, member_raw, joined=joined, game=game), (errors, warnings)):
         into += said
 
     for nm in plan.needs_export:                  # (f) artless members

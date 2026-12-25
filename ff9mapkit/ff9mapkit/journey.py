@@ -804,6 +804,18 @@ def member_of(room_toml) -> "_campaign.MemberOf | None":
     return _campaign.MemberOf(plan, folder, i, joined_beside(folder, {m.new_id for m in plan.members}))
 
 
+def _numbers_of(plans: dict) -> set:
+    """The numbers of the battles that these campaigns bring."""
+    from .campaignbattles import numbers
+    return {n for plan in plans.values() for n in numbers(plan)}
+
+
+def battles_beside_hub(room_toml) -> set:
+    """The battles that are installed with the room in this file because it is a hub: those of its stories' campaigns."""
+    manifest = hub_of(room_toml) if room_toml is not None else None
+    return _numbers_of(_readable_plans(manifest)) if manifest else set()
+
+
 def hub_flag_names(room_toml) -> dict:
     """``{name: index}`` of the flags that the room in this file can name because it is a hub: the ``[[flag]]`` table of
     its ``journeys.toml``. ``{}`` for any other room."""
@@ -1577,7 +1589,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     if deep:
         for folder, (plan, cdir) in plans.items():
             try:
-                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True, rooms=rooms,
+                cerr, cwarn = _campaign.lint_campaign(plan, cdir, in_journey=True, rooms=rooms, game=game,
                                                       joined=Joined(manifest, folder, plans=plain, ways=ways, home=home))
             except (_campaign.CampaignError, ValueError) as e:
                 errors.append(f"campaign {folder!r}: {e}")
@@ -1648,6 +1660,11 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #      every mod folder and the highest one wins, so a name two campaigns share runs one campaign's script in the
     #      other's room -- with nothing on screen or in the log to say so.
     errors.extend(_shared_room_names(manifest, plans))
+
+    # (d2b) ... and for the battles that the campaigns bring, whose numbers stand in the same list as the rooms' ids
+    from . import campaignbattles as _battles
+    hub = (manifest.hub.get("id"), "the hub") if isinstance(manifest.hub.get("id"), int) else None
+    errors.extend(_battles.shared(plain, hub))
 
     # (d3) ... and for the folder in the game: a deploy replaces a campaign's whole folder, so it refuses two in one
     for mod, folders in shared_folders(manifest, plans).items() if not one_folder else ():
@@ -1840,6 +1857,11 @@ def _lint_hub_room(manifest: JourneyManifest, home: "Home", *, rooms: bool) -> "
         warnings.append(f"{what} offers no journey, so nobody can begin one there. Add a [journey_menu].")
     elif manifest.hub.get("order") and _hometoml.named(raw) and all("journeys" in m for m in _hometoml.menus(raw)):
         warnings.append(f"[hub] order: {what} names its journeys one by one, and its menu keeps the order it has there.")
+    from . import campaignbattles as _battles
+    for n, said in _battles.unmade({manifest.hub["room"]: raw}, _numbers_of(_readable_plans(manifest))).items():
+        warnings.append(f"{what} starts battle {n} ({said[0][1]}), but neither the original game nor a campaign of this file "
+                        f"has it, and {_battles.BREAKS}. Give it a [[battle]] row in the campaign.toml of one of the "
+                        f"stories: the whole game can use it then.")
     into = {fid: s.id for s in home.stories for lo, hi in s.rooms for fid in range(lo, hi + 1)}
     for w in _ways(raw):
         if w.dest in into:
@@ -3333,12 +3355,13 @@ class JourneyCollisions:
 
 
 def _journey_registrations(plan, *, dists=None, hub_name=None):
-    """This journey's FINAL registrations: ``{id: (mod_folder, name, earlier name, ...)}``, ``{eb_name: mod_folder}``,
-    ``{scene_name: mod_folder}``. Reads the built dists when given (authoritative, incl. FBG scene names), else
-    derives ids + ``EVT_<name>`` names straight from each campaign's files (no build -- the dry-run path).
+    """This journey's FINAL registrations: ``{id: (mod_folder, kind, name, earlier name, ...)}``, ``{eb_name:
+    mod_folder}``, ``{scene_name: mod_folder}``. Reads the built dists when given (authoritative, incl. FBG scene names),
+    else derives ids + ``EVT_<name>`` names straight from each campaign's files (no build -- the dry-run path).
     ``hub_name`` (the ``[hub] name``) adds the hub's own ``EVT_<token>`` to the name axis -- a BG-borrow hub
     ships its ``.eb`` but NO novel FBG scene dir (it points at the borrowed real art), so EVT is its only own
     name."""
+    from . import campaignbattles as _battles
     from . import deploystack as _DS
     ids: dict = {}
     eb: dict = {}
@@ -3347,8 +3370,8 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
         d = (dists or {}).get(s.folder)
         if d is not None:                                  # authoritative: read what was actually built
             d = Path(d)
-            for i, (_k, *names) in _DS.rooms_at(d).items():
-                ids[i] = (s.mod_folder, *names)
+            for i, who in _DS.rooms_at(d).items():
+                ids[i] = (s.mod_folder, *who)
             for nm in _DS.eb_names_at(d):
                 eb[nm] = s.mod_folder
             for nm in _DS.scene_names_at(d):
@@ -3357,9 +3380,12 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
             cp = _campaign.load_campaign(s.campaign_path)
             for m in cp.members:
                 nm = _campaign.built_name(Path(s.campaign_path).parent, m)
-                ids[m.new_id], eb[f"EVT_{nm}"] = (s.mod_folder, nm, *m.was), s.mod_folder
+                ids[m.new_id], eb[f"EVT_{nm}"] = (s.mod_folder, "FieldScene", nm, *m.was), s.mod_folder
+            for n, nm in _battles.numbers(cp).items():
+                ids[n], eb[f"EVT_BATTLE_{nm}"] = (s.mod_folder, "BattleScene", nm), s.mod_folder
     if plan.hub_field_id is not None and plan.hub_folder:   # the hub registers its own id (+ EVT name) too
-        ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, _hub.name_token(hub_name) if hub_name else "hub"))
+        ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, "FieldScene",
+                                                _hub.name_token(hub_name) if hub_name else "hub"))
         if hub_name:
             eb.setdefault(f"EVT_{_hub.name_token(hub_name)}", plan.hub_folder)
     return ids, eb, scene
@@ -3367,11 +3393,18 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
 
 def other_numbers(plan, ids, names) -> str:
     """What to change when another mod folder has something else on these ``ids`` and file ``names`` of the journey. The
-    hub's stand in one file; a campaign's rooms are moved together, and that would not help the hub."""
-    ids, names = set(ids), set(names)
+    hub's stand in one file, and so do a battle's; a campaign's rooms are moved together, and that would not help the hub."""
+    from .campaignbattles import numbers
+    ids, names, todo = set(ids), set(names), []
+    for n, name in {n: name for s in plan.campaign_steps for n, name in numbers(_campaign.load_campaign(s.campaign_path)).items()
+                    }.items() if ids or names else ():
+        if hit := [key for key, at in (("scene_id", n in ids), ("scene_name", f"EVT_BATTLE_{name}" in names)) if at]:
+            todo.append(f"give battle {name} another {' and another '.join(hit)} in its battle.toml"
+                        + (", and the rooms that start it the new number" if n in ids else ""))
+        ids, names = ids - {n}, names - {f"EVT_BATTLE_{name}"}
     hubs = {n for n in names if re.fullmatch(rf"(EVT|FBG_N\d+)_{re.escape(plan.hub_token)}", n)}
     own = [what for what, hit in (("id", plan.hub_field_id in ids), ("name", hubs)) if hit]
-    todo = [f"give the hub another {' and another '.join(own)}, under {plan.hub_at}"] if own else []
+    todo += [f"give the hub another {' and another '.join(own)}, under {plan.hub_at}"] if own else []
     if ids - {plan.hub_field_id} or names - hubs:
         todo.append("give this journey's campaign other ids and names (`ff9mapkit reid`)")
     return ", and ".join(todo)
@@ -3413,7 +3446,7 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folde
         order = _DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
     want_ids, *want_files = _journey_registrations(plan, dists=dists, hub_name=hub_name)
     if one_folder:
-        want_ids = {i: (one_folder, *names) for i, (_f, *names) in want_ids.items()}
+        want_ids = {i: (one_folder, *who) for i, (_f, *who) in want_ids.items()}
         want_files = [dict.fromkeys(names, one_folder) for names in want_files]
     own = {one_folder} if one_folder else {s.mod_folder for s in plan.campaign_steps} | {plan.hub_folder} - {None}
     others = [f for f in order if f.lower() not in {o.lower() for o in own}]        # only FOREIGN folders are blockers
@@ -3421,8 +3454,8 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folde
     ext_names: list = []
     same: list = []
     renamed = ""
-    for mf in dict.fromkeys(f for f, *_names in want_ids.values()):
-        ids = {i: ("FieldScene", *names) for i, (f, *names) in want_ids.items() if f == mf}
+    for mf in dict.fromkeys(f for f, *_who in want_ids.values()):
+        ids = {i: tuple(who) for i, (f, *who) in want_ids.items() if f == mf}
         eb, scene = ({nm for nm, f in names.items() if f == mf} for names in want_files)
         here = [s for s in _DS.same_rooms(game_dir, mf, ids, order) if s.other_folder in others]
         same += [(mf, s) for s in here]

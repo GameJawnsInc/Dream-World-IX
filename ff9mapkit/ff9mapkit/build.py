@@ -5442,6 +5442,7 @@ def lint_all(project: FieldProject) -> LintReport:
     a project whose camera/walkmesh can't resolve still returns the schema + logic results, with the resolve
     failure recorded as an error (so one broken section never masks the others). This is the single source
     of truth behind the ``lint`` CLI; a clean ``lint_all`` is what a clean build expects."""
+    from .campaignbattles import notes_of_room
     # validate() raises on some hostile inputs (a traversal '..' asset ref, a non-numeric id field
     # deep in a block) rather than collecting them -- correct for build_field (refuse loudly), but a
     # LINTER must never traceback on bad input, so here a crash degrades to a single honest error.
@@ -5467,6 +5468,10 @@ def lint_all(project: FieldProject) -> LintReport:
     rep.logic.extend(lint_entry_settle(project))          # settle honesty: verbatim dead-key / bad value / multicam
     rep.logic.extend(lint_text_block(project))            # a REAL location's block -> its dialogue is overwritten
     rep.logic.extend(_summon.lint_notes(project.raw.get("summon", []), project.raw))  # no ability casts it + ignored cross-lane keys
+    try:                                                  # a battle of its own that nothing brings into the game with it
+        rep.logic.extend(notes_of_room(project))
+    except Exception as e:                                # noqa: BLE001 -- lint never raises
+        rep.logic.append(f"the battles this room starts could not be checked: {type(e).__name__}: {e}")
     for hook in (lambda: _motion.lint_notes(project.raw),  # a mover faster than the smoother interpolates
                  lambda: _motion_floor_notes(project),      # a mover over a floor that is not at height 0
                  lambda: _motion_bob_notes(project)):       # a bob a camera folds into the path (no bob seen)
@@ -14778,7 +14783,7 @@ def _foreign_donor_lines(fork_donor_patch, new_lines) -> list:
     return keep
 
 
-def _build_battles(battles, layout: ModLayout, rooms) -> list:
+def _build_battles(battles, layout: ModLayout) -> list:
     """Build a campaign's battles into the mod of its rooms: their :class:`ff9mapkit.battle.build.BattleResult`."""
     from .battle.build import BattleBuildError, build_battlemap
     out = []
@@ -14866,7 +14871,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
                          f"registration would clobber. Give each a distinct id.")
     if battles:
         from .campaignbattles import clashes
-        if wrong := clashes([(b.label, b) for b in battles], [(p.id, p.name) for p in projects]):
+        if wrong := clashes([(b.label, b) for b in battles], [(p.id, f"room {p.name}") for p in projects]):
             raise BuildError("\n".join(wrong))
     # THE STAMP DIFF, BEFORE A SINGLE BYTE IS WRITTEN. A member's flag window is derived from its POSITION
     # and recorded nowhere, so it slides silently on a delete/reorder/flags_per_field change; the bits are
@@ -14880,7 +14885,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     _assign_suffix_offsets(projects)                    # disjoint on_entry/logic_add txid windows on shared blocks
     results = [build_field(p, layout, langs=langs) for p in projects]
     _write_field_mes(results, layout, langs)            # shared-text_block-safe .mes (was per-member in build_field)
-    fights = _build_battles(battles, layout, projects)
+    fights = _build_battles(battles, layout)
 
     # [[playable]] -> mod-global CharacterDefaultName directive lines (the 13th+ character's menu/battle name,
     # per language). Aggregated across members (a duplicate id is caught here); parse errors fail the build.

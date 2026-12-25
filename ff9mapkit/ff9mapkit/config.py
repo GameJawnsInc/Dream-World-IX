@@ -387,10 +387,14 @@ class ModLayout:
         """``…/BattleMap/BattleInfo`` — holds ``INB_B<N>.inb.bytes`` (BBGINFO: bbgnumber + anim flags)."""
         return self._battle_resources / "BattleMap" / "BattleInfo"
 
+    @property
+    def eventbinary_battle_dir(self) -> Path:
+        """``…/CommonAsset/EventEngine/EventBinary/Battle`` — holds a folder per language with the battles' scripts."""
+        return self._battle_resources / "CommonAsset" / "EventEngine" / "EventBinary" / "Battle"
+
     def battle_eb_path(self, lang: str, scene_name: str) -> Path:
         """``…/CommonAsset/EventEngine/EventBinary/Battle/<lang>/EVT_BATTLE_<NAME>.eb.bytes`` (battle AI)."""
-        return (self._battle_resources / "CommonAsset" / "EventEngine" / "EventBinary"
-                / "Battle" / lang / f"EVT_BATTLE_{scene_name}.eb.bytes")
+        return self.eventbinary_battle_dir / lang / f"EVT_BATTLE_{scene_name}.eb.bytes"
 
     def battle_text_dir(self, lang: str) -> Path:
         """``<root>/FF9_Data/embeddedasset/text/<lang>/battle`` — holds ``<scene_id>.mes`` (battle text)."""

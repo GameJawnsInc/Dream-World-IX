@@ -180,7 +180,7 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     from . import stamp
     from .journey import MERGED_DESCRIPTION
     root = Path(mod_root)
-    warns = []
+    warns = _battles_missing(root)
     md = root / "ModDescription.xml"
     if md.is_file() and MERGED_DESCRIPTION in md.read_text(encoding="utf-8-sig", errors="replace"):
         return warns                     # merged by an older kit, it carries one campaign's record, which cannot match it
@@ -197,6 +197,16 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
                      f"({', '.join(drift[:3])}{', ...' if len(drift) > 3 else ''}). If a build "
                      "stopped part-way, build again before you share it.")
     return warns
+
+
+def _battles_missing(root) -> "list[str]":
+    """The battles that rooms of a mod start and that somebody who installs it would not have."""
+    from .deploystack import battles_missing
+    return [f"{', '.join(rooms[:3])}{f' and {len(rooms) - 3} more' if len(rooms) > 3 else ''} "
+            f"{'starts' if len(rooms) == 1 else 'start'} battle {n}, which neither this mod nor the original game has. It would "
+            f"break off with an error while it loads. Give it a [[battle]] row in the campaign.toml of that room, or deploy it "
+            f"into this folder, and pack again."
+            for n, rooms in sorted(battles_missing(root).items())]
 
 
 def numbers_moved(mod_root, out_path, *, name=None) -> str:

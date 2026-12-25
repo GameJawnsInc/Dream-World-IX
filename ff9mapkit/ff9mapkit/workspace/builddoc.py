@@ -1119,8 +1119,9 @@ class BuildDoc(QWidget):
     def _check_campaign(self, path):
         try:
             from ..campaign import lint_campaign, load_campaign
+            from ..health import find_game
             plan = load_campaign(path)
-            errs, warns = lint_campaign(plan, Path(path).parent, rooms=True)
+            errs, warns = lint_campaign(plan, Path(path).parent, rooms=True, game=find_game()[0])
             self._verdict(errs, warns, subject=f"Campaign lint ({plan.name})", clean=f"{plan.name} — no problems")
         except Exception as e:                         # noqa: BLE001
             self._verdict([f"{type(e).__name__}: {e}"], [], subject="Campaign lint", clean="")

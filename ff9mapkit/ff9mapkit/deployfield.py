@@ -1167,6 +1167,16 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     except Exception as _ge:
         print(f"  (id-collision guard unavailable -- fix it, collisions are now UNCHECKED: {_ge})")
 
+    # A battle that nothing in the game has breaks off with an error while it loads. A room deployed alone brings none.
+    try:
+        from .deploystack import battles_missing
+        for _n in battles_missing(tmp / "mod", GAME, list(listed.after.names)):
+            print(f"\n  !! This room starts battle {_n}, and no mod in the game's list has it. Deploy its battle.toml too "
+                  f"(`ff9mapkit battle-deploy`): a battle that nothing in the game has breaks off with an error while it "
+                  f"loads.")
+    except Exception as _ge:
+        print(f"  (battle check unavailable -- fix it, a missing battle is now UNCHECKED: {_ge})")
+
     # 3DModel-id guard: a minted `3DModel <id>` this deploy registers (mint_lines) that another stacked
     # FolderNames folder ALSO registers collides in the GLOBAL FF9BattleDB.GEO -- a DIFFERENT DB from EventDB,
     # so the guard above cannot see it (and must not: the mint band 6000+ overlaps the field band 4000-9899, so
