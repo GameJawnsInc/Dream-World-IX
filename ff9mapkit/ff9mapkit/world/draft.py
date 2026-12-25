@@ -50,6 +50,8 @@ import shutil
 import time
 from pathlib import Path
 
+from ..fsutil import retry as _retry
+
 DRAFT_FILE = "draft.json"
 DISCS = (1, 4)                                    # the disc-1 edit and its disc-4 mirror (auto_mirror's target)
 BLANK_DISC = 9                                    # a blank world's namespace (engine s74; world.blankworld): its own draft
@@ -840,18 +842,6 @@ def _unpack_into(folder: Path, step: dict, rels) -> None:
             q.parent.mkdir(parents=True, exist_ok=True)
             made.add(q.parent)
         q.write_bytes(data)
-
-
-def _retry(fn, *, tries: int = 60, wait: float = 0.05):
-    """``fn()``, again while Windows refuses it (``PermissionError``: another thread or process holds the file open,
-    as a card's island read does for a moment after an Accept), for up to ``tries * wait`` seconds."""
-    for i in range(tries):
-        try:
-            return fn()
-        except PermissionError:
-            if i == tries - 1:
-                raise
-            time.sleep(wait)
 
 
 def _restore(draft: Path, files: dict, snap, cells, unmoved=None) -> None:

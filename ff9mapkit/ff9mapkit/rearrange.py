@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -49,26 +50,39 @@ class Change:
 
     def apply(self) -> None:
         """Make it. Raises :class:`CampaignError` when a file says something else by now, or cannot be written or renamed:
-        then everything is as it was."""
+        then everything is as it was. What another program has open is waited for, a second at most."""
         for path, before, _after in self.edits:
             if tomltext.read(path) != before:
                 raise CampaignError(f"{path.name} was changed by something else just now. Nothing was written: try again.")
+        steps = [(partial(fsutil.atomic_write_text, path, after, newline=""),
+                  partial(fsutil.atomic_write_text, path, before, newline="")) for path, before, after in self.edits]
+        steps += [(partial(_move, old, new), partial(_move, new, old)) for old, new in self.moves]
         undo: list = []
         try:
-            for path, before, after in self.edits:
-                fsutil.atomic_write_text(path, after, newline="")
-                undo.append(partial(fsutil.atomic_write_text, path, before, newline=""))
-            for old, new in self.moves:
-                old.rename(new)
-                undo.append(partial(new.rename, old))
+            for step, back in steps:
+                fsutil.retry(step, tries=20)
+                undo.append(back)
         except OSError as e:
-            for step in reversed(undo):
+            for back in reversed(undo):
                 with contextlib.suppress(OSError):
-                    step()
+                    fsutil.retry(back, tries=20)
             raise CampaignError(f"{e.strerror or e}: {Path(e.filename or '').name or 'a file'}. Another program may have it "
                                 f"open. Everything is as it was.") from None
         finally:
             tomlcache.clear()                            # it knows a file by its time and size, and both can stay the same
+
+
+def _move(old: Path, new: Path) -> None:
+    """Rename a file or a folder. Windows refuses that for a folder that a program is in, and that program can be this one:
+    picking a file in an "Open" window of Windows leaves the app in the file's folder. Then it steps out."""
+    try:
+        old.rename(new)
+    except PermissionError:
+        here = Path.cwd().resolve()
+        if old != here and old not in here.parents:
+            raise
+        os.chdir(old.parent)
+        old.rename(new)
 
 
 def _read(path) -> str:

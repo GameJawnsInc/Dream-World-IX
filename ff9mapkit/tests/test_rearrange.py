@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, deploy, extract, journey, rearrange, reid, stamp, tomltext
+from ff9mapkit import build, campaign, deploy, extract, fsutil, journey, rearrange, reid, stamp, tomltext
 from ff9mapkit.campaign import CampaignError
 from ff9mapkit.deploystack import dictionary_ids_at
 
@@ -307,9 +307,45 @@ def test_a_change_that_fails_half_way_is_undone(aerie, monkeypatch):
         return real(self, to)
 
     monkeypatch.setattr(Path, "rename", busy)
+    monkeypatch.setattr(fsutil.time, "sleep", lambda _s: None)
     with pytest.raises(CampaignError, match="Everything is as it was"):
         change.apply()
     assert _files(aerie.parent) == before
+
+
+def test_what_is_open_for_a_moment_is_waited_for(aerie, monkeypatch):
+    """On Windows nobody can rename a folder while a file in it is being read, as the app's thumbnails do."""
+    real, refused = Path.rename, []
+
+    def read_just_now(self, to):
+        if self.is_dir() and len(refused) < 3:
+            refused.append(self)
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, to)
+
+    monkeypatch.setattr(Path, "rename", read_just_now)
+    monkeypatch.setattr(fsutil.time, "sleep", lambda _s: None)
+    rearrange.rename_room(aerie, "HG_YARD", "HG_COURT").apply()
+    assert len(refused) == 3 and (aerie.parent / "HG_COURT").is_dir() and "HG_COURT" in _names(aerie)
+
+
+@pytest.mark.parametrize("inside", [".", "art"])
+def test_the_app_steps_out_of_a_folder_that_gets_another_name(aerie, monkeypatch, inside):
+    """An "Open" window of Windows leaves the app in the folder of the file one picked there, and Windows does not rename a
+    folder that a program is in."""
+    real = Path.rename
+
+    def as_windows_does(self, to):
+        if self.is_dir() and self in (Path.cwd(), *Path.cwd().parents):
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, to)
+
+    room = aerie.parent / "HG_YARD"
+    (room / inside).mkdir(exist_ok=True)
+    monkeypatch.chdir(room / inside)
+    monkeypatch.setattr(Path, "rename", as_windows_does)
+    rearrange.rename_room(aerie, "HG_YARD", "HG_COURT").apply()
+    assert (aerie.parent / "HG_COURT").is_dir() and not room.exists() and Path.cwd() == aerie.parent
 
 
 def test_a_file_that_changed_in_the_meantime_is_not_written_over(aerie):

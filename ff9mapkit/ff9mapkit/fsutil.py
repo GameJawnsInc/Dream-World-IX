@@ -100,6 +100,18 @@ def atomic_write_text(path: "Path | str", text: str, encoding: str = "utf-8",
         raise
 
 
+def retry(fn, *, tries: int = 60, wait: float = 0.05):
+    """``fn()``, again while Windows refuses it (``PermissionError``: another thread or process holds the file open,
+    as a world card's island read does for a moment after an Accept), for up to ``tries * wait`` seconds."""
+    for i in range(tries):
+        try:
+            return fn()
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
 def backup_copy(src: "Path | str", backup_dir: "Path | str", name: str) -> Path:
     """Copy ``src`` to ``<backup_dir>/<name>`` -- or to ``<name>.2``, ``<name>.3``, ... -- whichever
     is the first that does not exist yet. Returns the path written.
