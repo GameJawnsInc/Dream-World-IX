@@ -222,9 +222,9 @@ def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
     row = {"text": text, STORY: story.number, **gate}
     if not pairs:
         return [row]
-    done = story.record.finished
-    return [{**row, _choice.WHEN_KEY: (done, 0)},
-            {**row, "text": text + place.texts["finished"], _choice.WHEN_KEY: (done, 1)}]
+    rec = story.record
+    return [{**row, _choice.WHEN_KEY: _home.says(rec, rec.finished, False)},
+            {**row, "text": text + place.texts["finished"], _choice.WHEN_KEY: _home.says(rec, rec.finished)}]
 
 
 def _no_such(sid, place) -> str:

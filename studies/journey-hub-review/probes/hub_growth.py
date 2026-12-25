@@ -357,10 +357,14 @@ def foreign(root: Path) -> None:
     for b in range(w2["salt"][0], w2["salt"][0] + 25):
         game[f"Global.Bit[{b}]"] = 1
     game.enter(6002, 3).enter(HUB_ID, home.END_ENTRANCE).talk("Rain").enter(HUB_ID, 0)
-    new = loaded(two, game).talk("Bell", "Continue")
-    print(f"A save of one hub, opened with another hub whose room has the same id. Its menu: {new.shown[-2][1]}\n"
-          f"   Bell, which nobody ever began: {new.shown[-1][1]}\n"
-          f"   things already done in Salt, by room: {done_by_room(new, w2['salt'])}")
+    new = loaded(two, game).talk()
+    menu = new.shown[-1][1]
+    new.talk("Bell")
+    asked = "starts" if new.at != HUB_ID else f"asks {new.shown[-1][1]}"
+    new.enter(HUB_ID, 0).talk("Salt" if "Salt" in menu else "Salt (finished)")
+    print(f"A save of one hub, opened with another hub whose room has the same id. Its menu: {menu}\n"
+          f"   Bell, which nobody ever began, {asked}\n"
+          f"   things already done in Salt once it is picked, by room: {done_by_room(new, w2['salt'])}")
 
 
 def apart(root: Path, steps=700) -> None:

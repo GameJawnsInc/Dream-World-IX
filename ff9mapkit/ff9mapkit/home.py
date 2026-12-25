@@ -8,7 +8,7 @@ story has a RECORD of :data:`RECORD_SIZE` bytes in the save:
 offset what                         written by
 ====== ============================ ==========================================================================
 0      bit 0 under way, 1 finished  the first room (a start), the hub (an ending)
-1      not used
+1      whose record it is           the first room (a start)
 2      the room the player is in    every room of the story, on every entry
 4      the entrance they came by    the same
 6-9    the party, 255 = nobody      the hub, when the player comes home
@@ -21,6 +21,10 @@ the place of the row. One byte (:data:`CURRENT_BYTE`) says which story the playe
 home. ONLY THE HUB SETS IT, and every room of a story looks at it before it does anything. So the same built room is right in
 a campaign that is installed without its hub: the byte is 0 there, nothing is recorded, and no door leads to a hub that is not
 there.
+
+Another hub counts its stories from 1 as well, and a save may have been in both: they stand in one game, or one took the
+place of the other. So a record says whose it is (:func:`mark_of`). A hub reads another one's as a story that nobody has begun,
+and leaves it as it is until its own story of that number starts.
 
 Home has a record as well (:data:`HOME`): the party, the beat and the outpost the player set out with, which they get
 back when they come home. So a hub may stand anywhere, also in the middle of another game.
@@ -40,6 +44,7 @@ This module is the record and the script pieces that read and write it. Pure: id
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 
 from . import flags as _flags
@@ -68,10 +73,18 @@ ZIDANE = 0                                       # who a New Game starts with, a
 GAME_FLAGS = (32, _flags.MOGNET_LOCK_LO - 1)
 
 
+def mark_of(story_id: str) -> int:
+    """What a story's record says about whose it is, from the story's ``id`` in ``journeys.toml``: that stays when the story gets
+    another name. 1-255; 0 = a record from before there were marks, which counts as its reader's own."""
+    return zlib.crc32(str(story_id).encode("utf-8")) % 255 + 1
+
+
 @dataclass(frozen=True)
 class Record:
-    """Where one story's record lies in the save. ``number`` = :attr:`ff9mapkit.journey.Journey.number`, from 1; 0 is home's."""
+    """Where one story's record lies in the save. ``number`` = :attr:`ff9mapkit.journey.Journey.number`, from 1; 0 is home's.
+    ``mark`` = what it says while it is this story's (:func:`mark_of`)."""
     number: int
+    mark: int = 0
 
     @property
     def base(self) -> int:
@@ -86,6 +99,11 @@ class Record:
     def finished(self) -> int:
         """Story flag: the player has seen its ending. Starting over leaves it set."""
         return self.base * 8 + 1
+
+    @property
+    def whose(self) -> int:
+        """The byte with the mark of the story that was started last under this number."""
+        return self.base + 1
 
     @property
     def room(self) -> int:
@@ -152,7 +170,7 @@ class Story:
 
     @property
     def record(self) -> Record:
-        return Record(self.number)
+        return Record(self.number, mark_of(self.id))
 
     def has_room(self, room_id: int) -> bool:
         return any(lo <= room_id <= hi for lo, hi in self.rooms)
@@ -282,6 +300,23 @@ def _in(rec: Record) -> bytes:
     return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
 
 
+def says(rec: Record, flag: int, on: bool = True) -> bytes:
+    """The condition: the record is this story's, and ``flag`` of it is set. ``on`` False = the reverse."""
+    whose = f"Global.Byte[{rec.whose}]"
+    return bytes([_region.EXPR_OP]) + _exprasm.assemble(
+        f"Global.Bit[{flag}] {whose} const({rec.mark}) B_EQ {whose} const(0) B_EQ B_OROR B_ANDAND"
+        + ("" if on else " B_NOT") + " B_EXPR_END")
+
+
+def _begun(rec: Record) -> bytes:
+    """The story has started: its record is its own from here on. One of another hub's story may have been finished."""
+    whose = f"Global.Byte[{rec.whose}]"
+    other = bytes([_region.EXPR_OP]) + _exprasm.assemble(
+        f"{whose} const({rec.mark}) B_NE {whose} const(0) B_NE B_ANDAND B_EXPR_END")
+    return (_region.if_block(other, _region.set_var(_region.GLOB_BOOL, rec.finished, 0))
+            + _region.set_var(_region.GLOB_BYTE, rec.whose, rec.mark) + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+
+
 # ---------------------------------------------------------------- a room of a story
 def alone_body(place: Place) -> bytes:
     """The very top of Main_Init, in the first room of a story that no hub starts: its card, once per save."""
@@ -304,13 +339,11 @@ def room_body(place: Place, room_id: int, *, ending: bool = False) -> bytes:
     if place.first:
         alone = card_body(story.card)
         if place.adopt:                              # the hub is there, New Game only went past it
-            alone = (keep_body(HOME) + alone + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
-                     + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+            alone = keep_body(HOME) + alone + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here) + _begun(rec)
         out += _startup.once_body(alone, _flags.JOURNEY_START_FLAG)
     here = b""
     if place.first:
-        here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way),
-                                 start_body(story) + _region.set_var(_region.GLOB_BOOL, rec.under_way, 1))
+        here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way), start_body(story) + _begun(rec))
     if place.first or not ending:
         here += (_region.set_var(_region.GLOB_UINT16, rec.room, int(room_id))
                  + _set(f"Global.Int16[{rec.entrance}]", f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]"))
@@ -405,7 +438,7 @@ def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, f
     if not story.resume:
         return first_time
     again = [ask("again", [begin, b""])] if story.start_over else []
-    return _region.if_else(_region.cond_truthy(_region.GLOB_BOOL, story.record.under_way),
+    return _region.if_else(says(story.record, story.record.under_way),
                            ask("continue", [continue_body(story, before), *again, b""]), first_time)
 
 

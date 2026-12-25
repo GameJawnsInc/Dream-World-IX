@@ -205,6 +205,60 @@ def test_the_hub_only_puts_away_the_story_the_player_was_in():
     assert g.save[4:] == kept[4:]
 
 
+def _another_hub():
+    """A save that was in another hub: its first story done, and left again in the middle of a second run."""
+    lamp = _story(1, id="lamp", name="Lamp", entry=31100, rooms=((31100, 31102),))
+    g = Home(lamp).new_game().pick("Lamp")
+    g.enter(HUB, home.END_ENTRANCE).pick("Lamp", "Start over", "Yes, start over")
+    g.places, g["Global.UInt16[0]"] = [CUSTOM, None, None, None], 555
+    return g.enter(31102, 3).enter(HUB), lamp
+
+
+def test_the_place_in_another_hubs_story_is_not_this_ones():
+    """Both hubs count from 1. In a save of the other one the menu offered to go on with a story that nobody had begun,
+    and showed it as finished."""
+    g, lamp = _another_hub()
+    kept = g.place(lamp)
+    assert kept == {"room": 31102, "entrance": 3, "under_way": 1, "finished": 1}
+    here = Home(HIGHGALE, VILLAGE)
+    here.save, here.places = g.save, g.places
+    here.enter(HUB)
+    assert here.place(HIGHGALE) == kept                                 # only looked at: it is there for its own hub
+    here.pick("Highgale", "Begin")                                      # and not "Continue"
+    assert (here.at, here.party, here.beat) == (30100, [FREYA, STEINER], 300)
+    here.enter(30101, 2).enter(HUB)
+    assert here.place(HIGHGALE) == {"room": 30101, "entrance": 2, "under_way": 1, "finished": 0}
+    here.pick("Highgale", "Continue")
+    assert (here.at, here.party) == (30101, [FREYA, STEINER])
+    back = Home(lamp)                                                   # and the other hub sees what it lost
+    back.save, back.places = here.save, here.places
+    back.enter(HUB).pick("Lamp")
+    assert back.at == 31100 and back.place(lamp)["finished"] == 0
+
+
+def test_a_save_that_is_inside_another_hubs_story():
+    """Its rooms are gone, or this hub's have their numbers: what is written there on the way stays the other hub's."""
+    g, _lamp = _another_hub()
+    g.pick("Lamp", "Continue")
+    here = Home(HIGHGALE)
+    here.save, here.places = g.save, g.places
+    here.enter(30102, 1).enter(HUB, home.END_ENTRANCE)
+    assert (here.party, here.away) == ([ZIDANE], 0)
+    here.pick("Highgale", "Begin").enter(HUB)
+    assert here.place(HIGHGALE)["finished"] == 0
+
+
+def test_a_place_from_before_there_were_marks():
+    """Such a save says nothing about whose it is, so the story goes on, and is finished still."""
+    g = Home(HIGHGALE).new_game().pick("Highgale", "Begin")
+    g.enter(30102, 7).enter(HUB, home.END_ENTRANCE)
+    g[f"Global.Byte[{HIGHGALE.record.whose}]"] = 0
+    g.pick("Highgale", "Continue")
+    assert g.at == 30102
+    g.enter(HUB).pick("Highgale", "Start over", "Yes, start over")
+    assert g[f"Global.Byte[{HIGHGALE.record.whose}]"] == HIGHGALE.record.mark and g.place(HIGHGALE)["finished"] == 1
+
+
 def test_a_slice_of_the_real_game_starts_fresh_every_time():
     g = Home(DALI, HIGHGALE).new_game().pick("Highgale", "Begin")
     g[f"Global.Bit[{_flag(1, 40)}]"] = 1
@@ -345,9 +399,11 @@ def test_where_the_records_lie():
     with pytest.raises(ValueError, match="52 stories"):
         home.floor(home.MAX_STORIES + 1)
     rec = home.Record(3)
-    fields = [(rec.under_way // 8, 1), (rec.room, 2), (rec.entrance, 2), (rec.party, 4), (rec.beat, 2), (rec.outpost, 2)]
+    fields = [(rec.under_way // 8, 1), (rec.whose, 1), (rec.room, 2), (rec.entrance, 2), (rec.party, 4), (rec.beat, 2),
+              (rec.outpost, 2)]
     used = [b for at, n in fields for b in range(at, at + n)]
-    assert len(used) == len(set(used)) and set(used) <= taken[3] and rec.finished // 8 == rec.base
+    assert len(used) == len(set(used)) and set(used) == taken[3] and rec.finished // 8 == rec.base
+    assert {home.mark_of(f"story{i}") for i in range(3000)} == set(range(1, 256))         # a byte, and never 0
 
 
 def test_the_flag_page_names_the_records():

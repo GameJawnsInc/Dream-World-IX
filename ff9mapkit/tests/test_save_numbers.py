@@ -96,7 +96,7 @@ def test_the_number_is_where_the_record_lies(tmp_path):
     assert [(j.id, j.number, j.place, j.save) for j in m.rows] == [
         ("dali", 1, 0, None), ("village", 5, 1, 5), ("aerie", 2, 2, 2)]
     h = journey.home_of(m)
-    assert [s.record for s in h.stories] == [home.Record(5), home.Record(2)] and h.floor == home.floor(5)
+    assert [s.record.base for s in h.stories] == [home.Record(5).base, home.Record(2).base] and h.floor == home.floor(5)
     room = tmp_path / "aerie" / "YARD" / "YARD.field.toml"
     proj = build.FieldProject.load(room, home=journey.place_of(room, 6001))
     (row,) = stamp.compute([proj], mod_name="m")["members"]

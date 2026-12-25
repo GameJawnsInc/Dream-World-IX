@@ -4,7 +4,7 @@ Nothing in the kit recorded the link between a deployed mod and the source that 
 is the only descriptive file a build writes and it carries no id at all, so a live folder could not answer
 "what am I, and from what?" -- which is why "what did this change invalidate?" had no mechanism behind it.
 
-The stamp is a per-member resolution table: ``{name, id, text_block, flag_lo, flag_hi, story}``. The two flag numbers are
+The stamp is a per-member resolution table: ``{name, id, text_block, flag_lo, flag_hi, story, story_id}``. The two flag numbers are
 the point. Where a member's row does not say its story flags (``flags = N``), its window is
 ``flag_base + i * flags_per_field``, computed from its POSITION in
 the manifest, so it moves silently whenever the position or the width changes -- deleting a
@@ -15,8 +15,9 @@ a moved window means a live save reads the wrong ones: doors already open, cutsc
 permanently mute. Every one of those was invisible because no artifact recorded where the window used to be.
 ``more_flags`` = where the further blocks of such a row start, each as wide as the first (:func:`blocks`).
 
-``story`` is the same kind of number: the row of ``journeys.toml`` a room's story stands on, under which a hub keeps the
-player's place in it (:mod:`ff9mapkit.home`). Rows that change places swap those places in every save.
+``story`` is the same kind of number: the one of a room's story in ``journeys.toml``, under which a hub keeps the player's
+place in it (:mod:`ff9mapkit.home`). Without a number in their row, rows that change places swap those places in every save.
+``story_id`` is what the hub knows the place by: with another ``id`` it takes it for another hub's.
 
 So the stamp is written to be DIFFED, not merely to exist. :func:`diff` classifies a moved flag window or a moved
 story as BLOCKING -- the build refuses rather than silently relocating a player's story state --
@@ -73,12 +74,13 @@ def compute(projects, *, mod_name: str, source=None, context: str = "standalone"
         lo = int(base) if base is not None else None
         hi = (lo + int(width) - 1) if (lo is not None and width) else None
         place = getattr(p, "home", None)                   # home.Place, or None; with no hub there is no record
-        story = place.story.number if place is not None and place.story is not None and place.hub is not None else None
+        story = place.story if place is not None and place.hub is not None else None
         was = list(getattr(p, "was", ()))                  # what the room was called before (campaign.Member.was)
         more = [int(n) for n in getattr(p, "more_flags", ())]
         members.append({"name": str(p.name), "id": int(p.id), "text_block": int(p.text_block),
                         "flag_lo": lo, "flag_hi": hi, **({"more_flags": more} if more else {}),
-                        **({"story": story} if story is not None else {}), **({"was": was} if was else {})})
+                        **({"story": story.number, "story_id": story.id} if story is not None else {}),
+                        **({"was": was} if was else {})})
     return {
         "stamp_version": STAMP_VERSION,
         "kit_version": __version__,
@@ -255,6 +257,7 @@ class StampDiff:
     moved_flags: list = _dcfield(default_factory=list)    # (name, (lo,hi), (lo,hi) | None = taken away)  -- BLOCKING
     moved_blocks: list = _dcfield(default_factory=list)   # (name, old, new)          -- reported
     moved_story: list = _dcfield(default_factory=list)    # (name, old, new)          -- BLOCKING
+    other_story: list = _dcfield(default_factory=list)    # (name, old id, new id)    -- BLOCKING
     total: int = 0
     prior_kit: str = ""
     context_changed: "tuple | None" = None                # (old, new) when the build CONTEXT differs
@@ -275,7 +278,7 @@ class StampDiff:
         flag_base, so EVERY member moves by the same delta and keeps its width. A member that
         moved by a different delta, changed width, or appeared/vanished did not move because of the rebase --
         that is real drift, and it still blocks."""
-        if self.moved_story:
+        if self.moved_story or self.other_story:
             return True
         if not self.moved_flags:
             return False
@@ -295,19 +298,24 @@ class StampDiff:
         moves non-blocking, and reporting them as "unchanged" would hide the very divergence that makes
         two builds' saves incompatible."""
         return bool(self.added or self.removed or self.renamed or self.moved_ids
-                    or self.moved_flags or self.moved_blocks or self.moved_story)
+                    or self.moved_flags or self.moved_blocks or self.moved_story or self.other_story)
 
     def _stories(self) -> list:
-        """The moved stories as phrases, one per story and not one per room of it."""
-        return [f"its story is row {b} of the journeys file now, and was row {a}"
-                for a, b in dict.fromkeys((a, b) for _nm, a, b in self.moved_story)]
+        """The stories that a save would not find again: ``(what changed, what comes of it)``, one per story and not one per
+        room of it."""
+        def each(moves):
+            return dict.fromkeys((a, b) for _nm, a, b in moves)
+        return [*((f"its story has the number {b} in a save now, and had {a}",
+                   "the hub would look for the player's place in it where another story's is") for a, b in each(self.moved_story)),
+                *((f"its story has the id {b!r} in the journeys file now, and had {a!r}",
+                   f'the hub knows the player\'s place by it. Write id = "{a}" into its row') for a, b in each(self.other_story))]
 
     def render(self) -> str:
         # DISTINCT members, not change-count: one member can move its id and its window at once, and
         # "2 of 1 members changed" is not a sentence anyone should have to read.
         n = len(set(self.added) | set(self.removed) | {b for _a, b in self.renamed} | {x[0] for x in self.moved_ids}
                 | {x[0] for x in self.moved_flags} | {x[0] for x in self.moved_blocks}
-                | {x[0] for x in self.moved_story})
+                | {x[0] for x in (*self.moved_story, *self.other_story)})
         if self.first:
             return f"first build of this folder ({self.total} members)"
         if not self.changed:
@@ -330,7 +338,7 @@ class StampDiff:
                      + ", ".join(f"{nm} {a} -> {b}" for nm, a, b in self.moved_blocks))
         for nm, a, b in self.moved_flags:
             L.append(f"    ! {nm}: flag window {_span(a)} -> {_span(b)}")
-        L += [f"    ! {phrase}" for phrase in self._stories()]
+        L += [f"    ! {what}" for what, _so in self._stories()]
         return "\n".join(L)
 
     def refusal(self) -> str:
@@ -338,8 +346,7 @@ class StampDiff:
         L = [MOVES]
         for nm, a, b in self.moved_flags:
             L.append(f"  - {nm}: story-flag window {_span(a)} -> {_span(b)}")
-        for phrase in self._stories():
-            L.append(f"  - {phrase}: the hub would look for the player's place in it where another story's is")
+        L += [f"  - {what}: {so}" for what, so in self._stories()]
         L += [
             "",
             "Where the rows of a campaign.toml say no story flags (flags = N), a flag window is computed from a member's "
@@ -410,4 +417,6 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
             d.moved_flags += [(nm, was, now) for was, now in zip_longest(ow, nw) if was is not None and was != now]
         if None not in (oldm.get("story"), newm.get("story")) and oldm["story"] != newm["story"]:
             d.moved_story.append((nm, oldm["story"], newm["story"]))
+        elif None not in (oldm.get("story_id"), newm.get("story_id")) and oldm["story_id"] != newm["story_id"]:
+            d.other_story.append((nm, oldm["story_id"], newm["story_id"]))
     return d

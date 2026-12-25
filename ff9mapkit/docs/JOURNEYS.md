@@ -102,7 +102,7 @@ One `[[journey]]` row per story. In the Workspace, **Add journey…** writes one
 | Key | What it does |
 |---|---|
 | `campaigns` | the story's campaigns, in the order they are played: folders with a `campaign.toml` in them. The story starts in the first one. |
-| `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. |
+| `id` | its short name in a menu's `journeys` list: letters, digits and `_`. Default: the name of the first folder. A save knows the story by it, so it has to stay: before you rename that folder, write the old name here. |
 | `[[journey.link]]` | sends a forked room's exit to a room of another campaign ([below](#how-one-campaign-leads-to-the-next)) |
 | `exits` | ids of the game's own fields that the story's forked rooms lead out to on purpose, so the check stays quiet about them |
 | `removed` | takes the story out of the hub. Its row stays ([why](#rename-move-or-remove-a-story)). |
@@ -599,7 +599,9 @@ What the kit does with the files above, for whoever wants to know what is in a m
   file.
 - **The hub's memory.** 14 bytes for the hub and 14 for each story, below flag 14664, and one byte that says which story
   the player is in. Only the hub sets that byte. A room of a story looks at it before it does anything, which is why the
-  same room also works without the hub. The layout is at the top of `ff9mapkit/home.py`.
+  same room also works without the hub. Every hub writes to the same places, so a story's 14 bytes also say whose they are.
+  In a save that was in another hub, no story of yours looks finished or begun. The layout is at the top of
+  `ff9mapkit/home.py`.
 - **Dialogue.** The game finds the lines of a room by a number, its text block. In a journey that is the room's own id, so
   no two campaigns have the same one, and neither have two hubs in one game. Rooms of one campaign whose files name the
   same `text_block` go on sharing one: the lowest of their ids. This holds in the journey's mod folder, also for a room

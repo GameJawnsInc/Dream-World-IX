@@ -373,8 +373,9 @@ def option_body(opt: dict, reply_txid: int | None = None, input_slots: dict | No
     return b"".join(parts)
 
 
-#: A row's second condition, ``(story flag, 1 | 0)``: the row is there while the flag is set | clear. Not an author's key:
-#: a hub's journey row is written as two (:mod:`ff9mapkit.hometoml`), one of them for once the story is finished.
+#: A row's second condition: ``(story flag, 1 | 0)``, the row is there while the flag is set | clear, or the bytes of any
+#: condition. Not an author's key: a hub's journey row is written as two (:mod:`ff9mapkit.hometoml`), one of them for once
+#: the story is finished.
 WHEN_KEY = "_when"
 
 MASK_ROWS = 16                    # EnableDialogChoices takes 16 bits: a row past them is hidden for good once any is
@@ -405,9 +406,12 @@ def dynamic_mask_setup(options, default: int) -> bytes:
         if o.get("disabled") or not _gated(o):
             continue
         shown = _region.or_var(_region.GLOB_UINT16, _region.MASK_SCRATCH_IDX, 1 << i)
-        if o.get(WHEN_KEY):
-            flag, on = o[WHEN_KEY]
-            shown = _region.if_block((_region.cond_truthy if on else _region.cond_not)(_region.GLOB_BOOL, int(flag)), shown)
+        when = o.get(WHEN_KEY)
+        if when:
+            if not isinstance(when, bytes):
+                flag, on = when
+                when = (_region.cond_truthy if on else _region.cond_not)(_region.GLOB_BOOL, int(flag))
+            shown = _region.if_block(when, shown)
         if "requires_flag" in o:
             shown = _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, int(o["requires_flag"])), shown)
         elif "requires_flag_clear" in o:
