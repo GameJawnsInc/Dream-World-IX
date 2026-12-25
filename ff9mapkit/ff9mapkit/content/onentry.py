@@ -263,9 +263,14 @@ def on_entry_body(*, message_txid: int | None = None, set_flag_pairs=(), scenari
 def inject_on_entries(data, hooks, *, spawn_wait_n: int = 2, spawn_wait_occurrence: int = 0):
     """Inject any number of on-entry hooks. Each becomes a standalone code entry (the body from
     :func:`on_entry_body`) armed by an ``InitCode`` in Main_Init -- the proven narration-cutscene
-    arming, run sequentially so each successive ``InitCode`` consumes the next Main_Init ``Wait``
-    filler and then INSERTS once the two fillers are spent (safe via the fpos-fixing fallback in
-    :func:`ff9mapkit.eb.edit.activate`).
+    arming: an ``InitCode`` takes the place of a Main_Init ``Wait`` filler, and is INSERTED at the start
+    of Main_Init once the fillers are spent (:func:`ff9mapkit.eb.edit.activate`).
+
+    THE HOOKS START IN THE ORDER OF THE LIST. The engine runs entries in the order in which Main_Init starts
+    them, and a later hook may need what an earlier one did (HG_LIFT: the gear that the first swaps is taken out
+    of the bag by the second). Inserted one by one at the start they would run backwards, as they did in the
+    game on 2026-12-25. So those that find no filler go in together, and they are the FIRST of the list: the
+    fillers come later in Main_Init.
 
     ``hooks`` is a list of dicts with the resolved keys of :func:`on_entry_body` (``message_txid``,
     ``set_flag_pairs``, ``scenario``, ``once_flag``, ``requires_flag``, ``requires_set``,
@@ -274,11 +279,18 @@ def inject_on_entries(data, hooks, *, spawn_wait_n: int = 2, spawn_wait_occurren
     if not hooks:
         return data if isinstance(data, (bytes, bytearray)) else data.to_bytes()
     out = data if isinstance(data, (bytes, bytearray)) else data.to_bytes()
+    starts = []
     for h in hooks:
         body = on_entry_body(**h)
         entry = bytes([0x00, 0x01]) + struct.pack("<HH", 0, 4) + body
         slot = EbScript.from_bytes(out).first_free_slot()
         out = edit.append_entry(out, slot, entry)
-        out = edit.activate(out, opcodes.init_code(slot, 0), spawn_wait_n=spawn_wait_n,
-                            spawn_wait_occurrence=spawn_wait_occurrence)
+        starts.append(opcodes.init_code(slot, 0))
+    fillers = sum(ins.imm(0) == spawn_wait_n for ins in
+                  edit.find_instrs(EbScript.from_bytes(out), edit.WAIT_OP, entry_index=0, func_tag=0))
+    inserted = max(0, len(starts) - max(0, fillers - spawn_wait_occurrence))
+    for start in starts[inserted:]:
+        out = edit.activate(out, start, spawn_wait_n=spawn_wait_n, spawn_wait_occurrence=spawn_wait_occurrence)
+    if inserted:
+        out = edit.activate_block(out, b"".join(starts[:inserted]))
     return out

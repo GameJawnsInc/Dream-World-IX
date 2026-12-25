@@ -451,6 +451,21 @@ def test_build_injects_armed_on_entry(tmp_path):
     assert any(ins.name == "InitCode" for ins in eb.instrs(main_init))
 
 
+@pytest.mark.parametrize("others", [0, 1, 2, 3])
+@pytest.mark.parametrize("hooks", [1, 2, 3, 4])
+def test_the_hooks_start_in_the_order_of_the_file(tmp_path, hooks, others):
+    """The engine runs them in the order in which Main_Init starts them, and the second may need what the first did. A room
+    with much in it has no Wait left to put them in the place of, so they are inserted: that once turned them round."""
+    toml = BASE + "".join(f'\n[[npc]]\nname = "N{n}"\npreset = "vivi"\npos = [{300 * n - 400}, -700]\n' for n in range(others))
+    toml += "".join(f"\n[[on_entry]]\nset_scenario = {2700 + n}\nflag = {8720 + n}\n" for n in range(hooks))
+    eb = _build_eb(tmp_path, toml)
+    assert _eb_parses(eb)
+    started = [ins.imm(0) for ins in eb.instrs(eb.entry(0).func_by_tag(0)) if ins.name == "InitCode"]
+    writes = [region.set_var(region.GLOB_UINT16, 0, 2700 + n) for n in range(hooks)]
+    bodies = [eb.data[f.abs_start:f.abs_end] for e in started for f in [eb.entry(e).func_by_tag(0)]]
+    assert [n for body in bodies for n, write in enumerate(writes) if write in body] == list(range(hooks))
+
+
 def test_absent_on_entry_adds_exactly_one_entry(tmp_path):
     """The injection is strictly guarded by the block's presence (no [[on_entry]] -> no change), and one
     hook adds exactly one code entry. (Whole-field byte-identity for non-on_entry fields is covered by the

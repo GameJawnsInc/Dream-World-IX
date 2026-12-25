@@ -4,11 +4,9 @@ One room that two stories start from and lead back to: [Highgale Heights](../aer
 [Black Lantern Village](../village-cave-campaign/README.md). One save holds both. The player picks a story with Stiltzkin,
 goes home from a save point, and goes on with either story later.
 
-**Status:** built, and the computer played it in the game on 2026-12-25 ([how](#let-the-computer-play-it)). Of the
-[list below](#what-to-try-in-this-order), points 1 and 3 to 8 hold, and all of point 2 but one thing: **six pieces of old gear
-stay in the bag** at Highgale's start (Javelin, Broadsword, Rubber Helm, Bronze Helm, Bronze Gloves, Bronze Armor).
-`HG_LIFT` takes them out in a second `[[on_entry]]`, and the kit runs that one before the first, which puts them there. It is
-not repaired yet. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
+**Status:** built, and the computer played it in the game on 2026-12-25 ([how](#let-the-computer-play-it)). All of the
+[list below](#what-to-try-in-this-order) holds. The first run found one fault, the pair's old gear left in the bag, and after
+its repair everything was right. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
 rooms that are not on its way, *Start over* in Highgale, and how it all looks to a person.
 
 | File | What it says |

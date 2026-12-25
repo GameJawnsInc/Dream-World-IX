@@ -26,10 +26,6 @@ from harness import Session                                                     
 HUB, TOWN = 4650, 31080
 ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603, TOWN, 31081, 31082, 31083}
 KNOWN = {4: ("Lancer", "Reis's Wind"), 3: ("Minus Strike", "Cover")}
-#: What the hub still does wrong, in the game too (2026-12-25): the second [[on_entry]] of HG_LIFT, which takes the old gear
-#: out of the bag, runs before the first, which puts it there. The kit starts a room's later hooks first
-#: (content/onentry.py, inject_on_entries). Whoever repairs that empties this set.
-STILL_WRONG = {"2": {"The bag holds 10 Potion, 4 HiPotion, 3 PhoenixDown, 1 Tent"}}
 ALL = [part for start in play_hub.starts_of("") for part in start]
 
 
@@ -118,18 +114,13 @@ def found(report) -> set:
     return {r["what"] for p in report.parts for r in p["rows"] if not r["ok"]}
 
 
-def still_wrong(parts: str) -> set:
-    return set().union(*(STILL_WRONG.get(no, ()) for no in parts.split()))
-
-
 # ---------------------------------------------------------------- a hub that works
 @pytest.mark.parametrize("parts, begun, checks", [
     ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
     ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5)])
 def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
     report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch)
-    assert came(report) == {no: "WRONG" if STILL_WRONG.get(no) else "RIGHT" for no in parts.split()}, report.text()
-    assert found(report) == still_wrong(parts), report.text()
+    assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
     assert sum(len(p["rows"]) for p in report.parts) == checks, [r["what"] for p in report.parts for r in p["rows"]]
     pictures = [k["picture"] for p in report.parts for k in p["looks"]]
     assert all((report.folder / name).stat().st_size for name in pictures) and len(set(pictures)) == len(pictures)
@@ -215,7 +206,7 @@ def test_the_report_says_when_the_rooms_were_built(game):
                              "The save holds what it held before the test room"})])
 def test_a_fault_is_found(game, tmp_path, monkeypatch, parts, begun, faults, wrong):
     report = played(game, tmp_path, parts, faults.split(), begun, monkeypatch)
-    assert found(report) == wrong | still_wrong(parts) and not report.right, report.text()
+    assert found(report) == wrong and not report.right, report.text()
     assert "WRONG" in came(report).values() and "NOT TRIED" not in came(report).values()
 
 
