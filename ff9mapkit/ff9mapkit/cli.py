@@ -368,7 +368,7 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
     try:
         typed = getattr(args, "_mod_folder_typed", True)     # main() records it; a direct call keeps the old meaning
         report = deploy.deploy_campaign(
-            args.target, mod_folder=args.mod_folder if typed else None, entry=args.entry, apply=args.apply,
+            args.target, game=args.game, mod_folder=args.mod_folder if typed else None, entry=args.entry, apply=args.apply,
             allow_artless=args.allow_artless, no_warp=args.no_warp,
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
             flag_base=args.flag_base, own_text_blocks=args.own_text_blocks,
@@ -451,7 +451,7 @@ def _cmd_deploy_journey(args: argparse.Namespace) -> int:
     revert. Snapshots + reverts go to a per-user cache."""
     from . import deploy, provision
     report = deploy.deploy_journey(
-        args.journeys, apply=args.apply, newgame=args.newgame, apply_links=args.apply_links,
+        args.journeys, game=args.game, apply=args.apply, newgame=args.newgame, apply_links=args.apply_links,
         single_folder=args.single_folder, allow_collision=args.allow_collision, hub_out=args.hub_out,
         allow_reflow=args.reflow_flags, no_mod_list=args.no_mod_list,
         backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
@@ -1745,7 +1745,7 @@ def _cmd_lint_journey(args: argparse.Namespace) -> int:
     from . import health, journey
     try:
         manifest = journey.load_journeys(args.journeys)
-        errors, warnings = journey.lint_manifest(manifest, rooms=True, game=health.find_game()[0])
+        errors, warnings = journey.lint_manifest(manifest, rooms=True, game=health.find_game(args.game)[0])
     except (journey.JourneyError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -1834,7 +1834,7 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
         folders = iter(journey.story_folders(root, [seen_from_root(f) for story in args.story for f in story]))
         stories = [{"campaigns": [next(folders) for _ in story]} for story in args.story]
         fid = pack.check_custom_id(args.id, "--id") if args.id is not None else \
-            journey.free_hub_id(args.name, root, game=health.find_game()[0])
+            journey.free_hub_id(args.name, root, game=health.find_game(args.game)[0])
         new = journey.new_hub(hub_name=args.name, hub_id=fid, borrow_bg=args.borrow_bg, journeys=stories, root=root)
         path = new.write(root)
         manifest = journey.load_journeys(path)
@@ -2593,7 +2593,8 @@ def _cmd_lint_campaign(args: argparse.Namespace) -> int:
     from . import campaign, health
     try:
         plan = campaign.load_campaign(args.campaign)
-        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent, rooms=True, game=health.find_game()[0])
+        errors, warnings = campaign.lint_campaign(plan, Path(args.campaign).parent, rooms=True,
+                                                  game=health.find_game(args.game)[0])
     except (campaign.CampaignError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -2656,7 +2657,7 @@ def _cmd_new_campaign(args: argparse.Namespace) -> int:
     from pathlib import Path
     from . import campaign, health
     cfg, id_base, mod_folder, why = _deploy_cfg(), args.id_base, args.mod_folder, []
-    game, _err = health.find_game()                          # None = no install: only the folders beside it count
+    game, _err = health.find_game(args.game)                 # None = no install: only the folders beside it count
     try:
         if id_base is None:
             id_base, note = campaign.free_id_base(args.name, args.dir, pinned=cfg.get("campaign_id_base"), game=game)
@@ -2812,7 +2813,7 @@ def _cmd_add_battle(args: argparse.Namespace) -> int:
     try:
         plan, folder = campaign.load_campaign(cpath), cpath.parent
         b = (_battles.make(plan, folder, args.fork_scene, args.name, bbg=args.map, ship_as=args.ship_as, number=args.id,
-                           game=args.game or health.find_game()[0]) if made else
+                           game=health.find_game(args.game)[0]) if made else
              _battles.add(plan, folder, args.battle, files=args.files))
     except (ValueError, OSError) as e:                       # CampaignError; or campaign.toml can't be read
         print(str(e), file=sys.stderr)

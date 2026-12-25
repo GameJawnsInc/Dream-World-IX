@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import argparse
 
-from ff9mapkit import cli
+import pytest
+
+from ff9mapkit import campaign, cli, config, deploy
 
 
 def _subparsers(p: argparse.ArgumentParser) -> dict:
@@ -53,3 +55,45 @@ def test_the_subcommands_own_game_still_wins():
 def test_no_game_anywhere_is_the_root_default():
     a = cli.build_parser().parse_args(["world-coastnav", "--mod-folder", "M"])
     assert a.game is None
+
+
+# ---------------------------------------------------------------- ... and what the verb then does with it
+def _asked(monkeypatch, argv) -> list:
+    """The folders that ``ff9mapkit --game <the typed one> <argv>`` looks for the game in; it stops at the first one."""
+    asked = []
+
+    def look(explicit=None):
+        asked.append(explicit)
+        raise config.ConfigError("no install here")
+    for module in (config, deploy):
+        monkeypatch.setattr(module, "find_game_path", look)
+    monkeypatch.setattr(deploy, "deploy_campaign", lambda *_a, game=None, **_kw: asked.append(game) or {"rc": 0})
+    monkeypatch.setattr(deploy, "deploy_journey", lambda *_a, game=None, **_kw: asked.append(game) or {"rc": 0})
+    monkeypatch.setattr(cli, "_deploy_cfg", lambda: {})
+    monkeypatch.setattr(cli, "_has_unitypy", lambda: True)
+    cli.main(["--game", "typed", *map(str, argv)])
+    return asked
+
+
+@pytest.mark.parametrize("argv", [
+    ("deploy-campaign", "campaign.toml"), ("deploy-campaign", "campaign.toml", "--apply"),
+    ("deploy-journey", "journeys.toml"), ("deploy-journey", "journeys.toml", "--apply"),
+    ("lint-campaign", "campaign.toml"), ("lint-journey", "journeys.toml"),
+    ("new-campaign", "cave", "--name", "Cave"),
+    ("add-battle", "campaign.toml", "--fork-scene", "EF_R007", "--name", "MOTH"),
+])
+def test_a_verb_of_campaigns_and_journeys_uses_the_game_that_was_typed(tmp_path, monkeypatch, argv):
+    """They parsed it and went on without it: a campaign was put into the install that the kit found by itself, and where
+    it found none, its message advised to type ``--game``."""
+    monkeypatch.chdir(tmp_path)
+    campaign.new_campaign("Lamp", "FF9CustomMap-lamp", tmp_path, id_base=6000)
+    campaign.add_field(campaign.load_campaign(tmp_path / "campaign.toml"), tmp_path, name="LAMP")
+    (tmp_path / "journeys.toml").write_text('[hub]\nid = 5000\n\n[[journey]]\nid = "lamp"\nname = "Lamp"\n'
+                                            'campaigns = ["."]\nentry = { campaign = ".", field = "LAMP" }\n', encoding="utf-8")
+    assert set(_asked(monkeypatch, argv)) == {"typed"}
+
+
+def test_a_new_hub_too(tmp_path, monkeypatch):
+    campaign.new_campaign("Lamp", "FF9CustomMap-lamp", tmp_path / "lamp", id_base=6000)
+    campaign.add_field(campaign.load_campaign(tmp_path / "lamp/campaign.toml"), tmp_path / "lamp", name="LAMP")
+    assert set(_asked(monkeypatch, ("new-hub", tmp_path, "--name", "Home", "--story", "lamp"))) == {"typed"}

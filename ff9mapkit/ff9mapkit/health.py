@@ -18,11 +18,12 @@ def _row(label, value, level="ok", advice=""):
     return {"label": label, "value": str(value), "level": level, "advice": advice}
 
 
-def find_game() -> tuple:
-    """(game_path | None, error message) -- the shared resolve step, exception-free."""
+def find_game(explicit=None) -> tuple:
+    """(game_path | None, error message) -- the shared resolve step, exception-free. ``explicit`` = the folder that
+    somebody named (``--game``)."""
     try:
         from . import config
-        return config.find_game_path(), ""
+        return config.find_game_path(explicit), ""
     except Exception as e:  # noqa: BLE001  (ConfigError or anything else -> unconfigured)
         return None, str(e)
 

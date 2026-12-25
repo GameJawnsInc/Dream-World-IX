@@ -112,7 +112,7 @@ def test_the_suggested_room_name_is_this_campaigns_own(tmp_path):
 # --------------------------------------------------------------------------- the command, twice, then joined
 def test_two_campaigns_made_with_the_defaults_can_be_in_one_journey(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "_deploy_cfg", lambda: {})                    # never the checkout's own pins
-    monkeypatch.setattr(health, "find_game", lambda: (None, ""))           # ... nor a real install
+    monkeypatch.setattr(health, "find_game", lambda *_a: (None, ""))           # ... nor a real install
     made = {}
     for name in ("Village", "Cave"):
         folder = tmp_path / name.lower()
@@ -136,7 +136,7 @@ def test_two_campaigns_made_with_the_defaults_can_be_in_one_journey(tmp_path, mo
 
 def test_what_the_author_names_is_used_as_it_is(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "_deploy_cfg", lambda: {})
-    monkeypatch.setattr(health, "find_game", lambda: (None, ""))
+    monkeypatch.setattr(health, "find_game", lambda *_a: (None, ""))
     _camp(tmp_path, "Village", id_base=4000)
     assert cli.main(["new-campaign", str(tmp_path / "cave"), "--name", "Cave", "--id-base", "4000",
                      "--mod-folder", "FF9CustomMap"]) == 0

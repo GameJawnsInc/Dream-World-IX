@@ -19,7 +19,7 @@ SKY = "GRGR_MAP420_GR_CEN_0"
 @pytest.fixture(autouse=True)
 def _no_real_install(monkeypatch):
     """A new hub's id keeps clear of what is in the game: here that is nothing."""
-    monkeypatch.setattr(health, "find_game", lambda: (None, ""))
+    monkeypatch.setattr(health, "find_game", lambda *_a: (None, ""))
 
 
 def _files(root) -> list:
@@ -84,7 +84,7 @@ def test_a_new_hub_keeps_clear_of_the_campaigns_beside_it_and_of_the_game(tmp_pa
     mod = tmp_path / "game" / "SomeMod"
     mod.mkdir(parents=True)
     (mod / "DictionaryPatch.txt").write_text(f"FieldScene {beside} 11 A A {beside}\n", encoding="utf-8")
-    monkeypatch.setattr(health, "find_game", lambda: (tmp_path / "game", ""))
+    monkeypatch.setattr(health, "find_game", lambda *_a: (tmp_path / "game", ""))
     assert main(["new-hub", str(tmp_path), "--name", "Home", "--story", "aerie"]) == 0
     assert journey.load_journeys(tmp_path / "journeys.toml").hub["id"] == beside + 1
     assert f"(field {beside + 1})" in capsys.readouterr().out
