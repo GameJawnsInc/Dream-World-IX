@@ -1,25 +1,28 @@
 # The hub and its stories: what the design can't carry
 
 A third look, written 2026-12-25 at `17d34595f`. [REVIEW.md](REVIEW.md) went over features and bugs. This page asks whether
-the design holds when a hub grows, is released and meets other people's mods. No kit code was changed for it.
+the design holds when a hub grows, is released and meets other people's mods.
+
+**Status: parts 1, 2 and 4 are built, tested without the game and not played yet.** Each of them describes the kit as it was,
+and ends with what it does now. Parts 3 and 5 to 7 are open.
 
 **How it was checked.** *(ran)* means built with the kit's own code and played by the test suite's stand-in for the game;
-the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it. *(read)* means read in the
-code only. Nothing here was tried in the game.
+the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it, for files as they were
+and for files as the kit writes them now. *(read)* means read in the code only. Nothing here was tried in the game.
 
 ## In short
 
 1. **One visit can wipe a real playthrough.** A story that starts afresh at every visit clears the original game's story
-   flags. The player isn't asked, and the check says nothing. Fix this first.
+   flags. The player isn't asked, and the check says nothing. *Fixed.*
 2. **What a save remembers goes by places in a file.** Add a room or a story, and older saves mix up what was done. A hub
-   that grows gets stuck after about 25 additions, with most of the numbers unused.
+   that grows gets stuck after about 25 additions, with most of the numbers unused. *Fixed: the numbers are written down.*
 3. **A story only knows its rooms.** A boss of its own is not installed, is not in the zip for players, and nothing says so.
-4. **Two hubs in one game get in each other's way**, because every new hub starts from the same numbers.
+4. **Two hubs in one game get in each other's way**, because every new hub starts from the same numbers. *Fixed.*
 5. **The hub is one room with one menu.** It can't lock a story until another is finished, have a second room, or offer the
    original game.
 
-One rule cures 2 and 4, and the kit already has it for field ids: **write a number down once, where it belongs, and never
-work it out from a position.** Now is the cheapest time for it. The hub as a home is on this branch only, in no release.
+One rule cures 2 and 4, and the kit already had it for field ids: **write a number down once, where it belongs, and never
+work it out from a position.** This was the cheapest time for it: the hub as a home is on this branch only, in no release.
 
 ## 1. One visit can wipe a real playthrough
 
@@ -35,12 +38,14 @@ hub can stand in the middle of a normal game, and then warns about forked slices
 **Fix:** clear the game's flags for slices only. When a player who comes from the original game picks a slice, the hub asks
 first. `lint-journey` names the slices of a hub.
 
+**Now** (`29e1bc12`): just that. After the same visit all 900 flags are left. *(ran: `wipe`)*
+
 ## 2. What a save remembers goes by places in a file
 
 A room keeps its field id whatever happens around it, because the id is written in its row. Most of what a save knows of a
 story is worked out from where a row stands:
 
-| What | Known today by | Proposed |
+| What | Was known by | Proposed, and built |
 |---|---|---|
 | a room | its id, written down | the same |
 | the flags of a room's scenes, chests and events | the place of its story and of its row, times `flags_per_field` | a block written in the room's row |
@@ -81,16 +86,15 @@ removed campaign stay on the disk, a story's flags start in steps of 1024, and `
 
 A campaign that names its `flag_base` already keeps it. That alone is not enough: the middle hub then gets stuck at the 31st
 addition instead of the 25th, because a story still outgrows the space up to the next one. The number has to be on the room.
-With blocks of 16 for each room it is the 120th, at 181 rooms in 27 stories. *(counted, in `grows`)*
 
-### How it would look
+### How it looks
 
 ```toml
 # campaign.toml
 [[field]]
 name  = "LAMP_CELLAR"
 id    = 6003
-flags = 8744          # 16 numbers from here on. The kit writes this when the room is added.
+flags = 12440         # 16 numbers from here on. The kit writes this when the room is added.
 toml  = "LAMP_CELLAR/lamp_cellar.field.toml"
 
 # journeys.toml
@@ -101,14 +105,15 @@ save = 1              # its place in a save
 
 - The kit picks a block that nothing in the hub uses. A room or a story can then come, go or move without changing another.
   Only the row of a removed one still has to stay, or a new room could get its numbers.
-- A room that needs more than 16 gets a second block: `flags = [8744, 9120]`.
-- The app already writes a number into each chest and event it adds. A command would do the same for rows typed by hand.
-- A build compares with the installed mod as well, and `pack` with the last zip.
-- Files without these keys go on building as they do now, and a command writes today's numbers into them. No save changes.
+- A room that needs more than 16 gets a second block: `flags = [12440, 12488]`.
+- The app already writes a number into each chest and event it adds. `ff9mapkit write-numbers` does the same for rows typed
+  by hand.
+- A deploy compares with the installed mod as well, and `pack` with the last zip.
+- Files without these keys go on building as before, and `write-numbers` writes today's numbers into them. No save changes.
 
-**What it costs:** one more key in a row. A row copied by hand needs a new number, which the check can say. Two stories made
-apart may need new numbers the first time they meet in a hub, as `ff9mapkit reid` does for ids today. And until the old form
-is dropped, the kit has two ways to number a room.
+**What it costs:** one more key in a row. A row copied by hand needs a new number, which the check says. Two stories made
+apart may need new numbers the first time they meet in a hub, as with `ff9mapkit reid` for ids
+(`write-numbers --new-flags`). And until the old form is dropped, the kit has two ways to number a room.
 
 Two other ways that I would not take:
 
@@ -116,6 +121,24 @@ Two other ways that I would not take:
   16, so two stories would meet by chance, and only a new id would part them.
 - **A file of its own for the numbers.** It could remember removed rooms, but it would know a room by its name only, so a room
   renamed by hand would look like a new one.
+
+### What it brought
+
+| | Files as they were | Numbers in the rows | |
+|---|---|---|---|
+| a hub that grows, a room or a story at a time | the middle one gets stuck at the 25th addition, with 46 rooms in 7 stories | all three went past the 100th, to 157 to 178 rooms in 23 or 24 stories, and no number ever changed | *(ran: `grows`, `fills`)* |
+| a new story or room, seen from an older save | 40 things done land in another room, or are gone | they stay, also when the new story stands first in the list | *(ran: `update`)* |
+| a one-time scene typed by hand is taken out, the next one | never plays | plays, once `write-numbers` has given both a number | *(ran: `event`)* |
+| two stories made apart, a chest each | the same flag | flags of their own | *(ran: `chests`)* |
+
+A hub is full when there is no place left in a save for one more story, or no story flags for one more room.
+
+- The numbers of a room: `d424b84f`, `59302eb2`. Of a story: `7520d3c6`, `cae5cc11`. A gift added to a forked room shared its
+  flag with an event, which came out here: `addd3153`.
+- The command, and the app's **Write the save numbers down…**: `179608c3`.
+- **The holes in the check are closed** (`e29c59a2`). Files without numbers are compared with the game's copy and the last zip
+  too, so the deploy from a fresh copy and the zip are both refused now *(ran: `clone`, `update`)*.
+  `write-numbers --from game` puts the old numbers back.
 
 ## 3. A story only knows its rooms
 
@@ -150,6 +173,15 @@ Everybody's first hub is field 4600, its stories' flags start at 8712 and its di
 **Fix:** the last two rows of the table in part 2. Each story's record in the save has a byte to spare, which can say whose it
 is. The bit for a campaign without a hub moves into the flags of its first room.
 
+**Now:**
+
+- A new hub's field id and a new campaign's flags start where the name says (`f4fd80ec`, `d424b84f`), and a room's dialogue lies
+  under the room's id (`54804580`). Two hubs of the same name still can't be in one game, whatever their ids are.
+- The byte holds a mark that follows from the story's `id` (`ba13dd15`). So that `id` has to stay, and a deploy that finds
+  another one under the same number stops. A story of another hub reads as one that nobody has begun *(ran: `foreign`)*.
+- `start_flag` on the card says which flag remembers the start (`80387bb0`). The kit writes it on new cards. A card typed by
+  hand without it goes on sharing the one bit *(ran: `cards`)*.
+
 ## 5. What the hub can't do
 
 | Wish | Today |
@@ -169,7 +201,7 @@ a ready-made row for the original game.
 - a story that no menu offers
 - a story behind a flag that nothing sets
 - a door from the hub to a room that is not installed, which is a black screen
-- a shared flag with one of the kit's own numbers (14664 to 16047), though the guide promises a message
+- ~~a shared flag with one of the kit's own numbers (14664 to 16047), though the guide promises a message~~ *(it warns now)*
 - a party without the person you walk as: `party = ["vivi"]` is walked as Zidane until each room has a `[player] model`
 
 ## 7. How much there is to learn
@@ -193,7 +225,7 @@ place for a start. Older forms on a page of their own.
 
 ## Four ways to keep stories apart
 
-| | Divide at each build (today) | Write numbers down | Trade at the hub's door | The engine keeps a set per story |
+| | Divide at each build (older files) | Write numbers down (now) | Trade at the hub's door | The engine keeps a set per story |
 |---|---|---|---|---|
 | saves survive an update | no | **yes** | only with written numbers too | only with written numbers too |
 | levels, gear, items and gil apart | no | no | **yes** | **yes** |
@@ -204,8 +236,8 @@ place for a start. Older forms on a page of their own.
 
 *Trading* means: the hub puts a story's flags into a list in the save when the player comes home, and takes them out for
 *Continue*. I tried it in a sketch ([`probes/trade_flags.py`](probes/trade_flags.py)): 14 stories with all 12,928 flags each,
-520 random visits, no mistake, and the test noticed three faults put in on purpose. With every flag the hub's script gets
-just too big for the game (66,754 bytes of at most 65,535). With the 1,024 flags of a story of 16 rooms, the trade takes 4 KB.
+hundreds of random visits, no mistake, and the test noticed three faults put in on purpose. With every flag the hub's script gets
+just too big for the game (67,426 bytes of at most 65,535). With the 1,024 flags of a story of 16 rooms, the trade takes 4 KB.
 A second agent, which did not see my notes, found the same causes and preferred trading for everything.
 
 **I would do both, each for what it is good at.** Written numbers for story flags: they need no second file, and only they
@@ -214,8 +246,8 @@ That part waits for the [test room](../own-things/README.md).
 
 ## The order I would take
 
-1. **The wipe** (part 1). Small.
-2. **Numbers written down** (parts 2 and 4), before anything is released.
+1. **The wipe** (part 1). *Done.*
+2. **Numbers written down** (parts 2 and 4), before anything is released. *Done.*
 3. **Battles that belong to a story** (part 3).
 4. **One command that plays the hub in the game.** Nothing of the hub has been proven there yet. The
    [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) can start a New Game, walk, talk, pick menu rows, read flags, and
