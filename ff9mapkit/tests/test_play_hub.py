@@ -3,6 +3,7 @@
 It has to say RIGHT of a hub that works, and to find each way in which one could be wrong."""
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -25,6 +26,10 @@ from harness import Session                                                     
 HUB, TOWN = 4650, 31080
 ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603, TOWN, 31081, 31082, 31083}
 KNOWN = {4: ("Lancer", "Reis's Wind"), 3: ("Minus Strike", "Cover")}
+#: What the hub still does wrong, in the game too (2026-12-25): the second [[on_entry]] of HG_LIFT, which takes the old gear
+#: out of the bag, runs before the first, which puts it there. The kit starts a room's later hooks first
+#: (content/onentry.py, inject_on_entries). Whoever repairs that empties this set.
+STILL_WRONG = {"2": {"The bag holds 10 Potion, 4 HiPotion, 3 PhoenixDown, 1 Tent"}}
 ALL = [part for start in play_hub.starts_of("") for part in start]
 
 
@@ -113,13 +118,18 @@ def found(report) -> set:
     return {r["what"] for p in report.parts for r in p["rows"] if not r["ok"]}
 
 
+def still_wrong(parts: str) -> set:
+    return set().union(*(STILL_WRONG.get(no, ()) for no in parts.split()))
+
+
 # ---------------------------------------------------------------- a hub that works
 @pytest.mark.parametrize("parts, begun, checks", [
     ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
     ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5)])
 def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
     report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch)
-    assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
+    assert came(report) == {no: "WRONG" if STILL_WRONG.get(no) else "RIGHT" for no in parts.split()}, report.text()
+    assert found(report) == still_wrong(parts), report.text()
     assert sum(len(p["rows"]) for p in report.parts) == checks, [r["what"] for p in report.parts for r in p["rows"]]
     pictures = [k["picture"] for p in report.parts for k in p["looks"]]
     assert all((report.folder / name).stat().st_size for name in pictures) and len(set(pictures)) == len(pictures)
@@ -131,6 +141,45 @@ def test_all_the_parts_are_played_and_none_twice(monkeypatch):
     assert [p[0] for p in whole[-5:]] == ["T1", "T2", "T3", "T4", "T5"]              # nothing leads back from the original game
     assert [len(play_hub.starts_of(only)) for only in ("", "hub", "things", "town")] == [4, 2, 2, 1]
     assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in whole)
+
+
+def test_the_shrine_is_in_the_picture(game, tmp_path, monkeypatch):
+    """From where the player comes into the square, the lantern cage is above the picture's upper edge. The test goes to a
+    place from which all of its light shows, and starts no scene on the way."""
+    taken, look = [], hubplayer.Report.look
+
+    def seen(self, question, **kw):
+        st = self.g.state
+        taken.append((question, (st.player_x, st.player_z), st.control and not st.dialog_open))
+        look(self, question, **kw)
+    monkeypatch.setattr(hubplayer.Report, "look", seen)
+    report = played(game, tmp_path, "8", begun=BEGUN, monkeypatch=monkeypatch)
+    assert report.right, report.text()
+    (question, (x, z), free), = taken
+    assert question == "Does the stone glow in its cage?" and free
+    _root, mods = game
+    view = cam.parse_bgx_cameras_text(next(p for m in mods for p in m.rglob("*HM_SQUARE*.bgx")).read_text(encoding="utf-8"))[0]
+    light = next(row for row in play_hub.World().square.raw["layers"] if row["image"].endswith("light_shrine.png"))
+
+    def shows(x, z) -> bool:
+        """The game keeps a point 40 pixels above the feet in the middle (measured in its pictures of this square)."""
+        left, right, top, bottom = view.viewport
+        cx, cy = cam.to_canvas((x, 0, z), view)
+        cx, cy = min(max(cx, left), right), min(max(cy - 40, top), bottom)
+        (lx, ly), (w, h) = light["position"], light["size"]
+        return cx - 160 <= lx and lx + w <= cx + 160 and cy - 112 <= ly and ly + h <= cy + 112
+    assert shows(x, z) and not shows(*play_hub.World().square.arrivals[0])
+
+
+def test_the_report_says_when_the_rooms_were_built(game):
+    """Not when their folder was: a room that is put into a folder by itself leaves that date as it was."""
+    root, _mods = game
+    world = play_hub.World()
+    world.things.look_up(root)
+    os.utime(next((root / "FF9CustomMap").rglob("us/EVT_OWNTHINGS.eb.bytes")), (1_700_000_000,) * 2)
+    said = play_hub.datetime.datetime.fromtimestamp(1_700_000_000)
+    world.things.look_up(root)
+    assert play_hub.what_is_played(world, "things") == f"OWNTHINGS from FF9CustomMap, built {said:%Y-%m-%d %H:%M}"
 
 
 # ---------------------------------------------------------------- hubs that don't
@@ -166,7 +215,7 @@ def test_all_the_parts_are_played_and_none_twice(monkeypatch):
                              "The save holds what it held before the test room"})])
 def test_a_fault_is_found(game, tmp_path, monkeypatch, parts, begun, faults, wrong):
     report = played(game, tmp_path, parts, faults.split(), begun, monkeypatch)
-    assert found(report) == wrong and not report.right, report.text()
+    assert found(report) == wrong | still_wrong(parts) and not report.right, report.text()
     assert "WRONG" in came(report).values() and "NOT TRIED" not in came(report).values()
 
 

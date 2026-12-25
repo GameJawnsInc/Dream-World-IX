@@ -16,15 +16,15 @@ hide_area_title = true                 # the title card on the picture names ano
 borrow = "camera.bgx"
 entry_settle = 45                      # hold the entry black while the camera settles
 
-# Nobody has seen these two places in the game. If one of them is off the picture's floor, `ff9mapkit deploy-journey` moves
-# that one onto it and writes the new place here. A place that you give them stays.
+# The deploy has put both onto the picture's floor, and in the game the two stand there and can talk (2026-12-25). If a place is
+# off the floor, `ff9mapkit deploy-journey` moves it and writes the new one here. A place that you give them stays.
 [player]
-spawn = [0, 0]
+spawn = [1121, 429]
 model = 220                            # a moogle
 
 [[npc]]
 name = "Stiltzkin"
-pos = [300, 0]
+pos = [909, 641]
 model = 212
 
 [journey_menu]                         # a row for every [[journey]] of ../journeys.toml

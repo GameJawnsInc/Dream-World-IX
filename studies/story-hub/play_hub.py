@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from hubplayer import (ARRIVE_TOL, FILM_S, REPO, SCENE_S, HarnessError, Player, Report, Room, Saved,  # noqa: E402
                        Stop, bare, carries, differences, flat)
-from ff9mapkit import items, journey, stamp                                                        # noqa: E402
+from ff9mapkit import items, journey                                                               # noqa: E402
 from ff9mapkit.config import ConfigError, find_game_path                                           # noqa: E402
 from ff9mapkit.content import party as people, pathfind                                            # noqa: E402
 from ff9mapkit.home import ORIGINAL_ROOM                                                           # noqa: E402
@@ -57,6 +57,7 @@ DEPLOYS = {"hub": [REPO / "tools" / "deploy_journey.py", JOURNEYS, "--newgame", 
 TITLE_S = 12.0                                   # the title shows while the game is still loading
 MOOGLE, STILTZKIN = 220, 212                     # the models of the hub's room
 MET_CORVIN, STONE = 10557, 8803                  # story flags: a Highgale scene has played; the Village has its stone back
+BY_THE_SHRINE = (-600, 0)                        # in the village square: from here the whole lantern cage is in the picture
 NONCE = 1990                                     # a byte of the save that nothing uses (../persistent-tables has it too)
 LEFT_OVER = 4000                                 # one of the original game's story flags, as an earlier game would leave it
 OPENING_S = 10.0                                 # until something shows of how the original game begins
@@ -331,8 +332,10 @@ class HubTest(Player):
         self.be_in(w.village, w.square, 0)
         self.g.flag(STONE, True)
         self.warp(w.square)                                          # Reload field, with the stone back in the village
+        zone = w.square.raw["cutscene"][0]["trigger"]["zone"]
+        self.go(w.square, *BY_THE_SHRINE, clear_of=[zone])           # where the player comes in, the cage is above the picture
         self.look("Does the stone glow in its cage?")
-        self.go(w.square, *pathfind.region_goal(w.square.floor, w.square.raw["cutscene"][0]["trigger"]["zone"]), into=True)
+        self.go(w.square, *pathfind.region_goal(w.square.floor, zone), into=True)
         self.scene_plays(w.square, self.arrive_through_a_scene(w.hub), "The ending")
         self.is_the_moogle()
         self.kept["finished"] = {w.village.id}
@@ -624,11 +627,13 @@ def in_the_way(game: Path, world: World, only: str) -> list:
 
 
 def what_is_played(world: World, only: str) -> str:
-    """Which mod folders the rooms come from, and when those were built."""
+    """Which mod folders the rooms come from, and when they were built. The date is the scripts' own: the one a folder has
+    (.ff9build.json) stays the same when a single room is put into it."""
     made: dict = {}
     for room in world.rooms(only):
-        made.setdefault(room.mod, []).append(room.name)
-    return "; ".join(f"{', '.join(rooms)} from {mod.name}, built {(stamp.read(mod) or {}).get('built_utc', '(no date)')}"
+        made.setdefault(room.mod, []).append(room)
+    return "; ".join(f"{', '.join(r.name for r in rooms)} from {mod.name}, built "
+                     f"{datetime.datetime.fromtimestamp(min(r.built for r in rooms)):%Y-%m-%d %H:%M}"
                      for mod, rooms in made.items())
 
 

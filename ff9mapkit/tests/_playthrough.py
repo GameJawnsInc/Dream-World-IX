@@ -270,7 +270,12 @@ class Built(Game):
             self.scenes[int(room)] = [e[0] for e in entries if list(e) == [0] and _does(e[0], 0x1F, 0x95)]
             self.ates[int(room)] = [e[1] for e in entries if list(e) == [0, 1] and _does(e[1], 0x1F, 0x95)]
             # what the room starts beside its Main_Init and is over in the same tick: an [[on_entry]] without a message
-            self.beats[int(room)] = [e[0] for e in entries if list(e) == [0] and _at_once(e[0])]
+            # -- in the order in which Main_Init starts them, for that is the order in which the engine runs them
+            started = [i.args[0] for i in D.iter_code(self.rooms[int(room)], 0, len(self.rooms[int(room)])) if i.op == 0x07]
+            beats = {e: _function(script, e, 0) for e in range(1, len(script.entries))
+                     if not script.entry(e).empty and [f.tag for f in script.entry(e).funcs] == [0]}
+            order = sorted(beats, key=lambda e: started.index(e) if e in started else len(started))
+            self.beats[int(room)] = [beats[e] for e in order if _at_once(beats[e])]
             self.steps[int(room)] = {tag: body for e in entries for tag, body in e.items() if tag > 3}
             mes = next(Path(dist).rglob(f"us/field/{block}.mes"), None)
             self.texts_of[int(room)] = {n: _window_text(e.text) for n, e in

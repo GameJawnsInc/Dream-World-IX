@@ -6,7 +6,10 @@ level 22 ([the hub review](../journey-hub-review/REVIEW.md), N2). Can each story
 This is one room that tries it. Somebody in it takes away what the player has, gives out what a story has, and gives the
 player's own things back later. It is a test and not a part of the kit or of the hub.
 
-**Status:** built, and played on random saves without the game (`check.py`). Nobody has run it in the game yet.
+**Status:** built, played on random saves without the game (`check.py`), and played in the game by the computer on 2026-12-25:
+nothing was wrong on any arrival, the sixty trips took 4 seconds, all five mistakes made on purpose were found, and after a new
+start of the game *Go home* gave everything back. That was with what a New Game has. A save from late in the game is still
+untested.
 
 | File | What it is |
 |---|---|

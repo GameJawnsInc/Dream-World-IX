@@ -258,8 +258,16 @@ class HubGame(FakeGame):
     def floor(self, room):
         if room.name not in self.floors:
             files = [p for d in self.dists for p in d.rglob(f"FBG_N*_{room.name}.bgi.bytes")]
-            self.floors[room.name] = BgiWalkmesh.from_file(files[0]) if files else (-1200.0, -1900.0, 1200.0, 250.0)
+            self.floors[room.name] = BgiWalkmesh.from_file(files[0]) if files else self.box(room)
         return self.floors[room.name]
+
+    @staticmethod
+    def box(room) -> tuple:
+        """A floor for a room with a borrowed picture: the real one is in the player's install. It reaches past everybody who
+        stands there, wherever the deploy has put them."""
+        at = [room.arrivals[0], *(n["pos"] for n in room.raw.get("npc", []) if "pos" in n)]
+        x, z = zip(*at)
+        return (min(-1200.0, min(x) - 400.0), min(-1900.0, min(z) - 400.0), max(1200.0, max(x) + 400.0), max(250.0, max(z) + 400.0))
 
     def people(self, field: int, room) -> None:
         """Everybody who stands there, and the doors. The first body is whoever has the menu."""

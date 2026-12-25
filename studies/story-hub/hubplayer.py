@@ -69,14 +69,14 @@ class Room:
         self.arrivals = {0: tuple(player["spawn"]),
                          **{int(a["entrance"]): tuple(a["pos"]) for a in player.get("arrival", [])}}
         self.doors = [g for g in self.raw.get("gateway", []) if g.get("zone")]
-        self.floor = self.script = self.mod = None
+        self.floor = self.script = self.mod = self.built = None
 
     def look_up(self, game: Path) -> "Room":
         """Its script and its floor, out of the highest mod folder that has the room."""
         for mod in mod_folders(game):
             script = ModLayout(mod).eb_path("us", f"EVT_{self.name}.eb.bytes")
             if script.is_file():
-                self.script, self.mod = script.read_bytes(), mod
+                self.script, self.mod, self.built = script.read_bytes(), mod, script.stat().st_mtime
                 own = next(mod.rglob(f"FBG_N*_{self.name}.bgi.bytes"), None)
                 lent = self.toml.with_name("walkmesh.bgi")           # a borrowed picture: the deploy puts its floor here
                 floor = own if own is not None else lent if lent.is_file() else None
@@ -264,13 +264,13 @@ class Player:
         st = self.g.state
         return (st.player_x, st.player_z) if st.player_x is not None else (float("inf"),) * 2
 
-    def go(self, room: Room, x: float, z: float, *, into: bool = False) -> None:
-        """Walk to a place in the room, clear of its doors. ``into`` = a scene begins there: the walk is over as soon as the
+    def go(self, room: Room, x: float, z: float, *, into: bool = False, clear_of=()) -> None:
+        """Walk to a place in the room, clear of its doors and of the zones in ``clear_of``. ``into`` = a scene begins there: the walk is over as soon as the
         player can't move. Whoever calls looks where the player ended (:meth:`where`), or tries another place."""
         try:
             if room.floor is not None:
                 self.g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=self._prior(room), walkmesh=room.floor,
-                                avoid=[d["zone"] for d in room.doors], timeout=40.0, handoff=into)
+                                avoid=[*(d["zone"] for d in room.doors), *clear_of], timeout=40.0, handoff=into)
             else:
                 self._basis(room)
                 self.g.walk_to(x, z, strict=False, slides=True, halt_on_transition=True)
