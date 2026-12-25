@@ -5,22 +5,23 @@ The installs are real ones into a made-up game folder; only the scripts are stoo
 battle numbers out of them."""
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
-from ff9mapkit import build, campaign, deploy, deployfield, eventscan, pack
+from ff9mapkit import build, campaign, cli, deploy, deployfield, eventscan, pack
 from ff9mapkit.battle import deploy as battle_deploy
 from ff9mapkit.battle.build import BattleProject, build_battle_mod
 from ff9mapkit.config import ModLayout
 from ff9mapkit.deploystack import (battles_in, battles_missing, check_id_collisions, check_name_collisions,
-                                   dictionary_ids_at, eb_names_at, other_battle_maps, rooms_at, same_rooms, same_rooms_note)
+                                   dictionary_ids_at, eb_names_at, other_battle_maps, same_rooms, same_rooms_note)
 
 from ._playthrough import stand_in
-from .test_campaign_battles import FIGHT, TUNED, _battle, _lamp, _plan, _say
-from .test_home_hub import KEEPER, MENU, _camera, _own_hub, _room
+from .test_campaign_battles import FIGHT, TUNED, _battle, _lamp, _say
+from .test_home_hub import KEEPER, MENU, _own_hub, _room
 from .test_hub_room_deploy import HUB, SHARED, _files, _listed, _load
 from .test_journey_doors import _game
 from .test_same_rooms import _patch, _said
-from .test_startcard import HUB_ID
 
 LAMP, RAIN = "FF9CustomMap-lamp", "FF9CustomMap-rain"
 MOTH = "BattleScene 31720 LAMP_MOTH BBG_B320"
@@ -217,6 +218,71 @@ def test_a_battle_deployed_alone_is_not_its_own_collision(moth, capsys):
     battle_deploy.deploy_battle(toml, backups_dir=root / "b1", **kw)
     said = _said(capsys)
     assert "ID COLLISION" in said and "LAMP_MOTH too" not in said
+
+
+def _alone(toml, n=0, *, folder=None) -> dict:
+    """The deploy of one battle, with the folder that somebody named or None."""
+    root = next(d for d in toml.parents if (d / "game").is_dir())
+    return battle_deploy.deploy_battle(toml, mod_folder=folder, game=root / "game", backups_dir=root / f"b{n}",
+                                       reverts_dir=root / f"r{n}")
+
+
+def test_a_battle_deployed_alone_goes_to_the_rooms_of_its_campaign(moth, capsys):
+    """Without a folder that somebody named. It went into the shared one, and the rooms' own folder never got it."""
+    game, toml = moth.parent / "game", moth / "MOTH/battle.toml"
+    assert _alone(toml)["mod_folder"] == SHARED and "so that is where this goes" not in _said(capsys)   # no rooms there yet
+    _say(moth)
+    assert _install(moth, 1) == 0                                            # the campaign, without its battle
+    _say(moth, "MOTH/battle.toml")
+    capsys.readouterr()
+    assert _alone(toml, 2)["mod_folder"] == SHARED                           # the game takes it from there
+    said = _said(capsys)
+    assert "so that is where this goes" not in said and "Started by LAMP_1." in said and "Trigger:" not in said
+    shutil.rmtree(game / SHARED)                                             # nobody has the battle any more
+    assert _alone(toml, 3)["mod_folder"] == LAMP and battles_in(game) == {31720: LAMP}
+    assert f"note: the game has the rooms of 'lamp', which this battle belongs to, in '{LAMP}', so that is where" in _said(capsys)
+    assert _install(moth, 4) == 0 and battles_in(game) == {31720: LAMP}
+
+
+def test_a_battle_deployed_alone_replaces_the_copy_that_the_game_uses(stories, capsys):
+    game, toml = stories.parent / "game", stories.parent / "lamp/MOTH/battle.toml"
+    _put(game, SHARED, toml)
+    assert _journey(stories, "") == 0                                        # the hub's folder, with both battles, is on top
+    toml.write_text(toml.read_text(encoding="utf-8").replace("level = 9", "level = 30"), encoding="utf-8")
+    capsys.readouterr()
+    shared = _files(game / SHARED)
+    assert _alone(toml, 1)["mod_folder"] == HUB
+    said = _said(capsys)
+    assert f"note: the game takes LAMP_MOTH from '{HUB}', so that is where this goes." in said
+    assert "\nLevel 30\n" in (game / HUB / "BattlePatch.txt").read_text(encoding="utf-8") and _files(game / SHARED) == shared
+    assert dictionary_ids_at(game / HUB)[31721] == ("BattleScene", "RAIN_OWL")
+    assert _alone(toml, 2, folder=SHARED)["mod_folder"] == SHARED            # somebody named it: it goes there, and doesn't show
+    assert (f"note: '{HUB}' has LAMP_MOTH too and stands above '{SHARED}' in Memoria.ini, so the game uses the copy in "
+            f"'{HUB}'. Deploy the battle there as well: --mod-folder {HUB}") in _said(capsys)
+
+
+def test_a_changed_map_of_the_game_s_goes_to_its_campaign_too(moth, capsys):
+    """A battle without a number of its own: only the campaign that lists it says where it belongs."""
+    game, toml = moth.parent / "game", _battle(moth / "FLOOR", bbg="BBG_B013")
+    toml.write_text('[battlemap]\nbbg = "BBG_B013"\nfbx = "BBG_B013.fbx"\n', encoding="utf-8")
+    assert _install(moth) == 0
+    assert _alone(toml, 1)["mod_folder"] == SHARED                           # not listed: nobody's
+    (ModLayout(game / SHARED).battlemap_dir("BBG_B013") / "image0.png").write_bytes(b"an older one")
+    _say(moth, "MOTH/battle.toml", "FLOOR/battle.toml")
+    capsys.readouterr()
+    assert _alone(toml, 2)["mod_folder"] == LAMP and "which this battle belongs to" in _said(capsys)
+    assert _alone(toml, 3, folder="FF9CustomMap-mine")["mod_folder"] == "FF9CustomMap-mine"
+    assert f"'{SHARED}' has the battle map BBG_B013 too, made differently." in _said(capsys)
+
+
+@pytest.mark.parametrize("argv, env, folder", [
+    ([], "", None), (["--mod-folder", "Mine"], "", "Mine"), ([], "FromEnv", "FromEnv"), (["--mod-folder", "Mine"], "FromEnv", "Mine")])
+def test_the_command_only_names_a_folder_that_somebody_named(tmp_path, monkeypatch, argv, env, folder):
+    seen: list = []
+    monkeypatch.setattr(battle_deploy, "deploy_battle", lambda *a, **kw: seen.append(kw["mod_folder"]))
+    monkeypatch.setenv("FF9_MOD_FOLDER", env)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["battle-deploy", "b.toml", *argv]) == 0 and seen == [folder]
 
 
 # ---------------------------------------------------------------- the zip for players

@@ -398,6 +398,29 @@ def write_scene_assets(out_dir, donor, game=None) -> dict:
             "mes_note": a.get("mes_note")}
 
 
+def _write_scene(out_dir, donor, src_bbg, game=None) -> dict:
+    """:func:`write_scene_assets`, and beside it which real scene the fight was forked from. The battle.toml's header comment
+    says it too, but a Workspace save moves comments into a .bak, and the Battle tab's previews ("fought in Evil Forest", the
+    donor's own map) need it for good. The build reads only the files it names, never this one."""
+    import json
+    meta = write_scene_assets(out_dir, donor, game)
+    (Path(out_dir) / "scene" / "donor.json").write_text(json.dumps(
+        {"donor": meta["donor"], "donor_id": meta["donor_id"], "src_bbg": src_bbg}, indent=1) + "\n",
+        encoding="utf-8", newline="\n")
+    return meta
+
+
+def _write_map(bbg, out_dir, fbx, game=None) -> dict:
+    """A battle map of the game as files to edit in `out_dir`: its shape, called `fbx`, and its pictures (image#.png)."""
+    groups, env, bbg = read_bbg(bbg, game)
+    text, ngeo = _fbx.emit_fbx(groups)
+    at = Path(out_dir) / fbx
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.write_text(text, encoding="ascii", newline="\n")
+    return {"src_bbg": bbg, "groups": len(groups), "geometries": ngeo,
+            "textures": _save_textures(env, bbg, out_dir, _fbx.textures_used(groups))}
+
+
 def list_battle_scenes(pattern=None, game=None) -> list[str]:
     """List real battle-scene NAMES available to fork as a mint donor (e.g. EF_R007 = Evil Forest)."""
     import re
@@ -426,35 +449,59 @@ def write_battle_project(bbg, out_dir, *, name=None, scene_id=5000, game=None,
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    groups, env, bbg = read_bbg(bbg, game)
-    tex = _fbx.textures_used(groups)
-    text, ngeo = _fbx.emit_fbx(groups)
     ship_bbg = ship_as or bbg
-    (out / f"{ship_bbg}.fbx").write_text(text, encoding="ascii", newline="\n")
-    saved = _save_textures(env, bbg, out, tex)
+    meta = {"bbg": ship_bbg, **_write_map(bbg, out, f"{ship_bbg}.fbx", game)}
     name = name or f"{bbg}_FORK"
-    meta = {"bbg": ship_bbg, "src_bbg": bbg, "groups": len(groups), "geometries": ngeo, "textures": saved}
     toml_path = out / "battle.toml"
     if fork_scene:
-        scene_meta = write_scene_assets(out, fork_scene, game)
-        meta["scene"] = scene_meta
-        # WHICH real scene this fight was forked from. The battle.toml's header comment says it too, but a
-        # Workspace save moves comments into a .bak, and the Battle tab's previews ("fought in Evil Forest",
-        # the donor's own map) need it for good. The build reads only the files it names, never this one.
-        import json
-        (out / "scene" / "donor.json").write_text(json.dumps(
-            {"donor": scene_meta["donor"], "donor_id": scene_meta["donor_id"], "src_bbg": bbg}, indent=1) + "\n",
-            encoding="utf-8", newline="\n")
-        toml_path.write_text(_mint_toml(ship_bbg, name, scene_id, ngeo, len(groups), scene_meta,
-                                        new_bbg=bool(ship_as)),
-                             encoding="utf-8", newline="\n")
+        meta["scene"] = _write_scene(out, fork_scene, bbg, game)
+        text = _mint_toml(ship_bbg, name, scene_id, meta["geometries"], meta["groups"], meta["scene"],
+                          new_bbg=bool(ship_as), src_bbg=bbg)
     else:
-        toml_path.write_text(_battle_toml(ship_bbg, name, scene_id, ngeo, len(groups), src_bbg=bbg),
-                             encoding="utf-8", newline="\n")
+        text = _battle_toml(ship_bbg, name, scene_id, meta["geometries"], meta["groups"], src_bbg=bbg)
+    toml_path.write_text(text, encoding="utf-8", newline="\n")
     return meta, toml_path
 
 
-def _mint_toml(bbg, name, scene_id, ngeo, ngroups, scene_meta, *, new_bbg) -> str:
+def fetch_files(project, *, game=None, force=False) -> list:
+    """Make the files of a battle that come from the game, from the install: its map where battle.toml says ``source_map``,
+    its scene where that says ``source_scene``. A file that is there stays, so a shape or a picture that its author changed
+    is safe; ``force`` makes them all. Returns what was written, as paths in the folder of those files. ``project`` = a
+    :class:`ff9mapkit.battle.build.BattleProject`."""
+    import shutil
+    import tempfile
+
+    from . import cardart
+    lack = project.missing
+    from_map = project.source_of(project.fbx_rel) if force or project.fbx_rel in lack else ""
+    from_scene = project.source_of("scene/") if project.is_mint and (force or any(f != project.fbx_rel for f in lack)) else ""
+    written: list = []
+    with tempfile.TemporaryDirectory(prefix="ff9mk-battle-") as td:      # all of it, or none
+        if from_map:
+            _write_map(from_map, td, project.fbx_rel, game)
+        if from_scene:
+            _write_scene(td, from_scene, from_map or cardart.scene_background(from_scene) or "", game)
+        for src in sorted(p for p in Path(td).rglob("*") if p.is_file()):
+            rel = src.relative_to(td)
+            to = project.base_dir / rel
+            if force or not to.is_file():
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, to)
+                written.append(rel.as_posix())
+    return written
+
+
+#: What stands above the two lines that say what a battle's files were made from.
+_SOURCE_SAYS = """
+# What the files beside this one were made from. They are the game's, so keep them out of a repository:
+# `ff9mapkit fetch-assets` makes the missing ones again from an install."""
+
+
+def _mint_toml(bbg, name, scene_id, ngeo, ngroups, scene_meta, *, new_bbg, src_bbg=None) -> str:
+    source = _SOURCE_SAYS + ("" if not src_bbg else f"""
+# Once you have changed the map, take source_map out and keep the map's files yourself.
+source_map = "{src_bbg}\"""") + f"""
+source_scene = "{scene_meta["donor"]}\""""
     tint = "" if not new_bbg else (
         '\n# char_tint = [128, 128, 128]   # optional RGB tint the engine lights party/enemies with on this'
         '\n#                                # map (0-255); default neutral. shadow = 32 by default.')
@@ -473,6 +520,7 @@ bbg = "{bbg}"          # ships AS this slot. A NEW number (BBG_B178+) = a wholly
 fbx = "{bbg}.fbx"
 scene_id = {scene_id}        # the net-new battle id this mint registers (must not collide with any field/scene id)
 scene_name = "{name}"     # -> EVT_BATTLE_{name} + BSC_{name}{tint}
+{source}
 
 # --- tune the fight (optional) -----------------------------------------------------------------------
 # The donor's enemies/camera are forked verbatim; uncomment to OVERRIDE. Enemy TYPES are kept (so the
@@ -524,6 +572,12 @@ scene_name = "{name}"     # -> EVT_BATTLE_{name} + BSC_{name}{tint}
 
 
 def _battle_toml(bbg, name, scene_id, ngeo, ngroups, *, src_bbg=None) -> str:
+    source = "" if not src_bbg else f"""
+
+# The map of the game that these files were made from. They are the game's, so keep them out of a repository:
+# `ff9mapkit fetch-assets` makes the missing ones again from an install. Once you have changed the map, take
+# this line out and keep the map's files yourself.
+source_map = "{src_bbg}\""""
     return f'''# Battle background forked from {bbg} by `ff9mapkit battle-import`.
 # Geometry: {bbg}.fbx ({ngeo} meshes / {ngroups} groups).  Textures: image#.png in this dir.
 # Edit {bbg}.fbx in Blender (KEEP the mesh objects named Group_0/2/4/8) and/or repaint the PNGs, then:
@@ -534,7 +588,7 @@ def _battle_toml(bbg, name, scene_id, ngeo, ngroups, *, src_bbg=None) -> str:
 bbg = "{bbg}"          # the slot this map SHIPS AS. Keep it = the forked slot to OVERRIDE that real
 #                        battle map (proven, no relaunch). Rename to a new BBG_* only if you ALSO wire
 #                        a scene below.
-fbx = "{bbg}.fbx"      # geometry file in this dir (edit in Blender, re-export over it)
+fbx = "{bbg}.fbx"      # geometry file in this dir (edit in Blender, re-export over it){source}
 
 # --- scene wiring (optional) -------------------------------------------------------------------------
 # With bbg = the forked slot (above), this OVERRIDES the real map for every battle that uses it -- no

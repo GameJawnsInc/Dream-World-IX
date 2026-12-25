@@ -585,12 +585,19 @@ _DONOR_RX = re.compile(r"donor scene (\S+) \(id (\d+)\)")
 def donor_of(project_dir) -> "dict | None":
     """``{"donor": "EF_R007", "donor_id": 67, "src_bbg": "BBG_B013"}`` for a forked battle project, or None.
 
-    Read from ``scene/donor.json`` (``battle-import --fork-scene`` writes it), else from the header comment
-    that ``battle-import`` has always written (``donor scene EF_R007 (id 67)``) in ``battle.toml`` or the
-    ``.bak`` copies a Workspace save keeps of its comments -- so forks made before the sidecar existed are
-    found too. ``src_bbg`` may be absent on those."""
+    Read from ``[battlemap] source_scene`` of ``battle.toml``, else from ``scene/donor.json`` (``battle-import --fork-scene``
+    writes both), else from the header comment that ``battle-import`` has always written (``donor scene EF_R007 (id 67)``)
+    in ``battle.toml`` or the ``.bak`` copies a Workspace save keeps of its comments -- so forks made before the sidecar
+    existed are found too. ``src_bbg`` may be absent on those."""
     import json
+    import tomllib
     d = Path(project_dir)
+    try:
+        said = tomllib.loads((d / "battle.toml").read_text(encoding="utf-8"))["battlemap"]
+        if name := scene_of(said.get("source_scene")):
+            return {"donor": name, "donor_id": scene_id(name), "src_bbg": str(said.get("source_map") or "")}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
     side = d / "scene" / "donor.json"
     if side.is_file():
         try:

@@ -37,6 +37,7 @@ Subcommands are wired up incrementally as the library lands:
                             search every reference catalog by name
     extract-templates - regenerate base assets from the user's own FF9 install (no game data shipped)
     fetch-assets - re-materialize a campaign's gitignored SE-derived member sidecars from your install
+    add-battle    - give a campaign a battle of its own: one you made, or a copy of one of the game's
     setup     - one-shot: find the FF9 install, remember it, extract base assets, report Memoria status
 
 Anything not yet implemented prints a clear "coming in Phase N" message rather than failing
@@ -2786,14 +2787,62 @@ def _cmd_add_field(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_add_battle(args: argparse.Namespace) -> int:
+    """Give a campaign a battle of its own: one that is made already, or a copy of one of the game's to change."""
+    from pathlib import Path
+
+    from . import campaign, health
+    from . import campaignbattles as _battles
+    from .battle.build import validate_battle
+    cpath, made = Path(args.campaign), args.fork_scene is not None
+    only = [flag for flag, said in (("--name", args.name), ("--map", args.map), ("--ship-as", args.ship_as), ("--id", args.id))
+            if said is not None]
+    why = ("Say what to add: the battle.toml of a battle that you made, or --fork-scene with one of the game's to copy."
+           if (args.battle is not None) == made else
+           f"{only[0]} goes with --fork-scene. A battle that you made says it in its battle.toml." if only and not made else
+           "--fork-scene also needs --name, for example --name MOTH." if made and not args.name else
+           "--files goes with the battle.toml of a battle that you made." if made and args.files else "")
+    if why:
+        print(why, file=sys.stderr)
+        return 2
+    if made and not _has_unitypy():
+        print("add-battle --fork-scene needs UnityPy (it reads the game's files). Install it:\n"
+              "    py -m pip install UnityPy", file=sys.stderr)
+        return 2
+    try:
+        plan, folder = campaign.load_campaign(cpath), cpath.parent
+        b = (_battles.make(plan, folder, args.fork_scene, args.name, bbg=args.map, ship_as=args.ship_as, number=args.id,
+                           game=args.game or health.find_game()[0]) if made else
+             _battles.add(plan, folder, args.battle, files=args.files))
+    except (ValueError, OSError) as e:                       # CampaignError; or campaign.toml can't be read
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"added {b.name}" + (f", battle {b.number}" if b.number is not None else "") + f": {b.path}")
+    if made:
+        print(f"  It is {b.project.source_scene} of the game. Its map is a copy of {b.project.source_of('')} called "
+              f"{b.project.bbg}, so what you change in it leaves the game's own battles alone.")
+    if b.number is not None:
+        by = _battles.started_by(plan, folder, b.number)
+        print(f"  Started by {', '.join(by)}." if by else
+              f"  No room starts it yet. Write `scene = {b.number}` under [encounter] in a room's file, or "
+              f"{{ battle = {b.number} }} as a step of a scene.")
+    for said in (*validate_battle(b.project, files=False), *filter(None, [b.lacking])):
+        print(f"  Still to do: {said}")
+    print("  It is built, installed and packed with the campaign. The first time, restart the game after the deploy.")
+    return 0
+
+
 def _cmd_fetch_assets(args: argparse.Namespace) -> int:
     """Re-materialize a campaign's gitignored SE-derived member sidecars (camera.bgx / walkmesh.bgi /
-    native scene / carried bins) from the user's OWN install. The authored tomls are never touched --
-    this is how a fresh clone regenerates e.g. examples/stolen-ember's buildable state. Given ONE room's
-    field.toml: the camera and the floor of the real picture it borrows."""
+    native scene / carried bins) and the files of its own battles (map, pictures, scene/) from the user's OWN
+    install. The authored tomls are never touched -- this is how a fresh clone regenerates e.g.
+    examples/stolen-ember's buildable state. Given ONE room's field.toml: the camera and the floor of the real
+    picture it borrows. Given ONE battle.toml: the files of that battle."""
     from pathlib import Path
 
     from . import campaign, hubroom
+    from . import campaignbattles as _battles
+    from .tomlcache import load_toml
     if not _has_unitypy():
         print("fetch-assets needs UnityPy (reads FF9's p0data assetbundles). Install it:\n"
               "    py -m pip install UnityPy", file=sys.stderr)
@@ -2805,20 +2854,31 @@ def _cmd_fetch_assets(args: argparse.Namespace) -> int:
             print("\n".join(said) or "nothing to fetch: the files of the picture that this room borrows are here, or it "
                                      "borrows none of the game's")
             return 0
-        plan = campaign.load_campaign(cpath)
-        missing = campaign.missing_assets(plan, cpath.parent)
-        if not missing and not args.force:
-            print("every member's SE-derived sidecars are already present -- nothing to fetch "
-                  "(--force re-extracts them all)")
-            return 0
-        written = campaign.fetch_assets(plan, cpath.parent, game=args.game, force=args.force)
+        written = {}
+        if "battlemap" in load_toml(cpath):
+            battles = [_battles.alone(cpath)]
+        else:
+            plan = campaign.load_campaign(cpath)
+            battles = _battles.listed(plan, cpath.parent)
+            if args.force or campaign.missing_assets(plan, cpath.parent):
+                written = campaign.fetch_assets(plan, cpath.parent, game=args.game, force=args.force)
+        fought, left = _battles.fetch(battles, game=args.game, force=args.force)
     except (campaign.CampaignError, RuntimeError, FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
     for name, files in written.items():
         print(f"{name}: wrote {len(files)} sidecar(s): {', '.join(files) if files else '(all present)'}")
-    print(f"re-materialized {len(written)} member(s) from your install; the authored tomls were not touched.")
-    return 0
+    if written:
+        print(f"re-materialized {len(written)} member(s) from your install; the authored tomls were not touched.")
+    for name, files in fought.items():
+        print(f"battle {name}: made {len(files)} file(s) from your install")
+        if any(f.endswith(".fbx") for f in files):
+            print("  Its map is the game's own again. If you had changed it, put your files back.")
+    for said in left:
+        print(said, file=sys.stderr)
+    if not (written or fought or left):
+        print("nothing to fetch: every file that comes from the game is here (--force makes them all again)")
+    return 2 if left else 0
 
 
 def _cmd_import_chain(args: argparse.Namespace) -> int:
@@ -3012,6 +3072,7 @@ def _cmd_battle_import(args: argparse.Namespace) -> int:
         nxt += ("  then  ff9mapkit battle-deploy %s --trigger-field <field id>  (a deployed field with random "
                 "battles, not the scene id; relaunch + walk)" % toml)
     print(f"Next: {nxt}")
+    print(f"To install and pack it with the rooms of a campaign: ff9mapkit add-battle <campaign.toml> {toml}")
     return 0
 
 
@@ -4879,7 +4940,7 @@ def _cmd_battle_deploy(args: argparse.Namespace) -> int:
     from . import config, provision
     from .battle.deploy import BattleDeployError, deploy_battle
     try:
-        deploy_battle(args.battle, mod_folder=config.resolve_mod_folder(args.mod_folder),
+        deploy_battle(args.battle, mod_folder=config.chosen_mod_folder(args.mod_folder),
                       trigger_field=args.trigger_field, game=getattr(args, "game", None),
                       no_mod_list=args.no_mod_list,
                       backups_dir=provision.deploy_backups_dir(), reverts_dir=provision.deploy_reverts_dir())
@@ -11362,14 +11423,16 @@ def build_parser() -> argparse.ArgumentParser:
     vb.set_defaults(func=_cmd_verify_build)
 
     ri = sub.add_parser("reid",
-                        help="MOVE a campaign's field ids (manifest + every member toml + every door), "
-                             "in one verified transaction -- dry-run unless --apply")
+                        help="MOVE a campaign's field ids (manifest + every member toml + every door) and the numbers "
+                             "of its own battles, in one verified transaction -- dry-run unless --apply")
     ri.add_argument("campaign", help="path to the campaign.toml manifest")
     ri.add_argument("--id-base", type=int, default=None, dest="id_base",
                     help="shift the WHOLE campaign so its lowest member lands here (gaps preserved -- a "
-                         "retired id is never reused, so a stale save cannot land on the wrong field)")
+                         "retired id is never reused, so a stale save cannot land on the wrong field). Its own battles "
+                         "move along when their numbers are in the same block")
     ri.add_argument("--map", action="append", metavar="OLD=NEW", default=None,
-                    help="move only these ids (repeatable), e.g. --map 6003=6503")
+                    help="move only these ids, of rooms or of the campaign's own battles (repeatable), "
+                         "e.g. --map 6003=6503")
     ri.add_argument("--apply", action="store_true",
                     help="actually write the files (default: dry-run, print the plan and change nothing)")
     ri.add_argument("--reserved", type=int, action="append", default=None, metavar="ID",
@@ -11430,13 +11493,33 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a real field id or unique FBG name to FORK (needs the game); omit for a blank room")
     af.set_defaults(func=_cmd_add_field)
 
+    ab = sub.add_parser("add-battle", help="give a campaign a battle of its own: one you made (its battle.toml), or a copy of "
+                                           "one of the game's to change (--fork-scene, needs UnityPy). It is then built, "
+                                           "installed and packed with the campaign's rooms")
+    ab.add_argument("campaign", help="path to the campaign.toml manifest")
+    ab.add_argument("battle", nargs="?", default=None,
+                    help="the battle.toml of a battle you made, or its folder. One from outside the campaign folder is copied in")
+    ab.add_argument("--files", default=None, metavar="DIR",
+                    help="the folder with the battle's map and scene files, when they are not beside its battle.toml")
+    ab.add_argument("--fork-scene", default=None, dest="fork_scene", metavar="SCENE",
+                    help="copy this battle of the game, e.g. EF_R007 (see `battle-list --scenes`): its enemies, their "
+                         "scripts and its map")
+    ab.add_argument("--name", default=None, help="with --fork-scene: what the new battle is called, e.g. MOTH")
+    ab.add_argument("--map", default=None, metavar="BBG",
+                    help="with --fork-scene: another map of the game, e.g. BBG_B013 (default: the one that battle has)")
+    ab.add_argument("--ship-as", default=None, dest="ship_as", metavar="BBG",
+                    help="with --fork-scene: what the copy of the map is called (default: a free name)")
+    ab.add_argument("--id", type=int, default=None,
+                    help="with --fork-scene: the battle's number (default: a free one in the campaign's block of ids)")
+    ab.set_defaults(func=_cmd_add_battle)
+
     fa = sub.add_parser("fetch-assets",
                         help="re-materialize a campaign's gitignored SE-derived member sidecars "
-                             "(camera.bgx / walkmesh.bgi / native scene / carried bins) from your OWN "
-                             "install, without touching the authored tomls (regenerates e.g. "
-                             "examples/stolen-ember on a fresh clone; needs UnityPy)")
-    fa.add_argument("campaign", help="path to the campaign.toml manifest, or to one room's .field.toml: the camera and "
-                                     "the floor of the picture it borrows")
+                             "(camera.bgx / walkmesh.bgi / native scene / carried bins) and the map and scene files of "
+                             "its own battles from your OWN install, without touching the authored tomls (regenerates "
+                             "e.g. examples/stolen-ember on a fresh clone; needs UnityPy)")
+    fa.add_argument("campaign", help="path to the campaign.toml manifest, or to one room's .field.toml (the camera and "
+                                     "the floor of the picture it borrows), or to one battle.toml")
     fa.add_argument("--force", action="store_true",
                     help="re-extract + overwrite sidecars that already exist (authored tomls still untouched)")
     fa.set_defaults(func=_cmd_fetch_assets)
@@ -12103,7 +12186,8 @@ def build_parser() -> argparse.ArgumentParser:
     bdp.add_argument("battle", help="path to a battle.toml")
     bdp.add_argument("--mod-folder", default=None,
                      help="mod folder under the FF9 install to deploy into (default: $FF9_MOD_FOLDER, else "
-                          ".ff9deploy.toml's mod_folder, else FF9CustomMap)")
+                          ".ff9deploy.toml's mod_folder, else where the game takes this battle from now, else where it has "
+                          "the rooms of the campaign that lists it, else FF9CustomMap)")
     bdp.add_argument("--trigger-field", type=int, default=None, metavar="N",
                      help="also repoint deployed field N's random encounter at the minted scene (reversible)")
     bdp.add_argument("--game", default=argparse.SUPPRESS, help="path to the FF9 install (default: auto-detect)")

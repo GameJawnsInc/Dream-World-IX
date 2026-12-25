@@ -22,6 +22,7 @@ import shutil
 import struct
 import tomllib
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from .. import dictpatch as _dp
@@ -129,10 +130,19 @@ class BattleProject:
         """The map: its shape, and every picture beside it."""
         return [self.path(self.fbx_rel), *sorted(self.base_dir.glob("*.png"))]
 
+    @cached_property
+    def source_scene(self) -> str:
+        """The battle of the game that this one was forked from. In a battle.toml from before it was a key, the comment that
+        ``battle-import`` put at the top names it."""
+        from .cardart import donor_of, scene_of
+        if said := self.bm.get("source_scene"):
+            return scene_of(said) or str(said)
+        return next((d["donor"] for at in (self.beside, self.base_dir) if (d := donor_of(at))), "")
+
     def source_of(self, rel: str) -> str:
         """The battle, or the map, of the game that a file of :attr:`missing` is made from. ``""`` where battle.toml does
         not say: a map can be its author's own."""
-        return str(self.bm.get("source_scene" if rel.startswith("scene/") else "source_map") or "")
+        return self.source_scene if rel.startswith("scene/") else str(self.bm.get("source_map") or "")
 
     @property
     def missing(self) -> list:
@@ -331,6 +341,19 @@ def mint_problems(project: BattleProject) -> list[str]:
     return problems
 
 
+def source_problems(bm: dict) -> list[str]:
+    """What is wrong with the two keys that say what a battle's files were made from."""
+    from .cardart import scene_of
+    problems = []
+    if (scene := bm.get("source_scene")) is not None and scene_of(scene) is None:
+        problems.append(f"[battlemap] source_scene {scene!r} is not one of the game's battles. `ff9mapkit battle-list "
+                        f"--scenes` lists them.")
+    if (said := bm.get("source_map")) is not None and not (_BBG_RE.match(str(said)) and _bbg_number(said) <= _REAL_BBG_MAX):
+        problems.append(f"[battlemap] source_map {said!r} is not one of the game's battle maps. `ff9mapkit battle-list` lists "
+                        f"them.")
+    return problems
+
+
 def validate_battle(project: BattleProject, *, files: bool = True) -> list[str]:
     """Return human-readable problems (empty => OK). ``files`` False: without those files that are not there
     (:attr:`BattleProject.missing`), for a caller that says it in its own words."""
@@ -349,7 +372,7 @@ def validate_battle(project: BattleProject, *, files: bool = True) -> list[str]:
         problems.append("[battlemap] set only ONE of scene_id (mint) or repoint_scene")
     if project.scene_id is not None and not project.scene_name:
         problems.append("[battlemap] scene_id (mint) also needs scene_name")
-    problems += mint_problems(project)
+    problems += mint_problems(project) + source_problems(bm)
     if project.raw.get("scene") and not project.is_mint:     # the silent-no-op footgun the user hit
         problems.append("[scene] tuning (formation / stats / camera / flags) needs a MINTED scene -- this "
                         "battle.toml has no scene_id+scene_name, so it's a bare-BBG OVERRIDE (map geometry only) "

@@ -44,9 +44,10 @@ MAIN = main_repo_root()
 
 
 def _mod_folder_default():
-    """CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml [mod_folder] > FF9CustomMap -- the SAME order as
-    tools/deploy_field.py and config.resolve_mod_folder. This once read the pin FIRST, so with both set a
-    field landed in the env folder and its BattleScene in the pinned one, silently. The pin is still READ
+    """CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml [mod_folder] > None -- the SAME order as tools/deploy_field.py and
+    config.chosen_mod_folder. None = nobody named one: the deploy looks where the game has this battle, or the rooms of the
+    campaign that lists it, before it takes FF9CustomMap (battle.deploy.folder_for). This once read the pin FIRST, so with
+    both set a field landed in the env folder and its BattleScene in the pinned one, silently. The pin is still READ
     before the env is consulted: a malformed pin aborts whatever else is set (deploy_field's rule too)."""
     pinned = None
     f = REPO / ".ff9deploy.toml"
@@ -60,14 +61,15 @@ def _mod_folder_default():
                   f"!! refusing to guess a deploy target -- fix the file, or delete it to accept the "
                   f"shared defaults deliberately.", file=sys.stderr)
             raise SystemExit(2)
-    return os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"
+    return os.environ.get("FF9_MOD_FOLDER") or pinned or None
 
 
 _ap = argparse.ArgumentParser(description="Deploy a custom battle map / minted scene reversibly into the "
                                           "per-worktree mod folder (.ff9deploy.toml).")
 _ap.add_argument("battle", help="path to a battle.toml")
 _ap.add_argument("--mod-folder", dest="mod_folder", default=_mod_folder_default(),
-                 help="Memoria mod folder to deploy into (default from .ff9deploy.toml / FF9CustomMap)")
+                 help="Memoria mod folder to deploy into (default from $FF9_MOD_FOLDER / .ff9deploy.toml, else the folder "
+                      "that the game takes this battle from or has its campaign's rooms in, else FF9CustomMap)")
 _ap.add_argument("--trigger-field", type=int, default=None, metavar="N",
                  help="repoint field N's deployed encounter at the minted scene_id (reversible)")
 modlist.add_flag(_ap)

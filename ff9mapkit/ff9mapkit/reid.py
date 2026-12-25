@@ -1,4 +1,4 @@
-"""Move a campaign's field ids -- the refactor the kit could not previously do.
+"""Move a campaign's field ids, and the numbers of its own battles -- the refactor the kit could not previously do.
 
 A member's field id is MATERIALIZED, not derived: ``assign_ids`` computes ``id_base + i`` exactly once
 at fork time and :func:`campaign.write_campaign` bakes the result into the manifest AND into the member's
@@ -33,20 +33,21 @@ from dataclasses import dataclass, field as _dcfield
 from pathlib import Path
 
 from . import campaign as _campaign
-from . import fsutil
+from . import fsutil, idsites
 from . import pack as _pack
 
 # --- what a value at a given (section path, key) MEANS -----------------------------------
 # The kinds and the site table itself live in :mod:`ff9mapkit.idsites`, shared with lint's (e3) door
 # check. They were maintained separately once and drifted -- `[[platform]] warp_to` ended up in neither,
 # so a move stranded an elevator at a retired id and the lint called the result clean. One owner now.
-from .idsites import OUR_ID_SITES, SCALAR, SECTION_VALUES, TABLE_VALUES   # noqa: E402  (re-exported)
+from .idsites import BATTLE_SITES, NUMBERS, OUR_ID_SITES, SCALAR, SECTION_VALUES, TABLE_VALUES   # noqa: E402  (re-exported)
 
 # `text_block` is added per-member in plan_reid rather than living in the shared table: it moves ONLY
 # when it equals that member's own old id, because an explicit block that DIFFERS is the donor's real
 # mesID, which a fork keeps (voice acting + dual-language key off it). An ABSENT text_block needs no
 # edit at all -- build.default_text_block is identity, so it follows the new id for free.
 MEMBER_RULES = dict(OUR_ID_SITES)
+BATTLE_RULES = dict.fromkeys(BATTLE_SITES, NUMBERS)          # added to a member's rules when a battle moves
 MANIFEST_RULES = {
     (("field",), "id"): SCALAR,
 }
@@ -62,10 +63,11 @@ _TBL_KV = re.compile(r"^(?P<pre>\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*\{)"
 _TBL_PAIR = re.compile(r"(?P<pre>\"?-?\d+\"?\s*=\s*)(?P<val>-?\d+)")
 # an array of inline tables: `later = [{ requires_flag = "x", to = 6001 }]`, on one line or over several, or one inline
 # table with an id among its other keys: `on_defeat = { warp_to = 6001, hp = 0.2 }`. The tokens that matter inside it:
-# strings and a comment (skipped whole), the brackets, and `key = <int>` pairs.
+# strings and a comment (skipped whole), the brackets, and `key = <int>` pairs; for a list of battles, bare numbers.
 _ROWS_KV = re.compile(r"^\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*[\[{]")
 _ROWS_TOKEN = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'|#.*$|(?P<open>[\[{])|(?P<shut>[\]}])"
-                         r"|(?P<pre>(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*)(?P<val>-?\d+)(?![\w.:\-])")
+                         r"|(?P<pre>(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*)(?P<val>-?\d+)(?![\w.:\-])"
+                         r"|(?<![\w.:\-])(?P<num>\d+)(?![\w.:\-])")
 
 
 class ReidError(ValueError):
@@ -83,11 +85,12 @@ class Edit:
 @dataclass
 class ReidPlan:
     campaign_path: Path
-    remap: dict                                       # old our-id -> new our-id (only ids that MOVE)
+    remap: dict                                       # old our-id -> new our-id (only ids that MOVE), battles included
     edits: list = _dcfield(default_factory=list)
     warnings: list = _dcfield(default_factory=list)
     followups: list = _dcfield(default_factory=list)
     residual: list = _dcfield(default_factory=list)   # old ids still present after the rewrite
+    battles: dict = _dcfield(default_factory=dict)    # old number -> name, of the battles that move
 
     @property
     def moved(self) -> int:
@@ -110,9 +113,10 @@ def _rule_for(rules, section: tuple, key: str):
     return rules.get((section, None))
 
 
-def _rewrite_rows(line: str, keys: set, remap: dict, depth: int) -> "tuple[str, int, list]":
+def _rewrite_rows(line: str, keys: "set | None", remap: dict, depth: int) -> "tuple[str, int, list]":
     """One line of an array of inline tables, or a lone inline table: every ``key = <old id>`` whose key is in
-    ``keys`` moved, and the bracket depth after it (0 = it closed on this line)."""
+    ``keys`` moved, and the bracket depth after it (0 = it closed on this line). ``keys`` None = a list of numbers, where
+    each one is an id."""
     hits = []
 
     def _sub(m):
@@ -121,7 +125,10 @@ def _rewrite_rows(line: str, keys: set, remap: dict, depth: int) -> "tuple[str, 
             depth += 1
         elif m.group("shut"):
             depth -= 1
-        elif m.group("key") in keys and int(m.group("val")) in remap:
+        elif keys is None and m.group("num") and int(m.group("num")) in remap:
+            hits.append((old := int(m.group("num")), remap[old]))
+            return str(remap[old])
+        elif keys and m.group("key") in keys and int(m.group("val")) in remap:
             old = int(m.group("val"))
             hits.append((old, remap[old]))
             return f"{m.group('pre')}{remap[old]}"
@@ -150,8 +157,8 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
     # one of our ids}. Written long-form, as a section of its own, the same site is a plain `key = <int>` line.
     rows_at: dict = {}
     for (path, k), kind in rules.items():
-        if kind == SCALAR and len(path) > 1:
-            rows_at.setdefault((path[:-1], path[-1]), set()).add(k)
+        for i in range(1, len(path)) if kind in (SCALAR, NUMBERS) else ():
+            rows_at.setdefault((path[:i], path[i]), set()).add(k)
     in_rows = None                                    # (label, keys, depth) while such an array is still open
 
     def _blocked(sec, key):
@@ -169,6 +176,8 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
         m = _ROWS_KV.match(body) if in_rows is None else None
         if m and (section, m.group("key")) in rows_at:
             in_rows = (f"{'.'.join(section)}.{m.group('key')}", rows_at[(section, m.group("key"))], 0)
+        elif m and _rule_for(rules, section, m.group("key")) == NUMBERS:
+            in_rows = (f"{'.'.join(section)}.{m.group('key')}", None, 0)
         if in_rows is not None:
             label, keys, depth = in_rows
             new_body, depth, hits = _rewrite_rows(body, keys, remap, depth)
@@ -187,7 +196,7 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
         m = _INT_KV.match(body)
         if m:
             rule = _rule_for(rules, section, m.group("key"))
-            if rule == SCALAR and not _blocked(section, m.group("key")):
+            if rule in (SCALAR, NUMBERS) and not _blocked(section, m.group("key")):
                 use = key_remaps.get((section, m.group("key")), remap)
                 old = int(m.group("val"))
                 if old in use:
@@ -250,6 +259,9 @@ def _semantic_apply(doc, rules: dict, remap: dict, *, key_remaps=None, section: 
                                 index_filter=index_filter, index=i) for i, v in enumerate(doc)]
     if not isinstance(doc, dict):
         return doc
+
+    def _number(v):
+        return remap.get(v, v) if isinstance(v, int) and not isinstance(v, bool) else v
     out = {}
     for k, v in doc.items():
         rule = _rule_for(rules, section, k)
@@ -258,6 +270,8 @@ def _semantic_apply(doc, rules: dict, remap: dict, *, key_remaps=None, section: 
             out[k] = v
         elif rule == SCALAR and isinstance(v, int) and not isinstance(v, bool):
             out[k] = key_remaps.get((section, k), remap).get(v, v)
+        elif rule == NUMBERS:
+            out[k] = [_number(x) for x in v] if isinstance(v, list) else _number(v)
         elif rule == TABLE_VALUES and isinstance(v, dict):
             out[k] = {dk: (remap.get(dv, dv) if isinstance(dv, int) and not isinstance(dv, bool) else dv)
                       for dk, dv in v.items()}
@@ -341,14 +355,15 @@ def _parse_mapping(pairs) -> dict:
     return out
 
 
-def _validate_targets(plan, remap: dict, reserved) -> None:
-    """Refuse a move that cannot work, BEFORE any file is touched."""
+def _validate_targets(plan, remap: dict, reserved, battles=()) -> None:
+    """Refuse a move that cannot work, BEFORE any file is touched. ``battles`` = the numbers of its own battles: the game
+    keeps them in one list with the ids of the rooms."""
     from .coop import COOP_FIELD, COOP_MOD
     # The co-op room is registered from its OWN folder, which is deliberately absent from Memoria.ini
     # FolderNames ("never touched by campaign redeploys") -- so the live-registration sweep structurally
     # CANNOT see it and a scratch-band move onto it would pass every gate the kit has.
     reserved = set(reserved or ()) | {COOP_FIELD}
-    keep = [m.new_id for m in plan.rows if m.new_id not in remap]
+    keep = [i for i in (*(m.new_id for m in plan.rows), *battles) if i not in remap]
     final = sorted(keep + list(remap.values()))
     bad = sorted({i for i in remap.values() if not (4000 <= i <= 32767)})
     if bad:
@@ -363,7 +378,8 @@ def _validate_targets(plan, remap: dict, reserved) -> None:
         raise ReidError(f"target id {_pack.ENDING_ID} is {_pack.ENDING_TEXT}. Pick a base that clears it.")
     dups = sorted({i for i in final if final.count(i) > 1})
     if dups:
-        raise ReidError(f"the move collides inside the campaign: ids {dups} would be held by two members. "
+        raise ReidError(f"the move collides inside the campaign: ids {dups} would be held by two "
+                        f"{'rooms or battles' if battles else 'members'}. "
                         f"EventDB/SceneData are global dicts -- a shared id loads the wrong .eb (black screen).")
     clash = sorted(set(remap.values()) & reserved)
     if clash:
@@ -399,11 +415,13 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
     ``id_base`` shifts every member by one delta, PRESERVING GAPS: a removed member leaves a hole and
     ``campaign._next_member_id`` is max+1, so compacting would silently reuse a retired id -- the one number
     a stale save must never land on. A room that was taken out (its row stays) moves with the others, and so does its
-    file while it is there. ``mapping`` moves only the ids named.
+    file while it is there. The numbers of the campaign's own battles move along when they are in its block of ids.
+    ``mapping`` moves only the ids named, those of rooms or battles.
 
     Lints FIRST. A campaign whose manifest and member tomls already disagree cannot be moved safely, because
     reid would faithfully carry the disagreement into a new band; ``lint_campaign`` (e3) is that check.
     """
+    from . import campaignbattles
     campaign_path = Path(campaign_path)
     plan = _campaign.load_campaign(campaign_path)
     root = campaign_path.parent
@@ -417,24 +435,28 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
                             "\n  - " + "\n  - ".join(errors))
 
     olds = [m.new_id for m in plan.rows]
+    battles = {b.number: b for b in campaignbattles.listed(plan, root) if b.number is not None}
+    lo = min(plan.id_base or min(olds), *olds)
+    hi = max(lo + _pack.BLOCK_SIZE - 1, *olds) + len(battles)             # campaignbattles.free_number gives these
     if mapping:
         remap = _parse_mapping(mapping)
-        unknown = sorted(set(remap) - set(olds))
+        unknown = sorted(set(remap) - set(olds) - set(battles))
         if unknown:
             raise ReidError(f"--map names ids {unknown} that are not members of this campaign "
-                            f"(members: {min(olds)}..{max(olds)})")
+                            f"(members: {min(olds)}..{max(olds)}"
+                            + (f"; battles: {', '.join(map(str, sorted(battles)))})" if battles else ")"))
     elif id_base is not None:
         delta = int(id_base) - min(olds)
-        remap = {o: o + delta for o in olds}
+        remap = {o: o + delta for o in (*olds, *(n for n in battles if lo <= n <= hi))}
     else:
         raise ReidError("give --id-base <N> (shift the whole campaign) or --map <old>=<new> (move some ids)")
     remap = {o: n for o, n in remap.items() if o != n}          # a no-op id is not an edit
     if not remap:
         raise ReidError("that move is a no-op -- every id already has the requested value.")
-    _validate_targets(plan, remap, reserved_ids)
+    _validate_targets(plan, remap, reserved_ids, battles)
 
-    rp = ReidPlan(campaign_path=campaign_path, remap=remap)
-    new_base = min([i for i in olds if i not in remap] + list(remap.values()))
+    rp = ReidPlan(campaign_path=campaign_path, remap=remap, battles={n: battles[n].name for n in battles if n in remap})
+    new_base = min(remap.get(i, i) for i in olds)
     man_rules = dict(MANIFEST_RULES)
     man_keys = {}
     if plan.id_base != new_base:                                 # id_base is the ALLOCATION seed, not an id
@@ -453,7 +475,7 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
         # text_block moves ONLY when it is this member's OWN id. An explicit block that DIFFERS is the
         # donor's real mesID, which a fork KEEPS (voice acting + dual language key off it). An ABSENT
         # text_block needs no edit: build.default_text_block is identity, so it follows the new id for free.
-        rules = dict(MEMBER_RULES)
+        rules = {**MEMBER_RULES, **(BATTLE_RULES if rp.battles else {})}
         rules[(("field",), "text_block")] = SCALAR
         keyed = {(("field",), "text_block"): {m.new_id: remap[m.new_id]} if m.new_id in remap else {}}
         # [[logic_edit]] `new` is a field id ONLY on a kind="field" row -- elsewhere the same key holds a
@@ -464,6 +486,9 @@ def plan_reid(campaign_path, *, id_base=None, mapping=None, reserved_ids=None,
         edit, skipped = _edit_for(mpath, rules, remap, key_remaps=keyed, index_filter=idxf)
         rp.edits.append(edit)
         rp.warnings += [f"{m.name}: {s}" for s in skipped]
+    for n in rp.battles:
+        edit, _skipped = _edit_for(battles[n].path, {(("battlemap",), "scene_id"): SCALAR}, remap)
+        rp.edits.append(edit)
 
     fp = _floorplan_edit(root, remap)      # a click-authored dungeon's plan holds the ids too
     if fp is not None:
@@ -560,12 +585,25 @@ def _doors_from_beside(rp: ReidPlan) -> list:
             if dest in rp.remap]
 
 
+def _battles_beside(rp: ReidPlan) -> list:
+    """``campaign/room (old -> new)`` for every room of a campaign beside this one that names a battle that moves."""
+    return [f"{folder}/{room} ({n} -> {rp.remap[n]})" for folder, plan in _campaign.sibling_campaigns(rp.campaign_path.parent)
+            for room, n in sorted({(m.name, b.scene) for _i, m, raw in _campaign._member_tomls(plan, plan.root)
+                                   for b in idsites.battles(raw)}) if n in rp.battles]
+
+
 def _followups(plan, rp: ReidPlan) -> list:
     """What reid CANNOT fix, because it lives outside the campaign directory. Being explicit is the point --
     the ids in a deployed folder, a journey manifest and a save file are not this verb's to move."""
-    lo, hi = min(rp.remap.values()), max(rp.remap.values())
-    beside = _doors_from_beside(rp)
-    return ([f"CHANGE the doors into this campaign that others hold: {', '.join(beside)}."] if beside else []) + [
+    rooms = [new for old, new in rp.remap.items() if old not in rp.battles]
+    beside, theirs = _doors_from_beside(rp), _battles_beside(rp)
+    others = ([f"CHANGE the doors into this campaign that others hold: {', '.join(beside)}."] if beside else []) + (
+        [f"CHANGE the number of the battle in the rooms of others: {', '.join(theirs)}."] if theirs else [])
+    if not rooms:
+        return others + ["REDEPLOY the campaign, then RESTART the game: it reads the numbers of battles only when it starts. "
+                         "Saves are not affected."]
+    lo, hi = min(rooms), max(rooms)
+    return others + [
         f"REDEPLOY -- the live mod folder ({plan.mod_folder}) still registers the OLD ids. The FIRST deploy "
         f"of a new id also needs a game RELAUNCH to register its DictionaryPatch line.",
         "REVERT the old deploy first (tools/scroll_out/revert_deploy.py, or revert_deploy_<id>.py), else the "
@@ -609,8 +647,10 @@ def apply_reid(rp: ReidPlan) -> list:
 def render_report(rp: ReidPlan, *, applied: bool) -> str:
     """The human-facing summary: what moved, what to check, and what reid cannot reach."""
     n_files = sum(1 for e in rp.edits if e.after != e.before)
-    L = [f"{'moved' if applied else 'would move'} {rp.moved} field id(s) across {n_files} file(s):"]
-    L += [f"    {o} -> {rp.remap[o]}" for o in sorted(rp.remap)]
+    rooms, fights = rp.moved - len(rp.battles), len(rp.battles)
+    what = " and ".join(w for w, n in ((f"{rooms} field id(s)", rooms), (f"the number(s) of {fights} battle(s)", fights)) if n)
+    L = [f"{'moved' if applied else 'would move'} {what} across {n_files} file(s):"]
+    L += [f"    {o} -> {rp.remap[o]}" + (f"   (battle {rp.battles[o]})" if o in rp.battles else "") for o in sorted(rp.remap)]
     for e in rp.edits:
         if e.after != e.before:
             L.append(f"  {e.path.name}")

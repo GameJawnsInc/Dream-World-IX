@@ -52,13 +52,42 @@ def _repoint_encounter(eb: bytes, new_id: int) -> bytes:
                             "(set your field.toml [encounter] scene manually instead)")
 
 
-def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_field: int | None = None,
+def folder_for(battle, mod_folder=None, *, game=None) -> tuple:
+    """``(the mod folder that this battle goes into, why)``. A folder that somebody named is taken as it is. Without one it
+    goes where the game takes the battle from now; a battle that the game doesn't have yet goes to the rooms of the campaign
+    that lists it; any other goes into the shared folder. ``why`` is ``""`` unless that is another folder than the shared one."""
+    from ..campaignbattles import campaign_of
+    from ..config import DEFAULT_MOD_FOLDER, ConfigError, find_game_path
+    from ..deploystack import same_rooms
+    from .build import BattleProject
+    if mod_folder:
+        return str(mod_folder), ""
+    proj, plan = BattleProject.load(battle), (campaign_of(battle) or (None,))[0]
+    have = []
+    if proj.is_mint and isinstance(proj.scene_id, int):
+        have.append(({proj.scene_id: ("BattleScene", proj.scene_name)}, f"the game takes {proj.scene_name} from"))
+    if plan is not None:
+        have.append(({m.new_id: ("FieldScene", m.name, *m.was) for m in plan.members},
+                     f"the game has the rooms of '{plan.name}', which this battle belongs to, in"))
+    try:
+        root = find_game_path(game)
+    except ConfigError:                                      # the deploy says that itself
+        return DEFAULT_MOD_FOLDER, ""
+    for registered, why in have:
+        if there := same_rooms(root, "", registered):        # every folder of the list, the highest first
+            folder = max(there, key=lambda s: len(s.rooms)).other_folder
+            return folder, "" if folder == DEFAULT_MOD_FOLDER else f"{why} '{folder}', so that is where this goes."
+    return DEFAULT_MOD_FOLDER, ""
+
+
+def deploy_battle(battle, *, mod_folder: "str | None", backups_dir, reverts_dir, trigger_field: int | None = None,
                   game=None, no_mod_list: bool = False) -> dict:
-    """Build ``battle`` (a battle.toml path) and deploy it reversibly into ``<game>/<mod_folder>``.
+    """Build ``battle`` (a battle.toml path) and deploy it reversibly into ``<game>/<mod_folder>``; None = the folder that
+    :func:`folder_for` finds.
 
     ``backups_dir`` holds the pre-deploy copies, ``reverts_dir`` the ``revert_battle_<BBG>.py`` it writes (both
     created if missing). ``no_mod_list`` = keep out of the game's mod list. The report goes to stdout. Returns
-    ``{"bbg", "scene_id", "revert", "relaunch", "created", "overwritten"}``; raises :class:`BattleDeployError` when it
+    ``{"bbg", "scene_id", "mod_folder", "revert", "relaunch", "created", "overwritten"}``; raises :class:`BattleDeployError` when it
     stops on purpose."""
     from ..config import LANGS, ModLayout, find_game_path
     from ..battle.build import BattleProject, build_battle_mod
@@ -68,7 +97,9 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
 
     proj = BattleProject.load(battle)
     BBG = proj.bbg
-    MOD = mod_folder
+    MOD, _why = folder_for(battle, mod_folder, game=game)
+    if _why:
+        print(f"note: {_why}")
     OUT = Path(reverts_dir)
     OUT.mkdir(parents=True, exist_ok=True)
     BK = Path(backups_dir)
@@ -303,16 +334,20 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
     # deploy is reversible and the collision only bites at the next launch. A guard CRASH prints too -- a
     # silently swallowed failure would disable this warning layer forever (a check that cannot fail).
     try:
-        from ..deploystack import check_id_collisions, id_collision_warning, same_rooms, same_rooms_note
+        from ..deploystack import (check_id_collisions, id_collision_warning, other_battle_maps, same_rooms,
+                                   same_rooms_note)
         _regs = {int(p[1]): ("BattleScene", p[2]) for p in map(str.split, info.get("dictionary") or ())
                  if p[:1] == ["BattleScene"] and len(p) > 2 and p[1].isdigit()}
-        if _regs:
-            _same = same_rooms(live_root.parent, MOD, _regs)      # this very battle, in another folder too
-            _iw = id_collision_warning(check_id_collisions(live_root.parent, MOD, _regs, same=_same), MOD)
-            if _iw:
-                print(f"\n  !! {_iw}")
-            if _same:
-                print("\n  note: " + same_rooms_note(_same, MOD).replace("\n", "\n  note: "))
+        _same = same_rooms(live_root.parent, MOD, _regs) if _regs else []      # this very battle, in another folder too
+        _iw = id_collision_warning(check_id_collisions(live_root.parent, MOD, _regs, same=_same), MOD) if _regs else None
+        if _iw:
+            print(f"\n  !! {_iw}")
+        _over = next((s.other_folder for s in _same if s.relation == "shadows_us"), None)
+        _said = (f"'{_over}' has {proj.scene_name} too and stands above '{MOD}' in Memoria.ini, so the game uses the copy in "
+                 f"'{_over}'. Deploy the battle there as well: --mod-folder {_over}" if _over else
+                 same_rooms_note(_same, MOD) or other_battle_maps(live_root.parent, MOD, live_root, same=_same, only=BBG))
+        if _said:
+            print("\n  note: " + _said.replace("\n", "\n  note: "))
     except Exception as _ge:  # noqa: BLE001
         print(f"  (id-collision guard unavailable -- fix it, collisions are now UNCHECKED: {_ge})")
 
@@ -337,6 +372,9 @@ def deploy_battle(battle, *, mod_folder: str, backups_dir, reverts_dir, trigger_
     print("Relaunch the game (it reads its mod list, DictionaryPatch and BattlePatch only when it starts)."
           if relaunch or listed.problem else "No relaunch needed (the FBX + textures are read at battle start).")
     if proj.is_mint and trigger_field is None:
-        print(f"Trigger: set a field's [encounter] scene = {proj.scene_id}, or re-run with --trigger-field N.")
-    return {"bbg": BBG, "scene_id": proj.scene_id if proj.is_mint else None, "revert": revert,
+        from ..campaignbattles import campaign_of, started_by
+        by = started_by(*mine[:2], proj.scene_id) if (mine := campaign_of(battle)) else []
+        print(f"Started by {', '.join(by)}." if by else
+              f"Trigger: set a field's [encounter] scene = {proj.scene_id}, or re-run with --trigger-field N.")
+    return {"bbg": BBG, "scene_id": proj.scene_id if proj.is_mint else None, "mod_folder": MOD, "revert": revert,
             "relaunch": relaunch, "created": created, "overwritten": overwritten}

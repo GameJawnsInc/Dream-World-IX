@@ -850,14 +850,16 @@ def same_rooms_note(same, target_folder: str) -> str | None:
     return "\n".join(lines) or None
 
 
-def other_battle_maps(game_dir, target_folder: str, dist_root, folder_names: list | None = None, *, same=()) -> str | None:
+def other_battle_maps(game_dir, target_folder: str, dist_root, folder_names: list | None = None, *, same=(),
+                      only: "str | None" = None) -> str | None:
     """What a deploy says about its battle maps that another folder of the list has too, made differently: the game looks a
     map up by its name, so both folders' battles are fought on the one in the higher folder. None = there is none. ``same``
-    = the :func:`same_rooms` of the deploy: the copy of a battle that is in both folders is said there."""
+    = the :func:`same_rooms` of the deploy: the copy of a battle that is in both folders is said there. ``only`` = the one map
+    that this deploy made."""
     def maps(root) -> dict:
         d = ModLayout(Path(root)).battlemap_all_dir
         return {m.name: {f.name.lower(): f.read_bytes() for f in sorted(m.iterdir()) if f.is_file()}
-                for m in sorted(d.iterdir()) if m.is_dir()} if d.is_dir() else {}
+                for m in sorted(d.iterdir()) if m.is_dir() and only in (None, m.name)} if d.is_dir() else {}
 
     ours, lines = maps(dist_root), []
     for f, rel in _other_folders(game_dir, target_folder, folder_names) if ours else ():

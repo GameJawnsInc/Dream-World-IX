@@ -504,13 +504,13 @@ def _battle_resolver(repo):
 
 
 @pytest.mark.parametrize("pin, env, expect", [
-    (None, None, "FF9CustomMap"),
+    (None, None, None),                       # nobody named one: battle.deploy.folder_for looks into the game
     ("MF-pin", None, "MF-pin"),
     (None, "MF-env", "MF-env"),
     ("MF-pin", "MF-env", "MF-env"),           # env WINS: the documented order (deploy_field's, config's)
 ], ids=["neither", "pin", "env", "both"])
 def test_deploy_battle_resolves_its_folder_in_the_documented_order(tmp_path, monkeypatch, pin, env, expect):
-    """CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml > FF9CustomMap -- deploy_field.py's comment and code,
+    """CLI flag > $FF9_MOD_FOLDER > .ff9deploy.toml -- deploy_field.py's comment and code,
     config.resolve_mod_folder's docstring, and deploy_battle's own ("Mirrors tools/deploy_field.py").
     deploy_battle read the PIN first, so with both set a field landed in the env folder and its
     BattleScene in the pinned one, silently -- and --trigger-field then repointed an encounter in one
@@ -537,9 +537,9 @@ def test_deploy_battle_still_aborts_on_a_malformed_pin_even_with_the_env_set(tmp
 
 def test_both_deploy_scripts_state_the_same_folder_order():
     # one expression each, spelled the same way, so the two cannot drift in opposite directions again
-    # (after what somebody named, a room may be in the game already: deployfield looks there before FF9CustomMap)
+    # (after what somebody named, a room or a battle may be in the game already: both look there before FF9CustomMap)
     assert 'os.environ.get("FF9_MOD_FOLDER") or _cfg.get("mod_folder") or None' in _SHIM_SRC
-    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or "FF9CustomMap"' in _BATTLE_SHIM_SRC
+    assert 'os.environ.get("FF9_MOD_FOLDER") or pinned or None' in _BATTLE_SHIM_SRC
 
 
 # ---- the build's warnings must reach the human from EVERY deploy entry point ------------------------

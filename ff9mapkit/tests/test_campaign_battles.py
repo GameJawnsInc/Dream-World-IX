@@ -14,7 +14,7 @@ import pytest
 from ff9mapkit import build, campaign, campaignbattles, journey, stamp
 from ff9mapkit.battle.build import BattleProject, build_battle_mod, validate_battle
 from ff9mapkit.campaign import Battle, CampaignError
-from ff9mapkit.config import LANGS, ModLayout
+from ff9mapkit.config import ModLayout
 
 from ._playthrough import stand_in
 from .test_battle import _write_scene

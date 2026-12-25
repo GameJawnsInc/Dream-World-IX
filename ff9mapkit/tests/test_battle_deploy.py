@@ -277,4 +277,4 @@ def test_a_plain_battle_import_points_at_fork_scene_for_a_new_scene():
     from ff9mapkit.battle import extract
     text = extract._battle_toml("BBG_B200", "FORK", 5000, 8, 3, src_bbg="BBG_B013")
     assert "does NOT yet author" not in text and "battle-import BBG_B013 --fork-scene" in text
-    assert tomllib.loads(text) == {"battlemap": {"bbg": "BBG_B200", "fbx": "BBG_B200.fbx"}}
+    assert tomllib.loads(text) == {"battlemap": {"bbg": "BBG_B200", "fbx": "BBG_B200.fbx", "source_map": "BBG_B013"}}

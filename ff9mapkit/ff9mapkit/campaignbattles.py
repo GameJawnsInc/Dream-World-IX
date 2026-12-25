@@ -9,12 +9,18 @@ come from the game and do not. Where the two are kept apart, the row's ``files``
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import shutil
+import tempfile
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import campaign as _campaign
 from . import catalog, idsites
 from .battle.build import BattleProject, validate_battle
+from .campaign import CampaignError
 from .tomltext import fmt
 
 #: What reading a battle.toml that somebody typed can raise.
@@ -91,6 +97,13 @@ def listed(plan, folder=None) -> list:
 def numbers(plan, folder=None) -> dict:
     """``{number: name}`` of the battles that a campaign brings."""
     return {b.number: b.name for b in listed(plan, folder) if b.number is not None}
+
+
+def own_numbers(plan, folder=None) -> set:
+    """The numbers that no room of the campaign may get: those of its battles, and of battles in its folder that it does not
+    list yet."""
+    folder = folder if folder is not None else plan.root
+    return set() if folder is None else {*numbers(plan, folder), *_makers(Path(folder))}
 
 
 def campaign_of(battle_toml) -> "tuple | None":
@@ -270,3 +283,223 @@ def for_build(plan, folder, *, leave_out: bool = False) -> tuple:
             continue
         projects.append(b.project)
     return projects, warnings
+
+
+def started_by(plan, folder, number) -> list:
+    """The names of the campaign's rooms that start the battle with this number."""
+    return [] if number is None else sorted({m.name for _i, m, raw in _campaign._member_tomls(plan, folder)
+                                             for b in idsites.battles(raw) if b.starts and b.scene == number})
+
+
+# ---------------------------------------------------------------- the files that come from the game
+def alone(battle_toml) -> Listed:
+    """The battle in one file, listed or not."""
+    path = Path(battle_toml)
+    _plan, _folder, row = campaign_of(path) or (None, None, None)
+    return Listed(row or _campaign.Battle(path.name), path, BattleProject.load(path))
+
+
+def fetch(battles, *, game=None, force: bool = False) -> tuple:
+    """Make the files of ``battles`` (:class:`Listed`) that come from the game, from the install of whoever runs this.
+    ``force`` = those that are there too. Returns ``({label: [file, ...]}, [what is not there after that, and why])``."""
+    from .battle.extract import fetch_files
+    written, left = {}, []
+    for b in battles:
+        if b.wrong:
+            left.append(f"battle {b.label}: {b.wrong}")
+            continue
+        try:
+            if (force or b.project.missing) and (made := fetch_files(b.project, game=game, force=force)):
+                written[b.label] = made
+        except (RuntimeError, ValueError, OSError) as e:
+            left.append(f"battle {b.label}: {e}")
+            continue
+        lack = b.project.missing
+        if b.project.fbx_rel in lack:
+            left.append(f"battle {b.label}: its map {b.project.fbx_rel} is not there. A map that you made or changed is yours "
+                        f"to put back. If it is one of the game's as it is, say which under [battlemap] in battle.toml, for "
+                        f'example source_map = "BBG_B013".')
+        if any(f != b.project.fbx_rel for f in lack):
+            left.append(f"battle {b.label}: the files in scene/ are not there, and battle.toml does not say which battle of "
+                        f'the game it was forked from. Say it under [battlemap], for example source_scene = "EF_R007".')
+    return written, left
+
+
+# ---------------------------------------------------------------- a new battle, and one that goes
+def free_number(plan, folder, *, game=None) -> int:
+    """The number of a new battle: the first free one in the second half of the campaign's block of ids, so that its rooms
+    can go on counting up in the first."""
+    from . import pack
+    rooms, half = {m.new_id for m in plan.rows}, plan.id_base + pack.BLOCK_SIZE // 2
+    taken = rooms | own_numbers(plan, folder) | _campaign.ids_beside(folder, game=game)
+    for n in (*range(half, plan.id_base + pack.BLOCK_SIZE), *range(max(rooms, default=half) + 1, pack.FIELD_ID_MAX + 1)):
+        if n not in taken:
+            with contextlib.suppress(ValueError):            # one that the engine keeps for itself
+                return pack.check_custom_id(n)
+    raise CampaignError(f"there is no free number left for a battle from {half} on")
+
+
+def free_map(plan, folder, name: str, *, game=None) -> str:
+    """The name of a new map, ``BBG_B<number>``, for the battle ``name``. The game finds a map by its name in all of its
+    mods, so two authors should not both begin with the first number that the original game leaves free: the names of the
+    campaign and of the battle say where to begin."""
+    from .battle.build import _REAL_BBG_MAX
+    from .config import ModLayout
+    from .tomlcache import load_toml
+    taken = set()
+    for at in (Path(folder), *(p.root for _f, p in _campaign.sibling_campaigns(folder))):
+        for p in (*at.glob("*/battle.toml"), *at.glob("*/*/battle.toml")):
+            with contextlib.suppress(*_BATTLE_ERRORS):
+                taken.add(str(load_toml(p)["battlemap"]["bbg"]).upper())
+    if game is not None:
+        with contextlib.suppress(OSError):
+            taken |= {m.name.upper() for mod in Path(game).iterdir() if (at := ModLayout(mod).battlemap_all_dir).is_dir()
+                      for m in at.iterdir()}
+    first, count = _REAL_BBG_MAX + 1, 999 - _REAL_BBG_MAX
+    begin = int.from_bytes(hashlib.sha1(f"{plan.name}/{name}".encode()).digest()[:4], "big")
+    for k in range(count):
+        if (bbg := f"BBG_B{first + (begin + k) % count}") not in taken:
+            return bbg
+    raise CampaignError(f"there is no free number left for a battle map from BBG_B{first} to BBG_B999")
+
+
+def _row_edit(folder: Path, toml_rel: str, files: str = "") -> tuple:
+    """The change to campaign.toml that lists one more battle, as :class:`ff9mapkit.rearrange.Change` takes it."""
+    from .fileformat import CURRENT, KEY, raise_line
+    from .rearrange import _edit
+    row = {"toml": toml_rel, **({"files": files} if files else {})}
+
+    def change(raw: dict) -> None:
+        raw.setdefault("battle", []).append(row)
+        raw[KEY] = CURRENT["campaign"]                       # an older kit would build the campaign without its battles
+
+    def prepare(doc) -> None:
+        last = {t: max((i.nth for i in doc.items if i.head and i.path == (t,)), default=None) for t in ("battle", "field")}
+        table = next((t for t, n in last.items() if n is not None), "campaign")
+        doc.insert_table(doc.own_end((table,), nth=last.get(table) or 0),
+                         [*([] if table == "battle" else [_campaign._BATTLES_SAY]), "[[battle]]", f"toml = {fmt(toml_rel)}",
+                          *([f"files = {fmt(files)}   {_campaign._FILES_SAY}"] if files else [])])
+        raise_line(doc, tomllib.loads(doc.text), "campaign")
+    return _edit(folder / "campaign.toml", change, prepare)
+
+
+def _new_folder(folder: Path, name: str, fill, edit: tuple) -> None:
+    """Let ``fill`` write into a folder that becomes ``<folder>/<name>``, and list the battle in it: both, or nothing."""
+    from .rearrange import Change
+    dest = folder / _campaign.validate_folder_name(name)
+    if dest.exists():
+        raise CampaignError(f"{dest} is there already. Nothing was written: give the battle another name.")
+    try:
+        with tempfile.TemporaryDirectory(prefix=".ff9mk-battle-", dir=folder) as td:
+            fill(Path(td) / name)
+            Change(edits=[edit], moves=[(Path(td) / name, dest)]).apply()
+    except CampaignError:
+        raise
+    except (RuntimeError, ValueError, OSError) as e:         # no game, no such file in it, no room on the disk
+        raise CampaignError(str(e)) from None
+
+
+def _refuse_clash(plan, folder, label: str, project: BattleProject) -> None:
+    """Raise when a battle can't be in one mod with the campaign's rooms and its other battles."""
+    own = [(b.label, b.project) for b in listed(plan, folder) if b.project]
+    rooms = [(m.new_id, f"room {m.name}") for m in plan.rows]
+    before = clashes(own, rooms)
+    if new := [said for said in clashes([*own, (label, project)], rooms) if said not in before]:
+        raise CampaignError(" ".join(new))
+
+
+def add(plan, folder, battle, *, files=None) -> Listed:
+    """List a battle that its author has made already (``battle`` = its battle.toml, or the folder of that). One from outside
+    of the campaign's folder is copied in. ``files`` = the folder with its map and scene files, where that is another one.
+    Raises :class:`~ff9mapkit.campaign.CampaignError`; then nothing was written."""
+    from .rearrange import Change
+    folder, src = Path(folder), Path(battle)
+    src = src / "battle.toml" if src.is_dir() else src
+    base, home = folder.resolve(), src.resolve().parent
+    inside = _campaign._within(base, home, base_resolved=True)
+    try:
+        project = BattleProject.load(src, files)
+        if not isinstance(project.raw.get("battlemap"), dict):
+            raise ValueError("it has no [battlemap] table")
+    except FileNotFoundError:
+        raise CampaignError(f"{src}: there is no such file.") from None
+    except _BATTLE_ERRORS as e:
+        raise CampaignError(f"{src}: it can't be read as a battle.toml ({e}).") from None
+    if any(b.path.resolve() == src.resolve() for b in listed(plan, folder)):
+        raise CampaignError(f"The campaign lists {src.resolve().relative_to(base).as_posix()} already.")
+    if files is not None and not (inside and _campaign._within(base, files, base_resolved=True)):
+        raise CampaignError("A battle and the folder with its files should both be in the campaign's folder. Copy them there "
+                            "first.")
+    own = str(project.scene_name or home.name)               # the name of its folder, once it is copied in
+    label = src.resolve().relative_to(base).as_posix() if inside else f"{own}/{src.name}"
+    _refuse_clash(plan, folder, label, project)
+    away = "" if files is None or Path(files).resolve() == home else Path(files).resolve().relative_to(base).as_posix()
+    edit = _row_edit(folder, label, away)
+    if inside:
+        Change(edits=[edit]).apply()
+    else:
+        if _campaign._within(home, base, base_resolved=True):
+            raise CampaignError(f"The campaign is inside of {home.name}, the battle's folder, so that can't be copied into "
+                                f"it. Give the battle a folder of its own.")
+        if more := next((p for p in home.rglob("*.toml") if p.resolve() != src.resolve() and (
+                p.name in ("battle.toml", "campaign.toml", "journeys.toml") or p.name.endswith(".field.toml"))), None):
+            raise CampaignError(f"{home.name} has more in it than this battle ({more.relative_to(home).as_posix()}), and the "
+                                f"whole folder would be copied. Give the battle a folder of its own.")
+        _new_folder(folder, own, lambda at: shutil.copytree(home, at), edit)
+    plan.battles.append(row := _campaign.Battle(label, away))
+    return next(b for b in listed(plan, folder) if b.row is row)
+
+
+def make(plan, folder, donor, name: str, *, bbg=None, ship_as=None, number=None, game=None) -> Listed:
+    """Make a battle of the campaign's own out of one of the game's (``donor``, a name such as ``EF_R007`` or its number),
+    in ``<folder>/<name>/``, and list it. ``bbg`` = another map of the game than that battle has; ``ship_as`` = what the
+    copy of the map is called (:func:`free_map`), so that a change to it leaves the game's own battles alone; ``number`` =
+    :func:`free_number`. Raises :class:`~ff9mapkit.campaign.CampaignError`; then nothing was written."""
+    from .battle import cardart, extract
+    folder, scene = Path(folder), cardart.scene_of(donor)
+    if scene is None:
+        raise CampaignError(f"{donor} is not one of the game's battles. `ff9mapkit battle-list --scenes` lists them.")
+    bbg = str(bbg or cardart.scene_background(scene)).upper()
+    number = free_number(plan, folder, game=game) if number is None else number
+    ship_as = str(ship_as or free_map(plan, folder, name, game=game)).upper()
+    said = BattleProject({"battlemap": {"bbg": ship_as, "scene_id": number, "scene_name": name, "source_map": bbg,
+                                        "source_scene": scene}}, folder / name)
+    if wrong := validate_battle(said, files=False):
+        raise CampaignError(" ".join(wrong))
+    _refuse_clash(plan, folder, name, said)
+    _new_folder(folder, name, lambda at: extract.write_battle_project(
+        bbg, at, name=name, scene_id=number, game=game, fork_scene=scene, ship_as=ship_as),
+        _row_edit(folder, f"{name}/battle.toml"))
+    plan.battles.append(row := _campaign.Battle(f"{name}/battle.toml"))
+    return next(b for b in listed(plan, folder) if b.row is row)
+
+
+def take_out(campaign_toml, label: str):
+    """Take the battle that campaign.toml calls ``label`` out of its campaign: a :class:`ff9mapkit.rearrange.Change`. Its
+    files stay. Its row goes, for no save knows a battle by its place."""
+    from .rearrange import Change, _edit
+    campaign_toml = Path(campaign_toml)
+    plan, folder = _campaign.load_campaign(campaign_toml), campaign_toml.parent
+    k = next((i for i, b in enumerate(plan.battles) if b.toml_rel == label), None)
+    if k is None:
+        raise CampaignError(f"The campaign lists no battle {label}.")
+
+    def change(raw: dict) -> None:
+        del raw["battle"][k]
+        if not raw["battle"]:
+            del raw["battle"]
+
+    def prepare(doc) -> None:
+        rows = [i for i in doc.items if i.head and i.path == ("battle",)]
+        for_all = len(rows) > 1 and doc.lines[rows[k].start - 1].strip() == _campaign._BATTLES_SAY
+        doc.gone |= doc.lines_about("battle", nth=k, above=not for_all)
+        below = max(doc.gone) + 1
+        while for_all and not doc.lines[below].strip():      # the line that speaks of them all stands above the next one
+            doc.gone.add(below)
+            below += 1
+    by = started_by(plan, folder, listed(plan, folder)[k].number)
+    return Change(edits=[_edit(campaign_toml, change, prepare)], says=[
+        f"Its files stay in {Path(label).parent.as_posix()}/.",
+        "The next deploy of the campaign takes it out of the game too.",
+        *([f"{', '.join(by[:3])}{f' and {len(by) - 3} more rooms' if len(by) > 3 else ''} still start{'s'[:len(by) == 1]} "
+           f"it, and {BREAKS}. Take it out there too."] if by else [])])

@@ -200,7 +200,7 @@ def member_name(folder: str, idx: int, taken: set, prefix: str = "") -> str:
     return f"{pfx}_{nm}" if pfx else nm
 
 
-def assign_ids(result, *, id_base: int, name_prefix: str = "", prior=None, reserved_ids=None):
+def assign_ids(result, *, id_base: int, name_prefix: str = "", prior=None, reserved_ids=None, avoid=()):
     """(members_ids, new_id, name_of) for the FORKABLE nodes of a walk, in BFS discovery order.
 
     Without ``prior`` (a fresh fork): ``members_ids[i] -> id_base + i``; ``name_of[real]`` is the unique
@@ -214,7 +214,8 @@ def assign_ids(result, *, id_base: int, name_prefix: str = "", prior=None, reser
     POSITION when the caller emits members id-sorted -> its position-based flag window is stable too). Names
     stay stable: prior names are reused verbatim and new names are disambiguated against them. ``reserved_ids``
     (the new ids of EVERY prior member, including source-less / hand-appended ones NOT in ``prior``) are
-    protected from re-allocation so a net-new donor can never collide with one. ``prior={}`` + no
+    protected from re-allocation so a net-new donor can never collide with one. ``avoid`` = the numbers of the campaign's
+    battles, which the game keeps in the same list: a net-new donor steps over them. ``prior={}`` + no
     ``reserved_ids`` reproduces the original index-based allocation byte-for-byte."""
     from . import extract
     members_ids = [fid for fid, info in result.nodes.items() if info.get("found")]
@@ -228,7 +229,7 @@ def assign_ids(result, *, id_base: int, name_prefix: str = "", prior=None, reser
         if real in prior:                                      # re-discovered: freeze its id + name
             new_id[real], name_of[real] = prior[real]
         else:                                                  # net-new donor: a fresh non-colliding id
-            while cursor in used or cursor in _pack.ENGINE_IDS:
+            while cursor in used or cursor in _pack.ENGINE_IDS or cursor in avoid:
                 cursor += 1
             new_id[real] = cursor
             used.add(cursor)
@@ -376,8 +377,10 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     # EVERY prior row's id is reserved (incl. source-less / hand-appended ones absent from `prior`), so a
     # net-new donor can't collide with one even though only real donors can be re-discovered by name/id.
     reserved = {m.new_id for m in prior_plan.rows} if prior_plan else None
+    from .campaignbattles import own_numbers
     members_ids, new_id, name_of = assign_ids(result, id_base=id_base, name_prefix=name_prefix,
-                                              prior=prior, reserved_ids=reserved)
+                                              prior=prior, reserved_ids=reserved,
+                                              avoid=own_numbers(prior_plan, out) if prior_plan else ())
     if not members_ids:
         raise ValueError("no forkable fields in the walk -- nothing to fork (try a different seed/--zones)")
     # Carry forward any prior member the new walk did NOT re-discover (a hand-appended out-of-band fork like a
@@ -2280,13 +2283,15 @@ def set_shared_flags(plan: CampaignPlan, manifest_dir, flags) -> Path:
     return _save_plan(plan, manifest_dir)
 
 
-def _next_member_id(plan: CampaignPlan) -> int:
+def _next_member_id(plan: CampaignPlan, manifest_dir=None) -> int:
     """Next free member id: max existing + 1 (ids needn't be contiguous), or id_base for the first member. Never
     renumbers existing members (that would rewrite their retargeted gateways). A room that was taken out keeps its id:
     a save made in it must not open in another room. Steps over the ids the engine keeps: a room made at 9000 was one
-    the build then refused."""
-    nid = max((m.new_id for m in plan.rows), default=plan.id_base - 1) + 1
-    while nid in _pack.ENGINE_IDS:
+    the build then refused. And over those of the campaign's own battles, for rooms and battles share one list in the
+    game."""
+    from .campaignbattles import own_numbers
+    nid, taken = max((m.new_id for m in plan.rows), default=plan.id_base - 1) + 1, own_numbers(plan, manifest_dir)
+    while nid in _pack.ENGINE_IDS or nid in taken:
         nid += 1
     return nid
 
@@ -2353,6 +2358,17 @@ def sibling_campaigns(manifest_dir) -> list:
     return out
 
 
+def ids_beside(manifest_dir, *, game=None) -> set:
+    """The numbers of rooms and of battles, which the game keeps in one list, that belong to somebody else than the campaign
+    in this folder: to the campaigns beside it, the hubs near it, and to what the mods in the install at ``game`` have
+    (None = unknown)."""
+    from . import campaignbattles, deploystack, journey
+    taken = {i for _f, p in sibling_campaigns(manifest_dir)
+             for i in (p.id_base, *(m.new_id for m in p.rows), *campaignbattles.own_numbers(p))}
+    taken |= {i for m in journey._manifests_near(Path(manifest_dir).resolve()) if isinstance(i := m.hub.get("id"), int)}
+    return taken | (deploystack.registered_field_ids(game) if game is not None else set())
+
+
 # A new campaign's first field id and mod folder were fixed (4000, FF9CustomMap), so two campaigns made with the
 # defaults claimed the same ids and, deployed, replaced each other. The two functions below pick ones that no other
 # campaign is using: not one BESIDE this one (sibling_campaigns), nor what the install at `game` already holds (None =
@@ -2363,11 +2379,8 @@ def free_id_base(name, manifest_dir, *, pinned=None, game=None) -> "tuple[int, s
     """The first field id a new campaign gets when its author names none: the block its name hashes to
     (:func:`pack.suggest_base`), or the ``pinned`` one, or the next free block after that. A block with the hub in it is
     not free."""
-    from . import deploystack, journey, pack
-    taken = {i for _f, p in sibling_campaigns(manifest_dir) for i in (p.id_base, *(m.new_id for m in p.rows))}
-    taken |= {i for m in journey._manifests_near(Path(manifest_dir).resolve()) if isinstance(i := m.hub.get("id"), int)}
-    if game is not None:
-        taken |= deploystack.registered_field_ids(game)
+    from . import pack
+    taken = ids_beside(manifest_dir, game=game)
     if pinned is None:
         return pack.suggest_free_base(pack.suggest_base(str(name)), taken), ""
     base = pack.suggest_free_base(int(pinned), taken, avoid=())
@@ -2548,7 +2561,7 @@ def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None,
     if gone is not None and (gone.name, gone.new_id) != (name, field_id):
         raise CampaignError(f"{gone.name} was taken out of this campaign, and its files are still in "
                             f"{Path(gone.toml_rel).parent.as_posix()}/. Put it back, or choose another name.")
-    new_id = _next_member_id(plan) if field_id is None else int(field_id)
+    new_id = _next_member_id(plan, manifest_dir) if field_id is None else int(field_id)
     if new_id > 32767:
         raise CampaignError(f"next member id {new_id} exceeds 32767 (the live fldMapNo is Int16)")
     holder = next((m for m in plan.rows if m.new_id == new_id and m is not gone), None)

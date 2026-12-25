@@ -2,7 +2,7 @@
 number of a battle: :data:`BATTLE_SITES`).
 
 Two things need this list and they were maintained separately, which is exactly how they drifted:
-:mod:`ff9mapkit.reid` REWRITES these keys when a campaign moves band, and
+:mod:`ff9mapkit.reid` REWRITES these keys when a campaign moves band (those of the battles too), and
 :func:`ff9mapkit.campaign.lint_campaign`'s ``(e3)`` CHECKS that each one names a member or a declared
 ``[[seam]]``. A key present in one table and missing from the other is the worst possible split --
 ``reid --apply`` strands a door at a retired id and the lint then certifies the result clean. That is
@@ -31,6 +31,7 @@ from typing import NamedTuple
 SCALAR = "scalar"            # the whole value is one of OUR field ids
 TABLE_VALUES = "table"       # an INLINE table {<donor real id> = <our fork id>} -- VALUES only
 SECTION_VALUES = "section"   # the same table written long-form as [a.b] -- every row's VALUE is ours
+NUMBERS = "numbers"          # a battle's number, or a list of them; a NAME is one of the game's own battles, not ours
 
 # (section path, key) -> what the value MEANS. `None` as the key means "every row in this section".
 OUR_ID_SITES = {

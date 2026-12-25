@@ -2740,6 +2740,7 @@ def free_hub_id(name, root, *, game=None) -> int:
     """The field id of a new hub in the folder ``root`` whose author names none: the one its name gives
     (:func:`ff9mapkit.hub.own_id`), or the next that no campaign below ``root`` has or gets to with its next rooms, and that
     is not in the install at ``game`` (None = unknown). Raises ``ValueError`` when none is left."""
+    from . import campaignbattles as _battles
     from . import deploystack
     taken = deploystack.registered_field_ids(game) if game is not None else set()
     for f in campaigns_below(root):
@@ -2747,7 +2748,8 @@ def free_hub_id(name, root, *, game=None) -> int:
             plan = _campaign.load_campaign(_campaign_path(Path(root), f))
         except (OSError, ValueError, KeyError, TypeError):       # its own check says what is wrong with it
             continue
-        taken |= {*range(plan.id_base, plan.id_base + _pack.BLOCK_SIZE), *(m.new_id for m in plan.rows)}
+        taken |= {*range(plan.id_base, plan.id_base + _pack.BLOCK_SIZE), *(m.new_id for m in plan.rows),
+                  *_battles.own_numbers(plan)}
     return _hub.own_id(name, taken)
 
 

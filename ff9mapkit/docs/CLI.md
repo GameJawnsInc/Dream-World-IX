@@ -230,8 +230,9 @@ extra (UnityPy).
 | command | what it does |
 |---|---|
 | `new-campaign <dir>` / `add-field <camp>` | Create an empty campaign / add a member: a blank room (`--name`), a fork of a real field (`--source`), or a field you already made, at its own id (`--existing <field.toml>`). |
+| `add-battle <camp> [battle.toml]` | Give a campaign a battle of its own, so that it is built, checked, installed and packed with its rooms: one you made, or a copy of one of the game's to change (`--fork-scene EF_R007 --name MOTH`). |
 | `build-all <camp>` / `lint-campaign <camp>` | Compile / check a `campaign.toml` and its rooms. `lint-campaign` checks each room as the build does and follows the doors in the rooms' own files. `build-all --newgame` also writes the New Game entry into the output folder, so a zip of it starts New Game in the campaign. |
-| `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) in one verified transaction. Dry-run unless `--apply`. |
+| `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) and the numbers of its own battles in one verified transaction. `--map OLD=NEW` moves one room or battle. Dry-run unless `--apply`. |
 | `new-hub <dir>` | Make a hub for your stories: a `journeys.toml` with a row for each `--story FOLDER`, and the room they start from and lead back to (`--name`, `--borrow-bg PICTURE`). Its field id follows from the name, unless you give one with `--id`. `<dir>` is the folder that holds your campaigns' folders. |
 | `gen-hub <journeys>` | Generate the hub alone, from the `[hub]` table of a `journeys.toml` whose hub is not a room of yours. |
 | `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the journey, then write its hub field. |
@@ -248,7 +249,7 @@ extra (UnityPy).
 |---|---|
 | `battle-import <bbg>` | Fork a real battle background → editable FBX + `battle.toml` (`--fork-scene`, `--ship-as`). |
 | `battle-build <toml>` | Compile a `battle.toml` into a mod. |
-| `battle-deploy <toml>` | Build + deploy a `battle.toml` reversibly into a live mod folder (`--trigger-field`, `--mod-folder`); writes a revert script. |
+| `battle-deploy <toml>` | Build + deploy a `battle.toml` reversibly into a live mod folder (`--trigger-field`, `--mod-folder`); writes a revert script. Without `--mod-folder` it goes where the game takes this battle from now, else to the rooms of the campaign that lists it, else into `FF9CustomMap`. |
 | `battle-list` | List battle backgrounds (and `--scenes`). |
 | `battle-scene <donor>` | Inspect a battle scene's enemy data (stats/affinities/rewards/attacks). |
 | `battle-ai [donor]` | Disassemble enemy AI (read-only; `--asm`/`--asm-block`/`--lint`). |
@@ -375,7 +376,7 @@ encounter, environment, marker, and minimap commands are stock-engine)*
 | `story-seed` | Emit a `[startup]` block seeding only the story bits a field reads, at a target beat. |
 | `floorplan` | Compose a hand-drawn multi-room `floorplan.json` into a wired dungeon. |
 | `verify-build` | What a built or installed mod folder is, and whether its files still match the build that wrote them. |
-| `fetch-assets` | Re-make a campaign's game-derived member files from your own install, without touching the authored tomls. With the `.field.toml` of one room that borrows a picture: get that picture's camera and floor. |
+| `fetch-assets` | Re-make a campaign's game-derived files, of its rooms and of its own battles, from your own install, without touching the authored tomls. With one `battle.toml`: the files of that battle. With the `.field.toml` of one room that borrows a picture: get that picture's camera and floor. |
 
 **Battle, sound and summons (more)**
 

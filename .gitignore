@@ -140,6 +140,11 @@ _scratch_ate/
 # check, with a calibrated fallback). Committed so the rung-8 bench toml resolves on a fresh
 # checkout (tests/test_summon_curves.py round-trips it).
 !studies/custom-summons/rung8-epic/creature/nimbra/6400.fbx
+# The pictures of a battle map (`battle-import`, `add-battle --fork-scene`, `fetch-assets`): the game's own, under the
+# names it has for them. A map that is all yours, `.fbx` and pictures: `git add -f`.
+image[0-9].png
+image[0-9][0-9].png
+image[0-9][0-9][0-9].png
 # custom-model exports forked from the install (`model-export`/`model-gltf`): SE-derived, never commit
 *.glb
 *.gltf

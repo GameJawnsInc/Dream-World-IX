@@ -319,6 +319,113 @@ def test_a_gil_logic_edit_is_neither_moved_nor_flagged(tmp_path):
     assert "new = 6999" in (tmp_path / "A" / "A.field.toml").read_text(encoding="utf-8")
 
 
+# ---- the campaign's own battles ----------------------------------------------------------
+BATTLE = """\
+# My moth, number 6050.
+[battlemap]
+bbg = "BBG_B320"
+fbx = "BBG_B320.fbx"
+scene_id = {n}          # 6050 in the first draft
+scene_name = "{name}"
+"""
+
+
+def _with_battles(tmp_path, *numbers, a_extra="", b_extra=""):
+    """The campaign, listing a battle for each of ``numbers``: MOTH, then MOTH1, MOTH2 ..."""
+    names = [f"MOTH{k or ''}" for k in range(len(numbers))]
+    for name, n in zip(names, numbers):
+        (tmp_path / name).mkdir(parents=True, exist_ok=True)
+        (tmp_path / name / "battle.toml").write_text(BATTLE.format(n=n, name=name), encoding="utf-8")
+    rows = "".join(f'\n[[battle]]\ntoml = "{name}/battle.toml"\n' for name in names)
+    return _write(tmp_path, manifest=MANIFEST + rows, a_extra=a_extra, b_extra=b_extra)
+
+
+def _scene_id(tmp_path, name="MOTH"):
+    return tomllib.loads((tmp_path / name / "battle.toml").read_text(encoding="utf-8"))["battlemap"]["scene_id"]
+
+
+def test_a_battle_moves_with_the_campaign_and_every_place_that_names_it(tmp_path):
+    """For each place in a room that holds a battle's number (idsites.BATTLE_SITES), in the ways it can be written."""
+    from ff9mapkit import idsites
+    blocks = {
+        "encounter.scene": "\n[encounter]\nscene = 6050   # the moth, not 6051\nfreq = 60\n",
+        "encounter.scenes": "\n[encounter]\nscenes = [67, 6050, 'BSC_EF_R007', 6050]   # 6050 twice\nfreq = 60\n",
+        "encounter.scenes, a line each": "\n[encounter]\nscene = 67\nscenes = [\n  67,\n  6050,   # was 6050\n]\nfreq = 60\n",
+        "cutscene.steps.battle": '\n[[cutscene]]\nsteps = [\n  { say = "Moth ] 6050!", at = "x" },\n'
+                                 "  { wait = 6050 },\n  { battle = 6050 },   # 6050\n]\n",
+        "cutscene.steps.battle, long form": "\n[[cutscene]]\n[[cutscene.steps]]\nwait = 6050\n\n[[cutscene.steps]]\nbattle = 6050\n",
+        "behavior.unit.branch.do.battle": '\n[[behavior.unit]]\nnpc = "G"\n[[behavior.unit.branch]]\nwhen = ["touched"]\n'
+                                          "do = { battle = 6050, after = 'gone' }\n",
+        "behavior.unit.branch.do.battle, in the row": '\n[[behavior.unit]]\nnpc = "G"\nbranch = [\n  { when = ["touched"], '
+                                                      "do = { battle = 6050 } },\n]\n",
+        "siege.loss_battle": "\n[siege]\nloss_battle = 6050\n",
+        "battle_bgm.scene": "\n[[battle_bgm]]\nscene = [6050, 67]\nsong = 6050\n",
+        "battle_patch.scene": "\n[[battle_patch]]\nscene = 6050\nmusic = 5\n",
+    }
+    sites = {".".join((*path, key)) for path, key in idsites.BATTLE_SITES}
+    assert sites <= set(blocks), f"the shared table has a place with no coverage here: {sites - set(blocks)}"
+    for where, text in blocks.items():
+        cpath = _with_battles(tmp_path, 6050, a_extra=text)
+        rp = reid.plan_reid(cpath, id_base=6500, skip_lint=True)                  # some of the rooms are not whole
+        reid.apply_reid(rp)
+        got = (tmp_path / "A/A.field.toml").read_text(encoding="utf-8").replace("id = 6500\n", "id = 6000\n")
+        want = MEMBER.format(fid=6000, nm="A", tb="", extra=text)
+        named = [b.scene for b in idsites.battles(tomllib.loads(got))]
+        assert 6550 in named and 6050 not in named and _scene_id(tmp_path) == 6550, where
+        assert got.replace("6550", "6050") == want and got.count("6550") == [b.scene for b in idsites.battles(
+            tomllib.loads(want))].count(6050), f"{where}: something else moved\n{got}"
+        assert rp.warnings == [] and not [h for h in rp.residual if "wait" not in h and "say" not in h], where
+    said = (tmp_path / "MOTH/battle.toml").read_text(encoding="utf-8")
+    assert said == BATTLE.format(n=6550, name="MOTH")                            # the author's notes stay as they are
+
+
+def test_one_battle_gets_another_number(tmp_path):
+    tmp_path = tmp_path / "moths"                                                # a parent folder with no other campaign in it
+    cpath = _with_battles(tmp_path, 6050, 6051, a_extra="\n[encounter]\nscenes = [6050, 6051]\nfreq = 60\n")
+    before = cpath.read_bytes()
+    rp = _run(cpath, mapping=["6050=7050"])
+    assert (_scene_id(tmp_path), _scene_id(tmp_path, "MOTH1")) == (7050, 6051) and cpath.read_bytes() == before
+    assert _member(tmp_path, "A")["encounter"]["scenes"] == [7050, 6051] and _member(tmp_path, "A")["field"]["id"] == 6000
+    (said,) = rp.followups                                                       # doors, New Game and saves are not concerned
+    assert said.startswith("REDEPLOY the campaign, then RESTART the game")
+    assert reid.render_report(rp, applied=True).startswith("moved the number(s) of 1 battle(s) across 2 file(s):\n"
+                                                           "    6050 -> 7050   (battle MOTH)")
+
+
+def test_a_battle_outside_of_the_campaigns_block_keeps_its_number(tmp_path):
+    cpath = _with_battles(tmp_path, 5000, 6099, 31720, a_extra="\n[encounter]\nscenes = [5000, 6099, 31720]\nfreq = 60\n")
+    rp = _run(cpath, id_base=6500)
+    assert [_scene_id(tmp_path, n) for n in ("MOTH", "MOTH1", "MOTH2")] == [5000, 6599, 31720]
+    assert _member(tmp_path, "A")["encounter"]["scenes"] == [5000, 6599, 31720]
+    assert "moved 2 field id(s) and the number(s) of 1 battle(s) across" in reid.render_report(rp, applied=True)
+    assert campaign.load_campaign(cpath).id_base == 6500
+
+
+@pytest.mark.parametrize("kw, needle", [
+    (dict(mapping=["6000=6050"]), "held by two rooms or battles"), (dict(mapping=["6050=6001"]), "held by two rooms or battles"),
+    (dict(mapping=["6050=200"]), "outside the custom band"), (dict(mapping=["6052=7000"]), "battles: 6050"),
+    (dict(mapping=["6050=7000"], reserved_ids={7000}), "already registered elsewhere"),
+])
+def test_a_battles_number_is_as_much_anybodys_as_a_rooms(tmp_path, kw, needle):
+    cpath = _with_battles(tmp_path, 6050)
+    with pytest.raises(reid.ReidError, match=needle):
+        reid.plan_reid(cpath, **kw)
+
+
+def test_the_rooms_of_others_that_start_it_are_named(tmp_path):
+    cpath = _with_battles(tmp_path / "moths", 6050)
+    (tmp_path / "rain").mkdir()
+    other = _write(tmp_path / "rain", manifest=MANIFEST.replace("600", "700"),
+                   a_extra="\n[encounter]\nscene = 6050\nfreq = 60\n")
+    for nm, fid in (("A", 7000), ("B", 7001)):
+        p = tmp_path / "rain" / nm / f"{nm}.field.toml"
+        p.write_text(p.read_text(encoding="utf-8").replace(f"id = {fid - 1000}", f"id = {fid}"), encoding="utf-8")
+    before = (other.parent / "A/A.field.toml").read_bytes()
+    said = _run(cpath, id_base=6500).followups[0]
+    assert said == "CHANGE the number of the battle in the rooms of others: rain/A (6050 -> 6550)."
+    assert (other.parent / "A/A.field.toml").read_bytes() == before
+
+
 # ---- refusals ----------------------------------------------------------------------------
 @pytest.mark.parametrize("kw, needle", [
     (dict(id_base=9005), "world-map hole"),
