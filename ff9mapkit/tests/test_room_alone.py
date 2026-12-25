@@ -2,8 +2,8 @@
 
 It knew nothing of its campaign. A room that names one of the campaign's shared flags did not load; the scenes that have no
 flag of their own took the same story flags in every room, so that of two such scenes one never played; and the lines of a
-story's room went to another dialogue block than the one the game has them under. Its place in the campaign gives the flags
-now (campaign.MemberOf), and a deploy keeps to the numbers of the copy in the game.
+story's room could go to another dialogue block than the one the game has them under. Its place in the campaign gives the
+flags now (campaign.MemberOf), and a deploy keeps to the numbers of the copy in the game.
 
 All pure: hand-made campaigns, a made-up game, and stand-ins for what a build takes from the real one."""
 from __future__ import annotations
@@ -44,6 +44,15 @@ def _ember(root, rooms=ROOMS, *, base=6100, flags=BRIDGE, card=""):
     return _with_card(cdir, card) if card else cdir
 
 
+def _on_the_block_of(cdir, *rooms, block=8):
+    """The rooms' files name the dialogue block of a real place (the Ice Cavern's), as the copy of a real room does."""
+    for room in rooms:
+        p = cdir / room / f"{room}.field.toml"
+        p.write_text(p.read_text(encoding="utf-8").replace("area = 11\n", f"area = 11\ntext_block = {block}\n", 1),
+                     encoding="utf-8")
+    return cdir
+
+
 def _member(root, room, folder="ember"):
     return build.FieldProject.load(root / folder / room / f"{room}.field.toml")
 
@@ -77,18 +86,19 @@ def test_a_room_built_alone_is_the_one_that_its_campaign_builds(tmp_path):
 
 
 def test_so_is_a_room_of_a_story(tmp_path):
-    """The second of two stories: a journey gives it other story flags than its own file says. The dialogue blocks that it
-    gives hold in its own mod folder only: a deploy finds them there (below), and by itself the room has its own."""
+    """The second of two stories: a journey gives it other story flags than its own file says. It files a room's lines
+    under the room's id, also where the file names the block of a real place. That holds in its own mod folder only: a
+    deploy finds the number there (below)."""
     _aerie(tmp_path)
-    _ember(tmp_path, card=CARD.replace("lift_down", "bridge_down"))
+    _on_the_block_of(_ember(tmp_path, card=CARD.replace("lift_down", "bridge_down")), "GATE")
     path = _own_hub(tmp_path, ROWS.replace("village", "ember"), KEEPER.format("keeper", 0) + MENU)
     whole = _stories(path)[1]
     rows = stamp.members(whole)
-    assert rows[0]["flag_lo"] > 8712 and rows[0]["text_block"] >= 20000
+    assert rows[0]["flag_lo"] > 8712 and [m["text_block"] for m in rows] == [m["id"] for m in rows]
     for room in ROOMS:
         mine = next(m for m in rows if m["name"] == room)
-        assert _member(tmp_path, room).text_block == mine["id"]
-        dist = _is_the_same(tmp_path, whole, room, block=mine["text_block"])
+        assert _member(tmp_path, room).text_block == (8 if room == "GATE" else mine["id"])
+        dist = _is_the_same(tmp_path, whole, room, block=mine["text_block"] if room == "GATE" else None)
         assert [stamp.members(dist)[0][k] for k in ("flag_lo", "flag_hi", "text_block")] == \
             [mine[k] for k in ("flag_lo", "flag_hi", "text_block")]
 
@@ -144,13 +154,11 @@ def test_a_table_of_flags_that_cannot_be_read_is_named(tmp_path):
 
 # ---------------------------------------------------------------- deployed alone
 def _forks(root):
-    """Two forks of one place have the same lines and keep its dialogue block; the campaign writes one file for both."""
+    """Two forks of one place name its dialogue block, and the campaign writes one file for both."""
     more = {r: BODY + SAYS.format(who) for r, who in (("HALL", "guard"), ("YARD", "guard"), ("WELL", "clown"))}
     cdir = _with_card(_campaign(root, "ember", 6100, list(more), extra=more), CARD.replace("lift_down", "met")
                       .replace('flags = [{ flag = "met", value = 1 }]\n', ""))
-    for room in ("HALL", "YARD"):
-        p = cdir / room / f"{room}.field.toml"
-        p.write_text(p.read_text(encoding="utf-8").replace("area = 11\n", "area = 11\ntext_block = 300\n", 1), encoding="utf-8")
+    _on_the_block_of(cdir, "HALL", "YARD")
     return _own_hub(root, '[[journey]]\ncampaigns = ["ember"]\n', KEEPER.format("keeper", 400) + MENU)
 
 
@@ -178,9 +186,10 @@ def _record(game, folder) -> dict:
 
 @pytest.fixture
 def played(tmp_path, monkeypatch, capsys):
-    """Two stories and their hub in the game, and somebody else's room in the shared folder."""
+    """Two stories and their hub in the game, and somebody else's room in the shared folder. By its own file, GATE has the
+    dialogue block of a real place."""
     _aerie(tmp_path)
-    _ember(tmp_path, card=CARD.replace("lift_down", "bridge_down"))
+    _on_the_block_of(_ember(tmp_path, card=CARD.replace("lift_down", "bridge_down")), "GATE")
     path = _own_hub(tmp_path, ROWS.replace("village", "ember"), KEEPER.format("keeper", 400) + MENU)
     _install(path, tmp_path, monkeypatch)
     _room(tmp_path, "", fid=7000, name="ELSE", folder="ELSE")
@@ -264,21 +273,20 @@ def test_the_dialogue_block_of_a_deploy(played, fid, name, block, lands):
 
 def test_in_another_folder_the_room_stays_on_its_own_block(played, capsys):
     """The shared folder had the room before there was a journey. With the number that the journey gives it, a change there
-    showed no lines until the game was started again, and the rooms of two journeys files could get the same one."""
+    showed no lines until the game was started again."""
     root, game = played.parent, played.parent / "game"
     capsys.readouterr()
-    for again in (False, True):
-        assert _alone(root, SHARED, 6101, "ember/TWO", "TWO")["rc"] == 0
-        out = capsys.readouterr().out
-        assert _blocks(game / SHARED, "TWO") == "6101" and _blocks(game / HUB, "TWO") == "20101"
-        assert ("= MessageFile 6101 " in out, "+ MessageFile 6101 " in out) == (again, not again)
+    for _again in range(2):
+        assert _alone(root, SHARED, 6102, "ember/GATE", "GATE")["rc"] == 0
+        assert _blocks(game / SHARED, "GATE") == "8" and _blocks(game / HUB, "GATE") == "6102"
+        assert "MessageFile 8 " not in capsys.readouterr().out               # the game has block 8 in its own list
 
 
 def test_a_room_that_goes_back_to_its_block_needs_a_restart(played, capsys):
     """The block is in the folder's list all along, but the game has the room under the other number."""
     root = played.parent
     capsys.readouterr()
-    for block, says in ((6500, "+ MessageFile 6500 "), (None, "+ MessageFile 20101 "), (None, "= MessageFile 20101 ")):
+    for block, says in ((6500, "+ MessageFile 6500 "), (None, "+ MessageFile 6101 "), (None, "= MessageFile 6101 ")):
         assert deployfield.deploy_field_at_id(root / "ember/TWO/TWO.field.toml", field_id=6101, name="TWO", mod_folder=HUB,
                                               text_block=block, game=root / "game", backups_dir=root / "b",
                                               reverts_dir=root / "r")["rc"] == 0
@@ -286,20 +294,23 @@ def test_a_room_that_goes_back_to_its_block_needs_a_restart(played, capsys):
         assert says in out and ("RELAUNCH to register" in out) is says.startswith("+")
 
 
-def test_a_room_that_shares_its_dialogue_block_takes_its_own_when_it_is_alone(tmp_path, monkeypatch):
-    """Its file would replace the lines of the other room in the game."""
+@pytest.mark.parametrize("room, lands", [("YARD", 6101), ("HALL", 1322)])
+def test_a_room_that_shares_its_dialogue_block_takes_one_of_its_own_when_it_is_alone(tmp_path, monkeypatch, room, lands):
+    """Its file would replace the lines of the other room in the game. Both are under the first one's id: that one gets a
+    number that no room can have for its id."""
     game = _install(_forks(tmp_path), tmp_path, monkeypatch)
     rooms = {"HALL": 6100, "YARD": 6101, "WELL": 6102}
     before, files = {r: _blocks(game / HUB, r) for r in rooms}, _of_the_rooms(game / HUB)
-    assert before["HALL"] == before["YARD"] != before["WELL"]
-    p = tmp_path / "ember/HALL/HALL.field.toml"
+    assert before == {"HALL": "6100", "YARD": "6100", "WELL": "6102"}
+    assert not build.is_real_text_block(1322) and 1322 < 4000                             # below every custom room's
+    p = tmp_path / f"ember/{room}/{room}.field.toml"
     p.write_text(p.read_text(encoding="utf-8").replace("guard speaks.", "guard sings."), encoding="utf-8")
-    for room, lands in (("HALL", "6100"), ("WELL", before["WELL"])):
-        assert _alone(tmp_path, HUB, rooms[room], f"ember/{room}", room)["rc"] == 0
-        assert _blocks(game / HUB, room) == lands
+    for r, to in ((room, str(lands)), ("WELL", before["WELL"]), (room, str(lands))):      # again: the same one
+        assert _alone(tmp_path, HUB, rooms[r], f"ember/{r}", r)["rc"] == 0
+        assert _blocks(game / HUB, r) == to
     now = _of_the_rooms(game / HUB)
-    assert {rel for rel in now.keys() | files.keys() if now.get(rel) != files.get(rel) and "EVT_HALL" not in rel} == \
-        {rel for rel in now if rel.endswith("/6100.mes")} != set()
+    assert {rel for rel in now.keys() | files.keys() if now.get(rel) != files.get(rel) and f"EVT_{room}" not in rel} == \
+        {rel for rel in now if rel.endswith(f"/{lands}.mes")} != set()
 
 
 def test_a_block_that_the_author_writes_into_the_file_counts(tmp_path, monkeypatch):

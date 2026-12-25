@@ -47,11 +47,10 @@ def four(tmp_path):
 
 
 def _numbers(path) -> dict:
-    """What a save knows of each story: where its record lies, and the flags and the dialogue of its campaigns."""
+    """What a save knows of each story: where its record lies, and the flags of its campaigns."""
     m = journey.load_journeys(path)
     h = journey.home_of(m)
-    blocks = journey._text_block_windows(m.rows, h.plans)
-    return {s.id: (s.record, {f: (h.windows[f], blocks[f]) for f in next(j for j in m.journeys if j.id == s.id).campaigns})
+    return {s.id: (s.record, {f: h.windows[f] for f in next(j for j in m.journeys if j.id == s.id).campaigns})
             for s in h.stories}
 
 

@@ -73,15 +73,15 @@ def main(argv=None) -> int:
                     help="install even when a field/scene id collides with another FolderNames folder (default: ABORT)")
     ap.add_argument("--flag-base", type=int, default=None, dest="flag_base",
                     help="override the campaign's flag_base (the JOURNEY assembler's disjoint-window lever)")
-    ap.add_argument("--text-block-base", type=int, default=None, dest="text_block_base",
-                    help="put the campaign's dialogue on text blocks counted from this number (the JOURNEY assembler's)")
+    ap.add_argument("--own-text-blocks", action="store_true", dest="own_text_blocks",
+                    help="file each room's dialogue under the room's own id, as a journey does")
     ap.add_argument("--no-promote-csv", action="store_true", dest="no_promote_csv",
                     help="do NOT promote the entry field's start-state CSVs to the highest FolderNames folder")
     ap.add_argument("--promote-csv-to", dest="promote_csv_to", default=None,
                     help="folder to promote start-state CSVs into (default: the highest Memoria.ini FolderNames folder)")
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                    help="accept a build that MOVES an existing member's story-flag window or text "
-                         "block vs this folder's last build (refused by default: those bits are "
+                    help="accept a build that MOVES an existing member's story-flag window "
+                         "vs this folder's last build (refused by default: those bits are "
                          "save-persistent, so a move invalidates every save made before it)")
     ap.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
     modlist.add_flag(ap)
@@ -95,7 +95,7 @@ def main(argv=None) -> int:
             args.target, mod_folder=resolve_mod_folder(args.mod_folder), entry=args.entry, apply=args.apply,
             allow_artless=args.allow_artless, no_warp=args.no_warp,
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
-            flag_base=args.flag_base, text_block_base=args.text_block_base,
+            flag_base=args.flag_base, own_text_blocks=args.own_text_blocks,
             no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
             out_dist=args.out_dist, allow_reflow=args.reflow_flags, no_mod_list=args.no_mod_list,
             backups_dir=MAIN / "backups", reverts_dir=MAIN / "tools" / "scroll_out")

@@ -600,10 +600,11 @@ What the kit does with the files above, for whoever wants to know what is in a m
 - **The hub's memory.** 14 bytes for the hub and 14 for each story, below flag 14664, and one byte that says which story
   the player is in. Only the hub sets that byte. A room of a story looks at it before it does anything, which is why the
   same room also works without the hub. The layout is at the top of `ff9mapkit/home.py`.
-- **Dialogue.** Each campaign gets text blocks of its own, from 20000, in steps of 100 per journey. Two campaigns never have
-  the same one. Rooms of one campaign that shared a block still share it. These numbers hold in the journey's mod folder,
-  also for a room that you deploy there by itself. In any other folder the room has its own: its id, or the `text_block`
-  in its file.
+- **Dialogue.** The game finds the lines of a room by a number, its text block. In a journey that is the room's own id, so
+  no two campaigns have the same one, and neither have two hubs in one game. Rooms of one campaign whose files name the
+  same `text_block` go on sharing one: the lowest of their ids. This holds in the journey's mod folder, also for a room
+  that you deploy there by itself. In any other folder the `text_block` in the room's file counts, or its id if the file
+  names none. No save goes by these numbers. The game reads them when it starts, so restart it after a deploy.
 - **Exits of forked rooms** are rewritten in the installed files, in one of two ways. A warp to a field gets the new field's
   id (`field_remap`). An exit to the world map becomes a warp, on the spot where that exit was (`worldmap_inject`). A room
   whose only way to the world map is a menu or a vehicle can't be linked, and the check says so.

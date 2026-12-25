@@ -18,10 +18,11 @@ permanently mute. Every one of those was invisible because no artifact recorded 
 ``story`` is the same kind of number: the row of ``journeys.toml`` a room's story stands on, under which a hub keeps the
 player's place in it (:mod:`ff9mapkit.home`). Rows that change places swap those places in every save.
 
-So the stamp is written to be DIFFED, not merely to exist. :func:`diff` classifies a moved flag window, a moved story or a
-moved text block as BLOCKING -- the build refuses rather than silently relocating a player's story state --
+So the stamp is written to be DIFFED, not merely to exist. :func:`diff` classifies a moved flag window or a moved
+story as BLOCKING -- the build refuses rather than silently relocating a player's story state --
 while an id change is reported only, because that one is already loud (``lint_campaign``'s manifest/artifact
-reconciliation, and ``reid``'s own report).
+reconciliation, and ``reid``'s own report). A moved text block is reported too: no save goes by it. The game looks up
+the block of a room whenever it loads the room, in the list that it reads when it starts.
 
 It ships with the dist through ``deploy``'s existing ``copytree``, so an installed folder self-identifies.
 """
@@ -83,8 +84,8 @@ def compute(projects, *, mod_name: str, source=None, context: str = "standalone"
         "kit_version": __version__,
         "built_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "mod_name": str(mod_name),
-        # A campaign built INSIDE a journey gets its flag window and mesID base assigned by the journey
-        # (campaign.build_campaign's flag_base / text_block_base overrides), and both journey and standalone
+        # A campaign built INSIDE a journey gets its flag window assigned by the journey
+        # (campaign.build_campaign's flag_base override), and both journey and standalone
         # builds land in the SAME <campaign>/dist. Those two are legitimately different numbers for the same
         # source, so the diff must not treat one following the other as a corrupting move -- it records the
         # context and reports that case instead of blocking it. (It IS a real divergence: the same
@@ -252,7 +253,7 @@ class StampDiff:
     renamed: list = _dcfield(default_factory=list)        # (old name, new name)      -- reported
     moved_ids: list = _dcfield(default_factory=list)      # (name, old, new)          -- reported
     moved_flags: list = _dcfield(default_factory=list)    # (name, (lo,hi), (lo,hi) | None = taken away)  -- BLOCKING
-    moved_blocks: list = _dcfield(default_factory=list)   # (name, old, new)          -- BLOCKING
+    moved_blocks: list = _dcfield(default_factory=list)   # (name, old, new)          -- reported
     moved_story: list = _dcfield(default_factory=list)    # (name, old, new)          -- BLOCKING
     total: int = 0
     prior_kit: str = ""
@@ -261,7 +262,7 @@ class StampDiff:
 
     @property
     def blocking(self) -> bool:
-        """A moved flag window or text block relocates state a SAVE already depends on. An id change does
+        """A moved flag window relocates state a SAVE already depends on. An id change does
         not qualify: it is already caught by lint's manifest/artifact reconciliation and reported by reid.
 
         A CONTEXT change (standalone <-> journey) is exempt ONLY for the moves it can actually explain.
@@ -271,12 +272,12 @@ class StampDiff:
         under a banner calling it the journey's assignment.
 
         What a rebase actually looks like is a UNIFORM shift: the journey hands the campaign a new
-        flag_base/text_block_base, so EVERY member moves by the same delta and keeps its width. A member that
+        flag_base, so EVERY member moves by the same delta and keeps its width. A member that
         moved by a different delta, changed width, or appeared/vanished did not move because of the rebase --
         that is real drift, and it still blocks."""
         if self.moved_story:
             return True
-        if not (self.moved_flags or self.moved_blocks):
+        if not self.moved_flags:
             return False
         if not self.context_changed:
             return True
@@ -284,12 +285,9 @@ class StampDiff:
             return True                      # a changed member set is not something a rebase explains
         widths_kept = all(b is not None and (a[1] - a[0]) == (b[1] - b[0]) for _, a, b in self.moved_flags)
         flag_deltas = {b[0] - a[0] for _, a, b in self.moved_flags if b is not None}
-        block_deltas = {b - a for _, a, b in self.moved_blocks}
         # ...and a rebase moves EVERY member, not a subset. If only some moved, the campaign was not
         # rebased -- something inside it shifted, and a matching context flip is coincidence, not cause.
-        whole = (not self.moved_flags or len(self.moved_flags) == self.total) and \
-                (not self.moved_blocks or len(self.moved_blocks) == self.total)
-        return not (whole and widths_kept and len(flag_deltas) <= 1 and len(block_deltas) <= 1)
+        return not (len(self.moved_flags) == self.total and widths_kept and len(flag_deltas) <= 1)
 
     @property
     def changed(self) -> bool:
@@ -317,8 +315,8 @@ class StampDiff:
         L = [f"{n} of {self.total} members changed since the last build:"]
         if self.context_changed:
             L.append(f"    (build context {self.context_changed[0]} -> {self.context_changed[1]}: the "
-                     f"journey assigns its own flag/text windows, so the moves below are that assignment, "
-                     f"not drift. Saves are NOT interchangeable between the two.)")
+                     f"journey assigns its own flag windows and text blocks, so the moves below are that "
+                     f"assignment, not drift. Saves are NOT interchangeable between the two.)")
         for nm in self.added:
             L.append(f"    + {nm} (new)")
         for nm in self.removed:
@@ -327,8 +325,9 @@ class StampDiff:
             L.append(f"      {b}: was called {a}")
         for nm, a, b in self.moved_ids:
             L.append(f"      {nm}: id {a} -> {b}")
-        for nm, a, b in self.moved_blocks:
-            L.append(f"    ! {nm}: text block {a} -> {b}")
+        if self.moved_blocks:
+            L.append("      the game finds the dialogue of these rooms after a restart (text block): "
+                     + ", ".join(f"{nm} {a} -> {b}" for nm, a, b in self.moved_blocks))
         for nm, a, b in self.moved_flags:
             L.append(f"    ! {nm}: flag window {_span(a)} -> {_span(b)}")
         L += [f"    ! {phrase}" for phrase in self._stories()]
@@ -339,8 +338,6 @@ class StampDiff:
         L = [MOVES]
         for nm, a, b in self.moved_flags:
             L.append(f"  - {nm}: story-flag window {_span(a)} -> {_span(b)}")
-        for nm, a, b in self.moved_blocks:
-            L.append(f"  - {nm}: dialogue text block {a} -> {b}")
         for phrase in self._stories():
             L.append(f"  - {phrase}: the hub would look for the player's place in it where another story's is")
         L += [
@@ -402,9 +399,8 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
         if oldm.get("id") != newm.get("id"):
             d.moved_ids.append((nm, oldm.get("id"), newm.get("id")))
         # A text block that TRACKS the id is the member's OWN block (build.default_text_block is identity),
-        # so a reid moves both together by design -- that is not a dialogue relocation and must not block,
-        # or every id move would need --reflow-flags and the flag would be trained away. Only a block moving
-        # INDEPENDENTLY of the id is meaningful: a donor block being abandoned, or the journey's mesID remap.
+        # so a reid moves both together by design, and the id says it all. Only a block moving
+        # INDEPENDENTLY of the id is news: a donor block being abandoned, or the journey's own blocks.
         otb, ntb = oldm.get("text_block"), newm.get("text_block")
         tracks_id = otb == oldm.get("id") and ntb == newm.get("id")
         if otb != ntb and not tracks_id:

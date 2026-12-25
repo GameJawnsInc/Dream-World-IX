@@ -775,38 +775,21 @@ def apply_seed_blocks(raw: dict, blocks: dict) -> None:
             raw[block] = list(raw.get(block, [])) + list(rows)   # fork rarely has its own -> usually just sets them)
 
 
-def removed_text_blocks(plan: CampaignPlan, manifest_dir) -> set:
-    """The dialogue blocks that the rooms taken out of the campaign asked for: they go on counting where a journey
-    numbers the blocks, or the other rooms' would move. From the room's own file, and once that is deleted from its row:
-    a copy of a real field speaks on that field's block, any other room on its own id."""
-    from ._fieldtext import EVENT_ID_TO_MES
-    out = set()
-    for m in plan.removed:
-        path = Path(manifest_dir) / m.toml_rel
-        try:
-            own = load_toml(path).get("field") if _rel_is_clean(m.toml_rel) or _within(manifest_dir, path) else None
-        except (OSError, ValueError):
-            own = {"text_block": EVENT_ID_TO_MES.get(m.real_id)}
-        block = own.get("text_block") if isinstance(own, dict) else None
-        out.add(block if isinstance(block, int) and not isinstance(block, bool) else m.new_id)
-    return out
+def _own_text_blocks(projects) -> None:
+    """The dialogue blocks of a campaign that is built for its journey: the lines of a room are filed under the room's own
+    id, the one number that no two rooms of a game share. Under the block that their files name, two campaigns that copy
+    rooms of one real place would each ship the file of that place, and the game would show the lines of one of them.
 
-
-def _remap_text_blocks(projects, base: int, *, held=()) -> dict:
-    """JOURNEY cross-campaign text-shadow cure: remap this campaign's dialogue text blocks into a DISJOINT custom
-    mesID window ``[base, base + distinct_blocks)``. Each DISTINCT original block (the donor mesID, shared by
-    zone-mates) maps to ``base + idx``, so members that SHARED a block keep sharing the remapped one
-    (intra-campaign :func:`build._reconcile_mes` preserved) while no sibling campaign's window can collide. Marks
-    each field for MesDB registration (``build_mod`` emits a DictionaryPatch ``MessageFile`` line so DataPatchers'
-    FieldScene gate passes; the .mes ships at ``field/<remapped>.mes``). ``held``: blocks that count without a room
-    (:func:`removed_text_blocks`). Returns ``{original: remapped}``."""
-    distinct = sorted({p.text_block for p in projects} | set(held))
-    remap = {b: int(base) + i for i, b in enumerate(distinct)}
+    Rooms of the campaign whose files name the same block go on sharing one file, which has the lines of all of them
+    (:func:`ff9mapkit.build._reconcile_mes`): under the lowest of their ids. No save goes by these numbers. The game looks
+    a room's up whenever it loads the room, in a list that it reads when it starts."""
+    rooms: dict = {}
     for p in projects:
-        fld = p.raw.setdefault("field", {})
-        fld["text_block"] = remap[p.text_block]            # follows to the FieldScene textid + field/<id>.mes
-        fld["register_text_block"] = True
-    return remap
+        rooms.setdefault(p.text_block, []).append(p)
+    for together in rooms.values():
+        block = min(p.id for p in together)
+        for p in together:
+            p.block = block
 
 
 def shared_flag_names(plan: CampaignPlan, joined) -> dict:
@@ -821,9 +804,8 @@ class MemberOf:
     can use, the story flags its unnumbered scenes and events take, and which flags the other rooms set. The same as in
     :func:`build_campaign`, for one save holds both builds of the room.
 
-    Not its dialogue block. A journey gives its rooms other blocks than their files say (:func:`_remap_text_blocks`), but
-    only in the mod folder that it is deployed into: ``deployfield`` reads the room's there. In any other folder they would
-    be the numbers of another journey's rooms too, for every file of journeys counts from the same one.
+    Not its dialogue block. A journey files the lines of its rooms under other numbers than some of their files say
+    (:func:`_own_text_blocks`), but only in the mod folder that it is deployed into: ``deployfield`` reads the room's there.
 
     ``i`` = the place of its row (:meth:`CampaignPlan.placed`)."""
 
@@ -831,11 +813,7 @@ class MemberOf:
         self.plan, self.folder = plan, Path(folder)
         self.journeys_file = joined.file if joined else None
         self._joined = joined
-        try:
-            numbers = joined.numbers if joined else None
-        except ValueError:                                 # too many rooms for the numbers there are: no build of that
-            numbers = None                                 # file goes through, and its own check says so
-        self.flags = _flags_of_row(plan.at(numbers[0]) if numbers else plan, i)    # where each block of its flags starts
+        self.flags = _flags_of_row(plan.at(joined.flag_base if joined else None), i)   # where each block of its flags starts
         self.was = plan.rows[i].was
         self.unread = ""                                   # why the campaign's table of flag names can't be used
         try:
@@ -882,13 +860,13 @@ def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, pla
 
 
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
-                   flag_base=None, seed_blocks=None, journey_start=None, text_block_base=None, joined=None,
+                   flag_base=None, seed_blocks=None, journey_start=None, own_text_blocks=False, joined=None,
                    adopt=False, allow_reflow=False, newgame=False, game=None) -> dict:
     """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
     ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
     Does NOT deploy (P4). ``out`` defaults to ``<campaign-dir>/dist``.
 
-    ``allow_reflow`` accepts a build that MOVES an existing member's flag window or text block relative to
+    ``allow_reflow`` accepts a build that MOVES an existing member's flag window relative to
     this folder's last build (:mod:`ff9mapkit.stamp`). This is the campaign tier's most under-guarded edit:
     a member's window is ``flag_base + i * flags_per_field`` over the place of its row, so deleting or moving a
     ``[[field]]`` row by hand -- or a recompose resetting ``flags_per_field`` -- slides every later member's
@@ -899,6 +877,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     journey run together -- they must not clobber each other's bits; :mod:`ff9mapkit.journey`). Applied
     before lint, so the per-member auto-flag blocks + the safe-band checks both use the override.
 
+    ``own_text_blocks``: file the dialogue as a journey does (:func:`_own_text_blocks`).
+
     ``seed_blocks``: a journey's mod-wide New Game blocks (``start_inventory``/``equipment``/``player_csv``), merged
     into the ENTRY member's project before build (:func:`apply_seed_blocks`). ``None`` -> none.
 
@@ -908,8 +888,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
 
     ``joined``: the journey this campaign is built for (:class:`ff9mapkit.journey.Joined`): its rooms may lead into the
     journey's other campaigns, and gate on its flags by name. ``None`` -> a ``journeys.toml`` beside it is looked up. A
-    campaign that is in a STORY of that file gets the file's flag window and text blocks also then: the player's save
-    holds that story, whichever command built it.
+    campaign that is in a STORY of that file gets the file's flag window also then, and dialogue blocks of its own: the
+    player's save holds that story, whichever command built it.
 
     ``adopt``: New Game goes straight into the first room of that story, and the hub is installed too."""
     from .build import build_mod
@@ -917,8 +897,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     manifest_dir = campaign_path.parent
     plan = load_campaign(campaign_path)
     joined = joined or _journey_of(plan, manifest_dir)
-    if flag_base is None and joined and joined.numbers:
-        flag_base, text_block_base = joined.numbers
+    if joined and joined.in_story:
+        flag_base, own_text_blocks = joined.flag_base if flag_base is None else flag_base, True
     if flag_base is not None and plan.numbered:
         raise CampaignError(f"flag_base = {flag_base} does nothing here: each row of {campaign_path.name} says which story "
                             f"flags its room has (flags = N).")
@@ -950,9 +930,8 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         # that safely (a custom .mes that registers its id in MesDB) is a follow-up, not done here.
         projects.append(proj)
 
-    if text_block_base:                                   # JOURNEY: a disjoint custom text-block window for this
-        _remap_text_blocks(projects, text_block_base,     # campaign (the cross-campaign text-shadow cure)
-                           held=removed_text_blocks(plan, manifest_dir))
+    if own_text_blocks:
+        _own_text_blocks(projects)
 
     # Cross-member flag producers: a member's gate is routinely opened by a SIBLING field's write (one
     # field's cutscene/gateway/event sets the flag another field's door reads -- the campaign norm). The
@@ -983,9 +962,9 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     info = build_mod(projects, out, mod_name=plan.mod_folder, author=author, description=description,
                      entry_project=entry_project, allow_reflow=allow_reflow,
                      stamp_source=str(campaign_path),
-                     # a journey assigns this campaign's flag window + mesID base itself, and both tiers
+                     # a journey assigns this campaign's flag window + dialogue blocks itself, and both tiers
                      # build into the SAME <campaign>/dist -- so the stamp records which one produced it
-                     stamp_context=("journey" if (flag_base is not None or text_block_base) else "standalone"))
+                     stamp_context=("journey" if (flag_base is not None or own_text_blocks) else "standalone"))
     # [ff9mapkit] fork-fidelity: ForkDonorPatch.txt maps each custom-id fork -> its donor real field id, so
     # the engine's behaviors hardcoded on a real fldMapNo (off-mesh exemptions, cutscene party-shape guards,
     # scroll player-binds -- docs/FORK_IDGATE_MAP.md) still fire for the fork. Read by the patched DataPatchers
@@ -1403,8 +1382,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     manifest_dir = Path(manifest_dir)
     if joined is None and not in_journey:
         joined = _journey_of(plan, manifest_dir)
-    if not in_journey and joined and joined.numbers:     # in a story: the file's numbers, as its build takes them
-        plan = plan.at(joined.numbers[0])
+    if not in_journey and joined:                        # in a story: the file's numbers, as its build takes them
+        plan = plan.at(joined.flag_base)
     records = joined.ceiling if joined else KIT_STANDING_FLOOR     # from here up, a hub keeps the places in its stories
     kept = (f"in the {records}-{KIT_STANDING_FLOOR - 1} where the hub of {joined.where} keeps the player's place in each "
             f"story" if joined else "")

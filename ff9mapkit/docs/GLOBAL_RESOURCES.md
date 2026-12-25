@@ -16,7 +16,7 @@
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
 | Battle scenes | 1–177 real · 200+ mint | `battle/build.py` (`_REAL_BBG_MAX`) | manual | static reg |
 | Text block (mesId) | default = the field's own id (a fork keeps its donor's block) | `build.py` (`default_text_block`) | per-field, auto-registered | static reg |
-| Text blocks of a journey's campaigns | 20000+, one per member, each journey at a step of 100 | `journey.py` (`TEXT_BLOCK_BASE`) | per-campaign window, assigned at deploy | static reg |
+| Text blocks of a journey's campaigns | the rooms' own ids; rooms of one campaign on one block share the lowest | `campaign.py` (`_own_text_blocks`) | assigned at build, whatever the rooms' files say | static reg |
 | TXID (per line) | 500+ | `content/text.py:23` | per-field, `base+i` | static reg |
 | Worldmap locations | 9000–9012 (engine-reserved) | `eventscan.py:27` | not allocatable | engine |
 | The ending | field id 16000 (engine-reserved: a warp to it plays the ending) | `pack.py` (`ENDING_ID`) | not allocatable | engine |

@@ -212,7 +212,7 @@ Built and tested without the game. Nobody has played it yet.
 - Rebuilding a campaign removes the files of a room you renamed. They stayed in the mod, and since the game finds rooms
   by name, they could still replace the room of another campaign that has the old name.
 - The step-by-step commands that `deploy-journey` prints now give the same numbers as `--apply`, through the new
-  `deploy-campaign --text-block-base`.
+  `deploy-campaign --own-text-blocks`.
 - **New Game is only pointed at a field you have deployed.** `ff9mapkit newgame` and **Point New Game here** took any
   number, and a mistyped one was a black screen on New Game. Both now stop and say so. `--allow-unregistered` writes it
   anyway, for a field you deploy afterwards. If the field's mod folder is not in `Memoria.ini` yet, the command says that

@@ -291,7 +291,7 @@ def _new_game_now(game, entry_id, entry_name, *, no_warp) -> str:
 # --------------------------------------------------------------------------- campaign deploy
 def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=False,
                     allow_artless=False, no_warp=False, allow_name_collision=False, allow_id_collision=False,
-                    flag_base=None, text_block_base=None, no_promote_csv=False, promote_csv_to=None, out_dist=None,
+                    flag_base=None, own_text_blocks=False, no_promote_csv=False, promote_csv_to=None, out_dist=None,
                     allow_reflow=False, allow_link_wipe=False, joined=None, journey_step=None, no_mod_list=False,
                     backups_dir, reverts_dir, verbose=True) -> dict:
     """Reversibly install a built campaign mod into ``<game>/<mod_folder>`` + wire New Game to its entry.
@@ -403,7 +403,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         from .build import BuildError
         try:
             info = C.build_campaign(target, out=out_d, allow_artless=allow_artless, flag_base=flag_base,
-                                    text_block_base=text_block_base, joined=joined, allow_reflow=allow_reflow)
+                                    own_text_blocks=own_text_blocks, joined=joined, allow_reflow=allow_reflow)
         except (C.CampaignError, BuildError) as e:
             raise DeployError(f"the campaign does not build, so nothing was installed: {e}") from e
         dist_root = Path(info["out"])
@@ -1264,7 +1264,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         out(f"  building {s.folder} ({_flags_from(s)}{seednote}) -> {dist}")
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                                    journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                                    journey_start=s.start, own_text_blocks=True, joined=s.joined,
                                     adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")
@@ -1464,7 +1464,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         out(f"  building {s.folder} ({_flags_from(s)}) -> {dist}")
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
-                                    journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
+                                    journey_start=s.start, own_text_blocks=True, joined=s.joined,
                                     adopt=s.adopt, allow_reflow=allow_reflow)
         except Exception as e:                            # noqa: BLE001
             err(f"\nABORT (no game files touched): campaign {s.folder} does not build -- {e}")

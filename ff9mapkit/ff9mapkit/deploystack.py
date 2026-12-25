@@ -47,11 +47,11 @@ from ._fieldtext import EVENT_ID_TO_MES
 from .config import LANGS, ModLayout
 
 
-# The scratch/hand-picked CUSTOM text-block band. Journeys carve their own disjoint windows from
-# ``journey.TEXT_BLOCK_BASE`` (20000) -- one per campaign -- so single-field and hand-authored deploys
-# allocate from HIGHER up to stay clear of any future journey window. (``examples/stolen-ember`` picked
-# 30100-30102 by hand and lands in this band naturally.) Nothing in the engine caps a mesID: the
-# ``MessageFile`` directive is a bare ``Int32.TryParse``.
+# Where the CUSTOM text blocks start that this module proposes. A room that names none is filed under its own id
+# (``build.default_text_block``), and in a journey every room is (``campaign._own_text_blocks``), so a block picked by
+# hand belongs where no released room has its id: in the scratch band. (``examples/stolen-ember`` picked 30100-30102 by
+# hand.) The ``MessageFile`` directive is a bare ``Int32.TryParse``, but the engine USES the number as Int16, so nothing
+# above 32767 shows any dialogue.
 SCRATCH_TEXT_BLOCK_BASE = 30000
 
 

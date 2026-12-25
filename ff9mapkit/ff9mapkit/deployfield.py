@@ -44,6 +44,7 @@ from . import modlist as _modlist
 from . import pack as _pack
 from . import reverttmpl as _revert
 from . import stamp as _stamp
+from ._fieldtext import EVENT_ID_TO_MES
 from .config import ConfigError, DEFAULT_MOD_FOLDER, LANGS, ModLayout, find_game_path
 from .deploy import folder_order, hub_room_alone, newgame_past_the_hub
 from .eb import EbScript, disasm
@@ -134,15 +135,22 @@ def _into_slot(proj, FID, name, text_block, game, MOD_FOLDER) -> list:
     return _as_in_the_game(proj, game, MOD_FOLDER) if itself and proj.member is not None else []
 
 
+#: Dialogue blocks that no room can have for its own: above the game's, below the ids of custom rooms.
+_SPARE_BLOCKS = range(max(EVENT_ID_TO_MES.values()) + 1, _pack.CUSTOM_ID_MIN)
+
+
 def _journeys_block(folder, room_id, names) -> "int | None":
     """The dialogue block for the room, which has or had one of ``names``, deployed alone into a mod folder that has it from
-    a journey. The journey gave its rooms other blocks than their files say, and the game looks for the lines there until
-    its next start. None in every other folder: the block that the room's file says."""
+    a journey: the one it has there, for the game looks for the lines there until its next start. A journey files them
+    under other numbers than some of its rooms' files say. None in every other folder: the block that the file says."""
     rows = _stamp.members(folder) if (_stamp.read(folder) or {}).get("context") == "journey" else []
     block = next((m.get("text_block") for m in rows if m.get("id") == room_id and m.get("name") in names), None)
-    # Two forks of one place share a block, and one file: with the lines of one room it would take the other's away.
-    shared = block is not None and any(m.get("text_block") == block for m in rows if m.get("id") != room_id)
-    return B.default_text_block(room_id) if shared else block
+    if block is None or not any(m.get("text_block") == block for m in rows if m.get("id") != room_id):
+        return block
+    # Two forks of one place share a block, and one file: with the lines of one room it would take the other's away. So the
+    # room gets one of its own there. The first of them has its id for the block of all.
+    own = B.default_text_block(room_id)
+    return own if own != block else _SPARE_BLOCKS[room_id % len(_SPARE_BLOCKS)]
 
 
 def _as_in_the_game(proj, game, MOD_FOLDER) -> list:

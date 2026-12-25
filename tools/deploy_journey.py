@@ -65,7 +65,7 @@ def main(argv=None) -> int:
     ap.add_argument("--hub-out", dest="hub_out", default=None,
                     help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                    help="accept a campaign build that MOVES an existing member's story-flag window or text block "
+                    help="accept a campaign build that MOVES an existing member's story-flag window "
                          "(refused by default: saves made before it would read the wrong ones)")
     modlist.add_flag(ap)
     args = ap.parse_args(argv)

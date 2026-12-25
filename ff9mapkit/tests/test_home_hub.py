@@ -57,7 +57,7 @@ def _stories(path) -> list:
     for i, step in enumerate(journey.build_deploy_plan(journey.load_journeys(path)).campaign_steps):
         out.append(path.parent / f"dist{i}")
         campaign.build_campaign(step.campaign_path, out=out[-1], flag_base=step.flag_base,
-                                text_block_base=step.text_block_base, joined=step.joined)
+                                own_text_blocks=True, joined=step.joined)
     return out
 
 

@@ -9,24 +9,20 @@ import shutil
 import tomllib
 from collections import OrderedDict
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from ff9mapkit import campaign, chain, extract
 
 
-def test_remap_text_blocks_disjoint_window_preserves_sharing():
-    """JOURNEY cure: distinct donor blocks -> a packed custom window; members that SHARE a block stay shared
-    (remapped together); each field is marked for MesDB registration (build_mod emits its MessageFile line)."""
-    class _P:                                       # a minimal FieldProject stand-in (text_block + raw['field'])
-        def __init__(self, b): self.raw = {"field": {"text_block": b}}
-        @property
-        def text_block(self): return int(self.raw["field"].get("text_block", 1073))
-    a, b, c = _P(2), _P(2), _P(3)                   # a + b share donor block 2; c is on block 3
-    remap = campaign._remap_text_blocks([a, b, c], 20000)
-    assert remap == {2: 20000, 3: 20001}            # distinct originals -> packed window
-    assert a.text_block == 20000 and b.text_block == 20000 and c.text_block == 20001   # sharing preserved
-    assert all(p.raw["field"]["register_text_block"] for p in (a, b, c))
+def test_the_dialogue_of_a_campaign_in_a_journey_lies_under_its_rooms_ids():
+    """Two campaigns that copy rooms of one real place would each ship the file of that place. Rooms whose files name the
+    same block go on sharing one file, which has the lines of all of them: under the lowest of their ids."""
+    rooms = [SimpleNamespace(id=i, text_block=b) for i, b in
+             ((6102, 300), (6100, 6100), (6103, 300), (6101, 300), (6104, 30100), (6105, 6104))]
+    campaign._own_text_blocks(rooms)
+    assert [p.block for p in rooms] == [6101, 6100, 6101, 6101, 6104, 6105]
 
 
 # ---- retarget logic (monkeypatched scan_content, no game) -------------------------------

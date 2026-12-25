@@ -515,7 +515,7 @@ class FieldProject:
         """The field's mesID -- the ``field/<text_block>.mes`` key. Defaults to :func:`default_text_block`
         (the field's OWN id), NOT the old shared literal 1073. An explicit ``text_block`` wins, which is what keeps a
         fork on its donor's real block. The build of a whole journey gives its rooms others
-        (:func:`ff9mapkit.campaign._remap_text_blocks`)."""
+        (:func:`ff9mapkit.campaign._own_text_blocks`)."""
         if self.block is not None:
             return self.block
         tb = self.field.get("text_block")
@@ -531,9 +531,8 @@ class FieldProject:
 
         Auto-true whenever the block is NOT a real shipping mesID, so the value and its registration can never
         drift apart -- that decoupling is the failure mode, not a convenience. An explicit
-        ``register_text_block`` still wins, for the block that the file names; the journey remap
-        (:func:`campaign._remap_text_blocks`) sets it explicitly, and a fork on its donor's real block correctly
-        resolves False (already in MesDB)."""
+        ``register_text_block`` still wins, for the block that the file names. A fork on its donor's real block
+        correctly resolves False (already in MesDB)."""
         explicit = self.field.get("register_text_block") if self.block is None else None
         if explicit is not None:
             return bool(explicit)
@@ -14684,8 +14683,8 @@ def _dictionary_lines(results, extra_directives=()) -> list:
     registered or DataPatchers SKIPS the FieldScene (`if (!MesDB.ContainsKey(mesID)) continue;` -> "invalid
     message file ID" -> the field never loads); the name is just a MesDB label (the field text loads by NUMERIC
     mesID via field/<block>.mes). Base blocks (e.g. the default 1073) are already in MesDB and ship no line. This
-    is what unblocks disjoint per-campaign text-block windows (campaign._remap_text_blocks) -- the cross-campaign
-    text-shadow cure. ``extra_directives`` are mod-global directive lines (e.g. ``[[playable]]`` ->
+    is what lets every room have a block of its own (default_text_block; in a journey campaign._own_text_blocks).
+    ``extra_directives`` are mod-global directive lines (e.g. ``[[playable]]`` ->
     ``CharacterDefaultName <id> <SYM> <name>``) that ride the same drop-in DictionaryPatch."""
     mes_reg = sorted({r.text_block for r in results if getattr(r, "register_text_block", False)})
     field_lines: list[str] = []
@@ -14815,7 +14814,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     does not emit -- for INSTALLING into a shipping mod folder that holds other fields. Without it, a
     build that would drop foreign registrations refuses (see the rule at the write site).
 
-    ``allow_reflow`` accepts a build that MOVES an existing member's story-flag window or text block
+    ``allow_reflow`` accepts a build that MOVES an existing member's story-flag window
     (:mod:`ff9mapkit.stamp`). Without it such a build REFUSES, because those bits are save-persistent and
     the window is derived from a member's position rather than stored -- so it moves silently. The diff is
     computed against ``out_root``'s previous ``.ff9build.json`` BEFORE anything is written, so a refusal

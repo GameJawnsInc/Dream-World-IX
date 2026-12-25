@@ -377,7 +377,7 @@ def test_a_campaign_in_a_story_has_one_set_of_numbers(tmp_path, monkeypatch):
     m = journey.load_journeys(_write(tmp_path, ROWS))
     step = journey.build_deploy_plan(m).campaign_steps[1]
     by_deploy = campaign.build_campaign(step.campaign_path, out=tmp_path / "a", flag_base=step.flag_base,
-                                        text_block_base=step.text_block_base, joined=step.joined)
+                                        own_text_blocks=True, joined=step.joined)
     alone = campaign.build_campaign(tmp_path / "village" / "campaign.toml", out=tmp_path / "b")
     a, b = (stamp.read(tmp_path / x) for x in "ab")
     assert a["members"] == b["members"] and a["members"][0]["story"] == 2
@@ -395,7 +395,7 @@ def _story_game(tmp_path, monkeypatch, *, adopt=False):
     rooms = {}
     for i, step in enumerate(journey.build_deploy_plan(m).campaign_steps):
         campaign.build_campaign(step.campaign_path, out=tmp_path / f"d{i}", flag_base=step.flag_base,
-                                text_block_base=step.text_block_base, joined=step.joined, adopt=adopt and not i)
+                                own_text_blocks=True, joined=step.joined, adopt=adopt and not i)
         rooms.update(_rooms(tmp_path / f"d{i}"))
     stories = journey.Home(m, journey.load_campaign_plans(m)).stories
     return Game({**rooms, HUB_ID: home.arrival_body(stories)}), stories

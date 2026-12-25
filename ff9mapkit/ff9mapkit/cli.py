@@ -370,7 +370,7 @@ def _cmd_deploy_campaign(args: argparse.Namespace) -> int:
             args.target, mod_folder=args.mod_folder if typed else None, entry=args.entry, apply=args.apply,
             allow_artless=args.allow_artless, no_warp=args.no_warp,
             allow_name_collision=args.allow_name_collision, allow_id_collision=args.allow_id_collision,
-            flag_base=args.flag_base, text_block_base=args.text_block_base,
+            flag_base=args.flag_base, own_text_blocks=args.own_text_blocks,
             no_promote_csv=args.no_promote_csv, promote_csv_to=args.promote_csv_to,
             out_dist=args.out_dist, allow_reflow=args.reflow_flags,
             allow_link_wipe=getattr(args, 'allow_link_wipe', False), no_mod_list=args.no_mod_list,
@@ -10968,7 +10968,7 @@ def build_parser() -> argparse.ArgumentParser:
                          "INSTALLING into a shipping mod folder that holds other fields (without it, a "
                          "build that would unregister them refuses)")
     bd.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                    help="accept a build that MOVES an existing member's story-flag window or text block "
+                    help="accept a build that MOVES an existing member's story-flag window "
                          "vs this folder's last build (refused by default -- those bits are save-persistent)")
     bd.set_defaults(func=_cmd_build)
 
@@ -11316,7 +11316,7 @@ def build_parser() -> argparse.ArgumentParser:
     ba.add_argument("--allow-artless", action="store_true", dest="allow_artless",
                     help="build editable members that lack exported art (they render with NO background)")
     ba.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                    help="accept a build that MOVES an existing member's story-flag window or text block "
+                    help="accept a build that MOVES an existing member's story-flag window "
                          "(refused by default -- those bits are save-persistent, so a move silently "
                          "invalidates every save made before it)")
     ba.add_argument("--newgame", action="store_true",
@@ -14239,16 +14239,16 @@ def build_parser() -> argparse.ArgumentParser:
                      help="install even when a field/scene id collides with another FolderNames folder (default ABORT)")
     dca.add_argument("--flag-base", type=int, default=None, dest="flag_base",
                      help="override the campaign's flag_base (the journey assembler's disjoint-window lever)")
-    dca.add_argument("--text-block-base", type=int, default=None, dest="text_block_base",
-                     help="put the campaign's dialogue on text blocks counted from this number (what a journey does, so "
-                          "that no two of its campaigns share one)")
+    dca.add_argument("--own-text-blocks", action="store_true", dest="own_text_blocks",
+                     help="file each room's dialogue under the room's own id, as a journey does: two campaigns that copy "
+                          "rooms of one real place would otherwise ship the same file")
     dca.add_argument("--no-promote-csv", action="store_true", dest="no_promote_csv",
                      help="do NOT promote the entry field's start-state CSVs to the highest FolderNames folder")
     dca.add_argument("--promote-csv-to", dest="promote_csv_to", default=None,
                      help="folder to promote start-state CSVs into (default: the highest Memoria.ini FolderNames folder)")
     dca.add_argument("--apply", action="store_true", help="ACTUALLY touch the game (default: dry-run, prints the plan)")
     dca.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                     help="accept a build that MOVES an existing member's story-flag window or text block "
+                     help="accept a build that MOVES an existing member's story-flag window "
                           "(refused by default -- those bits are save-persistent)")
     dca.add_argument("--allow-link-wipe", action="store_true", dest="allow_link_wipe",
                      help="install even though this folder carries journey link patches a "
@@ -14271,8 +14271,8 @@ def build_parser() -> argparse.ArgumentParser:
     dje.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                      help="back-compat alias for --newgame hub.")
     dje.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",
-                     help="accept a campaign build that MOVES an existing member's story-flag window or "
-                          "text block (refused by default -- those bits are save-persistent)")
+                     help="accept a campaign build that MOVES an existing member's story-flag window "
+                          "(refused by default -- those bits are save-persistent)")
     dje.add_argument("--apply-links", action="store_true", dest="apply_links",
                      help="WRITES to the game now (no --apply needed): re-apply ONLY the cross-campaign door links "
                           "(re-run after any campaign re-deploy); a revert script is written")

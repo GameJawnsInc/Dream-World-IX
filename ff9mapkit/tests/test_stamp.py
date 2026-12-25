@@ -172,12 +172,6 @@ def test_a_moved_flag_window_blocks(tmp_path):
     assert "--reflow-flags" in d.refusal()
 
 
-def test_a_moved_text_block_blocks(tmp_path):
-    old = _stamp([_P("A", 6000, tb=6000, flag_base=8712)])
-    new = _stamp([_P("A", 6000, tb=20000, flag_base=8712)])
-    assert stamp.diff(old, new).blocking
-
-
 def test_flags_per_field_change_moves_every_later_window(tmp_path):
     """The recompose bug's signature: flags_per_field 16 -> 64 relocates every member after the first."""
     old = _stamp([_P("A", 6000, flag_base=9000, width=16), _P("B", 6001, flag_base=9016, width=16)])
@@ -214,6 +208,24 @@ def test_an_id_move_is_reported_not_blocked(tmp_path):
     assert d.moved_ids == [("A", 6000, 6500)] and not d.blocking
 
 
+def test_a_moved_dialogue_block_is_reported_not_blocked():
+    """No save goes by it: the game looks a room's block up whenever it loads the room, in a list that it reads when it
+    starts. A story whose rooms get numbers of their own would otherwise need --reflow-flags, which says that saves break."""
+    old = _stamp([_P("A", 6000, tb=20000, flag_base=8712), _P("B", 6001, tb=300, flag_base=8776), _P("C", 6002)])
+    new = _stamp([_P("A", 6000, flag_base=8712), _P("B", 6001, tb=6000, flag_base=8776), _P("C", 6002)])
+    d = stamp.diff(old, new)
+    assert d.moved_blocks == [("A", 20000, 6000), ("B", 300, 6000)] and d.changed and not d.blocking
+    said, = (ln for ln in d.render().splitlines() if "dialogue" in ln)
+    assert "after a restart" in said and said.endswith(": A 20000 -> 6000, B 300 -> 6000") and "!" not in said
+
+
+def test_a_moved_dialogue_block_hides_no_moved_flags():
+    old = _stamp([_P("A", 6000, tb=300, flag_base=8712), _P("B", 6001, tb=300, flag_base=8776)])
+    new = _stamp([_P("A", 6000, flag_base=8712), _P("B", 6001, flag_base=8840)])
+    d = stamp.diff(old, new)
+    assert d.blocking and len(d.moved_blocks) == 2 and "text block" not in d.refusal() and "8776-8839" in d.refusal()
+
+
 def test_diffing_keys_on_NAME_so_a_reid_is_not_a_wholesale_replacement(tmp_path):
     """Keying on id would report every reid as remove-all + add-all and hide any flag drift underneath."""
     old = _stamp([_P("A", 6000, flag_base=8712), _P("B", 6001, flag_base=8776)])
@@ -223,10 +235,10 @@ def test_diffing_keys_on_NAME_so_a_reid_is_not_a_wholesale_replacement(tmp_path)
 
 
 def test_a_context_change_is_reported_not_blocked(tmp_path):
-    """A journey assigns its campaigns' flag/text windows and builds into the SAME dist as a standalone
+    """A journey assigns its campaigns' flag windows and text blocks and builds into the SAME dist as a standalone
     build. Blocking that would fire on every alternation and train the author to always pass the flag."""
-    old = _stamp([_P("A", 6000, tb=6000, flag_base=8712)], context="standalone")
-    new = _stamp([_P("A", 6000, tb=20000, flag_base=12000)], context="journey")
+    old = _stamp([_P("A", 6000, tb=300, flag_base=8712)], context="standalone")
+    new = _stamp([_P("A", 6000, tb=6000, flag_base=12000)], context="journey")
     d = stamp.diff(old, new)
     assert d.moved_flags and d.moved_blocks, "the moves are still detected"
     assert not d.blocking, "but a context change is the assignment working, not drift"
@@ -280,9 +292,8 @@ def test_names_that_changed_hands():
 def test_a_rename_between_a_build_alone_and_one_with_its_hub():
     """The hub gives the campaign its own flags, all of them moved by one step: that is no drift, renamed or not. As a
     room gone and a room new it was one, and the build stopped."""
-    old = _stamp([_P("LIFT", 6000, tb=6000, flag_base=8712), _P("YARD", 6001, tb=6001, flag_base=8776)])
-    new = _stamp([_P("LIFT", 6000, tb=20000, flag_base=9000), _was("COURT", 6001, "YARD", tb=20001, flag_base=9064)],
-                 context="journey")
+    old = _stamp([_P("LIFT", 6000, flag_base=8712), _P("YARD", 6001, flag_base=8776)])
+    new = _stamp([_P("LIFT", 6000, flag_base=9000), _was("COURT", 6001, "YARD", flag_base=9064)], context="journey")
     d = stamp.diff(old, new)
     assert d.moved_flags and d.renamed and not d.blocking
 

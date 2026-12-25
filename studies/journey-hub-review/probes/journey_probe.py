@@ -87,13 +87,13 @@ def fake_game(where: Path) -> Path:
 def stand_in_builds(*, rooms=True):
     """Swap only the byte-producing builds: a room's script and dialogue say whose they are. ``rooms=False``: the
     campaigns build for real, only the hub (whose camera comes from the game) is a stand-in."""
-    def build_campaign(campaign_path, out=None, *, text_block_base=None, **_):
+    def build_campaign(campaign_path, out=None, *, own_text_blocks=False, **_):
         campaign_path, out = Path(campaign_path), Path(out)
         plan = C.load_campaign(campaign_path)
         shutil.rmtree(out, ignore_errors=True)
         projs = [real_load(campaign_path.parent / m.toml_rel) for m in plan.members]
-        if text_block_base:
-            C._remap_text_blocks(projs, text_block_base)                   # the kit's own window assignment
+        if own_text_blocks:
+            C._own_text_blocks(projs)                                      # the kit's own rule
         lay, lines = ModLayout(out), []
         for m, p in zip(plan.members, projs):
             f = p.raw["field"]
