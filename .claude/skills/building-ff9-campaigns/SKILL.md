@@ -62,6 +62,9 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
   `journeys.toml` is only `campaigns = [...]` and `save = N`, its number in a player's save (next section).
 - **Ways home** (`to = "hub"` / `"end"`, `warp`, `then_warp`, the *Go home* row at a `[[savepoint]]`) open
   only for a player who picked the story in the hub. A `~` warp into the story is not that.
+- **`requires_flag = "<story id>.finished"`** works on anything that a flag can gate, in the hub and in the stories. Only the
+  hub sets it. No shared `[[flag]]` for that.
+- **`original_game = true`** in a `[journey_menu]` or on a `[[choice]]` row starts the original game. Never a bare `warp = 50`.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
   flags, and a save has one set of them.
 - The save record is `ff9mapkit/home.py`; `tests/_playthrough.py` plays whole hubs without the game. In

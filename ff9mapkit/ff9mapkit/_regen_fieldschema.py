@@ -473,6 +473,7 @@ pos = [-600, -1200]
 
 [journey_menu]
 npc = "Keeper"
+original_game = true
 
 [[choice]]
 npc = "Asker"

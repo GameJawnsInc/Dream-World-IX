@@ -178,6 +178,7 @@ def test_a_new_hub_is_two_files(tmp_path):
                             "hide_area_title": True}
     assert raw["camera"]["borrow"] == "camera.bgx" and _places(room) == ([0, 0], [300, 0])
     assert raw["npc"][0]["model"] == hub.STILTZKIN_MODEL and raw["journey_menu"] == {"npc": raw["npc"][0]["name"]}
+    assert "\n# original_game = true " in room.read_text(encoding="utf-8")
 
 
 def test_a_new_hub_never_writes_over_a_file(tmp_path):

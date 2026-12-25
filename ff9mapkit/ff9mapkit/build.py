@@ -421,6 +421,7 @@ class FieldProject:
     block: int | None = None
     # Story flags that rooms outside this one set: for the check that a flag which something here waits for is set at all.
     external_settable: frozenset = frozenset()
+    ask_settable: object = None  # ... and a function that gives those of a hub, which reads every room of its stories
     was: tuple = ()              # what the room was called before (campaign.Member.was)
 
     def take_flags(self, plan, starts) -> None:
@@ -470,7 +471,7 @@ class FieldProject:
                 project.was = project.member.was
                 names = {**project.member.flag_names, **names}
             elif hub_names := _journey.hub_flag_names(p):
-                project.external_settable = frozenset(hub_names.values())
+                project.ask_settable = lambda: _journey.hub_settable(p)
                 names = {**hub_names, **names}
         # [journey_menu] and `journey` rows -> [[choice]] (hometoml): before the names below, since such a menu may
         # be gated by one like any other
@@ -4335,7 +4336,10 @@ def _lint_logic(project: FieldProject) -> list[str]:
         for oi, o in enumerate(ch.get("options", [])):
             if "requires_flag" in o:
                 explicit.add(int(o["requires_flag"]))
-                need_set.append((int(o["requires_flag"]), f"choice #{c} option {oi}"))
+                story = _hometoml.story_of(o, project)     # (its row stands there twice: with the finished mark and without)
+                who = f"choice #{c}, the row of journey {story.id!r}" if story else f"choice #{c} option {oi}"
+                if (int(o["requires_flag"]), who) not in need_set:
+                    need_set.append((int(o["requires_flag"]), who))
     for k, h in enumerate(raw.get("on_entry", [])):    # an on_entry beat gated on a flag being SET
         if isinstance(h, dict) and isinstance(h.get("requires_flag"), int):
             explicit.add(int(h["requires_flag"]))
@@ -4369,6 +4373,8 @@ def _lint_logic(project: FieldProject) -> list[str]:
     out.extend(_lint_mechanism_flags(raw))
     if project.member is not None and any(flag not in settable for flag, _who in need_set):
         settable |= project.member.settable                # a room that is checked by itself: read the others now
+    if project.ask_settable is not None and any(flag not in settable for flag, _who in need_set):
+        settable |= project.ask_settable()
     for flag, who in need_set:
         if flag not in settable:
             out.append(f"{who} requires flag {flag}, but nothing here sets it -- it can never appear/fire. "
@@ -8737,8 +8743,9 @@ def _menu_body(project: FieldProject, ch: dict, ct: dict, *, who: str, npc_slots
     for oi, o in enumerate(rows):
         if _hometoml.STORY in o:
             story, windows = stories[o[_hometoml.STORY]]
-            bodies.append(_home.pick_body(story, windows, ct["stories"][story.number], window=window, flags=flags,
-                                          actor=uid, before=acts.get("pre_warp", b"")))
+            opens = windows, ct["stories"][o[_hometoml.STORY]]
+            look = {"window": window, "flags": flags, "actor": uid, "before": acts.get("pre_warp", b"")}
+            bodies.append(_home.pick_body(story, *opens, **look) if story else _home.original_body(*opens, **look))
         else:
             bodies.append(_choice.option_body(o, replies.get(oi), **acts))
     setup, _ = _choice.pre_choose(ch)
@@ -8752,14 +8759,16 @@ def _menu_body(project: FieldProject, ch: dict, ct: dict, *, who: str, npc_slots
 
 def _story_windows(project: FieldProject, ch: dict) -> dict:
     """``{number: (Story, {name: window})}`` of the stories on a ``[[choice]]``: the windows a pick opens, each written
-    like a ``[[choice]]`` (:func:`ff9mapkit.home.pick_windows`) and dressed like the menu it is opened from."""
+    like a ``[[choice]]`` (:func:`ff9mapkit.home.pick_windows`) and dressed like the menu it is opened from. 0 is the
+    original game, and its Story None."""
     numbers = dict.fromkeys(o[_hometoml.STORY] for o in ch.get("options", []) if _hometoml.STORY in o)
     if not numbers:
         return {}
     look = {k: ch[k] for k in ("speaker", "tail", "style", "window_pos", "box", "instant") if k in ch}
-    stories = {s.number: s for s in project.home.stories}
-    return {n: (stories[n], {name: {**look, **win} for name, win in
-                             _home.pick_windows(stories[n], project.home.texts).items()}) for n in numbers}
+    stories = {s.number: s for s in project.home.stories} if any(numbers) else {}
+    says = _hometoml.words(project.home)
+    return {n: (stories.get(n), {name: {**look, **win} for name, win in (
+        _home.pick_windows(stories[n], says) if n else _home.original_windows(says)).items()}) for n in numbers}
 
 
 def _apply_party(project: FieldProject, eb: bytes, warnings: list | None = None) -> bytes:

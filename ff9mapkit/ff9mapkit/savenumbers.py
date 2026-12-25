@@ -572,7 +572,7 @@ def _hub_room(man, out: Change) -> None:
     if man.hub_room is None or man.hub_wrong:
         return
     try:
-        _loose_room(man.hub_room, journey.manifest_flag_names(man), man.hub["room"], out)
+        _loose_room(man.hub_room, journey.room_flag_names(man), man.hub["room"], out)
     except _campaign._ROOM_ERRORS as e:
         out.says.append(f"{man.hub['room']} can't be read ({e}), so nothing in it gets a number.")
 

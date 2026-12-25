@@ -7,6 +7,7 @@
     prompt   = "Kupo! Which journey will you take?"
     stay     = "Stay here, kupo..."       # the last row
     journeys = ["highgale", "village"]    # only these, in this order; without it, every row of the journeys.toml
+    original_game = true                  # and a row that starts the original game (:func:`ff9mapkit.home.original_body`)
 
 It becomes a ``[[choice]]``. An author who wants other rows among them writes that ``[[choice]]`` by hand, where a row
 ``journey = "highgale"`` stands for the story: its text is the story's name unless the row has another, and the pick
@@ -40,6 +41,7 @@ from .content import choice as _choice, cutscene as _cutscene
 MENU = "journey_menu"
 ROW = "journey"                      # on a [[choice]] option: the id of a journey
 STORY = "_story"                     # ... and what the build reads in its place: the story's number
+ORIGINAL = "original_game"           # on an option and on a menu: true = a row for the original game. The build reads STORY = 0
 ERRORS, NOTES = "_home_error", "_home_note"
 SOURCE = "_written_as"               # on a [[choice]] that was something else in the file: what the author calls it
 HUB, END = "hub", "end"              # what an exit's destination can be instead of a field id
@@ -85,9 +87,20 @@ def named(raw: dict) -> list:
     return listed + [o[ROW] for ch in _choices(raw) for o in _options(ch) if ROW in o]
 
 
+def _original(raw: dict) -> bool:
+    """Whether a ``[[choice]]`` of a room says ``original_game``, as its file is written."""
+    return any(ORIGINAL in o for ch in _choices(raw) for o in _options(ch))
+
+
 def offers_stories(raw: dict) -> bool:
-    """Whether a menu of this (loaded) room has a story on it."""
+    """Whether a menu of this (loaded) room has a story on it, or the original game."""
     return any(STORY in o for ch in _choices(raw) for o in _options(ch))
+
+
+def story_of(option: dict, project):
+    """The :class:`ff9mapkit.home.Story` that a row of a (loaded) menu begins, or None."""
+    place = project.home if STORY in option else None
+    return next((s for s in place.stories if s.number == option[STORY]), None) if place else None
 
 
 def as_written(raw: dict, message: str) -> str:
@@ -103,14 +116,15 @@ def desugar(raw: dict, ask) -> None:
     """Rewrite ``raw`` in place. ``ask()`` gives the room's :class:`ff9mapkit.home.Place` or None; that reads other
     files, so it is only asked by a room that says something about journeys."""
     written, exits, bad, notes = menus(raw), ways_home(raw), [], []
-    if any(ROW in o for o in _options(raw.get("ate"))):
-        bad.append("[ate]: a row can't have `journey`. The journeys are picked from a [journey_menu] or a [[choice]].")
-    if exits or offers(raw):
+    for key in (ROW, ORIGINAL):
+        if any(key in o for o in _options(raw.get("ate"))):
+            bad.append(f"[ate]: a row can't have `{key}`. The journeys are picked from a [journey_menu] or a [[choice]].")
+    if exits or offers(raw) or _original(raw):
         try:
             place, unread = ask(), ""
         except ValueError as e:                          # the journeys.toml says something that can't be
             place, unread = None, str(e)
-        if offers(raw):
+        if offers(raw) or _original(raw):
             _write_menus(raw, written, place, unread, bad, notes)
         if exits:
             _lead_home(raw, exits, place, unread, bad, notes)
@@ -120,23 +134,28 @@ def desugar(raw: dict, ask) -> None:
 
 
 def _write_menus(raw: dict, written: list, place, unread: str, bad: list, notes: list) -> None:
-    wrong = unread or _wrong_room(place)
+    wrong = (unread or _wrong_room(place)) if offers(raw) else ""
     if wrong:
         bad.append(f"{'[journey_menu]' if written else 'a [[choice]] row with `journey`'}: {wrong}")
         place = None
+    elif place is not None and place.story is not None:
+        bad.append(f"a [[choice]] row with `{ORIGINAL}`: this room is in the story {place.story.id!r}, and the original game "
+                   f"would run as a part of it. Offer it in the hub.")
     for m in written if place else ():
         who = _name(m, written)
         rows = _listed(m, place, who, bad, notes)
         if not rows:                                     # it has said why
             continue
         ch = {k: m[k] for k in _CHOICE_KEYS if k in m}
+        if ORIGINAL in m:
+            rows.append({ORIGINAL: m[ORIGINAL]})
         ch.update(prompt=m.get("prompt", place.texts["prompt"]),
                   options=[*rows, {"text": m.get("stay", place.texts["stay"])}], **{SOURCE: who})
         if ch.get("trigger") == "walk":                  # it opens again at the next visit, or nobody could come back
             ch.setdefault("once", False)
         raw.setdefault("choice", []).append(ch)
     for c, ch in enumerate(_choices(raw)):
-        if any(ROW in o for o in _options(ch)):
+        if any(ROW in o or ORIGINAL in o for o in _options(ch)):
             _expand(ch, place, ch.get(SOURCE) or f"[[choice]] #{c}", bad, notes)
 
 
@@ -185,7 +204,8 @@ def _expand(ch: dict, place, who: str, bad: list, notes: list) -> None:
     rows, at = [], []                                    # at[i] = where the author's row i went
     for i, o in enumerate(options):
         at.append(len(rows))
-        rows += _rows_of(o, i, place, who, pairs, bad) if isinstance(o, dict) and ROW in o else [o]
+        rows += (_rows_of(o, i, place, who, pairs, bad) if isinstance(o, dict) and ROW in o else
+                 _original_row(o, i, place, who, bad) if isinstance(o, dict) and ORIGINAL in o else [o])
     if isinstance(ch.get("cancel"), int) and 0 <= ch["cancel"] < len(at):
         ch["cancel"] = at[ch["cancel"]]
     if ch.get("default"):
@@ -196,6 +216,26 @@ def _expand(ch: dict, place, who: str, bad: list, notes: list) -> None:
                      f"a second row of each story. So this one doesn't show which stories are finished. Split it: two "
                      f"[[journey_menu]] with a `journeys` list each.")
     ch["options"] = rows
+
+
+def _original_row(o: dict, i: int, place, who: str, bad: list) -> list:
+    """The row that stands for ``original_game = true``; none in a ``[journey_menu]`` that says false."""
+    if not isinstance(o[ORIGINAL], bool):
+        bad.append(f"{who}: {ORIGINAL} must be true or false (got {o[ORIGINAL]!r}). What the row says is its `text`, or "
+                   f"{ORIGINAL} in the [hub] words of the journeys.toml.")
+    extra = sorted(k for k in o if k not in (ORIGINAL, "text", *_GATE_KEYS))
+    if extra:
+        bad.append(f"{who} option {i}: a row with `{ORIGINAL}` can't also have {', '.join(extra)}. It asks the player, and "
+                   f"starts the original game.")
+    if o[ORIGINAL] is False:
+        return [{k: v for k, v in o.items() if k != ORIGINAL}] if len(o) > 1 else []
+    text = o.get("text") or words(place)[ORIGINAL]
+    return [{"text": str(text), STORY: 0, **{k: o[k] for k in _GATE_KEYS if k in o}}]
+
+
+def words(place) -> dict:
+    """What the player reads that no author wrote: the hub's (:data:`ff9mapkit.home.WORDS`), in a room without one the kit's."""
+    return {**_home.WORDS, **(place.texts if place is not None else {})}
 
 
 def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
@@ -270,7 +310,10 @@ def places_out(raw: dict) -> list:
     world = {"door": [gw for gw in _rows(raw, "gateway") if place_said(gw.get("to")) == _PLACES[WORLDMAP]],
              "menu": [o for ch in _choices(raw) for o in _options(ch) if WORLDMAP in o] + _rows(raw, "ferry"),
              "ladder": [la for la in _rows(raw, "ladder") if la.get("top_action") == WORLDMAP]}
-    return list(dict.fromkeys(out + [(what, _PLACES[WORLDMAP]) for what, rows in world.items() if rows]))
+    out += [(what, _PLACES[WORLDMAP]) for what, rows in world.items() if rows]
+    if any(row.get(ORIGINAL) is True for row in (*menus(raw), *(o for ch in _choices(raw) for o in _options(ch)))):
+        out.append(("menu", "the original game"))
+    return list(dict.fromkeys(out))
 
 
 def ways_home(raw: dict) -> list:

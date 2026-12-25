@@ -123,7 +123,7 @@ def stand_in_builds(*, rooms=True):
     C.build_campaign, B.build_mod = build_campaign if rooms else C.build_campaign, build_mod
     N.wire_from_stock = lambda *a, **k: {"ok": True, "revert": None}
     J.generate_hub = lambda *a, **k: {"spec": SimpleNamespace(camera="camera_hub.bgx"), "path": Path("hub.field.toml"),
-                                      "home": None, "flag_names": {}, "said": []}
+                                      "home": None, "flag_names": {}, "sets": frozenset(), "said": []}
     D._install_hub = lambda *a, **k: None
     B.FieldProject.load = staticmethod(lambda p, *a, **k: hub if Path(p).name == "hub.field.toml" else real_load(p, *a, **k))
     try:

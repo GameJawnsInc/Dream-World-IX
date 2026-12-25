@@ -488,11 +488,30 @@ def test_the_menu_has_a_row_and_a_form(win, root):
     assert win.open_field(root / ROOM)
     assert '1 NPC' in win.insp_body.text() and '>journey menu</a>' in win.insp_body.text()
     _menu_row(win)
-    assert win._save_ctx["mounted"] == {"npc": "Stiltzkin", "prompt": "", "stay": "", "journeys": ""}
+    assert win._save_ctx["mounted"] == {"npc": "Stiltzkin", "prompt": "", "stay": "", "journeys": "", "original_game": False}
     assert "asked by talking to" in win.insp_body.text() and ">Stiltzkin</a>" in win.insp_body.text()
     assert "offers every journey of the journeys.toml" in win.insp_body.text()
     _type(win, prompt="Where to,\nkupo?", journeys="sky")
     assert _read(root / ROOM)["journey_menu"] == {"npc": "Stiltzkin", "prompt": "Where to,\nkupo?", "journeys": ["sky"]}
+    _type(win, original_game=True)
+    _menu_row(win)
+    assert _read(root / ROOM)["journey_menu"]["original_game"] is True and "the original game" in win.insp_body.text()
+
+
+def test_the_flag_picker_has_the_ends_of_the_stories(win, root):
+    """In the hub's room, in the hub, and in a room of a story: "lamp.finished" can stand wherever something waits for a flag."""
+    from ff9mapkit import home
+
+    def there():
+        return {f["name"]: f["index"] for f in win._flag_pick_context().flags if f["name"].endswith(".finished")}
+    _aerie(root)                                                          # with its card
+    p = _a_room(win, root, '\n[[journey]]\ncampaigns = ["aerie"]\n' + CARD)
+    want = {"aerie.finished": home.Record(1).done, "village.finished": home.Record(2).done}
+    assert there() == want
+    assert win.open_field(root / ROOM) and there() == want
+    assert win.open_campaign(p.parent / "village" / "campaign.toml") and there() == want
+    p.unlink()
+    assert win.open_campaign(root / "village" / "campaign.toml") and there() == {}
 
 
 def test_one_menu_with_two_brackets_has_the_same_form(win, root):

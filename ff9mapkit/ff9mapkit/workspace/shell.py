@@ -11243,19 +11243,29 @@ class Workspace(QMainWindow):
                 out.setdefault(idx, str(f.get("name")))
         return out
 
+    def _story_ends(self) -> list:
+        """``[{name, index}]`` of the flags that say whether a story of the hub is finished
+        (:func:`ff9mapkit.journey.story_flag_names`): for the open hub, else for the campaign or the single field."""
+        from .. import journey as J
+        doc = self._safe_doc(self._loose) if self._loose is not None else None
+        near = Path(doc.path).resolve().parent if doc is not None else getattr(self.plan, "root", None)
+        found = J.story_flag_names(self.manifest) if self.manifest is not None else J.story_names_near(near)
+        return [{"name": name, "index": bit} for name, bit in found.items()]
+
     def _flag_pick_context(self):
         """A picker context whose ``.flags`` covers the WHOLE flag hierarchy in scope: the OPEN FIELD's own
         ``[[flag]]`` defs + the open campaign's shared flags + the open journey's GLOBAL flags
-        (``self.manifest.flags``, set in journey mode where ``self.plan`` is None), deduped by name. ``.members``
-        from the campaign. Duck-typed for ``infohub.browse`` so the flag Browse lists everything a field can
-        legitimately gate on, not just one tier."""
+        (``self.manifest.flags``, set in journey mode where ``self.plan`` is None) + whether a story of the hub is
+        finished (``lamp.finished``), deduped by name. ``.members`` from the campaign. Duck-typed for
+        ``infohub.browse`` so the flag Browse lists everything a field can legitimately gate on, not just one tier."""
         from types import SimpleNamespace
         flags, seen = [], set()
         member = (self._save_ctx or {}).get("member")
         doc = self._safe_doc(member) if member else None
         for src in (((doc.data.get("flag") if doc else None) or []),     # field-local
                     (getattr(self.plan, "flags", None) or []),            # campaign-shared
-                    (getattr(self.manifest, "flags", None) or [])):       # journey-global (whole game)
+                    (getattr(self.manifest, "flags", None) or []),        # journey-global (whole game)
+                    self._story_ends()):
             for f in src:
                 nm = f.get("name") if isinstance(f, dict) else None
                 if nm and nm not in seen:
@@ -14311,8 +14321,9 @@ class Workspace(QMainWindow):
             for k, b in enumerate(blocks):
                 which = b.get("journeys")
                 which = ", ".join(map(str, which)) if isinstance(which, list) and which else "every journey of the journeys.toml"
+                which += " and the original game" if b.get("original_game") is True else ""
                 out.append(f"{f'menu #{k} ' if len(blocks) > 1 else ''}offers {_esc(which)}")
-                out += [self._muted(f"{_esc(n)}: {_esc(_snip(v))}") for n, v in b.items() if n != "journeys"]
+                out += [self._muted(f"{_esc(n)}: {_esc(_snip(v))}") for n, v in b.items() if n not in ("journeys", "original_game")]
             return out
         if key == "player" and isinstance(data, dict):
             return self._player_lines(data, member)

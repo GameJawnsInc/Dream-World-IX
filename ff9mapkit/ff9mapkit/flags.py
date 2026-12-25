@@ -1006,10 +1006,16 @@ def collect_safe_flag_indices(raw: dict) -> set:
     return out
 
 
-def resolve(value, name_map: dict) -> int:
+STORY_FINISHED = ".finished"         # behind the id of a story of the hub: a flag that says whether it has been finished
+
+
+def resolve(value, name_map: dict, *, sets: bool = False) -> int:
     """Resolve a flag reference (an int, a digit-string, or a registered name) to its index. An int /
     digit-string passes through unchanged; a name is looked up case/spacing-insensitively in ``name_map``
-    (the project's ``[[flag]]`` defs). Raises ValueError (with near-miss hints) on an unknown name."""
+    (the project's ``[[flag]]`` defs). Raises ValueError (with near-miss hints) on an unknown name.
+
+    ``name_map`` may also have ``"<story>.finished"`` (:func:`ff9mapkit.journey.story_flag_names`), a flag that the hub
+    keeps: it can be a condition. ``sets`` = the reference is there to set the flag, or to remember something in it."""
     if isinstance(value, bool):
         raise ValueError("a flag reference cannot be a boolean")
     if isinstance(value, int):
@@ -1020,10 +1026,26 @@ def resolve(value, name_map: dict) -> int:
     key = _norm(s)
     if key in name_map:
         return name_map[key]
+    if s.casefold().endswith(STORY_FINISHED):
+        return _story_finished(s, name_map, sets)
     hints = difflib.get_close_matches(key, list(name_map), n=5, cutoff=0.4)
     extra = (f" Did you mean: {', '.join(hints)}?" if hints
              else " Define it in a [[flag]] table (name + index).")
     raise ValueError(f"unknown flag name {value!r}.{extra}")
+
+
+def _story_finished(name: str, name_map: dict, sets: bool) -> int:
+    """The flag that ``"<story>.finished"`` stands for. A name of it has a dot, which no other name in the map has."""
+    if sets:
+        raise ValueError(f"{name!r} can only be waited for. The hub sets it when the player comes home by an exit that says "
+                         f"\"end\", for example then_warp = \"end\" in the last scene of that story.")
+    if name.casefold() in name_map:
+        return name_map[name.casefold()]
+    ids = [k.removesuffix(STORY_FINISHED) for k in name_map if k.endswith(STORY_FINISHED)]
+    raise ValueError(f"unknown flag name {name!r}: " + (
+        f"the hub has no story {name[:-len(STORY_FINISHED)]!r}. It has {', '.join(map(repr, ids))}." if ids else
+        "it means a story of a hub, and there is no journeys.toml with stories beside this room's campaign, or one or two "
+        "folders up."))
 
 
 def _resolve_flag_dicts(lst, name_map: dict):
@@ -1033,17 +1055,17 @@ def _resolve_flag_dicts(lst, name_map: dict):
     if isinstance(lst, list):
         for p in lst:
             if isinstance(p, dict) and "flag" in p:
-                p["flag"] = resolve(p["flag"], name_map)
+                p["flag"] = resolve(p["flag"], name_map, sets=True)
 
 
 def _resolve_item(item: dict, name_map: dict):
     """Rewrite a content item's flag fields (names -> ints) in place, recursing into options/steps."""
     for k in _FLAG_INDEX_KEYS:
         if k in item:
-            item[k] = resolve(item[k], name_map)
+            item[k] = resolve(item[k], name_map, sets=k == "flag")
     for k in _FLAG_PAIR_KEYS:
         if k in item and isinstance(item[k], list) and item[k]:
-            item[k] = [resolve(item[k][0], name_map)] + list(item[k][1:])
+            item[k] = [resolve(item[k][0], name_map, sets=True)] + list(item[k][1:])
     _resolve_flag_dicts(item.get("set_flags"), name_map)   # gateway on-exit advance (write-side story flags)
     for sub in ("options", "steps"):
         if isinstance(item.get(sub), list):

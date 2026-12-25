@@ -8,6 +8,7 @@ story has a RECORD of :data:`RECORD_SIZE` bytes in the save:
 offset what                         written by
 ====== ============================ ==========================================================================
 0      bit 0 under way, 1 finished  the first room (a start), the hub (an ending)
+0      bit 2: finished, for others  the hub, at every visit (:attr:`Record.done`)
 1      whose record it is           the first room (a start)
 2      the room the player is in    every room of the story, on every entry
 4      the entrance they came by    the same
@@ -105,6 +106,13 @@ class Record:
     def finished(self) -> int:
         """Story flag: the player has seen its ending. Starting over leaves it set."""
         return self.base * 8 + 1
+
+    @property
+    def done(self) -> int:
+        """Story flag: ``finished``, as the hub that the player was in last reads it. The flag above may be about another
+        hub's story of this number, and whoever reads it has to ask that too (:func:`says`). This one is the answer, so a
+        room can wait for it like for any story flag: ``requires_flag = "<id>.finished"``."""
+        return self.base * 8 + 2
 
     @property
     def whose(self) -> int:
@@ -314,12 +322,14 @@ def _in(rec: Record) -> bytes:
     return _region.cond_cmp(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
 
 
+def _says(rec: Record, flag: int) -> str:
+    whose = f"Global.Byte[{rec.whose}]"
+    return f"Global.Bit[{flag}] {whose} const({rec.mark}) B_EQ {whose} const(0) B_EQ B_OROR B_ANDAND"
+
+
 def says(rec: Record, flag: int, on: bool = True) -> bytes:
     """The condition: the record is this story's, and ``flag`` of it is set. ``on`` False = the reverse."""
-    whose = f"Global.Byte[{rec.whose}]"
-    return bytes([_region.EXPR_OP]) + _exprasm.assemble(
-        f"Global.Bit[{flag}] {whose} const({rec.mark}) B_EQ {whose} const(0) B_EQ B_OROR B_ANDAND"
-        + ("" if on else " B_NOT") + " B_EXPR_END")
+    return bytes([_region.EXPR_OP]) + _exprasm.assemble(_says(rec, flag) + ("" if on else " B_NOT") + " B_EXPR_END")
 
 
 def _begun(rec: Record) -> bytes:
@@ -385,7 +395,10 @@ def arrival_body(stories) -> bytes:
     """The very top of the hub's Main_Init: put away the story the player comes from, whichever way they came (a door, a
     save point, its ending, a warp of the debug menu), and be who they were at home. The same goes into every room that
     offers the stories. A save that has been here starts its stories here, so a first room it reaches in another way
-    applies no card any more (:func:`room_body`): that way has said how it starts."""
+    applies no card any more (:func:`room_body`): that way has said how it starts.
+
+    Last, which stories are finished, for everything here and in the stories that waits for that (:attr:`Record.done`). It
+    can't change before the next visit: a story ends by coming here."""
     ended = _region.cond_cmp(_region.GLOB_INT16, _region.FIELD_ENTRANCE_IDX, END_ENTRANCE, ">=")
     out = b""
     for s in stories:
@@ -395,7 +408,8 @@ def arrival_body(stories) -> bytes:
     return (out + _region.if_block(ended, _set(entrance, entrance, f"const({END_ENTRANCE})", "B_MINUS"))
             + _region.if_block(_region.cond_truthy(_region.GLOB_BOOL, AWAY_FLAG),
                                give_back_body(HOME) + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0))
-            + _region.set_var(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG, 1))
+            + _region.set_var(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG, 1)
+            + b"".join(_set(f"Global.Bit[{s.record.done}]", _says(s.record, s.record.finished)) for s in stories))
 
 
 def _fade_out() -> bytes:
@@ -459,6 +473,33 @@ def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, f
                            ask("continue", [continue_body(story, before), *again, b""]), first_time)
 
 
+# ---------------------------------------------------------------- the original game
+#: Where the original game begins, once its opening film has played: a New Game goes to field 70, which shows the film and
+#: leads here by entrance 0. A New Game that leads to a hub has shown it already.
+ORIGINAL_ROOM = 50
+
+
+def original_body(windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None, before: bytes = b"") -> bytes:
+    """What the hub's menu does when the player picks the original game: ask, for nothing there leads back here, and start it
+    as a New Game does: with its story flags clear, at story 0, with Zidane alone. The stories keep their places in the save.
+    ``windows`` = :func:`original_windows`, the rest as in :func:`pick_body`."""
+    go = f"Map.Bit[{_party.PARTY_SCRATCH}]"
+
+    def ask(name):
+        return ask_body(windows[name], text_ids[name], [_set(go, "const(1)"), b""], window=window, flags=flags, actor=actor)
+    start = (before + _fade_out() + clear_body(Clears((GAME_FLAGS,))) + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0)
+             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0) + card_body(Card()) + _event.warp(ORIGINAL_ROOM, 0))
+    return (_set(go, "const(0)")
+            + _region.if_else(_region.cond_truthy(_region.GLOB_UINT16, _startup.SCENARIO_BYTE), ask("again"), ask("begin"))
+            + _region.if_block(_region.cond_truthy(_region.MAP_BOOL, _party.PARTY_SCRATCH), start))
+
+
+def original_windows(words: dict) -> dict:
+    """The windows :func:`original_body` opens, by name: one of the two, the second in a save that has a normal game in it."""
+    return {"begin": _window(words["original"], words["begin"], words["not_now"]),
+            "again": _window(words["original_again"], words["begin_anyway"], words["not_now"], default=1)}
+
+
 # ---------------------------------------------------------------- the way home from a save point
 def leave_body(place: Place, windows: dict, text_ids: dict, *, before: bytes = b"", **ask) -> bytes:
     """The save point's row: ask, then go home. The hub puts the story away. ``before`` as in :func:`begin_body`."""
@@ -481,6 +522,9 @@ WORDS = {
                 "is lost.",
     "begin_anyway": "Begin anyway",
     "finished": " (finished)",
+    "original_game": "The original game",
+    "original": "This starts the original game.\nNothing there leads back here.",
+    "original_again": "This starts the original game anew.\nYour progress in it is lost,\nand nothing there leads back here.",
     "home": "Go home",
     "leave": "Go home now? You can come back to this place.",
     "leave_fresh": "Go home now? This story starts from the beginning next time.",

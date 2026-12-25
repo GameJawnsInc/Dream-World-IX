@@ -343,6 +343,8 @@ JOURNEY_MENU_SPEC = [
     Field("stay", "Last row", STR, "the row for a player who wants none of them (blank = the hub's usual words)"),
     Field("journeys", "Only these journeys", STRLIST, "their ids, in the order of the menu (blank = every journey of the "
           "journeys.toml)"),
+    Field("original_game", "The original game too", BOOL, "a row that starts the original game from its beginning, after "
+          "asking the player: nothing there leads back to the hub", default=False),
 ]
 MUSIC_SPEC = [
     Field("song", "Field BGM song id", OPTINT, "an existing game song, e.g. 9 = Vivi's Theme; blank = no "
@@ -1563,7 +1565,8 @@ def option_leads(o: dict):
 def option_summary(o: dict) -> str:
     """One-line label for an option row, e.g. ``Yes  [reply, item, -100g, flag 8001]`` or ``Go home  [to the hub]``."""
     from .. import hometoml as _hometoml                # lazy: this module stays import-light
-    txt = o.get("text") or (f"the story {o['journey']!r}" if o.get("journey") else "(no text)")
+    txt = o.get("text") or (f"the story {o['journey']!r}" if o.get("journey") else
+                            "the original game" if o.get("original_game") is True else "(no text)")
     tags = []
     if o.get("reply"):
         tags.append("reply")
@@ -1578,4 +1581,6 @@ def option_summary(o: dict) -> str:
         tags.append(f"to {_hometoml.place_said(leads) or f'field {leads}'}")
     if o.get("journey") and o.get("text"):
         tags.append(f"the story {o['journey']!r}")
+    if o.get("original_game") is True and o.get("text"):
+        tags.append("the original game")
     return txt + (f"  [{', '.join(tags)}]" if tags else "")

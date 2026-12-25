@@ -4,7 +4,7 @@
     python studies/journey-hub-review/probes/hub_growth.py update      # one part
 
 The numbers that a save depends on: room, grows, fills, update, event, clone, chests. The player: wipe, foreign, authors,
-cards, apart. What the hub can say and check: finished, unsaid. What a story brings along: battle, songs.
+cards, apart. What the hub can say and check: finished, original, unsaid. What a story brings along: battle, songs.
 
 Two kinds of project are measured where it matters. "Older files": no row says a number, and the kit works them out from the
 places of the rows. "Numbers in the rows": `flags = N` in a [[field]] and `save = N` in a [[journey]], which the kit writes
@@ -622,6 +622,29 @@ def finished(root: Path) -> None:
         path = hub(root / str(k), [("lamp", 2), ("rain", 1)], menu=text)
         errors, _warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
         print(f"{what}: {errors[0].splitlines()[-1].strip()[-120:] if errors else 'accepted'}")
+    rooms, _flags = built(hub(root / "play", [("lamp", 2), ("rain", 1)], menu=tries['a story of the menu, requires_flag = '
+                                                                                   '"lamp.finished"']))
+    game = _playthrough.Built(*rooms).enter(HUB_ID, 0)
+    print(f"The menu at first:            {game.talk('Stay').shown[-1][1]}")
+    print(f"... home from the lamp:       {game.talk('Lamp').enter(HUB_ID, 0).talk('Stay').shown[-1][1]}")
+    print(f"... and once it is finished:  {game.talk('Lamp', 'Continue').enter(HUB_ID, home.END_ENTRANCE).talk('Stay').shown[-1][1]}")
+
+
+def original(root: Path) -> None:
+    """Can the hub offer the original game, and what does it find in the save?"""
+    path = hub(root, [("lamp", 2), ("rain", 1)], menu='\n[[npc]]\nname = "keeper"\nmodel = 220\npos = [0, -400]\n'
+                                                      '\n[journey_menu]\nnpc = "keeper"\noriginal_game = true\n')
+    rooms, _flags = built(path)
+    game = _playthrough.Built(*rooms).enter(HUB_ID, 0)
+    game.rooms[home.ORIGINAL_ROOM] = b"\x04"                                  # the room itself is the game's: not here
+    lo, hi = home.GAME_FLAGS
+    for i in range(lo, hi + 1, 7):                                            # what a slice, or an earlier game, may have left
+        game[f"Global.Bit[{i}]"] = 1
+    game.talk("Lamp").enter(HUB_ID, 0).talk(home.WORDS["original_game"], home.WORDS["begin"])
+    print(f"The row asks: {game.shown[-1]}")
+    print(f"The player is in field {game.at} by entrance {game['Global.Int16[2]']}, at story {game['Global.UInt16[0]']}, with "
+          f"{game.party} (0 is Zidane). Of the game's {hi + 1 - lo} story flags {sum(game.flags(*range(lo, hi + 1)))} are set.")
+    print(f"Back in the hub the lamp can go on: {'Continue' in game.enter(HUB_ID, 0).talk('Lamp', 'Not now').shown[-1][1]}")
 
 
 def unsaid(root: Path) -> None:
@@ -643,8 +666,10 @@ def unsaid(root: Path) -> None:
         path = hub(root / str(k), [("lamp", 2), ("rain", 1)], menu=keeper + menu)
         path.write_text(path.read_text(encoding="utf-8") + more, encoding="utf-8")
         errors, warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
-        said = errors + [w for w in warnings if "leads back to the hub" not in w]             # true of every hub made here
+        walked = [w for w in warnings if "walks as him" in w]
+        said = errors + [w for w in warnings if "leads back to the hub" not in w and w not in walked]      # (true of all of these)
         print(f"{what}: {said or 'not a word'}")
+    print(f"a party without the one who is walked: {walked[:1] or 'not a word'}")
     dists, _rooms = release(root / "walk", [("lamp", 1), ("rain", 1)])
     script = EbScript.from_bytes(next(dists[0].rglob("us/EVT_LAMP_0.eb.bytes")).read_bytes())
     entries = [[ins for f in e.funcs for ins in disasm.iter_code(script.data[f.abs_start:f.abs_end], 0, f.abs_end - f.abs_start)]
@@ -655,7 +680,7 @@ def unsaid(root: Path) -> None:
 
 
 PARTS = {f.__name__: f for f in (room, grows, fills, update, event, clone, chests, wipe, foreign, authors, cards, apart,
-                                  finished, unsaid, battle, songs)}
+                                  finished, original, unsaid, battle, songs)}
 
 
 def run(name: str) -> str:

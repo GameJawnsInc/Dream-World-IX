@@ -145,7 +145,8 @@ def test_a_link_row_beside_a_door_can_go(tmp_path):
 def test_a_campaign_checked_on_its_own_knows_its_journey(tmp_path):
     """lint-campaign, build-all, deploy-campaign (the manual steps of a journey deploy) and reid-campaign."""
     door = DOOR.format(6100, 0) + 'requires_flag = "met_vivi"\n'
-    _pair(tmp_path, door, row=ROW + "\n" + JOURNEY_FLAG)
+    meets = '\n[[on_entry]]\nset_flags = [{ flag = "met_vivi", value = 1 }]\n'
+    _pair(tmp_path, door, mouth=meets, row=ROW + "\n" + JOURNEY_FLAG)
     assert _lint_alone(tmp_path, "village") == ([], [])
     assert main(["lint-campaign", str(tmp_path / "village" / "campaign.toml")]) == 0
 

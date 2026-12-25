@@ -905,11 +905,14 @@ def test_lint_resolves_journey_global_gate(tmp_path):
     # (a) WITHOUT the journey-global name (the standalone lint-campaign path) -> the same hard error as a ghost
     errs_no, _ = campaign.lint_campaign(plan, tmp_path)
     assert any("gate_b" in e and "unknown flag name" in e for e in errs_no), errs_no
-    # (b) WITH the journey-global name (exactly what the journey deploy passes) -> resolves cleanly, and is NOT
-    #     flagged "permanently locked" (its producer is a sibling campaign / the [journey.seed], not in THIS one)
-    errs_yes, warns_yes = campaign.lint_campaign(plan, tmp_path, joined=_joined(gate_b=12000))
+    # (b) WITH the journey-global name (exactly what the journey deploy passes) -> resolves cleanly. Its producer may be a
+    #     sibling campaign / the [journey.seed], not in THIS one: "permanently locked" only when none of them sets it
+    joined = _joined(gate_b=12000)
+    errs_yes, warns_yes = campaign.lint_campaign(plan, tmp_path, joined=joined)
     assert not any("gate_b" in e for e in errs_yes), errs_yes
-    assert not any("permanently locked" in w for w in warns_yes), warns_yes
+    assert [w for w in warns_yes if "permanently locked" in w and "'gate_b' (12000) of journeys.toml" in w], warns_yes
+    joined.home.sets = frozenset({12000})
+    assert not any("permanently locked" in w for w in campaign.lint_campaign(plan, tmp_path, joined=joined)[1])
 
 
 def test_lint_safe_band_default_is_clean(tmp_path):

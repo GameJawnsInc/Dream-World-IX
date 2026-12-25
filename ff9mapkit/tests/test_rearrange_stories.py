@@ -151,6 +151,17 @@ def test_what_still_speaks_of_the_story_is_said(tmp_path):
     assert len(rearrange.take_out_story(p, "village").says) == 3                         # the same menu names it; no door
 
 
+def test_what_waits_for_its_end_is_said(tmp_path):
+    _aerie(tmp_path)
+    _campaign(tmp_path, "cave", 6300, ["CAVE"], extra={"CAVE": BODY + DOOR.format(6300, 0) + 'requires_flag = "Aerie.finished"\n'})
+    p = _own_hub(tmp_path, '[[journey]]\ncampaigns = ["aerie"]\n\n[[journey]]\ncampaigns = ["cave"]\n')
+    said = rearrange.take_out_story(p, "aerie").says
+    assert said[0].startswith("cave/CAVE waits for the end of it (aerie.finished). Take that out there too: that room")
+    assert not any("waits for" in s for s in rearrange.take_out_story(p, "cave").says)
+    rearrange.take_out_story(p, "aerie").apply()
+    assert any("the hub has no story 'Aerie'" in e for e in _errors_with_rooms(p))
+
+
 def _errors_with_rooms(path):
     return journey.lint_manifest(journey.load_journeys(path), rooms=True)[0]
 

@@ -867,7 +867,13 @@ def shared_flag_names(plan: CampaignPlan, joined) -> dict:
     """``{name: index}`` of the story flags that every room of the campaign can name: its own ``[[flag]]`` table, and
     that of the journey it is in (``joined``). The campaign's own wins on a clash, which journey lint forbids. Raises
     ``ValueError`` on a malformed table of the campaign."""
-    return {**(joined.flag_names if joined else {}), **collect_flag_defs({"flag": plan.flags})}
+    return {**_names_around(plan, joined), **collect_flag_defs({"flag": plan.flags})}
+
+
+def _names_around(plan: CampaignPlan, joined) -> dict:
+    """The names from outside the campaign: of the ``journeys.toml`` that lists it, or the stories of the one near it."""
+    from .journey import story_names_near
+    return joined.flag_names if joined else story_names_near(plan.root)
 
 
 class MemberOf:
@@ -895,14 +901,46 @@ class MemberOf:
     @cached_property
     def settable(self) -> frozenset:
         """The story flags that some room of the campaign sets, and those the whole journey shares."""
-        out = set(self.joined.flag_names.values()) if self.joined else set()
-        for _i, _m, raw in _member_tomls(self.plan, self.folder):
-            try:
-                resolve_project_flags(raw, self.flag_names)
-            except _ROOM_ERRORS:                           # a name that nothing defines: that room's own check says so
-                continue
-            out |= _member_flags_from_toml(raw)[0]
-        return frozenset(out)
+        return flags_set(self.plan, self.folder, self.flag_names) | frozenset(_names_around(self.plan, self.joined).values())
+
+
+def flags_set(plan: CampaignPlan, manifest_dir, names: dict) -> frozenset:
+    """The story flags that some room of a campaign sets. ``names`` = the flags that its rooms can name."""
+    out: set = set()
+    for _i, _m, raw in _member_tomls(plan, manifest_dir):
+        try:
+            resolve_project_flags(raw, names)
+        except _ROOM_ERRORS:                               # a name that nothing defines: that room's own check says so
+            continue
+        out |= _member_flags_from_toml(raw)[0]
+    return frozenset(out)
+
+
+def waits_for(raw: dict) -> dict:
+    """``{story flag: [who]}``: what in a room is only there, or only goes on, once a flag is SET. Its flag names must be
+    resolved already."""
+    out: dict = {}
+
+    def look(row, who):
+        if isinstance(row, dict):
+            if "journey" in row:
+                who = f"the row of journey {row['journey']!r}"
+            flag = row.get("requires_flag")
+            if isinstance(flag, int) and not isinstance(flag, bool) and row.get("requires_set", True):
+                out.setdefault(flag, []).append(who)
+            for below in row.values():
+                look(below, who)
+        elif isinstance(row, list):
+            for below in row:
+                look(below, who)
+    for section, rows in raw.items():
+        if isinstance(rows, list):
+            for i, row in enumerate(rows):
+                name = row.get("name") if isinstance(row, dict) else None
+                look(row, f"[[{section}]] {name!r}" if name else f"[[{section}]] #{i}")
+        else:
+            look(rows, f"[{section}]")
+    return {flag: list(dict.fromkeys(who)) for flag, who in out.items()}
 
 
 def _flags_of_row(plan: CampaignPlan, i: int) -> tuple:
@@ -1037,7 +1075,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     # field's cutscene/gateway/event sets the flag another field's door reads -- the campaign norm). The
     # member-scoped lint_logic can only see its own writes, so thread the campaign-wide union in; the true
     # dangling-gate check (no member sets it at all) already ran in lint_campaign above.
-    all_produced: set = set(joined.flag_names.values()) if joined else set()     # the journey's: another campaign may
+    all_produced: set = set(_names_around(plan, joined).values())                # the journey's: another campaign may
     for proj in projects:
         prod, _cons = _member_flags_from_toml(proj.raw)
         all_produced |= prod
@@ -1931,7 +1969,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     # cross-CAMPAIGN flag SET by a sibling campaign (or the [journey.seed]); without them the member's
     # `requires_flag = "<journey-global>"` mis-reads as "unknown flag name" and BLOCKS the deploy (the
     # exact lint/build disagreement that broke the journey-global tier). The campaign's own name wins.
-    jglobal = dict(joined.flag_names) if joined else {}         # name -> absolute index
+    jglobal = dict(_names_around(plan, joined))                 # name -> absolute index
     known = {**jglobal, **shared}
 
     if not errors:                                 # (h) cross-field flag dependencies (NAME gates included)
@@ -1952,9 +1990,15 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             for idx in cons:
                 consumers.append((idx, m.name))
         for idx, who in consumers:
-            if idx not in producers and idx not in jglobal_idx:  # a journey-global gate is set cross-campaign
+            if idx in producers:
+                continue
+            if idx not in jglobal_idx:
                 warnings.append(f"member {who}: requires explicit flag {idx}, but no member sets it -- "
                                 f"the gate is permanently locked")
+            elif joined and idx not in joined.sets:   # the journey's own: any room of the file may set it
+                name = next(nm for nm, i in jglobal.items() if i == idx)
+                warnings.append(f"member {who}: requires the flag {name!r} ({idx}) of {joined.where}, but nothing sets it: "
+                                f"no room of its campaigns, and no journey's start -- the gate is permanently locked")
         declared = set(shared.values()) | jglobal_idx
         chest_twice, _first = set(), {}            # a bit two members' CHESTS latch: (h2) names the chests,
         for m in plan.members:                     # which says more than "written by multiple members"

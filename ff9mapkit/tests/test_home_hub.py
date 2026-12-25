@@ -66,7 +66,7 @@ def _play(path, **kw) -> Built:
     _camera(path.parent)
     info = journey.generate_hub(path)
     dist = path.parent / "dist_hub"
-    build.build_mod([build.FieldProject.load(info["path"], home=info["home"])], dist, mod_name="hub")
+    build.build_mod([journey.hub_project(info)], dist, mod_name="hub")
     return Built(*_stories(path), dist, **kw).enter(info["spec"].id, 0)
 
 
@@ -649,8 +649,8 @@ def test_a_flag_of_the_hubs_room_that_is_taken(tmp_path, flag, why):
 
 def test_the_hubs_room_can_name_a_shared_flag_of_its_journeys(tmp_path, monkeypatch):
     """"unknown flag name", said the check of the hub, and its deploy: only the campaigns were given the names. Nor does a
-    check say that nothing sets it: that is for a story to do."""
-    _aerie(tmp_path)
+    check say that nothing sets it when a room of a story does."""
+    _aerie(tmp_path, extra={"HALL": '\n[[on_entry]]\nonce = false\nset_flags = [{ flag = "fair_open" }]\n'})
     clown = '\n[[npc]]\nname = "clown"\nmodel = 220\npos = [300, -400]\nrequires_flag = "fair_open"\n'
     p = _own_hub(tmp_path, ROWS.split("\n\n")[0] + '\n[[flag]]\nname = "fair_open"\nindex = 14000\n',
                  KEEPER.format("keeper", -400) + MENU + clown)

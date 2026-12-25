@@ -29,6 +29,7 @@ from pathlib import Path
 from . import campaign as _campaign
 from . import fsutil, tomlcache, tomltext
 from .campaign import CampaignError
+from .flags import STORY_FINISHED
 from .tomltext import Doc, edited, fmt
 
 
@@ -436,6 +437,9 @@ def take_out_story(journeys_toml, jid: str) -> Change:
     if named := [who for who, raw in rooms if jid in _offered(raw)]:
         out.says.append(f"{_list(named)} name{'s' * (len(named) == 1)} it in a menu. Take it out there too: "
                         f"{'that room' if len(named) == 1 else 'those rooms'} can't be built before.")
+    if waiting := [who for who, raw in rooms if _waits_for(raw, jid)]:
+        out.says.append(f"{_list(waiting)} wait{'s' * (len(waiting) == 1)} for the end of it ({jid}.finished). Take that out "
+                        f"there too: {'that room' if len(waiting) == 1 else 'those rooms'} can't be built before.")
     plans = journey._readable_plans(man, [j])
     if into := _leads(rooms, {m.new_id for p in plans.values() for m in p.members}):
         out.says.append(f"{_list(into)} still lead{'s' * (len(into) == 1)} into it. Change "
@@ -557,6 +561,15 @@ def _offered(raw: dict) -> list:
     """The journeys that the menus of a room name one by one."""
     from . import hometoml
     return hometoml.named(raw)
+
+
+def _waits_for(tables, jid: str) -> bool:
+    """Whether something in a room's tables is there, or not there, once the story ``jid`` is finished."""
+    if isinstance(tables, dict):
+        return any(_waits_for(v, jid) for v in tables.values())
+    if isinstance(tables, list):
+        return any(_waits_for(v, jid) for v in tables)
+    return isinstance(tables, str) and tables.strip().casefold() == f"{jid}{STORY_FINISHED}".casefold()
 
 
 def _named_beside(plan, name: str) -> str:

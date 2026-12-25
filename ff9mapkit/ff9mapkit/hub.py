@@ -523,6 +523,7 @@ def render_hub_field_toml(spec: HubSpec, *, source: "str | None" = None, room: b
               f'npc = "{_q(spec.narrator)}"',
               *([f'prompt = "{_q(spec.prompt)}"'] if spec.prompt != DEFAULT_PROMPT else []),
               *([f'stay = "{_q(spec.stay_text)}"'] if spec.stay_text != DEFAULT_STAY else []),
+              *(["# original_game = true          # one more row, which starts the original game"] if room else []),
               ""]
         return "\n".join(L)
     L += [

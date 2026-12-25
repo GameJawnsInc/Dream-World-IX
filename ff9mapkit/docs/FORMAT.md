@@ -1943,7 +1943,9 @@ requires_flag = "lever_pulled"      # a NAME or a raw int both work
 
 In a **campaign**, put shared cross-field flags in a `[[flag]]` table in `campaign.toml`, with numbers that
 no room's `flags` cover — every member can then gate by that name (`field A` `set_flag`,
-`field B` `requires_flag`), and `lint-campaign` verifies the producer exists. Browse the built-in
+`field B` `requires_flag`), and `lint-campaign` verifies the producer exists. Beside a hub there are names that nobody
+declares: `"<story>.finished"` says whether the player
+[has finished that story](JOURNEYS.md#what-waits-for-a-story-to-be-finished). Browse the built-in
 registry of FF9's known flags / reserved regions / scenario milestones with **`ff9mapkit flags`**.
 
 **Inspect a save:** **`ff9mapkit flags-inspect <save.json>`** decodes a save's `gEventGlobal` — the
@@ -2846,6 +2848,7 @@ text = "Leave it."                     # non-destructive: press again to retry (
 | `options[].set_words` | *(optional)* 16-bit words of the save to write: `[{ byte = <0–2046>, value = <0–65535> }, …]`. |
 | `options[].party_add` / `party_remove` | *(optional)* who joins and who leaves the party: a list of names or ids, as in `[party]`. |
 | `options[].journey` | *(optional)* the `id` of a `[[journey]]`: this row stands for that story of the hub. See [`[journey_menu]`](#journey_menu-optional-repeatable--the-menu-of-a-hub). |
+| `options[].original_game` | *(optional)* `true`: this row [starts the original game](JOURNEYS.md#the-original-game) from its beginning, after asking the player. |
 | `options[].input` | *(optional)* a `[[numeric_input]]` **name** — picking this row opens that number stepper (modal; blocks until Confirm/Cancel). It runs FIRST, so the row's `reply` can echo the entered number with `[NUMB=0]`. |
 | `options[].recall` | *(optional)* a `[[numeric_input]]` **name** — re-loads `[NUMB=0]` from that input's **saved result** before this row's `reply`. Required on any row that renders the number at a *later* time than the input itself: slot 0 is transient display state shared by every stepper's echo, so without `recall` a readback row shows whatever number was displayed last (possibly another stepper's). |
 | `options[].values` | *(optional)* a list of up to 8 `"expr:<RPN tokens>"` sources (e.g. `values = ["expr:const(1)"]`); value *i* is published to `gMesValue` slot *i* before the `reply` opens, so the reply can show it with `[NUMB=i]` or pick a `[[text_table]]` row with `[TEXT=<bank>,i]`. |
@@ -2933,6 +2936,7 @@ npc = "Narrator"                                   # talk to them to open the me
 # prompt   = "Kupo! Which journey will you take?"  # the question (this is the default)
 # stay     = "Stay here, kupo..."                  # the last row, also for Cancel
 # journeys = ["highgale", "village"]               # only these, in this order
+# original_game = true                             # a row that starts the original game
 ```
 
 What a pick does depends on the story:
@@ -2950,12 +2954,16 @@ What a pick does depends on the story:
 | `npc` / `zone` / `trigger` / `bubble` / `once` / `flag` / `requires_flag` / `requires_flag_clear` | who or what opens the menu, and when: as on a `[[choice]]`. |
 | `prompt` / `stay` | the question, and the last row. |
 | `journeys` | a list of `id`s. Without it the menu has every journey of the file, in the file's order. |
+| `original_game` | `true` adds a row before the last one that asks the player, and then [starts the original game](JOURNEYS.md#the-original-game). |
 | `speaker` / `tail` / `style` / `window` / `window_pos` / `box` / `actor` / `instant` | the look of the window, as on a `[[choice]]`. The questions that a pick asks look the same. |
 
 - **More than one menu:** write `[[journey_menu]]` with two brackets, each with its own `npc` or `zone` and a `journeys`
   list. That makes one door or one painting per story, for example.
 - **Rows of your own among them:** write a `[[choice]]` instead. `journey = "highgale"` on a row stands for the story.
-  Such a row can have its own `text`, a `requires_flag` or a `requires_flag_clear`, and nothing else.
+  Such a row can have its own `text`, a `requires_flag` or a `requires_flag_clear`, and nothing else. The same goes for a row
+  with `original_game = true`.
+- **A story that opens later:** `requires_flag = "highgale.finished"` on its row. It is
+  [a flag that the hub sets](JOURNEYS.md#what-waits-for-a-story-to-be-finished), and any condition can use it.
 - **Any room that is in no story can have this menu**, not only the hub: a moogle in a town, for example. The player
   comes back to the hub whichever room they set out from. A room of a story can't have one.
 - **"(finished)" takes a second row for each story**, and the game only reads 16. So a menu shows it for up to 7 stories.

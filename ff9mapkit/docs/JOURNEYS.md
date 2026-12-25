@@ -88,6 +88,8 @@ those count, and the check says what to write here instead.
 - **It starts in the campaign's `entry_field`**, by its `entry_entrance`. When a journey has several campaigns, the card of
   the first one counts.
 - **`party` is everybody.** Whoever is not on it is not in the party, so a story never starts with the party of another.
+- **Who one walks as is another matter.** A room shows Zidane unless its `[player]` table has a `model`. `lint-journey` names
+  the rooms of a story without him that say none.
 - **The card works without a hub.** A campaign that no `journeys.toml` lists applies it in its first room, once per save.
   So the same campaign can be a New Game of its own. Leave its `start_flag` as it is once somebody has a save: with another
   number, the first room starts the story again. Of two campaigns whose cards say none, only the first one that the player
@@ -202,6 +204,8 @@ The words you can change, and what they are when you don't:
 | `again`, `yes`, `no` | "Begin it again from the start?" with what is lost and what stays, "Yes, start over", "No" |
 | `own_game`, `begin_anyway` | what [a copy of the real game](#what-a-save-holds) asks in a save with a normal game in it: "This story is a part of the original game. If you play it in this save, your progress in the original game is lost.", "Begin anyway" |
 | `finished` | " (finished)", behind the name of a story that has ended |
+| `original_game` | "The original game", [its row in the menu](#the-original-game) |
+| `original`, `original_again` | what that row asks: "This starts the original game. Nothing there leads back here.", and in a save with a normal game in it, "This starts the original game anew. Your progress in it is lost, and nothing there leads back here." |
 | `home` | "Go home", the row at a save point |
 | `leave`, `leave_fresh`, `leave_yes`, `leave_no` | "Go home now? You can come back to this place.", the same for a story that starts anew next time, "Go home", "Stay here" |
 
@@ -267,6 +271,50 @@ onto, that opens the menu. That section says what each pick does.
 
 Once the hub is in the game, a change to its room needs only that room, like a change to any room of a story
 ([below](#a-change-to-one-room)).
+
+### What waits for a story to be finished
+
+`"<story>.finished"` is a story flag that the hub sets when the player has seen the end of that story. Use it wherever a
+flag can be a condition: `requires_flag`, `requires_flag_clear`, a door's `later`, a character's `available_when`.
+
+```toml
+[[choice]]                             # the second story opens after the first
+npc = "Stiltzkin"
+prompt = "Kupo! Which journey will you take?"
+options = [
+  { journey = "highgale" },
+  { journey = "village", requires_flag = "highgale.finished" },
+  { text = "Stay here, kupo..." },
+]
+
+[[npc]]                                # somebody who comes to the hub then
+name = "Freya"
+preset = "freya"
+pos = [300, -500]
+requires_flag = "highgale.finished"
+```
+
+- **`highgale` is the story's `id`**: the name of its campaign's folder, unless its row says another.
+- **It works in the hub's room, in every room of every story, and in a room that offers the journeys.** It stays set when the
+  player starts the story over.
+- **Only the hub sets it**, when the player comes home by an exit that says [`"end"`](#the-way-home). A `set_flag` on it is
+  refused.
+- A `[journey_menu]` can wait as a whole: `requires_flag` on it hides the menu until then. So a second person, with a menu of
+  their own, can offer the stories that open later.
+
+### The original game
+
+A New Game leads to the hub, so without a row for it nobody can play the original game while the mod is on.
+`original_game = true` in a `[journey_menu]` adds that row before the last one. In a `[[choice]]` it is a row of its own:
+`{ original_game = true }`, with a `text` if you want another.
+
+The pick asks first, because nothing in the original game leads back to the hub. Then it starts the game as a New Game does
+once its opening film is over: in the cargo room of the Prima Vista, with Zidane alone and the game's story flags clear. The
+stories keep their places in the save. Levels, items and gil stay as they are too, for a save has one set of those. So offer
+it as something to do first, or in a save of its own.
+
+It has not been played from a hub yet. The kit's story trace has shown that a New Game goes on properly from a warp into that
+room.
 
 ## The way home
 
@@ -350,8 +398,9 @@ index = 12000
 ```
 
 Its number lies in [8712, 14664), and it is one that no room has, nor the hub's memory. `lint-journey` says when it isn't, and
-names a free one. Most stories need the middle one only. A flag of the `journeys.toml` belongs to no story, so *Start over*
-leaves it alone.
+names a free one. It also says when something waits for such a flag and nothing sets it. You need none to know whether a story
+is over: that is [`"<story>.finished"`](#what-waits-for-a-story-to-be-finished). Most stories need the middle one only. A flag of
+the `journeys.toml` belongs to no story, so *Start over* leaves it alone.
 
 ## Check, deploy, New Game
 
@@ -367,6 +416,9 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
   back what was done.
 - **Everything is built before anything is installed.** A fault in one room, or in the hub's camera, stops the deploy while
   the game is still as it was.
+- **What would never come, or end in the dark, is said.** `lint-journey` names a story that no menu offers, a row or a person
+  behind a flag that nothing sets, a door of the hub to a room that the deploy doesn't install, and the rooms in which the
+  player walks as Zidane though he is not in the party.
 - **A battle that you made comes along** when the campaign whose room starts it [lists it](CAMPAIGN_IMPORT.md#34-battles-of-its-own). The check
   names every battle that a room starts and that neither the original game nor a campaign of the journey has. It also says
   when two campaigns gave the same number to a battle.

@@ -30,6 +30,13 @@ Built and tested without the game. Nobody has played it yet.
 - **Forked slices of the real game start anew at every pick**, unless you say otherwise. A `--verbatim` room runs on the
   game's own story flags, and a save has one set of those, which such a start clears. In a save with a normal game in it
   the hub asks first. Stories made of your own rooms leave those flags alone, also when they start anew at every pick.
+- **A story can open when another is finished.** `requires_flag = "highgale.finished"` works wherever a flag can be a
+  condition: on a menu row, a person, a door, in the hub and in the rooms of the stories. The hub sets it by itself.
+- **The original game can have a row in the hub's menu**, with `original_game = true`. It asks the player, clears the game's
+  story flags and starts where a New Game does after its film.
+- **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
+  a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
+  player walks as Zidane though he is not in the party.
 - New tutorial: [S8 — Give your stories a hub](docs/tutorials/s8-give-your-stories-a-hub.md). Tutorial 05 does the same
   on the command line.
 

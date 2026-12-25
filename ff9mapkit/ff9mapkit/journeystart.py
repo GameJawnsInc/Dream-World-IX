@@ -211,7 +211,7 @@ def resolve(start: Start, *, called=ROW, flag_names=None, custom=None) -> "tuple
             bad.append(f"{called['flags']}: each row is {{flag = <index or name>, value = 0|1}} (got {row!r})")
             continue
         try:
-            idx = _flags.resolve(row["flag"], flag_names or {})
+            idx = _flags.resolve(row["flag"], flag_names or {}, sets=True)
         except ValueError as e:
             bad.append(f"{called['flags']}: {e}")
             continue

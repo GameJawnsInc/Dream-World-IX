@@ -103,7 +103,7 @@ def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
     monkeypatch.setattr(campaign, "build_campaign", lambda *a, **k: (seen["built"].append(k), {"warnings": []})[1])
     monkeypatch.setattr(journey, "manifest_flag_names", lambda m: {})
     monkeypatch.setattr(journey, "generate_hub", lambda *a, **k: {
-        "spec": NS(camera="c.bgx"), "path": tmp_path / "hub.field.toml", "home": None, "flag_names": {}, "said": []})
+        "spec": NS(camera="c.bgx"), "path": tmp_path / "hub.field.toml", "home": None, "flag_names": {}, "sets": frozenset(), "said": []})
     monkeypatch.setattr(journey, "preflight_collisions", lambda *a, **k: NS(has_blockers=False))
     monkeypatch.setattr(journey, "render_collision_report", lambda c: "")
     monkeypatch.setattr(build.FieldProject, "load", classmethod(lambda cls, p, **k: NS()))
