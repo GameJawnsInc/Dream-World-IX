@@ -165,14 +165,16 @@ class _GuardAlloc:
     the project's OTHER authored story flags (``reserved`` -- ``[startup]``/``[[flag]]``/``[[on_entry]]``/
     gateway ``set_flags``; else a guard could alias a load-time flag and silently pre-fire), each other, and
     (in a campaign) a SIBLING member's window. Auto-guards are drawn from ``[base, base+window)`` (a campaign
-    member's flag block) or ``[FIRST_SAFE_FLAG, SAFE_CUSTOM_END)`` for a single field; an explicit
-    ``guard`` is band-checked + collision-checked but not window-confined (it may be a deliberate shared flag)."""
+    member's flag block; ``more`` = where its further blocks of that size start) or ``[FIRST_SAFE_FLAG,
+    SAFE_CUSTOM_END)`` for a single field; an explicit ``guard`` is band-checked + collision-checked but not
+    window-confined (it may be a deliberate shared flag)."""
 
-    def __init__(self, base, window, adds, reserved):
-        self._base = base if base is not None else _flags.FIRST_SAFE_FLAG
-        self._next = self._base
-        self._hi = (self._base + window) if (base is not None and window) else _flags.SAFE_CUSTOM_END
-        self._hi = min(self._hi, _flags.SAFE_CUSTOM_END)   # (is_safe_custom refuses everything above it)
+    def __init__(self, base, window, adds, reserved, more=()):
+        starts = (base, *more) if base is not None and window else (_flags.FIRST_SAFE_FLAG if base is None else base,)
+        spans = [(lo, min(lo + window, _flags.SAFE_CUSTOM_END) if base is not None and window else _flags.SAFE_CUSTOM_END)
+                 for lo in starts]                     # (is_safe_custom refuses everything above it)
+        self._where = " or ".join(f"[{lo}, {hi})" for lo, hi in spans)
+        self._next = (i for lo, hi in spans for i in range(lo, hi))
         self._used = {f for f in (reserved or ()) if isinstance(f, int) and not isinstance(f, bool)}
         for a in adds or []:                           # other set_flag targets (handed-out guards are recorded in take)
             ea = _effective_effect_add(a)              # incl. an add_case whose effect is set_flag
@@ -189,16 +191,14 @@ class _GuardAlloc:
                                     f"[{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}) (or reserved)")
             if g in self._used:
                 raise LogicAddError(f"logic_add guard {g} collides with another guard or an authored flag "
-                                    f"-- pick a free index in [{self._base}, {self._hi})")
+                                    f"-- pick a free index in {self._where}")
             self._used.add(g)
             return g
-        while self._next < self._hi:
-            g = self._next
-            self._next += 1
+        for g in self._next:
             if g not in self._used and _flags.is_safe_custom(g):
                 self._used.add(g)
                 return g
-        raise LogicAddError(f"logic_add ran out of safe guard flags in [{self._base}, {self._hi}) -- "
+        raise LogicAddError(f"logic_add ran out of safe guard flags in {self._where} -- "
                             "raise [campaign] flags_per_field or set an explicit guard = N")
 
 
@@ -497,19 +497,19 @@ def plan_messages(adds):
     return out
 
 
-def apply_logic_adds(eb_bytes, adds, *, guard_base=None, guard_window=None, reserved_flags=None,
+def apply_logic_adds(eb_bytes, adds, *, guard_base=None, guard_window=None, guard_more=(), reserved_flags=None,
                      message_txids=None, warnings=None) -> bytes:
     """Apply every ``[[logic_add]]`` to ``eb_bytes`` (a guarded PREPEND, or a mid-function insert for
     ``where="after"``) and return the new bytes. Empty -> byte-identical. Raises :class:`LogicAddError` on
-    any unsafe add. ``guard_base``/``guard_window`` confine auto once-guards to a campaign member's flag
-    block; ``reserved_flags`` is the project's OTHER authored safe-band flags (so a guard never aliases one).
+    any unsafe add. ``guard_base``/``guard_window``/``guard_more`` confine auto once-guards to a campaign
+    member's flag blocks (:class:`_GuardAlloc`); ``reserved_flags`` is the project's OTHER authored safe-band flags (so a guard never aliases one).
     ``message_txids`` maps a normalized-add index (see :func:`plan_messages`) to the txid of its appended
     ``.mes`` line -- required for any add that shows a message. ``warnings`` (a list) collects advisories."""
     adds = _normalize_adds(adds)
     if not adds:
         return bytes(eb_bytes)
     message_txids = message_txids or {}
-    alloc = _GuardAlloc(guard_base, guard_window, adds, reserved_flags)
+    alloc = _GuardAlloc(guard_base, guard_window, adds, reserved_flags, guard_more)
     if any(a.get("kind") == "menu_row" for a in adds):         # leg-A/leg-C alignment guard (see below)
         _assert_menu_row_switches(EbScript.from_bytes(eb_bytes), adds)
     out = bytes(eb_bytes)

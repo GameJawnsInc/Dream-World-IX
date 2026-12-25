@@ -147,8 +147,12 @@ def test_a_new_campaign_toml_is_stamped_and_reads_back(tmp_path):
     plan = campaign.CampaignPlan(name="C", mod_folder="FF9CustomMap", id_base=30000, flag_base=8712,
                                  flags_per_field=64, entry_name="", entry_entrance=0, members=[])
     text = campaign.render_campaign_toml(plan)
-    assert fileformat.stamp("campaign") in text
+    assert text.count("format = 1 ") == 1, "it has no key that an older kit would pass over, so one may open it"
     assert campaign.load_campaign(_write(tmp_path / "campaign.toml", text)).name == "C"
+    plan.members = [campaign.Member(0, 30000, "HALL", "blank", 0, "", "HALL/hall.field.toml", False, flags=(9000,))]
+    text = campaign.render_campaign_toml(plan)
+    assert fileformat.stamp("campaign") in text and "flags = 9000" in text
+    assert campaign.load_campaign(_write(tmp_path / "campaign.toml", text)).members[0].flags == (9000,)
 
 
 def test_a_story_file_keeps_its_format_line_without_calling_it_unknown():

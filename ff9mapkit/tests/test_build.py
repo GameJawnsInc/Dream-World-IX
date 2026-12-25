@@ -1168,23 +1168,23 @@ def test_auto_event_flags_stay_inside_the_member_block_at_every_width():
     K=16, auto events 16..31 wrote into the NEXT member's block, and at stolen-ember's K=8, events 8..31.
     Silently: build, both lints and the build stamp were all green, because the stamp records where a
     window IS, not what gets written into it. The bits are save-persistent."""
-    from ff9mapkit.build import EVENTS_PER_FIELD, _FlagAlloc, max_auto_events
+    from types import SimpleNamespace as _P
 
-    class _P:
-        def __init__(self, k):
-            self.flags_per_field = k
+    from ff9mapkit.build import EVENTS_PER_FIELD, _FlagAlloc
 
     base = 8712
     for k in (2, 8, 16, 33, 64, 128):
-        cap = max_auto_events(_P(k))
-        alloc = _FlagAlloc(base)
-        flags = [alloc.event(i) for i in range(cap)]
+        alloc = _FlagAlloc.for_project(_P(raw={}, flag_base=base, flags_per_field=k))
+        flags = [alloc.event(i) for i in range(alloc.most_events)]
         assert all(base <= f < base + k for f in flags), \
             f"K={k}: auto event flags {[f for f in flags if not (base <= f < base + k)]} escape {base}..{base+k-1}"
         assert all(f < alloc.choice(0) for f in flags), f"K={k}: an event flag reached the choice sub-band"
-    assert max_auto_events(_P(8)) == 7 and max_auto_events(_P(16)) == 15      # K-1 governs below 32
-    assert max_auto_events(_P(64)) == EVENTS_PER_FIELD                        # the constant governs above
-    assert max_auto_events(object()) == EVENTS_PER_FIELD                      # single-field: unchanged
+        assert all(base <= alloc.choice(i) < base + k for i in range(alloc.most_choices))
+    most = {k: _FlagAlloc(base, width=k).most_events for k in (8, 16, 64)}
+    assert most == {8: 7, 16: 15, 64: EVENTS_PER_FIELD}                       # K-1 governs below 32, the constant above
+    # a member with a second block goes on in it, and in nobody else's
+    alloc = _FlagAlloc(base, more=(9000,), width=8)
+    assert [alloc.event(i) for i in range(alloc.most_events)] == [*range(base + 1, base + 8), *range(9000, 9008)]
 
 
 def test_lint_duplicate_names(tmp_path):

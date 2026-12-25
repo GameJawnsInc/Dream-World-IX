@@ -147,9 +147,9 @@ def _journeys_block(folder, room_id, names) -> "int | None":
 
 def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     """A room of a campaign, deployed as itself, keeps the story flags and the dialogue block that the game has it with.
-    The flags come from its place among the rooms of the campaign, so a room added before it moves them, and the other rooms
-    in the game and the saves go by the old ones until all of it is deployed again. Returns what to say; raises
-    :class:`build.BuildError` when the room would keep the player's place where another story's is."""
+    Where the rows of the campaign say no flags, they come from its place among them, so a room added before it moves them,
+    and the other rooms in the game and the saves go by the old ones until all of it is deployed again. Returns what to say;
+    raises :class:`build.BuildError` when the room would keep the player's place where another story's is."""
     try:
         game = Path(find_game_path(game))
     except ConfigError:                                    # the deploy says that itself
@@ -159,13 +159,13 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     rows = [m for f in dict.fromkeys([MOD_FOLDER, *folder_order(game)]) for m in _stamp.members(game / f)]
     others, names = [m for m in rows if m.get("id") != proj.id], (proj.name, *proj.was)
     there = next((m for m in rows if m.get("id") == proj.id and m.get("name") in names), None)
-    flags = proj.flag_base, proj.flag_base + proj.flags_per_field - 1
+    flags = B._FlagAlloc.for_project(proj).spans
     if proj.block is None:
         proj.block = _journeys_block(game / MOD_FOLDER, proj.id, names)
     if there is None:                                      # new in the campaign: its flags may still be another room's
         rooms = {(m.new_id, name) for m in proj.member.plan.members for name in (m.name, *m.was)}
-        shared = next((m["name"] for m in others if (m.get("id"), m.get("name")) in rooms and m.get("flag_lo") is not None
-                       and m["flag_lo"] <= flags[1] and flags[0] <= m["flag_hi"]), None)
+        shared = next((m["name"] for m in others if (m.get("id"), m.get("name")) in rooms
+                       and any(a <= hi and lo <= b for a, b in _stamp.blocks(m) for lo, hi in flags)), None)
         return [] if shared is None else [
             f"warning: the game's copy of the campaign does not have {proj.name} yet, and gives {shared} the story flags "
             f"that this room's scenes use: what was seen in one counts as seen in the other. Deploy the whole campaign, "
@@ -176,10 +176,15 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
         raise B.BuildError(f"the game's copy of {story.name} is from before {path.name} had its stories in this order, so "
                            f"this room would keep the player's place where another story's is. Deploy the hub with its "
                            f"stories: ff9mapkit deploy-journey {path} --apply")
-    if there.get("flag_lo") is None or (there["flag_lo"], there["flag_hi"]) == flags:
+    has = _stamp.blocks(there)
+    if has == flags[:len(has)]:                            # (a block that it got since then is in no other room)
         return []
-    proj.flag_base, proj.flags_per_field = there["flag_lo"], there["flag_hi"] - there["flag_lo"] + 1
-    return [f"note: {proj.name} keeps the story flags {there['flag_lo']}-{there['flag_hi']} (now {flags[0]}-{flags[1]}), as "
+    (proj.flag_base, last), proj.more_flags = has[0], tuple(lo for lo, _hi in has[1:])
+    proj.flags_per_field = last - proj.flag_base + 1
+
+    def words(blocks) -> str:
+        return ", ".join(f"{lo}-{hi}" for lo, hi in blocks)
+    return [f"note: {proj.name} keeps the story flags {words(has)} (now {words(flags)}), as "
             f"in the game's copy of its campaign. The numbers in the campaign's files have moved since; the next deploy of "
             f"the whole campaign brings them."]
 

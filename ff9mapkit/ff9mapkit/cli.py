@@ -2624,7 +2624,8 @@ def _cmd_new_campaign(args: argparse.Namespace) -> int:
             mod_folder, note = campaign.free_mod_folder(args.name, args.dir, pinned=cfg.get("mod_folder"), game=game)
             why.append(note)
         plan = campaign.new_campaign(args.name, mod_folder, Path(args.dir), id_base=id_base,
-                                     flag_base=args.flag_base, flags_per_field=args.flags_per_field)
+                                     flag_base=args.flag_base or FIRST_SAFE_FLAG,
+                                     flags_per_field=args.flags_per_field)
     except ValueError as e:                                  # CampaignError, or no free ids left to suggest
         print(str(e), file=sys.stderr)
         return 2
@@ -2890,20 +2891,27 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
             except Exception as e:                       # a corrupt/non-manifest toml -> fall back to fresh ids
                 print(f"warn: could not read {prior_src} for stable ids ({e}); allocating FRESH ids "
                       f"(re-fork will shift them -- stale in-fork saves)", file=sys.stderr)
+        flag_base = args.flag_base or (prior_plan.flag_base if prior_plan else FIRST_SAFE_FLAG)
+        flags_per_field = args.flags_per_field or (prior_plan.flags_per_field if prior_plan else campaign.NEW_FLAGS_PER_FIELD)
         if prior_plan is not None:
             # Loud guards: silently reusing the WRONG prior, or changing the flag geometry, corrupts saves.
             if prior_plan.name and prior_plan.name != cname:
                 print(f"warn: --out holds campaign '{prior_plan.name}' but this fork is '{cname}' -- reusing its "
                       f"ids for stable allocation. If that's not the same campaign, use --fresh-ids or a clean "
                       f"--out.", file=sys.stderr)
-            if prior_plan.flag_base != args.flag_base or prior_plan.flags_per_field != args.flags_per_field:
-                print(f"warn: flag geometry changed (prior flag_base={prior_plan.flag_base}/"
-                      f"per_field={prior_plan.flags_per_field} -> now {args.flag_base}/{args.flags_per_field}); "
-                      f"ids stay stable but EVERY member's story-flag window shifts -- in-fork save flags will "
-                      f"desync. Keep them equal to preserve saves.", file=sys.stderr)
+            if (flag_base, flags_per_field) != (prior_plan.flag_base, prior_plan.flags_per_field):
+                if prior_plan.numbered:
+                    flag_base, flags_per_field = prior_plan.flag_base, prior_plan.flags_per_field
+                    print(f"note: each row of {prior_src} says its room's story flags, {flags_per_field} to a block, and "
+                          f"keeps them. --flag-base and --flags-per-field are for a new campaign.", file=sys.stderr)
+                else:
+                    print(f"warn: flag geometry changed (prior flag_base={prior_plan.flag_base}/"
+                          f"per_field={prior_plan.flags_per_field} -> now {flag_base}/{flags_per_field}); "
+                          f"ids stay stable but EVERY member's story-flag window shifts -- in-fork save flags will "
+                          f"desync. Keep them equal to preserve saves.", file=sys.stderr)
         try:
             plan = campaign.write_campaign(result, Path(args.out), id_base=id_base,
-                        flag_base=args.flag_base, flags_per_field=args.flags_per_field,
+                        flag_base=flag_base, flags_per_field=flags_per_field,
                         name=cname, mod_folder=mod_folder, game=args.game, live_seams=args.live_seams,
                         verbatim=args.verbatim, swap_player=getattr(args, "swap_player", None),
                         neutralize_gestures=getattr(args, "neutralize_gestures", False),
@@ -11235,11 +11243,11 @@ def build_parser() -> argparse.ArgumentParser:
                          "index-based behavior). A re-fork then SHIFTS ids -> any in-fork SAVE goes stale. Default: "
                          "STABLE ids -- reuse the prior donor->id+name map, append net-new donors above the max, so "
                          "saves survive re-forking into the SAME --out.")
-    ic.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base",
-                    help=f"campaign flag band start recorded in campaign.toml (default {FIRST_SAFE_FLAG}, "
-                         f"the first flag free for mods: lower ones are the game's own story and mail)")
-    ic.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field",
-                    help="story flags reserved for each field (default 64)")
+    ic.add_argument("--flag-base", type=int, default=None, dest="flag_base",
+                    help=f"where to start looking for free story flags, {FIRST_SAFE_FLAG} or higher (default: where the "
+                         f"campaign's name says, so that two campaigns rarely have the same). Each room's go into its row")
+    ic.add_argument("--flags-per-field", type=int, default=None, dest="flags_per_field",
+                    help="story flags for each field (default 16; a field whose rows need more gets another 16)")
     ic.add_argument("--campaign-name", default=None, dest="campaign_name",
                     help="campaign/mod name (default <SEED-ZONE>_CAMPAIGN)")
     ic.add_argument("--name-prefix", default=None, dest="name_prefix",
@@ -11341,11 +11349,11 @@ def build_parser() -> argparse.ArgumentParser:
     nc.add_argument("--id-base", type=int, default=None, dest="id_base",
                     help="first member field id (default: a block of ids nothing in the install or in the campaigns "
                          "beside this one uses, from .ff9deploy.toml's campaign_id_base when it has one)")
-    nc.add_argument("--flag-base", type=int, default=FIRST_SAFE_FLAG, dest="flag_base",
-                    help=f"first story flag of the campaign's band (default {FIRST_SAFE_FLAG}, the first one "
-                         f"free for mods)")
-    nc.add_argument("--flags-per-field", type=int, default=64, dest="flags_per_field",
-                    help="story flags reserved for each field (default 64)")
+    nc.add_argument("--flag-base", type=int, default=None, dest="flag_base",
+                    help=f"where to start looking for free story flags, {FIRST_SAFE_FLAG} or higher (default: where the "
+                         f"campaign's name says, so that two campaigns rarely have the same). Each room's go into its row")
+    nc.add_argument("--flags-per-field", type=int, default=16, dest="flags_per_field",
+                    help="story flags for each field (default 16; a field whose rows need more gets another 16)")
     nc.set_defaults(func=_cmd_new_campaign)
 
     af = sub.add_parser("add-field", help="add a member to a campaign: a blank room, a fork of a real field, or a "

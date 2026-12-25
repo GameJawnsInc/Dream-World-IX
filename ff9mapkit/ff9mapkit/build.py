@@ -402,6 +402,8 @@ class FieldProject:
     # authored flag indices).
     flag_base: int | None = None
     flags_per_field: int = 64    # width of this member's flag block -> the overflow guard's choice cap
+    more_flags: tuple = ()       # where its further blocks of that width start, for a room whose row has several
+    flags_written: bool = False  # its row in campaign.toml says these numbers (flags = N): they don't follow from its place
     # A journey's starting state, for the room New Game goes STRAIGHT into (set by campaign.build_campaign): the keys
     # of the hub menu row that would have set it (journeystart.option). None => the hub sets it, or there is none.
     journey_start: dict | None = None
@@ -420,6 +422,11 @@ class FieldProject:
     # Story flags that rooms outside this one set: for the check that a flag which something here waits for is set at all.
     external_settable: frozenset = frozenset()
     was: tuple = ()              # what the room was called before (campaign.Member.was)
+
+    def take_flags(self, plan, starts) -> None:
+        """The story flags that the campaign ``plan`` gives this room: blocks that start at ``starts``."""
+        self.flag_base, *more = starts
+        self.more_flags, self.flags_per_field, self.flags_written = tuple(more), plan.flags_per_field, plan.numbered
 
     @property
     def home(self):
@@ -459,7 +466,7 @@ class FieldProject:
             from . import journey as _journey
             project.member = _journey.member_of(p)
             if project.member is not None:
-                project.flag_base, project.flags_per_field = project.member.flag_base, project.member.flags_per_field
+                project.take_flags(project.member.plan, project.member.flags)
                 project.was = project.member.was
                 names = {**project.member.flag_names, **names}
             elif hub_names := _journey.hub_flag_names(p):
@@ -1108,17 +1115,18 @@ def _zone_desc(z) -> str:
     return str(len(z)) if isinstance(z, (list, tuple)) else f"a {type(z).__name__}"
 
 
-def _logic_guard_params(project: FieldProject):
-    """The once-guard allocator inputs shared by the build + Check (so they allocate IDENTICALLY): the member's
-    flag base + window (campaign) and the project's authored safe-band flags (to avoid aliasing one). A single
-    field has no base -> the allocator uses the whole safe band; window applies only with a base."""
+def _logic_guard_params(project: FieldProject) -> dict:
+    """The once-guard allocator inputs shared by the build + Check (so they allocate IDENTICALLY), as keywords of
+    :func:`ff9mapkit.logic_add.apply_logic_adds`: the member's flag blocks (campaign) and the project's authored
+    safe-band flags (to avoid aliasing one). A single field has no base -> the allocator uses the whole safe band;
+    window applies only with a base."""
     base = getattr(project, "flag_base", None)
-    window = getattr(project, "flags_per_field", None) if base is not None else None
     try:
         reserved = _flags.collect_safe_flag_indices(project.raw)
     except Exception:                                   # noqa: BLE001 -- flag collection must never break the build
         reserved = set()
-    return base, window, reserved
+    return {"guard_base": base, "guard_window": getattr(project, "flags_per_field", None) if base is not None else None,
+            "guard_more": getattr(project, "more_flags", ()), "reserved_flags": reserved}
 
 
 def _chocobo_edits(project: "FieldProject", base: bytes) -> list:
@@ -1371,11 +1379,9 @@ def _validate_logic_adds(project: FieldProject, problems: list) -> None:
                             "without it the adds are ignored at build.")
             return
         base = _le.apply_logic_edits(base, project.logic_edits() + _chocobo_edits(project, base))  # adds run AFTER edits (build order)
-        gb, gw, rf = _logic_guard_params(project)
         from .config import LANGS as _LANGS
         la_txids, _la_suffix = _logic_add_message_plan(project, _LANGS)  # message txids match the build
-        out = _la.apply_logic_adds(base, adds, guard_base=gb, guard_window=gw, reserved_flags=rf,
-                                   message_txids=la_txids)
+        out = _la.apply_logic_adds(base, adds, message_txids=la_txids, **_logic_guard_params(project))
         problems += [f"[[logic_add]] composed .eb: {e}" for e in _eblint.errors(_eblint.lint_eb(out))]
         # a menu_row also splices a .mes ROW per language -- dry-run it against each donor body (missing txid /
         # no [CHOO] / [PCHM] mask-gated / row-count mismatch), like the build's text loop. base = pre-add bytes.
@@ -1413,10 +1419,8 @@ def dry_run_logic_adds(project: FieldProject) -> "str | None":
         if base is None:
             return "[[logic_add]] needs a [verbatim_eb] block with a valid `bin` (the fork's .eb)."
         base = _le.apply_logic_edits(base, project.logic_edits() + _chocobo_edits(project, base))  # adds run AFTER edits (build order)
-        gb, gw, rf = _logic_guard_params(project)
         la_txids, _ = _logic_add_message_plan(project, _LANGS)
-        out = _la.apply_logic_adds(base, adds, guard_base=gb, guard_window=gw, reserved_flags=rf,
-                                   message_txids=la_txids)
+        out = _la.apply_logic_adds(base, adds, message_txids=la_txids, **_logic_guard_params(project))
         errs = _eblint.errors(_eblint.lint_eb(out))
         if errs:
             return f"composed .eb: {errs[0]}"                    # EbIssue.__str__ (str+EbIssue would TypeError)
@@ -1497,6 +1501,25 @@ def _validate_flag_capacity(project: FieldProject, problems: list) -> None:
             problems.append(f"story flag {v} is past the end of the save, which holds flags 0-"
                             f"{SAVE_FLAG_COUNT - 1}; your own flags go from {_flags.FIRST_SAFE_FLAG} to "
                             f"{_flags.SAFE_CUSTOM_END - 1}. Use a named [[flag]] or a number in that range.")
+
+
+def _validate_flagless_rows(project: FieldProject, problems: list) -> None:
+    """The rows of a campaign's room that the build would stop at, for want of a story flag."""
+    try:
+        alloc = _FlagAlloc.for_project(project)
+        rows = rows_without_a_flag(project.raw, alloc)
+    except Exception:                                     # noqa: BLE001 -- never crash validate; the build says what is broken
+        return
+    if not rows:
+        return
+    named = ", ".join(rows[:5]) + (f" and {len(rows) - 5} more" if len(rows) > 5 else "")
+    free = _suggest_free_flag(project)
+    firsts = [f"{n} {what}s" if n > 1 else what for n, what in ((1, "scene"), (alloc.most_events, "event"),
+                                                              (alloc.most_choices, "walk-on choice")) if n > 0]
+    problems.append(
+        f"{named}: give {'each of them' if len(rows) > 1 else 'it'} a story flag (flag = N{f', for example {free}' if free else ''}), "
+        f"so that a save remembers it. In a campaign a room's first {' and first '.join(firsts)} get one by themselves, and no "
+        f"others. `ff9mapkit write-numbers <campaign.toml>` writes them for you.")
 
 
 def _validate_music(project: FieldProject, problems: list) -> None:
@@ -1785,6 +1808,7 @@ def validate(project: FieldProject) -> list[str]:
     _validate_folklore(project, problems)
     _validate_summon(project, problems)
     _validate_flag_capacity(project, problems)
+    _validate_flagless_rows(project, problems)
     story_names = _story_names(project)
     # the [[flag]] table's own errors, reported DIRECTLY: _story_names degrades to {} on a bad
     # table (so name resolution can report unknowns), which left a table nobody references
@@ -4053,7 +4077,8 @@ def cutscene_once_flag_problems(project, names=None, pair="[cutscene] #{} and #{
                 continue
     alloc = _FlagAlloc.for_project(project)
     # the load resolves names before the allocator reads the project, so a pinned bit is reserved there
-    alloc = _FlagAlloc(alloc.base, alloc.reserved | {f for f in pinned.values() if _flags.is_safe_custom(f)})
+    alloc = _FlagAlloc(alloc.base, alloc.reserved | {f for f in pinned.values() if _flags.is_safe_custom(f)},
+                       more=alloc.starts[1:], width=alloc.width)
     # a campaign member allows ONE auto scene (_FlagAlloc.cutscene), so there the advice is a pin
     fix = ("Give the later scene a flag of its own (flag = N) in this member's free band."
            if alloc.base is not None else
@@ -8166,25 +8191,6 @@ def _cutscene_story_bits(cs: dict) -> tuple:
 EVENTS_PER_FIELD = 31
 
 
-def max_auto_events(project) -> int:
-    """How many auto-flagged ``[[event]]`` once-flags actually FIT in this member's flag block.
-
-    Two ceilings, and only one of them is the constant. Events pack at ``base+1 .. base+n``
-    (:meth:`_FlagAlloc.event`), so the last lands on ``base+n`` and must stay inside the member's window
-    ``[base, base+K)`` -- that is ``n <= K-1``. ``EVENTS_PER_FIELD`` caps it further so events can never
-    reach the choice sub-band at ``base+1+EVENTS_PER_FIELD``.
-
-    Both overflow guards used to test the CONSTANT alone, which is the answer for K=64 and wrong below it:
-    the sibling walk-choice guard reads ``flags_per_field`` correctly, so this was an inconsistency rather
-    than a policy. At the live opening campaign's K=16 it let auto events 16..31 write into the NEXT
-    member's block, and at the ``stolen-ember`` example's K=8, events 8..31 -- silently, with build, both
-    lints and the build stamp all green, because the stamp records where a window IS, not what is written
-    into it. The bits are save-persistent, so the sibling's cutscene simply never plays again.
-    """
-    k = getattr(project, "flags_per_field", None)
-    return EVENTS_PER_FIELD if not k else max(0, min(EVENTS_PER_FIELD, int(k) - 1))
-
-
 class _FlagAlloc:
     """Auto once-flag allocator. ``base is None`` (single-field build): each category allocates from
     its own safe-band auto band (``flags.AUTO_*_BASE`` -- event/cutscene/choice/on_entry/[ate], all in
@@ -8196,11 +8202,48 @@ class _FlagAlloc:
     that member's own block via a FIXED sub-partition instead, keeping every member's once-flags
     disjoint from its siblings' -- the fix for the per-field-counter-resets-per-build aliasing bug.
     (Pre-b18 the single-field bands were event 8000+/cutscene 8100+/choice 8200+/on_entry+ate 8300+ --
-    below FIRST_SAFE_FLAG, with 8300+ inside the stock Mognet MAILBOX slot bytes: a save-corrupter.)"""
+    below FIRST_SAFE_FLAG, with 8300+ inside the stock Mognet MAILBOX slot bytes: a save-corrupter.)
 
-    def __init__(self, base: int | None, reserved=()):
+    A member's block has ``width`` flags (``[campaign] flags_per_field``), and a member can have further blocks of that
+    width, which start at ``more``. The sub-partition runs through them one after the other, so a member that gets
+    another block keeps every number it has."""
+
+    def __init__(self, base: int | None, reserved=(), *, more=(), width=None):
         self.base = base
         self.reserved = frozenset(reserved)
+        self.width = max(1, int(width or 64))
+        self.starts = () if base is None else (base, *more)
+
+    @property
+    def spans(self) -> list:
+        """``[(first, last)]`` of the member's blocks."""
+        return [(lo, lo + self.width - 1) for lo in self.starts]
+
+    @property
+    def most_events(self) -> int:
+        """How many auto-flagged ``[[event]]`` once-flags FIT in this member's blocks.
+
+        Two ceilings, and only one of them is the constant. Events take the slots ``1 .. n`` (:meth:`event`), so the
+        last of them must stay inside the blocks. ``EVENTS_PER_FIELD`` caps it further so events can never reach the
+        choice sub-band behind them.
+
+        Both overflow guards used to test the CONSTANT alone, which is the answer for 64 flags and wrong below it:
+        the sibling walk-choice guard read the width correctly, so this was an inconsistency rather than a policy. At
+        the live opening campaign's 16 it let auto events 16..31 write into the NEXT member's block, and at the
+        ``stolen-ember`` example's 8, events 8..31 -- silently, with build, both lints and the build stamp all green,
+        because the stamp records where a block IS, not what is written into it. The bits are save-persistent, so the
+        sibling's cutscene simply never plays again."""
+        return max(0, min(EVENTS_PER_FIELD, self.width * len(self.starts) - 1))
+
+    @property
+    def most_choices(self) -> int:
+        """How many auto-flagged walk-``[[choice]]`` flags fit behind the events' slots."""
+        return max(0, self.width * len(self.starts) - 1 - EVENTS_PER_FIELD)
+
+    def _slot(self, n: int) -> int:
+        """The member's flag number ``n``, counted through its blocks from 0."""
+        b = min(n // self.width, len(self.starts) - 1)
+        return self.starts[b] + n - b * self.width
 
     @classmethod
     def for_project(cls, project) -> "_FlagAlloc":
@@ -8234,7 +8277,7 @@ class _FlagAlloc:
                             reserved.update(b for b in range(r * 8, r * 8 + 16) if _flags.is_safe_custom(b))
             except Exception:                    # noqa: BLE001 -- flag collection must never break the build
                 reserved = ()
-        return cls(base, reserved)
+        return cls(base, reserved, more=getattr(project, "more_flags", ()), width=getattr(project, "flags_per_field", None))
 
     def _band(self, band_base: int, i: int, what: str) -> int:
         """The (i+1)-th index in ``[band_base, band_base + AUTO_BAND_WIDTH)`` not claimed by the
@@ -8253,8 +8296,7 @@ class _FlagAlloc:
             f"explicit `flag = N` in [{_flags.FIRST_SAFE_FLAG}, {_flags.SAFE_CUSTOM_END}).")
 
     def event(self, i: int) -> int:
-        return self._band(_event.EVENT_FLAG_BASE, i, "[[event]]") if self.base is None \
-            else (self.base + 1 + i)
+        return self._band(_event.EVENT_FLAG_BASE, i, "[[event]]") if self.base is None else self._slot(1 + i)
 
     def cutscene(self, k: int = 0) -> int:
         """Auto once-flag for the k-th ``[[cutscene]]`` block. Single-field: the k-th free index of the
@@ -8264,7 +8306,7 @@ class _FlagAlloc:
         if self.base is None:
             return self._band(_cutscene.DEFAULT_CUTSCENE_FLAG, k, "[[cutscene]]")
         if k == 0:
-            return self.base
+            return self._slot(0)
         raise BuildError(
             "a second (or later) [[cutscene]] block in a campaign member needs an explicit `flag = N` -- "
             "the per-member flag block reserves exactly ONE cutscene slot, so an auto once-flag would "
@@ -8272,7 +8314,7 @@ class _FlagAlloc:
 
     def choice(self, i: int) -> int:
         return self._band(_choice.CHOICE_FLAG_BASE, i, "walk-[[choice]]") if self.base is None \
-            else (self.base + 1 + EVENTS_PER_FIELD + i)
+            else self._slot(1 + EVENTS_PER_FIELD + i)
 
     def on_entry(self, i: int) -> int:
         """Auto once-flag for an ``[[on_entry]]`` hook. Single-field only -- a campaign member's
@@ -8297,7 +8339,14 @@ class _FlagAlloc:
             "alias a sibling member. Pick an index in this member's free band or use a shared [[flag]].")
 
 
-def auto_flag_slots(raw: dict, alloc: "_FlagAlloc", *, flags_per_field=None) -> dict:
+def _more_flags(project) -> str:
+    """How a room of a campaign gets more story flags than it has, for a message."""
+    if getattr(project, "flags_written", False):
+        return "give the room another block of them (`ff9mapkit write-numbers <campaign.toml>` does)"
+    return "raise [campaign] flags_per_field"
+
+
+def auto_flag_slots(raw: dict, alloc: "_FlagAlloc") -> dict:
     """``{flag index: the row it goes to}`` for every AUTOMATIC once-flag ``alloc`` hands this field's rows
     -- the rows that carry no explicit ``flag``. Rows are counted the way :func:`build_script` counts them (an
     event's slot is its place among the once-events, explicit ones included; a walk-choice's is its place
@@ -8307,60 +8356,81 @@ def auto_flag_slots(raw: dict, alloc: "_FlagAlloc", *, flags_per_field=None) -> 
 
     Three callers need exactly this and must agree: the campaign lint (does an authored flag in ANY member
     land on one?), the Workspace's next-free pick, and validate's suggestion. A campaign member's caps are
-    the build's (``flags_per_field``): a row past them gets no slot here because the build refuses it.
-    Never raises -- an exhausted band, or a member row that needs an explicit flag, is the build's to say."""
+    the build's (:attr:`_FlagAlloc.most_events`, ``most_choices``): a row past them gets no slot here because the
+    build refuses it (:func:`rows_without_a_flag`). Never raises -- an exhausted band is the build's to say."""
     out: dict = {}
-    in_member = alloc.base is not None
-    k = int(flags_per_field) if flags_per_field else 64
-    ev_cap = max(0, min(EVENTS_PER_FIELD, k - 1)) if in_member else None        # max_auto_events
-    ch_cap = max(0, k - 1 - EVENTS_PER_FIELD) if in_member else None            # the walk-choice guard
+    for row in unnumbered_rows(raw, alloc):
+        if row.slot is not None:
+            out.setdefault(row.slot, row.who)
+    return out
 
-    def _give(fn, who, *a):
-        try:
-            out.setdefault(int(fn(*a)), who)
-        except BuildError:
-            pass
+
+class Unnumbered(NamedTuple):
+    """A row that the save has to remember and that says no ``flag``."""
+    table: str              # "event", "cutscene", "choice", "on_entry", "ate"
+    at: int                 # its place among the rows of that table
+    slot: "int | None"      # the story flag that the build gives it; None = none, and the build refuses the row
+    who: str                # what a message calls it
+
+
+def unnumbered_rows(raw: dict, alloc: "_FlagAlloc") -> list:
+    """The rows of a field that say no ``flag`` though the save has to remember them, counted as :func:`build_script`
+    counts them. The one count behind :func:`auto_flag_slots` and :func:`rows_without_a_flag`."""
+    in_member = alloc.base is not None
+    #: how many rows of a table a campaign's room has a slot for; the hooks and the [ate] have none there
+    fit = {"event": alloc.most_events, "cutscene": 1, "choice": alloc.most_choices} if in_member else {}
+    out: list = []
+
+    def add(table, at, n, who):
+        slot = None
+        if not in_member or n < fit.get(table, 0):
+            try:
+                slot = int(alloc.ate() if table == "ate" else getattr(alloc, table)(n))
+            except BuildError:                         # the band of a field in no campaign is full
+                pass
+        out.append(Unnumbered(table, at, slot, who))
 
     n = 0
     for j, ev in enumerate(raw.get("event", []) or []):
         if not (isinstance(ev, dict) and ev.get("once", True)):
             continue
-        if "flag" not in ev and (ev_cap is None or n < ev_cap):
-            _give(alloc.event, f"[[event]] {ev.get('name') or '#' + str(j)}", n)
+        if "flag" not in ev:
+            add("event", j, n, f"[[event]] {ev.get('name') or '#' + str(j)}")
         n += 1
     for j, cs in enumerate(_cutscene.blocks(raw.get("cutscene"))):
         if cs.get("once", True) and "flag" not in cs:
-            _give(alloc.cutscene, f"[[cutscene]] #{j}", j)
+            add("cutscene", j, j, f"[[cutscene]] #{j}")
     n = 0
     for j, ch in enumerate(raw.get("choice", []) or []):
         if (isinstance(ch, dict) and "zone" in ch and (ch.get("trigger") or "action") == "walk"
                 and "flag" not in ch):
-            if ch_cap is None or n < ch_cap:
-                _give(alloc.choice, f"walk-[[choice]] #{j}", n)
+            add("choice", j, n, f"walk-[[choice]] #{j}")
             n += 1
-    if not in_member:                              # a member has no slot for these: the build asks for a flag
-        for j, h in enumerate(raw.get("on_entry", []) or []):
-            if isinstance(h, dict) and h.get("once", True) and "flag" not in h:
-                _give(alloc.on_entry, f"[[on_entry]] #{j}", j)
-        if isinstance(raw.get("ate"), dict) and "flag" not in raw["ate"]:
-            _give(alloc.ate, "[ate]")
+    for j, h in enumerate(raw.get("on_entry", []) or []):
+        if isinstance(h, dict) and h.get("once", True) and "flag" not in h:
+            add("on_entry", j, j, f"[[on_entry]] #{j}")
+    if isinstance(raw.get("ate"), dict) and "flag" not in raw["ate"]:
+        add("ate", 0, 0, "[ate]")
     return out
+
+
+def rows_without_a_flag(raw: dict, alloc: "_FlagAlloc") -> list:
+    """What to call the rows of a campaign's room that the build refuses, for they say no ``flag`` and there is none that
+    it could give them: a room has a slot for its first scene, for as many events as fit into its story flags, and in more
+    than 32 of them for some walk-on choices."""
+    return [] if alloc.base is None else [r.who for r in unnumbered_rows(raw, alloc) if r.slot is None]
 
 
 def _suggest_free_flag(project) -> "int | None":
     """A free flag index to NAME in a message (never applied): clear of every number the field writes down
     and of the automatic once-flags its rows are handed. A campaign member is offered a bit from its own
-    block, and nothing when that block is full -- the build cannot see the other members from here."""
+    blocks, and nothing when they are full -- the build cannot see the other members from here."""
     try:
         alloc = _FlagAlloc.for_project(project)
-        kpf = getattr(project, "flags_per_field", None)
-        taken = _flags.authored_flag_indices(project.raw) | set(auto_flag_slots(project.raw, alloc,
-                                                                                flags_per_field=kpf))
+        taken = _flags.authored_flag_indices(project.raw) | set(auto_flag_slots(project.raw, alloc))
         if alloc.base is None:
             return _flags.pick_free_flag(taken)
-        width = max(1, int(kpf or 64))
-        return _flags.pick_free_flag(taken, window=(alloc.base, alloc.base + width - 1),
-                                     floor=_flags.KIT_STANDING_FLOOR)
+        return _flags.pick_free_flag(taken, window=alloc.spans, floor=_flags.KIT_STANDING_FLOOR)
     except Exception:                              # noqa: BLE001 -- a hint must never break validate
         return None
 
@@ -9532,11 +9602,10 @@ def _inject_verbatim_events(project: FieldProject, eb: bytes, event_txids: dict,
             parts.append(_movement.unmask_pad(ev["unmask_buttons"], revive=not _ev_locked))
         once_flag = None
         if ev.get("once", True):
-            _cap = max_auto_events(project)
-            if (auto.base is not None and "flag" not in ev and flag_counter >= _cap):
-                raise BuildError(f"field {project.name}: more than {_cap} auto-flagged 'once' [[event]]s "
-                                 f"overflow this campaign member's {getattr(project, 'flags_per_field', 64)}-bit "
-                                 f"flag block -- set flag = N on some, or raise [campaign] flags_per_field.")
+            if auto.base is not None and "flag" not in ev and flag_counter >= auto.most_events:
+                raise BuildError(f"field {project.name}: more than {auto.most_events} auto-flagged 'once' [[event]]s "
+                                 f"overflow the {auto.width * len(auto.starts)} story flags of this campaign member "
+                                 f"-- set flag = N on some, or {_more_flags(project)}.")
             once_flag = int(ev["flag"]) if "flag" in ev else auto.event(flag_counter)
             flag_counter += 1
         gf, gs = _gate_of(ev)
@@ -10081,7 +10150,6 @@ def _compose_verbatim_build(project: FieldProject, langs, warnings: list, lang: 
     if verbatim_adds:
         from . import eblint as _eblint
         from . import logic_add as _logic_add
-        _gb, _gw, _rf = _logic_guard_params(project)
         try:
             # a show_line / message add gets a txid above the donor `.mes` + the [[on_entry]] block; its
             # appended line ships in la_suffix below, and the inserted WindowSync resolves into it.
@@ -10089,9 +10157,8 @@ def _compose_verbatim_build(project: FieldProject, langs, warnings: list, lang: 
             # a menu_row's .mes row-label splice (leg C) -- planned from the PRE-add bytes (so its row index
             # matches the dispatch arm) and applied to each language's donor body in the text loop below.
             menu_row_plan = _logic_add.menu_row_text_plan(verbatim_bytes, verbatim_adds)
-            verbatim_bytes = _logic_add.apply_logic_adds(verbatim_bytes, verbatim_adds, guard_base=_gb,
-                                                        guard_window=_gw, reserved_flags=_rf,
-                                                        message_txids=_la_txids, warnings=warnings)
+            verbatim_bytes = _logic_add.apply_logic_adds(verbatim_bytes, verbatim_adds, message_txids=_la_txids,
+                                                        warnings=warnings, **_logic_guard_params(project))
         except _logic_add.LogicAddError as ex:       # match Check: a clean failure, not a raw traceback
             raise BuildError(f"[[logic_add]] in {project.name}: {ex}")
         _la_errs = _eblint.errors(_eblint.lint_eb(verbatim_bytes))
@@ -10652,14 +10719,13 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                 parts.append(_movement.unmask_pad(ev["unmask_buttons"], revive=not _ev_locked))
             once_flag = None
             if ev.get("once", True):
-                _cap = max_auto_events(project)
-                if _auto.base is not None and "flag" not in ev and flag_counter >= _cap:
+                if _auto.base is not None and "flag" not in ev and flag_counter >= _auto.most_events:
                     raise BuildError(
-                        f"field {project.name}: more than {_cap} auto-flagged 'once' events overflow this "
-                        f"campaign member's {getattr(project, 'flags_per_field', 64)}-bit flag block -- raise "
-                        f"[campaign] flags_per_field, set an explicit flag = N on some events, or split the "
-                        f"field. (Auto event flags would alias the choice sub-band, or at a small "
-                        f"flags_per_field the NEXT MEMBER's block -> save corruption.)")
+                        f"field {project.name}: more than {_auto.most_events} auto-flagged 'once' events overflow the "
+                        f"{_auto.width * len(_auto.starts)} story flags of this campaign member -- "
+                        f"{_more_flags(project)}, set an explicit flag = N on some events, or split the "
+                        f"field. (Auto event flags would alias the choice sub-band, or in a small "
+                        f"block the NEXT MEMBER's -> save corruption.)")
                 once_flag = int(ev["flag"]) if "flag" in ev else _auto.event(flag_counter)
                 flag_counter += 1
             gf, gs = _gate_of(ev)
@@ -10731,11 +10797,11 @@ def build_script(project: FieldProject, lang: str, dialogue_txids: dict,
                                               init_body=init_body, bubble=bool(ch.get("bubble")))
             zone_choice_slots[c] = _slot
         else:
-            if (_auto.base is not None and "flag" not in ch
-                    and choice_flag_counter >= getattr(project, "flags_per_field", 64) - 1 - EVENTS_PER_FIELD):
+            if _auto.base is not None and "flag" not in ch and choice_flag_counter >= _auto.most_choices:
                 raise BuildError(
-                    f"field {project.name}: too many auto-flagged walk-choices overflow this campaign "
-                    f"member's flag block -- raise [campaign] flags_per_field or set an explicit flag = N. "
+                    f"field {project.name}: too many auto-flagged walk-choices overflow the "
+                    f"{_auto.width * len(_auto.starts)} story flags of this campaign member -- set an explicit "
+                    f"flag = N, or {_more_flags(project)}. "
                     f"(Auto choice flags would alias the next member's block -> save corruption.)")
             fidx = int(ch["flag"]) if "flag" in ch else _auto.choice(choice_flag_counter)
             if "flag" not in ch:

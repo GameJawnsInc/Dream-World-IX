@@ -614,7 +614,7 @@ def test_new_campaign_replace_is_the_historical_overwrite(tmp_path):
     campaign.new_campaign("D", "M", tmp_path, id_base=30200, on_existing="replace")
     after = campaign.load_campaign(tmp_path / "campaign.toml")
     assert after.flags == [] and after.seams == []
-    assert after.flags_per_field == 64 and after.flag_base == campaign.FIRST_SAFE_FLAG
+    assert after.flags_per_field == campaign.NEW_FLAGS_PER_FIELD and after.flag_base == campaign.FIRST_SAFE_FLAG
 
 
 def test_new_campaign_rejects_a_bad_on_existing(tmp_path):

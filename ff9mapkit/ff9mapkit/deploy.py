@@ -1179,6 +1179,11 @@ def _install_hub(hub, hub_id, hub_folder, game, *, order, backups_dir, reverts_d
     return str(rev)
 
 
+def _flags_from(step) -> str:
+    """Where a campaign's story flags come from, for the line that says that it is being built."""
+    return "story flags as its rows say" if step.flag_base is None else f"flag_base {step.flag_base}"
+
+
 def _pass_on(err, what, warnings, *, shown: int = 20) -> None:
     """What a build says without refusing: somebody stands off the floor, a door leads nowhere. A journey deploy builds
     for the author, so nobody else tells them."""
@@ -1256,7 +1261,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
     for s in plan.campaign_steps:
         dist = s.campaign_path.parent / "dist"
         seednote = f" + New Game files {s.seed_blocks}" if s.seed_blocks else ""
-        out(f"  building {s.folder} (flag_base {s.flag_base}{seednote}) -> {dist}")
+        out(f"  building {s.folder} ({_flags_from(s)}{seednote}) -> {dist}")
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                                     journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,
@@ -1456,7 +1461,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     built: dict = {}
     for s in plan.campaign_steps:
         dist = s.campaign_path.parent / "dist"
-        out(f"  building {s.folder} (flag_base {s.flag_base}) -> {dist}")
+        out(f"  building {s.folder} ({_flags_from(s)}) -> {dist}")
         try:
             done = C.build_campaign(s.campaign_path, out=dist, flag_base=s.flag_base, seed_blocks=s.seed_blocks,
                                     journey_start=s.start, text_block_base=s.text_block_base, joined=s.joined,

@@ -179,7 +179,7 @@ def test_the_automatic_slots_are_the_flags_the_built_script_writes(tmp_path, bas
     while the two agree, so it is held to the bytes, in a loose field and in a campaign member."""
     body = EVENT + event_with(9900) + EVENT + CUTSCENE + WALK_CHOICE
     proj = load(tmp_path, body, base=base)
-    slots = build.auto_flag_slots(proj.raw, build._FlagAlloc.for_project(proj), flags_per_field=64)
+    slots = build.auto_flag_slots(proj.raw, build._FlagAlloc.for_project(proj))
     written = {idx for idx, _op in eventscan.scan_flags_set(_built(proj)) if lo <= idx < hi}
     assert set(slots) == written, (sorted(slots), sorted(written))
     assert len(slots) == 4, "two unflagged events, the cutscene and the walk choice"
@@ -192,7 +192,7 @@ def test_the_automatic_slots_are_the_flags_the_built_script_writes(tmp_path, bas
 def test_a_member_row_the_build_refuses_gets_no_slot():
     """A member's caps are the build's: a row past them is a BuildError there, so it has no flag to land on."""
     raw = {"event": [{"once": True} for _ in range(12)], "on_entry": [{"once": True}], "ate": {}}
-    slots = build.auto_flag_slots(raw, build._FlagAlloc(8712), flags_per_field=8)
+    slots = build.auto_flag_slots(raw, build._FlagAlloc(8712, width=8))
     assert sorted(slots) == list(range(8713, 8720)), "K=8 holds 7 automatic events; on_entry / ate need a flag"
     loose = build.auto_flag_slots(raw, build._FlagAlloc(None))
     assert flags.AUTO_ONENTRY_BASE in loose and flags.AUTO_ATE_BASE in loose

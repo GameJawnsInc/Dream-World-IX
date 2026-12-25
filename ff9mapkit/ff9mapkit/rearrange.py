@@ -132,15 +132,16 @@ def take_out_room(campaign_toml, name: str) -> Change:
     def mark(doc):
         if "removed" in tomllib.loads(doc.text)["field"][room.place]:
             return doc.set(("field",), "removed", True, nth=room.place)
-        doc.insert(doc.own_end(("field",), nth=room.place), [f"removed = true   {_campaign._REMOVED_SAYS}"])
+        doc.insert(doc.own_end(("field",), nth=room.place), [f"removed = true   {_campaign.removed_says(plan)}"])
 
     out = Change([_edit(campaign_toml, lambda raw: raw["field"][room.place].update(removed=True), mark)])
     folder = Path(room.toml_rel).parent.as_posix()
     if into := ways_into(plan, room):
         out.says.append(f"{_list(into)} still lead{'s' * (len(into) == 1)} there. Change "
                         f"{'that' if len(into) == 1 else 'those'}: the campaign can't be built before.")
-    out.says.append(f"Its files stay in {folder}/, and its row stays in campaign.toml, so no other room's story flags move. "
-                    f"You can put it back.")
+    out.says.append(f"Its files stay in {folder}/, and its row stays in campaign.toml, so "
+                    + ("that no other room gets its story flags" if plan.numbered else "no other room's story flags move")
+                    + ". You can put it back.")
     out.says.append("A save made in that room can't be loaded while it is out.")
     if n := _scenes_in(plan.root, name):
         out.says.append(f"story.toml still has {n} scene{'s' * (n != 1)} there.")
@@ -196,7 +197,7 @@ def order_rooms(campaign_toml, names) -> Change:
         raise CampaignError("The order has to name every room of the campaign, and each of them once.")
     order = names if names != [m.name for m in plan.rows if m in plan.members] else None
     made = _edit(campaign_toml, lambda raw: _put(raw["campaign"], "order", order),
-                 lambda doc: put_order(doc, ("campaign",), order, _campaign._ORDER_SAYS))
+                 lambda doc: put_order(doc, ("campaign",), order, "" if plan.numbered else _campaign._ORDER_SAYS))
     return Change([made] if made else [])
 
 
@@ -209,7 +210,7 @@ def _put(table: dict, key: str, value) -> None:
 def put_order(doc: Doc, table: tuple, order: "list | None", says: str) -> None:
     """Give a table the ``order`` of what is listed below it. None = as the file has it, which needs no key."""
     if order is not None and not doc.about(*table, "order"):
-        return doc.insert(doc.own_end(table), [says, f"order = {fmt(order)}"])
+        return doc.insert(doc.own_end(table), [*filter(None, [says]), f"order = {fmt(order)}"])
     doc.set(table, "order", order)
 
 
@@ -409,7 +410,7 @@ def take_out_story(journeys_toml, jid: str) -> Change:
         if not path.is_file():
             gone.append(f)
         try:
-            numbers.append(journey.Numbers.of(_campaign.load_campaign(path))._asdict() if path.is_file() else {"rooms": 0})
+            numbers.append((journey.Numbers.of(_campaign.load_campaign(path)) if path.is_file() else journey.Numbers(0)).said())
         except (OSError, ValueError, KeyError, TypeError) as e:
             raise CampaignError(f"{f}/campaign.toml can't be read, and the stories below this one count from it. Put that "
                                 f"right first: {e}") from None

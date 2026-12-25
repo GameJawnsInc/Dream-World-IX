@@ -8,7 +8,7 @@
   that, an old kit would read a new file's renamed or reshaped keys as absent and build something else
   without a word -- the worst outcome, because it looks like success.
 - A file in an OLDER format is upgraded in memory by :data:`MIGRATIONS`, one step per format, before
-  anything reads it. Saving it then writes the current format.
+  anything reads it. Saving it then writes the current format, or an older one that knows every key it has.
 
 Changing a format means: bump its number in :data:`CURRENT`, add the step that upgrades the previous
 format to :data:`MIGRATIONS`, and note it in docs/FORMAT.md. ``tests/test_fileformat.py`` refuses a
@@ -26,7 +26,7 @@ KEY = "format"
 CURRENT = {
     "field": 1,       # <x>.field.toml
     "scene": 1,       # <x>.scene.toml, written by the Blender add-on
-    "campaign": 1,    # campaign.toml
+    "campaign": 2,    # campaign.toml. 2: a row can say its room's story flags (flags = N)
     "journeys": 1,    # journeys.toml
     "story": 1,       # story.toml
     "battle": 1,      # battle.toml
@@ -41,9 +41,16 @@ FILE_NAME = {
     "battle": "battle.toml",
 }
 
-# MIGRATIONS[(kind, n)] upgrades a parsed tree of that kind from format n to n + 1, in place. Empty while every
-# format is still 1.
-MIGRATIONS: "dict[tuple[str, int], object]" = {}
+
+def _only_new_keys(doc: dict) -> None:
+    """The next format only knows more keys, and a file without them means what it meant. The number went up because of
+    the other direction: an older kit would pass over the new keys and build something else."""
+
+
+# MIGRATIONS[(kind, n)] upgrades a parsed tree of that kind from format n to n + 1, in place.
+MIGRATIONS: "dict[tuple[str, int], object]" = {
+    ("campaign", 1): _only_new_keys,
+}
 
 
 class FileFormatError(ValueError):
@@ -83,6 +90,7 @@ def upgrade(doc: dict, kind: str, *, where=None, error=FileFormatError) -> dict:
     return doc
 
 
-def stamp(kind: str) -> str:
-    """The line a writer puts at the top of a new file of this kind."""
-    return f"{KEY} = {CURRENT[kind]}"
+def stamp(kind: str, at: "int | None" = None) -> str:
+    """The line a writer puts at the top of a new file of this kind. ``at`` = an older format that knows every key of
+    this one file: then a kit that knows no newer format can open it too."""
+    return f"{KEY} = {CURRENT[kind] if at is None else at}"

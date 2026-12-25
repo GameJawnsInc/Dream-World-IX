@@ -57,6 +57,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from itertools import combinations
 from pathlib import Path
 from typing import NamedTuple
 
@@ -226,7 +227,7 @@ class ResolvedJourney:
     journey: Journey
     entry_id: int
     campaign_ids: dict                   # folder -> [member new_ids]
-    flag_windows: dict                   # folder -> (lo, hi, per_field)
+    flag_windows: dict                   # folder -> (lo, hi, per_field), of the campaigns whose rows say no story flags
     links: list                          # [{src_campaign, src_field, src_id, dst_campaign, dst_field, dst_id}]
     text_block_windows: dict = None      # folder -> base custom mesID of its disjoint text-block window
 
@@ -400,14 +401,43 @@ class Numbers(NamedTuple):
     rooms: int                           # how many rows it has; 0 = the campaign was not made yet
     flags_per_field: int = 1
     flag_base: int = 0
+    flags: tuple = ()                    # [(first, last)]: the story flags of its rooms, where its rows say them
 
     @classmethod
     def of(cls, plan: "_campaign.CampaignPlan") -> "Numbers":
-        return cls(len(plan.rows), plan.flags_per_field, plan.flag_base)
+        return cls(len(plan.rows), plan.flags_per_field, plan.flag_base, tuple(plan.flag_spans) if plan.numbered else ())
 
     @property
     def rows(self) -> range:
         return range(self.rooms)
+
+    # ... and the same questions as to a campaign that is there (campaign.CampaignPlan)
+    @property
+    def numbered(self) -> bool:
+        return bool(self.flags)
+
+    @property
+    def flag_spans(self) -> list:
+        return list(self.flags) or [(self.flag_base, self.flag_base + self.rooms * max(1, self.flags_per_field) - 1)]
+
+    def at(self, flag_base) -> "Numbers":
+        return self if flag_base is None or self.numbered else self._replace(flag_base=flag_base)
+
+    def said(self) -> dict:
+        """As a row says it."""
+        if not self.rooms:
+            return {"rooms": 0}
+        flags = {"flags": [list(pair) for pair in self.flags]} if self.flags else {"flag_base": self.flag_base}
+        return {"rooms": self.rooms, "flags_per_field": self.flags_per_field, **flags}
+
+    @classmethod
+    def read(cls, row: dict) -> "Numbers":
+        """The other way round. Raises ``TypeError``/``ValueError`` where a row says something else."""
+        spans = row.get("flags", [])
+        if not all(len(pair) == 2 for pair in spans):
+            raise ValueError("flags")
+        return cls(**{k: _start.whole(v, k) for k, v in row.items() if k != "flags"},
+                   flags=tuple(tuple(_start.whole(n, "flags") for n in pair) for pair in spans))
 
 
 #: What stands behind the two keys that keep the rows of a journeys.toml where they are.
@@ -427,7 +457,7 @@ def _held(root: Path, j: Journey, said) -> dict:
                 continue
         return found
     try:
-        rows = [Numbers(**{k: _start.whole(v, k) for k, v in row.items()}) for row in said]
+        rows = [Numbers.read(row) for row in said]
     except (TypeError, ValueError, AttributeError):
         rows = []
     if not rows or len(rows) != len(j.campaigns):
@@ -567,11 +597,13 @@ class Joined:
     @cached_property
     def numbers(self) -> "tuple[int, int] | None":
         """``(first story flag, first text block)`` of a campaign that is in a story of the file. A save keeps the
-        player's place in it, so it has one set of numbers, whichever command builds it. None: in no story, and the
-        ``flag_base`` in its own file counts when it is built by itself."""
+        player's place in it, so it has one set of numbers, whichever command builds it. The first one is None where its
+        rows say their flags. None for both: in no story, and the ``flag_base`` in its own file counts when it is built by
+        itself."""
         if not any(j.card is not None and self._folder in j.campaigns for j in self._manifest.journeys):
             return None
-        return self.home.windows[self._folder][0], _text_block_windows(self._manifest.rows, self.home.plans)[self._folder]
+        return (self.home.windows.get(self._folder, (None,))[0],
+                _text_block_windows(self._manifest.rows, self.home.plans)[self._folder])
 
     @property
     def ceiling(self) -> int:
@@ -763,7 +795,33 @@ class Home:
 
     @cached_property
     def windows(self) -> dict:
+        """``{folder: (first story flag, last, how many a room)}`` of the campaigns that get theirs from this file, for
+        their own rows say none (:func:`_flag_windows`)."""
         return _flag_windows(self._manifest.rows, self.plans)
+
+    @cached_property
+    def spans(self) -> dict:
+        """``{folder: [(first story flag, last)]}``: what the rooms of every campaign have, of those too that only a row
+        has that was taken out."""
+        return {f: plan.at(self.windows.get(f, (None,))[0]).flag_spans
+                for f, (plan, _dir) in _with_held(self._manifest.rows, self.plans).items()}
+
+    def whose(self, lo: int, hi=None) -> "tuple[str, int, int] | None":
+        """``(folder, first, last)`` of a campaign whose rooms have one of the story flags ``lo``..``hi``."""
+        hi = lo if hi is None else hi
+        return next(((f, a, b) for f, spans in self.spans.items() for a, b in spans if a <= hi and lo <= b), None)
+
+    @cached_property
+    def hub_flags(self) -> dict:
+        """``{flag: [which of its tables]}``: the numbers that the hub's own room sets
+        (:func:`ff9mapkit.campaign.written_flags`)."""
+        room = self._manifest.hub_room
+        try:
+            raw = _campaign.load_room(room) if room else {}
+            _resolve_project_flags(raw, self.flag_names)
+        except _campaign._ROOM_ERRORS:                   # its own check says so
+            return {}
+        return _campaign.written_flags(raw)
 
     @cached_property
     def flag_names(self) -> dict:
@@ -777,7 +835,7 @@ class Home:
         out = {}
         for folder, (plan, cdir) in self.plans.items():
             try:
-                out[folder] = _campaign.flag_uses(plan, cdir, flag_base=self.windows[folder][0], names=self.flag_names)
+                out[folder] = _campaign.flag_uses(plan.at(self.windows.get(folder, (None,))[0]), cdir, names=self.flag_names)
             except ValueError:
                 continue
         return out
@@ -854,7 +912,7 @@ class Home:
         your own leave none there. A flag that the file names for all of its campaigns belongs to none of them, and stays.
         So does one among the campaigns' own that only the rooms of another story name."""
         others = [f for f in self.plans if f not in j.campaigns]
-        spans = [self.windows[f][:2] for f in j.campaigns]
+        spans = [pair for f in j.campaigns for pair in self.spans[f]]
         within = {b for lo, hi in spans for b in range(lo, hi + 1)}
 
         def named(folders) -> set:
@@ -967,7 +1025,8 @@ def _unplaced(journey, plans: dict, placed) -> list:
 
 def _flag_windows(journeys, plans: dict) -> dict:
     """``{folder: (lo, hi, per_field)}``: the story flags that the rooms of each campaign get, for a whole
-    ``journeys.toml``. A campaign has ONE window however many journeys list it.
+    ``journeys.toml``. A campaign has ONE window however many journeys list it. Campaigns whose rows say their rooms' flags
+    are not here, and make no difference to the others: a save holds what those got before (:attr:`Home.spans` has both).
 
     The campaigns of one journey run together, so their windows never overlap: they lie end to end, from
     :data:`FIRST_SAFE_FLAG` for the first journey. Every further journey gets numbers of its own too while there are any
@@ -980,8 +1039,10 @@ def _flag_windows(journeys, plans: dict) -> dict:
     never did: saves of such a journey hold the numbers laid out here.
 
     ``journeys`` = :attr:`JourneyManifest.rows`. The campaigns of a row that was taken out keep their window like any
-    other, or every row below it would get another."""
-    ceiling, plans = _ceiling(journeys), _with_held(journeys, plans)
+    other, or every row below it would get another. One without a room has none: it can't be built, and its first room
+    gets flags that its row says."""
+    ceiling = _ceiling(journeys)
+    plans = {f: p for f, p in _with_held(journeys, plans).items() if len(p[0].rows) and not p[0].numbered}
     together: dict = {}                               # folder -> every campaign that some journey plays beside it
     for j in journeys:
         for folder in j.campaigns:
@@ -994,7 +1055,7 @@ def _flag_windows(journeys, plans: dict) -> dict:
 
     for j in journeys:
         new = _unplaced(j, plans, windows)
-        span = {f: max(1, len(plans[f][0].rows)) * max(1, plans[f][0].flags_per_field) for f in new}
+        span = {f: len(plans[f][0].rows) * max(1, plans[f][0].flags_per_field) for f in new}
         for folder in new if j.card is not None else ():
             lo, k = plans[folder][0].flag_base, plans[folder][0].flags_per_field
             if lo > FIRST_SAFE_FLAG and free(lo, span[folder]):
@@ -1249,7 +1310,7 @@ def resolve_journey(journey: Journey, plans: dict, manifest: JourneyManifest) ->
     plain = {f: plans[f][0] for f in journey.campaigns if f in plans}
     links.extend(auto_seam_links(journey.campaigns, plain, exclude_members=override_members))
     return ResolvedJourney(journey=journey, entry_id=entry_id, campaign_ids=campaign_ids,
-                           flag_windows={f: flags[f] for f in journey.campaigns}, links=links,
+                           flag_windows={f: flags[f] for f in journey.campaigns if f in flags}, links=links,
                            text_block_windows={f: blocks[f] for f in journey.campaigns})
 
 
@@ -1413,7 +1474,6 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #     member may gate on. The deploy's build is handed the same (build_deploy_plan), so lint == build.
     jflags = manifest_flag_names(manifest) if manifest.flags else {}
     home = Home(manifest, plans)
-    windows = home.windows
     plain = {folder: plan for folder, (plan, _dir) in plans.items()}
     ways = RoomWays(plain)
     if deep:
@@ -1513,7 +1573,7 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (f) per-journey resolution: entry, flag windows, links, seed
     for j in manifest.journeys:
-        _lint_journey(j, plans, errors, warnings, windows, ways, journey_flags=jflags, ceiling=home.floor)
+        _lint_journey(j, plans, errors, warnings, home, ways, journey_flags=jflags)
 
     # (f1) a story that nobody can leave: the hub keeps its place, and there is no way to get there
     for j in home.rows if home.hub is not None else ():
@@ -1544,9 +1604,11 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                             f"of them counts. Per-journey items: an [[on_entry]] with items in each first room.")
 
     # (f3) ... and the story flags run out before the journeys do: some then share numbers (_flag_windows)
+    windows = home.windows
     shared = [(j, k) for j in manifest.journeys for k in manifest.journeys if j is not k
               for f in j.campaigns for g in k.campaigns
-              if f != g and windows[f][0] <= windows[g][1] and windows[g][0] <= windows[f][1]]
+              if f != g and f in windows and g in windows
+              and windows[f][0] <= windows[g][1] and windows[g][0] <= windows[f][1]]
     twice = {j.id for j, _k in shared}
     if any(j.card is not None or k.card is not None for j, k in shared):
         errors.append(f"the story flags run out: {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} would "
@@ -1558,11 +1620,21 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                         f"their own for all. That is fine while a save plays only one of them, so don't let a room lead "
                         f"back to the hub. A smaller flags_per_field in their campaigns needs fewer.")
 
+    # (f4) ... and a campaign whose rows say their rooms' story flags has some that another one of the file has too: the
+    #      two were made apart, or one grew. Nothing here may move either, for saves hold both.
+    for f, g in combinations(home.spans, 2):
+        same = next(((max(a, c), min(b, d)) for a, b in home.spans[f] for c, d in home.spans[g] if a <= d and c <= b), None)
+        if same is None or (f in windows and g in windows) or (f not in plans and g not in plans):      # the first: (f3)
+            continue
+        errors.append(f"campaigns {f!r} and {g!r} have some of the same story flags ({same[0]}-{same[1]}), so what happens in "
+                      f"one counts as done in the other. `ff9mapkit write-numbers {g if g in plans else f}/campaign.toml "
+                      f"--fresh` gives one of them others, and a save that was made in it does not fit any more.")
+
     # (g) JOURNEY-GLOBAL flags (manifest [[flag]], the whole-game shared tier): each a unique name + a unique
     #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
     #     once-flag). Propagated to every member by name at build (Joined.flag_names).
     if manifest.flags:
-        above, records = _flags_end(windows), home.floor
+        above, records = _flags_end(home), home.floor
         seen_n, seen_i = set(), set()
         for f in manifest.flags:
             nm = str(f.get("name", "")).strip()
@@ -1582,13 +1654,13 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
             elif records <= idx < KIT_STANDING_FLOOR:
                 errors.append(f"journey-global flag {nm!r} index {idx} is in the {records}-{KIT_STANDING_FLOOR - 1} where "
                               f"the hub keeps the player's place in each story. Give it a number below {records}.")
-            else:
-                for folder, (lo, hi, _k) in windows.items():
-                    if lo <= idx <= hi:
-                        errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
-                                      f"({folder!r}: {lo}-{hi}) -- put journey-global flags ABOVE every campaign "
-                                      f"(>= {above}).")
-                        break
+            elif hit := home.whose(idx):
+                folder, lo, hi = hit
+                free = _free_flag(home)
+                errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
+                              f"({folder!r}: {lo}-{hi}) -- "
+                              + (f"put journey-global flags ABOVE every campaign (>= {above})." if folder in home.windows else
+                                 "give it a number that no campaign has" + (f", for example {free}." if free else ".")))
             if idx in seen_i:
                 errors.append(f"journey-global flag index {idx} is used by two flags")
             seen_i.add(idx)
@@ -1698,8 +1770,8 @@ def _outside_flags(home: "Home", uses: dict) -> list:
     for i, who in sorted(uses.items()):
         if i in home.flag_names.values() or not is_safe_custom(i):    # shared on purpose; the game's own are said elsewhere
             continue
-        lies = next((f"in the {lo}-{hi} that the rooms of campaign {f!r} get"
-                     for f, (lo, hi, _k) in home.windows.items() if lo <= i <= hi), "")
+        hit = home.whose(i)
+        lies = f"in the {hit[1]}-{hit[2]} that the rooms of campaign {hit[0]!r} get" if hit else ""
         if home.floor <= i < KIT_STANDING_FLOOR:
             lies = f"in the {home.floor}-{KIT_STANDING_FLOOR - 1} where the hub keeps the player's place in each story"
         if lies or i in taken:
@@ -1714,20 +1786,23 @@ def flags_beside(plan: "_campaign.CampaignPlan", folder) -> list:
     if near is None:
         return []
     uses, errors = {}, []
-    lo, hi = plan.flag_base, plan.flags_end - 1
-    meets = next((f"the rooms of campaign {f!r} get {a}-{b}" for f, (a, b, _k) in near.windows.items()
-                  if a <= hi and lo <= b), "")
-    if near.floor <= hi < KIT_STANDING_FLOOR:
-        meets = f"the hub keeps the player's place in each story from {near.floor}"
-    if meets:
-        base = next((at for at in (_next_step(_flags_end(near.windows), FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
-                     if at + hi - lo < near.floor), None)
+    for lo, hi in plan.flag_spans:
+        hit = near.whose(lo, hi)
+        meets = f"the rooms of campaign {hit[0]!r} get {hit[1]}-{hit[2]}" if hit else ""
+        if near.floor <= hi < KIT_STANDING_FLOOR:
+            meets = f"the hub keeps the player's place in each story from {near.floor}"
+        if not meets:
+            continue
+        base = next((at for at in (_next_step(_flags_end(near), FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
+                     if at + hi - lo < near.floor and near.whose(at, at + hi - lo) is None), None)
         errors.append(f"its rooms offer the journeys of {near.where}, so one save holds this campaign and those stories. Its "
                       f"rooms get the story flags {lo}-{hi}, and {meets}. "
-                      + (f"Set flag_base = {base} in [campaign]." if base is not None else
+                      + ("`ff9mapkit write-numbers <campaign.toml> --fresh` gives them others." if plan.numbered else
+                         f"Set flag_base = {base} in [campaign]." if base is not None else
                          "There are none left that would fit: a smaller flags_per_field in the campaigns needs fewer."))
+        break
     try:
-        found = _campaign.flag_uses(plan, folder, flag_base=lo)
+        found = _campaign.flag_uses(plan, folder)
     except ValueError:                                    # a malformed [[flag]] table: said already
         return errors
     for i, who in found.items():
@@ -1757,9 +1832,9 @@ def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]
         return auto, (f"the automatic flag of {who}" if auto else who) + f" (campaign {folder!r})"
 
     for folder, (plan, _) in plans.items():           # a campaign against ITS OWN rooms, once the journey moved them
-        lo, hi, _k = windows[folder]
-        if lo == plan.flag_base or folder not in uses:
+        if folder not in windows or folder not in uses or windows[folder][0] == plan.flag_base:
             continue
+        lo, hi, _k = windows[folder]
         for i, rows in sorted(uses[folder].items()):
             written = [who for auto, who in rows if not auto]
             autos = [who for auto, who in rows if auto]
@@ -1769,7 +1844,7 @@ def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]
                               f"get {lo}-{hi} for their automatic flags" + (f" ({autos[0]} has {i})" if autos else "")
                               + f". Give it {other}.")
 
-    folders, told = list(uses), set()
+    folders, told = list(uses), set()                 # (one whose rows say their flags has them wherever it is)
     for n, a in enumerate(folders):
         for b in folders[n + 1:]:
             both = [i for i in sorted(uses[a]) if i in uses[b]
@@ -1803,17 +1878,46 @@ def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]
     return errors, warnings
 
 
+class Near(NamedTuple):
+    """What lies around a campaign that needs story flags (:func:`flags_near`)."""
+    taken: set                           # the flags that something else in the same save has
+    beside: set                          # ... and those of the campaigns beside it, which a hub may join with it one day
+    below: int                           # the first flag that the hub's records take
+    names: dict                          # the named flags of the hub's file
+
+
+def flags_near(folder) -> Near:
+    """What a pick of new story flags for the campaign in ``folder`` has to keep clear of: the ``journeys.toml`` near it,
+    and the campaigns beside it."""
+    here = Path(folder).resolve()
+    home, taken, joined_with = home_near(here), set(), {here}
+    if home is not None:
+        where = {f: Path(folder).resolve() for f, (_plan, folder) in home.plans.items()}
+        joined_with.update(where.values())
+        for f, spans in home.spans.items():
+            if where.get(f) != here:
+                taken.update(i for lo, hi in spans for i in range(lo, hi + 1))
+                taken.update(home.flag_uses.get(f, ()))
+        taken.update(home.flag_names.values(), home.hub_flags)
+    beside = set()
+    for f, plan in _campaign.sibling_campaigns(here):
+        if (here.parent / f).resolve() not in joined_with:
+            beside.update(i for lo, hi in plan.flag_spans for i in range(lo, hi + 1))
+            beside.update(f["index"] for f in plan.flags if isinstance(f, dict) and isinstance(f.get("index"), int))
+    return Near(taken, beside, home.floor if home else KIT_STANDING_FLOOR, home.flag_names if home else {})
+
+
 def _free_flag(home: "Home", taken=()) -> "int | None":
     """A story flag for something new: no campaign's rooms get it, nothing writes it. From the top, where windows grow to
     last. ``taken`` = more that are not to be used."""
-    used = set(home.flag_names.values()).union(taken, *home.flag_uses.values())
+    used = set(home.flag_names.values()).union(taken, home.hub_flags, *home.flag_uses.values())
     return next((i for i in range(home.floor - 1, FIRST_SAFE_FLAG - 1, -1)
-                 if i not in used and not any(lo <= i <= hi for lo, hi, _k in home.windows.values())), None)
+                 if i not in used and home.whose(i) is None), None)
 
 
-def _flags_end(windows: dict) -> int:
-    """The first story flag above every campaign's window."""
-    return max((hi + 1 for _lo, hi, _k in windows.values()), default=FIRST_SAFE_FLAG)
+def _flags_end(home: "Home") -> int:
+    """The first story flag above the campaigns that get theirs from the file (:attr:`Home.windows`)."""
+    return max((hi + 1 for _lo, hi, _k in home.windows.values()), default=FIRST_SAFE_FLAG)
 
 
 def manifest_flag_names(manifest: JourneyManifest) -> dict:
@@ -1829,8 +1933,8 @@ def manifest_flag_names(manifest: JourneyManifest) -> dict:
 def shared_flag_reservation(manifest: JourneyManifest) -> "tuple[int, set]":
     """``(floor, reserved)`` for picking a NEW journey-global flag index in the GUI: ``floor`` = above every
     campaign's window (so it can't hit a member's auto once-flag), ``reserved`` = every campaign's
-    already-used shared-flag index (so a journey flag can't alias a campaign-shared one). Best-effort -- a
-    campaign that doesn't load is skipped (lint is the authoritative net)."""
+    already-used shared-flag index (so a journey flag can't alias a campaign-shared one) and the flags of the rooms
+    whose rows say them. Best-effort -- a campaign that doesn't load is skipped (lint is the authoritative net)."""
     plans: dict = {}
     for folder in dict.fromkeys(f for j in manifest.journeys for f in j.campaigns):
         try:
@@ -1839,7 +1943,9 @@ def shared_flag_reservation(manifest: JourneyManifest) -> "tuple[int, set]":
             continue
     reserved = {f["index"] for plan, _ in plans.values() for f in (plan.flags or [])
                 if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}
-    return _flags_end(_flag_windows(manifest.rows, plans)), reserved
+    home = Home(manifest, plans)
+    reserved |= {i for f, spans in home.spans.items() if f not in home.windows for lo, hi in spans for i in range(lo, hi + 1)}
+    return _flags_end(home), reserved
 
 
 _FLAG_HEADER_MARK = "# Journey-global story flags"   # our rendered header line; stripped on re-write (no accumulation)
@@ -1922,8 +2028,8 @@ def row_notes(j: Journey) -> list:
     return out
 
 
-def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows: dict, ways: RoomWays, *,
-                  journey_flags=None, ceiling: int = KIT_STANDING_FLOOR) -> None:
+def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, home: Home, ways: RoomWays, *,
+                  journey_flags=None) -> None:
     """Per-journey semantic checks (entry resolves, flag window fits, links resolve to real members +
     boundaries, the chain is connected, starting state in range). Appends to the shared errors/warnings lists."""
     warnings.extend(row_notes(j))
@@ -1952,7 +2058,9 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, windows
         # Flag windows fit below the KIT-STANDING floor -- the SAME ceiling campaign.lint_campaign (a3)
         # enforces per member. This used the choice-scratch floor, 1656 bits higher, so a journey could
         # pass here and then hard-error at build: a lint disagreeing with the build it exists to predict.
-        high = max(windows[f][1] for f in j.campaigns) + 1
+        # (Rows that say their flags: lint_campaign names the room.)
+        ceiling = home.floor
+        high = max((home.windows[f][1] + 1 for f in j.campaigns if f in home.windows), default=FIRST_SAFE_FLAG)
         if ceiling < high <= KIT_STANDING_FLOOR:
             errors.append(f"journey {j.id!r}: its campaigns need the flags up to {high - 1}, and from {ceiling} on the hub "
                           f"keeps the player's place in each story. Fewer rooms, a smaller flags_per_field -- or, for a "
@@ -2656,9 +2764,9 @@ def render_journey_plan(manifest: JourneyManifest) -> str:
                        f"{', '.join(end) or 'no room yet'}")
         for folder in j.campaigns:
             ids = rj.campaign_ids[folder]
-            lo, hi, k = rj.flag_windows[folder]
             rng = f"{min(ids)}..{max(ids)}" if ids else "(empty)"
-            out.append(f"    [{folder:<16}] ids {rng} ({len(ids)} fields)   flags {lo}..{hi} (K={k})")
+            flags = ", ".join(f"{lo}..{hi}" for lo, hi in home.spans[folder]) or "none"
+            out.append(f"    [{folder:<16}] ids {rng} ({len(ids)} fields)   flags {flags} (K={_plain[folder].flags_per_field})")
         rows = {(lk.src_campaign, lk.src_field): _dead_link(lk, plans) for lk in j.links}
         links = [d for d in rj.links if not rows.get((d["src_campaign"], d["src_field"]))]
         n_override = sum((d["src_campaign"], d["src_field"]) in rows for d in links)
@@ -2693,7 +2801,7 @@ class CampaignDeployStep:
     mod_folder: str
     id_lo: int
     id_hi: int
-    flag_base: int
+    flag_base: "int | None"              # None = the campaign's rows say their rooms' story flags themselves
     members: int
     seed_blocks: "dict | None" = None    # the MOD-WIDE New Game files (inventory / equipment / [tuning]) of the journeys
     #                                      that start here (entry campaign only; build_campaign seed_blocks=)
@@ -2924,7 +3032,7 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
             plan, _ = plans[folder]
             if folder not in done_folders:
                 ids = rj.campaign_ids[folder]
-                lo, _hi, _k = rj.flag_windows[folder]
+                lo = rj.flag_windows.get(folder, (None,))[0]
                 tb_base = (rj.text_block_windows or {}).get(folder, 0)
                 steps.append(CampaignDeployStep(
                     folder=folder, campaign_path=_campaign_path(manifest.root, folder),
@@ -3289,8 +3397,9 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         names = [n for k, v in (s.seed_blocks or {}).items() for n in (v if k == "player_csv" else [k])]
         seed_note = f"   # with --apply also: {', '.join(names)}" if names else ""
         L.append(f"ff9mapkit deploy-campaign {pre}{s.campaign_path.as_posix() if not pre else s.folder + '/campaign.toml'} "
-                 f"--apply --no-warp --mod-folder {s.mod_folder} --flag-base {s.flag_base} "
-                 f"--text-block-base {s.text_block_base}"
+                 f"--apply --no-warp --mod-folder {s.mod_folder} "
+                 + (f"--flag-base {s.flag_base} " if s.flag_base is not None else "")
+                 + f"--text-block-base {s.text_block_base}"
                  f"   # ids {s.id_lo}..{s.id_hi}{seed_note}")
     if not plan.campaign_steps:
         L.append("#   (no multi-campaign journeys -- all journeys are bare single fields, already deployed)")

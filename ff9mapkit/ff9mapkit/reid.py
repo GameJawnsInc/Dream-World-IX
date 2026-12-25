@@ -305,7 +305,7 @@ def _edit_for(path: Path, rules: dict, remap: dict, *, key_remaps=None,
 # [[flag]] index can equal an old field id by coincidence.
 _NOT_A_FIELD_ID = frozenset({
     # flags: the custom id band (4000-9899) OVERLAPS the story-flag band (8712+)
-    "index", "flag", "set_flag", "requires_flag", "requires_flag_clear", "flag_base", "flags_per_field",
+    "index", "flag", "set_flag", "requires_flag", "requires_flag_clear", "flag_base", "flags_per_field", "flags",
     # ScenarioCounter beats span 0..32767 -- the ENTIRE field-id range
     "scenario", "scenario_min", "scenario_max", "requires_scenario", "set_scenario",
     # WORLD COORDINATES are routinely 4-5 digits: a campaign at 6000-6039 sits squarely inside the x/z
@@ -580,8 +580,8 @@ def _followups(plan, rp: ReidPlan) -> list:
         "If a journeys.toml carries a commented fork PLAYBOOK, update its `--id-base`: refarc scrapes that "
         "COMMENT to place the next arc, so a stale one hands the next region a band this campaign now owns.",
         f"EXISTING SAVES made inside this campaign are void -- a save stores the field id it was made in, and "
-        f"{lo}..{hi} did not exist when it was written. Story-FLAG windows are UNCHANGED: they key off member "
-        f"POSITION and flag_base, neither of which this verb touches.",
+        f"{lo}..{hi} did not exist when it was written. The rooms' story flags are UNCHANGED: their rows say them, or "
+        f"the places of the rows and flag_base do, and this verb touches none of those.",
     ]
 
 

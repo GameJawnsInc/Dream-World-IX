@@ -2506,10 +2506,10 @@ def emit(composed, out_dir, *, plan=None, log=None, force=False):
                 copies[name] = (p, kept_copy)
                 warnings.append(f"room {name}: " + _model.comments_kept_note(p, kept_copy, by="Compose"))
 
-        # ★ THE MANIFEST IS MERGE-BEARING TOO, NOT JUST THE ROOMS. [[flag]] rows, [[seam]] rows and a tuned
-        # flag_base/flags_per_field live ONLY here -- no room toml carries them -- so a fresh render drops
-        # them. The allocation reset is the silent half: flags_per_field 16 -> 64 moves every member's
-        # story-flag window and corrupts a live save with nothing able to detect it. `force` discards it on
+        # ★ THE MANIFEST IS MERGE-BEARING TOO, NOT JUST THE ROOMS. [[flag]] rows, [[seam]] rows and the story
+        # flags of each room (its row's `flags`; in an older file flag_base/flags_per_field) live ONLY here --
+        # no room toml carries them -- so a fresh render drops them. The flags are the silent half: a room
+        # that gets others corrupts a live save, and nothing in the room shows it. `force` discards it all on
         # purpose, exactly as it discards the rooms and the art.
         prior = _campaign.load_campaign(out / "campaign.toml") if not force and _campaign_rows(out) else None
         cplan = _campaign.new_campaign(composed.name, composed.mod_folder, out, id_base=min(ids.values()),

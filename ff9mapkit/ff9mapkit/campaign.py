@@ -33,8 +33,8 @@ from . import pack as _pack
 from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
                     MOGNET_LOCK_HI, MOGNET_LOCK_LO,
                     READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO, SAFE_CUSTOM_END,
-                    _norm as _flag_norm, authored_flag_indices, collect_flag_defs, pick_free_flag,
-                    resolve_project_flags)
+                    _norm as _flag_norm, authored_flag_indices, collect_flag_defs, free_blocks, pick_free_flag,
+                    resolve_project_flags, start_for)
 from .fileformat import stamp as _format_stamp, upgrade as _upgrade_format
 from .tomlcache import load_toml
 from .tomltext import Doc, edited, fmt
@@ -60,6 +60,8 @@ class Member:
     #                           room that is in no file yet: it comes after those that are (CampaignPlan.rows)
     was: tuple = ()           # what the room was called before, the oldest name first. A mod folder from that time has the
     #                           room under that name, and is known by it (deploystack.same_rooms)
+    flags: tuple = ()         # the first story flag of each block its row says is the room's (flags = N). () = the row
+    #                           says none (CampaignPlan.flags_of)
 
 
 @dataclass
@@ -92,9 +94,10 @@ class CampaignPlan:
     def needs_export(self):
         return [m.name for m in self.members if m.needs_export]
 
-    # A room's story flags follow from the PLACE of its row in the file, and the player's save holds them. So a row never
-    # moves and never goes: a room that is taken out keeps its row, and the order in which rooms are listed is a list of
-    # names of its own. Whatever counts rooms to find a number counts these rows, not ``members``.
+    # A player's save holds the rooms' story flags, so a room must keep the ones it has. Its row says them: ``flags = N``.
+    # In a campaign whose rows say none they follow from the PLACE of the row in the file, and there a row never moves and
+    # never goes: a room that is taken out keeps its row, and the order in which rooms are listed is a list of names of its
+    # own. Whatever counts rooms to find a number counts these rows, not ``members``.
     @property
     def rows(self) -> list:
         """Every ``[[field]]`` row as the file lists them, those of the rooms taken out of the campaign too."""
@@ -106,9 +109,53 @@ class CampaignPlan:
         return [(at[id(m)], m) for m in self.members]
 
     @property
+    def numbered(self) -> bool:
+        """The rows say which story flags their rooms have. All of them do then, or none (:func:`_flag_row_problems`)."""
+        return any(m.flags for m in self.members) or any(m.flags for m in self.removed)
+
+    @property
+    def flag_width(self) -> int:
+        """How many story flags a block has."""
+        return max(1, self.flags_per_field)
+
+    def flags_of(self, m: Member, i: int) -> tuple:
+        """The first story flag of each block that room ``m`` has, whose row is the ``i``-th. ``()``: the other rows say
+        theirs, and this one doesn't."""
+        return m.flags or (() if self.numbered else (self.flag_base + i * self.flag_width,))
+
+    def flag_blocks(self) -> list:
+        """``[(first flag, last flag, room)]`` of every block that a row has, those of the rooms taken out too."""
+        return [(lo, lo + self.flag_width - 1, m) for i, m in enumerate(self.rows) for lo in self.flags_of(m, i)]
+
+    @property
+    def flag_spans(self) -> list:
+        """``[(first flag, last flag)]``: the story flags of all rows, with neighbours joined."""
+        return joined_spans((lo, hi) for lo, hi, _m in self.flag_blocks())
+
+    @property
     def flags_end(self) -> int:
         """The first story flag above the blocks of all rows."""
-        return self.flag_base + len(self.rows) * max(1, self.flags_per_field)
+        return max((hi + 1 for _lo, hi in self.flag_spans), default=self.flag_base)
+
+    def room_with(self, flag: int) -> "Member | None":
+        """The room that has story flag ``flag``, one taken out of the campaign too."""
+        return next((m for lo, hi, m in self.flag_blocks() if lo <= flag <= hi), None)
+
+    def at(self, flag_base) -> "CampaignPlan":
+        """The campaign with its rooms' story flags counted from ``flag_base``, as the file that joins it to others says.
+        Itself where nothing says so (None), and where its rows say their numbers."""
+        return self if flag_base is None or self.numbered else replace(self, flag_base=int(flag_base))
+
+
+def joined_spans(spans) -> list:
+    """``spans`` (pairs of first and last number) in order, those that touch joined into one."""
+    out: list = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], hi))
+        else:
+            out.append((lo, hi))
+    return out
 
 
 def member_name(folder: str, idx: int, taken: set, prefix: str = "") -> str:
@@ -278,7 +325,11 @@ def _collect_edges_seams(result, members_ids, new_id, name_of):
     return _dedup(edges, ("frm", "to", "entrance")), _dedup(seams, ("frm", "to_real", "kind"))
 
 
-def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, flags_per_field=64,
+#: How many story flags a room of a new campaign gets. One that needs more gets another block (:func:`flags_for`).
+NEW_FLAGS_PER_FIELD = 16
+
+
+def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, flags_per_field=NEW_FLAGS_PER_FIELD,
                    name: str, mod_folder: str, game=None, live_seams=False,
                    entry_entrance=0, verbatim=False, swap_player=None,
                    neutralize_gestures=False, name_prefix="", prior_plan=None) -> CampaignPlan:
@@ -297,9 +348,11 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     from ._fieldtext import EVENT_ID_TO_MES
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if prior_plan and prior_plan.numbered:                # its rows say blocks of that size
+        flags_per_field = prior_plan.flags_per_field
     # STABLE-ID mode: when re-forking on top of an existing campaign (``prior_plan``), freeze every
     # re-discovered donor's prior fork-id + name and APPEND net-new donors above the highest prior id, so an
-    # in-fork SAVE survives the re-fork (it stores the field id + position-based story-flag window).
+    # in-fork SAVE survives the re-fork (it stores the field id + the room's story flags).
     # A room taken out counts too: the walk that finds it again brings it back, at the id and the place it had.
     prior = ({m.real_id: (m.new_id, m.name) for m in (*prior_plan.removed, *prior_plan.members) if m.real_id}
              if prior_plan else None)
@@ -402,12 +455,13 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
                     have.add((name_of[real], name_of[d]))
     members.extend(carried)               # keep prior forks the new walk didn't re-discover (no orphan/re-leak)
     members.sort(key=lambda m: m.new_id)  # Fresh fork: ids are id_base+i in walk order, so this is already sorted.
-    # A prior row keeps its place in the file, so its story-flag window (flag_base + place*K) survives too; a net-new
-    # member comes after them all.
+    # A prior row keeps its story flags, and where the rows say none its place in the file, which they are counted from; a
+    # net-new member comes after them all.
     at = {m.new_id: i for i, m in enumerate(prior_plan.rows)} if prior_plan else {}
     for m in members:
         m.place = at.get(m.new_id)
-        m.was = prior_plan.rows[m.place].was if m.place is not None else ()
+        if m.place is not None:
+            m.was, m.flags = prior_plan.rows[m.place].was, prior_plan.rows[m.place].flags
     now = {m.new_id for m in members}
     removed = [m for m in prior_plan.rows if m.new_id not in now] if prior_plan else []
     for m in removed:
@@ -427,6 +481,9 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
                         removed_edges=[e for e in prior_plan.removed_edges if e["frm"] in gone or e["to"] in gone]
                         if prior_plan else [],
                         removed_seams=[s for s in prior_plan.removed_seams if s["frm"] in gone] if prior_plan else [])
+    new = [m for m in members if m.place is None]
+    for m, flags in zip(new, flags_for(prior_plan or replace(plan, members=[], removed=[]), out, [{}] * len(new))):
+        m.flags = flags
     plan.stable_ids = bool(prior_plan)    # transient: re-fork reused the prior donor->id+name map
     plan.reused_ids = sorted(r for r in members_ids if prior and r in prior)   # re-discovered, frozen id
     plan.appended_ids = sorted(r for r in members_ids if not (prior and r in prior))  # net-new this fork
@@ -484,6 +541,36 @@ _REMOVED_SAYS = "# out of the campaign. The row stays: the story flags of the ro
 _WAS_SAYS = "# what the room was called before. A mod folder from that time has it under that name."
 
 
+def removed_says(plan: "CampaignPlan") -> str:
+    """What stands behind ``removed = true`` in a row of this campaign."""
+    return ("# out of the campaign. The row stays: it keeps the room's story flags, so that no other room gets them."
+            if plan.numbered else _REMOVED_SAYS)
+
+
+def _flag_row_problems(plan: CampaignPlan, folder) -> list:
+    """What is wrong with the story flags that the rows say. A save holds all of them, so where one row says some every row
+    does, and no two rooms have the same."""
+    if not plan.numbered:
+        return []
+    free, problems, room_at = None, [], {}
+
+    def another() -> str:
+        nonlocal free
+        free = free_flag_blocks(plan, folder) if free is None else free
+        return f", for example flags = {free[0]}" if free else ""
+    problems += [f"member {m.name}: its row says no story flags, and the others do. Give it some{another()}."
+                 for m in plan.rows if not m.flags]
+    for lo, hi, m in plan.flag_blocks():
+        if (other := next((room_at[i] for i in range(lo, hi + 1) if i in room_at), None)) is not None:
+            problems.append(f"member {m.name}: two of its blocks of {plan.flag_width} story flags overlap (flags = "
+                            f"{fmt(list(m.flags))})." if other is m else
+                            f"members {other.name} and {m.name} have some of the same story flags ({lo}-{hi}), so what "
+                            f"happens in one counts as done in the other. A row that was copied needs a number of its "
+                            f"own{another()}.")
+        room_at.update((i, m) for i in range(lo, hi + 1))
+    return problems
+
+
 def _q(note: str) -> str:
     """A TOML-safe basic string (drop the only char that would break a quoted value)."""
     return str(note).replace('"', "'")
@@ -498,18 +585,20 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
          "# [[edge]] = a door that import-chain read in the real game's script. A room's own doors are read from its field.toml.",
          "# [[seam]] = scripted/overworld/menu/portal connections that are NOT live gateways -- author by hand.",
          "",
-         _format_stamp("campaign") + "   # the campaign.toml format: a newer kit upgrades it, an older one refuses it",
+         _format_stamp("campaign", None if plan.numbered else 1)
+         + "   # the campaign.toml format: a newer kit upgrades it, an older one refuses it",
          "",
          "[campaign]",
          f'name            = "{plan.name}"',
          f'mod_folder      = "{plan.mod_folder}"',
          f"id_base         = {plan.id_base}",
-         f"flag_base       = {plan.flag_base}",
+         *([] if plan.numbered or (not plan.rows and plan.flag_base == FIRST_SAFE_FLAG) else      # the rows say them
+           [f"flag_base       = {plan.flag_base}"]),
          f"flags_per_field = {plan.flags_per_field}",
          f'entry_field     = "{plan.entry_name}"',
          f"entry_entrance  = {plan.entry_entrance}"]
     if plan.order:
-        L += [_ORDER_SAYS, f"order           = {fmt(plan.order)}"]
+        L += [*([] if plan.numbered else [_ORDER_SAYS]), f"order           = {fmt(plan.order)}"]
     if plan.verbatim:                             # verbatim members ship the donor .eb whole -> story-conditional
         L.append("verbatim        = true   # every member ships its donor's whole .eb (real logic + real doors)")
     if plan.journey is not None:
@@ -526,12 +615,14 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         L.append(f"id = {m.new_id}")
         L.append(f'mode = "{m.mode}"')
         L.append(f'toml = "{m.toml_rel}"')
+        if m.flags:
+            L.append(f"flags = {fmt(m.flags[0] if len(m.flags) == 1 else list(m.flags))}")
         if m.needs_export:
             L.append("needs_export = true   # logic-only stub: this field had no usable background atlas")
         if m.was:
             L.append(f"was = {fmt(list(m.was))}   {_WAS_SAYS}")
         if id(m) in out:
-            L.append(f"removed = true   {_REMOVED_SAYS}")
+            L.append(f"removed = true   {removed_says(plan)}")
         L.append("")
     if plan.edges or plan.removed_edges:
         L += ["# In-chain connectivity (each = a retargeted live [[gateway]] in the member toml)."]
@@ -548,8 +639,9 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
                 # engine resolves it at runtime, so there is NOTHING to gate here (informational only).
                 L.append("# the donor .eb resolves this story-conditional door at runtime (informational)")
             else:
-                L.append(f'gated_by = ""   # STORY-COND: one doorway, several exits -- one [[gateway]] in the '
-                         f'member toml, turned by a story flag with `later` (suggest {plan.flag_base + 7})')
+                L.append('gated_by = ""   # STORY-COND: one doorway, several exits -- one [[gateway]] in the '
+                         'member toml, turned by a story flag with `later`'
+                         + ("" if plan.numbered else f' (suggest {plan.flag_base + 7})'))
         L.append("")
     if plan.seams or plan.removed_seams:
         L += ["# Seams: NOT live gateways -- scripted teleports / overworld exits / menu / out-of-chain."]
@@ -577,6 +669,16 @@ def _texts_of(value) -> tuple:
     return tuple(str(n) for n in (value if isinstance(value, list) else [value] if value else ()))
 
 
+def _flags_said(row: dict, path) -> tuple:
+    """The ``flags`` of a ``[[field]]`` row: where the room's block of story flags starts, or a list of such numbers."""
+    said = row.get("flags", [])
+    starts = said if isinstance(said, list) else [said]
+    if ("flags" in row and not starts) or any(isinstance(n, bool) or not isinstance(n, int) for n in starts):
+        raise CampaignError(f"{path}: room {row.get('name')!r} says flags = {fmt(said)}. It should be the number of the "
+                            f"room's first story flag, for example flags = {FIRST_SAFE_FLAG}.")
+    return tuple(starts)
+
+
 # ---- P3: load a campaign.toml + build all members into one mod ---------------------------
 def load_campaign(path) -> CampaignPlan:
     """Parse a campaign.toml back into a CampaignPlan (the inverse of render_campaign_toml). Members keep
@@ -595,7 +697,7 @@ def load_campaign(path) -> CampaignPlan:
         (removed if f.get("removed") else members).append(
             Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"], mode=f.get("mode", "borrow"),
                    src_area=0, folder="", toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)), place=i,
-                   was=_texts_of(f.get("was"))))
+                   was=_texts_of(f.get("was")), flags=_flags_said(f, path)))
     if not isinstance(c.get("order") or [], list):
         raise CampaignError(f"{path}: [campaign] order must be a list of rooms, e.g. [\"CAVE\", \"HALL\"]")
     order = [str(n) for n in c.get("order") or []]
@@ -733,8 +835,7 @@ class MemberOf:
             numbers = joined.numbers if joined else None
         except ValueError:                                 # too many rooms for the numbers there are: no build of that
             numbers = None                                 # file goes through, and its own check says so
-        self.flag_base = (numbers[0] if numbers else plan.flag_base) + i * plan.flags_per_field
-        self.flags_per_field = plan.flags_per_field
+        self.flags = _flags_of_row(plan.at(numbers[0]) if numbers else plan, i)    # where each block of its flags starts
         self.was = plan.rows[i].was
         self.unread = ""                                   # why the campaign's table of flag names can't be used
         try:
@@ -755,18 +856,27 @@ class MemberOf:
         return frozenset(out)
 
 
+def _flags_of_row(plan: CampaignPlan, i: int) -> tuple:
+    """:meth:`CampaignPlan.flags_of` the ``i``-th row, for a build of that room: raises where the row says no story flags
+    and the others do."""
+    m = plan.rows[i]
+    if starts := plan.flags_of(m, i):
+        return starts
+    raise CampaignError(f"room {m.name} has no `flags` in its row of campaign.toml, and the other rooms say theirs. "
+                        f"`ff9mapkit lint-campaign` names a free number for it.")
+
+
 def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, place=None):
     """The room of row ``i`` as its build reads it (:class:`ff9mapkit.build.FieldProject`): it gates by shared flag NAME,
-    and has a once-flag base of its own so that its auto event/cutscene/choice flags can't alias a sibling's (the
-    per-field-counter-resets-per-build bug). Block = [flag_base + i*K, +K), packed by build._FlagAlloc; lint_campaign
-    asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
+    and has once-flags of its own so that its auto event/cutscene/choice flags can't alias a sibling's (the
+    per-field-counter-resets-per-build bug). Its blocks (:meth:`CampaignPlan.flags_of`) are packed by build._FlagAlloc;
+    lint_campaign asserts every block is in the provably-safe band. (A [[chest]]'s opened-flag is NOT auto-packed here --
     build.validate REQUIRES every chest to pin a DEFINED safe-band flag, a named [[flag]] or index; campaign members
     share the flag NAME space, so name it.) ``place`` = what the room is to the campaign's story and to the hub it is
     offered at (:func:`ff9mapkit.journey.places_of`)."""
     from .build import FieldProject
     proj = FieldProject.load(toml_path, flag_names=flag_names, home=place)
-    proj.flag_base = plan.flag_base + i * plan.flags_per_field
-    proj.flags_per_field = plan.flags_per_field         # the overflow guard's per-member block width
+    proj.take_flags(plan, _flags_of_row(plan, i))
     proj.was = plan.rows[i].was
     return proj
 
@@ -809,8 +919,10 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
     joined = joined or _journey_of(plan, manifest_dir)
     if flag_base is None and joined and joined.numbers:
         flag_base, text_block_base = joined.numbers
-    if flag_base is not None:                              # journey-assigned disjoint flag window
-        plan.flag_base = int(flag_base)
+    if flag_base is not None and plan.numbered:
+        raise CampaignError(f"flag_base = {flag_base} does nothing here: each row of {campaign_path.name} says which story "
+                            f"flags its room has (flags = N).")
+    plan = plan.at(flag_base)                              # journey-assigned disjoint flag window
     lint_errors, lint_warnings = lint_campaign(plan, manifest_dir, joined=joined)
     if lint_errors:
         raise CampaignError("campaign lint failed:\n  - " + "\n  - ".join(lint_errors))
@@ -970,26 +1082,91 @@ def _flag_roles(obj, latches: set, writes: set, parent=None):
             _flag_roles(it, latches, writes, parent)
 
 
-def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_taken=()) -> "int | None":
+def _alloc_of(plan: "CampaignPlan", m: Member, i: int):
+    """What hands out the automatic flags of room ``m`` in its build (:class:`ff9mapkit.build._FlagAlloc`), whose row is
+    the ``i``-th. None for a row that says no flags where the others do: there is no build of that."""
+    from .build import _FlagAlloc
+    first, *more = plan.flags_of(m, i) or (None,)
+    return None if first is None else _FlagAlloc(first, more=more, width=plan.flag_width)
+
+
+def free_flag_blocks(plan: "CampaignPlan", folder, count: int = 1, *, width=None) -> list:
+    """The first story flags of ``count`` more blocks for the rooms of the campaign in ``folder``, which nothing near it
+    has (:func:`ff9mapkit.journey.flags_near`): behind the last ones that it has, so that a number whose row somebody cut
+    out is not the first to be given away; or for its first room where its name says (:func:`ff9mapkit.flags.start_for`; a
+    ``flag_base`` in the file is a start that the author chose). Fewer than ``count`` = no more are free. ``width`` = how
+    many flags a block has, if not as many as a room's."""
+    from . import home, journey
+    near = journey.flags_near(folder)
+    mine, roomy = _own_flags(plan, folder, near.names), min(near.below, home.floor(home.ROOM_FOR_STORIES))
+    start = (plan.flags_end if plan.flag_blocks() else plan.flag_base if plan.flag_base != FIRST_SAFE_FLAG else
+             start_for(plan.name, below=roomy))
+    found: list = []
+    for taken, below in ((near.taken | near.beside, roomy), (near.taken | near.beside, near.below), (near.taken, near.below)):
+        found = free_blocks(count, width or plan.flag_width, start=start, taken=taken | mine, below=below)
+        if len(found) == count:
+            break
+    return found
+
+
+def _own_flags(plan: "CampaignPlan", folder, names=None) -> set:
+    """The story flags that the campaign in ``folder`` has: those of its rooms, and those that its files write."""
+    return {*(i for lo, hi in plan.flag_spans for i in range(lo, hi + 1)), *flag_uses(plan, folder, names=names, broken=True)}
+
+
+def shared_flag_reservation(plan: "CampaignPlan", folder) -> "tuple[int, set]":
+    """``(floor, reserved)`` for picking the number of a NEW shared flag of the campaign in ``folder``: ``floor`` = where to
+    start looking, behind its rooms; ``reserved`` = what something has already."""
+    if not plan.numbered:
+        return plan.flags_end, set()
+    from . import journey
+    near = journey.flags_near(folder)
+    return (next(iter(free_flag_blocks(plan, folder, width=1)), plan.flags_end),
+            near.taken | near.beside | _own_flags(plan, folder, near.names))
+
+
+def flags_for(plan: "CampaignPlan", folder, rooms) -> list:
+    """The ``flags`` of the rows that rooms get in the campaign in ``folder``, for each of ``rooms`` (its tables, as
+    :func:`load_room` reads them; ``{}`` for a new one): a block of story flags that nothing has, or as many as its rows
+    need. ``()`` for each in a campaign whose rows say none: there they follow from the place of the row
+    (:attr:`CampaignPlan.rows`)."""
+    from .build import _FlagAlloc, auto_flag_slots
+    if plan.rows and not plan.numbered:
+        return [() for _ in rooms]
+    need = [max(auto_flag_slots(raw, _FlagAlloc(0, width=1024)), default=0) // plan.flag_width + 1 for raw in rooms]
+    starts = free_flag_blocks(plan, folder, sum(need))
+    if len(starts) < sum(need):
+        raise CampaignError(f"there are not enough story flags left for {len(need)} more room{'s'[:len(need) != 1]}, at "
+                            f"{plan.flag_width} for each ([campaign] flags_per_field): mods have {FIRST_SAFE_FLAG}-"
+                            f"{KIT_STANDING_FLOOR - 1}, for all campaigns that one save can hold.")
+    it = iter(starts)
+    return [tuple(next(it) for _ in range(n)) for n in need]
+
+
+def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_taken=(), others=set) -> "int | None":
     """A free story-flag index for a NEW authored flag in one member's field (a ``[[flag]]`` row, a chest's
-    opened-flag): the top free bit of that member's OWN flag block, else the first free bit above every
-    member's block. Clear of what the member's file writes down, of the automatic once-flags its rows are
+    opened-flag): the top free bit of that member's OWN flag blocks. Clear of what the member's file writes down, of
+    the automatic once-flags its rows are
     handed, of the campaign's shared flags and of ``also_taken`` (a journey's global flags). ``None`` when
     the member is not in the plan or nothing is free -- the caller leaves the value empty, never guesses.
+
+    WHEN THE BLOCK IS FULL. Where the rows say the rooms' flags, ``None``: the room needs another block
+    (:func:`ff9mapkit.savenumbers.another_block`). Where they don't, the first free bit above every member's block. That
+    range is every field's fallback, and two full fields were handed the same first number, so there the pick is also
+    clear of ``others()``: what the other fields write down.
 
     WHY THE OWN BLOCK. "The lowest free index" is what every field picked for itself, so every field's
     first flag was the same save bit (8712) -- and in a campaign that bit is the first member's automatic
     cutscene flag. A member's block is the one range no other member's rows are ever handed."""
-    from .build import _FlagAlloc, auto_flag_slots
-    i = next((n for n, m in plan.placed() if m.name == member_name), None)
-    if i is None:
+    from .build import auto_flag_slots
+    alloc = next((_alloc_of(plan, m, i) for i, m in plan.placed() if m.name == member_name), None)
+    if alloc is None:
         return None
-    k = max(1, int(plan.flags_per_field or 1))
-    lo = plan.flag_base + i * k
-    taken = set(authored_flag_indices(raw)) | set(auto_flag_slots(raw, _FlagAlloc(lo), flags_per_field=k))
+    taken = set(authored_flag_indices(raw)) | set(auto_flag_slots(raw, alloc))
     taken |= {f.get("index") for f in (plan.flags or []) if isinstance(f, dict)}
     taken |= set(also_taken)
-    return pick_free_flag(taken, window=(lo, lo + k - 1), floor=plan.flags_end)
+    own = pick_free_flag(taken, window=alloc.spans, floor=KIT_STANDING_FLOOR)
+    return own if own is not None or plan.numbered else pick_free_flag(taken | others(), floor=plan.flags_end)
 
 
 def _member_flags_from_toml(member_raw: dict):
@@ -1114,13 +1291,19 @@ def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
             for nm, tid, vals in _BT.persistent_tables(raw)]
 
 
-def flag_uses(plan: CampaignPlan, manifest_dir, *, flag_base: int, names=None) -> dict:
-    """``{flag index: [(automatic, who)]}``: every story flag a campaign writes. The automatic ones are counted from
-    ``flag_base``, which a journey chooses; a number written in a file is the same in every journey. ``names`` = the
-    journey's own named flags. Raises ``ValueError`` on a malformed ``[[flag]]`` table."""
-    from .build import _FlagAlloc, auto_flag_slots
+def flag_uses(plan: CampaignPlan, manifest_dir, *, names=None, broken: bool = False) -> dict:
+    """``{flag index: [(automatic, who)]}``: every story flag a campaign writes. The automatic ones are counted as the plan
+    has them (:meth:`CampaignPlan.at`); a number written in a file is the same in every journey. ``names`` = the
+    journey's own named flags. Raises ``ValueError`` on a malformed ``[[flag]]`` table, or with ``broken`` goes on
+    without it."""
+    from .build import auto_flag_slots
     uses: dict = {}
-    shared = collect_flag_defs({"flag": plan.flags})
+    try:
+        shared = collect_flag_defs({"flag": plan.flags})
+    except ValueError:
+        if not broken:
+            raise
+        shared = {}
     for nm, idx in shared.items():
         uses.setdefault(idx, []).append((False, f"the shared flag {nm!r}"))
     known = {**(names or {}), **shared}
@@ -1129,8 +1312,8 @@ def flag_uses(plan: CampaignPlan, manifest_dir, *, flag_base: int, names=None) -
             resolve_project_flags(raw, extra_names=known)
         except ValueError:                             # a flag name nothing defines: lint_campaign says so
             continue
-        auto = auto_flag_slots(raw, _FlagAlloc(flag_base + i * plan.flags_per_field), flags_per_field=plan.flags_per_field)
-        for idx, row in auto.items():
+        alloc = _alloc_of(plan, m, i)
+        for idx, row in (auto_flag_slots(raw, alloc) if alloc else {}).items():
             uses.setdefault(idx, []).append((True, f"{m.name}'s {row}"))
         for idx, sections in written_flags(raw).items():
             uses.setdefault(idx, []).extend((False, f"{m.name}'s {section}") for section in sections)
@@ -1220,7 +1403,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     if joined is None and not in_journey:
         joined = _journey_of(plan, manifest_dir)
     if not in_journey and joined and joined.numbers:     # in a story: the file's numbers, as its build takes them
-        plan = replace(plan, flag_base=joined.numbers[0])
+        plan = plan.at(joined.numbers[0])
     records = joined.ceiling if joined else KIT_STANDING_FLOOR     # from here up, a hub keeps the places in its stories
     kept = (f"in the {records}-{KIT_STANDING_FLOOR - 1} where the hub of {joined.where} keeps the player's place in each "
             f"story" if joined else "")
@@ -1266,36 +1449,47 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                       f"the member's own layout: 1 (a [[cutscene]]) + one bit per auto-flagged [[event]], "
                       f"and 33+ if any member has a walk-[[choice]] (choices start after the event block).")
         K = 1                                      # keep the per-member checks below meaningful, not absurd
-    for i, m in plan.placed():
-        lo, hi = plan.flag_base + i * K, plan.flag_base + i * K + K - 1
+    blocks = plan.flag_blocks()
+    errors += _flag_row_problems(plan, manifest_dir)
+    if plan.numbered and plan.flag_base != FIRST_SAFE_FLAG:
+        warnings.append(f"[campaign] flag_base = {plan.flag_base} does nothing: each row says which story flags its room has. "
+                        f"You can take it out.")
+    another = "Give the room another number in its row (flags = N)."
+    for lo, hi, m in blocks:
+        if m.name not in names:
+            continue
         if lo < FIRST_SAFE_FLAG:
             errors.append(f"member {m.name}: flag block {lo}-{hi} dips below the safe floor "
-                          f"{FIRST_SAFE_FLAG} (overlaps real-FF9 flags) -- raise [campaign] flag_base.")
+                          f"{FIRST_SAFE_FLAG} (overlaps real-FF9 flags) -- "
+                          + (another if plan.numbered else "raise [campaign] flag_base."))
         if lo <= READMAIL_PAYLOAD_HI and hi >= MOGNET_LOCK_LO:
             errors.append(f"member {m.name}: flag block {lo}-{hi} intersects real-FF9's Mognet band "
                           f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
-                          f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- set "
-                          f"[campaign] flag_base = {FIRST_SAFE_FLAG}.")
-        if records <= hi < KIT_STANDING_FLOOR and not in_journey:
-            errors.append(f"member {m.name}: flag block {lo}-{hi} ends {kept}. A smaller [campaign] flags_per_field "
-                          f"needs fewer numbers.")
+                          f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- "
+                          + (another if plan.numbered else f"set [campaign] flag_base = {FIRST_SAFE_FLAG}."))
+        if records <= hi < KIT_STANDING_FLOOR and (plan.numbered or not in_journey):
+            errors.append(f"member {m.name}: flag block {lo}-{hi} ends {kept}. "
+                          + (another if plan.numbered else "A smaller [campaign] flags_per_field needs fewer numbers."))
         elif hi >= KIT_STANDING_FLOOR:
             cap = (KIT_STANDING_FLOOR - plan.flag_base) // K
             errors.append(f"member {m.name}: flag block {lo}-{hi} crosses the kit-standing floor "
                           f"{KIT_STANDING_FLOOR} (the safe-band partition: bits above it belong to the "
                           f"kit's own allocators -- AUTO once-flag bands, the behavior blackboard, siege "
-                          f"requests; see flags.py). Max {cap} members at this base/K -- shrink "
-                          f"flags_per_field or the member set; do NOT raise flag_base past real saves.")
+                          f"requests; see flags.py). "
+                          + (another if plan.numbered else
+                             f"Max {cap} members at this base/K -- shrink "
+                             f"flags_per_field or the member set; do NOT raise flag_base past real saves."))
 
     try:                                          # (a4) shared [[flag]] names: valid + clear of member blocks
         shared = collect_flag_defs({"flag": plan.flags})
     except ValueError as ex:
         shared, _ = {}, errors.append(f"campaign [[flag]]: {ex}")
-    block_hi = plan.flags_end - 1                 # member auto-flag blocks span [flag_base, block_hi]
     for nm, idx in sorted(shared.items()):
-        if plan.flag_base <= idx <= block_hi:
+        if (whose := plan.room_with(idx)) is not None:
             errors.append(f"shared flag {nm!r} (index {idx}) falls inside the per-member auto-flag blocks "
-                          f"[{plan.flag_base}, {block_hi}] -- put shared flags ABOVE them (>= {block_hi + 1}).")
+                          + (f"-- it is one of {whose.name}'s own. Give it a number that no room has." if plan.numbered
+                             else f"[{plan.flag_base}, {plan.flags_end - 1}] -- put shared flags ABOVE them "
+                                  f"(>= {plan.flags_end})."))
         elif records <= idx < KIT_STANDING_FLOOR:
             errors.append(f"shared flag {nm!r} (index {idx}) is {kept}. Give it a number below {records}.")
         elif idx >= KIT_STANDING_FLOOR:
@@ -1655,14 +1849,16 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         #      every field, and the one the build's own message suggested -- IS the first member's cutscene
         #      once-flag. The campaign's own table was held clear of the blocks by (a4); a member's file
         #      never was.
-        from .build import _FlagAlloc, auto_flag_slots
-        block = {m.name: (plan.flag_base + i * K, plan.flag_base + i * K + K - 1) for i, m in enumerate(plan.rows)}
+        from .build import auto_flag_slots
+        own = {}                                   # member -> its blocks, in words
+        for lo, hi, m in blocks:
+            own[m.name] = own[m.name] + f", {lo}-{hi}" if m.name in own else f"{lo}-{hi}"
         auto_owner = {}                            # index -> (member, the row the build hands it to)
-        for m in plan.members:
-            raw = member_raw.get(m.name)
-            if raw is None:
+        for i, m in plan.placed():
+            raw, alloc = member_raw.get(m.name), _alloc_of(plan, m, i)
+            if raw is None or alloc is None:
                 continue
-            for idx, row in auto_flag_slots(raw, _FlagAlloc(block[m.name][0]), flags_per_field=K).items():
+            for idx, row in auto_flag_slots(raw, alloc).items():
                 auto_owner.setdefault(idx, (m.name, row))
         named = {}                                 # index -> {name: [who declares it]}
         for nm, idx in shared.items():
@@ -1674,7 +1870,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             raw = member_raw.get(m.name)
             if raw is None:
                 continue
-            lo, hi = block[m.name]
+            its_own = f"{m.name}'s own block ({own.get(m.name, 'its row says none')})"
             latches, writes = set(), set()
             _flag_roles(raw, latches, writes)
             for idx in sorted(latches | writes):
@@ -1686,7 +1882,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                     errors.append(f"member {m.name}: flag {idx} is a row's own latch here AND {whose} automatic "
                                   f"once-flag ({hit[1]}) -- one save bit, two meanings: when either happens "
                                   f"the other counts as done (SAVE CORRUPTION). Move it to a free bit of "
-                                  f"{m.name}'s own block ({lo}-{hi}), or give {hit[1]} in {hit[0]} an "
+                                  f"{its_own}, or give {hit[1]} in {hit[0]} an "
                                   f"explicit `flag = N`.")
                 else:
                     warnings.append(f"member {m.name}: set_flag writes {idx}, which is {whose} automatic "
@@ -1699,14 +1895,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                 if not isinstance(f, int) or isinstance(f, bool):
                     continue
                 chest_at.setdefault(f, []).append((m.name, f"[[chest]] #{k}"))
-                if plan.flag_base <= f <= block_hi and not lo <= f <= hi and f not in auto_owner:
-                    other = plan.rows[(f - plan.flag_base) // K].name
+                if (room := plan.room_with(f)) is not None and room.name != m.name and f not in auto_owner:
+                    other = room.name
                     warnings.append(f"member {m.name}: [[chest]] #{k} flag {f} sits in member {other}'s flag "
-                                    f"block ({block[other][0]}-{block[other][1]}) -- "
+                                    f"block ({own[other]}) -- "
                                     + ("that room was taken out of the campaign, and a save from before may have the bit "
                                        "set. " if other in gone else
                                        "free today, but that member's next automatic once-flag can land on it. ")
-                                    + f"Use a free bit of {m.name}'s own block ({lo}-{hi}). (advisory)")
+                                    + f"Use a free bit of {its_own}. (advisory)")
             frows = raw.get("flag")
             for fd in frows if isinstance(frows, list) else []:
                 if (isinstance(fd, dict) and fd.get("name") is not None and isinstance(fd.get("index"), int)
@@ -2152,16 +2348,16 @@ def _resolve_source_id(source) -> int:
 
 
 def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRST_SAFE_FLAG,
-                 flags_per_field=64, entry_entrance=0, on_existing="refuse") -> CampaignPlan:
+                 flags_per_field=NEW_FLAGS_PER_FIELD, entry_entrance=0, on_existing="refuse") -> CampaignPlan:
     """Create an EMPTY campaign (no members) and write its campaign.toml -- the from-scratch path that
-    import-chain (which forks a real region) doesn't cover. Add members with :func:`add_field`. The default
-    flag_base is the census-grounded safe floor (clear of real-FF9 chest flags); see :mod:`flags`.
+    import-chain (which forks a real region) doesn't cover. Add members with :func:`add_field`, which writes the story
+    flags of each into its row; a ``flag_base`` above the first safe one is where it starts to look for them.
 
     ``on_existing`` decides what happens when ``manifest_dir`` ALREADY holds a campaign.toml. This file has
     exactly one writer (:func:`render_campaign_toml`) and it RENDERS a plan rather than merging into the
     existing text -- so whatever the plan does not carry is dropped, and a FRESH plan carries no [[flag]]
     rows, no [[seam]] rows, and the DEFAULT flag_base/flags_per_field. Overwriting blind therefore relocates
-    every member's flag window (flags_per_field 16 -> 64 moves every story bit in the campaign), which
+    every member's story flags, which
     corrupts a live save with nothing anywhere able to detect it. The [[flag]] loss is at least loud -- a
     member gating on a lost NAME fails the next lint -- but the allocation reset is silent.
       * ``"refuse"`` (default) -- raise. The Workspace already applied this guard at its own call site
@@ -2234,6 +2430,7 @@ def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None,
     holder = next((m for m in plan.rows if m.new_id == new_id and m is not gone), None)
     if holder is not None:
         raise CampaignError(f"field id {new_id} is already {holder.name}'s -- every field in a campaign needs its own id")
+    flags = gone.flags if gone is not None else flags_for(plan, manifest_dir, [{}])[0]
     if source is None:                                   # blank/template member -- fully offline
         from . import pack
         pack.new_project(name, manifest_dir, field_id=new_id, area=11)
@@ -2259,6 +2456,7 @@ def add_field(plan: CampaignPlan, manifest_dir, *, name, source=None, game=None,
             _meta, p = _emit_logic_only_member(donor, mdir, name, new_id, remap, False, game, real_id=real_id)
             needs_export = True
         member = Member(real_id, new_id, name, mode, area, folder, f"{name}/{p.name}", needs_export)
+    member.flags = flags
     if gone is not None:
         plan.removed.remove(gone)
         member.place = gone.place
@@ -2313,6 +2511,10 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
     if clash is not None:
         raise CampaignError(f"field id {fid} is already member {clash.name!r}'s -- every field in a campaign "
                             f"needs its own id (change one Field ID first)")
+    try:
+        flags = flags_for(plan, manifest_dir, [load_room(src)])[0]
+    except _ROOM_ERRORS as e:
+        raise CampaignError(f"{src.name}: {e}") from None
     base = manifest_dir.resolve()
     proj_dir = src.resolve().parent
     if _within(base, proj_dir, base_resolved=True) and proj_dir != base:
@@ -2330,7 +2532,7 @@ def add_existing_field(plan: CampaignPlan, manifest_dir, field_toml, *, name=Non
             raise CampaignError(f"{dest} already exists -- pick another member name")
         shutil.copytree(proj_dir, dest)
         toml_rel = f"{name}/{src.name}"
-    member = Member(0, fid, name, "editable", int(fld.get("area") or 0), "", toml_rel, False)
+    member = Member(0, fid, name, "editable", int(fld.get("area") or 0), "", toml_rel, False, flags=flags)
     plan.members.append(member)
     if not plan.entry_name:
         plan.entry_name = name

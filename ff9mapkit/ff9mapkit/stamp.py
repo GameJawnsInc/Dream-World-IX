@@ -5,12 +5,15 @@ is the only descriptive file a build writes and it carries no id at all, so a li
 "what am I, and from what?" -- which is why "what did this change invalidate?" had no mechanism behind it.
 
 The stamp is a per-member resolution table: ``{name, id, text_block, flag_lo, flag_hi, story}``. The two flag numbers are
-the point. A member's story-flag window is ``flag_base + i * flags_per_field`` computed from its POSITION in
-the manifest and stored NOWHERE, so it moves silently whenever the position or the width changes -- deleting a
+the point. Where a member's row does not say its story flags (``flags = N``), its window is
+``flag_base + i * flags_per_field``, computed from its POSITION in
+the manifest, so it moves silently whenever the position or the width changes -- deleting a
 member, reordering the ``[[field]]`` rows, a recompose resetting ``flags_per_field``, or appending one field to
-an earlier campaign of a journey (which slides every later campaign's window). The bits are save-persistent, so
+an earlier campaign of a journey (which slides every later campaign's window). A number in a row can be changed by hand.
+The bits are save-persistent, so
 a moved window means a live save reads the wrong ones: doors already open, cutscenes replaying, a gated NPC
 permanently mute. Every one of those was invisible because no artifact recorded where the window used to be.
+``more_flags`` = where the further blocks of such a row start, each as wide as the first (:func:`blocks`).
 
 ``story`` is the same kind of number: the row of ``journeys.toml`` a room's story stands on, under which a hub keeps the
 player's place in it (:mod:`ff9mapkit.home`). Rows that change places swap those places in every save.
@@ -29,6 +32,7 @@ import datetime
 import hashlib
 import json
 from dataclasses import dataclass, field as _dcfield
+from itertools import zip_longest
 from pathlib import Path
 
 from . import fsutil
@@ -70,9 +74,10 @@ def compute(projects, *, mod_name: str, source=None, context: str = "standalone"
         place = getattr(p, "home", None)                   # home.Place, or None; with no hub there is no record
         story = place.story.number if place is not None and place.story is not None and place.hub is not None else None
         was = list(getattr(p, "was", ()))                  # what the room was called before (campaign.Member.was)
+        more = [int(n) for n in getattr(p, "more_flags", ())]
         members.append({"name": str(p.name), "id": int(p.id), "text_block": int(p.text_block),
-                        "flag_lo": lo, "flag_hi": hi, **({"story": story} if story is not None else {}),
-                        **({"was": was} if was else {})})
+                        "flag_lo": lo, "flag_hi": hi, **({"more_flags": more} if more else {}),
+                        **({"story": story} if story is not None else {}), **({"was": was} if was else {})})
     return {
         "stamp_version": STAMP_VERSION,
         "kit_version": __version__,
@@ -224,6 +229,12 @@ def members(out_root) -> list:
     return [m for m in (read(out_root) or {}).get("members", []) if isinstance(m, dict)]
 
 
+def blocks(row: dict) -> list:
+    """``[(first, last)]``: the story flags of a member row, block by block. ``[]`` for a room of no campaign."""
+    lo, hi = row.get("flag_lo"), row.get("flag_hi")
+    return [] if lo is None or hi is None else [(n, n + hi - lo) for n in (lo, *row.get("more_flags", ()))]
+
+
 def write(out_root, stamp: dict) -> Path:
     """Write the stamp. NOT best-effort, unlike the advisory engine stamp: a swallowed failure here would
     leave the NEXT build with no baseline, and a gate that silently stops gating is worse than no gate."""
@@ -240,7 +251,7 @@ class StampDiff:
     removed: list = _dcfield(default_factory=list)        # names
     renamed: list = _dcfield(default_factory=list)        # (old name, new name)      -- reported
     moved_ids: list = _dcfield(default_factory=list)      # (name, old, new)          -- reported
-    moved_flags: list = _dcfield(default_factory=list)    # (name, (lo,hi), (lo,hi))  -- BLOCKING
+    moved_flags: list = _dcfield(default_factory=list)    # (name, (lo,hi), (lo,hi) | None = taken away)  -- BLOCKING
     moved_blocks: list = _dcfield(default_factory=list)   # (name, old, new)          -- BLOCKING
     moved_story: list = _dcfield(default_factory=list)    # (name, old, new)          -- BLOCKING
     total: int = 0
@@ -271,8 +282,8 @@ class StampDiff:
             return True
         if self.added or self.removed:
             return True                      # a changed member set is not something a rebase explains
-        widths_kept = all((a[1] - a[0]) == (b[1] - b[0]) for _, a, b in self.moved_flags)
-        flag_deltas = {b[0] - a[0] for _, a, b in self.moved_flags}
+        widths_kept = all(b is not None and (a[1] - a[0]) == (b[1] - b[0]) for _, a, b in self.moved_flags)
+        flag_deltas = {b[0] - a[0] for _, a, b in self.moved_flags if b is not None}
         block_deltas = {b - a for _, a, b in self.moved_blocks}
         # ...and a rebase moves EVERY member, not a subset. If only some moved, the campaign was not
         # rebased -- something inside it shifted, and a matching context flip is coincidence, not cause.
@@ -319,7 +330,7 @@ class StampDiff:
         for nm, a, b in self.moved_blocks:
             L.append(f"    ! {nm}: text block {a} -> {b}")
         for nm, a, b in self.moved_flags:
-            L.append(f"    ! {nm}: flag window {a[0]}-{a[1]} -> {b[0]}-{b[1]}")
+            L.append(f"    ! {nm}: flag window {_span(a)} -> {_span(b)}")
         L += [f"    ! {phrase}" for phrase in self._stories()]
         return "\n".join(L)
 
@@ -327,24 +338,30 @@ class StampDiff:
         """Why the build stopped, and the two honest ways forward."""
         L = [MOVES]
         for nm, a, b in self.moved_flags:
-            L.append(f"  - {nm}: story-flag window {a[0]}-{a[1]} -> {b[0]}-{b[1]}")
+            L.append(f"  - {nm}: story-flag window {_span(a)} -> {_span(b)}")
         for nm, a, b in self.moved_blocks:
             L.append(f"  - {nm}: dialogue text block {a} -> {b}")
         for phrase in self._stories():
             L.append(f"  - {phrase}: the hub would look for the player's place in it where another story's is")
         L += [
             "",
-            "A flag window is computed from a member's POSITION (flag_base + i * flags_per_field) and stored "
-            "nowhere, so deleting or reordering a member -- or changing flags_per_field -- slides every later "
+            "Where the rows of a campaign.toml say no story flags (flags = N), a flag window is computed from a member's "
+            "POSITION (flag_base + i * flags_per_field), so deleting or reordering a member -- or changing "
+            "flags_per_field -- slides every later "
             "member's bits. In a journeys.toml, so does a change to a campaign that is listed before this one. "
             "Those bits are save-persistent: a save made before this build would read the "
             "WRONG ones (doors already open, cutscenes replaying, a gated NPC permanently mute).",
             "",
             "If no save matters (a fresh playtest, a campaign never released), re-run with --reflow-flags to "
-            "accept the move. Otherwise restore the member order / flags_per_field that produced the previous "
+            "accept the move. Otherwise restore the numbers in the rows, or the member order / flags_per_field that "
+            "produced the previous "
             "window -- the last build's numbers are in the report above and in .ff9build.json.",
         ]
         return "\n".join(L)
+
+
+def _span(block: "tuple | None") -> str:
+    return "none" if block is None else f"{block[0]}-{block[1]}"
 
 
 def diff(old: "dict | None", new: dict) -> "StampDiff":
@@ -391,10 +408,9 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
         tracks_id = otb == oldm.get("id") and ntb == newm.get("id")
         if otb != ntb and not tracks_id:
             d.moved_blocks.append((nm, otb, ntb))
-        ow = (oldm.get("flag_lo"), oldm.get("flag_hi"))
-        nw = (newm.get("flag_lo"), newm.get("flag_hi"))
-        if ow != nw and ow != (None, None) and nw != (None, None):
-            d.moved_flags.append((nm, ow, nw))
+        ow, nw = blocks(oldm), blocks(newm)                # one block more is no move: the others stay where they are
+        if ow and nw:
+            d.moved_flags += [(nm, was, now) for was, now in zip_longest(ow, nw) if was is not None and was != now]
         if None not in (oldm.get("story"), newm.get("story")) and oldm["story"] != newm["story"]:
             d.moved_story.append((nm, oldm["story"], newm["story"]))
     return d

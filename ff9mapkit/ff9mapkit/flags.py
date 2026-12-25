@@ -924,12 +924,12 @@ def authored_flag_indices(raw: dict) -> set:
 def pick_free_flag(taken=(), *, window=None, floor=None) -> "int | None":
     """An unused story-flag index for a NEW authored flag, or ``None`` when nothing is free.
 
-    ``window = (lo, hi)`` is a campaign member's OWN flag block. It is searched first, from the TOP DOWN:
-    the build hands that member's automatic once-flags out from the BOTTOM of the same block
-    (:class:`ff9mapkit.build._FlagAlloc`), so a picked flag and an automatic one meet last. A full or
-    absent window falls back to the lowest free index from ``floor`` (default ``FIRST_SAFE_FLAG``) up to
-    ``KIT_STANDING_FLOOR`` -- a campaign passes the first bit ABOVE all its members' blocks, because the
-    lowest free bit of the lane would otherwise be some other member's block.
+    ``window = (lo, hi)`` is a campaign member's OWN flag block, or a list of them for a member that has
+    several. They are searched first, each from the TOP DOWN: the build hands that member's automatic
+    once-flags out from the BOTTOM (:class:`ff9mapkit.build._FlagAlloc`), so a picked flag and an automatic
+    one meet last. A full or absent window falls back to the lowest free index from ``floor`` (default
+    ``FIRST_SAFE_FLAG``) up to ``KIT_STANDING_FLOOR`` -- a campaign passes the first bit ABOVE all its
+    members' blocks, because the lowest free bit of the lane would otherwise be some other member's block.
 
     THE PICK IS A NUMBER TO WRITE DOWN (a ``[[flag]] index``, a chest's ``flag``). That is the whole
     difference from an automatic once-flag: one is worked out from the row order at every build and moves
@@ -939,15 +939,47 @@ def pick_free_flag(taken=(), *, window=None, floor=None) -> "int | None":
     def free(i):
         return i not in used and is_safe_custom(i)
 
-    if window is not None:
-        lo, hi = int(window[0]), int(window[1])
-        for i in range(hi, lo - 1, -1):
+    for lo, hi in [] if window is None else window if isinstance(window, list) else [window]:
+        for i in range(int(hi), int(lo) - 1, -1):
             if free(i):
                 return i
     for i in range(max(FIRST_SAFE_FLAG, int(floor) if floor is not None else FIRST_SAFE_FLAG), KIT_STANDING_FLOOR):
         if free(i):
             return i
     return None
+
+
+def free_blocks(count: int, width: int, *, start: int, taken, below: int = KIT_STANDING_FLOOR) -> list:
+    """The first flags of ``count`` blocks of ``width`` story flags each, for rooms that need some of their own: the first
+    free ones from ``start`` on, then from the bottom of the campaign lane up to it. In one piece where there is a gap for
+    all of them. ``taken`` = the flags something else has; ``below`` = the first one that is not to be used. Fewer than
+    ``count`` = no more are free.
+
+    Blocks of whole bytes start on a byte: a story that begins again clears its flags, and whole bytes take less script."""
+    lane, step = range(FIRST_SAFE_FLAG, min(below, KIT_STANDING_FLOOR)), 8 if width % 8 == 0 else 1
+    busy = {i for i in taken if i in lane}
+    start = start if start in lane else FIRST_SAFE_FLAG
+    order = [i for i in (*range(start, lane.stop), *range(lane.start, start)) if (i - lane.start) % step == 0]
+
+    def gap(at, size) -> bool:
+        return at + size <= lane.stop and busy.isdisjoint(range(at, at + size))
+    whole = next((at for at in order if gap(at, count * width)), None)
+    if whole is not None:
+        return [whole + k * width for k in range(count)]
+    found = []
+    for at in order:
+        if len(found) < count and gap(at, width):
+            found.append(at)
+            busy.update(range(at, at + width))
+    return found
+
+
+def start_for(name: str, *, below: int = KIT_STANDING_FLOOR) -> int:
+    """Where the story flags of a campaign called ``name`` start. Two campaigns that were made apart may be joined in one
+    hub one day, and one save then holds both: a start that follows from the name keeps most of them clear of each other."""
+    import hashlib
+    h = int.from_bytes(hashlib.sha1(name.encode("utf-8")).digest()[:4], "big")
+    return FIRST_SAFE_FLAG + h % ((below - FIRST_SAFE_FLAG) // 8) * 8
 
 
 def collect_safe_flag_indices(raw: dict) -> set:

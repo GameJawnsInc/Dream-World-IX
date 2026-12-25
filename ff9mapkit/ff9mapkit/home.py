@@ -51,6 +51,8 @@ AWAY = 0x80
 AWAY_FLAG = CURRENT_BYTE * 8 + 7                 # the same bit as a story flag: "this story was started at the hub"
 RECORD_SIZE = _flags.HOME_RECORD_SIZE
 MAX_STORIES = (CURRENT_BYTE - _flags.FIRST_SAFE_FLAG // 8) // RECORD_SIZE - 1
+ROOM_FOR_STORIES = 12                            # a new room gets no flags where the records of this many stories go, while
+#                                                  there are others: a hub that has fewer now can grow that far
 NOBODY = 255                                     # an empty place in the party, as a byte
 
 # The way home of a story that has ENDED is an arrival by entrance `this + the author's own`: one number that every kind
