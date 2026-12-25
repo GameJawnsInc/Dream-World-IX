@@ -11,10 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, deploy, journey, rearrange, reid, stamp, tomltext
+from ff9mapkit import build, campaign, deploy, extract, journey, rearrange, reid, stamp, tomltext
 from ff9mapkit.campaign import CampaignError
 from ff9mapkit.deploystack import dictionary_ids_at
 
+from .test_campaign import _synthetic_result
 from .test_journey_doors import BODY, DOOR, _game
 from .test_journeystart import _campaign, _script, _write
 
@@ -206,14 +207,52 @@ def test_a_new_name_goes_everywhere_and_the_numbers_stay(aerie, monkeypatch):
     assert (folder / "HG_COURT" / "HG_COURT.back.png").read_bytes() == b"painted"
     assert (folder / "story.toml").read_text(encoding="utf-8") == STORY.replace("HG_YARD", "HG_COURT")
     assert journey.load_journeys(hub).journeys[0].entry.field == "HG_COURT"
-    assert NOTE in aerie.read_text(encoding="utf-8")
+    assert NOTE in aerie.read_text(encoding="utf-8") and plan.members[1].was == ("HG_YARD",)
 
     (folder / "HG_COURT" / "HG_COURT.scene.toml").unlink()
     assert _numbers(_stamp(aerie, monkeypatch)) == _numbers(before)
     (folder / "HG_COURT" / "HG_COURT.scene.toml").write_text('[camera]\nart = "HG_COURT.back.png"\n', encoding="utf-8")
     rearrange.rename_room(aerie, "HG_COURT", "HG_YARD").apply()
+    note = f'was = ["HG_COURT"]   {campaign._WAS_SAYS}\n'                     # it may have been deployed under that name
+    assert aerie.read_text(encoding="utf-8").count(note) == 1
+    aerie.write_text(aerie.read_text(encoding="utf-8").replace(note, ""), encoding="utf-8", newline="\n")
     assert {k: v for k, v in _files(folder.parent).items() if "/dist/" not in k} == {
         k: v for k, v in was.items() if "/dist/" not in k}
+
+
+@pytest.mark.parametrize("by_hand", ["", 'was = "HG_FIELD"\n', "was = []\n"])
+def test_a_room_keeps_every_name_it_had(aerie, monkeypatch, by_hand):
+    """...with the row, for a mod folder from any of those times has it under the name of that time."""
+    first = (["HG_FIELD"] if "FIELD" in by_hand else [])
+    text = aerie.read_text(encoding="utf-8")
+    aerie.write_text(text.replace('name = "HG_YARD"\n', 'name = "HG_YARD"\n' + by_hand), encoding="utf-8", newline="\n")
+    now = "HG_YARD"
+    for new, was in (("HG_COURT", ["HG_YARD"]), ("HG_PLACE", ["HG_YARD", "HG_COURT"]), ("HG_COURT", ["HG_YARD", "HG_PLACE"])):
+        assert "campaign.toml" not in rearrange.rename_room(aerie, now, new).leaves
+        rearrange.rename_room(aerie, now, new).apply()
+        assert campaign.load_campaign(aerie).members[1].was == (*first, *was)
+        now = new
+    assert [m.get("was") for m in _stamp(aerie, monkeypatch)["members"]] == [None, [*first, "HG_YARD", "HG_PLACE"], None]
+    again = campaign.render_campaign_toml(campaign.load_campaign(aerie))      # what the app writes for a new door or room
+    aerie.write_text(again, encoding="utf-8", newline="\n")
+    plan = campaign.load_campaign(aerie)
+    assert again.count("was = ") == 1 and plan.members[1].was == (*first, "HG_YARD", "HG_PLACE")
+    assert build.FieldProject.load(aerie.parent / "HG_COURT/HG_COURT.field.toml").was == plan.members[1].was
+
+
+def test_a_zone_that_is_forked_again_keeps_the_names(tmp_path, monkeypatch):
+    def fork(_donor, mdir, *, name, field_id, **_kw):
+        (mdir / f"{name}.field.toml").write_text(f'[field]\nid = {field_id}\nname = "{name}"\narea = 11\n', encoding="utf-8")
+        return {}, mdir / f"{name}.field.toml"
+    monkeypatch.setattr(extract, "write_native_project", fork)
+    toml, kw = tmp_path / "campaign.toml", dict(id_base=6000, name="ICE", mod_folder="FF9CustomMap-ice", verbatim=True)
+    campaign.write_campaign(_synthetic_result(), tmp_path, **kw)
+    old = _names(toml)[1]
+    rearrange.rename_room(toml, old, "ICE_BRIDGE").apply()
+    campaign.write_campaign(_synthetic_result(), tmp_path, prior_plan=campaign.load_campaign(toml), **kw)
+    again = campaign.load_campaign(toml).members
+    assert (again[1].name, again[1].new_id, again[1].was) == ("ICE_BRIDGE", 6001, (old,))
+    assert not any(m.was for m in again if m is not again[1]) and not (tmp_path / old).exists()
 
 
 def test_the_first_room_and_a_room_in_the_list_can_be_renamed(aerie):

@@ -419,6 +419,7 @@ class FieldProject:
     block: int | None = None
     # Story flags that rooms outside this one set: for the check that a flag which something here waits for is set at all.
     external_settable: frozenset = frozenset()
+    was: tuple = ()              # what the room was called before (campaign.Member.was)
 
     @property
     def home(self):
@@ -459,6 +460,7 @@ class FieldProject:
             project.member = _journey.member_of(p)
             if project.member is not None:
                 project.flag_base, project.flags_per_field = project.member.flag_base, project.member.flags_per_field
+                project.was = project.member.was
                 names = {**project.member.flag_names, **names}
             elif hub_names := _journey.hub_flag_names(p):
                 project.external_settable = frozenset(hub_names.values())

@@ -119,6 +119,11 @@ def revert_script_path(reverts_dir, field_id) -> Path:
     return Path(reverts_dir) / f"revert_deploy_{int(field_id)}.py"
 
 
+def _known_as(proj, FID, name) -> tuple:
+    """The name that the room is deployed under, and what it was called before when it is deployed as itself."""
+    return (name, *(proj.was if (proj.field.get("id"), proj.field.get("name")) == (FID, name) else ()))
+
+
 def _into_slot(proj, FID, name, text_block, game, MOD_FOLDER) -> list:
     """Give ``proj`` the id and the name it is deployed under, in memory (the field.toml is not touched), and the
     dialogue block that the caller chose. Returns what to say about it."""
@@ -129,15 +134,15 @@ def _into_slot(proj, FID, name, text_block, game, MOD_FOLDER) -> list:
     return _as_in_the_game(proj, game, MOD_FOLDER) if itself and proj.member is not None else []
 
 
-def _journeys_block(folder, room) -> "int | None":
-    """The dialogue block for ``room``, ``(id, name)``, deployed alone into a mod folder that has it from a journey. The
-    journey gave its rooms other blocks than their files say, and the game looks for the lines there until its next start.
-    None in every other folder: the block that the room's file says."""
+def _journeys_block(folder, room_id, names) -> "int | None":
+    """The dialogue block for the room, which has or had one of ``names``, deployed alone into a mod folder that has it from
+    a journey. The journey gave its rooms other blocks than their files say, and the game looks for the lines there until
+    its next start. None in every other folder: the block that the room's file says."""
     rows = _stamp.members(folder) if (_stamp.read(folder) or {}).get("context") == "journey" else []
-    block = next((m.get("text_block") for m in rows if (m.get("id"), m.get("name")) == room), None)
+    block = next((m.get("text_block") for m in rows if m.get("id") == room_id and m.get("name") in names), None)
     # Two forks of one place share a block, and one file: with the lines of one room it would take the other's away.
-    shared = block is not None and any(m.get("text_block") == block for m in rows if m.get("id") != room[0])
-    return B.default_text_block(room[0]) if shared else block
+    shared = block is not None and any(m.get("text_block") == block for m in rows if m.get("id") != room_id)
+    return B.default_text_block(room_id) if shared else block
 
 
 def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
@@ -152,13 +157,13 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     if newgame_past_the_hub(game, proj.home, proj.id):
         proj.place = replace(proj.home, adopt=True)
     rows = [m for f in dict.fromkeys([MOD_FOLDER, *folder_order(game)]) for m in _stamp.members(game / f)]
-    others = [m for m in rows if m.get("id") != proj.id]
-    there = next((m for m in rows if (m.get("id"), m.get("name")) == (proj.id, proj.name)), None)
+    others, names = [m for m in rows if m.get("id") != proj.id], (proj.name, *proj.was)
+    there = next((m for m in rows if m.get("id") == proj.id and m.get("name") in names), None)
     flags = proj.flag_base, proj.flag_base + proj.flags_per_field - 1
     if proj.block is None:
-        proj.block = _journeys_block(game / MOD_FOLDER, (proj.id, proj.name))
+        proj.block = _journeys_block(game / MOD_FOLDER, proj.id, names)
     if there is None:                                      # new in the campaign: its flags may still be another room's
-        rooms = {(m.new_id, m.name) for m in proj.member.plan.members}
+        rooms = {(m.new_id, name) for m in proj.member.plan.members for name in (m.name, *m.was)}
         shared = next((m["name"] for m in others if (m.get("id"), m.get("name")) in rooms and m.get("flag_lo") is not None
                        and m["flag_lo"] <= flags[1] and flags[0] <= m["flag_hi"]), None)
         return [] if shared is None else [
@@ -179,29 +184,29 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
             f"the whole campaign brings them."]
 
 
-def _not_shown(game, MOD_FOLDER, FID, name, order=None) -> str:
-    """Why this deploy changes nothing on the screen, and what does; ``""`` when it does. ``order`` = the mod list as the
-    deploy will leave it, None = as it is."""
+def _not_shown(game, MOD_FOLDER, FID, names, order=None) -> str:
+    """Why this deploy changes nothing on the screen, and what does; ``""`` when it does. ``names`` = :func:`_known_as`;
+    ``order`` = the mod list as the deploy will leave it, None = as it is."""
     from .deploystack import shown_instead
-    same = shown_instead(game, MOD_FOLDER, FID, name, order)
+    same = shown_instead(game, MOD_FOLDER, FID, names, order)
     if same is None or same.relation != "shadows_us":      # a folder that is not in the list: said another way
         return ""
-    over = same.other_folder
+    over, name = same.other_folder, names[0]
     return (f"'{over}' has {name} too and stands above '{MOD_FOLDER}' in Memoria.ini, so the game uses the copy in "
             f"'{over}'. Deploy the room there as well: --id {FID} --name {name} --mod-folder {over}")
 
 
-def _folder(mod_folder, toml, FID, name, game) -> tuple:
+def _folder(mod_folder, toml, FID, names, game) -> tuple:
     """``(the mod folder, what the hub's room runs into there, what to say)``. A folder that somebody named is taken as it
     is. Without one it is the shared folder, unless the change would not show there: a campaign or a journey put this very
     room into a folder that the game asks first. Then it goes to that copy."""
     from .deploystack import shown_instead
-    folder = str(mod_folder or DEFAULT_MOD_FOLDER)
+    folder, name = str(mod_folder or DEFAULT_MOD_FOLDER), names[0]
     hub = hub_room_alone(toml, FID, folder, game)
     if mod_folder or name == sandbox_name(FID):
         return folder, hub, ""
     try:
-        same = shown_instead(find_game_path(game), folder, FID, name)
+        same = shown_instead(find_game_path(game), folder, FID, names)
     except ConfigError:                                    # the deploy says that itself
         return folder, hub, ""
     there = hub.other or (same.other_folder if same else "")
@@ -224,7 +229,8 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
         print(f"!! {e}", file=sys.stderr)
         return report
     slot_name = name or sandbox_name(FID)
-    mod_folder, hub, moved = _folder(mod_folder, toml, FID, slot_name, game)
+    names = _known_as(proj, FID, slot_name)
+    mod_folder, hub, moved = _folder(mod_folder, toml, FID, names, game)
     report.update(field_id=FID, name=slot_name, mod_folder=mod_folder)
     if hub.stop:
         print(f"error: {hub.stop}", file=sys.stderr)
@@ -249,10 +255,10 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
     prior, hidden, listed = None, "", []
     try:
         where = find_game_path(game)
-        prior = _revert.find_prior_revert(reverts_dir, FID, where, **_stays(FID, slot_name, mod_folder))
+        prior = _revert.find_prior_revert(reverts_dir, FID, where, **_stays(FID, names, mod_folder))
         mods = _modlist.plan(where, [mod_folder], leave=no_mod_list)
         listed = _modlist.told(mods, done=False) if mods.changes or mods.problem else []
-        hidden = "" if hub.other else _not_shown(where, mod_folder, FID, slot_name, list(mods.after.names))
+        hidden = "" if hub.other else _not_shown(where, mod_folder, FID, names, list(mods.after.names))
         where = str(where / mod_folder)
     except Exception:                                  # noqa: BLE001 -- a dry run reports it, the deploy refuses
         where = "(game install not found -- the deploy will refuse)"
@@ -276,10 +282,10 @@ def plan_field_at_id(toml, *, field_id, mod_folder, reverts_dir, name=None, text
     return report
 
 
-def _stays(FID, name, MOD_FOLDER) -> dict:
+def _stays(FID, names, MOD_FOLDER) -> dict:
     """For :func:`reverttmpl.claim_prior_revert`: a room deployed under its own name may be in several mod folders, and a
     deploy into one leaves the others alone. A test slot is one place: its copy goes along to the new folder."""
-    return {"mod_folder": str(MOD_FOLDER), "room": None if name == sandbox_name(FID) else name}
+    return {"mod_folder": str(MOD_FOLDER), "room": () if names[0] == sandbox_name(FID) else names}
 
 
 def deploy_field_at_id(toml, *, field_id, mod_folder, backups_dir, reverts_dir, name=None, text_block=None,
@@ -328,7 +334,8 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # The custom-field slot is a SANDBOX: force the test build to id FID + a fixed name so ANY field.toml
     # (any id/name) tests here without colliding with a live field (see sandbox_name).
     TEST_NAME = name or sandbox_name(FID)
-    MOD_FOLDER, hub, moved = _folder(MOD_FOLDER, TOML, FID, TEST_NAME, game)
+    names = _known_as(proj, FID, TEST_NAME)
+    MOD_FOLDER, hub, moved = _folder(MOD_FOLDER, TOML, FID, names, game)
     report.update(mod_folder=MOD_FOLDER)
     if hub.stop:
         raise B.BuildError(hub.stop)
@@ -411,12 +418,14 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     for _ln in _dp_pre:
         _p = _ln.split()
         if len(_p) >= 5 and _p[0] == "FieldScene" and _p[1] == str(FID) and _p[4] != name:
-            print(f"note: {MOD_FOLDER} had field {_p[4]} at id {FID}; this deploy replaces it with {name}. "
+            print(f"note: {MOD_FOLDER} had this room as {_p[4]}. Restart the game to see {name}: until then it looks for the "
+                  f"room under the old name." if _p[4] in names else
+                  f"note: {MOD_FOLDER} had field {_p[4]} at id {FID}; this deploy replaces it with {name}. "
                   f"If {_p[4]} is another room you still want, give one of them another id and deploy it again.")
 
     # Only a revert that acts on THIS game folder: the reverts dir is shared, and running another folder's undo
     # edits an install this deploy was not pointed at. Nor one of this very room in another mod folder: it stays there.
-    prior = _revert.claim_prior_revert(OUT, FID, GAME, **_stays(FID, name, MOD_FOLDER))
+    prior = _revert.claim_prior_revert(OUT, FID, GAME, **_stays(FID, names, MOD_FOLDER))
     listed_before = None if prior is None else _modlist.record_in(prior, MOD_FOLDER)
     if prior is not None:
         _flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0   # no console flash when called by the GUI
@@ -1135,12 +1144,12 @@ def _deploy(stack, report, TOML, *, field_id, name, MOD_FOLDER, text_block_overr
     # another folder (its campaign or journey was deployed too) is no collision: the higher folder's copy shows.
     try:
         from .deploystack import check_id_collisions, id_collision_warning, same_rooms, same_rooms_note
-        _same = same_rooms(GAME, MOD_FOLDER, {FID: ("FieldScene", name)})
+        _same = same_rooms(GAME, MOD_FOLDER, {FID: ("FieldScene", *names)})
         _iw = id_collision_warning(check_id_collisions(GAME, MOD_FOLDER, {FID}, same=_same), MOD_FOLDER)
         if not hub.other:                      # the hub's room: said above, with the folder to use
             if _iw:
                 print(f"\n  !! {_iw}")
-            if _hidden := _not_shown(GAME, MOD_FOLDER, FID, name):
+            if _hidden := _not_shown(GAME, MOD_FOLDER, FID, names):
                 print(f"\n  !! This change does not show: {_hidden}")
             elif _same and _same[0].relation == "ambiguous":
                 print("\n  note: " + same_rooms_note(_same, MOD_FOLDER).replace("\n", "\n  note: "))

@@ -42,6 +42,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import stamp
 from ._fieldtext import EVENT_ID_TO_MES
 from .config import LANGS, ModLayout
 
@@ -540,10 +541,10 @@ def check_name_collisions(game_dir, target_folder: str, eb_names, scene_names,
     out: list = []
     for f, rel in _other_folders(game_dir, target_folder, folder_names):
         have = {"eb": eb_names_at(game_dir / f), "scene": scene_names_at(game_dir / f)}
-        ours = _same_in(same, f).values()
+        theirs = {name for s in same if s.other_folder == f for _i, name in (*s.rooms, *s.there)}
         for kind in ("eb", "scene"):
             for nm in sorted(want[kind] & have[kind]):
-                if re.sub(r"^(EVT|FBG_N\d+)_", "", nm) not in ours:
+                if re.sub(r"^(EVT|FBG_N\d+)_", "", nm) not in theirs:
                     out.append(NameCollision(kind, nm, f, rel))
     return out
 
@@ -624,6 +625,13 @@ def dictionary_ids_at(root) -> dict:
     return out
 
 
+def rooms_at(root) -> dict:
+    """:func:`dictionary_ids_at`, and behind the name of a room what it was called before, as the build of that folder wrote
+    it down (:mod:`ff9mapkit.stamp`): ``{id: (kind, name, earlier name, ...)}``."""
+    was = {(m.get("id"), m.get("name")): m.get("was") or () for m in stamp.members(root)}
+    return {i: (*who, *was.get((i, who[1]), ())) for i, who in dictionary_ids_at(root).items()}
+
+
 def registered_field_ids(game_dir) -> set:
     """Every id a ``DictionaryPatch.txt`` registers in ANY mod folder of the install (each direct subfolder
     holding one, so a folder the launcher has not activated yet counts too), FieldScene and BattleScene
@@ -675,7 +683,7 @@ def check_id_collisions(game_dir, target_folder: str, ids, folder_names: list | 
     want = sorted({int(i) for i in ids})
     out: list = []
     for f, _rel in _other_folders(game_dir, target_folder, folder_names):
-        their, ours = dictionary_ids_at(game_dir / f), _same_in(same, f)
+        their, ours = dictionary_ids_at(game_dir / f), {i for s in same if s.other_folder == f for i, _name in s.rooms}
         for i in want:
             if i in their and i not in ours:
                 kind, name = their[i]
@@ -697,49 +705,63 @@ def id_collision_warning(collisions: list, target_folder: str) -> str | None:
     return "\n".join(lines)
 
 
+def renamed_hint(collisions: list, rooms: dict) -> str:
+    """What such a collision may be as well, for the deploy of a campaign (``rooms`` = its :func:`rooms_at`): this very room,
+    from before somebody gave it another name by hand. Other ids would take it out of every save. ``""`` for none."""
+    from .deployfield import sandbox_name
+    for c in collisions:
+        kind, name, *_was = rooms.get(c.field_id, ("", ""))
+        if kind == c.other_kind == "FieldScene" and c.other_name != sandbox_name(c.field_id):
+            return (f"But if {name} is the room that was called {c.other_name}, keep its id and write the old name into its row "
+                    f"in campaign.toml: was = [\"{c.other_name}\"].")
+    return ""
+
+
 # ---- the same room in two folders ----
 # A room that was installed by itself (`deploy --id` into the folder that everybody shares, or as part of its campaign) and
 # is installed again with its journey stands in two folders under the same id AND the same name. Nothing is torn by that:
 # the ids are registered folder by folder from the lowest up, the last one staying (DataPatchers), and every file of a room
 # is looked up by name from the highest folder down (AssetManager), so all of it comes out of the folder that stands
 # higher. What counts is which one does, and that the other one is not thrown out for it: it may hold more than these.
+#
+# A room that got another name since then is the same one too: the id decides which name is asked for, so the files under the
+# other one just lie there. Whoever renamed it wrote the old name down (campaign.Member.was), and that is how it is known.
 
 @dataclass
 class SameRooms:
-    """The rooms of a deploy that one OTHER folder of the list has too: same id, same name. ``relation`` as in
-    :class:`NameCollision`; ``others`` = how many more fields and battles that folder registers."""
+    """The rooms of a deploy that one OTHER folder of the list has too: same id, and a name that the room has or had.
+    ``relation`` as in :class:`NameCollision`; ``others`` = how many more fields and battles that folder registers."""
     other_folder: str
     relation: str
     rooms: tuple                 # ((id, name), ...)
     others: int = 0
-
-
-def _same_in(same, folder: str) -> dict:
-    """``{id: name}`` of the rooms that ``folder`` shares with the deploy."""
-    return {i: name for s in same if s.other_folder == folder for i, name in s.rooms}
+    there: tuple = ()            # ((id, the name in that folder), ...) of those that have another one there
 
 
 def same_rooms(game_dir, target_folder: str, registered: dict, folder_names: list | None = None) -> list:
-    """What of ``registered`` (``{id: (kind, name)}``, as :func:`dictionary_ids_at` reads it off a build) the other
-    folders of the list have as well: one :class:`SameRooms` a folder, the highest first. A room in a test slot has the
-    slot's name, not its own, so two of those on one id are two rooms and stay a collision."""
+    """What of ``registered`` (``{id: (kind, name, earlier name, ...)}``, as :func:`rooms_at` reads it off a build) the
+    other folders of the list have as well: one :class:`SameRooms` a folder, the highest first. A room in a test slot has
+    the slot's name, not its own, so two of those on one id are two rooms and stay a collision."""
     from .deployfield import sandbox_name
     rooms = {i: who for i, who in registered.items() if who[0] == "FieldScene" and who[1] != sandbox_name(i)}
     out: list = []
     for f, rel in _other_folders(game_dir, target_folder, folder_names):
-        their = dictionary_ids_at(Path(game_dir) / f)
-        same = tuple((i, who[1]) for i, who in sorted(rooms.items()) if their.get(i) == who)
+        their = rooms_at(Path(game_dir) / f)
+        same = [(i, who[1], their[i][1]) for i, who in sorted(rooms.items())
+                if i in their and their[i][0] == who[0] and set(their[i][1:]) & set(who[1:])]
         if same:
-            out.append(SameRooms(f, rel, same, len(their) - len(same)))
+            out.append(SameRooms(f, rel, tuple((i, ours) for i, ours, _there in same), len(their) - len(same),
+                                 tuple((i, there) for i, ours, there in same if there != ours)))
     return out
 
 
-def shown_instead(game_dir, target_folder: str, field_id, name: str,
+def shown_instead(game_dir, target_folder: str, field_id, names,
                   folder_names: list | None = None) -> "SameRooms | None":
     """The other folder whose copy of this room the game would go on showing after a deploy into ``target_folder``: it
     stands above, or the target is not in the list at all (``relation``). None = the deploy would show. The deploy of a
-    campaign or a journey puts a room there. ``folder_names`` = the list as the deploy will leave it, None = as it is."""
-    return next((s for s in same_rooms(game_dir, str(target_folder), {int(field_id): ("FieldScene", name)}, folder_names)
+    campaign or a journey puts a room there. ``names`` = the room's name, and behind it what it was called before.
+    ``folder_names`` = the list as the deploy will leave it, None = as it is."""
+    return next((s for s in same_rooms(game_dir, str(target_folder), {int(field_id): ("FieldScene", *names)}, folder_names)
                  if s.relation != "we_shadow"), None)
 
 
@@ -752,7 +774,8 @@ def same_rooms_note(same, target_folder: str) -> str | None:
     """What the deploy says about :func:`same_rooms`, a line for each folder, or None."""
     lines = []
     for s in same:
-        names = [name for _i, name in s.rooms]
+        there = dict(s.there)
+        names = [f"{name} ({there[i]} there)" if i in there else name for i, name in s.rooms]
         has = (f"'{s.other_folder}' has {names[0]} too" if len(names) == 1 else
                f"'{s.other_folder}' has {len(names)} of these rooms too ({', '.join(names[:3])}"
                f"{f' and {len(names) - 3} more' if len(names) > 3 else ''})")

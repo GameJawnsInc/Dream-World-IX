@@ -69,8 +69,10 @@ def compute(projects, *, mod_name: str, source=None, context: str = "standalone"
         hi = (lo + int(width) - 1) if (lo is not None and width) else None
         place = getattr(p, "home", None)                   # home.Place, or None; with no hub there is no record
         story = place.story.number if place is not None and place.story is not None and place.hub is not None else None
+        was = list(getattr(p, "was", ()))                  # what the room was called before (campaign.Member.was)
         members.append({"name": str(p.name), "id": int(p.id), "text_block": int(p.text_block),
-                        "flag_lo": lo, "flag_hi": hi, **({"story": story} if story is not None else {})})
+                        "flag_lo": lo, "flag_hi": hi, **({"story": story} if story is not None else {}),
+                        **({"was": was} if was else {})})
     return {
         "stamp_version": STAMP_VERSION,
         "kit_version": __version__,
@@ -236,6 +238,7 @@ class StampDiff:
     """What moved between two builds of the same mod folder."""
     added: list = _dcfield(default_factory=list)          # names
     removed: list = _dcfield(default_factory=list)        # names
+    renamed: list = _dcfield(default_factory=list)        # (old name, new name)      -- reported
     moved_ids: list = _dcfield(default_factory=list)      # (name, old, new)          -- reported
     moved_flags: list = _dcfield(default_factory=list)    # (name, (lo,hi), (lo,hi))  -- BLOCKING
     moved_blocks: list = _dcfield(default_factory=list)   # (name, old, new)          -- BLOCKING
@@ -282,7 +285,7 @@ class StampDiff:
         """Anything at all moved. Deliberately NOT derived from `blocking`: a context change makes the
         moves non-blocking, and reporting them as "unchanged" would hide the very divergence that makes
         two builds' saves incompatible."""
-        return bool(self.added or self.removed or self.moved_ids
+        return bool(self.added or self.removed or self.renamed or self.moved_ids
                     or self.moved_flags or self.moved_blocks or self.moved_story)
 
     def _stories(self) -> list:
@@ -293,7 +296,7 @@ class StampDiff:
     def render(self) -> str:
         # DISTINCT members, not change-count: one member can move its id and its window at once, and
         # "2 of 1 members changed" is not a sentence anyone should have to read.
-        n = len(set(self.added) | set(self.removed) | {x[0] for x in self.moved_ids}
+        n = len(set(self.added) | set(self.removed) | {b for _a, b in self.renamed} | {x[0] for x in self.moved_ids}
                 | {x[0] for x in self.moved_flags} | {x[0] for x in self.moved_blocks}
                 | {x[0] for x in self.moved_story})
         if self.first:
@@ -309,6 +312,8 @@ class StampDiff:
             L.append(f"    + {nm} (new)")
         for nm in self.removed:
             L.append(f"    - {nm} (gone)")
+        for a, b in self.renamed:
+            L.append(f"      {b}: was called {a}")
         for nm, a, b in self.moved_ids:
             L.append(f"      {nm}: id {a} -> {b}")
         for nm, a, b in self.moved_blocks:
@@ -345,7 +350,8 @@ class StampDiff:
 def diff(old: "dict | None", new: dict) -> "StampDiff":
     """Compare two stamps BY MEMBER NAME. The name is the stable identity across a move: an id can change
     (that is what reid is for) while the member stays the same room, so keying on id would report every
-    reid as a wholesale replacement and hide the flag drift underneath it."""
+    reid as a wholesale replacement and hide the flag drift underneath it. A room that has another name since then
+    says which one it had (``was``)."""
     d = StampDiff(total=len(new.get("members", [])))
     if not old:
         d.first = True                                     # not "unchanged": there was nothing to compare
@@ -356,10 +362,25 @@ def diff(old: "dict | None", new: dict) -> "StampDiff":
         d.context_changed = (oc, nc)
     a = {m.get("name"): m for m in old.get("members", []) if isinstance(m, dict)}
     b = {m.get("name"): m for m in new.get("members", []) if isinstance(m, dict)}
-    d.added = sorted(set(b) - set(a))
-    d.removed = sorted(set(a) - set(b))
-    for nm in sorted(set(a) & set(b)):
-        oldm, newm = a[nm], b[nm]
+    then, at = {}, {m.get("id"): nm for nm, m in a.items()}      # its name now -> its row in the old stamp
+
+    def pair(nm, had):
+        if nm not in then and had in a:
+            then[nm] = a.pop(had)
+
+    # On its old number first: by now another room may have the name that this one had.
+    for nm, m in b.items():
+        pair(nm, next((w for w in m.get("was") or () if w == at.get(m.get("id"))), None))
+    for nm in b:
+        pair(nm, nm)
+    for nm, m in b.items():
+        for had in reversed(m.get("was") or ()):
+            pair(nm, had)
+    d.added = sorted(set(b) - set(then))
+    d.removed = sorted(a)
+    d.renamed = sorted((m["name"], nm) for nm, m in then.items() if m["name"] != nm)
+    for nm in sorted(then):
+        oldm, newm = then[nm], b[nm]
         if oldm.get("id") != newm.get("id"):
             d.moved_ids.append((nm, oldm.get("id"), newm.get("id")))
         # A text block that TRACKS the id is the member's OWN block (build.default_text_block is identity),

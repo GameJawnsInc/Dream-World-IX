@@ -58,6 +58,8 @@ class Member:
     needs_export: bool        # member with no usable background art -> a logic-only stub
     place: "int | None" = field(default=None, compare=False)     # its row's place in campaign.toml, from 0. None = a
     #                           room that is in no file yet: it comes after those that are (CampaignPlan.rows)
+    was: tuple = ()           # what the room was called before, the oldest name first. A mod folder from that time has the
+    #                           room under that name, and is known by it (deploystack.same_rooms)
 
 
 @dataclass
@@ -405,6 +407,7 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
     at = {m.new_id: i for i, m in enumerate(prior_plan.rows)} if prior_plan else {}
     for m in members:
         m.place = at.get(m.new_id)
+        m.was = prior_plan.rows[m.place].was if m.place is not None else ()
     now = {m.new_id for m in members}
     removed = [m for m in prior_plan.rows if m.new_id not in now] if prior_plan else []
     for m in removed:
@@ -478,6 +481,7 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
 #: What stands behind the two keys that keep the rows of a campaign.toml where they are.
 _ORDER_SAYS = "# How the rooms are listed. Their rows below keep their places: their story flags count from there."
 _REMOVED_SAYS = "# out of the campaign. The row stays: the story flags of the rooms below count from its place."
+_WAS_SAYS = "# what the room was called before. A mod folder from that time has it under that name."
 
 
 def _q(note: str) -> str:
@@ -524,6 +528,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         L.append(f'toml = "{m.toml_rel}"')
         if m.needs_export:
             L.append("needs_export = true   # logic-only stub: this field had no usable background atlas")
+        if m.was:
+            L.append(f"was = {fmt(list(m.was))}   {_WAS_SAYS}")
         if id(m) in out:
             L.append(f"removed = true   {_REMOVED_SAYS}")
         L.append("")
@@ -566,6 +572,11 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
     return "\n".join(L)
 
 
+def _texts_of(value) -> tuple:
+    """A list of names, or a single one that somebody wrote without the brackets."""
+    return tuple(str(n) for n in (value if isinstance(value, list) else [value] if value else ()))
+
+
 # ---- P3: load a campaign.toml + build all members into one mod ---------------------------
 def load_campaign(path) -> CampaignPlan:
     """Parse a campaign.toml back into a CampaignPlan (the inverse of render_campaign_toml). Members keep
@@ -583,7 +594,8 @@ def load_campaign(path) -> CampaignPlan:
     for i, f in enumerate(data.get("field", [])):
         (removed if f.get("removed") else members).append(
             Member(real_id=int(f.get("source", 0)), new_id=int(f["id"]), name=f["name"], mode=f.get("mode", "borrow"),
-                   src_area=0, folder="", toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)), place=i))
+                   src_area=0, folder="", toml_rel=f["toml"], needs_export=bool(f.get("needs_export", False)), place=i,
+                   was=_texts_of(f.get("was"))))
     if not isinstance(c.get("order") or [], list):
         raise CampaignError(f"{path}: [campaign] order must be a list of rooms, e.g. [\"CAVE\", \"HALL\"]")
     order = [str(n) for n in c.get("order") or []]
@@ -723,6 +735,7 @@ class MemberOf:
             numbers = None                                 # file goes through, and its own check says so
         self.flag_base = (numbers[0] if numbers else plan.flag_base) + i * plan.flags_per_field
         self.flags_per_field = plan.flags_per_field
+        self.was = plan.rows[i].was
         self.unread = ""                                   # why the campaign's table of flag names can't be used
         try:
             self.flag_names = shared_flag_names(plan, joined)
@@ -754,6 +767,7 @@ def _member_project(plan: CampaignPlan, i: int, toml_path, flag_names: dict, pla
     proj = FieldProject.load(toml_path, flag_names=flag_names, home=place)
     proj.flag_base = plan.flag_base + i * plan.flags_per_field
     proj.flags_per_field = plan.flags_per_field         # the overflow guard's per-member block width
+    proj.was = plan.rows[i].was
     return proj
 
 

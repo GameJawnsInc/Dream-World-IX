@@ -122,7 +122,7 @@ def _kept_name(reverts_dir, fid, game, mod_folder) -> Path:
 def _elsewhere(script, mod_folder, room) -> bool:
     """Whether the revert acts on this very ``room`` in another mod folder, where it stays."""
     theirs = acts_on(script)
-    return (room is not None and theirs.room == room and None not in (theirs.mod_folder, mod_folder)
+    return (theirs.room in room and None not in (theirs.mod_folder, mod_folder)
             and theirs.mod_folder.lower() != str(mod_folder).lower())
 
 
@@ -131,7 +131,7 @@ def _ours(script, game, mod_folder, room) -> bool:
     return theirs is not None and _same_folder(theirs, game) and not _elsewhere(script, mod_folder, room)
 
 
-def find_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=None) -> "Path | None":
+def find_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=()) -> "Path | None":
     """What :func:`claim_prior_revert` would hand out, with nothing moved."""
     main, kept = _scripts(reverts_dir, fid)
     if main.exists() and _ours(main, game, mod_folder, room):
@@ -139,7 +139,7 @@ def find_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=None) -> 
     return next((k for k in kept if acts_on(k).game is not None and _ours(k, game, mod_folder, room)), None)
 
 
-def claim_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=None) -> "Path | None":
+def claim_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=()) -> "Path | None":
     """The slot's prior revert, for a deploy into ``game`` to run as its prelude; ``None`` when there is none.
 
     The reverts dir is shared by every game folder. A revert that acts on another one is moved aside, neither run
@@ -147,9 +147,10 @@ def claim_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=None) ->
     comes back when a deploy targets its own folder again. A script with no recorded folder does not come back by
     itself: which folder it was written for is unknown.
 
-    ``room`` = the name of a room that is deployed as itself, into ``mod_folder``. Its last deploy into another mod folder
-    of the same game is moved aside in the same way: that copy is no less the room, and the game may go back to it (a
-    journey's folder is taken off the list again). None: a test slot, which has one copy."""
+    ``room`` = the name of a room that is deployed as itself, into ``mod_folder``, and behind it what the room was called
+    before. Its last deploy into another mod folder of the same game is moved aside in the same way: that copy is no less
+    the room, and the game may go back to it (a journey's folder is taken off the list again). Empty: a test slot, which
+    has one copy."""
     main, _kept = _scripts(reverts_dir, fid)
     mine = find_prior_revert(reverts_dir, fid, game, mod_folder=mod_folder, room=room)
     if mine is not None and mine != main or mine is None and main.exists():
@@ -159,7 +160,7 @@ def claim_prior_revert(reverts_dir, fid, game, *, mod_folder=None, room=None) ->
             kept = (_kept_name(reverts_dir, fid, theirs, folder) if recorded
                     else Path(reverts_dir) / f"kept_revert_{int(fid)}_unrecorded.py")
             os.replace(main, kept)
-            print(f"note: {room} is in the mod folder {folder} too. That copy stays, and its undo is kept as {kept}"
+            print(f"note: {room[0]} is in the mod folder {folder} too. That copy stays, and its undo is kept as {kept}"
                   if theirs is not None and _same_folder(theirs, game) else
                   f"note: field {int(fid)}'s last deploy here went to another game folder ({theirs or 'not found'}), so "
                   f"its undo was not run. It is kept as {kept}")

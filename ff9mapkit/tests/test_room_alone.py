@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from ff9mapkit import build, campaign, deployfield, newgame, provision, reverttmpl, stamp
+from ff9mapkit import build, campaign, deployfield, newgame, provision, rearrange, reverttmpl, stamp
 from ff9mapkit.cli import main
 from ff9mapkit.editor import jobs
 
@@ -361,6 +361,45 @@ def test_a_deploy_without_a_folder_goes_where_the_game_shows_the_room(played, ca
     assert _blocks(game / lands, name)
     other = SHARED if lands == HUB else HUB
     assert _files(game / other) == before[other]
+
+
+def test_a_room_that_was_renamed_since_the_whole_was_deployed(played, monkeypatch, capsys):
+    """It is the same room: it goes where the game has it, keeps its numbers there, and its undo brings the old name back."""
+    root, game = played.parent, played.parent / "game"
+    record, before, lines = _record(game, HUB)["TWO"], _of_the_rooms(game / HUB), sorted(_lines(game / HUB))
+    shared = _files(game / SHARED)
+    _insert(root)                                                            # ...which moved its numbers in the files
+    rearrange.rename_room(root / "ember/campaign.toml", "TWO", "DUO").apply()
+    toml = root / "ember/DUO/DUO.field.toml"
+    kw = {"field_id": 6101, "name": "DUO", "mod_folder": None, "game": game, "reverts_dir": root / "r"}
+    monkeypatch.setenv("FF9_GAME_PATH", str(game))
+    assert jobs.room_shown_from(SHARED, 6101, "DUO", path=toml, repo=root) == HUB       # the Build tab's own-id route
+    assert jobs.room_shown_from(SHARED, 6101, "DUO", repo=root) == ""
+    plan = deployfield.plan_field_at_id(toml, **kw)
+    out = capsys.readouterr().out
+    assert (plan["rc"], plan["mod_folder"]) == (0, HUB) and f"note: the game shows DUO from '{HUB}'" in out
+    assert f"  text block: {record[2]}\n" in out
+    assert deployfield.deploy_field_at_id(toml, backups_dir=root / "b", **kw)["mod_folder"] == HUB
+    out = capsys.readouterr().out
+    assert f"note: {HUB} had this room as TWO. Restart the game to see DUO: until then it looks for the room under the old name." in out
+    assert f"note: DUO keeps the story flags {record[0]}-{record[1]} (now " in out and "another room" not in out
+    assert "COLLISION" not in out and "does not show" not in out
+    assert _blocks(game / HUB, "DUO") == str(record[2]) and _files(game / SHARED) == shared
+    assert not [ln for ln in _lines(game / HUB) if ln.split()[4:5] == ["TWO"]]
+    out = _undo(root / "r" / "revert_deploy_6101.py")
+    assert _of_the_rooms(game / HUB) == before and sorted(_lines(game / HUB)) == lines and "!!" not in out
+
+
+def test_the_copy_under_the_old_name_stays_in_the_other_folder(played, capsys):
+    """Its undo was taken for the undo of another room in this slot, and ran."""
+    root, game = played.parent, played.parent / "game"
+    assert _alone(root, SHARED, 6101, "ember/TWO", "TWO")["rc"] == 0
+    shared = _of_the_rooms(game / SHARED)
+    rearrange.rename_room(root / "ember/campaign.toml", "TWO", "DUO").apply()
+    capsys.readouterr()
+    assert _alone(root, HUB, 6101, "ember/DUO", "DUO")["rc"] == 0
+    assert f"note: DUO is in the mod folder {SHARED} too. That copy stays, and its undo is kept as " in capsys.readouterr().out
+    assert _of_the_rooms(game / SHARED) == shared and _blocks(game / SHARED, "TWO")
 
 
 def test_the_command_takes_a_folder_that_somebody_named(played, monkeypatch, capsys):

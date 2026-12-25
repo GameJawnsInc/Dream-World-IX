@@ -13,7 +13,7 @@ import shutil
 
 import pytest
 
-from ff9mapkit import deploy, deployfield, newgame
+from ff9mapkit import deploy, deployfield, newgame, rearrange, stamp
 from ff9mapkit.deploystack import (check_id_collisions, check_name_collisions, dictionary_ids_at, eb_names_at, same_rooms,
                                    same_rooms_hide_us, same_rooms_note)
 
@@ -75,6 +75,35 @@ def test_two_rooms_in_one_test_slot_are_two_rooms(tmp_path):
     """A test slot gives a room the slot's name, so the name says nothing there."""
     _patch(tmp_path, "Low", _line(4003, "TESTROOM"), _line(30500, "TEST30500"))
     assert _same(tmp_path, "Us", (4003, "TESTROOM"), (30500, "TEST30500"), order=["Us", "Low"]) == []
+
+
+# ---------------------------------------------------------------- ...a room that has another name since then
+@pytest.mark.parametrize("ours, theirs, recorded", [
+    (("COURT", "YARD"), "YARD", None),                                       # renamed here
+    (("COURT", "FIELD", "YARD"), "FIELD", None),                             # twice, and that folder is older still
+    (("YARD",), "COURT", {"name": "COURT", "was": ["YARD"]}),                # renamed in another checkout, not here
+    (("PLACE", "YARD"), "COURT", {"name": "COURT", "was": ["YARD"]}),        # in both, each its own way
+])
+def test_a_room_is_known_by_the_name_it_had(tmp_path, ours, theirs, recorded):
+    _patch(tmp_path, "Low", _line(6000, "LIFT"), _line(6001, theirs))
+    if recorded:
+        stamp.write(tmp_path / "Low", {"members": [{"id": 6001, **recorded}]})
+    same = same_rooms(tmp_path, "Us", {6000: ("FieldScene", "LIFT"), 6001: ("FieldScene", *ours)}, ["Us", "Low"])
+    assert [(s.rooms, s.there, s.others) for s in same] == [(((6000, "LIFT"), (6001, ours[0])), ((6001, theirs),), 0)]
+    assert f"'Low' has 2 of these rooms too (LIFT, {ours[0]} ({theirs} there))." in same_rooms_note(same, "Us")
+    kw = {"folder_names": ["Us", "Low"], "same": same}
+    assert check_id_collisions(tmp_path, "Us", [6000, 6001], **kw) == []
+    # a new room took the old name: this room has that file in the other folder, and the new one has it in ours
+    assert check_name_collisions(tmp_path, "Us", {f"EVT_{ours[0]}", f"EVT_{theirs}"}, set(), **kw) == []
+
+
+@pytest.mark.parametrize("recorded", [None, {"id": 6001, "name": "HALL", "was": ["YARD"]},     # another room lies there now
+                                      {"id": 6002, "name": "COURT", "was": ["YARD"]}])         # ...or the note is of another
+def test_a_note_about_another_room_does_not_count(tmp_path, recorded):
+    _patch(tmp_path, "Low", _line(6001, "COURT"))
+    if recorded:
+        stamp.write(tmp_path / "Low", {"members": [recorded]})
+    assert _same(tmp_path, "Us", (6001, "YARD"), order=["Us", "Low"]) == []
 
 
 def test_the_note_says_which_copy_shows_and_what_to_keep(tmp_path):
@@ -165,6 +194,48 @@ def test_it_moves_its_folders_above_the_old_copies(zones, capsys, single):
     assert _journey(zones, single) == 0
     assert f"{HUB} {'(it was number 2)' if single is None else 'is at the top of'}" in _said(capsys)
     assert _listed(game) == [HUB, SHARED, AERIE, VILLAGE] if single == "" else [HUB, AERIE, VILLAGE, SHARED]
+
+
+@pytest.mark.parametrize("single, folder", [("", HUB), (None, AERIE)])
+def test_a_room_that_was_renamed_since_then(zones, capsys, single, folder):
+    """The shared folder has it under the old name. That stopped the journey's deploy, and the advice was to give the
+    campaign other ids: every save would have lost its place."""
+    root, campaign = zones.parent, zones.parent / "aerie/campaign.toml"
+    game, shared = root / "game", _files(root / "game" / SHARED)
+    rearrange.rename_room(campaign, "YARD", "COURT").apply()
+    for apply in (False, True):
+        assert _journey(zones, single, apply=apply) == 0
+        said = _said(capsys)
+        assert "COLLISION" not in said and "COURT (YARD there)" in said
+    assert dictionary_ids_at(game / folder)[6001] == ("FieldScene", "COURT") and _files(game / SHARED) == shared
+    assert {"EVT_COURT"} <= eb_names_at(game / folder) and "EVT_YARD" not in eb_names_at(game / folder)
+
+    # the same by hand, without a word about the old name: nobody can know that, but the refusal says what to do
+    plain = "".join(ln for ln in campaign.read_text(encoding="utf-8").splitlines(True) if not ln.startswith("was = "))
+    campaign.write_text(plain, encoding="utf-8")
+    for apply in (False, True):
+        assert _journey(zones, single, apply=apply) == 2
+        said = _said(capsys)
+        assert ('But if COURT is the room that was called YARD, keep its id and write the old name into its row in campaign.toml: '
+                'was = ["YARD"].') in said
+    campaign.write_text(plain.replace('name = "COURT"\n', 'name = "COURT"\nwas = "YARD"\n'), encoding="utf-8")
+    assert _journey(zones, single) == 0                                      # what it says to do (and without the brackets)
+
+
+def test_a_campaign_whose_room_was_renamed_since_then(zones, capsys):
+    root, campaign = zones.parent, zones.parent / "aerie/campaign.toml"
+    kw = {"game": root / "game", "backups_dir": root / "b2", "reverts_dir": root / "r2", "apply": True, "no_warp": True}
+    rearrange.rename_room(campaign, "YARD", "COURT").apply()
+    assert deploy.deploy_campaign(campaign, **kw)["rc"] == 0
+    said = _said(capsys)
+    assert "COLLISION" not in said and "COURT (YARD there)" in said
+    assert dictionary_ids_at(root / "game" / AERIE)[6001] == ("FieldScene", "COURT")
+    rearrange.rename_room(campaign, "COURT", "PLACE").apply()                # its own folder has it under a name as well
+    shutil.rmtree(root / "b2")
+    assert deploy.deploy_campaign(campaign, **kw)["rc"] == 0
+    said = _said(capsys)
+    assert "COLLISION" not in said and "PLACE (YARD there)" in said and "DROPS" not in said
+    assert dictionary_ids_at(root / "game" / AERIE)[6001] == ("FieldScene", "PLACE")
 
 
 @pytest.mark.parametrize("single", ["", None])

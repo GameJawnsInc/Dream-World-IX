@@ -3018,6 +3018,7 @@ class JourneyCollisions:
     shared_blocks: tuple = ()     # (block, (mod_folder, ...)) -- text blocks shipped by >1 of THIS journey's campaigns
     same: tuple = ()              # (my_folder, deploystack.SameRooms)
     fix: str = ""                 # what to change about external_* (other_numbers)
+    renamed: str = ""             # what one of external_ids may be as well (deploystack.renamed_hint)
 
     @property
     def has_blockers(self) -> bool:
@@ -3032,7 +3033,7 @@ class JourneyCollisions:
 
 
 def _journey_registrations(plan, *, dists=None, hub_name=None):
-    """This journey's FINAL registrations: ``{id: (mod_folder, name)}``, ``{eb_name: mod_folder}``,
+    """This journey's FINAL registrations: ``{id: (mod_folder, name, earlier name, ...)}``, ``{eb_name: mod_folder}``,
     ``{scene_name: mod_folder}``. Reads the built dists when given (authoritative, incl. FBG scene names), else
     derives ids + ``EVT_<name>`` names straight from each campaign's files (no build -- the dry-run path).
     ``hub_name`` (the ``[hub] name``) adds the hub's own ``EVT_<token>`` to the name axis -- a BG-borrow hub
@@ -3046,8 +3047,8 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
         d = (dists or {}).get(s.folder)
         if d is not None:                                  # authoritative: read what was actually built
             d = Path(d)
-            for i, (_k, nm) in _DS.dictionary_ids_at(d).items():
-                ids[i] = (s.mod_folder, nm)
+            for i, (_k, *names) in _DS.rooms_at(d).items():
+                ids[i] = (s.mod_folder, *names)
             for nm in _DS.eb_names_at(d):
                 eb[nm] = s.mod_folder
             for nm in _DS.scene_names_at(d):
@@ -3055,8 +3056,8 @@ def _journey_registrations(plan, *, dists=None, hub_name=None):
         else:                                              # cheap pre-build derivation (ids + EVT names)
             cp = _campaign.load_campaign(s.campaign_path)
             for m in cp.members:
-                ids[m.new_id] = (s.mod_folder, m.name)
-                eb[f"EVT_{_campaign.built_name(Path(s.campaign_path).parent, m)}"] = s.mod_folder
+                nm = _campaign.built_name(Path(s.campaign_path).parent, m)
+                ids[m.new_id], eb[f"EVT_{nm}"] = (s.mod_folder, nm, *m.was), s.mod_folder
     if plan.hub_field_id is not None and plan.hub_folder:   # the hub registers its own id (+ EVT name) too
         ids.setdefault(int(plan.hub_field_id), (plan.hub_folder, _hub.name_token(hub_name) if hub_name else "hub"))
         if hub_name:
@@ -3112,20 +3113,22 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folde
         order = _DS.parse_folder_names(ini.read_text(encoding="utf-8", errors="ignore")) if ini.is_file() else []
     want_ids, *want_files = _journey_registrations(plan, dists=dists, hub_name=hub_name)
     if one_folder:
-        want_ids = {i: (one_folder, nm) for i, (_f, nm) in want_ids.items()}
+        want_ids = {i: (one_folder, *names) for i, (_f, *names) in want_ids.items()}
         want_files = [dict.fromkeys(names, one_folder) for names in want_files]
     own = {one_folder} if one_folder else {s.mod_folder for s in plan.campaign_steps} | {plan.hub_folder} - {None}
     others = [f for f in order if f.lower() not in {o.lower() for o in own}]        # only FOREIGN folders are blockers
     ext_ids: list = []
     ext_names: list = []
     same: list = []
-    for mf in dict.fromkeys(f for f, _nm in want_ids.values()):
-        ids = {i: ("FieldScene", nm) for i, (f, nm) in want_ids.items() if f == mf}
+    renamed = ""
+    for mf in dict.fromkeys(f for f, *_names in want_ids.values()):
+        ids = {i: ("FieldScene", *names) for i, (f, *names) in want_ids.items() if f == mf}
         eb, scene = ({nm for nm, f in names.items() if f == mf} for names in want_files)
         here = [s for s in _DS.same_rooms(game_dir, mf, ids, order) if s.other_folder in others]
         same += [(mf, s) for s in here]
-        ext_ids += [(c.field_id, mf, ids[c.field_id][1], c.other_folder, c.other_kind, c.other_name)
-                    for c in _DS.check_id_collisions(game_dir, mf, ids, order, same=here) if c.other_folder in others]
+        hits = [c for c in _DS.check_id_collisions(game_dir, mf, ids, order, same=here) if c.other_folder in others]
+        ext_ids += [(c.field_id, mf, ids[c.field_id][1], c.other_folder, c.other_kind, c.other_name) for c in hits]
+        renamed = renamed or _DS.renamed_hint([c for c in hits if c.field_id != plan.hub_field_id], ids)
         ext_names += [(c.kind, c.name, mf, c.other_folder)
                       for c in _DS.check_name_collisions(game_dir, mf, eb, scene, order, same=here)
                       if c.other_folder in others]
@@ -3143,7 +3146,7 @@ def preflight_collisions(plan, game_dir, *, dists=None, hub_name=None, one_folde
     shared = shared_text_blocks(plan.campaign_steps, dists) if dists else []
     return JourneyCollisions(tuple(ext_ids), tuple(ext_names), tuple(stale), tuple(sorted(ext_folders)),
                              tuple(shared), tuple(same),
-                             other_numbers(plan, [row[0] for row in ext_ids], [row[1] for row in ext_names]))
+                             other_numbers(plan, [row[0] for row in ext_ids], [row[1] for row in ext_names]), renamed)
 
 
 def render_collision_report(col: JourneyCollisions) -> str:
@@ -3164,6 +3167,7 @@ def render_collision_report(col: JourneyCollisions) -> str:
         lines.append(f"FIX: these are other fields, so {col.fix}. Or, if you no longer need what is in "
                      + ", ".join(col.external_folders) + ", remove it from Memoria.ini [Mod] FolderNames and Priorities. "
                      "No game files were touched.")
+        lines += [col.renamed] if col.renamed else []
     if col.same:
         if lines:
             lines.append("")

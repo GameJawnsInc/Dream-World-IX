@@ -541,8 +541,8 @@ class BuildDoc(QWidget):
             self.field_id, self.field_name = jobs.field_id_name(path) if path else (None, None)
             self.inplace_target = jobs.field_inplace_target(path) if path else None
             self.hub_target = jobs.hub_room_target(path) if path else None
-            self._shown_from = "" if self.hub_target else jobs.room_shown_from(self.mod_folder, self.field_id,
-                                                                               self.field_name, repo=self.repo)
+            self._shown_from = "" if self.hub_target else jobs.room_shown_from(
+                self.mod_folder, self.field_id, self.field_name, path=path, repo=self.repo)
             if self.field_id is not None and not self.newgame_id.text().strip():
                 self.newgame_id.setText(str(self.field_id))   # convenience: prefill the New-Game target once
         self._render_kind()

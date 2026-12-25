@@ -201,7 +201,8 @@ def put_order(doc: Doc, table: tuple, order: "list | None", says: str) -> None:
 
 def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> Change:
     """Give a room another name: in its campaign, in its own file, on its folder and its files, and wherever another file of
-    the kit names it. Its field id stays. ``drawing`` False = the floor plan says what it is called already."""
+    the kit names it. Its field id stays, and its row keeps the old name as well: the mod folders that have the room have it
+    under that one. ``drawing`` False = the floor plan says what it is called already."""
     plan, room, _there = _room(campaign_toml, old)
     here, new = plan.root.resolve(), _campaign._validate_member_name(new)
     if new == old:
@@ -230,18 +231,26 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
         head = raw["campaign"]
         _swap(head, old, new, "entry_field")
         head.update({"order": [new if n == old else n for n in head["order"]]} if "order" in head else {})
-        raw["field"][room.place].update(name=new, toml=at)
+        raw["field"][room.place].update(name=new, toml=at, was=[n for n in (*room.was, old) if n != new])
         for row in raw.get("edge", []):
             _swap(row, old, new, "from", "to")
         for row in raw.get("seam", []):
             _swap(row, old, new, "from", "frm", "to_member")
+
+    def write(doc):
+        want = tomllib.loads(doc.text)
+        noted = "was" in want["field"][room.place]
+        in_campaign(want)
+        doc.tell(want)
+        if not noted:
+            doc.insert(doc.own_end(("field",), nth=room.place), [f"was = {fmt([old])}   {_campaign._WAS_SAYS}"])
 
     def in_room(raw):
         if isinstance(raw.get("field"), dict) and "name" in raw["field"]:
             raw["field"]["name"] = new
         _each_text(raw, lambda s: files.get(s, s))
 
-    out.edits.append(_edit(campaign_toml, in_campaign))
+    out.edits.append(_edit(campaign_toml, in_campaign, write))
     if (here / rel).is_file():
         out.edits.append(_edit(here / rel, in_room))
         out.edits += [_edit(p, lambda raw: _each_text(raw, lambda s: files.get(s, s)))
@@ -258,7 +267,7 @@ def rename_room(campaign_toml, old: str, new: str, *, drawing: bool = True) -> C
     out.edits = [e for e in out.edits if e]
     out.says = room_name_says(room)
     out.leaves = [out.path(p).relative_to(here).as_posix()
-                  for p in _still_says(here, old, {p: after for p, _before, after in out.edits})]
+                  for p in _still_says(here, old, {p: re.sub(r"(?m)^was *=.*", "", after) for p, _before, after in out.edits})]
     return out
 
 

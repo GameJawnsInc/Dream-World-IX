@@ -371,10 +371,10 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     if not apply:
         for line in modlist.told(listed, done=False):
             out(f"  {line}")
-    rooms = {m.new_id: ("FieldScene", C.built_name(target.parent, m)) for m in plan.members}
+    rooms = {m.new_id: ("FieldScene", C.built_name(target.parent, m), *m.was) for m in plan.members}
     same = DS.same_rooms(game, mod_folder, rooms, folder_names=order)
     cwarn = DS.name_collision_warning(
-        DS.check_name_collisions(game, mod_folder, {f"EVT_{name}" for _k, name in rooms.values()}, set(),
+        DS.check_name_collisions(game, mod_folder, {f"EVT_{who[1]}" for who in rooms.values()}, set(),
                                  folder_names=order, same=same), mod_folder)
     if cwarn:
         out("  !! " + cwarn.replace("\n", "\n     "))
@@ -413,7 +413,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
         raise DeployError(f"build produced no DictionaryPatch.txt at {dist_root}")
 
     # (1.4) these very rooms in another folder: fine, unless the game shows that folder's
-    built = DS.dictionary_ids_at(dist_root)
+    built = DS.rooms_at(dist_root)
     same = DS.same_rooms(game, mod_folder, built, folder_names=order)
     if same and journey_step is None:
         out("\n" + _say_same(same, mod_folder))
@@ -434,13 +434,12 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             return report
 
     # (1.6) id-collision check (GLOBAL EventDB)
-    iwarn = DS.id_collision_warning(
-        DS.check_id_collisions(game, mod_folder, built.keys(), folder_names=order, same=same), mod_folder)
-    if iwarn:
+    ids = DS.check_id_collisions(game, mod_folder, built.keys(), folder_names=order, same=same)
+    if iwarn := DS.id_collision_warning(ids, mod_folder):
         out("\n  !! " + iwarn)
         if not allow_id_collision:
             err("\nABORTING before install (no game files touched). Use ids no other stacked folder registers, "
-                "or pass allow_id_collision to install anyway.")
+                "or pass allow_id_collision to install anyway. " + DS.renamed_hint(ids, built))
             return report
 
     # (1.7) text-block COLLISION check (WARN, don't abort) -- cross-folder shadow AND vanilla overwrite.
@@ -506,7 +505,8 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             # itself retired. The snapshot restores them on REVERT, but the forward install silently loses them -> WARN
             # (CLAUDE.md deploy footgun, 2026-07-08). Only reported; the wholesale replace is the campaign-owns-the-
             # folder model. The warning states both readings -- see _wiped_regs_warning on why it must not pick one.
-            _lost = _regs_wiped(live, dist_root, [(m.new_id, C.built_name(plan.root, m)) for m in plan.removed])
+            _lost = _regs_wiped(live, dist_root, [(m.new_id, name) for m in plan.removed
+                                                  for name in (C.built_name(plan.root, m), *m.was)])
             if _lost:
                 out("  !! " + _wiped_regs_warning(_lost))
             # LINK RECEIPT GUARD. A journey's cross-campaign doors exist ONLY as an edit to the installed .eb --
@@ -718,7 +718,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
     out(f"  text block: {proj.text_block}")
     out("  will contain: DictionaryPatch.txt (FieldScene line) + EVT_<name>.eb.bytes x7 langs + the scene "
         "dir, plus ForkDonorPatch/BattlePatch/TextPatch/start-state CSVs when the field uses them")
-    same = DS.same_rooms(game, folder, {proj.id: ("FieldScene", proj.name)}, folder_names=order)
+    same = DS.same_rooms(game, folder, {proj.id: ("FieldScene", proj.name, *proj.was)}, folder_names=order)
     cwarn = DS.name_collision_warning(
         DS.check_name_collisions(game, folder, {f"EVT_{proj.name}"}, set(), folder_names=order, same=same), folder)
     if cwarn:
@@ -754,7 +754,7 @@ def deploy_field(target, *, game=None, mod_folder=None, apply=False, allow_name_
         report["dist"] = str(dist_root)
 
         # --- guards vs the BUILT dist (EVT + FBG scene names, GLOBAL EventDB ids, text-block shadow) ---
-        built = DS.dictionary_ids_at(dist_root)
+        built = DS.rooms_at(dist_root)
         same = DS.same_rooms(game, folder, built, folder_names=order)
         if same:
             out("\n" + _say_same(same, folder))
@@ -1498,7 +1498,7 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
 
     # (1.5) collision guards vs the FOREIGN FolderNames stack (the merged folder's own ids/names are fine).
     order = list(modlist.plan(game, [folder], top=True, leave=no_mod_list).after.names)
-    registered = DS.dictionary_ids_at(merged)
+    registered = DS.rooms_at(merged)
     same = DS.same_rooms(game, folder, registered, folder_names=order)
     names = DS.check_name_collisions(game, folder, DS.eb_names_at(merged), DS.scene_names_at(merged),
                                      folder_names=order, same=same)
@@ -1519,7 +1519,8 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     if (nwarn or iwarn) and not allow_collision:
         err("\nABORT before install (no game files touched): another mod folder has something else on these ids or "
             f"names. {fix[:1].upper()}{fix[1:]}. Or, if you no longer need that folder, remove it from FolderNames and "
-            "Priorities. --allow-collision installs anyway.")
+            "Priorities. --allow-collision installs anyway. "
+            + DS.renamed_hint([c for c in ids if c.field_id != plan.hub_field_id], registered))
         return 2, None
     if same:
         out("\n" + _say_same(same, folder))

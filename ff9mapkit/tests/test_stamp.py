@@ -241,6 +241,58 @@ def test_appending_a_member_does_not_move_the_others(tmp_path):
     assert d.added == ["B"] and not d.blocking
 
 
+# ---- a room that has another name since then ----------------------------------------------
+def _was(name, fid, *was, **kw):
+    p = _P(name, fid, **kw)
+    p.was = was
+    return p
+
+
+def test_a_renamed_room_is_neither_gone_nor_new():
+    old = _stamp([_P("LIFT", 6000, flag_base=8712), _P("YARD", 6001, flag_base=8776)])
+    new = _stamp([_P("LIFT", 6000, flag_base=8712), _was("COURT", 6001, "FIELD", "YARD", flag_base=8776)])
+    assert "was" not in new["members"][0] and new["members"][1]["was"] == ["FIELD", "YARD"]
+    d = stamp.diff(old, new)
+    assert (d.added, d.removed, d.renamed) == ([], [], [("YARD", "COURT")]) and d.changed and not d.blocking
+    assert "1 of 2 members changed" in d.render() and "COURT: was called YARD" in d.render()
+    assert not stamp.diff(new, new).changed
+    assert stamp.diff(new, old).renamed == [] and not stamp.diff(new, old).blocking      # the old checkout: it can't know
+
+
+def test_a_renamed_room_that_moved_is_caught():
+    """By name alone it was a room gone and a room new, and its flags could go anywhere."""
+    old = _stamp([_P("LIFT", 6000, flag_base=8712), _P("YARD", 6001, flag_base=8776)])
+    new = _stamp([_was("COURT", 6001, "YARD", flag_base=8712), _P("LIFT", 6000, flag_base=8776)])
+    d = stamp.diff(old, new)
+    assert d.blocking and d.moved_flags == [("COURT", (8776, 8839), (8712, 8775)), ("LIFT", (8712, 8775), (8776, 8839))]
+
+
+def test_names_that_changed_hands():
+    """Which room is which goes by the number first: LIFT and YARD swapped their names, and a new room took HALL's."""
+    old = _stamp([_P("LIFT", 6000, flag_base=8712), _P("YARD", 6001, flag_base=8776), _P("HALL", 6002, flag_base=8840)])
+    new = _stamp([_was("YARD", 6000, "LIFT", flag_base=8712), _was("LIFT", 6001, "YARD", flag_base=8776),
+                  _was("BARN", 6002, "HALL", flag_base=8840), _P("HALL", 6003, flag_base=8904)])
+    d = stamp.diff(old, new)
+    assert d.renamed == [("HALL", "BARN"), ("LIFT", "YARD"), ("YARD", "LIFT")] and d.added == ["HALL"]
+    assert not (d.removed or d.moved_ids or d.blocking)
+
+
+def test_a_rename_between_a_build_alone_and_one_with_its_hub():
+    """The hub gives the campaign its own flags, all of them moved by one step: that is no drift, renamed or not. As a
+    room gone and a room new it was one, and the build stopped."""
+    old = _stamp([_P("LIFT", 6000, tb=6000, flag_base=8712), _P("YARD", 6001, tb=6001, flag_base=8776)])
+    new = _stamp([_P("LIFT", 6000, tb=20000, flag_base=9000), _was("COURT", 6001, "YARD", tb=20001, flag_base=9064)],
+                 context="journey")
+    d = stamp.diff(old, new)
+    assert d.moved_flags and d.renamed and not d.blocking
+
+
+def test_a_renamed_room_that_got_another_number_too():
+    old, new = _stamp([_P("YARD", 6001, flag_base=8776)]), _stamp([_was("COURT", 6501, "YARD", flag_base=8776)])
+    d = stamp.diff(old, new)
+    assert d.renamed == [("YARD", "COURT")] and d.moved_ids == [("COURT", 6001, 6501)] and not (d.added or d.removed)
+
+
 def test_render_says_n_of_m(tmp_path):
     old = _stamp([_P("A", 6000, flag_base=8712), _P("B", 6001, flag_base=8776)])
     new = _stamp([_P("A", 6500, flag_base=8712), _P("B", 6001, flag_base=8776)])

@@ -137,18 +137,19 @@ def hub_room_target(path):
         return {"folder": None}
 
 
-def room_shown_from(mod_folder, field_id, name, *, repo=None) -> str:
+def room_shown_from(mod_folder, field_id, name, *, path=None, repo=None) -> str:
     """The other mod folder that the game would go on showing this room from after a deploy into ``mod_folder``
     (:func:`ff9mapkit.deploystack.shown_instead`): where a change to it has to go. ``""`` for none, and without an install
     to ask. A folder that somebody named (``$FF9_MOD_FOLDER``, or the pin of the checkout ``repo``) is judged by the mod
-    list as the deploy leaves it, with that folder in it. The shared default is not, as in ``deployfield._folder``."""
+    list as the deploy leaves it, with that folder in it. The shared default is not, as in ``deployfield._folder``.
+    ``path`` = the room's file: its campaign knows what the room was called before."""
     if field_id is None or not name:
         return ""
     try:
-        from .. import config, deploystack, modlist
-        game = config.find_game_path()
+        from .. import config, deploystack, journey, modlist
+        game, room = config.find_game_path(), journey.member_of(path) if path else None
         order = list(modlist.plan(game, [mod_folder]).after.names) if config.chosen_mod_folder(start=repo) else None
-        same = deploystack.shown_instead(game, mod_folder, field_id, name, order)
+        same = deploystack.shown_instead(game, mod_folder, field_id, (name, *(room.was if room else ())), order)
         return same.other_folder if same else ""
     except Exception:                                        # noqa: BLE001 -- the deploy says what is wrong
         return ""
