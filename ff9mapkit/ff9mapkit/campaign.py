@@ -1130,10 +1130,10 @@ def flags_for(plan: "CampaignPlan", folder, rooms) -> list:
     :func:`load_room` reads them; ``{}`` for a new one): a block of story flags that nothing has, or as many as its rows
     need. ``()`` for each in a campaign whose rows say none: there they follow from the place of the row
     (:attr:`CampaignPlan.rows`)."""
-    from .build import _FlagAlloc, auto_flag_slots
+    from .build import flags_needed
     if plan.rows and not plan.numbered:
         return [() for _ in rooms]
-    need = [max(auto_flag_slots(raw, _FlagAlloc(0, width=1024)), default=0) // plan.flag_width + 1 for raw in rooms]
+    need = [(flags_needed(raw) - 1) // plan.flag_width + 1 for raw in rooms]
     starts = free_flag_blocks(plan, folder, sum(need))
     if len(starts) < sum(need):
         raise CampaignError(f"there are not enough story flags left for {len(need)} more room{'s'[:len(need) != 1]}, at "

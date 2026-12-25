@@ -198,8 +198,32 @@ class _GuardAlloc:
             if g not in self._used and _flags.is_safe_custom(g):
                 self._used.add(g)
                 return g
-        raise LogicAddError(f"logic_add ran out of safe guard flags in {self._where} -- "
-                            "raise [campaign] flags_per_field or set an explicit guard = N")
+        raise LogicAddError(f"logic_add ran out of safe guard flags in {self._where} -- set an explicit guard = N, or let "
+                            f"`ff9mapkit write-numbers <campaign.toml>` give the room more")
+
+
+def automatic_guards(adds, *, guard_base=None, guard_window=None, guard_more=(), reserved_flags=None) -> list:
+    """``[(place in adds, once-guard)]`` of every add that needs a guard and says none, as :func:`apply_logic_adds` hands them
+    out for the same parameters. None = there is none left. Never raises: a malformed add is the build's to refuse."""
+    try:
+        alloc = _GuardAlloc(guard_base, guard_window, _normalize_adds(adds), reserved_flags, guard_more)
+    except LogicAddError:
+        return []
+    out = []
+    for i, add in enumerate(adds or []):
+        try:
+            effect = _effective_effect_add(add) if add else None
+            if effect is None or not _needs_guard(effect) or effect.get("repeat"):
+                continue
+        except LogicAddError:
+            continue
+        try:
+            guard = alloc.take(effect)
+        except LogicAddError:
+            guard = None
+        if effect.get("guard") is None:
+            out.append((i, guard))
+    return out
 
 
 def _core_bytes(add, alloc, warnings=None, *, message_txid=None) -> bytes:

@@ -11,6 +11,7 @@ import struct
 
 import pytest
 
+from ff9mapkit import build
 from ff9mapkit import eblint
 from ff9mapkit import flags as _flags
 from ff9mapkit import logic_add as LA
@@ -300,6 +301,50 @@ def test_auto_guard_confined_to_campaign_window():
     with pytest.raises(LA.LogicAddError):                                 # a third exhausts the window
         LA.apply_logic_adds(eb, two + [{"kind": "give_gil", "entry": 0, "tag": 0, "amount": 5}],
                             guard_base=8800, guard_window=2)
+
+
+def _in_a_campaign(raw, *starts, width=8):
+    return build._guard_params(raw, build._FlagAlloc(starts[0], more=starts[1:], width=width))
+
+
+GIL = {"kind": "give_gil", "entry": 0, "tag": 0, "amount": 5}
+
+
+def test_a_guard_keeps_clear_of_the_rooms_automatic_flags():
+    """In a campaign the once-flags of events and scenes come out of the same block, so a second gift used to get the
+    first event's: with the gift taken, the event counted as done."""
+    raw = {"event": [{"zone": [[0, 0]] * 4}], "cutscene": {"steps": []}, "logic_add": [dict(GIL), dict(GIL)]}
+    base, event = 8800, 8801
+    out = LA.apply_logic_adds(_eb((0, RET)), raw["logic_add"], **_in_a_campaign(raw, base))
+    eb, ins = _instrs(out)
+    guards = {_glob_var_token(eb.data, i.off + 1)[0] for i in ins if i.op == 0x05 and _glob_var_token(eb.data, i.off + 1)}
+    assert guards == {8802, 8803} and not guards & {base, event}
+    with pytest.raises(LA.LogicAddError, match="8801 collides"):          # ... and one typed onto it is refused
+        LA.apply_logic_adds(_eb((0, RET)), [dict(GIL, guard=event)], **_in_a_campaign(raw, base))
+
+
+def test_the_guards_a_room_is_said_to_have_are_the_built_ones():
+    """automatic_guards is what the allocator hands out in the build, whatever the row."""
+    adds = [dict(GIL), {"kind": "set_flag", "entry": 0, "tag": 0, "flag": 8803}, dict(GIL, guard=8801),
+            {"kind": "set_flag", "entry": 0, "tag": 0, "flag": 8804, "message": "A line."},
+            dict(GIL, tag=3, repeat=True), {}, dict(GIL)]
+    raw = {"logic_add": adds}
+    said = LA.automatic_guards(adds, **_in_a_campaign(raw, 8800, 8840, width=3))
+    assert said == [(0, 8800), (3, 8802), (6, 8840)]                      # the second block, once the first is full
+    out = LA.apply_logic_adds(_eb((0, RET), (3, RET)), adds, message_txids={3: 900}, **_in_a_campaign(raw, 8800, 8840, width=3))
+    eb, ins = _instrs(out)
+    built = {_glob_var_token(eb.data, i.off + 1)[0] for i in ins if i.op == 0x05 and _glob_var_token(eb.data, i.off + 1)}
+    assert built == {8803, 8801, 8804} | {g for _i, g in said}
+    assert [(r.at, r.slot, r.key) for r in build.unnumbered_rows(raw, build._FlagAlloc(8800, more=(8840,), width=3))] == [
+        (0, 8800, "guard"), (3, 8802, "guard"), (6, 8840, "guard")]
+    assert LA.automatic_guards({"kind": "give_gil"}) == []                 # junk is the build's to refuse
+
+
+def test_a_room_says_how_many_flags_its_gifts_need():
+    assert build.flags_needed({}) == 1
+    assert build.flags_needed({"event": [{"zone": 1}] * 3}) == 4           # the first is the scene's, used or not
+    assert build.flags_needed({"event": [{"zone": 1}] * 3, "logic_add": [dict(GIL)] * 3}) == 6
+    assert build.flags_needed({"verbatim_eb": {}, "event": [{}, {"zone": 1}]}) == 2     # one without a zone isn't built
 
 
 def test_explicit_guard_collision_refused():

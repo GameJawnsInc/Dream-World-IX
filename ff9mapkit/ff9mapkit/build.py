@@ -16,6 +16,7 @@ validated by diffing against known-good assets before ever launching the game.
 from __future__ import annotations
 
 import difflib as _difflib
+import itertools
 import math
 import shutil
 import struct
@@ -1117,16 +1118,23 @@ def _zone_desc(z) -> str:
 
 def _logic_guard_params(project: FieldProject) -> dict:
     """The once-guard allocator inputs shared by the build + Check (so they allocate IDENTICALLY), as keywords of
-    :func:`ff9mapkit.logic_add.apply_logic_adds`: the member's flag blocks (campaign) and the project's authored
-    safe-band flags (to avoid aliasing one). A single field has no base -> the allocator uses the whole safe band;
-    window applies only with a base."""
-    base = getattr(project, "flag_base", None)
+    :func:`ff9mapkit.logic_add.apply_logic_adds` (:func:`_guard_params`)."""
+    return _guard_params(project.raw, _FlagAlloc.for_project(project))
+
+
+def _guard_params(raw: dict, alloc: "_FlagAlloc") -> dict:
+    """:func:`_logic_guard_params` of a field's tables: the member's flag blocks (campaign), and what a guard must keep
+    clear of: the field's authored safe-band flags, and in a campaign the automatic once-flags of its events and scenes,
+    which come out of the same blocks. (A second guard used to get the first event's flag, so that a gift taken counted as
+    that event done.) A single field has no base -> the allocator uses the whole safe band, where no lane of those is."""
     try:
-        reserved = _flags.collect_safe_flag_indices(project.raw)
+        reserved = _flags.collect_safe_flag_indices(raw)
+        if alloc.base is not None:
+            reserved |= {r.slot for r in _once_rows(raw, alloc) if r.slot is not None}
     except Exception:                                   # noqa: BLE001 -- flag collection must never break the build
         reserved = set()
-    return {"guard_base": base, "guard_window": getattr(project, "flags_per_field", None) if base is not None else None,
-            "guard_more": getattr(project, "more_flags", ()), "reserved_flags": reserved}
+    return {"guard_base": alloc.base, "guard_window": None if alloc.base is None else alloc.width,
+            "guard_more": alloc.starts[1:], "reserved_flags": reserved}
 
 
 def _chocobo_edits(project: "FieldProject", base: bytes) -> list:
@@ -8366,16 +8374,41 @@ def auto_flag_slots(raw: dict, alloc: "_FlagAlloc") -> dict:
 
 
 class Unnumbered(NamedTuple):
-    """A row that the save has to remember and that says no ``flag``."""
-    table: str              # "event", "cutscene", "choice", "on_entry", "ate"
+    """A row that the save has to remember and that doesn't say its number (:attr:`key`)."""
+    table: str              # "event", "cutscene", "choice", "on_entry", "ate", "logic_add"
     at: int                 # its place among the rows of that table
     slot: "int | None"      # the story flag that the build gives it; None = none, and the build refuses the row
     who: str                # what a message calls it
 
+    @property
+    def key(self) -> str:
+        """The key of the row that says it."""
+        return "guard" if self.table == "logic_add" else "flag"
+
 
 def unnumbered_rows(raw: dict, alloc: "_FlagAlloc") -> list:
-    """The rows of a field that say no ``flag`` though the save has to remember them, counted as :func:`build_script`
-    counts them. The one count behind :func:`auto_flag_slots` and :func:`rows_without_a_flag`."""
+    """The rows of a field that say no number though the save has to remember them, counted as the build counts them. The
+    one count behind :func:`auto_flag_slots` and :func:`rows_without_a_flag`."""
+    from . import logic_add as _la
+    out = _once_rows(raw, alloc)
+    if raw.get("logic_add"):                             # a list; anything else is the build's to refuse
+        out += [Unnumbered("logic_add", i, guard, f"[[logic_add]] #{i}")
+                for i, guard in _la.automatic_guards(raw["logic_add"], **_guard_params(raw, alloc))]
+    return out
+
+
+def flags_needed(raw: dict) -> int:
+    """How many story flags a campaign's room needs for its rows that say none: those it has, counted from its first."""
+    rows = unnumbered_rows(raw, _FlagAlloc(0, width=1024))
+    used = {r.slot for r in rows if r.slot is not None}
+    for _guard in (r for r in rows if r.table == "logic_add"):      # they take what the others leave
+        used.add(next(i for i in itertools.count() if i not in used))
+    return max(used, default=0) + 1
+
+
+def _once_rows(raw: dict, alloc: "_FlagAlloc") -> list:
+    """:func:`unnumbered_rows` as :func:`build_script` counts them; the once-guards of a ``[[logic_add]]`` keep clear of
+    these (:func:`_guard_params`)."""
     in_member = alloc.base is not None
     #: how many rows of a table a campaign's room has a slot for; the hooks and the [ate] have none there
     fit = {"event": alloc.most_events, "cutscene": 1, "choice": alloc.most_choices} if in_member else {}
@@ -8390,9 +8423,9 @@ def unnumbered_rows(raw: dict, alloc: "_FlagAlloc") -> list:
                 pass
         out.append(Unnumbered(table, at, slot, who))
 
-    n = 0
+    n, copied = 0, "verbatim_eb" in raw
     for j, ev in enumerate(raw.get("event", []) or []):
-        if not (isinstance(ev, dict) and ev.get("once", True)):
+        if not (isinstance(ev, dict) and ev.get("once", True)) or (copied and "zone" not in ev):    # (skipped there)
             continue
         if "flag" not in ev:
             add("event", j, n, f"[[event]] {ev.get('name') or '#' + str(j)}")
@@ -8418,7 +8451,7 @@ def rows_without_a_flag(raw: dict, alloc: "_FlagAlloc") -> list:
     """What to call the rows of a campaign's room that the build refuses, for they say no ``flag`` and there is none that
     it could give them: a room has a slot for its first scene, for as many events as fit into its story flags, and in more
     than 32 of them for some walk-on choices."""
-    return [] if alloc.base is None else [r.who for r in unnumbered_rows(raw, alloc) if r.slot is None]
+    return [] if alloc.base is None else [r.who for r in _once_rows(raw, alloc) if r.slot is None]
 
 
 def _suggest_free_flag(project) -> "int | None":
