@@ -29,6 +29,8 @@ import time
 import tomllib
 from threading import Lock
 
+from . import tomltext
+
 RACY_NS = 2 * 10 ** 9   # a file written within this of its parse can be rewritten at the same size and mtime
 _lock = Lock()
 _cache: "dict[str, tuple[tuple[int, int], dict, int]]" = {}   # abspath -> ((mtime_ns, size), tree, parsed at ns)
@@ -60,6 +62,8 @@ def load_toml(path) -> dict:
     against ``os.fstat`` of the very handle it parses -- so a cached tree always matches the bytes
     it was parsed from, and the stat-first serve introduces no staleness the fstat path didn't have
     (the one stale window remains an edit preserving BOTH mtime_ns and size)."""
+    if (text := tomltext.then(path)) is not None:            # a change is being worked out on one that is not made yet
+        return tomllib.loads(text)
     key = os.path.abspath(os.fspath(path))
     with _lock:
         hit = _cache.get(key)

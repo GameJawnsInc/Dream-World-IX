@@ -36,8 +36,9 @@ runs on the GAME's flags, and those are one set for all: such a story starts fro
 Somebody who came to the hub out of a normal game would lose it, so there the hub asks first (:func:`pick_body`).
 
 The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, home's highest and number
-1's next: a further story takes the ones below them, and moves nobody's. They are taken only by a file that has such stories
-(:func:`floor`); a file without any may fill the lane to the top, and one long real-game campaign does.
+1's next. They are taken only by a file that has such stories; one without any may fill the lane to the top, and one long
+real-game campaign does. Where the rows of a file say their numbers, a further story gets any whose record nothing lies in
+(:func:`free_numbers`), and moves nobody's. In an older file it takes the place below the others (:func:`floor`).
 
 This module is the record and the script pieces that read and write it. Pure: ids and numbers in, bytes out.
 """
@@ -91,6 +92,11 @@ class Record:
         return CURRENT_BYTE - RECORD_SIZE * (self.number + 1)
 
     @property
+    def flags(self) -> range:
+        """The story flags that it takes."""
+        return range(self.base * 8, (self.base + RECORD_SIZE) * 8)
+
+    @property
     def under_way(self) -> int:
         """Story flag: the story has been started, so there is a place to go back to."""
         return self.base * 8
@@ -134,8 +140,14 @@ class Record:
 HOME = Record(0)                                 # who walks through the hub, and the beat and the outpost there
 
 
+def free_numbers(used) -> list:
+    """The numbers of the stories whose record has none of the story flags ``used`` (a set), the lowest first."""
+    return [n for n in range(1, MAX_STORIES + 1) if used.isdisjoint(Record(n).flags)]
+
+
 def floor(stories: int) -> int:
-    """The first story flag that ``stories`` records take: the end of the lane the campaigns of that file have."""
+    """The first story flag that the records of the numbers up to ``stories`` take: where the flags end that the campaigns of
+    a file get from it."""
     if not stories:
         return _flags.KIT_STANDING_FLOOR
     if stories > MAX_STORIES:

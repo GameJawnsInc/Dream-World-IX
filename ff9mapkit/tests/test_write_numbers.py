@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import build, campaign, flags, home, journey, rearrange, savenumbers
+from ff9mapkit import build, campaign, flags, home, journey, rearrange, savenumbers, tomlcache, tomltext
 from ff9mapkit.campaign import CampaignError
 from ff9mapkit.cli import main
 
@@ -564,12 +564,82 @@ def test_a_program_that_writes_a_room_has_to_say_them_too(tmp_path):
     assert _read(p)["chest"][0]["flag"] == 10031
 
 
-def test_new_flags_for_one_that_says_none(tmp_path):
-    cdir = _made(tmp_path, "lamp", 6000, {"GATE": ""})
-    with pytest.raises(CampaignError, match="lamp doesn't say the story flags of its rooms yet. Without --new-flags"):
-        savenumbers.new_flags(cdir)
+def test_an_older_campaign_joins_a_hub_that_says_its_numbers(tmp_path):
+    """Its rows say none, so the hub counts for them from the bottom, where the others' are. The check named this command, and
+    the command wanted them written down first, which it refused as long as somebody else had them."""
+    path = _three(tmp_path)
+    savenumbers.write(path).apply()
+    others, saves = _all(tmp_path), _saves(path)
+    own = SCENE.format("the vault") + CHEST.format(F + 63) + EVENT.format(0) + EVENT.format(1) + f"requires_flag = {F + 1}\n"
+    cdir = _made(tmp_path, "salt", 6300, {"VAULT": own, "SHAFT": EVENT.format(0)}, flags=[{"name": "deep", "index": F + 200}])
+    _with_card(cdir, '\n[journey]\nname = "salt"\nflags = [{ flag = "deep", value = 1 }, { flag = %d, value = 1 }]\n' % (F + 65))
+    path.write_text(journey.with_row(_text(path), journey.story_row(journey.load_journeys(path), ["salt"])), encoding="utf-8")
+    before = _all(tmp_path)
+    assert any("`ff9mapkit write-numbers salt/campaign.toml --new-flags`" in e for e in _lint(path)[0])
+    with pytest.raises(CampaignError, match="Written down, they would share them for good. `ff9mapkit write-numbers "
+                                            "salt/campaign.toml --new-flags` gives salt others"):
+        savenumbers.write(path)
+    out = savenumbers.new_flags(cdir)
+    assert _all(tmp_path) == before
+    out.apply()
+    at = _said(cdir)["VAULT"]
+    assert _said(cdir) == {"VAULT": at, "SHAFT": at + 64} and at not in range(F, F + 128) and _lint(path)[0] == []
+    raw = _read(cdir / "VAULT" / "VAULT.field.toml")
+    assert (raw["cutscene"][0]["flag"], raw["chest"][0]["flag"]) == (at, at + 63)
+    assert [e["flag"] for e in raw["event"]] == [at + 1, at + 2] and raw["event"][1]["requires_flag"] == at + 1
+    assert _read(cdir / "campaign.toml")["journey"]["flags"] == [{"flag": "deep", "value": 1}, {"flag": at + 65, "value": 1}]
+    assert out.tells[0] == ("salt/campaign.toml", f"every room's row says its story flags ({at}-{at + 127})")
+    said = next(what for file, what in out.tells if file == "salt/VAULT/VAULT.field.toml")
+    assert sorted(re.findall(r"\d{4,}", said)) == [str(at), str(at + 1), str(at + 2)], said
+    assert out.says == ["A save made in salt doesn't fit any more: it finds nothing of what happened there.",
+                        "A kit from before this can't open salt/campaign.toml any more."]
+    now = _all(tmp_path)
+    assert {p: b for p, b in now.items() if p in others and p != "journeys.toml"} == {
+        p: b for p, b in others.items() if p != "journeys.toml"} and {k: _saves(path)[k] for k in saves} == saves
+
+
+def test_the_older_ones_around_it_keep_theirs(tmp_path):
+    """In a hub where none is written down, all of it is: with one campaign alone, those below it would get others."""
+    path = _three(tmp_path)
+    known = {i: s for i, (s, _f) in _known(path).items()}
+    out = savenumbers.new_flags(tmp_path / "rain")
+    assert out.says[0] == "Nothing near rain has a story flag that it has, so no number changes: saves go on."
+    out.apply()
+    assert (_said(tmp_path / "lamp"), _said(tmp_path / "rain"), _said(tmp_path / "mill")) == (
+        {"GATE": LAMP, "WELL": LAMP + 64}, {"ROOF": RAIN}, {"WHEEL": MILL, "ATTIC": MILL + 64})
+    assert {i: s for i, (s, _f) in _known(path).items()} == known and _lint(path)[0] == []
+
+
+def test_new_flags_for_a_campaign_in_no_hub(tmp_path):
+    """Two that count from the same number lie side by side, and somebody may put them into one hub."""
+    cdir = _made(tmp_path, "lamp", 6000, {"GATE": EVENT.format(0)})
+    _made(tmp_path, "rain", 6100, {"ROOF": ""})
+    savenumbers.new_flags(cdir).apply()
+    at = _said(cdir)["GATE"]
+    assert at != F and _read(cdir / "GATE" / "GATE.field.toml")["event"][0]["flag"] == at + 1
     with pytest.raises(CampaignError, match="Name the campaign.toml of the campaign"):
         savenumbers.new_flags(_own_hub(tmp_path, ROW.format("lamp")))
+
+
+def test_files_as_they_will_be(tmp_path):
+    """What the second half of a change reads is what the first half makes, and nobody else sees it."""
+    import threading
+    p, q = tmp_path / "a.toml", tmp_path / "b.toml"
+    p.write_text("n = 1\n", encoding="utf-8")
+    q.write_text("n = 5\n", encoding="utf-8")
+    seen: list = []
+
+    def look():
+        seen.append((tomltext.read(p), tomlcache.load_toml(p), tomlcache.load_toml(q)))
+    with tomltext.as_if([(p, "n = 1\n", "n = 2\n")]):
+        look()
+        with tomltext.as_if([(q, "n = 5\n", "n = 6\n")]):
+            look()
+            t = threading.Thread(target=look)
+            t.start()
+            t.join()
+    look()
+    assert seen == [("n = 2\n", {"n": 2}, {"n": 5}), ("n = 2\n", {"n": 2}, {"n": 6}), *[("n = 1\n", {"n": 1}, {"n": 5})] * 2]
 
 
 def test_a_row_that_was_copied_by_hand(tmp_path):

@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from ff9mapkit import build, campaign, cli, deploy, journey, stamp
+from ff9mapkit import build, campaign, cli, deploy, home, journey, stamp
 from ff9mapkit.config import LANGS
 from ff9mapkit.flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR
 
@@ -261,7 +261,7 @@ def test_two_chests_on_one_flag_are_reported_across_campaigns(tmp_path):
     errors, warnings = _lint(tmp_path, CHEST.format(8775), CHEST.format(8775))
     said, = (w for w in warnings if "8775" in w)
     assert errors == [] and "VILLAGE1's [[chest]] (campaign 'village')" in said and "CAVE1's [[chest]]" in said
-    assert f"for example {KIT_STANDING_FLOOR - 1}" in said and "[[flag]] of journeys.toml" in said
+    assert f"for example {home.floor(home.ROOM_FOR_STORIES) - 1}" in said and "[[flag]] of journeys.toml" in said
 
 
 def test_a_number_on_another_campaigns_automatic_flag_is_an_error(tmp_path):

@@ -89,8 +89,10 @@ def _kind(path: Path) -> str:
 
 
 def _called(man, folder: Path) -> str:
-    """What a journeys.toml calls the campaign in this folder, also in a row that was taken out. ``""`` = it doesn't list it."""
-    return next((f for j in man.rows for f in j.campaigns if (man.root / f).resolve() == folder.resolve()), "")
+    """What a journeys.toml calls the campaign in this folder, also in a row that was taken out. ``""`` = it doesn't list it, or
+    there is none (``man`` = None)."""
+    return next((f for j in (man.rows if man is not None else ()) for f in j.campaigns
+                 if (man.root / f).resolve() == folder.resolve()), "")
 
 
 def _hub_with(folder: Path):
@@ -150,15 +152,10 @@ def write(path, there: "stamp.Copies | None" = None) -> Change:
             raise CampaignError(f"{path.name} is one room. Name its campaign.toml, or the journeys.toml.")
         return _allowed(_write_room(path))
     man = journey.load_journeys(path) if kind == "hub" else _hub_with(path.parent)
-    if man is not None:
-        here, gone = _todays(man)
-    else:
-        plan = _campaign.load_campaign(path)
-        here, gone = {"": _Rows(plan, [plan.flags_of(m, i) for i, m in enumerate(plan.rows)])}, {}
+    here, gone = _todays(man, path)
     if there is None:
         return _allowed(_write(man, here, gone))
-    only = None if kind == "hub" else "" if man is None else _called(man, path.parent)
-    return _allowed(_write_as(there, man, here, gone, only))
+    return _allowed(_write_as(there, man, here, gone, None if kind == "hub" else _called(man, path.parent)))
 
 
 class NotThere(CampaignError):
@@ -275,10 +272,13 @@ def _allowed(out: Change) -> Change:
     return out
 
 
-def _todays(man) -> "tuple[dict, dict]":
+def _todays(man, path=None) -> "tuple[dict, dict]":
     """``({campaign: its rows}, {campaign: its Numbers})`` of a hub: of the campaigns that are there, and of those that only a
-    row knows whose story was taken out."""
+    row knows whose story was taken out. ``man`` = None: of the campaign.toml ``path``, which is in none."""
     from . import journey
+    if man is None:
+        plan = _campaign.load_campaign(path)
+        return {"": _Rows(plan, [plan.flags_of(m, i) for i, m in enumerate(plan.rows)])}, {}
     hub = journey.Home(man, journey.load_campaign_plans(man))
     told = {f for j in man.journeys if j.card is not None for f in j.campaigns}      # built alone, they ask the hub too
     here, gone = {}, {}
@@ -309,11 +309,13 @@ def _todays(man) -> "tuple[dict, dict]":
     return here, gone
 
 
-def _write(man, here: dict, gone: dict, saves=None, held=()) -> Change:
+def _write(man, here: dict, gone: dict, saves=None, held=(), moves=None) -> Change:
     """:func:`write` for the campaigns of a hub, or for one that is in none (``man`` = None). ``saves`` = ``{place of a story's
-    row: its number}`` where that is another one than today's; ``held`` = story flags that no room may get as a new one."""
-    _no_clash(man, here, gone, bool(held))
-    out, given = Change(), set(held)                     # and those that a room gets here for the first time
+    row: its number}`` where that is another one than today's; ``held`` = story flags that no room may get as a new one;
+    ``moves`` = the campaign that gets others afterwards where something else has them (:func:`new_flags`)."""
+    saves = _saves(man, here, gone, saves or {}) if man is not None else {}
+    _no_clash(man, here, gone, saves, bool(held), moves)
+    out, given = Change(), {*held, *(i for n in saves.values() for i in home.Record(n).flags)}       # and those that a room gets here
 
     def more(mine, count=1) -> list:
         free = _campaign.free_flag_blocks(mine.plan, mine.plan.root, count, also_taken=given)
@@ -327,14 +329,14 @@ def _write(man, here: dict, gone: dict, saves=None, held=()) -> Change:
             for i, lo in zip(new, more(mine, len(new))):
                 mine.blocks[i] = (lo,)
         rooms = Change()
-        _rooms(mine, lambda mine=mine: more(mine)[0], f, rooms)
+        _rooms(mine, lambda mine=mine: more(mine)[0], f, rooms, apart=f != moves)
         _campaign_file(mine, f, out)
-        if man is not None:
+        if man is not None and f != moves:
             _other_hubs(man, mine, f, out)
         for name in ("edits", "tells", "says"):
             getattr(out, name).extend(getattr(rooms, name))
     if man is not None:
-        _hub_file(man, here, gone, saves or {}, out)
+        _hub_file(man, here, gone, saves, out)
     newer = [f"{p.parent.name}/{p.name}" if len(here) > 1 and p.name == "campaign.toml" else p.name
              for p, before, after in out.edits if _format(before) != _format(after)]
     if newer:
@@ -346,30 +348,66 @@ def _format(text: str):
     return tomllib.loads(text).get(fileformat.KEY)
 
 
-def _no_clash(man, here: dict, gone: dict, there: bool) -> None:
-    """Refuse to write numbers down that two rooms share today: then they would share them for good. Two that both say theirs
-    already are the check's to tell. ``there`` = the numbers are those of another copy of the mod."""
+def _spans(here: dict, gone: dict) -> list:
+    """``[(first story flag, last, campaign, room, does its row say them)]`` of every room, and of the campaigns ``gone`` in one
+    piece."""
+    return [*((lo, hi, f, m.name, bool(m.flags)) for f, mine in here.items() for lo, hi, m in mine.spans()),
+            *((lo, hi, f, "", False) for f, n in gone.items() for lo, hi in n.flags)]
+
+
+def _saves(man, here: dict, gone: dict, told: dict) -> dict:
+    """``{place of a story's row: the number in a save that it is to say}``. ``told`` = some that are known (:func:`_write`); the
+    others keep theirs, or get one that is free."""
     from . import journey
-    spans = [(lo, hi, f, m.name, bool(m.flags)) for f, mine in here.items() for lo, hi, m in mine.spans()]
-    spans += [(lo, hi, f, "", False) for f, n in gone.items() for lo, hi in n.flags]
-    top = None
+    out, has = {}, {*told.values(), *(j.number for j in man.rows if j.card is not None)}
+    used = {*journey.home_of(man).in_use, *(i for lo, hi, *_who in _spans(here, gone) for i in range(lo, hi + 1))}
+    free = iter(n for n in home.free_numbers(used) if n not in has)
+    for j in man.rows:
+        if j.card is None:
+            continue
+        n = told.get(j.place) or (j.save if man.numbered else j.number)
+        if n is None or j.place not in told and n in told.values():
+            n = next(free, home.MAX_STORIES + 1)
+        if n > home.MAX_STORIES:
+            raise CampaignError(f"A save has numbers for {home.MAX_STORIES} stories, and there is none for {j.id!r}.")
+        out[j.place] = n
+    return out
+
+
+def _no_clash(man, here: dict, gone: dict, saves: dict, there: bool, moves: "str | None") -> None:
+    """Refuse to write numbers down that two rooms share today, or a room and the hub's record of a story: then they would share
+    them for good. Two that both say theirs already are the check's to tell. ``saves`` = :func:`_saves`; ``there`` = the
+    numbers are those of another copy of the mod; ``moves`` = the campaign that gets others where it shares some."""
+    top, spans, order = None, [s for s in _spans(here, gone) if s[2] != moves], [*here]
     for r in sorted(spans):
         if top is not None and r[0] <= top[1] and not (r[4] and top[4]):
             a, b = ("/".join(filter(None, x[2:4])) for x in (top, r))
-            other = next((x[2] for x in (top, r) if x[4] and x[2]), "")
+            later = max((x[2] for x in (top, r) if x[2] in here), key=order.index, default="")
             if there and top[2] != r[2]:
                 raise CampaignError(f"{a} and {b} have the same story flags there ({r[0]}-{min(r[1], top[1])}), so only one can "
                                     f"keep them. Name its campaign.toml instead, and the other one gets others.")
             raise CampaignError(f"{a} and {b} have some of the same story flags today ({r[0]}-{min(r[1], top[1])}). Written "
-                                f"down, they would share them for good. " + (
-                                    f"`ff9mapkit write-numbers {other}/campaign.toml --new-flags` gives one of them others."
-                                    if other else "There are not enough for all of them: with a smaller flags_per_field "
-                                    "they need fewer, and every room gets other ones."))
+                                f"down, they would share them for good. " + _others(later))
         top = r if top is None or r[1] > top[1] else top
-    end = KIT_STANDING_FLOOR if man is None else journey._ceiling(man.rows)
-    if top is not None and top[1] >= end:
-        raise CampaignError(f"The story flags of {top[2] or 'its rooms'} go up to {top[1]}, and mods have {FIRST_SAFE_FLAG}-"
-                            f"{end - 1}. With a smaller flags_per_field the rooms need fewer, and every room gets other ones.")
+    records = [(home.Record(n).flags[0], home.Record(n).flags[-1], man.rows[k].id, man.rows[k].save is not None)
+               for k, n in saves.items()]
+    records += [(home.HOME.flags[0], KIT_STANDING_FLOOR - 1, "", False)] if saves else []
+    for lo, hi, f, room, said in spans:
+        if hi >= KIT_STANDING_FLOOR:
+            raise CampaignError(f"The story flags of {f or 'its rooms'} go up to {hi}, and mods have {FIRST_SAFE_FLAG}-"
+                                f"{KIT_STANDING_FLOOR - 1}. With a smaller flags_per_field the rooms need fewer, and every room "
+                                f"gets other ones.")
+        for a, b, story, says in records:
+            if a <= hi and lo <= b and not (said and says):
+                raise CampaignError(f"{'/'.join(filter(None, (f, room)))} has the story flags {lo}-{hi}, and in {a}-{b} the hub "
+                                    f"keeps {f'the place in {story!r}' if story else 'what the player set out with'}. "
+                                    + _others(f if f in here else ""))
+
+
+def _others(campaign: str) -> str:
+    """How a campaign of a hub gets other story flags, for a message. ``""`` = it is one that only its row knows."""
+    return (f"`ff9mapkit write-numbers {campaign}/campaign.toml --new-flags` gives {campaign} others." if campaign else
+            "With a smaller flags_per_field the rooms need fewer, and every room gets other ones.")
 
 
 def _other_hubs(man, mine: _Rows, name: str, out: Change) -> None:
@@ -412,26 +450,19 @@ def _campaign_file(mine: _Rows, name: str, out: Change) -> None:
     out.edits.append(_resaid(_edit(path, change, prepare), {_campaign._ORDER_SAYS: "",
                                                             _campaign._REMOVED_SAYS: _campaign._REMOVED_NUMBERED}))
     called = f"{name}/campaign.toml" if name else path.name
-    out.tells.append((called, f"every room's row says its story flags ({', '.join(f'{a}-{b}' for a, b in mine.joined())})"))
+    out.tells.append((called, _says_flags(mine.joined())))
     out.says += [f"{called} loses its flag_base, and what stood beside it: {said}" for said in gone if said]
 
 
-def _hub_file(man, here: dict, gone: dict, told: dict, out: Change) -> None:
-    """Let the rows of a journeys.toml say their stories' numbers in a save, and those that were taken out the story flags
-    of their campaigns. ``told`` = the numbers that stories get (:func:`_write`); the others keep theirs, or get a free one."""
+def _says_flags(spans: list) -> str:
+    return f"every room's row says its story flags ({', '.join(f'{lo}-{hi}' for lo, hi in spans)})"
+
+
+def _hub_file(man, here: dict, gone: dict, saves: dict, out: Change) -> None:
+    """Let the rows of a journeys.toml say their stories' numbers in a save (``saves`` = :func:`_saves`), and those that were
+    taken out the story flags of their campaigns."""
     from . import journey
-    saves, has = {}, set(told.values())
-    free = iter(n for n in man.free_saves if n not in has)
-    for j in man.rows:
-        if j.card is None:
-            continue
-        n = told.get(j.place) or (j.save if man.numbered else j.number)
-        if n is None or n in has and j.place not in told:
-            n = next(free, home.MAX_STORIES + 1)
-        if n > home.MAX_STORIES:
-            raise CampaignError(f"A save has numbers for {home.MAX_STORIES} stories, and there is none for {j.id!r}.")
-        if n != j.save:
-            saves[j.place] = n
+    saves = {k: n for k, n in saves.items() if n != man.rows[k].save}
     raw, now = tomllib.loads(tomltext.read(man.path)), dict(gone)
     for f, mine in here.items():
         now[f] = journey.Numbers(len(mine.plan.rows), mine.plan.flags_per_field, mine.plan.flag_base, tuple(mine.joined()))
@@ -477,15 +508,16 @@ def _resaid(made: tuple, swaps: dict) -> tuple:
 
 
 # ---------------------------------------------------------------- the rooms
-def _rooms(mine: _Rows, more, name: str, out: Change) -> None:
+def _rooms(mine: _Rows, more, name: str, out: Change, apart=True) -> None:
     """Let everything in a campaign's rooms that happens once say its story flag. A room that needs more than it has gets
-    another block (``more()``), which goes into ``mine.blocks``."""
+    another block (``more()``), which goes into ``mine.blocks``. ``apart`` = keep off what has some of its flags."""
     from . import journey
     from .build import _FlagAlloc
     plan, seen, unread = mine.plan, set(), []
     near = journey.flags_near(plan.root)
     names = {**near.names, **collect_flag_defs({"flag": plan.flags}, check_index_collisions=False)}
-    others = {*_campaign.flag_uses(plan, plan.root, names=near.names, broken=True), *near.names.values(), *near.taken}
+    others = {*_campaign.flag_uses(plan, plan.root, names=near.names, broken=True), *near.names.values(),
+              *(near.taken if apart else ())}
     out_of_it = {id(m) for m in plan.removed}
     for i, m in sorted(enumerate(plan.rows), key=lambda row: id(row[1]) in out_of_it):       # (two rows can name one file)
         path = plan.root / m.toml_rel
@@ -644,15 +676,48 @@ _FLAG_KEYS = {"flag", "requires_flag", "requires_flag_clear", "set_flag", "guard
 def new_flags(path) -> Change:
     """Give a campaign other story flags wherever something near it has the same ones, as when two that were made apart are
     to share a hub. What moves is the campaign's own: the flags of its rooms, block by block, and what it sets outside of
-    them. A flag that it only asks for is somebody else's, and stays."""
-    from . import journey
+    them. A flag that it only asks for is somebody else's, and stays.
+
+    A campaign whose rows say none yet says them afterwards, and so does the hub that it is in: they are written down first
+    (:func:`write`), and the ones that something else has get others."""
     path = _file(path)
     if _kind(path) != "campaign":
         raise CampaignError("Name the campaign.toml of the campaign that is to get other story flags.")
+    if all(m.flags for m in _campaign.load_campaign(path).rows):
+        return _allowed(_new_flags(path))
+    man = _hub_with(path.parent)
+    here, gone = _todays(man, path)
+    name = _called(man, path.parent)
+    first = _write(man, here, gone, moves=name)
+    to: dict = {}
+    with tomltext.as_if(first.edits):
+        then = _new_flags(path, to)
+    made = _both(first, then)
+    with tomltext.as_if(made.edits):
+        plan = _campaign.load_campaign(path)
+    if man is not None:
+        _other_hubs(man, replace(here[name], blocks=[m.flags for m in plan.rows], alone=None), name, made)
+    if not then.edits:
+        made.says.insert(0, f"Nothing near {plan.name} has a story flag that it has, so no number changes: saves go on.")
+    called = f"{name}/campaign.toml" if name else path.name
+    made.tells = [(file, _says_flags(plan.flag_spans) if file == called else
+                   re.sub(r"\d+", lambda n: str(to.get(int(n[0]), n[0])), what)) for file, what in first.tells] + then.tells
+    return _allowed(made)
+
+
+def _both(first: Change, then: Change) -> Change:
+    """Two changes in one: ``then`` was worked out on what ``first`` makes (:func:`ff9mapkit.tomltext.as_if`)."""
+    now = {p.resolve(): text for p, _before, text in then.edits}
+    had = {p.resolve() for p, _before, _after in first.edits}
+    return Change([*((p, before, now.get(p.resolve(), after)) for p, before, after in first.edits),
+                   *(e for e in then.edits if e[0].resolve() not in had)],
+                  tells=first.tells + then.tells, says=then.says + first.says, leaves=then.leaves)
+
+
+def _new_flags(path: Path, to: "dict | None" = None) -> Change:
+    """:func:`new_flags` for a campaign whose rows say theirs. ``to`` is filled with ``{flag: the one it becomes}``."""
+    from . import journey
     plan = _campaign.load_campaign(path)
-    if not all(m.flags for m in plan.rows):
-        raise CampaignError(f"{plan.name} doesn't say the story flags of its rooms yet. Without --new-flags, this command writes "
-                            f"them down.")
     w, rows = plan.flag_width, sorted(((lo, m) for m in plan.rows for lo in m.flags), key=lambda r: r[0])
     for (a, m), (b, n) in zip(rows, rows[1:]):
         if b < a + w:
@@ -665,10 +730,10 @@ def new_flags(path) -> Change:
         uses = _campaign.flag_uses(plan, plan.root, names=near.names)
     except ValueError as e:
         raise CampaignError(f"{plan.name}: {e}") from None
-    blocks = [lo for lo, _m in rows if lo + w > near.below or not others.isdisjoint(range(lo, lo + w))]
+    blocks = [lo for lo, _m in rows if lo + w > KIT_STANDING_FLOOR or not others.isdisjoint(range(lo, lo + w))]
     single = sorted(i for i in uses if i not in mine and i not in near.names.values()
-                    and FIRST_SAFE_FLAG <= i < KIT_STANDING_FLOOR and (i in others or i >= near.below))
-    to: dict = {}
+                    and FIRST_SAFE_FLAG <= i < KIT_STANDING_FLOOR and i in others)
+    to = {} if to is None else to
     for old, width in ((blocks, w), (single, 1)):
         free = _campaign.free_flag_blocks(plan, plan.root, len(old), width=width, also_taken=to.values())
         if len(free) < len(old):
@@ -683,7 +748,7 @@ def new_flags(path) -> Change:
         out.says.append(f"A save made in {plan.name} doesn't fit any more: it finds nothing of what happened there."
                         if len(moved) == len(plan.rows) else
                         f"A save made in {plan.name} forgets what happened in {rooms if moved else 'the rows above'}.")
-    return _allowed(out)
+    return out
 
 
 def _renumber(plan, to: dict, out: Change) -> Change:

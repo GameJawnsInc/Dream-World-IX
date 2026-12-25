@@ -398,6 +398,9 @@ def test_where_the_records_lie():
     assert home.floor(2) == min(taken[2]) * 8 and home.MAX_STORIES < home.AWAY
     with pytest.raises(ValueError, match="52 stories"):
         home.floor(home.MAX_STORIES + 1)
+    assert [list(home.Record(n).flags) == [b * 8 + i for b in sorted(taken[n]) for i in range(8)] for n in (0, 3)] == [True, True]
+    assert home.free_numbers(set()) == list(range(1, home.MAX_STORIES + 1))
+    assert home.free_numbers({home.Record(1).finished, home.Record(3).flags[-1]})[:3] == [2, 4, 5]
     rec = home.Record(3)
     fields = [(rec.under_way // 8, 1), (rec.whose, 1), (rec.room, 2), (rec.entrance, 2), (rec.party, 4), (rec.beat, 2),
               (rec.outpost, 2)]

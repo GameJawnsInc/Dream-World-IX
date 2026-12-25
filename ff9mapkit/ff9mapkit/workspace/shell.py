@@ -5885,11 +5885,11 @@ class Workspace(QMainWindow):
         if kind == "refarc":
             text = RA.render_arc_journey_toml(RA.load_reference_arcs(), hub_name=name, hub_id=hub_id, borrow_bg=use)
         elif kind == "hub":
-            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": [f]} for f in campaigns]).write(dest)
+            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": [f]} for f in campaigns], root=dest).write(dest)
         elif self._own_story(dest, kind, campaigns):
             # what the boxes said about the journey, unless they still say "intro": its id here, its name on its card
             jid, jname = ("" if (s or "").strip().lower() == "intro" else (s or "").strip() for s in (jid, jname))
-            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": campaigns, "id": jid}]).write(dest)
+            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": campaigns, "id": jid}], root=dest).write(dest)
             if jname:
                 first = dest / campaigns[0] / "campaign.toml"
                 was = C.load_campaign(first)
@@ -5913,12 +5913,12 @@ class Workspace(QMainWindow):
         return jpath
 
     @staticmethod
-    def _home_hub(name, hub_id, borrow_bg, journeys=()):
+    def _home_hub(name, hub_id, borrow_bg, journeys=(), root=None):
         """The files of a hub for stories (:func:`ff9mapkit.journey.new_hub`). Nothing typed for its art, or the Bare
         kind's placeholder: it looks like Mognet Central."""
         from .. import journey as J
         bg = (borrow_bg or "").strip()
-        return J.new_hub(hub_name=name, hub_id=hub_id, borrow_bg=None if bg == "N11_HUT" else bg, journeys=journeys)
+        return J.new_hub(hub_name=name, hub_id=hub_id, borrow_bg=None if bg == "N11_HUT" else bg, journeys=journeys, root=root)
 
     def _own_story(self, dest, kind, campaigns) -> bool:
         """Whether a multi-campaign arc is one story of the author's own: every campaign it names is there already, and
@@ -15487,9 +15487,11 @@ def _smoke(win):
     # tree right-click / Delete-key context actions: Add on a group, Delete on an entity, Remove a single
     grp = win._object_item("IC_ENT", "npc", kind="group")
     assert [lb for lb, _ in win._context_actions(grp)] == ["Add NPC"], win._context_actions(grp)
-    # the campaign ROOT offers rooms, how its story starts and the shared flags; the Delete key ignores them (not Delete/Remove)
+    # the campaign ROOT offers rooms, how its story starts, the shared flags, and (its rows say no `flags` yet) to write the
+    # numbers of a save down; the Delete key ignores them (not Delete/Remove)
     assert [lb for lb, _ in win._context_actions(win._root_items[0])] == ["Add field…", "Add existing field…",
-                                                                       "How the story starts…", "Shared flags…"]
+                                                                       "How the story starts…", "Shared flags…",
+                                                                       "Write the save numbers down…"]
     # campaign shared [[flag]] are GUI-editable (campaign.set_shared_flags): the cross-field named-flag tier
     C.set_shared_flags(win.plan, win.campaign_path.parent, [{"name": "arc_flag", "index": 8730}])
     assert {"name": "arc_flag", "index": 8730} in win.plan.flags, "campaign shared flag saved"

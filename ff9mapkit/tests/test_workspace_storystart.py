@@ -27,6 +27,9 @@ from .test_startcard import _aerie, _village                                    
 from .test_workspace_dialogs_b7 import (_Driver, _box, _journey_dialog, _kind,        # noqa: E402, F401
                                         _no_modal_past_the_seam, _no_real_install, _ok, _pump, _refused, _said, app, win)
 
+#: the imported fixture spends it too, but the census of test_seam_watchdog_b9.py follows no import
+pytestmark = pytest.mark.usefixtures("seam_watchdog")
+
 HUB = '[hub]\nid = 4500\nname = "Home"\n'
 STORY = '\n[[journey]]\ncampaigns = ["aerie"]\n'
 ROW = '\n[[journey]]\nid = "dali"\nname = "Dali"\nentry = 4100\n'

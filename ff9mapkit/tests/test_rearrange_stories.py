@@ -24,7 +24,7 @@ DALI = '[[journey]]\nid = "dali"\nname = "Dali"\nentry = 30840\nset_scenario = 2
 #: three stories and a field that is installed already, with notes of the author's own around them
 FOUR = ('# the cliff\n[[journey]]\ncampaigns = ["aerie"]   # mine\n\n' + DALI + '\n# down in the valley\n[[journey]]\nid = "low"\n'
         'campaigns = ["village", "mill"]\n[journey.seed]\ninventory = [["Potion", 5]]\n\n[[journey]]\ncampaigns = ["cave"]\n\n'
-        '# shared by them all\n[[flag]]\nname = "bell"\nindex = 14000\n')
+        '# shared by them all\n[[flag]]\nname = "bell"\nindex = 12000\n')
 
 
 @pytest.fixture(autouse=True)

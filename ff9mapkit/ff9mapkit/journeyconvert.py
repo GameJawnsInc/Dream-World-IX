@@ -292,9 +292,11 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
         raise NotYet(manifest.path, errors)
     rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(read(manifest.path))
     want = tomllib.loads(doc.text)
-    # the first stories of a file get numbers for a save. Where there are some already, a new one is numbered as they are
+    # the first stories of a file get numbers for a save. Where there are some already, a new one is numbered as they are.
+    # (with too few for all of them, the rows say none: then the check says that the story flags run out)
     old = not manifest.numbered and any(j.card is not None for j in manifest.rows)
-    saves = iter(() if old else manifest.free_saves)
+    free = [] if old else _journey.home_of(manifest).free_saves
+    saves = iter(free if len(free) >= len(manifest.journeys) else ())
     for j in manifest.journeys if not keep_rows else ():
         if j.card is not None:
             continue

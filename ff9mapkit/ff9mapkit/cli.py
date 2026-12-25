@@ -1834,7 +1834,7 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
         stories = [{"campaigns": [next(folders) for _ in story]} for story in args.story]
         fid = pack.check_custom_id(args.id, "--id") if args.id is not None else \
             journey.free_hub_id(args.name, root, game=health.find_game()[0])
-        new = journey.new_hub(hub_name=args.name, hub_id=fid, borrow_bg=args.borrow_bg, journeys=stories)
+        new = journey.new_hub(hub_name=args.name, hub_id=fid, borrow_bg=args.borrow_bg, journeys=stories, root=root)
         path = new.write(root)
         manifest = journey.load_journeys(path)
     except (OSError, ValueError) as e:
@@ -1845,8 +1845,9 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
         print(f"  story: {j.name}  ({', '.join(j.campaigns)})")
     rest = [f for f in journey.campaigns_below(root) if not any(f in j.campaigns for j in manifest.journeys)]
     if rest:
+        save = next(iter(journey.home_of(manifest).free_saves), "N")
         print(f"  not in it: {', '.join(rest)}. For a story of its own, add to journeys.toml:  [[journey]]  "
-              f"campaigns = [\"{rest[0]}\"]  save = {manifest.free_saves[0]}")
+              f"campaigns = [\"{rest[0]}\"]  save = {save}")
     print(f"Next: a [journey] table in its campaign.toml says how a story starts, and a door with to = \"hub\" leads back "
           f"(docs/JOURNEYS.md).\nThen: ff9mapkit lint-journey {path}\n      ff9mapkit deploy-journey {path} --newgame hub --apply")
     return 0

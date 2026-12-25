@@ -216,27 +216,22 @@ class JourneyManifest:
         return any(j.save is not None for j in self.rows)
 
     @property
-    def free_saves(self) -> list:
-        """The numbers that no story of the file has, also none that was taken out: a save may still hold its record."""
-        return sorted(set(range(1, _home.MAX_STORIES + 1)) - {j.number for j in self.rows if j.card is not None})
-
-    @property
     def wrong_saves(self) -> list:
         """What is wrong with the numbers that the rows say. A save finds the player's place in a story by its number, so
         where one row says it all of them do, and no two stories have the same."""
         if not self.numbered:
             return []
-        out, has, free = [], {}, self.free_saves
-        other = f"{free[0]} is free." if free else f"All {_home.MAX_STORIES} there are have been given."
+        out, has = [], {}
         for j in (j for j in self.rows if j.card is not None):
             if j.save is None:
                 out.append(f"journey {j.id!r}: its row says no number for a save, and other rows do. Write save = N into it, "
-                           f"a number that no other story has. {other}")
+                           f"a number that no other story has.")
             elif has.setdefault(j.save, j) is not j:
                 out.append(f"journeys {has[j.save].id!r} and {j.id!r} both say save = {j.save}, so the hub would take the "
                            f"player's place in one for the place in the other. Give the one that nobody has played yet a "
-                           f"number of its own. {other}")
-        return out
+                           f"number of its own.")
+        free = home_of(self).free_saves if out else []
+        return [f"{said} {f'{free[0]} is free.' if free else 'There is none left.'}" for said in out]
 
     @property
     def root(self) -> Path:
@@ -372,8 +367,7 @@ def load_journeys(path) -> JourneyManifest:
     links resolve, ranges) are :func:`lint_manifest`'s job so the CLI prints them all at once. Pure + tk-free
     (mirrors :func:`ff9mapkit.campaign.load_campaign`) -- unit-testable with no game install."""
     p = Path(path)
-    with open(p, "rb") as fh:
-        data = tomllib.load(fh)
+    data = _load_toml(p)
     if "hub" not in data and "journey" not in data:
         raise JourneyError(f"{p}: not a journeys manifest (no [hub] table and no [[journey]] rows)")
     _fileformat.upgrade(data, "journeys", where=p.name, error=JourneyError)
@@ -662,10 +656,14 @@ class Joined:
         """The first story flag of a campaign that is in a story. None: it is in none, or its rows say their flags."""
         return self.home.windows.get(self._folder, (None,))[0] if self.in_story else None
 
-    @property
-    def ceiling(self) -> int:
-        """The first story flag that no room of the file may use (:func:`_ceiling`)."""
-        return _ceiling(self._manifest.rows)
+    def keeps(self, lo: int, hi=None) -> "Kept | None":
+        """:meth:`Home.keeps`."""
+        return self.home.keeps(lo, hi)
+
+    @cached_property
+    def free_flag(self) -> "int | None":
+        """A story flag that nothing in the file has (:func:`_free_flag`)."""
+        return _free_flag(self.home)
 
     @cached_property
     def ways_in(self) -> list:
@@ -835,6 +833,18 @@ def home_near(folder, hub_id=None) -> "Home | None":
     return home_of(near[0]) if near else None
 
 
+class Kept(NamedTuple):
+    """Story flags in which the hub remembers something (:meth:`Home.keeps`)."""
+    lo: int
+    hi: int
+    what: str                            # ... and what that is
+    story: str = ""                      # the id of the story whose record it is, in a file whose rows say their numbers
+
+    def lies(self, of="") -> str:
+        """Where a number is that lies there, for a message. ``of`` = whose hub it is."""
+        return f"in the {self.lo}-{self.hi} where the hub{of} keeps {self.what}"
+
+
 class Home:
     """The stories of a ``journeys.toml`` -- its rows without an ``entry`` -- as their rooms and the hub's menu compile
     them (:mod:`ff9mapkit.home`), and what one room is to them (:meth:`place`)."""
@@ -843,7 +853,7 @@ class Home:
         self.plans = plans                           # folder -> (CampaignPlan, its folder)
         self._manifest = manifest
         self.where = manifest.path.name
-        self.floor = _ceiling(manifest.rows)         # the first story flag of the records
+        self.floor = _ceiling(manifest.rows)         # the first story flag of the records: where the windows end
         self.rows = [j for j in manifest.journeys if j.card is not None and all(f in plans for f in j.campaigns)]
         self.absent = tuple(j.id for j in manifest.journeys if not all(f in plans for f in j.campaigns))
         hub = manifest.hub.get("id")
@@ -867,6 +877,39 @@ class Home:
         """``(folder, first, last)`` of a campaign whose rooms have one of the story flags ``lo``..``hi``."""
         hi = lo if hi is None else hi
         return next(((f, a, b) for f, spans in self.spans.items() for a, b in spans if a <= hi and lo <= b), None)
+
+    @cached_property
+    def kept(self) -> list:
+        """Every :class:`Kept`: the record of each story, also of one that was taken out, and home's. In a file whose rows say
+        no numbers they are one, from :attr:`floor` on: the next story gets the place below them there."""
+        stories = [j for j in self._manifest.rows if j.card is not None]
+        if not stories:
+            return []
+        if not self._manifest.numbered:
+            return [Kept(self.floor, KIT_STANDING_FLOOR - 1, "the player's place in each story")]
+        records = [(j, _home.Record(min(j.number, _home.MAX_STORIES)).flags) for j in stories]
+        return [*(Kept(r[0], r[-1], f"the player's place in the story {j.id!r}{', which was taken out' * (j.held is not None)}", j.id)
+                  for j, r in records),
+                Kept(_home.HOME.flags[0], KIT_STANDING_FLOOR - 1, "what the player set out with")]
+
+    def keeps(self, lo: int, hi=None) -> "Kept | None":
+        """What the hub remembers in one of the story flags ``lo``..``hi``."""
+        hi = lo if hi is None else hi
+        return next((k for k in self.kept if k.lo <= hi and lo <= k.hi), None)
+
+    @cached_property
+    def in_use(self) -> set:
+        """Every story flag that a room of the file has or sets, or that a name in it stands for: no record can go there."""
+        return {*self.flag_names.values(), *self.hub_flags, *(i for uses in self.flag_uses.values() for i in uses),
+                *(i for spans in self.spans.values() for lo, hi in spans for i in range(lo, hi + 1))}
+
+    @cached_property
+    def free_saves(self) -> list:
+        """The numbers for one more story, in a file whose rows say them. No row has them, also none that was taken out: a save may
+        still hold its record. And nothing lies where the record would go, which for campaigns that get their flags from the
+        file means above all of those (:func:`_flag_windows`)."""
+        has, end = {j.number for j in self._manifest.rows if j.card is not None}, _flags_end(self)
+        return [n for n in _home.free_numbers(self.in_use) if n not in has and _home.Record(n).flags[0] >= end]
 
     @cached_property
     def hub_flags(self) -> dict:
@@ -1086,7 +1129,7 @@ _FLAG_STEPS = (1024, 512, 1)          # 16 rooms of the default size, 8, none
 
 
 def _ceiling(journeys) -> int:
-    """The first story flag that the campaigns of a file can not have: the kit's own, or the records of its stories."""
+    """The first story flag that the campaigns of a file can not get from it: the kit's own, or the records of its stories."""
     stories = max((j.number for j in journeys if j.card is not None), default=0)
     return _home.floor(min(stories, _home.MAX_STORIES))
 
@@ -1678,7 +1721,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     #     index in the safe band AND outside every campaign's window (so it can't collide with any member's auto
     #     once-flag). Propagated to every member by name at build (Joined.flag_names).
     if manifest.flags:
-        above, records = _flags_end(home), home.floor
+        above, free = _flags_end(home), _free_flag(home)
+        example = f", for example {free}." if free is not None else "."
         seen_n, seen_i = set(), set()
         for f in manifest.flags:
             nm = str(f.get("name", "")).strip()
@@ -1695,16 +1739,14 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
             if not (FIRST_SAFE_FLAG <= idx < SAFE_CUSTOM_END):
                 errors.append(f"journey-global flag {nm!r} index {idx} is outside the safe band "
                               f"[{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END})")
-            elif records <= idx < KIT_STANDING_FLOOR:
-                errors.append(f"journey-global flag {nm!r} index {idx} is in the {records}-{KIT_STANDING_FLOOR - 1} where "
-                              f"the hub keeps the player's place in each story. Give it a number below {records}.")
+            elif k := home.keeps(idx):
+                errors.append(f"journey-global flag {nm!r} index {idx} is {k.lies()}. Give it another number{example}")
             elif hit := home.whose(idx):
                 folder, lo, hi = hit
-                free = _free_flag(home)
                 errors.append(f"journey-global flag {nm!r} index {idx} falls inside a campaign's flag window "
                               f"({folder!r}: {lo}-{hi}) -- "
                               + (f"put journey-global flags ABOVE every campaign (>= {above})." if folder in home.windows else
-                                 "give it a number that no campaign has" + (f", for example {free}." if free else ".")))
+                                 f"give it a number that no campaign has{example}"))
             if idx in seen_i:
                 errors.append(f"journey-global flag index {idx} is used by two flags")
             seen_i.add(idx)
@@ -1814,10 +1856,8 @@ def _outside_flags(home: "Home", uses: dict) -> list:
     for i, who in sorted(uses.items()):
         if i in home.flag_names.values() or not is_safe_custom(i):    # shared on purpose; the game's own are said elsewhere
             continue
-        hit = home.whose(i)
-        lies = f"in the {hit[1]}-{hit[2]} that the rooms of campaign {hit[0]!r} get" if hit else ""
-        if home.floor <= i < KIT_STANDING_FLOOR:
-            lies = f"in the {home.floor}-{KIT_STANDING_FLOOR - 1} where the hub keeps the player's place in each story"
+        kept, hit = home.keeps(i), home.whose(i)
+        lies = (kept.lies() if kept else f"in the {hit[1]}-{hit[2]} that the rooms of campaign {hit[0]!r} get" if hit else "")
         if lies or i in taken:
             out.append(f"{who[0]} sets story flag {i}, which is {lies or 'also that of ' + taken[i]}. One save holds both. "
                        f"Give it another number" + (f", for example {free}." if free is not None else "."))
@@ -1831,12 +1871,11 @@ def flags_beside(plan: "_campaign.CampaignPlan", folder) -> list:
         return []
     uses, errors = {}, []
     for lo, hi in plan.flag_spans:
-        hit = near.whose(lo, hi)
-        meets = f"the rooms of campaign {hit[0]!r} get {hit[1]}-{hit[2]}" if hit else ""
-        if near.floor <= hi < KIT_STANDING_FLOOR:
-            meets = f"the hub keeps the player's place in each story from {near.floor}"
-        if not meets:
+        kept, hit = near.keeps(lo, hi), near.whose(lo, hi)
+        if not kept and not hit:
             continue
+        meets = (f"the hub keeps {kept.what} in {kept.lo}-{kept.hi}" if kept else
+                 f"the rooms of campaign {hit[0]!r} get {hit[1]}-{hit[2]}")
         base = next((at for at in (_next_step(_flags_end(near), FIRST_SAFE_FLAG, step) for step in _FLAG_STEPS)
                      if at + hi - lo < near.floor and near.whose(at, at + hi - lo) is None), None)
         errors.append(f"its rooms offer the journeys of {near.where}, so one save holds this campaign and those stories. Its "
@@ -1924,9 +1963,8 @@ def _flag_clashes(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]
 
 class Near(NamedTuple):
     """What lies around a campaign that needs story flags (:func:`flags_near`)."""
-    taken: set                           # the flags that something else in the same save has
+    taken: set                           # the flags that something else in the same save has, the hub's own records too
     beside: set                          # ... and those of the campaigns beside it, which a hub may join with it one day
-    below: int                           # the first flag that the hub's records take
     names: dict                          # the named flags of the hub's file
 
 
@@ -1942,22 +1980,22 @@ def flags_near(folder) -> Near:
             if where != here:
                 taken.update(i for lo, hi in spans for i in range(lo, hi + 1))
                 taken.update(home.flag_uses.get(f, ()))
-        taken.update(home.flag_names.values(), home.hub_flags)
+        taken.update(home.flag_names.values(), home.hub_flags, *(range(k.lo, k.hi + 1) for k in home.kept))
     beside = set()
     for f, plan in _campaign.sibling_campaigns(here):
         if (here.parent / f).resolve() not in joined_with:
             beside.update(i for lo, hi in plan.flag_spans for i in range(lo, hi + 1))
             beside.update(f["index"] for f in plan.flags if isinstance(f, dict) and isinstance(f.get("index"), int))
-            beside.add(plan.start_flag)
-    return Near(taken, beside, home.floor if home else KIT_STANDING_FLOOR, home.flag_names if home else {})
+            beside.update({plan.start_flag} - {None})
+    return Near(taken, beside, home.flag_names if home else {})
 
 
 def _free_flag(home: "Home", taken=()) -> "int | None":
     """A story flag for something new: no campaign's rooms get it, nothing writes it. From the top, where windows grow to
-    last. ``taken`` = more that are not to be used."""
-    used = set(home.flag_names.values()).union(taken, home.hub_flags, *home.flag_uses.values())
-    return next((i for i in range(home.floor - 1, FIRST_SAFE_FLAG - 1, -1)
-                 if i not in used and home.whose(i) is None), None)
+    last, but only at the end from where the records of further stories go. ``taken`` = more that are not to be used."""
+    used, end = home.in_use.union(taken), min(home.floor, _home.floor(_home.ROOM_FOR_STORIES))
+    return next((i for i in (*range(end - 1, FIRST_SAFE_FLAG - 1, -1), *range(end, KIT_STANDING_FLOOR))
+                 if i not in used and home.keeps(i) is None), None)
 
 
 def _flags_end(home: "Home") -> int:
@@ -1990,6 +2028,7 @@ def shared_flag_reservation(manifest: JourneyManifest) -> "tuple[int, set]":
                 if isinstance(f.get("index"), int) and not isinstance(f.get("index"), bool)}
     home = Home(manifest, plans)
     reserved |= {i for f, spans in home.spans.items() if f not in home.windows for lo, hi in spans for i in range(lo, hi + 1)}
+    reserved |= {i for k in home.kept for i in range(k.lo, k.hi + 1)}
     return _flags_end(home), reserved
 
 
@@ -2451,11 +2490,44 @@ def story_row(manifest: JourneyManifest, campaigns) -> str:
         if has:
             raise JourneyError(f"{f!r} is in the story {has.name!r} already" + (
                 "." if has.held is None else ", which was taken out of the hub. Put that one back."))
-    save = next(iter(manifest.free_saves), None)
-    if save is None:
+    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.rows}), save=_next_save(manifest, folders))
+
+
+def _next_save(manifest: JourneyManifest, folders) -> "int | None":
+    """The number in a save for one more story, of the campaigns ``folders``: one whose record lies on none of their own flags,
+    where there is one. None in an older file, where it is the place of its row. Raises :class:`JourneyError` when nothing is
+    left."""
+    home, stories = home_of(manifest), [j for j in manifest.rows if j.card is not None]
+    if len(stories) >= _home.MAX_STORIES:
         raise JourneyError(f"This hub has given all of the {_home.MAX_STORIES} places that a save has for stories.")
-    by_place = not manifest.numbered and any(j.card is not None for j in manifest.rows)
-    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.rows}), save=None if by_place else save)
+    full = "The story flags in which a save would keep the place in one more story are taken. "
+    if stories and not manifest.numbered:
+        n = len(manifest.rows) + 1
+        if n > _home.MAX_STORIES or any(_home.floor(n) <= i < KIT_STANDING_FLOOR for i in home.in_use):
+            raise JourneyError(full + (
+                f"Once the rows say their numbers, a story goes wherever there is room: `ff9mapkit write-numbers "
+                f"{manifest.path.name}`, in the Workspace *Write the save numbers down…*." if _home.free_numbers(home.in_use) else
+                "It needs a hub of its own."))
+        return None
+    if not home.free_saves:
+        raise JourneyError(full + "It needs a hub of its own.")
+    own = _flags_said(manifest.root, folders)
+    return next((n for n in home.free_saves if own.isdisjoint(_home.Record(n).flags)), home.free_saves[0])
+
+
+def _flags_said(root, folders) -> set:
+    """The story flags that campaigns have wherever they are listed: those that their rows say, and those that are written in
+    their files. One that can't be read has none: its own check says why."""
+    out: set = set()
+    for f in folders:
+        try:
+            plan = _campaign.load_campaign(_campaign_path(Path(root), f))
+            uses = _campaign.flag_uses(plan, plan.root, broken=True)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        out.update(i for i, who in uses.items() if plan.numbered or not all(auto for auto, _who in who))
+        out.update(i for lo, hi in (plan.flag_spans if plan.numbered else ()) for i in range(lo, hi + 1))
+    return out
 
 
 def with_row(text: str, row: str) -> str:
@@ -2647,13 +2719,14 @@ def hub_name_for(root, stories) -> str:
     return f"{_story_row(Path(root), {'campaigns': first}, 0).name} Hub" if first else "World Hub"
 
 
-def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None) -> NewHub:
+def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None, root=None) -> NewHub:
     """A hub for stories of your own: a ``journeys.toml`` with a ``[[journey]]`` row for each of them
     (:func:`render_story_row`) or for a slice that is installed already (:func:`render_journey_row`), and the hub itself, a
     ROOM like any other from the start. It looks like ``borrow_bg``, by default Mognet Central, the home of FF9's moogles;
     its area and its camera follow from the picture. ``hub_id`` = :func:`free_hub_id`; None is the one its name gives.
     ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry, scenario?}``; with none there are commented examples to
-    fill (in the GUI: 'Add journey...'). Raises :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
+    fill (in the GUI: 'Add journey...'). ``root`` = the folder it is for: no story gets a number in a save whose record would
+    lie on the story flags of these campaigns. Raises :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
     from . import refarc as _refarc
     bg, area, _field = _hub.backdrop(borrow_bg or _refarc.HUB_BORROW_BG)
     spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=_hub.own_id(hub_name) if hub_id is None else int(hub_id), area=area,
@@ -2671,14 +2744,18 @@ def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None)
          ""]
     rows = list(journeys or [])
     if rows:
-        taken, saves = {r["id"] for r in rows if r.get("id")}, iter(range(1, _home.MAX_STORIES + 1))
+        taken = {r["id"] for r in rows if r.get("id")}
+        used = _flags_said(root, [f for r in rows for f in r.get("campaigns", ())]) if root is not None else set()
+        saves = iter(_home.free_numbers(used))
         for r in rows:
             if "entry" in r:
                 row = render_journey_row(r["id"], r.get("name", r["id"]), r["entry"], scenario=r.get("scenario"))
             else:
                 jid = r.get("id") or _own_id(r["campaigns"], taken)
                 taken.add(jid or row_id(r))
-                row = render_story_row(r["campaigns"], jid=jid, save=next(saves))
+                if (save := next(saves, None)) is None:
+                    raise JourneyError("A save has no place for that many stories.")
+                row = render_story_row(r["campaigns"], jid=jid, save=save)
             L += [row.rstrip("\n"), ""]
     else:
         L += ["# A story of your own, in a campaign folder beside this file (or use the GUI 'Add journey...'):",

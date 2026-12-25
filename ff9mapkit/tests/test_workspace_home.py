@@ -26,6 +26,9 @@ from .test_journey_page import newcomer                                         
 from .test_workspace_dialogs_b7 import (_Driver, _no_modal_past_the_seam,              # noqa: E402, F401
                                         _no_real_install, _ok, _pump, _said, app, win)
 
+#: the imported fixture spends it too, but the census of test_seam_watchdog_b9.py follows no import
+pytestmark = pytest.mark.usefixtures("seam_watchdog")
+
 HUB = '[hub]\nid = 4500\nname = "Home"\narea = 21\nborrow_bg = "GRGR_MAP420_GR_CEN_0"\n'
 SKY = '\n[[journey]]\nid = "sky"\nname = "The Sky Road"\ncampaigns = ["aerie"]\nentry = { campaign = "aerie", field = "LIFT" }\n'
 CARD = '\n[[journey]]\ncampaigns = ["village"]\n'

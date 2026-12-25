@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import tomllib
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
@@ -1134,11 +1134,12 @@ def free_flag_blocks(plan: "CampaignPlan", folder, count: int = 1, *, width=None
     from . import home, journey
     near = journey.flags_near(folder)
     mine = _own_flags(plan, folder, near.names).union(also_taken)
-    roomy = min(near.below, home.floor(home.ROOM_FOR_STORIES))
+    roomy = home.floor(home.ROOM_FOR_STORIES)              # above it only once there are no others, and below what the hub keeps
     start = (plan.flags_end if plan.flag_blocks() else plan.flag_base if plan.flag_base != FIRST_SAFE_FLAG else
              start_for(plan.name, below=roomy))
     found: list = []
-    for taken, below in ((near.taken | near.beside, roomy), (near.taken | near.beside, near.below), (near.taken, near.below)):
+    for taken, below in ((near.taken | near.beside, roomy), (near.taken | near.beside, KIT_STANDING_FLOOR),
+                         (near.taken, KIT_STANDING_FLOOR)):
         found = free_blocks(count, width or plan.flag_width, start=start, taken=taken | mine, below=below)
         if len(found) == count:
             break
@@ -1445,9 +1446,19 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         joined = _journey_of(plan, manifest_dir)
     if not in_journey and joined:                        # in a story: the file's numbers, as its build takes them
         plan = plan.at(joined.flag_base)
-    records = joined.ceiling if joined else KIT_STANDING_FLOOR     # from here up, a hub keeps the places in its stories
-    kept = (f"in the {records}-{KIT_STANDING_FLOOR - 1} where the hub of {joined.where} keeps the player's place in each "
-            f"story" if joined else "")
+    keeps = joined.keeps if joined else lambda _lo, _hi=None: None       # where a hub remembers something in a save
+    of = f" of {joined.where}" if joined else ""
+
+    def another() -> str:                                 # (what to do is worked out where something is wrong)
+        n = joined.free_flag
+        return "Give it another number" + (f", for example {n}." if n is not None else ".")
+
+    @cache
+    def one_of_the_two(story: bool) -> str:               # a save may hold the room's flags, and that record of a story
+        can = [f"the room in its row (flags = {n})" for n in free_flag_blocks(plan, manifest_dir)]
+        can += [f"the story in its row (save = {n})" for n in joined.home.free_saves[:1] if story]
+        return (f"Give the one that nobody has played yet another number: {', or '.join(can)}." if can else
+                "One save has no place for both." + " The story needs a hub of its own." * story)
     errors, warnings = [], []
     names = {m.name for m in plan.members}
     if not in_journey and plan.journey is not None:      # (a journey's check reads the cards itself)
@@ -1501,29 +1512,30 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
     if plan.numbered and plan.flag_base != FIRST_SAFE_FLAG:
         warnings.append(f"[campaign] flag_base = {plan.flag_base} does nothing: each row says which story flags its room has. "
                         f"You can take it out.")
-    another = "Give the room another number in its row (flags = N)."
+    in_its_row = "Give the room another number in its row (flags = N)."
     for lo, hi, m in blocks:
         if m.name not in names:
             continue
         if lo < FIRST_SAFE_FLAG:
             errors.append(f"member {m.name}: flag block {lo}-{hi} dips below the safe floor "
                           f"{FIRST_SAFE_FLAG} (overlaps real-FF9 flags) -- "
-                          + (another if plan.numbered else "raise [campaign] flag_base."))
+                          + (in_its_row if plan.numbered else "raise [campaign] flag_base."))
         if lo <= READMAIL_PAYLOAD_HI and hi >= MOGNET_LOCK_LO:
             errors.append(f"member {m.name}: flag block {lo}-{hi} intersects real-FF9's Mognet band "
                           f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                           f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- "
-                          + (another if plan.numbered else f"set [campaign] flag_base = {FIRST_SAFE_FLAG}."))
-        if records <= hi < KIT_STANDING_FLOOR and (plan.numbered or not in_journey):
-            errors.append(f"member {m.name}: flag block {lo}-{hi} ends {kept}. "
-                          + (another if plan.numbered else "A smaller [campaign] flags_per_field needs fewer numbers."))
+                          + (in_its_row if plan.numbered else f"set [campaign] flag_base = {FIRST_SAFE_FLAG}."))
+        if hi < KIT_STANDING_FLOOR and (plan.numbered or not in_journey) and (k := keeps(lo, hi)):
+            errors.append(f"member {m.name}: flag block {lo}-{hi} lies {k.lies(of)}. "
+                          + (one_of_the_two(bool(k.story)) if plan.numbered else
+                             "A smaller [campaign] flags_per_field needs fewer numbers."))
         elif hi >= KIT_STANDING_FLOOR:
             cap = (KIT_STANDING_FLOOR - plan.flag_base) // K
             errors.append(f"member {m.name}: flag block {lo}-{hi} crosses the kit-standing floor "
                           f"{KIT_STANDING_FLOOR} (the safe-band partition: bits above it belong to the "
                           f"kit's own allocators -- AUTO once-flag bands, the behavior blackboard, siege "
                           f"requests; see flags.py). "
-                          + (another if plan.numbered else
+                          + (in_its_row if plan.numbered else
                              f"Max {cap} members at this base/K -- shrink "
                              f"flags_per_field or the member set; do NOT raise flag_base past real saves."))
 
@@ -1537,8 +1549,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           + (f"-- it is one of {whose.name}'s own. Give it a number that no room has." if plan.numbered
                              else f"[{plan.flag_base}, {plan.flags_end - 1}] -- put shared flags ABOVE them "
                                   f"(>= {plan.flags_end})."))
-        elif records <= idx < KIT_STANDING_FLOOR:
-            errors.append(f"shared flag {nm!r} (index {idx}) is {kept}. Give it a number below {records}.")
+        elif k := keeps(idx):
+            errors.append(f"shared flag {nm!r} (index {idx}) is {k.lies(of)}. {another()}")
         elif idx >= KIT_STANDING_FLOOR:
             errors.append(f"shared flag {nm!r} (index {idx}) sits at/above the kit-standing floor "
                           f"{KIT_STANDING_FLOOR} -- the campaign lane is [{FIRST_SAFE_FLAG}, "
@@ -1632,8 +1644,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                               f"(locks {MOGNET_LOCK_LO}-{MOGNET_LOCK_HI} / read-mail payload "
                               f"{READMAIL_PAYLOAD_LO}-{READMAIL_PAYLOAD_HI}) -> SAVE CORRUPTION -- use "
                               f"an index in [{FIRST_SAFE_FLAG}, {SAFE_CUSTOM_END}).")
-            elif records <= idx < KIT_STANDING_FLOOR:
-                errors.append(f"member {m.name}: explicit flag {idx} is {kept}. Give it a number below {records}.")
+            elif k := keeps(idx):
+                errors.append(f"member {m.name}: explicit flag {idx} is {k.lies(of)}. {another()}")
             elif idx >= FIRST_SAFE_FLAG and idx >= CHOICE_SCRATCH_FLOOR:
                 warnings.append(f"member {m.name}: explicit flag {idx} is at/above the choice-scratch floor "
                                 f"{CHOICE_SCRATCH_FLOOR} (engine-owned) -- pick a lower index.")

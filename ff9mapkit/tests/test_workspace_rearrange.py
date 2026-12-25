@@ -26,6 +26,9 @@ from .test_workspace_dialogs_b7 import (_box, _no_modal_past_the_seam, _no_real_
                                         app, win)
 from .test_workspace_storystart import HUB, ROW, STORY, _change, _drive, _hub, _link, _press, _problems, _read, _row  # noqa: E402
 
+#: the imported fixture spends it too, but the census of test_seam_watchdog_b9.py follows no import
+pytestmark = pytest.mark.usefixtures("seam_watchdog")
+
 DRAWING = {"entry": "HG_LIFT", "id_base": 6000, "doors": [],
            "rooms": [{"name": n, "id": 6000 + i, "poly": [[0, 0], [900, 0], [900, 900], [0, 900]]}
                      for i, n in enumerate(("HG_LIFT", "HG_YARD", "HG_HALL"))]}

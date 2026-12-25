@@ -5,13 +5,17 @@ Python reads TOML and writes none, and a writer of the whole file loses what its
 :func:`edited` then reads the result back: it has to say exactly what the same change to the parsed file says, or there is
 no result at all. So an edit that a file's layout defeats is refused instead of guessed at.
 
-Nothing here writes a file.
+Nothing here writes a file. Where a change is worked out on the result of another one, :func:`as_if` lets the kit read the
+files as they will be.
 """
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -224,8 +228,30 @@ class Doc:
         return text if len(self.lines) - 1 not in self.gone else text.rstrip("\r\n") + self.eol
 
 
+_AS_IF: ContextVar = ContextVar("as_if", default={})     # {a file's real path: the text it is to have}
+
+
+@contextmanager
+def as_if(edits):
+    """Read files as if ``edits``, ``[(path, its text now, its text then)]``, had been made. For this thread only, and only by
+    :func:`read` and :func:`ff9mapkit.tomlcache.load_toml`."""
+    token = _AS_IF.set({**_AS_IF.get(), **{os.path.realpath(path): then for path, _now, then in edits}})
+    try:
+        yield
+    finally:
+        _AS_IF.reset(token)
+
+
+def then(path) -> "str | None":
+    """What a file is to say by :func:`as_if`. None = what it says."""
+    edits = _AS_IF.get()
+    return edits.get(os.path.realpath(path)) if edits else None
+
+
 def read(path) -> str:
     """A file as it is, its line ends too."""
+    if (text := then(path)) is not None:
+        return text
     with open(Path(path), encoding="utf-8", newline="") as fh:
         return fh.read()
 

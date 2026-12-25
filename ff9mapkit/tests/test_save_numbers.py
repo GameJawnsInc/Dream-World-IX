@@ -7,16 +7,18 @@ numbers goes on that way, which tests/test_rearrange_stories.py holds.
 All pure: hand-made campaigns, and the hubs are built and played as in test_home_hub.py, on any checkout."""
 from __future__ import annotations
 
+import re
 import shutil
 import tomllib
 
 import pytest
 
-from ff9mapkit import build, campaign, home, journey, journeyconvert, rearrange, stamp
+from ff9mapkit import build, campaign, home, journey, journeyconvert, rearrange, savenumbers, stamp
 from ff9mapkit.cli import main
 from ff9mapkit.journey import JourneyError
 
 from ._playthrough import stand_in
+from .test_flag_rows import _numbered
 from .test_home_hub import AERIE, KEEPER, MENU, STAY, _own_hub, _play
 from .test_journey_doors import BODY
 from .test_journeyconvert import PLAIN
@@ -139,9 +141,9 @@ def test_a_free_number_is_named(tmp_path):
     _village(tmp_path)
     p = _write(tmp_path, ROW.format("aerie", 1) + OLD.format("village"))
     m = journey.load_journeys(p)
-    assert "3 is free" in m.wrong_saves[0] and m.free_saves == list(range(3, home.MAX_STORIES + 1))
+    assert "3 is free" in m.wrong_saves[0] and journey.home_of(m).free_saves[:2] == [3, 4]
     p = _write(tmp_path, ROW.format("village", 1) + ROW.format("aerie", 3))
-    assert journey.load_journeys(p).free_saves[:2] == [2, 4]
+    assert journey.home_of(journey.load_journeys(p)).free_saves[:2] == [2, 4]
 
 
 @pytest.mark.parametrize("n, says", [("0", "save = 0, but a hub can keep"), ("53", "the numbers 1 to 52 only"),
@@ -222,6 +224,153 @@ def test_converted_rows_are_numbered_like_the_others(tmp_path):
     assert saves("") == [1, 2]
     assert saves(ROW.format("aerie", 2)) == [2, 1, 3]
     assert saves(OLD.format("aerie")) == [None, None, None]
+
+
+# ---------------------------------------------------------------- a story's record and the flags of the rooms
+def _add(path, *folders):
+    """One more story, as the app adds it. -> its number"""
+    path.write_text(journey.with_row(path.read_text(encoding="utf-8"), journey.story_row(journey.load_journeys(path), folders)),
+                    encoding="utf-8")
+    return _rows(path)[-1].get("save")
+
+
+def _in_record(n, at=0) -> int:
+    """A story flag in the record of the story with the number ``n``."""
+    return home.Record(n).flags[at]
+
+
+def _town(root, folder, base, starts, **kw):
+    rooms = [f"{folder}{i}".upper() for i in range(len(starts))]
+    return _numbered(root, folder, base, rooms, starts, extra=dict.fromkeys(rooms, BODY), **kw)
+
+
+def test_a_new_story_gets_no_place_that_a_room_has(tmp_path):
+    """It got the next number, and that record lay on flags of rooms that players had been in. The check then asked for other
+    flags for those rooms."""
+    _town(tmp_path, "lamp", 6000, [9000, _in_record(3, 8)])
+    _town(tmp_path, "rain", 6100, [9100])
+    _town(tmp_path, "mill", 6200, [_in_record(4, -16)])                  # not in the hub yet, so nobody kept off its flags
+    _town(tmp_path, "salt", 6300, [9200])
+    p = _own_hub(tmp_path, ROW.format("lamp", 1) + ROW.format("rain", 2))
+    assert (_add(p, "mill"), _add(p, "salt")) == (5, 6)
+    assert _lint(p)[0] == [] and [campaign.lint_campaign(campaign.load_campaign(tmp_path / f / "campaign.toml"), tmp_path / f)[0]
+                                  for f in ("lamp", "rain", "mill", "salt")] == [[]] * 4
+    g = _play(p).talk("lamp").enter(HUB_ID, 0).talk("mill")
+    theirs = {f"Global.Bit[{i}]": i % 3 == 0 for start in (_in_record(3, 8), _in_record(4, -16)) for i in range(start, start + 16)}
+    for bit, on in theirs.items():
+        g[bit] = int(on)
+    for story in ("salt", "rain"):
+        g.enter(HUB_ID, 0).talk(story)
+    assert {bit: bool(g[bit]) for bit in theirs} == theirs
+    assert g.enter(HUB_ID, 0).talk("salt", "Continue").at == 6300
+
+
+def test_a_room_in_a_storys_record_and_what_helps(tmp_path):
+    """Two people each did their part. A save may hold either, so only the author knows which one can still change."""
+    _town(tmp_path, "lamp", 6000, [9000, _in_record(2) - 8])             # (a block that only ends in it)
+    _town(tmp_path, "rain", 6100, [9100])
+    p = _own_hub(tmp_path, ROW.format("lamp", 1) + ROW.format("rain", 2))
+    one = campaign.load_campaign(tmp_path / "lamp" / "campaign.toml")
+    (said,), (alone,) = _lint(p)[0], campaign.lint_campaign(one, tmp_path / "lamp")[0]
+    lo, hi = home.Record(2).flags[0], home.Record(2).flags[-1]
+    assert said == f"campaign 'lamp': {alone}" and f"in the {lo}-{hi} where the hub of journeys.toml keeps the player's place in the " \
+                                                   f"story 'rain'. Give the one that nobody has played yet" in said
+    block, save = (int(re.search(rf"\({key} = (\d+)\)", said)[1]) for key in ("flags", "save"))
+    was, rows = p.read_text(encoding="utf-8"), (tmp_path / "lamp" / "campaign.toml").read_text(encoding="utf-8")
+    p.write_text(was.replace("save = 2\n", f"save = {save}\n"), encoding="utf-8")
+    assert _lint(p)[0] == []
+    p.write_text(was, encoding="utf-8")
+    (tmp_path / "lamp" / "campaign.toml").write_text(rows.replace(f"flags = {_in_record(2) - 8}\n", f"flags = {block}\n"),
+                                                     encoding="utf-8")
+    assert _lint(p)[0] == []
+
+
+@pytest.mark.parametrize("what, says", [
+    ('\n[[chest]]\npos = [0, -200]\nitem = ["Potion", 1]\nflag = {}\n', "member LAMP0: explicit flag {} is in the"),
+    ('[[flag]]\nname = "bell"\nindex = {}\n', "journey-global flag 'bell' index {} is in the"),
+], ids=["a chest", "a name of the hub's file"])
+def test_a_number_in_a_record(tmp_path, what, says):
+    _town(tmp_path, "lamp", 6000, [9000])
+    _town(tmp_path, "rain", 6100, [9100])
+    room, rows = tmp_path / "lamp" / "LAMP0" / "LAMP0.field.toml", ROW.format("lamp", 1) + ROW.format("rain", 6)
+    before = room.read_text(encoding="utf-8")
+
+    def lint(n):
+        if "chest" in what:
+            room.write_text(before + what.format(n), encoding="utf-8")
+        return _lint(_own_hub(tmp_path, rows + ("" if "chest" in what else what.format(n))))[0]
+    errors = lint(_in_record(6))
+    assert len(errors) == 1 and says.format(_in_record(6)) in errors[0] and "keeps the player's place in the story 'rain'" in errors[0]
+    assert "keeps what the player set out with" in lint(home.AWAY_FLAG)[0]
+    assert lint(_in_record(3)) == []                                     # nobody's: no story has that number
+    assert lint(int(re.search(r"for example (\d+)\.", errors[0])[1])) == []
+
+
+def test_new_rooms_keep_off_the_records(tmp_path):
+    _town(tmp_path, "lamp", 6000, [_in_record(14) - 32])
+    _town(tmp_path, "rain", 6100, [9100])
+    p = _own_hub(tmp_path, ROW.format("lamp", 1) + ROW.format("rain", 14))
+    plan = campaign.load_campaign(tmp_path / "lamp" / "campaign.toml")
+    for name in ("WELL", "HALL"):
+        campaign.add_field(plan, tmp_path / "lamp", name=name)
+    assert [m.flags for m in plan.rows[1:]] == [(_in_record(14) - 16,), (_in_record(13),)] and _lint(p, deep=False)[0] == []
+
+
+def test_a_save_that_is_full(tmp_path):
+    """The rooms have everything below the two records."""
+    lo, hi = home.Record(home.MAX_STORIES).flags[0], home.floor(2)
+    _town(tmp_path, "lamp", 6000, [lo], k=hi - lo - 16)
+    _town(tmp_path, "rain", 6100, [hi - 16], k=8)
+    _town(tmp_path, "salt", 6200, [hi - 8], k=8)
+    p = _own_hub(tmp_path, ROW.format("lamp", 1) + ROW.format("rain", 2))
+    with pytest.raises(JourneyError, match="one more story are taken. It needs a hub of its own."):
+        _add(p, "salt")
+    p.write_text(p.read_text(encoding="utf-8") + "\n" + ROW.format("salt", 3), encoding="utf-8")
+    assert any("One save has no place for both. The story needs a hub of its own." in e for e in _lint(p)[0])
+
+
+def test_an_older_hub_whose_next_place_is_taken(tmp_path):
+    """There the next story comes below the others, or nowhere. With the numbers written down it goes past."""
+    _aerie(tmp_path)
+    _village(tmp_path)
+    for folder, base in (("cave", 6300), ("mill", 6400)):
+        _campaign(tmp_path, folder, base, [folder.upper()], extra={folder.upper(): BODY})
+    bell = '[[flag]]\nname = "bell"\nindex = {}\n'.format(_in_record(4, 5))
+    p = _own_hub(tmp_path, OLD.format("aerie") + OLD.format("village") + bell)
+    assert _add(p, "cave") is None and _lint(p)[0] == []
+    before = p.read_bytes()
+    with pytest.raises(JourneyError, match="are taken. Once the rows say their numbers, .*: `ff9mapkit write-numbers journeys.toml`"):
+        _add(p, "mill")
+    assert p.read_bytes() == before
+    savenumbers.write(p).apply()
+    assert _add(p, "mill") == 5
+    said, = _lint(p)[0]                                                  # its rows say no flags, and the others' do by now
+    assert "`ff9mapkit write-numbers mill/campaign.toml --new-flags` gives one of them others" in said
+    savenumbers.new_flags(tmp_path / "mill" / "campaign.toml").apply()
+    assert _lint(p)[0] == []
+
+
+def test_a_story_whose_own_rooms_have_the_last_place(tmp_path):
+    """It gets that number, and the check says at once what else can move. The command that it names does it."""
+    lo, hi = home.Record(home.MAX_STORIES).flags[0], home.floor(1)
+    _town(tmp_path, "lamp", 6000, [lo], k=_in_record(3) - lo)
+    _town(tmp_path, "rain", 6100, [_in_record(2)], k=hi - _in_record(2))
+    _town(tmp_path, "salt", 6200, [_in_record(3) + 8])
+    p = _own_hub(tmp_path, ROW.format("lamp", 1))
+    p.write_text(p.read_text(encoding="utf-8") + "\n" + '[[flag]]\nname = "bell"\nindex = {}\n'.format(_in_record(2)), encoding="utf-8")
+    assert _add(p, "salt") == 3
+    said, = _lint(p)[0]
+    assert "SALT0" in said and "in the story 'salt'" in said and re.search(r"yet another number: the room in its row \(flags = \d+\)\.$", said)
+    savenumbers.new_flags(tmp_path / "salt").apply()
+    assert _lint(p)[0] == [] and _rows(p)[-1]["save"] == 3
+
+
+def test_a_new_hub_looks_at_the_flags_of_its_rooms(tmp_path):
+    _town(tmp_path, "lamp", 6000, [9000, _in_record(1)])
+    _campaign(tmp_path, "rain", 6100, ["ROOF"], extra={"ROOF": BODY})    # its flags come from the hub's file: from below
+    stories = [{"campaigns": ["lamp"]}, {"campaigns": ["rain"]}]
+    p = journey.new_hub(hub_name="Home", hub_id=HUB_ID, journeys=stories, root=tmp_path).write(tmp_path)
+    assert [r["save"] for r in _rows(p)] == [2, 3] and _lint(p, deep=False)[0] == []
 
 
 # ---------------------------------------------------------------- taking out, moving, renaming
