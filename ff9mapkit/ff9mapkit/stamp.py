@@ -153,8 +153,9 @@ def merged(stamps, *, mod_name: str, root) -> "dict | None":
     stamps = [s for s in stamps if s]
     if not stamps:
         return None
-    return finalize({**stamps[-1], "mod_name": str(mod_name),
-                     "built_utc": max(str(s.get("built_utc", "")) for s in stamps),
+    battles = [b for s in stamps for b in battles_of(s)]
+    return finalize({**{k: v for k, v in stamps[-1].items() if k != "battles"}, **({"battles": battles} if battles else {}),
+                     "mod_name": str(mod_name), "built_utc": max(str(s.get("built_utc", "")) for s in stamps),
                      "source": ", ".join(dict.fromkeys(s["source"] for s in stamps if s.get("source"))) or None,
                      "members": sorted((m for s in stamps for m in s["members"]), key=lambda m: m["id"])}, root)
 
@@ -187,7 +188,8 @@ class VerifyReport:
         s = self.stamp
         head = (f"{self.root}\n  built {s.get('built_utc', '?')} by kit {s.get('kit_version', '?')} "
                 f"({s.get('context', '?')}) from {s.get('source') or 'an unrecorded source'}\n"
-                f"  mod {s.get('mod_name', '?')}, {len(s.get('members', []))} member(s)")
+                f"  mod {s.get('mod_name', '?')}, {len(s.get('members', []))} member(s)"
+                + (f" and {len(battles_of(s))} battle(s)" if battles_of(s) else ""))
         if not self.has_digest:
             return head + "\n  (this stamp predates content hashing -- identity only, no drift check)"
         if self.clean:
@@ -257,6 +259,12 @@ def zipped(path) -> list:
 def rows_of(stamp: "dict | None") -> list:
     """The member rows of a stamp; ``[]`` for None."""
     return [m for m in (stamp or {}).get("members", []) if isinstance(m, dict)]
+
+
+def battles_of(stamp: "dict | None") -> list:
+    """The battles that were built with the rooms: ``{"id", "name", "bbg", "files"}`` each, ``id`` None for one that only
+    changes a battle of the game. ``[]`` for None, and for a record from before campaigns had battles."""
+    return [b for b in (stamp or {}).get("battles") or [] if isinstance(b, dict)]
 
 
 def members(out_root) -> list:

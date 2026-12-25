@@ -66,6 +66,14 @@ class Member:
 
 
 @dataclass
+class Battle:
+    """A ``[[battle]]`` row: a battle of the campaign's own, built into the same mod as its rooms
+    (:mod:`ff9mapkit.campaignbattles`). A battle that is taken out loses its row: no save goes by it."""
+    toml_rel: str             # "BOSS/battle.toml"
+    files: str = ""           # the folder with its map and its files from the game, where they are not beside its battle.toml
+
+
+@dataclass
 class CampaignPlan:
     name: str
     mod_folder: str
@@ -90,6 +98,7 @@ class CampaignPlan:
     removed: "list[Member]" = field(default_factory=list)   # the rooms taken out of the campaign: rows that say so
     removed_edges: list = field(default_factory=list)       # the [[edge]] and [[seam]] rows of those rooms, which come
     removed_seams: list = field(default_factory=list)       # back with them
+    battles: "list[Battle]" = field(default_factory=list)   # [[battle]]: the campaign's own battles
 
     @property
     def needs_export(self):
@@ -485,6 +494,7 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
                         entry_entrance=entry_entrance, members=members, edges=edges, seams=seams,
                         flags=list(prior_plan.flags) if prior_plan else [],      # written by hand: no walk finds them
                         journey=prior_plan.journey if prior_plan else None,
+                        battles=list(prior_plan.battles) if prior_plan else [],
                         order=list(prior_plan.order) if prior_plan else [], removed=removed,
                         removed_edges=[e for e in prior_plan.removed_edges if e["frm"] in gone or e["to"] in gone]
                         if prior_plan else [],
@@ -571,6 +581,11 @@ _REMOVED_NUMBERED = "# out of the campaign. The row stays: it keeps the room's s
 _WAS_SAYS = "# what the room was called before. A mod folder from that time has it under that name."
 
 
+#: What stands above the ``[[battle]]`` rows where the kit writes the first one, and behind their ``files``.
+_BATTLES_SAY = "# The campaign's own battles. They are built, installed and packed together with its rooms."
+_FILES_SAY = "# the folder with its map and its files from the game"
+
+
 def removed_says(plan: "CampaignPlan") -> str:
     """What stands behind ``removed = true`` in a row of this campaign."""
     return _REMOVED_NUMBERED if plan.numbered else _REMOVED_SAYS
@@ -614,7 +629,7 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
          "# [[edge]] = a door that import-chain read in the real game's script. A room's own doors are read from its field.toml.",
          "# [[seam]] = scripted/overworld/menu/portal connections that are NOT live gateways -- author by hand.",
          "",
-         _format_stamp("campaign", None if plan.numbered else 1)
+         _format_stamp("campaign", None if plan.numbered or plan.battles else 1)
          + "   # the campaign.toml format: a newer kit upgrades it, an older one refuses it",
          "",
          "[campaign]",
@@ -654,6 +669,10 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         if id(m) in out:
             L.append(f"removed = true   {removed_says(plan)}")
         L.append("")
+    if plan.battles:
+        L.append(_BATTLES_SAY)
+    for b in plan.battles:
+        L += ["[[battle]]", f"toml = {fmt(b.toml_rel)}", *([f"files = {fmt(b.files)}   {_FILES_SAY}"] if b.files else []), ""]
     if plan.edges or plan.removed_edges:
         L += ["# In-chain connectivity (each = a retargeted live [[gateway]] in the member toml)."]
     for e in [*plan.edges, *plan.removed_edges]:
@@ -709,6 +728,25 @@ def _flags_said(row: dict, path) -> tuple:
     return tuple(starts)
 
 
+def _battles_said(data: dict, path) -> list:
+    """The ``[[battle]]`` rows."""
+    rows, out = data.get("battle", []), []
+    if not isinstance(rows, list):
+        raise CampaignError(f"{path}: [battle] is written with one bracket. Write [[battle]]: each row is one battle of the "
+                            f"campaign.")
+    for i, row in enumerate(rows, 1):
+        row = row if isinstance(row, dict) else {}
+        toml, files = row.get("toml"), row.get("files", "")
+        if not isinstance(toml, str) or not toml.strip():
+            raise CampaignError(f"{path}: [[battle]] row {i} does not say where its battle is. Write for example "
+                                f'toml = "BOSS/battle.toml".')
+        if not isinstance(files, str):
+            raise CampaignError(f"{path}: [[battle]] row {i} says files = {fmt(files)}. It should be the folder with the "
+                                f"battle's map and scene files, for example files = \"BOSS/project\".")
+        out.append(Battle(toml, files))
+    return out
+
+
 # ---- P3: load a campaign.toml + build all members into one mod ---------------------------
 def load_campaign(path) -> CampaignPlan:
     """Parse a campaign.toml back into a CampaignPlan (the inverse of render_campaign_toml). Members keep
@@ -750,7 +788,7 @@ def load_campaign(path) -> CampaignPlan:
         flags_per_field=int(c.get("flags_per_field", 64)), entry_name=c.get("entry_field", ""),
         entry_entrance=int(c.get("entry_entrance", 0)), members=members,
         verbatim=bool(c.get("verbatim", False)), root=Path(path).parent, journey=card,
-        flags=list(data.get("flag", [])), order=order, removed=removed,
+        flags=list(data.get("flag", [])), order=order, removed=removed, battles=_battles_said(data, path),
         edges=[e for e in edges if e["frm"] not in gone and e["to"] not in gone],
         removed_edges=[e for e in edges if e["frm"] in gone or e["to"] in gone],
         seams=[s for s in seams if s["frm"] not in gone], removed_seams=[s for s in seams if s["frm"] in gone])
@@ -923,9 +961,9 @@ def numbers(plan: CampaignPlan, manifest_dir, *, joined=None, flag_base=None, ow
 def build_campaign(campaign_path, out=None, *, author="", description="", allow_artless=False,
                    flag_base=None, seed_blocks=None, journey_start=None, own_text_blocks=False, joined=None,
                    adopt=False, allow_reflow=False, newgame=False, game=None) -> dict:
-    """Compile every member of a campaign.toml into ONE staged Memoria mod (DictionaryPatch + BattlePatch +
-    ModDescription + per-field assets), reusing build.build_mod. Returns build_mod's dict + ``plan``/``out``.
-    Does NOT deploy (P4). ``out`` defaults to ``<campaign-dir>/dist``.
+    """Compile every member of a campaign.toml, and every battle it lists, into ONE staged Memoria mod (DictionaryPatch +
+    BattlePatch + ModDescription + per-field and per-battle assets), reusing build.build_mod. Returns build_mod's dict +
+    ``plan``/``out``. Does NOT deploy (P4). ``out`` defaults to ``<campaign-dir>/dist``.
 
     ``allow_reflow`` accepts a build that MOVES an existing member's flag window relative to
     this folder's last build (:mod:`ff9mapkit.stamp`). This is the campaign tier's most under-guarded edit:
@@ -1014,12 +1052,14 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
         if journey_start is not None and not journey_start.is_empty:
             from .journeystart import option as _start_option
             entry_project.journey_start = _start_option(journey_start)
+    from . import campaignbattles as _battles
+    battles, left_out = _battles.for_build(plan, manifest_dir, leave_out=allow_artless)
     from . import newgame as _newgame
     _newgame.clear_override(out)                         # a dist carries the New Game entry only when THIS build
     #                                                      asks for it: a stale one from an earlier --newgame build
     #                                                      would ride a --no-warp deploy into the install
     info = build_mod(projects, out, mod_name=plan.mod_folder, author=author, description=description,
-                     entry_project=entry_project, allow_reflow=allow_reflow,
+                     entry_project=entry_project, allow_reflow=allow_reflow, battles=battles,
                      stamp_source=str(campaign_path), stamp_context=_context(flag_base, own_text_blocks))
     # [ff9mapkit] fork-fidelity: ForkDonorPatch.txt maps each custom-id fork -> its donor real field id, so
     # the engine's behaviors hardcoded on a real fldMapNo (off-mesh exemptions, cutscene party-shape guards,
@@ -1064,7 +1104,7 @@ def build_campaign(campaign_path, out=None, *, author="", description="", allow_
             _stamp.write(out, info["stamp"])
     info["plan"] = plan
     info["out"] = str(Path(out).resolve())
-    info["warnings"] = list(lint_warnings) + list(info.get("warnings", []))
+    info["warnings"] = list(lint_warnings) + left_out + list(info.get("warnings", []))
     return info
 
 
@@ -1772,6 +1812,10 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                                  "it a member's id, or the id of one of the game's own fields, in every room that carries "
                                  "this [deathrules] block."))
 
+    from . import campaignbattles as _battles      # (e6) the campaign's own battles, and those that its rooms start
+    for said, into in zip(_battles.problems(plan, manifest_dir, member_raw, joined=joined), (errors, warnings)):
+        into += said
+
     for nm in plan.needs_export:                  # (f) artless members
         warnings.append(f"member {nm}: needs in-game art ([Export] Field=1) before a real build")
 
@@ -2441,8 +2485,8 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         (``workspace/shell.py`` _new_campaign) while the library did not, so any non-GUI caller could still
         clobber; this moves it under all of them. ``CampaignError`` is a ``ValueError``, so callers already
         catching ValueError keep working.
-      * ``"preserve"`` -- carry the prior manifest's AUTHORED state forward: [[flag]] rows, [[seam]] rows, the
-        [journey] card, flag_base, flags_per_field, verbatim, the order, and the entry. Members/edges are NOT carried (a
+      * ``"preserve"`` -- carry the prior manifest's AUTHORED state forward: [[flag]] rows, [[seam]] rows, [[battle]] rows,
+        the [journey] card, flag_base, flags_per_field, verbatim, the order, and the entry. Members/edges are NOT carried (a
         caller asking for a new campaign is rebuilding those), but the rows of the rooms stay, as rooms taken out
         (:attr:`CampaignPlan.rows`): ``add_field(name=, field_id=)`` brings one back to its place, and one that the caller
         does not add again leaves the others' story flags where they are. ``flag_base``/``flags_per_field`` arguments are
@@ -2474,6 +2518,7 @@ def new_campaign(name, mod_folder, manifest_dir, *, id_base=4000, flag_base=FIRS
         plan.flags_per_field = prior.flags_per_field
         plan.flags = list(prior.flags)
         plan.journey = prior.journey
+        plan.battles = list(prior.battles)
         plan.seams, plan.removed_seams = list(prior.seams), list(prior.removed_seams)
         plan.order, plan.removed = list(prior.order), prior.rows
         plan.verbatim = prior.verbatim

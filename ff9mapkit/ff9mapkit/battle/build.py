@@ -30,7 +30,6 @@ from . import battlepatch as _battlepatch
 from . import camera_codec as _camera_codec
 from . import camera_data as _camera_data
 from . import event_data as _event_data
-from . import fbx as _fbx
 from . import scenetext as _scenetext
 from . import skinmint as _skinmint
 from . import scene_codec as _scene_codec
@@ -40,6 +39,7 @@ from . import seqauthor as _seqauthor
 from . import seqpatch as _seqpatch
 
 _BBG_RE = re.compile(r"^BBG_[A-Z]\d+$")
+_NAME_RE = re.compile(r"[A-Za-z0-9_]+")
 # Real shipping battle maps are BBG_B001..177; a NEW number (>= this) = a wholly custom map that needs
 # its own static INB authored. Below it, a mint reuses the real slot's bundled INB.
 _REAL_BBG_MAX = 177
@@ -56,16 +56,33 @@ def _bbg_number(bbg: str) -> int:
 @dataclass
 class BattleProject:
     raw: dict
-    base_dir: Path
+    base_dir: Path                 # the folder with its map (fbx + pictures) and its scene/ files
+    toml_dir: "Path | None" = None   # the folder of battle.toml, where that is another one. A path to something its
+    #                                author wrote (a room's file, a picture for a skin) counts from there
 
     @classmethod
-    def load(cls, toml_path) -> "BattleProject":
+    def load(cls, toml_path, files=None) -> "BattleProject":
+        """The battle at ``toml_path``. ``files`` = the folder with its map and scene files; None = what the campaign that
+        lists the battle says (``[[battle]] files``), or else the folder of ``toml_path``."""
         p = Path(toml_path)
         with p.open("rb") as fh:
             raw = tomllib.load(fh)
         from ..fileformat import upgrade
         upgrade(raw, "battle", where=p.name)
-        return cls(raw, p.parent)
+        if files is None:
+            from ..campaignbattles import files_of
+            files = files_of(p)
+        return cls(raw, p.parent) if files is None else cls(raw, Path(files), p.parent)
+
+    @property
+    def beside(self) -> Path:
+        """The folder that the paths in battle.toml count from, but for its map."""
+        return self.base_dir if self.toml_dir is None else self.toml_dir
+
+    @property
+    def label(self) -> str:
+        """What a message calls it: the name of its scene, or the map it changes."""
+        return str(self.scene_name or self.bm.get("bbg") or "battle.toml")
 
     @property
     def bm(self) -> dict:
@@ -97,6 +114,32 @@ class BattleProject:
 
     def path(self, rel: str) -> Path:
         return (self.base_dir / rel).resolve()
+
+    @property
+    def scene_files(self) -> list:
+        """What a battle with a scene of its own takes from the game: the fight, its movements, and in every language the
+        enemies' script and the text."""
+        sd = self.scene_dir
+        return [] if not self.is_mint else [sd / "dbfile0000.raw16.bytes", sd / "btlseq.raw17.bytes",
+                                            *(sd / "eb" / f"{lang}.eb.bytes" for lang in LANGS),
+                                            *(sd / "mes" / f"{lang}.mes" for lang in LANGS)]
+
+    @property
+    def map_files(self) -> list:
+        """The map: its shape, and every picture beside it."""
+        return [self.path(self.fbx_rel), *sorted(self.base_dir.glob("*.png"))]
+
+    def source_of(self, rel: str) -> str:
+        """The battle, or the map, of the game that a file of :attr:`missing` is made from. ``""`` where battle.toml does
+        not say: a map can be its author's own."""
+        return str(self.bm.get("source_scene" if rel.startswith("scene/") else "source_map") or "")
+
+    @property
+    def missing(self) -> list:
+        """The files that the build reads and that are not there, as paths in :attr:`base_dir`. A repository has none of
+        them: git leaves out what comes from the game."""
+        return ([] if self.path(self.fbx_rel).is_file() else [self.fbx_rel]) + [
+            f.relative_to(self.base_dir).as_posix() for f in self.scene_files if not f.is_file()]
 
 
 def _ai_entries(scene_cfg: dict, mc: int):
@@ -268,8 +311,29 @@ def player_csv_problems(raw: dict) -> list[str]:
     return problems
 
 
-def validate_battle(project: BattleProject) -> list[str]:
-    """Return human-readable problems (empty => OK)."""
+def mint_problems(project: BattleProject) -> list[str]:
+    """What is wrong with the number and the name of a battle with a scene of its own. The game keeps the scripts of rooms
+    and of battles in one list, by number, and a battle's files by name: one of the game's own would lose its place there."""
+    from .. import catalog, pack
+    problems, sid, name = [], project.scene_id, project.scene_name
+    if sid is not None:
+        try:
+            pack.check_custom_id(sid, "[battlemap] scene_id")
+        except ValueError as e:
+            problems.append(str(e))
+    if name is not None:
+        if not _NAME_RE.fullmatch(str(name)):
+            problems.append(f"[battlemap] scene_name {name!r} should be letters, digits and underscores only, because the "
+                            f"battle's files and its line in DictionaryPatch.txt are named after it.")
+        elif f"BSC_{name}".upper() in catalog.SCENES:
+            problems.append(f"[battlemap] scene_name {name!r} is one of the game's own battles, and this one would take its "
+                            f"place. Give it a name of its own.")
+    return problems
+
+
+def validate_battle(project: BattleProject, *, files: bool = True) -> list[str]:
+    """Return human-readable problems (empty => OK). ``files`` False: without those files that are not there
+    (:attr:`BattleProject.missing`), for a caller that says it in its own words."""
     problems: list[str] = []
     bm = project.bm
     if not bm:
@@ -279,12 +343,13 @@ def validate_battle(project: BattleProject) -> list[str]:
         problems.append("[battlemap] missing 'bbg' (the slot this map ships as, e.g. BBG_B013)")
     elif not _BBG_RE.match(bbg):
         problems.append(f"[battlemap] bbg {bbg!r} must look like BBG_B013 (BBG_<letter><digits>)")
-    if not project.path(project.fbx_rel).is_file():
+    if files and not project.path(project.fbx_rel).is_file():
         problems.append(f"[battlemap] fbx not found: {project.fbx_rel}")
     if "scene_id" in bm and "repoint_scene" in bm:
         problems.append("[battlemap] set only ONE of scene_id (mint) or repoint_scene")
     if project.scene_id is not None and not project.scene_name:
         problems.append("[battlemap] scene_id (mint) also needs scene_name")
+    problems += mint_problems(project)
     if project.raw.get("scene") and not project.is_mint:     # the silent-no-op footgun the user hit
         problems.append("[scene] tuning (formation / stats / camera / flags) needs a MINTED scene -- this "
                         "battle.toml has no scene_id+scene_name, so it's a bare-BBG OVERRIDE (map geometry only) "
@@ -292,14 +357,11 @@ def validate_battle(project: BattleProject) -> list[str]:
                         "to mint a tuneable scene, then your stats/camera/flags apply.")
     if project.is_mint:
         sd = project.scene_dir
-        need = [sd / "dbfile0000.raw16.bytes", sd / "btlseq.raw17.bytes"]
-        need += [sd / "eb" / f"{l}.eb.bytes" for l in LANGS]
-        need += [sd / "mes" / f"{l}.mes" for l in LANGS]
-        missing = [str(p.relative_to(project.base_dir)) for p in need if not p.is_file()]
+        missing = [str(p.relative_to(project.base_dir)) for p in project.scene_files if not p.is_file()]
         if missing:
-            problems.append("[battlemap] mint needs forked scene assets (run `battle-import --fork-scene "
-                            "<donor>`); missing: " + ", ".join(missing[:4])
-                            + (" …" if len(missing) > 4 else ""))
+            problems += [] if not files else [
+                "[battlemap] mint needs forked scene assets (run `battle-import --fork-scene <donor>`); missing: "
+                + ", ".join(missing[:4]) + (" …" if len(missing) > 4 else "")]
         elif "scene" in project.raw:                 # tune-the-fight overrides -> validate vs the raw16
             problems += _scene_data.validate_scene(
                 (sd / "dbfile0000.raw16.bytes").read_bytes(), project.raw["scene"])
@@ -360,7 +422,7 @@ def validate_battle(project: BattleProject) -> list[str]:
                     except (ValueError, TypeError, _scene_data.SceneEditError):
                         patched16 = None             # validate_scene above already reported it
                 if patched16 is not None:
-                    lp, lerrs, _lw = _ledger.plan(project.base_dir, sc, raw16=patched16, eb_donor=eb0.read_bytes(),
+                    lp, lerrs, _lw = _ledger.plan(project.beside, sc, raw16=patched16, eb_donor=eb0.read_bytes(),
                                                   eb_composed=composed)
                     problems += lerrs
                     if lp is not None:
@@ -448,6 +510,7 @@ class BattleResult:
     extra_dict_lines: list = field(default_factory=list)   # list[str] -- e.g. a skin mint's 3DModel line
     scene_id: int | None = None    # the MINTED scene id (None = bare override) -- keys this battle's BattlePatch block
     ledger: tuple = ()             # [scene.ledger] summary lines (identity + one per splice), printed by the CLI
+    name: str = ""                 # what a message calls the battle (BattleProject.label)
 
 
 def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> BattleResult:
@@ -462,7 +525,7 @@ def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> 
     dst.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(project.path(project.fbx_rel), dst / f"{bbg}.fbx")
     written.append(dst / f"{bbg}.fbx")
-    for png in sorted(project.base_dir.glob("*.png")):
+    for png in project.map_files[1:]:
         shutil.copyfile(png, dst / png.name)
         written.append(dst / png.name)
 
@@ -493,7 +556,7 @@ def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> 
         if scene_cfg:                                # palette-swap mints (AFTER edits: a body re-skin composes)
             try:
                 raw16, skin_dlines, skin_written, skin_warns = _skinmint.apply_skins(
-                    raw16, scene_cfg, layout, game=game, base_dir=project.base_dir)
+                    raw16, scene_cfg, layout, game=game, base_dir=project.beside)
             except _skinmint.SkinError as ex:
                 raise BattleBuildError(f"[[scene.enemy]] skin: {ex}")
             except (RuntimeError, FileNotFoundError, ValueError) as ex:   # install/model read failures
@@ -520,7 +583,7 @@ def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> 
         if scene_cfg and scene_cfg.get("ledger") is not None:     # the fight ledger: planned against LANGS[0]'s
             from . import ledger as _ledger                       # composition, spliced into every language below
             try:
-                ledger_plan = _ledger.build_plan(project.base_dir, scene_cfg, raw16=raw16,
+                ledger_plan = _ledger.build_plan(project.beside, scene_cfg, raw16=raw16,
                                                  eb_donor=donors[LANGS[0]], eb_composed=composed[LANGS[0]])
             except _ledger.LedgerError as ex:
                 raise BattleBuildError(str(ex))
@@ -612,7 +675,27 @@ def build_battlemap(project: BattleProject, layout: ModLayout, *, game=None) -> 
 
     return BattleResult(bbg=bbg, dict_line=dict_line, battle_patch_lines=bp, warnings=warnings,
                         written=written, lint=lint, extra_dict_lines=skin_dlines,
-                        scene_id=project.scene_id, ledger=ledger_plan.summary if ledger_plan is not None else ())
+                        scene_id=project.scene_id, ledger=ledger_plan.summary if ledger_plan is not None else (),
+                        name=project.label)
+
+
+def tuning_lines(projects) -> tuple:
+    """``(lines, warnings)``: the BattlePatch lines of the battles' ``[[battle_patch]]``, ``[[battle_enemy]]`` and
+    ``[[battle_attack]]`` blocks."""
+    blocks = [[b for p in projects for b in _aslist(p.raw.get(key))] for key in _BATTLE_PATCH_KEYS]
+    if not any(blocks):
+        return [], []
+    try:
+        return _battlepatch.build_lines(*blocks)
+    except _battlepatch.BattlePatchError as ex:
+        raise BattleBuildError(f"battle tuning block: {ex}") from ex
+
+
+def patch_block(project: BattleProject, result: BattleResult) -> tuple:
+    """``(owner, lines, warnings)``: all that one battle puts into a mod's BattlePatch.txt, as a block of its own there
+    (:func:`ff9mapkit.battle.battlepatch.merge_battle_patch`). ``battle-deploy`` replaces the same block."""
+    lines, warnings = tuning_lines([project])
+    return _battlepatch.battle_owner(result.bbg, result.scene_id), [*result.battle_patch_lines, *lines], warnings
 
 
 def _emit_player_data(projects, layout, *, game=None) -> tuple:
@@ -703,17 +786,8 @@ def build_battle_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", 
     # The mod-GLOBAL by-name tuning blocks, aggregated across every battle.toml in this build (the same
     # model build._emit_battle_patch uses for fields). These were read by the field build and NOT by the
     # battle build, so a [[battle_enemy]] in the one doc whose whole subject is a fight was dropped.
-    tune_scene = [b for p in projects for b in _aslist(p.raw.get("battle_patch"))]
-    tune_enemy = [b for p in projects for b in _aslist(p.raw.get("battle_enemy"))]
-    tune_attack = [b for p in projects for b in _aslist(p.raw.get("battle_attack"))]
-    tune_lines: list[str] = []
-    tune_warns: list[str] = []
-    if tune_scene or tune_enemy or tune_attack:
-        try:
-            tune_lines, tune_warns = _battlepatch.build_lines(tune_scene, tune_enemy, tune_attack)
-        except _battlepatch.BattlePatchError as ex:
-            raise BattleBuildError(f"battle tuning block: {ex}") from ex
-        bplines += tune_lines
+    tune_lines, tune_warns = tuning_lines(projects)
+    bplines += tune_lines
 
     live = layout.battle_patch.read_text(encoding="utf-8") if layout.battle_patch.exists() else ""
     merged = live

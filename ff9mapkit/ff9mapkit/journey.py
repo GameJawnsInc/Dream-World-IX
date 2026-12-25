@@ -3768,6 +3768,7 @@ MERGED_DESCRIPTION = "Merged journey (single folder) by ff9mapkit"
 
 #: The files the game reads for ONE room: its background, script, map settings, animations and dialogue.
 _ROOM_FILES = re.compile(r"/(fieldmaps|mapconfigdata|eventanimation|eventbinary/field|text/[^/]+/field)/")
+_BATTLE_FILES = re.compile(r"/(battlemap/(battlescene|battlemodel|battleinfo)|eventbinary/battle|text/[^/]+/battle)/")
 
 
 def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
@@ -3775,8 +3776,8 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
     ``FolderNames`` entry instead of one per campaign). The journey GUARANTEES id / FBG-scene / EVT / text-block
     disjointness across every campaign (the namespace job; the text blocks are the rooms' own ids), so the
     per-field assets union with no clobber: ``StreamingAssets`` (FieldMaps, event scripts, ``<mesid>.mes`` text,
-    mapconfig) is copied from each dist into one tree. A room's file that two dists hold with different contents is
-    refused (:class:`JourneyError`), because one of the two rooms would get the other's. Two tables of the whole game (the
+    mapconfig) is copied from each dist into one tree. A room's or a battle's file that two dists hold with different
+    contents is refused (:class:`JourneyError`), because one of the two would get the other's. Two tables of the whole game (the
     shops of two campaigns) become one with the rows of both. Of a row that both have, and of any other such file, the
     last dist's is used and ``replaced`` names it.
 
@@ -3814,9 +3815,11 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
         first, theirs = copied.get(name.lower(), (None, None))
         data = src.read_bytes()
         if theirs and not name.startswith(".") and theirs.read_bytes() != data:
-            if _ROOM_FILES.search("/" + name.lower()):
-                raise JourneyError(f"{first} and {whose} both ship {name}, and the two differ: in one mod folder a room "
-                                   f"of one would get the other's. Nothing was installed. If no room uses that file any "
+            of = next((w for w, files in (("room", _ROOM_FILES), ("battle", _BATTLE_FILES))
+                       if files.search("/" + name.lower())), None)
+            if of:
+                raise JourneyError(f"{first} and {whose} both ship {name}, and the two differ: in one mod folder a {of} "
+                                   f"of one would get the other's. Nothing was installed. If no {of} uses that file any "
                                    f"more, an earlier build left it: delete their dist folders and deploy again.")
             data, clash = join_tables(theirs.read_bytes(), data, rel.name) or (data, None)
             if clash is None or clash:
@@ -3852,6 +3855,6 @@ def merge_dists(dist_dirs, *, out, folder_name, entry_dist=None) -> dict:
         _stamp.write(out, record)
     n_fields = sum(1 for line in "\n".join(parts.get("DictionaryPatch.txt", [])).splitlines()
                    if line.strip().startswith("FieldScene"))
-    return {"dist": str(out), "dists_merged": len(dirs), "fields": n_fields,
+    return {"dist": str(out), "dists_merged": len(dirs), "fields": n_fields, "battles": _stamp.battles_of(record),
             "patch_files": sorted(parts), "replaced": replaced,
             "battle_lines": sum(c.count("Battle:") for c in parts.get("BattlePatch.txt", []))}

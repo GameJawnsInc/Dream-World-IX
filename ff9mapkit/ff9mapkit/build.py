@@ -13875,21 +13875,25 @@ def _field_name(project) -> str:
     return str((project.raw.get("field") or {}).get("name", "?"))
 
 
+def _blocks_of(projects, key: str) -> list:
+    """Every ``[[key]]`` block of the projects, in turn. A lone ``[key]`` table is one block, as it is for the checks."""
+    out: list = []
+    for p in projects:
+        b = p.raw.get(key) or []
+        out += b if isinstance(b, list) else [b]
+    return out
+
+
 def _emit_battle_data(projects, layout) -> list:
     """Emit the mod-GLOBAL battle-data CSV deltas from every project's ``[[battle_action]]`` / ``[[status]]``
     blocks -> ``Data/Battle/Actions.csv`` / ``StatusData.csv``. These are always-on global data (NOT
-    new-game/entry-restricted), so they aggregate across ALL fields in the build. Reads the base CSVs from the
+    new-game/entry-restricted), so they aggregate across ALL fields and battles in the build. Reads the base CSVs from the
     install (whole-row replacement); raises BuildError if the install can't be read or an entry is invalid."""
-    actions = [a for p in projects for a in p.raw.get("battle_action", [])]
-    statuses = [s for p in projects for s in p.raw.get("status", [])]
-    status_sets = [b for p in projects for b in (p.raw.get("status_set", []) or [])]
-    magic_sword_sets = [b for p in projects for b in (p.raw.get("magic_sword_set", []) or [])]
+    actions, statuses = _blocks_of(projects, "battle_action"), _blocks_of(projects, "status")
+    status_sets, magic_sword_sets = _blocks_of(projects, "status_set"), _blocks_of(projects, "magic_sword_set")
     # [playable.abilities] inline CUSTOM abilities -> NEW Actions.csv rows, MERGED into the same delta as the
     # [[battle_action]] retunes (Actions.csv has one writer -> a minted ability can't clobber a retune, or vice versa).
-    playables = []
-    for p in projects:
-        b = p.raw.get("playable", [])
-        playables += b if isinstance(b, list) else [b]
+    playables = _blocks_of(projects, "playable")
     try:
         _specs = _playable.parse_all(playables)
     except _playable.PlayableError as ex:
@@ -13915,23 +13919,14 @@ def _emit_battle_data(projects, layout) -> list:
 def _emit_character_data(projects, layout) -> list:
     """Emit the mod-GLOBAL player-side balance CSVs from every project's ``[[character]]`` (BaseStats.csv, per-id
     partial delta) / ``[[leveling]]`` (Leveling.csv, WHOLE-FILE 99 rows) blocks. Always-on global data,
-    aggregated across ALL fields. Reads the base CSVs from the install; raises BuildError on a bad entry."""
-    # normalize a single-table [character]/[leveling] (a dict) to a one-element list, matching validate_field --
-    # so a `[character]` typo (vs the array-of-tables `[[character]]`) builds the same one entry the lint sees,
-    # instead of iterating the dict's KEYS into a misleading "must be a table (got str)" error.
-    def _blocks(key):
-        out = []
-        for p in projects:
-            b = p.raw.get(key, [])
-            out += b if isinstance(b, list) else [b]
-        return out
-    characters = _blocks("character")
-    levelings = _blocks("leveling")
-    ability_gems = _blocks("ability_gem")
-    character_params = _blocks("character_param")
-    command_sets = _blocks("command_set")
-    learns = _blocks("learn")
-    playables = _blocks("playable")                     # [[playable]] -- a genuine NEW (13th+) character
+    aggregated across ALL fields and battles. Reads the base CSVs from the install; raises BuildError on a bad entry."""
+    characters = _blocks_of(projects, "character")
+    levelings = _blocks_of(projects, "leveling")
+    ability_gems = _blocks_of(projects, "ability_gem")
+    character_params = _blocks_of(projects, "character_param")
+    command_sets = _blocks_of(projects, "command_set")
+    learns = _blocks_of(projects, "learn")
+    playables = _blocks_of(projects, "playable")        # [[playable]] -- a genuine NEW (13th+) character
     if not (characters or levelings or ability_gems or character_params or command_sets or learns or playables):
         return []
     from .battle import characterdelta as _cdelta
@@ -14100,18 +14095,14 @@ def _emit_bench_flags(projects, layout) -> list:
 
 def _emit_ability_features(projects, layout) -> list:
     """Emit the mod-GLOBAL ``AbilityFeatures.txt`` from every project's ``[[ability_feature]]`` blocks (the
-    no-DLL ability-effect DSL). Always-on global data, aggregated across ALL fields; a PARTIAL file (only the
+    no-DLL ability-effect DSL). Always-on global data, aggregated across ALL fields and battles; a PARTIAL file (only the
     changed abilities) merged per-ability over the base. Raises BuildError on a bad block."""
     from .battle import abilityfeatures as _af
     feats = [b for p in projects for b in _af._as_list(p.raw.get("ability_feature"))]   # tolerate a single [ability_feature] table (dict)
     # + a custom ability's `effect` -> a minted [[ability_feature]] block keyed on its custom AA id (MERGED with the
     # author blocks; one AbilityFeatures.txt writer). parse_all is deterministic, so the id matches the Actions.csv row.
-    playables = []
-    for p in projects:
-        b = p.raw.get("playable", [])
-        playables += b if isinstance(b, list) else [b]
     try:
-        feats = feats + _playable.feature_seeds(_playable.parse_all(playables))
+        feats = feats + _playable.feature_seeds(_playable.parse_all(_blocks_of(projects, "playable")))
     except _playable.PlayableError as ex:
         raise BuildError(str(ex))
     if not feats:
@@ -14685,7 +14676,8 @@ def _dictionary_lines(results, extra_directives=()) -> list:
     mesID via field/<block>.mes). Base blocks (e.g. the default 1073) are already in MesDB and ship no line. This
     is what lets every room have a block of its own (default_text_block; in a journey campaign._own_text_blocks).
     ``extra_directives`` are mod-global directive lines (e.g. ``[[playable]]`` ->
-    ``CharacterDefaultName <id> <SYM> <name>``) that ride the same drop-in DictionaryPatch."""
+    ``CharacterDefaultName <id> <SYM> <name>``) that ride the same drop-in DictionaryPatch. A line that is there already
+    is not written again."""
     mes_reg = sorted({r.text_block for r in results if getattr(r, "register_text_block", False)})
     field_lines: list[str] = []
     mint_lines: list[str] = []
@@ -14696,13 +14688,14 @@ def _dictionary_lines(results, extra_directives=()) -> list:
         for ml in getattr(r, "mint_lines", []) or []:   # [[mint]] -> `3DModel <id> <name>` (dedup across members)
             if ml not in mint_lines:
                 mint_lines.append(ml)
-    return [f"MessageFile {b} MES_DWIX_{b}" for b in mes_reg] + mint_lines + list(extra_directives) + field_lines
+    directives = list(dict.fromkeys([*mint_lines, *extra_directives]))
+    return [f"MessageFile {b} MES_DWIX_{b}" for b in mes_reg] + directives + field_lines
 
 
 def _foreign_registrations(dict_patch, new_lines, own=()) -> list:
-    """``FieldScene`` ids an EXISTING DictionaryPatch registers that ``new_lines`` does not -- i.e. the
-    fields a wholesale rewrite of that file would unregister. Empty for a fresh/absent file, and empty
-    when the build is a superset (a re-build of the same set, or of more). ``own`` = field ids that are
+    """``FieldScene`` and ``BattleScene`` ids an EXISTING DictionaryPatch registers that ``new_lines`` does not -- i.e. the
+    fields and battles a wholesale rewrite of that file would unregister. Empty for a fresh/absent file, and empty
+    when the build is a superset (a re-build of the same set, or of more). ``own`` = ``(kind, id)`` of those that are
     this build's own to drop."""
     try:
         old = dict_patch.read_text(encoding="utf-8-sig").splitlines()   # -sig: a Notepad BOM must not hide line 1
@@ -14723,7 +14716,7 @@ def _foreign_registrations(dict_patch, new_lines, own=()) -> list:
                 out[("BattleScene", p[1])] = p[2]        # BattleScene <id> <NAME> <BBG>
         return out
 
-    keep = {*ids(new_lines), *(("FieldScene", str(i)) for i in own)}
+    keep = {*ids(new_lines), *((kind, str(i)) for kind, i in own)}
     return [f"{i} ({n})" if k == "FieldScene" else f"{k} {i} ({n})"
             for (k, i), n in sorted(ids(old).items()) if (k, i) not in keep]
 
@@ -14785,6 +14778,43 @@ def _foreign_donor_lines(fork_donor_patch, new_lines) -> list:
     return keep
 
 
+def _build_battles(battles, layout: ModLayout, rooms) -> list:
+    """Build a campaign's battles into the mod of its rooms: their :class:`ff9mapkit.battle.build.BattleResult`."""
+    from .battle.build import BattleBuildError, build_battlemap
+    out = []
+    for b in battles:
+        try:
+            out.append(build_battlemap(b, layout))
+        except BattleBuildError as ex:
+            raise BuildError(f"battle {b.label}: {ex}") from ex
+    return out
+
+
+def _stamp_battles(results, layout: ModLayout) -> list:
+    """What the record of a build says of its battles: what they are registered as, and their files."""
+    return [{"id": r.scene_id, "name": r.name, "bbg": r.bbg,
+             "files": sorted({f.relative_to(layout.root).as_posix() for f in r.written})} for r in results]
+
+
+def _remove_leftover_battles(layout: ModLayout, last: "dict | None", now, registered) -> None:
+    """:func:`_remove_leftovers` for the battles: the files that the last build made for them and this one did not. A model
+    that a battle was skinned with stays where something else in this build (``registered``, its lines) goes on using it."""
+    from .dictpatch import mint_model_ids
+    models = mint_model_ids(registered)
+    from .stamp import battles_of
+    keep = {f for b in now for f in b["files"]}
+    for b in battles_of(last):
+        for rel in b.get("files", []):
+            f = layout.root / rel
+            if rel in keep or f.parent.name in models or layout.root not in f.resolve().parents:
+                continue
+            f.unlink(missing_ok=True)
+            for d in f.parents:                          # ... and the folders that are empty now
+                if d == layout.root or not d.is_dir() or any(d.iterdir()):
+                    break
+                d.rmdir()
+
+
 def _remove_leftovers(layout: ModLayout, last: "dict | None", projects) -> None:
     """Delete the files that the LAST build of this folder (``last``, its stamp) made for a room or a dialogue block
     this one no longer has. The game finds a room's files by NAME and its dialogue by number, registered or not: a room
@@ -14806,9 +14836,10 @@ def _remove_leftovers(layout: ModLayout, last: "dict | None", projects) -> None:
 
 def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", description="",
               langs=LANGS, entry_project=None, preserve_existing=False,
-              allow_reflow=False, stamp_source=None, stamp_context="standalone") -> dict:
+              allow_reflow=False, battles=(), stamp_source=None, stamp_context="standalone") -> dict:
     """Build one or more fields into a mod at ``out_root``; write the registration files. ``entry_project``
     (a campaign's entry member) makes the mod-global new-game-state lint precise -- see :func:`_emit_start_state`.
+    ``battles`` (:class:`ff9mapkit.battle.build.BattleProject`) are built into the same mod: a campaign's own.
 
     ``preserve_existing`` keeps registrations already in ``out_root``'s DictionaryPatch that this build
     does not emit -- for INSTALLING into a shipping mod folder that holds other fields. Without it, a
@@ -14833,6 +14864,10 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     if _dup_ids:
         raise BuildError(f"two campaign members share the field id(s) {_dup_ids} -- their DictionaryPatch "
                          f"registration would clobber. Give each a distinct id.")
+    if battles:
+        from .campaignbattles import clashes
+        if wrong := clashes([(b.label, b) for b in battles], [(p.id, p.name) for p in projects]):
+            raise BuildError("\n".join(wrong))
     # THE STAMP DIFF, BEFORE A SINGLE BYTE IS WRITTEN. A member's flag window is derived from its POSITION
     # and recorded nowhere, so it slides silently on a delete/reorder/flags_per_field change; the bits are
     # save-persistent. Computing the stamp here (it is pure over `projects`) means a build that would move
@@ -14845,6 +14880,7 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     _assign_suffix_offsets(projects)                    # disjoint on_entry/logic_add txid windows on shared blocks
     results = [build_field(p, layout, langs=langs) for p in projects]
     _write_field_mes(results, layout, langs)            # shared-text_block-safe .mes (was per-member in build_field)
+    fights = _build_battles(battles, layout, projects)
 
     # [[playable]] -> mod-global CharacterDefaultName directive lines (the 13th+ character's menu/battle name,
     # per language). Aggregated across members (a duplicate id is caught here); parse errors fail the build.
@@ -14882,15 +14918,18 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     # installing one field INTO a shipping folder; without it a net loss is refused, not silently done.
     # In the build folder of a campaign, what its last build registered is the campaign's own: a room that is
     # gone by now was taken out of it, and refusing would leave no way to build it again.
-    _own = ({m.get("id") for m in (_last_stamp or {}).get("members", [])}
+    _own = ({*(("FieldScene", m.get("id")) for m in _stamp.rows_of(_last_stamp)),
+             *(("BattleScene", b.get("id")) for b in _stamp.battles_of(_last_stamp))}
             if stamp_source and Path(stamp_source).resolve().parent in layout.root.parents else ())
-    _new = _dictionary_lines(results, charname_lines + status_icon_lines)
+    item_warns, weapon_mint_lines = _emit_item_data(projects, layout)     # (a weapon's own model has a line to register, too)
+    _battle_lines = [ln for r in fights for ln in ([r.dict_line] if r.dict_line else []) + r.extra_dict_lines]
+    _new = _dictionary_lines(results, [*charname_lines, *status_icon_lines, *weapon_mint_lines, *_battle_lines])
     _lost = _foreign_registrations(layout.dictionary_patch, _new, _own)
     if _lost and preserve_existing:
         _new = _merge_foreign_registrations(layout.dictionary_patch, _new)
     elif _lost:
         raise BuildError(
-            f"refusing to overwrite {layout.dictionary_patch}: it registers {len(_lost)} field(s) this "
+            f"refusing to overwrite {layout.dictionary_patch}: it registers {len(_lost)} field(s) or battle(s) this "
             f"build does not emit -- {', '.join(_lost[:4])}{' ...' if len(_lost) > 4 else ''}. A `build` "
             f"writes a WHOLE mod, so it would unregister them (their files would stay on disk, and the "
             f"engine would black-screen on them). Pass --preserve-existing to install alongside them, "
@@ -14921,8 +14960,17 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     tune_lines, bp_warnings = _emit_battle_patch(projects)
     bp_warnings = list(bp_warnings) + bgm_conflicts
     bp_lines += tune_lines
-    if bp_lines:
-        layout.battle_patch.write_text("\n".join(bp_lines) + "\n", encoding="utf-8", newline="\n")
+    bp_text = "\n".join(bp_lines) + "\n" if bp_lines else ""
+    for b, r in zip(battles, fights):                   # each battle's lines in a block of its own, which
+        from .battle import battlepatch as _bp, build as _battle      # `battle-deploy` finds again and replaces
+        try:
+            owner, lines, warns = _battle.patch_block(b, r)
+        except _battle.BattleBuildError as ex:
+            raise BuildError(f"battle {b.label}: {ex}") from ex
+        bp_text = _bp.merge_battle_patch(bp_text, lines, owner)
+        bp_warnings += [f"battle {b.label}: {w}" for w in (*r.warnings, *warns)]
+    if bp_text:
+        layout.battle_patch.write_text(bp_text, encoding="utf-8", newline="\n")
     elif layout.battle_patch.exists() and not preserve_existing:
         # OWN this file the way we own DictionaryPatch. build writes a WHOLE mod but never cleans out_root
         # (the only rmtree is scripts_dir), so a bare `if bp_lines:` left the PREVIOUS build's BattlePatch
@@ -14966,15 +15014,14 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     start_warnings += _emit_synthesis(projects, layout)
     start_warnings += _emit_folklore(projects, layout)
     start_warnings += _emit_journal_patch(layout)
-    item_warns, weapon_mint_lines = _emit_item_data(projects, layout)
     start_warnings += item_warns
-    start_warnings += _emit_battle_data(projects, layout)
-    start_warnings += _emit_character_data(projects, layout)
+    start_warnings += _emit_battle_data([*projects, *battles], layout)       # (these three tables are one file each for
+    start_warnings += _emit_character_data([*projects, *battles], layout)    # the whole mod, and a battle can tune them too)
     start_warnings += _emit_portraits(projects, layout)
     start_warnings += _emit_item_equip_patch(projects, layout)
     start_warnings += _emit_bench_flags(projects, layout)
     start_warnings += _emit_rename_screen(projects, layout)
-    start_warnings += _emit_ability_features(projects, layout)
+    start_warnings += _emit_ability_features([*projects, *battles], layout)
     start_warnings += _emit_scripts(projects, layout, mod_name)
     start_warnings += bp_warnings
     start_warnings += text_warnings
@@ -15004,8 +15051,10 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
         "</Mod>\n",
         encoding="utf-8", newline="\n")
 
+    _made = _stamp_battles(fights, layout)
     if not preserve_existing:                           # (a shipping folder holds other builds' rooms too)
         _remove_leftovers(layout, _last_stamp, projects)
+        _remove_leftover_battles(layout, _last_stamp, _made, _new)
 
     # LAST, so the stamp only ever describes a build that actually completed: an exception above leaves the
     # PREVIOUS stamp in place, and the next run diffs against the last good build rather than a phantom.
@@ -15013,10 +15062,12 @@ def build_mod(projects, out_root, *, mod_name="FF9CustomMap", author="", descrip
     # derivable BEFORE the build (that is what lets the diff refuse one), but hashes can only exist after
     # the bytes do. This is what makes `ff9mapkit verify-build` able to answer "is what is installed still
     # what the build produced", which the resolution table alone cannot.
-    _new_stamp = _stamp.finalize(_new_stamp, layout.root)
+    _new_stamp = _stamp.finalize({**_new_stamp, **({"battles": _made} if _made else {})}, layout.root)
     _stamp.write(layout.root, _new_stamp)
 
     return {"root": str(layout.root), "fields": [r.fbg for r in results],
+            # the battles built with the rooms: [{"id", "name", "bbg", "files"}], as the record has them
+            "battles": _made,
             "stamp": _new_stamp, "stamp_diff": _stamp_diff,
             "dictionary": [r.dict_line for r in results],
             # `MessageFile <block> MES_DWIX_<block>` for every CUSTOM (non-real) mesID this build registers.

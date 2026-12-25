@@ -1,4 +1,5 @@
-"""THE list of member ``field.toml`` keys that hold a field id THIS campaign owns.
+"""THE list of member ``field.toml`` keys that hold a field id THIS campaign owns (and, below it, of those that hold the
+number of a battle: :data:`BATTLE_SITES`).
 
 Two things need this list and they were maintained separately, which is exactly how they drifted:
 :mod:`ff9mapkit.reid` REWRITES these keys when a campaign moves band, and
@@ -72,6 +73,20 @@ WAY_NAMES = {
 }
 _GATES = ("requires_flag", "requires_flag_clear", "requires_scenario")
 
+# Where a room names a battle, and whether that STARTS the battle: the game looks the number up when the fight loads, and
+# one that no mod registers breaks off there. The other places only say something about a battle, and a number that the game
+# does not have does nothing there. A value is a number, the name of one of the game's own scenes ("BSC_CA_E013"), or a list
+# of these. A forked room's script names the real game's, which are all there.
+BATTLE_SITES = {
+    (("encounter",), "scene"): True,
+    (("encounter",), "scenes"): True,
+    (("cutscene", "steps"), "battle"): True,
+    (("behavior", "unit", "branch", "do"), "battle"): True,
+    (("siege",), "loss_battle"): True,
+    (("battle_bgm",), "scene"): False,
+    (("battle_patch",), "scene"): False,
+}
+
 # `[field] id` is the member's IDENTITY, not a destination: (e3) compares it to the manifest directly,
 # and a door check would read it as a self-loop.
 _IDENTITY = (("field",), "id")
@@ -133,6 +148,29 @@ def dest_ids(raw) -> list:
     """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id, is it a way out)``: False for the
     :data:`NOT_A_WAY` sites, which must name a real room like any other but lead nobody through a door."""
     return [(label, dest, site not in NOT_A_WAY) for label, site, dest, _row, _above in _destinations(raw)]
+
+
+class Named(NamedTuple):
+    """A battle that a room names."""
+    where: str                   # "[encounter] scene"
+    scene: int
+    starts: bool                 # the room can start it there
+
+
+def battles(raw) -> list:
+    """Every :class:`Named` battle in a room's tables. A value that is no number and no name is the room's own check's to
+    report."""
+    from . import catalog
+    out = []
+    for (path, key), starts in BATTLE_SITES.items():
+        for label, row, _above in _tables(raw, path):
+            said = row.get(key)
+            for v in said if isinstance(said, list) else [] if said is None else [said]:
+                try:
+                    out.append(Named(f"{label} {key}", catalog.resolve_scene(v), starts))
+                except ValueError:
+                    continue
+    return out
 
 
 class Way(NamedTuple):

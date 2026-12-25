@@ -26,7 +26,7 @@ KEY = "format"
 CURRENT = {
     "field": 1,       # <x>.field.toml
     "scene": 1,       # <x>.scene.toml, written by the Blender add-on
-    "campaign": 2,    # campaign.toml. 2: a row can say its room's story flags (flags = N)
+    "campaign": 2,    # campaign.toml. 2: a row can say its room's story flags (flags = N), and [[battle]] rows
     "journeys": 2,    # journeys.toml. 2: a row can say its story's number in a save (save = N)
     "story": 1,       # story.toml
     "battle": 1,      # battle.toml
