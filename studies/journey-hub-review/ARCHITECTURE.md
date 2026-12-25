@@ -4,7 +4,7 @@ A third look, written 2026-12-25 at `17d34595f`. [REVIEW.md](REVIEW.md) went ove
 the design holds when a hub grows, is released and meets other people's mods.
 
 **Status: parts 1 to 4 are built, tested without the game and not played yet.** Each of them describes the kit as it was,
-and ends with what it does now. Open are parts 5 to 7, and what part 3 says at its end about songs and models.
+and ends with what it does now. Open are parts 5 to 7.
 
 **How it was checked.** *(ran)* means built with the kit's own code and played by the test suite's stand-in for the game;
 the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it, for files as they were
@@ -17,7 +17,7 @@ and for files as the kit writes them now. *(read)* means read in the code only. 
 2. **What a save remembers goes by places in a file.** Add a room or a story, and older saves mix up what was done. A hub
    that grows gets stuck after about 25 additions, with most of the numbers unused. *Fixed: the numbers are written down.*
 3. **A story only knows its rooms.** A boss of its own is not installed, is not in the zip for players, and nothing says so.
-   *Fixed. Songs and models have a gap too, which is still open.*
+   *Fixed, and so is a gap in the numbers of songs and models.*
 4. **Two hubs in one game get in each other's way**, because every new hub starts from the same numbers. *Fixed.*
 5. **The hub is one room with one menu.** It can't lock a story until another is finished, have a second room, or offer the
    original game.
@@ -188,6 +188,26 @@ are built into its campaign, so they do travel. But:
 **Proposal:** a song gets the id of its room, which is unique already and never moves. The lists of songs are joined wherever
 mods are, and the checks compare the numbers of models as they do those of battles.
 
+**Now:** just that *(ran: `songs`)*.
+
+- **Both stories play their own songs**, in one mod folder and in two. A deploy writes the songs of all mods into the list that
+  the game reads, and into the kit's other lists, so that none is missing when the top folder goes. It only adds rows.
+- **Three builds have two songs.** What older builds left is taken out, unless a room of the mod plays it.
+- **Two different models with one number or one name are an error**, and the same model twice is none. A deploy compares with the
+  other mods in the list as well.
+- **A song that a room asks for and that nothing brings is named** by the checks, the deploys and `pack`. A deploy says which
+  song, put into the folder by hand, it takes out.
+
+By the engine's code (Memoria v2026.11.09): a song's number is a signed 16-bit operand (`EventEngine.getv2`), so every field id
+is one. One number twice in a list ends the reading of all lists with an exception (`SoundMetaData.IndexingSoundData`), which is
+why lists are joined and never put one behind the other. A model's files are found by its name (`ModelFactory.GetGEOID`). *(read)*
+
+A second branch had solved the songs of a journey with one shared count from 1000 up (`claude/laughing-cerf-nzas4f`). There a
+song's number depends on what was built before it, and two campaigns that are deployed one by one still meet. This replaces it.
+
+Left: undoing a deploy brings the whole folder back as it was. If the game reads its list, songs that other mods got into it
+later are gone until one of them is deployed again.
+
 ## 4. Two hubs in one game
 
 Everybody's first hub is field 4600, its stories' flags start at 8712 and its dialogue at 20000.
@@ -278,7 +298,7 @@ That part waits for the [test room](../own-things/README.md).
 1. **The wipe** (part 1). *Done.*
 2. **Numbers written down** (parts 2 and 4), before anything is released. *Done.*
 3. **Battles that belong to a story** (part 3). *Done.*
-4. **Songs and models** (the end of part 3), which is small.
+4. **Songs and models** (the end of part 3). *Done.*
 5. **One command that plays the hub in the game.** Nothing of the hub has been proven there yet. The
    [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) can start a New Game, walk, talk, pick menu rows, read flags, and
    start a fight to see who is in the party. It could play the hub and the test room on your computer and write a report.

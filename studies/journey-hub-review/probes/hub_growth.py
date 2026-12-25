@@ -404,41 +404,56 @@ def battle(root: Path) -> None:
 
 
 def songs(root: Path) -> None:
-    """Two campaigns, each with a song of its own in both rooms and a model of its own in the first. What do the rooms play and
-    show once both are in one mod folder?"""
-    music, boat = '\n[music]\nfile = "theme.ogg"\n', '\n[[mint]]\nid = 6200\nname = "GEO_ACC_F0_{}"\nfbx = "boat.fbx"\n'
+    """Two campaigns, each with a song of its own in both rooms and a model of its own in the first, whose author typed the same
+    number for it. What do the rooms play and show once both are in the game, in one mod folder and in two?"""
+    music, boat = '\n[music]\nfile = "theme.ogg"\n', '\n[[mint]]\nid = {}\nname = "GEO_ACC_F0_{}"\nfbx = "boat.fbx"\n'
     names = ("lamp", "rain")
-    path = hub(root, [(n, 2) for n in names], start=6000, step=40,
-               extra={f"{n.upper()}_{k}": music + ("" if k else boat.format(n.upper())) for n in names for k in (0, 1)})
-    _camera(root)
+
+    def make(at: Path, second: int) -> Path:
+        path = hub(at, [(n, 2) for n in names], start=6000, step=40,
+                   extra={f"{n.upper()}_{k}": music + ("" if k else boat.format(m, n.upper()))
+                          for n, m in zip(names, (6200, second)) for k in (0, 1)})
+        _camera(at)
+        for n in names:
+            for k in (0, 1):
+                room = f"{n.upper()}_{k}"
+                (at / n / room / "theme.ogg").write_text(f"the song of {room}", encoding="utf-8")
+                (at / n / room / "boat.fbx").write_text(f"the boat of {room}", encoding="utf-8")
+        return path
 
     def copy_song(src, dest, **_kw):
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
 
-    def has(mod: Path) -> str:
-        return ", ".join(f"{f.stem.removeprefix('custom')}: {f.read_text(encoding='utf-8')}"
-                         for f in (*sorted(mod.rglob("custom*.ogg")), *mod.rglob("6200.fbx")))
+    def has(mod: Path, mods=()) -> str:
+        """The songs of the list in ``mod``, with what the first of ``mods`` that has the file plays, and its models."""
+        rows = [(e["id"], next((f.read_text(encoding="utf-8") for m in (mods or [mod])
+                                if (f := m / sound.override_rel_path(e["resource_id"])).is_file()), "silence"))
+                for e in sound.songs_at(mod)]
+        return ", ".join(f"{n}: {said}" for n, said in rows + [(f.stem, f.read_text(encoding="utf-8"))
+                                                                for f in sorted(mod.rglob("6*.fbx"))])
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(sound, "read_manifest", lambda *a, **k: [{"id": 9, "resource_id": "Sounds01/BGM_/music009",
                                                                  "type": "Music"}])
         patch.setattr(sound, "encode_ogg", copy_song)
         patch.setattr(sound, "ini_volume", lambda *a, **k: 100)
+        errors, warnings = journey.lint_manifest(journey.load_journeys(make(root / "same", 6200)), rooms=True)
+        print("Both models have the number 6200. lint-journey:",
+              [w[:110] + "…" for w in errors + warnings if "song" in w or "6200" in w] or "not a word")
+        path = make(root / "apart", 6300)
         for n in names:
-            for k in (0, 1):
-                room = f"{n.upper()}_{k}"
-                (root / n / room / "theme.ogg").write_text(f"the song of {room}", encoding="utf-8")
-                (root / n / room / "boat.fbx").write_text(f"the boat of {room}", encoding="utf-8")
-            campaign.build_campaign(root / n / "campaign.toml")
-            print(f"{n} alone has {has(root / n / 'dist')}")
-        errors, warnings = journey.lint_manifest(journey.load_journeys(path), rooms=True)
-        print("lint-journey:", [w for w in errors + warnings if "song" in w or "6200" in w] or "not a word")
-        journey.merge_dists([root / n / "dist" for n in names], out=root / "both", folder_name="FF9CustomMap-both")
+            campaign.build_campaign(path.parent / n / "campaign.toml")
+            print(f"{n} alone has {has(path.parent / n / 'dist')}")
+        journey.merge_dists([path.parent / n / "dist" for n in names], out=root / "both", folder_name="FF9CustomMap-both")
         print(f"both in one folder have {has(root / 'both')}")
-        held = []
+        game, held = made_up_game(root / "game"), []
+        install(path, game)
+        order = [game / f for f in parse_folder_names((game / "Memoria.ini").read_text(encoding="utf-8"))]
+        top = next(m for m in order if sound.manifest_override_path(m).is_file())
+        print(f"in folders of their own the game reads the list of {top.name}: {has(top, order)}")
         for _again in range(3):
-            held.append(len(list((root / "lamp" / "dist").rglob("custom*.ogg"))))
-            campaign.build_campaign(root / "lamp" / "campaign.toml")
+            held.append(len(list((path.parent / "lamp" / "dist").rglob("*.ogg"))))
+            campaign.build_campaign(path.parent / "lamp" / "campaign.toml")
         print(f"lamp built once, twice, three times holds {held} songs")
 
 
