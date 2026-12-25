@@ -1,6 +1,6 @@
 # Journeys, campaigns, fields and the hub: review and proposals
 
-**Status:** written 2026-12-24, at `513e44fe`. The bugs (A1 to A7, B1 and C1 to C5) have since been fixed; the table below
+**Status:** written 2026-12-24, at `513e44fe`. A1 to A7, B1, C1 to C5 and C9 have since been fixed; the table below
 says how. Then the owner chose the hub as a home, and steps 3 to 5 of [§8](#8-order-of-work) were built;
 [§9](#9-your-call) says what came out differently from the proposal. The first real hub, over Highgale Heights and Black
 Lantern Village, is [`studies/story-hub`](../story-hub/README.md). All of it is tested without the game, and none of it has
@@ -20,6 +20,7 @@ before all that.
 | C3 | `lint-campaign`, `lint-journey` and the app's Check look at every room as its build does | `12664607` |
 | C4 | the New Game line reads the entry the game uses, in whichever folder it is, and `newgame` replaces it there | `cf3cb6aa` |
 | C5 | the app calls a fork a fork, and your own rooms your own | `4712ee89` |
+| C9 | every deploy of a room, a battle, a campaign or a journey puts its mod folder into the game's mod list, and its undo takes it out again | `b691c857` |
 | N1 | a room that is checked or deployed by itself is the one that its campaign builds, and goes into the folder that the game shows it from | `82e71a80` |
 
 **How each finding was checked** (the tag at its end):
@@ -100,7 +101,7 @@ room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-h
 | B2, B3 | done: §8, steps 3 and 4 | |
 | C6, C7 | mostly done: a story's start is on its card, and tutorial S8 reaches the hub. *New journey…* still asks for the hub's name, id and art first | no |
 | C8 | half done: the app changes a story's start and opens the hub's room. It cannot rename, remove or reorder a room, reorder stories, or change which campaigns make up one. By hand that is safe: the build refuses what would break a save | yes |
-| C9 | open: a deploy prints the lines for `Memoria.ini` and writes nothing. The writer that co-op has would do (`coop.mod_order_updates`) | yes, small |
+| C9 | done: `modlist.py`, for every deploy of a room, a battle, a campaign or a journey. The commands for the world map, summons and models still only say what to do | no |
 | C10 | half done: `docs/JOURNEYS.md` is new, `docs/CAMPAIGN_IMPORT.md` still opens with 85 lines of build status | small |
 | B5 | a way round: deploy with *Single mod folder*, then *Package (zip)…* (tutorial S8) | no |
 | B4 | open, and needs a patch: a list at New Game of the stories of every installed mod | later |
@@ -118,7 +119,7 @@ room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-h
 
 1. N1: done.
 2. The set of things for each story: play the test room, then build it into the hub.
-3. C9, then C8.
+3. C9: done. C8 is next.
 4. Slices that go on where they were left, and *Play from here*.
 5. B4, with the next engine patch.
 
