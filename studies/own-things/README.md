@@ -16,6 +16,16 @@ player's own things back later. It is a test and not a part of the kit or of the
 
 ## Play it
 
+The computer can do it: this puts the room into the game, starts the game twice and writes a report
+([more about it](../story-hub/README.md#let-the-computer-play-it)). It only has what a New Game has, so playing it by hand with
+a late save still tests more.
+
+```bash
+py studies/story-hub/play_hub.py --deploy --only things
+```
+
+By hand:
+
 1. Run this from the repository's root, then restart the game. In a new worktree, first run
    `py -m ff9mapkit extract-templates` in `ff9mapkit/`.
 

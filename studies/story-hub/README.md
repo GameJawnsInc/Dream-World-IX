@@ -4,15 +4,44 @@ One room that two stories start from and lead back to: [Highgale Heights](../aer
 [Black Lantern Village](../village-cave-campaign/README.md). One save holds both. The player picks a story with Stiltzkin,
 goes home from a save point, and goes on with either story later.
 
-**Status:** built, and played through without the game. Nobody has seen it in the game yet.
+**Status:** built, and played through without the game. Nobody has seen it in the game yet. One command plays it there and
+writes a report ([below](#let-the-computer-play-it)). It has not been run with the game either.
 
 | File | What it says |
 |---|---|
 | [`../journeys.toml`](../journeys.toml) | which stories there are, and which room is the hub |
 | [`story_hub.field.toml`](story_hub.field.toml) | the hub's room, field 4650. For now it borrows the picture of Mognet Central |
 | `[journey]` in [Highgale's](../aerie-campaign/campaign.toml) and [the Village's](../village-cave-campaign/campaign.toml) `campaign.toml` | how each story starts: the text before it, and the party |
+| [`play_hub.py`](play_hub.py), [`hubplayer.py`](hubplayer.py) | the command that plays the hub in the game, and what it plays with |
 
 How it works, and what else can stand in these files: [JOURNEYS.md](../../ff9mapkit/docs/JOURNEYS.md).
+
+## Let the computer play it
+
+Close the game and its launcher, then run this from the repository's root. It takes about twenty minutes. In a new worktree,
+run `py -m ff9mapkit extract-templates` in `ff9mapkit/` first.
+
+```bash
+py studies/story-hub/play_hub.py --deploy
+```
+
+It puts the hub into the game as described under [Put it into the game](#put-it-into-the-game), and the
+[test room](../own-things/README.md) into `FF9CustomMap`. Then it starts the game three times and goes through
+[the list below](#what-to-try-in-this-order), and through the test room. Your own saves are not touched. At the end it opens a
+report: what was right, what was wrong, and a few pictures with a question each, because it can't judge how things look. The
+same as text is in `report.txt`, to paste into a chat.
+
+| Option | What it does |
+|---|---|
+| *(none)* | plays what is in the game already |
+| `--deploy` | puts the hub and the test room into the game first |
+| `--only hub`, `--only things` | plays only the hub, or only the test room |
+
+A part that goes wrong does not end the test: the next one starts again from the hub. It needs the kit's own engine with the
+[test harness](../../ff9mapkit/docs/TEST_HARNESS.md) in it.
+
+What it leaves to you: saving at a moogle by hand (it loads the save that the game makes by itself), any battle, and the rooms
+that are not on its way.
 
 ## Put it into the game
 

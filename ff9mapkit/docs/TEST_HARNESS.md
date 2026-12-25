@@ -597,6 +597,9 @@ Artifacts land in `.harness-runs/<stamp>-<label>/`: `report.json`, `events.jsonl
 `state-final.json`, **both** exception logs (`Memoria.log` and Unity's `output_log.txt` — see
 [Engine exceptions live in two logs](#engine-exceptions-live-in-two-logs)), and every `shots/*.png`.
 
+A test that needs the game started more than once, to load what it saved, opens its own `Session` for each start.
+`studies/story-hub/play_hub.py` is one: it plays a hub and its stories in three starts and writes a report for a person.
+
 ### Options
 
 | Option | Does |

@@ -65,7 +65,7 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
   flags, and a save has one set of them.
 - The save record is `ff9mapkit/home.py`; `tests/_playthrough.py` plays whole hubs without the game. In
-  the game it is NOT proven yet.
+  the game it is NOT proven yet: `py studies/story-hub/play_hub.py --deploy` plays the owner's hub there and writes a report.
 - **The older form still works:** a row with an `entry` (select -> seed -> warp, from the start each time)
   under a generated hub (`gen-hub`). `convert-journey` turns one into the above.
 

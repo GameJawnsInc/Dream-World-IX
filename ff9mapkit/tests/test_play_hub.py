@@ -1,0 +1,289 @@
+"""The hub test (studies/story-hub/play_hub.py) on a stand-in for the game that plays the hub's real scripts (_hubgame.py).
+
+It has to say RIGHT of a hub that works, and to find each way in which one could be wrong."""
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from ff9mapkit import abilities, build, campaign, journey
+
+from ._playthrough import stand_in
+from .test_home_hub import cam, guide
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [p for p in (str(REPO / "tools"), str(REPO / "studies" / "story-hub")) if p not in sys.path]
+
+from ._hubgame import HubGame, lived                                                                      # noqa: E402
+import hubplayer                                                                                   # noqa: E402
+import play_hub                                                                                    # noqa: E402
+from harness import Session                                                                        # noqa: E402
+
+HUB = 4650
+ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603}
+KNOWN = {4: ("Lancer", "Reis's Wind"), 3: ("Minus Strike", "Cover")}
+ALL = [part for start in play_hub.starts_of("") for part in start]
+
+
+@pytest.fixture(scope="module")
+def game(tmp_path_factory):
+    """A game folder with the hub, the rooms on the way and a register of them, built from the projects' real files."""
+    mp, root = pytest.MonkeyPatch(), tmp_path_factory.mktemp("game")
+    stand_in(mp)
+    pools = {who: [abilities.Ability(k, 100 + 10 * who + k, "", "SA", 1, n) for k, n in enumerate(names)]
+             for who, names in KNOWN.items()}
+    mp.setattr(abilities, "_POOL_CACHE", {n: pools.get(n, False) for n in abilities.PRESET_NAMES})
+    mp.setattr(abilities, "_GLOBAL_NAMES", None)
+    whole = build.build_mod
+    mp.setattr(build, "build_mod", lambda projects, out, **kw: whole([p for p in projects if p.id in ON_THE_WAY], out, **kw))
+    manifest = journey.load_journeys(play_hub.JOURNEYS)
+    mods = []
+    for n, step in enumerate(journey.build_deploy_plan(manifest).campaign_steps):
+        mods.append(root / f"FF9CustomMap-{n}")
+        campaign.build_campaign(step.campaign_path, out=mods[-1], flag_base=step.flag_base, own_text_blocks=True,
+                                joined=step.joined)
+    room = root / "story-hub"
+    room.mkdir()
+    shutil.copy(play_hub.STUDIES / "story-hub" / "story_hub.field.toml", room)
+    (room / "camera.bgx").write_text(cam.format_bgx_camera(guide.make_camera(45.0, 4500.0, fov_x_deg=42.2)), encoding="utf-8")
+    mods.append(root / "FF9CustomMap-hub")
+    build.build_mod([build.FieldProject.load(room / "story_hub.field.toml", home=journey.home_of(manifest).place(None, HUB))],
+                    mods[-1], mod_name="hub")
+    things = root / "FF9CustomMap"                                   # the test room: its menu is the stand-in's own
+    shutil.copytree(mods[-1], things)
+    for p in things.rglob("*STORY_HUB*.eb.bytes"):
+        p.rename(p.with_name(p.name.replace("STORY_HUB", "OWNTHINGS")))
+    (things / "DictionaryPatch.txt").write_text("FieldScene 31070 11 OWNTHINGS OWNTHINGS 31070\n", encoding="utf-8")
+    (root / "x64").mkdir()
+    (root / "x64" / "FF9.exe").write_bytes(b"MZ")
+    names = ", ".join(f'"{m.name}"' for m in [*mods, things])
+    (root / "Memoria.ini").write_text(f"[Mod]\nFolderNames = {names}\n[SaveFile]\nDisableAutoSave = 0\n", encoding="utf-8")
+    yield root, mods
+    mp.undo()
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    """The waits that are for a real game's sake."""
+    monkeypatch.setattr(play_hub, "FILM_S", 3.0)
+    monkeypatch.setattr(sys.modules["harness.session"], "TITLE_SETTLE", 0.0)
+    monkeypatch.setattr(play_hub, "TITLE_S", 0.0)
+    monkeypatch.setattr(hubplayer, "SETTLE_S", 0.25)
+    monkeypatch.setattr(hubplayer, "LOAD_S", 6.0)
+
+
+#: both stories begun, and the player at home: Highgale stands in the Cloister, by the door from the lift
+BEGUN = [("enter", HUB, 0), ("talk", "Highgale Heights", "Begin"), ("watch",), ("enter", 31701, 1), ("watch",),
+         ("enter", HUB, 0), ("talk", "Black Lantern Village", "Begin"), ("enter", 31603, 1), ("enter", HUB, 0)]
+
+
+def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only=""):
+    """Play those parts (all of them if none is named) and return the report. ``begun`` = what has been played before."""
+    root, mods = game
+    (root / "x64" / "Memoria.log").write_text("started\n", encoding="utf-8")
+    world = play_hub.World()
+    assert play_hub.in_the_way(root, world, only) == []
+    rooms = {r.id: r for r in world.rooms("")}
+    if parts:
+        starts = [[p for p in start if p[0] in parts.split()] for start in play_hub.starts_of(only)]
+        monkeypatch.setattr(play_hub, "starts_of", lambda only: [s for s in starts if s])
+    report = hubplayer.Report(tmp_path / "report", "The hub, played on a stand-in", play_hub.what_is_played(world, only))
+    save = [lived(mods, *begun)] if begun else []
+
+    def start(n):
+        fake = HubGame(root, mods, rooms, HUB, faults, begun=save.pop() if save else None)
+        return Session(label=f"hub-{n}", game_path=root, run_dir=tmp_path / f"start-{n}", save_dir=tmp_path / "player",
+                       verbose=False, pid_probe=lambda: [], launcher=lambda exe: fake.start(), boot_timeout=15.0)
+    play_hub.play(world, report, only, start)
+    return report
+
+
+def came(report) -> dict:
+    return {p["no"]: report.came_out(p) for p in report.parts}
+
+
+def found(report) -> set:
+    """What the report says NO to."""
+    return {r["what"] for p in report.parts for r in p["rows"] if not r["ok"]}
+
+
+# ---------------------------------------------------------------- a hub that works
+@pytest.mark.parametrize("parts, begun, checks", [
+    ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
+    ("A B", BEGUN, 9)])
+def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
+    report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch)
+    assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
+    assert sum(len(p["rows"]) for p in report.parts) == checks, [r["what"] for p in report.parts for r in p["rows"]]
+    pictures = [k["picture"] for p in report.parts for k in p["looks"]]
+    assert all((report.folder / name).stat().st_size for name in pictures) and len(set(pictures)) == len(pictures)
+
+
+def test_all_the_parts_are_played_and_none_twice(monkeypatch):
+    whole, hub, things = ([p for start in play_hub.starts_of(only) for p in start] for only in ("", "hub", "things"))
+    assert sorted(whole) == sorted(hub + things) and [p[0] for p in hub] == "1 2 3 4 5 6 8 7a 7b".split()
+    assert len(play_hub.starts_of("")) == 3 and len(play_hub.starts_of("hub")) == len(play_hub.starts_of("things")) == 2
+    assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in whole)
+
+
+# ---------------------------------------------------------------- hubs that don't
+@pytest.mark.parametrize("parts, begun, faults, wrong", [
+    ("1", (), "elsewhere", {"New Game leads to the hub"}),
+    ("2", (), "alone weak rich untaught tired throws", {
+        "The game's logs have no new errors",
+        "The party is Freya and Steiner", "Steiner is at level 22", "Freya has full HP and MP", "Steiner has full HP and MP",
+        "Freya knows Lancer and Reis's Wind", "Steiner knows Cover and Minus Strike", "There are 2500 gil",
+        "The bag holds 10 Potion, 4 HiPotion, 3 PhoenixDown, 1 Tent"}),
+    ("4", BEGUN[:6], "still", {"At home the party was Zidane again"}),
+    ("5", BEGUN, "replay", {"No scene plays again in the Cloister"}),
+    ("5", BEGUN, "door", {"The player stands where the door from the lift leads"}),
+    ("6", BEGUN, "remembers spills", {"What happened in the village is forgotten", "What happened in Highgale is not"}),
+    ("8", BEGUN, "ending", {"Stiltzkin calls the village finished"}),
+    ("7a 7b", BEGUN, "forgets", {"The moogle in HG_CLOISTER offers to go home"}),
+    ("2 3 5", (), "grows", {"They have the levels and the gear they had"}),
+    ("A", BEGUN, "wrong blind", {
+        "Into the story: nothing is wrong on arrival", "Home again: nothing is wrong on arrival",
+        "Sixty trips: nothing is wrong on arrival", "Into the story once more: nothing is wrong on arrival",
+        "All five mistakes made on purpose are found"}),
+    ("A B", BEGUN, "thief", {"After all of them the save holds what it held before",
+                             "The save holds what it held before the test room"})])
+def test_a_fault_is_found(game, tmp_path, monkeypatch, parts, begun, faults, wrong):
+    report = played(game, tmp_path, parts, faults.split(), begun, monkeypatch)
+    assert found(report) == wrong and not report.right, report.text()
+    assert "WRONG" in came(report).values() and "NOT TRIED" not in came(report).values()
+
+
+def test_it_goes_on_after_a_part_that_stops(game, tmp_path, monkeypatch):
+    """No moogle leads home. Each part says so, with a menu left open, and the next one starts all the same."""
+    report = played(game, tmp_path, "3 4 6", ["no-way-home"], BEGUN, monkeypatch)
+    assert came(report) == {"3": "WRONG", "4": "WRONG", "6": "RIGHT"}, report.text()
+    assert "has no row 'Go home', but these: Save / Cancel." in report.parts[0]["stopped"]
+    assert "Traceback" in (report.folder / "stops.txt").read_text(encoding="utf-8")
+
+
+def test_a_game_that_closes(game, tmp_path, monkeypatch):
+    report = played(game, tmp_path, "2 3 7b B", ["closes"], (), monkeypatch)
+    assert came(report) == {"2": "WRONG", "3": "NOT TRIED", "7b": "NOT TRIED", "B": "NOT TRIED"}, report.text()
+    assert [p["not_tried"] for p in report.parts[1:]] == ["The game has closed.", play_hub.NOT_LEFT, play_hub.NOT_LEFT]
+
+
+def nothing(tmp_path, open_game):
+    report = hubplayer.Report(tmp_path / "report", "The hub")
+    play_hub.play(play_hub.World(), report, "", open_game)
+    return report
+
+
+def test_a_game_that_does_not_start_is_tried_once(tmp_path):
+    tried = []
+
+    def start(n):
+        tried.append(n)
+        raise hubplayer.HarnessError("the agent never came up")
+    report = nothing(tmp_path, start)
+    assert tried == [1] and came(report) == {no: "NOT TRIED" for no, *_rest in ALL} and not report.right
+    assert {p["not_tried"] for p in report.parts} == {"the agent never came up"}
+
+
+def test_stopped_by_hand(tmp_path):
+    def start(n):
+        raise KeyboardInterrupt
+    report = nothing(tmp_path, start)
+    assert {p["not_tried"] for p in report.parts} == {"The test was stopped by hand."} and len(report.parts) == len(ALL)
+
+
+# ---------------------------------------------------------------- the report
+def test_the_report(tmp_path):
+    class Game:
+        def __init__(self):
+            self.shots = 0
+
+        def shot(self, name):
+            (tmp_path / "shot.png").write_bytes(b"PNG")
+            return tmp_path / "shot.png"
+
+        def check(self, *a):
+            pass
+
+        def log_mark(self):
+            return None
+
+        def exceptions_since(self, mark):
+            return []
+
+    report = hubplayer.Report(tmp_path / "out", "The hub, played", "HG_LIFT from FF9CustomMap-story_hub, built today")
+    report.g = Game()
+
+    def good():
+        report.ok(True, "It rains", "drops")
+        report.look("Is it <wet>?")
+
+    def bad():
+        report.ok(True, "It rains")
+        report.ok(False, "It is warm", "3 degrees")
+        raise hubplayer.Stop("The door is shut.")
+    assert report.part("1", "Rain", good) and not report.part("2", "Warmth", bad)
+    assert not report.part("3", "Nothing at all", lambda: None) and not report.part("4", "Later", None, needs="Too late.")
+    page = report.write().read_text(encoding="utf-8")
+    assert report.text().splitlines() == [
+        "The hub, played", "1 right, 2 wrong, 1 not tried", "Rooms: HG_LIFT from FF9CustomMap-story_hub, built today", "",
+        "RIGHT      1. Rain",
+        "WRONG      2. Warmth", "           - yes  It rains", "           - NO   It is warm  [3 degrees]",
+        "           Stopped: The door is shut.",
+        "WRONG      3. Nothing at all",                              # a part that checked nothing has shown nothing
+        "NOT TRIED  4. Later", "           Why: Too late."]
+    assert "Is it &lt;wet&gt;?" in page and '<img src="01-1.png">' in page and (tmp_path / "out" / "01-1.png").is_file()
+    assert page.index("Please look at these yourself") < page.index("1. Rain: right")
+
+
+# ---------------------------------------------------------------- the command
+@pytest.fixture
+def command(game, monkeypatch, tmp_path):
+    """play_hub.main on the built game folder. Returns what it did: the deploys, and what it would have played."""
+    root, _mods = game
+    did = {"deployed": [], "played": [], "opened": []}
+    monkeypatch.setattr(play_hub, "bench_blockers", lambda: ([], []))
+    monkeypatch.setattr(play_hub, "ff9_pids", lambda: [])
+    monkeypatch.setattr(play_hub, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(play_hub, "find_game_path", lambda path=None: Path(path or root))
+    monkeypatch.setattr(play_hub, "webbrowser", type("B", (), {"open": staticmethod(did["opened"].append)}))
+    monkeypatch.setattr(play_hub, "play", lambda world, report, only, start: did["played"].append(only))
+    monkeypatch.setattr(play_hub.subprocess, "run", lambda cmd, **kw: did["deployed"].append([Path(cmd[1]).name, *cmd[2:]])
+                        or type("Done", (), {"returncode": did.get("code", 0)}))
+    did["root"] = root
+    return did
+
+
+def test_the_command_plays_what_is_there_and_deploys_only_when_asked(command, capsys):
+    assert play_hub.main([]) == 1                                    # nothing was checked, so nothing is right
+    assert command["played"] == [""] and command["deployed"] == [] and command["opened"][0].endswith("report.html")
+    play_hub.main(["--deploy"])
+    hub, things = command["deployed"]
+    assert hub == ["deploy_journey.py", str(play_hub.JOURNEYS), "--single-folder", "--newgame", "hub", "--apply"]
+    assert things == ["own_things.py"]
+    command["deployed"].clear()
+    play_hub.main(["--deploy", "--only", "hub"])
+    assert [d[0] for d in command["deployed"]] == ["deploy_journey.py"] and command["played"][-1] == "hub"
+
+
+def test_the_command_stops_where_nothing_could_come_of_it(command, monkeypatch, capsys):
+    command["code"] = 1
+    assert play_hub.main(["--deploy"]) == 2 and "did not go through" in capsys.readouterr().err
+    monkeypatch.setattr(play_hub, "ff9_pids", lambda: [7])
+    assert play_hub.main([]) == 2 and "The game is running" in capsys.readouterr().err
+    monkeypatch.setattr(play_hub, "bench_blockers", lambda: (["a test run is going on"], []))
+    assert play_hub.main([]) == 2 and "a test run is going on" in capsys.readouterr().err
+    assert command["played"] == []
+
+
+def test_what_is_in_the_way(command, tmp_path, capsys):
+    ini = (command["root"] / "Memoria.ini").read_text(encoding="utf-8")
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    (bare / "Memoria.ini").write_text(ini.replace("DisableAutoSave = 0", "DisableAutoSave = 1"), encoding="utf-8")
+    assert play_hub.main(["--game", str(bare)]) == 2
+    said = capsys.readouterr().err
+    assert "DisableAutoSave = 1" in said and "Not in the game: OWNTHINGS (31070). With --deploy" in said
+    assert "STORY_HUB (4650), HG_LIFT (31700), HG_CLOISTER (31701), HM_SQUARE (31600), HM_INN (31603)" in said
