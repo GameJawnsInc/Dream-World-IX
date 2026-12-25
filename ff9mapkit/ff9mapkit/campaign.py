@@ -1362,11 +1362,12 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           f"the entry/journey wiring targets {m.new_id}, so the mod boots at an unregistered "
                           f"id (null .eb -> black screen). Make them agree (both files, plus every "
                           f"[[gateway]] to / retarget value that names this member).")
-        for what, dest in _dest_ids(raw):
+        for what, dest, is_way in _dest_ids(raw):
             if dest in known_dests:
                 continue
             if dest < 4000:       # a REAL FF9 field: a leak out to the un-forked game -- the (c2) class, advisory
-                if not in_journey:                # there the journey's own leak check says it
+                #                   (a defeat may well wake the party in one: nobody walks there, so there is no door to fork)
+                if is_way and not in_journey:     # there the journey's own leak check says it
                     warnings.append(f"member {m.name}: {what} {dest} is a REAL (un-forked) field -- walking that "
                                     f"door leaves the campaign into the live game. Fork it in "
                                     f"(import-chain --whole-zone), or declare it as a [[seam]] if it is the "
@@ -1379,7 +1380,8 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                           sibling_campaigns(manifest_dir) for o in other.members}
             if dest in beside:    # a campaign beside this one has it: one deploy of both, or one each
                 warnings.append(f"member {m.name}: {what} {dest} leads to {beside[dest]}, which this campaign does "
-                                f"not install: deploy that one too, or the door ends on a black screen. "
+                                f"not install: deploy that one too, or {'the door' if is_way else 'a lost fight'} ends on "
+                                f"a black screen. "
                                 + (f"A journey of {joined.where} that lists both" if joined else
                                    "A journeys.toml that lists both") + " installs them together (deploy-journey).")
             else:                 # a CUSTOM-band id no member owns and no seam declares -> a stale target,
@@ -1387,10 +1389,13 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                 errors.append(f"member {m.name}: {what} {dest} -- no member of this campaign has that id "
                               f"(members: {min(member_ids)}..{max(member_ids)})"
                               + (f", nothing else in {joined.where} has it," if joined else "")
-                              + f" and no [[seam]] declares it. "
-                              f"A custom-band door to an id nothing registers black-screens on walk-in; this "
-                              f"is what a half-finished id move leaves behind. Retarget it to a member id, "
-                              f"or declare the crossing as a [[seam]].")
+                              + " and no [[seam]] declares it. "
+                              + ("A custom-band door to an id nothing registers black-screens on walk-in; this "
+                                 "is what a half-finished id move leaves behind. Retarget it to a member id, "
+                                 "or declare the crossing as a [[seam]]." if is_way else
+                                 "A lost fight here would warp the party to a field nothing registers (a black screen). Give "
+                                 "it a member's id, or the id of one of the game's own fields, in every room that carries "
+                                 "this [deathrules] block."))
 
     for nm in plan.needs_export:                  # (f) artless members
         warnings.append(f"member {nm}: needs in-game art ([Export] Field=1) before a real build")
@@ -1415,7 +1420,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         raw = member_raw.get(frm)
         if len(tos) < 2 or raw is None:
             continue
-        led = {dest for _what, dest in _dest_ids(raw)}
+        led = {dest for _what, dest, is_way in _dest_ids(raw) if is_way}
         missing = [t for t in dict.fromkeys(tos) if id_of.get(t) not in led]
         twice = _one_spot_groups(raw.get("gateway"))
         if missing or twice:

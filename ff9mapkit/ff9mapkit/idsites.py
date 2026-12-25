@@ -41,6 +41,7 @@ OUR_ID_SITES = {
     (("ate", "options"), "warp"): SCALAR,        # the same, in the Active Time Event menu
     (("cutscene",), "then_warp"): SCALAR,        # auto-return destination    build.py:2654
     (("platform",), "warp_to"): SCALAR,          # elevator/platform exit     build.py:1693-1695
+    (("deathrules", "on_defeat"), "warp_to"): SCALAR,   # where a lost fight sends the party (battle/deathrules.py)
     # `new` is OURS but ONLY on a kind="field" row; `old` is the donor literal (logic_edit.py:115).
     # The gate is not optional: on kind="gil"/"flag_index" the same key holds an amount or a flag index,
     # and the custom id band overlaps both, so an unconditional rewrite corrupts an unrelated number.
@@ -50,6 +51,10 @@ OUR_ID_SITES = {
     (("gateway_carry",), "retarget"): TABLE_VALUES,
     (("gateway_carry", "retarget"), None): SECTION_VALUES,
 }
+
+# Listed above, so reid moves them and lint checks them, but not a way from one room to another: nobody walks there. What
+# asks where a room LEADS (the Map, "reachable", a door's other exits) leaves these out (:func:`ways`).
+NOT_A_WAY = frozenset({(("deathrules", "on_defeat"), "warp_to")})
 
 _LATER = (("gateway", "later"), "to")
 
@@ -83,14 +88,16 @@ def _rows(raw, key):
 def _tables(raw, path):
     """``(label, row, the row it stands in)`` for every table a site's ``path`` names: the rows of ``[[a]]`` (or the one
     ``[a]``), and for a two-part path the rows nested in each of them (``[[gateway]] later = [{...}]``, or the same rows
-    written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row)."""
+    written long-form as ``[[gateway.later]]`` -- both parse to a list inside the row) or the one table nested there
+    (``[deathrules] on_defeat = {...}``, or ``[deathrules.on_defeat]``)."""
     head, *rest = path
     single = raw.get(head)
     out = [(f"[[{head}]]", r, {}) for r in _rows(raw, head)]
     if isinstance(single, dict):                   # the same block written as a single [table]
         out.append((f"[{head}]", single, {}))
     for key in rest:
-        out = [(f"{label} {key}", r, row) for label, row, _above in out for r in _rows(row, key)]
+        out = [(f"{label} {key}", r, row) for label, row, _above in out
+               for r in ([row[key]] if isinstance(row.get(key), dict) else _rows(row, key))]
     return out
 
 
@@ -123,8 +130,9 @@ def _destinations(raw):
 
 
 def dest_ids(raw) -> list:
-    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id)``."""
-    return [(label, dest) for label, _site, dest, _row, _above in _destinations(raw)]
+    """Every INTRA-CAMPAIGN destination id a member ``field.toml`` names, as ``(label, id, is it a way out)``: False for the
+    :data:`NOT_A_WAY` sites, which must name a real room like any other but lead nobody through a door."""
+    return [(label, dest, site not in NOT_A_WAY) for label, site, dest, _row, _above in _destinations(raw)]
 
 
 class Way(NamedTuple):
@@ -139,6 +147,8 @@ def ways(raw) -> list:
     """Every :class:`Way` out of a member that names the field it leads to."""
     out = []
     for _label, site, dest, row, above in _destinations(raw):
+        if site in NOT_A_WAY:
+            continue
         what, key = WAY_NAMES.get(site, ("script", None))
         ent = row.get(key, above.get(key) if site == _LATER else None) if key else None
         if not isinstance(ent, int) or isinstance(ent, bool):

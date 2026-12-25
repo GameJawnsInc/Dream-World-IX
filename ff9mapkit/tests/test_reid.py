@@ -268,6 +268,8 @@ def test_reid_and_lint_cover_the_SAME_id_sites(tmp_path):
         "ladder": '\n[[ladder]]\ntop_field = {v}\n',
         "cutscene": '\n[[cutscene]]\nthen_warp = {v}\n',
         "platform": '\n[[platform]]\nwarp_to = {v}\n',
+        "deathrules.on_defeat": '\n[deathrules]\non_defeat = {{ warp_to = {v}, hp = 0.2 }}\n',
+        "deathrules.on_defeat, long form": '\n[deathrules.on_defeat]\nhp = 0.2\nwarp_to = {v}\n',
         "logic_edit": '\n[[logic_edit]]\nkind = "field"\nentry = 0\ntag = 4\nold = 301\nnew = {v}\n',
         "verbatim_eb": '\n[verbatim_eb]\nbin = "a.eb"\nretarget = {{ 300 = {v} }}\n',
         "gateway_carry": '\n[[gateway_carry]]\nbin = "g.bin"\nretarget = {{ 300 = {v} }}\n',
@@ -285,6 +287,25 @@ def test_reid_and_lint_cover_the_SAME_id_sites(tmp_path):
         cpath = _write(tmp_path, a_extra=tmpl.format(v=6999))
         errs = campaign.lint_campaign(campaign.load_campaign(cpath), tmp_path)[0]
         assert any("6999" in e for e in errs), f"{block}: lint (e3) did not flag a dangling target: {errs}"
+
+
+@pytest.mark.parametrize("before, after", [
+    # the id moves; every other key, the spacing, a string and the remark that look like it, stay byte for byte
+    ('[deathrules]\nsecond_wind = true\non_defeat = {hp = 0.2,  warp_to=6001, gil_loss = 0.1, flag = 6001}  # wake in 6001\n',
+     '[deathrules]\nsecond_wind = true\non_defeat = {hp = 0.2,  warp_to=6501, gil_loss = 0.1, flag = 6001}  # wake in 6001\n'),
+    ('[deathrules]\non_defeat = { flag = "lost } fight ]", warp_to = 6001 }\n[[gateway]]\nto = 6001\nentrance = 0\n',
+     '[deathrules]\non_defeat = { flag = "lost } fight ]", warp_to = 6501 }\n[[gateway]]\nto = 6501\nentrance = 0\n'),
+    ('[deathrules]\nsecond_wind = true\n\n[deathrules.on_defeat]\nwarp_to = 6001   # wake in 6001\nhp = 0.2\nflag = 6001\n',
+     '[deathrules]\nsecond_wind = true\n\n[deathrules.on_defeat]\nwarp_to = 6501   # wake in 6001\nhp = 0.2\nflag = 6001\n'),
+    # one of the game's own fields is not ours to move
+    ('[deathrules]\non_defeat = { warp_to = 301, hp = 0.2 }\n', '[deathrules]\non_defeat = { warp_to = 301, hp = 0.2 }\n'),
+])
+def test_a_defeat_warp_moves_and_the_rest_of_its_line_stays(tmp_path, before, after):
+    cpath = _write(tmp_path, a_extra="\n" + before)
+    rp = _run(cpath, id_base=6500)
+    assert (tmp_path / "A" / "A.field.toml").read_bytes().decode("utf-8").replace("\r\n", "\n").endswith("\n" + after)
+    assert rp.residual == [] and rp.warnings == []
+    assert campaign.lint_campaign(campaign.load_campaign(cpath), tmp_path)[0] == []
 
 
 def test_a_gil_logic_edit_is_neither_moved_nor_flagged(tmp_path):

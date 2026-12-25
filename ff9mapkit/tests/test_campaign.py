@@ -659,6 +659,34 @@ def test_lint_gateway_to_real_field_is_a_leak_warning_not_an_error(tmp_path):
     assert any("1001" in w and "REAL" in w for w in warnings)
 
 
+_DEFEAT = ("\n[deathrules]\non_defeat = {{ warp_to = {v}, hp = 0.2 }}\n",
+           "\n[deathrules.on_defeat]\nwarp_to = {v}\nhp = 0.2\n")
+
+
+@pytest.mark.parametrize("block", _DEFEAT)
+def test_lint_a_defeat_warp_must_lead_to_a_room_somebody_has(tmp_path, block):
+    """A lost fight that warps to an id nothing registers is a black screen, as a door to one is."""
+    def lint(v, **kw):
+        plan = _lint_plan(tmp_path, member_content={"A": block.format(v=v)}, seams=kw.pop("seams", None))
+        return campaign.lint_campaign(plan, tmp_path, **kw)
+    errors, _ = lint(6999)
+    assert len(errors) == 1 and "[deathrules] on_defeat warp_to 6999" in errors[0] and "lost fight" in errors[0]
+    assert lint(6001) == ([], [])                                 # a member
+    assert lint(1001) == ([], [])                                 # one of the game's own fields: allowed, no door to fork
+    assert lint(6999, seams=[{"frm": "A", "to_real": 6999, "kind": "scripted", "to_member": None}])[0] == []
+    assert lint(6999, in_journey=True)[0] == []                   # a sibling campaign's room, as for a door
+
+
+def test_a_defeat_warp_is_not_a_way_between_rooms(tmp_path):
+    """Being sent somewhere after a defeat is no door: it draws no line on the Map, makes no room reachable, and
+    does not stand in for the exit of a story-dependent door that nobody made."""
+    plan = _lint_plan(tmp_path, member_content={"A": _DEFEAT[0].format(v=6001)})
+    plan.root = tmp_path                                          # the Map reads the rooms' own files there
+    assert campaign.connections(plan) == [] and campaign.campaign_graph(plan).unreachable == ["B"]
+    w = _stacked_warnings(tmp_path, _DEFEAT[0].format(v=6001))
+    assert len(w) == 1 and "leads to B, A" in w[0]
+
+
 def test_lint_reconciles_verbatim_retarget_values(tmp_path):
     """A retarget table is {<donor real id> = <this campaign's fork id>} -- the VALUES are ours."""
     plan = _lint_plan(tmp_path, member_content={

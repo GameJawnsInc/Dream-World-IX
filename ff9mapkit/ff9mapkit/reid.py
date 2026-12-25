@@ -60,9 +60,10 @@ _NUM_KV = re.compile(r"^(?P<pre>\s*(?P<key>\"?\d+\"?)\s*=\s*)(?P<val>-?\d+)(?P<p
 _TBL_KV = re.compile(r"^(?P<pre>\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*\{)"
                      r"(?P<body>[^{}#]*)(?P<post>\}\s*(?:#.*)?)$")
 _TBL_PAIR = re.compile(r"(?P<pre>\"?-?\d+\"?\s*=\s*)(?P<val>-?\d+)")
-# an array of inline tables: `later = [{ requires_flag = "x", to = 6001 }]`, on one line or over several. The
-# tokens that matter inside it: strings and a comment (skipped whole), the brackets, and `key = <int>` pairs.
-_ROWS_KV = re.compile(r"^\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*\[")
+# an array of inline tables: `later = [{ requires_flag = "x", to = 6001 }]`, on one line or over several, or one inline
+# table with an id among its other keys: `on_defeat = { warp_to = 6001, hp = 0.2 }`. The tokens that matter inside it:
+# strings and a comment (skipped whole), the brackets, and `key = <int>` pairs.
+_ROWS_KV = re.compile(r"^\s*(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*[\[{]")
 _ROWS_TOKEN = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'|#.*$|(?P<open>[\[{])|(?P<shut>[\]}])"
                          r"|(?P<pre>(?P<key>[A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*)(?P<val>-?\d+)(?![\w.:\-])")
 
@@ -110,8 +111,8 @@ def _rule_for(rules, section: tuple, key: str):
 
 
 def _rewrite_rows(line: str, keys: set, remap: dict, depth: int) -> "tuple[str, int, list]":
-    """One line of an array of inline tables: every ``key = <old id>`` whose key is in ``keys`` moved, and the
-    bracket depth after it (0 = the array closed on this line)."""
+    """One line of an array of inline tables, or a lone inline table: every ``key = <old id>`` whose key is in
+    ``keys`` moved, and the bracket depth after it (0 = it closed on this line)."""
     hits = []
 
     def _sub(m):
@@ -145,7 +146,8 @@ def rewrite_text(text: str, rules: dict, remap: dict, *, key_remaps=None,
     out, changes, skipped = [], [], []
     section: tuple = ()
     aot_n: dict = {}                                  # array-of-tables path -> index of the CURRENT block
-    # a site inside rows that a key holds inline: {(section, key): the row keys that carry one of our ids}
+    # a site inside the rows (or the one table) that a key holds inline: {(section, key): the keys there that carry
+    # one of our ids}. Written long-form, as a section of its own, the same site is a plain `key = <int>` line.
     rows_at: dict = {}
     for (path, k), kind in rules.items():
         if kind == SCALAR and len(path) > 1:
