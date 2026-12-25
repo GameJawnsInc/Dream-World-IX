@@ -139,6 +139,19 @@ class Doc:
         if value is not None:
             self.insert(self.own_end(table, nth=nth), [f"{key} = {fmt(value)}"])
 
+    def set_top(self, key: str, value) -> None:
+        """Give a key that stands above every table a value. A new one goes below the others there, or else in front of the
+        first table and of what is said about that."""
+        top = self.items[:next((i for i, t in enumerate(self.items) if t.head), len(self.items))]
+        have = next((t for t in top if t.path == (key,)), None)
+        if have is not None:
+            return self.replace(have, value)
+        line = f"{key} = {fmt(value)}"
+        if top:
+            return self.insert(top[-1].end, [line])
+        at = self.above(self.items[0]) if self.items else len(self.lines)
+        self.insert_table(at, [line], above=at > 0 and bool(self.lines[at - 1].strip()))
+
     def tell(self, want: dict) -> None:
         """Give every key the value that it has in ``want``: the parsed file with other values under the same keys, in the
         same rows. What says so already keeps its bytes."""

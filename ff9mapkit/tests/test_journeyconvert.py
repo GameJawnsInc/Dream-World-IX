@@ -87,7 +87,7 @@ def test_what_a_row_says_about_the_start_moves_onto_the_card(tmp_path):
     conv = _convert(p)
     assert [name for name, _says in conv.stories] == ["The Sky Road"] and not conv.left
     row = _toml(p)["journey"][0]
-    assert row == {"id": "sky", "campaigns": ["aerie"], "exits": [300], "seed": {"inventory": [["Potion", 5]]}}
+    assert row == {"id": "sky", "campaigns": ["aerie"], "save": 1, "exits": [300], "seed": {"inventory": [["Potion", 5]]}}
     plan = campaign.load_campaign(tmp_path / "aerie" / "campaign.toml")
     assert (plan.entry_name, plan.entry_entrance) == ("YARD", 3)
     assert plan.journey == {"name": "The Sky Road", "party": ["vivi", "freya"], "scenario": 300,
@@ -111,7 +111,8 @@ def test_nothing_the_author_wrote_beside_it_is_lost(tmp_path):
     card = (tmp_path / "aerie" / "campaign.toml").read_text(encoding="utf-8").partition("[journey]\n")[2]
     assert card.startswith('# they take the lift\n# by the gate,\n# not by the well\n# as the menu has it\nname = "The Sky Road"\n')
     assert "# the lift has come down\nscenario = 300\n" in card
-    assert left.count("#") == 5                                          # these four, and the one at [hub] room
+    assert f"save = 1   {journey.SAVE_SAYS}\n" in left
+    assert left.count("#") == 6                                          # these five, and the one at [hub] room
 
 
 def test_a_note_about_something_the_card_does_not_say_is_kept_too(tmp_path):
@@ -122,7 +123,7 @@ def test_a_note_about_something_the_card_does_not_say_is_kept_too(tmp_path):
     _convert(p)
     assert (tmp_path / "aerie" / "campaign.toml").read_text(encoding="utf-8").partition("[journey]\n")[2].startswith(
         '# how it was\n# nobody else\n# the ninth\nname = "Road #9"\nscenario = 40\n\n')
-    assert _toml(p)["journey"] == [{"id": "a", "campaigns": ["aerie"]}]
+    assert _toml(p)["journey"] == [{"id": "a", "campaigns": ["aerie"], "save": 1}]
 
 
 def test_the_card_stands_by_itself_in_the_file(tmp_path):
@@ -223,7 +224,7 @@ def test_every_way_to_write_the_seed(tmp_path, start):
     p = _write(tmp_path, PLAIN.format("aerie", "LIFT") + start + '\n[[journey]]\nid = "x"\nname = "X"\nentry = 30800\n')
     _convert(p)
     rows = _toml(p)["journey"]
-    assert rows[0] == {"id": "aerie", "campaigns": ["aerie"], "seed": {"inventory": [["Potion", 5]]}}
+    assert rows[0] == {"id": "aerie", "campaigns": ["aerie"], "save": 1, "seed": {"inventory": [["Potion", 5]]}}
     assert rows[1] == {"id": "x", "name": "X", "entry": 30800}
     assert campaign.load_campaign(tmp_path / "aerie" / "campaign.toml").journey["scenario"] == 300
 
@@ -234,7 +235,7 @@ def test_a_start_in_tables_of_its_own(tmp_path):
                          'field = "HALL"\n[[journey.set_flags]]\nflag = 11001\nvalue = 1\n[[journey.set_flags]]\n'
                          'flag = 11002\nvalue = 1\n[journey.seed]\nparty = ["Vivi"]\n')
     _convert(p)
-    assert _toml(p)["journey"] == [{"id": "a", "campaigns": ["aerie"]}]
+    assert _toml(p)["journey"] == [{"id": "a", "campaigns": ["aerie"], "save": 1}]
     plan = campaign.load_campaign(tmp_path / "aerie" / "campaign.toml")
     assert plan.entry_name == "HALL" and [r["flag"] for r in plan.journey["flags"]] == [11001, 11002]
 
@@ -283,7 +284,8 @@ def test_a_row_into_a_single_room_stays(tmp_path):
     p = _write(tmp_path, bare + PLAIN.format("aerie", "LIFT"))
     conv = _convert(p, keep_hub=True)
     assert [jid for jid, _why in conv.left] == ["dali"] and "leads into field 30840" in conv.left[0][1]
-    assert p.read_text(encoding="utf-8") == HUB + bare + '[[journey]]\nid = "aerie"\ncampaigns = ["aerie"]\n'
+    assert p.read_text(encoding="utf-8") == ("format = 2\n\n" + HUB + bare + '[[journey]]\nid = "aerie"\ncampaigns = ["aerie"]\n'
+                                             + f"save = 1   {journey.SAVE_SAYS}\n")
 
 
 @pytest.mark.parametrize("second", [
@@ -326,7 +328,7 @@ def test_a_card_that_is_there_already(tmp_path, card, row, agree):
     if agree:
         journeyconvert.apply(conv)
         assert "the menu shows the name on the card, 'The Sky Road'" in journeyconvert.report(conv)
-        assert _toml(p)["journey"] == [{"id": "aerie", "campaigns": ["aerie"]}]
+        assert _toml(p)["journey"] == [{"id": "aerie", "campaigns": ["aerie"], "save": 1}]
     else:
         assert "has a [journey] card already, and it starts the story in another way" in conv.left[0][1]
     assert f.read_text(encoding="utf-8") == before
@@ -678,7 +680,8 @@ def test_what_it_does_not_touch_keeps_its_bytes(tmp_path, eol):
     assert gone[p] == [ln for ln in HUB.splitlines()[1:] if ln] + [ln.strip() for ln in ROW.splitlines() if not ln.startswith(stays)]
     for path in old:
         assert path.read_bytes().count(b"\n") == path.read_bytes().count(eol.encode())
-    assert p.read_bytes().startswith(b"[hub]" + eol.encode()) and p.read_bytes().endswith(b"index = 12000" + eol.encode() * 3)
+    assert p.read_bytes().startswith(b"format = 2" + eol.encode() * 2 + b"[hub]" + eol.encode())
+    assert p.read_bytes().endswith(b"index = 12000" + eol.encode() * 3)
 
 
 def test_the_old_files_are_kept_beside_the_new(tmp_path):

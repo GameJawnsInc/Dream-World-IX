@@ -1844,7 +1844,7 @@ def _cmd_new_hub(args: argparse.Namespace) -> int:
     rest = [f for f in journey.campaigns_below(root) if not any(f in j.campaigns for j in manifest.journeys)]
     if rest:
         print(f"  not in it: {', '.join(rest)}. For a story of its own, add to journeys.toml:  [[journey]]  "
-              f"campaigns = [\"{rest[0]}\"]")
+              f"campaigns = [\"{rest[0]}\"]  save = {manifest.free_saves[0]}")
     print(f"Next: a [journey] table in its campaign.toml says how a story starts, and a door with to = \"hub\" leads back "
           f"(docs/JOURNEYS.md).\nThen: ff9mapkit lint-journey {path}\n      ff9mapkit deploy-journey {path} --newgame hub --apply")
     return 0

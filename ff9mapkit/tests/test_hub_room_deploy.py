@@ -160,8 +160,8 @@ def test_a_hub_that_counts_its_stories_otherwise_is_refused(played, capsys, fold
     before = {d.name: _files(d) for d in game.glob("FF9CustomMap*")}
     assert _deploy(played, folder)["rc"] == 2
     err = capsys.readouterr().err
-    assert re.match(r"error: the game's copy of village and Highgale Heights is from before journeys.toml had its stories in "
-                    r"this order, so this hub would look for the player's place in the wrong one\. Deploy the hub with its "
+    assert re.match(r"error: the game's copy of village and Highgale Heights is from before journeys.toml gave its stories "
+                    r"these numbers, so this hub would look for the player's place in the wrong one\. Deploy the hub with its "
                     r"stories: ff9mapkit deploy-journey \S+journeys\.toml --apply\n", err)
     assert {d.name: _files(d) for d in game.glob("FF9CustomMap*")} == before
 

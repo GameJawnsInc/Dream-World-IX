@@ -34,7 +34,7 @@ def test_it_makes_the_files_that_the_app_makes(tmp_path, capsys):
     assert capsys.readouterr().out.splitlines() == [
         f"created the hub My_Hub (field 4700): {path}, and its room {room}",
         "  story: Highgale Heights  (aerie)", "  story: village  (village, cave)",
-        '  not in it: spare. For a story of its own, add to journeys.toml:  [[journey]]  campaigns = ["spare"]',
+        '  not in it: spare. For a story of its own, add to journeys.toml:  [[journey]]  campaigns = ["spare"]  save = 3',
         'Next: a [journey] table in its campaign.toml says how a story starts, and a door with to = "hub" leads back '
         "(docs/JOURNEYS.md).",
         f"Then: ff9mapkit lint-journey {path}", f"      ff9mapkit deploy-journey {path} --newgame hub --apply"]

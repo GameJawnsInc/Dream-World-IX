@@ -6,7 +6,7 @@
       [hub]                                             [hub]
       name, id, borrow_bg, narrator, prompt ...         room = "HOME/home.field.toml"
       [[journey]]                                       [[journey]]
-      id, name, campaigns, entry,                       id, campaigns
+      id, name, campaigns, entry,                       id, campaigns, save
       set_scenario, party_add, [journey.seed]
                                                       highgale/campaign.toml   + [journey] name, party, scenario ...
                                                       HOME/home.field.toml     the hub, a room of yours from now on
@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import campaign as _campaign
+from . import fileformat as _fileformat
 from . import fsutil
 from . import hub as _hub
 from . import journey as _journey
@@ -83,12 +84,16 @@ class Conversion:
     warnings: list = field(default_factory=list)     # ... and what it would say that it does not say now
 
 
+def _by_hand(path: Path, e: ValueError) -> JourneyError:
+    return JourneyError(f"{path}: {e} docs/JOURNEYS.md says what to change by hand.")
+
+
 def _checked(path: Path, doc: Doc, want: dict) -> "Edit | None":
     """The edit of a file, or None when it says ``want`` already."""
     try:
         after = edited(doc, want)
     except ValueError as e:
-        raise JourneyError(f"{path}: {e} docs/JOURNEYS.md says what to change by hand.") from None
+        raise _by_hand(path, e) from None
     return Edit(path, doc.text, after) if after != doc.text else None
 
 
@@ -163,7 +168,7 @@ def _campaign_edit(rows: _Rows, j, notes: dict, says: list) -> "Edit | None":
 def _row_edit(doc: Doc, want: dict, j) -> dict:
     """Leave in the row what is about the story as a whole: its id, its campaigns, links, exits, tuning, New Game items.
     Returns the comments of what went, by the key of the card that says it now."""
-    k = j.number - 1
+    k = j.place
     row, notes = want["journey"][k], {}
     for path, on_card in ([(("journey", key), at) for key, at in ROW.items()]
                           + [(("journey", "seed", key), at) for key, at in SEED.items()]):
@@ -288,6 +293,9 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
         raise NotYet(manifest.path, errors)
     rows, conv, doc = _Rows(manifest), Conversion(manifest.path), Doc(read(manifest.path))
     want = tomllib.loads(doc.text)
+    # the first stories of a file get numbers for a save. Where there are some already, a new one is numbered as they are
+    old = not manifest.numbered and any(j.card is not None for j in manifest.rows)
+    saves = iter(() if old else manifest.free_saves)
     for j in manifest.journeys if not keep_rows else ():
         if j.card is not None:
             continue
@@ -297,6 +305,13 @@ def plan(journeys_path, *, room=None, keep_hub: bool = False, keep_rows: bool = 
             continue
         says: list = []
         edit = _campaign_edit(rows, j, _row_edit(doc, want, j), says)
+        if (n := next(saves, None)) is not None:
+            want["journey"][j.place]["save"] = n
+            try:
+                doc.insert(doc.own_end(("journey",), nth=j.place), [f"save = {n}   {_journey.SAVE_SAYS}"])
+            except ValueError as e:
+                raise _by_hand(manifest.path, e) from None
+            _fileformat.raise_line(doc, want, "journeys")
         conv.edits += [edit] if edit else []
         conv.stories.append((j.name, [*_story_says(rows, j), *says]))
     if not keep_hub:

@@ -16,9 +16,11 @@ offset what                         written by
 12     the last outpost             the same
 ====== ============================ ==========================================================================
 
-and one byte (:data:`CURRENT_BYTE`) says which story the player is in: its number with bit 7 set, or 0 at home. ONLY THE
-HUB SETS IT, and every room of a story looks at it before it does anything. So the same built room is right in a campaign
-that is installed without its hub: the byte is 0 there, nothing is recorded, and no door leads to a hub that is not there.
+Which record is whose is a number in the story's row of ``journeys.toml`` (``save = 1``), or in a file without such numbers
+the place of the row. One byte (:data:`CURRENT_BYTE`) says which story the player is in: its number with bit 7 set, or 0 at
+home. ONLY THE HUB SETS IT, and every room of a story looks at it before it does anything. So the same built room is right in
+a campaign that is installed without its hub: the byte is 0 there, nothing is recorded, and no door leads to a hub that is not
+there.
 
 Home has a record as well (:data:`HOME`): the party, the beat and the outpost the player set out with, which they get
 back when they come home. So a hub may stand anywhere, also in the middle of another game.
@@ -29,8 +31,8 @@ runs on the GAME's flags, and those are one set for all: such a story starts fro
 (``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`). Nothing else ever clears those.
 Somebody who came to the hub out of a normal game would lose it, so there the hub asks first (:func:`pick_body`).
 
-The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, home's highest and the
-first story's next: a file gains stories at its end without moving the others. They are taken only by a file that has such stories
+The records lie at the top of the campaign lane, below :data:`ff9mapkit.flags.KIT_STANDING_FLOOR`, home's highest and number
+1's next: a further story takes the ones below them, and moves nobody's. They are taken only by a file that has such stories
 (:func:`floor`); a file without any may fill the lane to the top, and one long real-game campaign does.
 
 This module is the record and the script pieces that read and write it. Pure: ids and numbers in, bytes out.
@@ -68,7 +70,7 @@ GAME_FLAGS = (32, _flags.MOGNET_LOCK_LO - 1)
 
 @dataclass(frozen=True)
 class Record:
-    """Where one story's record lies in the save. ``number`` = the place of its row in the file, from 1; 0 is home's."""
+    """Where one story's record lies in the save. ``number`` = :attr:`ff9mapkit.journey.Journey.number`, from 1; 0 is home's."""
     number: int
 
     @property

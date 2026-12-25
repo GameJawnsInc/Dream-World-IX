@@ -319,7 +319,7 @@ def test_a_story_of_ones_own_is_added(win, tmp_path):
         _ok(dlg).click()
     _drive(win, steps)
     win.on_add_journey_row()
-    assert _read(hub)["journey"][1] == {"campaigns": ["village", "aerie"]}
+    assert _read(hub)["journey"][1] == {"campaigns": ["village", "aerie"], "save": 1} and _read(hub)["format"] == 2
     assert win._payload(win.tree.currentItem())[2] == "@journey:village" and win.manifest.journeys[1].card is not None
 
 
@@ -468,8 +468,8 @@ def test_a_hub_does_not_move_into_a_campaigns_folder(win, tmp_path):
 
 
 @pytest.mark.parametrize("jid, name, row, card", [
-    ("intro", "Intro", {"campaigns": ["village", "aerie"]}, None),
-    ("two", "Town and Tower", {"id": "two", "campaigns": ["village", "aerie"]}, {"name": "Town and Tower"}),
+    ("intro", "Intro", {"campaigns": ["village", "aerie"], "save": 1}, None),
+    ("two", "Town and Tower", {"id": "two", "campaigns": ["village", "aerie"], "save": 1}, {"name": "Town and Tower"}),
 ])
 def test_an_arc_of_campaigns_that_are_there_is_one_story(win, tmp_path, jid, name, row, card):
     """Its name goes where the story keeps it, on the first campaign's card."""

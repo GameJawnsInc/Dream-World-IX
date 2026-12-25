@@ -75,6 +75,18 @@ def test_a_new_value_goes_under_the_tables_own_keys():
     assert _set(("a",), "new", True, text=crlf) == _set(("a",), "new", True).replace("\n", "\r\n")
 
 
+def test_a_key_above_every_table():
+    for text, then in (("[a]\nx = 1\n", "format = 2\n\n[a]\nx = 1\n"),
+                       ("# mine\n\n[a]\n", "# mine\n\nformat = 2\n\n[a]\n"),
+                       ("# about a\n[a]\n", "format = 2\n\n# about a\n[a]\n"),
+                       ("# mine\nb = 1   # one\n\n[a]\n", "# mine\nb = 1   # one\nformat = 2\n\n[a]\n"),
+                       ("format = 1   # old\n[a]\nformat = 5\n", "format = 2   # old\n[a]\nformat = 5\n"),
+                       ("", "format = 2\n"), ("# mine", "# mine\n\nformat = 2\n")):
+        doc = Doc(text)
+        doc.set_top("format", 2)
+        assert edited(doc, {**tomllib.loads(text), "format": 2}) == then
+
+
 def test_the_second_of_several_rows():
     rows = "[[r]]\nx = 1\n[r.in]\ny = 1\n\n# the second\n[[r]]\nx = 2\n[r.in]\ny = 2\n"
     after = _set(("r",), "z", 3, text=rows, nth=1)

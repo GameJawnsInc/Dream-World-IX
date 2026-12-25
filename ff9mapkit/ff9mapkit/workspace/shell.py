@@ -4824,7 +4824,7 @@ class Workspace(QMainWindow):
         from .. import journey as J
         try:
             row, said = plan()
-            text = Path(self.journey_root).read_text(encoding="utf-8").rstrip("\n") + "\n\n" + row
+            text = J.with_row(Path(self.journey_root).read_text(encoding="utf-8"), row)
             jid = J.row_id(tomllib.loads(text)["journey"][-1])       # belt-and-suspenders: the result must still parse
             self._write_journey(text)
             self._reopen_journey(jid)
@@ -5301,7 +5301,7 @@ class Workspace(QMainWindow):
                 if arc is None:
                     log.append(f"unknown region {k!r} — skipped")
                     continue
-                text, notes = RA.append_region_to_arc(text, arc, journey_index=into.number - 1)
+                text, notes = RA.append_region_to_arc(text, arc, journey_index=into.place)
                 log.extend(n.text for n in notes)
                 if any(n.level == "filled" for n in notes):
                     added.append(k)

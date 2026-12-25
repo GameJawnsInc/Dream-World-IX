@@ -170,7 +170,7 @@ def test_a_campaign_that_is_gone_already(four):
 def test_a_campaign_that_can_not_be_read_has_to_be_put_right_first(four):
     toml = four.parent / "village" / "campaign.toml"
     toml.write_text(toml.read_text(encoding="utf-8") + "\n[[field]\n", encoding="utf-8")
-    with pytest.raises(CampaignError, match="village/campaign.toml can't be read, and the stories below this one count from it"):
+    with pytest.raises(CampaignError, match="village/campaign.toml can't be read, and the row has to say which story flags it has"):
         rearrange.take_out_story(four, "low")
     rearrange.take_out_story(four, "cave").apply()                                           # the others can go
 

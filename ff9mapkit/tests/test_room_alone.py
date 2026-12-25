@@ -244,7 +244,7 @@ def test_a_story_that_changed_its_place_in_the_file_is_not_deployed_by_the_room(
     played.write_text(text.replace(rows, swapped), encoding="utf-8")
     before = _files(root / "game" / HUB)
     assert _alone(root, HUB, 6101, "ember/TWO", "TWO")["rc"] == 2
-    assert "is from before journeys.toml had its stories in this order" in capsys.readouterr().err
+    assert "is from before journeys.toml gave its stories these numbers" in capsys.readouterr().err
     assert _files(root / "game" / HUB) == before
 
 

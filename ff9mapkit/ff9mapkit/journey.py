@@ -37,7 +37,7 @@ shape -- ONE ``journeys.toml`` whose ``[[journey]]`` rows are EITHER::
 
     [[journey]]                         # A STORY: no `entry`. How it starts is in its first campaign's own file
     campaigns = ["highgale"]            # ([journey] in highgale/campaign.toml), and one save keeps the player's place in
-                                        # every story of the hub (:class:`Home`, :mod:`ff9mapkit.home`)
+    save      = 1                       # every story of the hub, by this number (:class:`Home`, :mod:`ff9mapkit.home`)
 
 plus the shared ``[hub]`` presentation table (:mod:`ff9mapkit.hub`). ``gen-hub`` builds ONLY the bare rows
 (it rejects multi-campaign ones); ``assemble-journey`` resolves BOTH (a bare row is the degenerate
@@ -155,7 +155,8 @@ class Journey:
     unread: list = field(default_factory=list)          # a sentence per key of the row nothing reads (a typo)
     card: "_start.Card | None" = None    # a STORY of the hub: the [journey] table of its first campaign says how it
     #                                      starts, and the row names no entry. None = a row that says it itself
-    number: int = 0                      # the row's place in the file, from 1: where its record lies in the save
+    place: int = 0                       # the row's place in the file, from 0
+    save: "int | None" = None            # the story's number in a player's save, as the row says it. None = it says none
     wrong: list = field(default_factory=list)           # a sentence per key of the row that may not be there
     held: "dict | None" = None           # the row was taken out (its ``removed``), and holds these numbers for the rows
     #                                      below it: {folder: Numbers}. None = it is in the file like any other
@@ -163,6 +164,12 @@ class Journey:
     @property
     def is_bare(self) -> bool:
         return not self.campaigns
+
+    @property
+    def number(self) -> int:
+        """Where the story's record lies in a save (:class:`ff9mapkit.home.Record`): what the row says, else its place in
+        the file, from 1."""
+        return self.place + 1 if self.save is None else self.save
 
     @property
     def row_start(self) -> "_start.Start":
@@ -198,9 +205,38 @@ class JourneyManifest:
 
     @property
     def rows(self) -> list:
-        """Every row in the order of the FILE, also those that were taken out. A save knows a story by the place of its row,
-        and the story flags of its rooms come after those of the rows above it: whatever counts asks here."""
-        return sorted([*self.journeys, *self.removed], key=lambda j: j.number)
+        """Every row in the order of the FILE, also those that were taken out. Where the files say no numbers, a save knows
+        a story by the place of its row, and the story flags of its rooms come after those of the rows above it: whatever
+        counts asks here."""
+        return sorted([*self.journeys, *self.removed], key=lambda j: j.place)
+
+    @property
+    def numbered(self) -> bool:
+        """Whether the rows say their stories' numbers in a save (``save``)."""
+        return any(j.save is not None for j in self.rows)
+
+    @property
+    def free_saves(self) -> list:
+        """The numbers that no story of the file has, also none that was taken out: a save may still hold its record."""
+        return sorted(set(range(1, _home.MAX_STORIES + 1)) - {j.number for j in self.rows if j.card is not None})
+
+    @property
+    def wrong_saves(self) -> list:
+        """What is wrong with the numbers that the rows say. A save finds the player's place in a story by its number, so
+        where one row says it all of them do, and no two stories have the same."""
+        if not self.numbered:
+            return []
+        out, has, free = [], {}, self.free_saves
+        other = f"{free[0]} is free." if free else f"All {_home.MAX_STORIES} there are have been given."
+        for j in (j for j in self.rows if j.card is not None):
+            if j.save is None:
+                out.append(f"journey {j.id!r}: its row says no number for a save, and other rows do. Write save = N into it, "
+                           f"a number that no other story has. {other}")
+            elif has.setdefault(j.save, j) is not j:
+                out.append(f"journeys {has[j.save].id!r} and {j.id!r} both say save = {j.save}, so the hub would take the "
+                           f"player's place in one for the place in the other. Give the one that nobody has played yet a "
+                           f"number of its own. {other}")
+        return out
 
     @property
     def root(self) -> Path:
@@ -292,7 +328,7 @@ def _exits_from(row: dict, jid: str) -> tuple:
         raise JourneyError(f"journey {jid!r}: 'exits' must be a list of field ids (ints)")
 
 
-def _story_row(root: Path, row: dict, number: int) -> Journey:
+def _story_row(root: Path, row: dict, place: int) -> Journey:
     """A ``[[journey]]`` row with ``campaigns`` and no ``entry``: the story of its first campaign. The name, the first
     room and the start are read from that campaign's own file, so everything that lists journeys shows them as for any
     other row. A campaign that is not there yet gives an empty card; :func:`load_campaign_plans` says what is missing."""
@@ -304,6 +340,10 @@ def _story_row(root: Path, row: dict, number: int) -> Journey:
         plan = None
     jid = row_id(row)
     what, cards = f"journey {jid!r}", f"[journey] in {first}/campaign.toml"
+    save = _start.whole(row.get("save"), f"{what}: save", JourneyError)
+    if save is not None and not 1 <= save <= _home.MAX_STORIES:
+        raise JourneyError(f"{what}: save = {save}, but a hub can keep the player's place under the numbers 1 to "
+                           f"{_home.MAX_STORIES} only")
     try:
         card = _start.read_card((plan.journey if plan else None) or {}, cards, JourneyError)
     except JourneyError:
@@ -320,7 +360,7 @@ def _story_row(root: Path, row: dict, number: int) -> Journey:
         entry=JourneyRef(campaign=first, field=plan.entry_name if plan else ""), entrance=plan.entry_entrance if plan else 0,
         seed=JourneySeed(raw={k: v for k, v in seed.items() if k not in ("scenario", "flags", "party")}),
         links=[_link_from(lk, jid) for lk in row.get("link", [])], tuning=_tuning_from(row.get("tuning")),
-        exits=_exits_from(row, jid), card=card, number=number, wrong=wrong,
+        exits=_exits_from(row, jid), card=card, place=place, save=save, wrong=wrong,
         unread=(_start.unread({k: v for k, v in row.items() if k not in (*_start.ROW.values(), "entrance")},
                               _start.STORY_KEYS, what, other=_start.CARD_KEYS, other_what=f"in the {cards}")
                 + _start.unread(seed, _start.SEED_KEYS, f"{what}: [journey.seed]") + card.unread))
@@ -342,7 +382,7 @@ def load_journeys(path) -> JourneyManifest:
     rows = []
     for i, j in enumerate(data.get("journey", [])):
         if j.get("campaigns") and "entry" not in j:
-            rows.append(_story_row(p.parent, j, i + 1))
+            rows.append(_story_row(p.parent, j, i))
             continue
         if "id" not in j:
             raise JourneyError(f"[[journey]] #{i}: missing required key 'id' (the stable slug)")
@@ -372,7 +412,7 @@ def load_journeys(path) -> JourneyManifest:
             seed=seed, links=links, set_scenario=st.scenario, set_flags=st.flags, set_words=st.words,
             party_add=st.party_add, party_remove=st.party_remove,
             entrance=_start.whole(j.get("entrance"), f"{what}: entrance", JourneyError),
-            tuning=_tuning_from(j.get("tuning")), exits=exits, number=i + 1,
+            tuning=_tuning_from(j.get("tuning")), exits=exits, place=i,
             unread=(_start.unread(j, _start.ROW_KEYS, what, other=_start.SEED_KEYS, other_what="in [journey.seed]")
                     + _start.unread(seed.raw, _start.SEED_KEYS, f"{what}: [journey.seed]", other=_start.ROW_KEYS,
                                     other_what="on the [[journey]] row itself"))))
@@ -440,9 +480,25 @@ class Numbers(NamedTuple):
                    flags=tuple(tuple(_start.whole(n, "flags") for n in pair) for pair in spans))
 
 
-#: What stands behind the two keys that keep the rows of a journeys.toml where they are.
+#: What stands beside the two keys that keep the rows of a journeys.toml where they are.
 ORDER_SAYS = "# How the hub lists them. The rows below keep their places: a save finds a story by the place of its row."
 REMOVED_SAYS = "# out of the hub. The row stays: a save finds the stories below by their places."
+#: ... and beside the number that a row says itself, whatever its place.
+SAVE_SAYS = "# its number in a player's save: no other story may ever have it"
+
+
+def order_says(manifest: JourneyManifest) -> str:
+    """What stands above the ``order`` of this file's hub; ``""`` where nothing counts from the places of the rows."""
+    if not manifest.numbered:
+        return ORDER_SAYS
+    return ("# How the hub lists them. The rows below keep their places: the story flags of some campaigns count from there."
+            if home_of(manifest).windows else "")
+
+
+def removed_says(manifest: JourneyManifest) -> str:
+    """What stands behind ``removed`` in a row of this file."""
+    return ("# out of the hub. The row stays: a save may hold its number, so no other story may get it."
+            if manifest.numbered else REMOVED_SAYS)
 
 
 def _held(root: Path, j: Journey, said) -> dict:
@@ -845,6 +901,10 @@ class Home:
         """Every :class:`ff9mapkit.home.Story`, as the hub lists them."""
         return tuple(_story(j, self.plans, self.flag_names) for j in self.rows)
 
+    def story_of(self, j: Journey) -> _home.Story:
+        """The one of row ``j``."""
+        return next(s for row, s in zip(self.rows, self.stories) if row is j)
+
     @cached_property
     def others(self) -> tuple:
         """The rows that are no stories, as a menu writes them: ``(id, the [[choice]] option)``. Such a pick sets the whole
@@ -864,7 +924,7 @@ class Home:
     def ways_home(self, j: Journey) -> "tuple[list, list]":
         """``(the rooms of story j that lead back to the hub, those of them that also finish it)``."""
         back, end = [], []
-        place = _home.Place(self.hub, story=next(s for s in self.stories if s.number == j.number), savepoints=self._savepoints)
+        place = _home.Place(self.hub, story=self.story_of(j), savepoints=self._savepoints)
         for f in j.campaigns:
             for _i, m, raw in _campaign._member_tomls(*self.plans[f]):
                 words = _hometoml.words_home(raw, place)
@@ -888,16 +948,16 @@ class Home:
     def place(self, folder: "str | None", room_id: int, *, adopt: bool = False) -> "_home.Place | None":
         """What room ``room_id`` of campaign ``folder`` is to the stories (:class:`ff9mapkit.home.Place`). ``folder``
         None = the hub's own room, or one of a campaign that the file doesn't list."""
-        wrong = self._manifest.hub_wrong and f"{self._manifest.path.name}: {self._manifest.hub_wrong}"
+        wrong = next((f"{self._manifest.path.name}: {w}" for w in (self._manifest.hub_wrong, *self._manifest.wrong_saves) if w), "")
         j = next((j for j in self.rows if folder in j.campaigns), None)
         if j is None:
             plain = next((j.id for j in self._manifest.journeys if j.card is None and folder in j.campaigns), "")
             return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong,
                                plain=plain, menu=tuple(j.id for j in self._manifest.journeys),
                                removed=tuple(j.id for j in self._manifest.removed))
-        if wrong:                                        # else the story would be built as if it had no hub
-            raise JourneyError(wrong)
-        story = next(s for s in self.stories if s.number == j.number)
+        if wrong:                                        # else the story would be built as if it had no hub, or into the
+            raise JourneyError(wrong)                    # place of another one
+        story = self.story_of(j)
         first = room_id == story.entry
         if self.hub is None:
             return _home.Place(None, self.stories, story, first=first, alone=story.card if first else None)
@@ -1433,9 +1493,10 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (a3) the stories: each has a place in the save, and a campaign belongs to one of them at most
     in_story: dict = {}
+    errors.extend(numbers := manifest.wrong_saves)
     for j in (j for j in manifest.journeys if j.card is not None):
         errors.extend(j.wrong)
-        if j.number > _home.MAX_STORIES:
+        if j.number > _home.MAX_STORIES:             # (a number that the row says itself is one of those)
             errors.append(f"journey {j.id!r}: it is row {j.number} of the file, and a hub can keep the player's place in "
                           f"the first {_home.MAX_STORIES} only.")
         for folder in dict.fromkeys(j.campaigns):
@@ -1461,6 +1522,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                 f"its own, before any campaign, so it can't be in one: take its [[field]] out of that campaign.toml. Doors "
                 f"between the hub and the campaign's rooms still work."))
             return errors, warnings
+    if numbers:
+        return errors, warnings                      # nor while two stories have one place in a save (Home.place)
 
     # (b) load every referenced campaign (folder exists + parses). Bare journeys reference none.
     try:
@@ -2359,14 +2422,16 @@ def render_journey_row(jid: str, name: str, entry: int, *, scenario=None, entran
     return "\n".join(L) + "\n"
 
 
-def render_story_row(campaigns, *, jid=None) -> str:
+def render_story_row(campaigns, *, jid=None, save=None) -> str:
     """One ``[[journey]]`` row for a story of your own campaigns: it begins in the first one, whose ``[journey]`` card says
-    how. ``jid`` = its id, where the name of that folder won't do."""
+    how. ``jid`` = its id, where the name of that folder won't do; ``save`` = its number in a save, for a file whose rows
+    say them."""
     folders = [str(f) for f in campaigns]
     if not folders:
         raise JourneyError("a story needs the folder of at least one campaign")
     return "\n".join(["[[journey]]", *([f'id = "{_toml_str(jid)}"'] if jid else []),
-                      f"campaigns = {fmt(folders)}   # how it starts: the [journey] card in {folders[0]}/campaign.toml"]) + "\n"
+                      f"campaigns = {fmt(folders)}   # how it starts: the [journey] card in {folders[0]}/campaign.toml",
+                      *([f"save = {int(save)}   {SAVE_SAYS}"] if save is not None else [])]) + "\n"
 
 
 def story_folders(root, campaigns) -> list:
@@ -2388,7 +2453,8 @@ def story_folders(root, campaigns) -> list:
 
 
 def story_row(manifest: JourneyManifest, campaigns) -> str:
-    """:func:`render_story_row` for a story that the file does not have yet, under an ``id`` that is free. Raises
+    """:func:`render_story_row` for a story that the file does not have yet, under an ``id`` and a number in a save that are
+    free. An older file whose stories have the places of their rows for numbers goes on like that. Raises
     :class:`JourneyError` when these campaigns can't be one."""
     folders = story_folders(manifest.root, campaigns)
     for f in folders:
@@ -2396,7 +2462,20 @@ def story_row(manifest: JourneyManifest, campaigns) -> str:
         if has:
             raise JourneyError(f"{f!r} is in the story {has.name!r} already" + (
                 "." if has.held is None else ", which was taken out of the hub. Put that one back."))
-    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.rows}))
+    save = next(iter(manifest.free_saves), None)
+    if save is None:
+        raise JourneyError(f"This hub has given all of the {_home.MAX_STORIES} places that a save has for stories.")
+    by_place = not manifest.numbered and any(j.card is not None for j in manifest.rows)
+    return render_story_row(folders, jid=_own_id(folders, {j.id for j in manifest.rows}), save=None if by_place else save)
+
+
+def with_row(text: str, row: str) -> str:
+    """The text of a ``journeys.toml`` with one more row at its end (:func:`story_row`, :func:`render_journey_row`)."""
+    doc = Doc(text.rstrip("\n") + "\n\n" + row)
+    want = tomllib.loads(doc.text)
+    if "save" in want["journey"][-1]:
+        _fileformat.raise_line(doc, want, "journeys")
+    return edited(doc, want)
 
 
 def _own_id(campaigns, taken) -> "str | None":
@@ -2575,24 +2654,26 @@ def new_hub(*, hub_name="World Hub", hub_id=4600, borrow_bg=None, journeys=None)
          "#  - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
          "# Add a row for each (GUI: 'Add journey...'), then deploy + point New Game at the hub. docs/JOURNEYS.md",
          "",
+         *([_fileformat.stamp("journeys"), ""] if any("entry" not in r for r in journeys or []) else []),
          "[hub]",
          _hub.room_line(room),
          ""]
     rows = list(journeys or [])
     if rows:
-        taken = {r["id"] for r in rows if r.get("id")}
+        taken, saves = {r["id"] for r in rows if r.get("id")}, iter(range(1, _home.MAX_STORIES + 1))
         for r in rows:
             if "entry" in r:
                 row = render_journey_row(r["id"], r.get("name", r["id"]), r["entry"], scenario=r.get("scenario"))
             else:
                 jid = r.get("id") or _own_id(r["campaigns"], taken)
                 taken.add(jid or row_id(r))
-                row = render_story_row(r["campaigns"], jid=jid)
+                row = render_story_row(r["campaigns"], jid=jid, save=next(saves))
             L += [row.rstrip("\n"), ""]
     else:
         L += ["# A story of your own, in a campaign folder beside this file (or use the GUI 'Add journey...'):",
               "# [[journey]]",
               '# campaigns = ["my_story"]   # how it starts: the [journey] card in my_story/campaign.toml',
+              f"# save = 1   {SAVE_SAYS}",
               "#",
               "# ... or a field that is installed already:",
               "# [[journey]]",

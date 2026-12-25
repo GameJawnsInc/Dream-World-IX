@@ -27,7 +27,7 @@ CURRENT = {
     "field": 1,       # <x>.field.toml
     "scene": 1,       # <x>.scene.toml, written by the Blender add-on
     "campaign": 2,    # campaign.toml. 2: a row can say its room's story flags (flags = N)
-    "journeys": 1,    # journeys.toml
+    "journeys": 2,    # journeys.toml. 2: a row can say its story's number in a save (save = N)
     "story": 1,       # story.toml
     "battle": 1,      # battle.toml
 }
@@ -50,6 +50,7 @@ def _only_new_keys(doc: dict) -> None:
 # MIGRATIONS[(kind, n)] upgrades a parsed tree of that kind from format n to n + 1, in place.
 MIGRATIONS: "dict[tuple[str, int], object]" = {
     ("campaign", 1): _only_new_keys,
+    ("journeys", 1): _only_new_keys,
 }
 
 
@@ -88,6 +89,14 @@ def upgrade(doc: dict, kind: str, *, where=None, error=FileFormatError) -> dict:
             v += 1
         doc[KEY] = v
     return doc
+
+
+def raise_line(doc, want: dict, kind: str) -> None:
+    """Let a file say the current format, for it gets a key that only this one knows: in its text (``doc``, a
+    :class:`ff9mapkit.tomltext.Doc`) and in ``want``, the parsed file with the same change."""
+    if want.get(KEY) != CURRENT[kind]:
+        want[KEY] = CURRENT[kind]
+        doc.set_top(KEY, CURRENT[kind])
 
 
 def stamp(kind: str, at: "int | None" = None) -> str:

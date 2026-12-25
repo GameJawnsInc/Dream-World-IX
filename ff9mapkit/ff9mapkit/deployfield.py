@@ -173,7 +173,7 @@ def _as_in_the_game(proj, game, MOD_FOLDER) -> list:
     story = proj.home.story if proj.home is not None else None
     if story is not None and there.get("story") not in (None, story.number):
         path = proj.member.journeys_file
-        raise B.BuildError(f"the game's copy of {story.name} is from before {path.name} had its stories in this order, so "
+        raise B.BuildError(f"the game's copy of {story.name} is from before {path.name} gave its stories these numbers, so "
                            f"this room would keep the player's place where another story's is. Deploy the hub with its "
                            f"stories: ff9mapkit deploy-journey {path} --apply")
     has = _stamp.blocks(there)

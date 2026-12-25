@@ -59,7 +59,7 @@ ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits
 SEED_KEYS = ("scenario", "party", "flags", "inventory", "start_inventory", "equipment")
 CARD_KEYS = ("name", "blurb", "party", "scenario", "flags", "words", "resume", "start_over")
 #: ... and those of a row with no ``entry``, whose story starts as its campaign's card says.
-STORY_KEYS = ("id", "campaigns", "link", "seed", "tuning", "exits", "removed")
+STORY_KEYS = ("id", "campaigns", "save", "link", "seed", "tuning", "exits", "removed")
 
 
 @dataclass

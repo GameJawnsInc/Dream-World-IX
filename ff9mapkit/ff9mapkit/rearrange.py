@@ -1,15 +1,16 @@
 """Rename, take out, put back and move the rooms of a campaign, and the stories of a hub.
 
-**A row's place in the file is what the player's save knows it by.** A room's story flags are numbered from the place of its
-``[[field]]`` row in campaign.toml. A story's place in the save, where the hub finds the room the player left, is the place of
-its ``[[journey]]`` row in journeys.toml, and the flags of its rooms come after those of the stories above it. A row that goes,
-or moves, hands its numbers to another: doors stand open that nobody opened, scenes that nobody saw do not play, and *Continue*
-leads into the wrong story. So nothing here takes a row out or moves one. What is taken out keeps its row, which says
-``removed``. What is moved is moved in the ``order`` of ``[campaign]`` or ``[hub]``, a list that only decides how it is shown.
+**A player's save knows a room and a story by numbers**: a room by its block of story flags, a story by the record where the
+hub finds the room the player left. A row can say its number (``flags`` in a ``[[field]]`` row of campaign.toml, ``save`` in a
+``[[journey]]`` row of journeys.toml), and nobody else may ever get that one. In a file whose rows say none, the numbers follow
+from the places of the rows. A row that goes, or moves, then hands its numbers to another: doors stand open that nobody opened,
+scenes that nobody saw do not play, and *Continue* leads into the wrong story. So nothing here takes a row out or moves one.
+What is taken out keeps its row, which says ``removed``. What is moved is moved in the ``order`` of ``[campaign]`` or
+``[hub]``, a list that only decides how it is shown.
 
 A new name for a room goes into every file of the kit that says the old one, in one go: the row, the room's folder and files,
 the doors and links that name it, the floor plan, the script. Its field id stays, and that is what doors lead to and what a
-save holds. The files know a story by its id, and a save by its place, so a new name for one is a new line in the hub's menu.
+save holds. The files know a story by its id, and a save by its number, so a new name for one is a new line in the hub's menu.
 
 Every function works a :class:`Change` out and writes nothing. :meth:`Change.apply` makes it, whole or not at all.
 """
@@ -404,7 +405,7 @@ def take_out_story(journeys_toml, jid: str) -> Change:
     man, j, there = _story(journeys_toml, jid)
     if not there:
         raise CampaignError(f"{j.name} is out of the hub already.")
-    k, numbers, gone = j.number - 1, [], []
+    k, numbers, gone = j.place, [], []
     for f in j.campaigns:
         path = journey._campaign_path(man.root, f)
         if not path.is_file():
@@ -412,14 +413,14 @@ def take_out_story(journeys_toml, jid: str) -> Change:
         try:
             numbers.append((journey.Numbers.of(_campaign.load_campaign(path)) if path.is_file() else journey.Numbers(0)).said())
         except (OSError, ValueError, KeyError, TypeError) as e:
-            raise CampaignError(f"{f}/campaign.toml can't be read, and the stories below this one count from it. Put that "
+            raise CampaignError(f"{f}/campaign.toml can't be read, and the row has to say which story flags it has. Put that "
                                 f"right first: {e}") from None
     said = numbers or True
 
     def mark(doc):
         if "removed" in tomllib.loads(doc.text)["journey"][k]:
             return doc.set(("journey",), "removed", said, nth=k)
-        doc.insert(doc.own_end(("journey",), nth=k), [f"removed = {fmt(said)}   {journey.REMOVED_SAYS}"])
+        doc.insert(doc.own_end(("journey",), nth=k), [f"removed = {fmt(said)}   {journey.removed_says(man)}"])
 
     out = Change([_edit(journeys_toml, lambda raw: raw["journey"][k].update(removed=said), mark)])
     rooms = _rooms_around(man, without=j)
@@ -433,10 +434,12 @@ def take_out_story(journeys_toml, jid: str) -> Change:
     if gone:
         out.says.append(f"There is no campaign in {_list(f + '/' for f in gone)}. If the game has this story, put that folder "
                         f"back first and take the story out then: without it nothing here knows which story flags it had, "
-                        f"and the stories below would get other ones.")
+                        f"and " + ("the stories below would get other ones." if journey.home_of(man).windows else
+                                   "another room could get them."))
     stay = [f + "/" for f in j.campaigns if f not in gone]
-    out.says.append((f"Its rooms stay in {_list(stay)}, and its" if stay else "Its") + " row stays in the journeys.toml, so no "
-                    "other story's place in a save moves. You can put it back.")
+    out.says.append((f"Its rooms stay in {_list(stay)}, and its" if stay else "Its") + " row stays in the journeys.toml, so "
+                    + ("that no other story gets its place in a save" if man.numbered else
+                       "no other story's place in a save moves") + ". You can put it back.")
     if j.campaigns:
         out.says.append("A save made inside it can't be loaded while it is out.")
     return out
@@ -454,8 +457,8 @@ def put_back_story(journeys_toml, jid: str) -> Change:
             raise CampaignError(f"By now {f} is in the story {has.name}, and a campaign can be in one story only.")
         if (f not in j.held or j.held[f].rooms) and not journey._campaign_path(man.root, f).is_file():
             raise CampaignError(f"{j.name} can't come back: there is no campaign in {f}/ any more.")
-    return Change([_edit(journeys_toml, lambda raw: raw["journey"][j.number - 1].pop("removed"),
-                         lambda doc: doc.set(("journey",), "removed", None, nth=j.number - 1))])
+    return Change([_edit(journeys_toml, lambda raw: raw["journey"][j.place].pop("removed"),
+                         lambda doc: doc.set(("journey",), "removed", None, nth=j.place))])
 
 
 def order_stories(journeys_toml, ids) -> Change:
@@ -468,7 +471,7 @@ def order_stories(journeys_toml, ids) -> Change:
         raise CampaignError("The order has to name every journey of the hub, and each of them once.")
     order = ids if ids != [j.id for j in man.rows if j.held is None] else None
     made = _edit(journeys_toml, lambda raw: _put(raw["hub"], "order", order),
-                 lambda doc: put_order(doc, ("hub",), order, journey.ORDER_SAYS))
+                 lambda doc: put_order(doc, ("hub",), order, journey.order_says(man)))
     out = Change([made] if made else [])
     if named := [who for who, raw in _rooms_around(man) if _offered(raw)]:
         out.says.append(f"The menu in {_list(named)} names its journeys one by one, and keeps the order it has there.")
@@ -480,7 +483,7 @@ def rename_story(journeys_toml, jid: str, name: str) -> Change:
     it. Its id stays."""
     from . import journey
     man, j, _there = _story(journeys_toml, jid)
-    name, k = " ".join(str(name).split()), j.number - 1
+    name, k = " ".join(str(name).split()), j.place
     if not name:
         raise CampaignError("A story needs a name.")
     if name == j.name:

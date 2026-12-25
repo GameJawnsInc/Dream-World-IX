@@ -1092,7 +1092,7 @@ class HubAlone(NamedTuple):
 def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     """What the game has to have before the room ``toml`` is deployed without its stories, if it is the hub of a
     ``journeys.toml``: its menu leads to rooms that other deploys install, and finds the player's place in a story by the
-    story's number in the file. Nothing for any other room, or without an install to ask: the deploy says that itself."""
+    story's number in a save. Nothing for any other room, or without an install to ask: the deploy says that itself."""
     from . import stamp
     from .journey import home_of, hub_of
     from .pack import CUSTOM_ID_MIN
@@ -1111,8 +1111,8 @@ def hub_room_alone(toml, field_id, mod_folder, game=None) -> HubAlone:
     again = _with_its_stories(manifest)
     moved = [s.name for s in home.stories if any(s.has_room(i) and n != s.number for i, n in numbers.items())]
     if moved:
-        return HubAlone(stop=f"the game's copy of {_named(moved)} is from before {manifest.path.name} had its stories "
-                             f"in this order, so this hub would look for the player's place in the wrong one. {again}")
+        return HubAlone(stop=f"the game's copy of {_named(moved)} is from before {manifest.path.name} gave its stories "
+                             f"these numbers, so this hub would look for the player's place in the wrong one. {again}")
     said, other = [], at if at not in (None, str(mod_folder)) and int(field_id) == manifest.hub["id"] else ""
     if other:
         said.append(f"the game has this hub in {at}, and this puts a second one into {mod_folder}: only one of them shows. "
