@@ -505,7 +505,8 @@ def _line_for(doc, r) -> int:
 
 # ---------------------------------------------------------------- other story flags
 #: The keys whose value is a story flag, or a pair that begins with one. ``flags`` = the blocks of a room, in its row.
-_FLAG_KEYS = {"flag", "requires_flag", "requires_flag_clear", "set_flag", "guard", "available_when", "request_flag", "flags"}
+_FLAG_KEYS = {"flag", "requires_flag", "requires_flag_clear", "set_flag", "guard", "available_when", "request_flag", "flags",
+              "start_flag"}
 
 
 def new_flags(path) -> Change:

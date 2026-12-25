@@ -81,12 +81,15 @@ those count, and the check says what to write here instead.
 | `words` | 16-bit story values: `[{ byte = 1200, value = 5 }]` | none |
 | `resume` | `true`: the hub remembers where the player left the story. `false`: every pick starts it from the beginning. | `true`, or `false` when the story has a `--verbatim` fork ([why](#what-a-save-holds)) |
 | `start_over` | `false` takes *Start over* out of the menu | `true` |
+| `start_flag` | without a hub: the number of the story flag that remembers that the story has started. The kit writes one into a new card. | one that all cards without it share |
 
 - **It starts in the campaign's `entry_field`**, by its `entry_entrance`. When a journey has several campaigns, the card of
   the first one counts.
 - **`party` is everybody.** Whoever is not on it is not in the party, so a story never starts with the party of another.
 - **The card works without a hub.** A campaign that no `journeys.toml` lists applies it in its first room, once per save.
-  So the same campaign can be a New Game of its own.
+  So the same campaign can be a New Game of its own. Leave its `start_flag` as it is once somebody has a save: with another
+  number, the first room starts the story again. Of two campaigns whose cards say none, only the first one that the player
+  gets to starts its story.
 - **Leave `[startup]` and `[party]` out of the first room.** They belong to the room and run at every visit, after the
   card. `lint-journey` names what they replace.
 - **Items, gear, gil, levels and known abilities go into the first room**, in an [`[[on_entry]]`](FORMAT.md) with

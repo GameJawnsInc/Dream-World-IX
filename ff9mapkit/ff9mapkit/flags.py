@@ -64,10 +64,12 @@ READMAIL_PAYLOAD_LO, READMAIL_PAYLOAD_HI = 8512, 8711   # stock read-mail scratc
 JOURNEY_START_FLAG = 8608                      # byte 1076, bit 0: "this save has had its journey's starting
                                                # state". Set by the first room of a journey that New Game
                                                # goes STRAIGHT into (build._apply_journey_start), so
-                                               # walking back into that room leaves the story alone. One
-                                               # fixed bit, not one picked from the room's own block: a
-                                               # picked bit moves when the author adds a flag, and a
-                                               # moved guard runs the start again in a save under way.
+                                               # walking back into that room leaves the story alone, and
+                                               # by a visit to a hub (home.arrival_body). One fixed bit,
+                                               # not one that a build picks from the room's own block: such
+                                               # a one moves when the author adds a flag, and a moved
+                                               # guard runs the start again in a save under way. A start
+                                               # card can name its own (start_flag), which stays.
 NAMEPLATE_EXPLORED_FLOOR = 16048               # bytes 2006-2017: the EXTENDED-NAMEPLATE explored words
                                                # (world/entrance.py EXTENDED_EXPLORED_RANGES -- 6 UInt16
                                                # words, one save-persistent "visited" bit per virgin
@@ -379,8 +381,8 @@ BIT_REGIONS = [
               "scratch -- it sits in the read-mail payload's stock-clear hole.", True, "a",
               "battle/deathrules.py OUTPOST_BYTE"),
     BitRegion("journey_start", JOURNEY_START_FLAG, JOURNEY_START_FLAG, "This save has had its journey's "
-              "starting state (story, flags, party). Set once by the first room of a journey New Game goes "
-              "straight into; a journey picked at a hub never needs it. Save-backed kit state in the "
+              "starting state (story, flags, party), or has been at a hub. Set by the first room of a journey "
+              "New Game goes straight into, unless its card names a start_flag. Save-backed kit state in the "
               "read-mail payload's stock-clear hole.", True, "a", "build._apply_journey_start"),
     BitRegion("readmail_payload_hole", JOURNEY_START_FLAG + 1, 8631, "The rest of the read-mail payload's hole "
               "(bytes 1076-1078): stock-clear -- no field/world/battle script touches bytes 1074-1078 at any width. "

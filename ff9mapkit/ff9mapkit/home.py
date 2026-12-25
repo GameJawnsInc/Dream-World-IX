@@ -150,6 +150,8 @@ class Card:
     scenario: int = 0
     flags: tuple = ()                # ((flag, 0 | 1), ...)
     words: tuple = ()                # ((byte, value), ...)
+    used: int = _flags.JOURNEY_START_FLAG        # the story flag that says "this has happened", where no hub starts the
+    #                                  story. Without one of its own a card has the one that a visit to a hub sets
 
 
 @dataclass(frozen=True)
@@ -320,7 +322,7 @@ def _begun(rec: Record) -> bytes:
 # ---------------------------------------------------------------- a room of a story
 def alone_body(place: Place) -> bytes:
     """The very top of Main_Init, in the first room of a story that no hub starts: its card, once per save."""
-    return _startup.once_body(card_body(place.alone), _flags.JOURNEY_START_FLAG) if place.alone is not None else b""
+    return _startup.once_body(card_body(place.alone), place.alone.used) if place.alone is not None else b""
 
 
 def room_body(place: Place, room_id: int, *, ending: bool = False) -> bytes:
@@ -337,10 +339,13 @@ def room_body(place: Place, room_id: int, *, ending: bool = False) -> bytes:
         return b""
     rec, out = story.record, b""
     if place.first:
-        alone = card_body(story.card)
+        alone, own = card_body(story.card), story.card.used != _flags.JOURNEY_START_FLAG
         if place.adopt:                              # the hub is there, New Game only went past it
             alone = keep_body(HOME) + alone + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here) + _begun(rec)
-        out += _startup.once_body(alone, _flags.JOURNEY_START_FLAG)
+            if own:
+                alone += _region.set_var(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG, 1)
+        alone = _startup.once_body(alone, story.card.used)
+        out += _region.if_block(_region.cond_not(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG), alone) if own else alone
     here = b""
     if place.first:
         here += _region.if_block(_region.cond_not(_region.GLOB_BOOL, rec.under_way), start_body(story) + _begun(rec))

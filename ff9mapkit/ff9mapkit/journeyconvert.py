@@ -158,7 +158,7 @@ def _campaign_edit(rows: _Rows, j, notes: dict, says: list) -> "Edit | None":
         says.append(f"the menu shows the name on the card, {called!r}")
     text = read(path)
     try:
-        after = _campaign.set_start(text, room=room, entrance=entrance, card=card, notes=notes)
+        after = _campaign.set_start(text, room=room, entrance=entrance, card=card, notes=notes, folder=cdir)
     except _campaign.CampaignError as e:
         raise JourneyError(f"{path}: {e}") from None
     return Edit(path, text, after) if after != text else None

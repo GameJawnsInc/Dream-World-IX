@@ -110,7 +110,7 @@ def _slots(plan, name) -> dict:
 def test_the_game_gets_the_very_same_files(tmp_path):
     path = _three(tmp_path)
     before, known = _game(path), _known(path)
-    assert known["rain"] == (home.Record(2), [[(RAIN, RAIN + 63)]])
+    assert known["rain"] == (home.Record(2, home.mark_of("rain")), [[(RAIN, RAIN + 63)]])
     savenumbers.write(path).apply()
     assert _known(path) == known and _lint(path)[0] == []
     assert _game(path) == before
@@ -199,7 +199,7 @@ def test_a_story_that_is_out_keeps_its_numbers(tmp_path):
     text = _text(path)
     assert journey.REMOVED_SAYS not in text and journey.REMOVED_NUMBERED in text and journey.ORDER_SAYS not in text
     rearrange.put_back_story(path, "rain").apply()
-    assert _known(path)["rain"] == (home.Record(2), [[(RAIN, RAIN + 63)]]) and _lint(path)[0] == []
+    assert _known(path)["rain"] == (home.Record(2, home.mark_of("rain")), [[(RAIN, RAIN + 63)]]) and _lint(path)[0] == []
 
 
 def test_a_story_whose_files_are_gone_keeps_them_too(tmp_path):

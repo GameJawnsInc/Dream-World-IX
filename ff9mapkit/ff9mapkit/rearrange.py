@@ -505,7 +505,8 @@ def rename_story(journeys_toml, jid: str, name: str) -> Change:
         if not path.is_file():
             raise CampaignError(f"Its name is on the card in {j.campaigns[0]}/campaign.toml, and there is no campaign yet.")
         plan, text = _campaign.load_campaign(path), _read(path)
-        made = path, text, _campaign.set_start(text, room=plan.entry_name, entrance=plan.entry_entrance, card={"name": name})
+        made = path, text, _campaign.set_start(text, room=plan.entry_name, entrance=plan.entry_entrance, card={"name": name},
+                                               folder=path.parent)
     return Change([made], says=story_name_says(jid))
 
 

@@ -1028,11 +1028,29 @@ def alone_place(plan: "_campaign.CampaignPlan", manifest_dir, room_id, near: "Ho
     place = near.place(None, room_id) if near else None
     if plan.journey is None:
         return place
-    j = Journey(id=plan.name, name=plan.name, campaigns=[""], entry=JourneyRef("", plan.entry_name), seed=JourneySeed(),
-                links=[], entrance=plan.entry_entrance,
-                card=_start.read_card(plan.journey, "[journey] in campaign.toml", JourneyError))
-    story = _story(j, {"": (plan, Path(manifest_dir))})
+    story = _story(*_alone(plan, manifest_dir))
     return replace(place or _home.Place(None), alone=story.card if room_id == story.entry else None)
+
+
+def _alone(plan: "_campaign.CampaignPlan", manifest_dir) -> "tuple[Journey, dict]":
+    """The story of a campaign's own card, as if it had a row, and its campaigns."""
+    return (Journey(id=plan.name, name=plan.name, campaigns=[""], entry=JourneyRef("", plan.entry_name), seed=JourneySeed(),
+                    links=[], entrance=plan.entry_entrance,
+                    card=_start.read_card(plan.journey, "[journey] in campaign.toml", JourneyError)),
+            {"": (plan, Path(manifest_dir))})
+
+
+def card_problems(plan: "_campaign.CampaignPlan", manifest_dir, joined: "Joined | None" = None) -> "tuple[list, list]":
+    """``(errors, warnings)`` about the ``[journey]`` card of a campaign that is checked by itself. ``joined`` = what a
+    ``journeys.toml`` adds: the names of its flags, and the characters of the story's other campaigns."""
+    try:
+        j, plans = _alone(plan, manifest_dir)
+    except JourneyError as e:
+        return [str(e).removeprefix("[journey] ")], []
+    more = dict(enumerate(joined.leads_on if joined else []))
+    j = replace(j, campaigns=[*j.campaigns, *more], card=replace(j.card, resume=None))      # (what a hub does is its check's)
+    wrong, said = _start_problems(j, {**plans, **more}, joined.flag_names if joined else None)
+    return wrong, [u.removeprefix("[journey] ") for u in j.card.unread] + said
 
 
 # The scaffold placeholders a freshly-built / just-reconciled journey leaves for the human to fill: an entry
@@ -1930,6 +1948,7 @@ def flags_near(folder) -> Near:
         if (here.parent / f).resolve() not in joined_with:
             beside.update(i for lo, hi in plan.flag_spans for i in range(lo, hi + 1))
             beside.update(f["index"] for f in plan.flags if isinstance(f, dict) and isinstance(f.get("index"), int))
+            beside.add(plan.start_flag)
     return Near(taken, beside, home.floor if home else KIT_STANDING_FLOOR, home.flag_names if home else {})
 
 
@@ -2163,20 +2182,9 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, home: H
                                 f"via `exits = [...]`.")
 
     # the starting state: the same checks the hub room's own build makes, so a file that lints clean builds
-    start, wrong = starting_state(j, plans, journey_flags)
-    if j.card is not None:
-        start, wrong, said = _card_notes(j, plans, journey_flags)
-        warnings.extend(f"journey {j.id!r}: {note}" for note in said)
+    wrong, said = _start_problems(j, plans, journey_flags)
     errors.extend(f"journey {j.id!r}: {bad}" for bad in wrong)
-    # ...and whether it survives the first room, whose own [startup] / [party] runs after the pick
-    room, own, when = first_room_start(j, plans, journey_flags)
-    lost = _start.replaced(start, own)
-    if lost:
-        warnings.append(f"journey {j.id!r}: its first room {room.name} sets its own starting state {when} it is "
-                        f"entered ([startup] / [party] in its field.toml), after the journey's: the player gets "
-                        f"{'; '.join(lost)}. Take those values out of the room, or make the two agree.")
-    if j.card is not None and lost and when == "every time" and _story(j, plans, journey_flags).resume:
-        warnings[-1] += " The player also gets them when they come back to that room later."
+    warnings.extend(f"journey {j.id!r}: {note}" for note in said)
     if not j.is_bare and any(j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
         warnings.append(f"journey {j.id!r}: [journey.seed] inventory/equipment map to the MOD-GLOBAL New-Game "
                         f"CSVs (read once at New Game, SHARED across every journey of the hub) -- clean only "
@@ -2203,6 +2211,24 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, home: H
                             f"it's injected into a MULTI-campaign entry member's field.toml at deploy, so it WON'T "
                             f"apply to a bare row. Put the deltas on the entry FIELD's own field.toml, or make this "
                             f"a multi-campaign journey.")
+
+
+def _start_problems(j: Journey, plans: dict, journey_flags=None) -> "tuple[list, list]":
+    """``(errors, warnings)`` about the state that ``j`` starts in: its values, and whether they survive the first room,
+    whose own ``[startup]`` / ``[party]`` runs after them."""
+    start, wrong = starting_state(j, plans, journey_flags)
+    said: list = []
+    if j.card is not None:
+        start, wrong, said = _card_notes(j, plans, journey_flags)
+    room, own, when = first_room_start(j, plans, journey_flags)
+    lost = _start.replaced(start, own)
+    if lost:
+        said.append(f"its first room {room.name} sets its own starting state {when} it is "
+                    f"entered ([startup] / [party] in its field.toml), after the journey's: the player gets "
+                    f"{'; '.join(lost)}. Take those values out of the room, or make the two agree.")
+    if j.card is not None and lost and when == "every time" and _story(j, plans, journey_flags).resume:
+        said[-1] += " The player also gets them when they come back to that room later."
+    return wrong, said
 
 
 def _card_notes(j: Journey, plans: dict, journey_flags=None) -> "tuple[_start.Start, list, list]":

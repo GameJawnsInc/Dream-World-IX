@@ -93,7 +93,8 @@ class StoryStart:
                 card[key] = None if now[key] == unsaid else now[key]
         entrance = whole_number(now["entrance"], box="entrance", what=CALLED["entrance"], lo=0, hi=32767, default=0)
         try:
-            return _campaign.set_start(tomltext.read(self.path), room=now["room"] or was["room"], entrance=entrance, card=card)
+            return _campaign.set_start(tomltext.read(self.path), room=now["room"] or was["room"], entrance=entrance, card=card,
+                                       folder=self.path.parent)
         except _campaign.CampaignError as e:
             raise BadInput(None, f"{self.path.name}: {e}") from None
 

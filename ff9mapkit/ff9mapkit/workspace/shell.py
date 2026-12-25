@@ -5886,7 +5886,7 @@ class Workspace(QMainWindow):
                 first = dest / campaigns[0] / "campaign.toml"
                 was = C.load_campaign(first)
                 self._write_toml(first, C.set_start(tomltext.read(first), room=was.entry_name, entrance=was.entry_entrance,
-                                                    card={"name": jname}))
+                                                    card={"name": jname}, folder=first.parent))
         elif kind == "multi" and campaigns and self._all_catalog_regions(campaigns):
             # the campaign names are all FF9 catalog regions -> render the FAITHFUL multi-campaign arc (the fork
             # PLAYBOOK + entry/link templates), so the Fork panel can fork each and reconcile wires the seams.

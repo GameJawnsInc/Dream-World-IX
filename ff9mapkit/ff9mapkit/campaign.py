@@ -30,7 +30,7 @@ from . import pack as _pack
 # payload bytes 1064-1088 (bits 8512-8711, whole-byte-clobbered by ordinary play); the choice scratch
 # is at bit 16320+; custom flags live in [8712, 16048), a campaign's own below 14664. History: flag_base=8300 + 64/field collided
 # with the lock band from member index 1 onward; the 8512 default sat on the payload bytes.
-from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, KIT_STANDING_FLOOR,
+from .flags import (CHOICE_SCRATCH_FLOOR, FIRST_SAFE_FLAG, JOURNEY_START_FLAG, KIT_STANDING_FLOOR,
                     MOGNET_LOCK_HI, MOGNET_LOCK_LO,
                     READMAIL_PAYLOAD_HI, READMAIL_PAYLOAD_LO, SAFE_CUSTOM_END,
                     _norm as _flag_norm, authored_flag_indices, collect_flag_defs, free_blocks, pick_free_flag,
@@ -93,6 +93,13 @@ class CampaignPlan:
     @property
     def needs_export(self):
         return [m.name for m in self.members if m.needs_export]
+
+    @property
+    def start_flag(self) -> "int | None":
+        """The story flag that says "the story of the ``[journey]`` card has started", where no hub starts it: the card's
+        own ``start_flag``, or the one that all cards without it share. None = there is no card."""
+        own = (self.journey or {}).get("start_flag")
+        return None if self.journey is None else own if isinstance(own, int) and not isinstance(own, bool) else JOURNEY_START_FLAG
 
     # A player's save holds the rooms' story flags, so a room must keep the ones it has. Its row says them: ``flags = N``.
     # In a campaign whose rows say none they follow from the PLACE of the row in the file, and there a row never moves and
@@ -505,11 +512,12 @@ def write_campaign(result, out_dir, *, id_base=6000, flag_base=FIRST_SAFE_FLAG, 
 _CARD_SAYS = "# The story that starts here, in entry_field: how it begins, and what a hub shows for it (docs/JOURNEYS.md)."
 
 
-def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict | None" = None) -> str:
+def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict | None" = None, folder=None) -> str:
     """The TEXT of a campaign.toml whose story starts in ``room``, by ``entrance``, as ``card`` says: these keys of the
     ``[journey]`` table, where None takes one out. The keys it does not name stay, and so does the rest of the file with its
     comments. A campaign without the table gets one, unless there is nothing to put in it. ``notes`` = ``{key: comments}`` to
-    go above the keys of a new table. Raises :class:`CampaignError` when the file is laid out in a way this can't edit."""
+    go above the keys of a new table. ``folder`` = the campaign's, for a new table to say its ``start_flag``. Raises
+    :class:`CampaignError` when the file is laid out in a way this can't edit."""
     doc, want, notes = Doc(text), tomllib.loads(text), notes or {}
     head, have = want["campaign"], want.get("journey")
     try:
@@ -520,10 +528,12 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
         if have is None:
             card = {k: v for k, v in card.items() if v is not None}
             if card:
-                want["journey"] = card
+                used = _new_start_flag(folder, room) if folder is not None else None
+                want["journey"] = card if used is None else {**card, "start_flag": used}
                 doc.insert_table(doc.own_end(("campaign",)), [
                     _CARD_SAYS, "[journey]", *(ln for k, said in notes.items() if k not in card for ln in said),
-                    *(ln for k, v in card.items() for ln in (*notes.get(k, ()), f"{k} = {fmt(v)}"))])
+                    *(ln for k, v in card.items() for ln in (*notes.get(k, ()), f"{k} = {fmt(v)}")),
+                    *([f"start_flag = {used}   {_USED_SAYS}"] if used is not None else [])])
         else:
             for key, value in card.items():
                 if have.get(key) != value:
@@ -533,6 +543,24 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
         return edited(doc, want)
     except ValueError as e:
         raise CampaignError(f"{e} docs/JOURNEYS.md says what to change by hand.") from None
+
+
+#: What stands behind a new card's ``start_flag``.
+_USED_SAYS = "# without a hub, the first room starts the story once. This story flag remembers it."
+
+
+def _new_start_flag(folder, room: str) -> "int | None":
+    """The ``start_flag`` for a new card of the campaign in ``folder``: one of the story flags that its first room has, or
+    where all of those are in use one that nothing near it has. None where the rows say no story flags: there a hub moves
+    those of the rooms, and one that is written down could end up among another campaign's."""
+    from .journey import flags_near
+    plan = load_campaign(Path(folder) / "campaign.toml")
+    raw = next((raw for _i, m, raw in _member_tomls(plan, folder) if m.name == room), None)
+    if not plan.numbered or raw is None:
+        return None
+    used = flag_uses(plan, folder, names=flags_near(folder).names, broken=True)
+    own = pick_member_flag(plan, room, raw, also_taken=used)
+    return own if own is not None else next(iter(free_flag_blocks(plan, folder, width=1)), None)
 
 
 #: What stands behind the two keys that keep the rows of a campaign.toml where they are.
@@ -603,7 +631,8 @@ def render_campaign_toml(plan: CampaignPlan) -> str:
         L.append("verbatim        = true   # every member ships its donor's whole .eb (real logic + real doors)")
     if plan.journey is not None:
         from .editor.model import _fmt_key, _fmt_value
-        L += ["", _CARD_SAYS, "[journey]", *(f"{_fmt_key(k)} = {_fmt_value(v)}" for k, v in plan.journey.items())]
+        L += ["", _CARD_SAYS, "[journey]", *(f"{_fmt_key(k)} = {_fmt_value(v)}" + f"   {_USED_SAYS}" * (k == "start_flag")
+                                             for k, v in plan.journey.items())]
     L += ["",
           "# Members id-sorted. Fresh fork: id = id_base + BFS-index. Stable re-fork (--out had a prior",
           "# campaign.toml): a re-discovered donor keeps its prior id+name; net-new donors append above the max."]
@@ -1144,7 +1173,7 @@ def pick_member_flag(plan: "CampaignPlan", member_name: str, raw: dict, *, also_
         return None
     taken = set(authored_flag_indices(raw)) | set(auto_flag_slots(raw, alloc))
     taken |= {f.get("index") for f in (plan.flags or []) if isinstance(f, dict)}
-    taken |= set(also_taken)
+    taken |= {plan.start_flag, *also_taken}
     own = pick_free_flag(taken, window=alloc.spans, floor=KIT_STANDING_FLOOR)
     return own if own is not None or plan.numbered else pick_free_flag(taken | others(), floor=plan.flags_end)
 
@@ -1271,6 +1300,9 @@ def member_persistent_tables(plan: CampaignPlan, manifest_dir) -> list:
             for nm, tid, vals in _BT.persistent_tables(raw)]
 
 
+_USED_BY = "the start_flag of its card"                      # ... in the words of flag_uses
+
+
 def flag_uses(plan: CampaignPlan, manifest_dir, *, names=None, broken: bool = False) -> dict:
     """``{flag index: [(automatic, who)]}``: every story flag a campaign writes. The automatic ones are counted as the plan
     has them (:meth:`CampaignPlan.at`); a number written in a file is the same in every journey. ``names`` = the
@@ -1286,6 +1318,8 @@ def flag_uses(plan: CampaignPlan, manifest_dir, *, names=None, broken: bool = Fa
         shared = {}
     for nm, idx in shared.items():
         uses.setdefault(idx, []).append((False, f"the shared flag {nm!r}"))
+    if plan.start_flag not in (None, JOURNEY_START_FLAG):
+        uses.setdefault(plan.start_flag, []).append((False, _USED_BY))
     known = {**(names or {}), **shared}
     for i, m, raw in _member_tomls(plan, manifest_dir):
         try:
@@ -1389,8 +1423,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             f"story" if joined else "")
     errors, warnings = [], []
     names = {m.name for m in plan.members}
-    if not in_journey and joined and plan.journey is not None and (why := joined.card_unread({m.new_id for m in plan.members})):
-        warnings.append(f"its [journey] table has no effect here, because {why}.")
+    if not in_journey and plan.journey is not None:      # (a journey's check reads the cards itself)
+        from .journey import card_problems
+        if joined and (why := joined.card_unread({m.new_id for m in plan.members})):
+            warnings.append(f"its [journey] table has no effect here, because {why}.")
+        elif plan.entry_name in names:
+            wrong, said = card_problems(plan, manifest_dir, joined)
+            errors += [f"[journey] {w}" for w in wrong]
+            warnings += [f"[journey] {w}" for w in said]
 
     try:                                          # (a) ids non-empty / distinct / in [4000,32767]
         validate_ids(plan)
@@ -1665,14 +1705,21 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             if (dest in joined.fields) if joined else in_journey:
                 continue          # a room of another campaign of the journey, or its hub: installed beside this one
             if beside is None:
-                beside = {o.new_id: f"{o.name} of campaign {folder!r}" for folder, other in
-                          sibling_campaigns(manifest_dir) for o in other.members}
+                near = sibling_campaigns(manifest_dir)
+                beside = {o.new_id: f"{o.name} of campaign {folder!r}" for folder, other in near for o in other.members}
+                # the first rooms whose card counts as used as soon as this campaign's is, or as the hub has been seen
+                used = {plan.start_flag, JOURNEY_START_FLAG if joined and joined.in_story else None} - {None}
+                late = {o.new_id: other.start_flag for _folder, other in near if other.start_flag in used
+                        for o in other.members if o.name == other.entry_name}
             if dest in beside:    # a campaign beside this one has it: one deploy of both, or one each
                 warnings.append(f"member {m.name}: {what} {dest} leads to {beside[dest]}, which this campaign does "
                                 f"not install: deploy that one too, or {'the door' if is_way else 'a lost fight'} ends on "
                                 f"a black screen. "
                                 + (f"A journey of {joined.where} that lists both" if joined else
-                                   "A journeys.toml that lists both") + " installs them together (deploy-journey).")
+                                   "A journeys.toml that lists both") + " installs them together (deploy-journey)."
+                                + (f" The story of its card doesn't start there either: story flag {late[dest]}, which "
+                                   f"says that it has, is set by then. Give it a start_flag of its own." if dest in late
+                                   else ""))
             else:                 # a CUSTOM-band id no member owns and no seam declares -> a stale target,
                 #                   the exact residue an id move leaves behind
                 errors.append(f"member {m.name}: {what} {dest} -- no member of this campaign has that id "
@@ -1889,6 +1936,14 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                         and not isinstance(fd.get("index"), bool)):
                     named.setdefault(fd["index"], {}).setdefault(_flag_norm(fd["name"]), []).append(
                         f"member {m.name}")
+        if (start := plan.start_flag) not in (None, JOURNEY_START_FLAG):
+            also = [who for _auto, who in flag_uses(plan, manifest_dir, names=jglobal, broken=True)[start] if who != _USED_BY]
+            also += [f"the shared flag {nm!r} of the journeys file" for nm, idx in sorted(jglobal.items()) if idx == start]
+            if also:
+                free = _new_start_flag(manifest_dir, plan.entry_name)
+                errors.append(f"[journey] start_flag = {start} is the number of {also[0]} too, so when one of the two happens "
+                              f"the other counts as done. Give the card another"
+                              + (f", for example {free}." if free is not None else "."))
         for idx, names_at in sorted(named.items()):
             if len(names_at) > 1:
                 shown = "; ".join(f"{nm!r} in {', '.join(sorted(set(who)))}"

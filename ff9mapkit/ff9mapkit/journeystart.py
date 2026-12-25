@@ -29,6 +29,7 @@ A campaign can say it ITSELF, in its campaign.toml, and then the row only names 
     words    = [{ byte = 1200, value = 5 }]
     resume     = true                                 # the hub remembers where the player left it
     start_over = true                                 # ... and offers to begin it again
+    start_flag = 8775                                 # without a hub: remembers that it has started
 
 Pure: no game install, no file access. :mod:`ff9mapkit.hub` and :mod:`ff9mapkit.journey` both import it, so it imports
 neither.
@@ -57,7 +58,7 @@ CARD = {"scenario": "scenario", "flags": "flags", "words": "words", "party_add":
 #: Every key something reads. A key outside these is a typo or a guess, and it used to vanish.
 ROW_KEYS = ("id", "name", "entry", "campaigns", "link", "seed", "tuning", "exits", "entrance", "removed", *ROW.values())
 SEED_KEYS = ("scenario", "party", "flags", "inventory", "start_inventory", "equipment")
-CARD_KEYS = ("name", "blurb", "party", "scenario", "flags", "words", "resume", "start_over")
+CARD_KEYS = ("name", "blurb", "party", "scenario", "flags", "words", "resume", "start_over", "start_flag")
 #: ... and those of a row with no ``entry``, whose story starts as its campaign's card says.
 STORY_KEYS = ("id", "campaigns", "save", "link", "seed", "tuning", "exits", "removed")
 
@@ -85,6 +86,7 @@ class Card:
     start: Start = field(default_factory=Start)
     resume: "bool | None" = None
     start_over: bool = True
+    start_flag: "int | None" = None                  # None = the one that all cards without it share
     unread: list = field(default_factory=list)       # a sentence per key of the table nothing reads
 
 
@@ -165,6 +167,7 @@ def read_card(table: dict, what: str, error=ValueError) -> Card:
                     words=_tables(table.get("words"), f"{what}: words", "{byte = <0-2046>, value = <0-65535>}", error),
                     party_add=_names(table.get("party"), f"{what}: party", error)),
         resume=one("resume", bool, "true or false"), start_over=True if again is None else again,
+        start_flag=whole(table.get("start_flag"), f"{what}: start_flag", error),
         unread=unread(table, CARD_KEYS, what, other=ROW_KEYS, other_what="on a [[journey]] row"))
 
 
@@ -252,9 +255,14 @@ def resolve_card(card: Card, *, flag_names=None, custom=None) -> "tuple[_home.Ca
         bad.append(f"party: four people walk together at most (got {len(who)})")
     if len(set(who)) < len(who):
         bad.append("party: it names somebody twice")
+    used, lo, end = card.start_flag, _flags.FIRST_SAFE_FLAG, _flags.KIT_STANDING_FLOOR
+    if used not in (None, _flags.JOURNEY_START_FLAG) and not lo <= used < end:
+        bad.append(f"start_flag: {used} is no story flag of yours. Those are {lo}-{end - 1}")
+        used = None
     return _home.Card(party=tuple(who) or (_home.ZIDANE,), scenario=st.scenario or 0,
                       flags=tuple((r["flag"], r["value"]) for r in st.flags),
-                      words=tuple((r["byte"], r["value"]) for r in st.words)), bad
+                      words=tuple((r["byte"], r["value"]) for r in st.words),
+                      used=_flags.JOURNEY_START_FLAG if used is None else used), bad
 
 
 def _people(custom=None) -> dict:
