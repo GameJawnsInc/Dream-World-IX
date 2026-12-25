@@ -340,7 +340,8 @@ def _write(man, here: dict, gone: dict, saves=None, held=(), moves=None) -> Chan
     newer = [f"{p.parent.name}/{p.name}" if len(here) > 1 and p.name == "campaign.toml" else p.name
              for p, before, after in out.edits if _format(before) != _format(after)]
     if newer:
-        out.says.append(f"A kit from before this can't open {_list(newer)} any more.")
+        out.says.append(f"{_list(newer)} {'needs' if len(newer) == 1 else 'need'} this kit or a newer one from now on. An older "
+                        f"one doesn't know the numbers and would build others.")
     return out
 
 

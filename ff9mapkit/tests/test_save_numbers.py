@@ -397,6 +397,28 @@ def test_a_change_goes_to_the_row_and_not_to_the_number(tmp_path):
     assert _numbers(p) == before and [j.id for j in journey.load_journeys(p).journeys] == ["aerie", "village", "dali"]
 
 
+def test_a_removed_story_whose_folder_is_gone(tmp_path):
+    """Its row has to say which story flags are taken. The message shows how, in the form of a file that says its numbers."""
+    _say_flags(_aerie(tmp_path), 9000)
+    _say_flags(_village(tmp_path), 10000)
+    p = _own_hub(tmp_path, ROW.format("village", 1) + ROW.format("aerie", 2).rstrip() + "\nremoved = true\n")
+    before = _numbers(p)
+    assert _lint(p)[0] == []
+    shutil.rmtree(tmp_path / "aerie")
+    said, = _lint(p)[0]
+    form = "removed = [{rooms = 14, flags_per_field = 16, flags = [[10400, 10623]]}]"
+    assert said.endswith("aerie/campaign.toml can't be read any more. Its rooms have story flags that no other room may get. Say "
+                         f"in its row which: {form}")
+    text = p.read_text(encoding="utf-8")
+    p.write_text(text.replace("removed = true", "removed = [{ rooms = 2 }, { rooms = 1 }]"), encoding="utf-8")
+    with pytest.raises(JourneyError, match="'aerie': removed must be true, or say") as e:
+        journey.load_journeys(p)
+    assert str(e.value).endswith(form)
+    p.write_text(text.replace("removed = true", form.replace("[[10400, 10623]]", "[[9000, 9191]]")), encoding="utf-8")
+    assert _numbers(p) == before and _lint(p)[0] == []
+    assert 9191 in journey.home_of(journey.load_journeys(p)).in_use          # nothing new gets them
+
+
 def test_the_rows_keep_their_places_while_a_campaign_counts_from_them(tmp_path):
     """The stories say their numbers, and the rooms of an older campaign say none: their flags follow from the rows."""
     _aerie(tmp_path)

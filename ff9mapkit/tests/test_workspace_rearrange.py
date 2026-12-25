@@ -393,7 +393,7 @@ def test_a_hub_writes_its_numbers_down(win, stories, tmp_path):
     win._confirm = lambda title, text, **kw: asked.append((title, text)) or False      # read it, and say no
     _pick(win, root, WRITE)
     assert asked[0][0] == "Change the hub" and "by into their files (3 files)? After that they can be moved" in asked[0][1]
-    assert "A kit from before this can't open journeys.toml, aerie/campaign.toml and village/campaign.toml any more." in asked[0][1]
+    assert "journeys.toml, aerie/campaign.toml and village/campaign.toml need this kit or a newer one" in asked[0][1]
     assert _files(tmp_path) == was
 
     win._confirm = lambda *a, **kw: True

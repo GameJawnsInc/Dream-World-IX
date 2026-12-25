@@ -192,6 +192,23 @@ def test_a_journey_flag_is_refused_where_the_band_ends(tmp_path):
     assert len(got) == 1 and "outside the safe band [8712, 16048)" in got[0], got
 
 
+def test_a_journey_flag_among_the_kits_own_numbers_is_said(tmp_path):
+    # the hub's own room gets its automatic flags from there, and so does a room's behavior
+    from ff9mapkit import journey
+    p = tmp_path / "journeys.toml"
+
+    def said(index):
+        p.write_text(f'[[journey]]\nid = "x"\nentry = 4501\n\n[[flag]]\nname = "met_quina"\nindex = {index}\n',
+                     encoding="utf-8", newline="\n")
+        return [w for w in journey.lint_manifest(journey.load_journeys(p), deep=False)[1] if "journey-global" in w]
+
+    assert said(flags.KIT_STANDING_FLOOR - 1) == []
+    for index in (flags.KIT_STANDING_FLOOR, flags.SAFE_CUSTOM_END - 1):
+        (got,) = said(index)
+        assert f"'met_quina' index {index} is one of the numbers that the kit gives out itself (14664-16047)" in got
+        assert "Give it another number, for example 13199." in got
+
+
 def test_a_guard_clash_names_the_real_band():
     from ff9mapkit import logic_add
     alloc = logic_add._GuardAlloc(None, None, [], set())

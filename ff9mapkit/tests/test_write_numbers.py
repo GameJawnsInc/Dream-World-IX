@@ -592,7 +592,8 @@ def test_an_older_campaign_joins_a_hub_that_says_its_numbers(tmp_path):
     said = next(what for file, what in out.tells if file == "salt/VAULT/VAULT.field.toml")
     assert sorted(re.findall(r"\d{4,}", said)) == [str(at), str(at + 1), str(at + 2)], said
     assert out.says == ["A save made in salt doesn't fit any more: it finds nothing of what happened there.",
-                        "A kit from before this can't open salt/campaign.toml any more."]
+                        "salt/campaign.toml needs this kit or a newer one from now on. An older one doesn't know the numbers and "
+                        "would build others."]
     now = _all(tmp_path)
     assert {p: b for p, b in now.items() if p in others and p != "journeys.toml"} == {
         p: b for p, b in others.items() if p != "journeys.toml"} and {k: _saves(path)[k] for k in saves} == saves
@@ -682,7 +683,7 @@ def test_the_command_shows_what_it_would_do_first(tmp_path, capsys):
     assert "journeys.toml: every story's row says its number in a save (lamp 1, rain 2, mill 4)" in out
     assert f"lamp/campaign.toml: every room's row says its story flags ({LAMP}-{LAMP + 127})" in out
     assert "No number changes: saves go on, and the game gets the same files." in out
-    assert "can't open journeys.toml, lamp/campaign.toml, rain/campaign.toml and mill/campaign.toml any more" in out
+    assert "journeys.toml, lamp/campaign.toml, rain/campaign.toml and mill/campaign.toml need this kit or a newer one" in out
     assert "DRY RUN -- nothing was written." in out and "+save = 1" not in out
     assert main(["write-numbers", str(tmp_path), "--diff"]) == 0                        # a folder is the hub in it
     out = capsys.readouterr().out

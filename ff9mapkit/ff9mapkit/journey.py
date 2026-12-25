@@ -512,11 +512,14 @@ def _held(root: Path, j: Journey, said) -> dict:
         rows = []
     if not rows or len(rows) != len(j.campaigns):
         raise JourneyError(f"journey {j.id!r}: removed must be true, or say for each campaign of the row how many rooms it "
-                           f"had and how its story flags were numbered: {_REMOVED_FORM}")
+                           f"had and how its story flags were numbered: {_removed_form(j.save is not None)}")
     return dict(zip(j.campaigns, rows))
 
 
-_REMOVED_FORM = "removed = [{rooms = 14, flags_per_field = 8, flag_base = 10400}]"
+def _removed_form(numbered: bool) -> str:
+    """An example of a ``removed`` that says the numbers. ``numbered`` = for a file whose rows say theirs."""
+    had = Numbers(14, 16, flags=((10400, 10623),)) if numbered else Numbers(14, 8, 10400)
+    return f"removed = {fmt([had.said()])}"
 
 
 def _with_held(journeys, plans: dict) -> dict:
@@ -567,9 +570,11 @@ def load_campaign_plans(manifest: JourneyManifest) -> dict:
                 raise JourneyError(f"campaign folder {folder!r}: {e}")
     for j in manifest.removed:
         if gone := [f for f in j.campaigns if f not in j.held and f not in plans]:
-            raise JourneyError(f"journey {j.id!r} was taken out, and {gone[0]}/campaign.toml can't be read any more. The "
-                               f"rows below it get other story flags without it, and every save would read the wrong ones. "
-                               f"Say in its row what it had: {_REMOVED_FORM}")
+            why = ("Its rooms have story flags that no other room may get. Say in its row which" if manifest.numbered else
+                   "The rows below it get other story flags without it, and every save would read the wrong ones. Say in its "
+                   "row what it had")
+            raise JourneyError(f"journey {j.id!r} was taken out, and {gone[0]}/campaign.toml can't be read any more. {why}: "
+                               f"{_removed_form(manifest.numbered)}")
     return plans
 
 
@@ -1754,6 +1759,10 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                               f"({folder!r}: {lo}-{hi}) -- "
                               + (f"put journey-global flags ABOVE every campaign (>= {above})." if folder in home.windows else
                                  f"give it a number that no campaign has{example}"))
+            elif idx >= KIT_STANDING_FLOOR:
+                warnings.append(f"journey-global flag {nm!r} index {idx} is one of the numbers that the kit gives out itself "
+                                f"({KIT_STANDING_FLOOR}-{SAFE_CUSTOM_END - 1}), so something in a room may have it too. Give it "
+                                f"another number{example}")
             if idx in seen_i:
                 errors.append(f"journey-global flag index {idx} is used by two flags")
             seen_i.add(idx)
