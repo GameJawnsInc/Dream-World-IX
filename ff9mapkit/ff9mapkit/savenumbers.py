@@ -733,11 +733,13 @@ def _new_flags(path: Path, to: "dict | None" = None) -> Change:
     blocks = [lo for lo, _m in rows if lo + w > KIT_STANDING_FLOOR or not others.isdisjoint(range(lo, lo + w))]
     single = sorted(i for i in uses if i not in mine and i not in near.names.values()
                     and FIRST_SAFE_FLAG <= i < KIT_STANDING_FLOOR and i in others)
-    to = {} if to is None else to
+    said, to = to is None, {} if to is None else to          # (does the file say them, or were they written down just now)
     for old, width in ((blocks, w), (single, 1)):
         free = _campaign.free_flag_blocks(plan, plan.root, len(old), width=width, also_taken=to.values())
         if len(free) < len(old):
-            raise CampaignError(f"There are not enough story flags left for {plan.name}.")
+            raise CampaignError(f"There are not enough story flags left for {plan.name}. " + (
+                "It needs a hub of its own." if said else
+                f"With a smaller flags_per_field ({w} now) its {len(plan.rows)} rooms need fewer."))
         to.update((lo + k, new + k) for lo, new in zip(old, free) for k in range(width))
     out = Change()
     if to:

@@ -598,6 +598,24 @@ def test_an_older_campaign_joins_a_hub_that_says_its_numbers(tmp_path):
         p: b for p, b in others.items() if p != "journeys.toml"} and {k: _saves(path)[k] for k in saves} == saves
 
 
+def test_one_that_does_not_fit_below_the_records(tmp_path):
+    """The file hands flags out below the place of its highest number. A campaign whose rows say theirs has room above it too."""
+    cdir = _made(tmp_path, "salt", 6000, {"VAULT": "", "SHAFT": "", "DEEP": ""})
+    _made(tmp_path, "rain", 6100, {"ROOF": ""})
+    path = _own_hub(tmp_path, ROW.format("salt").rstrip() + "\nsave = 40\n\n" + ROW.format("rain").rstrip() + "\nsave = 1\n")
+    p, text = cdir / "campaign.toml", _text(cdir / "campaign.toml")
+    p.write_text(text.replace("flags_per_field = 64", "flags_per_field = 2048"), encoding="utf-8")
+    with pytest.raises(CampaignError, match=r"not enough story flags left for salt. With a smaller flags_per_field \(2048 now\) its "
+                                            "3 rooms need fewer"):
+        savenumbers.new_flags(cdir)
+    p.write_text(text.replace("flags_per_field = 64", "flags_per_field = 512"), encoding="utf-8")
+    salt, both = (next(e for e in _lint(path)[0] if said in e) for said in ("need the flags up to 10247", "story flags run out"))
+    assert salt.endswith("`ff9mapkit write-numbers salt/campaign.toml --new-flags` gives salt any that are free.")
+    assert both.endswith("`ff9mapkit write-numbers rain/campaign.toml --new-flags` gives rain any that are free.")
+    savenumbers.new_flags(cdir).apply()
+    assert _lint(path)[0] == [] and max(_said(cdir).values()) >= home.Record(40).flags[-1]
+
+
 def test_the_older_ones_around_it_keep_theirs(tmp_path):
     """In a hub where none is written down, all of it is: with one campaign alone, those below it would get others."""
     path = _three(tmp_path)

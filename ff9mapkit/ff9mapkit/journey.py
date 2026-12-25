@@ -911,6 +911,12 @@ class Home:
         has, end = {j.number for j in self._manifest.rows if j.card is not None}, _flags_end(self)
         return [n for n in _home.free_numbers(self.in_use) if n not in has and _home.Record(n).flags[0] >= end]
 
+    def wherever_free(self, folder: str) -> str:
+        """For a message about a campaign that gets its story flags from the file and finds too few: in a file whose rows say
+        their numbers there may be room between the hub's records, which only a campaign can have that says its own."""
+        return (f" `ff9mapkit write-numbers {folder}/campaign.toml --new-flags` gives {folder} any that are free."
+                if self._manifest.numbered else "")
+
     @cached_property
     def hub_flags(self) -> dict:
         """``{flag: [which of its tables]}``: the numbers that the hub's own room sets
@@ -1700,7 +1706,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     if any(j.card is not None or k.card is not None for j, k in shared):
         errors.append(f"the story flags run out: {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} would "
                       f"share some of the {home.floor - FIRST_SAFE_FLAG} there are, and one save holds "
-                      f"every story of the hub. A smaller flags_per_field in their campaigns needs fewer.")
+                      f"every story of the hub. A smaller flags_per_field in their campaigns needs fewer."
+                      + home.wherever_free(next(f for f in reversed(home.windows) if any(f in j.campaigns for j, _k in shared))))
     elif twice:
         warnings.append(f"journeys {', '.join(repr(j.id) for j in manifest.journeys if j.id in twice)} share story-flag "
                         f"numbers: the {KIT_STANDING_FLOOR - FIRST_SAFE_FLAG} there are don't stretch to numbers of "
@@ -2149,7 +2156,8 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, home: H
             errors.append(f"journey {j.id!r}: its campaigns need the flags up to {high - 1}, and from {ceiling} on the hub "
                           f"keeps the player's place in each story. Fewer rooms, a smaller flags_per_field -- or, for a "
                           f"story that needs them all, a journeys.toml of its own whose row has an `entry`: it starts "
-                          f"anew at every pick, and no hub keeps a place in it.")
+                          f"anew at every pick, and no hub keeps a place in it."
+                          + home.wherever_free(next(f for f in j.campaigns if f in home.windows)))
         elif high > KIT_STANDING_FLOOR:
             errors.append(f"journey {j.id!r}: campaigns need {high - FIRST_SAFE_FLAG} flags "
                           f"({FIRST_SAFE_FLAG}..{high - 1}) -- past the kit-standing floor "

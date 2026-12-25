@@ -207,6 +207,21 @@ def test_one_number_for_two_things_is_an_error(tmp_path, room, shared, whose):
     assert len(said) == 1 and f"start_flag = {n} is the number of {whose}" in said[0] and "for example 87" in said[0]
 
 
+@pytest.mark.parametrize("saves, where", [
+    (("save = 2\n", "save = 5\n"), "place in the story 'rain'"), (("", ""), "place in each story")])
+def test_a_number_in_the_hubs_memory_is_an_error(tmp_path, saves, where):
+    """With New Game straight into a story the first room sets it, in a save where the hub has a record of each story."""
+    lamp, _rain = _two(tmp_path)
+    _write(tmp_path, "\n".join(f'[[journey]]\ncampaigns = ["{f}"]\n{s}' for f, s in zip(("lamp", "rain"), saves)))
+    assert not [e for e in campaign.lint_campaign(_plan(lamp), lamp)[0] if "start_flag" in e]
+    n = home.Record(5 if saves[0] else 2).flags[7]
+    p = lamp / "campaign.toml"
+    p.write_text(_text(lamp).replace(f"start_flag = {LAMP + 15}", f"start_flag = {n}"), encoding="utf-8")
+    said = [e for e in campaign.lint_campaign(_plan(lamp), lamp)[0] if "start_flag" in e]
+    assert len(said) == 1 and f"start_flag = {n} lies in the " in said[0] and where in said[0] and "for example 87" in said[0]
+    assert [e for e in _lint(tmp_path / "journeys.toml")[0] if f"start_flag = {n} lies in" in e]
+
+
 @pytest.mark.parametrize("own, hub, told", [(False, False, True), (True, False, False), (False, True, True), (True, True, False)])
 def test_a_door_into_a_story_that_would_not_start(tmp_path, own, hub, told):
     """The first room of a campaign beside this one, whose card counts as used by the time somebody walks in."""

@@ -1978,10 +1978,11 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         if (start := plan.start_flag) not in (None, JOURNEY_START_FLAG):
             also = [who for _auto, who in flag_uses(plan, manifest_dir, names=jglobal, broken=True)[start] if who != _USED_BY]
             also += [f"the shared flag {nm!r} of the journeys file" for nm, idx in sorted(jglobal.items()) if idx == start]
-            if also:
+            wrong = (f"is the number of {also[0]} too, so when one of the two happens the other counts as done" if also else
+                     f"lies {k.lies(of)}" if (k := keeps(start)) else "")
+            if wrong:
                 free = _new_start_flag(manifest_dir, plan.entry_name)
-                errors.append(f"[journey] start_flag = {start} is the number of {also[0]} too, so when one of the two happens "
-                              f"the other counts as done. Give the card another"
+                errors.append(f"[journey] start_flag = {start} {wrong}. Give the card another"
                               + (f", for example {free}." if free is not None else "."))
         for idx, names_at in sorted(named.items()):
             if len(names_at) > 1:
