@@ -61,7 +61,7 @@ _CARDS = [
             ("encounters", "random battle")),
     Concept("campaign", "Campaign",
             "Several fields in one mod, with doors between them so you can walk from one screen to the next: rooms "
-            "you made, screens forked from the game, or both.",
+            "you made, screens forked from the game, or both. It brings its own battles too.",
             "a campaign.toml; a campaign chains fields. New campaign starts an empty one, import-chain forks a "
             "stretch of the game into one.",
             ("campaigns",)),

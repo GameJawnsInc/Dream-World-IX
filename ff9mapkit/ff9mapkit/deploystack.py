@@ -873,7 +873,7 @@ def other_battle_maps(game_dir, target_folder: str, dist_root, folder_names: lis
                             if rel == "ambiguous" else
                             f"uses the one in {repr(target_folder) if rel == 'we_shadow' else repr(f)}, which stands higher, so "
                             f"the other folder's battles are") + " fought on the wrong map. Give yours a number of its own "
-                         f"([battlemap] bbg in battle.toml, and the name of the fbx file).")
+                         "([battlemap] bbg in battle.toml, and the name of the fbx file).")
     return "\n".join(lines) or None
 
 

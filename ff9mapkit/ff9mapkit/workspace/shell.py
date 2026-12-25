@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from .. import campaign as C
+from .. import campaignbattles
 from .. import prefs
 from .. import provision
 from .. import rearrange
@@ -355,6 +356,11 @@ def _single_noun(section):
 _MOVES = (("Move up", -1), ("Move down", 1))
 
 
+def _plain(said) -> str:
+    """A sentence of the kit's checks in a tooltip or on a card: with a capital, and no marks around a command."""
+    return (said[:1].upper() + said[1:]).replace("`", "")
+
+
 def _moved(rows, row, step) -> "list | None":
     """``rows`` with ``row`` one place further up (-1) or down (1). None = it is the first or the last already."""
     to = rows.index(row) + step
@@ -406,7 +412,7 @@ _SKETCH_SECTIONS = frozenset({"npc", "prop", "chest", "marker", "sps", "gateway"
 # field, whose icon takes its _health tint (entry green / warn amber / error red) so status stays visible.
 _KIND_ICON = {"jset": "hub", "journey": "journey", "jcampaign": "campaign", "campaign": "campaign",
               "jbare": "bare", "jhubroom": "field", "field": "field", "chocobo_root": "chocobo", "object": "object",
-              "logic_root": "script"}
+              "logic_root": "script", "battle": "battle"}
 _ACCENT_KINDS = {"jset", "journey", "campaign", "jcampaign"}
 
 # A row UNDER a field -> the glyph for the KIND of thing it is, keyed by its SECTION (the part of its key
@@ -436,6 +442,7 @@ _KIND_HELP = {
     "jhubroom": "Field — the room that is the hub (double-click to open it)",
     "campaign": "Campaign — a chain of fields",
     "field": "Field — one explorable screen",
+    "battle": "Battle — one that this campaign brings into the game (double-click to open it)",
     "group": "A list of objects in this field",
     "object": "An object in this field (NPC / gateway / event / …)",
 }
@@ -502,16 +509,16 @@ def _custom_id_box(value, *, box, what):
         raise _BadInput(box, msg[:1].upper() + msg[1:] + ("" if msg.endswith(".") else ".")) from None
 
 
-def _new_folder_name(name, *, box, what):
-    """A New Field NAME (it becomes a subdir + the ``EVT_<name>``/``FBG`` ids): trimmed, or
+def _new_folder_name(name, *, box, what, thing="field"):
+    """A New Field NAME (it becomes a subdir + the ``EVT_<name>``/``FBG`` ids), or a new battle's: trimmed, or
     :class:`_BadInput` saying why not. Mirrors :func:`..campaign._validate_member_name`, plus every name
     Windows will not make a folder of (:func:`_folder_name_problem`) -- on every OS, because the name is
     the project's own token and the game it is for runs on Windows."""
     from .. import pack
     name = "" if name is None else str(name).strip()
     if not name:
-        raise _BadInput(box, f"{what} is empty. Type a name, such as MY_ROOM.")
-    if why := pack.name_problem(name):
+        raise _BadInput(box, f"{what} is empty. Type a name, such as MY_{'ROOM' if thing == 'field' else thing.upper()}.")
+    if why := pack.name_problem(name, thing):
         raise _BadInput(box, f"{what} {name!r}: {why}.")
     why = _folder_name_problem(name)
     if why:
@@ -916,6 +923,7 @@ class Workspace(QMainWindow):
         self._content_chip = None                  # cached chip mode for the SELECTED node (hub/journey/campaign/field)
         self._loose_parent = (None, None, None)    # (campaign.toml, member, name) when a loose field is a campaign member
         self._loose_hub = None                     # the JourneyManifest whose hub the loose field is, else None
+        self._battle_items = {}                    # the open campaign's battles: what campaign.toml calls one -> its row
         self._update_result = None                 # last PyPI update-check result (None until checked)
         self.setWindowTitle(f"Dream World IX — Workspace   ·   v{__version__}")
         self.setWindowIcon(_app_icon())
@@ -1051,6 +1059,9 @@ class Workspace(QMainWindow):
                     if getattr(doc, "path", None) and Path(doc.path) == path:
                         out[label] = doc.data
                         return
+                if self.battle.path is not None and Path(self.battle.path) == path:
+                    out[label] = self.battle.data
+                    return
             try:
                 if from_disk:
                     # the snapshot records the very bytes the deploy subprocess reads: a fresh parse
@@ -1077,6 +1088,8 @@ class Workspace(QMainWindow):
             for name, p in sorted(getattr(self, "member_paths", {}).items()):
                 with contextlib.suppress(OSError):
                     parse(Path(p), f"{name}")
+            for b in self.plan.battles:
+                parse(self.campaign_path.parent / b.toml_rel, b.toml_rel)
         return out
 
     def _drift_changes(self):
@@ -4242,6 +4255,7 @@ class Workspace(QMainWindow):
         self.tree.clear()
         self._root_items = []
         self._member_items = {}
+        self._battle_items = {}
         jset = self._add_hub_row()
         if self.manifest.hub_room is not None:
             jset.addChild(self._mk("jhubroom", "The hub's room", "@hubroom"))
@@ -5241,6 +5255,219 @@ class Workspace(QMainWindow):
                                             clean_headline=self.statusBar().currentMessage()), fb.problems(errs))
         self._refresh_spine()
 
+    # ---- the battles that the open campaign brings into the game (campaignbattles) ----
+    @staticmethod
+    def _holds(plan) -> str:
+        """What a campaign is made of, counted."""
+        return f"{len(plan.members)} fields" + (f" and {n} battle{'s' * (n != 1)}" if (n := len(plan.battles)) else "")
+
+    def _battles(self) -> list:
+        """Every battle that the open campaign.toml lists, as its files stand now."""
+        if self.plan is None or self.campaign_path is None:
+            return []
+        return campaignbattles.listed(self.plan, self.campaign_path.parent)
+
+    def _battle(self, label) -> "campaignbattles.Listed":
+        """The one that campaign.toml calls ``label``."""
+        return next(b for b in self._battles() if b.label == label)
+
+    def _battle_numbered(self, number) -> "campaignbattles.Listed | None":
+        return next((b for b in self._battles() if number is not None and b.number == number), None)
+
+    @staticmethod
+    def _battle_gone(b) -> str:
+        return f"The build needs files that are not there: {b.gone}."
+
+    def _label_battles(self):
+        """Write the battle rows as their files stand now: the name, and a mark on one that can't be built. The Battle tab,
+        Blender and the commands change those files while the rows stand."""
+        for b in self._battles():
+            row = self._battle_items.get(b.label)
+            if row is None:
+                continue
+            row.setText(0, b.name)
+            row.setData(0, _ROLE, ("battle", b.name, b.label))
+            self._set_problem(row, bool(b.wrong or b.gone))
+            if b.wrong or b.gone:
+                row.setToolTip(0, f"{_KIND_HELP['battle']}. " + (_plain(b.wrong) if b.wrong else self._battle_gone(b)
+                               + " Right-click it to make them from the game." * b.fetchable))
+
+    def _reread_battles(self):
+        """:meth:`_label_battles`, and the card of the one that is selected."""
+        self._label_battles()
+        if (self._payload(self.tree.currentItem()) or (None,))[0] == "battle":
+            self._reinspect()
+
+    def _battle_actions(self, label) -> list:
+        """What a right-click on a battle of the open campaign offers."""
+        b = self._battle(label)
+        return [*([("Open in the Battle tab", lambda: self._open_battle(label))] if not b.wrong else []),
+                *([("Make its files from the game", lambda: self.on_make_battle_files(label))] if b.fetchable else []),
+                ("Remove from the campaign…\tDel", lambda: self.on_remove_battle(label))]
+
+    def _battle_card(self, label) -> list:
+        """The Inspector's lines on a battle of the open campaign: its number, what it was made from, which rooms start it,
+        and what it lacks."""
+        b = self._battle(label)
+        if b.wrong:
+            return [self._warn_line(_esc(_plain(b.wrong)), ink="error_text")]
+        bm, n, was = b.project.bm, b.number, b.project.source_of("")
+        lines = [f"number: {n}" if n is not None else
+                 f"gives battle {_esc(bm['repoint_scene'])} of the game another map" if "repoint_scene" in bm else
+                 "changes the game's own battles on this map"]
+        if b.project.source_scene:
+            lines.append(f"a copy of: {_esc(b.project.source_scene)}")
+        lines.append(f"map: {_esc(bm.get('bbg', '?'))}" + (self._muted(f" · from {_esc(was)}") if was else ""))
+        if n is not None:
+            by = campaignbattles.started_by(self.plan, self.campaign_path.parent, n)
+            lines.append(self._muted("started by: ") + self._muted(", ").join(map(self._goto_link, by)) if by else self._muted(
+                f"No room starts it yet. Write {n} as the Battle scene of a room's encounter, or in a battle step of a "
+                f"scene."))
+        if b.gone:
+            lines.append(self._warn_line(_esc(self._battle_gone(b))))
+            if b.fetchable:
+                lines.append(self._link(f"getbattle:{label}", "Make its files from the game"))
+        return [*lines, self._link(f"battle:{label}", "Open in the Battle tab")]
+
+    def _open_battle(self, label):
+        """Open a battle of the open campaign in the Battle tab. One that is open there keeps what is typed in it."""
+        b, now = self._battle(label), self.battle.path
+        if b.wrong:
+            self._show_problems(fb.Verdict(fb.ERROR, f"Couldn't open {b.name}"),
+                                [fb.Problem(fb.ERROR, f"{b.label}: {b.wrong}")])
+            return
+        if now is not None and now.resolve() == b.path.resolve():
+            self._on_battle_open(now)
+        elif not self.battle.load(b.path):
+            return
+        self.tabs.setCurrentWidget(self.battle)
+
+    def _aim_deploy(self, tab):
+        """F9 deploys what its author looks at: on the Battle tab the battle that is open there, on the campaign's own tabs
+        the campaign that brings it. Only between these two: any other file that they pointed Build & Deploy at stays."""
+        battle, target = getattr(self, "battle", None), None
+        if battle is None or battle.path is None or self.plan is None or self.campaign_path is None or not self.plan.battles:
+            return
+        at = self._deploy_target()
+        at, home = Path(at).resolve() if at else None, self.campaign_path.resolve()
+        mine = {(home.parent / b.toml_rel).resolve() for b in self.plan.battles}
+        if tab is battle:
+            target = battle.path if at == home and battle.path.resolve() in mine else None
+        elif tab in (self.editor_page, self.map, getattr(self, "behavior_doc", None), getattr(self, "cutscene_doc", None),
+                     getattr(self, "screenplay_doc", None)):
+            target = self.campaign_path if at in mine else None
+        if target is not None:
+            self.build_deploy.set_target(target)
+            self._refresh_deploy_btn()
+
+    def _battles_changed(self, label, said):
+        """The open campaign.toml lists other battles than before, or their files changed: list them again, with the one that
+        it calls ``label`` selected, or the campaign. ``said`` = what to say then."""
+        from .. import journey as J
+        vars(self.plan).update(vars(C.load_campaign(self.campaign_path)))
+        self._list_rooms()
+        if self.manifest is not None:                    # the hub it was opened from
+            self.manifest = J.load_journeys(self.journey_root)
+        self.tree.setCurrentItem(self._battle_items.get(label) or self._root_items[-1])
+        self._refresh_spine()
+        self.statusBar().showMessage(said)
+
+    def _no_battle(self, why):
+        self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the battle"), [fb.Problem(fb.ERROR, str(why))])
+
+    def _plan_battle(self, donor, name, bbg) -> dict:
+        """The boxes of Add battle… as :meth:`on_add_battle` uses them, or :class:`_BadInput` naming the one at fault."""
+        from .. import health
+        from ..battle import cardart
+        from ..battle.build import source_problems
+        scene, bbg = cardart.scene_of(donor), bbg.upper()
+        if scene is None:
+            raise _BadInput("donor", f"{donor} is not one of the game's battles. Browse… lists them." if donor else
+                            "Say which of the game's battles to copy. Browse… lists them.")
+        name = _new_folder_name(name, box="name", what="Name", thing="battle")
+        if bbg and source_problems({"source_map": bbg}):
+            raise _BadInput("map", f"{bbg} is not one of the game's battle maps. Browse… lists them.")
+        try:
+            campaignbattles.planned(self.plan, self.campaign_path.parent, scene, name, bbg=bbg or None,
+                                    game=health.find_game()[0])
+        except C.CampaignError as e:
+            raise _BadInput("name", str(e)) from None
+        return {"scene": scene, "name": name, "bbg": bbg}
+
+    def on_add_battle(self):
+        """Add battle… (the campaign's right-click, Ctrl-K): copy one of the game's battles into the open campaign, to change.
+        ``ff9mapkit add-battle`` makes it, as a job, because it reads the game's archives."""
+        if self.plan is None or self.campaign_path is None:
+            return
+        if words := self._protected_campaign_words():
+            self._no_battle(words)
+            return
+        path, got = self.campaign_path, {}
+        dlg = QDialog(self)
+        boxes, footer = self.battle.fill_new_battle(dlg, campaignbattles.suggest_name(self.plan, path.parent))
+        boxes["name"].selectAll()                        # typing replaces the suggestion
+        footer.addWidget(self._ok_cancel(dlg, self._input_check(
+            lambda: self._plan_battle(*(box.text().strip() for box in boxes.values())), boxes, got)))
+        widgets.fit_dialog(dlg, ch=84)
+        if not self._exec_and_free(dlg):
+            return
+        name, label = got["name"], f"{got['name']}/battle.toml"
+
+        def made(code):
+            if code == 0 and self.campaign_path == path:   # another project may be open by now
+                self._battles_changed(label, f"Added {name} to {self.plan.name}")
+                self._open_battle(label)
+        self.run_job([sys.executable, "-m", "ff9mapkit", "add-battle", str(path), "--fork-scene", got["scene"], "--name", name,
+                      *(["--map", got["bbg"]] if got["bbg"] else [])], cwd=KIT, subject=f"Add battle {name}",
+                     ok_headline=f"Added {name} to the campaign", ok_next="It is open in the Battle tab. The Output says its "
+                     "number, by which a room starts it.",
+                     fail_hint="Copying a battle needs UnityPy and your FF9 install, like forking a field.", on_finished=made)
+
+    def on_add_existing_battle(self):
+        """Add existing battle… (the campaign's right-click, Ctrl-K): pick a battle.toml that is made already. One from
+        outside of the campaign's folder is copied in, with its files."""
+        if self.plan is None or self.campaign_path is None:
+            return
+        now = self.battle.path
+        loose = now if now is not None and campaignbattles.campaign_of(now) is None else None
+        f, _ = QFileDialog.getOpenFileName(self, "Add a battle you made to the campaign",
+                                           str(loose or self.campaign_path.parent), "Battle / TOML (*.toml);;All files (*)")
+        if f:
+            self._add_existing_battle(Path(f))
+
+    def _add_existing_battle(self, path):
+        opened = self.battle.path is not None and self.battle.path.resolve() == path.resolve()
+        if opened and not self.battle.resolve_unsaved():     # the campaign gets the file, not what is typed
+            return
+        try:
+            if words := self._protected_campaign_words():
+                raise OSError(words)
+            b = campaignbattles.add(self.plan, self.campaign_path.parent, path)
+        except (ValueError, OSError) as e:
+            self._no_battle(e)
+            return
+        self._battles_changed(b.label, f"Added {b.name} to {self.plan.name}")
+        if opened and b.path.resolve() != path.resolve():    # go on in the campaign's copy, not in the file it was made from
+            self.battle.load(b.path)
+
+    def on_make_battle_files(self, label):
+        """Make the files of a battle that come from the game again: a repository has none of them."""
+        path, b = self.campaign_path, self._battle(label)
+
+        def made(code):
+            if self.campaign_path == path:
+                self._battles_changed(label, f"{b.name} has its files" if code == 0 else f"{b.name} still lacks files (see Problems)")
+        self.run_job([sys.executable, "-m", "ff9mapkit", "fetch-assets", str(b.path)], cwd=KIT,
+                     subject=f"Make the files of {b.name}", ok_headline=f"Made the files of {b.name}",
+                     fail_hint="This needs UnityPy and your FF9 install, like forking a field.", on_finished=made)
+
+    def on_remove_battle(self, label):
+        """Take a battle out of the open campaign, once its author has read what becomes of it."""
+        name = self._battle(label).name
+        if self._make_change(self.campaign_path, lambda path: campaignbattles.take_out(path, label),
+                             ask=f"Remove {name} from the campaign?") is not None:
+            self._battles_changed(None, f"Removed {name} from the campaign. Its files are still there")
+
     # ---- grow a multi-campaign arc: add an FF9 region (refarc.append_region_to_arc) ----
     def _has_multi_arc(self) -> bool:
         """True iff the open manifest has a multi-campaign journey (``campaigns = [...]``) -- the gate for
@@ -5444,6 +5671,7 @@ class Workspace(QMainWindow):
         self._reset_history()
         self.tree.clear()
         self._member_items = {}
+        self._battle_items = {}
         self._root_items = []
         self._clear_doc()
         self._floor_cache = {}                     # member names recur across projects, floors do not
@@ -6541,6 +6769,7 @@ class Workspace(QMainWindow):
     def _populate_field(self, name):
         self.tree.clear()
         self._member_items = {}
+        self._battle_items = {}
         self._root_items = []                      # loose mode: the member IS the top-level (it gets its own dot)
         mi = self._mk("field", name, name)
         if self._loose_hub is not None:            # ...but for the hub's room, which stands under its hub
@@ -6647,8 +6876,7 @@ class Workspace(QMainWindow):
         self.act_check.setEnabled(True)
         self.act_lint_cli.setEnabled(True)
         self._populate()
-        self.statusBar().showMessage(
-            f"{plan.name} — {len(plan.members)} fields — mod folder {plan.mod_folder}")
+        self.statusBar().showMessage(f"{plan.name} — {self._holds(plan)} — mod folder {plan.mod_folder}")
         entry = self._graph.entry
         self.map.render(self._graph, entry)
         if entry:
@@ -6696,6 +6924,9 @@ class Workspace(QMainWindow):
             camp.addChild(mi)
             self._member_items[node.name] = mi
             mi.addChild(self._mk("__lazy__", "loading…"))   # placeholder -> lazy object load on expand
+        self._battle_items = {b.toml_rel: self._mk("battle", b.toml_rel, b.toml_rel) for b in self.plan.battles}
+        camp.addChildren(list(self._battle_items.values()))   # below the rooms
+        self._label_battles()
         self._refresh_dirty_marks()                         # reserve the icon slot from the first paint
         self._reapply_tree_filter()                         # the box's text still stands over the new rows
 
@@ -7225,6 +7456,8 @@ class Workspace(QMainWindow):
         if field_item is not None and item is not field_item and p:
             obj_label, obj_key = p[1], p[2]
         self._content_crumbs = self._trail(field, obj_label, obj_key or "")
+        if p and p[0] == "battle":
+            self._content_crumbs.append(bc.Crumb(bc.BATTLE, p[1], p[2]))
         self.crumb.set(self._content_crumbs)
         self._content_chip = self._chip_for_kind(p[0]) if p else None
         self._set_chip(self._content_chip)
@@ -7311,7 +7544,7 @@ class Workspace(QMainWindow):
         TYPE (HUB / JOURNEY / CAMPAIGN / FIELD), not just the open document. Objects/groups/logic nodes read
         as FIELD (you're editing within a field)."""
         return {"jset": "hub", "journey": "journey", "jcampaign": "campaign", "campaign": "campaign",
-                "jbare": "field", "jhubroom": "field", "field": "field"}.get(kind, "field")
+                "jbare": "field", "jhubroom": "field", "field": "field", "battle": "battle"}.get(kind, "field")
 
     def _set_chip(self, mode):
         """Drive the breadcrumb's left chip from a mode name (battle = warn-coloured to read as off-spine)."""
@@ -7377,7 +7610,9 @@ class Workspace(QMainWindow):
         # the left; the card, the tab's instruments column, or nothing on the right -- each at the tab's
         # own size. (One tab's column in the Inspector at a time: _mount_tab_instruments unmounts all.)
         self._apply_panes(w)
+        self._aim_deploy(w)
         if w in (self.editor_page, self.map):
+            self._reread_battles()                     # what the Battle tab saved
             self.crumb.set(self._content_crumbs)
             self._set_chip(self._content_chip)
             if w is self.editor_page:
@@ -8156,8 +8391,9 @@ class Workspace(QMainWindow):
             self._activate_group(gi, switch=False)
 
     def _on_tree_double(self, item, _col=0):
-        """Double-click = explicit 'open': a field/object -> the Editor; a campaign/journey root -> the Map;
-        a journey member campaign -> open it; the journey root row (when a journey is loaded) -> the overview."""
+        """Double-click = explicit 'open': a field/object -> the Editor; a campaign/journey root -> the Map; a battle ->
+        the Battle tab; a journey member campaign -> open it; the journey root row (when a journey is loaded) -> the
+        overview."""
         p = self._payload(item)
         if not p:
             return
@@ -8185,6 +8421,9 @@ class Workspace(QMainWindow):
             return
         if kind in ("jset", "journey", "jbare"):   # journey-mode rows -> the overview doc
             self.tabs.setCurrentWidget(self.editor_page)
+            return
+        if kind == "battle":
+            self._open_battle(p[2])
             return
         self.tabs.setCurrentWidget(self.map if kind == "campaign" else self.editor_page)
 
@@ -8260,7 +8499,9 @@ class Workspace(QMainWindow):
         if self.plan is not None and self.campaign_path is not None:
             cmds.insert(2, ("Add field to campaign…", "command", self.on_add_field))
             cmds.insert(3, ("Add existing field to campaign…", "command", self.on_add_existing_field))
-            cmds.insert(4, ("How the story starts…", "command", self.on_story_start))
+            cmds.insert(4, ("Add battle to campaign…", "command", self.on_add_battle))
+            cmds.insert(5, ("Add existing battle to campaign…", "command", self.on_add_existing_battle))
+            cmds.insert(6, ("How the story starts…", "command", self.on_story_start))
         what = self._home_offer()
         if what:
             from .homedialog import OFFERS
@@ -8283,7 +8524,7 @@ class Workspace(QMainWindow):
 
         def walk(item):
             p = self._payload(item)
-            if p and p[0] in ("jset", "jhubroom", "jcampaign", "journey", "campaign", "field", "object", "group"):
+            if p and p[0] in ("jset", "jhubroom", "jcampaign", "journey", "campaign", "field", "object", "group", "battle"):
                 content.append((self._palette_label(item, p), p[0], lambda it=item: self._goto_tree(it)))
             for i in range(item.childCount()):
                 walk(item.child(i))
@@ -8772,7 +9013,8 @@ class Workspace(QMainWindow):
 
     def _unsaved_in_target(self, target):
         """What the last Save All could not write that ``target`` reads: its own field, every member when it
-        is the open campaign / journey, the battle.toml the Battle tab holds. None = everything left."""
+        is the open campaign / journey, the battle.toml the Battle tab holds when it is that one or lists it.
+        None = everything left."""
         left = self._save_left
         names = list(left["members"]) + ([self.battle.path.name] if left["battle"] and self.battle.path else [])
         if target is None:
@@ -8785,9 +9027,13 @@ class Workspace(QMainWindow):
                 return None
         t = res(target)
         out = []
-        if left["battle"] and self.battle.path is not None and res(self.battle.path) == t:
-            out.append(self.battle.path.name)
+        hub = res(self.journey_root) if getattr(self, "journey_root", None) else None
         whole = t in {res(p) for p in (self.campaign_path, getattr(self, "journey_root", None)) if p}
+        if left["battle"] and self.battle.path is not None:
+            _plan, folder, _row = campaignbattles.campaign_of(self.battle.path) or (None, None, None)
+            if t == res(self.battle.path) or folder and (
+                    t == folder / "campaign.toml" or hub and t == hub and hub.parent in folder.parents):
+                out.append(self.battle.path.name)
         for m in left["members"]:
             p = self.member_paths.get(m)
             if whole or (p is not None and res(p) == t):
@@ -10457,7 +10703,8 @@ class Workspace(QMainWindow):
     # ---- tree right-click / Delete-key: Add to a group, Delete an entity, Remove a single section ----
     def _context_actions(self, item):
         """``[(label, callback), ...]`` for a right-click / Delete on a tree node: add to a list group,
-        delete a list entity, or remove an existing single section; rename, move or remove a room or a story.
+        delete a list entity, or remove an existing single section; rename, move or remove a room or a story; open or
+        remove a battle.
         Empty for a field in no campaign / camera / an absent single (nothing to do there)."""
         p = self._payload(item)
         if p and p[0] == "jhubroom":
@@ -10493,12 +10740,16 @@ class Workspace(QMainWindow):
         if p and p[0] == "campaign" and self.plan is not None and self.campaign_path is not None:
             return [("Add field…", self.on_add_field),      # the campaign root: scaffold a new member
                     ("Add existing field…", self.on_add_existing_field),   # a room you made, at its own id
+                    ("Add battle…", self.on_add_battle),                   # a copy of one of the game's, to change
+                    ("Add existing battle…", self.on_add_existing_battle),
                     ("How the story starts…", self.on_story_start),        # its [journey] card and first room
                     ("Shared flags…", self.on_campaign_shared_flags),   # cross-field named story flags
                     *self._numbers_offer(self.campaign_path),
                     *((f"Put back {m.name}", lambda n=m.name: self.on_put_back_room(n)) for m in self.plan.removed)]
         if p and p[0] == "field" and self.plan is not None and self.campaign_path is not None:
             return self._room_actions(p[2])
+        if p and p[0] == "battle":
+            return self._battle_actions(p[2])
         fa = self._ancestor_field(item)
         if not p or fa is None:
             return []
@@ -10755,6 +11006,7 @@ class Workspace(QMainWindow):
             self.tree.setCurrentItem(it or getattr(self, "_member_items", {}).get(m))
         for m in reread:                               # the card names the scene file only while it is broken
             self._reinspect(m)                         # (a reselect above may not redraw it: same item)
+        self._reread_battles()                         # a map from Blender, files made by a command
         if broken:
             self._say_refreshed_scene_errors(broken)
         if refreshed:
@@ -12217,7 +12469,8 @@ class Workspace(QMainWindow):
         """Inspector hyperlink dispatch: 'copy' -> copy the file path; 'goto:battle:<id>' -> jump to the
         Battle tab for an encounter's scene; 'goto:tree:<member>:<sect>' -> that section's tree row (the
         rollup tallies); 'goto:obj:<member>:<key>' -> ONE row of that field (a connection, a row with a
-        problem); 'goto:<member>' -> select that field; 'jseed:'/'jtuning:<id>' -> how a journey
+        problem); 'goto:<member>' -> select that field; 'battle:<label>' -> open a battle of the campaign;
+        'getbattle:<label>' -> make its files; 'jseed:'/'jtuning:<id>' -> how a journey
         starts / its tuning (the same callbacks the journey button row + right-click bind); 'story' -> how
         the open campaign's story starts; 'hubroom' / 'openhub' -> from the hub to its room and back;
         'makehome' -> :meth:`on_make_home`; 'putback:<name>' -> a room that was taken out of the campaign."""
@@ -12233,6 +12486,10 @@ class Workspace(QMainWindow):
             self._goto_row(member, key)
         elif href.startswith("goto:"):
             self._select_member(href[len("goto:"):])
+        elif href.startswith("battle:"):
+            self._open_battle(href[len("battle:"):])
+        elif href.startswith("getbattle:"):
+            self.on_make_battle_files(href[len("getbattle:"):])
         elif href.startswith("jseed:"):
             self.on_journey_start(href[len("jseed:"):])
         elif href == "story":
@@ -12258,19 +12515,26 @@ class Workspace(QMainWindow):
         (via the concept registry's alias/substring resolve, so gateway/encounter/prop/save-point land)."""
         if kind in ("field", "campaign", "journey"):
             return concepts.get(kind)
+        if kind == "battle":
+            return concepts.get("encounter")               # how a room starts one
         if kind in ("object", "group") and key:
             return concepts.resolve(str(key).split(":")[0])
         return None
 
     def _goto_battle_scene(self, sid_text):
-        """Cross-tab jump from a field's [[encounter]] to the Battle tab. battle.toml is a standalone SIBLING
-        with no on-disk back-link from the field, so we can't reliably locate the authoring file -- switch to
-        the Battle tab and, if it already has that scene open, confirm it; else nudge toward Fork battle…
-        (fail-soft: never block, never guess a file)."""
-        self.tabs.setCurrentWidget(self.battle)
+        """Cross-tab jump from a field's [[encounter]] to the Battle tab, with the battle open in it when the campaign
+        lists it. Any other battle.toml is a standalone SIBLING with no on-disk back-link from the field, so we
+        can't reliably locate the authoring file -- switch to the Battle tab and, if it already has that scene
+        open, confirm it; else nudge toward Fork battle… (fail-soft: never block, never guess a file)."""
         try:
             sid = int(sid_text)
         except (TypeError, ValueError):
+            sid = None
+        if (own := self._battle_numbered(sid)) is not None:
+            self._open_battle(own.label)
+            return
+        self.tabs.setCurrentWidget(self.battle)
+        if sid is None:
             return
         open_sid = self.battle.open_scene_id() if hasattr(self.battle, "open_scene_id") else None
         if open_sid == sid:
@@ -12364,7 +12628,8 @@ class Workspace(QMainWindow):
         about = None                                        # an 'About this…' link when the node maps to a concept
         concept = self._concept_for_payload(kind, key)
         if concept is not None:
-            about = self._muted("ⓘ ") + self._link(f"concept:{concept.term}", f"What's a {concept.title.lower()}?")
+            a = "an" if concept.title[0] in "AEIOU" else "a"
+            about = self._muted("ⓘ ") + self._link(f"concept:{concept.term}", f"What's {a} {concept.title.lower()}?")
         self.insp_body.setText(self._sketch_caption() + self._render_sections(lines, about))
 
     def _sketch_caption(self):
@@ -12440,12 +12705,15 @@ class Workspace(QMainWindow):
                 from ..journeystart import describe_card, read_card
                 with contextlib.suppress(ValueError):    # a wrong card: Check says what is wrong with it
                     starts = describe_card(read_card(self.plan.journey, ""))
-            return [f"{len(self.plan.members)} fields", f"entry: {g.entry or '(none)'}",
+            return [self._holds(self.plan),
+                    f"entry: {g.entry or '(none)'}",
                     f"mod folder: {self.plan.mod_folder}",
                     f"unreachable: {len(g.unreachable)} · dead-ends: {len(g.dead_ends)}",
                     *([f"starts with: {_esc(starts)}"] if starts else []), self._link("story", "How the story starts…"),
                     *(f"removed: {_esc(m.name)}{self._muted(' · ')}{self._link(f'putback:{m.name}', 'Put it back')}"
                       for m in self.plan.removed)]
+        if kind == "battle":
+            return self._battle_card(key)
         if kind == "jset" and self._loose_hub is not None:   # above the hub's room
             return [f"its menu offers {self._stories_words(self._loose_hub)}", self._link("openhub", "Open the hub"),
                     self._muted("double-click opens it too")]
@@ -13008,6 +13276,10 @@ class Workspace(QMainWindow):
             if camp is not None and self._graph.lost:   # the build refuses it
                 return ("A door still leads to a room that was removed — change it before you deploy.",
                         [("Show me", self._list_dead_ends, False)])
+            if camp is not None and (stuck := [b for b in self._battles() if b.wrong or b.gone]):   # and this
+                n, row = len(stuck), self._battle_items.get(stuck[0].label)
+                return (f"{n} battle{'s' * (n != 1)} can't be built yet — look at {'them' if n != 1 else 'it'} before you "
+                        f"deploy.", [("Show me", lambda: self.tree.setCurrentItem(row), False)] if row is not None else [])
             kind = getattr(bd, "kind", "field")
             if kind == "journey":                       # its Deploy starts on the preview: the tab has the choice
                 return ("Your journey is ready — put it in your game from Build & Deploy.",
@@ -13417,8 +13689,9 @@ class Workspace(QMainWindow):
                 sid = _cat.resolve_scene(authored)
             except (ValueError, TypeError):
                 sid = None                             # an unknown name -- _node_problems already warns on it
-            gloss = (_cat.scene_name(sid) if isinstance(authored, int) else f"#{sid}") if sid is not None \
-                else None
+            own = self._battle_numbered(sid)
+            gloss = (_cat.scene_name(sid) or (own.name if own else None) if isinstance(authored, int) else f"#{sid}") \
+                if sid is not None else None
             scene_txt = f"scene {authored}" + (f" — {gloss}" if gloss else "")
             # the resolved scene is the field's one cross-edge to a battle.toml -> make it a Battle-tab jump
             scene_seg = self._link(f"goto:battle:{sid}", scene_txt) if sid is not None else _esc(scene_txt)
@@ -15488,9 +15761,10 @@ def _smoke(win):
     # tree right-click / Delete-key context actions: Add on a group, Delete on an entity, Remove a single
     grp = win._object_item("IC_ENT", "npc", kind="group")
     assert [lb for lb, _ in win._context_actions(grp)] == ["Add NPC"], win._context_actions(grp)
-    # the campaign ROOT offers rooms, how its story starts, the shared flags, and (its rows say no `flags` yet) to write the
+    # the campaign ROOT offers rooms, battles, how its story starts, the shared flags, and (its rows say no `flags` yet) to write the
     # numbers of a save down; the Delete key ignores them (not Delete/Remove)
     assert [lb for lb, _ in win._context_actions(win._root_items[0])] == ["Add field…", "Add existing field…",
+                                                                       "Add battle…", "Add existing battle…",
                                                                        "How the story starts…", "Shared flags…",
                                                                        "Write the save numbers down…"]
     # campaign shared [[flag]] are GUI-editable (campaign.set_shared_flags): the cross-field named-flag tier

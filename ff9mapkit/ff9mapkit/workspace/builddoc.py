@@ -381,7 +381,7 @@ class BuildDoc(QWidget):
         # The same folder either way: a checkout's pinned test folder, or an installed copy's mod folder
         # ($FF9_MOD_FOLDER, else FF9CustomMap). Installed, the deploy runs `ff9mapkit battle-deploy` (the
         # package function tools/deploy_battle.py shims) -- it was "(dev repo only)" before the promotion.
-        self.battle_dest = QLabel(f"{'Test mod folder' if self.has_tools else 'Mod folder'}: {self.mod_folder}")
+        self.battle_dest = QLabel(self._battle_line(self.mod_folder))   # a campaign's battle goes to its rooms: _render_kind
         self.battle_dest.setProperty("role", "muted")
         bv.addWidget(self.battle_dest)
         tf = QHBoxLayout()
@@ -559,8 +559,9 @@ class BuildDoc(QWidget):
         if self.kind == "campaign" and self.plan is not None:
             ids = [m.new_id for m in self.plan.members]
             rng = f"{min(ids)}-{max(ids)}" if ids else "?"
+            fights = f" and {n} battle{'s' * (n != 1)}" if (n := len(self.plan.battles)) else ""
             self.status.setText(f"Campaign '{self.plan.name}': {len(self.plan.members)} fields "
-                                f"(ids {rng}) → {self.plan.mod_folder}")
+                                f"(ids {rng}){fights} → {self.plan.mod_folder}")
             self.go.setText("Build / Deploy campaign")
             self.rev.setText("Revert campaign")
             self.chk.setText("Check campaign")
@@ -576,7 +577,9 @@ class BuildDoc(QWidget):
             self.chk.setText("Check journey")
             self._update_journey_hint()
         elif self.kind == "battle":
-            deployed = jobs.detect_deployed_fields(self.mod_folder)
+            folder = self._battle_folder()
+            self.battle_dest.setText(self._battle_line(folder))
+            deployed = jobs.detect_deployed_fields(folder)
             avail = ("deployed: " + ", ".join(f"{i} ({n})" for i, n in deployed) + " — ") if deployed \
                 else "no fields deployed here yet — "
             # battle/deploy.py wires the trigger whenever the project MINTS a scene (scene_id + scene_name):
@@ -584,7 +587,7 @@ class BuildDoc(QWidget):
             self.trigger_hint.setText(avail + "repoint a deployed field's encounter at this project's own "
                                               "scene (one with a Mint scene id) so you can fight it now; a "
                                               "plain map override ignores it.")
-            self.status.setText(f"Battle map: {Path(self.path.text().strip()).name} → {self.mod_folder}")
+            self.status.setText(f"Battle map: {Path(self.path.text().strip()).name} → {folder}")
             self.go.setText("Build / Deploy battle")
             self.rev.setText("Revert battle")
             self.chk.setText("Check battle")
@@ -620,6 +623,13 @@ class BuildDoc(QWidget):
         """The other mod folder that the game shows this room from: the hub's, or one above this tab's folder that a
         campaign or a journey was deployed into. ``""`` for any other room."""
         return (self.hub_target or {}).get("folder") or self._shown_from
+
+    def _battle_folder(self) -> str:
+        """The mod folder that the battle goes into: this tab's, or where the game has the campaign that lists it."""
+        return jobs.battle_folder(self.path.text().strip().strip('"'), self.mod_folder, repo=self.repo)
+
+    def _battle_line(self, folder) -> str:
+        return f"{'Test mod folder' if self.has_tools and folder == self.mod_folder else 'Mod folder'}: {folder}"
 
     def _own_folder(self) -> str:
         """The mod folder a field goes into at its own id: where the game has it, when that is not this tab's."""
@@ -1432,8 +1442,9 @@ class BuildDoc(QWidget):
         if trig and not trig.isdigit():
             return self._warn("Bad trigger field", "Trigger field must be a field id number (or blank).")
         tmsg = (f"\n\nAlso repoint field {trig}'s encounter at the minted scene." if trig else "")
+        folder = self._battle_folder()
         if self._confirm("Deploy battle map",
-                         f"Build and deploy this battle map into:\n\n{self.mod_folder}\n\n"
+                         f"Build and deploy this battle map into:\n\n{folder}\n\n"
                          "Replaces any prior deploy of the same map (reversible). A minted scene or a "
                          "BattlePatch line needs one relaunch." + tmsg):
             # checkout -> the repo shim (its .ff9deploy.toml pin, backups/ + tools/scroll_out/); installed ->
@@ -1441,10 +1452,10 @@ class BuildDoc(QWidget):
             if self.has_tools:
                 argv, cwd = jobs.deploy_battle_argv(self.repo, battle, trigger=trig or None), self.repo
             else:
-                argv, cwd = jobs.deploy_battle_pkg_argv(battle, self.mod_folder, trigger=trig or None), self.kit_cwd
+                argv, cwd = jobs.deploy_battle_pkg_argv(battle, folder, trigger=trig or None), self.kit_cwd
             self._stream(argv, cwd=cwd,
                          subject="Deploy battle map",
-                         ok_headline=f"Deployed battle map → {self.mod_folder}",
+                         ok_headline=f"Deployed battle map → {folder}",
                          ok_next="A minted scene / BattlePatch line needs one relaunch; a texture/FBX override "
                                  "loads on the next battle.")
 

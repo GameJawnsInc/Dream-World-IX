@@ -413,10 +413,11 @@ def _storyflag_entries() -> list:
 
 # ----------------------------------------------------------- campaign layer ---
 def _campaign_entries(plan) -> list:
-    """Field entries (kind='field') for the members of a campaign -- the ADDITIVE layer browse/detail
-    expose when a frontend passes ``campaign_context``. Lets the Info Hub search 'the fields in THIS
-    campaign' alongside the static catalogs. Duck-typed (anything with a ``.members`` list of objects
-    carrying ``name``/``new_id``/``mode``) so the spine never imports campaign.py at module load."""
+    """Field entries (kind='field') for the members of a campaign, and scene entries for its battles -- the ADDITIVE
+    layer browse/detail expose when a frontend passes ``campaign_context``. Lets the Info Hub search 'the fields in
+    THIS campaign' alongside the static catalogs, and an encounter pick the campaign's own battle. Duck-typed
+    (anything with a ``.members`` list of objects carrying ``name``/``new_id``/``mode``) so the spine never imports
+    campaign.py at module load."""
     out = []
     for m in getattr(plan, "members", None) or []:
         nm = getattr(m, "name", None)
@@ -430,6 +431,10 @@ def _campaign_entries(plan) -> list:
         if nm:
             idx = fdef.get("index")
             out.append(Entry("flag", str(nm), None, f"campaign story flag (bit {idx})", idx))
+    if getattr(plan, "battles", None):
+        from .campaignbattles import listed
+        out += [Entry("scene", b.name, None, f"battle #{b.number} of this campaign", b.number)
+                for b in listed(plan) if b.number is not None]
     return out
 
 

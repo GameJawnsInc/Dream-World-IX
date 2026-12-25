@@ -1424,7 +1424,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
 
 
 #: The step after every journey deploy.
-_RELAUNCH = "RELAUNCH once -- the game reads its mod list, and the ids of new rooms, only when it starts."
+_RELAUNCH = "RELAUNCH once -- the game reads its mod list, and the numbers of new rooms and battles, only when it starts."
 
 
 def _still_on(manifest, game, ours, order) -> list:

@@ -542,12 +542,13 @@ class _Bar:
 
 
 def _drift_stub(tmp_path, members, docs=None):
-    """The slice of a Workspace that _drift_files reads: a campaign target, its member map, the open docs, and
-    the status bar a failure is said on."""
+    """The slice of a Workspace that _drift_files reads: a campaign target, its member map, the open docs, the
+    Battle tab (nothing open in it, and no battle in the campaign), and the status bar a failure is said on."""
     camp = tmp_path / "campaign.toml"
     camp.write_text('[campaign]\nname = "C"\n', encoding="utf-8")
     bar = _Bar()
-    stub = SimpleNamespace(plan=object(), campaign_path=camp, member_paths=members, _docs=docs or {},
+    stub = SimpleNamespace(plan=SimpleNamespace(battles=[]), campaign_path=camp, member_paths=members, _docs=docs or {},
+                           battle=SimpleNamespace(path=None, data={}),
                            _deploy_target=lambda: str(camp), statusBar=lambda: bar, bar=bar)
     stub._drift_log_once = MethodType(shell.Workspace._drift_log_once, stub)
     return stub

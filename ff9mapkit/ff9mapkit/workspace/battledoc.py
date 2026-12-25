@@ -361,6 +361,18 @@ class BattleDoc(QWidget):
         if f:
             self.load(f)
 
+    @property
+    def files(self):
+        """The folder with the open battle's map and scene files: its own, unless its campaign keeps them elsewhere."""
+        from ..campaignbattles import files_of
+        return (files_of(self.path) or self.path.parent) if self.path else None
+
+    def _donor(self):
+        """The game's battle that the open one was forked from (``cardart.donor_of``), or None."""
+        from ..battle import cardart
+        return next(filter(None, map(cardart.donor_of, dict.fromkeys((self.path.parent, self.files)))), None) \
+            if self.path else None
+
     # ------------------------------------------------------------------ unsaved state (audit H3)
     def has_unsaved(self) -> bool:
         """True when the open battle differs from disk: an edited form not yet folded, or an add / remove /
@@ -437,7 +449,9 @@ class BattleDoc(QWidget):
         is_mint = bm.get("scene_id") is not None and bool(bm.get("scene_name"))
         mode = (f"a battle of its own (scene {bm.get('scene_id')}) — Formation edits apply" if is_mint
                 else "replaces the map only — Formation edits (stats, camera, flags) need a Fork scene to apply")
-        self.path_lbl.setText(f"{self.path}    ·    {mode}")
+        from ..campaignbattles import campaign_of
+        home = campaign_of(self.path)
+        self.path_lbl.setText(f"{self.path}    ·    {mode}" + (f"    ·    part of {home[0].name}" if home else ""))
         widgets.set_state(self.path_lbl, "" if is_mint else "warn")   # a map-only override reads cautionary
         self._ctx = None
         self.left.setVisible(True)                         # a battle is loaded -> reveal the action column
@@ -663,10 +677,10 @@ class BattleDoc(QWidget):
     # ------------------------------------------------------------------ donor baseline (read-only)
     def _donor_scene_path(self):
         """The forked scene's raw16 (the donor enemy stats), or None for an override/repoint battle.toml that
-        has no forked ``scene/`` dir. Mirrors ``BattleProject.scene_dir`` = the toml's folder / ``scene``."""
+        has no forked ``scene/`` dir. Mirrors ``BattleProject.scene_dir`` = the folder of its files / ``scene``."""
         if not self.path:
             return None
-        return self.path.parent / "scene" / "dbfile0000.raw16.bytes"
+        return self.files / "scene" / "dbfile0000.raw16.bytes"
 
     def _donor_baseline(self, enemy):
         p = self._donor_scene_path()
@@ -823,7 +837,7 @@ class BattleDoc(QWidget):
             bm_warm = loc.cached_map()
         except Exception:                                   # noqa: BLE001 -- purely additive, never fatal
             return None
-        donor = cardart.donor_of(self.path.parent) if self.path else None
+        donor = self._donor()
         sid, title = None, "Fought in the real game"
         if donor and isinstance(donor.get("donor_id"), int):
             sid, title = donor["donor_id"], f"The scene you forked, {donor['donor']}, in the real game"
@@ -1074,11 +1088,10 @@ class BattleDoc(QWidget):
         repaints show) with its forked scene's enemies in front -- redrawn whenever those files change."""
         if self.path is None or self.battle_cards is None:
             return None
-        from ..battle import cardart
-        donor = cardart.donor_of(self.path.parent)
+        donor = self._donor()
         bm = (self.data or {}).get("battlemap") or {}
         fbx = bm.get("fbx") or f"{bm.get('bbg', '')}.fbx"
-        if not (self.path.parent / fbx).is_file():
+        if not (self.files / fbx).is_file():
             return None
         box = widgets.section("Preview — the battle this file builds")
         row = QHBoxLayout()
@@ -1088,6 +1101,8 @@ class BattleDoc(QWidget):
         bits = [f"Your map, {fbx}, as saved (with its PNGs)."]
         if donor:
             bits.append(f"The enemies come from the scene you forked, {donor['donor']}.")
+        elif bm.get("scene_id") is not None and bm.get("scene_name"):
+            bits.append("The enemies come from its own scene files.")
         else:
             bits.append("A map-only override: the enemies are whatever each real battle using it brings.")
         bits.append("Re-export from Blender or repaint a PNG and the preview redraws on the next visit.")
@@ -1405,7 +1420,7 @@ class BattleDoc(QWidget):
         errs = []
         try:
             from ..battle.build import BattleProject, validate_battle
-            errs = list(validate_battle(BattleProject(self.data, self.path.parent)))   # the in-memory dict
+            errs = list(validate_battle(BattleProject(self.data, self.files, self.path.parent)))   # the in-memory dict
         except Exception as e:                             # noqa: BLE001
             errs = [f"{type(e).__name__}: {e}"]
         self._post(errs, [], f"Check {self.path.name}", clean=f"{self.path.name} — no problems")
@@ -1468,17 +1483,17 @@ class BattleDoc(QWidget):
             h.addWidget(c)
         return row
 
-    def _fork_preview(self, bbg_box, scene_box):
+    def _fork_preview(self, bbg_box, scene_box, *, scene_first=False):
         """The Fork dialog's two cards, following its two boxes as they are typed or picked: the background as
         it is in the game, and the scene (its own background with its enemies). A name the game does not have
-        shows a dash, so a typo is visible before the fork runs."""
+        shows a dash, so a typo is visible before the fork runs. ``scene_first``: the scene is what is asked for, and
+        the background has a card once its box, which may stay empty, says something."""
         from ..battle import cardart
         import re
         row = QWidget()
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
         width = self.fontMetrics().averageCharWidth() * 26
-        scenes = set(cardart.forkable_scene_names())
 
         def view():
             lbl = QLabel("—")
@@ -1489,16 +1504,18 @@ class BattleDoc(QWidget):
             h.addWidget(lbl)
             return lbl
 
-        bg_view, scene_view = view(), view()
+        first, second = view(), view()
+        bg_view, scene_view = (second, first) if scene_first else (first, second)
         h.addStretch(1)
 
         def follow_bbg(text):
             t = text.strip().upper()
+            bg_view.setHidden(scene_first and not t)
             self._retarget_view(bg_view, f"bbg:{t}" if re.fullmatch(r"BBG_[A-Z]\d+", t) else None, width)
 
         def follow_scene(text):
-            t = text.strip().upper()
-            self._retarget_view(scene_view, f"scene:{t}" if t in scenes else None, width)
+            t = cardart.scene_of(text)
+            self._retarget_view(scene_view, f"scene:{t}" if t else None, width)
         bbg_box.textChanged.connect(follow_bbg)
         scene_box.textChanged.connect(follow_scene)
         follow_bbg(bbg_box.text())
@@ -1680,6 +1697,50 @@ class BattleDoc(QWidget):
         widgets.fit_dialog(dlg, ch=48, list_rows=16)
         return widgets.exec_and_free(dlg, lambda: lst.currentItem().text() if lst.currentItem() else None)
 
+    @staticmethod
+    def _captioned(row, text):
+        """A dialog's ``row`` with its explanation under it. Short placeholders, and what they stand for in the caption: the
+        long ones were cut mid-word at 100% and 150% ("BBG_B013 (Browse… to pick from yo…"). One cell: an empty-label row
+        of its own opened a gap above a wrapped caption."""
+        box = QWidget()
+        bv = QVBoxLayout(box)
+        bv.setContentsMargins(0, 0, 0, 0)
+        bv.setSpacing(4)
+        bv.addWidget(row)
+        bv.addWidget(widgets.caption(text))         # (THE HINT: its wrapped height is measured, never clipped)
+        return box
+
+    def fill_new_battle(self, dlg, name):
+        """Fill the dialog that gives a campaign a battle: which of the game's to copy, the copy's ``name``, and another map
+        for it. Returns ``(its boxes by name, the layout for its buttons)``. What OK does is the window's
+        (``Workspace.on_add_battle``)."""
+        from ..battle import extract as _ex
+        dlg.setWindowTitle("Add battle to campaign")
+        form, footer = widgets.scrolling_form(dlg)
+        boxes = {"donor": QLineEdit(), "name": QLineEdit(name), "map": QLineEdit()}
+        donor, called, bbg = boxes.values()
+        donor.setPlaceholderText("e.g. EF_R007")
+        form.addRow("Copy of", self._captioned(self._browse_row(
+            donor, lambda b: self._pick_install_list("Battle scenes", _ex.list_battle_scenes, donor, "scene", b),
+            lambda: self._pick_cards("scene", donor)),
+            "One of the game's battles, with its enemies and its map. The game's own stays as it is."))
+        called.setToolTip("The game finds a battle's files by this name, across every mod folder. Two campaigns with a "
+                          "battle of the same name cannot be in the game together.")
+        form.addRow("Name", called)
+        bbg.setPlaceholderText("the map of that battle")
+        form.addRow("Map", self._captioned(self._browse_row(
+            bbg, lambda b: self._pick_install_list("Battle backgrounds", _ex.list_battle_maps, bbg, "bbg", b),
+            lambda: self._pick_cards("bbg", bbg)),
+            "Optional. Another battle map of the game to fight on. You get a copy of it that you can change."))
+        if self.battle_cards is not None:
+            form.addRow("Preview", self._fork_preview(bbg, donor, scene_first=True))
+        note = QLabel("The files are made from your FF9 install, which needs UnityPy. The battle opens in the Battle tab when "
+                      "it is done.<br><b>Add existing battle…</b> brings in one that you already made.")
+        note.setProperty("role", "muted")
+        note.setWordWrap(True)
+        form.addRow(note)
+        return boxes, footer
+
     def _fork_dialog(self):
         if not self._run or not self.kit:
             return
@@ -1687,16 +1748,7 @@ class BattleDoc(QWidget):
         dlg = QDialog(self)
         dlg.setWindowTitle("Fork a battle background")
         form = QFormLayout(dlg)
-        # Short placeholders, the explanation in a caption under each field: the long ones were cut mid-word at 100%
-        # and 150% ("BBG_B013 (Browse… to pick from yo…").
-        def captioned(row, text):                   # the field's row, its caption under it (one cell: an empty-
-            box = QWidget()                         # label row of its own opened a gap above a wrapped caption)
-            bv = QVBoxLayout(box)
-            bv.setContentsMargins(0, 0, 0, 0)
-            bv.setSpacing(4)
-            bv.addWidget(row)
-            bv.addWidget(widgets.caption(text))     # (THE HINT: its wrapped height is measured, never clipped)
-            return box
+        captioned = self._captioned
         bbg = QLineEdit()
         bbg.setPlaceholderText("e.g. BBG_B013")
         form.addRow("Background (BBG)", captioned(self._browse_row(
@@ -1722,7 +1774,8 @@ class BattleDoc(QWidget):
         oh.addWidget(browse)
         form.addRow("Write to", outrow)
         hint = QLabel("Copies the real background's geometry into an editable battle.toml (needs UnityPy and your "
-                      "FF9 install). The result opens here when it's done.")
+                      "FF9 install). The result opens here when it's done.<br>For a battle that belongs to a campaign, "
+                      "right-click the campaign in the tree and choose <b>Add battle…</b> instead.")
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         form.addRow(hint)
@@ -1739,4 +1792,5 @@ class BattleDoc(QWidget):
         if not b or not o:
             QMessageBox.warning(self, "Fork battle", "Enter a background name and an output folder.")
             return
-        self._run_fork(b, o, d)
+        from ..battle import cardart
+        self._run_fork(b, o, cardart.scene_of(d) or d)     # its number too, as the preview takes it

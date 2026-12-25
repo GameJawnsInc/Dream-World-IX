@@ -627,11 +627,13 @@ def _project_inputs(toml) -> "tuple | None":
     except (OSError, ValueError):
         return None
     bm = data.get("battlemap") if isinstance(data.get("battlemap"), dict) else {}
-    fbx = toml.parent / str(bm.get("fbx") or f"{bm.get('bbg', '')}.fbx")
+    from ..campaignbattles import files_of
+    at = files_of(toml) or toml.parent               # its campaign may keep the map and the scene files elsewhere
+    fbx = at / str(bm.get("fbx") or f"{bm.get('bbg', '')}.fbx")
     if not fbx.is_file():
         return None
-    raw16 = toml.parent / "scene" / "dbfile0000.raw16.bytes"
-    return bm, fbx, sorted(toml.parent.glob("*.png")), (raw16 if raw16.is_file() else None)
+    raw16 = at / "scene" / "dbfile0000.raw16.bytes"
+    return bm, fbx, sorted(at.glob("*.png")), (raw16 if raw16.is_file() else None)
 
 
 def project_card_path(toml) -> "Path | None":

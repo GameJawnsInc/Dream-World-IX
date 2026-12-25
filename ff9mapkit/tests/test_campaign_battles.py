@@ -297,6 +297,21 @@ def test_the_check_names_a_battle_that_a_room_starts_and_nothing_makes(tmp_path)
     assert [w[:12] for w in _lint(cdir)[1]] == ["battle 31721"]
 
 
+@pytest.mark.parametrize("tables", [
+    '[encounter]\nscene = 31722\n',
+    '[encounter]\nscenes = [67, 31722]\n',
+    '[[cutscene]]\nsteps = [{ battle = 31722 }]\n',
+    '[[behavior.unit]]\nname = "crab"\n[[behavior.unit.branch]]\nwhen = [{ flag = "wake" }]\ndo = { battle = 31722 }\n',
+    "[siege]\nloss_battle = 31722\n",
+])
+def test_the_check_knows_every_way_that_a_room_starts_a_battle(tables):
+    assert list(campaignbattles.unmade({"LAMP_1": tomllib.loads(tables)}, ())) == [31722]
+
+
+def test_a_song_for_a_battle_starts_none():
+    assert not campaignbattles.unmade({"LAMP_1": tomllib.loads("[[battle_bgm]]\nscene = 31722\nsong = 5\n")}, ())
+
+
 def test_the_game_s_own_battles_are_nobody_s_business(tmp_path):
     cdir = _lamp(tmp_path, extra='\n[encounter]\nscene = "BSC_EF_R007"\nfreq = 60\n')
     assert _lint(cdir) == ([], []) and not _of_the_room(cdir)

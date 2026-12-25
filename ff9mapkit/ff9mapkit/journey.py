@@ -3657,7 +3657,7 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
         L.append("# Each of these commands puts its own folder into the game's mod list. --apply puts all of them at the top of "
                  "it, the hub's first:")
         L += [f"# {line}" for line in listed or [", ".join(plan.folders)]]
-    L.append("# Then RELAUNCH once (the game reads its mod list, and the ids of new rooms, only when it starts) and "
+    L.append("# Then RELAUNCH once (the game reads its mod list, and the numbers of new rooms and battles, only when it starts) and "
              "PLAYTEST.")
     return "\n".join(L) + "\n"
 

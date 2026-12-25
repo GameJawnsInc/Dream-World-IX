@@ -21,7 +21,7 @@ from .widgets import add_row, attach_shadow, fit_dialog
 # untouched (the fuzzy matcher + tests key on it); this only shapes the DISPLAY string.
 _CATEGORY = {
     "command": "Action", "view": "Go to", "recent": "Recent", "learn": "Learn",
-    "field": "Go to", "object": "Go to", "group": "Go to", "campaign": "Go to",
+    "field": "Go to", "object": "Go to", "group": "Go to", "campaign": "Go to", "battle": "Go to",
     "journey": "Go to", "jset": "Go to", "jcampaign": "Go to", "jbare": "Go to", "jhubroom": "Go to",
 }
 # Keybinding hints for the commands that have a global shortcut (shown as a trailing key tag, after

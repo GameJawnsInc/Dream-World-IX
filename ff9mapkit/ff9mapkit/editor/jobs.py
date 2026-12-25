@@ -155,6 +155,18 @@ def room_shown_from(mod_folder, field_id, name, *, path=None, repo=None) -> str:
         return ""
 
 
+def battle_folder(battle, mod_folder, *, repo=None) -> str:
+    """The mod folder that a battle deployed by itself goes into (:func:`ff9mapkit.battle.deploy.folder_for`): the one that
+    ``$FF9_MOD_FOLDER`` or the pin of the checkout ``repo`` names, else where the game has the battle or the rooms of its
+    campaign. ``mod_folder`` where that can't be told."""
+    try:
+        from .. import config
+        from ..battle.deploy import folder_for
+        return folder_for(battle, config.chosen_mod_folder(start=repo))[0]
+    except Exception:                                        # noqa: BLE001 -- the deploy says what is wrong
+        return mod_folder
+
+
 def current_newgame_target(mod_folder):
     """Where a deployed field-70 New-Game override points -- the field id New Game lands on -- or ``None``
     when no override is deployed under ``mod_folder`` (or it can't be parsed).

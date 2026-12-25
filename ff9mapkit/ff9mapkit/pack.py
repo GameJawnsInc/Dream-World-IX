@@ -46,11 +46,11 @@ ENDING_TEXT = "the game's ending: a warp to it plays the ending instead of loadi
 ENGINE_IDS = frozenset({*range(WORLD_ID_LO, WORLD_ID_HI + 1), ENDING_ID})   # what an id allocator steps over
 
 
-def name_problem(name: str) -> str:
-    """Why the game could not find a field called ``name``, or ``""``. It reads the name from a line that spaces divide
-    (``FieldScene <id> <area> <name> <name> <text block>``), and passes over a line it cannot read: a field called
-    ``My Room`` would build and install, and never open."""
-    return ("the game can't find a field that has a space in its name. Use letters, digits and underscores"
+def name_problem(name: str, what: str = "field") -> str:
+    """Why the game could not find a field (or a battle: ``what``) called ``name``, or ``""``. It reads the name from a line
+    that spaces divide (``FieldScene <id> <area> <name> <name> <text block>``), and passes over a line it cannot read: a
+    field called ``My Room`` would build and install, and never open."""
+    return (f"the game can't find a {what} that has a space in its name. Use letters, digits and underscores"
             if re.search(r"\s", str(name)) else "")
 
 
