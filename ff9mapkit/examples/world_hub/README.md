@@ -4,7 +4,8 @@ A **World Hub** is a playable field that lets the player pick which **journey** 
 in. A *journey* = a complete playable arc (one or more chained campaign slices). The hub's only job is
 **select → (optionally seed) → warp**; it's decoupled from journey internals — it needs only
 `{id, name, entry field id, optional seed}` per row. It is **NOT** a custom worldmap (no engine fork — just a
-field + a dialogue-choice menu + warps). The schema is [`docs/JOURNEYS.md`](../../docs/JOURNEYS.md); the
+field + a dialogue-choice menu + warps). It is the older kind of hub:
+[`docs/JOURNEYS_OLDER.md`](../../docs/JOURNEYS_OLDER.md) has its keys, [`docs/JOURNEYS.md`](../../docs/JOURNEYS.md) today's; the
 walkthrough is [tutorial 05](../../docs/tutorials/05-journey.md).
 
 **Open it in the Workspace:** **Journey ▸ Open Journey…** and pick `journeys.toml` to see the hub and its

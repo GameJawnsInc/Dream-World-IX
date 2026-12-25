@@ -864,7 +864,7 @@ def _refusal(call) -> str:
 def test_post_phase_refuses_an_unproven_handover(tmp_path, monkeypatch):
     from types import MappingProxyType
     # today exactly one: Dali's wake room 352 at SC 2600 handing over into the inn lobby 351 at entrance 6.
-    # Adding one is a reviewed code change, and this pin moves with it (docs/JOURNEYS.md, 'Adding a proven
+    # Adding one is a reviewed code change, and this pin moves with it (docs/JOURNEYS_OLDER.md, 'Adding a proven
     # hand-over'); the list is read-only, so nothing adds one at run time
     assert set(storyseed.PROVEN_HANDOVERS) == {(352, 2600, 351, 6)}
     assert "story-rung5b2" in storyseed.PROVEN_HANDOVERS[(352, 2600, 351, 6)]
@@ -1122,7 +1122,7 @@ def test_real_dali_only_the_proven_handover_is_accepted(tmp_path):
                                                       after_advance=True))
     assert ("the hand-over advance room 354 @ SC 2610 -> entry donor 350 at entrance 7 is modelled but NOT "
             "PROVEN in the game") in msg
-    # WHAT THE KEY PROVES is the hand-over, not the whole row (storyseed.PROVEN_HANDOVERS; docs/JOURNEYS.md):
+    # WHAT THE KEY PROVES is the hand-over, not the whole row (storyseed.PROVEN_HANDOVERS; docs/JOURNEYS_OLDER.md):
     # on a chain of only 352 and 351 the same hand-over is accepted, and the row's chain-derived half differs
     # from the proven F5 row (no set_words) -- only the F5 chain's row was checked in the game
     two = tmp_path / "two" / "chain"

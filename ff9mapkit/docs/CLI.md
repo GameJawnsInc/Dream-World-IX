@@ -240,7 +240,7 @@ extra (UnityPy).
 | `convert-journey <journeys>` | Make the hub a home: move how each story starts out of the `journeys.toml` onto a card in its campaign, and the generated hub into a room of yours. `--more-rooms` does one thing only: it makes a campaign of a hub that is one room, so that it can have [several](JOURNEYS.md#a-hub-of-several-rooms). Shows what it would do; `--apply` changes the files and keeps the old ones beside them. |
 | `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |
 | `deploy-campaign <camp>` | Reversibly install a built campaign + wire New Game (dry-run by default; `--apply`). |
-| `deploy-journey <journeys>` | Deploy a journey: campaigns + links + hub, one revert (dry-run by default; `--apply`). |
+| `deploy-journey <journeys>` | Deploy a hub with all of its stories into one mod folder, with one revert (dry-run by default; `--apply`). `--separate-folders` gives each campaign its own ([JOURNEYS](JOURNEYS.md#a-mod-folder-for-each-campaign)). |
 | `newgame <id>` | Point New Game at a deployed field id (field-70 override; FMV preserved). It replaces the entry the game reads now, in whichever mod folder that is; `--mod-folder` names another. Refuses an id no mod folder has. |
 
 **Battle backgrounds & tuning**

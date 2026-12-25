@@ -994,17 +994,20 @@ entry = { campaign = "evil_forest", field = "EVF_START" }
     m = journey.load_journeys(p)
     plan = journey.build_deploy_plan(m)
     assert plan.folder_conflicts == [("shared", "evil_forest", "ice_cavern")]
-    # the check says it before a deploy has to, and that one folder for everything is a way out
-    said = [w for w in journey.lint_manifest(m)[1] if "mod_folder" in w]
+    # the check of a deploy into separate folders says it first, and that one folder for everything is a way out
+    said = [w for w in journey.lint_manifest(m, one_folder=False)[1] if "mod_folder" in w]
     assert len(said) == 1 and "'evil_forest', 'ice_cavern' have the same mod_folder, 'shared'" in said[0]
-    assert "--single-folder" in said[0] and not [w for w in journey.lint_manifest(m, one_folder=True)[1] if "mod_folder" in w]
+    assert "put everything into one folder" in said[0] and not [w for w in journey.lint_manifest(m)[1] if "mod_folder" in w]
     # the dry run, too: and it prints no step by hand, each of which would replace the folder that the others are in
     book = journey.render_deploy_playbook(m)
     assert "--apply REFUSES this" in book and "'evil_forest' and 'ice_cavern' both -> 'shared'" in book
-    assert "--single-folder" in book and "deploy-campaign" not in book
+    assert "leave out --separate-folders" in book and "deploy-campaign" not in book
     book = journey.render_deploy_playbook(m, one_folder="FF9CustomMap-h", newgame="hub")
     assert "REFUSES" not in book and "deploy-campaign" not in book and "shared" not in book
     assert f"ff9mapkit deploy-journey {p.name} --apply --newgame hub --single-folder FF9CustomMap-h\n" in book
+    from ff9mapkit.deploy import one_folder_of
+    book = journey.render_deploy_playbook(m, one_folder=one_folder_of(m))                       # the name it has by itself
+    assert f"ff9mapkit deploy-journey {p.name} --apply\n" in book
 
 
 def test_render_deploy_playbook(tmp_path):

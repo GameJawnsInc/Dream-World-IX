@@ -163,11 +163,11 @@ def test_the_shops_of_two_campaigns_are_all_open(tmp_path):
     assert info["replaced"] == [(f"{rel} (id 42)", "lift", "cafe")]           # only the shop that both have is in the way
 
 
-def test_deploy_journey_argv_single_folder_flag():
-    a = jobs.deploy_journey_argv("/repo", "j.toml", apply=True, single_folder=True)
-    assert "--single-folder" in a and "--apply" in a
-    b = jobs.deploy_journey_argv("/repo", "j.toml", apply=True, single_folder=False)
-    assert "--single-folder" not in b
+def test_deploy_journey_argv_separate_folders_flag():
+    a = jobs.deploy_journey_argv("/repo", "j.toml", apply=True, separate_folders=True)
+    assert "--separate-folders" in a and "--apply" in a
+    b = jobs.deploy_journey_argv("/repo", "j.toml", apply=True)              # one folder for all is what a deploy does by itself
+    assert b[-1] == "--apply"
     # the dry run says what THAT deploy would do, and merges nothing
-    c = jobs.deploy_journey_argv("/repo", "j.toml", single_folder=True)
-    assert "--single-folder" in c and "--apply" not in c
+    c = jobs.deploy_journey_argv("/repo", "j.toml", separate_folders=True)
+    assert "--separate-folders" in c and "--apply" not in c

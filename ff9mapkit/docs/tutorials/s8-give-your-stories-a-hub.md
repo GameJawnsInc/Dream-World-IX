@@ -45,10 +45,6 @@ label = "Wire New Game → the hub (the player picks a story there)"
 widget = "build_deploy.rb_ng_hub"
 
 [[tutorial.ui]]
-label = "Single mod folder"
-widget = "build_deploy.cb_single_folder"
-
-[[tutorial.ui]]
 label = "Package (zip)…"
 widget = "build_deploy.pack_btn"
 
@@ -138,10 +134,11 @@ Go back to the hub, with a double-click on its row at the top of the tree. Then,
 
 1. Select **Deploy journey to game (one-shot: campaigns → links → hub, reversible)**.
 2. Under **New Game landing**, select **Wire New Game → the hub (the player picks a story there)**.
-3. Press **Build / Deploy journey** and confirm. Your campaign goes into its own mod folder again, and the hub into one
-   of its own, here `FF9CustomMap-my_hub`. Both go to the top of the game's mod list, the hub's first. **Revert journey**
-   takes all of it back.
-4. Relaunch the game.
+3. Press **Build / Deploy journey** and confirm. The hub and your campaign go into one mod folder together, here
+   `FF9CustomMap-my_hub`, at the top of the game's mod list. **Revert journey** takes all of it back.
+4. At the end, the Output console names the folder that your campaign had to itself since S7. You can untick it in the
+   launcher: all that it has is in the new one now.
+5. Relaunch the game.
 
 **What you should see:**
 
@@ -185,8 +182,8 @@ Right-click a story to change it later: **Rename…** and **Move up** or **Move 
 **Remove journey** takes it out. The hub's row then offers to put it back. The other stories keep their place in every save.
 Deploy the hub's room to see it in the game.
 
-To share the hub and its stories as one zip, check **Single mod folder** before you deploy the journey. Then press
-**Package (zip)…** and pick that folder in your game as **Mod folder:**. The rest is as in S7.
+To share the hub and its stories, press **Package (zip)…**. The dialog has their folder in your game filled in already. The
+rest is as in S7.
 
 The core track ends here. Your mod has connected rooms, an NPC, a chest that remembers being opened, a cutscene, music,
 battles, and a hub that the player starts from and comes home to.

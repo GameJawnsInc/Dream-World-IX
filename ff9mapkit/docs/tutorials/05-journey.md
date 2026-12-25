@@ -91,18 +91,20 @@ ff9mapkit deploy-journey campaign\journeys.toml                         # dry ru
 ff9mapkit deploy-journey campaign\journeys.toml --apply --newgame hub   # install
 ```
 
-The dry run prints the steps. With `--apply`, the deploy builds everything before it changes your game. Then it installs every campaign into its own mod folder and
-the hub into one of its own, `FF9CustomMap-my_hub`. One revert script undoes all of it.
+The dry run prints the steps. With `--apply`, the deploy builds everything before it changes your game. Then it installs the hub
+and all of its campaigns into one mod folder, `FF9CustomMap-my_hub`. One revert script undoes all of it.
 
 A plain `--apply` leaves New Game alone:
 
 - `--newgame hub` starts New Game in the hub.
 - `--newgame entry` skips the hub and starts in the story itself. It works only when the file has a single journey.
 
-The deploy also puts its folders at the top of the game's mod list, the hub's first. The mods that you have in the list
-stay in it, below them. Then relaunch the game, because it reads the list only when it starts.
+The deploy also puts its folder at the top of the game's mod list. The mods that you have in the list stay in it, below. Then
+relaunch the game, because it reads the list only when it starts.
 
-To put everything into one mod folder, add `--single-folder`, with a folder name after it if you want to choose one.
+If you have deployed one of the campaigns by itself before, the deploy names its old folder, which you can untick in the
+launcher. To deploy one campaign without the others later, give every campaign a folder of its own with
+[`--separate-folders`](../JOURNEYS.md#a-mod-folder-for-each-campaign).
 
 After that, a change to the hub's room needs only that room:
 
@@ -117,7 +119,7 @@ takes you to its first room. Walk through the cavern to its exit. You are in the
 finished, and picking it offers *Continue* and *Start over*.
 
 To point New Game somewhere else later without deploying again, use `ff9mapkit newgame <id>`. It changes
-the entry the game reads now, which is in the hub's mod folder.
+the entry the game reads now, which is in that mod folder.
 
 ## Other stories a hub can offer
 
@@ -134,7 +136,7 @@ entry = 4200                 # the field id of the room
 set_scenario = 2600          # the story point
 ```
 
-[JOURNEYS.md](../JOURNEYS.md#rows-with-an-entry) has the other keys of such a row.
+[JOURNEYS_OLDER.md](../JOURNEYS_OLDER.md#rows-with-an-entry) has the other keys of such a row.
 
 ### Several campaigns as one story
 
@@ -157,7 +159,7 @@ starts in.
 ### A file from before the hub was a home
 
 `ff9mapkit convert-journey journeys.toml` shows what it would change, and `--apply` does it.
-[JOURNEYS.md](../JOURNEYS.md#make-an-older-hub-a-home) says what becomes of each part.
+[JOURNEYS_OLDER.md](../JOURNEYS_OLDER.md#make-an-older-hub-a-home) says what becomes of each part.
 
 ## Next
 

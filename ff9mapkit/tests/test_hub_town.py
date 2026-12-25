@@ -244,7 +244,8 @@ def test_another_mod_on_its_ids(tmp_path):
 def test_two_of_them_with_one_mod_folder(tmp_path):
     p, toml = _town(tmp_path), tmp_path / "town" / "campaign.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace("FF9CustomMap-town", "FF9CustomMap-aerie"), encoding="utf-8")
-    assert [w for w in _said(p) if "campaigns 'aerie', 'town' have the same mod_folder" in w]
+    assert [w for w in _said(p, one_folder=False) if "campaigns 'aerie', 'town' have the same mod_folder" in w]
+    assert not [w for w in _said(p) if "mod_folder" in w]
 
 
 def test_no_room_of_the_town_leads_home(tmp_path):
@@ -322,7 +323,7 @@ def test_new_game_stays_where_it_is(tmp_path, monkeypatch):
     entry.parent.mkdir(parents=True, exist_ok=True)
     entry.write_text(str(SQUARE), encoding="utf-8")
     kw = {"game": tmp_path / "game", "apply": True, "backups_dir": tmp_path / "b2", "reverts_dir": tmp_path / "r2", "verbose": False}
-    assert deploy.deploy_journey(p, **kw)["rc"] == 0 and entry.read_text(encoding="utf-8") == str(SQUARE)
+    assert deploy.deploy_journey(p, single_folder=None, **kw)["rc"] == 0 and entry.read_text(encoding="utf-8") == str(SQUARE)
     kw["backups_dir"] = tmp_path / "b3"
     alone = deploy.deploy_campaign(tmp_path / "town" / "campaign.toml", no_warp=True, **kw)
     assert alone["rc"] == 0 and entry.read_text(encoding="utf-8") == str(SQUARE)
@@ -451,7 +452,7 @@ def test_it_goes_into_the_folder_that_the_game_has_it_in(tmp_path, monkeypatch):
     campaign.add_field(campaign.load_campaign(tmp_path / "HOME" / "campaign.toml"), tmp_path / "HOME", name="INN")
     monkeypatch.setattr(campaign, "missing_assets", lambda *a, **k: [])
     kw = {"game": tmp_path / "game", "apply": True, "backups_dir": tmp_path / "b2", "reverts_dir": tmp_path / "r2", "verbose": False}
-    assert deploy.deploy_journey(p, **kw)["rc"] == 0
+    assert deploy.deploy_journey(p, single_folder=None, **kw)["rc"] == 0
     from ff9mapkit.deploystack import dictionary_ids_at
     assert set(dictionary_ids_at(tmp_path / "game" / "FF9CustomMap-home")) == {4500, 4501}
 

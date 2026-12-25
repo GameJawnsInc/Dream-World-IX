@@ -180,7 +180,7 @@ def test_a_campaign_gets_a_card_where_one_belongs(tmp_path):
         "[[field]]") and "\n\n\n" not in after
     p.write_text(after, encoding="utf-8")
     assert campaign.render_campaign_toml(campaign.load_campaign(p)).count("# The story that starts here") == 1
-    with pytest.raises(campaign.CampaignError, match="can't be edited safely here.*JOURNEYS.md says what to change by hand"):
+    with pytest.raises(campaign.CampaignError, match="can't be edited safely here.*JOURNEYS_OLDER.md says what to change by hand"):
         _start(text.replace("[campaign]", "journey.name = 'a'\n[campaign]", 1), room="GATE", party=["vivi"])
 
 

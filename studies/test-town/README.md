@@ -33,12 +33,13 @@ By hand: run the deploy below from the repository's root, start the game again, 
 new game. **Don't do it in a save that you need:** the last row of the menu starts the original game over.
 
 ```bash
-py tools/deploy_journey.py studies/test-town/journeys.toml --apply
+py tools/deploy_journey.py studies/test-town/journeys.toml --separate-folders --apply
 ```
 
 ## Take it out again
 
-The deploy leaves *New Game* as it is. It adds two mod folders, `FF9CustomMap-test_town` and `FF9CustomMap-test_tale`, and
+The deploy leaves *New Game* as it is. A hub usually goes into one mod folder. This one goes into a folder for each campaign, so
+that both ways are played. It adds two mod folders, `FF9CustomMap-test_town` and `FF9CustomMap-test_tale`, and
 puts them at the top of the game's mod list. This takes both out again:
 
 ```bash

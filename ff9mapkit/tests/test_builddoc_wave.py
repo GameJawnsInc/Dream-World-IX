@@ -222,29 +222,43 @@ def _journey_doc(app, *, stories=2):
 
 
 def test_the_preview_is_of_the_deploy_that_is_set_up(app):
-    """It printed the steps of a folder per campaign whatever was ticked: for two campaigns that share a mod folder,
-    commands that each replace it."""
+    """It printed the steps of one kind of folders whatever was ticked."""
     doc = _journey_doc(app)
-    assert doc.rb_jour_preview.isChecked() and doc.cb_single_folder.isEnabled() and doc.ng_group.isEnabled()
-    doc.cb_single_folder.setChecked(True)
+    assert doc.rb_jour_preview.isChecked() and doc.cb_separate.isEnabled() and doc.ng_group.isEnabled()
+    assert not doc.cb_separate.isChecked()                    # one folder for all is what a deploy does by itself
+    doc.cb_separate.setChecked(True)
     doc.rb_ng_hub.setChecked(True)
     doc._go_journey("j.toml")
     argv = doc._calls[0][0]
-    assert argv[-4:] == ["j.toml", "--single-folder", "--newgame", "hub"] and "--apply" not in argv
+    assert argv[-4:] == ["j.toml", "--separate-folders", "--newgame", "hub"] and "--apply" not in argv
     doc.rb_jour_links.setChecked(True)                        # neither says anything about the links alone
-    assert not doc.cb_single_folder.isEnabled() and not doc.ng_group.isEnabled()
+    assert not doc.cb_separate.isEnabled() and not doc.ng_group.isEnabled()
 
 
 def test_a_journey_deploy_says_that_its_folder_goes_to_the_top_of_the_list(app, monkeypatch):
     """...and asks for nothing by hand: the log's last lines do, if the deploy could not do it."""
     doc = _journey_doc(app)
     doc.rb_jour_apply.setChecked(True)
-    doc.cb_single_folder.setChecked(True)
     asked = []
     monkeypatch.setattr(doc, "_confirm", lambda title, text: asked.append(text) or True)
     doc._go_journey("j.toml")
     assert "New Game stays as it is. Reach the hub via ~ → Warp." in asked[0]
     assert "That folder goes to the top of the game's mod list, and the rest of the list stays as it is." in asked[0]
     argv, kw = doc._calls[0]
-    assert argv[-2:] == ["--apply", "--single-folder"] and "relaunch once" in kw["ok_next"]
+    assert argv[-1] == "--apply" and "relaunch once" in kw["ok_next"]
     assert "remove" not in (asked[0] + kw["ok_next"]).lower() and "by hand" not in (asked[0] + kw["ok_next"]).lower()
+
+
+def test_the_zip_of_a_hub_is_its_folder_in_the_game(app, tmp_path, monkeypatch):
+    """A hub with its stories is put together in the game, and nowhere else. The dialog had no folder and no name for it."""
+    from ff9mapkit import config
+    doc = _journey_doc(app)
+    monkeypatch.setattr(config, "find_game_path", lambda *a: tmp_path)
+    assert doc._pack_guess() == (None, "FF9CustomMap-home")                       # not deployed yet
+    (tmp_path / "FF9CustomMap-home").mkdir()
+    assert doc._pack_guess() == (tmp_path / "FF9CustomMap-home", "FF9CustomMap-home")
+
+    def none(*a):
+        raise config.ConfigError("no game")
+    monkeypatch.setattr(config, "find_game_path", none)
+    assert doc._pack_guess() == (None, "FF9CustomMap-home")

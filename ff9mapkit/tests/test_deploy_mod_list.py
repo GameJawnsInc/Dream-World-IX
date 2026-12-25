@@ -172,7 +172,7 @@ def test_a_journey(root, capsys, single, folders):
 def test_the_first_of_two_stories_deployed_by_itself_later_stays_below_the_hub(root):
     """The hub's menu is in the folder above. A campaign's own deploy must not put its folder on top of that."""
     assert deploy.deploy_journey(root / "journeys.toml", game=root / "game", apply=True, backups_dir=root / "b",
-                                 reverts_dir=root / "r")["rc"] == 0
+                                 reverts_dir=root / "r", single_folder=None)["rc"] == 0
     was = _ini(root)
     _campaign(root, allow_reflow=True)
     assert _ini(root) == was
@@ -260,8 +260,8 @@ _ALL = {
     "a campaign": lambda root, **kw: _campaign(root, **kw),
     "a journey": lambda root, **kw: deploy.deploy_journey(
         root / "journeys.toml", game=root / "game", apply=True, backups_dir=root / "b", reverts_dir=root / "r", **kw),
-    "a journey in one folder": lambda root, **kw: deploy.deploy_journey(
-        root / "journeys.toml", game=root / "game", apply=True, single_folder="", backups_dir=root / "b",
+    "a journey in separate folders": lambda root, **kw: deploy.deploy_journey(
+        root / "journeys.toml", game=root / "game", apply=True, single_folder=None, backups_dir=root / "b",
         reverts_dir=root / "r", **kw),
     "a battle": lambda root, **kw: battle_deploy.deploy_battle(
         test_battle_deploy._project(root), mod_folder=MINE, game=root / "game", backups_dir=root / "b",

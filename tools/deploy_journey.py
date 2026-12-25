@@ -8,9 +8,8 @@ revert dirs (the MAIN repo's ``backups/`` + ``tools/scroll_out/``).
 DEFAULT = a DRY-RUN: lint + print the resolved namespace + the ordered deploy PLAYBOOK. ``--apply`` runs the
 whole playbook in one shot (each campaign -> the link rewrites -> the hub field) with ONE unified revert; it
 does NOT touch New Game unless you add ``--newgame hub|entry`` (the field-70 override is SINGLE-OWNER). Its folders go
-to the top of the game's mod list, unless you add ``--no-mod-list``.
-``--single-folder`` merges the journey into one stacked folder; ``--apply-links`` re-applies only the link
-``.eb`` remaps. I cannot see the game (Hard Constraint §2): after --apply, relaunch it once and PLAYTEST.
+to the top of the game's mod list, unless you add ``--no-mod-list``. The hub and all its stories go into ONE mod folder;
+``--separate-folders`` gives each campaign its own. ``--apply-links`` re-applies only the link ``.eb`` remaps. I cannot see the game (Hard Constraint §2): after --apply, relaunch it once and PLAYTEST.
 
 Usage:
   py tools/deploy_journey.py <journeys.toml>                         # dry-run: lint + the deploy playbook
@@ -56,12 +55,14 @@ def main(argv=None) -> int:
                     help="back-compat alias for --newgame hub.")
     ap.add_argument("--apply-links", action="store_true", dest="apply_links",
                     help="EXECUTE ONLY the cross-campaign link .eb remaps (re-run after any campaign re-deploy)")
-    ap.add_argument("--single-folder", dest="single_folder", nargs="?", const="", default=None,
-                    help="put the whole journey into ONE mod folder instead of one for each campaign. Optional NAME "
-                         "(default: FF9CustomMap-<hub>).")
+    ap.add_argument("--separate-folders", dest="single_folder", action="store_const", const=None, default="",
+                    help="a mod folder for each campaign (its mod_folder) and one for the hub, instead of one for all: for "
+                         "large forked campaigns that you want to deploy again one at a time")
+    ap.add_argument("--single-folder", dest="single_folder", nargs="?", const="", metavar="NAME",
+                    help="the name of the one mod folder (default: FF9CustomMap-<hub>)")
     ap.add_argument("--allow-collision", action="store_true", dest="allow_collision",
-                    help="(with --single-folder) install even if another mod folder has something else on one of its ids "
-                         "or names, or stands above it with the same rooms")
+                    help="(not with --separate-folders) install even if another mod folder has something else on one of its "
+                         "ids or names, or stands above it with the same rooms")
     ap.add_argument("--hub-out", dest="hub_out", default=None,
                     help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")
     ap.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",

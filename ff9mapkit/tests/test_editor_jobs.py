@@ -230,10 +230,10 @@ def test_deploy_journey_argv(tmp_path):
     ent = jobs.deploy_journey_argv(tmp_path, "j.toml", apply=True, newgame="entry")
     assert ent[-2:] == ["--newgame", "entry"]
     # the dry run is the dry run of THAT deploy: it prints its steps, and refuses what it would refuse
-    dry = jobs.deploy_journey_argv(tmp_path, "j.toml", newgame="hub", single_folder=True)
-    assert dry[-3:] == ["--single-folder", "--newgame", "hub"] and "--apply" not in dry
-    links = jobs.deploy_journey_argv(tmp_path, "j.toml", apply_links=True, newgame="hub", single_folder=True)
-    assert links[-1] == "--apply-links" and "--newgame" not in links and "--single-folder" not in links
+    dry = jobs.deploy_journey_argv(tmp_path, "j.toml", newgame="hub", separate_folders=True)
+    assert dry[-3:] == ["--separate-folders", "--newgame", "hub"] and "--apply" not in dry
+    links = jobs.deploy_journey_argv(tmp_path, "j.toml", apply_links=True, newgame="hub", separate_folders=True)
+    assert links[-1] == "--apply-links" and "--newgame" not in links and "--separate-folders" not in links
     # explicit newgame= wins over the wire_newgame alias
     both = jobs.deploy_journey_argv(tmp_path, "j.toml", apply=True, newgame="entry", wire_newgame=True)
     assert "--newgame" in both and "entry" in both and "--wire-newgame" not in both
@@ -343,11 +343,11 @@ def test_deploy_journey_pkg_argv():
     base = jobs.deploy_journey_pkg_argv("j.toml")
     assert base[3] == "deploy-journey" and base[-1] == "j.toml"
     assert "--apply" not in base and "--apply-links" not in base        # default = dry-run
-    ap = jobs.deploy_journey_pkg_argv("j.toml", apply=True, newgame="hub", single_folder=True)
-    assert "--apply" in ap and "--single-folder" in ap and ap[ap.index("--newgame") + 1] == "hub"
+    ap = jobs.deploy_journey_pkg_argv("j.toml", apply=True, newgame="hub", separate_folders=True)
+    assert "--apply" in ap and "--separate-folders" in ap and ap[ap.index("--newgame") + 1] == "hub"
     assert "--newgame" not in jobs.deploy_journey_pkg_argv("j.toml", apply=True, newgame="none")
-    assert jobs.deploy_journey_pkg_argv("j.toml", newgame="hub", single_folder=True)[4:] == [
-        "j.toml", "--single-folder", "--newgame", "hub"]
+    assert jobs.deploy_journey_pkg_argv("j.toml", newgame="hub", separate_folders=True)[4:] == [
+        "j.toml", "--separate-folders", "--newgame", "hub"]
     lk = jobs.deploy_journey_pkg_argv("j.toml", apply_links=True)
     assert "--apply-links" in lk and "--apply" not in lk
 

@@ -84,7 +84,7 @@ class Conversion:
 
 
 def _by_hand(path: Path, e: ValueError) -> JourneyError:
-    return JourneyError(f"{path}: {e} docs/JOURNEYS.md says what to change by hand.")
+    return JourneyError(f"{path}: {e} docs/JOURNEYS_OLDER.md says what to change by hand.")
 
 
 def _checked(path: Path, doc: Doc, want: dict) -> "Edit | None":

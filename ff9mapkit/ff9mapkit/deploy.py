@@ -466,6 +466,11 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
     out("  name check: EVT names checked now vs the FolderNames stack; FBG scene names are also verified at "
         "--apply (vs the built dist), so --apply may catch a collision a clean dry-run did not.")
     out("  text-shadow check: each member's dialogue .mes block is verified at --apply (vs the built dist).")
+    if journey_step is None and (whole := _in_a_whole_hub(game, plan, mod_folder, same)):
+        if not allow_name_collision:
+            err(f"\n{_stops(apply)}: {whole}")
+            return report
+        out(f"  warn: {whole}")
     if plan.needs_export and not allow_artless:
         err(f"REFUSING: members need in-game art (export + re-fork, or allow_artless): {plan.needs_export}")
         return report
@@ -1143,6 +1148,22 @@ def _say_start(plan, newgame, out) -> None:
             "skips it.)")
 
 
+def _in_a_whole_hub(game, plan, mod_folder, same) -> str:
+    """Why a campaign is not deployed by itself: a hub's deploy has put all of its stories into one folder. That one is the
+    folder that this would replace whole, or it stands above it. ``""`` = there is none."""
+    from .journey import rows_beside
+    merged = next((f for f in [mod_folder, *(s.other_folder for s in same if s.relation == "shadows_us")]
+                   if (Path(game) / f / _JOURNEY_MARKER).is_file()), None)
+    if merged is None:
+        return ""
+    own = merged.lower() == mod_folder.lower()
+    beside = rows_beside(plan.root, {m.new_id for m in plan.members}) if plan.root is not None else None
+    file = beside[0] if beside else "<its journeys.toml>"
+    return (f"{merged} has a hub and all of its stories in it, "
+            + ("and this would replace them with this one campaign." if own else "and the game goes on showing the copy there.")
+            + f" Deploy the hub: ff9mapkit deploy-journey {file} --apply. For a change to one room, deploy only that room.")
+
+
 def _say_same(same, folder) -> str:
     """:func:`deploystack.same_rooms_note` as the deploys print it: a remark, or in front of a refusal the reason for it."""
     lines = DS.same_rooms_note(same, folder).splitlines()
@@ -1158,6 +1179,11 @@ def _single_folder_name(manifest, single_folder) -> str:
         return nm if nm.startswith("FF9CustomMap") else f"FF9CustomMap-{nm}"
     token = _hub.name_token(manifest.hub.get("name", "journey")).lower() if manifest.hub else "journey"
     return f"FF9CustomMap-{token}"
+
+
+def one_folder_of(manifest) -> str:
+    """The mod folder that a deploy puts the hub and all its stories into."""
+    return _single_folder_name(manifest, "")
 
 
 def hub_in_game(game, manifest) -> "str | None":
@@ -1529,17 +1555,20 @@ _RELAUNCH = "RELAUNCH once -- the game reads its mod list, and the numbers of ne
 
 
 def _still_on(manifest, game, ours, order) -> list:
-    """A step for each mod folder that has nothing but a story which was taken out of the hub, and that the game still loads:
-    this deploy installs ``ours`` and leaves every other folder as it is. ``order`` = the mod list as the deploy leaves it."""
+    """A step for each mod folder that the game loads and does not need any more: it has nothing but a story which was taken out
+    of the hub, or nothing but what is in ``ours`` now. This deploy installs those and leaves every other folder as it is.
+    ``order`` = the mod list as the deploy leaves it."""
     from . import journey as J
     on, left = {f.lower() for f in order} - {f.lower() for f in ours}, {}
-    for j in manifest.removed:
+    here = {i for f in ours for i in DS.dictionary_ids_at(Path(game) / f)}
+    for j in manifest.rows:
+        gone = any(j is one for one in manifest.removed)
         for p in J._readable_plans(manifest, [j]).values():
-            rooms = set(DS.dictionary_ids_at(Path(game) / p.mod_folder)) if p.mod_folder.lower() in on else set()
-            if rooms and rooms <= {m.new_id for m in p.rows}:
-                left[p.mod_folder] = j.name
-    return [f"Untick {folder} in the launcher (MODS > Installed Mods). It has {name}, which was taken out of the hub, and "
-            f"this deploy leaves that folder as it is." for folder, name in left.items()]
+            has = set(DS.dictionary_ids_at(Path(game) / p.mod_folder)) if p.mod_folder.lower() in on else set()
+            if has and has <= ({m.new_id for m in p.rows} if gone else here):
+                left[p.mod_folder] = (f"It has {j.name}, which was taken out of the hub, and this deploy leaves that folder as it "
+                                      f"is." if gone else f"All that it has is in {ours[0]} now.")
+    return [f"Untick {folder} in the launcher (MODS > Installed Mods). {why}" for folder, why in left.items()]
 
 
 def _unlist_script(code, reverts_dir) -> str:
@@ -1785,14 +1814,15 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
     return 0, str(undo.script)
 
 
-def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_links=False, single_folder=None,
+def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_links=False, single_folder="",
                    allow_collision=False, hub_out=None, allow_reflow=False, no_mod_list=False,
                    backups_dir, reverts_dir, verbose=True) -> dict:
     """Deploy (or dry-run) a multi-campaign journey manifest. SAFE BY DEFAULT: with ``apply=False`` it lints +
     prints the resolved namespace + the ordered deploy playbook and touches nothing. ``apply=True`` runs the
     whole playbook in one shot (each campaign -> links -> hub -> the game's mod list, unless ``no_mod_list`` -> optional
-    New Game) with ONE unified revert; ``single_folder`` (a name or ``""``) merges the journey into ONE folder;
-    ``apply_links`` re-applies only the cross-campaign link rewrites. Returns ``{ok, rc, revert}``."""
+    New Game) with ONE unified revert. All of it goes into ONE mod folder, ``single_folder`` (``""`` = named after the hub);
+    None = every campaign goes into its own, and so does the hub. ``apply_links`` re-applies only the cross-campaign link
+    rewrites, where the game has the rooms. Returns ``{ok, rc, revert}``."""
     from . import journey as J
     out, err = _emit(verbose)
     report: dict = {"ok": False, "rc": 2, "revert": None}
@@ -1844,8 +1874,9 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
         if game is None:
             err("no FF9 install found -- can't apply link rewrites.")
             return report
-        stamp = _stamp()
-        rev, _ok = _run_links(plan, game, stamp, backups_dir=backups_dir, reverts_dir=reverts_dir, out=out)
+        stamp, whole = _stamp(), _single_folder_name(manifest, single_folder)
+        rev, _ok = _run_links(plan, game, stamp, backups_dir=backups_dir, reverts_dir=reverts_dir, out=out,
+                              mod_folder_override=whole if _folder_is_ours(Path(game) / whole, manifest) else None)
         if rev:
             out(f"link rewrites applied. RELAUNCH + PLAYTEST.  revert: py {rev}")
         report.update(ok=True, rc=0, revert=rev)
@@ -1873,6 +1904,6 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
             err("--apply would stop here, see above.")
             return report
     out("DRY-RUN -- no game files touched. Re-run with --apply to install all of it, with one revert script."
-        + ("" if folder else " --single-folder [NAME] puts the whole journey into ONE mod folder instead."))
+        + (" --separate-folders gives every campaign a mod folder of its own instead." if folder else ""))
     report.update(ok=True, rc=0)
     return report

@@ -275,9 +275,9 @@ def test_the_command_plays_what_is_there_and_deploys_only_when_asked(command, ca
     assert command["played"] == [""] and command["deployed"] == [] and command["opened"][0].endswith("report.html")
     play_hub.main(["--deploy"])
     hub, things, town = command["deployed"]
-    assert hub == ["deploy_journey.py", str(play_hub.JOURNEYS), "--single-folder", "--newgame", "hub", "--apply"]
+    assert hub == ["deploy_journey.py", str(play_hub.JOURNEYS), "--newgame", "hub", "--apply"]
     assert things == ["own_things.py"]
-    assert town == ["deploy_journey.py", str(play_hub.TOWN / "journeys.toml"), "--apply"]
+    assert town == ["deploy_journey.py", str(play_hub.TOWN / "journeys.toml"), "--separate-folders", "--apply"]
     command["deployed"].clear()
     play_hub.main(["--deploy", "--only", "hub"])
     assert [d[0] for d in command["deployed"]] == ["deploy_journey.py"] and command["played"][-1] == "hub"

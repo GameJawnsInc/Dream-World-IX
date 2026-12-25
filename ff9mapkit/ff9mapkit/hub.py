@@ -246,7 +246,7 @@ def load_journeys(path) -> HubSpec:
             if not j.is_bare:
                 raise HubError(f"[[journey]] {j.id!r}: a journey through campaigns (campaigns / entry = "
                                f"{{campaign, field}}) needs the journey ASSEMBLER (`ff9mapkit assemble-journey`, "
-                               f"docs/JOURNEYS.md), not gen-hub. gen-hub builds the single-entry form: "
+                               f"docs/JOURNEYS_OLDER.md), not gen-hub. gen-hub builds the single-entry form: "
                                f"entry = <field id>.")
         spec = _journey.manifest_to_hub_spec(man)
         spec.notes = [n for j in man.journeys for n in _journey.row_notes(j)]

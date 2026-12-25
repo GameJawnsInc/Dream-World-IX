@@ -14383,8 +14383,8 @@ def build_parser() -> argparse.ArgumentParser:
     dca.set_defaults(func=_cmd_deploy_campaign)
 
     dje = sub.add_parser("deploy-journey",
-                         help="deploy (or dry-run) a multi-campaign JOURNEY into the live game: campaigns + links "
-                              "+ hub, one unified revert. Default = the dry-run playbook; --apply does the install.")
+                         help="deploy (or dry-run) a hub with all its stories into the live game, in one mod folder and with "
+                              "one unified revert. Default = the dry-run playbook; --apply does the install.")
     dje.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     dje.add_argument("--apply", action="store_true",
                      help="ONE-SHOT: deploy every campaign + links + the hub field, one unified "
@@ -14402,11 +14402,13 @@ def build_parser() -> argparse.ArgumentParser:
     dje.add_argument("--apply-links", action="store_true", dest="apply_links",
                      help="WRITES to the game now (no --apply needed): re-apply ONLY the cross-campaign door links "
                           "(re-run after any campaign re-deploy); a revert script is written")
-    dje.add_argument("--single-folder", dest="single_folder", nargs="?", const="", default=None,
-                     help="put the whole journey into ONE mod folder instead of one for each campaign. Optional NAME "
-                          "(default FF9CustomMap-<hub>).")
+    dje.add_argument("--separate-folders", dest="single_folder", action="store_const", const=None, default="",
+                     help="a mod folder for each campaign (its mod_folder) and one for the hub, instead of one for all: for "
+                          "large forked campaigns that you want to deploy again one at a time")
+    dje.add_argument("--single-folder", dest="single_folder", nargs="?", const="", metavar="NAME",
+                     help="the name of the one mod folder (default FF9CustomMap-<hub>)")
     dje.add_argument("--allow-collision", action="store_true", dest="allow_collision",
-                     help="(with --single-folder) install even if another mod folder has something else on one of its "
+                     help="(not with --separate-folders) install even if another mod folder has something else on one of its "
                           "ids or names, or stands above it with the same rooms")
     dje.add_argument("--hub-out", dest="hub_out", default=None,
                      help="path for the emitted hub field.toml (default: hub.field.toml beside the journeys.toml)")

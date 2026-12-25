@@ -50,9 +50,9 @@ AERIE, VILLAGE = STUDIES / "aerie-campaign", STUDIES / "village-cave-campaign"
 THINGS = STUDIES / "own-things" / "own_things.field.toml"
 TOWN = STUDIES / "test-town"
 CALLED = {"hub": "the hub and its stories", "things": "the test room", "town": "the test town"}
-DEPLOYS = {"hub": [REPO / "tools" / "deploy_journey.py", JOURNEYS, "--single-folder", "--newgame", "hub", "--apply"],
+DEPLOYS = {"hub": [REPO / "tools" / "deploy_journey.py", JOURNEYS, "--newgame", "hub", "--apply"],
            "things": [STUDIES / "own-things" / "own_things.py"],
-           "town": [REPO / "tools" / "deploy_journey.py", TOWN / "journeys.toml", "--apply"]}
+           "town": [REPO / "tools" / "deploy_journey.py", TOWN / "journeys.toml", "--separate-folders", "--apply"]}
 
 TITLE_S = 12.0                                   # the title shows while the game is still loading
 MOOGLE, STILTZKIN = 220, 212                     # the models of the hub's room

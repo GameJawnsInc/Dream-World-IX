@@ -1617,7 +1617,7 @@ def shared_folders(manifest: JourneyManifest, plans: dict) -> dict:
 
 
 def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool = False, game=None,
-                  one_folder: bool = False) -> "tuple[list, list]":
+                  one_folder: bool = True) -> "tuple[list, list]":
     """Validate a whole ``journeys.toml`` offline. Returns ``(errors, warnings)`` -- errors abort assembly,
     warnings are advisory (mirrors :func:`ff9mapkit.campaign.lint_campaign`). Covers:
     campaigns exist + parse + pass campaign-lint; the GLOBAL id-disjointness guarantee (the whole job);
@@ -1809,9 +1809,9 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
 
     # (d3) ... and for the folder in the game: a deploy replaces a campaign's whole folder, so it refuses two in one
     for mod, folders in shared_folders(manifest, plans).items() if not one_folder else ():
-        warnings.append(f"campaigns {', '.join(map(repr, folders))} have the same mod_folder, {mod!r}. A deploy replaces a "
-                        f"campaign's whole folder, so it refuses that. Give each its own mod_folder in its campaign.toml, "
-                        f"or deploy everything into one folder: --single-folder, in the Workspace *Single mod folder*.")
+        warnings.append(f"campaigns {', '.join(map(repr, folders))} have the same mod_folder, {mod!r}. With a folder for each "
+                        f"campaign a deploy would replace the first of them with the next, so it refuses that. Give each its "
+                        f"own mod_folder in its campaign.toml, or put everything into one folder, as a deploy does by itself.")
 
     # (e) id band range (every registered id + every bare entry in the custom band)
     for fid, label in sorted(list(owner.items()) + [(b, f"a bare entry") for b in bare_ids]):
@@ -3872,8 +3872,8 @@ def _render_newgame(plan: JourneyDeployPlan, newgame: str) -> "tuple[str, str]":
     return "", "New Game stays as it is: add --newgame hub to start it in the hub, or get there with ~ -> Warp."
 
 
-def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, listed) -> str:
-    """The steps of a deploy that merges the whole journey into ``folder``. None of them is a command of its own: the ones
+def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame: str, listed, *, named: bool) -> str:
+    """The steps of a deploy that merges the whole journey into ``folder``; ``named`` = its author chose that name. None of them is a command of its own: the ones
     that install a campaign by itself would replace the folder that its ``campaign.toml`` names."""
     parts = [f"{s.folder} ({s.members} room{'s'[:s.members != 1]})" for s in plan.campaign_steps if not s.is_hub]
     hub = f"the hub, {plan.town.folder} ({plan.town.members} room{'s'[:plan.town.members != 1]})" if plan.town else "the hub"
@@ -3890,7 +3890,7 @@ def _render_one_folder(plan: JourneyDeployPlan, folder: str, jref: str, newgame:
             listed or [f"Put {folder} at the top of the game's mod list."])),
         f"# 5. {lands}",
         "",
-        f"ff9mapkit deploy-journey {jref} --apply{option} --single-folder {folder}",
+        f"ff9mapkit deploy-journey {jref} --apply{option}" + (f" --single-folder {folder}" if named else ""),
         "",
         "# Then relaunch the game once, because it reads its mod list and the list of rooms only when it starts, and "
         "PLAYTEST."]) + "\n"
@@ -3909,13 +3909,14 @@ def render_deploy_playbook(manifest: JourneyManifest, *, hub_toml: str = "<hub.f
     pre = (repo_rel.rstrip("/") + "/") if repo_rel else ""
     jref = journeys_ref or manifest.path.name
     if one_folder:
-        return _render_one_folder(plan, one_folder, jref, newgame, listed)
+        from .deploy import one_folder_of
+        return _render_one_folder(plan, one_folder, jref, newgame, listed, named=one_folder != one_folder_of(manifest))
     if plan.folder_conflicts:                    # and no steps: by hand, each of them would replace the shared folder too
         return "\n".join([
             "# !! --apply REFUSES this: these campaigns have the same mod_folder, and a deploy replaces a campaign's whole "
             "folder:", *(f"#    {a!r} and {b!r} both -> {mf!r}" for mf, a, b in plan.folder_conflicts),
-            "# Give each campaign a mod_folder of its own in its campaign.toml, or put everything into one folder: "
-            "--single-folder, in the Workspace *Single mod folder*."]) + "\n"
+            "# Give each campaign a mod_folder of its own in its campaign.toml, or leave out --separate-folders: then "
+            "everything goes into one folder."]) + "\n"
     files = [s for s in plan.campaign_steps if s.seed_blocks]
     option, lands = _render_newgame(plan, newgame)
     L = ["# === Journey deploy playbook (apply + PLAYTEST each step in order) ===",

@@ -11,6 +11,7 @@ the CLI loop uses (the journey path = ``tools/deploy_journey.py``, the orchestra
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -306,15 +307,15 @@ class BuildDoc(QWidget):
             self.jg.addButton(rb)
             rb.toggled.connect(self._update_journey_hint)
             jv.addWidget(rb)
-        # Single mod folder: merge the whole journey into ONE mod folder (the deploy, and its preview)
+        # all of it goes into ONE mod folder, unless this is ticked (the deploy, and its preview)
         # THE THIRD LAW: a check/radio label is a NAME (widgets.option) -- this was a sentence, and a
         # QCheckBox does not word-wrap, so its minimumSizeHint pinned the card open at the full string.
-        self.cb_single_folder = QCheckBox("Single mod folder")
-        self.cb_single_folder.setToolTip("Cleaner one-folder install. Trade-off: re-deploying re-merges the "
-                                         "whole journey — you lose cheap per-campaign re-deploy.")
-        widgets.option(self.cb_single_folder,
-                       "Put the whole journey into one mod folder, instead of one for each campaign.", jv)
-        self.cb_single_folder.toggled.connect(self._update_journey_hint)   # the hint describes the layout
+        self.cb_separate = QCheckBox("A mod folder for each campaign")
+        self.cb_separate.setToolTip("Off: the hub and all its stories go into one mod folder, which you can also zip for "
+                                    "players.")
+        widgets.option(self.cb_separate,
+                       "For large forked campaigns that you want to deploy again one at a time.", jv)
+        self.cb_separate.toggled.connect(self._update_journey_hint)   # the hint describes the layout
         # New-Game landing: meaningful only for the one-shot deploy and its preview (single-owner) -> disabled otherwise
         self.ng_group = widgets.section("New Game landing (one-shot deploy — one mod at a time)")
         ngv = self.ng_group.content_layout
@@ -835,14 +836,14 @@ class BuildDoc(QWidget):
         elif self.rb_jour_links.isChecked():
             msg = ("→ re-applies ONLY the cross-campaign link .eb remaps (run after a campaign re-deploy "
                    "wholesale-replaces its folder and wipes the links). The campaigns must already be deployed.")
-        elif self.cb_single_folder.isChecked():
-            msg = ("→ one-shot, SINGLE FOLDER: build every campaign + the hub, MERGE them into one stacked mod "
-                   "folder, apply the cross-campaign links, optional New Game — one unified revert. The folder goes "
-                   "to the top of the game's mod list: relaunch once. Re-deploying re-merges the whole journey.")
-        else:
+        elif self.cb_separate.isChecked():
             msg = ("→ one-shot: each campaign → its own stacked folder, the cross-campaign links, then the hub "
                    "field — one unified revert. The folders go to the top of the game's mod list: relaunch once.")
-        self.cb_single_folder.setEnabled(whole)
+        else:
+            msg = ("→ one-shot: every campaign and the hub go into one mod folder, with the cross-campaign links — one "
+                   "unified revert. The folder goes to the top of the game's mod list: relaunch once. For a change to one "
+                   "room, deploy only that room.")
+        self.cb_separate.setEnabled(whole)
         self.ng_group.setEnabled(whole)
         # "straight into the opening" needs a single-journey manifest (a multi-journey hub has no single opening)
         single = self.manifest is not None and len(self.manifest.journeys) == 1
@@ -933,8 +934,8 @@ class BuildDoc(QWidget):
         base = Path(f).parent if f else None
         if self.kind == "campaign" and self.plan is not None:
             return (base / "dist" if base else None), (self.plan.mod_folder or "FF9CustomMap")
-        if self.kind == "journey":
-            return None, ""                            # a single-folder journey stages only into the live
+        if self.kind == "journey" and self.manifest is not None:
+            return self._hub_in_the_game()
         out = self.other.text().strip().strip('"')     # game folder -- pack THAT (the hint says so)
         if out:                                        # a field: the folder Build only wrote, under its own name
             return Path(out), Path(out).name
@@ -943,6 +944,16 @@ class BuildDoc(QWidget):
             # folder's DictionaryPatch, and every field the player already had black-screens.
             return base / "dist", base.name
         return None, ""
+
+    def _hub_in_the_game(self):
+        """The same for a hub: its deploy puts all of it together in the game's folder, so that is what to zip."""
+        from .. import config, deploy
+        name = deploy.one_folder_of(self.manifest)
+        with contextlib.suppress(config.ConfigError, OSError):
+            root = Path(config.find_game_path()) / name
+            if root.is_dir():
+                return root, name
+        return None, name
 
     def on_pack(self):
         """'Package (zip)…' — zip a built mod folder for sharing (`ff9mapkit pack`). A small dialog:
@@ -954,8 +965,8 @@ class BuildDoc(QWidget):
         v = QVBoxLayout(dlg)
         hint = widgets.caption("Zips a built mod folder, so unzipping it next to FF9_Launcher.exe installs it. "
                                "Build first, then pick the folder the build wrote.")
-        hint.setToolTip("A built mod folder holds DictionaryPatch.txt and StreamingAssets/. For a single-folder "
-                        "journey, pick the deployed <game>/<merged folder>.")
+        hint.setToolTip("A built mod folder holds DictionaryPatch.txt and StreamingAssets/. A hub with its stories is built "
+                        "in the game: deploy it first, and its folder there is the one to zip.")
         v.addWidget(hint)
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("Mod folder:"))
@@ -1400,9 +1411,9 @@ class BuildDoc(QWidget):
                     else jobs.deploy_journey_pkg_argv(path, **kw))
         jcwd = self.repo if self.has_tools else self.kit_cwd
         mode = self._journey_newgame_mode()
-        single = self.cb_single_folder.isChecked()
+        apart = self.cb_separate.isChecked()
         if self.rb_jour_preview.isChecked():           # dry-run: print the playbook, no game writes -> no confirm
-            self._stream(_jargv(newgame=mode, single_folder=single), cwd=jcwd,
+            self._stream(_jargv(newgame=mode, separate_folders=apart), cwd=jcwd,
                          subject="Journey deploy playbook (dry-run)",
                          ok_headline="Printed the journey deploy playbook (no game files touched)",
                          ok_next="Review the ordered steps above, then choose 'Deploy journey to game' to run them.")
@@ -1424,9 +1435,8 @@ class BuildDoc(QWidget):
                  "entry": "New Game will land STRAIGHT in the opening field, no menu (only one mod can own New "
                           "Game: this replaces the current target; keeps the real opening FMV).",
                  "none": "New Game stays as it is. Reach the hub via ~ → Warp."}[mode]
-        layout = ("MERGED into ONE stacked mod folder" if single
-                  else "every campaign into its own stacked mod folder")
-        folders_note = (f"{'That folder goes' if single else 'Those folders go'} to the top of the game's mod list, and "
+        layout = ("every campaign into its own stacked mod folder" if apart else "every campaign into one mod folder")
+        folders_note = (f"{'Those folders go' if apart else 'That folder goes'} to the top of the game's mod list, and "
                         f"the rest of the list stays as it is. Reversible via one unified revert.")
         if self._confirm("Deploy journey",
                          f"Deploy journey '{name}' ({njourneys} journey(s)) in one shot — {layout}, the "
@@ -1434,9 +1444,9 @@ class BuildDoc(QWidget):
             reach = {"hub": "New Game → the hub", "entry": "New Game → straight into the opening",
                      "none": "~ → Warp to the hub"}[mode]
             stackmsg = f"Do what the end of the log says is left, relaunch once, then {reach}. Playtest."
-            self._stream(_jargv(apply=True, newgame=mode, single_folder=single),
+            self._stream(_jargv(apply=True, newgame=mode, separate_folders=apart),
                          cwd=jcwd, subject="Deploy journey",
-                         ok_headline=f"Deployed journey '{name}'" + (" (single folder)" if single else ""),
+                         ok_headline=f"Deployed journey '{name}'" + (" (a folder for each campaign)" if apart else ""),
                          ok_next=stackmsg, always=self._refresh_newgame_status)
 
     def _go_battle(self, battle):

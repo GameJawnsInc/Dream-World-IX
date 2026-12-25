@@ -556,7 +556,7 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
                     doc.set(("journey",), key, value)
         return edited(doc, want)
     except ValueError as e:
-        raise CampaignError(f"{e} docs/JOURNEYS.md says what to change by hand.") from None
+        raise CampaignError(f"{e} docs/JOURNEYS_OLDER.md says what to change by hand.") from None
 
 
 #: What stands behind a new card's ``start_flag``.

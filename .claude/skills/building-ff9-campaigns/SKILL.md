@@ -39,18 +39,19 @@ model's is typed by hand, and the checks compare them. The game reads ONE list o
 that has one, and one number twice in it breaks all sound: only `sound.share_lists` and `sound.join_lists` put lists
 together. -> CAMPAIGN_IMPORT.md section 3.5.
 
-## Journey assembly + the single-folder merge
+## Journey assembly + the one mod folder
 
 `new-hub` (a `journeys.toml` + the hub's room) · `lint-journey` (`--graph`) ·
 `deploy-journey` (dry-run playbook by default; `--apply` one-shot). Cross-campaign links auto-wire
 from the forks' real `.eb` seams — a journey needs ZERO `[[journey.link]]` rows; both link modes
 are proven: `field_remap` (a `Field()` seam retargeted) and `worldmap_inject` (an overworld
-walk-out region body-replaced). `--single-folder` merges the whole journey into ONE mod folder —
-the merge MUST concatenate EVERY root `*Patch.txt` (copying `ForkDonorPatch.txt` entry-last-wins
+walk-out region body-replaced). A deploy merges the whole hub into ONE mod folder, `FF9CustomMap-<hub>`
+(`--separate-folders`: one for each campaign, for large forked ones that are deployed again one at a time). A campaign of
+it can't be deployed alone then: the kit refuses, since that would replace the folder or land below it. The merge MUST concatenate EVERY root `*Patch.txt` (copying `ForkDonorPatch.txt` entry-last-wins
 instead of concatenating broke the fork-donor engine gates), except `JournalPatch.txt`, the kit's whole catalog,
 which is the same in every campaign. A change to ONE room of an installed journey needs only that room: deploy it at its
-own `--id` and `--name`. Schema: `ff9mapkit/docs/JOURNEYS.md`;
-merge recipe + live-fix: read memory [[project-ff9-journey-single-folder]].
+own `--id` and `--name`. Schema: `ff9mapkit/docs/JOURNEYS.md` (older and
+generated hubs, `story-seed --hub`: `JOURNEYS_OLDER.md`); merge recipe + live-fix: read memory [[project-ff9-journey-single-folder]].
 
 ## The hub is a home
 
@@ -134,6 +135,7 @@ collision rules). The allocation-band table lives in `ff9mapkit/docs/GLOBAL_RESO
 
 - `ff9mapkit/docs/CAMPAIGN_IMPORT.md` — import-chain / build-all / deploy-campaign, schema + worked example.
 - `ff9mapkit/docs/JOURNEYS.md` — the hub, the cards, the ways home, the `journeys.toml` schema.
+- `ff9mapkit/docs/JOURNEYS_OLDER.md` — rows with an `entry`, the generated hub, converting one, `story-seed --hub`.
 - `ff9mapkit/docs/tutorials/s8-give-your-stories-a-hub.md` (Workspace) and `05-journey.md` (command line).
 - `ff9mapkit/docs/GLOBAL_RESOURCES.md` — global id/flag namespaces + the kit's allocation bands.
 - Memory: [[project-ff9-import-chain-coverage]], [[project-ff9-journey-single-folder]],

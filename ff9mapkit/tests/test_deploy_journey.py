@@ -129,7 +129,7 @@ def _fake_apply(tmp_path, monkeypatch, *, entry_start=None):
              for f, lo in (("one", 6000), ("two", 6010))]
     plan = journey.JourneyDeployPlan(hub_field_id=4600, hub_folder="FF9CustomMap-hub", campaign_steps=steps, links=[],
                                      bare_entries=[], folder_conflicts=[], entry_field_id=6000)
-    manifest = NS(hub={"name": "H"}, hub_room=None, path=tmp_path / "journeys.toml", removed=[])
+    manifest = NS(hub={"name": "H"}, hub_room=None, path=tmp_path / "journeys.toml", removed=[], rows=[])
     said = []
     rc, _rev = deploy._apply_journey(manifest, plan, game=tmp_path, newgame="entry", hub_out=None,
                                      backups_dir=tmp_path / "b", reverts_dir=tmp_path / "r", out=said.append,
@@ -251,3 +251,88 @@ def test_each_hub_keeps_its_own_undo(tmp_path, monkeypatch, capsys, single):
     assert {d.name for d in game.glob("FF9CustomMap-*") if any(d.rglob("EVT_*"))} == both - first
     runpy.run_path(str(tmp_path / "r" / "revert_journey.py"), run_name="__main__")
     assert on() == [] and not [d for d in game.glob("FF9CustomMap-*") if any(d.rglob("EVT_*"))]
+
+
+# ---------------------------------------------------------------- one mod folder for all of it
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    """A hub with the stories aerie and village. ``put(...)`` deploys it into a made-up game, ``campaign(...)`` one of them alone."""
+    from types import SimpleNamespace as NS
+
+    from ._playthrough import stand_in
+    from .test_home_hub import KEEPER, MENU, _own_hub
+    from .test_journey_doors import _install
+    from .test_startcard import ROWS, _aerie, _village
+    stand_in(monkeypatch)
+    monkeypatch.setattr(deploy, "_stamp", lambda n=iter(range(99)): f"2026-{next(n):04d}")
+    _aerie(tmp_path)
+    _village(tmp_path)
+    path = _own_hub(tmp_path, ROWS, KEEPER.format("keeper", 400) + MENU)
+    assert _install(path, tmp_path, monkeypatch, None)[0] == 0                   # as every deploy did it: a folder for each
+    n = iter(range(99))
+
+    def put(**kw):
+        k = next(n)
+        return deploy.deploy_journey(path, **{"game": tmp_path / "game", "apply": True, "backups_dir": tmp_path / f"b{k}",
+                                              "reverts_dir": tmp_path / f"r{k}", **kw})["rc"]
+
+    def campaign(folder, **kw):
+        k = next(n)
+        return deploy.deploy_campaign(tmp_path / folder / "campaign.toml", game=tmp_path / "game", backups_dir=tmp_path / f"b{k}",
+                                      reverts_dir=tmp_path / f"r{k}", no_warp=True, **kw)["rc"]
+    return NS(path=path, put=put, campaign=campaign, game=tmp_path / "game", root=tmp_path)
+
+
+def test_a_hub_goes_into_one_folder_by_itself(two, capsys):
+    """And whoever has it in several from before is told which ones to switch off."""
+    from ff9mapkit.deploystack import dictionary_ids_at
+    capsys.readouterr()
+    assert two.put() == 0
+    assert set(dictionary_ids_at(two.game / "FF9CustomMap-home")) == {4500, 6000, 6001, 6002, 6100, 6101}
+    said = capsys.readouterr().out
+    for name in ("aerie", "village"):
+        assert f"Untick FF9CustomMap-{name} in the launcher (MODS > Installed Mods). All that it has is in FF9CustomMap-home now." in said
+    # ... but not of a folder with something else in it
+    extra = two.game / "FF9CustomMap-aerie" / "DictionaryPatch.txt"
+    extra.write_text(extra.read_text(encoding="utf-8") + "FieldScene 7777 11 ELSE ELSE 7777\n", encoding="utf-8")
+    assert two.put() == 0
+    said = capsys.readouterr().out
+    assert "Untick FF9CustomMap-aerie" not in said and "Untick FF9CustomMap-village" in said
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_one_story_alone_does_not_go_into_the_folder_of_all(two, capsys, apply):
+    """It would replace the whole of it, or land below it, where nobody sees it."""
+    assert two.put() == 0
+
+    def files() -> dict:
+        return {p: p.read_bytes() for p in two.game.rglob("*") if p.is_file() and p.suffix != ".ff9lock"}
+    was = files()
+    capsys.readouterr()
+    assert two.campaign("aerie", mod_folder="FF9CustomMap-home", apply=apply) == 2
+    said = capsys.readouterr().err
+    assert "FF9CustomMap-home has a hub and all of its stories in it, and this would replace them with this one campaign." in said
+    assert f"Deploy the hub: ff9mapkit deploy-journey {two.path} --apply." in said
+    assert two.campaign("aerie", apply=apply) == 2
+    assert "and the game goes on showing the copy there." in capsys.readouterr().err
+    assert files() == was
+    assert two.campaign("aerie", mod_folder="FF9CustomMap-home", apply=False, allow_name_collision=True) == 0
+
+
+def test_the_doors_between_forks_are_written_where_the_rooms_are(two, monkeypatch):
+    """``--apply-links`` looked into each campaign's own folder, also when the game has all of it in one."""
+    into = []
+    monkeypatch.setattr(deploy, "_run_links", lambda *a, mod_folder_override=None, **kw: (into.append(mod_folder_override), (None, True))[1])
+    two.put(apply=False, apply_links=True)
+    assert two.put() == 0
+    two.put(apply=False, apply_links=True)
+    assert into == [None, "FF9CustomMap-home", "FF9CustomMap-home"]
+
+
+def test_the_commands_know_both_ways(tmp_path, monkeypatch):
+    from ff9mapkit import cli
+    seen = []
+    monkeypatch.setattr(deploy, "deploy_journey", lambda path, **kw: seen.append(kw["single_folder"]) or {"rc": 0})
+    for more in ([], ["--separate-folders"], ["--single-folder", "FF9CustomMap-x"], ["--single-folder"]):
+        assert cli.main(["deploy-journey", "j.toml", *more]) == 0
+    assert seen == ["", None, "FF9CustomMap-x", ""]

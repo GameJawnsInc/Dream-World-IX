@@ -85,12 +85,12 @@ To copy the missing fields too, do step 5.
    links → hub, reversible)**.
 2. Under **New Game landing**, select **Wire New Game → straight into the opening (no menu; keeps
    the real FMV)**.
-3. Optional: tick **Single mod folder** to put the whole journey in one mod folder. You then have to
-   deploy the whole journey again after each change. Unticked, each region gets its own folder.
+3. Optional: tick **A mod folder for each campaign**. Then you can deploy one region again after a change
+   without building the others. Unticked, everything goes into one mod folder.
 4. Click **Build / Deploy journey** and confirm. When it finishes, the Problems panel says whether it
-   worked. The mod folders are at the top of the game's mod list then, and the end of the Output console says what is
+   worked. The mod folder is at the top of the game's mod list then, and the end of the Output console says what is
    left to do.
-5. Relaunch the game if it is running. New mod folders and field ids register only at startup.
+5. Relaunch the game if it is running. A new mod folder and new field ids register only at startup.
 
 The toolkit is tested alongside Moguri Mod and Moguri Video. If you use other mods, back up their folders
 first.

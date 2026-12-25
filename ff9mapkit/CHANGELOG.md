@@ -37,6 +37,11 @@ Built and tested without the game. Nobody has played it yet.
   Workspace, or `convert-journey --more-rooms`, makes one of the hub you have. Nothing is moved, and saves go on.
 - **The original game can have a row in the hub's menu**, with `original_game = true`. It asks the player, clears the game's
   story flags and starts where a New Game does after its film.
+- **A hub and all of its stories go into one mod folder**, `FF9CustomMap-<hub>`: one thing to switch on, and to zip for others.
+  That was `--single-folder` before, and is what a deploy does by itself now. `--separate-folders` (**A mod folder for each
+  campaign**) gives each campaign its own, as before. After the first deploy into one folder the kit names the old ones that you
+  can switch off, and it refuses to deploy one campaign over the folder of all, or below it, where nobody would see it.
+- **[Older and generated hubs](docs/JOURNEYS_OLDER.md) have a guide of their own**, so the one about the hub is a third shorter.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
   a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
   player walks as Zidane though he is not in the party.
