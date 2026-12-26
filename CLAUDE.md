@@ -320,7 +320,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - The scene ladder — ★ rungs 0-3c ALL owner-confirmed: rig cinema + THE FERRY VOYAGE, symmetric origin-port departures + the s69 minimap bracket → `studies/overworld-topography/scene-ladder/`
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
-- Journeys, the hub as a home — built, tested offline; not yet in the game: `py studies/story-hub/play_hub.py --deploy` plays it there → `studies/journey-hub-review/REVIEW.md`
+- The hub as a home, with its stories — built, tested offline; not yet in the game: `py studies/story-hub/play_hub.py --deploy` plays it there → `studies/journey-hub-review/ARCHITECTURE.md`
 - Own levels, gear, items and gil for each story of a hub — test room 31070 built, checked offline; awaits the owner's playtest → `studies/own-things/README.md`
 - Highgale Heights (the second from-scratch zone, 14 rooms) — painted and walked; its story is being wired into them → `py tools/zone.py status studies/aerie-campaign`
 - In-game 100%-completion Journal — ★★ catalog LIVE, marks owner-confirmed in play; d1.prima-vista authored; worksheets + editor built; next = more sections → `studies/completion-journal/PLAN.md`
@@ -348,6 +348,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - **Walkmesh** — invisible per-floor geometry defining the walkable area + depth.
 - **Main_Init / Main_Reinit** — a field script's entry function / its after-battle re-entry (entry-0 tag-10).
 - **Gateway** — a region trigger that warps the player between fields.
+- **Hub / story** — a `journeys.toml` / one `[[journey]]` row of it. App texts and guides never say "journey"; keys, files and commands do.
 - **BG-borrow vs custom scene** — reuse a real field's art (DictionaryPatch) vs ship our own `.bgx`+PNGs+`.bgi`.
 - **field.toml / scene.toml** — the kit's logic file / Blender's spatial file (merged at build).
 - **GLOB vs MAP flag** — save-persistent (`gEventGlobal`) vs per-field-transient story state.

@@ -325,7 +325,7 @@ class StoryTool(TerrainTool):
         if own:                                          # named in the open project, set by nothing the game loads
             menu.addSeparator()
             sub = self.flag_submenus["In your project, not set yet"] = menu.addMenu("In your project, not set yet")
-            sub.setToolTip("Flags the open field, campaign or journey names that nothing the game loads sets yet: "
+            sub.setToolTip("Flags the open field, campaign or hub names that nothing the game loads sets yet: "
                            "deploy the field that sets one, and the change happens when it does.")
             for bit in own:
                 act = sub.addAction(f"{bit} {names[bit]}")

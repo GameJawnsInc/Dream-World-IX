@@ -172,9 +172,9 @@ def test_no_place_is_kept_and_no_start_over(tmp_path):
 
 # ---------------------------------------------------------------- why nothing reads the card
 @pytest.mark.parametrize("rows, why", [
-    (OLD, "journey 's' has an `entry`, and starts as its own row says"),
-    ('[[journey]]\ncampaigns = ["village", "aerie"]\n', "it is not the first campaign of journey 'village'"),
-    ('[[journey]]\nid = "s"\nentry = 6001\n', "journey 's' starts in its room 6001, and as its own row says"),
+    (OLD, "story 's' has an `entry`, and starts as its own row says"),
+    ('[[journey]]\ncampaigns = ["village", "aerie"]\n', "it is not the first campaign of story 'village'"),
+    ('[[journey]]\nid = "s"\nentry = 6001\n', "story 's' starts in its room 6001, and as its own row says"),
     ('[[journey]]\ncampaigns = ["aerie"]\n', ""),
     ('[[journey]]\ncampaigns = ["village"]\n', ""),                       # nobody leads here: New Game does
     (OLD + '\n[[journey]]\ncampaigns = ["aerie"]\n', ""),

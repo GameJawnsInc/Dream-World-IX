@@ -257,7 +257,7 @@ def test_another_room_on_one_of_its_ids_still_stops_it(zones, capsys, single):
     ([(HUB_ID, "ELSE")], "give the hub another id, under [field] in HOME/HOME.field.toml."),
     ([(7001, "HOME")], "give the hub another name, under [field] in HOME/HOME.field.toml."),
     ([(HUB_ID, "ELSE"), (6002, "OTHER")], "give the hub another id, under [field] in HOME/HOME.field.toml, and give this "
-                                          "journey's campaign other ids and names (`ff9mapkit reid`)."),
+                                          "story's campaign other ids and names (`ff9mapkit reid`)."),
 ])
 def test_what_is_the_hubs_own_is_changed_in_the_hubs_room(zones, capsys, single, theirs, fix):
     """...and moving a campaign, which was the only advice, would not have helped it."""
@@ -334,7 +334,7 @@ def test_the_hubs_folder_lets_go_of_the_stories(zones, capsys):
     _load(game, HUB, AERIE, VILLAGE, SHARED)
     capsys.readouterr()
     assert _journey(zones, None) == 0
-    assert f"'{HUB}' had the whole journey in it from a one-folder deploy. It has only the hub now." in _said(capsys)
+    assert f"'{HUB}' had the whole hub in it from a one-folder deploy. It has only the hub now." in _said(capsys)
     assert eb_names_at(game / HUB) - {"evt_alex1_ts_opening"} == {"EVT_HOME"} and set(dictionary_ids_at(game / HUB)) == {HUB_ID}
     assert set(dictionary_ids_at(game / AERIE)) == {6000, 6001, 6002}
     assert entry.items() <= _files(game / HUB).items()                                   # New Game goes on to the hub

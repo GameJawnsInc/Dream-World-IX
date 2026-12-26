@@ -114,9 +114,9 @@ class LinkStatus:
 
     def render(self) -> str:
         if not self.has_receipt:
-            return f"{self.folder}: no journey links applied here"
+            return f"{self.folder}: no links between campaigns applied here"
         n = len(self.receipt.get("links", []))
-        head = (f"{self.folder}\n  {n} journey link(s) applied "
+        head = (f"{self.folder}\n  {n} link(s) between campaigns applied "
                 f"{self.receipt.get('applied_utc', '?')} from "
                 f"{self.receipt.get('source') or 'an unrecorded manifest'}")
         if self.satisfied:
@@ -126,7 +126,7 @@ class LinkStatus:
             L.append(f"    ~ {eb}: {f} (reverted -- a campaign redeploy overwrote it)")
         for eb, f in self.missing[:12]:
             L.append(f"    - {eb}: {f} (gone)")
-        L.append("  Re-run the journey's link step (deploy-journey) to restore them.")
+        L.append("  Re-run the hub's link step (deploy-journey) to restore them.")
         return "\n".join(L)
 
 

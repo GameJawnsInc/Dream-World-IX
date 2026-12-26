@@ -516,7 +516,7 @@ def test_a_room_that_an_older_undo_had_taken_out_is_named(played):
     for p in (game / HUB).rglob("EVT_TWO.eb.bytes"):
         p.unlink()
     assert _alone(root, HUB, 6101, "ember/TWO", "TWO")["rc"] == 0
-    assert (f"!! TWO is registered in {HUB}, but its script is not there: deploy its campaign or journey again"
+    assert (f"!! TWO is registered in {HUB}, but its script is not there: deploy its campaign or hub again"
             in _undo(root / "r" / "revert_deploy_6101.py"))
 
 

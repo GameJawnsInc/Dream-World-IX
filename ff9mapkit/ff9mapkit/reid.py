@@ -610,7 +610,7 @@ def _followups(plan, rp: ReidPlan) -> list:
         "old FieldScene entries linger alongside the new ones.",
         "RE-WIRE New Game if this campaign owns the opening (tools/wire_newgame_from_stock.py <entry id>): "
         "deploy_campaign re-runs the retarget itself, but a wholesale replace wipes the override.",
-        "If this campaign sits in a JOURNEY, re-run `ff9mapkit lint-journey`: the manifest's entry row and any "
+        "If this campaign is in a HUB, re-run `ff9mapkit lint-journey`: the manifest's entry row and any "
         "cross-campaign [[journey.link]] name the old ids, and the hub is generated from them.",
         "RE-AUTHOR any OVERWORLD ENTRANCE into this campaign (`world-entrance --field-direct <id>`). The "
         "destination is baked into the world dispatcher's .eb inside the SEPARATE -world mod folder, which a "

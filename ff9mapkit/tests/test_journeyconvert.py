@@ -627,6 +627,17 @@ def test_what_there_is_to_offer(tmp_path, rows, room, says):
         assert bool(journeyconvert.plan(p).edits) == bool(says)
 
 
+def test_the_check_says_where_a_start_belongs(tmp_path, capsys):
+    """The card in the campaign is the place for it, and a row that still says it is told so, until it has moved."""
+    _aerie(tmp_path)
+    p = _write(tmp_path, OLD)
+    for says in (True, False):
+        assert main(["lint-journey", str(p)]) == 0
+        assert (f"`ff9mapkit convert-journey {p}` shows how to move that onto a card" in capsys.readouterr().out) == says
+        if says:
+            _convert(p)
+
+
 def test_a_slice_of_the_real_game_is_no_reason_for_a_home(tmp_path):
     """It starts anew at every pick, before and after."""
     f = _aerie(tmp_path) / "campaign.toml"

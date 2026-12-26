@@ -122,7 +122,7 @@ class BuildDoc(QWidget):
         row.addWidget(browse)
         v.addLayout(row)
 
-        self.status = QLabel("Pick a field, campaign, journey, or battle file.")
+        self.status = QLabel("Pick a field, campaign, hub, or battle file.")
         self.status.setWordWrap(True)
         self.status.setProperty("role", "muted")
         v.addWidget(self.status)
@@ -296,12 +296,12 @@ class BuildDoc(QWidget):
         return box
 
     def _journey_box(self):
-        box = widgets.section("Deploy journey")
+        box = widgets.section("Deploy hub")
         jv = box.content_layout
         self.jg = QButtonGroup(self)
         self.rb_jour_preview = QRadioButton("Preview deploy playbook (dry-run — no game files touched)")
         self.rb_jour_preview.setChecked(True)
-        self.rb_jour_apply = QRadioButton("Deploy journey to game (one-shot: campaigns → links → hub, reversible)")
+        self.rb_jour_apply = QRadioButton("Deploy hub to game (one-shot: every story and the hub, reversible)")
         self.rb_jour_links = QRadioButton("Re-apply cross-campaign links only (after a campaign re-deploy)")
         for rb in (self.rb_jour_preview, self.rb_jour_apply, self.rb_jour_links):
             self.jg.addButton(rb)
@@ -324,7 +324,7 @@ class BuildDoc(QWidget):
         self.rb_ng_none.setChecked(True)
         self.rb_ng_hub = QRadioButton("Wire New Game → the hub (the player picks a story there)")
         self.rb_ng_entry = QRadioButton("Wire New Game → straight into the opening (no menu; keeps the real FMV)")
-        self.rb_ng_entry.setToolTip("Single-journey arc only — a multi-journey hub has no single opening to land in.")
+        self.rb_ng_entry.setToolTip("Only for a hub with one story. With more, there is no single opening to land in.")
         for rb in (self.rb_ng_none, self.rb_ng_hub, self.rb_ng_entry):
             self.ngg.addButton(rb)
             ngv.addWidget(rb)
@@ -573,11 +573,10 @@ class BuildDoc(QWidget):
             m = self.manifest
             hub_id = m.hub.get("id") if m.hub else None
             name = (m.hub.get("name") if m.hub else None) or Path(self.path.text().strip()).stem
-            self.status.setText(f"Journey '{name}': {len(m.journeys)} journey(s), hub field {hub_id} "
-                                "→ each campaign stacks into its own mod folder.")
-            self.go.setText("Build / Deploy journey")
-            self.rev.setText("Revert journey")
-            self.chk.setText("Check journey")
+            self.status.setText(f"Hub '{name}' (field {hub_id}): {len(m.journeys)} stor{'y' if len(m.journeys) == 1 else 'ies'}.")
+            self.go.setText("Build / Deploy hub")
+            self.rev.setText("Revert hub")
+            self.chk.setText("Check hub")
             self._update_journey_hint()
         elif self.kind == "battle":
             folder = self._battle_folder()
@@ -611,7 +610,7 @@ class BuildDoc(QWidget):
             elif p:
                 self.status.setText(f"Field project: {Path(p).name}")
             else:
-                self.status.setText("Pick a field, campaign, journey, or battle file.")
+                self.status.setText("Pick a field, campaign, hub, or battle file.")
             self._sync_there()
             self._sync_own_id()
             self._sync_inplace()
@@ -832,7 +831,7 @@ class BuildDoc(QWidget):
         whole = not self.rb_jour_links.isChecked()        # the preview shows the deploy that is set up here
         if self.rb_jour_preview.isChecked():
             msg = ("→ lints the manifest + prints the steps of the deploy, with the settings above. No game files are "
-                   "touched — safe to run anytime; review the steps, then switch to 'Deploy journey to game'.")
+                   "touched — safe to run anytime; review the steps, then switch to 'Deploy hub to game'.")
         elif self.rb_jour_links.isChecked():
             msg = ("→ re-applies ONLY the cross-campaign link .eb remaps (run after a campaign re-deploy "
                    "wholesale-replaces its folder and wipes the links). The campaigns must already be deployed.")
@@ -856,7 +855,7 @@ class BuildDoc(QWidget):
     def browse(self):
         f, _ = QFileDialog.getOpenFileName(
             self, "Pick a field.toml, campaign.toml, journeys.toml, or battle.toml", self.path.text().strip(),
-            "Field / campaign / journey / battle (*.toml);;All files (*)")
+            "Field / campaign / hub / battle (*.toml);;All files (*)")
         if f:
             self.path.setText(f)
 
@@ -1156,9 +1155,9 @@ class BuildDoc(QWidget):
             m = load_journeys(path)                     # re-load from disk (the file may have changed)
             errs, warns = lint_manifest(m, rooms=True, game=find_game()[0])
             name = (m.hub.get("name") if m.hub else None) or Path(path).stem
-            self._verdict(errs, warns, subject=f"Journey lint ({name})", clean=f"{name} — no problems")
+            self._verdict(errs, warns, subject=f"Hub check ({name})", clean=f"{name} — no problems")
         except Exception as e:                         # noqa: BLE001
-            self._verdict([f"{type(e).__name__}: {e}"], [], subject="Journey lint", clean="")
+            self._verdict([f"{type(e).__name__}: {e}"], [], subject="Hub check", clean="")
 
     def _check_battle(self, battle):
         try:
@@ -1414,9 +1413,9 @@ class BuildDoc(QWidget):
         apart = self.cb_separate.isChecked()
         if self.rb_jour_preview.isChecked():           # dry-run: print the playbook, no game writes -> no confirm
             self._stream(_jargv(newgame=mode, separate_folders=apart), cwd=jcwd,
-                         subject="Journey deploy playbook (dry-run)",
-                         ok_headline="Printed the journey deploy playbook (no game files touched)",
-                         ok_next="Review the ordered steps above, then choose 'Deploy journey to game' to run them.")
+                         subject="The steps of the deploy (dry-run)",
+                         ok_headline="Printed the steps of the deploy (no game files touched)",
+                         ok_next="Review the ordered steps above, then choose 'Deploy hub to game' to run them.")
             return
         if self.rb_jour_links.isChecked():
             if self._confirm("Re-apply cross-campaign links",
@@ -1424,7 +1423,7 @@ class BuildDoc(QWidget):
                              "a campaign — deploy_campaign wholesale-replaces its folder, wiping the boundary "
                              "links. The campaigns must already be deployed."):
                 self._stream(_jargv(apply_links=True), cwd=jcwd,
-                             subject="Re-apply journey links",
+                             subject="Re-apply the links between campaigns",
                              ok_headline="Re-applied the cross-campaign links",
                              ok_next="Relaunch and playtest the campaign boundary.")
             return
@@ -1438,15 +1437,15 @@ class BuildDoc(QWidget):
         layout = ("every campaign into its own stacked mod folder" if apart else "every campaign into one mod folder")
         folders_note = (f"{'Those folders go' if apart else 'That folder goes'} to the top of the game's mod list, and "
                         f"the rest of the list stays as it is. Reversible via one unified revert.")
-        if self._confirm("Deploy journey",
-                         f"Deploy journey '{name}' ({njourneys} journey(s)) in one shot — {layout}, the "
+        if self._confirm("Deploy hub",
+                         f"Deploy hub '{name}' ({njourneys} stor{'y' if njourneys == 1 else 'ies'}) in one shot — {layout}, the "
                          f"cross-campaign links, then the hub field?\n\n{route}\n\n{folders_note}"):
             reach = {"hub": "New Game → the hub", "entry": "New Game → straight into the opening",
                      "none": "~ → Warp to the hub"}[mode]
             stackmsg = f"Do what the end of the log says is left, relaunch once, then {reach}. Playtest."
             self._stream(_jargv(apply=True, newgame=mode, separate_folders=apart),
-                         cwd=jcwd, subject="Deploy journey",
-                         ok_headline=f"Deployed journey '{name}'" + (" (a folder for each campaign)" if apart else ""),
+                         cwd=jcwd, subject="Deploy hub",
+                         ok_headline=f"Deployed hub '{name}'" + (" (a folder for each campaign)" if apart else ""),
                          ok_next=stackmsg, always=self._refresh_newgame_status)
 
     def _go_battle(self, battle):
@@ -1524,7 +1523,7 @@ class BuildDoc(QWidget):
             return argv, "campaign", False
         if kind == "journey":
             argv = (jobs.revert_journey_argv(self.repo) if self.has_tools else jobs.revert_journey_pkg_argv())
-            what = ("journey links" if argv and Path(argv[-1]).name == "revert_journey_links.py" else "journey")
+            what = ("links" if argv and Path(argv[-1]).name == "revert_journey_links.py" else "hub")
             return argv, what, False
         if self.kind == "field" and self.rb_game.isChecked():
             # live=: only an undo for THIS tab's install folder (the revert cache is shared by every

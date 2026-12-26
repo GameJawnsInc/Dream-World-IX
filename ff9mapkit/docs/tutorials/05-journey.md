@@ -1,4 +1,4 @@
-# 05 — Assemble a journey
+# 05 — Put a campaign into a hub
 
 ```toml
 [tutorial]
@@ -9,7 +9,7 @@ requires = ["game", "assets"]
 > **This is the command-line route.** [S8 — Give your stories a hub](s8-give-your-stories-a-hub.md) does the same in
 > the Workspace. Use this page if you want to script it.
 
-A **journey** is a story the player can start. A **hub** is the room they pick one in and come back to. One
+A **hub** is the room in which the player picks a **story**, and to which the story leads back. One
 `journeys.toml` lists the stories and names the hub's room. This page takes the Ice Cavern campaign of
 [tutorial 04](04-campaign.md) and makes it a story in a hub.
 
@@ -97,7 +97,7 @@ and all of its campaigns into one mod folder, `FF9CustomMap-my_hub`. One revert 
 A plain `--apply` leaves New Game alone:
 
 - `--newgame hub` starts New Game in the hub.
-- `--newgame entry` skips the hub and starts in the story itself. It works only when the file has a single journey.
+- `--newgame entry` skips the hub and starts in the story itself. It works only when the file has a single story.
 
 The deploy also puts its folder at the top of the game's mod list. The mods that you have in the list stay in it, below. Then
 relaunch the game, because it reads the list only when it starts.
@@ -145,7 +145,7 @@ connect themselves at deploy. [JOURNEYS.md](../JOURNEYS.md#how-one-campaign-lead
 
 ### FF9's own story, region by region
 
-The kit writes a starting file that follows disc 1. It has a generated hub and one journey through 12 regions:
+The kit writes a starting file that follows disc 1. It has a generated hub and one story through 12 regions:
 
 ```powershell
 ff9mapkit reference-arcs                             # list the regions
@@ -153,7 +153,7 @@ ff9mapkit reference-arcs --emit .                    # write ./journeys.toml
 ff9mapkit reference-arcs --reconcile journeys.toml   # after forking them
 ```
 
-The commands to fork each region are at the top of the new file. `--reconcile` then fills in the field that the journey
+The commands to fork each region are at the top of the new file. `--reconcile` then fills in the field that the story
 starts in.
 
 ### A file from before the hub was a home
@@ -163,5 +163,5 @@ starts in.
 
 ## Next
 
-- Fork several regions and play them as one journey, in the Workspace: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
+- Fork several regions and play them as one story, in the Workspace: [07 — Fork FF9 in the Workspace](07-gui-journey.md)
 - What one save holds, and story flags that several campaigns share: [JOURNEYS.md](../JOURNEYS.md)

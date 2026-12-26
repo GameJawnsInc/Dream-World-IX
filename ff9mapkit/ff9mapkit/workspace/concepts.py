@@ -1,6 +1,6 @@
 """Concept cards -- plain-language, newcomer-voiced explanations of the domain vocabulary.
 
-Every intimidating word the Workspace shows (journey, fork, walkmesh, gEventGlobal, gateway, deploy, …)
+Every intimidating word the Workspace shows (hub, fork, walkmesh, gEventGlobal, gateway, deploy, …)
 should be answerable *in place*. This module is the single source of truth: a small registry of
 :class:`Concept` cards, condensed from the canonical ``docs/GLOSSARY.md`` into a sentence or two a
 non-modder understands, with the engine/technical term deferred to a muted aside.
@@ -65,11 +65,11 @@ _CARDS = [
             "a campaign.toml; a campaign chains fields. New campaign starts an empty one, import-chain forks a "
             "stretch of the game into one.",
             ("campaigns",)),
-    Concept("journey", "Journey",
-            "A whole playable adventure — one or more campaigns strung together, chosen from a World Hub, with "
-            "a starting point and story state set up for you.",
-            "a journey chains campaigns; a campaign chains fields.",
-            ("journeys", "arc")),
+    Concept("journey", "Story",
+            "One that the player can start: one or more campaigns, with the room, the party and the story point it begins "
+            "with. A hub offers several, and one save holds them all.",
+            "a [[journey]] row in a journeys.toml, and the [journey] card in the campaign.toml of its first campaign.",
+            ("journeys", "stories", "arc")),
     Concept("fork", "Fork",
             "Taking one of the game's real screens and copying it onto a new id so you can study it, retarget "
             "it, or build on it — the original is never touched. This is the usual way to start a project.",
@@ -171,12 +171,12 @@ _CARDS = [
             "merges the two, so re-exporting from Blender never clobbers your script.",
             "merged at build time by entity name; a field.toml with no scene sibling builds fine.",
             ("field.toml", "scene.toml", "scene toml", "field toml")),
-    Concept("world-hub", "World Hub",
+    Concept("world-hub", "Hub",
             "The room your stories start from and lead back to. Its menu starts a story, goes on "
             "with one where the player left it, and marks the finished ones; one save holds them all.",
             "a room with a [[journey_menu]] beside a journeys.toml. A door, a menu row or a scene that leads to hub "
             "or end takes the player back there.",
-            ("world hub", "hub", "journey menu", "journey_menu")),
+            ("world hub", "hub", "story menu", "journey_menu")),
     Concept("overworld", "Overworld (world map)",
             "The big walkable world map between towns. The kit's world-* commands reshape its land, coastlines, "
             "encounters, and entrances.",
@@ -212,6 +212,7 @@ for _c in _CARDS:
     _INDEX[_c.term] = _c.term
     for _a in _c.aliases:
         _INDEX.setdefault(_a.lower(), _c.term)
+_INDEX.setdefault("story", "journey")        # last, so that "my story flag" is still the flag
 
 
 def all_concepts():

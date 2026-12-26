@@ -118,7 +118,7 @@ def desugar(raw: dict, ask) -> None:
     written, exits, bad, notes = menus(raw), ways_home(raw), [], []
     for key in (ROW, ORIGINAL):
         if any(key in o for o in _options(raw.get("ate"))):
-            bad.append(f"[ate]: a row can't have `{key}`. The journeys are picked from a [journey_menu] or a [[choice]].")
+            bad.append(f"[ate]: a row can't have `{key}`. The stories are picked from a [journey_menu] or a [[choice]].")
     if exits or offers(raw) or _original(raw):
         try:
             place, unread = ask(), ""
@@ -168,10 +168,10 @@ def _wrong_room(place) -> str:
     if place is not None and place.wrong:
         return place.wrong
     if place is None or not (place.stories or place.others or place.absent):
-        return ("there is no journeys.toml that lists a journey beside this room, or one or two folders up. That file "
-                "says which journeys there are.")
+        return ("there is no journeys.toml that lists a story beside this room, or one or two folders up. That file "
+                "says which stories there are.")
     if place.story is not None:
-        return (f"this room is in the story {place.story.id!r}. The journeys are picked at home: leave them out here, and "
+        return (f"this room is in the story {place.story.id!r}. The stories are picked at home: leave them out here, and "
                 f"write [hub] room = \"<this file>\" into the journeys.toml if this is meant to be the hub.")
     if place.stories and place.hub is None:
         return "the journeys.toml has no [hub] with an id, so its stories have no home to come back to."
@@ -188,11 +188,11 @@ def _listed(menu: dict, place, who: str, bad: list, notes: list) -> list:
         if missing and every:
             notes.append(f"{who}: without {missing}, whose campaign is not made yet, or has a campaign.toml that can't be read.")
         elif missing:
-            bad.append(f"{who}: no journey can be offered yet. The campaigns of {missing} are not made yet, or have a "
+            bad.append(f"{who}: no story can be offered yet. The campaigns of {missing} are not made yet, or have a "
                        f"campaign.toml that can't be read.")
         return [{ROW: i} for i in every]
     if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
-        bad.append(f"{who}: journeys must be a list of ids from the journeys.toml, e.g. [\"highgale\"]")
+        bad.append(f"{who}: `journeys` must be a list of ids from the journeys.toml, e.g. [\"highgale\"]")
         return []
     return [{ROW: i} for i in ids]
 
@@ -209,7 +209,7 @@ def _expand(ch: dict, place, who: str, bad: list, notes: list) -> None:
     if isinstance(ch.get("cancel"), int) and 0 <= ch["cancel"] < len(at):
         ch["cancel"] = at[ch["cancel"]]
     if ch.get("default"):
-        bad.append(f"{who}: default = {ch['default']!r} can't be kept in a menu with journeys, where a row can be missing "
+        bad.append(f"{who}: default = {ch['default']!r} can't be kept in a menu with stories, where a row can be missing "
                    f"above it. The cursor starts on the first row.")
     if not pairs:
         notes.append(f"{who}: with more than {_choice.MASK_ROWS} rows a menu can't leave any out, and the finished mark is "
@@ -256,7 +256,7 @@ def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
             bad.append(f"{who} option {i}: " + _no_such(sid, place))
         return [{"text": o.get("text") or str(sid), **gate}]
     if not story.entry:
-        bad.append(f"{who} option {i}: journey {sid!r} has no first room: the entry_field of its campaign names none of "
+        bad.append(f"{who} option {i}: story {sid!r} has no first room: the entry_field of its campaign names none of "
                    f"the rooms there.")
     text = str(o.get("text") or story.name)
     row = {"text": text, STORY: story.number, **gate}
@@ -269,11 +269,11 @@ def _rows_of(o: dict, i: int, place, who: str, pairs: bool, bad: list) -> list:
 
 def _no_such(sid, place) -> str:
     if sid in place.absent:
-        return f"journey {sid!r} is in the journeys.toml, but its campaign is not made yet, or its campaign.toml can't be read."
+        return f"story {sid!r} is in the journeys.toml, but its campaign is not made yet, or its campaign.toml can't be read."
     if sid in place.removed:
-        return f"journey {sid!r} was taken out of the journeys.toml. Take it out here too, or put it back there."
+        return f"story {sid!r} was taken out of the journeys.toml. Take it out here too, or put it back there."
     known = [s.id for s in place.stories] + [i for i, _row in place.others]
-    return f"there is no journey {sid!r} in the journeys.toml. It has {', '.join(map(repr, known))}."
+    return f"there is no story {sid!r} in the journeys.toml. It has {', '.join(map(repr, known))}."
 
 
 # ---------------------------------------------------------------- the ways home
@@ -414,8 +414,8 @@ def _no_home(place, unread: str, own) -> tuple:
         return (f"this room is one of the hub's, and whoever is in it is home already. For a way to the room that the stories "
                 f"lead back to, write its field id: {place.hub}."), ""
     if place is not None and place.plain:
-        return (f"journey {place.plain!r} says in the journeys.toml how it starts (`entry`), and the hub keeps no place of "
-                f"such a journey. Give its first campaign a [journey] table and take `entry` out of the row. Or write the "
+        return (f"story {place.plain!r} says in the journeys.toml how it starts (`entry`), and the hub keeps no place of "
+                f"such a story. Give its first campaign a [journey] table and take `entry` out of the row. Or write the "
                 f"hub's field id here."), ""
     if place is None or place.story is None:
         return "", ("there is no hub to go to yet. No journeys.toml beside this room's campaign, or one or two folders up, "

@@ -188,7 +188,7 @@ text** — often another field's lines. Or: a verbatim fork's dialogue was rewri
 **Fix.**
 
 1. **Rebuild + redeploy, then reload.** **Play ▸ Build & Deploy** → **Build / Deploy** (or **F9**)
-   — for a campaign or journey, deploy it from the same tab with its `campaign.toml` /
+   — for a campaign or story, deploy it from the same tab with its `campaign.toml` /
    `journeys.toml` open — then **~ → Reload field** (or relaunch). From a terminal:
    `ff9mapkit deploy-campaign <campaign.toml> --apply` / `ff9mapkit deploy-journey <journeys.toml> --apply`,
    or `ff9mapkit deploy <field.toml> --id <id> --apply` for one field.
@@ -235,7 +235,7 @@ and a safe alternative block; the Script panel also flags a dialogue edit on any
 py -c "from ff9mapkit.deploystack import check_text_block_shadow, shadow_warning; from ff9mapkit.config import find_game_path; print(shadow_warning(check_text_block_shadow(find_game_path(None), '<your-mod-folder>', <block>)) or 'clear')"
 ```
 
-**Journey deploys avoid the sharper cross-campaign case.** A journey deploy files the dialogue of
+**Hub deploys avoid the sharper cross-campaign case.** A hub deploy files the dialogue of
 every room under **the room's own id** (registered via a DictionaryPatch `MessageFile` line), so two
 campaigns whose donors share a mesID don't collide, regardless of `FolderNames` order. If `deploy-journey` still stops with `TEXT-BLOCK COLLISION`, an earlier
 build left files in a campaign: delete the `dist` folder of each campaign it names and deploy again.
@@ -252,7 +252,7 @@ the room with **~ → Warp to field**, by a New Game of that campaign alone, or 
 hub had the story, is in none of its stories as far as the hub knows.
 
 **Fix.** Warp to the hub (its field id is the `id` in its room's file), talk to whoever has the menu
-there, and pick the story. If the story is not in that menu, deploy the whole journey again: that puts in
+there, and pick the story. If the story is not in that menu, deploy the whole hub again: that puts in
 the row and the rooms it leads to.
 
 ---

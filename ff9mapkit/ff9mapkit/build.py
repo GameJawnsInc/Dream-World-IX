@@ -4337,7 +4337,7 @@ def _lint_logic(project: FieldProject) -> list[str]:
             if "requires_flag" in o:
                 explicit.add(int(o["requires_flag"]))
                 story = _hometoml.story_of(o, project)     # (its row stands there twice: with the finished mark and without)
-                who = f"choice #{c}, the row of journey {story.id!r}" if story else f"choice #{c} option {oi}"
+                who = f"choice #{c}, the row of story {story.id!r}" if story else f"choice #{c} option {oi}"
                 if (int(o["requires_flag"]), who) not in need_set:
                     need_set.append((int(o["requires_flag"]), who))
     for k, h in enumerate(raw.get("on_entry", [])):    # an on_entry beat gated on a flag being SET

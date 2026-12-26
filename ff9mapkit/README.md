@@ -8,7 +8,7 @@ into drop-in Memoria mods. Part of the **[Dream World IX](https://github.com/Gam
 pixel-accurate paint guide · fork any of **~674 real fields** — camera, walkmesh, art, exits,
 encounters, music, and (verbatim mode) the real script and dialogue · NPCs, dialogue choices,
 gateways, events, story branching, cutscenes, shops, save points from one `field.toml` · custom
-**3D battle backgrounds** + battle tuning · multi-field **campaigns** and **journeys** ·
+**3D battle backgrounds** + battle tuning · multi-field **campaigns** and **stories** ·
 custom **3D character models** (Blender round-trip) and **playable characters** · **overworld**
 island/terrain/coast/entrance authoring · custom **music/SFX** · experimental two-player
 **co-op** · save and story-state editing.
@@ -29,7 +29,7 @@ emits everything a custom field needs:
 - dialogue text (`.mes`),
 - the `DictionaryPatch` / `BattlePatch` registration + `ModDescription.xml`.
 
-Battle maps (`battle.toml`), campaigns (`campaign.toml`), and journeys (`journeys.toml`) compile
+Battle maps (`battle.toml`), campaigns (`campaign.toml`), and stories (`journeys.toml`) compile
 the same way at their own scopes.
 
 Two steps stay manual, matching how the original pre-rendered backgrounds were made: painting the

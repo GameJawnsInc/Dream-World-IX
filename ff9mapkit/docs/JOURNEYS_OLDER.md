@@ -18,7 +18,7 @@ ff9mapkit convert-journey journeys.toml --diff     # ... and every line
 ff9mapkit convert-journey journeys.toml --apply    # change the files
 ```
 
-In the Workspace, the journey's page has **Make this hub a home…**. It shows the same before it changes anything.
+In the Workspace, the hub's page has **Make this hub a home…**. It shows the same before it changes anything.
 
 | Was | Becomes |
 |---|---|

@@ -1,19 +1,19 @@
-# Journeys and the hub
+# The hub and its stories
 
-> **In the Workspace:** **Journey ▸ New Journey…** makes a hub, and
+> **In the Workspace:** **Hub ▸ New Hub…** makes a hub, and
 > [tutorial S8](tutorials/s8-give-your-stories-a-hub.md) walks it through. **On the command line** it is
 > `ff9mapkit new-hub`, in [tutorial 05](tutorials/05-journey.md). This page is the reference: what goes into which file,
 > and what the kit does with it.
 
-A **journey** is a story the player can start. A **hub** is the room they pick one in and come back to. One save holds
+A **hub** is the room in which the player picks a **story**, and to which the story leads back. One save holds
 every story of the hub. The player can leave one half way, play another, and go on with the first where they left it.
 
 | Word | What it is | Where it is written |
 |---|---|---|
-| **Field** | one room | its `field.toml` |
+| **Room** | one screen, which the game calls a field | its `field.toml` |
 | **Campaign** | rooms that are built and installed together | `campaign.toml` |
-| **Journey** | a story the player can start | a card in its `campaign.toml`, and a row in `journeys.toml` |
-| **Hub** | the room that offers the journeys, or [several](#a-hub-of-several-rooms) | a room of yours, or a campaign, which `journeys.toml` names |
+| **Story** | one that the player can start and finish | a card in its `campaign.toml`, and a row in `journeys.toml` |
+| **Hub** | the room that offers the stories, or [several](#a-hub-of-several-rooms) | a room of yours, or a campaign, which `journeys.toml` names |
 
 > **Not played yet:** the hub's memory of each story, its *Continue* and the ways back are built and checked without the
 > game so far. The rows with an [`entry`](JOURNEYS_OLDER.md#rows-with-an-entry) and the links between forked campaigns are
@@ -86,7 +86,7 @@ those count, and the check says what to write here instead.
 | `start_over` | `false` takes *Start over* out of the menu | `true` |
 | `start_flag` | without a hub: the number of the story flag that remembers that the story has started. The kit writes one into a new card. | one that all cards without it share |
 
-- **It starts in the campaign's `entry_field`**, by its `entry_entrance`. When a journey has several campaigns, the card of
+- **It starts in the campaign's `entry_field`**, by its `entry_entrance`. When a story has several campaigns, the card of
   the first one counts.
 - **`party` is everybody.** Whoever is not on it is not in the party, so a story never starts with the party of another.
 - **Who one walks as is another matter.** A room shows Zidane unless its `[player]` table has a `model`. `lint-journey` names
@@ -105,7 +105,7 @@ those count, and the check says what to write here instead.
 
 ## Which stories the hub offers: `journeys.toml`
 
-One `[[journey]]` row per story. In the Workspace, **Add journey…** writes one.
+One `[[journey]]` row per story. In the Workspace, **Add story…** writes one.
 
 | Key | What it does |
 |---|---|
@@ -201,7 +201,7 @@ In the Workspace, right-click the story. Its page has the same as buttons.
 |---|---|---|
 | **Rename…** | F2 | the `name` on its card, which is its row in the menu. The `id` stays. |
 | **Move up**, **Move down** | Alt+Up, Alt+Down | `order` under `[hub]` |
-| **Remove journey** | Del | `removed` in its row. The hub's page and its right-click menu then have **Put back …**. |
+| **Remove story** | Del | `removed` in its row. The hub's page and its right-click menu then have **Put back …**. |
 
 **The row of a removed story stays in the file.** It holds the numbers of the story and its rooms, so that no other story
 gets them. By hand, write the same keys:
@@ -226,7 +226,7 @@ save      = 3
 ```
 
 - **In the game**, a deploy of [the hub's room alone](#a-change-to-one-room) is enough for all three. The next deploy of the
-  whole journey then leaves the rooms of a removed story out. When that story has a mod folder of its own, the folder stays
+  whole hub then leaves the rooms of a removed story out. When that story has a mod folder of its own, the folder stays
   in the game, and the deploy tells you to untick it.
 - **A save made inside a removed story can't be loaded** once its rooms are out of the game. Any other save still has the
   player's place in it, so *Continue* works again when you put the story back.
@@ -313,7 +313,7 @@ requires_flag = "highgale.finished"
 ```
 
 - **`highgale` is the story's `id`**: the name of its campaign's folder, unless its row says another.
-- **It works in the hub, in every room of every story, and in a room that offers the journeys.** It stays set when the
+- **It works in the hub, in every room of every story, and in a room that offers the stories.** It stays set when the
   player starts the story over.
 - **Only the hub sets it**, when the player comes home by an exit that says [`"end"`](#the-way-home). A `set_flag` on it is
   refused.
@@ -381,7 +381,7 @@ can't have a save point of yours, but it takes a door or a menu row.
 - **From a room you made: an ordinary door.** Give the room a `[[gateway]]` whose `to` is the field id of a room in the
   other campaign, as inside one campaign. `lint-journey` checks that the room exists.
 - **From a forked room: the game's own exits.** The deploy finds every warp to a field that another campaign of the
-  journey has forked, and points it at the fork. An exit to the world map leads to the next campaign in the list, when no
+  story has forked, and points it at the fork. An exit to the world map leads to the next campaign in the list, when no
   forked warp joins the two. You write nothing for either.
 - **`[[journey.link]]` sends a forked room's exit somewhere else.** `from.field` (alias `seam`) names the room with the
   exit, and the deploy rewrites that exit to `to`'s field. It cannot add an exit: on a room without one it does nothing,
@@ -430,7 +430,7 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 ```
 
 - **One undo for all of it.** `--apply` installs every campaign, joins them, then installs the hub. It writes one revert
-  script, which the Workspace runs with **Revert journey**. If a step fails, the deploy stops there and the script takes
+  script, which the Workspace runs with **Revert hub**. If a step fails, the deploy stops there and the script takes
   back what was done.
 - **Everything is built before anything is installed.** A fault in one room, or in the hub's camera, stops the deploy while
   the game is still as it was.
@@ -439,9 +439,9 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
   player walks as Zidane though he is not in the party.
 - **A battle that you made comes along** when the campaign whose room starts it [lists
   it](CAMPAIGN_IMPORT.md#34-battles-of-its-own). The check names every battle that a room starts and that neither the original
-  game nor a campaign of the journey has. It also says when two campaigns gave the same number to a battle.
+  game nor a campaign of the hub has. It also says when two campaigns gave the same number to a battle.
 - **`--newgame hub`** starts New Game in the hub. **`--newgame entry`** goes straight into the story, for a file with one
-  journey. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
+  story. Without it New Game stays as it is, and **~ → Warp to field** gets you to the hub. Only one mod can have New
   Game. The opening movie plays in either case.
 - **It all goes into one mod folder**, `FF9CustomMap-` and the hub's name. That folder is the whole mod: **Package (zip)…** and
   `ff9mapkit pack` make a zip of it, and one tick in the launcher turns it on or off. `--single-folder NAME` gives it another
@@ -452,7 +452,7 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 - **Don't deploy one campaign of it by itself.** It would replace the whole folder with its own rooms, or land in a folder of
   its own below it, where nobody sees it. The kit stops both. Deploy the hub again, or [one room](#a-change-to-one-room).
 - **The same room may be in another mod folder too**, from the time when you deployed it by itself. The game uses the
-  folder that stands higher in the list, so the journey's belongs above the other one. Don't take that one out for this:
+  folder that stands higher in the list, so the hub's belongs above the other one. Don't take that one out for this:
   it may hold rooms and battles that are nowhere else, and the deploy says how many. Another room with the same id or
   name stops the deploy: `ff9mapkit reid` gives your campaign other ids. A room that has another name since then is still
   the same room, as long as its campaign [says what it was called](CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room).
@@ -461,7 +461,7 @@ ff9mapkit deploy-journey journeys.toml --apply --newgame hub  # install; New Gam
 
 ### A change to one room
 
-Once the journey is in the game, a change to one room, the hub's too, needs only that room. In the Workspace, open it and
+Once the hub is in the game, a change to one room, the hub's too, needs only that room. In the Workspace, open it and
 press **Deploy** (**F9**) with **Deploy at its own id** selected. On the command line, `--id` and `--name` are the room's own:
 
 ```bash
@@ -472,7 +472,7 @@ Then **~ → Reload field**.
 
 - **It goes where the game shows it**: into the hub's folder, or its campaign's. If you name another folder
   (`--mod-folder`, `$FF9_MOD_FOLDER`, a `.ff9deploy.toml`), it goes there, and the deploy says when it won't show.
-- **It is the room that the journey builds**, on the same story flags and with its lines in the same place. If the campaign
+- **It is the room that the hub's deploy builds**, on the same story flags and with its lines in the same place. If the campaign
   has changed since its last deploy, the room keeps the numbers that the game has, because your saves go by them.
 - **Its undo** puts the room back as it was.
 - **These need the whole hub again:** a new room or a removed one, how a story starts, and a new story. When the stories
@@ -523,7 +523,7 @@ What the kit does with the files above, for whoever wants to know what is in a m
   kit looks for free ones from a place that comes from the campaign's name, so two that were made apart rarely have the
   same.
 - **Story flags of files that don't say them.** Campaigns get them at every build, from the bottom up, `flags_per_field` for
-  every room. The campaigns of one journey lie end to end. The next journey starts at the next step of 1024, so the one
+  every room. The campaigns of one story lie end to end. The next story starts at the next step of 1024, so the one
   before it can grow. A campaign of a story that names another `flag_base` than 8712 in its `campaign.toml` keeps it, while
   nothing else in the file has those numbers. When a file has more rooms than there are numbers, a row with an `entry`
   shares those of another one, and `lint-journey` says which. Stories that the hub remembers never share: the check refuses
@@ -533,9 +533,9 @@ What the kit does with the files above, for whoever wants to know what is in a m
   same room also works without the hub. Every hub writes to the same places, so a story's 14 bytes also say whose they are.
   In a save that was in another hub, no story of yours looks finished or begun. The layout is at the top of
   `ff9mapkit/home.py`.
-- **Dialogue.** The game finds the lines of a room by a number, its text block. In a journey that is the room's own id, so
+- **Dialogue.** The game finds the lines of a room by a number, its text block. In a hub that is the room's own id, so
   no two campaigns have the same one, and neither have two hubs in one game. Rooms of one campaign whose files name the
-  same `text_block` go on sharing one: the lowest of their ids. This holds in the journey's mod folder, also for a room
+  same `text_block` go on sharing one: the lowest of their ids. This holds in the hub's mod folder, also for a room
   that you deploy there by itself. In any other folder the `text_block` in the room's file counts, or its id if the file
   names none. No save goes by these numbers. The game reads them when it starts, so restart it after a deploy.
 - **Exits of forked rooms** are rewritten in the installed files, in one of two ways. A warp to a field gets the new field's

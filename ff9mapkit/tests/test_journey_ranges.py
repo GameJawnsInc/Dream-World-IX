@@ -275,7 +275,7 @@ def test_between_journeys_it_is_one_warning_and_says_when_it_matters(tmp_path):
     two = CHEST.format(8775) + CHEST.format(8774)
     errors, warnings = _lint(tmp_path, two, two, together=False)
     said, = (w for w in warnings if "877" in w)
-    assert errors == [] and "journeys 'v' and 'c'" in said and "1 more" in said and "only if one save can play both" in said
+    assert errors == [] and "stories 'v' and 'c'" in said and "1 more" in said and "only if one save can play both" in said
 
 
 def test_a_flag_named_in_the_file_is_shared_on_purpose(tmp_path):
@@ -303,7 +303,7 @@ def test_journeys_that_share_numbers_are_named(tmp_path):
                    for f in ("village", "cave"))
     errors, warnings = journey.lint_manifest(journey.load_journeys(_write(tmp_path, rows)), deep=False)
     said, = (w for w in warnings if "story-flag numbers" in w)
-    assert errors == [] and "journeys 'village', 'cave' share" in said
+    assert errors == [] and "stories 'village', 'cave' share" in said
 
 
 def test_a_journey_flag_may_lie_between_the_windows(tmp_path):

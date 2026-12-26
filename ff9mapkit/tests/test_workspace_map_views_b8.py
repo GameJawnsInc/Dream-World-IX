@@ -688,7 +688,7 @@ def test_v3_two_boxes_on_one_row_join_side_to_side(app):
             assert sx == conceptmap._NODES[a][3] + conceptmap._NW and ex == conceptmap._NODES[b][3]
         else:
             assert axis == "v", "an edge to another row enters its target vertically"
-    assert same_row == 2, "premise: Journey > Campaign > Field share one row"
+    assert same_row == 2, "premise: Hub > Campaign > Field share one row"
 
 
 # ============================================================================ V4: the icon family's ratio

@@ -95,7 +95,7 @@ def test_an_unpatched_folder_has_no_receipt(tmp_path):
     root, _eb = _folder(tmp_path)
     st = lr.check(root)
     assert not st.has_receipt and not st.satisfied
-    assert "no journey links applied here" in st.render()
+    assert "no links between campaigns applied here" in st.render()
 
 
 @pytest.mark.parametrize("body", [b"", b"not json", b'{"links": "not a list"}'])

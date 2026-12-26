@@ -74,7 +74,7 @@ def detect_kind(path):
             from ..journey import load_journeys
             return "journey", load_journeys(path)
         except Exception as e:                               # noqa: BLE001 -- said, never swallowed
-            return "invalid", Unreadable(f"{name} is a journeys file ([hub] / [[journey]]) but it does not "
+            return "invalid", Unreadable(f"{name} is a hub's file ([hub] / [[journey]]) but it does not "
                                          f"load: {_why(e)}", "journey")
     if "battlemap" in data:
         return "battle", None

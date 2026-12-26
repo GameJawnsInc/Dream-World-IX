@@ -199,7 +199,7 @@ def test_a_story_that_changed_rows_blocks(tmp_path):
     # Another id under the same number: the hub takes the player's place for the one of another hub's story.
     d = stamp.diff(old, _stamp(rooms(1, sid="t")))
     assert d.blocking and d.other_story == [("A", "s", "t"), ("B", "s", "t")] and not d.moved_story
-    assert d.refusal().count("its story has the id 't' in the journeys file now, and had 's'") == 1
+    assert d.refusal().count("its story has the id 't' in the journeys.toml now, and had 's'") == 1
     assert 'Write id = "s" into its row' in d.refusal()
     assert "2 of 2 members changed" in d.render() and "the id 't'" in d.render()
     before = {**old, "members": [{k: v for k, v in m.items() if k != "story_id"} for m in old["members"]]}

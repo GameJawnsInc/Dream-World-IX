@@ -405,7 +405,7 @@ def _story(journeys_toml, jid) -> tuple:
     for rows, there in ((man.journeys, True), (man.removed, False)):
         if (j := next((j for j in rows if j.id == jid), None)) is not None:
             return man, j, there
-    raise CampaignError(f"The hub has no journey {jid!r}.")
+    raise CampaignError(f"The hub has no story {jid!r}.")
 
 
 def take_out_story(journeys_toml, jid: str) -> Change:
@@ -481,13 +481,13 @@ def order_stories(journeys_toml, ids) -> Change:
     if not man.hub:
         raise CampaignError(f"{man.path.name} has no [hub], so there is no menu to put in order.")
     if sorted(ids) != sorted(j.id for j in man.journeys):
-        raise CampaignError("The order has to name every journey of the hub, and each of them once.")
+        raise CampaignError("The order has to name every story of the hub, and each of them once.")
     order = ids if ids != [j.id for j in man.rows if j.held is None] else None
     made = _edit(journeys_toml, lambda raw: _put(raw["hub"], "order", order),
                  lambda doc: put_order(doc, ("hub",), order, journey.order_says(man)))
     out = Change([made] if made else [])
     if named := [who for who, raw in _rooms_around(man) if _offered(raw)]:
-        out.says.append(f"The menu in {_list(named)} names its journeys one by one, and keeps the order it has there.")
+        out.says.append(f"The menu in {_list(named)} names its stories one by one, and keeps the order it has there.")
     return out
 
 

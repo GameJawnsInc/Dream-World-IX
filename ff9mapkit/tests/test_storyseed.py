@@ -845,7 +845,7 @@ def test_story_seed_cli_hub_row_flags(tmp_path, monkeypatch, capsys, invented_pr
     for argv in (["story-seed", "--chain", chain, "--census", str(cpath), "--after-advance"],
                  base + ["--entrance", "6"], ["story-seed", "900", "--name", "x"]):
         assert cli.main(argv) == 1, argv
-        assert "shape a hub journey row" in capsys.readouterr().err
+        assert "shape a hub's row" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- VERIFIED ONLY: the proven hand-overs

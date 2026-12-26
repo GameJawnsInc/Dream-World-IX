@@ -306,7 +306,7 @@ _SECTION_SPEC = {"field": forms.FIELD_SPEC, "encounter": forms.ENCOUNTER_SPEC, "
 _SINGLES = ("field", "encounter", "music", "dialogue", "party", "startup", "player", "journey_menu")
 
 # object groups inside a field.toml, mirroring the tkinter editor's tree (editor/app.py).
-_SINGLE = [("player", "Player & entry"), ("journey_menu", "Journey menu"), ("dialogue", "Dialogue"),
+_SINGLE = [("player", "Player & entry"), ("journey_menu", "Story menu"), ("dialogue", "Dialogue"),
            ("encounter", "Encounter"), ("music", "Music"), ("cutscene", "Cutscene"), ("party", "Party"),
            ("startup", "Startup beat")]
 _ONLY_WHERE_WRITTEN = ("journey_menu",)            # ...of these, no row in a field that does not have it: only a hub does
@@ -345,7 +345,7 @@ _LIST_DEFAULTS = {
 # What a single section is called when it is REMOVED. The button used to be built from the storage key --
 # "Remove player", which reads as removing the player, over a confirm that said "Delete this player".
 _SINGLE_NOUN = {"player": "player setup", "dialogue": "dialogue setup", "party": "party change",
-                "startup": "startup beat", "journey_menu": "journey menu"}
+                "startup": "startup beat", "journey_menu": "story menu"}
 
 
 def _single_noun(section):
@@ -435,10 +435,10 @@ def _section_icon(kind, key):
 
 # Hover help per tree-node KIND -- so a glyph is never the ONLY cue to what a row is (the icons read alike).
 _KIND_HELP = {
-    "jset": "Hub — the journeys.toml front door (the menu of playable journeys)",
-    "journey": "Journey — one playable arc (a hub menu row)",
-    "jcampaign": "Campaign — a member arc of this journey (double-click to open it)",
-    "jbare": "Field — a bare single-field journey (warps straight to this field)",
+    "jset": "Hub — a journeys.toml: the room the player picks a story in, and the stories",
+    "journey": "Story — one that the player can start (a row of the hub's menu)",
+    "jcampaign": "Campaign — a part of this story, or the hub's own rooms (double-click to open it)",
+    "jbare": "Field — a story that starts in a room which is installed already",
     "jhubroom": "Field — the room that is the hub (double-click to open it)",
     "campaign": "Campaign — a chain of fields",
     "field": "Field — one explorable screen",
@@ -459,8 +459,8 @@ def _health(node, pal):
     return None
 
 
-# THE NEW DIALOGS CHECK BEFORE THEY CLOSE (audit N1). New Field / New Campaign / New Journey and the
-# hub's Add journey used to read their boxes only AFTER exec() returned: a typo in one box closed the
+# THE NEW DIALOGS CHECK BEFORE THEY CLOSE (audit N1). New Field / New Campaign / New Hub and the
+# hub's Add story used to read their boxes only AFTER exec() returned: a typo in one box closed the
 # dialog, threw away every other value the author had typed, and reported Python's own int() text
 # ("invalid literal for int() with base 10: 'abc'"). Each dialog now runs a PLANNER on OK -- the same
 # function its create step runs -- and a refusal names the box it came from, so the dialog stays open,
@@ -650,8 +650,8 @@ def _render_journey_toml(*, hub_name, hub_id, borrow_bg, jid, jname, kind="bare"
     Always loads (the schema is valid); a multi template's missing campaign folders surface as a helpful
     'fork the campaigns first' note in the overview/lint -- onboarding, not a crash."""
     from .. import hub as _hub
-    L = ["# A JOURNEY = one playable arc the World Hub selects + warps into. The hub is a small BG-borrow",
-         "# field that shows a menu; each journey seeds its story state and warps in. docs/JOURNEYS.md.",
+    L = ["# A [[journey]] row = one story that the hub selects + warps into. The hub is a small BG-borrow",
+         "# field that shows a menu; each story sets its starting state and warps in. docs/JOURNEYS_OLDER.md.",
          "",
          "[hub]",
          f'name = "{_hub.name_token(hub_name)}"      # an EVT_/FBG_ token (no spaces -- becomes the field name)',
@@ -778,7 +778,7 @@ class BreadcrumbBar(QWidget):
             if w:
                 w.deleteLater()
         if not crumbs:
-            ph = QLabel("No project open  —  open a journey, campaign, or field to navigate it.")
+            ph = QLabel("No project open  —  open a hub, campaign, or field to navigate it.")
             ph.setProperty("role", "muted")
             self._lay.addWidget(ph)
             self._lay.addStretch(1)
@@ -965,7 +965,7 @@ class Workspace(QMainWindow):
         self._build_toolbar()                                 # live theme switch (toolbar/rail/Home; see retheme)
         self._build_central()
         self._build_console()
-        self.statusBar().showMessage("Open a journey, campaign, or field to begin.")
+        self.statusBar().showMessage("Open a hub, campaign, or field to begin.")
         self._build_mode_chip()
         self._build_drift_chip()
         self._build_version_label()
@@ -1273,7 +1273,7 @@ class Workspace(QMainWindow):
 
     _DEST_PHRASE = {"test": "the shared test slot", "install": "your game (Install to game)",
                     "inplace": "in place, over its donor", "own": "its own field id",
-                    "campaign": "a campaign deploy", "journey": "a journey deploy", "battle": "a battle deploy"}
+                    "campaign": "a campaign deploy", "journey": "a hub deploy", "battle": "a battle deploy"}
 
     def _dest_phrase(self, dest) -> str:
         """A deploy destination as English. ``deploy_dest_key()`` returns a tuple whose first element is the
@@ -1798,7 +1798,7 @@ class Workspace(QMainWindow):
         confirm_rev.setObjectName("confirm_reversible_chk")
         confirm_rev.setToolTip("Off (default): F9 deploys to the test slot or in place without asking, and "
                                "Revert undoes it in one click. On: it asks first. Install to game and "
-                               "campaign or journey deploys always ask.")
+                               "campaign or hub deploys always ask.")
         confirm_rev.setChecked(prefs.confirm_reversible_deploys())
         lay.addWidget(confirm_rev)
         # ASK #16 (raise/flash only -- the chair killed the synthetic tilde-tap). Opt-in, default OFF:
@@ -1997,10 +1997,10 @@ class Workspace(QMainWindow):
         self._campaign_btn = self._menu_button(tb, "Campaign", "Create or open a campaign (a chain of fields)", [
             ("New Campaign…   (Ctrl-Shift-N)", self.on_new_campaign),
             ("Open Campaign…", self.on_open_campaign)])
-        self._journey_btn = self._menu_button(tb, "Journey", "Create or open a journey (the whole arc — the "
+        self._journey_btn = self._menu_button(tb, "Hub", "Create or open a hub (all your stories — the "
                                               "project front door)", [
-            ("New Journey…   (commented template)", self.on_new_journey),
-            ("Open Journey…", self.on_open_journey)])
+            ("New Hub…   (commented template)", self.on_new_journey),
+            ("Open Hub…", self.on_open_journey)])
         tb.addSeparator()
         act_open_save = QAction("Open Save…", self)
         # A toolbar button paints the action's ICON TEXT, which Qt derives from the text by STRIPPING a
@@ -2266,7 +2266,7 @@ class Workspace(QMainWindow):
         self.tree = _NavTree()                     # a landing on a filtered-out row shows it (see the class)
         self.tree.setHeaderHidden(True)
         self.tree.setAccessibleName("Project navigator")   # a headerless custom tree -> name it for a screen reader
-        self.tree.setAccessibleDescription("The open journey, campaign, or field and the objects inside it")
+        self.tree.setAccessibleDescription("The open hub, campaign, or field and the objects inside it")
         self.tree.setUniformRowHeights(True)        # the type icon + unsaved dot must NOT change a row's height
         self.tree.setIconSize(QSize(16, 16))        # room for the SVG type icons (was 12 for the dot-only slot)
         self.tree.itemSelectionChanged.connect(self._on_select)
@@ -2289,7 +2289,7 @@ class Workspace(QMainWindow):
         self._nav_stack.addWidget(self.tree)                        # index 0 = the populated tree
         self._nav_empty = widgets.empty_state(
             "◇", "Nothing open yet",
-            teach="Open a journey, campaign, or field from the toolbar — or start on Home.",
+            teach="Open a hub, campaign, or field from the toolbar — or start on Home.",
             teach_width=(150, 240))                                 # a narrow measure -- the navigator column is
         #                                                             ~300px; the wide default would inflate it
         self._nav_stack.addWidget(self._nav_empty)                  # index 1 = the void's teaching state
@@ -3257,7 +3257,7 @@ class Workspace(QMainWindow):
         v.addWidget(self._start_head)
         self._start_intro = QLabel("New here? A <b>field</b> is one explorable screen — the smallest piece, "
                                    "and the easiest place to start. <b>Campaigns</b> chain fields into a story; "
-                                   "a <b>journey</b> bundles the whole arc. You can open any level directly — "
+                                   "a <b>hub</b> is where the player picks one of them. You can open any level directly — "
                                    "none needs the others.")
         self._start_intro.setWordWrap(True)
         self._start_intro.setTextFormat(Qt.TextFormat.RichText)
@@ -3295,7 +3295,7 @@ class Workspace(QMainWindow):
         self._recent_lay.setSpacing(5)
         v.addWidget(self._recent_box)
         v.addWidget(self._home_section("The project spine — top-down"))
-        v.addWidget(self._home_row("journey", "Journey", "the whole arc: a hub + member campaigns + links (the front door)",
+        v.addWidget(self._home_row("journey", "Hub", "the room your stories start from, and every campaign in them (the front door)",
                                    [("Open…", self.on_open_journey, False), ("New…", self.on_new_journey, False)]))
         v.addWidget(self._home_row("campaign", "Campaign", "a connected chain of fields",
                                    [("Open…", self.on_open_campaign, False), ("New…", self.on_new_campaign, False)]))
@@ -3602,7 +3602,7 @@ class Workspace(QMainWindow):
         """(name, level-label) of what's currently open — for the Home 'Currently editing' line. (None, None)
         when the Workspace is empty."""
         if self.manifest is not None and self.plan is None:
-            return (self.journey_name, "Journey")
+            return (self.journey_name, "Hub")
         if self.plan is not None:
             return (self.plan.name, "Campaign")
         if self._loose is not None:
@@ -4173,7 +4173,7 @@ class Workspace(QMainWindow):
     # ---- campaign io ----
     def on_open_journey(self):
         f, _ = QFileDialog.getOpenFileName(self, "Open a journeys.toml", "",
-                                           "Journeys (journeys.toml);;TOML (*.toml);;All files (*)")
+                                           "Hubs (journeys.toml);;TOML (*.toml);;All files (*)")
         if f:
             self.open_journey(Path(f))
 
@@ -4229,7 +4229,7 @@ class Workspace(QMainWindow):
         self._content_chip = "hub"
         self.crumb.set(self._content_crumbs)       # explicitly: an Editor tab already current emits no
         self._set_chip(self._content_chip)         # currentChanged, so _on_tab_changed never re-set them
-        self.statusBar().showMessage(f"Journey {self.journey_name} — {len(manifest.journeys)} journey(s) — {path}")
+        self.statusBar().showMessage(f"Hub {self.journey_name} — {len(manifest.journeys)} stor{'y' if len(manifest.journeys) == 1 else 'ies'} — {path}")
         self._refresh_flag_names()                 # re-annotate an already-open Story State save with this journey
         prefs.add_recent("journey", path)
         self._refresh_deploy_btn()
@@ -4280,12 +4280,12 @@ class Workspace(QMainWindow):
         specific [[journey]] row, a per-journey action row (seed / tuning / remove) is mounted -- the same
         authoring that used to live ONLY in the tree right-click menu, now a visible compartment."""
         self._clear_doc()
-        self._set_editor_tab("Journey")
+        self._set_editor_tab("Hub")
         rooms = self._journey_rooms()
         self._header(self.journey_name, "What this journeys.toml puts together. Open a campaign in the tree to edit it. "
                      "Check says whether the rooms, flags and ids of all of them fit together.")
         addrow = QHBoxLayout()
-        add_journey = QPushButton("Add journey…")
+        add_journey = QPushButton("Add story…")
         add_journey.setToolTip("Add a story to this hub: a campaign of your own, or a field that is installed already")
         add_journey.clicked.connect(self.on_add_journey_row)
         addrow.addWidget(add_journey)
@@ -4319,7 +4319,7 @@ class Workspace(QMainWindow):
             from .. import journey as J
             box.setPlainText(J.render_journey_plan(self.manifest))
         except Exception as e:                     # noqa: BLE001
-            box.setPlainText(f"Could not resolve the journey plan:\n{e}")
+            box.setPlainText(f"Could not work out the plan of the hub:\n{e}")
         self.doc_host_lay.addWidget(box, 1)
 
     def _mount_journey_row_actions(self, jid):
@@ -4330,11 +4330,11 @@ class Workspace(QMainWindow):
         if j is None:
             return
         row = widgets.FlowLayout()                 # a narrow window gets a second line, not a wider page
-        lbl = QLabel(f"Journey ‘{j.name or j.id}’:")
+        lbl = QLabel(f"Story ‘{j.name or j.id}’:")
         lbl.setProperty("role", "muted")
         row.addWidget(lbl)
         seed_b = QPushButton(self._start_words(j))
-        seed_b.setToolTip("Edit [journey.seed] — the party and story beat this journey starts with, set when the "
+        seed_b.setToolTip("Edit [journey.seed] — the party and the story beat it starts with, set when the "
                           "player picks it" if j.card is None else
                           f"Its name, party and first room, and what the hub offers: the [journey] card in "
                           f"{j.campaigns[0]}/campaign.toml")
@@ -4356,7 +4356,7 @@ class Workspace(QMainWindow):
             move_b.setEnabled(_moved([x.id for x in self.manifest.journeys], jid, step) is not None)   # it keeps its place
             move_b.clicked.connect(lambda _=False, j=jid, s=step: self.on_move_story(j, s))
             row.addWidget(move_b)
-        rm_b = QPushButton("Remove journey")
+        rm_b = QPushButton("Remove story")
         rm_b.setToolTip("Take it out of the hub. Nothing is deleted, and you can put it back.")
         rm_b.clicked.connect(lambda _=False, j=jid: self.on_remove_journey_row(j))
         row.addWidget(rm_b)
@@ -4611,7 +4611,7 @@ class Workspace(QMainWindow):
         pf = self._fork_cmds[key]
         if self.run_job(self._fork_argv(key), cwd=KIT, subject=f"Fork {key} (import-chain {pf.seed})",
                         ok_headline=f"Forked {key} → {self.manifest.root / key}",
-                        ok_next="The arc folder exists now; the journey lint clears it. Fill the entry (links auto-wire).",
+                        ok_next="The arc folder exists now; the check sees it. Fill the entry (links auto-wire).",
                         fail_hint="import-chain needs UnityPy + your FF9 install. See the Output panel.",
                         on_finished=lambda code: self._after_fork()):
             self._mark_fork_running(key)           # immediate 'Forking…' feedback (the job streams to Output)
@@ -4678,8 +4678,8 @@ class Workspace(QMainWindow):
             from .. import journey as J
             errs, warns = J.lint_manifest(self.manifest, rooms=rooms, game=health.find_game()[0])
         except Exception as e:                     # noqa: BLE001
-            errs, warns = [f"journey lint failed: {e}"], []
-        v = fb.classify(errs, warns, subject=f"Journey lint ({self.journey_name})",
+            errs, warns = [f"the check failed: {e}"], []
+        v = fb.classify(errs, warns, subject=f"Hub check ({self.journey_name})",
                         clean_headline=f"{self.journey_name} — no problems")
         self._show_problems(v, fb.problems(errs, warns))
         self._journey_errors = len(errs)           # the first-run line does not call this journey ready
@@ -4708,7 +4708,7 @@ class Workspace(QMainWindow):
         used, there = set(self.manifest.campaigns), J.campaigns_below(self.manifest.root)
         free = [f for f in there if f not in used]
         dlg = QDialog(self)
-        dlg.setWindowTitle("Add journey to hub")
+        dlg.setWindowTitle("Add story to hub")
         form, outer = widgets.scrolling_form(dlg)      # the refusal + OK / Cancel stay whole on a short screen
         kinds = QWidget()
         lay = QVBoxLayout(kinds)
@@ -4741,7 +4741,7 @@ class Workspace(QMainWindow):
         jname.setPlaceholderText("Dali")
         scenario = QLineEdit()
         scenario.setPlaceholderText("optional story beat (set_scenario)")
-        form.addRow("Journey id", jid)
+        form.addRow("Story id", jid)
         form.addRow("Menu label", jname)
         entry = widgets.id_field(form, "Entry field id",
                                  placeholder="4100   (the installed field this row warps into)")
@@ -4794,12 +4794,12 @@ class Workspace(QMainWindow):
         from .. import journey as J
         sid = "" if sid is None else str(sid).strip()   # strip BEFORE the empty/dup checks
         if not sid:
-            raise _BadInput("jid", "Journey id is empty. Type a short id such as dali.")
+            raise _BadInput("jid", "Story id is empty. Type a short id such as dali.")
         if not J._SLUG_RE.match(sid):
-            raise _BadInput("jid", f"Journey id {sid!r} can only hold letters, digits and underscores (it is "
+            raise _BadInput("jid", f"Story id {sid!r} can only hold letters, digits and underscores (it is "
                                    "the hub menu's key for this row).")
         if sid in {j.id for j in self.manifest.rows}:    # one that was taken out has its id too: it can come back
-            raise _BadInput("jid", f"Journey id {sid!r} is already a row on this hub"
+            raise _BadInput("jid", f"Story id {sid!r} is already a row on this hub"
                                    f"{', one that was taken out' if all(j.id != sid for j in self.manifest.journeys) else ''}. "
                                    "Pick another id.")
         ent = _custom_id_box(entry_text, box="entry", what="Entry field id")
@@ -4842,7 +4842,7 @@ class Workspace(QMainWindow):
         def row():
             p = self._plan_journey_row(sid, name, entry_text, scenario_text)
             return (J.render_journey_row(p["sid"], p["name"], p["entry"], scenario=p["scenario"]),
-                    f"Added journey '{p['sid']}' → field {p['entry']}")
+                    f"Added story '{p['sid']}' → field {p['entry']}")
         return self._append_row(row)
 
     def _append_story_row(self, first, more="") -> bool:
@@ -4863,7 +4863,7 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage(said)
             return True
         except (ValueError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the journey"),
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the story"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return False
 
@@ -4953,7 +4953,7 @@ class Workspace(QMainWindow):
         form.addRow("Base party", party)
         form.addRow("Start beat", scenario)
         form.addRow(widgets.caption("Leave blank unless a fork/report gave you a beat number."))
-        note = QLabel("Both are set when the player picks this journey, just before its first room loads. Zidane is "
+        note = QLabel("Both are set when the player picks this story, just before its first room loads. Zidane is "
                       "in the party already at New Game.")
         note.setProperty("role", "muted")
         note.setWordWrap(True)
@@ -4983,7 +4983,7 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage(f"Set base party / seed for '{jid}'")
             return True
         except (ValueError, TypeError, J.JourneyError, tomllib.TOMLDecodeError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't set the journey seed"),
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't set the story seed"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return False
 
@@ -5016,7 +5016,7 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage(f"Set tuning for '{jid}'")
             return True
         except (ValueError, TypeError, J.JourneyError, tomllib.TOMLDecodeError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't set the journey tuning"),   # TypeError: an
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't set the story tuning"),   # TypeError: an
                                 [fb.Problem(fb.ERROR, str(e))])                             # unserializable value
             return False
 
@@ -5650,7 +5650,7 @@ class Workspace(QMainWindow):
             self.statusBar().showMessage(f"Filled entry & links from the forked campaigns{tail}")
             return True
         except (ValueError, J.JourneyError, tomllib.TOMLDecodeError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't reconcile the journey"),
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't fill in the hub's entry"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return False
 
@@ -5715,7 +5715,7 @@ class Workspace(QMainWindow):
         # unevaluated until the user left Home and came back. Found by the round-8 adversarial review.
         self._refresh_home_status()
         self._refresh_deploy_btn()                 # Build & Deploy stays aimed (existing behavior); the
-        self.statusBar().showMessage("Closed — open a journey, campaign, or field to begin.")   # tooltip re-names it
+        self.statusBar().showMessage("Closed — open a hub, campaign, or field to begin.")   # tooltip re-names it
 
     # ---- create new (field / campaign / member) ----
     def _default_new_dest(self) -> str:
@@ -5763,7 +5763,7 @@ class Workspace(QMainWindow):
         The dialog GROWS to give the message every line it wraps to (``widgets.grow_to_fit``): it was
         sized before any message existed, and a long refusal was cut to one line with OK squeezed. The
         message goes away once it is stale -- when the box it blamed is edited, or when any signal in
-        ``clear_on`` fires (New Journey's kind radios: a kind can hide the very box it names). OK
+        ``clear_on`` fires (New Hub's kind radios: a kind can hide the very box it names). OK
         re-checks either way."""
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.rejected.connect(dlg.reject)
@@ -5798,7 +5798,7 @@ class Workspace(QMainWindow):
                 box.setFocus(Qt.FocusReason.OtherFocusReason)
                 if isinstance(box, QLineEdit):
                     box.selectAll()                # typing replaces the bad value
-                p = box.parentWidget()             # a scrolling body (New Journey on a short screen):
+                p = box.parentWidget()             # a scrolling body (New Hub on a short screen):
                 while p is not None and p is not dlg:   # setFocus alone never scrolls -- bring the box
                     if isinstance(p, QScrollArea):      # the author must fix into view
                         p.ensureWidgetVisible(box)
@@ -5992,7 +5992,7 @@ class Workspace(QMainWindow):
                        "after this campaign when another campaign is already there.")
         why = widgets.caption("")
         form.addRow(why)
-        # the one band lesson, same as New Field / New Journey / Import (this box was the lone holdout)
+        # the one band lesson, same as New Field / New Hub / Import (this box was the lone holdout)
         idb = widgets.id_field(form, "First field id")
 
         def suggest():
@@ -6053,7 +6053,7 @@ class Workspace(QMainWindow):
 
     def _plan_new_journey(self, name, dest, *, kind="bare", hub_id=None, borrow_bg="N11_HUT", jid="intro",
                           jname="Intro", entry=4100, scenario=None, campaigns=None) -> dict:
-        """Every New Journey value checked and parsed -- the kwargs :meth:`_new_journey` writes from -- or
+        """Every New Hub value checked and parsed -- the kwargs :meth:`_new_journey` writes from -- or
         :class:`_BadInput` naming the box at fault (the dialog stays open on it). Only the boxes the
         chosen ``kind`` shows are checked: a Bare entry id means nothing to a World Hub. The ``campaigns`` of a World Hub
         are a story each, those of a multi-campaign arc are one. A blank name of a World Hub is one after its first story,
@@ -6069,8 +6069,8 @@ class Workspace(QMainWindow):
         if kind in ("bare", "multi"):
             jid = "" if jid is None else str(jid).strip()
             if jid and not J._SLUG_RE.match(jid):
-                raise _BadInput("jid", f"First journey id {jid!r} can only hold letters, digits and "
-                                       "underscores (it is the hub menu's key for this journey).")
+                raise _BadInput("jid", f"First story id {jid!r} can only hold letters, digits and "
+                                       "underscores (it is the hub menu's key for this story).")
         if kind == "bare":
             entry = _custom_id_box(entry, box="entry", what="Entry field id")
             if scenario is not None and str(scenario).strip():
@@ -6176,7 +6176,7 @@ class Workspace(QMainWindow):
         self.import_field.open_region_catalog()
 
     def on_new_journey(self):
-        """New Journey… dialog: pick World Hub / Multi-campaign / Bare + the hub / first-journey values,
+        """New Hub… dialog: pick Hub / One story / Bare + the hub / first-journey values,
         so the generated journeys.toml has REAL values (not placeholders) and the dialog itself shows what a
         journey IS. It opens on the World Hub, the home of the stories the author makes: the campaigns in the
         chosen folder are listed, and each one checked is a story in it.
@@ -6189,11 +6189,11 @@ class Workspace(QMainWindow):
         ``widgets.ScrollBody`` so a short screen keeps OK / Cancel on it, and the values are checked
         BEFORE the dialog closes (:meth:`_plan_new_journey`, audit N1)."""
         dlg = QDialog(self)
-        dlg.setWindowTitle("New journey")
+        dlg.setWindowTitle("New hub")
         form, outer = widgets.scrolling_form(dlg)
         body = form.parentWidget()
-        hub_rb = QRadioButton("World Hub — your stories start here, and the player can come back")
-        multi_rb = QRadioButton("Multi-campaign arc — chains campaigns one after another")
+        hub_rb = QRadioButton("Hub — your stories start here, and the player can come back")
+        multi_rb = QRadioButton("One story — several campaigns, one after another")
         bare_rb = QRadioButton("Bare — the hub warps straight to one field")
         hub_rb.setChecked(True)
         grp = QButtonGroup(dlg)
@@ -6226,8 +6226,8 @@ class Workspace(QMainWindow):
         hub_id = widgets.id_field(form, "Hub field id")
         form.addRow("Hub art (borrow a real field)", borrow)
         r0 = form.rowCount()
-        form.addRow("First journey id", jid)
-        form.addRow("First journey name", jname)
+        form.addRow("First story id", jid)
+        form.addRow("First story name", jname)
         journey_rows = range(r0, form.rowCount())     # a World Hub has no first journey: hidden there
         scenario = QLineEdit()
         scenario.setPlaceholderText("optional story beat")
@@ -6254,7 +6254,7 @@ class Workspace(QMainWindow):
         form.addRow("Stories", stories)
         form.addRow("", widgets.caption("Check the campaigns that this hub offers. Each one is a story."))
         form.addRow("Stories", widgets.caption("There is no campaign in that folder yet. Make them there, then add each with "
-                                               "“Add journey…”."))
+                                               "“Add story…”."))
         some, none = range(r0, r0 + 2), range(r0 + 2, r0 + 3)
 
         def _checked():
@@ -6313,7 +6313,7 @@ class Workspace(QMainWindow):
                "or type folders you forked yourself. Fork the campaigns, then 'Fill entry from forks'. "
                "Campaigns that are there already become one story, which begins in the first of them.",
             2: "New Game lands in the hub, and one save holds every story: the player can leave one, play another, and "
-               "go on with the first where it was. <b>Add journey…</b> adds more stories later, and fields that are "
+               "go on with the first where it was. <b>Add story…</b> adds more stories later, and fields that are "
                "installed already. The hub is a room of its own, and it looks like <b>Mognet Central</b> until you "
                "change it.",
         }
@@ -6348,7 +6348,7 @@ class Workspace(QMainWindow):
         try:
             self._new_journey(**plan)
         except (ValueError, OSError) as e:             # the disk refused (the values were checked on OK)
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the journey"),
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't create the hub"),
                                 [fb.Problem(fb.ERROR, str(e))])
 
     def _add_field_to_campaign(self, name, *, source=None):
@@ -6500,7 +6500,7 @@ class Workspace(QMainWindow):
             if (room := self.plan.room_with(f["index"])) is not None:
                 probs.append(f"flag {f['name']!r} index {f['index']} is one of {room.name}'s own. {free} is free.")
             if f["index"] in reserved:
-                probs.append(f"flag {f['name']!r} index {f['index']} collides with a journey-global flag "
+                probs.append(f"flag {f['name']!r} index {f['index']} collides with a hub-wide flag "
                              f"(same global bit) — pick a different index.")
         if probs:
             self._show_problems(fb.Verdict(fb.ERROR, "Flag collision"), [fb.Problem(fb.ERROR, p) for p in probs])
@@ -6527,7 +6527,7 @@ class Workspace(QMainWindow):
             return
         words = self._protected_hub_words()
         if words:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit journey flags"), [fb.Problem(fb.ERROR, words)])
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't edit the hub's shared flags"), [fb.Problem(fb.ERROR, words)])
             return
         from .. import journey as J
         try:
@@ -6537,17 +6537,17 @@ class Workspace(QMainWindow):
                                 [fb.Problem(fb.ERROR, str(e))])
             return
         floor, reserved = J.shared_flag_reservation(manifest)        # above all campaign windows + clear of campaign flags
-        new = self._edit_shared_flags("Shared flags — journey (whole game)", list(manifest.flags or []),
+        new = self._edit_shared_flags("Shared flags — hub (every story)", list(manifest.flags or []),
                                       floor=floor, reserved=reserved)
         if new is None:
             return
         try:
             manifest.flags = C.validate_shared_flags(new)            # safe band + within-tier unique
         except (C.CampaignError, ValueError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save journey flags"), [fb.Problem(fb.ERROR, str(e))])
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save the hub's shared flags"), [fb.Problem(fb.ERROR, str(e))])
             return
         flag_errs = [e for e in J.lint_manifest(manifest, deep=False)[0]    # the FULL cross-tier collision lint
-                     if "shared-flag index" in e or "journey-global flag" in e]
+                     if "shared-flag index" in e or "hub-wide flag" in e]
         if flag_errs:
             self._show_problems(fb.Verdict(fb.ERROR, "Flag collision"), [fb.Problem(fb.ERROR, e) for e in flag_errs])
             return
@@ -6558,10 +6558,10 @@ class Workspace(QMainWindow):
                 Path(self.journey_root).read_text(encoding="utf-8"), manifest.flags))
             self.manifest = J.load_journeys(self.journey_root)   # refresh in-session manifest -> picker/lint see them
         except (C.CampaignError, ValueError, J.JourneyError, OSError) as e:
-            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save journey flags"),
+            self._show_problems(fb.Verdict(fb.ERROR, "Couldn't save the hub's shared flags"),
                                 [fb.Problem(fb.ERROR, str(e))])
             return
-        self.statusBar().showMessage(f"saved {len(manifest.flags)} journey-global flag(s) to {Path(self.journey_root).name}")
+        self.statusBar().showMessage(f"saved {len(manifest.flags)} shared flag(s) to {Path(self.journey_root).name}")
 
     def on_add_existing_field(self):
         """Add existing field… (the campaign root's right-click, Ctrl-K): pick a field.toml you already made and
@@ -6928,6 +6928,7 @@ class Workspace(QMainWindow):
         parent = self.tree
         if self.journey_name:
             jr = self._mk("journey", self.journey_name, "@journey")
+            jr.setToolTip(0, _KIND_HELP["jset"])
             jr.setForeground(0, QBrush(QColor(self._derived("accent_text"))))   # a name: the text rung
             self.tree.addTopLevelItem(jr)
             jr.setExpanded(True)
@@ -7480,7 +7481,7 @@ class Workspace(QMainWindow):
         if p and p[0] == "battle":
             self._content_crumbs.append(bc.Crumb(bc.BATTLE, p[1], p[2]))
         self.crumb.set(self._content_crumbs)
-        self._content_chip = self._chip_for_kind(p[0]) if p else None
+        self._content_chip = self._chip_for_kind("jset" if p[2] == "@journey" else p[0]) if p else None   # that row is the hub
         self._set_chip(self._content_chip)
         self._inspect(item, p, field)
         if field and getattr(self, "map", None) is not None:
@@ -7543,10 +7544,10 @@ class Workspace(QMainWindow):
             return "<br>".join(self._inspect_build(kind, key, None))
         if kind == "jcampaign":
             return "<br>".join([self._muted("the campaign that is the hub: whoever is in one of its rooms is home"
-                                            if key == self.manifest.hub_campaign else "a member campaign of this journey"),
+                                            if key == self.manifest.hub_campaign else "a member campaign of this story"),
                                 self._muted("double-click (or Enter) to open it for editing")])
         if kind == "jbare":
-            return self._muted("a bare single-field journey — the hub warps straight to this field")
+            return self._muted("a room that is installed already — the hub warps straight to it")
         if kind == "jhubroom":
             return "<br>".join([f"field id: {_esc(str(self.manifest.hub.get('id', '?')))}",
                                 "the room where the player picks a story",
@@ -7554,7 +7555,7 @@ class Workspace(QMainWindow):
                                 self._muted("double-click (or Enter) opens it too")])
         from .homedialog import OFFERS
         what, n = self._home_offer(), len(self.manifest.journeys)
-        return "<br>".join([f"{n} {'journey' if n == 1 else 'journeys'}",
+        return "<br>".join([f"{n} {'story' if n == 1 else 'stories'}",
                             *([self._link("hubroom", self._hub_room_words())] if self.manifest.hub_room is not None else []),
                             *([self._link("makehome", OFFERS[what][0])] if what else []),
                             self._muted("Check says whether their rooms, flags and ids fit together")])
@@ -7571,7 +7572,7 @@ class Workspace(QMainWindow):
     def _set_chip(self, mode):
         """Drive the breadcrumb's left chip from a mode name (battle = warn-coloured to read as off-spine)."""
         self._chip_mode = mode                     # remembered so a live theme switch can re-tint the chip
-        chips = {"hub": ("HUB", "accent"), "journey": ("JOURNEY", "accent"), "campaign": ("CAMPAIGN", "accent"),
+        chips = {"hub": ("HUB", "accent"), "journey": ("STORY", "accent"), "campaign": ("CAMPAIGN", "accent"),
                  "field": ("FIELD", "accent"), "battle": ("BATTLE", "warn"),
                  "save": ("SAVE", "accent"), "build": ("BUILD", "accent"), "model": ("MODEL", "accent")}
         spec = chips.get(mode)
@@ -8463,8 +8464,8 @@ class Workspace(QMainWindow):
             ("New Field…", "command", self.on_new_field),
             ("Trace a photo…", "command", lambda: self.tabs.setCurrentWidget(self.trace_doc)),
             ("New Campaign…", "command", self.on_new_campaign),
-            ("New Journey…", "command", self.on_new_journey),
-            ("Open Journey…", "command", self.on_open_journey),
+            ("New Hub…", "command", self.on_new_journey),
+            ("Open Hub…", "command", self.on_open_journey),
             ("Open Campaign…", "command", self.on_open_campaign),
             ("Open Field…", "command", self.on_open_field),
             ("Open Save…", "command", self._open_save),
@@ -8533,7 +8534,7 @@ class Workspace(QMainWindow):
             from .homedialog import OFFERS
             cmds.insert(2, (OFFERS["rooms"][0], "command", self.on_more_hub_rooms))
         if self.manifest is not None:
-            cmds.insert(2, ("Add journey to hub…", "command", self.on_add_journey_row))
+            cmds.insert(2, ("Add story to hub…", "command", self.on_add_journey_row))
             if any(j.campaigns for j in self.manifest.journeys):
                 cmds.insert(3, ("Add region to arc…", "command", self.on_add_region_to_arc))
                 cmds.insert(4, ("Fill entry from forks…", "command", self.on_reconcile_journey))
@@ -10738,7 +10739,7 @@ class Workspace(QMainWindow):
         if p and p[0] == "jset" and self._loose_hub is not None:   # the hub above its room
             return [("Open the hub", self._open_hub_of_room)]
         if p and p[0] in ("jset", "journey") and self.manifest is not None:
-            acts = [("Add journey…", self.on_add_journey_row)]   # the hub root: add a menu row (selector builder)
+            acts = [("Add story…", self.on_add_journey_row)]   # the hub root: add a menu row (selector builder)
             if p[0] == "jset":                                   # the hub ROOT: edit journey-GLOBAL shared flags
                 acts.append(("Shared flags…", self.on_journey_shared_flags))
                 from .homedialog import OFFERS
@@ -10763,7 +10764,7 @@ class Workspace(QMainWindow):
                 acts += [(f"{label}\tAlt+{label.split()[1].capitalize()}", lambda s=step, j=jid: self.on_move_story(j, s))
                          for label, step in _MOVES
                          if self.manifest.hub and _moved([x.id for x in self.manifest.journeys], jid, step)]
-                acts.append((f"Remove journey '{jid}'\tDel", lambda j=jid: self.on_remove_journey_row(j)))
+                acts.append((f"Remove story '{jid}'\tDel", lambda j=jid: self.on_remove_journey_row(j)))
             return acts
         if p and p[0] == "campaign" and self.plan is not None and self.campaign_path is not None:
             return [("Add field…", self.on_add_field),      # the campaign root: scaffold a new member
@@ -12552,7 +12553,7 @@ class Workspace(QMainWindow):
         'About this…' link. Fields/campaigns/journeys map by kind; an object/group maps by its section name
         (via the concept registry's alias/substring resolve, so gateway/encounter/prop/save-point land)."""
         if kind in ("field", "campaign", "journey"):
-            return concepts.get(kind)
+            return concepts.get("world-hub" if key == "@journey" else kind)       # the row above an open campaign is its hub
         if kind == "battle":
             return concepts.get("encounter")               # how a room starts one
         if kind in ("object", "group") and key:
@@ -12722,7 +12723,7 @@ class Workspace(QMainWindow):
         """The journeys of a hub in a sentence, by name as long as they are few."""
         names = [j.name or j.id for j in manifest.journeys]
         if not 0 < len(names) <= 3:
-            return f"{len(names)} journeys"
+            return f"{len(names)} stories"
         return " and ".join(filter(None, (", ".join(f"<b>{_esc(n)}</b>" for n in names[:-1]), f"<b>{_esc(names[-1])}</b>")))
 
     def _inspect_build(self, kind, key, field):
@@ -12758,12 +12759,13 @@ class Workspace(QMainWindow):
                     self._muted("double-click opens it too")]
         if kind == "journey":
             back = (self.manifest is not None) or (self._journey_label_path is not None)
-            lines = ["a playable arc (see the Journeys page in the docs)"]
             j = None
             if self.manifest is not None and key and ":" in key:     # a specific [[journey]] row (not the hub root)
                 j = next((x for x in self.manifest.journeys if x.id == key.split(":", 1)[1]), None)
+            lines = ["the hub that this campaign belongs to" if j is None else
+                     "a story the player can start (see the page Hub and stories in the docs)"]
             if j is not None:
-                lines.append(self._muted("single-field journey" if j.is_bare
+                lines.append(self._muted("a room that is installed already" if j.is_bare
                                          else f"{len(j.campaigns)}-campaign arc"))
                 from ..journeystart import describe, describe_card
                 starts = describe(j.start) if j.card is None else describe_card(j.card)
@@ -12777,7 +12779,7 @@ class Workspace(QMainWindow):
                 lines.append(self._link(f"jseed:{j.id}", self._start_words(j)) + self._muted(" · ")
                              + self._link(f"jtuning:{j.id}", "Set tuning…"))
             else:
-                lines.append(self._muted("double-click to open the whole journey" if back
+                lines.append(self._muted("double-click to open the whole hub" if back
                                          else "authoring is the overworld / World-Hub lane"))
             return lines
         if kind == "group" and field:
@@ -13234,7 +13236,7 @@ class Workspace(QMainWindow):
         self.deploy_btn.setToolTip(
             f"Save everything, then Build / Deploy {Path(t).name} exactly as the Build & Deploy tab is "
             f"configured (F9). Output streams below." if t
-            else "Open a field / campaign / journey / battle first (F9)")
+            else "Open a field / campaign / hub / battle first (F9)")
         self._refresh_spine()                          # the same state changes drive the cohesion spine
 
     def _next_actions(self):
@@ -13308,7 +13310,7 @@ class Workspace(QMainWindow):
             camp = self.plan if self.plan is not None and t == str(self.campaign_path) else None
             if hub is not None and self._journey_errors:   # its check runs on open: Problems has the rows
                 n = self._journey_errors
-                return (f"This journey has {n} problem{'s' if n != 1 else ''} — look at "
+                return (f"This hub has {n} problem{'s' if n != 1 else ''} — look at "
                         f"{'them' if n != 1 else 'it'} before you deploy.", [])
             if (hub is not None and not hub.journeys) or (camp is not None and not camp.members):
                 return ("", [])                         # nothing in it to deploy yet
@@ -13321,7 +13323,7 @@ class Workspace(QMainWindow):
                         f"deploy.", [("Show me", lambda: self.tree.setCurrentItem(row), False)] if row is not None else [])
             kind = getattr(bd, "kind", "field")
             if kind == "journey":                       # its Deploy starts on the preview: the tab has the choice
-                return ("Your journey is ready — put it in your game from Build & Deploy.",
+                return ("Your hub is ready — put it in your game from Build & Deploy.",
                         [("Open Build & Deploy", lambda: self.tabs.setCurrentWidget(self.build_deploy), False)])
             if self._loose_hub is not None and not (getattr(bd, "hub_target", None) or {}).get("folder"):
                 return ("Your game does not have this hub yet — open it and deploy that: its stories come with it.",
@@ -13428,7 +13430,7 @@ class Workspace(QMainWindow):
         the stream lands in Output and the verdict in Problems, whatever tab you're on."""
         t = self._deploy_target()
         if not t:
-            self.statusBar().showMessage("Nothing to deploy — open a field / campaign / journey / battle "
+            self.statusBar().showMessage("Nothing to deploy — open a field / campaign / hub / battle "
                                          "first.", 5000)
             return
         if self._job_running():                    # said BEFORE any save or confirm -- the job would refuse
@@ -13709,7 +13711,7 @@ class Workspace(QMainWindow):
         if data.get("music"):
             bits.append(seg("music", "BGM"))
         if data.get("journey_menu"):
-            bits.append(seg("journey_menu", "journey menu"))
+            bits.append(seg("journey_menu", "story menu"))
         # no "contents:" lead-in -- this sits under the Inspector's CONTENTS section header; the muted
         # separators keep the LINE quiet while each tally carries the link tier
         return self._muted(", ").join(bits) if bits else self._muted("empty")
@@ -14352,7 +14354,7 @@ class Workspace(QMainWindow):
             blocks, out = forms.all_blocks(data), []
             for k, b in enumerate(blocks):
                 which = b.get("journeys")
-                which = ", ".join(map(str, which)) if isinstance(which, list) and which else "every journey of the journeys.toml"
+                which = ", ".join(map(str, which)) if isinstance(which, list) and which else "every story of the journeys.toml"
                 which += " and the original game" if b.get("original_game") is True else ""
                 out.append(f"{f'menu #{k} ' if len(blocks) > 1 else ''}offers {_esc(which)}")
                 out += [self._muted(f"{_esc(n)}: {_esc(_snip(v))}") for n, v in b.items() if n not in ("journeys", "original_game")]
@@ -15288,7 +15290,7 @@ class Workspace(QMainWindow):
         self._show_problems(v, [fb.Problem(fb.ERROR, anchor.text)] if anchor else [])
         if anchor:
             self._attach_anchor_jump(anchor.text)
-        # a REAL deploy only: a dry-run subject ("Journey deploy playbook (dry-run)") contains "deploy" but
+        # a REAL deploy only: a dry-run subject ("The steps of the deploy (dry-run)") contains "deploy" but
         # writes nothing to the game, so it must not fake a just-deployed state nor latch the first-run marker.
         is_deploy = getattr(self, "_job_is_deploy", None)   # set by run_job; None -> judged from the subject
         if is_deploy is None:
@@ -16907,7 +16909,7 @@ def _smoke(win):
     plabels = [e[0] for e in win._command_index()]
     assert {"New Field…", "New Campaign…", "Add field to campaign…"} <= set(plabels), plabels
     _newcamp_members = len(win.plan.members)               # captured for the summary (journey mode clears win.plan)
-    # New Journey -- BARE = a COMPLETE ready file (hub warps to one field); MULTI = hub + journey with the
+    # New Hub -- BARE = a COMPLETE ready file (hub warps to one field); MULTI = hub + journey with the
     # entry/links/seed left to fill in. Both open into journey mode; the dialog's choices become real values.
     jbare = win._new_journey("My Hub", d / "jnew", kind="bare", hub_id=4600, entry=4100)
     assert jbare.exists() and win.manifest is not None and win.journey_name == "My_Hub"  # hub name -> EVT/FBG token
@@ -16990,7 +16992,7 @@ def _smoke(win):
     # an empty selector hub is a WARNING (a fill-me-in scaffold), NOT a red error (the original UX complaint)
     from .. import journey as _Jh
     _he, _hw = _Jh.lint_manifest(win.manifest)
-    assert _he == [] and any("add a journey" in w for w in _hw), (_he, _hw)
+    assert _he == [] and any("add a story" in w for w in _hw), (_he, _hw)
     assert win.on_add_journey_row.__self__ is win                          # the action exists
     for _fid in (4100, 4501):                             # the fields its rows start in: made here, so nothing to report
         (d / "jhub" / f"F{_fid}.field.toml").write_text(f"[field]\nid = {_fid}\n", encoding="utf-8")
@@ -17014,11 +17016,11 @@ def _smoke(win):
     win.on_remove_journey_row("nope")                                    # says why in Problems, and changes nothing
     assert [j.id for j in win.manifest.journeys] == ["dali", "treno"]
     win._confirm = _asked
-    # 'Add journey…' on the hub root + 'Remove journey' on a journey row (context menu) + the palette
-    assert any(lbl == "Add journey…" for lbl, _ in win._context_actions(win.tree.topLevelItem(0)))
+    # 'Add story…' on the hub root + 'Remove story' on a journey row (context menu) + the palette
+    assert any(lbl == "Add story…" for lbl, _ in win._context_actions(win.tree.topLevelItem(0)))
     assert win._payload(win.tree.topLevelItem(0).child(0))[0] == "jhubroom", "the hub's own room comes before its stories"
     _jrow = win.tree.topLevelItem(0).child(1)                            # the first [[journey]] node
-    assert any(lbl.startswith("Remove journey") for lbl, _ in win._context_actions(_jrow)), win._payload(_jrow)
+    assert any(lbl.startswith("Remove story") for lbl, _ in win._context_actions(_jrow)), win._payload(_jrow)
     assert any(lbl == "Set base party / seed…" for lbl, _ in win._context_actions(_jrow)), "seed action offered"
     # Set base party / seed: upsert [journey.seed], round-trips; a single-field journey takes it too; Inspector +
     # clear work
@@ -17072,17 +17074,17 @@ def _smoke(win):
     assert any("tuning: 1 player-CSV row" in s for s in win._inspect_build("journey", "@journey:dali", None))
     assert win._apply_journey_tuning("dali", {}) is True                 # empty clears every [[journey.tuning.*]]
     assert next(j for j in win.manifest.journeys if j.id == "dali").tuning == {}
-    assert "Add journey to hub…" in [e[0] for e in win._command_index()]
+    assert "Add story to hub…" in [e[0] for e in win._command_index()]
     try:                                                   # clobber guard: an existing manifest is refused
         win._new_journey("Again", d / "jnew")
         assert False, "an existing journeys.toml should be refused"
     except ValueError:
         pass
-    assert "New Journey…" in [e[0] for e in win._command_index()]
+    assert "New Hub…" in [e[0] for e in win._command_index()]
     # the toolbar folds New/Open into 3 hierarchy DROPDOWNS (Field / Campaign / Journey), each with both actions
     for btn, want in ((win._field_btn, ("New Field", "Open Field")),
                       (win._campaign_btn, ("New Campaign", "Open Campaign")),
-                      (win._journey_btn, ("New Journey", "Open Journey"))):
+                      (win._journey_btn, ("New Hub", "Open Hub"))):
         acts = [a.text() for a in btn.menu().actions()]
         assert all(any(lbl in a for a in acts) for lbl in want), (btn.text(), acts)
 
@@ -17141,12 +17143,12 @@ def _smoke(win):
     assert not jroot.icon(0).isNull() and not jnode.icon(0).isNull(), "hub + journey rows carry type icons"
     assert (jroot.icon(0).pixmap(QSize(16, 16)).toImage()
             != jnode.icon(0).pixmap(QSize(16, 16)).toImage()), "the hub + journey type icons are distinct"
-    assert "Hub" in jroot.toolTip(0) and "Journey" in jnode.toolTip(0) and "Campaign" in cnode.toolTip(0)
+    assert "Hub" in jroot.toolTip(0) and "Story" in jnode.toolTip(0) and "Campaign" in cnode.toolTip(0)
     # the CHIP names the SELECTED row's type (not just the open document), and the breadcrumb deepens to it
     win.tree.setCurrentItem(jroot)
     assert win.crumb._chip.text() == "HUB", win.crumb._chip.text()
     win.tree.setCurrentItem(jnode)
-    assert win.crumb._chip.text() == "JOURNEY"
+    assert win.crumb._chip.text() == "STORY"
     win.tree.setCurrentItem(cnode)
     assert win.crumb._chip.text() == "CAMPAIGN"
     assert [c.label for c in win._content_crumbs] == ["Test Hub", "Alpha Arc", "camp1"], \
@@ -17156,10 +17158,10 @@ def _smoke(win):
     ov = [w for w in win.doc_host.findChildren(QPlainTextEdit) if w.isReadOnly()]
     assert any("Alpha Arc" in w.toPlainText() and "5000" in w.toPlainText() for w in ov), "overview renders the plan"
     # REGRESSION (nested-layout leak): the overview's action buttons live in a NESTED QHBoxLayout (addLayout),
-    # so _clear_doc must delete THOSE widgets too -- else 'Add journey…' etc. leak into the next panel (the
+    # so _clear_doc must delete THOSE widgets too -- else 'Add story…' etc. leak into the next panel (the
     # Script / marker / gateway leak the user hit). Capture them while the overview is up...
     from PySide6.QtCore import QEvent
-    _JLABELS = {"Add journey…", "Add region to arc…", "Fill entry from forks"}
+    _JLABELS = {"Add story…", "Add region to arc…", "Fill entry from forks"}
     _jbuttons = [b for b in win.doc_host.findChildren(QPushButton) if b.text() in _JLABELS]
     assert _jbuttons, "overview shows its journey-action buttons"
     win.on_check()                                         # Check lints the manifest -> Problems (no crash)
@@ -17181,7 +17183,7 @@ def _smoke(win):
     assert win.plan is None and win.manifest is not None, "back to the journey overview"
     # opening a plain field afterwards drops the journey context
     assert win.open_field(af) and win.manifest is None, "a standalone field leaves journey mode"
-    assert "Open Journey…" in [e[0] for e in win._command_index()]
+    assert "Open Hub…" in [e[0] for e in win._command_index()]
     # A HUB THAT IS A ROOM: its row opens the room, which stands under its hub, has the menu among its rows, and leads back
     (d / "htest" / "Home").mkdir(parents=True, exist_ok=True)
     (d / "htest" / "Home" / "home.field.toml").write_text(

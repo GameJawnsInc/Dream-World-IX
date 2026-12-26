@@ -409,7 +409,7 @@ class StampDiff:
             return dict.fromkeys((a, b) for _nm, a, b in moves)
         return [*((f"its story has the number {b} in a save now, and had {a}",
                    "the hub would look for the player's place in it where another story's is") for a, b in each(self.moved_story)),
-                *((f"its story has the id {b!r} in the journeys file now, and had {a!r}",
+                *((f"its story has the id {b!r} in the journeys.toml now, and had {a!r}",
                    f'the hub knows the player\'s place by it. Write id = "{a}" into its row') for a, b in each(self.other_story))]
 
     def render(self) -> str:
@@ -425,7 +425,7 @@ class StampDiff:
         L = [f"{n} of {self.total} members changed since the last build:"]
         if self.context_changed:
             L.append(f"    (build context {self.context_changed[0]} -> {self.context_changed[1]}: the "
-                     f"journey assigns its own flag windows and text blocks, so the moves below are that "
+                     f"hub assigns its own flag windows and text blocks, so the moves below are that "
                      f"assignment, not drift. Saves are NOT interchangeable between the two.)")
         for nm in self.added:
             L.append(f"    + {nm} (new)")

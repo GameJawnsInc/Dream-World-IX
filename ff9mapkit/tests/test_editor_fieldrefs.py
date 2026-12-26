@@ -171,7 +171,7 @@ def test_everything_with_a_place_is_on_the_map():
 def test_a_hubs_menu_in_a_zone_is_on_the_map():
     zone = [[0, 0], [100, 0], [100, 100], [0, 100]]
     (m,) = fr.sketch({"journey_menu": {"zone": zone, "trigger": "walk"}})
-    assert (m.key, m.kind, m.label, len(m.poly)) == ("journey_menu", "choice", "journey menu", 4)
+    assert (m.key, m.kind, m.label, len(m.poly)) == ("journey_menu", "choice", "story menu", 4)
     assert fr.sketch({"journey_menu": {"npc": "Mog"}}) == []
 
 

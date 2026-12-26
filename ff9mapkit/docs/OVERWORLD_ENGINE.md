@@ -92,7 +92,7 @@ command lines here are the expert route, and the only route for the verbs withou
   (60 cases) on `Byte[29]` → ScenarioCounter → `Field(dest)` (0x2B). **So the destination is the func's `Byte[39]`
   (== the switch case); the tile's IDALL area is only designer-correlated, NOT the dispatch key.** Interaction is the
   standard action-button `!` prompt, not a tread warp. `ff9mapkit world-locate` decodes the whole chain
-  (cell tags → case → field, with navipos landmark naming); journeys re-point via `worldmap_inject`/`field_remap`. **⚠ 13 DISPATCHERS:** the disc-1 overworld runs one of `EVT_WORLD_WORLD00..12`
+  (cell tags → case → field, with navipos landmark naming); stories re-point via `worldmap_inject`/`field_remap`. **⚠ 13 DISPATCHERS:** the disc-1 overworld runs one of `EVT_WORLD_WORLD00..12`
   (p0data7) picked by the world MapNo (9000-9012 = entry/story state) — a new entrance must be added to the WORLDxx
   actually loaded (see below).
 - **The game's own debug menu:** `WMBeeMenu` (the "Bee scene" = `WorldMapDebug`). Teleport buttons =
@@ -466,7 +466,7 @@ Engine patch: `memoria-patches/s22-debug-menu-f6.patch`. Proven in-game.
 > entrance works underneath, and `world-entrance` is the expert verb with every option exposed.
 
 Proven in-game. First authored overworld connectivity: a plain road cell (35,25, east of Dali) → custom `!` prompt → Confirm →
-entered the journey's forked Ice Cavern (**map 7000**, via the `s28 ForkSiblingField` redirect of the dispatcher's
+entered the story's forked Ice Cavern (**map 7000**, via the `s28 ForkSiblingField` redirect of the dispatcher's
 `Field(300)`). Recipe:
 
 1. **Pick the cell + destination.** `num = 0x8000|(cellZ<<8 & 0x3F00)|(cellX<<2 & 0xFC)|event` (6-bit z — the kit's `pack_cell_tag` refuses z ≥ 64). The debug-menu **Go** tab (overworld context) shows the live

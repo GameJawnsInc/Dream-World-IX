@@ -270,7 +270,7 @@ def test_a_file_that_fails_its_check_says_so_in_the_problems(win, root):
     _no_dialog(win)
     win.on_make_home()
     assert win.banner.text().startswith("Couldn't change the hub: the journeys.toml has to pass its check first")
-    assert any("journey id 'sky' is duplicated" in r for r in _problems(win))
+    assert any("story id 'sky' is duplicated" in r for r in _problems(win))
 
 
 def test_a_file_it_can_not_edit_safely_says_so_too(win, root, monkeypatch):
@@ -474,8 +474,8 @@ def test_the_hubs_name_when_it_has_none(win, root):
     assert win.open_journey(p) and win.journey_name == root.name
 
 
-@pytest.mark.parametrize("n, says", [(0, "0 journeys"), (1, "<b>A</b>"), (2, "<b>A</b> and <b>B</b>"),
-                                     (3, "<b>A</b>, <b>B</b> and <b>C &amp; D</b>"), (4, "4 journeys")])
+@pytest.mark.parametrize("n, says", [(0, "0 stories"), (1, "<b>A</b>"), (2, "<b>A</b> and <b>B</b>"),
+                                     (3, "<b>A</b>, <b>B</b> and <b>C &amp; D</b>"), (4, "4 stories")])
 def test_a_hub_says_its_stories_by_name_while_they_are_few(win, n, says):
     class J:
         def __init__(self, name):
@@ -503,11 +503,11 @@ def _type(win, **now):
 def test_the_menu_has_a_row_and_a_form(win, root):
     _a_room(win, root)
     assert win.open_field(root / ROOM)
-    assert '1 NPC' in win.insp_body.text() and '>journey menu</a>' in win.insp_body.text()
+    assert '1 NPC' in win.insp_body.text() and '>story menu</a>' in win.insp_body.text()
     _menu_row(win)
     assert win._save_ctx["mounted"] == {"npc": "Stiltzkin", "prompt": "", "stay": "", "journeys": "", "original_game": False}
     assert "asked by talking to" in win.insp_body.text() and ">Stiltzkin</a>" in win.insp_body.text()
-    assert "offers every journey of the journeys.toml" in win.insp_body.text()
+    assert "offers every story of the journeys.toml" in win.insp_body.text()
     _type(win, prompt="Where to,\nkupo?", journeys="sky")
     assert _read(root / ROOM)["journey_menu"] == {"npc": "Stiltzkin", "prompt": "Where to,\nkupo?", "journeys": ["sky"]}
     _type(win, original_game=True)
@@ -554,7 +554,7 @@ def test_renaming_who_opens_the_menu_keeps_it_open(win, root):
     assert win.open_field(root / ROOM)
     win._goto_row("Home", "npc:0")
     _pump()
-    assert "opens: " in win.insp_body.text() and ">Journey menu</a>" in win.insp_body.text()
+    assert "opens: " in win.insp_body.text() and ">Story menu</a>" in win.insp_body.text()
     _type(win, name="Mogryo")
     now = _read(root / ROOM)
     assert (now["npc"][0]["name"], now["journey_menu"]["npc"]) == ("Mogryo", "Mogryo")
@@ -566,7 +566,7 @@ def test_deleting_who_opens_the_menu_says_so_first(win, root, monkeypatch):
     asked = []
     monkeypatch.setattr(win, "_confirm", lambda title, text, *a, **kw: asked.append(text) or False)
     win._delete_object("Home", "npc", single=False, idx=0, label="NPC")
-    assert "1 other row names it and will be left naming nothing: Journey menu." in asked[0]
+    assert "1 other row names it and will be left naming nothing: Story menu." in asked[0]
 
 
 @pytest.mark.parametrize("menu", ["[journey_menu]", "[[journey_menu]]"])
@@ -578,7 +578,7 @@ def test_a_menu_that_nobody_opens_shows_it(win, root, menu):
     assert win.open_field(room) and win._problem_rows("Home") == []
     room.write_text(text.replace('npc = "Stiltzkin"', 'npc = "Nobody"').replace("[journey_menu]", menu), encoding="utf-8")
     assert win.open_field(room)
-    assert win._problem_rows("Home") == [("journey_menu", "Journey menu")]
+    assert win._problem_rows("Home") == [("journey_menu", "Story menu")]
     assert "goto:obj:Home:journey_menu" in win.insp_body.text()
     _menu_row(win)
     assert "no NPC named 'Nobody' in this field" in win.insp_body.text().replace("&#x27;", "'")
@@ -595,7 +595,7 @@ def test_several_menus_are_edited_in_the_file(win, root):
     _menu_row(win)
     said = [lb.text() for lb in win.doc_host.findChildren(QLabel)]
     assert any("2 [[journey_menu]] tables are in home.field.toml, and this form can show only one." in s for s in said), said
-    assert "menu #0 offers every journey of the journeys.toml" in win.insp_body.text() and "menu #1 offers sky" in win.insp_body.text()
+    assert "menu #0 offers every story of the journeys.toml" in win.insp_body.text() and "menu #1 offers sky" in win.insp_body.text()
     assert win._save_ctx is None or win._save_ctx.get("key") != "journey_menu"
 
 
@@ -605,7 +605,7 @@ def test_removing_the_menu_takes_only_it(win, root, monkeypatch):
     was = _read(root / ROOM)
     _menu_row(win)
     monkeypatch.setattr(win, "_confirm", lambda *a, **kw: True)
-    _press(win.editor_page, "Remove journey menu")
+    _press(win.editor_page, "Remove story menu")
     now = _read(root / ROOM)
     assert "journey_menu" not in now and {**now, "journey_menu": was["journey_menu"]} == was
     assert win._object_item("Home", "journey_menu") is None       # nor its row: only a hub has one

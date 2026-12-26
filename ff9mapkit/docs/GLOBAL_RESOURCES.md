@@ -9,8 +9,8 @@
 | Choice gate flags | 14744+ (single-field; `flags.AUTO_CHOICE_BASE`) | `content/choice.py` | single-field default (authored-flag skip); campaign → member `base+32..` | GLOB / save |
 | on_entry once-flags | 14784+ (single-field; `flags.AUTO_ONENTRY_BASE`) | `content/onentry.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
 | [ate] availability flag | 14824+ (single-field; `flags.AUTO_ATE_BASE`) | `content/ate.py` | single-field default (authored-flag skip); campaign → explicit `flag` required | GLOB / save |
-| Campaign flags | **8712–14663** (from `FIRST_SAFE_FLAG`), in blocks of 16, one or more per room | `campaign.py` (`free_flag_blocks`) | a number in the room's row (`[[field]] flags = N`), which the kit writes when it adds the room; lint-bounded. In older files, whose rows say none: `flag_base+i*K`, and a journey file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
-| Journey start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit: this save has been in a hub, or in the first room of a story whose card names no `start_flag` of its own | GLOB / save |
+| Campaign flags | **8712–14663** (from `FIRST_SAFE_FLAG`), in blocks of 16, one or more per room | `campaign.py` (`free_flag_blocks`) | a number in the room's row (`[[field]] flags = N`), which the kit writes when it adds the room; lint-bounded. In older files, whose rows say none: `flag_base+i*K`, and a story file gives each campaign a window of its own (`journey._flag_windows`) | GLOB / save |
+| Story start marker | bit 8608 (byte 1076) | `flags.py` (`JOURNEY_START_FLAG`) | one fixed bit: this save has been in a hub, or in the first room of a story whose card names no `start_flag` of its own | GLOB / save |
 | What a hub remembers of its stories | byte 1832 and, below it, 14 bytes for the hub and 14 per story (at most 52) | `home.py` (`Record`) | only in a `journeys.toml` with stories that have a card. Which 14 bytes are a story's: `save = N` in its row, and in older files the place of the row. No room of these stories may have a flag there | GLOB / save |
 | Choice mask scratch | byte 2040 (bits 16320+) | `content/region.py` (`MASK_SCRATCH_IDX`) | campaign-global | GLOB / save |
 | Field ids | 10–3100 real (locked) · 4000–9899 content, except 9000–9012 · 30000–32767 scratch | `pack.py` | per-mod hash block; `id_base+i` in campaign | static reg |
@@ -19,7 +19,7 @@
 | Songs | 0–136 real · 1000+ added by hand (`audio-import --new-song`) · a room's own (`[music] file`): its field id, or 10000 + the id for a real field's | `sound.py` (`room_song`, `MINT_ID_BASE`) | by the room; by hand the first free one in that mod folder | static reg: the game reads ONE list, that of the highest folder that has one, so a deploy writes every mod's songs into it |
 | Models (`[[mint]] id`) | 0–5511 real · 6000–32767 your own | `models/mint.py` (`MINT_BAND_START`) | by hand; the checks compare the numbers and names of all campaigns of a hub | static reg |
 | Text block (mesId) | default = the field's own id (a fork keeps its donor's block) | `build.py` (`default_text_block`) | per-field, auto-registered | static reg |
-| Text blocks of a journey's campaigns | the rooms' own ids; rooms of one campaign on one block share the lowest | `campaign.py` (`_own_text_blocks`) | assigned at build, whatever the rooms' files say | static reg |
+| Text blocks of a story's campaigns | the rooms' own ids; rooms of one campaign on one block share the lowest | `campaign.py` (`_own_text_blocks`) | assigned at build, whatever the rooms' files say | static reg |
 | TXID (per line) | 500+ | `content/text.py:23` | per-field, `base+i` | static reg |
 | Worldmap locations | 9000–9012 (engine-reserved) | `eventscan.py:27` | not allocatable | engine |
 | The ending | field id 16000 (engine-reserved: a warp to it plays the ending) | `pack.py` (`ENDING_ID`) | not allocatable | engine |
@@ -31,7 +31,7 @@ Band notes:
   8192–8367 are stock Mognet mailbox slot bytes, 8376–8511 the Mognet GIVE/READ lock tables, and
   8512–8711 the read-mail payload bytes (whole-byte-written at any real moogle) — so a kit flag
   there corrupts real letter state; 8712 (byte 1089) is the first clear bit. The one gap in that run,
-  bits 8592–8631, is the kit's own: the outpost word (8592–8607) and the journey start marker (8608).
+  bits 8592–8631, is the kit's own: the outpost word (8592–8607) and the story start marker (8608).
 - **Campaign flags:** each member has blocks of its own (within them cutscene `+0`, events `+1..+31`, choices from
   `+32`), so two members' auto-allocated once-flags can never share a bit; `lint_campaign` errors on any member
   block or explicit flag inside the Mognet band 8376–8711, on two rows with the same flags, and on a member block

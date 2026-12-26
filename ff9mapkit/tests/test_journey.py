@@ -143,7 +143,7 @@ to = { campaign = "c2", field = "ENTRY" }
     ('[[journey]]\nid = "x"\ncampaigns = ["c1"]\nentry = 4501\n', "multi-campaign entry must be"),
     ('[[journey]]\nid = "x"\nentry = { campaign = "c1", field = "A" }\n', "lists no 'campaigns'"),
     ('[[journey]]\nid = "x"\nentry = 4501\n[[journey.link]]\nfrom = { campaign = "c", field = "A" }\n'
-     'to = 5\n', "bare single-field journey can't have"),
+     'to = 5\n', "bare single-field story can't have"),
 ])
 def test_load_structural_errors(tmp_path, body, msg):
     p = _write_manifest(tmp_path, body)
@@ -154,7 +154,7 @@ def test_load_structural_errors(tmp_path, body, msg):
 def test_not_a_manifest(tmp_path):
     p = tmp_path / "x.toml"
     p.write_text("[something]\nelse = 1\n", encoding="utf-8")
-    with pytest.raises(journey.JourneyError, match="not a journeys manifest"):
+    with pytest.raises(journey.JourneyError, match="no journeys.toml"):
         journey.load_journeys(p)
 
 
@@ -408,7 +408,7 @@ def test_a_new_hub_and_the_rows_in_it(tmp_path):
     assert all(f.read_text(encoding="utf-8").isascii() for f in (p, m.hub_room)), "hand-edited files must be ASCII"
     # an empty hub (no rows) is a WARNING, not a hard error (a valid fill-me-in scaffold)
     eerr, ewarn = journey.lint_manifest(m)
-    assert eerr == [] and len(ewarn) == 1 and "add a journey" in ewarn[0], (eerr, ewarn)
+    assert eerr == [] and len(ewarn) == 1 and "add a story" in ewarn[0], (eerr, ewarn)
     # add two bare rows -> they parse, resolve, and lint clean
     p.write_text(p.read_text(encoding="utf-8") + "\n" + journey.render_journey_row("dali", "Dali", 4100, scenario=2600)
                  + "\n" + journey.render_journey_row("treno", "Treno", 4501), encoding="utf-8")
@@ -474,7 +474,7 @@ def test_tuning_a_row_puts_the_tables_under_it():
     more = journey.set_journey_tuning(said, "a", {**tuning, "leveling": [{"level": 1, "exp": 10}]})
     assert "# faster spells\n[[journey.tuning.character]]" in more and "exp = 10\n\n# [[journey.link]]" in more
     assert _says(journey.set_journey_tuning(said, "a", {})) == _says(_KEPT), "with nothing to be about, the comment goes too"
-    with pytest.raises(journey.JourneyError, match="no journey 'b' to tune"):
+    with pytest.raises(journey.JourneyError, match="no story 'b' to tune"):
         journey.set_journey_tuning(_KEPT, "b", {})
 
 
@@ -507,7 +507,7 @@ def test_set_journey_seed_upserts_and_removes(tmp_path):
     m = journey.load_journeys(p)
     ja = next(j for j in m.journeys if j.id == "a")
     assert ja.seed.scenario == 2600 and ja.seed.party == ["Zidane", "Vivi"]
-    assert [j.id for j in m.journeys] == ["a", "z"], "the other journey survived"
+    assert [j.id for j in m.journeys] == ["a", "z"], "the other story survived"
     # REPLACE (a single seed table, new values)
     t2 = journey.set_journey_seed(t, "a", scenario=2700, party=["Zidane", "Vivi", "Dagger"])
     assert t2.count("[journey.seed]") == 1
@@ -677,7 +677,7 @@ campaigns = ["evil_forest", "ice_cavern"]
 entry = { campaign = "evli_forest", field = "EVF_START" }
 """)
     errors, _ = journey.lint_manifest(journey.load_journeys(p))
-    assert any("entry campaign 'evli_forest' is not in this journey's campaigns" in e for e in errors)
+    assert any("entry campaign 'evli_forest' is not in this story's campaigns" in e for e in errors)
 
 
 def test_resolve_journey_entry_campaign_typo_raises_journey_error(tmp_path):
@@ -1230,7 +1230,7 @@ def test_lint_bare_journey_tuning_warns(tmp_path):
     p = _new_hub(tmp_path, journey.render_journey_row("a", "A", 4100)
                  + '\n[[journey.tuning.character]]\ncharacter = "Vivi"\nmagic = 50\n')
     _e, warn = journey.lint_manifest(journey.load_journeys(p))
-    assert any("BARE single-field journey" in w and "[journey.tuning]" in w for w in warn), warn
+    assert any("BARE single-field story" in w and "[journey.tuning]" in w for w in warn), warn
 
 
 def test_render_journey_tuning():
@@ -1329,7 +1329,7 @@ to = { campaign = "cb", field = "B1" }
 """)
     book = journey.render_deploy_playbook(journey.load_journeys(p))
     assert "--apply`" in book                                        # the one-shot is advertised
-    assert "starting state (story, flags, party) is set by the hub's menu" in book
+    assert "starting state (story point, flags, party) is set by the hub's menu" in book
     assert "--apply --newgame entry   # New Game -> STRAIGHT into the opening" in book
     assert "ff9mapkit newgame 6000" not in book                      # a hand-made override would skip the start
     assert "with --apply also" not in book                           # no New Game files in this one
@@ -1337,7 +1337,7 @@ to = { campaign = "cb", field = "B1" }
     p.write_text(p.read_text(encoding="utf-8").replace("scenario = 1600", 'inventory = [["Potion", 5]]')
                  .replace('party = ["Zidane", "Vivi"]\n', ""), encoding="utf-8", newline="\n")
     book = journey.render_deploy_playbook(journey.load_journeys(p))
-    assert "# with --apply also: start_inventory" in book and "leave out the journey's New Game items" in book
+    assert "# with --apply also: start_inventory" in book and "leave out the stories' New Game items" in book
     assert "ff9mapkit newgame 6000" in book and "set by the hub's menu" not in book
 
 
@@ -1641,14 +1641,14 @@ def test_journey_global_flags_round_trip_and_lint(tmp_path):
     m = journey.load_journeys(jp)
     assert m.flags == [{"name": "met_quina", "index": 12000}]
     assert journey.manifest_flag_names(m) == {"met_quina": 12000}                # the cross-campaign propagation map
-    assert not any("journey-global" in e for e in journey.lint_manifest(m, deep=False)[0])   # 12000 is above the window
+    assert not any("hub-wide" in e for e in journey.lint_manifest(m, deep=False)[0])   # 12000 is above the window
     # below the campaign's flag window (its members occupy from FIRST_SAFE_FLAG) -> rejected
     m.flags = [{"name": "x", "index": FIRST_SAFE_FLAG + 1}]
-    assert any("journey-global" in e and "campaign's flag window" in e for e in journey.lint_manifest(m, deep=False)[0])
+    assert any("hub-wide" in e and "campaign's flag window" in e for e in journey.lint_manifest(m, deep=False)[0])
     m.flags = [{"name": "a", "index": 100}]                                      # out of the safe band
-    assert any("journey-global" in e and "safe band" in e for e in journey.lint_manifest(m, deep=False)[0])
+    assert any("hub-wide" in e and "safe band" in e for e in journey.lint_manifest(m, deep=False)[0])
     m.flags = [{"name": "a", "index": 12000}, {"name": "b", "index": 12000}]     # duplicate index
-    assert any("journey-global" in e and "used by two" in e for e in journey.lint_manifest(m, deep=False)[0])
+    assert any("hub-wide" in e and "used by two" in e for e in journey.lint_manifest(m, deep=False)[0])
 
 
 def test_lint_manifest_deep_resolves_journey_global_gate(tmp_path):

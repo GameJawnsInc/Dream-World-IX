@@ -26,7 +26,7 @@ music and saves) and mixes them in one mod. Some of what it's for:
 - Story flags that change who appears, which doors open and what each scene says
 - A screenplay written as data, read and reviewed in the Workspace, and checked before you build
 - Point New Game at your opening room and share the whole campaign as one zip
-- Several campaigns joined into a journey, picked from a hub at New Game
+- Several campaigns joined into a story, picked from a hub at New Game
 
 **Create active and lively scenes**
 - NPCs with custom behavior trees: patrols, chases, daily routines

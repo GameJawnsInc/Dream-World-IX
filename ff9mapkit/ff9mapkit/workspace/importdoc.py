@@ -643,7 +643,7 @@ class ImportDoc(QWidget):
                               "camera, walkmesh and background by default, full repaintable scenes if ticked. For "
                               "browsing only; to play an area, use Fork a region.")
         lbl.setToolTip("The archive's fields are not forks: nothing is wired together or deployable. Fork a region "
-                       "(or New Journey ▸ Multi-campaign arc ▸ Pick FF9 regions…) forks real fields and wires their "
+                       "(or New Hub ▸ One story ▸ Pick FF9 regions…) forks real fields and wires their "
                        "doors into one campaign you can deploy.")
         v.addWidget(lbl)
         row = QHBoxLayout()

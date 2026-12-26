@@ -44,9 +44,9 @@ the terminal.
 | 02 | [The dev loop](02-dev-loop.md) | Moved — now C3 above | |
 | 03 | [Original-art field](03-original-art-field.md) | A from-scratch field with your own painted background | an image editor |
 | 04 | [Fork a region into a campaign](04-campaign.md) | *Command line.* Fork a connected slice of FF9 into one mod. In the Workspace, see 07 | UnityPy |
-| 05 | [Assemble a journey](05-journey.md) | *Command line.* Put a campaign into a hub, the room that stories start from and lead back to. In the Workspace, see S8 | a campaign from 04 |
+| 05 | [Put a campaign into a hub](05-journey.md) | *Command line.* Put a campaign into a hub, the room that stories start from and lead back to. In the Workspace, see S8 | a campaign from 04 |
 | 06 | [One field in the Workspace](06-gui-field.md) | Moved — now S1 + S2 above | |
-| 07 | [Fork FF9 in the Workspace](07-gui-journey.md) | Fork a multi-arc slice of the game into campaigns and a journey, edit a line, deploy | the engine bundle |
+| 07 | [Fork FF9 in the Workspace](07-gui-journey.md) | Fork a multi-arc slice of the game into campaigns and a story, edit a line, deploy | the engine bundle |
 | 08 | [Dialogue choices & a cutscene](08-dialogue-cutscene.md) | A branching choice menu + a scripted actor scene | a field from S1 or 03 |
 | 09 | [Custom battle background](09-battle-background.md) | Fork a 3D battle map, retexture/reshape it, fight in it | Blender |
 | 10 | [Edit a character model](10-custom-model.md) | Round-trip a model through Blender (mesh + textures) in Assets ▸ Models | Blender 4.2+ |

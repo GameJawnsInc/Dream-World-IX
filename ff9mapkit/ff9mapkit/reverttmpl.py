@@ -298,7 +298,7 @@ def _back(p, label):
 _SCENE={scene_kept!r}
 shutil.rmtree(live.fieldmap_dir({fbg!r}), ignore_errors=True)
 if _SCENE is not None and (BK/_SCENE).is_dir(): shutil.copytree(BK/_SCENE, live.fieldmap_dir({fbg!r}), dirs_exist_ok=True)
-elif _SCENE is not None: print(f"  !! {{BK/_SCENE}} is gone, so the room has no picture: deploy its campaign or journey again")
+elif _SCENE is not None: print(f"  !! {{BK/_SCENE}} is gone, so the room has no picture: deploy its campaign or hub again")
 mc=live.mapconfig_path({evt_name!r})
 _back(mc, {evt_name + ".mapconfig"!r})
 _back(live.eventanimation_path({evt_name!r}), {evt_name + ".eventanimation"!r})
@@ -318,7 +318,7 @@ for L in LANGS:
 _folder_lock.close()   # last live-folder write done -- the ledger below lives OUTSIDE the mod folder
 _there=next((ln.split() for ln in _dpkeep if ln.split()[:2]==["FieldScene", {fid_str!r}]), None)   # the folder had the room before: it has it again
 if _there and not live.eb_path("us",f"EVT_{{_there[4]}}.eb.bytes").exists():      # an older undo took its files out and left the line
-    print(f"  !! {{_there[4]}} is registered in {{live.root.name}}, but its script is not there: deploy its campaign or journey again")
+    print(f"  !! {{_there[4]}} is registered in {{live.root.name}}, but its script is not there: deploy its campaign or hub again")
 # Ledger: this id is now deliberately UNregistered, so `doctor` won't cry "lost registration" over it. Note a
 # deploy runs the prior revert as its PRELUDE, so most 'retired' rows are immediately followed by a 'deployed'
 # row -- last-event-wins makes that read correctly. This call only helps NEWLY generated reverts; the ~30 older

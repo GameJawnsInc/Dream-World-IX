@@ -178,11 +178,12 @@ def unfinished_mod_warnings(mod_root) -> "list[str]":
     or loose files the launcher will not list. A folder that was built before keeps that file, so there the
     build's own content record (:func:`ff9mapkit.stamp.verify`) is what tells."""
     from . import stamp
-    from .journey import MERGED_DESCRIPTION
+    from .journey import MERGED_DESCRIPTIONS
     root = Path(mod_root)
     warns = [*_battles_missing(root), *_songs_missing(root)]
     md = root / "ModDescription.xml"
-    if md.is_file() and MERGED_DESCRIPTION in md.read_text(encoding="utf-8-sig", errors="replace"):
+    said = md.read_text(encoding="utf-8-sig", errors="replace") if md.is_file() else ""
+    if any(d in said for d in MERGED_DESCRIPTIONS):
         return warns                     # merged by an older kit, it carries one campaign's record, which cannot match it
     if not md.is_file():
         warns.append("no ModDescription.xml, so the Memoria launcher will not list this mod. If a build stopped "

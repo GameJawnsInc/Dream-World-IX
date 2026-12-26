@@ -924,7 +924,7 @@ def waits_for(raw: dict) -> dict:
     def look(row, who):
         if isinstance(row, dict):
             if "journey" in row:
-                who = f"the row of journey {row['journey']!r}"
+                who = f"the row of story {row['journey']!r}"
             flag = row.get("requires_flag")
             if isinstance(flag, int) and not isinstance(flag, bool) and row.get("requires_set", True):
                 out.setdefault(flag, []).append(who)
@@ -1855,7 +1855,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                 warnings.append(f"member {m.name}: {what} {dest} leads to {beside[dest]}, which this campaign does "
                                 f"not install: deploy that one too, or {'the door' if is_way else 'a lost fight'} ends on "
                                 f"a black screen. "
-                                + (f"A journey of {joined.where} that lists both" if joined else
+                                + (f"A story of {joined.where} that lists both" if joined else
                                    "A journeys.toml that lists both") + " installs them together (deploy-journey)."
                                 + (f" The story of its card doesn't start there either: story flag {late[dest]}, which "
                                    f"says that it has, is set by then. Give it a start_flag of its own." if dest in late
@@ -2008,7 +2008,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
             elif joined and idx not in joined.sets:   # the journey's own: any room of the file may set it
                 name = next(nm for nm, i in jglobal.items() if i == idx)
                 warnings.append(f"member {who}: requires the flag {name!r} ({idx}) of {joined.where}, but nothing sets it: "
-                                f"no room of its campaigns, and no journey's start -- the gate is permanently locked")
+                                f"no room of its campaigns, and no story's start -- the gate is permanently locked")
         declared = set(shared.values()) | jglobal_idx
         chest_twice, _first = set(), {}            # a bit two members' CHESTS latch: (h2) names the chests,
         for m in plan.members:                     # which says more than "written by multiple members"
@@ -2046,7 +2046,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
         for nm, idx in shared.items():
             named.setdefault(idx, {}).setdefault(nm, []).append("the campaign")
         for nm, idx in jglobal.items():
-            named.setdefault(idx, {}).setdefault(_flag_norm(nm), []).append("the journey")
+            named.setdefault(idx, {}).setdefault(_flag_norm(nm), []).append("the hub")
         chest_at = {}                              # index -> [(member, row)]
         for m in plan.members:
             raw = member_raw.get(m.name)
@@ -2093,7 +2093,7 @@ def lint_campaign(plan: CampaignPlan, manifest_dir, *, in_journey: bool = False,
                         f"member {m.name}")
         if (start := plan.start_flag) not in (None, JOURNEY_START_FLAG):
             also = [who for _auto, who in flag_uses(plan, manifest_dir, names=jglobal, broken=True)[start] if who != _USED_BY]
-            also += [f"the shared flag {nm!r} of the journeys file" for nm, idx in sorted(jglobal.items()) if idx == start]
+            also += [f"the shared flag {nm!r} of the journeys.toml" for nm, idx in sorted(jglobal.items()) if idx == start]
             wrong = (f"is the number of {also[0]} too, so when one of the two happens the other counts as done" if also else
                      f"lies {k.lies(of)}" if (k := keeps(start)) else "")
             if wrong:

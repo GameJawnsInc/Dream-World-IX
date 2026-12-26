@@ -339,9 +339,9 @@ ENCOUNTER_SPEC = [
 ]
 JOURNEY_MENU_SPEC = [
     Field("npc", "NPC", STR, "whom the player talks to for the menu (blank where a zone in the file opens it)"),
-    Field("prompt", "Prompt", STR, "the question above the journeys (blank = the hub's usual words)"),
+    Field("prompt", "Prompt", STR, "the question above the stories (blank = the hub's usual words)"),
     Field("stay", "Last row", STR, "the row for a player who wants none of them (blank = the hub's usual words)"),
-    Field("journeys", "Only these journeys", STRLIST, "their ids, in the order of the menu (blank = every journey of the "
+    Field("journeys", "Only these stories", STRLIST, "their ids, in the order of the menu (blank = every story of the "
           "journeys.toml)"),
     Field("original_game", "The original game too", BOOL, "a row that starts the original game from its beginning, after "
           "asking the player: nothing there leads back to the hub", default=False),
@@ -516,7 +516,7 @@ SECTION_HELP = {
     "player": "Where (and which way) the player appears on entry. The spawn is the default landing; the "
               "per-door rows dispatch on the entrance the arriving gateway wrote, so each door can land + "
               "face the player differently (like real FF9 fields).",
-    "journey_menu": "Where the player picks a story: the journeys of the journeys.toml near this room, each to begin, to "
+    "journey_menu": "Where the player picks a story: the stories of the journeys.toml near this room, each to begin, to "
                     "go on with or to start over.",
     "startup": "The story moment this field starts at (a forked field otherwise starts at the beginning of the "
                "story): sets the story beat and any story flags every time the field loads.",

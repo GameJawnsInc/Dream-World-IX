@@ -190,7 +190,7 @@ def test_a_story_on_no_menu(tmp_path):
     assert len(said) == 1 and "'village'" in said[0] and "'aerie'" not in said[0] and 'journey = "village"' in said[0]
     assert _said(_hub(tmp_path, ASKS.format('{ journey = "village" }, ')), "offers no row") == []
     assert _said(_hub(tmp_path, MENU), "offers no row") == []                                 # a menu without a list has them all
-    assert "for journey 'aerie'," in _said(_hub(tmp_path, MENU + 'journeys = ["village"]\n'), "offers no row")[0]
+    assert "for story 'aerie'," in _said(_hub(tmp_path, MENU + 'journeys = ["village"]\n'), "offers no row")[0]
     both = MENU.replace("[journey_menu]", "[[journey_menu]]")
     second = KEEPER.format("other", 300) + both.replace("keeper", "other")
     assert _said(_hub(tmp_path, both + 'journeys = ["village"]\n' + second + 'journeys = ["aerie"]\n'), "offers no row") == []
@@ -223,13 +223,13 @@ def test_a_row_behind_a_flag_that_nothing_sets(tmp_path):
     asks = ASKS.format('{ journey = "village", requires_flag = "fair_open" }, ')
     p = _hub(tmp_path, asks, ROWS + SHARED)
     said = _said(p, "nothing sets it")
-    assert len(said) == 1 and "the row of journey 'village' waits for story flag 'fair_open' (14000)" in said[0]
+    assert len(said) == 1 and "the row of story 'village' waits for story flag 'fair_open' (14000)" in said[0]
     assert 'set_flag = ["fair_open", 1]' in said[0]
     hub = journey.hub_project(journey.generate_hub(p))
     alone = _load(p.parent / "HOME" / "HOME.field.toml")
     for room in (hub, alone):
         said = [n for n in build.lint_logic(room) if "14000" in n]
-        assert len(said) == 1 and said[0].startswith("choice #0, the row of journey 'village' requires flag 14000, but nothing")
+        assert len(said) == 1 and said[0].startswith("choice #0, the row of story 'village' requires flag 14000, but nothing")
 
 
 @pytest.mark.parametrize("who", ["room", "card", "row", "beside", "single", "hub"])

@@ -456,7 +456,7 @@ def test_a_journey_that_says_its_start_in_its_row_has_none(tmp_path):
     p = _write(tmp_path, '\n[[journey]]\nid = "aerie"\nname = "A"\ncampaigns = ["aerie"]\n'
                          'entry = { campaign = "aerie", field = "LIFT" }\n')
     said = [e for e in _lint(p, rooms=True)[0]]
-    assert len(said) == 1 and "journey 'aerie' says in the journeys.toml how it starts (`entry`)" in said[0]
+    assert len(said) == 1 and "story 'aerie' says in the journeys.toml how it starts (`entry`)" in said[0]
 
 
 def test_a_journeys_file_that_can_not_be(tmp_path):

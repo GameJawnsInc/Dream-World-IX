@@ -544,7 +544,7 @@ class ScrollBody(QScrollArea):
     """A dialog's scrolling BODY: it asks for ALL of its content, and scrolls only when the screen
     cannot give it that much.
 
-    Built for New Journey (audit N2), whose form is taller than a short laptop screen at the larger
+    Built for New Hub (audit N2), whose form is taller than a short laptop screen at the larger
     text sizes. A plain form puts its whole height into the dialog's MINIMUM, so ``fit_dialog``'s
     screen clamp is refused and OK / Cancel land below the bottom of the screen. A bare QScrollArea
     is no cure on its own: Qt caps its sizeHint at 24 text lines, so a dialog sized from its hint
@@ -555,7 +555,7 @@ class ScrollBody(QScrollArea):
     and paints no frame. Put the buttons OUTSIDE it: they must stay on screen while the body scrolls.
 
     Two more things it keeps true. Its hint FOLLOWS the content: a QScrollArea never re-asks its own size
-    when its widget's layout changes, so New Journey's hint stayed the Bare kind's after Multi showed a
+    when its widget's layout changes, so New Hub's hint stayed the Bare kind's after Multi showed a
     taller set of rows, and the dialog sized from it scrolled 30px at its own hint. And while the bar is
     shown the content stops short of it by the content layout's own horizontal gap (the gap between a
     label and its box): the boxes and the World Hub radio ran flush into the bar's track.
@@ -597,7 +597,7 @@ class ScrollBody(QScrollArea):
     def set_opening_width(self, w: int) -> None:
         """The width this opens at, which :func:`fit_dialog` knows before it is shown. Its hint is the content's height
         there: at the content's own, narrower hint width a caption counts lines that it does not wrap to in the dialog,
-        and Add journey opened with a blank band of three lines above OK."""
+        and Add story opened with a blank band of three lines above OK."""
         self._opens_at = int(w)
         if self.widget() is not None:                   # a box as tall as three lines of ITS font has that font only
             for child in self.widget().findChildren(QWidget):              # once the sheet has reached it

@@ -224,7 +224,7 @@ def test_adding_its_campaign_again(four):
 
 
 def test_what_is_not_there_or_done_already(four):
-    for change, says in ((lambda: rearrange.take_out_story(four, "nope"), "no journey 'nope'"),
+    for change, says in ((lambda: rearrange.take_out_story(four, "nope"), "no story 'nope'"),
                          (lambda: rearrange.put_back_story(four, "low"), "is in the hub already"),
                          (lambda: rearrange.rename_story(four, "low", "village"), "The story is called village already"),
                          (lambda: rearrange.rename_story(four, "low", "  "), "needs a name")):
@@ -272,7 +272,7 @@ def test_a_row_that_is_added_later_comes_last(four):
 
 @pytest.mark.parametrize("ids", [["aerie"], ["aerie", "dali", "low", "low"], ["aerie", "dali", "low", "cave", "x"]])
 def test_an_order_names_every_story_once(four, ids):
-    with pytest.raises(CampaignError, match="every journey of the hub, and each of them once"):
+    with pytest.raises(CampaignError, match="every story of the hub, and each of them once"):
         rearrange.order_stories(four, ids)
 
 
@@ -283,7 +283,7 @@ def test_an_order_that_is_none(four):
     assert [j.id for j in m.journeys] == ["low", "aerie", "dali", "cave"]
     assert any("[hub] order names 'gone', which no [[journey]] row is called" in w for w in journey.lint_manifest(m)[1])
     four.write_text(text.replace('name = "H"', 'name = "H"\norder = "low"'), encoding="utf-8")
-    with pytest.raises(journey.JourneyError, match="must be a list of journey ids"):
+    with pytest.raises(journey.JourneyError, match="must be a list of story ids"):
         journey.load_journeys(four)
     four.write_text(text.replace(HUB, ""), encoding="utf-8")
     with pytest.raises(CampaignError, match="has no \\[hub\\]"):
@@ -294,7 +294,7 @@ def test_a_menu_that_names_its_journeys_keeps_its_own_order(tmp_path):
     _made(tmp_path)
     p = _own_hub(tmp_path, FOUR, KEEPER.format("keeper", 0) + MENU + 'journeys = ["aerie", "low"]\n')
     change = rearrange.order_stories(p, ["low", "aerie", "dali", "cave"])
-    assert change.says == ["The menu in the hub's room names its journeys one by one, and keeps the order it has there."]
+    assert change.says == ["The menu in the hub's room names its stories one by one, and keeps the order it has there."]
     change.apply()
     assert any("[hub] order: the hub's room" in w for w in journey.lint_manifest(journey.load_journeys(p))[1])
 

@@ -116,10 +116,10 @@ def test_a_file_that_says_no_numbers_counts_its_rows(tmp_path):
 
 # ---------------------------------------------------------------- what is wrong with them
 @pytest.mark.parametrize("second, says", [
-    (ROW.format("village", 1), "journeys 'aerie' and 'village' both say save = 1"),
-    (OLD.format("village"), "journey 'village': its row says no number for a save, and other rows do"),
-    (ROW.format("village", 1).rstrip() + "\nremoved = true\n", "journeys 'aerie' and 'village' both say save = 1"),
-    (OLD.format("village").rstrip() + "\nremoved = true\n", "journey 'village': its row says no number for a save"),
+    (ROW.format("village", 1), "stories 'aerie' and 'village' both say save = 1"),
+    (OLD.format("village"), "story 'village': its row says no number for a save, and other rows do"),
+    (ROW.format("village", 1).rstrip() + "\nremoved = true\n", "stories 'aerie' and 'village' both say save = 1"),
+    (OLD.format("village").rstrip() + "\nremoved = true\n", "story 'village': its row says no number for a save"),
 ])
 def test_two_stories_never_have_one_number(tmp_path, capsys, second, says):
     """A story that was taken out has its own too: a save that knows it is still out there. The deploy builds nothing."""
@@ -129,7 +129,7 @@ def test_two_stories_never_have_one_number(tmp_path, capsys, second, says):
     errors, _ = _lint(p)
     assert len(errors) == 1 and says in errors[0] and errors[0].endswith(" is free.")
     assert main(["lint-journey", str(p)]) == 2 and says in capsys.readouterr().err
-    with pytest.raises(JourneyError, match="journeys.toml: journey"):                       # nor does a build of one room
+    with pytest.raises(JourneyError, match="journeys.toml: stor"):                       # nor does a build of one room
         journey.place_of(tmp_path / "aerie" / "LIFT" / "LIFT.field.toml", 6000)
     hub = tmp_path / "HOME" / "HOME.field.toml"
     problems = build.validate(build.FieldProject.load(hub, home=journey.place_of(hub, HUB_ID)))
@@ -158,7 +158,7 @@ def test_a_number_that_no_record_can_have(tmp_path, n, says):
 def test_a_row_into_a_single_room_has_no_use_for_one(tmp_path):
     p = _write(tmp_path, DALI.rstrip() + "\nsave = 4\n")
     m = journey.load_journeys(p)
-    assert "journey 'dali': nothing reads 'save'" in m.journeys[0].unread[0] and not m.numbered
+    assert "story 'dali': nothing reads 'save'" in m.journeys[0].unread[0] and not m.numbered
 
 
 # ---------------------------------------------------------------- who writes them
@@ -287,7 +287,7 @@ def test_a_room_in_a_storys_record_and_what_helps(tmp_path):
 
 @pytest.mark.parametrize("what, says", [
     ('\n[[chest]]\npos = [0, -200]\nitem = ["Potion", 1]\nflag = {}\n', "member LAMP0: explicit flag {} is in the"),
-    ('[[flag]]\nname = "bell"\nindex = {}\n', "journey-global flag 'bell' index {} is in the"),
+    ('[[flag]]\nname = "bell"\nindex = {}\n', "hub-wide flag 'bell' index {} is in the"),
 ], ids=["a chest", "a name of the hub's file"])
 def test_a_number_in_a_record(tmp_path, what, says):
     _town(tmp_path, "lamp", 6000, [9000])

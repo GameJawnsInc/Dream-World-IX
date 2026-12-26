@@ -624,7 +624,7 @@ def deploy_campaign(target, *, game=None, mod_folder=None, entry=None, apply=Fal
             from . import linkreceipt as _lr
             _links = _lr.check(live_root)
             if _links.has_receipt and not allow_link_wipe:
-                err("\nABORT (nothing installed): this folder carries journey link patches that a wholesale "
+                err("\nABORT (nothing installed): this folder carries links between campaigns that a wholesale "
                     "replace would revert.\n" + _links.render())
                 err("\n  The dist cannot contain these -- they target another campaign's ids. After deploying this "
                     "campaign, re-run `ff9mapkit deploy-journey` to re-apply them, or pass --allow-link-wipe to "
@@ -987,20 +987,20 @@ def _game_or_none():
 def _render_link_revert(results, stamp) -> str:
     """A revert that restores every backed-up boundary .eb the link step patched."""
     pairs = [(live, bkp) for r in results for live, bkp in r.get("backups", [])]
-    lines = [f'"""Revert journey link rewrites ({stamp}): restore the boundary .eb backups."""',
+    lines = [f'"""Revert the links between campaigns ({stamp}): restore the boundary .eb backups."""',
              "import shutil", "from pathlib import Path", "PAIRS = ["]
     lines += [f"    ({live!r}, {bkp!r})," for live, bkp in pairs]
     lines += ["]", "for live, bkp in PAIRS:",
               "    if Path(bkp).is_file(): shutil.copyfile(bkp, live); print('restored', live)",
               "    else: print('WARNING: backup missing --', bkp)",
-              f"print('reverted journey links {stamp}')", ""]
+              f"print('reverted the links {stamp}')", ""]
     return "\n".join(lines)
 
 
 def _render_unified_revert(captured, stamp) -> str:
     """ONE revert that runs each captured per-step revert in REVERSE deploy order (undo New Game -> hub ->
     links -> campaigns). Each child revert is a complete, self-contained script run via runpy."""
-    lines = [f'"""Revert journey deploy ({stamp}): run each step\'s revert in reverse order."""',
+    lines = [f'"""Revert hub deploy ({stamp}): run each step\'s revert in reverse order."""',
              "import runpy", "from pathlib import Path", "REVERTS = ["]
     lines += [f"    r{p!r}," for p in reversed(captured) if p]
     lines += ["]", "for _r in REVERTS:",
@@ -1010,7 +1010,7 @@ def _render_unified_revert(captured, stamp) -> str:
               "        runpy.run_path(str(_p), run_name='__main__')",
               "    else:",
               "        print('WARNING: revert missing --', _p)",
-              f"print('reverted journey deploy {stamp}')", ""]
+              f"print('reverted hub deploy {stamp}')", ""]
     return "\n".join(lines)
 
 
@@ -1037,7 +1037,7 @@ class _Undo:
 def _render_folder_revert(live_root, snap, stamp) -> str:
     """A revert that restores a wholesale/overlay folder install from its pre-install snapshot."""
     return "\n".join([
-        f'"""Revert journey folder install ({stamp}): restore {Path(live_root).name}."""',
+        f'"""Revert hub folder install ({stamp}): restore {Path(live_root).name}."""',
         "import shutil", "from pathlib import Path",
         f"live = Path(r{str(live_root)!r})", f"snap = Path(r{str(snap)!r})",
         "if snap.is_dir():",
@@ -1125,7 +1125,7 @@ def _newgame_landing(plan, newgame) -> "tuple[int | None, str, str | None]":
         return plan.hub_field_id, "the hub", None
     if newgame == "entry":
         if plan.entry_field_id is None:
-            return None, "", ("newgame='entry' starts New Game in the first room of THE journey, and this file has "
+            return None, "", ("newgame='entry' starts New Game in the first room of THE story, and this file has "
                               "more than one (or none) -- use newgame='hub' and let the player pick")
         return plan.entry_field_id, "the opening, no menu", None
     return None, "", None
@@ -1137,14 +1137,14 @@ def _start_skipped(plan, newgame) -> "str | None":
     if newgame != "entry" or not plan.starts or any(s.start is not None for s in plan.campaign_steps):
         return None
     return (f"New Game goes straight into field {plan.entry_field_id}, which this deploy does not build, so nothing "
-            f"sets the journey's starting state ({next(iter(plan.starts.values()))}). Use --newgame hub, or put it in "
+            f"sets the story's starting state ({next(iter(plan.starts.values()))}). Use --newgame hub, or put it in "
             f"that room's own [startup] / [party].")
 
 
 def _say_start(plan, newgame, out) -> None:
     """Under the manual steps: where the starting state comes from, for whoever tests with a warp."""
     if plan.starts and newgame != "entry":
-        out("   (The hub's menu sets a journey's starting state as you pick it: warping straight to a first room "
+        out("   (The hub's menu sets a story's starting state as you pick it: warping straight to a first room "
             "skips it.)")
 
 
@@ -1337,7 +1337,7 @@ def _install_hub(hub, hub_id, hub_folder, game, *, order, backups_dir, reverts_d
         shutil.copytree(dist, live_root, dirs_exist_ok=True)    # overlay -- preserves a prior New-Game override
         if merged:
             _keep_new_game(game, hub_folder, new_game, out)
-            out(f"  '{hub_folder}' had the whole journey in it from a one-folder deploy. It has only the hub now.")
+            out(f"  '{hub_folder}' had the whole hub in it from a one-folder deploy. It has only the hub now.")
     out(f"installed hub field {hub_id} -> {live_root}  (snapshot {snap.name})")
     reverts_dir = Path(reverts_dir)
     reverts_dir.mkdir(parents=True, exist_ok=True)
@@ -1392,8 +1392,8 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
             "folder:")
         for mf, a, b in plan.folder_conflicts:
             err(f"  {a!r} and {b!r} both -> {mf!r}")
-        err("Give each its own mod_folder in its campaign.toml, or deploy everything into one folder: --single-folder, in "
-            "the Workspace *Single mod folder*.")
+        err("Give each its own mod_folder in its campaign.toml, or deploy everything into one folder: leave out "
+            "--separate-folders, in the Workspace *A mod folder for each campaign*.")
         return 2, None
     if game is None:
         err("no FF9 install found -- can't deploy.")
@@ -1421,7 +1421,7 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         # which would OVERLAY the hub onto the highest-priority SHARED folder and let copytree replace
         # that folder's DictionaryPatch.txt with the hub's single line: every field registered there
         # unregistered in one step. Fail loud; never fall back to a shared folder.
-        err("ABORT: the journey plan carries no dedicated hub folder (plan.hub_folder is None).")
+        err("ABORT: the hub's plan carries no dedicated hub folder (plan.hub_folder is None).")
         return 2, None
     hub_folder = plan.hub_folder
     undo = _Undo(reverts_dir, plan.hub_field_id, stamp)
@@ -1538,12 +1538,12 @@ def _apply_journey(manifest, plan, *, game, newgame, hub_out, backups_dir, rever
         out("\n=== 5. New Game: SKIPPED (New Game UNCHANGED; newgame='hub'|'entry' to opt in) ===")
 
     if newgame == "hub":
-        reach = f"New Game now lands on the hub (field {plan.hub_field_id}); pick a journey, PLAYTEST."
+        reach = f"New Game now lands on the hub (field {plan.hub_field_id}); pick a story, PLAYTEST."
     elif newgame == "entry":
         reach = (f"New Game now lands STRAIGHT in the opening (field {plan.entry_field_id}) -- no menu; "
                  f"PLAYTEST. (The hub still exists; reach it via ~ -> Warp {plan.hub_field_id}.)")
     else:
-        reach = f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a journey, PLAYTEST."
+        reach = f"Reach the hub via ~ -> Warp {plan.hub_field_id} (New Game is UNCHANGED). Pick a story, PLAYTEST."
     _manual_steps(out, listed, _RELAUNCH, reach, *_still_on(manifest, game, folders, order))
     _say_start(plan, newgame, out)
     out(f"Revert EVERYTHING (reverse order): py {undo.script}")
@@ -1574,7 +1574,7 @@ def _still_on(manifest, game, ours, order) -> list:
 def _unlist_script(code, reverts_dir) -> str:
     """The step of a journey's undo that takes its folders out of the game's mod list again."""
     rev = Path(reverts_dir) / "revert_journey_mod_list.py"
-    rev.write_text(f'"""Undo what a journey deploy did to the game\'s mod list."""{code}', encoding="utf-8", newline="\n")
+    rev.write_text(f'"""Undo what a hub deploy did to the game\'s mod list."""{code}', encoding="utf-8", newline="\n")
     return str(rev)
 
 
@@ -1736,13 +1736,13 @@ def _apply_journey_single(manifest, plan, *, game, newgame, single_folder, allow
         foreign_ids = set(DS.dictionary_ids_at(live_root).keys()) - set(DS.dictionary_ids_at(merged).keys())
         if foreign_ids and ours:
             shown = sorted(foreign_ids)
-            out(f"  note: '{folder}' is this journey's prior deploy ({_JOURNEY_MARKER} matches); its now-stale id(s) "
+            out(f"  note: '{folder}' is this hub's prior deploy ({_JOURNEY_MARKER} matches); its now-stale id(s) "
                 f"{shown[:8]}{'...' if len(shown) > 8 else ''} (e.g. a re-forked campaign) will be replaced.")
         elif foreign_ids and not allow_collision:
             shown = sorted(foreign_ids)
             err(f"\nABORT (no game files touched): folder '{folder}' already holds an UNRELATED mod (no "
-                f"'{_JOURNEY_MARKER}' marker for this journey) -- it registers field ids "
-                f"{shown[:8]}{'...' if len(shown) > 8 else ''} this journey doesn't. Pick a different single_folder "
+                f"'{_JOURNEY_MARKER}' marker for this hub) -- it registers field ids "
+                f"{shown[:8]}{'...' if len(shown) > 8 else ''} this hub doesn't. Pick a different single_folder "
                 f"NAME, remove that folder, or pass allow_collision=True to overwrite it.")
             return 2, None
 
@@ -1838,7 +1838,7 @@ def deploy_journey(journeys, *, game=None, apply=False, newgame="none", apply_li
     for w in warnings:
         out("  warn:", w)
     if errors:
-        err("journey lint FAILED:")
+        err("the check FAILED:")
         for e in errors:
             err("  error:", e)
         return report

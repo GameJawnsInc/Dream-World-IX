@@ -9,7 +9,7 @@ goal = "Make a hub: the room your stories start from and lead back to."
 requires = ["game", "gui", "assets", "engine-bundle"]
 
 [[tutorial.ui]]
-label = "World Hub — your stories start here, and the player can come back"
+label = "Hub — your stories start here, and the player can come back"
 widget = "dlg:new-journey"
 
 [[tutorial.ui]]
@@ -37,7 +37,7 @@ label = "Then warp to field"
 widget = "form:cutscene.then_warp"
 
 [[tutorial.ui]]
-label = "Deploy journey to game (one-shot: campaigns → links → hub, reversible)"
+label = "Deploy hub to game (one-shot: every story and the hub, reversible)"
 widget = "build_deploy.rb_jour_apply"
 
 [[tutorial.ui]]
@@ -53,7 +53,7 @@ label = "Find…"
 widget = "import_field.find_btn"
 
 [[tutorial.ui]]
-label = "Only these journeys"
+label = "Only these stories"
 widget = "form:journey-menu.journeys"
 ```
 
@@ -68,7 +68,7 @@ campaign into a story in it, and gives that story a way back.
 
 ## 1. Make the hub
 
-Choose **Journey ▸ New Journey…** in the toolbar. The form opens on **World Hub — your stories start here, and the
+Choose **Hub ▸ New Hub…** in the toolbar. The form opens on **Hub — your stories start here, and the
 player can come back**. Fill in the rest:
 
 - **Hub name** — `My Hub` in this tutorial. Give a hub that you want to share a name of its own: its room and its mod
@@ -132,10 +132,10 @@ story flags.
 
 Go back to the hub, with a double-click on its row at the top of the tree. Then, on **Play ▸ Build & Deploy**:
 
-1. Select **Deploy journey to game (one-shot: campaigns → links → hub, reversible)**.
+1. Select **Deploy hub to game (one-shot: every story and the hub, reversible)**.
 2. Under **New Game landing**, select **Wire New Game → the hub (the player picks a story there)**.
-3. Press **Build / Deploy journey** and confirm. The hub and your campaign go into one mod folder together, here
-   `FF9CustomMap-my_hub`, at the top of the game's mod list. **Revert journey** takes all of it back.
+3. Press **Build / Deploy hub** and confirm. The hub and your campaign go into one mod folder together, here
+   `FF9CustomMap-my_hub`, at the top of the game's mod list. **Revert hub** takes all of it back.
 4. At the end, the Output console names the folder that your campaign had to itself since S7. You can untick it in the
    launcher: all that it has is in the new one now.
 5. Relaunch the game.
@@ -153,11 +153,11 @@ S4's chest is closed again. Items, gil and levels belong to the whole save, so t
 ## 5. Make the room yours
 
 Double-click **The hub's room**. It opens like any other room, so S2 to S5 work here too: more people, a chest, a scene,
-music. What makes it the hub is its **Journey menu** row:
+music. What makes it the hub is its **Story menu** row:
 
 - **NPC** — who opens the menu. Start with moving Stiltzkin, or put somebody else in his place.
 - **Prompt** and **Last row** — the question, and the row that picks nothing.
-- **Only these journeys** — the stories this menu offers. Empty means all of them.
+- **Only these stories** — the stories this menu offers. Empty means all of them.
 
 Your own painting works as well: [tutorial 03](03-original-art-field.md) shows how a room gets one.
 
@@ -168,7 +168,7 @@ Now that the game has the hub, the quick loop from S2 works for its room: edit i
 ## 6. More stories
 
 Make another campaign beside the first ([S7](s7-package-a-campaign.md)). Then right-click the hub's row and choose
-**Add journey…** ▸ **A story of my own**, say how it starts, and deploy the journey again.
+**Add story…** ▸ **A story of my own**, say how it starts, and deploy the hub again.
 
 - **You can add stories and rooms at any time**, also when somebody has a save already. A save knows a story and its rooms
   by numbers (`save`, `id` and `flags`), and the Workspace writes them into their rows. Leave those as they are, and never
@@ -179,7 +179,7 @@ Make another campaign beside the first ([S7](s7-package-a-campaign.md)). Then ri
   campaigns have a flag in common, the check names the rooms and free numbers.
 
 Right-click a story to change it later: **Rename…** and **Move up** or **Move down** change its row in the menu, and
-**Remove journey** takes it out. The hub's row then offers to put it back. The other stories keep their place in every save.
+**Remove story** takes it out. The hub's row then offers to put it back. The other stories keep their place in every save.
 Deploy the hub's room to see it in the game.
 
 To share the hub and its stories, press **Package (zip)…**. The dialog has their folder in your game filled in already. The
@@ -190,7 +190,7 @@ battles, and a hub that the player starts from and comes home to.
 
 ## Where to next
 
-- [Everything about journeys and the hub](../JOURNEYS.md): what a save holds, several campaigns in one story, older hubs.
+- [Everything about stories and the hub](../JOURNEYS.md): what a save holds, several campaigns in one story, older hubs.
 - [Fork a larger part of FF9](07-gui-journey.md) (tutorial 07).
 - [Make a field with your own art](03-original-art-field.md) (tutorial 03).
 - [Edit a character model](10-custom-model.md) (tutorial 10) or

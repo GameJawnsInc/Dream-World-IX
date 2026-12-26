@@ -649,7 +649,7 @@ def _cmd_story_seed(args: argparse.Namespace) -> int:
     if args.chain:
         if row_flags and not (args.beat and args.hub):
             print("story-seed: --entrance / --after-advance / --pre-phase-control / --name shape a "
-                  "hub journey row (--chain --beat --hub)", file=sys.stderr)
+                  "hub's row (--chain --beat --hub)", file=sys.stderr)
             return 1
         if not args.beat:
             # no beat given: print the zone's ADVANCE LADDER (the story's own flow through
@@ -684,8 +684,8 @@ def _cmd_story_seed(args: argparse.Namespace) -> int:
             # journeys.toml, and STRIP the members back to pure verbatim forks. Rebuild +
             # redeploy the members and `gen-hub` + build + deploy the hub after this.
             if not args.entry:
-                print("story-seed: --hub needs --entry <member field id> (the journey's warp "
-                      "destination, e.g. the zone's entrance member)", file=sys.stderr)
+                print("story-seed: --hub needs --entry <member field id> (where the story starts, "
+                      "e.g. the zone's entrance member)", file=sys.stderr)
                 return 1
             if not os.path.isfile(args.hub):
                 print(f"story-seed: journeys.toml not found: {args.hub}", file=sys.stderr)
@@ -711,7 +711,7 @@ def _cmd_story_seed(args: argparse.Namespace) -> int:
             _safe_console()
             print(row)
             print()
-            print(f"story-seed: journey {slug!r} installed in {args.hub}")
+            print(f"story-seed: story {slug!r} installed in {args.hub}")
             if stripped:
                 print(f"story-seed: {len(stripped)} member(s) stripped to pure verbatim forks "
                       "(ALL story state now comes from the hub pick) -- rebuild + redeploy them")
@@ -737,7 +737,7 @@ def _cmd_story_seed(args: argparse.Namespace) -> int:
         return 0
     if row_flags:
         print("story-seed: --entrance / --after-advance / --pre-phase-control / --name shape a "
-              "hub journey row (--chain --beat --hub)", file=sys.stderr)
+              "hub's row (--chain --beat --hub)", file=sys.stderr)
         return 1
     if t.isdigit():
         from .extract import EventBundle
@@ -1660,7 +1660,7 @@ def _cmd_lint(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
     if "journey" in proj.raw or "journeys" in proj.raw:
-        print(f"{args.field} is a journeys manifest -- check it with `ff9mapkit lint-journey {args.field}`",
+        print(f"{args.field} is a hub's file -- check it with `ff9mapkit lint-journey {args.field}`",
               file=sys.stderr)
         return 2
     rep = lint_all(proj)
@@ -1719,7 +1719,7 @@ def _cmd_gen_hub(args: argparse.Namespace) -> int:
         print(str(e), file=sys.stderr)
         return 2
     spec = info["spec"]
-    print(f"generated hub '{spec.name}' (id {spec.id}, {info['journeys']} journey(s)) -> {info['path']}")
+    print(f"generated hub '{spec.name}' (id {spec.id}, {info['journeys']} stor{'y' if info['journeys'] == 1 else 'ies'}) -> {info['path']}")
     for line in hub.menu_lines(spec):
         print(line)
     for w in info.get("warnings", []):
@@ -1742,7 +1742,7 @@ def _cmd_lint_journey(args: argparse.Namespace) -> int:
     guarantee (every campaign of every journey + bare entries share one EventDB namespace), flag windows fit,
     links resolve to real members + boundaries, entries valid, seeds in range, and what the build would refuse in each
     room. Needs no game install; one that is found tells which fields are deployed already."""
-    from . import health, journey
+    from . import health, journey, journeyconvert
     try:
         manifest = journey.load_journeys(args.journeys)
         errors, warnings = journey.lint_manifest(manifest, rooms=True, game=health.find_game(args.game)[0])
@@ -1757,10 +1757,14 @@ def _cmd_lint_journey(args: argparse.Namespace) -> int:
         print("error: " + e, file=sys.stderr)
     n = len(manifest.journeys)
     if errors:
-        print(f"journeys '{manifest.path.name}': FAILED -- {len(errors)} error(s), {len(warnings)} warning(s)",
+        print(f"hub '{manifest.path.name}': FAILED -- {len(errors)} error(s), {len(warnings)} warning(s)",
               file=sys.stderr)
         return 2
-    print(f"journeys '{manifest.path.name}' OK -- {n} journey(s), {len(warnings)} warning(s)")
+    print(f"hub '{manifest.path.name}' OK -- {n} stor{'y' if n == 1 else 'ies'}, {len(warnings)} warning(s)")
+    if journeyconvert.worth(manifest) == "home":
+        print(f"Its rows say how a story starts, so the hub starts each from the beginning at every pick. `ff9mapkit "
+              f"convert-journey {args.journeys}` shows how to move that onto a card in the campaign ([journey]): then the hub "
+              f"remembers where the player was.")
     return 0
 
 
@@ -1795,12 +1799,12 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
         return 2
     spec = info["spec"]
     if manifest.hub_room is None:
-        print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} journey(s)) -> {info['path']}")
+        print(f"assembled hub '{spec.name}' (id {spec.id}, {len(spec.journeys)} stor{'y' if len(spec.journeys) == 1 else 'ies'}) -> {info['path']}")
     elif manifest.hub_campaign:
         print(f"the hub is your own campaign {manifest.hub_campaign!r}, and the stories lead back to its room {spec.name} (id "
-              f"{spec.id}), so it is not generated. Its journeys:")
+              f"{spec.id}), so it is not generated. Its stories:")
     else:
-        print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}, so it is not generated. Its journeys:")
+        print(f"the hub '{spec.name}' (id {spec.id}) is your own room {info['path']}, so it is not generated. Its stories:")
     for line in hub.menu_lines(spec):
         print(line)
     for w in info.get("warnings", []):
@@ -1816,13 +1820,13 @@ def _cmd_assemble_journey(args: argparse.Namespace) -> int:
               f"(or `ff9mapkit extract-field {spec.borrow_field}`) -- then build/deploy the hub.")
     print(("Then build + deploy each campaign, the hub's too " if manifest.hub_campaign else
            f"Then build + deploy the hub (`ff9mapkit deploy {info['path']} --id N --apply`) + each campaign ")
-          + f"(`ff9mapkit deploy-campaign <campaign.toml> --no-warp --apply`); or run the whole journey with "
+          + f"(`ff9mapkit deploy-campaign <campaign.toml> --no-warp --apply`); or run the whole hub with "
           f"`ff9mapkit deploy-journey {args.journeys} --apply` (or the Build & Deploy tab).")
     return 0
 
 
 def _cmd_new_hub(args: argparse.Namespace) -> int:
-    """A hub for stories of your own, as the app's New Journey makes it: a journeys.toml with a row for each of them, and
+    """A hub for stories of your own, as the app's New Hub makes it: a journeys.toml with a row for each of them, and
     the room that is the hub (:func:`ff9mapkit.journey.new_hub`)."""
     from pathlib import Path
     from . import health, journey, pack
@@ -5433,7 +5437,7 @@ def _cmd_world_locate(args: argparse.Namespace) -> int:
           "tag picks the object-0 trigger, whose Byte[39] case picks the destination -- the tile's IDALL area "
           "bits are NOT the key, though they drive encounters, camera and labels); FIELD only = a scripted/return destination "
           "with no walk-on tile; ~landmark = nearest engine navipos marker to the cells, with its distance. "
-          "Destinations are BASE-game -- a deployed journey may field_remap them.")
+          "Destinations are BASE-game -- a deployed hub may field_remap them.")
     return 0
 
 
@@ -10954,10 +10958,10 @@ def build_parser() -> argparse.ArgumentParser:
     sse.add_argument("--hub", help="with --chain + --beat: derive ONE [[journey]] row carrying "
                                    "the chain's whole seed, install it in this journeys.toml "
                                    "(gen-hub's input), and STRIP the members to pure verbatim "
-                                   "forks -- the journey PICK stamps the beat hub-side, so "
-                                   "in-journey progression is never re-stamped at a door")
+                                   "forks -- the story PICK stamps the beat hub-side, so "
+                                   "progression in the story is never re-stamped at a door")
     sse.add_argument("--entry", type=int,
-                     help="with --hub: the journey's warp destination (a member field id, "
+                     help="with --hub: the story's warp destination (a member field id, "
                           "e.g. the zone's entrance member)")
     sse.add_argument("--entrance", type=int,
                      help="with --hub: the arrival entrance the pick writes before its warp (the "
@@ -10976,7 +10980,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="with --hub --entrance: build the PRE-phase row even though the entrance "
                           "is the advance room's exit (a deliberate calibration control; refused "
                           "otherwise)")
-    sse.add_argument("--name", help="with --hub: the journey's menu label (default: the nearest "
+    sse.add_argument("--name", help="with --hub: the story's menu label (default: the nearest "
                                     "milestone and SC, plus the phase or entrance when given)")
     sse.add_argument("--census", help="path to dominance_census.json (default: found by walking "
                                       "up from cwd; build it in a source checkout with "
@@ -11124,7 +11128,7 @@ def build_parser() -> argparse.ArgumentParser:
     pk.set_defaults(func=_cmd_pack)
 
     gh = sub.add_parser("gen-hub", help="generate a World-Hub field.toml from a journeys.toml registry "
-                        "(a journey selector: pick a journey -> warp into it) (P6)")
+                        "(a story selector: pick a story -> warp into it) (P6)")
     gh.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     gh.add_argument("--out", default=None,
                     help="output field.toml (default: hub.field.toml beside the journeys.toml)")
@@ -11142,7 +11146,7 @@ def build_parser() -> argparse.ArgumentParser:
     lj.set_defaults(func=_cmd_lint_journey)
 
     aj = sub.add_parser("assemble-journey", help="assemble a multi-campaign journeys.toml: lint + emit the "
-                        "World-Hub field.toml (resolves BOTH bare and multi-campaign journeys)")
+                        "World-Hub field.toml (resolves BOTH bare and multi-campaign stories)")
     aj.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     aj.add_argument("--out", default=None,
                     help="output hub field.toml (default: hub.field.toml beside the journeys.toml)")
@@ -11204,7 +11208,7 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--table", default=None,
                     help="a custom reference-arc table (default: the packaged FF9 disc-1 spine)")
     ra.add_argument("--emit", default=None, metavar="DIR",
-                    help="WRITE a journeys.toml scaffold (the arcs as a chained journey + the fork playbook) into DIR")
+                    help="WRITE a journeys.toml scaffold (the arcs as a chained story + the fork playbook) into DIR")
     ra.add_argument("--playbook", action="store_true", help="print ONLY the import-chain fork commands")
     ra.add_argument("--reconcile", default=None, metavar="JOURNEYS_TOML",
                     help="STEP 2: fill an emitted journeys.toml's ENTRY placeholder from the campaigns forked "
@@ -11227,7 +11231,7 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--hub-id", type=int, default=None, dest="hub_id",
                     help="hub field id, >=4000 (--emit; default: the one its name gives)")
     ra.add_argument("--borrow-bg", default=None, dest="borrow_bg",
-                    help="hub art borrow field (--emit; default: Mognet Central, FF9's journey nexus)")
+                    help="hub art borrow field (--emit; default: Mognet Central, the moogles' own place)")
     ra.add_argument("--id-base", type=int, default=6000, dest="id_base",
                     help="first arc's campaign id base; arc i gets id_base + i*100 (default 6000)")
     ra.set_defaults(func=_cmd_reference_arcs)
@@ -11250,7 +11254,7 @@ def build_parser() -> argparse.ArgumentParser:
     ea.add_argument("--composite", action="store_true",
                     help="write ONE composited background PNG per field (clean opaque art, no walkmesh "
                          "footprint) into a FLAT folder -- a browsable whole-game gallery to scroll through "
-                         "while planning journeys, instead of the raw per-overlay layers")
+                         "while planning stories, instead of the raw per-overlay layers")
     ea.add_argument("--out", default=None,
                     help="output root (default: <install>/StreamingAssets/FieldMaps, the engine's own "
                          "location -- a true drop-in). Raw: each field -> <out>/<FBG>/Overlay{i}.png; "
@@ -14364,9 +14368,9 @@ def build_parser() -> argparse.ArgumentParser:
     dca.add_argument("--allow-id-collision", action="store_true", dest="allow_id_collision",
                      help="install even when a field/scene id collides with another FolderNames folder (default ABORT)")
     dca.add_argument("--flag-base", type=int, default=None, dest="flag_base",
-                     help="override the campaign's flag_base (the journey assembler's disjoint-window lever)")
+                     help="override the campaign's flag_base (how a hub's deploy keeps its campaigns' flags apart)")
     dca.add_argument("--own-text-blocks", action="store_true", dest="own_text_blocks",
-                     help="file each room's dialogue under the room's own id, as a journey does: two campaigns that copy "
+                     help="file each room's dialogue under the room's own id, as a hub's deploy does: two campaigns that copy "
                           "rooms of one real place would otherwise ship the same file")
     dca.add_argument("--no-promote-csv", action="store_true", dest="no_promote_csv",
                      help="do NOT promote the entry field's start-state CSVs to the highest FolderNames folder")
@@ -14377,7 +14381,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help="deploy although rooms get other story flags than the game's copy or the last build has, so that "
                           "saves made with those don't fit (refused by default)")
     dca.add_argument("--allow-link-wipe", action="store_true", dest="allow_link_wipe",
-                     help="install even though this folder carries journey link patches a "
+                     help="install even though this folder carries links between campaigns that a "
                           "wholesale replace will revert (re-run deploy-journey to restore)")
     modlist.add_flag(dca)
     dca.set_defaults(func=_cmd_deploy_campaign)
@@ -14393,7 +14397,7 @@ def build_parser() -> argparse.ArgumentParser:
     dje.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
                      help="where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
                           "the hub via the debug menu (~). hub = the hub selector menu. entry = straight into the opening field "
-                          "of the file's ONE journey, which then sets the journey's starting state itself, once.")
+                          "of the file's ONE story, which then sets the story's starting state itself, once.")
     dje.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                      help="back-compat alias for --newgame hub.")
     dje.add_argument("--reflow-flags", action="store_true", dest="reflow_flags",

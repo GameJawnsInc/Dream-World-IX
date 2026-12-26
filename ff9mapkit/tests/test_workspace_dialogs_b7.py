@@ -302,7 +302,7 @@ _LONG = {   # case -> (opener, prepare(win, tmp_path), fills, the box blamed)
                                                 ("Field id", "9005")], "Field id"),
     "campaign-world-hole": ("on_new_campaign", None, [("Name", "Camp"), ("Folder", "{tmp}"),
                                                       ("First field id", "9005")], "First field id"),
-    "journey-row-world-hole": ("on_add_journey_row", _hub_for, [("Journey id", "dali"),
+    "journey-row-world-hole": ("on_add_journey_row", _hub_for, [("Story id", "dali"),
                                                                 ("Entry field id", "9005")], "Entry field id"),
 }
 
@@ -393,7 +393,7 @@ def test_new_journey_notice_goes_when_the_kind_hides_its_box(win, tmp_path):
         _box(dlg, "Folder").setText(str(tmp_path / "hub"))
         _box(dlg, "Scenario").setText("x")
         _refused(dlg, "Scenario", "Scenario")
-        _kind(dlg, "Multi")
+        _kind(dlg, "One story")
         seen["multi"] = _said(dlg)
     win._run_dialog = _Driver(steps)
     win.on_new_journey()
@@ -473,7 +473,7 @@ def test_a_second_campaign_left_blank_misses_the_first(win, tmp_path):
     ("Scenario", "x", ("Scenario", "whole number")),
     ("Scenario", "40000", ("Scenario", "32767")),
     ("Hub field id", "9005", ("Hub field id", "world-map")),
-    ("First journey id", "my intro", ("First journey id", "letters, digits and underscores")),
+    ("First story id", "my intro", ("First story id", "letters, digits and underscores")),
 ])
 def test_new_journey_keeps_its_values_when_one_box_is_wrong(win, tmp_path, label, bad, words):
     dest = tmp_path / "hub"
@@ -486,7 +486,7 @@ def test_new_journey_keeps_its_values_when_one_box_is_wrong(win, tmp_path, label
         _refused(dlg, label, *words)
         assert _box(dlg, "Hub name").text() == "My Hub"
         _box(dlg, label).setText({"Entry field id": "4100", "Scenario": "", "Hub field id": "4600",
-                                  "First journey id": "intro"}[label])
+                                  "First story id": "intro"}[label])
         _ok(dlg).click()
     drive = _Driver(steps)
     win._run_dialog = drive
@@ -501,7 +501,7 @@ def test_new_journey_checks_only_the_boxes_its_kind_shows(win, tmp_path):
     def steps(dlg):
         _box(dlg, "Folder").setText(str(dest))
         _box(dlg, "Entry field id").setText("abc")
-        next(rb for rb in dlg.findChildren(QRadioButton) if rb.text().startswith("World Hub")).setChecked(True)
+        next(rb for rb in dlg.findChildren(QRadioButton) if rb.text().startswith("Hub")).setChecked(True)
         _ok(dlg).click()
     drive = _Driver(steps)
     win._run_dialog = drive
@@ -522,20 +522,20 @@ def _open_hub(win, tmp_path):
     ("Entry field id", "abc", ("Entry field id", "whole number")),
     ("Entry field id", "", ("Entry field id", "empty")),
     ("Scenario", "soon", ("Scenario", "whole number")),
-    ("Journey id", "intro", ("Journey id", "already")),
-    ("Journey id", "da li", ("Journey id", "letters, digits and underscores")),
+    ("Story id", "intro", ("Story id", "already")),
+    ("Story id", "da li", ("Story id", "letters, digits and underscores")),
 ])
 def test_add_journey_row_keeps_its_values_when_one_box_is_wrong(win, tmp_path, label, bad, words):
     hub = _open_hub(win, tmp_path)
 
     def steps(dlg):
-        _box(dlg, "Journey id").setText("dali")
+        _box(dlg, "Story id").setText("dali")
         _box(dlg, "Menu label").setText("Dali")
         _box(dlg, "Entry field id").setText("4200")
         _box(dlg, label).setText(bad)
         _refused(dlg, label, *words)
         assert _box(dlg, "Menu label").text() == "Dali"
-        _box(dlg, label).setText({"Entry field id": "4200", "Scenario": "", "Journey id": "dali"}[label])
+        _box(dlg, label).setText({"Entry field id": "4200", "Scenario": "", "Story id": "dali"}[label])
         _ok(dlg).click()
     drive = _Driver(steps)
     win._run_dialog = drive
@@ -549,7 +549,7 @@ def test_add_journey_row_says_a_protected_hub_before_it_closes(win, tmp_path, mo
     monkeypatch.setattr(shell, "protected_reason", lambda p: "that is a bundled example -- edit a copy")
 
     def steps(dlg):
-        _box(dlg, "Journey id").setText("dali")
+        _box(dlg, "Story id").setText("dali")
         _box(dlg, "Entry field id").setText("4200")
         _ok(dlg).click()
         _pump()
@@ -585,9 +585,9 @@ def test_new_journey_is_one_form_with_one_label_column(win):
     def steps(dlg):
         top = _x(dlg, _box(dlg, "Hub name"))
         for kind, shown, hidden in (
-                ("Bare", ("Entry field id", "Scenario", "First journey id"), ("Campaign folders",)),
-                ("Multi", ("Campaign folders", "First journey id"), ("Entry field id", "Scenario")),
-                ("World Hub", ("Hub name",), ("Entry field id", "Campaign folders", "First journey id"))):
+                ("Bare", ("Entry field id", "Scenario", "First story id"), ("Campaign folders",)),
+                ("One story", ("Campaign folders", "First story id"), ("Entry field id", "Scenario")),
+                ("Hub", ("Hub name",), ("Entry field id", "Campaign folders", "First story id"))):
             _kind(dlg, kind)
             for label in shown:
                 b = _box(dlg, label)
@@ -600,7 +600,7 @@ def test_new_journey_is_one_form_with_one_label_column(win):
     assert seen.get("ok")
 
 
-@pytest.mark.parametrize("kind", ["Bare", "Multi", "World Hub"])
+@pytest.mark.parametrize("kind", ["Bare", "One story", "Hub"])
 def test_new_journey_wrapped_text_gets_exactly_its_lines(win, kind):
     """Every wrapped line of text on the form gets the height its own width needs -- read from the label,
     not a constant. Too little is the audit's clip (the regions hint lost its second line in the plain
@@ -662,7 +662,7 @@ def test_a_refused_box_below_the_fold_is_scrolled_into_view(win):
     _journey_dialog(win, steps)
 
 
-@pytest.mark.parametrize("kind", ["Bare", "Multi", "World Hub"])
+@pytest.mark.parametrize("kind", ["Bare", "One story", "Hub"])
 def test_new_journey_at_its_own_size_hint_does_not_scroll(win, kind):
     """ScrollBody hints its WHOLE content (a bare QScrollArea caps its hint at 24 lines), so a dialog given
     the height it asks for shows every row unscrolled -- and fit_dialog gives it that whenever the screen
@@ -724,7 +724,7 @@ def test_a_taller_kind_grows_the_dialog_while_the_screen_has_room(win, monkeypat
         body = dlg.findChild(widgets.ScrollBody)
         assert body.verticalScrollBar().maximum() == 0, "premise: the dialog opens unscrolled with room to spare"
         before = dlg.height()
-        _kind(dlg, "Multi")
+        _kind(dlg, "One story")
         _pump()
         bar = body.verticalScrollBar()
         assert dlg.height() > before, "premise: Multi is the taller kind"

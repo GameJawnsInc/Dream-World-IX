@@ -1,5 +1,5 @@
 """The "How it all fits" concept map -- a static node-link diagram of the domain model so a newcomer can see
-the whole mental model at a glance: the spine (Journey ▸ Campaign ▸ Field ▸ what a field contains) plus the
+the whole mental model at a glance: the spine (Hub ▸ Campaign ▸ Field ▸ what a field contains) plus the
 off-spine referenced siblings (Battle / Overworld / Save). Each box opens its plain-language concept card.
 
 Reuses the campaign-map DRAWING idiom (rounded nodes + arrowed edges, :mod:`.mapview`) but with a FIXED
@@ -18,7 +18,7 @@ _NW, _NH = 150, 46                                  # node box size
 
 # (term, title, subtitle, x, y).  term resolves via workspace.concepts; None term = a non-card label.
 _NODES = [
-    ("journey", "Journey", "the whole arc", 20, 20),
+    ("world-hub", "Hub", "where the stories start", 20, 20),
     ("campaign", "Campaign", "a chain of fields", 200, 20),
     ("field", "Field", "one explorable screen", 380, 20),
     ("gateway", "Gateway", "a door to another screen", 300, 120),
@@ -31,7 +31,7 @@ _NODES = [
 # arrows: (from_index, to_index)
 _EDGES = [(0, 1), (1, 2), (2, 3), (2, 4), (2, 5)]
 
-# The spine is the trunk -- Journey ▸ Campaign ▸ Field -- everything else hangs off Field.  An edge
+# The spine is the trunk -- Hub ▸ Campaign ▸ Field -- everything else hangs off Field.  An edge
 # whose BOTH ends are spine nodes is a trunk link (heavier); an edge into a leaf is a field-child (light).
 _SPINE = (0, 1, 2)
 _PLINTH_PAD = 12                                    # lip of raised band around the spine trio

@@ -294,7 +294,7 @@ def test_dry_run_playbook_does_not_latch_the_first_run_marker(win):
     assert not prefs.has_deployed()
     win._deploy_target = lambda: "X.toml"
     win._deployed_target = None
-    win._job = ("Journey deploy playbook (dry-run)", "ok", "", "hint", None, None)
+    win._job = ("The steps of the deploy (dry-run)", "ok", "", "hint", None, None)
     win._stopped = False
     win._proc_done(0, None)
     assert not prefs.has_deployed(), "a dry-run that writes nothing does not latch the first-run marker"

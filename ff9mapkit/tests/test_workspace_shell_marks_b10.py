@@ -421,7 +421,7 @@ def test_the_seed_dialog_says_the_same_for_every_journey(win, tmp_path, monkeypa
 
     def probe(dlg):
         said.append(([lab.text() for lab in _warned(dlg)],
-                     [lab.text() for lab in dlg.findChildren(QLabel) if "picks this journey" in lab.text()],
+                     [lab.text() for lab in dlg.findChildren(QLabel) if "picks this story" in lab.text()],
                      [e.text() for e in _edits(dlg)]))
         return False
     win._run_dialog = probe

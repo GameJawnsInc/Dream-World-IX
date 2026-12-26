@@ -40,7 +40,7 @@ MAIN = main_repo_root()
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Deploy a multi-campaign journey manifest (orchestrator).")
+    ap = argparse.ArgumentParser(description="Deploy a hub with all of its stories.")
     ap.add_argument("journeys", help="path to a journeys.toml ([hub] + [[journey]] rows)")
     ap.add_argument("--apply", action="store_true",
                     help="ONE-SHOT: deploy every campaign + links + the hub field, with one "
@@ -49,7 +49,7 @@ def main(argv=None) -> int:
     ap.add_argument("--newgame", choices=("none", "hub", "entry"), default="none",
                     help="where New Game lands (SINGLE-OWNER). none (default) = unchanged, reach "
                          "the hub via the debug menu (~). hub = the hub selector menu. entry = STRAIGHT into the opening field "
-                         "(single-journey only; keeps the real opening FMV), which then sets the journey's starting "
+                         "(a hub with one story only; keeps the real opening FMV), which then sets the story's starting "
                          "state itself, once.")
     ap.add_argument("--wire-newgame", action="store_const", const="hub", dest="newgame",
                     help="back-compat alias for --newgame hub.")

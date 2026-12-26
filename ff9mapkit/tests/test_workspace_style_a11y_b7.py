@@ -570,7 +570,7 @@ def test_a_callers_measure_follows_the_dial_and_its_floor_does_not(host, scale, 
     outlive the empty state -- a tab's guide page stays in its QStackedLayout, which sizes by hidden pages
     too -- and the default 380 became 570 at 150%, Summons' window floor 1019 -> 1160 px."""
     lo, hi = teach_width
-    w = widgets.empty_state("◇", "Nothing open yet", teach="Open a journey, campaign, or field.",
+    w = widgets.empty_state("◇", "Nothing open yet", teach="Open a hub, campaign, or field.",
                             teach_width=teach_width)
     host("mist", scale, w)
     t = _teach(w)

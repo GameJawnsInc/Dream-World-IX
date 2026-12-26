@@ -170,7 +170,7 @@ def test_two_campaigns_with_one_mod_folder_need_a_folder_each_or_one_for_all(tmp
     assert deploy.deploy_journey(p, game=game, apply=True, single_folder=single, backups_dir=tmp_path / "b",
                                  reverts_dir=tmp_path / "r")["rc"] == 2
     if single is None:
-        assert "  'one' and 'two' both -> 'FF9CustomMap'" in said and "--single-folder" in said[-1]
+        assert "  'one' and 'two' both -> 'FF9CustomMap'" in said and "leave out --separate-folders" in said[-1]
     else:
         assert "it got to the build" in said[-1] and not any("mod_folder" in line for line in said)
     assert not list(game.iterdir())

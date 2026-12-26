@@ -185,7 +185,7 @@ def test_a_journey_flag_is_refused_where_the_band_ends(tmp_path):
 
     def band_errors(index):
         m.flags = [{"name": "met_quina", "index": index}]
-        return [e for e in journey.lint_manifest(m, deep=False)[0] if "journey-global" in e]
+        return [e for e in journey.lint_manifest(m, deep=False)[0] if "hub-wide" in e]
 
     assert band_errors(flags.SAFE_CUSTOM_END - 1) == []
     got = band_errors(flags.SAFE_CUSTOM_END)
@@ -200,7 +200,7 @@ def test_a_journey_flag_among_the_kits_own_numbers_is_said(tmp_path):
     def said(index):
         p.write_text(f'[[journey]]\nid = "x"\nentry = 4501\n\n[[flag]]\nname = "met_quina"\nindex = {index}\n',
                      encoding="utf-8", newline="\n")
-        return [w for w in journey.lint_manifest(journey.load_journeys(p), deep=False)[1] if "journey-global" in w]
+        return [w for w in journey.lint_manifest(journey.load_journeys(p), deep=False)[1] if "hub-wide" in w]
 
     assert said(flags.KIT_STANDING_FLOOR - 1) == []
     for index in (flags.KIT_STANDING_FLOOR, flags.SAFE_CUSTOM_END - 1):

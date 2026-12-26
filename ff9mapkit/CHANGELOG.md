@@ -22,8 +22,8 @@ Built and tested without the game. Nobody has played it yet.
 - **The hub is a room of yours.** `[hub] room` in the `journeys.toml` names it, and a `[journey_menu]` puts the menu on
   somebody in it, or on a spot. Other rooms that are in no story can have the menu too. In the Workspace the room
   stands under its hub in the tree, and the menu has a form.
-- **New Journey… makes such a hub** and lists the campaigns in its folder, to tick the ones it should offer. **Add
-  journey…** offers *A story of my own*. On the command line it is the new `ff9mapkit new-hub`.
+- **New Hub… makes such a hub** and lists the campaigns in its folder, to tick the ones it should offer. **Add
+  story…** offers *A story of my own*. On the command line it is the new `ff9mapkit new-hub`.
 - **`ff9mapkit convert-journey` makes an older hub a home.** It shows what it would change, and `--apply` does it and
   keeps the old files beside the new ones. In the Workspace: **Make this hub a home…**. Rows with an `entry` still work
   as they did.
@@ -41,6 +41,10 @@ Built and tested without the game. Nobody has played it yet.
   That was `--single-folder` before, and is what a deploy does by itself now. `--separate-folders` (**A mod folder for each
   campaign**) gives each campaign its own, as before. After the first deploy into one folder the kit names the old ones that you
   can switch off, and it refuses to deploy one campaign over the folder of all, or below it, where nobody would see it.
+- **The app, the messages and the guides say *story* and *hub***, where they said "journey" for both. **New Journey…** is **New
+  Hub…**, **Add journey…** is **Add story…**, and **Deploy journey to game** is **Deploy hub to game**. The names of files, keys
+  and commands stay: `journeys.toml`, `[[journey]]`, `deploy-journey`.
+- **`lint-journey` says when a row still has the start of its story**, and how to move it onto the card in the campaign.
 - **[Older and generated hubs](docs/JOURNEYS_OLDER.md) have a guide of their own**, so the one about the hub is a third shorter.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
   a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
@@ -55,7 +59,7 @@ Built and tested without the game. Nobody has tried it there yet.
 - **Right-click a room**, in the tree or on the Map: **Rename…** (F2), **Move up** and **Move down** (Alt+Up, Alt+Down),
   **Make this the first room** and **Remove from the campaign…** (Del). Right-click the campaign to put a removed room back.
 - **The same for the stories of a hub**, in the tree and on the story's page: **Rename…**, **Move up**, **Move down** and
-  **Remove journey**. The hub has **Put back …** for each one you removed.
+  **Remove story**. The hub has **Put back …** for each one you removed.
 - **No other room or story loses its place in a save.** A removed room or story keeps its row, marked `removed`, so that
   nothing new gets its numbers. A new order is a list of its own, `order`. Both work by hand too, for
   [rooms](docs/CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room) and for
@@ -94,8 +98,8 @@ Built and tested without the game. Nobody has tried it there yet.
 - **A deploy compares the numbers with those of the mod in your game**, and not only with the last build on this computer. It
   stops before it builds anything. `ff9mapkit pack` compares with your last zip, for the saves of your players.
   `write-numbers --from game` brings the old numbers back, and `--reflow-flags` goes on with the new ones.
-- **In a journey, the lines of a room lie under the room's own id.** The rooms of two hubs in one game showed each other's
-  lines. The next deploy of a journey needs a restart of the game for that. No save goes by these numbers.
+- **In a hub, the lines of a room lie under the room's own id.** The rooms of two hubs in one game showed each other's
+  lines. The next deploy of a hub needs a restart of the game for that. No save goes by these numbers.
 - **A hub knows its own stories in a save that has been in another hub.** Every hub counts from 1, so it showed a story as
   finished that nobody had played, and offered to continue it.
 - **Two campaigns that New Game or a door starts, without a hub, each start as their card says.** One flag said for all of
@@ -155,10 +159,10 @@ Built and tested without the game. Nobody has tried it there yet.
 
 - **You no longer put a mod folder into the game's mod list by hand.** The game loads only the folders in that list
   (`Memoria.ini`, `[Mod]`), and until somebody added a new one, nothing in it showed. Every deploy of a room, a campaign, a
-  journey or a battle now does it, from the Workspace and from the command line, and keeps the old file with its other
+  story or a battle now does it, from the Workspace and from the command line, and keeps the old file with its other
   backups. The commands for the overworld, summons, models and New Game still only say what to do.
 - **It leaves your order alone.** A folder that is not in the list yet goes to the top. One that you switched off comes
-  back to its old place. One that is on stays where it is. Only a journey's folders always go to the top, the hub's first.
+  back to its old place. One that is on stays where it is. Only a hub's folders always go to the top, the hub's first.
 - **The undo takes that back.** If you have changed the list since, only the deploy's own folder goes. It stays while
   another deploy still has something in it.
 - The game reads the list only when it starts, so a deploy that changed it asks for a restart. If the Memoria launcher is
@@ -180,7 +184,7 @@ Built and tested without the game. Nobody has played it yet.
 
 - **A deploy gets the camera and the floor of the picture out of your game** when they are missing beside the room.
   `ff9mapkit fetch-assets <room.field.toml>` does it without a deploy.
-- **A new hub's player and narrator stand on the floor of its picture.** The first journey deploy moves them if they
+- **A new hub's player and narrator stand on the floor of its picture.** The first hub deploy moves them if they
   would stand off it, in a wall, or outside the picture. A place that you gave them stays.
 - A picture under the wrong `area` is refused, with the right number. So is a picture of an area below 10. Both gave a
   black screen.
@@ -199,13 +203,13 @@ Built and tested without the game. Nobody has played it yet.
   `campaign.toml` and the `journeys.toml` around it, so it is the same room that the campaign builds. A room that used a
   shared flag was refused before (`unknown flag name`). Scenes that name no flag used the same one in every room, so one of
   two such scenes never played.
-- **It keeps the numbers that the game has.** In a journey's mod folder its lines stay in the dialogue block that the journey
+- **It keeps the numbers that the game has.** In a hub's mod folder its lines stay in the dialogue block that the hub
   gave it. They went into the room's own block, where the game looked only after a restart. And if its story flags have
   changed since the whole was deployed, a room deployed alone stays on the old ones until the next whole deploy, because
   your saves go by them. The deploy says so.
 - A deploy that puts a room on another dialogue block asks for a restart, also when the mod folder already has that block. It
   said that **~ → Reload field** was enough, and the room had no lines.
-- **It goes where the game shows it.** A journey in a mod folder above `FF9CustomMap` has a copy of every room, and a room
+- **It goes where the game shows it.** A hub in a mod folder above `FF9CustomMap` has a copy of every room, and a room
   deployed alone went below that and did not show. Unless you name a folder, it now goes into the one that the game shows
   it from. The Workspace does the same with **Deploy at its own id**, and **Install to game** is off for such a room.
 - **Undoing it gives back the room that was there.** The undo took the room out of a folder that a whole deploy had put it
@@ -217,21 +221,21 @@ Built and tested without the game. Nobody has played it yet.
   campaign's number for it now. And what a campaign's build refuses is refused for the room alone too, such as a second
   scene or an `[[on_entry]]` that names no flag.
 
-### Fixed — journeys and the hub
+### Fixed — stories and the hub
 
 - **Each hub keeps its own undo.** The deploy of a second hub wrote over the scripts that take the first one out again. They lie
   in a folder for each hub now, `journey-<its field id>`, and `revert_journey.py` still undoes the last deploy.
 - **`ff9mapkit --game <folder> deploy-journey` and `deploy-campaign` install into the folder that you name.** They passed over
   it and took the install that the kit finds by itself. `lint-journey`, `lint-campaign`, `new-campaign` and `new-hub` looked
   into that one too.
-- **A journey in one mod folder keeps the shops of all its campaigns.** Of two campaigns with a table such as
+- **A hub in one mod folder keeps the shops of all its campaigns.** Of two campaigns with a table such as
   `ShopItems.csv`, only the one copied last kept its rows, and the other's shops were gone. The tables are joined now. A
   row that both have is named with its id. The same goes for a room deployed by itself into a folder with other rooms'
   tables.
 - The completion journal lists each chapter once. In such a folder it listed them once per campaign.
 - `ff9mapkit verify-build` checks all rooms of such a folder. It went by the record of one campaign and called the others
   wrong.
-- **Rooms that you deployed one by one no longer stop the journey they are in.** Each of them was reported as a collision
+- **Rooms that you deployed one by one no longer stop the hub they are in.** Each of them was reported as a collision
   with itself, and the advice was to take the other mod folder out of the game's list, with everything else in it. The
   game uses the folder that stands higher in the list, so the deploy now goes ahead and says which one that is. It stops
   only if the other folder is above and the old copies would go on showing. Another room on the same id or with the same
@@ -242,16 +246,16 @@ Built and tested without the game. Nobody has played it yet.
   `deploy-campaign` for each campaign, and for two campaigns with one `mod_folder` each of those would have replaced the
   whole folder. It takes `--newgame` into account too, it ends with an error where `--apply` would stop, and the preview in
   the Workspace has the same choices.
-- **A second deploy of a journey leaves New Game alone when it says so.** Without `--newgame` it reported "New Game
+- **A second deploy of a hub leaves New Game alone when it says so.** Without `--newgame` it reported "New Game
   UNCHANGED", but the entry was in the folder that it replaced. After that, New Game went to the stock opening.
 - **Going from one folder to a folder for each campaign shows the new rooms.** The hub's folder kept the old scripts of
   every campaign, and it stands above the others. A one-folder deploy also knows its own folder again after you took a
-  journey out of the file. It called it an unrelated mod.
+  story out of the file. It called it an unrelated mod.
 - **Starting one story no longer clears another one's flags.** A start sets the story's own flags back to 0, and it did
   so for a whole range of numbers. Campaigns made in the Workspace all number their chests from 8712, so the range of one
   story could hold the flags of another. A story that names a `flag_base` of its own now keeps it in the hub as well.
-- **Removing a journey no longer deletes what stands below it.** Removing the last one in a `journeys.toml` also deleted
-  every shared `[[flag]]` under it, and removing another one took the comment above the next. Tuning for the last journey
+- **Removing a story no longer deletes what stands below it.** Removing the last one in a `journeys.toml` also deleted
+  every shared `[[flag]]` under it, and removing another one took the comment above the next. Tuning for the last story
   was written behind the flags.
 - **Deploy with the hub's room open updates the hub.** The room went into `FF9CustomMap` as a second copy, below the
   hub's own folder, and the game went on showing the old one. Now it goes where the hub is. `ff9mapkit deploy` without
@@ -259,8 +263,8 @@ Built and tested without the game. Nobody has played it yet.
   that updates the room.
 - **A door to the world map can be saved from its form.** The **To field id** box took only numbers. It now takes
   `worldmap`, `hub` and `end`, or you pick them from its list. The Map and the Inspector show such exits.
-- **Add region to arc…** extends the journey you selected. It always extended the first one that had campaigns.
-- The Inspector shows a card for a journey's row. It was made and never shown.
+- **Add region to arc…** extends the story you selected. It always extended the first one that had campaigns.
+- The Inspector shows a card for a story's row. It was made and never shown.
 - Dialogs with a list or a long form open tall enough to show it.
 - A deploy of a hub, or of another room that hides its area title, reads the game's list of those titles once per game
   version. It used to read a 590 MB file every time.
@@ -272,18 +276,18 @@ Built and tested without the game. Nobody has played it yet.
 - **A campaign can be built again after a room has left it.** The build took that room's old files in its own `dist/` for
   somebody else's, and refused.
 - **How the story starts…** changes the first room in the floor plan too. The next Compose brought the old one back.
-- **A journey's starting state arrives whole.** `assemble-journey` and `deploy-journey` left out the `set_flags`,
+- **A story's starting state arrives whole.** `assemble-journey` and `deploy-journey` left out the `set_flags`,
   `set_words`, `party_add` and `party_remove` of a hub row, and `gen-hub` left out `[journey.seed]`. All three now read
   the same file the same way. `lint-journey` names a wrong value, and a key that nothing reads.
-- **Walking back into a journey's first room no longer restarts its story.** The starting state was built into that
+- **Walking back into a story's first room no longer restarts its story.** The starting state was built into that
   room and ran at every visit, so the story went back to its first beat and the party changed back. The hub's menu now
-  sets it, once, as the player picks the journey. With `deploy-journey --newgame entry`, which skips the menu, the
+  sets it, once, as the player picks the story. With `deploy-journey --newgame entry`, which skips the menu, the
   first room sets it once per save. A save made with an older deploy gets it one last time.
-- **Two journeys can start in the same campaign with different starting states.** Both used to get the first one's.
-- `deploy-journey --newgame entry` on a file with several journeys is refused before anything is installed, and not
+- **Two stories can start in the same campaign with different starting states.** Both used to get the first one's.
+- `deploy-journey --newgame entry` on a file with several stories is refused before anything is installed, and not
   after.
-- `lint-journey` warns when a first room's own `[startup]` or `[party]` replaces what the journey sets, and when two
-  journeys give different New Game items, equipment or tuning. The game reads those once for the whole hub.
+- `lint-journey` warns when a first room's own `[startup]` or `[party]` replaces what the story sets, and when two
+  stories give different New Game items, equipment or tuning. The game reads those once for the whole hub.
 - **Two campaigns with a same-named room no longer install.** The game finds a room's files by name and takes the first
   mod folder that has them, so the second campaign's `ROOM1` ran the first one's script, with nothing to say so.
   `lint-journey` now refuses the pair and names the line to change.
@@ -294,8 +298,8 @@ Built and tested without the game. Nobody has played it yet.
 - **The check names two campaigns with the same `mod_folder`.** It passed them, and `deploy-journey --apply` then refused,
   because a deploy replaces a campaign's whole folder. Both now say the two ways out: a folder for each campaign, or one
   for everything (`--single-folder`, in the Workspace **Single mod folder**).
-- When two campaigns each called a room `EXIT`, a journey put both rooms' warps into the first one's script.
-- **One hub can hold several stories made of several campaigns.** The rooms of every journey got the same dialogue and
+- When two campaigns each called a room `EXIT`, a story put both rooms' warps into the first one's script.
+- **One hub can hold several stories made of several campaigns.** The rooms of every story got the same dialogue and
   story-flag numbers. Installed as one folder, rooms of one story showed the other's lines and the deploy reported
   success; as separate folders, it stopped and told you to remove a folder it did not name. Every campaign in the file
   now has numbers of its own. If you have deployed such a file before, the next deploy stops once and asks for
@@ -323,7 +327,7 @@ Built and tested without the game. Nobody has played it yet.
 - A `[[journey.link]]` that nothing can act on is reported as such, with the door to write instead. The message used to
   promise a warp that was never made. A link redirects an exit that a forked room already has.
 - `lint-campaign`, `build-all` and `deploy-campaign` read the `journeys.toml` that lists the campaign, so they no longer
-  refuse a door into its next campaign or a flag that only the journey names. That refusal also stopped
+  refuse a door into its next campaign or a flag that only the story names. That refusal also stopped
   `deploy-journey --apply` half way, with the first campaigns already installed.
 - `lint-journey` reports a door of a room you made that leads out into the game's own fields, as it does for forked rooms.
 - **The Map and the checks read the doors in your rooms.** They used to read the `[[edge]]` list of `campaign.toml`, which
@@ -332,7 +336,7 @@ Built and tested without the game. Nobody has played it yet.
   row no longer stands for a door that the room does not have. It still counts where a forked room carries the game's own
   script, which does not name its arrivals in the file.
 - **The checks read the rooms as the build does.** A door written `to = "HALL"` passed `lint-campaign`, `lint-journey` and
-  **Check**, and then stopped the build. In a journey it stopped the deploy half way, with the first campaigns already
+  **Check**, and then stopped the build. In a hub it stopped the deploy half way, with the first campaigns already
   installed. All of them report it now, and `deploy-journey` checks every room before it installs anything. Files that a
   fork takes from your game and that are not there yet are a warning, with the command that makes them.
 - `lint-journey` says when a row of the hub starts in a field that nothing in the project makes. The bundled World Hub has
@@ -345,11 +349,11 @@ Built and tested without the game. Nobody has played it yet.
   another mod has its own version of the opening, they stop and say how to get in front of it.
 - `deploy-campaign` says at the end where New Game goes. It always said that New Game now lands in the campaign, with
   `--no-warp` too, and right after a warning that New Game could not be set.
-- The Workspace no longer speaks of your own rooms as forks. The page of a journey made of your own campaigns said "Fork
+- The Workspace no longer speaks of your own rooms as forks. The page of a hub made of your own campaigns said "Fork
   the arcs (2/2 forked)", and a room you made said "source: real field 0".
 - For somebody who has never deployed, the line beside the Deploy button now names what is open. It called a hub "Your
-  field" and sent you to a button that, for a journey, only prints the plan. It now sends you to Build & Deploy, stays
-  silent over an empty hub or campaign, and says when the journey has errors.
+  field" and sent you to a button that, for a hub, only prints the plan. It now sends you to Build & Deploy, stays
+  silent over an empty hub or campaign, and says when the hub has errors.
 
 ### Fixed — animation edits from Blender
 
@@ -536,11 +540,11 @@ Built and tested without the game. Nobody has played it yet.
   Your built folder is not changed.
 - A deploy warns when your rooms don't match your install.
 
-### Fixed — a journey can be deployed a second time
+### Fixed — a hub can be deployed a second time
 
-- Deploying the same journey again stopped with "this folder carries journey link patches". It now installs and
+- Deploying the same hub again stopped with "this folder carries journey link patches". It now installs and
   connects the doors again.
-- On a journey's first deploy with New Game in the opening, the opening room's background sound carries over from the
+- On a hub's first deploy with New Game in the opening, the opening room's background sound carries over from the
   movie, as in the original.
 
 ### Fixed — changing a line of the original dialogue could overwrite someone else's line in another language
@@ -738,10 +742,10 @@ Built and tested without the game. Nobody has played it yet.
 - Preferences marks every default as "(default)", and the deploy-confirm box reads "Ask before a deploy that
   Revert can undo". The Sounds tab's note says to relaunch; the Memoria.ini detail moved to Replace's tooltip.
 
-### Changed — the Models tab, New journey and the empty Map say it plainly
+### Changed — the Models tab, New Hub and the empty Map say it plainly
 - The Models tab's tooltips drop UNSHIPPED, PSX-era, DictionaryPatch, splice/pristine rig and capitals, and
   say what each button does; "Hide no-geometry" is now "Hide models with no geometry", as in the cards view.
-- New journey's types read in plain words, its regions note says where to fork an area instead of what
+- New Hub's types read in plain words, its regions note says where to fork an area instead of what
   "moved", and the empty Map points at the toolbar's Campaign menu instead of a tree that is empty.
 
 ### Changed — Home, Setup & health, New field and the save tabs say it plainly
@@ -915,8 +919,8 @@ Built and tested without the game. Nobody has played it yet.
   `ModDescription.xml`, so the launcher no longer lists it as "FF9CustomMap".
 - `image-field` without `--id` picks a free id instead of the shared test slot 4003.
 - Messages: Package (zip) says FolderNames **and** Priorities; `build-all`'s first build says "first
-  build" and points at `deploy-campaign`; the journey playbook uses `ff9mapkit` commands (it printed
-  repo-only `py tools/…` lines) and extracts the hub's camera; the journey dry-run names `--apply`
+  build" and points at `deploy-campaign`; the deploy playbook uses `ff9mapkit` commands (it printed
+  repo-only `py tools/…` lines) and extracts the hub's camera; the dry run of a hub names `--apply`
   and `--single-folder`.
 - Docs: tutorials S1–S7, 04, 05, 07, 08, 12 and 15 corrected step by step where the software did
   something else; FORMAT.md documents `[[folklore]]`.

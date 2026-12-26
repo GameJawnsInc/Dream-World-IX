@@ -102,8 +102,8 @@ zip a friend drops into their FF9 install, no toolkit on their machine.
 **You get:** a hub — the room your stories start from and lead back to. One save holds all of them, and each goes
 on where the player left it. Not played in the game yet.
 
-**Try it:** **Journey → New Journey…** → check your campaigns → give a room of each a gateway to `hub` →
-**Build / Deploy journey**.
+**Try it:** **Hub → New Hub…** → check your campaigns → give a room of each a gateway to `hub` →
+**Build / Deploy hub**.
 
 **Go deeper:** [S8 — Give your stories a hub](ff9mapkit/docs/tutorials/s8-give-your-stories-a-hub.md).
 

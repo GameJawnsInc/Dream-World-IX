@@ -123,7 +123,7 @@ def test_the_first_run_line_names_what_is_open(win, tmp_path, newcomer):  # noqa
     p = _two(tmp_path)
     assert win.open_journey(p)
     text, actions = win._next_actions()
-    assert text == "Your journey is ready — put it in your game from Build & Deploy."
+    assert text == "Your hub is ready — put it in your game from Build & Deploy."
     assert [a[0] for a in actions] == ["Open Build & Deploy"]
     assert win._spine_btns_lay.itemAt(0).widget().text() == "Open Build && Deploy"      # a single & is not drawn
     assert win.build_deploy.rb_jour_preview.isChecked()     # why it does not send you to Deploy: that prints the plan
@@ -147,9 +147,9 @@ def test_the_first_run_line_is_silent_over_an_empty_hub_or_campaign(win, tmp_pat
 def test_the_first_run_line_does_not_say_ready_over_a_broken_journey(win, tmp_path, newcomer):  # noqa: F811
     p = _two(tmp_path, HUB + ROWS.format("NOWHERE"))
     assert win.open_journey(p)
-    assert win._next_actions() == ("This journey has 1 problem — look at it before you deploy.", [])
+    assert win._next_actions() == ("This hub has 1 problem — look at it before you deploy.", [])
     p.write_text(HUB + ROWS.format("GATE"), encoding="utf-8")
-    assert win.open_journey(p) and win._next_actions()[0].startswith("Your journey is ready")
+    assert win.open_journey(p) and win._next_actions()[0].startswith("Your hub is ready")
 
 
 def test_the_first_run_line_does_not_say_ready_over_a_door_to_a_removed_room(win, tmp_path, newcomer, monkeypatch):  # noqa: F811

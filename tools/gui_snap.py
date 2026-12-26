@@ -5914,7 +5914,7 @@ def _fork_battle_reading(dlg) -> None:
 # Audit N1: the New dialogs refuse a bad value INSIDE the dialog -- an error notice above OK / Cancel, the
 # cursor in the box at fault (scrolled into view when the body scrolls). These pin that state through the
 # real opener: type into the rows a form labels, press the dialog's real OK (the snap's exec patch still
-# rejects, so nothing is made). New Journey's bad box is its LOWEST, so a short screen shows the scroll.
+# rejects, so nothing is made). New Hub's bad box is its LOWEST, so a short screen shows the scroll.
 # (A label is matched whole, else by its words before " (": the dialog's range note moved from "Area (≥10)" to
 # "Area (10–99)" and the snap went void on the note, not the box.)
 REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Area", "abc")]),
@@ -5927,7 +5927,7 @@ REFUSED_DIALOGS = {"new-field-refused": ("new-field", [("Name", "MY_ROOM"), ("Ar
 
 
 def _choose_kind(start):
-    """New Journey with the kind radio whose text starts ``start`` chosen -- Multi is the tallest kind: the
+    """New Hub with the kind radio whose text starts ``start`` chosen -- One story is the tallest kind: the
     dialog grows to show its rows while the screen has room, and past that the body scrolls with a gutter
     before its bar."""
     def prepare(dlg):
@@ -5939,7 +5939,7 @@ def _choose_kind(start):
     return prepare
 
 
-STATE_DIALOGS = {"new-journey-multi": ("new-journey", _choose_kind("Multi"))}
+STATE_DIALOGS = {"new-journey-multi": ("new-journey", _choose_kind("One story"))}
 
 
 def _press_ok_with(fills):

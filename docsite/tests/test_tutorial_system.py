@@ -47,7 +47,7 @@ def test_inventory_is_committed_and_sane():
     assert flat["import_field.field"]["a11y"] == "Field id or name"
     nj = inv["surfaces"]["dlg:new-journey"]
     assert len(nj) > 10, "the dialog harvest collapsed"
-    assert "Multi-campaign arc — chains campaigns one after another" in nj
+    assert "One story — several campaigns, one after another" in nj
     forms = {k: v for k, v in inv["surfaces"].items() if k.startswith("form:")}
     assert len(forms) > 15, "the editor-form harvest collapsed"
     assert forms["form:npc"]["requires_flag"]["text"] == "Appears when flag set"

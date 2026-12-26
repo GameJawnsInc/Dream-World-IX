@@ -99,10 +99,10 @@ def test_another_room_of_the_town_offers_stories_and_waits_for_them(tmp_path):
 
 
 @pytest.mark.parametrize("menu, inn, says", [
-    ("", "", ["the hub offers no journey, so nobody can begin one there. Add a [journey_menu] to one of its rooms."]),
+    ("", "", ["the hub offers no story, so nobody can begin one there. Add a [journey_menu] to one of its rooms."]),
     ("", KEEPER.format("mog", 400) + MENU.replace("keeper", "mog"), []),
     ("", KEEPER.format("mog", 400) + MENU.replace("keeper", "mog") + 'journeys = ["aerie"]\n',
-     ["the hub offers no row for journey 'village', and no other room does, so nobody can begin it."]),
+     ["the hub offers no row for story 'village', and no other room does, so nobody can begin it."]),
 ])
 def test_any_room_of_the_town_may_have_the_menu(tmp_path, menu, inn, says):
     said = [w for w in _said(_town(tmp_path, inn=inn, menu=menu)) if "offers no" in w]
@@ -178,7 +178,7 @@ def test_an_empty_town_says_what_it_needs(tmp_path):
 
 def test_the_town_is_no_story_too(tmp_path):
     p = _town(tmp_path, rows=ROWS + '\n[[journey]]\ncampaigns = ["town"]\n')
-    assert ["is the hub, and in the journey 'town' too" in e for e in _lint(p)[0]] == [True]
+    assert ["is the hub, and in the story 'town' too" in e for e in _lint(p)[0]] == [True]
     p = _town(tmp_path, card='\n[journey]\nname = "Town"\n')
     assert [w for w in _said(p) if "campaign 'town': its [journey] table has no effect here, because it is the hub" in w]
     with pytest.raises(journey.JourneyError, match="is the hub, so it can't be a story too"):
@@ -197,7 +197,7 @@ def test_every_room_of_the_town_is_looked_at(tmp_path, square, inn, says):
 @pytest.mark.parametrize("extra, says", [
     ({"id": 6000}, "field id 6000 is claimed by BOTH"),
     ({"name": "LIFT"}, "each have a room built as LIFT"),
-    ({"flag": 9736 + 3}, "the hub and a journey use the same story flag"),
+    ({"flag": 9736 + 3}, "the hub and a story use the same story flag"),
 ])
 def test_it_shares_the_game_with_the_stories(tmp_path, extra, says):
     """Ids, names and flags: what is true between two stories is true for the town."""
@@ -237,7 +237,7 @@ def test_another_mod_on_its_ids(tmp_path):
     """The rooms of the town are moved together. The advice for a hub that is one room, whose file has them, is another."""
     plan = journey.build_deploy_plan(journey.load_journeys(_town(tmp_path)))
     assert plan.folders == ["FF9CustomMap-town", "FF9CustomMap-aerie", "FF9CustomMap-village"]
-    advice = "give this journey's campaign other ids and names (`ff9mapkit reid`)"
+    advice = "give this story's campaign other ids and names (`ff9mapkit reid`)"
     assert journey.other_numbers(plan, [SQUARE], ["EVT_SQUARE"]) == journey.other_numbers(plan, [INN], []) == advice
 
 

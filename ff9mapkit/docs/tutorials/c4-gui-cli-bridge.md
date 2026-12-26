@@ -58,7 +58,7 @@ The main actions. "Deploy page" means **Play ▸ Build & Deploy**:
 | Deploy page → **Install to game** | `ff9mapkit build <field.toml> --out <game>\FF9CustomMap --mod-name FF9CustomMap --preserve-existing`. The Workspace backs up the folder first; the command does not |
 | Deploy page → **Point New Game here** | `ff9mapkit newgame <id>` |
 | Campaign deploy | `ff9mapkit deploy-campaign <campaign.toml> --apply`. Add `--no-warp` to match an unticked **Wire New Game entry (experimental)** |
-| Journey deploy | `ff9mapkit deploy-journey <journeys.toml> --apply`. Add `--newgame hub` or `--newgame entry` to change New Game |
+| Hub deploy | `ff9mapkit deploy-journey <journeys.toml> --apply`. Add `--newgame hub` or `--newgame entry` to change New Game |
 | Form editor outside the Workspace | `ff9mapkit edit <field.toml>` |
 
 Try these on C1's fork:

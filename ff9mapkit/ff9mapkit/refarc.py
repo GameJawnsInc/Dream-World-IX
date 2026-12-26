@@ -432,7 +432,7 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
     L += _commented_block([
         f"{arcset.title} -- an FF9 reference arc (the north-star fork-and-test harness).",
         "",
-        "Each arc below is ONE campaign you fork from a REAL FF9 field, chained as a multi-campaign journey.",
+        "Each arc below is ONE campaign you fork from a REAL FF9 field, one after another in one story.",
         "This is a PLAN, not a one-click rebuild -- fork an arc, fill the entry, deploy, walk it, ask",
         '"does it play identically?", then move to the next arc.',
         "",
@@ -474,7 +474,7 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
     L.append("")
 
     L.append("[[journey]]")
-    L.append(f'id = "{_toml_str(journey_id)}"        # the stable journey slug')
+    L.append(f'id = "{_toml_str(journey_id)}"        # the stable story slug')
     L.append(f'name = "{_toml_str(journey_name)}"   # shown on the hub menu')
     clist = ", ".join(f'"{_toml_str(k)}"' for k in keys)
     L.append(f"campaigns = [{clist}]")
@@ -498,7 +498,7 @@ def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Dis
     L.append("")
 
     L += _commented_block([
-        "The New-Game starting state for this journey (the story_flags capstone). Uncomment + edit:",
+        "The New-Game starting state for this story (the story_flags capstone). Uncomment + edit:",
     ])
     if first.beat is not None:
         L.append("[journey.seed]")
@@ -604,12 +604,12 @@ def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
     midx = next((i for i, j in enumerate(jrows) if j.get("campaigns") and not j.get("removed")), None)
     if midx is None:
         return text, [ReconcileNote("skip", "no multi-campaign [[journey]] to reconcile "
-                                    "(bare journeys warp to a field id -- no entry member or links to fill)")]
+                                    "(bare stories warp to a field id -- no entry member or links to fill)")]
     if sum(1 for j in jrows if j.get("campaigns") and not j.get("removed")) > 1:
-        notes.append(ReconcileNote("verify", "more than one multi-campaign journey -- reconciling only the first"))
+        notes.append(ReconcileNote("verify", "more than one multi-campaign story -- reconciling only the first"))
     campaigns = [str(c) for c in jrows[midx].get("campaigns", [])]
     if not campaigns:
-        return text, [ReconcileNote("skip", "the journey lists no campaigns")]
+        return text, [ReconcileNote("skip", "the story lists no campaigns")]
 
     plans: dict = {}
     for k in campaigns:
@@ -783,7 +783,7 @@ def append_region_to_arc(text: str, arc: ReferenceArc, *, journey_index=None) ->
         return text, [ReconcileNote("skip", "couldn't locate the [[journey]] block (file hand-edited?)")]
     camp_i = next((i for i in range(start, end) if _CAMPAIGNS_RE.match(lines[i])), None)
     if camp_i is None:
-        return text, [ReconcileNote("skip", "the journey's `campaigns` isn't a single-line array to grow "
+        return text, [ReconcileNote("skip", "the story's `campaigns` isn't a single-line array to grow "
                                     "(edit campaigns = [...] by hand, then add)")]
     m = _CAMPAIGNS_RE.match(lines[camp_i])
     inner = m.group(2).strip()

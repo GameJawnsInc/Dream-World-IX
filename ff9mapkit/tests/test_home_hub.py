@@ -194,7 +194,7 @@ def test_a_copy_of_the_real_game_asks_before_it_clears_a_normal_game(tmp_path):
     assert g.shown[-1][0].replace("\n", " ") == home.WORDS["own_game"]
     assert g.talk(VILLAGE, "Begin anyway").at == 6100 and g.flags(2090) == [0]
     said = [w for w in _lint(p, rooms=False, deep=False)[1] if "copies rooms of the original game" in w]
-    assert len(said) == 1 and said[0].startswith("journey 'village' ") and "asks them first" in said[0]
+    assert len(said) == 1 and said[0].startswith("story 'village' ") and "asks them first" in said[0]
 
 
 def test_the_menu_speaks_the_hubs_own_words(tmp_path):
@@ -399,7 +399,7 @@ def test_the_towns_flags_must_not_be_the_stories(tmp_path):
     def said():
         return campaign.lint_campaign(campaign.load_campaign(cdir / "campaign.toml"), cdir)[0]
     first = said()
-    assert len(first) == 1 and "offer the journeys of journeys.toml" in first[0] and "Set flag_base = " in first[0]
+    assert len(first) == 1 and "offer the stories of journeys.toml" in first[0] and "Set flag_base = " in first[0]
     base = int(first[0].split("Set flag_base = ")[1].split()[0])
     plan = campaign.load_campaign(cdir / "campaign.toml")
     plan.flag_base = base
@@ -437,7 +437,7 @@ def _said(path, **kw) -> str:
 
 def test_journeys_without_a_file_that_lists_them(tmp_path):
     room = _room(tmp_path, KEEPER.format("keeper", 0) + MENU)
-    assert "[journey_menu]: there is no journeys.toml that lists a journey beside this room" in _said(room)
+    assert "[journey_menu]: there is no journeys.toml that lists a story beside this room" in _said(room)
     assert "[[choice]]" not in _said(room)
 
 
@@ -468,7 +468,7 @@ def test_a_story_without_a_first_room(tmp_path):
     toml.write_text(toml.read_text(encoding="utf-8").replace('entry_field     = "LIFT"', 'entry_field     = "LIFTT"', 1),
                     encoding="utf-8")
     _own_hub(tmp_path, ROWS.split("\n\n")[0])
-    assert "journey 'aerie' has no first room" in _said(tmp_path / "HOME" / "HOME.field.toml")
+    assert "story 'aerie' has no first room" in _said(tmp_path / "HOME" / "HOME.field.toml")
 
 
 def test_a_menu_with_journeys_starts_on_its_first_row(tmp_path):
@@ -505,9 +505,9 @@ def test_a_room_of_a_story_can_not_offer_them(tmp_path):
 
 
 @pytest.mark.parametrize("menu, says", [
-    ('journeys = ["highgale"]', "there is no journey 'highgale' in the journeys.toml. It has 'aerie', 'village'."),
-    ('journeys = "aerie"', "journeys must be a list of ids"),
-    ('journeys = []', "journeys must be a list of ids"),
+    ('journeys = ["highgale"]', "there is no story 'highgale' in the journeys.toml. It has 'aerie', 'village'."),
+    ('journeys = "aerie"', "`journeys` must be a list of ids"),
+    ('journeys = []', "`journeys` must be a list of ids"),
     ('npc = "nobody"', "[journey_menu]"),
 ])
 def test_a_wrong_menu_is_named_as_the_file_has_it(tmp_path, menu, says):
@@ -534,7 +534,7 @@ def test_the_spelling_check_knows_the_menu(tmp_path):
 @pytest.mark.parametrize("row, says", [
     ('journey = "aerie"\nwarp = 6000', "can't also have warp. How the story starts is in the [journey] table"),
     ('journey = "aerie"\nset_flags = [{ flag = 9000, value = 1 }]', "can't also have set_flags"),
-    ('journey = "mill"', "there is no journey 'mill'"),
+    ('journey = "mill"', "there is no story 'mill'"),
 ])
 def test_a_wrong_journey_row(tmp_path, row, says):
     _aerie(tmp_path)
@@ -583,7 +583,7 @@ def test_a_campaign_that_is_not_made_yet(tmp_path):
     assert build.validate(project) == [] and [o["text"] for o in project.raw["choice"][0]["options"]][0] == AERIE
     assert [n for n in build.lint_logic(project) if "without 'village', whose campaign is not made yet" in n]
     (tmp_path / "aerie" / "campaign.toml").unlink()
-    assert "no journey can be offered yet" in _said(tmp_path / "HOME" / "HOME.field.toml")
+    assert "no story can be offered yet" in _said(tmp_path / "HOME" / "HOME.field.toml")
 
 
 # ---------------------------------------------------------------- the check of a hub that is a room
@@ -626,7 +626,7 @@ def test_keys_of_the_generated_hub_are_the_rooms_own_now(tmp_path):
 
 
 def test_a_hub_that_offers_nothing(tmp_path):
-    assert [w for w in _hub_lint(tmp_path, menu="")[1] if "offers no journey" in w]
+    assert [w for w in _hub_lint(tmp_path, menu="")[1] if "offers no story" in w]
 
 
 def test_a_door_from_the_hub_into_a_story(tmp_path):

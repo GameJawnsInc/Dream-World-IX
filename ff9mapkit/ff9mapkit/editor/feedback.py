@@ -232,7 +232,7 @@ _REWRITES = (
      "Pick a different id — 4000–9899 avoiding 9000–9012, or 30000+ for a test slot."),
     ("is not deployed: no mod folder",
      "The game has no field with that id yet, so starting there would show a black screen.",
-     "Deploy the field (or its campaign or journey) first, then point New Game at it."),
+     "Deploy the field (or its campaign or hub) first, then point New Game at it."),
     ("is in the real-band",
      "The id you picked belongs to the real game's own screens, so your field would replace one of them "
      "and that screen would stop working in normal play.",

@@ -474,7 +474,7 @@ flag = "hard_mode"    # OPTIONAL gate: scale only while this gEventGlobal BIT is
 Scales are `0.05`–`20.0` (unset = `1.0`); HP clamps at 9,999,999 logical, byte stats at 255. The block is
 **mod-global** (the DLL is per deployed folder): a campaign may repeat an *identical* block on several
 members, but two different blocks refuse at build. With `flag`, the gate is read fresh at every battle —
-seed it from `[startup]`/an event for a hard-mode journey, or toggle it live with **~ → Flags** while
+seed it from `[startup]`/an event for a hard-mode story, or toggle it live with **~ → Flags** while
 testing; the bit clear (or any state hiccup) means *vanilla*, never a broken battle. Like the whole channel
 it compiles at build time (needs `csc` — the lint gate names it) and loads once at title (**relaunch**).
 

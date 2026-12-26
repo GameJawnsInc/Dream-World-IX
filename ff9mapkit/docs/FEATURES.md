@@ -108,7 +108,7 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | Item/equipment tuning (`[[weapon]]`/`[[armor]]`/`[[item]]`) + menu text (`[[item_text]]`) | ✓ | field.toml | [FORMAT](FORMAT.md#weapon--armor--item--equip_bonus--tune-existing-item-stats-optional-repeatable) |
 | Custom playable characters (`[[playable]]`) — new roster id, own name/stats/kit, custom battle model, save-persistent — zero DLL; a bench flag (`available_when`) needs `s172`, and keeping a benched member through the story's party resets needs `s171` | ✓ | Editor's Playable form (kits in field.toml) | [Tutorial 15](tutorials/15-playable-character.md), [FORMAT](FORMAT.md#playable--a-brand-new-custom-playable-character), [`examples/thirteenth-character/`](../examples/thirteenth-character) |
 
-## Campaigns, journeys & the hub
+## Campaigns, stories & the hub
 
 | Capability | | Where | Docs |
 |---|---|---|---|
@@ -117,15 +117,15 @@ lane (`s58`). The rule and the full list: [ENGINE.md](ENGINE.md#installing-the-c
 | Lay rooms out on a plan, mark the doors, and compose a wired dungeon (one field per room, gateways both ways) | ✓ | **Maps ▸ Floorplan** | [SETUP §4](../../SETUP.md#4-a-tour-of-the-workspace) |
 | A campaign's script as data (`story.toml`: acts, scenes, lines, ATEs, path talks, changing lines) + `story lint` | ✓ | Maps ▸ Screenplay | [STORY_FILES](STORY_FILES.md) |
 | Read, edit and review a campaign's script (route, outline, scene pages, lines, details, keep / rework / cut verdicts, room text, problems) | ✓ | **Maps ▸ Screenplay** | [STORY_FILES](STORY_FILES.md) |
-| Multi-campaign journeys: links, seeds, per-journey tuning (`journeys.toml`) | ✓ | Play ▸ Build & Deploy | [JOURNEYS](JOURNEYS.md) |
-| A hub: New Game → a room where the player picks a journey, which begins with its own party, story point and flags | ✓ | **Journey ▸ New Journey…** | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md) |
-| A hub to come home to: one save holds every story, each with *Continue* and *Start over*, and doors, scenes and save points lead back (`to = "hub"`, `then_warp = "end"`) | ◐ | Journey page · the forms' field-id boxes | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md#the-way-home) |
+| Multi-campaign stories: links, seeds, tuning (`journeys.toml`) | ✓ | Play ▸ Build & Deploy | [JOURNEYS](JOURNEYS.md) |
+| A hub: New Game → a room where the player picks a story, which begins with its own party, story point and flags | ✓ | **Hub ▸ New Hub…** | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md) |
+| A hub to come home to: one save holds every story, each with *Continue* and *Start over*, and doors, scenes and save points lead back (`to = "hub"`, `then_warp = "end"`) | ◐ | Hub page · the forms' field-id boxes | [S8](tutorials/s8-give-your-stories-a-hub.md), [JOURNEYS](JOURNEYS.md#the-way-home) |
 | How a story starts, on a card in its campaign (`[journey]`: party, story point, flags) | ◐ | right-click ▸ **How the story starts…** | [JOURNEYS](JOURNEYS.md#how-a-story-starts-the-card) |
 | Add, rename, move, remove and put back the rooms of a campaign and the stories of a hub, without moving anybody's story flags or place in a save: those are numbers in the rows, and `write-numbers` puts them into older files | ◐ | right-click in the tree or on the Map (F2, Alt+Up, Alt+Down, Del); **Write the save numbers down…** | [CAMPAIGN_IMPORT](CAMPAIGN_IMPORT.md#33-rename-move-or-remove-a-room), [JOURNEYS](JOURNEYS.md#rename-move-or-remove-a-story) |
-| The hub as a room of your own, with the menu on anybody in it (`[journey_menu]`); an older hub becomes one with `convert-journey` | ◐ | Editor's Journey menu form · **Make this hub a home…** | [FORMAT](FORMAT.md#journey_menu-optional-repeatable--the-menu-of-a-hub) |
+| The hub as a room of your own, with the menu on anybody in it (`[journey_menu]`); an older hub becomes one with `convert-journey` | ◐ | Editor's Story menu form · **Make this hub a home…** | [FORMAT](FORMAT.md#journey_menu-optional-repeatable--the-menu-of-a-hub) |
 | FF9 reference-arc scaffold (`reference-arcs` — the disc-1 spine as a fork playbook) | ✓ | CLI only | [JOURNEYS](JOURNEYS.md) |
 | Reversible deploys, New Game wiring and a zip for players (`deploy`, `deploy-campaign`, `deploy-journey`, `newgame`, `build-all --newgame`, `pack`) | ✓ | **Play ▸ Build & Deploy** (F9 deploys; Wire New Game entry; Package (zip)…) | [S7](tutorials/s7-package-a-campaign.md), [tutorials 04–05](tutorials/README.md) |
-| Story-flag scopes: field / campaign / journey, with lint-enforced disjointness | ✓ | automatic at build | [GLOBAL_RESOURCES](GLOBAL_RESOURCES.md) |
+| Story-flag scopes: field / campaign / story, with lint-enforced disjointness | ✓ | automatic at build | [GLOBAL_RESOURCES](GLOBAL_RESOURCES.md) |
 
 ## Battle maps & tuning
 
@@ -245,7 +245,7 @@ release — both machines must run the same bundle version. Start with
 
 | Tool | What | Docs |
 |---|---|---|
-| **Workspace** (PySide6) — the main way in | One window: journey ▸ campaign ▸ field ▸ object tree; tabs grouped Fields (Editor / Behavior / Cutscene / Import / Trace) · Maps (Map / Screenplay / Floorplan / World) · Battles (Battle / Summons) · Assets (Models / Sounds) · Play (Build & Deploy / Story State / Item & Equip / Co-op); Info Hub library; Ctrl-K palette; Setup & health; F9 deploy; field-art + 3D-model thumbnails; themes + update check | [SETUP §4](../../SETUP.md#4-a-tour-of-the-workspace) |
+| **Workspace** (PySide6) — the main way in | One window: hub ▸ story ▸ campaign ▸ field ▸ object tree; tabs grouped Fields (Editor / Behavior / Cutscene / Import / Trace) · Maps (Map / Screenplay / Floorplan / World) · Battles (Battle / Summons) · Assets (Models / Sounds) · Play (Build & Deploy / Story State / Item & Equip / Co-op); Info Hub library; Ctrl-K palette; Setup & health; F9 deploy; field-art + 3D-model thumbnails; themes + update check | [SETUP §4](../../SETUP.md#4-a-tour-of-the-workspace) |
 | **Blender add-on** | Camera posing, walkmesh modeling, markers, field import, battle-map + model round-trips | [blender/README](../blender/README.md) |
 | **Form editor** (`ff9mapkit edit`) | Field logic in forms — stdlib Tkinter, no PySide6 needed | [CLI.md](CLI.md) |
 | **Command line** (advanced) | 155 commands across the families above — for scripting and expert use | [CLI.md](CLI.md) |

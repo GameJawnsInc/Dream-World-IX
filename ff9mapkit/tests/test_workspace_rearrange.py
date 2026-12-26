@@ -317,7 +317,7 @@ def _menu(win) -> list:
 
 
 def test_a_story_offers_what_can_be_done_with_it(win, stories):
-    ends = ["Set tuning (player stats)…", "Move up", "Remove journey 'dali'"]
+    ends = ["Set tuning (player stats)…", "Move up", "Remove story 'dali'"]
     assert _offers(win, _row(win, 2))[-4:] == ["Rename…"] + ends
     assert [o for o in _offers(win, _row(win, 0)) if o.startswith("Move")] == ["Move down"]
     buttons = {b.text(): b.isEnabled() for b in win.doc_host.findChildren(QAbstractButton) if b.text().startswith(("Move", "Rename"))}
@@ -359,7 +359,7 @@ def test_stories_move_in_the_menu(win, stories, opens):
 def test_a_story_that_was_removed_is_put_back(win, stories, opens):
     was = stories.read_bytes()
     win._confirm = lambda *a, **kw: True
-    _pick(win, _row(win, 0), "Remove journey 'aerie'")
+    _pick(win, _row(win, 0), "Remove story 'aerie'")
     assert _menu(win) == ["village", "Dali"]
     root = win._root_items[0]
     win.tree.setCurrentItem(root)

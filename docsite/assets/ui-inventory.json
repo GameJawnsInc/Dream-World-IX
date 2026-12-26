@@ -52,7 +52,7 @@
    },
    "build_deploy.status": {
     "kind": "QLabel",
-    "text": "Pick a field, campaign, journey, or battle file."
+    "text": "Pick a field, campaign, hub, or battle file."
    },
    "build_deploy.rb_inplace": {
     "kind": "QRadioButton",
@@ -100,15 +100,15 @@
    },
    "build_deploy.rb_jour_apply": {
     "kind": "QRadioButton",
-    "text": "Deploy journey to game (one-shot: campaigns → links → hub, reversible)"
+    "text": "Deploy hub to game (one-shot: every story and the hub, reversible)"
    },
    "build_deploy.rb_jour_links": {
     "kind": "QRadioButton",
     "text": "Re-apply cross-campaign links only (after a campaign re-deploy)"
    },
-   "build_deploy.cb_single_folder": {
+   "build_deploy.cb_separate": {
     "kind": "QCheckBox",
-    "text": "Single mod folder"
+    "text": "A mod folder for each campaign"
    },
    "build_deploy.rb_ng_none": {
     "kind": "QRadioButton",
@@ -655,13 +655,13 @@
     "kind": "QLabel",
     "text": "Type"
    },
-   "World Hub — your stories start here, and the player can come back": {
+   "Hub — your stories start here, and the player can come back": {
     "kind": "QRadioButton",
-    "text": "World Hub — your stories start here, and the player can come back"
+    "text": "Hub — your stories start here, and the player can come back"
    },
-   "Multi-campaign arc — chains campaigns one after another": {
+   "One story — several campaigns, one after another": {
     "kind": "QRadioButton",
-    "text": "Multi-campaign arc — chains campaigns one after another"
+    "text": "One story — several campaigns, one after another"
    },
    "Bare — the hub warps straight to one field": {
     "kind": "QRadioButton",
@@ -700,13 +700,13 @@
     "kind": "QLabel",
     "text": "Hub art (borrow a real field)"
    },
-   "First journey id": {
+   "First story id": {
     "kind": "QLabel",
-    "text": "First journey id"
+    "text": "First story id"
    },
-   "First journey name": {
+   "First story name": {
     "kind": "QLabel",
-    "text": "First journey name"
+    "text": "First story name"
    },
    "Entry field id": {
     "kind": "QLabel",
@@ -748,9 +748,9 @@
     "kind": "Prose",
     "text": "Check the campaigns that this hub offers. Each one is a story."
    },
-   "There is no campaign in that folder yet. Make them there, then add each with “Add journey…”.": {
+   "There is no campaign in that folder yet. Make them there, then add each with “Add story…”.": {
     "kind": "Prose",
-    "text": "There is no campaign in that folder yet. Make them there, then add each with “Add journey…”."
+    "text": "There is no campaign in that folder yet. Make them there, then add each with “Add story…”."
    },
    "OK": {
     "kind": "QPushButton",
@@ -1307,7 +1307,11 @@
    },
    "journeys": {
     "kind": "strlist",
-    "text": "Only these journeys"
+    "text": "Only these stories"
+   },
+   "original_game": {
+    "kind": "bool",
+    "text": "The original game too"
    }
   },
   "form:music": {

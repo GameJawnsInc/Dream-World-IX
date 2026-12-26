@@ -423,7 +423,7 @@ def _other_hubs(man, mine: _Rows, name: str, out: Change) -> None:
         return
     now = ", ".join(f"{lo}-{hi}" for lo, hi in mine.joined())
     if mine.alone is not None:
-        out.says.append(f"{name}, built by itself, had its story flags from {mine.alone} on. From now on it has the journey's "
+        out.says.append(f"{name}, built by itself, had its story flags from {mine.alone} on. From now on it has the hub's "
                         f"there too ({now}).")
     for other in journey._manifests_near(mine.plan.root):
         f = _called(other, mine.plan.root) if other.path.resolve() != man.path.resolve() else ""

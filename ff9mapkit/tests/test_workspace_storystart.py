@@ -333,7 +333,7 @@ def test_a_field_that_is_installed_is_still_added(win, tmp_path):
     def steps(dlg):
         _kind(dlg, "A field that is installed already")
         assert not dlg.findChild(QComboBox).isVisible()
-        for label, text in (("Journey id", "dali"), ("Menu label", "Dali"), ("Entry field id", "4100"), ("Scenario", "2600")):
+        for label, text in (("Story id", "dali"), ("Menu label", "Dali"), ("Entry field id", "4100"), ("Scenario", "2600")):
             _box(dlg, label).setText(text)
         _ok(dlg).click()
     _drive(win, steps)
@@ -378,12 +378,12 @@ def test_removing_a_row_says_what_stays_and_moves_no_other_row(win, tmp_path, ro
     was, left = hub.read_bytes(), [j.id for i, j in enumerate(win.manifest.journeys) if i != k]
     numbers = {j.id: j.number for j in win.manifest.journeys}
     _row(win, k)
-    _press(win.doc_host, "Remove journey")
+    _press(win.doc_host, "Remove story")
     assert asked[0].startswith(says) and f"\n\n{stays} stays in the journeys.toml" in asked[0]
     assert hub.read_bytes() == was
 
     win._confirm = lambda title, text, **kw: True
-    _press(win.doc_host, "Remove journey")
+    _press(win.doc_host, "Remove story")
     assert [j.id for j in win.manifest.journeys] == left and len(_read(hub)["journey"]) == len(left) + 1
     assert {j.id: j.number for j in win.manifest.rows} == numbers
     assert (tmp_path / "aerie" / "campaign.toml").is_file() and (tmp_path / "village" / "campaign.toml").is_file()
@@ -399,7 +399,7 @@ def test_new_journey_opens_on_a_hub_and_lists_the_campaigns_in_the_folder(win, t
     _village(tmp_path / "far")
 
     def steps(dlg):
-        assert [rb.text().split(" —")[0] for rb in dlg.findChildren(QRadioButton) if rb.isChecked()] == ["World Hub"]
+        assert [rb.text().split(" —")[0] for rb in dlg.findChildren(QRadioButton) if rb.isChecked()] == ["Hub"]
         rows = _stories(dlg)
         assert [rows.item(i).text() for i in range(rows.count())] == ["aerie", "far/village"]
         assert all(rows.item(i).checkState() == Qt.CheckState.Unchecked for i in range(rows.count()))
@@ -412,7 +412,7 @@ def test_new_journey_opens_on_a_hub_and_lists_the_campaigns_in_the_folder(win, t
         rows.item(1).setCheckState(Qt.CheckState.Checked)
         _kind(dlg, "Bare")
         assert not rows.isVisible()
-        _kind(dlg, "World Hub")                                           # a look at another kind forgets nothing
+        _kind(dlg, "Hub")                                           # a look at another kind forgets nothing
         assert [rows.item(i).checkState() == Qt.CheckState.Checked for i in range(2)] == [False, True]
         rows.item(0).setCheckState(Qt.CheckState.Checked)
         _ok(dlg).click()
@@ -460,7 +460,7 @@ def test_a_new_hubs_boxes_show_what_they_stand_for_while_they_are_empty(win, tmp
         _box(dlg, "Hub name").editingFinished.emit()
         assert shows(dlg) == ["My Hub", "auto (suggested)"]
         _refused(dlg, "Hub name", "Hub name is empty.")
-        _kind(dlg, "World Hub")
+        _kind(dlg, "Hub")
         _ok(dlg).click()
     _journey_dialog(win, steps)
     assert (win.manifest.hub["name"], win.manifest.hub["id"]) == ("Highgale_Heights_Hub", hub.own_id("Highgale Heights Hub"))
@@ -513,8 +513,8 @@ def test_an_arc_of_campaigns_that_are_there_is_one_story(win, tmp_path, jid, nam
     _village(tmp_path)
 
     def steps(dlg):
-        _kind(dlg, "Multi")
-        for label, text in (("Hub name", "Home"), ("First journey id", jid), ("First journey name", name),
+        _kind(dlg, "One story")
+        for label, text in (("Hub name", "Home"), ("First story id", jid), ("First story name", name),
                             ("Campaign folders", "village, aerie"), (HUB_ID, "4777"), (ART, "GRGR_MAP420")):
             _box(dlg, label).setText(text)
         _refused(dlg, ART, "Hub art: the game has no picture 'GRGR_MAP420'.")
@@ -532,7 +532,7 @@ def test_an_arc_that_names_a_campaign_twice_is_refused_in_the_dialog(win, tmp_pa
     _aerie(tmp_path)
 
     def steps(dlg):
-        _kind(dlg, "Multi")
+        _kind(dlg, "One story")
         _box(dlg, "Hub name").setText("Home")
         _box(dlg, "Campaign folders").setText("aerie, aerie")
         _refused(dlg, "Campaign folders", "'aerie' is named twice.")
@@ -594,7 +594,7 @@ def test_a_list_that_stands_as_tall_as_its_rows_keeps_that_height(app, qt_drain)
         qt_drain()
 
 
-@pytest.mark.parametrize("opens", ["Add journey", "How the story starts"])
+@pytest.mark.parametrize("opens", ["Add story", "How the story starts"])
 def test_a_dialog_opens_exactly_as_tall_as_its_form(win, tmp_path, monkeypatch, opens):
     """Measured at the form's own, narrower width, the captions counted lines they do not wrap to in the dialog: three
     lines of nothing above OK. And a text box three lines tall was measured in a font that was not its own yet."""
@@ -610,5 +610,5 @@ def test_a_dialog_opens_exactly_as_tall_as_its_form(win, tmp_path, monkeypatch, 
         need = form.heightForWidth(max(body.viewport().width(), form.minimumSizeHint().width()))
         assert body.viewport().height() == need and body.verticalScrollBar().maximum() == 0
     drive = _drive(win, steps)
-    (win.on_add_journey_row if opens == "Add journey" else lambda: win.on_journey_start("aerie"))()
+    (win.on_add_journey_row if opens == "Add story" else lambda: win.on_journey_start("aerie"))()
     assert drive.dlg.windowTitle().startswith(opens)

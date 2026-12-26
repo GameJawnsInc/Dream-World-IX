@@ -3,8 +3,8 @@
 A third look, written 2026-12-25 at `17d34595f`. [REVIEW.md](REVIEW.md) went over features and bugs. This page asks whether
 the design holds when a hub grows, is released and meets other people's mods.
 
-**Status: parts 1 to 6 are built, tested without the game and not played yet.** Each of them describes the kit as it was, and
-ends with what it does now. Open are the same town in two stories (part 5) and part 7.
+**Status: everything here is built, tested without the game and not played yet.** Each part describes the kit as it was, and
+ends with what it does now. Open are the same town in two stories (part 5) and the rest of part 7.
 
 **How it was checked.** *(ran)* means built with the kit's own code and played by the test suite's stand-in for the game;
 the word behind it is the part of [`probes/hub_growth.py`](probes/hub_growth.py) that repeats it, for files as they were
@@ -288,6 +288,21 @@ hub and a zip of a whole hub need the one that is not the default. More than a t
 **Proposal:** three words in the app and the guide: *room*, *story*, *hub*. One mod folder by default. The card as the only
 place for a start. Older forms on a page of their own.
 
+**Now:**
+
+- **A story is a *story*, and what holds them all is a *hub*,** in the app, the messages and the guides. "Journey" is left in the
+  names of files, keys and commands (`journeys.toml`, `[[journey]]`, `deploy-journey`), because files and scripts have them. A
+  room is still a *field* in the rest of the app, as in its file and in the game.
+- **A deploy puts a hub and all of its stories into one mod folder.** `--separate-folders` gives each campaign its own. The deploy
+  names the old folders that can be switched off then, and one campaign alone can't replace the folder of all any more.
+- **[JOURNEYS.md](../../ff9mapkit/docs/JOURNEYS.md) is a third shorter.** The older and generated forms have
+  [a page of their own](../../ff9mapkit/docs/JOURNEYS_OLDER.md).
+- **The card is the place for a start:** everything new gets one, and `lint-journey` and the hub's page say how to move an older
+  row's onto it. A row still says it in two cases: for a room that is installed already, which has no campaign, and in the file
+  that `reference-arcs` writes before its campaigns exist.
+- **Left:** that file could use cards too, for a campaign names its first room itself. The pictures in the tutorials still show
+  the old button names, and `docsite/shots.py` can only take new ones on Windows.
+
 ## What holds
 
 - **Stories stay apart while they are played.** 700 random visits, with older saves loaded in between, never mixed two
@@ -329,7 +344,7 @@ That part waits for the [test room](../own-things/README.md).
    stand-in that runs the real rooms' scripts it calls a working hub right, and finds each of 26 faults that were built in on
    purpose. Nothing of the hub has been proven in the game until it has run there.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
-7. **Words, one folder, a shorter guide** (part 7).
+7. **Words, one folder, a shorter guide** (part 7). *Done, but for the file that `reference-arcs` writes and the pictures.*
 8. **Levels, gear, items and gil for each story**, once the test room holds.
 
 ## To repeat it

@@ -1,7 +1,7 @@
 # Examples
 
 Worked `field.toml` projects. **In the Workspace**, open one with **Field ▸ Open Field…** (a campaign with
-**Campaign ▸ Open Campaign…**, a hub with **Journey ▸ Open Journey…**). A bundled example opens
+**Campaign ▸ Open Campaign…**, a hub with **Hub ▸ Open Hub…**). A bundled example opens
 **read-only**: copy it to a folder of your own first (the banner says so; the Cutscene tab's **Copy to a
 folder of mine…** button makes the copy and opens it), then **Deploy (F9)**. From the command line, build any
 with `ff9mapkit build <path>`. New here? Start with [`docs/tutorials/`](../docs/tutorials/README.md).
@@ -15,7 +15,7 @@ with `ff9mapkit build <path>`. New here? Start with [`docs/tutorials/`](../docs/
 | [`blender-scroll-room/`](blender-scroll-room) | A scrolling room authored via the **Blender add-on** (camera + walkmesh exported, then `build`). |
 | [`capstone/`](capstone) | A **New Game that boots straight into a custom field** with its starting **beat, party, bag, and gear** all seeded from one entry `field.toml`. |
 | [`items-equipment/`](items-equipment) | Exercises **every item/equipment lever** the kit ships — each a pure data patch on stock Memoria (no engine DLL). |
-| [`world_hub/`](world_hub) | A playable **journey selector** field: pick a journey, optionally seed it, and warp in (World-Hub MVP scaffold). |
+| [`world_hub/`](world_hub) | A playable **story selector** field: pick a story, optionally seed it, and warp in (World-Hub MVP scaffold). |
 | [`boletta/`](boletta) | A **creature from scratch** — original mesh + rig + texture + animset (zero FF9 bytes) on a minted model id, placed as a talking NPC. In-game proven. |
 | [`household/`](household) | A **living sim from one `[household]` block** — Bilba's five needs drift, she looks after herself or takes your orders, plus an optional workday and a toy shop. A novel field on stock Memoria; builds offline with placeholder art. |
 | [`thirteenth-character/`](thirteenth-character) | **New playable characters** from `[[playable]]` blocks — Iviv (character id 12) and Steiniv (id 13), each with a custom battle command and custom abilities; one ability is scripted, so the build compiles a Scripts DLL. |

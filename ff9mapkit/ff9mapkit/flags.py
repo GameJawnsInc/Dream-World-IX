@@ -277,7 +277,7 @@ BIT_REGIONS = [
               "In a hub the player can come back to: which story they are in (byte 1832) and, below it, "
               "14 bytes for home and per story with the room, entrance, party, story beat and outpost (home's "
               "and the first eight stories' are named here). In a file without such stories these are ordinary campaign flags, "
-              "so the region is not reserved: the journey check keeps the two apart.", False, "a",
+              "so the region is not reserved: the hub's check keeps the two apart.", False, "a",
               "home.py Record"),
     BitRegion("kit_auto_once_bands", AUTO_EVENT_BASE, AUTO_ATE_BASE + AUTO_BAND_WIDTH - 1,
               "The kit-standing AUTO once-flag bands (event/cutscene/choice/on_entry/ate, "
@@ -380,8 +380,8 @@ BIT_REGIONS = [
               "entry and read by the wipe-warp prologue's computed Field(). Save-backed kit state, not "
               "scratch -- it sits in the read-mail payload's stock-clear hole.", True, "a",
               "battle/deathrules.py OUTPOST_BYTE"),
-    BitRegion("journey_start", JOURNEY_START_FLAG, JOURNEY_START_FLAG, "This save has had its journey's "
-              "starting state (story, flags, party), or has been at a hub. Set by the first room of a journey "
+    BitRegion("journey_start", JOURNEY_START_FLAG, JOURNEY_START_FLAG, "This save has had its story's "
+              "starting state (story, flags, party), or has been at a hub. Set by the first room of a story "
               "New Game goes straight into, unless its card names a start_flag. Save-backed kit state in the "
               "read-mail payload's stock-clear hole.", True, "a", "build._apply_journey_start"),
     BitRegion("readmail_payload_hole", JOURNEY_START_FLAG + 1, 8631, "The rest of the read-mail payload's hole "
@@ -393,7 +393,7 @@ BIT_REGIONS = [
               "scratch: row VARIANTS Byte[1064-1073] (bits 8512-8591) and row SENDERS Byte[1079-1088] "
               "(bits 8632-8711), whole-byte-written on every Mognet open at any moogle with known "
               "letters -- ordinary play clobbers any custom bit here. The stock-clear hole bytes "
-              "1074-1078 (bits 8592-8631) between the runs are named above (the outpost word, the journey "
+              "1074-1078 (bits 8592-8631) between the runs are named above (the outpost word, the story "
               "start + the clear rest). NEVER allocate anywhere in this band.", True, "a",
               "census 2026-07-19 (byte-var sweep: 1064-1073/1079-1088 are the ONLY stock byte vars >= 1046)"),
     BitRegion("qte_scratch", QTE_SCRATCH_FLOOR, COOP_CELLS_FLOOR - 1,

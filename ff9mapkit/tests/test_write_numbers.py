@@ -260,7 +260,7 @@ def test_a_row_without_a_number_among_rows_with_one(tmp_path):
     _numbered(tmp_path, "lamp", 6000, ["GATE", "WELL", "NEW"], [10000, 10016, None], extra=dict.fromkeys(["GATE", "WELL", "NEW"], BODY))
     _numbered(tmp_path, "rain", 6100, ["ROOF"], [10032], extra={"ROOF": BODY})
     path = _own_hub(tmp_path, ROW.format("lamp").replace('"]   #', '"]\nsave = 3   #', 1) + ROW.format("rain"))
-    assert any("journey 'rain': its row says no number for a save" in e for e in _lint(path)[0])
+    assert any("story 'rain': its row says no number for a save" in e for e in _lint(path)[0])
     assert any("NEW" in e and "says no story flags" in e for e in campaign.lint_campaign(_plan(tmp_path / "lamp"), tmp_path / "lamp")[0])
     savenumbers.write(path).apply()
     assert _said(tmp_path / "lamp") == {"GATE": 10000, "WELL": 10016, "NEW": 10048}
@@ -437,7 +437,7 @@ def test_a_campaign_that_was_built_by_itself_is_told(tmp_path):
     path = _write(tmp_path, "".join(f'[[journey]]\nid = "{f}"\nname = "{f}"\ncampaigns = ["{f}"]\n'
                                     f'entry = {{ campaign = "{f}", field = "{r}" }}\n\n' for f, r in (("lamp", "GATE"), ("rain", "ROOF"))))
     out = savenumbers.write(path)
-    assert out.says[0] == (f"rain, built by itself, had its story flags from {F} on. From now on it has the journey's there too "
+    assert out.says[0] == (f"rain, built by itself, had its story flags from {F} on. From now on it has the hub's there too "
                            f"({F + 1024}-{F + 1087}).")
     out.apply()
     assert _said(tmp_path / "rain") == {"ROOF": F + 1024} and _said(tmp_path / "lamp") == {"GATE": F}

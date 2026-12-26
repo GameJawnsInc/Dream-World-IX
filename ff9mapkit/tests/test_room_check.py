@@ -115,7 +115,7 @@ def test_a_row_that_starts_in_a_field_nothing_makes_is_reported(tmp_path):
         assert errors == []
         return [w for w in warnings if "which this project does not make" in w]
 
-    assert len(said()) == 1 and said()[0].startswith("journey 'dali' starts in field 4100") and "game" not in said()[0]
+    assert len(said()) == 1 and said()[0].startswith("story 'dali' starts in field 4100") and "game" not in said()[0]
     assert "and your game does not have" in said(game=game)[0]
     _deployed(game, "FF9CustomMap-x", "BattleScene 4100 A B")                       # a battle is not a room
     assert said(game=game)

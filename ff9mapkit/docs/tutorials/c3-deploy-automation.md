@@ -106,13 +106,14 @@ Try it once before you need it:
 your first deploy, because the second deploy had already undone the first. A revert does not bring
 back an earlier version of your field. For that, undo the edit in `field.toml` and deploy again.
 
-## Campaigns and journeys
+## Campaigns and hubs
 
-A campaign is a set of connected fields. A journey is one or more campaigns behind a selection menu.
+A campaign is a set of connected fields. A hub is a room in which the player
+picks a story, and a story is one or more campaigns.
 `ff9mapkit deploy-campaign <campaign.toml>` and `ff9mapkit deploy-journey <journeys.toml>` install
 them. Both only print the plan until you add `--apply`, and both need a relaunch afterwards. Each
 campaign deploy replaces everything in the campaign's mod folder. Both switch their mod folders on in the
-game's mod list too; a journey's always go to the top.
+game's mod list too; a hub's always goes to the top.
 
 `deploy-campaign` also makes New Game start in the campaign's entry field (`--no-warp` skips that).
 `deploy-journey` changes New Game only with `--newgame hub` or `--newgame entry`.

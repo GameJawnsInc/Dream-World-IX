@@ -531,7 +531,7 @@ def sketch(data, scene_pos=None) -> list:
     for m in forms.all_blocks(data.get("journey_menu")):    # a hub's menu that opens where the player walks
         poly = _poly(m.get("zone"), least=4)
         if poly:
-            out.append(Mark("journey_menu", "choice", "journey menu", poly=poly))
+            out.append(Mark("journey_menu", "choice", "story menu", poly=poly))
     player = data.get("player") if isinstance(data.get("player"), dict) else {}
     scene_player = scene_pos.get(("player", None))
     if isinstance(scene_player, dict):

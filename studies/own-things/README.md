@@ -1,7 +1,7 @@
 # Own things for each story: a test room
 
 Today all stories of a hub share one set of levels, gear, items and gil. Whoever comes to Highgale at level 40 goes home at
-level 22 ([the journey review](../journey-hub-review/REVIEW.md), N2). Can each story keep its own, on the engine as it is?
+level 22 ([the hub review](../journey-hub-review/REVIEW.md), N2). Can each story keep its own, on the engine as it is?
 
 This is one room that tries it. Somebody in it takes away what the player has, gives out what a story has, and gives the
 player's own things back later. It is a test and not a part of the kit or of the hub.

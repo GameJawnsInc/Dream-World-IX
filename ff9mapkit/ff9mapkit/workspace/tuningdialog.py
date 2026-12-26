@@ -65,9 +65,9 @@ class TuningDialog(QDialog):
     # ------------------------------------------------------------------ UI
     def _build_ui(self, is_bare):
         outer = QVBoxLayout(self)
-        intro = QLabel("Mod-GLOBAL player/ability tuning for this journey — the same BaseStats / abilities / "
+        intro = QLabel("Mod-GLOBAL player/ability tuning for this story — the same BaseStats / abilities / "
                        "leveling deltas a field.toml carries, injected into the entry member at deploy. One CSV "
-                       "per mod (shared across a multi-journey hub). The stat, ability, status, gem, command and "
+                       "per mod (shared by all stories of a hub). The stat, ability, status, gem, command and "
                        "leveling tables are edited here; nested blocks ([[learn]], [[ability_feature]], "
                        "[[status_set]], [[magic_sword_set]]) stay hand-authored in the TOML.")
         intro.setWordWrap(True)
@@ -80,13 +80,13 @@ class TuningDialog(QDialog):
         # house rule: no emoji glyphs); the warn ink and the words say it. Fenced by
         # tests/test_workspace_status_ink_b9.py.
         if is_bare:
-            warn = widgets.notice("This is a BARE single-field journey — tuning is injected into a "
+            warn = widgets.notice("This is a BARE single-field story — tuning is injected into a "
                                   "MULTI-campaign entry member, so it WON'T apply here. Put the deltas on the entry "
                                   "field's own field.toml.", kind="warn")
             outer.addWidget(warn)
         if self._malformed:
             names = ", ".join(bf.PLAYER_LABEL.get(k, k) for k in self._malformed)
-            warn2 = widgets.notice(f"{names} in this journey's file isn't written as a list of entries, so it's "
+            warn2 = widgets.notice(f"{names} in this story's file isn't written as a list of entries, so it's "
                                    "left as-is and can't be edited here. Fix it in the file by hand, then reopen.",
                                    kind="warn")
             outer.addWidget(warn2)
@@ -305,7 +305,7 @@ class TuningDialog(QDialog):
         dlg = QDialog(self)
         dlg.setWindowTitle("Add tuning")
         lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel("Tune which player-side table? It's mod-global — applied to the whole journey."))
+        lay.addWidget(QLabel("Tune which player-side table? It's mod-global — applied to the whole mod."))
         combo = QComboBox()
         for key, label, *_ in bf.PLAYER_TABLES:
             combo.addItem(label, key)

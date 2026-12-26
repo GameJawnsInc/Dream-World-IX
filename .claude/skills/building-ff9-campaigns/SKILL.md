@@ -39,7 +39,10 @@ model's is typed by hand, and the checks compare them. The game reads ONE list o
 that has one, and one number twice in it breaks all sound: only `sound.share_lists` and `sound.join_lists` put lists
 together. -> CAMPAIGN_IMPORT.md section 3.5.
 
-## Journey assembly + the one mod folder
+## The hub: assembly + the one mod folder
+
+The app and the guides say **story** (a `[[journey]]` row) and **hub** (the whole `journeys.toml`); *journey* is left only in
+file names, keys and commands. Write new texts that way.
 
 `new-hub` (a `journeys.toml` + the hub's room) · `lint-journey` (`--graph`) ·
 `deploy-journey` (dry-run playbook by default; `--apply` one-shot). Cross-campaign links auto-wire

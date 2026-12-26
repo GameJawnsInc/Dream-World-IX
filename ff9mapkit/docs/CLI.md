@@ -152,7 +152,7 @@ into on there:
 - one that you switched off in the launcher comes back to its old place;
 - one that is on stays where it is.
 
-A journey's folders always go to the top, the hub's first. The rest of the list stays as it is, and the old
+A hub's folders always go to the top, the hub's first. The rest of the list stays as it is, and the old
 `Memoria.ini` is kept beside the deploy's other backups. The undo of the deploy takes all of that back, but a
 folder stays in the list while another deploy still has something in it.
 
@@ -204,7 +204,7 @@ extra (UnityPy).
 | `build <field…>` | Compile project(s) into a Memoria mod (`--out`, `--mod-name`, `--author`). |
 | `lint <field>` | Every offline validator in one pass (schema, flags, geometry, layers, camera). |
 | `pack <mod>` | Zip a built mod for distribution (`--out`, `--name`). `--moguri both` makes one zip for players with Moguri Mod and one for players without, which a mod with forked rooms needs. It stops when rooms or stories have other numbers than in the last zip beside `--out`, because your players' saves would not fit; `--reflow-flags` packs all the same. |
-| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. A room of a campaign or a journey that is in the game goes with its own `--id` and `--name` into the folder the game has it in. |
+| `deploy <field>` | Install one field reversibly (dry-run by default; `--apply`). Without `--id`: into a dedicated `FF9CustomMap-<name>` folder it owns, with name/id-collision checks. With `--id N`: merged at id N into a shared folder (`--mod-folder`, `--name`, `--text-block`), the slot's earlier deploy undone first, and `revert_deploy_<N>.py` written. A room of a campaign or a story that is in the game goes with its own `--id` and `--name` into the folder the game has it in. |
 | `export-art [target]` | Assemble a field's background PNGs offline (`--all`, `--composite`). |
 | `repaint-native <fork>` | Unpack a native fork's atlas into repaintable layers; `--pack` re-packs seamlessly. |
 
@@ -225,7 +225,7 @@ extra (UnityPy).
 | `extract-field <ids…>` | Cache a real field's camera+walkmesh in the workspace cache. |
 | `chocobo-export <forest>` | Export a Chocobo Hot & Cold forest's dig prize pool + timer as an editable `[chocobo]` block. |
 
-**Campaigns / journeys**
+**Campaigns and hubs**
 
 | command | what it does |
 |---|---|
@@ -235,7 +235,7 @@ extra (UnityPy).
 | `reid <camp> --id-base N` | Move a campaign's field ids (manifest, every member, every door) and the numbers of its own battles in one verified transaction. `--map OLD=NEW` moves one room or battle. Dry-run unless `--apply`. |
 | `new-hub <dir>` | Make a hub for your stories: a `journeys.toml` with a row for each `--story FOLDER`, and the room they start from and lead back to (`--name`, `--borrow-bg PICTURE`). Its field id follows from the name, unless you give one with `--id`. `<dir>` is the folder that holds your campaigns' folders. |
 | `gen-hub <journeys>` | Generate the hub alone, from the `[hub]` table of a `journeys.toml` whose hub is not a room of yours. |
-| `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the journey, then write its hub field. |
+| `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the story, then write its hub field. |
 | `write-numbers <file>` | Write the numbers that saves go by into the rows of a hub's `journeys.toml` with its campaigns, of a `campaign.toml`, or of a room in no campaign, so that rooms and stories can be moved, added and taken out ([JOURNEYS](JOURNEYS.md#the-numbers-that-saves-go-by)). Shows what it would do (`--diff`: every line); `--apply` changes the files. `--from game`, or a mod folder or a zip, brings back the numbers that this copy of the mod has. `--new-flags` gives a campaign story flags that nothing near it has. |
 | `convert-journey <journeys>` | Make the hub a home: move how each story starts out of the `journeys.toml` onto a card in its campaign, and the generated hub into a room of yours. `--more-rooms` does one thing only: it makes a campaign of a hub that is one room, so that it can have [several](JOURNEYS.md#a-hub-of-several-rooms). Shows what it would do; `--apply` changes the files and keeps the old ones beside them. |
 | `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |

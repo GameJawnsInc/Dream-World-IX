@@ -3,7 +3,7 @@ harvested headlessly into a committed JSON. The prose counterpart of shots.py: s
 figures current; the inventory keeps WORDS current. A tutorial declares the UI labels it uses
 (`[tutorial]` frontmatter, see TUTORIAL-SYSTEM.md); the site build verifies each declaration
 against this file, so a renamed, moved, or removed control fails the build instead of rotting in
-prose -- the exact class the New Journey dialog exposed (a tutorial step naming a button that no
+prose -- the exact class the New Hub dialog exposed (a tutorial step naming a button that no
 longer exists).
 
 Same laws and machinery as shots.py: gui_snap owns the harness, surfaces render from fixtures,
@@ -126,7 +126,7 @@ class _pin_live_state:
         self.jobs.detect_deploy_target = lambda *_a, **_k: PINNED_DEPLOY_TARGET
         self.health.health_report = report
         self.config.resolve_mod_folder = lambda *_a, **_k: PINNED_MOD_FOLDER   # health + detect_game_mod read it lazily
-        # New Journey suggests an id that is free in the install and beside the hub: here the one that the name gives
+        # New Hub suggests an id that is free in the install and beside the hub: here the one that the name gives
         self.app._free_for_hub = staticmethod(lambda name, _dest: self.hub.own_id(name))
         return self
 

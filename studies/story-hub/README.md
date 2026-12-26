@@ -56,8 +56,8 @@ other folder, so it is not the `deploy-campaign` that both zones forbid.
    py tools/deploy_journey.py studies/journeys.toml --newgame hub --apply
    ```
 
-   Or in the Workspace: open `studies/journeys.toml` and go to *Play ▸ Build & Deploy*. Select *Deploy journey to game*,
-   select *Wire New Game → the hub*, and press *Build / Deploy journey*.
+   Or in the Workspace: open `studies/journeys.toml` and go to *Play ▸ Build & Deploy*. Select *Deploy hub to game*,
+   select *Wire New Game → the hub*, and press *Build / Deploy hub*.
 
    The deploy also puts the folder at the top of the game's mod list. If the game's launcher is open, close it: it would put
    its own list back. Leave `FF9CustomMap` in the list: the battles of both bosses are only there.

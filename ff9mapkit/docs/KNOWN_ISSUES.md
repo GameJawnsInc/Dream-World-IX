@@ -37,8 +37,8 @@ These sections have dedicated forms in the editor:
 
 > **Field**, **Player & entry**, **Dialogue**, **Encounter**, **Music**, **Cutscene**, **Party**,
 > **Startup beat**, **NPCs**, **Props**, **Gateways**, **Events**, **Surfaces**, **Chests**,
-> **Flags**, **Markers**, **Choices**, **Journey menu**, **Effects (SPS)**, and **Playables**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
-> tables also have modal editors at campaign and journey scope.
+> **Flags**, **Markers**, **Choices**, **Story menu**, **Effects (SPS)**, and **Playables**. (**Camera** is a tree note pointing to Blender — see above.) Shared `[[flag]]`
+> tables also have modal editors at campaign and story scope.
 
 Every **other** documented section is authored **directly in TOML** (by hand or in your editor of
 choice) — including `[[ladder]]`, `[[jump]]`, `[[savepoint]]`,
@@ -73,7 +73,7 @@ Use the terminal ([CLI.md](CLI.md)) for:
 - `logic-map` / `lint-eb` (whole-script analysis of a verbatim fork — the Script panel covers the
   edit flow, not these reports).
 
-(Region forks, the whole-game archive import, campaign / journey builds, and custom music and sound
+(Region forks, the whole-game archive import, campaign / story builds, and custom music and sound
 effects all have Workspace panels: the Import tab, the Build & Deploy tab, and the **Sounds** tab.
 `audio-import`'s loop-point and quality options are still terminal-only.)
 

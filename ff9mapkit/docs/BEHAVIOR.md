@@ -822,7 +822,7 @@ npc = "innkeeper"
 - **The id is the save identity** — like a `[[flag]]` index. Every field that declares the
   same id shares one saved table, so declare it **identically** (name, length) everywhere;
   `lint-campaign` refuses campaign members that disagree, and `lint-journey` does the same
-  across the campaigns of one journey (they play into one save). Two tables that differ in
+  across the campaigns of one story (they play into one save). Two tables that differ in
   name or length on one id re-seed each other forever: data is lost, never misread — but two
   with the SAME name and length on one id are one table, whatever their authors meant. Nothing
   is auto-allocated in the band, and an ordinary table may not name an id inside

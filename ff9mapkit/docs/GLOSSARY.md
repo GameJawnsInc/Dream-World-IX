@@ -87,19 +87,19 @@ A quick reference to the terms used across the Dream World IX / `ff9mapkit` docs
   engine, but a handful of id-keyed engine behaviors need the bundled patches — see *Memoria* below
   and [`ENGINE.md`](ENGINE.md).
 
-**Campaign vs. Journey**
+**Campaign vs. Story**
 : A **campaign** is a set of connected fields built into one mod. It can be a region of the game forked
   together, with its doors retargeted so you can walk it (**Fields ▸ Import ▸ Browse FF9 regions…**, or
   `ff9mapkit import-chain`), or rooms you made yourself (**Campaign ▸ New Campaign…**, or
-  `ff9mapkit new-campaign`). A **journey** sits one level
+  `ff9mapkit new-campaign`). A **story** sits one level
   up: a story the player can start, made of one campaign *or more*, with a room, a party and a story point it
-  starts from. (A campaign chains fields; a journey chains campaigns.) See
+  starts from. (A campaign chains fields; a story chains campaigns.) See
   [`CAMPAIGN_IMPORT.md`](CAMPAIGN_IMPORT.md) and [`JOURNEYS.md`](JOURNEYS.md).
 
-**Hub** (World Hub)
-: The room your journeys start from and lead back to. One save holds all of them: each
-  goes on where the player left it, or starts over. It is a room like any other, with a menu of the journeys
-  in it. The Workspace's **New Journey…** dialog (*World Hub*) or `ff9mapkit new-hub` makes one; see
+**Hub**
+: The room your stories start from and lead back to. One save holds all of them: each
+  goes on where the player left it, or starts over. It is a room like any other, with a menu of the stories
+  in it. The Workspace's **New Hub…** dialog or `ff9mapkit new-hub` makes one; see
   [`JOURNEYS.md`](JOURNEYS.md).
 
 ---
