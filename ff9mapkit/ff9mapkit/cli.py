@@ -1918,12 +1918,12 @@ def _cmd_write_numbers(args: argparse.Namespace) -> int:
 
 def _cmd_reference_arcs(args: argparse.Namespace) -> int:
     """The FF9 reference-arc scaffold -- the north-star planning + fork-and-test harness. List the curated
-    arc->seed table, print the fork PLAYBOOK, or EMIT a multi-campaign journeys.toml laying the arcs out as a
-    chained journey + the `import-chain` commands to fork each one. Pure offline (no game install). It is NOT
+    arc->seed table, print the fork PLAYBOOK, or EMIT a hub with one story that goes through the arcs + the
+    `import-chain` commands to fork each one. Pure offline (no game install). It is NOT
     a one-click rebuild of FF9 -- it's a PLAN you execute arc-by-arc (docs/FORK_FIDELITY.md)."""
     from pathlib import Path
-    from . import refarc
-    if args.reconcile:                              # STEP 2 -- operates on a journeys.toml, NOT an arc table
+    from . import pack, refarc
+    if args.reconcile:                              # an older scaffold -- operates on a journeys.toml, NOT an arc table
         jp = Path(args.reconcile)
         if not jp.is_file():
             print(f"{jp}: no such file", file=sys.stderr)
@@ -1932,7 +1932,7 @@ def _cmd_reference_arcs(args: argparse.Namespace) -> int:
         for n in notes:
             print(f"  [{n.level}] {n.text}")
         if new_text == jp.read_text(encoding="utf-8"):
-            print("nothing to fill (fork the campaigns first, or the entry/links are already set).")
+            print("nothing was changed.")
             return 0
         jp.write_text(new_text, encoding="utf-8", newline="\n")
         print(f"wrote {jp}  (entry + links filled from the forked campaigns). Re-lint with `lint-journey`.")
@@ -1965,14 +1965,20 @@ def _cmd_reference_arcs(args: argparse.Namespace) -> int:
         if jpath.exists() and not args.force:
             print(f"{jpath} already exists (use --force to overwrite)", file=sys.stderr)
             return 2
-        hub_id = refarc.hub_id_for(aset, args.hub_name, id_base=args.id_base) if args.hub_id is None else args.hub_id
-        jpath.write_text(refarc.render_arc_journey_toml(
-            aset, hub_name=args.hub_name, hub_id=hub_id, borrow_bg=args.borrow_bg, id_base=args.id_base),
-            encoding="utf-8", newline="\n")
-        print(f"wrote {jpath}  ({len(aset.arcs)} arcs, hub id {hub_id})")
-        print("Next: fork each arc (the import-chain playbook is in the file header), fill the entry from "
-              "the forked entry campaign (links auto-wire at deploy), then deploy (Build & Deploy -> this file, or "
-              f"`ff9mapkit deploy-journey {jpath.as_posix()} --apply`).")
+        try:
+            hub_id = refarc.hub_id_for(aset, args.hub_name, id_base=args.id_base) if args.hub_id is None else \
+                pack.check_custom_id(args.hub_id, "--hub-id")
+            new = refarc.arc_hub(aset, hub_name=args.hub_name, hub_id=hub_id, borrow_bg=args.borrow_bg, id_base=args.id_base)
+            painted = (out / new.room).exists()
+            new.write(out, again=args.force)
+        except (OSError, ValueError) as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        print(f"wrote {jpath}  ({len(aset.arcs)} arcs), and {'kept' if painted else 'made'} the hub's room {out / new.room}"
+              + ("" if painted else f" (field {hub_id})"))
+        print("Next: fork each arc (the import-chain playbook is in the file header), then deploy (Build & Deploy -> this "
+              f"file, or `ff9mapkit deploy-journey {jpath.as_posix()} --apply`). The story starts in the first one, as the "
+              "card in its campaign.toml says, and the game's own warps connect them at the deploy.")
         return 0
     if args.playbook:
         for i, (_arc, cmd) in enumerate(refarc.fork_playbook(aset, id_base=args.id_base), 1):
@@ -1981,7 +1987,7 @@ def _cmd_reference_arcs(args: argparse.Namespace) -> int:
     print(f"{aset.title}  ({len(aset.arcs)} arcs, in story order):")
     for arc in aset.arcs:
         print(f"  {arc.key:<14} seed {arc.seed:<5} {arc.name}")
-    print("\n--emit <dir> to scaffold a chained journeys.toml; --playbook for just the fork commands.")
+    print("\n--emit <dir> to scaffold a hub with these as one story; --playbook for just the fork commands.")
     return 0
 
 
@@ -2898,6 +2904,16 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
         print("--neutralize-gestures requires --swap-player (it rewrites the swapped rig's gestures)",
               file=sys.stderr)
         return 2
+    card = {"name": getattr(args, "story_name", None), "scenario": getattr(args, "scenario", None)}
+    has_card = any(v is not None for v in card.values())
+    if has_card:
+        from .journey import SCENARIO_MAX
+        if not args.out:
+            print("--story-name and --scenario write a card into the new campaign, so they need --out", file=sys.stderr)
+            return 2
+        if card["scenario"] is not None and not 0 <= card["scenario"] <= SCENARIO_MAX:
+            print(f"--scenario {card['scenario']}: a story point is a number from 0 to {SCENARIO_MAX}", file=sys.stderr)
+            return 2
     if getattr(args, "swap_player", None):       # validate the char + force verbatim BEFORE the (costly) walk
         from . import playerswap
         try:
@@ -3026,6 +3042,7 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
                         verbatim=args.verbatim, swap_player=getattr(args, "swap_player", None),
                         neutralize_gestures=getattr(args, "neutralize_gestures", False),
                         name_prefix=getattr(args, "name_prefix", "") or "", prior_plan=prior_plan)
+            new_card = has_card and campaign.write_card(plan, args.out, **card)
         except (RuntimeError, FileNotFoundError, ValueError) as e:
             print(str(e), file=sys.stderr)
             return 2
@@ -3047,6 +3064,9 @@ def _cmd_import_chain(args: argparse.Namespace) -> int:
                       f"[[field]] row stays, so no other member's story flags move: once its dir is restored, take "
                       f"`removed = true` out of the row to have it back.", file=sys.stderr)
         _print_campaign_summary(plan, args.out, verbatim=args.verbatim)
+        if has_card:
+            print(f"story: {'wrote' if new_card else 'kept'} the [journey] card in {prior_src}"
+                  + ("" if new_card else " as it is"))
         cov_lines = chain.render_coverage(coverage)
         if cov_lines:
             print("\nUNDER-FORKED ZONES (the bytes are there -- re-fork with --whole-zone to capture them):")
@@ -11204,16 +11224,17 @@ def build_parser() -> argparse.ArgumentParser:
     wn.set_defaults(func=_cmd_write_numbers)
 
     ra = sub.add_parser("reference-arcs", help="FF9 reference-arc scaffold: list the curated arc->seed table, "
-                        "print the fork playbook, or emit a chained journeys.toml (the north-star harness)")
+                        "print the fork playbook, or emit a hub with the arcs as one story (the north-star harness)")
     ra.add_argument("--table", default=None,
                     help="a custom reference-arc table (default: the packaged FF9 disc-1 spine)")
     ra.add_argument("--emit", default=None, metavar="DIR",
-                    help="WRITE a journeys.toml scaffold (the arcs as a chained story + the fork playbook) into DIR")
+                    help="WRITE a hub into DIR: a journeys.toml with the arcs as one story + the fork playbook, and "
+                         "the hub's room")
     ra.add_argument("--playbook", action="store_true", help="print ONLY the import-chain fork commands")
     ra.add_argument("--reconcile", default=None, metavar="JOURNEYS_TOML",
-                    help="STEP 2: fill an emitted journeys.toml's ENTRY placeholder from the campaigns forked "
-                         "beside it + clear the obsolete link templates (cross-campaign warps auto-wire at "
-                         "deploy). Run after forking; writes in place. Ignores --table.")
+                    help="for a file that kit 1.0.0b24 or an older one emitted: fill its ENTRY placeholder from the "
+                         "campaigns forked beside it + clear the obsolete link templates (cross-campaign warps "
+                         "auto-wire at deploy). Writes in place. Ignores --table. A newer file has nothing to fill")
     ra.add_argument("--regen", action="store_true",
                     help="REGENERATE the region PICKER's catalog (every forkable zone -> its entry seed) from the "
                          "game's real field->zone data, into the shipped data/region_catalog.toml")
@@ -11226,14 +11247,15 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--gap", type=int, default=None,
                     help="with --regen: the field-id gap that separates story-state visits (default 120; "
                          "smaller = split more finely, larger = merge nearby visits)")
-    ra.add_argument("--force", action="store_true", help="with --emit, overwrite an existing journeys.toml")
+    ra.add_argument("--force", action="store_true",
+                    help="with --emit, write an existing journeys.toml anew (the hub's room stays as it is)")
     ra.add_argument("--hub-name", default="FF9 Disc 1", dest="hub_name", help="hub field display name (--emit)")
     ra.add_argument("--hub-id", type=int, default=None, dest="hub_id",
                     help="hub field id, >=4000 (--emit; default: the one its name gives)")
     ra.add_argument("--borrow-bg", default=None, dest="borrow_bg",
                     help="hub art borrow field (--emit; default: Mognet Central, the moogles' own place)")
     ra.add_argument("--id-base", type=int, default=6000, dest="id_base",
-                    help="first arc's campaign id base; arc i gets id_base + i*100 (default 6000)")
+                    help="first arc's campaign id base; arc i gets id_base + i*200 (default 6000)")
     ra.set_defaults(func=_cmd_reference_arcs)
 
     ef = sub.add_parser("extract-field", help="cache a real field's camera+walkmesh in the gitignored "
@@ -11393,6 +11415,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="story flags for each field (default 16; a field whose rows need more gets another 16)")
     ic.add_argument("--campaign-name", default=None, dest="campaign_name",
                     help="campaign/mod name (default <SEED-ZONE>_CAMPAIGN)")
+    ic.add_argument("--story-name", default=None, dest="story_name", metavar="NAME",
+                    help="a story starts in this campaign: write its card ([journey] in campaign.toml) with this name for the "
+                         "hub's menu. A campaign that has a card keeps it")
+    ic.add_argument("--scenario", type=int, default=None, metavar="N",
+                    help="... and the story point it starts at, on the same card (default: 0)")
     ic.add_argument("--name-prefix", default=None, dest="name_prefix",
                     help="prefix every member's deployed FBG/EVT name (e.g. DC -> DC_DL_ENT) so two "
                          "campaigns/worktrees forking the SAME source field don't collide on the by-name, "

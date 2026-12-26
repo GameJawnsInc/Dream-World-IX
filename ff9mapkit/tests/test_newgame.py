@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import newgame
+from ff9mapkit import home, newgame
 from ff9mapkit.config import ModLayout
 from ff9mapkit.content import ambient
 from ff9mapkit.eb import EbScript
@@ -268,6 +268,16 @@ def test_retarget_keeps_stocks_handoff_for_a_643_owner(tmp_path):
     got = (root / newgame.OVERRIDE_REL.format(lang="us")).read_bytes()
     assert got == _opening(6000)
     assert _byte13_at_warp(got) == 2
+
+
+def test_a_card_in_front_of_the_opening_keeps_its_sound():
+    """The first room of a story applies the story's card at the very top of its Main_Init. The hand-off goes by what the room
+    says about its own sound, and that statement is still found behind it: a forked opening still takes over 70's."""
+    opening = _field(643)
+    story = home.Story(1, "disc1", "Disc 1", 6000, rooms=((6000, 6100),), slice=True)
+    for hub, adopt in ((5286, True), (5286, False)):
+        body = home.room_body(home.Place(hub, (story,), story, first=True, adopt=adopt), 6000)
+        assert body and ambient.ambient_id(eb_edit.insert_in_function(opening, 0, 0, 0, body)) == 643
 
 
 def test_retarget_skips_an_override_reshaped_away_from_70(tmp_path):

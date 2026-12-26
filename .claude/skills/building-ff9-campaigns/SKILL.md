@@ -103,9 +103,11 @@ in `JOURNEYS.md`.
 
 ## reference-arcs (a plan)
 
-`reference-arcs` scaffolds FF9's real story arcs (`data/reference_arcs.toml`, the disc-1 spine)
-into a chained `journeys.toml` + a per-arc `import-chain` fork playbook. It is a PLAN, not a
-one-click rebuild: fork each arc, reconcile entry/links, deploy, playtest.
+`reference-arcs --emit` scaffolds FF9's real story arcs (`data/reference_arcs.toml`, the disc-1 spine)
+as a hub with one story + a per-arc `import-chain` fork playbook. It is a PLAN, not a one-click rebuild:
+fork each arc, deploy, playtest. Nothing is filled in by hand: the first fork command writes the story's card
+(`--story-name`), and the arcs' warps connect at the deploy. `--reconcile` is only for files with `ENTRY_MEMBER`,
+from kit 1.0.0b24 and before.
 
 ## New-Game entry + the re-wire trap
 

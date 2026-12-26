@@ -298,10 +298,12 @@ place for a start. Older forms on a page of their own.
 - **[JOURNEYS.md](../../ff9mapkit/docs/JOURNEYS.md) is a third shorter.** The older and generated forms have
   [a page of their own](../../ff9mapkit/docs/JOURNEYS_OLDER.md).
 - **The card is the place for a start:** everything new gets one, and `lint-journey` and the hub's page say how to move an older
-  row's onto it. A row still says it in two cases: for a room that is installed already, which has no campaign, and in the file
-  that `reference-arcs` writes before its campaigns exist.
-- **Left:** that file could use cards too, for a campaign names its first room itself. The pictures in the tutorials still show
-  the old button names, and `docsite/shots.py` can only take new ones on Windows.
+  row's onto it. A row still says it in one case: for a room that is installed already, which has no campaign.
+- **The starting file for FF9's own story has a card too** (`reference-arcs --emit`, and *One story* with regions of the game):
+  the first fork command writes it, `import-chain --story-name`. There is nothing left to fill in after the forks, and the hub
+  is a room. Files from before keep `--reconcile` and **Fill entry from forks**.
+- **Left:** the pictures in the tutorials still show the old button names, and `docsite/shots.py` can only take new ones on
+  Windows.
 
 ## What holds
 
@@ -344,7 +346,7 @@ That part waits for the [test room](../own-things/README.md).
    stand-in that runs the real rooms' scripts it calls a working hub right, and finds each of 26 faults that were built in on
    purpose. Nothing of the hub has been proven in the game until it has run there.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
-7. **Words, one folder, a shorter guide** (part 7). *Done, but for the file that `reference-arcs` writes and the pictures.*
+7. **Words, one folder, a shorter guide** (part 7). *Done, but for the pictures.*
 8. **Levels, gear, items and gil for each story**, once the test room holds.
 
 ## To repeat it

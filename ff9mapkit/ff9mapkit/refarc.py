@@ -5,10 +5,10 @@ you produce with ``import-chain <seed> --verbatim``, and the arcs chain together
 (:mod:`.journey`). This module reads the curated arc->seed table (``data/reference_arcs.toml`` -- the disc-1
 spine, drafted from the field manifest + the in-game-proven import-chain seeds; EDIT to taste) and renders:
 
-  * a ``journeys.toml`` laying the arcs out as a multi-campaign journey (campaigns / entry / links / seed), and
+  * the files of a hub with one story that goes through the arcs' campaigns (:func:`arc_hub`), and
   * a fork PLAYBOOK -- one ``import-chain`` command per arc, with a disjoint id band + a unique FBG/EVT
-    name-prefix each -- so you fork each arc, fill the entry/links from the forked member names, deploy the
-    journey, and fidelity-test the seams incrementally toward "fork a real field -> does it play identically?".
+    name-prefix each; the first one writes the story's card too -- so you fork each arc, deploy the hub, and
+    fidelity-test the seams incrementally toward "fork a real field -> does it play identically?".
 
 It is NOT a one-click rebuild of FF9 (the world map is unmoddable + the narrative layer is the weak axis --
 docs/FORK_FIDELITY.md): it's a PLAN you execute arc-by-arc. Pure + tk-free (mirrors :mod:`.journey` /
@@ -47,7 +47,10 @@ _WORLD_RESERVED_BASE = 9000
 # this budget and journey's own total check used CHOICE_SCRATCH_FLOOR (16320). Sizing against the higher
 # number over-allocates 1656 bits, so a playbook could pass `lint-journey` and then fail at `build-all` --
 # a lint disagreeing with the build it exists to predict.
-SAFE_FLAG_BUDGET = _flags.KIT_STANDING_FLOOR - _flags.FIRST_SAFE_FLAG       # bits the journey band has for campaigns
+# The hub's memory lies at the top of that lane: home's record and the story's, below the byte that says who is away
+# (:func:`ff9mapkit.home.floor`, for one story).
+SAFE_FLAG_BUDGET = ((_flags.HOME_CURRENT_BYTE - 2 * _flags.HOME_RECORD_SIZE) * 8
+                    - _flags.FIRST_SAFE_FLAG)                                # bits the campaigns of one story have
 # 40 is an AVERAGE-arc estimate for sizing the flag budget (n_arcs * 40); the chosen flags-per-field is then
 # conservative and the deploy lint checks the real TOTAL (the true backstop), not per-arc. A single arc CAN
 # exceed 40 -- a split-visit catalog region tops out at 48 (l_castle's disc-1 visit), and a whole-zone region
@@ -360,12 +363,14 @@ def arc_flags_per_field(n_arcs: int, *, max_fields: int = MAX_FIELDS_PER_ARC, bu
     return 8
 
 
-def fork_command(arc: ReferenceArc, *, id_base: int, tag: str, flags_per_field: int, verbatim: bool = True) -> str:
+def fork_command(arc: ReferenceArc, *, id_base: int, tag: str, flags_per_field: int, verbatim: bool = True,
+                 story: "str | None" = None) -> str:
     """The ``ff9mapkit import-chain`` line that forks ONE arc into its own campaign folder: ``--out <key>``, a
     disjoint ``--id-base`` (EventDB id band), a unique ``--name-prefix`` (by-name FBG/.eb resolution across the
     stacked folders), a unique ``--mod-folder`` (the assembler needs one folder per campaign), a
     ``--flags-per-field`` sized so the chain's flag windows fit the safe band, and ``--verbatim`` for the
-    truest fork. ``tag`` is the arc's unique short slug driving the prefix + folder."""
+    truest fork. ``tag`` is the arc's unique short slug driving the prefix + folder. ``story`` = the name of the story that
+    begins in this arc: the command then writes its card too, with the arc's ``beat``."""
     from . import chain
     parts = [f"py -m ff9mapkit import-chain {arc.seed}", f"--out {arc.key}"]
     if arc.zone:
@@ -380,25 +385,27 @@ def fork_command(arc: ReferenceArc, *, id_base: int, tag: str, flags_per_field: 
     parts.append(f"--name-prefix {tag}")
     parts.append(f"--mod-folder {arc_mod_folder(tag)}")
     parts.append(f"--flags-per-field {flags_per_field}")
+    if story:                                    # in double quotes, which every shell takes: so none in the name itself
+        parts.append('--story-name "{}"'.format(" ".join(story.replace('"', "'").replace("\\", "/").split())))
+        if arc.beat is not None:
+            parts.append(f"--scenario {int(arc.beat)}")
     return " ".join(parts)
 
 
-def fork_playbook(arcset: ReferenceArcSet, *, id_base: int = DEFAULT_ID_BASE) -> list:
+def fork_playbook(arcset: ReferenceArcSet, *, id_base: int = DEFAULT_ID_BASE, story: "str | None" = None) -> list:
     """``[(arc, command), ...]`` -- the ordered ``import-chain`` commands that fork every arc into its OWN
     id band + name-prefix + mod folder + a chain-sized flag budget (so the chain deploys with no EventDB /
     by-name / folder / flag-window collisions). Run them from the folder that holds the journeys.toml so each
-    ``--out <key>`` lands beside it."""
+    ``--out <key>`` lands beside it. The story begins in the first arc, so that command names it: ``story``, or the title
+    of the set."""
     tags = arc_name_prefixes(arcset)
     fpf = arc_flags_per_field(len(arcset.arcs))
-    return [(arc, fork_command(arc, id_base=arc_id_base(i, base=id_base), tag=tags[arc.key], flags_per_field=fpf))
+    return [(arc, fork_command(arc, id_base=arc_id_base(i, base=id_base), tag=tags[arc.key], flags_per_field=fpf,
+                               story=None if i else story or arcset.title))
             for i, arc in enumerate(arcset.arcs)]
 
 
-# --------------------------------------------------------------------------- render the journeys.toml
-def _commented_block(lines: list) -> list:
-    return [("# " + ln).rstrip() for ln in lines]
-
-
+# --------------------------------------------------------------------------- the hub's files
 def hub_id_for(arcset: ReferenceArcSet, hub_name: str, *, id_base: int = DEFAULT_ID_BASE) -> int:
     """The field id of the arcs' hub, from its name (:func:`ff9mapkit.hub.own_id`), clear of the band of every arc."""
     from . import hub as _hub
@@ -406,108 +413,45 @@ def hub_id_for(arcset: ReferenceArcSet, hub_name: str, *, id_base: int = DEFAULT
     return _hub.own_id(hub_name, {i for lo in bands for i in range(lo, lo + ARC_ID_SPAN)})
 
 
-def render_arc_journey_toml(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Disc 1", hub_id: "int | None" = None,
-                            borrow_bg: "str | None" = None, hub_area: "int | None" = None,
-                            borrow_field: "int | None" = None, journey_id: str = "ff9_disc1",
-                            journey_name: "str | None" = None, id_base: int = DEFAULT_ID_BASE) -> str:
-    """Render a multi-campaign ``journeys.toml`` laying the arcs out as one chained journey, with the fork
-    PLAYBOOK in the header and the entry/links/seed left as fill-in templates (the member names come from the
-    forked campaigns). The hub defaults to MOGNET CENTRAL (field 3100 -- FF9's journey nexus + a real
-    ``borrow_field`` so ``deploy_journey --apply`` auto-extracts the camera); pass ``borrow_bg`` to theme it on
-    another room (``hub_area``/``borrow_field`` then describe that room, else only the bg is emitted). ``hub_id`` None =
-    :func:`hub_id_for`. Always loads structurally; the not-yet-forked campaign folders surface as a 'fork first' note -- onboarding."""
-    if borrow_bg is None:                          # default the hub to Mognet Central (thematic + --apply-ready)
-        borrow_bg, hub_area, borrow_field = HUB_BORROW_BG, HUB_BORROW_AREA, HUB_BORROW_FIELD
-    hub_id = hub_id_for(arcset, hub_name, id_base=id_base) if hub_id is None else hub_id
-    journey_name = journey_name or arcset.title
-    plays = fork_playbook(arcset, id_base=id_base)
-    keys = [a.key for a in arcset.arcs]
-    fpf = arc_flags_per_field(len(arcset.arcs))
-    n_arcs = len(keys)
-    arc_s = "" if n_arcs == 1 else "s"                  # keep the count comments grammatical for a 1-arc start
-    n_links = max(n_arcs - 1, 0)
-    link_s = "" if n_links == 1 else "s"
-
-    L: list = []
-    L += _commented_block([
+def arc_hub(arcset: ReferenceArcSet, *, hub_name: str = "FF9 Disc 1", hub_id: "int | None" = None,
+            borrow_bg: "str | None" = None, story_id: str = "ff9_disc1", story_name: "str | None" = None,
+            id_base: int = DEFAULT_ID_BASE):
+    """The files of a hub with ONE story that goes through these arcs (:class:`ff9mapkit.journey.NewHub`): the
+    ``journeys.toml``, with the fork PLAYBOOK in its header, and the room that is the hub, which looks like Mognet Central
+    or like ``borrow_bg``. The row names the arcs' campaigns and nothing else: the story begins in the first one's own
+    ``entry_field``, and the first fork command writes its card, with ``story_name`` (None = the title of the set) and that
+    arc's ``beat``. ``hub_id`` None = :func:`hub_id_for`. It loads before anything is forked; the campaigns that are not
+    there yet surface as a 'make it first' note -- onboarding. Raises :class:`ff9mapkit.hub.HubError` for a picture that no
+    room can borrow."""
+    from . import journey as _journey
+    plays, first = fork_playbook(arcset, id_base=id_base, story=story_name), arcset.arcs[0]
+    width = arc_flags_per_field(len(arcset.arcs))
+    says = [
         f"{arcset.title} -- an FF9 reference arc (the north-star fork-and-test harness).",
         "",
-        "Each arc below is ONE campaign you fork from a REAL FF9 field, one after another in one story.",
-        "This is a PLAN, not a one-click rebuild -- fork an arc, fill the entry, deploy, walk it, ask",
-        '"does it play identically?", then move to the next arc.',
+        "The story below goes through regions of the REAL game, one after another. Each is ONE campaign that you fork.",
+        "This is a PLAN, not a one-click rebuild: fork a region, deploy, walk it, ask \"does it play identically?\",",
+        "then move on to the next one.",
         "",
-        "STEP 1 -- fork every arc (run these FROM this folder, so each --out <key> lands beside this file).",
-        f"         Each gets its OWN id band + name-prefix + mod folder + a {fpf}-bit flag block, so each arc",
-        "         deploys with no EventDB / by-name / folder / flag-window collisions (don't drop those flags):",
-    ])
+        "STEP 1 -- fork every region (run these FROM this folder, so that each --out <key> lands beside this file).",
+        f"         Each gets its OWN id band + name-prefix + mod folder, and {width} story flags for a room, so that no",
+        "         two of them collide (don't drop those options):",
+    ]
     for i, (arc, cmd) in enumerate(plays, 1):
-        L.append(f"#   {i:>2}. {cmd}")
+        says.append(f"  {i:>2}. {cmd}")
         if arc.note:
-            L.append(f"#       -- {arc.name}: {arc.note}")
-    L += _commented_block([
+            says.append(f"      -- {arc.name}: {arc.note}")
+    says += [
+        f"The first one also writes the story's card, [journey] in {first.key}/campaign.toml: its name in the menu, and how it",
+        "starts. It starts in that campaign's entry_field. (Workspace: How the story starts...)",
         "",
-        "STEP 2 -- fill `entry` below with the first arc's start member. This does it for you:",
-        "         ff9mapkit reference-arcs --reconcile journeys.toml   (Workspace: Fill entry from forks)",
-        "         Warps between the arcs connect themselves at deploy, so no `[[journey.link]]` row is needed.",
-        "STEP 3 -- deploy + playtest:  Build & Deploy -> (this journeys.toml) -> Preview playbook, then Deploy.",
-        "         Or:  py tools/deploy_journey.py journeys.toml --apply   (one-shot, reverse-order revert).",
-        "         The one-shot AUTO-EXTRACTS the hub camera, which needs a real source field: set [hub]",
-        "         borrow_field = <real field id> below, or supply [hub] camera = \"<your>.bgx\" yourself.",
-    ])
-    L.append("")
-
-    from . import hub as _hub
-    L.append("[hub]")
-    L.append(f'name = "{_hub.name_token(hub_name)}"          # an EVT_/FBG_ token (no spaces -- the field name)')
-    L.append(f"id = {int(hub_id)}                  # the hub field id (custom band, >= 4000; NOT in an arc band)")
-    if hub_area is not None:
-        L.append(f"area = {int(hub_area)}                  # the borrowed room's FBG area (FBG_N<area>_...)")
-    else:                                              # custom borrow_bg with no area -> the default 21 is likely wrong
-        L.append("# area = 21          # SET ME: must equal the borrowed room's real FBG area (the default 21 is "
-                 "usually WRONG for a custom room -> black screen)")
-    L.append(f'borrow_bg = "{_toml_str(borrow_bg)}"   # a real field whose art the hub reuses (`list-fields`)')
-    if borrow_field is not None:
-        L.append(f"borrow_field = {int(borrow_field)}              # the real field -> `deploy_journey --apply` "
-                 "auto-extracts its camera")
-    else:
-        L.append("# borrow_field = <real field id>   # uncomment so `deploy_journey --apply` auto-extracts the camera")
-    L.append("")
-
-    L.append("[[journey]]")
-    L.append(f'id = "{_toml_str(journey_id)}"        # the stable story slug')
-    L.append(f'name = "{_toml_str(journey_name)}"   # shown on the hub menu')
-    clist = ", ".join(f'"{_toml_str(k)}"' for k in keys)
-    L.append(f"campaigns = [{clist}]")
-    L.append(f'#   ^ the {n_arcs} arc folder{arc_s} (fork them in STEP 1 above; order = story order).')
-    first = arcset.arcs[0]
-    L.append(f'entry = {{ campaign = "{_toml_str(first.key)}", field = "ENTRY_MEMBER" }}'
-             f"   # CHANGE: the start member of {first.name} (real field {first.seed})")
-    L.append("")
-
-    L += _commented_block([
-        f"One link per arc boundary ({n_arcs} arc{arc_s} -> {n_links} link{link_s}). OPTIONAL: the game's own",
-        "warps connect the arcs at deploy. Uncomment + fill a row only to send a boundary somewhere else",
-        "(the member that walks OUT of arc i, and the arrival member of arc i+1):",
-    ])
-    for a, b in zip(arcset.arcs, arcset.arcs[1:]):
-        L.append("# [[journey.link]]")
-        L.append(f'# from = {{ campaign = "{_toml_str(a.key)}", field = "BOUNDARY_MEMBER" }}'
-                 f"   # {a.name} (real {a.seed})")
-        L.append(f'# to = {{ campaign = "{_toml_str(b.key)}", field = "ARRIVAL_MEMBER", entrance = 0 }}'
-                 f"   # {b.name} (real {b.seed})")
-    L.append("")
-
-    L += _commented_block([
-        "The New-Game starting state for this story (the story_flags capstone). Uncomment + edit:",
-    ])
-    if first.beat is not None:
-        L.append("[journey.seed]")
-        L.append(f"scenario = {int(first.beat)}        # {first.name}'s opening beat")
-    else:
-        L.append("# [journey.seed]")
-        L.append(f"# scenario = 0          # the ScenarioCounter for {first.name}'s start (your game knowledge)")
-        L.append('# party = ["Zidane"]')
-    return "\n".join(L) + "\n"
+        "STEP 2 -- deploy + playtest:  Build & Deploy -> this journeys.toml -> preview the steps, then deploy.",
+        "         Or:  ff9mapkit deploy-journey journeys.toml --apply --newgame entry   (New Game: straight into the story)",
+        "         The game's own warps between the regions connect themselves at the deploy.",
+    ]
+    return _journey.new_hub(hub_name=hub_name, borrow_bg=borrow_bg, says=says,
+                            hub_id=hub_id_for(arcset, hub_name, id_base=id_base) if hub_id is None else hub_id,
+                            journeys=[{"campaigns": [a.key for a in arcset.arcs], "id": story_id}])
 
 
 def _toml_str(s) -> str:
@@ -549,11 +493,12 @@ def parse_fork_commands(text: str) -> list:
     return out
 
 
-# --------------------------------------------------------------------------- STEP 2: reconcile after Fork-All
-# The scaffold ships `entry = {.. field = "ENTRY_MEMBER"}` + COMMENTED `[[journey.link]]` templates. STEP 2 =
-# fill the ENTRY member from the forked entry campaign + strip the (now-pointless) link templates: cross-campaign
-# warps AUTO-WIRE at deploy from the real .eb seams (journey.auto_seam_links), so no link rows are written. We
-# read each forked campaign.toml beside the journeys.toml to fill the entry + preview the connectivity.
+# --------------------------------------------------------------------------- an OLDER scaffold: reconcile after Fork-All
+# The scaffolds of kit 1.0.0b24 and before ship `entry = {.. field = "ENTRY_MEMBER"}` + COMMENTED `[[journey.link]]`
+# templates. For those: fill the ENTRY member from the forked entry campaign + strip the (now-pointless) link templates:
+# cross-campaign warps AUTO-WIRE at deploy from the real .eb seams (journey.auto_seam_links), so no link rows are written.
+# We read each forked campaign.toml beside the journeys.toml to fill the entry + preview the connectivity. A file from
+# :func:`arc_hub` has nothing to fill: its story begins where its first campaign says.
 @dataclass
 class ReconcileNote:
     level: str    # "filled" (an exact fill) | "verify" (a best-guess that needs a human eyeball) | "skip"
@@ -583,7 +528,7 @@ def _is_link_template(stripped: str) -> bool:
 
 
 def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
-    """Fill a reference-arc ``journeys.toml``'s ``entry`` placeholder + its commented ``[[journey.link]]`` rows
+    """Fill an older reference-arc ``journeys.toml``'s ``entry`` placeholder + its commented ``[[journey.link]]`` rows
     from the REAL member names of the forked campaign folders beside it (STEP 2, automated). ``text`` is the
     file content; ``base_dir`` is the folder holding it (where each ``<campaign>/campaign.toml`` was forked).
 
@@ -610,6 +555,9 @@ def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
     campaigns = [str(c) for c in jrows[midx].get("campaigns", [])]
     if not campaigns:
         return text, [ReconcileNote("skip", "the story lists no campaigns")]
+    if "entry" not in jrows[midx]:
+        return text, [*notes, ReconcileNote("skip", f"nothing to fill in: the story starts in the entry_field of "
+                                            f"{campaigns[0]}/campaign.toml, as the [journey] card there says")]
 
     plans: dict = {}
     for k in campaigns:
@@ -687,12 +635,12 @@ def reconcile_arc_journey(text: str, base_dir) -> "tuple[str, list]":
 
 
 # --------------------------------------------------------------------------- grow an arc: append one region
-# The reference-arc scaffold declares the WHOLE chain up front; this grows a multi-campaign journey ONE region
+# :func:`arc_hub` declares the WHOLE chain up front; this grows a multi-campaign journey ONE region
 # at a time (the GUI's "Add region to arc") so an author can fork-a-region, playtest, then add the next -- the
 # bottom-up faithful-recreation loop. It allocates the new region a DISJOINT id band + a unique name-prefix /
 # mod folder (so it never collides with the already-forked arcs in the global EventDB namespace), rewrites the
-# `campaigns` array + the header fork PLAYBOOK (so the Fork panel offers a Fork button for it), and drops a
-# commented `[[journey.link]]` template for the new boundary (which `reconcile_arc_journey` later fills).
+# `campaigns` array + the header fork PLAYBOOK (so the Fork panel offers a Fork button for it). In an older scaffold
+# it also drops a commented `[[journey.link]]` template for the new boundary (which `reconcile_arc_journey` clears).
 _CAMPAIGNS_RE = re.compile(r'^(\s*campaigns\s*=\s*\[)(.*?)(\])(\s*#.*)?$')
 _PLAYBOOK_NUM_RE = re.compile(r'^#\s*\d+\.\s')
 _ARC_COUNT_RE = re.compile(r'\bthe \d+ arc folders?\b')          # 'folders?' -> also bumps a 1-arc start's singular
@@ -742,8 +690,8 @@ def append_region_to_arc(text: str, arc: ReferenceArc, *, journey_index=None) ->
     "Add region to arc"). Targets the FIRST multi-campaign ``[[journey]]`` (or ``journey_index``). Allocates a
     DISJOINT id band (max existing playbook band + :data:`ARC_ID_SPAN`, floored at the by-position default), a
     unique name-prefix + mod folder, and the chain's flag width, then rewrites the TEXT: appends ``arc.key`` to
-    ``campaigns``, the ``import-chain`` line to the header playbook, and a commented ``[[journey.link]]`` template
-    for the new boundary (``reconcile_arc_journey`` fills it once forked). Returns ``(new_text, notes)``;
+    ``campaigns``, the ``import-chain`` line to the header playbook, and in a row with an ``entry`` a commented
+    ``[[journey.link]]`` template for the new boundary, as the rest of that older file has them. Returns ``(new_text, notes)``;
     ``new_text == text`` (+ a skip note) when the region is already in the arc, there's no multi-campaign journey,
     or the ``campaigns`` array isn't a single line we can grow. Pure + tk-free (the GUI writes the result)."""
     notes: list = []
@@ -756,7 +704,7 @@ def append_region_to_arc(text: str, arc: ReferenceArc, *, journey_index=None) ->
         journey_index = next((i for i, j in enumerate(jrows) if j.get("campaigns") and not j.get("removed")), None)
     if journey_index is None or journey_index >= len(jrows) or not jrows[journey_index].get("campaigns"):
         return text, [ReconcileNote("skip", "no multi-campaign [[journey]] to grow "
-                                    "(create a Multi-campaign arc first, then add regions)")]
+                                    "(make a hub with one story of several campaigns first, then add regions)")]
     existing = [str(c) for c in jrows[journey_index].get("campaigns", [])]
     if arc.key in existing:
         return text, [ReconcileNote("skip", f"{arc.key!r} is already in this arc")]
@@ -796,20 +744,21 @@ def append_region_to_arc(text: str, arc: ReferenceArc, *, journey_index=None) ->
         lines[i] = _LINK_COUNT_RE.sub(
             f"({n_new} arc{'' if n_new == 1 else 's'} -> {n_links} link{'' if n_links == 1 else 's'})", lines[i])
 
-    # ---- (b) a commented [[journey.link]] template for the new boundary (prev member -> this region)
-    start, end = _journey_block_range(lines, journey_index)
-    prev = existing[-1]
-    tmpl = ["# [[journey.link]]",
-            f'# from = {{ campaign = "{_toml_str(prev)}", field = "BOUNDARY_MEMBER" }}   # {prev}',
-            f'# to = {{ campaign = "{_toml_str(arc.key)}", field = "ARRIVAL_MEMBER", entrance = 0 }}'
-            f"   # {arc.name} (real {arc.seed})"]
-    seed_i = next((i for i in range(start, end) if _seed_marker(lines[i].strip())), None)
-    insert_at = seed_i if seed_i is not None else end
-    if insert_at > 0 and lines[insert_at - 1].strip():     # no blank above -> add one (else reuse the existing gap)
-        tmpl = [""] + tmpl
-    if seed_i is not None:                                 # inserting before the seed block -> keep a gap after
-        tmpl = tmpl + [""]
-    lines[insert_at:insert_at] = tmpl
+    # ---- (b) an older row: a commented [[journey.link]] template for the new boundary (prev member -> this region)
+    if "entry" in jrows[journey_index]:
+        start, end = _journey_block_range(lines, journey_index)
+        prev = existing[-1]
+        tmpl = ["# [[journey.link]]",
+                f'# from = {{ campaign = "{_toml_str(prev)}", field = "BOUNDARY_MEMBER" }}   # {prev}',
+                f'# to = {{ campaign = "{_toml_str(arc.key)}", field = "ARRIVAL_MEMBER", entrance = 0 }}'
+                f"   # {arc.name} (real {arc.seed})"]
+        seed_i = next((i for i in range(start, end) if _seed_marker(lines[i].strip())), None)
+        insert_at = seed_i if seed_i is not None else end
+        if insert_at > 0 and lines[insert_at - 1].strip():     # no blank above -> add one (else reuse the existing gap)
+            tmpl = [""] + tmpl
+        if seed_i is not None:                                 # inserting before the seed block -> keep a gap after
+            tmpl = tmpl + [""]
+        lines[insert_at:insert_at] = tmpl
 
     # ---- (c) append the fork command to the header playbook (so the Fork panel offers a Fork button), AFTER the
     #          last command's `-- <name>: <note>` continuation line(s) so it doesn't orphan a prior arc's note

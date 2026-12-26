@@ -93,6 +93,10 @@ If a row has both, the seed's `scenario` replaces the row's, and its flags are w
 at the pick, so walking back into the first room changes nothing. With `--newgame entry` there is no menu: the first room
 sets it, once per save.
 
+**A row with `field = "ENTRY_MEMBER"`** is from a starting file of kit 1.0.0b24 or older, for regions of the game. Fork
+the regions, then run `ff9mapkit reference-arcs --reconcile journeys.toml`, or click **Fill entry from forks** in the
+Workspace: it puts the first room's name there. The files that the kit writes today have nothing to fill in.
+
 ## The generated hub
 
 Without a `room` in `[hub]`, the kit writes the hub itself: `hub.field.toml` beside the `journeys.toml`, again at every

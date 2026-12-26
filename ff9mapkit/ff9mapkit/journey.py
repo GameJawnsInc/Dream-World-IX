@@ -3017,13 +3017,16 @@ class NewHub(NamedTuple):
                 return str(p)
         return None
 
-    def write(self, folder) -> Path:
-        """Write both, and return the journeys.toml. Never over a file that is there."""
-        if self.taken(folder):
-            raise JourneyError(f"{self.taken(folder)} is there already. Nothing was written.")
+    def write(self, folder, *, again=False) -> Path:
+        """Write both, and return the journeys.toml. Never over a file that is there. ``again``: that one is written anew,
+        and a room that is there stays as its author made it."""
         path, room = Path(folder) / "journeys.toml", Path(folder) / self.room
+        there = self.taken(folder)
+        if there and not (again and Path(there) in (path, room) and not (room.parent / "campaign.toml").exists()):
+            raise JourneyError(f"{there} is there already. Nothing was written.")
         room.parent.mkdir(parents=True, exist_ok=True)
-        room.write_text(self.room_text, encoding="utf-8", newline="\n")
+        if not room.exists():
+            room.write_text(self.room_text, encoding="utf-8", newline="\n")
         path.write_text(self.journeys, encoding="utf-8", newline="\n")
         return path
 
@@ -3052,24 +3055,29 @@ def hub_name_for(root, stories) -> str:
     return f"{_story_row(Path(root), {'campaigns': first}, 0).name} Hub" if first else "World Hub"
 
 
-def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None, root=None) -> NewHub:
+#: What stands at the top of a new ``journeys.toml``.
+_HUB_SAYS = ("YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
+             " - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
+             "   one save holds them all.",
+             " - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
+             "Add a row for each (GUI: 'Add story...'), then deploy + point New Game at the hub. docs/JOURNEYS.md")
+
+
+def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None, root=None, says=_HUB_SAYS) -> NewHub:
     """A hub for stories of your own: a ``journeys.toml`` with a ``[[journey]]`` row for each of them
     (:func:`render_story_row`) or for a slice that is installed already (:func:`render_journey_row`), and the hub itself, a
     ROOM like any other from the start. It looks like ``borrow_bg``, by default Mognet Central, the home of FF9's moogles;
     its area and its camera follow from the picture. ``hub_id`` = :func:`free_hub_id`; None is the one its name gives.
-    ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry, scenario?}``; with none there are commented examples to
-    fill (in the GUI: 'Add story...'). ``root`` = the folder it is for: no story gets a number in a save whose record would
-    lie on the story flags of these campaigns. Raises :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
+    ``journeys`` = list of ``{campaigns, id?, note?}`` or ``{id, name, entry, scenario?}``; with none there are commented
+    examples to fill (in the GUI: 'Add story...'). ``root`` = the folder it is for: no story gets a number in a save whose
+    record would lie on the story flags of these campaigns. ``says`` = the comment at the top, line by line. Raises
+    :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
     from . import refarc as _refarc
     bg, area, _field = _hub.backdrop(borrow_bg or _refarc.HUB_BORROW_BG)
     spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=_hub.own_id(hub_name) if hub_id is None else int(hub_id), area=area,
                         borrow_bg=bg, camera=_hub.CAMERA_FILE, narrator_model=_hub.STILTZKIN_MODEL)
     room = _hub.room_file(spec.name)
-    L = ["# YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
-         "#  - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
-         "#    one save holds them all.",
-         "#  - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
-         "# Add a row for each (GUI: 'Add story...'), then deploy + point New Game at the hub. docs/JOURNEYS.md",
+    L = [*(f"# {s}".rstrip() for s in says),
          "",
          *([_fileformat.stamp("journeys"), ""] if any("entry" not in r for r in journeys or []) else []),
          "[hub]",
@@ -3088,7 +3096,7 @@ def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None,
                 taken.add(jid or row_id(r))
                 if (save := next(saves, None)) is None:
                     raise JourneyError("A save has no place for that many stories.")
-                row = render_story_row(r["campaigns"], jid=jid, save=save)
+                row = "".join(f"# {s}\n" for s in r.get("note", ())) + render_story_row(r["campaigns"], jid=jid, save=save)
             L += [row.rstrip("\n"), ""]
     else:
         L += ["# A story of your own, in a campaign folder beside this file (or use the GUI 'Add story...'):",
